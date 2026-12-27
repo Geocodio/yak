@@ -16,6 +16,8 @@ import { WhatsNewCard } from '@/components/shell/WhatsNewCard';
 import { SetupBar } from '@/components/setup/SetupBar';
 import { useMarkThreadSeen } from '@/components/shell/useMarkThreadSeen';
 import { isPanelFrameUrl } from '@/threads/dock/panelFrame';
+import { ownPane } from '@/threads/window/paneWindow';
+import { PaneWindowGone } from '@/threads/window/PaneWindowParts';
 import { LookBar } from '@/look/LookBar';
 import { Sidebar } from '@/components/Sidebar';
 import { NewThreadDialogHost } from '@/components/threads/start/NewThreadDialogHost';
@@ -58,6 +60,17 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <div className="flex h-dvh w-full flex-col bg-app" data-testid="embed-shell">
                 {children}
                 <EmbedBridge />
+                <Toasts />
+                <NewVersionCard />
+            </div>
+        );
+    }
+
+    // The window of a pane is no visit of the thread: it does not mark the thread as read.
+    if (ownPane() !== null) {
+        return (
+            <div className="flex h-dvh w-full flex-col bg-app pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]" data-testid="pane-window-shell">
+                {isThreadPage ? children : <PaneWindowGone />}
                 <Toasts />
                 <NewVersionCard />
             </div>

@@ -171,6 +171,20 @@ test.describe('the line between the conversation and the open view', () => {
         await expect(page.getByTestId('thread-phone-tabs')).toBeVisible();
         await expect(handle(page)).toHaveCount(0);
     });
+
+    for (const pane of ['files', 'overview']) {
+        test(`the window of the ${pane} pane has no line, and a stored width leaves it alone`, async ({ yak, page }) => {
+            await page.addInitScript((name) => {
+                window.name = `yak-pane:${name}`;
+                window.localStorage.setItem('yak:conversation-width', '600');
+            }, pane);
+            await yak.open('thread/shell-stack', undefined, pane === 'overview' ? undefined : `/threads/thread01#panel=${pane}`);
+            const shown = page.getByTestId(pane === 'overview' ? 'pane-window-overview' : 'thread-dock');
+            await expect.poll(() => width(shown)).toBe(1440);
+            await expect(conversation(page)).toBeHidden();
+            await expect(handle(page)).toHaveCount(0);
+        });
+    }
 });
 
 test.describe('with a finger', () => {
