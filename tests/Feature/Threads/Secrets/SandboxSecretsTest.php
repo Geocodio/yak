@@ -450,8 +450,15 @@ it('recognises a password of one word in a login that somebody switched off', fu
     expect(explode("\n", ($this->file)(SandboxSecrets::script([], [$value], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns')))->toContain('correcthorsebattery');
 })->with([
     '# machine gitlab login sam password correcthorsebattery', '# default login sam password correcthorsebattery', '# machine b.example.com:8443 login sam password correcthorsebattery',
+    '# old: machine localhost login sam password correcthorsebattery', '# old: machine b.example.com:8443 login sam password correcthorsebattery',
     "# machine gitlab\n#   login sam\n#   password correcthorsebattery", "# default\n#   login sam\n#   password correcthorsebattery", "# login sam\n# password correcthorsebattery",
 ]);
+
+it('recognises a passphrase in every form of a switched-off login', function (string $login) {
+    $value = "machine a.example.com login sam password first-pass-1\n{$login}\n";
+
+    expect(explode("\n", ($this->file)(SandboxSecrets::script([], [$value], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns')))->toContain('correct-horse-battery');
+})->with(["# machine gitserver\n# login sam\n# password correct-horse-battery", "# default\n# login sam\n# password correct-horse-battery", '# default password correct-horse-battery']);
 
 it('recognises the login in a Docker config inside a Secret', function () {
     $config = base64_encode('{"auths":{"ghcr.io":{"auth":"' . base64_encode('sam:hunter222') . '"}}}');
