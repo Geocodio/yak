@@ -305,7 +305,7 @@ class ThreadList
 
     /**
      * The rows of the threads that nobody owns and that wait for a person: they ask something, failed, have a pull
-     * request to review or are finished. All but the ones that ask something leave once they are quiet.
+     * request to review, or are finished or merged. All but the ones that ask something leave once they are quiet.
      * Failures of one title keep a row each, as a claim is for one thread.
      *
      * @param  list<array<string, mixed>>  $rows  one per root
@@ -321,12 +321,13 @@ class ThreadList
             $isAsking = $row['needsYouReason'] !== null && $row['needsYouReason'] !== NeedsYouReason::Blocked->value;
             $isQuiet = $dustAfterDays > 0 && ($row['idleDays'] ?? 0) >= $dustAfterDays;
             $hasStarted = $roots[$index]?->getAttribute('latest_run_id') !== null;
+            $state = ThreadState::from($row['viewerState']);
 
-            if ($isAsking || ($hasStarted && ! $isQuiet && ThreadState::from($row['viewerState'])->isImportant())) {
+            if ($isAsking || ($hasStarted && ! $isQuiet && ($state->isImportant() || $state === ThreadState::Merged))) {
                 $waiting[] = [...$row, 'hasNoOwner' => true, 'stateLine' => match (true) {
                     $row['needsYouReason'] === NeedsYouReason::Question->value => 'Asks a question',
                     str_ends_with((string) $row['needsYouLabel'], self::TOKEN_LABEL) => 'Blocked',
-                    $row['viewerState'] === ThreadState::ReviewForYou->value => 'To review',
+                    $state === ThreadState::ReviewForYou => 'To review',
                     default => $row['stateLine'] ?? 'Finished',
                 }];
             }

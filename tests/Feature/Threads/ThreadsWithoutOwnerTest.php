@@ -67,6 +67,8 @@ test('the group lists the threads without an owner that wait for a person, and s
     $blocked = alertThread(thread: ['blocked_reason' => ThreadBlockReason::AccountExpired]);
     $toReview = withPullRequest(alertThread(), 'passing');
     $finished = alertThread();
+    $merged = withPullRequest(alertThread(), 'passing');
+    $merged->repositories()->update(['pull_request_state' => 'merged', 'pull_request_closed_at' => now()]);
 
     expect(needsOwnerLines($this->jane))->toEqualCanonicalizing([
         $asks->public_id => 'Asks a question',
@@ -74,7 +76,8 @@ test('the group lists the threads without an owner that wait for a person, and s
         $blocked->public_id => 'Blocked',
         $toReview->public_id => 'To review',
         $finished->public_id => 'Finished',
-    ])->and(needsOwnerLines($this->priya))->toHaveCount(5);
+        $merged->public_id => 'Merged',
+    ])->and(needsOwnerLines($this->priya))->toHaveCount(6);
 });
 
 test('the group leaves out threads that work, wait for checks, review a pull request, never started or have a person', function () {
