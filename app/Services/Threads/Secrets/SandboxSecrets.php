@@ -452,7 +452,7 @@ class SandboxSecrets
             if ($start !== null) {
                 $comment = trim(ltrim(implode(' ', array_slice($words, $start)), '#'));
                 // A login that somebody switched off, on one line or on several, reads like an active one.
-                $isWholeLogin = $start === 0 && preg_match('/^(?:(?:default|(?:machine|login|account|password|port|protocol) (?:"[^"]*"|\S+))(?: (?=[^#])|(?= #|$)))+(?:#.*| #.*)?$/', $comment) === 1;
+                $isWholeLogin = $start === 0 && preg_match('/^(?:(?:default|password (?:"[^"]*"|\S+)|(?:machine|login|account|port|protocol) (?:"[^"]*"|\S*[^\s,:;]))(?: (?=[^#])|(?= #|$)))+(?:#.*| #.*)?$/', $comment) === 1;
                 // Other words can stand around it, but "login and password here" is a sentence.
                 $holdsLogin = preg_match('/(?<!\S)(?:machine|login|account) (?!(?:and|or|with|by|via|using|for|name|account|password|[^\w"]) )(?:"[^"]*"|\S*[^\s,.:;]) (?:login|account|port|protocol|password) \S/', $comment) === 1;
                 $isAfterLogin = $holdsLogin || ($isWholeLogin && ($isAfterLogin || preg_match('/^(?:default|machine|login|account)\b/', $comment) === 1));
@@ -469,15 +469,15 @@ class SandboxSecrets
 
         foreach ($active as $index => $word) {
             if ($word === 'password' && ($active[$index + 1] ?? 'password') !== 'password') {
-                $password = $active[$index + 1];
-                // A short password counts with the word before it.
-                array_push($passwords, $password, ...self::allMatches('/(?<!\S)password[ \t]+' . preg_quote($password, '/') . '(?!\S)/', $value)[0]);
+                $passwords[] = $active[$index + 1];
             }
         }
 
+        // A short password counts with the word before it.
+        $withName = array_map(fn (string $password): array => self::allMatches('/(?<!\S)password[ \t]+' . preg_quote($password, '/') . '(?!\S)/', $value)[0], $passwords);
         // Not every program knows quotes, so the first word counts too.
         $quoted = array_filter($passwords, fn (string $password): bool => str_starts_with($password, '"'));
-        array_push($passwords, ...$tokens, ...array_map(fn (string $password): string => explode(' ', $password)[0], $quoted), ...array_map(fn (string $password): string => (string) preg_replace('/^"|"$/', '', $password), $quoted));
+        array_push($passwords, ...$tokens, ...array_merge(...$withName), ...array_map(fn (string $password): string => explode(' ', $password)[0], $quoted), ...array_map(fn (string $password): string => (string) preg_replace('/^"|"$/', '', $password), $quoted));
 
         return array_map(trim(...), [...$passwords, ...array_map(stripslashes(...), $passwords)]);
     }

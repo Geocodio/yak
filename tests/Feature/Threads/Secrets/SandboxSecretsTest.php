@@ -395,6 +395,12 @@ it('recognises an old password between an active login and its password', functi
     expect($patterns)->toContain('correct-horse-battery', 'first-pass-1', 'second-pass-2')->not->toContain('authentication-method');
 });
 
+it('takes a short password of a switched-off login with the word before it', function () {
+    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["machine a.example.com login sam password first-pass-1\n# machine b.example.com login sam password  abc\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
+
+    expect($patterns)->toContain('password  abc');
+});
+
 it('recognises the login in a Docker config inside a Secret', function () {
     $config = base64_encode('{"auths":{"ghcr.io":{"auth":"' . base64_encode('sam:hunter222') . '"}}}');
     $account = base64_encode('{"type":"service_account","private_key":"short-key-1"}');
