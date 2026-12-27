@@ -3,12 +3,12 @@ import { router } from '@inertiajs/react';
 import { FileWarning, Lock, MonitorSmartphone, RefreshCw } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { CommandBlock } from '@/components/threads/teleport/CommandBlock';
-import { TerrainWait } from '@/components/terrain/TerrainWait';
+import { SandboxWait } from '@/components/terrain/SandboxWait';
 import { formatBytes } from '@/lib/format';
 import { dockHashFor } from '@/threads/dock/dockState';
 import type { ThreadData } from '@/types/threads';
 
-export type FileStateKind = 'on_device' | 'destroyed' | 'closed_destroyed' | 'waking' | 'too_large' | 'binary' | 'read_only_viewer';
+export type FileStateKind = 'on_device' | 'destroyed' | 'closed_destroyed' | 'not_created' | 'waking' | 'too_large' | 'binary' | 'read_only_viewer';
 
 function Frame({ kind, icon, title, children }: { kind: FileStateKind; icon: ReactNode; title: string; children?: ReactNode }) {
     return (
@@ -20,9 +20,9 @@ function Frame({ kind, icon, title, children }: { kind: FileStateKind; icon: Rea
     );
 }
 
-type Props = { state: FileStateKind; canDrive: boolean; thread: ThreadData; canRestore?: boolean; restoring?: boolean; waitingForSlot?: boolean; file?: { name: string; size: number } };
+type Props = { state: FileStateKind; canDrive: boolean; thread: ThreadData; canRestore?: boolean; restoring?: boolean; waitingForSlot?: boolean; isHeld?: boolean; file?: { name: string; size: number } };
 
-export function FileStates({ state, canDrive, thread, canRestore, restoring, waitingForSlot, file }: Props) {
+export function FileStates({ state, canDrive, thread, canRestore, restoring, waitingForSlot, isHeld = false, file }: Props) {
     switch (state) {
         case 'on_device':
             return (
@@ -31,32 +31,32 @@ export function FileStates({ state, canDrive, thread, canRestore, restoring, wai
                     <CommandBlock command={`yak teleport ${thread.name}`} testId="files-teleport-command" />
                 </Frame>
             );
-        case 'destroyed':
+        case 'destroyed': {
+            // Only a first start that failed leaves a thread without a sandbox here.
+            const isCreateFailed = thread.sandboxState === 'none';
+
             return (
-                <Frame kind="destroyed" icon={<RefreshCw size={20} />} title="The sandbox was removed">
-                    <p className="mb-3">Files are not available until the sandbox is restored.</p>
+                <Frame kind="destroyed" icon={<RefreshCw size={20} />} title={isCreateFailed ? 'The sandbox could not be created' : 'The sandbox was removed'}>
+                    <p className="mb-3">{isCreateFailed ? 'Files show up here once the sandbox is created.' : 'Files are not available until the sandbox is restored.'}</p>
                     {canDrive && (canRestore ?? true) && (
                         <Button variant="secondary" onClick={() => router.post(`/threads/${thread.id}/restore/retry`, {}, { preserveScroll: true })} data-testid="files-restore">
-                            Restore sandbox
+                            {isCreateFailed ? 'Try again' : 'Restore sandbox'}
                         </Button>
                     )}
                 </Frame>
             );
+        }
         case 'closed_destroyed':
             return (
                 <Frame kind="closed_destroyed" icon={<Lock size={20} />} title="This thread is closed">
                     <p>Its sandbox was removed when the thread closed, so its files can no longer be browsed.</p>
                 </Frame>
             );
+        case 'not_created':
         case 'waking': {
-            const label = restoring ? 'Restoring the sandbox' : waitingForSlot ? 'Waiting for a free sandbox' : 'Waking the sandbox';
+            const title = restoring ? 'Restoring the sandbox' : waitingForSlot ? 'Waiting for a free sandbox' : state === 'not_created' ? (isHeld ? 'Waiting to create the sandbox' : 'Creating the sandbox') : 'Waking the sandbox';
 
-            return (
-                <div className="flex flex-1 flex-col justify-center gap-3 px-4 sm:px-8" data-testid="files-state-waking">
-                    <TerrainWait steps={[{ key: 'sandbox', label, state: 'current' }]} current={label} testId="files-waking" />
-                    <p className="pl-[150px] text-[13px] text-muted max-sm:pl-0">Files appear as soon as it is awake.</p>
-                </div>
-            );
+            return <SandboxWait title={title} subtitle={isHeld && state === 'not_created' ? 'Yak creates the sandbox when it starts on your message.' : 'The files show up here by themselves.'} testId={`files-state-${state}`} />;
         }
         case 'too_large':
             return (

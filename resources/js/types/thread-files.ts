@@ -1,6 +1,6 @@
 export type FileScope = 'repo' | 'sandbox';
 
-export type FileState = 'ready' | 'waking' | 'on_device' | 'destroyed' | 'closed_destroyed';
+export type FileState = 'ready' | 'waking' | 'on_device' | 'destroyed' | 'closed_destroyed' | 'not_created';
 
 export type FileEntryData = {
     name: string;

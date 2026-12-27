@@ -47,6 +47,9 @@ it('builds each state from recorded state', function (Closure $make, ?string $de
     'no manifest' => [fn () => previewRunningThread(), 'no_manifest', 'no_manifest'],
     'invalid manifest' => [fn () => previewRunningThread(), 'invalid_manifest', 'invalid_manifest'],
     'destroyed' => [fn () => Thread::factory()->destroyed()->create(), null, 'destroyed'],
+    'not created yet' => [fn () => Thread::factory()->create(), null, 'not_created'],
+    'not created, no free place' => [fn () => Thread::factory()->create(['blocked_reason' => 'waiting_for_sandbox']), null, 'waiting_for_slot'],
+    'could not be created' => [fn () => Thread::factory()->create(['blocked_reason' => 'restore_failed']), null, 'create_failed'],
     'closed' => [fn () => Thread::factory()->paused()->closed()->create(), null, 'closed'],
     'local machine' => [fn () => Thread::factory()->ownedByDevice()->create(), null, 'local_machine'],
     'waiting for slot' => [fn () => Thread::factory()->paused()->create(['sandbox_state' => 'starting', 'blocked_reason' => 'waiting_for_sandbox']), null, 'waiting_for_slot'],
@@ -99,6 +102,13 @@ it('lets whoever can see the thread restore a destroyed preview', function () {
         ->and(panelState($thread, $guest)['canRestore'])->toBeTrue()
         ->and(panelState($thread, User::factory()->create())['canRestore'])->toBeFalse()
         ->and(panelState(Thread::factory()->paused()->closed()->create())['canRestore'])->toBeFalse();
+});
+
+it('offers a new try only for a sandbox that could not be created', function () {
+    $owner = User::factory()->create();
+
+    expect(panelState(Thread::factory()->private($owner)->create(['blocked_reason' => 'restore_failed']), $owner)['canRestore'])->toBeTrue()
+        ->and(panelState(Thread::factory()->private($owner)->create(), $owner)['canRestore'])->toBeFalse();
 });
 
 it('uses the primary repository as the label', function () {

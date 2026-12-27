@@ -55,7 +55,7 @@ export function usePreviewStatus(threadId: string, initial: Initial, isShown: bo
                 .then((body) => {
                     if (body !== null) {
                         setStatus(body);
-                        if (restoring && body.state !== 'destroyed') {
+                        if (restoring && body.state !== 'destroyed' && body.state !== 'create_failed') {
                             setRestoring(false);
                         }
                     }
@@ -71,7 +71,8 @@ export function usePreviewStatus(threadId: string, initial: Initial, isShown: bo
         };
     }, [threadId, shouldPoll, restoring]);
 
-    const isWaking = isShown && isTransitional(status.state);
+    // A sandbox that is still to be created has nothing to wake: the thread's own turn creates it.
+    const isWaking = isShown && isTransitional(status.state) && status.state !== 'not_created';
 
     useEffect(() => {
         if (!isWaking) {

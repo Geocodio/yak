@@ -54,6 +54,9 @@ it('reports each state without running anything', function (array $setup, string
 })->with([
     'paused' => [[['sandbox_state' => ThreadSandboxState::Paused]], 'waking_sandbox'],
     'destroyed' => [[['sandbox_state' => ThreadSandboxState::Destroyed]], 'destroyed'],
+    'not created yet' => [[['sandbox_state' => ThreadSandboxState::None, 'sandbox_container' => null]], 'not_created'],
+    'not created, no free place' => [[['sandbox_state' => ThreadSandboxState::None, 'sandbox_container' => null, 'blocked_reason' => 'waiting_for_sandbox']], 'waiting_for_slot'],
+    'could not be created' => [[['sandbox_state' => ThreadSandboxState::None, 'sandbox_container' => null, 'blocked_reason' => 'restore_failed']], 'create_failed'],
     'closed' => [[['status' => ThreadStatus::Closed]], 'closed'],
     'starting' => [[[], 'starting'], 'starting_dev_server'],
     'failing' => [[[], 'failing'], 'failing'],

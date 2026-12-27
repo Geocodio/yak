@@ -15,6 +15,8 @@ class ThreadPreviewStatusController extends Controller
     {
         abort_unless($access->canSee($request->user(), $thread), 404);
 
-        return response()->json($status->for($thread));
+        $preview = $status->for($thread);
+
+        return response()->json([...$preview, 'state' => $status->webState($thread, $preview['state'])]);
     }
 }

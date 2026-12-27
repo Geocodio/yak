@@ -143,3 +143,17 @@ test('shows why a folder cannot be opened instead of a failed request', async ({
     await expect(page.getByTestId('files-locked')).toContainText("This folder can't be opened");
     await expect(page.getByTestId('files-locked')).toContainText('Yak keeps GitHub sign-ins here.');
 });
+
+test('says that the sandbox is being created, and shows the files once it runs', async ({ yak, page }) => {
+    yak.answer('GET', '/threads/thread01/files', { status: 409, json: { state: 'not_created', waitingForSlot: false } });
+    await yak.open('thread/files/editor', (props) => (Object.assign(props.thread, { sandboxState: 'none' }), void (props.composer.state = 'working')), filesTab);
+
+    await expect(page.getByTestId('files-state-not_created')).toContainText('Creating the sandbox');
+    await expect(page.getByText('The sandbox was removed')).toHaveCount(0);
+
+    serveFile(yak);
+    (yak.props.thread as { sandboxState: string }).sandboxState = 'running';
+    yak.append('thread', { status: 'open', sandboxState: 'running', runnerState: 'busy', blockedReason: null, showKey: 'sandbox-created' });
+
+    await expect(page.getByTestId('files-tree-item')).toBeVisible();
+});

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { addressFor, previewReferrerPolicy, previewSandbox, isDesktopSafari, isTransitional, stepStatuses, widthFor, APP_NOTES_READY_MS, appNotesUnavailableReason, previewViewFor, textPageLanguage } from './previewState.ts';
+import { addressFor, previewReferrerPolicy, previewSandbox, isDesktopSafari, isSandboxHeld, isTransitional, stepStatuses, widthFor, APP_NOTES_READY_MS, appNotesUnavailableReason, previewViewFor, textPageLanguage } from './previewState.ts';
 
 const macSafari = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15';
 const macChrome = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
@@ -23,6 +23,7 @@ test('widths', () => {
 
 test('wake steps follow the state', () => {
     assert.deepEqual(stepStatuses('waking_sandbox'), ['active', 'pending', 'pending']);
+    assert.deepEqual(stepStatuses('not_created'), ['active', 'pending', 'pending']);
     assert.deepEqual(stepStatuses('sandbox_asleep'), ['active', 'pending', 'pending']);
     assert.deepEqual(stepStatuses('starting_dev_server'), ['done', 'active', 'pending']);
     assert.deepEqual(stepStatuses('ready'), ['done', 'done', 'done']);
@@ -31,8 +32,17 @@ test('wake steps follow the state', () => {
 
 test('only waking states poll', () => {
     assert.equal(isTransitional('starting_dev_server'), true);
+    assert.equal(isTransitional('not_created'), true);
+    assert.equal(isTransitional('create_failed'), false);
     assert.equal(isTransitional('ready'), false);
     assert.equal(isTransitional('closed'), false);
+});
+
+test('a missing sandbox is held while the thread is blocked or nothing runs in it', () => {
+    assert.equal(isSandboxHeld(null, 'working'), false);
+    assert.equal(isSandboxHeld(null, 'readonly'), false);
+    assert.equal(isSandboxHeld(null, 'stopped'), true);
+    assert.equal(isSandboxHeld('usage_limit', 'working'), true);
 });
 
 test('the address keeps the host and takes the typed path', () => {

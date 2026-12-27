@@ -24,7 +24,7 @@ import { SharedFileView } from './SharedFileView';
 import { VariantsView } from './VariantsView';
 import { showsVariantsFor, variantFiles } from '@/threads/decisions/decisionWords';
 import { TargetSwitcher } from './TargetSwitcher';
-import { addressFor, isDesktopSafari, previewViewFor, rememberedPreviewView, rememberPreviewView, textPageLanguage, type DeviceWidth, type PreviewView } from './previewState';
+import { addressFor, isDesktopSafari, isSandboxHeld, previewViewFor, rememberedPreviewView, rememberPreviewView, textPageLanguage, type DeviceWidth, type PreviewView } from './previewState';
 import { RequestsView } from './requests/RequestsView';
 import { ViewSwitch } from './ViewSwitch';
 import { usePreviewStatus } from './usePreviewStatus';
@@ -378,6 +378,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
                     log={status.log}
                     error={status.error}
                     isRestoring={restoring}
+                    isHeld={target.threadId === thread.id && isSandboxHeld(thread.blockedReason, composerState)}
                     onRestore={requestRestore}
                     onRetry={requestRetry}
                     setup={target.threadId === thread.id ? preview.setup : null}

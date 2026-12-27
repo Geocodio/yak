@@ -17,6 +17,7 @@ import { EditorNotices } from './EditorNotices';
 import { FileBrowser } from './FileBrowser';
 import { FilesRepositoryTabs } from './FilesRepositoryTabs';
 import { FileStates } from './FileStates';
+import { isSandboxHeld } from '../preview/previewState';
 import { ImageView } from '../images/ImageView';
 import { imageTypeOf } from '../images/imageFiles';
 import { isWithoutRepository } from '@/threads/workspaceRepository';
@@ -54,11 +55,11 @@ export default function FilesPanel(props: PanelProps & { isShown?: boolean }) {
     );
 }
 
-function FilesPanelBody({ thread, canDrive, diff = null, focusRequest = null, modeSwitch, onOpenChanges, notes, sharedFiles, onOpenSharedFile, onPersonNavigate, repo, repositoryTabs, isShown = true }: PanelProps & { repo: string | null; repositoryTabs: ReactNode; isShown?: boolean }) {
+function FilesPanelBody({ thread, composerState, canDrive, diff = null, focusRequest = null, modeSwitch, onOpenChanges, notes, sharedFiles, onOpenSharedFile, onPersonNavigate, repo, repositoryTabs, isShown = true }: PanelProps & { repo: string | null; repositoryTabs: ReactNode; isShown?: boolean }) {
     const { isLayerOn } = useMultiplayer(thread);
     const [scope, setScope] = useState<FileScope>('repo');
     const [sourceShown, setSourceShown] = useState<Set<string>>(new Set());
-    const tree = useFileTree(thread.id, scope, repo);
+    const tree = useFileTree(thread.id, scope, repo, thread.sandboxState);
     const files = useOpenFile(thread.id, repo);
     const repoName = repo ?? thread.repo;
     const active = files.openFiles.find((file) => file.path === files.activePath) ?? null;
@@ -173,7 +174,7 @@ function FilesPanelBody({ thread, canDrive, diff = null, focusRequest = null, mo
                 </div>
                 <div className="flex min-w-0 flex-1 flex-col">
                     {unavailable !== null ? (
-                        <FileStates state={unavailable} canDrive={canDrive} thread={thread} canRestore={tree.detail?.canRestore} restoring={tree.detail?.restoring} waitingForSlot={tree.detail?.waitingForSlot} />
+                        <FileStates state={unavailable} canDrive={canDrive} thread={thread} canRestore={tree.detail?.canRestore} restoring={tree.detail?.restoring} waitingForSlot={tree.detail?.waitingForSlot} isHeld={isSandboxHeld(thread.blockedReason, composerState)} />
                     ) : active === null ? (
                         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-8 text-center" data-testid="files-empty">
                             <div className="flex size-12 items-center justify-center rounded-full bg-sidebar text-muted">
