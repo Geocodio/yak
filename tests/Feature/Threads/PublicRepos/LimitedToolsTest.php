@@ -25,6 +25,7 @@ use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\PublicRepos\LimitCardPublisher;
 use App\Services\Threads\PublicRepos\PublicRepoToolRouter;
 use App\Services\Threads\ThreadEventPublisher;
+use App\Services\Threads\ThreadFactory;
 use App\Services\Threads\YakToolRouter;
 use App\YakPromptBuilder;
 use Illuminate\Support\Facades\DB;
@@ -312,6 +313,23 @@ it('reads no separate thread, which text of another thread started, unless a per
     actAs(null);
     expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $target->public_id])->content)->toBe(ThreadTarget::NOT_FOUND)
         ->and(callLimitedToolsTool($thread, 'find_threads')->content)->not->toContain($target->public_id);
+
+    actAs(User::factory()->create());
+    expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $target->public_id])->content)->toContain('Fixed the parser.');
+});
+
+it('reads no separate thread after its request moved on with /clear, unless a person asked', function (): void {
+    $thread = limitedToolsThread();
+    $target = limitedToolsThread(['result_summary' => 'Fixed the parser.']);
+    $task = YakTask::factory()->create(['thread_id' => $target->id, 'repo' => $target->repo, 'context' => json_encode([YakTask::STARTED_FROM_THREAD => 1])]);
+    $second = app(ThreadFactory::class)->continuing($target, $task);
+    $third = app(ThreadFactory::class)->continuing($second, $task->fresh());
+
+    actAs(null);
+    foreach ([$target, $second, $third] as $readable) {
+        expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $readable->public_id])->content)->toBe(ThreadTarget::NOT_FOUND)
+            ->and(callLimitedToolsTool($thread, 'find_threads')->content)->not->toContain($readable->public_id);
+    }
 
     actAs(User::factory()->create());
     expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $target->public_id])->content)->toContain('Fixed the parser.');

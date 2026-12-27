@@ -49,10 +49,27 @@ class ThreadReadAccess
     {
         $rootId = $thread->root_thread_id ?? $thread->id;
 
-        return YakTask::query()->withoutGlobalScopes()->where('thread_id', $rootId)->where('context', 'like', '%"' . YakTask::STARTED_FROM_THREAD . '":%')->exists()
+        return YakTask::query()->withoutGlobalScopes()->whereIn('thread_id', self::withContinuations($rootId))->where('context', 'like', '%"' . YakTask::STARTED_FROM_THREAD . '":%')->exists()
             || DB::table('thread_tool_calls')
                 ->whereIn('tool', ['connection_call', 'find_threads', 'read_thread'])
                 ->whereIn('thread_id', Thread::query()->withoutGlobalScopes()->whereKey($rootId)->orWhere('root_thread_id', $rootId)->select('id'))
                 ->exists();
+    }
+
+    /**
+     * The thread and every thread that goes on from it: `/clear` and a move take the first request, with its marker, to
+     * the next thread, and its text stays behind in this one.
+     *
+     * @return list<int>
+     */
+    private static function withContinuations(int $threadId): array
+    {
+        $ids = [];
+
+        for ($next = [$threadId]; $next !== []; $next = array_values(array_diff(Thread::query()->withoutGlobalScopes()->whereIn('continued_from_thread_id', $next)->pluck('id')->all(), $ids))) {
+            $ids = [...$ids, ...$next];
+        }
+
+        return $ids;
     }
 }
