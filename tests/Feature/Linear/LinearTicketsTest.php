@@ -136,6 +136,18 @@ it('shows the open thread of a ticket, and the closed one only for a finished ti
         ->and($tickets['ENG-5']['thread'])->toBeNull();
 });
 
+it('takes the assignee of a thread link only when it is newer than the list', function (): void {
+    linearConnection();
+    $link = ThreadLinearIssue::factory()->create(['thread_id' => Thread::factory()->closed()->create(['owner_user_id' => $this->jane->id])->id, 'linear_issue_id' => 'id-ENG-1', 'identifier' => 'ENG-1', 'assignee_email' => 'jane@example.com']);
+    $this->travel(1)->minutes();
+    fakeLinearTickets(['free' => [ticketNode('ENG-1')]]);
+    expect(listedTickets()['ENG-1']['isMine'])->toBeFalse();
+
+    $this->travel(1)->minutes();
+    $link->touch();
+    $this->getJson(route('threads.linear-tickets'))->assertJsonPath('fetched.data.tickets.0.isMine', true);
+});
+
 it('suggests the repository of the last ticket of a team', function (): void {
     linearConnection();
     foreach (['acme/old' => 'ENG-1', 'acme/app' => 'ENG-2', 'acme/site' => 'WEB-1'] as $repo => $identifier) {

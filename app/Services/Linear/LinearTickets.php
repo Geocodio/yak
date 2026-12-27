@@ -75,7 +75,7 @@ class LinearTickets
             'movesTickets' => $connection?->move_issues_to_started_state === true,
             'isPersonPicked' => $viewer->linear_email !== null,
             'email' => $viewer->linearEmail(),
-            'fetched' => [...$fetched, 'data' => $fetched['data'] === null ? null : $this->withThreads($viewer, $fetched['data'])],
+            'fetched' => [...$fetched, 'data' => $fetched['data'] === null ? null : $this->withThreads($viewer, $fetched['data'], (string) $fetched['updatedAt'])],
         ];
     }
 
@@ -218,11 +218,12 @@ class LinearTickets
 
     /**
      * @param  RawList  $list
+     * @param  string  $listedAt  when Linear gave the list
      * @return array<string, mixed>
      */
-    private function withThreads(User $viewer, array $list): array
+    private function withThreads(User $viewer, array $list, string $listedAt): array
     {
-        $links = ThreadLinearIssue::query()->whereIn('linear_issue_id', array_column($list['tickets'], 'id'))->get(['thread_id', 'linear_issue_id', 'assignee_email']);
+        $links = ThreadLinearIssue::query()->whereIn('linear_issue_id', array_column($list['tickets'], 'id'))->get(['thread_id', 'linear_issue_id', 'assignee_email', 'updated_at']);
         // A thread the person may not see leaves no trace, not even that somebody works on the ticket.
         $threads = Thread::query()->withoutVisibilityScope()->visibleTo($viewer)
             ->whereKey($links->pluck('thread_id')->unique())
@@ -230,6 +231,8 @@ class LinearTickets
             ->get()
             ->sortByDesc(fn (Thread $thread): array => [$thread->isOpen(), $thread->owner_user_id === $viewer->id, $thread->last_activity_at?->getTimestamp() ?? 0, $thread->id]);
         $linksByTicket = $links->groupBy('linear_issue_id');
+        // Starting a thread assigns the ticket, which the list hears of with its next read. An older link knows less than the list.
+        $newlyAssigned = $links->filter(fn (ThreadLinearIssue $link): bool => $link->updated_at?->gte($listedAt) === true && $viewer->isInLinearAs($link->assignee_email))->pluck('linear_issue_id')->all();
         $chosen = [];
 
         foreach ($list['tickets'] as $ticket) {
@@ -247,14 +250,13 @@ class LinearTickets
 
         return [
             ...$list,
-            'tickets' => array_map(function (array $ticket) use ($viewer, $chosen, $rows, $linksByTicket): array {
+            'tickets' => array_map(function (array $ticket) use ($viewer, $chosen, $rows, $newlyAssigned): array {
                 $thread = $chosen[$ticket['id']] ?? null;
                 $row = $thread === null ? null : $rows->get($thread->public_id);
 
                 return [
                     ...$ticket,
-                    // Starting a thread assigns the ticket, which the list hears of with its next read.
-                    'isMine' => $ticket['isMine'] || $linksByTicket->get($ticket['id'], collect())->contains(fn (ThreadLinearIssue $link): bool => $viewer->isInLinearAs($link->assignee_email)),
+                    'isMine' => $ticket['isMine'] || in_array($ticket['id'], $newlyAssigned, true),
                     'thread' => $thread === null ? null : [
                         'id' => $thread->public_id,
                         'state' => $row['viewerState'] ?? 'closed',
