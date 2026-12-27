@@ -179,6 +179,14 @@ test('usage counts questions as their own work and lists only your own', functio
     $this->get('/costs?repo=acme/app')->assertInertia(fn (Assert $page) => $page->where('summary.claudeCode.amount', 0));
 });
 
+test('Claude does not hear of a thread that the person can no longer open', function (): void {
+    $thread = Thread::factory()->create(['title' => 'Hidden work', 'created_by_user_id' => User::factory()->create()->id, 'visibility' => ThreadVisibility::Private]);
+    AskMessage::factory()->answered('Two rules match.')->create(['user_id' => $this->person->id, 'thread_id' => $thread->id]);
+    askYak($this->person, 'How far is it?');
+
+    expect(askCommandsTo(askSessionOf($this->person), 'turn')[0]['text'])->toContain('Two rules match.')->not->toContain('Hidden work')->not->toContain($thread->public_id);
+});
+
 test('Claude hears that a question became a thread', function (): void {
     $thread = Thread::factory()->create(['title' => 'Fix the login redirect', 'created_by_user_id' => $this->person->id]);
     $message = AskMessage::factory()->answered('Two rules match.')->create(['user_id' => $this->person->id]);

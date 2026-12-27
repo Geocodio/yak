@@ -16,6 +16,7 @@ use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\Threads\AuthProxyPlaceholders;
 use App\Services\Threads\Contracts\BrokerStreams;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -361,13 +362,22 @@ class AskSessions
         return implode("\n\n", [...$parts, "The person asks:\n{$message->question}"]);
     }
 
+    /** The thread a question became. One the person can no longer open is not named, as on the page. */
+    private function threadLink(User $person, AskMessage $message): ?string
+    {
+        $thread = $message->thread;
+
+        return $thread !== null && Gate::forUser($person)->allows('view', $thread) ? "[{$thread->title}](/threads/{$thread->public_id})" : null;
+    }
+
     private function earlierText(User $person, AskMessage $before): string
     {
         $parts = [];
         $length = 0;
 
         foreach ($person->askMessages()->where('id', '<', $before->id)->with('thread')->latest('id')->lazy(50) as $message) {
-            $became = $message->thread === null ? null : "(This became the thread [{$message->thread->title}](/threads/{$message->thread->public_id}).)";
+            $thread = $this->threadLink($person, $message);
+            $became = $thread === null ? null : "(This became the thread {$thread}.)";
             $part = "Person: {$message->question}\nYak: " . (implode("\n", array_filter([$message->answer, $became])) ?: '(no answer)');
             $length += mb_strlen($part);
 
