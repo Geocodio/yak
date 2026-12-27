@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use Database\Factories\AskPictureFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -19,6 +21,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class AskPicture extends Model
 {
+    /** @use HasFactory<AskPictureFactory> */
+    use HasFactory;
+
     /** Everything but the body, which is large. */
     public const array WITHOUT_BODY = ['id', 'ask_message_id', 'is_drawing', 'title', 'width', 'height'];
 

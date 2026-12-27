@@ -142,10 +142,9 @@ describe('a screenshot', function (): void {
 
 test('ticked pictures become files of the thread, and no picture of somebody else goes along', function (): void {
     Repository::factory()->create(['slug' => 'acme/app', 'is_default' => true]);
-    $keep = fn (AskMessage $message, bool $isDrawing, string $title): AskPicture => $message->pictures()->create(['is_drawing' => $isDrawing, 'title' => $title, 'width' => 40, 'height' => 20, 'body' => $isDrawing ? ASK_DRAWING : base64_encode('webp bytes')]);
-    $shot = $keep($this->message, false, 'The page');
-    $drawing = $keep($this->message, true, 'How it works');
-    $other = $keep(AskMessage::factory()->answered()->create(), false, 'Of somebody else');
+    $shot = AskPicture::factory()->create(['ask_message_id' => $this->message->id, 'title' => 'The page']);
+    $drawing = AskPicture::factory()->drawing()->create(['ask_message_id' => $this->message->id, 'title' => 'How it works']);
+    $other = AskPicture::factory()->create();
 
     $this->actingAs($this->person)->post('/ask/threads', [
         'send_key' => (string) Str::uuid(), 'message_id' => $this->message->id, 'title' => 'Fix it', 'repo' => 'acme/app', 'mode' => 'fix', 'visibility' => 'private',
@@ -162,7 +161,7 @@ test('ticked pictures become files of the thread, and no picture of somebody els
 });
 
 test('a thread that does not start keeps no file', function (): void {
-    $picture = $this->message->pictures()->create(['is_drawing' => false, 'title' => 'The page', 'width' => 4, 'height' => 2, 'body' => base64_encode('x')]);
+    $picture = AskPicture::factory()->create(['ask_message_id' => $this->message->id]);
     Repository::factory()->create(['slug' => 'acme/app']);
     $this->mock(ThreadStarter::class)->shouldReceive('start')->andThrow(new ThreadAccountUnavailable('No account.'));
 
