@@ -468,6 +468,18 @@ it('downloads an image of a listed ticket in a job, and no other image', functio
     $this->get(route('threads.linear-tickets.image', ['SEC-1', basename($match[1])]))->assertNotFound();
 });
 
+it('counts the images of a ticket apart from the other requests of the start screen', function (): void {
+    pickTicket();
+    $remaining = fn (): int => (int) $this->getJson(route('threads.linear-tickets'))->headers->get('X-RateLimit-Remaining');
+    $before = $remaining();
+
+    foreach (range(1, 5) as $ignored) {
+        $this->get(route('threads.linear-tickets.image', ['ENG-1', str_repeat('a', 20)]));
+    }
+
+    expect($remaining())->toBe($before - 1);
+});
+
 it('says that an image did not load, and tries again when asked', function (): void {
     pickTicket('![clip](https://uploads.linear.app/a/clip.mp4)');
     $url = route('threads.linear-tickets.image', ['ENG-1', substr(sha1('https://uploads.linear.app/a/clip.mp4'), 0, 20)]);

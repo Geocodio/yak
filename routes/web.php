@@ -795,7 +795,7 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get('threads/new/linear-tickets/{identifier}/images/{name}', [LinearTicketController::class, 'image'])
         ->where(['identifier' => '[A-Z][A-Z0-9]*-\d+', 'name' => '[0-9a-f]{20}'])
-        ->middleware('throttle:240,1')
+        ->middleware('throttle:240,1,linear-ticket-image')
         ->name('threads.linear-tickets.image');
 
     Route::get('threads/new/linear-people', [LinearTicketController::class, 'people'])
