@@ -21,6 +21,7 @@ use App\Models\Artifact;
 use App\Models\ClaudeAccount;
 use App\Models\Connection;
 use App\Models\Repository;
+use App\Models\TaskAttachment;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadConnectionUse;
@@ -387,6 +388,22 @@ it('starts a thread for a person who asked in another channel', function (string
 
     expect($result->isError)->toBeFalse($result->content)->and(separateFrom($from)?->owner_user_id)->toBe($this->person->id);
 })->with(['slack', 'linear', 'github', 'email']);
+
+it('checks the sensitive connections also when the copy stopped halfway', function () {
+    Storage::fake('artifacts');
+    User::factory()->create();
+    $from = threadAsking($this->person);
+    startSeparate($from, ['files' => ['plan.md', 'sample.csv']]);
+    $task = separateFrom($from)->tasks()->sole();
+    TaskAttachment::storeContent('plan.md', '# Plan', 'text/markdown', ['yak_task_id' => $task->id]);
+    ThreadConnectionUse::query()->create(['root_thread_id' => $from->id, 'connection_id' => Connection::factory()->create(['is_sensitive' => true, 'access' => ConnectionAccess::Chosen])->id]);
+
+    Queue::pushed(StartSeparateThreadJob::class)->sole()->failed(new RuntimeException('timeout'));
+
+    expect($task->attachments()->count())->toBe(0)
+        ->and(separateCard($from, $this->person))->toMatchArray(['state' => 'started', 'files' => 0]);
+    Queue::assertPushed(RunYakJob::class, 1);
+});
 
 it('gives the tool and its rule only to a main thread that works for people', function (array $attributes, bool $isOffered) {
     $thread = Thread::factory()->create($attributes);

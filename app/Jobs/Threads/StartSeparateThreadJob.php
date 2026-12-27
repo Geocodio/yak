@@ -52,15 +52,24 @@ class StartSeparateThreadJob implements ShouldQueue
         }
 
         $copied = $briefFiles->copy($this->files, $from, $task);
+        $this->start($thread, $from, $task, count($copied['attachmentIds']), $copied['missing']);
+    }
+
+    /**
+     * Gives the thread the limits of the sensitive connections that the first thread read. The turn there went on after it
+     * asked for this thread, so a file can hold what it read since. False, without the files, when a reader may not use one.
+     */
+    private function carriesLimits(Thread $thread, Thread $from, YakTask $task): bool
+    {
         $sensitivity = app(ConnectionSensitivity::class);
 
-        // The turn went on after it asked for this thread, so a file can hold what it read from a sensitive connection since.
-        if (! $sensitivity->mayCarryInto($thread, $from) || ! $sensitivity->carryInto($thread, $from, User::query()->find($task->started_by_user_id), $from->runs()->max('id'))) {
-            TaskAttachment::query()->withoutGlobalScopes()->whereKey($copied['attachmentIds'])->get()->each->delete();
-            $copied = ['attachmentIds' => [], 'missing' => array_map(fn (string $name): string => "{$name} (this thread read a sensitive connection)", $this->files)];
+        if ($sensitivity->mayCarryInto($thread, $from) && $sensitivity->carryInto($thread, $from, User::query()->find($task->started_by_user_id), $from->runs()->max('id'))) {
+            return true;
         }
 
-        $this->start($thread, $from, $task, count($copied['attachmentIds']), $copied['missing']);
+        $task->attachments()->withoutGlobalScopes()->get()->each(fn (TaskAttachment $attachment) => $attachment->delete());
+
+        return false;
     }
 
     public function failed(Throwable $exception): void
@@ -100,6 +109,11 @@ class StartSeparateThreadJob implements ShouldQueue
     private function start(Thread $thread, Thread $from, YakTask $task, int $files, array $missing): void
     {
         if ($thread->isOpen() && ! $thread->runs()->exists()) {
+            if ($files > 0 && ! $this->carriesLimits($thread, $from, $task)) {
+                $files = 0;
+                $missing = array_map(fn (string $name): string => "{$name} (this thread read a sensitive connection)", $this->files);
+            }
+
             if ($missing !== []) {
                 $task->update(['description' => $task->description . "\n\nThese files could not come along: " . implode(', ', $missing) . '. Ask for the ones you need.']);
             }
