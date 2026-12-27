@@ -89,6 +89,8 @@ test('a drawing that could do harm or has no size is refused with a reason', fun
 })->with([
     'a script' => ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><script>alert(1)</script></svg>', 'not valid'],
     'a picture from elsewhere' => ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><image href="https://example.com/a.png"/></svg>', 'not valid'],
+    'an animation' => ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect><animate attributeName="x"/></rect></svg>', 'cannot have <animate>'],
+    'no namespace' => ['<svg viewBox="0 0 1 1"/>', 'cannot have <svg>'],
     'no size' => ['<svg xmlns="http://www.w3.org/2000/svg"/>', 'needs a viewBox'],
     'too large' => [fn (): string => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1">' . str_repeat('<g/>', 20_000) . '</svg>', 'too large'],
 ]);

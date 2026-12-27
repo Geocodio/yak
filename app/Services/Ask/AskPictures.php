@@ -13,6 +13,8 @@ use App\Models\YakTask;
 use App\Services\Connections\ConnectionSensitivity;
 use App\Services\SvgLogoValidator;
 use App\Support\SecretRedactor;
+use DOMDocument;
+use DOMElement;
 use GdImage;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
@@ -32,6 +34,9 @@ class AskPictures
     private const int MAX_PER_QUESTION = 8;
 
     private const int MAX_DRAWING_CHARACTERS = 60_000;
+
+    /** What a drawing is made of; mirrored by `resources/js/ask/pictures.ts`. Nothing here moves, runs or leads somewhere. */
+    private const array ELEMENTS = ['svg', 'g', 'defs', 'symbol', 'use', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan', 'textPath', 'marker', 'linearGradient', 'radialGradient', 'stop', 'clipPath', 'mask', 'pattern', 'title', 'desc', 'style', 'filter', 'feGaussianBlur', 'feOffset', 'feMerge', 'feMergeNode', 'feDropShadow'];
 
     private const int WIDTH = 1600;
 
@@ -53,6 +58,12 @@ class AskPictures
 
         if (! $this->svg->isSafe($svg)) {
             throw new PictureRefused('The drawing is not valid. Send one well-formed <svg> with xmlns, without scripts, foreignObject or links.');
+        }
+
+        foreach ($this->elementsOf($svg) as $element) {
+            if ($element->namespaceURI !== 'http://www.w3.org/2000/svg' || ! in_array($element->localName, self::ELEMENTS, true)) {
+                throw new PictureRefused("A drawing cannot have <{$element->nodeName}>. Use shapes, paths and text, with xmlns=\"http://www.w3.org/2000/svg\".");
+            }
         }
 
         if (preg_match('/<svg\b[^>]*\bviewBox\s*=\s*["\']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)\s*["\']/', $svg, $box) !== 1 || (float) $box[1] < 1 || (float) $box[2] < 1) {
@@ -147,6 +158,15 @@ class AskPictures
         $title = mb_substr(trim((string) preg_replace('/[\[\]()\\\\`*_<>\s]+/u', ' ', SecretRedactor::redact($title))), 0, 120);
 
         return $message->pictures()->create(['is_drawing' => $isDrawing, 'title' => $title === '' ? 'Picture' : $title, 'width' => $width, 'height' => $height, 'body' => $body]);
+    }
+
+    /** @return list<DOMElement> */
+    private function elementsOf(string $svg): array
+    {
+        $document = new DOMDocument;
+        $document->loadXML($svg, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+
+        return array_values(iterator_to_array($document->getElementsByTagName('*')));
     }
 
     private function atMost(GdImage $image, int $width): GdImage

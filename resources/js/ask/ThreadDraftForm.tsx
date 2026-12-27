@@ -70,6 +70,8 @@ export function ThreadDraftForm({ id, draft, setup, sensitiveConnections = [], o
         } else if (draft.repo === null) {
             repositoryPicker.current?.querySelector('button')?.click();
         } else {
+            // The thread starts with what stands here, also when the preference changed meanwhile.
+            changeDraft(id, { visibility });
             onStart();
         }
     };

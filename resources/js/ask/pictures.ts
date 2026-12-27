@@ -8,9 +8,12 @@ const FONT_WEIGHTS = ['400', '600'];
 
 const SVG = 'http://www.w3.org/2000/svg';
 
-/** Whether a part of a drawing could run something or lead somewhere. */
-const isActive = (element: Element): boolean => ['script', 'foreignObject', 'parsererror'].includes(element.localName)
-    || [...element.attributes].some(({ localName, value }) => /^on/i.test(localName) || (localName === 'href' && !value.trim().startsWith('#')));
+/** What a drawing is made of; mirrors `AskPictures::ELEMENTS`. */
+const ELEMENTS = new Set(['svg', 'g', 'defs', 'symbol', 'use', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan', 'textPath', 'marker', 'linearGradient', 'radialGradient', 'stop', 'clipPath', 'mask', 'pattern', 'title', 'desc', 'style', 'filter', 'feGaussianBlur', 'feOffset', 'feMerge', 'feMergeNode', 'feDropShadow']);
+
+/** Whether a part of a drawing only draws: it cannot run something or lead somewhere. */
+const isDrawn = (element: Element): boolean => element.namespaceURI === SVG && ELEMENTS.has(element.localName)
+    && [...element.attributes].every(({ localName, value }) => !/^on/i.test(localName) && (localName !== 'href' || value.trim().startsWith('#')));
 
 const drawings = new Map<number, Promise<string>>();
 
@@ -69,7 +72,7 @@ export async function paintedDrawing({ id, width, height }: Pick<AskPicture, 'id
     const root = drawing.documentElement;
 
     // The server checked it. A browser that reads it in another way shows nothing.
-    if (root.localName !== 'svg' || [...drawing.querySelectorAll('*')].some(isActive)) {
+    if (root.localName !== 'svg' || ![...drawing.querySelectorAll('*')].every(isDrawn)) {
         throw new Error('Not a drawing');
     }
     const style = drawing.createElementNS(SVG, 'style');

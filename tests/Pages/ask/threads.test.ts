@@ -83,7 +83,7 @@ test('without a repository Start opens the list, and the pick lets it start by k
     await page.getByTestId('repo-search').press('Enter');
     await expect(page.getByRole('button', { name: 'Repository acme/billing' })).toBeVisible();
     await page.getByTestId('ask-draft-title').press('Control+Enter');
-    expect((await yak.waitForSent('POST', '/ask/threads')).body).toMatchObject({ repo: 'acme/billing', visibility: null });
+    expect((await yak.waitForSent('POST', '/ask/threads')).body).toMatchObject({ repo: 'acme/billing', visibility: 'team' });
 });
 
 test('Escape closes the list, then the form, then the conversation, and the form keeps its words', async ({ yak, page }) => {
