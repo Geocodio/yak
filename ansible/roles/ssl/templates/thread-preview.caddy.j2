@@ -18,7 +18,12 @@
 {% if yak_thread_app_notes | default(false) %}
         handle /_yak/notes.js {
             rewrite * /yak-notes.js
-            reverse_proxy localhost:8080
+            reverse_proxy localhost:8080 {
+                # The web server lets a browser keep any script for a year. This one keeps its address across
+                # releases, so the browser asks each time whether it changed.
+                header_down Cache-Control no-cache
+                header_down -Expires
+            }
         }
 
 {% endif %}
@@ -47,13 +52,14 @@
                 encode zstd gzip
 
                 # Adds the notes script to HTML pages that are not downloads. It runs before the app's
-                # own deferred scripts, so that it sees the error that leaves a page empty.
+                # own deferred scripts, so that it sees the error that leaves a page empty. The `v` passes over
+                # copies that browsers were once told to keep for a year.
                 replace stream {
                     match {
                         header Content-Type text/html*
                         header !Content-Disposition
                     }
-                    "</head>" "<script src=\"/_yak/notes.js\" nonce=\"yaknotes\" data-yak-parent=\"https://{{ yak_domain }}\"></script></head>"
+                    "</head>" "<script src=\"/_yak/notes.js?v=2\" nonce=\"yaknotes\" data-yak-parent=\"https://{{ yak_domain }}\"></script></head>"
                 }
 
                 # Only for a repository that turned the policy rewrite on: the wake
