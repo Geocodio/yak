@@ -279,6 +279,19 @@ it('keeps the outside text that started the first thread, also over a second sep
         ->and($outsideText->started($third))->toBeTrue();
 });
 
+it('is not started by the reaper while it waits for its repository', function (array $arguments) {
+    Repository::query()->where('slug', 'acme/docs')->update(['setup_status' => 'running']);
+    $from = threadAsking($this->person);
+    startSeparate($from, ['repo' => 'acme/docs', ...$arguments]);
+    Queue::pushed(StartSeparateThreadJob::class)->each(fn (StartSeparateThreadJob $job) => app()->call([$job, 'handle']));
+
+    $this->travel(11)->minutes();
+    $this->artisan('yak:reap-lost-pending')->assertSuccessful();
+
+    expect(separateFrom($from)->tasks()->sole()->dispatched_at)->toBeNull();
+    Queue::assertNotPushed(RunYakJob::class);
+})->with(['no files' => [[]], 'files' => [['files' => ['plan.md']]]]);
+
 it('gives the tool and its rule only to a main thread that works for people', function (array $attributes, bool $isOffered) {
     $thread = Thread::factory()->create($attributes);
 
