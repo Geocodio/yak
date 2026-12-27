@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { arrivedRows, badgeCount, isFolded, legacyGroups, listGroups, movesRows, readArrangement, sortByState, toggleCollapsed } from './threadStates.ts';
+import { badgeCount, isFolded, legacyGroups, listGroups, readArrangement, sortByState, toggleCollapsed } from './threadStates.ts';
 
 const row = (id, viewerState, extra = {}) => ({ id, viewerState, needsYouReason: null, status: 'stopped', group: 'today', lastActivityAt: '2026-12-16T10:00:00Z', ...extra });
 const list = (extra = {}) => ({ starred: [], needsYou: [], threads: [], merged: [], ...extra });
@@ -34,14 +34,6 @@ test('threads without an owner sit below what needs the person, quiet and claima
     assert.deepEqual(titles(listGroups(data, by('date'))), ['date:needs_owner', 'date:today']);
     assert.equal(unowned.isLoud, false);
     assert.equal(unowned.isClaimable, true);
-});
-
-test('a claimed thread moves to another group instead of arriving as a new row', () => {
-    const before = list({ needsOwner: [row('free', 'needs_you')] });
-    const after = list({ needsYou: [row('free', 'needs_you')] });
-
-    assert.equal(movesRows(before, after, by('state')), true);
-    assert.deepEqual(arrivedRows(before, after), []);
 });
 
 test('date groups keep the day groups, with the pull requests last', () => {
@@ -85,15 +77,6 @@ test('toggling adds and removes the group key', () => {
     assert.deepEqual(toggleCollapsed(['state:merged', 'date:older'], 'state:merged'), ['date:older']);
 });
 
-test('a move is a row that changes group, not a row that comes or goes', () => {
-    const before = list({ threads: [row('a', 'working'), row('b', 'working')] });
-
-    assert.equal(movesRows(before, list({ threads: [row('a', 'review_for_you'), row('b', 'working')] }), by('state')), true);
-    assert.equal(movesRows(before, list({ threads: [row('b', 'working'), row('c', 'needs_you')] }), by('state')), false);
-    assert.equal(movesRows(before, list({ threads: [row('a', 'review_for_you'), row('b', 'working')] }), by('date')), false);
-    assert.equal(movesRows(null, before, by('state')), false);
-});
-
 test('the badge counts attention when the server sends it, and needs you otherwise', () => {
     assert.equal(badgeCount({ needsYouCount: 1, attentionCount: 3 }), 3);
     assert.equal(badgeCount({ needsYouCount: 1 }, list({ attentionCount: 2 })), 2);
@@ -105,15 +88,6 @@ test('an older server keeps Needs you above the day groups', () => {
     const groups = legacyGroups(list({ needsYou: [row('a', undefined, { needsYouReason: 'question' })], threads: [row('b', undefined, { group: 'older' })] }));
 
     assert.deepEqual(groups.map((group) => group.slug), ['needs-you', 'older']);
-});
-
-test('a refresh names the rows it brought onto the list', () => {
-    const before = list({ threads: [row('a', 'working')] });
-
-    assert.deepEqual(arrivedRows(before, list({ needsYou: [row('b', 'needs_you')], threads: [row('a', 'working')] })), ['b']);
-    assert.deepEqual(arrivedRows(before, list({ threads: [row('a', 'review_for_you')] })), []);
-    assert.deepEqual(arrivedRows(before, list({ threads: [] })), []);
-    assert.deepEqual(arrivedRows(null, before), []);
 });
 
 test('a second level splits each group and leaves Starred whole', () => {
@@ -164,12 +138,4 @@ test('snoozed threads come last in every grouping, folded until the person opens
         assert.equal(isFolded(last, toggleCollapsed([], last.key)), false);
     }
     assert.deepEqual(titles(listGroups(list({ threads: [row('a', 'your_turn')] }), by('state'))), ['state:your_turn']);
-});
-
-test('a snoozed thread moves to its group instead of leaving, and comes back without arriving', () => {
-    const awake = list({ threads: [row('a', 'your_turn')] });
-    const asleep = list({ snoozed: [row('a', 'your_turn')] });
-
-    assert.equal(movesRows(awake, asleep, by('state')), true);
-    assert.deepEqual(arrivedRows(asleep, awake), []);
 });

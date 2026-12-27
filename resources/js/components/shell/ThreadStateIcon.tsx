@@ -143,7 +143,7 @@ function shapeOf(state: ViewerState, isFailed: boolean, isQueued: boolean): Shap
 const shown = new Map<string, string>();
 
 /** True once the row with this id shows another value than it showed before, until `settle` is called. */
-export function useChange(id: string | undefined, value: string): [boolean, () => void] {
+function useChange(id: string | undefined, value: string): [boolean, () => void] {
     const [isChanged, setIsChanged] = useState(false);
 
     useEffect(() => {

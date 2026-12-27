@@ -1,3 +1,4 @@
+import type { Page } from 'playwright/test';
 import { expect, test, type Yak } from '../support/yak.ts';
 import { answerThreadList, closeViewMenu, pickThreadView } from './helpers.ts';
 
@@ -122,36 +123,122 @@ test('a list change on the live channel moves the row to its new group', async (
     await expect(page.getByTestId('rail-threads-badge')).toHaveText('3');
 });
 
-test('a thread that comes onto the list on the live channel arrives with a short motion, and the rows already there stay still', async ({ yak, page, live }) => {
+/** Notes every part of the list that fades in from now on. */
+async function recordArrivals(yak: Yak): Promise<() => Promise<string[]>> {
+    await yak.page.evaluate(() => {
+        const seen: string[] = [];
+        (window as unknown as { arrivals: string[] }).arrivals = seen;
+        const animate = Element.prototype.animate;
+        Element.prototype.animate = function (keyframes, options) {
+            if (typeof options === 'object' && options.id === 'list-arrive') {
+                seen.push((this as HTMLElement).dataset.listPart ?? '');
+            }
+
+            return animate.call(this, keyframes, options);
+        };
+    });
+
+    return () => yak.page.evaluate(() => (window as unknown as { arrivals: string[] }).arrivals);
+}
+
+test('a thread that comes onto the list on the live channel fades in, and the rows already there do not', async ({ yak, page, live }) => {
     const saved = await yak.open('threads/new', (props) => withStates(props));
     await expect(page.getByTestId('thread-row-parent01')).toBeVisible();
     await expect.poll(() => live.hasSubscriber('private-user.1')).toBe(true);
+    const arrivals = await recordArrivals(yak);
 
     const list = structuredClone(saved.props.threadList);
     list.threads.unshift({ ...list.threads.find((row: Json) => row.id === 'parent01'), id: 'arrived1', title: 'Just started', children: [] });
     answerThreadList(yak, { everyone: list });
     live.send('private-user.1', 'thread-list.changed', {});
 
-    await expect(page.getByTestId('thread-row-arrived1').getByRole('link').first()).toHaveClass(/thread-row-arrive/);
-    await expect(page.getByTestId('thread-row-parent01').getByRole('link').first()).not.toHaveClass(/thread-row-arrive/);
+    await expect(page.getByTestId('thread-row-arrived1')).toBeVisible();
+    expect(await arrivals()).toEqual(['row:arrived1']);
 });
 
-/** Notes every row that plays its arrival from now on; the class leaves when the motion ends, so a later look misses it. */
-async function recordArrivals(yak: Yak): Promise<() => Promise<string[]>> {
-    await yak.page.evaluate(() => {
-        const seen: string[] = [];
-        (window as unknown as { arrivals: string[] }).arrivals = seen;
-        const note = () => document.querySelectorAll('.thread-row-arrive').forEach((link) => {
-            const id = link.closest('[data-testid^="thread-row-"]')?.getAttribute('data-testid') ?? '';
-            if (!seen.includes(id)) {
-                seen.push(id);
-            }
-        });
-        new MutationObserver(note).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+/** Stops each motion of the list where it starts. `at` then puts all of them at one moment, so a test sees the list halfway. */
+async function holdMotion(page: Page): Promise<{ at: (milliseconds: number) => Promise<void> }> {
+    await page.evaluate(() => {
+        const held: Animation[] = [];
+        (window as unknown as { held: Animation[] }).held = held;
+        const animate = Element.prototype.animate;
+        Element.prototype.animate = function (keyframes, options) {
+            const animation = animate.call(this, keyframes, options);
+            animation.pause();
+            held.push(animation);
+
+            return animation;
+        };
     });
 
-    return () => yak.page.evaluate(() => (window as unknown as { arrivals: string[] }).arrivals);
+    return { at: (milliseconds) => page.evaluate((time) => (window as unknown as { held: Animation[] }).held.forEach((animation) => (animation.currentTime = time)), milliseconds) };
 }
+
+/** Every line of text that a person can read in the list now, with its place. */
+const readableLines = (page: Page) => page.getByTestId('thread-list-panel').locator('.overflow-y-auto').evaluate((list) => {
+    const lines: { text: string; top: number; bottom: number; left: number; right: number }[] = [];
+    const walker = document.createTreeWalker(list, NodeFilter.SHOW_TEXT);
+
+    while (walker.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(walker.currentNode);
+        const { top, bottom, left, right, width } = range.getBoundingClientRect();
+        let opacity = 1;
+        for (let element = walker.currentNode.parentElement; element !== null && element !== list; element = element.parentElement) {
+            opacity *= Number(getComputedStyle(element).opacity);
+        }
+        if (width > 1 && opacity > 0.05 && walker.currentNode.parentElement?.closest('.sr-only') === null) {
+            lines.push({ text: walker.currentNode.textContent?.trim() ?? '', top, bottom, left, right });
+        }
+    }
+
+    return lines;
+});
+
+test('while a thread changes its group, no text of the list is printed over other text', async ({ yak, page, live }) => {
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    const saved = await yak.open('threads/new', (props) => withStates(props));
+    await expect(page.getByTestId('thread-row-slack001')).toBeVisible();
+    await expect.poll(() => live.hasSubscriber('private-user.1')).toBe(true);
+    const placeOf = (part: string) => page.locator(`[data-list-part="${part}"]`).evaluate((element) => Math.round(element.getBoundingClientRect().top));
+    const staying = ['row:blocked1', 'title:state:working', 'row:parent01', 'title:state:dust'];
+    const before = await Promise.all(staying.map(placeOf));
+    const motion = await holdMotion(page);
+
+    // One thread wants a review and another one ends, at the same moment.
+    const list = structuredClone(saved.props.threadList);
+    Object.assign(list.threads.find((row: Json) => row.id === 'slack001'), { viewerState: 'review_for_you', stateLine: 'Ana requested your review' });
+    list.threads = list.threads.filter((row: Json) => row.id !== 'shared01');
+    answerThreadList(yak, { everyone: list });
+    live.send('private-user.1', 'thread-list.changed', {});
+    await expect(page.getByTestId('thread-group-review-for-you').getByTestId('thread-row-slack001')).toBeAttached();
+
+    // The titles start where they stood, as the rows do.
+    await motion.at(0);
+    expect(await Promise.all(staying.map(placeOf))).toEqual(before);
+
+    for (const moment of [0, 45, 90, 130, 170, 210, 250, 290, 340, 400, 1000]) {
+        await motion.at(moment);
+        const lines = await readableLines(page);
+        const printedOver = lines.flatMap((one, index) => lines.slice(index + 1).filter((other) => Math.min(one.bottom, other.bottom) - Math.max(one.top, other.top) > 2 && Math.min(one.right, other.right) - Math.max(one.left, other.left) > 1).map((other) => `${one.text} / ${other.text}`));
+        expect(printedOver, `after ${moment} ms`).toEqual([]);
+    }
+});
+
+test('with reduced motion the list changes at once', async ({ yak, page, live }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const saved = await yak.open('threads/new', (props) => withStates(props));
+    await expect.poll(() => live.hasSubscriber('private-user.1')).toBe(true);
+    const arrivals = await recordArrivals(yak);
+
+    const list = structuredClone(saved.props.threadList);
+    Object.assign(list.threads.find((row: Json) => row.id === 'slack001'), { viewerState: 'review_for_you', stateLine: 'Ana requested your review' });
+    answerThreadList(yak, { everyone: list });
+    live.send('private-user.1', 'thread-list.changed', {});
+
+    await expect(page.getByTestId('thread-group-review-for-you').getByTestId('thread-row-slack001')).toBeVisible();
+    expect(await arrivals()).toEqual([]);
+});
 
 test('a row that arrives in a folded group shows plainly when the group is unfolded later', async ({ yak, page, live }) => {
     const saved = await yak.open('threads/new', (props) => withStates(props));

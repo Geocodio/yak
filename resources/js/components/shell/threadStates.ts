@@ -204,39 +204,6 @@ export function toggleCollapsed(collapsed: string[], key: string): string[] {
     return collapsed.includes(key) ? collapsed.filter((item) => item !== key) : [...collapsed, key];
 }
 
-/** Each row's group, by row id. */
-function placement(data: ThreadListData, arrangement: ThreadArrangement): Map<string, string> {
-    return new Map(
-        listGroups(data, arrangement).flatMap((candidate) =>
-            candidate.parts ? candidate.parts.flatMap((part) => part.rows.map((row) => [row.id, `${candidate.key}/${part.key}`] as const)) : candidate.rows.map((row) => [row.id, candidate.key] as const),
-        ),
-    );
-}
-
-/** True when a row on screen before and after the change sits in another group, so the list animates the move. */
-export function movesRows(before: ThreadListData | null, after: ThreadListData | null, arrangement: ThreadArrangement): boolean {
-    if (before === null || after === null) {
-        return false;
-    }
-    const old = placement(before, arrangement);
-
-    return [...placement(after, arrangement)].some(([id, key]) => old.has(id) && old.get(id) !== key);
-}
-
-function rowIds(data: ThreadListData): Set<string> {
-    return new Set([...data.starred, ...data.needsYou, ...(data.needsOwner ?? []), ...data.threads, ...(data.merged ?? []), ...(data.snoozed ?? [])].map((row) => row.id));
-}
-
-/** The rows a refresh brought onto the list, such as a thread just started, so each can arrive with a short motion. */
-export function arrivedRows(before: ThreadListData | null, after: ThreadListData | null): string[] {
-    if (before === null || after === null) {
-        return [];
-    }
-    const old = rowIds(before);
-
-    return [...rowIds(after)].filter((id) => !old.has(id));
-}
-
 /** The number on the Threads badge: Needs you plus Review for you, or Needs you from an older server. */
 export function badgeCount(nav: { needsYouCount: number; attentionCount?: number } | null | undefined, list?: ThreadListData | null): number | undefined {
     return nav?.attentionCount ?? list?.attentionCount ?? nav?.needsYouCount;

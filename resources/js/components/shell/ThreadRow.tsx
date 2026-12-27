@@ -7,8 +7,7 @@ import { YakAvatar } from '@/components/brand/YakAvatar';
 import { formatTime } from '@/components/shell/formatTime';
 import { shortLine } from '@/components/shell/shortLine';
 import { familyState } from '@/components/shell/threadRowState';
-import { ThreadStateIcon, useChange } from '@/components/shell/ThreadStateIcon';
-import { useArrival } from '@/components/shell/useListLayout';
+import { ThreadStateIcon } from '@/components/shell/ThreadStateIcon';
 import { DEFAULT_ARRANGEMENT, STATE_LINE_TONE } from '@/components/shell/threadStates';
 import { ThreadStatusDot } from '@/components/shell/ThreadStatusDot';
 import { ThreadTip } from '@/components/shell/ThreadTip';
@@ -80,7 +79,7 @@ function SubThreadRow({ row, active }: { row: ThreadListRow; active: boolean }) 
                 <Link
                     href={show.url(row.id)}
                     aria-current={active ? 'page' : undefined}
-                    className={cn('flex h-7 min-w-0 items-center gap-2 rounded-control pr-1.5 pl-2 text-[12.5px] text-body hover:bg-panel-2 max-md:h-10', active && 'bg-brand-soft font-medium hover:bg-brand-soft', state === 'closed' && 'opacity-70')}
+                    className={cn('flex h-7 min-w-0 items-center gap-2 rounded-control pr-1.5 pl-2 text-[12.5px] text-body hover:bg-panel-2 focus-visible:-outline-offset-2 max-md:h-10', active && 'bg-brand-soft font-medium hover:bg-brand-soft', state === 'closed' && 'opacity-70')}
                 >
                     <StateIcon state={state} size={14} />
                     {/* `relative` lets the cut-off title clip its screen-reader text too, which would make the list scroll sideways. */}
@@ -194,8 +193,6 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
     const isUnread = row.isUnread && !active;
     const hasState = row.viewerState !== undefined;
     const isDusty = row.isDusty === true;
-    const [isNewlyNeeded, settleFlash] = useChange(`row:${row.id}`, row.viewerState ?? '');
-    const [isArriving, settleArrival] = useArrival(row.id);
     const status = claim.hasFailed ? <span className="truncate text-fail" role="alert">Could not claim</span> : shows('status') || row.snoozedUntil !== undefined ? statusOf(row, isClaimable) : null;
     // A row without a state to name says where it works instead.
     const showsRepository = !claim.hasFailed && (shows('repo') || (shows('status') && status === null));
@@ -205,26 +202,17 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
     const hoverControl = 'absolute top-1.5 hidden size-5 items-center justify-center rounded-control text-faint hover:bg-panel hover:text-body focus-visible:flex group-hover/row:flex';
 
     return (
-        // The name lets a row that changes group slide there; see `useListMotion`.
-        <div data-testid={`thread-row-${row.id}`} data-thread-row={row.id} style={hasState ? { viewTransitionName: `thread-row-${row.id}` } : undefined}>
+        <div className="rounded-control" data-testid={`thread-row-${row.id}`} data-thread-row={row.id} data-list-part={`row:${row.id}`}>
             <div className="group/row relative">
                 <ThreadTip row={row} here={namesSentence(others)} isClaimable={isClaimable}>
                     <Link
                         href={show.url(row.id)}
                         aria-current={active ? 'page' : undefined}
                         className={cn(
-                            'flex min-w-0 flex-col gap-0.5 rounded-control px-2 py-1.5 text-muted hover:bg-panel-2 max-md:py-2.5',
+                            'flex min-w-0 flex-col gap-0.5 rounded-control px-2 py-1.5 text-muted hover:bg-panel-2 focus-visible:-outline-offset-2 max-md:py-2.5',
                             active && 'bg-brand-soft text-body hover:bg-brand-soft',
                             isClosed && 'opacity-70',
-                            isNewlyNeeded && row.viewerState === 'needs_you' && 'thread-row-flash',
-                            isArriving && 'thread-row-arrive',
                         )}
-                        onAnimationEnd={(event) => {
-                            if (event.target === event.currentTarget) {
-                                settleFlash();
-                                settleArrival();
-                            }
-                        }}
                         data-dusty={isDusty || undefined}
                     >
                         <span className="flex items-center gap-2">

@@ -66,7 +66,8 @@ export function ThreadListPanel({
     // A thread that opens in another tab takes the list away from the view until the person goes back.
     const activeView = views.find((view) => view.id === viewId && !view.isHidden && (asListTab(view.filter) ?? 'mine') === filter) ?? null;
     const { hasStates, own, arrangement, arrange, resetView, collapsed, toggleGroup } = useListPreferences(latest ?? props.threadList, activeView);
-    const data = useListMotion(latest, arrangement, listGeneration);
+    const listRef = useRef<HTMLDivElement>(null);
+    const data = useListMotion(listRef, latest, listGeneration);
     const viewerStarterKey = props.auth.user
         ? `user:${props.auth.user.id}`
         : null;
@@ -88,7 +89,6 @@ export function ThreadListPanel({
     const hasNoThreadsAtAll =
         data !== null && !data.hasAnyThreads;
     const isEmpty = data !== null && groups.length === 0;
-    const listRef = useRef<HTMLDivElement>(null);
     const scrolledFor = useRef<string | null>(null);
     // The open thread scrolls into view once; a tab the person picks afterwards keeps its own scroll.
     useEffect(() => {

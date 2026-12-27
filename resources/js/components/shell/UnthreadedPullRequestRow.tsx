@@ -8,7 +8,7 @@ export function UnthreadedPullRequestRow({ pullRequest, repoName }: { pullReques
     const { repo, number, title, url, isDraft, updatedAt } = pullRequest;
 
     return (
-        <div className="group/row relative flex min-w-0 flex-col gap-0.5 rounded-control px-2 py-1.5 text-muted hover:bg-panel-2 focus-within:bg-panel-2 max-md:py-2.5" data-testid={`pull-request-row-${repo}#${number}`}>
+        <div className="group/row relative flex min-w-0 flex-col gap-0.5 rounded-control px-2 py-1.5 text-muted hover:bg-panel-2 focus-within:bg-panel-2 max-md:py-2.5" data-testid={`pull-request-row-${repo}#${number}`} data-list-part={`pull:${url}`}>
             <span className="flex items-center gap-2">
                 <ThreadStateIcon state="pull_request" />
                 <a href={url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-[13px] text-body after:absolute after:inset-0 focus-visible:outline-none" title={title}>

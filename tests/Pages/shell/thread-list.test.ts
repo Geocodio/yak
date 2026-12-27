@@ -286,3 +286,36 @@ test('a tab that cannot be reached says so over the rows it had, and Try again l
     await expect(page.getByTestId('thread-row-team0001')).toBeVisible();
     await expect(failed).toHaveCount(0);
 });
+
+test('a click and then a key such as Shift draw no outline, and Tab draws one inside the row', async ({ yak, page }) => {
+    await yak.open('thread/working');
+    const row = page.getByTestId('thread-row-thread01').getByRole('link').first();
+    await row.click();
+    await expect(row).toBeFocused();
+
+    for (const key of ['Shift', 'Meta', 'Alt', 'a']) {
+        await page.keyboard.press(key);
+        await expect(row, `after ${key}`).toHaveCSS('outline-style', 'none');
+    }
+
+    // Away and back with the keys: now the outline says where the person is, and the list does not cut it off.
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await expect(row).toBeFocused();
+    await expect(row).toHaveCSS('outline-style', 'solid');
+    await expect(row).toHaveCSS('outline-offset', '-2px');
+});
+
+test('a text field keeps its outline after a click', async ({ yak, page }) => {
+    await yak.open('thread/working');
+    const field = await page.evaluateHandle(() => {
+        const input = document.createElement('input');
+        document.querySelector('[data-testid="thread-list-panel"]')!.prepend(input);
+
+        return input;
+    });
+    await field.click();
+    await page.keyboard.press('a');
+
+    expect(await field.evaluate((input) => getComputedStyle(input).outlineStyle)).toBe('solid');
+});

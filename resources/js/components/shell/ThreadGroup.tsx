@@ -12,7 +12,7 @@ export function ThreadGroup({ group, isCollapsed, onToggle, activeThreadId = nul
 
     return (
         <section className="flex flex-col gap-px" data-testid={`thread-group-${group.slug}`} aria-label={group.title}>
-            <h3>
+            <h3 data-list-part={`title:${group.key}`}>
                 <button
                     type="button"
                     aria-expanded={!isCollapsed}
@@ -32,7 +32,7 @@ export function ThreadGroup({ group, isCollapsed, onToggle, activeThreadId = nul
                     {group.parts
                         ? group.parts.map((part) => (
                               <div key={part.key} role="group" aria-label={part.title} className="flex flex-col gap-px" data-testid={`thread-part-${part.key}`}>
-                                  <h4 className={cn('truncate pt-1.5 pr-2 pb-0.5 pl-6 text-[11.5px] text-muted', part.isMono && 'font-mono text-[11px]')}>{part.title}</h4>
+                                  <h4 data-list-part={`title:${group.key}/${part.key}`} className={cn('truncate pt-1.5 pr-2 pb-0.5 pl-6 text-[11.5px] text-muted', part.isMono && 'font-mono text-[11px]')}>{part.title}</h4>
                                   {part.rows.map(drawRow)}
                               </div>
                           ))
