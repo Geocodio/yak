@@ -53,6 +53,7 @@ class SandboxFileAvailability
                         SandboxUnavailable::DESTROYED,
                         waitingForSlot: $thread->blocked_reason === ThreadBlockReason::WaitingForSandbox,
                         isNotCreated: true,
+                        isAboutToBeCreated: $thread->isAboutToGetSandbox(),
                     );
                 }
 

@@ -74,7 +74,7 @@ class ThreadPreviewStatus
      * for a restore, which treat both alike; the web tells a sandbox that is still to come from one that was removed.
      *
      * @param  'ready'|'waking_sandbox'|'starting_dev_server'|'failing'|'no_manifest'|'invalid_manifest'|'destroyed'|'closed'|'local_machine'|'waiting_for_slot'  $state
-     * @return 'ready'|'waking_sandbox'|'starting_dev_server'|'failing'|'no_manifest'|'invalid_manifest'|'destroyed'|'not_created'|'create_failed'|'closed'|'local_machine'|'waiting_for_slot'
+     * @return 'ready'|'waking_sandbox'|'starting_dev_server'|'failing'|'no_manifest'|'invalid_manifest'|'destroyed'|'not_created'|'not_started'|'create_failed'|'closed'|'local_machine'|'waiting_for_slot'
      */
     public function webState(Thread $thread, string $state): string
     {
@@ -85,7 +85,7 @@ class ThreadPreviewStatus
         return match ($thread->blocked_reason) {
             ThreadBlockReason::RestoreFailed => 'create_failed',
             ThreadBlockReason::WaitingForSandbox => 'waiting_for_slot',
-            default => 'not_created',
+            default => $thread->isAboutToGetSandbox() ? 'not_created' : 'not_started',
         };
     }
 }

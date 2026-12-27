@@ -8,7 +8,7 @@ import { formatBytes } from '@/lib/format';
 import { dockHashFor } from '@/threads/dock/dockState';
 import type { ThreadData } from '@/types/threads';
 
-export type FileStateKind = 'on_device' | 'destroyed' | 'closed_destroyed' | 'not_created' | 'waking' | 'too_large' | 'binary' | 'read_only_viewer';
+export type FileStateKind = 'on_device' | 'destroyed' | 'closed_destroyed' | 'not_created' | 'not_started' | 'waking' | 'too_large' | 'binary' | 'read_only_viewer';
 
 function Frame({ kind, icon, title, children }: { kind: FileStateKind; icon: ReactNode; title: string; children?: ReactNode }) {
     return (
@@ -20,9 +20,9 @@ function Frame({ kind, icon, title, children }: { kind: FileStateKind; icon: Rea
     );
 }
 
-type Props = { state: FileStateKind; canDrive: boolean; thread: ThreadData; canRestore?: boolean; restoring?: boolean; waitingForSlot?: boolean; isHeld?: boolean; file?: { name: string; size: number } };
+type Props = { state: FileStateKind; canDrive: boolean; thread: ThreadData; canRestore?: boolean; restoring?: boolean; waitingForSlot?: boolean; file?: { name: string; size: number } };
 
-export function FileStates({ state, canDrive, thread, canRestore, restoring, waitingForSlot, isHeld = false, file }: Props) {
+export function FileStates({ state, canDrive, thread, canRestore, restoring, waitingForSlot, file }: Props) {
     switch (state) {
         case 'on_device':
             return (
@@ -53,10 +53,11 @@ export function FileStates({ state, canDrive, thread, canRestore, restoring, wai
                 </Frame>
             );
         case 'not_created':
+        case 'not_started':
         case 'waking': {
-            const title = restoring ? 'Restoring the sandbox' : waitingForSlot ? 'Waiting for a free sandbox' : state === 'not_created' ? (isHeld ? 'Waiting to create the sandbox' : 'Creating the sandbox') : 'Waking the sandbox';
+            const title = restoring ? 'Restoring the sandbox' : waitingForSlot ? 'Waiting for a free sandbox' : state === 'not_started' ? 'Waiting to create the sandbox' : state === 'not_created' ? 'Creating the sandbox' : 'Waking the sandbox';
 
-            return <SandboxWait title={title} subtitle={isHeld && state === 'not_created' ? 'Yak creates the sandbox when it starts on your message.' : 'The files show up here by themselves.'} testId={`files-state-${state}`} />;
+            return <SandboxWait title={title} subtitle={state === 'not_started' ? 'Yak creates the sandbox when it starts on your message.' : 'The files show up here by themselves.'} testId={`files-state-${state}`} />;
         }
         case 'too_large':
             return (

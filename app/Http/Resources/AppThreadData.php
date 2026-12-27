@@ -67,7 +67,7 @@ final class AppThreadData
      */
     private static function preview(array $preview, Thread $thread, bool $canDrive): array
     {
-        if ($thread->sandbox_state !== ThreadSandboxState::None || ! in_array($preview['state'], ['not_created', 'create_failed', 'waiting_for_slot'], true)) {
+        if ($thread->sandbox_state !== ThreadSandboxState::None || ! in_array($preview['state'], ['not_created', 'not_started', 'create_failed', 'waiting_for_slot'], true)) {
             return $preview;
         }
 

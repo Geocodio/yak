@@ -8,6 +8,7 @@ use App\Enums\IdeaState;
 use App\Enums\QueuePauseReason;
 use App\Enums\RestoreStepStatus;
 use App\Enums\RunnerState;
+use App\Enums\TaskStatus;
 use App\Enums\TeleportState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadCloseReason;
@@ -567,6 +568,16 @@ class Thread extends Model
     public function headTask(): ?YakTask
     {
         return $this->isHeadTaskRemembered ? $this->rememberedHeadTask : $this->tasks()->latest('id')->first();
+    }
+
+    /**
+     * True when something is about to give the thread its sandbox: its first task is being picked up, which writes a turn
+     * only once the sandbox runs, or a turn waits. False while the thread is blocked and after that task ended.
+     */
+    public function isAboutToGetSandbox(): bool
+    {
+        return $this->blocked_reason === null
+            && (in_array($this->headTask()?->status, [TaskStatus::Pending, TaskStatus::Running, TaskStatus::Retrying], true) || ThreadTurns::activeTurn($this) !== null);
     }
 
     /**

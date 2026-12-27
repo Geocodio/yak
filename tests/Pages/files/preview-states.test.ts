@@ -33,7 +33,7 @@ test('shows a starting dev server with its command and live output', async ({ ya
 test('follows a sandbox that is still being created until the app opens', async ({ yak, page }) => {
     yak.answer('GET', '/threads/thread01/preview/status', { json: { state: 'not_created', steps: [], log: [], error: null, url: null } });
     yak.answer('GET', `${appOrigin}/`, { body: '<p>App</p>', contentType: 'text/html' });
-    await yak.open('thread/files/editor', (props: Props & { composer: { state: string } }) => (inState('not_created')(props), void (props.composer.state = 'working')), previewTab);
+    await yak.open('thread/files/editor', inState('not_created'), previewTab);
 
     await expect(page.getByTestId('preview-progress-current')).toHaveText('Creating the sandbox');
     await expect(page.getByText('The sandbox was removed')).toHaveCount(0);
@@ -46,19 +46,26 @@ test('follows a sandbox that is still being created until the app opens', async 
 });
 
 test('says that a sandbox waits when nothing runs in the thread', async ({ yak, page }) => {
-    yak.answer('GET', '/threads/thread01/preview/status', { json: { state: 'not_created', steps: [], log: [], error: null, url: null } });
-    await yak.open('thread/files/editor', (props: Props & { composer: { state: string } }) => (inState('not_created')(props), void (props.composer.state = 'stopped')), previewTab);
+    yak.answer('GET', '/threads/thread01/preview/status', { json: { state: 'not_started', steps: [], log: [], error: null, url: null } });
+    await yak.open('thread/files/editor', inState('not_started'), previewTab);
 
     await expect(page.getByTestId('preview-progress-current')).toHaveText('Waiting to create the sandbox');
 });
 
 test('offers a new try for a sandbox that could not be created', async ({ yak, page }) => {
     yak.answer('POST', '/threads/thread01/preview/restore', { json: {} });
+    yak.answer('GET', '/threads/thread01/preview/status', { json: { state: 'create_failed', steps: [], log: [], error: null, url: null, isRestoring: true } });
     await yak.open('thread/files/editor', inState('create_failed', (preview) => void Object.assign(preview.targets[0], { canRestore: true })), previewTab);
 
     await expect(page.getByText('The sandbox could not be created')).toBeVisible();
     await page.getByTestId('preview-restore').click();
     await yak.waitForSent('POST', '/threads/thread01/preview/restore');
+    await expect(page.getByTestId('preview-restore')).toBeDisabled();
+
+    // The new try failed as well: the button comes back.
+    yak.answer('GET', '/threads/thread01/preview/status', { json: { state: 'create_failed', steps: [], log: [], error: null, url: null, isRestoring: false } });
+    await page.clock.fastForward(4000);
+    await expect(page.getByTestId('preview-restore')).toBeEnabled();
 });
 
 test('goes from a starting dev server to a ready preview when the status says so', async ({ yak, page }) => {

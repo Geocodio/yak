@@ -2,6 +2,7 @@
 
 use App\DataTransferObjects\PreviewManifest;
 use App\Enums\RepositoryRole;
+use App\Enums\TaskStatus;
 use App\Enums\ThreadKind;
 use App\Enums\TurnState;
 use App\Models\Repository;
@@ -47,7 +48,9 @@ it('builds each state from recorded state', function (Closure $make, ?string $de
     'no manifest' => [fn () => previewRunningThread(), 'no_manifest', 'no_manifest'],
     'invalid manifest' => [fn () => previewRunningThread(), 'invalid_manifest', 'invalid_manifest'],
     'destroyed' => [fn () => Thread::factory()->destroyed()->create(), null, 'destroyed'],
-    'not created yet' => [fn () => Thread::factory()->create(), null, 'not_created'],
+    'being created, before the first turn is written' => [fn () => YakTask::factory()->create(['thread_id' => Thread::factory()->create()->id, 'status' => TaskStatus::Running])->thread, null, 'not_created'],
+    'not created, the first task was stopped' => [fn () => YakTask::factory()->create(['thread_id' => Thread::factory()->create()->id, 'status' => TaskStatus::Cancelled])->thread, null, 'not_started'],
+    'not created, the account is at its limit' => [fn () => YakTask::factory()->create(['thread_id' => Thread::factory()->create(['blocked_reason' => 'usage_limit'])->id, 'status' => TaskStatus::Pending])->thread, null, 'not_started'],
     'not created, no free place' => [fn () => Thread::factory()->create(['blocked_reason' => 'waiting_for_sandbox']), null, 'waiting_for_slot'],
     'could not be created' => [fn () => Thread::factory()->create(['blocked_reason' => 'restore_failed']), null, 'create_failed'],
     'closed' => [fn () => Thread::factory()->paused()->closed()->create(), null, 'closed'],

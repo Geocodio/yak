@@ -18,8 +18,6 @@ type Props = {
     log: string[];
     error: string | null;
     isRestoring: boolean;
-    /** Nothing creates a missing sandbox now (see `isSandboxHeld`). */
-    isHeld?: boolean;
     onRestore: () => void;
     onRetry: () => void;
     /** The latest Ask Yak request for this thread's preview; null for a sub-thread target. */
@@ -42,10 +40,12 @@ const START_STEP = { upcoming: 'Start the dev server', current: 'Starting the de
 const ANSWER_STEP = { upcoming: 'Open the app', current: 'Waiting for the app to answer', done: 'App answered' };
 
 /** What the first step of a wait says: the sandbox is made, waits for a place, or wakes. */
-function sandboxStep(state: ThreadPreviewState, isWaitingForWork: boolean): { upcoming: string; current: string; done: string } {
+function sandboxStep(state: ThreadPreviewState): { upcoming: string; current: string; done: string } {
     switch (state) {
         case 'not_created':
-            return { upcoming: 'Create the sandbox', current: isWaitingForWork ? 'Waiting to create the sandbox' : 'Creating the sandbox', done: 'Sandbox ready' };
+            return { upcoming: 'Create the sandbox', current: 'Creating the sandbox', done: 'Sandbox ready' };
+        case 'not_started':
+            return { upcoming: 'Create the sandbox', current: 'Waiting to create the sandbox', done: 'Sandbox ready' };
         case 'waiting_for_slot':
             return { upcoming: 'Wait for a free sandbox', current: 'Waiting for a free sandbox', done: 'Sandbox ready' };
         default:
@@ -113,7 +113,7 @@ function DevServerOutput({ command, lines }: { command: string | null; lines: st
     );
 }
 
-export function PreviewStateCard({ state, threadId, preview, canDrive, canRestore, log, error, isRestoring, isHeld = false, onRestore, onRetry, setup = null, onShowConversation, isCompact = false, extra }: Props) {
+export function PreviewStateCard({ state, threadId, preview, canDrive, canRestore, log, error, isRestoring, onRestore, onRetry, setup = null, onShowConversation, isCompact = false, extra }: Props) {
     const docsUrl = usePage<SharedProps>().props.docs.baseUrl;
     const [waitingSince] = useState(() => Date.now());
     const askClaude = (message: string, intent: 'add_preview_manifest' | 'fix_preview') => router.post(storeMessage.url(threadId), { message, intent }, { preserveScroll: true });
@@ -146,13 +146,13 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
 
     switch (state) {
         case 'not_created':
+        case 'not_started':
         case 'sandbox_asleep':
         case 'waking_sandbox':
         case 'starting_dev_server':
         case 'waiting_for_slot': {
             const statuses = stepStatuses(state);
-            const isWaitingForWork = isHeld && state === 'not_created';
-            const steps = [sandboxStep(state, isWaitingForWork), START_STEP, ANSWER_STEP].map((step, index) => {
+            const steps = [sandboxStep(state), START_STEP, ANSWER_STEP].map((step, index) => {
                 const status = statuses[index] === 'active' ? ('current' as const) : statuses[index] === 'done' ? ('done' as const) : ('upcoming' as const);
 
                 return { key: String(index), label: step[status], state: status };
@@ -161,9 +161,9 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
             return (
                 <SandboxWait
                     title="Getting the preview ready"
-                    subtitle={state === 'waiting_for_slot' ? 'All of your sandbox slots are in use. This starts as soon as one frees up.' : isWaitingForWork ? 'Yak creates the sandbox when it starts on your message.' : 'The app opens here by itself.'}
+                    subtitle={state === 'waiting_for_slot' ? 'All of your sandbox slots are in use. This starts as soon as one frees up.' : state === 'not_started' ? 'Yak creates the sandbox when it starts on your message.' : 'The app opens here by itself.'}
                     steps={steps}
-                    since={isWaitingForWork ? null : waitingSince}
+                    since={state === 'not_started' ? null : waitingSince}
                     isCompact={isCompact}
                     testId="preview-state-waking"
                     stepsTestId="preview-progress"

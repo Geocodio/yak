@@ -25,8 +25,8 @@ export type FileTree = {
 };
 
 /** Loads one directory per expansion. The scope root is the empty path. */
-/** `repo` names another repository of the thread; null reads the primary one. A new `sandboxState` reads the root again while no files could be shown. */
-export function useFileTree(threadId: string, scope: FileScope, repo: string | null = null, sandboxState: string | null = null): FileTree {
+/** `repo` names another repository of the thread; null reads the primary one. A new `situation` of the thread reads the root again while no files could be shown. */
+export function useFileTree(threadId: string, scope: FileScope, repo: string | null = null, situation = ''): FileTree {
     const [entriesByDirectory, setEntriesByDirectory] = useState<Record<string, FileEntryData[]>>({});
     const [root, setRoot] = useState('');
     const [changedPaths, setChangedPaths] = useState<string[]>([]);
@@ -75,13 +75,13 @@ export function useFileTree(threadId: string, scope: FileScope, repo: string | n
     }, [load]);
 
     const isUnavailable = state !== 'ready';
-    const readFor = useRef(sandboxState);
+    const readFor = useRef(situation);
     useEffect(() => {
-        if (readFor.current !== sandboxState && isUnavailable) {
+        if (readFor.current !== situation && isUnavailable) {
             load('');
         }
-        readFor.current = sandboxState;
-    }, [sandboxState, isUnavailable, load]);
+        readFor.current = situation;
+    }, [situation, isUnavailable, load]);
 
     // The changed-file marks come with the root listing, so a fresh diff reads the root again.
     useEffect(() => {

@@ -54,7 +54,6 @@ it('reports each state without running anything', function (array $setup, string
 })->with([
     'paused' => [[['sandbox_state' => ThreadSandboxState::Paused]], 'waking_sandbox'],
     'destroyed' => [[['sandbox_state' => ThreadSandboxState::Destroyed]], 'destroyed'],
-    'not created yet' => [[['sandbox_state' => ThreadSandboxState::None, 'sandbox_container' => null]], 'not_created'],
     'not created, no free place' => [[['sandbox_state' => ThreadSandboxState::None, 'sandbox_container' => null, 'blocked_reason' => 'waiting_for_sandbox']], 'waiting_for_slot'],
     'could not be created' => [[['sandbox_state' => ThreadSandboxState::None, 'sandbox_container' => null, 'blocked_reason' => 'restore_failed']], 'create_failed'],
     'closed' => [[['status' => ThreadStatus::Closed]], 'closed'],
@@ -130,3 +129,12 @@ it('starts no wake for a stranger', function (string $stranger) {
 
     $this->actingAs($this->world->{$stranger})->postJson("/threads/{$this->thread->public_id}/preview/warm")->assertNotFound();
 })->with('strangers');
+
+it('says whether a restore still runs, so the page can offer another try after one that failed', function () {
+    $this->thread->update(['sandbox_state' => ThreadSandboxState::None, 'sandbox_container' => null, 'blocked_reason' => 'restore_failed']);
+    $status = fn () => $this->actingAs($this->world->owner)->getJson("/threads/{$this->thread->public_id}/preview/status")->assertOk();
+
+    $status()->assertJsonPath('isRestoring', false);
+    Cache::put("thread-preview:restore:{$this->thread->id}", true);
+    $status()->assertJsonPath('isRestoring', true);
+});

@@ -20,6 +20,7 @@ export function isDesktopSafari(userAgent: string): boolean {
 export function stepStatuses(state: string): [StepStatus, StepStatus, StepStatus] {
     switch (state) {
         case 'not_created':
+        case 'not_started':
         case 'sandbox_asleep':
         case 'waking_sandbox':
         case 'waiting_for_slot':
@@ -33,14 +34,9 @@ export function stepStatuses(state: string): [StepStatus, StepStatus, StepStatus
     }
 }
 
-/** True when no turn is about to create the sandbox: the thread waits, such as for an account, or nothing runs in it. */
-export function isSandboxHeld(blockedReason: string | null, composerState: string | undefined): boolean {
-    return blockedReason !== null || composerState === 'idle' || composerState === 'stopped';
-}
-
 /** States that change by themselves, so the panel keeps asking the status endpoint. */
 export function isTransitional(state: string): boolean {
-    return state === 'not_created' || state === 'sandbox_asleep' || state === 'waking_sandbox' || state === 'starting_dev_server' || state === 'waiting_for_slot';
+    return state === 'not_created' || state === 'not_started' || state === 'sandbox_asleep' || state === 'waking_sandbox' || state === 'starting_dev_server' || state === 'waiting_for_slot';
 }
 
 /**

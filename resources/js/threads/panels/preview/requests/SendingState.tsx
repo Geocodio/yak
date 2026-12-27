@@ -31,7 +31,7 @@ function useNow(isActive: boolean): number {
     return nowMs;
 }
 
-const noticeStates: ThreadPreviewState[] = ['not_created', 'create_failed', 'destroyed', 'closed', 'local_machine', 'failing', 'no_manifest', 'invalid_manifest'];
+const noticeStates: ThreadPreviewState[] = ['not_created', 'not_started', 'create_failed', 'destroyed', 'closed', 'local_machine', 'failing', 'no_manifest', 'invalid_manifest'];
 
 /** The existing card of the preview's state; its status is read from the server only while the card is shown. */
 function NoticeCard({ thread, target, canDrive }: { thread: ThreadData; target: ThreadData['preview']['targets'][number]; canDrive: boolean }) {

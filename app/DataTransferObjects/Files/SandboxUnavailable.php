@@ -22,6 +22,7 @@ final readonly class SandboxUnavailable
         public bool $restoring = false,
         /** The thread has no sandbox yet. Its state stays `destroyed` for the installed apps; the web and the sentence tell the two apart. */
         public bool $isNotCreated = false,
+        public bool $isAboutToBeCreated = false,
     ) {}
 
     public function message(): string
@@ -59,7 +60,7 @@ final readonly class SandboxUnavailable
     public function webBody(): array
     {
         if ($this->isNotCreated) {
-            return ['state' => 'not_created', 'waitingForSlot' => $this->waitingForSlot];
+            return ['state' => $this->isAboutToBeCreated || $this->waitingForSlot ? 'not_created' : 'not_started', 'waitingForSlot' => $this->waitingForSlot];
         }
 
         return match ($this->state) {
