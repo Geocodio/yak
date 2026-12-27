@@ -162,6 +162,8 @@ test('a merged or closed thread needs no line, only its pull requests at the end
 
     assert.equal(read(merged), null);
     assert.equal(read({ viewerState: 'closed' }), null);
+    // A person can claim it, and reads why it is there.
+    assert.equal(threadLine(row(merged), true, true).text, 'Merged');
     assert.equal(pullRequestsAtTheEnd([]), null);
     assert.equal(pullRequestsAtTheEnd([pullRequest({ state: 'merged' })]), '#854');
     assert.equal(pullRequestsAtTheEnd([pullRequest({ state: 'merged' }), pullRequest({ state: 'merged' }), pullRequest({ state: 'closed' })]), '2 changes');

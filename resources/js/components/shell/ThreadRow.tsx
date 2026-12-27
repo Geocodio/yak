@@ -144,7 +144,7 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
     const isQuiet = !active && (isDusty || state === 'merged' || state === 'closed');
     const isUnread = row.isUnread && !active;
     const pullRequests = shows('pull_request') ? row.pullRequests : [];
-    const line = shows('status') || isSnoozed ? threadLine(row, shows('pull_request')) : null;
+    const line = shows('status') || isSnoozed ? threadLine(row, shows('pull_request'), isClaimable) : null;
     const pullRequestsAtEnd = line === null ? pullRequestsAtTheEnd(pullRequests) : null;
     const repository = !shows('repo') ? null : isRepositorySlug(row.repo) ? repoName(row.repo) : line === null ? 'No repository' : null;
     // The claim stands on the second line, so it stays while a row has one.
@@ -220,7 +220,7 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
                             </span>
                         </span>
                         {hasSecondLine ? (
-                            <span className={cn('flex items-start gap-2 pl-6 text-[12px]/[17px] text-muted', hasChildren && 'pr-9', isClaimable && (claim.hasFailed ? 'pr-[68px]' : 'pr-[52px]'), isClaimable && hasChildren && (claim.hasFailed ? 'pr-[104px]' : 'pr-[88px]'))}>
+                            <span className={cn('flex min-h-[17px] items-start gap-2 pl-6 text-[12px]/[17px] text-muted', hasChildren && 'pr-9', isClaimable && (claim.hasFailed ? 'pr-[68px]' : 'pr-[52px]'), isClaimable && hasChildren && (claim.hasFailed ? 'pr-[104px]' : 'pr-[88px]'))}>
                                 {shows('source') ? <RowMarks row={row} /> : null}
                                 <span className="flex min-w-0 flex-1 overflow-hidden">
                                     {repository === null ? null : (

@@ -45,6 +45,23 @@ test('a thread without an owner is claimed from the sidebar, and the row says th
     await expect(page.getByTestId('thread-claim-slack001')).toHaveCount(0);
 });
 
+for (const details of [['status', 'pull_request', 'starter'], []]) {
+    test(`the row of a merged thread without an owner holds its Claim button, ${details.length > 0 ? 'and says that it is merged' : 'also when the person hides the status'}`, async ({ yak, page }) => {
+        await yak.open('threads/new', (props: Json) => {
+            withoutOwner(props);
+            props.threadList.arrangement = { details };
+            Object.assign(props.threadList.needsOwner[1], { viewerState: 'merged', stateLine: 'Merged' });
+        });
+        const row = page.getByTestId('thread-group-no-owner').locator('[data-thread-row="linear01"]');
+        const claim = row.getByTestId('thread-claim-linear01');
+
+        await expect(claim).toBeVisible();
+        await expect(row.getByTestId('thread-state-line-linear01')).toHaveText(details.length > 0 ? ['Merged'] : []);
+        const [outer, inner] = [(await row.boundingBox())!, (await claim.boundingBox())!];
+        expect(inner.y + inner.height).toBeLessThanOrEqual(outer.y + outer.height);
+    });
+}
+
 test('a claim that fails keeps the row and offers another try', async ({ yak, page }) => {
     let tries = 0;
     await yak.open('threads/new', withoutOwner);

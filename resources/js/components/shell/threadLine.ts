@@ -133,15 +133,15 @@ function currentLine(row: ThreadListRow, state: ViewerState): ThreadLine {
 
 /**
  * What a main row says under its title: what happens now, or what it asks of the person. Null for a thread that ended,
- * whose icon says it all. The tooltip has the words of the server.
+ * whose icon says it all, unless a person can claim it. The tooltip has the words of the server.
  */
-export function threadLine(row: ThreadListRow, withNumber = true): ThreadLine | null {
+export function threadLine(row: ThreadListRow, withNumber = true, isClaimable = false): ThreadLine | null {
     const state = stateOf(row);
 
     if (row.snoozedUntil !== undefined) {
         return { number: null, text: `Until ${snoozeDay(new Date(row.snoozedUntil))}`, tone: null };
     }
-    if (state === 'merged' || state === 'closed') {
+    if ((state === 'merged' || state === 'closed') && !isClaimable) {
         return null;
     }
 
