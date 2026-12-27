@@ -53,6 +53,8 @@ class ThreadLiveQuestions
 
     public const TIMEOUT_MESSAGE = 'The person has not answered yet. Stop here and wait for their reply.';
 
+    public const string TEXT_DRAWING_MESSAGE = 'The person did not see this question, because it holds a drawing made of text characters, which is unreadable on the card. Save a real wireframe or illustration as a shared file (PNG, or a self-contained HTML page with inline SVG), reference it as ![Short caption](file-name.html) in the option\'s preview or at the end of the question, and ask again. If a picture adds nothing, ask again without one.';
+
     public const NO_ANSWER = 'No answer given. Use your own judgment.';
 
     public const CANCEL_MESSAGE = 'The person cancelled these questions without answering. Do not ask them again. Stop here and wait for their next message.';
@@ -89,6 +91,7 @@ class ThreadLiveQuestions
             $task->liveClarificationRound() !== null => 'Another question is still open. Wait for its answer first.',
             // Another question would hold the turn open for one more wait and hide the one the person can still answer.
             self::hasParkMark($task) && ! CarbonImmutable::parse((string) self::latestRound($task)['asked_at'])->lt($run->started_at) => self::TIMEOUT_MESSAGE,
+            array_any($questions, fn (ClarificationQuestion $question): bool => $question->hasTextDrawing()) => self::TEXT_DRAWING_MESSAGE,
             default => null,
         };
 

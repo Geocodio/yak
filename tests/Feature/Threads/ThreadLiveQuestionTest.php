@@ -135,6 +135,29 @@ it('declines a question it cannot show so Claude never waits on it', function (a
     'five options' => [[['question' => 'Which?', 'header' => 'Pick', 'options' => array_map(fn (int $number): array => ['label' => "Option {$number}"], range(1, 5)), 'multiSelect' => false]]],
 ]);
 
+it('sends back a question with a text drawing and takes it again with a real picture', function (string $field, string $drawing) {
+    [$thread, , $task] = threadWithRunningTurn();
+    $question = widthQuestion();
+    $field === 'question' ? $question['question'] .= "\n" . $drawing : $question['options'][0][$field] = $drawing;
+
+    questionLineFor($thread, [colourQuestion(), $question], 1, 'rq-1');
+
+    expect(runnerCommands($thread, 'decline_question')[0]['message'])->toBe(ThreadLiveQuestions::TEXT_DRAWING_MESSAGE)
+        ->and($task->refresh()->clarificationRounds())->toBe([]);
+
+    $question = widthQuestion();
+    $question['options'][0]['preview'] = '![Wide chat](wide-chat.html)';
+    questionLineFor($thread, [$question], 2, 'rq-2');
+
+    expect(runnerCommands($thread, 'decline_question'))->toHaveCount(1)
+        ->and($task->refresh()->liveClarificationRound()['runner_question_id'])->toBe('rq-2');
+})->with([
+    'ASCII frame in a preview' => ['preview', "Before\n+------+---------+\n| chat | picture |\n+------+---------+"],
+    'box drawing in a code block' => ['preview', "```\n┌──────┐\n│ chat │\n└──────┘\n```"],
+    'bar chart in a description' => ['description', 'Fast ██████ 60%'],
+    'frame in the question' => ['question', "+=====+\n| nav |\n+=====+"],
+]);
+
 it('declines a second question while one is open', function () {
     [$thread] = threadWithRunningTurn();
 
