@@ -240,6 +240,10 @@ function desktopCoverageAllowed(): array
             'threads.idea.update',
             'threads.wip-rescue.dismiss',
         ],
+        'Asks or stops a question in the person\'s own conversation; only a signed-in session reads the answer' => [
+            'ask.store',
+            'ask.stop',
+        ],
         'Starts or ends a sandbox for a thread the person is typing; it holds no credential' => [
             'sandbox-warmups.release',
             'sandbox-warmups.store',
