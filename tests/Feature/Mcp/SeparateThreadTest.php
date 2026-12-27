@@ -35,6 +35,7 @@ use App\Prompts\PlanningRules;
 use App\Services\CoOwner\OutsideText;
 use App\Services\Threads\ActionVia;
 use App\Services\Threads\Repos\ThreadsAwaitingRepository;
+use App\Services\Threads\Secrets\ThreadSecrets;
 use App\Services\Threads\ThreadStarter;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnOrigin;
@@ -232,14 +233,30 @@ it('takes no key that Claude can see into a thread that does not know it', funct
 
     expect(startSeparate($from, ['files' => ['hunter-222.md', 'plan.md']], 'call-3')->isError)->toBeTrue('a name of a file can hold a key too');
 
-    Storage::disk('artifacts')->put('shared/all.zip', "PK\x03\x04packed");
+    Storage::disk('artifacts')->put('shared/all.zip', "PK\x03\x04packed\x00");
     Artifact::factory()->shared('all.zip')->create(['yak_task_id' => $from->tasks()->sole()->id]);
     startSeparate($from, ['files' => ['plan.md', 'setup.json', 'all.zip']], 'call-2');
     app()->call([Queue::pushed(StartSeparateThreadJob::class)->sole(), 'handle']);
 
     expect(separateFrom($from)->tasks()->sole()->attachments()->pluck('original_name')->all())->toBe(['plan.md'])
-        ->and(separateCard($from, $this->person)['missing'])->toBe(['setup.json (holds a key that a person shared with this thread)', 'all.zip (packed, so Yak cannot check it for the keys of this thread)']);
+        ->and(separateCard($from, $this->person)['missing'])->toBe(['setup.json (holds a key that a person shared with this thread)', 'all.zip (neither text nor a picture, so Yak cannot check it for the keys of this thread)']);
 });
+
+it('takes along only files that it can check from a thread with a key that Claude can see', function (string $content, bool $isCopied) {
+    $from = threadAsking($this->person);
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $from->id]);
+
+    expect(app(ThreadSecrets::class)->mayHideUnknownKey($content, $from, null))->toBe(! $isCopied);
+})->with([
+    'text' => ["# Plan\nÜber alles", true],
+    'an empty file' => ['', true],
+    'a picture' => [fn () => (string) base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), true],
+    'a picture with a zip behind it' => [fn () => base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==') . "PK\x03\x04packedPK\x05\x06", false],
+    'a zip' => ["PK\x03\x04packed\x00", false],
+    'a RAR archive' => ["Rar!\x1a\x07\x01\x00", false],
+    'a PDF' => ["%PDF-1.7\n%\xe2\xe3\xcf\xd3\n", false],
+    'a PDF of plain signs' => ["%PDF-1.7\n1 0 obj", false],
+]);
 
 it('copies a packed file from a thread without a key that Claude can see', function () {
     Storage::fake('artifacts');

@@ -68,10 +68,16 @@ class ThreadSecrets
         return $unknown !== [] && SandboxSecrets::holdsAny($text, $unknown);
     }
 
-    /** Whether a file is packed, so that nobody can tell whether it takes such a key along: zip, gzip, bzip2, xz, 7z or zstd. */
+    /**
+     * Whether a file can take such a key along unseen: everything but plain text, which {@see bringsUnknownKey()} reads, and
+     * pictures without an archive in them. A PDF packs its text.
+     */
     public function mayHideUnknownKey(string $content, Thread $from, ?Thread $to): bool
     {
-        return preg_match('/^(?:PK[\x03\x05\x07]|\x1f\x8b|BZh|\xfd7zXZ|7z\xbc\xaf|\x28\xb5\x2f\xfd)/', $content) === 1 && $this->unknownIn($from, $to) !== [];
+        $isText = mb_check_encoding($content, 'UTF-8') && ! str_contains($content, "\0") && ! str_starts_with($content, '%PDF');
+        $isPicture = ! $isText && @getimagesizefromstring($content) !== false && ! str_contains($content, "PK\x05\x06");
+
+        return ! $isText && ! $isPicture && $this->unknownIn($from, $to) !== [];
     }
 
     /**
