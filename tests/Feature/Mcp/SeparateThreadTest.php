@@ -31,6 +31,7 @@ use App\Services\Threads\ActionVia;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnOrigin;
 use App\Services\Threads\YakToolRouter;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -234,6 +235,22 @@ it('starts nothing and leaves no card when there is no Claude account', function
         ->and(separateFrom($from))->toBeNull()
         ->and(ThreadEvent::query()->where('type', 'separate_thread')->exists())->toBeFalse();
 });
+
+it('queues nothing before the tool call is committed', function (array $arguments, string $jobClass) {
+    $from = threadAsking($this->person);
+
+    DB::transaction(function () use ($from, $arguments, $jobClass): void {
+        startSeparate($from, $arguments);
+
+        Queue::assertNotPushed($jobClass);
+    });
+
+    Queue::assertPushed($jobClass, 1);
+})->with([
+    'no files' => [[], RunYakJob::class],
+    'files' => [['files' => ['plan.md']], StartSeparateThreadJob::class],
+    'a branch' => [['branch' => 'feature/export'], ResolveExistingWorkJob::class],
+]);
 
 it('gives the tool and its rule only to a main thread that works for people', function (array $attributes, bool $isOffered) {
     $thread = Thread::factory()->create($attributes);

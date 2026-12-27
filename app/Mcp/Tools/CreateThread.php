@@ -31,6 +31,7 @@ use App\Services\Threads\ThreadTurns;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\JsonSchema\Types\Type;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Laravel\Mcp\Request;
@@ -156,31 +157,36 @@ class CreateThread extends YakTool
                 // Claude wrote the request here, so the owner still confirms that a private thread may publish.
                 isPublishConfirmed: $from === null && $visibility === ThreadVisibility::Private,
                 context: $from === null ? null : [YakTask::STARTED_FROM_THREAD => $from->id],
-                claim: $from === null ? null : function (YakTask $task) use ($caller, $files, $continues): void {
+                claim: $from === null ? null : function (YakTask $task) use ($caller, $continues): void {
                     ThreadTarget::carryFromCaller($caller, Thread::query()->withoutGlobalScopes()->findOrFail($task->thread_id));
 
-                    // If the job that copies the files is lost, yak:reap-lost-pending starts the thread without them.
-                    if ($files !== [] && $continues === null) {
+                    // If the start is lost after the commit, yak:reap-lost-pending finds the task by this stamp.
+                    if ($continues === null) {
                         $task->update(['dispatched_at' => now()]);
                     }
                 },
-                launches: $files === [],
+                launches: $from === null,
             );
         } catch (ThreadAccountUnavailable $unavailable) {
             throw new ToolRefused($unavailable->getMessage());
         }
 
-        if ($files === [] && $continues !== null) {
-            ResolveExistingWork::start($thread, $continues, $person);
+        if ($from === null) {
+            if ($continues !== null) {
+                ResolveExistingWork::start($thread, $continues, $person);
+            }
+
+            return $this->started($thread, null);
         }
 
-        if ($from !== null) {
-            app(SeparateThreadCard::class)->publish($from, $thread, $files === [] ? 'started' : 'starting', count($files));
-        }
+        app(SeparateThreadCard::class)->publish($from, $thread, $files === [] ? 'started' : 'starting', count($files));
 
-        if ($from !== null && $files !== []) {
-            StartSeparateThreadJob::dispatch($thread->id, $from->id, $files, $continues?->pullRequest, $continues?->branch);
-        }
+        // The thread driver runs this tool inside a transaction, and a worker cannot find the new thread before it commits.
+        DB::afterCommit(fn () => match (true) {
+            $files !== [] => StartSeparateThreadJob::dispatch($thread->id, $from->id, $files, $continues?->pullRequest, $continues?->branch),
+            $continues !== null => ResolveExistingWork::start($thread, $continues, $person),
+            default => $this->starter->launch($thread, $thread->tasks()->firstOrFail()),
+        });
 
         return $this->started($thread, $from);
     }
