@@ -18,6 +18,8 @@ return new class extends Migration
             $table->decimal('cost_usd', 10, 4)->default(0);
             // The question Claude works on, also after the person stopped it, until its last line came.
             $table->unsignedBigInteger('ask_message_id')->nullable();
+            // Generation and sequence of the last result line that was saved: a line can come twice.
+            $table->json('finished_line')->nullable();
             $table->dateTime('last_used_at');
             // Set when Claude was told to start. Without it the worker died while it made the session.
             $table->dateTime('opened_at')->nullable();

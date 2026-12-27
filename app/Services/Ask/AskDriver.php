@@ -57,11 +57,14 @@ class AskDriver
             return;
         }
 
-        $this->apply($entry);
+        $this->apply($entry, $position);
         $this->applied[$entry->channel] = $position;
     }
 
-    private function apply(StreamEntry $entry): void
+    /**
+     * @param  array{0: int, 1: int}  $position
+     */
+    private function apply(StreamEntry $entry, array $position): void
     {
         $line = $entry->line;
         $type = $line['type'] ?? null;
@@ -95,7 +98,7 @@ class AskDriver
             'assistant' => $this->showActivity($session, $line),
             'yak.tool_call' => $this->callTool($session, $line),
             'rate_limit_event' => $session->claudeAccount === null ? null : $this->usageReadings->record($session->claudeAccount, $line, CarbonImmutable::now(), $session->model),
-            'result' => $this->finish($session, $line),
+            'result' => $this->finish($session, $line, $position),
             default => null,
         };
     }
@@ -222,9 +225,17 @@ class AskDriver
      * The result line ends the question: Claude has no background work here that could go on after it.
      *
      * @param  array<string, mixed>  $line
+     * @param  array{0: int, 1: int}  $position
      */
-    private function finish(AskSession $session, array $line): void
+    private function finish(AskSession $session, array $line, array $position): void
     {
+        // Saved before, and only what follows failed. The next question can run already, so nothing here may touch it.
+        if ($this->isFinished($session, $position)) {
+            $this->sessions->handOver($session);
+
+            return;
+        }
+
         $message = $session->ask_message_id === null ? null : AskMessage::query()->find($session->ask_message_id);
         $this->flush($session->channel());
         $this->forget($session->channel());
@@ -241,32 +252,29 @@ class AskDriver
             return;
         }
 
-        // Without a question the line was applied before and only what follows its writes failed.
-        if ($session->ask_message_id !== null) {
-            $running = $message?->state === AskMessageState::Running ? $message : null;
+        $running = $message?->state === AskMessageState::Running ? $message : null;
 
-            if ($running !== null && ! $isAnswered) {
-                $this->failWith($session, $running, $failure);
-            }
+        if ($running !== null && ! $isAnswered) {
+            $this->failWith($session, $running, $failure);
+        }
 
-            // All or nothing: a line whose writes fail comes again and must find the question still in work.
-            DB::transaction(function () use ($session, $message, $line, $running, $isAnswered, $answer): void {
-                $this->recordUsage($session, $message, $line, $isAnswered);
-                $session->update(['ask_message_id' => null, 'last_used_at' => now()]);
-
-                if ($running !== null && $isAnswered) {
-                    $elapsed = $running->millisecondsSinceAsked();
-                    $running->update(['state' => AskMessageState::Answered, 'answer' => $answer, 'activity' => null, 'first_sign_ms' => $running->first_sign_ms ?? $elapsed, 'first_word_ms' => $running->first_word_ms ?? $elapsed, 'answer_ms' => $elapsed, 'finished_at' => now()]);
-                }
-            });
+        // All or nothing: a line whose writes fail comes again and must find the question still in work.
+        DB::transaction(function () use ($session, $message, $line, $position, $running, $isAnswered, $answer): void {
+            $this->recordUsage($session, $message, $line, $isAnswered);
+            $session->update(['ask_message_id' => null, 'finished_line' => $position, 'last_used_at' => now()]);
 
             if ($running !== null && $isAnswered) {
-                AskMessageChanged::dispatch($running);
+                $elapsed = $running->millisecondsSinceAsked();
+                $running->update(['state' => AskMessageState::Answered, 'answer' => $answer, 'activity' => null, 'first_sign_ms' => $running->first_sign_ms ?? $elapsed, 'first_word_ms' => $running->first_word_ms ?? $elapsed, 'answer_ms' => $elapsed, 'finished_at' => now()]);
             }
+        });
 
-            if ($session->claudeAccount !== null && $failure?->kind === AccountFailureKind::AuthFailed) {
-                $this->sessions->end($session);
-            }
+        if ($running !== null && $isAnswered) {
+            AskMessageChanged::dispatch($running);
+        }
+
+        if ($session->claudeAccount !== null && $failure?->kind === AccountFailureKind::AuthFailed) {
+            $this->sessions->end($session);
         }
 
         $this->sessions->handOver($session);
@@ -337,12 +345,20 @@ class AskDriver
     {
         $session = AskSession::query()->live()->find(AskSession::idOf($entry->channel));
 
-        if ($session !== null) {
+        if ($session !== null && ! $this->isFinished($session, [$entry->generation, $entry->sequence])) {
             $message = $this->runningMessage($session);
             $message === null ?: $this->sessions->fail($message, AskFailure::Broke);
             $this->forget($entry->channel);
             $this->sessions->lose($session);
         }
+    }
+
+    /**
+     * @param  array{0: int, 1: int}  $position
+     */
+    private function isFinished(AskSession $session, array $position): bool
+    {
+        return $session->finished_line !== null && $position <= $session->finished_line;
     }
 
     private function runningMessage(AskSession $session): ?AskMessage

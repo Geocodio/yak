@@ -4,6 +4,7 @@ use App\Enums\AskFailure;
 use App\Enums\AskMessageState;
 use App\Enums\TaskRunKind;
 use App\Events\AskAnswerGrew;
+use App\Events\AskMessageChanged;
 use App\Jobs\Ask\AdvanceAskJob;
 use App\Jobs\Ask\CloseAskSessionJob;
 use App\Models\AskMessage;
@@ -12,6 +13,7 @@ use App\Models\ClaudeAccount;
 use App\Models\TaskRun;
 use App\Models\User;
 use App\Services\Ask\AskConversation;
+use App\Services\Ask\AskDriver;
 use App\Services\Ask\AskSessions;
 use App\Services\Threads\AuthProxyPlaceholders;
 use App\Services\Threads\Contracts\BrokerStreams;
@@ -404,6 +406,31 @@ describe('when something breaks', function (): void {
             ->and($session->refresh())->ask_message_id->toBeNull()->ended_at->toBeNull()
             ->and(TaskRun::query()->where('kind', TaskRunKind::Ask)->pluck('recorded_cost_usd')->map(floatval(...))->all())->toBe([0.01]);
     })->with(['the usage row' => TaskRun::class, 'the answer' => AskMessage::class]);
+
+    test('a result line that comes again after its answer was saved counts once and leaves the next question alone', function (bool $isLastAttempt): void {
+        $first = askYak($this->person, 'First?');
+        $next = askYak($this->person, 'Next?');
+        $session = askSessionOf($this->person);
+        $isBroken = true;
+        Event::listen(AskMessageChanged::class, function () use (&$isBroken): void {
+            if ($isBroken) {
+                $isBroken = false;
+
+                throw new RuntimeException('Redis is away');
+            }
+        });
+
+        askClaudeSays($session, askClaudeAnswers('One.', 0.02));
+        askHandOver($this->person);
+        $isLastAttempt
+            ? app(AskDriver::class)->giveUp(last(app(BrokerStreams::class)->outbound($session->channel())))
+            : $this->artisan('yak:thread-drivers', ['--once' => true]);
+
+        expect($first->refresh()->answer)->toBe('One.')
+            ->and($next->refresh())->state->toBe(AskMessageState::Running)->answer->toBeNull()
+            ->and($session->refresh())->ask_message_id->toBe($next->id)->ended_at->toBeNull()
+            ->and(TaskRun::query()->where('kind', TaskRunKind::Ask)->count())->toBe(1);
+    })->with(['it comes again' => false, 'it failed too often' => true]);
 
     test('a failing line fails the question and leaves no text in Redis', function (): void {
         $message = askYak($this->person);

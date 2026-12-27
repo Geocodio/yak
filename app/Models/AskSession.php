@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $model
  * @property float $cost_usd What Claude reported for the session so far.
  * @property int|null $ask_message_id
+ * @property array{0: int, 1: int}|null $finished_line Generation and sequence of the last result line that was saved.
  * @property CarbonImmutable $last_used_at
  * @property CarbonImmutable|null $opened_at Null while the session is being made.
  * @property CarbonImmutable|null $ended_at
@@ -35,6 +36,7 @@ class AskSession extends Model
     {
         return [
             'cost_usd' => 'float',
+            'finished_line' => 'array',
             'last_used_at' => 'immutable_datetime',
             'opened_at' => 'immutable_datetime',
             'ended_at' => 'immutable_datetime',
