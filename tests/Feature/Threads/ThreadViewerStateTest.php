@@ -327,7 +327,7 @@ it('shows another person\'s thread as waiting on them', function () {
     expect($row)->toMatchArray(['viewerState' => 'waiting_on_others', 'stateLine' => 'Waiting on Sam Lee']);
 });
 
-it('names who claimed a thread that nobody started, also on its sub-threads', function () {
+it('names who claimed a thread that nobody started, but never tells them that a sub-thread waits on them', function () {
     $owner = User::factory()->create(['name' => 'Sam Lee']);
     $viewer = User::factory()->create();
     $thread = Thread::factory()->create(['created_by_user_id' => null, 'owner_user_id' => $owner->id]);
@@ -336,7 +336,7 @@ it('names who claimed a thread that nobody started, also on its sub-threads', fu
     $row = collect(ThreadList::for($viewer, ThreadListFilter::Everyone)['threads'])->firstWhere('id', $thread->public_id);
 
     expect($row['stateLine'])->toBe('Waiting on Sam Lee')
-        ->and($row['children'][0]['stateLine'])->toBe('Waiting on Sam Lee');
+        ->and(rowOf($owner, $thread)['children'][0]['stateLine'])->toBeNull();
 });
 
 it('fades a quiet thread after the viewer\'s dust setting', function () {

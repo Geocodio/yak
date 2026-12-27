@@ -1343,8 +1343,8 @@ class ThreadList
             },
             'isOnOwnComputer' => $isOnOwnComputer,
             'isOwner' => $isOwner,
-            // A thread that Yak started has an owner once somebody claimed it.
-            'ownerName' => ($thread->creator ?? $thread->rootThread()->owner)?->name,
+            // A thread that nobody started has an owner once somebody claimed it. A sub-thread only copies that owner.
+            'ownerName' => ($thread->creator ?? ($thread->isChild() ? null : $thread->owner))?->name,
             'waitForOthersText' => $wait !== null && ! $wait['isForViewer'] ? $wait['text'] : null,
             'lastActivityAt' => $lastActivityAt,
             'dustAfterDays' => (int) ($viewer->dust_after_days ?? 7),
