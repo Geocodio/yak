@@ -453,6 +453,15 @@ it('shows callouts, linked tickets and relations, but none of a private team the
         ->and(array_map(fn (array $relation): array => [$relation['kind'], $relation['ticket']['identifier']], $ticket['relations']))->toBe([['blocking', 'ENG-8'], ['blockedBy', 'ENG-10']]);
 });
 
+it('shows a parent ticket of a private team only to people in that team', function (string $parent, ?string $shown): void {
+    linearConnection();
+    fakeLinearTickets(['mine' => [ticketNode('ENG-1')]], ['identifier' => 'ENG-1', 'title' => 'Fix it', 'url' => '', 'description' => '', 'assignee' => null, 'parent' => [...relatedNode($parent, 'private'), 'children' => ['nodes' => []]], 'comments' => ['nodes' => []]]);
+    linearTickets();
+    $this->getJson(route('threads.linear-tickets.show', 'ENG-1'));
+
+    $this->getJson(route('threads.linear-tickets.show', 'ENG-1'))->assertJsonPath('state', 'ready')->assertJsonPath('data.parent.identifier', $shown);
+})->with(['in the team' => ['SEC-5', 'SEC-5'], 'not in the team' => ['HR-5', null]]);
+
 it('downloads an image of a listed ticket in a job, and no other image', function (): void {
     pickTicket('![shot](https://uploads.linear.app/a/b)');
     $html = $this->getJson(route('threads.linear-tickets.show', 'ENG-1'))->json('data.bodyHtml');
