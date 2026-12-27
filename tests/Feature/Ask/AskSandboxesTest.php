@@ -151,6 +151,13 @@ test('a command keeps its exit code and only the start and the end of a long out
     'long' => ['echo first; head -c 5000000 /dev/zero | tr "\\0" x; echo last', 0, 120000, "first\n", "last\n"],
 ]);
 
+test('Claude gets the start and the end of a long output, with a line where it is cut', function (): void {
+    askHost([' cat large' => str_repeat('a', 60_000) . str_repeat('b', 60_000)]);
+    $output = app(AskSandboxes::class)->run($this->person, $this->repository, 'cat large', 5)['output'] ?? '';
+
+    expect(strlen($output))->toBeLessThan(31_000)->and($output)->toStartWith('aaa')->toContain('[Cut here')->toEndWith('bbb');
+});
+
 test('a sandbox that does not answer gives Claude an error, and nothing keeps the command', function (): void {
     askHost([' rg zanzibar' => fn () => throw new ProcessTimedOutException(new SymfonyTimedOutException(new SystemProcess(['rg', 'zanzibar']), SymfonyTimedOutException::TYPE_GENERAL), Process::result(''))]);
     askYak($this->person);
@@ -272,7 +279,7 @@ test('the room is made once from the base template, with nothing private in it',
     Process::assertRan(fn ($process): bool => str_contains(askCommand($process), 'incus file delete ' . AskRoom::name() . '/home/yak/mcp-config.json'));
 });
 
-test('a room without the runner of this version is never used, because an older one gives Claude its own tools', function (string $installed, bool $isUsed): void {
+test('a room without the runner of this version is never used, because an older one gives Claude its own tools', function (string $installed, bool $canPush, bool $isUsed): void {
     $directory = sys_get_temp_dir() . '/ask-runner-' . Str::random(8);
     File::makeDirectory($directory);
     foreach (['deps', 'src'] as $part) {
@@ -281,15 +288,30 @@ test('a room without the runner of this version is never used, because an older 
     }
     config(['yak.sandbox.runner_bundle_path' => $directory]);
     Cache::put('runner-delivery:' . AskRoom::name(), 'new:new', 3600);
-    // The push itself fails, and the runner of the template is whole.
-    askHost(['incus list ' . AskRoom::PREFIX => '', 'incus file push' => Process::result('', 'no', 1), '.deps-version 2>' => $installed]);
+    // An earlier room with this name had its delivery, and the runner of the template is whole.
+    askHost([
+        'incus list ' . AskRoom::PREFIX => '',
+        'incus file push' => Process::result('', $canPush ? '' : 'no', $canPush ? 0 : 1),
+        'tar -xzf' => function () use (&$installed) {
+            $installed = "new\nnew\n";
+
+            return Process::result('');
+        },
+        '.deps-version 2>' => function () use (&$installed) {
+            return Process::result($installed);
+        },
+    ]);
 
     $room = rescue(fn () => app(AskRoom::class)->ensure(), null, false);
     File::deleteDirectory($directory);
 
     expect($room !== null)->toBe($isUsed);
     $isUsed ?: Process::assertRan(fn ($process): bool => str_starts_with(askCommand($process), 'incus delete ' . AskRoom::PREFIX));
-})->with(['the runner of the template' => ["old\nold\n", false], 'the runner of this version' => ["new\nnew\n", true]]);
+})->with([
+    'the push fails' => ["old\nold\n", false, false],
+    'the push works' => ["old\nold\n", true, true],
+    'the template has it already' => ["new\nnew\n", false, true],
+]);
 
 test('a room that a killed worker left half made is made again', function (): void {
     askHost(['test -d /ask' => "unfinished\n"]);
