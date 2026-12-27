@@ -169,6 +169,21 @@ test.describe('when newer data arrives in the open form', () => {
         await expect(page.getByTestId('work-link-problem')).toHaveCount(0);
     });
 
+    for (const [what, newer, earlier] of [
+        ['newer last picks bring another repository', { lastPicks: { repo: 'acme/site', repositories: [{ repo: 'acme/api', role: 'changes' }], claudeAccountId: null } }, {}],
+        ['only the default changes under last picks with another repository', { defaultRepo: 'acme/api' }, { lastPicks: { repo: 'acme/site', repositories: [{ repo: 'acme/api', role: 'changes' }], claudeAccountId: null } }],
+    ] as const) {
+        test(`the thread can start after ${what}`, async ({ yak, page }) => {
+            yak.answer('GET', '/threads/new/repository-access', { json: { allowed: true, reason: null, state: 'ready' } });
+            const arrive = await openOnEarlierData(yak, page, newer, {}, earlier);
+            await page.getByTestId('start-thread-description').fill('Fix the footer');
+
+            await arrive();
+            await expect(page.getByTestId('repo-chip')).toHaveCount(2);
+            await expect(page.getByTestId('start-thread-submit')).toBeEnabled();
+        });
+    }
+
     test('a pick of the person stays, and so does the default it is measured against', async ({ yak, page }) => {
         const arrive = await openOnEarlierData(yak, page, { defaultRepo: 'acme/site' });
         await repo(page).click();

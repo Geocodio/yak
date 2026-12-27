@@ -168,11 +168,13 @@ export function StartThreadForm({
         if (isPicking || (freshPicks === start.picks && defaultRepo === start.defaultRepo && freshDraft.basedOn === savedDraft.basedOn) || startPicks(form.data) !== start.picks) {
             return;
         }
-        const { mode: _mode, ...fresh } = startOf(freshDraft);
-        form.setData((data) => ({ ...data, ...fresh }));
+        if (freshPicks !== start.picks) {
+            const { mode: _mode, ...fresh } = startOf(freshDraft);
+            form.setData((data) => ({ ...data, ...fresh }));
+            setIsCheckingRestored(fresh.repositories.length > 0);
+        }
         setSavedDraft(freshDraft);
         setStart({ picks: freshPicks, defaultRepo });
-        setIsCheckingRestored(fresh.repositories.length > 0);
         // Only fresh data moves the form, or the end of a lookup that held it back.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [freshPicks, defaultRepo, freshDraft.basedOn, isPicking]);
