@@ -44,6 +44,8 @@ Yak looks at a screenshot before it shows it. Pictures from other websites never
 4. Check the repository, and pick **Change** or **Research**.
 5. Select **Start**, or press `Cmd+Enter`.
 
+If the conversation read a connection with sensitive data, the thread is always private. You can share it later with people who may use that connection.
+
 The readers of the thread see the title, the ticked lines and pictures and your own words, and nothing else of the conversation. `Esc` closes the form and keeps what you typed until you reload the page.
 
 ## Who can see it
