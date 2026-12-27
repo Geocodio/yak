@@ -380,6 +380,14 @@ it('sends the card again when the setup of the repository ends', function (strin
         ->and(separateCard($from, $this->person)['thread']['isWaitingForRepository'])->toBeFalse();
 })->with(['ready', 'failed']);
 
+it('starts a thread for a person who asked in another channel', function (string $source) {
+    $from = threadAsking($this->person, source: $source);
+
+    $result = startSeparate($from);
+
+    expect($result->isError)->toBeFalse($result->content)->and(separateFrom($from)?->owner_user_id)->toBe($this->person->id);
+})->with(['slack', 'linear', 'github', 'email']);
+
 it('gives the tool and its rule only to a main thread that works for people', function (array $attributes, bool $isOffered) {
     $thread = Thread::factory()->create($attributes);
 
