@@ -51,6 +51,8 @@ let lastEventAt = 0;
 let peekTimer: ReturnType<typeof setTimeout> | undefined;
 let reading: Promise<void> | null = null;
 let readsAgain = false;
+/** Counts what the page put in the conversation by itself. A read that began before it does not know it yet. */
+let kept = 0;
 
 function set(change: Partial<AskSnapshot>): void {
     snapshot = { ...snapshot, ...change };
@@ -96,8 +98,15 @@ export function readConversation(): Promise<void> {
         return reading;
     }
 
+    const before = kept;
     reading = fetchJsonWithRetry<Read>(index.url(), { headers: ofPerson() })
-        .then((read) => tell(read.messages, read.setup))
+        .then((read) => {
+            if (kept === before) {
+                tell(read.messages, read.setup);
+            } else {
+                readsAgain = true;
+            }
+        })
         .catch(() => {
             // What the page shows already stays; the next event or poll reads again.
             if (snapshot.load !== 'ready') {
@@ -241,6 +250,7 @@ async function sendQuestion(entry: Unsent): Promise<void> {
 
 /** Puts a message of an answer in the conversation, in the place of the one it replaces. */
 function keep(message: AskMessage, insteadOf?: number): void {
+    kept++;
     set({ messages: [...snapshot.messages.filter((other) => other.id !== message.id && other.id !== insteadOf), message].sort((a, b) => a.id - b.id) });
 }
 
@@ -278,8 +288,12 @@ async function flushOffline(): Promise<void> {
     const sender = personId;
 
     try {
+        const before = kept;
         const { messages, setup } = await fetchJsonWithRetry<Read>(index.url(), { retryDelaysMs: [], headers: ofPerson() });
-        tell(messages, setup);
+
+        if (kept === before) {
+            tell(messages, setup);
+        }
 
         for (const entry of snapshot.unsent.filter((other) => other.status === 'offline')) {
             if (personId !== sender) {

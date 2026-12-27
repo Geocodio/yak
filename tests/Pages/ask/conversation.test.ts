@@ -206,6 +206,32 @@ test('a question asked offline waits and goes out when the connection is back', 
     expect(yak.sentTo('POST', MESSAGES)).toHaveLength(1);
 });
 
+test('a read that began before a question was stored does not take it away again', async ({ yak, page }) => {
+    await open(yak);
+    takesQuestions(yak);
+    await page.keyboard.press('Control+j');
+    await expect(page.getByTestId('ask-exchange')).toHaveCount(4);
+    const old = structuredClone(yak.answers[MESSAGES]);
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let count = 0;
+    // The first read answers with the old list, and the one after it never comes, so only the first can change the page.
+    yak.answer('GET', MESSAGES, async () => {
+        await (++count === 1 ? held : new Promise(() => undefined));
+
+        return { json: old };
+    });
+    const reads = yak.sentTo('GET', MESSAGES).length;
+    yak.live.send('private-user.1', 'ask.changed', { id: 1, state: 'answered', activity: null, failure: null, isAccountProblem: false, retryAt: null });
+    await yak.waitForSent('GET', MESSAGES, reads + 1);
+    await page.getByTestId('ask-field').fill('Was this kept?');
+    await page.getByTestId('ask-field').press('Enter');
+    await expect(page.locator('#ask-90')).toBeVisible();
+    release();
+    await yak.waitForSent('GET', MESSAGES, reads + 2);
+    await expect(page.locator('#ask-90')).toBeVisible();
+});
+
 test('a question that waits is not sent for somebody else who logs in beside this page', async ({ yak, page }) => {
     await open(yak);
     let isAway = true;

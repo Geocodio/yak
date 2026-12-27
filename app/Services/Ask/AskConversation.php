@@ -13,6 +13,7 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\Contracts\BrokerStreams;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The one long conversation of a person with Yak: ask and stop. Nothing here waits for Claude.
@@ -29,18 +30,22 @@ class AskConversation
             return $known;
         }
 
-        $replaced = $insteadOf === null ? null : $person->askMessages()->whereIn('state', [AskMessageState::Failed, AskMessageState::Stopped])->find($insteadOf);
-        $replaced?->delete();
+        $message = DB::transaction(function () use ($person, $question, $pagePath, $pageTitle, $insteadOf, $sendKey): AskMessage {
+            $replaced = $insteadOf === null ? null : $person->askMessages()->whereIn('state', [AskMessageState::Failed, AskMessageState::Stopped])->lockForUpdate()->find($insteadOf);
 
-        // Of two tries at the same moment, the second one gets the question of the first.
-        $message = AskMessage::query()->createOrFirst(['user_id' => $person->id, 'send_key' => $sendKey], [
-            'state' => AskMessageState::Waiting,
-            'question' => $question,
-            'page_path' => $pagePath,
-            'page_title' => $pageTitle,
-            'sensitive_connection_ids' => $replaced?->sensitive_connection_ids,
-            'asked_at_ms' => AskMessage::nowInMilliseconds(),
-        ]);
+            // Of two tries at the same moment, the second one gets the question of the first.
+            $message = AskMessage::query()->createOrFirst(['user_id' => $person->id, 'send_key' => $sendKey], [
+                'state' => AskMessageState::Waiting,
+                'question' => $question,
+                'page_path' => $pagePath,
+                'page_title' => $pageTitle,
+                'asked_at_ms' => AskMessage::nowInMilliseconds(),
+            ]);
+            $message->addSensitiveConnections($replaced->sensitive_connection_ids ?? []);
+            $replaced?->delete();
+
+            return $message;
+        });
 
         AdvanceAskJob::dispatch($person->id);
 
