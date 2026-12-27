@@ -206,6 +206,26 @@ test('a question asked offline waits and goes out when the connection is back', 
     expect(yak.sentTo('POST', MESSAGES)).toHaveLength(1);
 });
 
+test('a failed question that is tried again offline is still replaced when it goes out', async ({ yak, page }) => {
+    await open(yak, (messages) => messages.push(question('Who broke it?', { state: 'failed', failure: 'Something went wrong.' })));
+    let isAway = true;
+    await page.route('**/ask/messages', (route) => (isAway && route.request().method() === 'POST' ? route.abort('internetdisconnected') : route.fallback()));
+    yak.answer('POST', MESSAGES, (sent) => {
+        const message = question(sent.body.question, { id: 91 });
+        messagesOf(yak).splice(-1, 1, message);
+
+        return { status: 201, json: { message } };
+    });
+    await page.keyboard.press('Control+j');
+    await page.locator('#ask-90').getByTestId('ask-again').click();
+    await expect(page.getByTestId('ask-unsent')).toContainText('Waiting for your connection');
+    isAway = false;
+    await page.clock.runFor(16_000);
+    await expect(page.locator('#ask-91')).toBeVisible();
+    await expect(page.locator('#ask-90')).toHaveCount(0);
+    expect((await yak.waitForSent('POST', MESSAGES)).body).toMatchObject({ instead_of: 90 });
+});
+
 test('a question whose answer got lost is sent again with the same key and shows once, also beside an older one with the same words', async ({ yak, page }) => {
     await open(yak, (messages) => messages.push(question('Does this wait?', { id: 80, state: 'answered', answer: 'An older answer.', answerHtml: '<p>An older answer.</p>' })));
     let isLost = true;

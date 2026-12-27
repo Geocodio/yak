@@ -15,7 +15,7 @@ import { isOpen, withGrowth, withProgress, withRead } from './progress';
 export type AskPage = { path: string; title: string };
 
 /** A question or a piece of work that the server does not have yet. */
-export type Unsent = { /** Goes along, so the server takes a second try for the same one. */ key: string; kind: 'question' | 'thread'; text: string; page: AskPage | null; /** `draft` waits for the person, who still changes the thread. */ status: 'sending' | 'offline' | 'failed' | 'draft'; error: string | null };
+export type Unsent = { /** Goes along, so the server takes a second try for the same one. */ key: string; kind: 'question' | 'thread'; text: string; page: AskPage | null; /** `draft` waits for the person, who still changes the thread. */ status: 'sending' | 'offline' | 'failed' | 'draft'; error: string | null; /** The question that failed, whose place this one takes. */ insteadOf?: number };
 
 /** A thread that the person can still change before anybody else reads it. */
 export type ThreadDraft = { sendKey: string; title: string; repo: string | null; mode: ThreadKind; visibility: 'team' | 'private'; facts: Fact[]; /** The person's own words beside the facts. */ added: string; isStarting: boolean; error: string | null; isAccountProblem: boolean };
@@ -217,12 +217,12 @@ export function ask(text: string, page: AskPage | null): void {
     void sendQuestion(entry);
 }
 
-async function sendQuestion(entry: Unsent, insteadOf?: number): Promise<void> {
+async function sendQuestion(entry: Unsent): Promise<void> {
     try {
-        const answer = await send<{ message: AskMessage }>(storeRoute.url(), { send_key: entry.key, question: entry.text, page_path: entry.page?.path ?? null, page_title: entry.page?.title.slice(0, 200) ?? null, instead_of: insteadOf ?? null });
+        const answer = await send<{ message: AskMessage }>(storeRoute.url(), { send_key: entry.key, question: entry.text, page_path: entry.page?.path ?? null, page_title: entry.page?.title.slice(0, 200) ?? null, instead_of: entry.insteadOf ?? null });
 
         if (answer !== null) {
-            keep(answer.message, insteadOf);
+            keep(answer.message, entry.insteadOf);
         }
         setUnsent(snapshot.unsent.filter((other) => other.key !== entry.key));
     } catch (failure) {
@@ -238,9 +238,9 @@ function keep(message: AskMessage, insteadOf?: number): void {
 /** Sends a question again that got no answer. The new one takes its place. */
 export function askAgain(message: AskMessage): void {
     const page = message.pagePath === null ? null : { path: message.pagePath, title: message.pageTitle ?? '' };
-    const entry: Unsent = { key: newKey(), kind: 'question', text: message.question, page, status: 'sending', error: null };
+    const entry: Unsent = { key: newKey(), kind: 'question', text: message.question, page, status: 'sending', error: null, insteadOf: message.id };
     setUnsent([...snapshot.unsent, entry]);
-    void sendQuestion(entry, message.id);
+    void sendQuestion(entry);
 }
 
 export function sendAgain(entry: Unsent): void {
