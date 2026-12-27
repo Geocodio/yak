@@ -127,6 +127,15 @@ test.describe('what the header offers', () => {
         await expect.poll(() => controls(page)).toEqual([yak.props.thread.title, 'Only you', 'Preview', 'More actions', 'Overview']);
     });
 
+    test('a turn that changed no file adds nothing to the header', async ({ yak, page }) => {
+        await yak.open('thread/working', (props) => {
+            props.diffTotals = { additions: 0, deletions: 0, filesCount: 0 };
+        });
+
+        await expect(page.getByTestId('thread-dock-toggles').getByRole('button')).toHaveText(['Preview']);
+        await expect(page.getByTestId('thread-header-diff')).toHaveCount(0);
+    });
+
     test('Files comes with the first changed file and Review with the first review', async ({ yak, page }) => {
         await yak.open('thread/reviews/state-reviewed', (props) => {
             props.diffTotals = { additions: 12, deletions: 3, filesCount: 22 };
