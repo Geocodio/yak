@@ -5,7 +5,7 @@ import { renderStreamingMarkdown } from '../../../threads/streaming/streamingMar
 import type { ConversationItem } from './conversationItem';
 
 type ToolUse = Extract<AssistantBlock, { type: 'tool_use' }>;
-type Source = Pick<ThreadEventState, 'entries' | 'streamingBlocks' | 'lastSequence'> & Partial<Pick<ThreadEventState, 'children' | 'repositories' | 'apiRequestCards' | 'childResults' | 'stackMessages' | 'actions' | 'comments' | 'decisions' | 'limitCards' | 'armedMerges' | 'endedAllowances' | 'autoModeOff'>>;
+type Source = Pick<ThreadEventState, 'entries' | 'streamingBlocks' | 'lastSequence'> & Partial<Pick<ThreadEventState, 'children' | 'repositories' | 'apiRequestCards' | 'childResults' | 'stackMessages' | 'actions' | 'comments' | 'decisions' | 'limitCards' | 'separateThreads' | 'armedMerges' | 'endedAllowances' | 'autoModeOff'>>;
 
 const knownActionKinds = new Set(['turn.stopped', 'queue.removed', 'queue.steered', 'queue.queued', 'queue.resumed', 'queue.reordered', 'queue.started', 'queue.run_next', 'stack.stopped', 'stack.limit', 'stack.taken_over', 'stack.split', 'stack.dropped', 'stack.rerun', 'settings.reset', 'settings.accepted']);
 
@@ -425,6 +425,10 @@ export function projectConversation(state: Source, entrySequences: number[], ent
 
     (state.limitCards ?? []).forEach(({ sequence, at, data }, index, cards) => {
         items.push({ kind: 'publicLimit', key: `public-limit:${sequence}`, sequence, role: 'assistant', at, publicLimit: data, isLatest: index === cards.length - 1 });
+    });
+
+    (state.separateThreads ?? []).forEach(({ sequence, at, data }) => {
+        items.push({ kind: 'separateThread', key: `separate-thread:${data.key}`, sequence, role: 'assistant', at, separateThread: data });
     });
 
     (state.endedAllowances ?? []).forEach(({ sequence, at, data }) => {

@@ -112,6 +112,9 @@ class YakTask extends Model
     /** Source of a task that carries a sub-thread's brief. */
     public const string SOURCE_STACK = 'stack';
 
+    /** The key in `context` that holds the internal id of the thread that started this one. */
+    public const string STARTED_FROM_THREAD = 'started_from_thread_id';
+
     protected $table = 'tasks';
 
     protected $guarded = [];
@@ -647,6 +650,16 @@ class YakTask extends Model
         }
 
         return $id;
+    }
+
+    /**
+     * The thread whose Claude wrote this request with `create_thread`, for the person who asked for a separate thread.
+     */
+    public function startedFromThreadId(): ?int
+    {
+        $threadId = (json_decode((string) $this->context, true) ?: [])[self::STARTED_FROM_THREAD] ?? null;
+
+        return is_int($threadId) ? $threadId : null;
     }
 
     /**

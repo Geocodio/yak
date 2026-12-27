@@ -1,0 +1,255 @@
+<?php
+
+use App\DataTransferObjects\TurnSpeaker;
+use App\DataTransferObjects\YakToolCall;
+use App\DataTransferObjects\YakToolResult;
+use App\Enums\TaskRunKind;
+use App\Enums\ThreadBlockReason;
+use App\Enums\ThreadSource;
+use App\Enums\ThreadVisibility;
+use App\Enums\TurnMessageKind;
+use App\Enums\TurnState;
+use App\Events\ThreadEventBroadcast;
+use App\Http\Resources\ThreadMessagesData;
+use App\Jobs\RunYakJob;
+use App\Jobs\Threads\ResolveExistingWorkJob;
+use App\Jobs\Threads\StartSeparateThreadJob;
+use App\Mcp\YakToolCatalog;
+use App\Models\Artifact;
+use App\Models\ClaudeAccount;
+use App\Models\Connection;
+use App\Models\Repository;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\ThreadConnectionUse;
+use App\Models\ThreadEvent;
+use App\Models\ThreadTurnMessage;
+use App\Models\User;
+use App\Models\YakTask;
+use App\Prompts\PlanningRules;
+use App\Services\Threads\ActionVia;
+use App\Services\Threads\ThreadTurns;
+use App\Services\Threads\TurnOrigin;
+use App\Services\Threads\YakToolRouter;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+
+require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
+
+/** A thread whose running turn a message with this source and author started. */
+function threadAsking(User $person, array $attributes = [], string $source = 'thread', string $repo = 'acme/widgets'): Thread
+{
+    $thread = Thread::factory()->create(['repo' => $repo, 'title' => 'Fix the login bug', 'owner_user_id' => $person->id, 'created_by_user_id' => $person->id, 'visibility' => ThreadVisibility::Team, ...$attributes]);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => $repo, 'started_by_user_id' => $person->id]);
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Running]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt, 'text' => 'Start a separate thread for the export', 'source' => $source, 'author_user_id' => $person->id, 'author_name' => $person->name]);
+
+    return $thread;
+}
+
+function startSeparate(Thread $from, array $arguments = [], string $callId = 'call-1'): YakToolResult
+{
+    return app(YakToolRouter::class)->handle($from->fresh(), new YakToolCall($callId, 'create_thread', ['repo' => $from->repo, 'description' => "Speed up the CSV export\n\nIt takes a minute.", ...$arguments]));
+}
+
+function separateFrom(Thread $from): ?Thread
+{
+    return Thread::query()->withoutGlobalScopes()->whereKeyNot($from->id)->first();
+}
+
+/** What the card of the thread shows this person. */
+function separateCard(Thread $from, User $viewer): array
+{
+    return app(ActionVia::class)->forViewer('separate_thread', ThreadEvent::query()->where('thread_id', $from->id)->where('type', 'separate_thread')->latest('sequence')->firstOrFail()->payload, $viewer);
+}
+
+beforeEach(function () {
+    Queue::fake();
+    Repository::factory()->create(['slug' => 'acme/widgets']);
+    Repository::factory()->create(['slug' => 'acme/docs']);
+    $this->person = User::factory()->create(['name' => 'Jane Cooper', 'default_thread_visibility' => ThreadVisibility::Team]);
+    ClaudeAccount::factory()->default()->create(['validated_at' => now(), 'owner_user_id' => $this->person->id]);
+});
+
+it('starts a thread of its own when a person asks, and leaves a card', function () {
+    $from = threadAsking($this->person);
+
+    $result = startSeparate($from, ['repo' => 'acme/docs']);
+    $thread = separateFrom($from);
+
+    expect($result->isError)->toBeFalse($result->content)
+        ->and($result->content)->toContain($thread->public_id, 'nothing comes back here')
+        ->and($thread->parent_thread_id)->toBeNull()
+        ->and($thread->repo)->toBe('acme/docs')
+        ->and($thread->source)->toBe(ThreadSource::Dashboard)
+        ->and($thread->owner_user_id)->toBe($this->person->id)
+        ->and(separateCard($from, $this->person))->toMatchArray(['state' => 'started', 'files' => 0, 'missing' => []])
+        ->and(separateCard($from, $this->person)['thread'])->toBe(['id' => $thread->public_id, 'title' => 'Speed up the CSV export', 'repo' => 'acme/docs', 'visibility' => 'team', 'isWaitingForRepository' => false]);
+    Queue::assertPushed(RunYakJob::class, 1);
+});
+
+it('starts one thread when the same call arrives twice', function () {
+    $from = threadAsking($this->person);
+
+    expect(startSeparate($from)->content)->toBe(startSeparate($from)->content)
+        ->and(Thread::query()->count())->toBe(2);
+});
+
+it('refuses in a turn that no person wrote', function (string $source) {
+    $from = threadAsking($this->person, source: $source);
+
+    $result = startSeparate($from);
+
+    expect($result->isError)->toBeTrue()->and(separateFrom($from))->toBeNull();
+})->with(['stack', 'agent', 'automation', 'ci']);
+
+it('marks the first turn as text of Claude for the person, never as words of the person', function () {
+    $from = threadAsking($this->person);
+    startSeparate($from);
+    $thread = separateFrom($from);
+    $task = $thread->tasks()->sole();
+    fakeTurnCollaborators()['commands']->shouldIgnoreMissing();
+    fakeSettingsBaselineGitHub();
+
+    $before = ThreadMessagesData::for($thread, $this->person);
+    $run = app(ThreadTurns::class)->start($task, 'Speed up the export', $this->person, null, TaskRunKind::Initial, speaker: TurnSpeaker::forTask($task));
+
+    expect($run->prompt)->toContain('message from an agent in another thread, sent for Jane Cooper')
+        ->and(TurnOrigin::for($thread)->isPerson())->toBeFalse()
+        ->and($before[0]['startedFrom'])->toBe(['threadId' => $from->public_id, 'title' => 'Fix the login bug'])
+        ->and(ThreadMessagesData::for($thread, $this->person)[0]['startedFrom'])->toBe(['threadId' => $from->public_id, 'title' => 'Fix the login bug'])
+        // So the new thread cannot start another one by itself.
+        ->and(startSeparate($thread, callId: 'call-2')->isError)->toBeTrue();
+});
+
+it('keeps a thread that a private thread starts private, and names neither to a teammate', function () {
+    $teammate = User::factory()->create();
+    $from = threadAsking($this->person, ['visibility' => ThreadVisibility::Private]);
+    startSeparate($from);
+    $thread = separateFrom($from);
+
+    expect($thread->visibility)->toBe(ThreadVisibility::Private)
+        ->and($thread->publish_acknowledged_at)->toBeNull()
+        ->and(separateCard($from, $teammate))->toMatchArray(['files' => 0, 'missing' => [], 'thread' => null])
+        ->and(ThreadMessagesData::for($thread, $teammate)[0]['startedFrom'])->toBe(['threadId' => null, 'title' => null]);
+});
+
+it('sends no title over the channel of the thread', function () {
+    Event::fake([ThreadEventBroadcast::class]);
+    startSeparate(threadAsking($this->person));
+
+    $broadcast = Event::dispatched(ThreadEventBroadcast::class, fn (ThreadEventBroadcast $event): bool => $event->type === 'separate_thread')->sole()[0];
+
+    expect($broadcast->broadcastWith())->toBe(['sequence' => $broadcast->sequence, 'pointer' => true]);
+});
+
+it('carries the limits of a sensitive connection along', function () {
+    $from = threadAsking($this->person, ['visibility' => ThreadVisibility::Private]);
+    ThreadConnectionUse::query()->create(['root_thread_id' => $from->id, 'connection_id' => Connection::factory()->create(['is_sensitive' => true])->id]);
+
+    $result = startSeparate($from, ['visibility' => 'team']);
+
+    expect($result->isError)->toBeFalse($result->content)
+        ->and(separateFrom($from)->visibility)->toBe(ThreadVisibility::Private)
+        ->and(ThreadConnectionUse::query()->where('root_thread_id', separateFrom($from)->id)->exists())->toBeTrue();
+});
+
+it('stays in the repository of a public thread', function () {
+    Repository::factory()->public()->create(['slug' => 'acme/open']);
+    $from = threadAsking($this->person, repo: 'acme/open');
+
+    expect(startSeparate($from, ['repo' => 'acme/docs'])->content)->toContain('only in acme/open')
+        ->and(startSeparate($from, ['repositories' => [['repo' => 'acme/docs', 'role' => 'context']]])->content)->toContain('only in acme/open')
+        ->and(separateFrom($from))->toBeNull();
+
+    $result = startSeparate($from);
+
+    expect($result->isError)->toBeFalse($result->content)->and(separateFrom($from)->hasPublicRepoLimits())->toBeTrue();
+});
+
+it('does not list the repositories and accounts of the person in a thread that others read', function () {
+    $from = threadAsking($this->person);
+
+    expect(startSeparate($from, ['repo' => 'acme/nope'])->content)->not->toContain('acme/docs')
+        ->and(startSeparate($from, ['claude_account' => 'nope'])->content)->not->toContain('Pick one of');
+});
+
+it('says on the card that the thread waits for its repository', function () {
+    Repository::query()->where('slug', 'acme/docs')->update(['setup_status' => 'running']);
+    $from = threadAsking($this->person);
+    startSeparate($from, ['repo' => 'acme/docs']);
+
+    expect(separateFrom($from)->blocked_reason)->toBe(ThreadBlockReason::WaitingForRepository)
+        ->and(separateCard($from, $this->person)['thread']['isWaitingForRepository'])->toBeTrue();
+});
+
+it('copies the named files before the first turn, and names the ones that could not come along', function () {
+    Storage::fake('artifacts');
+    $from = threadAsking($this->person);
+    Storage::disk('artifacts')->put('shared/plan.md', '# Plan');
+    Artifact::factory()->shared('plan.md')->create(['yak_task_id' => $from->tasks()->sole()->id]);
+
+    startSeparate($from, ['files' => ['plan.md', 'sample.csv']]);
+    $thread = separateFrom($from);
+
+    expect(separateCard($from, $this->person)['state'])->toBe('starting');
+    Queue::assertNotPushed(RunYakJob::class);
+
+    app()->call([Queue::pushed(StartSeparateThreadJob::class)->sole(), 'handle']);
+
+    $task = $thread->tasks()->sole();
+    expect(separateCard($from, $this->person))->toMatchArray(['state' => 'started', 'files' => 1, 'missing' => ['sample.csv (not in the shared folder)']])
+        ->and($task->attachments()->pluck('original_name')->all())->toBe(['plan.md'])
+        ->and($task->description)->toContain('sample.csv (not in the shared folder)');
+    Queue::assertPushed(RunYakJob::class, 1);
+});
+
+it('starts the thread without its files when copying them fails', function () {
+    $from = threadAsking($this->person);
+    startSeparate($from, ['files' => ['plan.md']]);
+
+    Queue::pushed(StartSeparateThreadJob::class)->sole()->failed(new RuntimeException('disk full'));
+
+    expect(separateCard($from, $this->person))->toMatchArray(['state' => 'started', 'files' => 0, 'missing' => ['plan.md (could not be copied)']]);
+    Queue::assertPushed(RunYakJob::class, 1);
+});
+
+it('continues a branch after the files are copied', function () {
+    $from = threadAsking($this->person);
+    startSeparate($from, ['files' => ['plan.md'], 'branch' => 'feature/export']);
+    Queue::assertNotPushed(ResolveExistingWorkJob::class);
+
+    app()->call([Queue::pushed(StartSeparateThreadJob::class)->sole(), 'handle']);
+
+    Queue::assertPushed(ResolveExistingWorkJob::class, fn (ResolveExistingWorkJob $job): bool => $job->branch === 'feature/export');
+    Queue::assertNotPushed(RunYakJob::class);
+});
+
+it('starts nothing and leaves no card when there is no Claude account', function () {
+    ClaudeAccount::query()->delete();
+    $from = threadAsking($this->person);
+
+    expect(startSeparate($from)->content)->toContain('No usable Claude account')
+        ->and(separateFrom($from))->toBeNull()
+        ->and(ThreadEvent::query()->where('type', 'separate_thread')->exists())->toBeFalse();
+});
+
+it('gives the tool and its rule only to a main thread that works for people', function (array $attributes, bool $isOffered) {
+    $thread = Thread::factory()->create($attributes);
+
+    expect(in_array('create_thread', YakToolCatalog::hiddenFor($thread), true))->toBe(! $isOffered)
+        ->and(str_contains(PlanningRules::text($thread), 'create_thread'))->toBe($isOffered);
+})->with([
+    'main thread' => [[], true],
+    'idea' => [['is_idea' => true], false],
+    'automation setup' => [['is_automation_setup' => true], false],
+    'sub-thread' => [fn () => ['parent_thread_id' => ($parent = Thread::factory()->create())->id, 'root_thread_id' => $parent->id], false],
+]);
+
+it('tells Claude that a sub-thread is the default and to ask when in doubt', function () {
+    expect(PlanningRules::text(Thread::factory()->create()))
+        ->toContain('use a sub-thread, unless their words say that they want a separate one')
+        ->toContain('When you are in doubt, ask before you start either')
+        ->toContain('No, start a separate thread', 'Yes, start a sub-thread');
+});
