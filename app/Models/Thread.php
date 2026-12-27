@@ -164,7 +164,7 @@ use Illuminate\Support\Str;
  * @property bool $is_automation_setup A read-only thread that proposes an automation.
  * @property int $page_revision
  * @property bool $has_public_repo_limits
- * @property bool $holds_text_of_another_thread Claude wrote its first request, or that of a thread it goes on from, in another thread.
+ * @property bool $holds_text_of_another_thread Claude wrote its first request in another thread, or it goes on from a thread that may hold private text.
  * @property bool $is_idea
  * @property CarbonImmutable|null $idea_let_go_at
  * @property CarbonImmutable|null $idea_rested_at since when it rests; kept after its day came until somebody opens it or writes in it

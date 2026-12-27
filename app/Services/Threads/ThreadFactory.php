@@ -6,6 +6,7 @@ use App\DataTransferObjects\ResolvedAccount;
 use App\Enums\AutomationRunState;
 use App\Enums\RepositoryRole;
 use App\Enums\ThreadSessionKind;
+use App\Mcp\ThreadReadAccess;
 use App\Models\AutomationRun;
 use App\Models\Thread;
 use App\Models\ThreadShare;
@@ -274,7 +275,7 @@ class ThreadFactory
             // An idea that moves to a repository becomes a change of that repository.
             'is_idea' => $earlier !== null && $earlier->is_idea && $earlier->repo === $repo,
             // Its title and its request go on here.
-            'holds_text_of_another_thread' => $earlier !== null && $earlier->holds_text_of_another_thread,
+            'holds_text_of_another_thread' => $earlier !== null && ThreadReadAccess::mayHoldPrivateText($earlier),
             ...$settings,
             ...$this->origin->forRequest($root),
         ]);

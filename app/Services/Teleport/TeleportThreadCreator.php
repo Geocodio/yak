@@ -10,6 +10,7 @@ use App\Enums\ThreadSessionKind;
 use App\Enums\ThreadSource;
 use App\Enums\ThreadVisibility;
 use App\Exceptions\TeleportError;
+use App\Mcp\ThreadReadAccess;
 use App\Models\Device;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -47,7 +48,7 @@ class TeleportThreadCreator
             'owner_user_id' => $user->id,
             'created_by_user_id' => $user->id,
             'continued_from_thread_id' => $continuedFrom?->id,
-            'holds_text_of_another_thread' => $continuedFrom !== null && $continuedFrom->holds_text_of_another_thread,
+            'holds_text_of_another_thread' => $continuedFrom !== null && ThreadReadAccess::mayHoldPrivateText($continuedFrom),
             'kind' => ThreadKind::General,
             'source' => ThreadSource::Teleport,
             'owner_side' => ThreadOwnerSide::Device,

@@ -333,6 +333,27 @@ it('reads no thread that goes on from a separate thread, also when a thread betw
     }
 });
 
+it('reads no thread that goes on from one that may hold private text', function (Closure $earlier): void {
+    $previous = $earlier();
+    $next = app(ThreadFactory::class)->continuing($previous, YakTask::factory()->create(['thread_id' => $previous->id, 'repo' => $previous->repo]));
+
+    actAs(null);
+    expect($next->fresh()->holds_text_of_another_thread)->toBeTrue()
+        ->and(callLimitedToolsTool(limitedToolsThread(), 'read_thread', ['thread' => $next->public_id])->content)->toBe(ThreadTarget::NOT_FOUND);
+})->with([
+    'a sub-thread of a separate thread' => [function (): Thread {
+        $root = limitedToolsThread(['holds_text_of_another_thread' => true]);
+
+        return limitedToolsThread(['parent_thread_id' => $root->id, 'root_thread_id' => $root->id]);
+    }],
+    'a thread that read another thread' => [function (): Thread {
+        $previous = limitedToolsThread();
+        DB::table('thread_tool_calls')->insert(['thread_id' => $previous->id, 'call_id' => (string) Str::uuid(), 'generation' => 1, 'tool' => 'read_thread', 'created_at' => now(), 'updated_at' => now()]);
+
+        return $previous;
+    }],
+]);
+
 it('leaves other repositories and ticket links out of the first message of a limited thread', function (): void {
     Repository::factory()->create(['slug' => 'acme/hidden-repo', 'is_active' => true]);
     $thread = limitedToolsThread();

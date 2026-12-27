@@ -44,7 +44,7 @@ class ThreadReadAccess
      * Whether private text can be in the thread's family: Claude used a tool there that can bring it in, also when the call
      * was refused, or Claude wrote the first message in another thread, whose text nobody checked.
      */
-    private static function mayHoldPrivateText(Thread $thread): bool
+    public static function mayHoldPrivateText(Thread $thread): bool
     {
         $rootId = $thread->root_thread_id ?? $thread->id;
 
