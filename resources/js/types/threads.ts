@@ -625,6 +625,8 @@ export type ThreadMessage = {
     authorInitials: string;
     /** Who wrote it, with a picture and a colour; null when nobody is known. */
     author?: PersonRef | null;
+    /** Set on the first message of a separate thread: Yak wrote it for `author` in this other thread. The id and title are null when the viewer may not open that thread. */
+    startedFrom?: { threadId: string | null; title: string | null };
     /** The channel the message came from; null for a dashboard message. */
     via: ThreadMessageVia | null;
     /** A follow-up that came from a channel. */

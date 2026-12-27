@@ -46,7 +46,7 @@ final class BriefFiles
         }
 
         if (count($names) > $most) {
-            throw new StackRuleViolation("A sub-thread can get at most {$most} files. Put more of them in one zip.");
+            throw new StackRuleViolation("A thread can get at most {$most} files. Put more of them in one zip.");
         }
 
         /** @var list<string> $names */
@@ -69,8 +69,17 @@ final class BriefFiles
      */
     public function copyTo(Thread $child, Thread $parent, YakTask $task): array
     {
-        $names = $child->brief_files ?? [];
+        return $this->copy($child->brief_files ?? [], $parent, $task);
+    }
 
+    /**
+     * Copies files from the shared folder of `$parent` to the task of another thread.
+     *
+     * @param  list<string>  $names  checked by {@see names()}
+     * @return array{attachmentIds: list<int>, missing: list<string>} what could not come along, each with its reason
+     */
+    public function copy(array $names, Thread $parent, YakTask $task): array
+    {
         if ($names === []) {
             return ['attachmentIds' => [], 'missing' => []];
         }
