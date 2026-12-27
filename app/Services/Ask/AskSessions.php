@@ -10,6 +10,7 @@ use App\Jobs\Ask\CloseAskSessionJob;
 use App\Models\AskMessage;
 use App\Models\AskSession;
 use App\Models\ClaudeAccount;
+use App\Models\Thread;
 use App\Models\User;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
@@ -355,11 +356,28 @@ class AskSessions
             $parts[] = "The conversation so far, for reference only:\n<earlier_conversation>\n{$earlier}\n</earlier_conversation>";
         }
 
+        if (! $isNewSession && ($started = $this->threadsStartedSinceLastQuestion($person, $message)) !== '') {
+            $parts[] = "Since the last question, the person started threads from this conversation:\n{$started}";
+        }
+
         if ($message->page_path !== null) {
             $parts[] = 'The person has this page of Yak open: ' . trim("{$message->page_path} {$message->page_title}");
         }
 
         return implode("\n\n", [...$parts, "The person asks:\n{$message->question}"]);
+    }
+
+    /** What a live session does not know yet: it only hears questions, and a thread starts without one. */
+    private function threadsStartedSinceLastQuestion(User $person, AskMessage $before): string
+    {
+        // A line about work that went to a thread at once was never a question to Claude.
+        $last = $person->askMessages()->where('id', '<', $before->id)->where('attempts', '>', 0)->latest('id')->first();
+
+        return $last === null ? '' : $person->askMessages()->where('id', '<', $before->id)
+            ->whereIn('thread_id', Thread::query()->withoutGlobalScopes()->where('created_at', '>=', $last->created_at)->select('id'))
+            ->with('thread')->oldest('id')->get()
+            ->map(fn (AskMessage $message): ?string => ($link = $this->threadLink($person, $message)) === null ? null : '- "' . Str::limit($message->question, 200) . "\" became {$link}")
+            ->filter()->implode("\n");
     }
 
     /** The thread a question became. One the person can no longer open is not named, as on the page. */

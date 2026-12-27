@@ -179,6 +179,26 @@ test('usage counts questions as their own work and lists only your own', functio
     $this->get('/costs?repo=acme/app')->assertInertia(fn (Assert $page) => $page->where('summary.claudeCode.amount', 0));
 });
 
+test('a session that goes on hears once about a thread that started meanwhile', function (): void {
+    $message = askYak($this->person, 'Why does login redirect twice?');
+    $session = askSessionOf($this->person);
+    askClaudeSays($session, askClaudeAnswers('Two rules match.'));
+    $this->travel(1)->minutes();
+    $thread = Thread::factory()->create(['title' => 'Fix the login redirect', 'created_by_user_id' => $this->person->id]);
+    app(AskConversation::class)->keepThread($this->person, $thread, $message->refresh(), 'Fix it');
+    $this->travel(1)->minutes();
+
+    askYak($this->person, 'How far is it?');
+    askClaudeSays($session, askClaudeAnswers('It works on it.'));
+    $this->travel(1)->minutes();
+    askYak($this->person, 'And now?');
+
+    $turns = askCommandsTo($session, 'turn');
+    expect($turns)->toHaveCount(3)
+        ->and($turns[1]['text'])->toContain("[Fix the login redirect](/threads/{$thread->public_id})")
+        ->and($turns[2]['text'])->not->toContain('Fix the login redirect');
+});
+
 test('Claude does not hear of a thread that the person can no longer open', function (): void {
     $thread = Thread::factory()->create(['title' => 'Hidden work', 'created_by_user_id' => User::factory()->create()->id, 'visibility' => ThreadVisibility::Private]);
     AskMessage::factory()->answered('Two rules match.')->create(['user_id' => $this->person->id, 'thread_id' => $thread->id]);
