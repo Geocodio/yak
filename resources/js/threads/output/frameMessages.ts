@@ -15,8 +15,8 @@ export type FrameMessage =
     | { type: 'yak.notes.typing'; on: boolean }
     | { type: 'yak.notes.location'; path: string }
     | { type: 'yak.notes.empty'; on: boolean; error: string | null }
-    /** Sent by the preview proxy's own page, shown while the app does not answer. */
-    | { type: 'yak.preview.unreachable' };
+    /** Sent by the preview proxy's own page, shown while the app does not answer. `on` is false when it makes way for the app. */
+    | { type: 'yak.preview.unreachable'; on: boolean };
 
 const MAX_SELECTOR = 1024;
 const MAX_TEXT = 200;
@@ -156,7 +156,7 @@ export function readFrameMessage(data: unknown): FrameMessage | null {
         case 'yak.notes.empty':
             return typeof data.on === 'boolean' ? { type: data.type, on: data.on, error: readError(data.error) } : null;
         case 'yak.preview.unreachable':
-            return { type: data.type };
+            return typeof data.on === 'boolean' ? { type: data.type, on: data.on } : null;
         default:
             return null;
     }

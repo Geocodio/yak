@@ -136,7 +136,7 @@ it('answers a page load with a page that retries when the app does not answer', 
         ->toContain('header X-Yak-Preview unreachable')
         ->toContain('@page header_regexp Sec-Fetch-Dest ^(document|iframe)$')
         ->toContain('frame-ancestors https://{{ yak_domain }}')
-        ->toContain("parent.postMessage({ type: 'yak.preview.unreachable' }, 'https://{{ yak_domain }}');");
+        ->toContain("parent.postMessage({ type: 'yak.preview.unreachable', on: on }, 'https://{{ yak_domain }}');");
 });
 
 it('keeps the directive after the included snippet on a line of its own', function () {

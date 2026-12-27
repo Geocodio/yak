@@ -121,7 +121,7 @@ export function useOutputFrame(frame: HTMLIFrameElement | null, src: string, ori
                 case 'yak.preview.unreachable':
                     readyRef.current = false;
                     setIsReady(false);
-                    setPageState({ kind: 'unreachable' });
+                    setPageState(message.on ? { kind: 'unreachable' } : null);
                     break;
                 case 'yak.notes.key':
                     keyHandlers.current.forEach((handler) => handler(message.key));

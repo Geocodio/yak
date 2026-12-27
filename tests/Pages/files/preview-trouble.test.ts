@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test, type Yak } from '../support/yak.ts';
-import { appOrigin, previewTab, serveFrames } from './helpers.ts';
+import { appHtml, appOrigin, frameOf, previewTab, serveFrames } from './helpers.ts';
 import type { Page } from 'playwright/test';
 
 /** The Preview tab with the running app and notes on it. */
@@ -84,17 +86,73 @@ test('says that it waits while the app is slow to answer', async ({ yak, page })
     await expect(trouble(page)).toHaveCount(0);
 });
 
-test('the retry page of the proxy speaks for itself, without the line about notes', async ({ yak, page }) => {
-    serveFrames(yak, { app: `<body>The app is not answering right now<script>parent.postMessage({ type: 'yak.preview.unreachable' }, '*');</script></body>` });
+/** The page that the proxy itself sends while the app does not answer, taken from the proxy's configuration. */
+const retryPage = readFileSync(join(import.meta.dirname, '../../../ansible/roles/ssl/templates/thread-preview.caddy.j2'), 'utf8')
+    .split('respond <<HTML\n')[1]
+    .split(' HTML {err.status_code}')[0]
+    .replaceAll('https://{{ yak_domain }}', 'http://yak.test');
+
+/** The app is down until `start`: every request gets the retry page of the proxy. Returns how many requests got it. */
+async function appThatIsDown(page: Page): Promise<{ start: () => void; requests: () => number }> {
+    let isDown = true;
+    let requests = 0;
+    await page.route(`${appOrigin}/`, async (route) => {
+        if (!isDown) {
+            return route.fallback();
+        }
+        requests++;
+
+        return route.fulfill({ status: 502, headers: { 'X-Yak-Preview': 'unreachable', 'Content-Type': 'text/html; charset=utf-8' }, body: retryPage });
+    });
+
+    return { start: () => (isDown = false), requests: () => requests };
+}
+
+test('the retry page of the proxy tries again until the app answers, and then shows it', async ({ yak, page }) => {
+    serveFrames(yak);
+    const app = await appThatIsDown(page);
     await openApp(yak);
-    await expect(page.frameLocator('[data-testid="output-frame"]').getByText('The app is not answering right now')).toBeVisible();
+    const waiting = frameOf(page).getByText('The app is not answering right now');
+    await expect(waiting).toBeVisible();
     await expect(page.getByTestId('preview-loading')).toHaveCount(0);
 
-    await page.clock.fastForward(6000);
-
-    await expect(page.getByTestId('preview-panel')).toBeVisible();
+    // Each try starts the next one's timer only after its answer.
+    for (const count of [2, 3, 4]) {
+        await expect(async () => {
+            await page.clock.fastForward(2000);
+            expect(app.requests()).toBeGreaterThanOrEqual(count);
+        }).toPass();
+    }
+    await expect(waiting).toBeVisible();
     await expect(page.getByTestId('app-notes-unavailable')).toHaveCount(0);
     await expect(trouble(page)).toHaveCount(0);
+
+    app.start();
+    await expect(async () => {
+        await page.clock.fastForward(2000);
+        await expect(waiting).toHaveCount(0, { timeout: 500 });
+    }).toPass();
+    await expect(page.getByTestId('note-mode-toggle')).toBeEnabled();
+});
+
+test('says that notes are unavailable when the app that comes back has none', async ({ yak, page }) => {
+    serveFrames(yak, { app: appHtml(false) });
+    const app = await appThatIsDown(page);
+    await openApp(yak);
+    const waiting = frameOf(page).getByText('The app is not answering right now');
+    await expect(waiting).toBeVisible();
+    await page.clock.fastForward(6000);
+    await expect(page.getByTestId('app-notes-unavailable')).toHaveCount(0);
+
+    app.start();
+    await expect(async () => {
+        await page.clock.fastForward(2000);
+        await expect(waiting).toHaveCount(0, { timeout: 500 });
+    }).toPass();
+    await expect(async () => {
+        await page.clock.fastForward(5000);
+        await expect(page.getByTestId('app-notes-unavailable')).toBeVisible({ timeout: 500 });
+    }).toPass();
 });
 
 test.describe('in the Mac app', () => {

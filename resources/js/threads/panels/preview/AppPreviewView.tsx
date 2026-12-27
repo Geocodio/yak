@@ -80,9 +80,11 @@ export function AppPreviewView({ thread, notes, isLayerOn, address, path, app, d
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- moves the frame only when a note is focused, not when the page or notes change
     }, [focusNoteNumber, focusToken]);
 
-    // The script has a few seconds after each page load to say it is ready.
+    // The script has a few seconds after each page load to say it is ready. The proxy's own page never has the script.
+    const isUnreachable = pageState?.kind === 'unreachable';
+
     useEffect(() => {
-        if (loadCount === 0 || isReady) {
+        if (loadCount === 0 || isReady || isUnreachable) {
             setHasTimedOut(false);
 
             return;
@@ -91,7 +93,7 @@ export function AppPreviewView({ thread, notes, isLayerOn, address, path, app, d
         const timer = window.setTimeout(() => setHasTimedOut(true), APP_NOTES_READY_MS);
 
         return () => window.clearTimeout(timer);
-    }, [loadCount, isReady]);
+    }, [loadCount, isReady, isUnreachable]);
 
     const reason = appNotesUnavailableReason({ isSafari: false, isReady, hasTimedOut });
     const pagePath = location ?? path.split('#')[0];

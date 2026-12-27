@@ -153,14 +153,18 @@
                         </div>
                     </main>
                     <script>
-                        if (parent !== window) {
-                            parent.postMessage({ type: 'yak.preview.unreachable' }, 'https://{{ yak_domain }}');
+                        function tellPanel(on) {
+                            if (parent !== window) {
+                                parent.postMessage({ type: 'yak.preview.unreachable', on: on }, 'https://{{ yak_domain }}');
+                            }
                         }
+                        tellPanel(true);
                         async function tryAgain() {
                             if (!document.hidden) {
                                 try {
                                     const answer = await fetch(location.href, { cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(10000) });
                                     if (answer.headers.get('X-Yak-Preview') !== 'unreachable') {
+                                        tellPanel(false);
                                         location.reload();
                                         return;
                                     }

@@ -111,5 +111,6 @@ test('reads an empty page with its first error cut short, and the retry page of 
         assert.equal(readFrameMessage({ type: 'yak.notes.empty', on: true, error: `a${invisible}b` })?.error, 'a b');
     }
     assert.equal(readFrameMessage({ type: 'yak.notes.empty' }), null);
-    assert.deepEqual(readFrameMessage({ type: 'yak.preview.unreachable', extra: 1 }), { type: 'yak.preview.unreachable' });
+    assert.deepEqual(readFrameMessage({ type: 'yak.preview.unreachable', on: true, extra: 1 }), { type: 'yak.preview.unreachable', on: true });
+    assert.equal(readFrameMessage({ type: 'yak.preview.unreachable' }), null);
 });
