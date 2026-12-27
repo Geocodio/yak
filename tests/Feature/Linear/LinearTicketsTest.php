@@ -170,10 +170,14 @@ it('keeps the time of the list through a retry that fails, so an old thread link
     $this->getJson(route('threads.linear-tickets'))->assertJsonPath('fetched.state', 'unreachable');
 });
 
-it('suggests the repository of the last ticket of a team', function (): void {
+it('suggests the repository of the last ticket of a team that the person started, never of somebody else', function (): void {
     linearConnection();
     foreach (['acme/old' => 'ENG-1', 'acme/app' => 'ENG-2', 'acme/site' => 'WEB-1'] as $repo => $identifier) {
         ThreadLinearIssue::factory()->create(['thread_id' => Thread::factory()->create(['repo' => $repo])->id, 'identifier' => $identifier, 'linked_by_user_id' => $this->jane->id]);
+    }
+    // What other people work in stays theirs, also when it is newer.
+    foreach (['WEB-2', 'OPS-1'] as $identifier) {
+        ThreadLinearIssue::factory()->create(['thread_id' => Thread::factory()->create(['repo' => 'acme/hidden'])->id, 'identifier' => $identifier, 'linked_by_user_id' => User::factory()]);
     }
     fakeLinearTickets([]);
 
