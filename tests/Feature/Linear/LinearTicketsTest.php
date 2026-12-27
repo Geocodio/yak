@@ -37,17 +37,17 @@ function ticketNode(string $identifier, array $overrides = []): array
 /**
  * @param  array<string, list<array<string, mixed>>>  $tickets  by kind: mine, done, free, rest
  */
-function fakeLinearTickets(array $tickets, ?array $issue = null, array $people = [['name' => 'Jane Cooper', 'email' => 'jane@example.com']], array $linked = []): void
+function fakeLinearTickets(array $tickets, ?array $issue = null, array $people = [['name' => 'Jane Cooper', 'email' => 'jane@example.com']], array $linked = [], array $teams = ['ENG' => 'public', 'SEC' => 'private']): void
 {
     $team = fn (string $key, string $visibility): array => ['id' => "team-{$key}", 'key' => $key, 'name' => $key, 'visibility' => $visibility, 'cyclesEnabled' => true, 'states' => ['nodes' => [['name' => 'Live', 'position' => 3], ['name' => 'In Review', 'position' => 2], ['name' => 'In Progress', 'position' => 1]]], 'activeCycle' => ['name' => null, 'number' => 7, 'endsAt' => '2026-03-08T00:00:00Z'], 'cycles' => ['nodes' => []]];
 
-    Http::fake(['api.linear.app/graphql' => function (Request $request) use ($tickets, $issue, $people, $team, $linked) {
+    Http::fake(['api.linear.app/graphql' => function (Request $request) use ($tickets, $issue, $people, $team, $linked, $teams) {
         $query = (string) $request['query'];
         $email = $request['variables']['email'] ?? null;
         $page = fn (string $kind): array => ['pageInfo' => ['hasNextPage' => false], 'nodes' => $tickets[$kind] ?? []];
 
         return Http::response(['data' => match (true) {
-            str_contains($query, 'organization') => ['organization' => ['urlKey' => 'acme'], 'users' => ['nodes' => in_array($email, array_column($people, 'email'), true) ? [['id' => 'person-1', 'name' => 'Jane Cooper', 'teams' => ['nodes' => [$team('ENG', 'public'), $team('SEC', 'private')]]]] : []]],
+            str_contains($query, 'organization') => ['organization' => ['urlKey' => 'acme'], 'users' => ['nodes' => in_array($email, array_column($people, 'email'), true) ? [['id' => 'person-1', 'name' => 'Jane Cooper', 'teams' => ['nodes' => array_map($team, array_keys($teams), $teams)]]] : []]],
             str_contains($query, 'mine:') => ['mine' => $page('mine'), 'done' => $page('done'), 'free' => $page('free'), 'rest' => $page('rest')],
             str_contains($query, 'users(first: 250') => ['users' => ['nodes' => $people]],
             str_contains($query, '$filter: IssueFilter!') => ['issues' => ['nodes' => $linked]],
@@ -300,10 +300,11 @@ it('takes a ticket away from a person who lost its team after they picked it', f
     $this->getJson(route('threads.linear-tickets.show', 'SEC-1'));
     expect(app(LinearTickets::class)->startingText($this->jane, 'SEC-1', '', 0))->not->toBeNull();
 
-    $this->jane->forceFill(['email_verified_at' => null])->save();
+    $this->travel(3)->minutes();
     Http::swap(new Factory);
-    fakeLinearTickets([], $issue);
-    expect(linearTickets()['fetched']['data']['tickets'])->toBe([]);
+    fakeLinearTickets([], $issue, teams: ['ENG' => 'public']);
+    $this->getJson(route('threads.linear-tickets'));
+    $this->getJson(route('threads.linear-tickets'))->assertJsonPath('fetched.data.tickets', []);
 
     expect(app(LinearTickets::class)->startingText($this->jane, 'SEC-1', '', 0))->toBeNull();
 });
