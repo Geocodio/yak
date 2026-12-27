@@ -3,9 +3,11 @@
 namespace App\Jobs\Threads;
 
 use App\DataTransferObjects\PendingExistingWork;
+use App\Models\TaskAttachment;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Stacks\BriefFiles;
 use App\Services\Threads\ExistingWork\ResolveExistingWork;
 use App\Services\Threads\SeparateThreadCard;
@@ -49,6 +51,14 @@ class StartSeparateThreadJob implements ShouldQueue
         }
 
         $copied = $briefFiles->copy($this->files, $from, $task);
+        $sensitivity = app(ConnectionSensitivity::class);
+
+        // The turn went on after it asked for this thread, so a file can hold what it read from a sensitive connection since.
+        if (! $sensitivity->mayCarryInto($thread, $from) || ! $sensitivity->carryInto($thread, $from, User::query()->find($task->started_by_user_id), $from->runs()->max('id'))) {
+            TaskAttachment::query()->withoutGlobalScopes()->whereKey($copied['attachmentIds'])->get()->each->delete();
+            $copied = ['attachmentIds' => [], 'missing' => array_map(fn (string $name): string => "{$name} (this thread read a sensitive connection)", $this->files)];
+        }
+
         $this->start($thread, $from, $task, count($copied['attachmentIds']), $copied['missing']);
     }
 

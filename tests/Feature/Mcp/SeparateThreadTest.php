@@ -3,6 +3,7 @@
 use App\DataTransferObjects\TurnSpeaker;
 use App\DataTransferObjects\YakToolCall;
 use App\DataTransferObjects\YakToolResult;
+use App\Enums\ConnectionAccess;
 use App\Enums\TaskRunKind;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSource;
@@ -322,6 +323,27 @@ it('does not start a thread that was closed or already runs before its files are
 })->with([
     'closed' => [fn (Thread $thread) => $thread->update(['status' => ThreadStatus::Closed])],
     'already running' => [fn (Thread $thread) => TaskRun::factory()->create(['yak_task_id' => $thread->tasks()->sole()->id, 'thread_id' => $thread->id])],
+]);
+
+it('applies a sensitive connection that the turn read after it asked for the thread', function (ConnectionAccess $access, int $files, ThreadVisibility $visibility) {
+    Storage::fake('artifacts');
+    User::factory()->create();
+    $from = threadAsking($this->person);
+    Storage::disk('artifacts')->put('shared/plan.md', '# Plan');
+    Artifact::factory()->shared('plan.md')->create(['yak_task_id' => $from->tasks()->sole()->id]);
+    startSeparate($from, ['files' => ['plan.md']]);
+    ThreadConnectionUse::query()->create(['root_thread_id' => $from->id, 'connection_id' => Connection::factory()->create(['is_sensitive' => true, 'access' => $access])->id]);
+
+    app()->call([Queue::pushed(StartSeparateThreadJob::class)->sole(), 'handle']);
+
+    $thread = separateFrom($from);
+    expect($thread->visibility)->toBe($visibility)
+        ->and($thread->tasks()->sole()->attachments()->count())->toBe($files)
+        ->and(separateCard($from, $this->person))->toMatchArray(['state' => 'started', 'files' => $files, 'missing' => $files === 1 ? [] : ['plan.md (this thread read a sensitive connection)']]);
+    Queue::assertPushed(RunYakJob::class, 1);
+})->with([
+    'everyone may use it: the new thread becomes private' => [ConnectionAccess::Everyone, 1, ThreadVisibility::Private],
+    'a reader may not use it: the file stays behind' => [ConnectionAccess::Chosen, 0, ThreadVisibility::Team],
 ]);
 
 it('gives the tool and its rule only to a main thread that works for people', function (array $attributes, bool $isOffered) {
