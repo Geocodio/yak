@@ -1,6 +1,6 @@
 import { Button } from '@geocodio/console-ui';
 import { AlertTriangle } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { askWhyMessage, isChanging, isKeyFailure, isTimeout, stateWords, threadClosedWords } from '@/threads/api-requests/responseWords';
 import { newMethod as newThread } from '@/routes/threads';
 import type { ApiResponseItem } from '@/types/api-requests';
@@ -36,7 +36,9 @@ const noticeStates: ThreadPreviewState[] = ['not_created', 'not_started', 'creat
 /** The existing card of the preview's state; its status is read from the server only while the card is shown. */
 function NoticeCard({ thread, target, canDrive }: { thread: ThreadData; target: ThreadData['preview']['targets'][number]; canDrive: boolean }) {
     const [isSettled, setIsSettled] = useState(false);
-    const { status, restoring, requestRestore, requestRetry } = usePreviewStatus(target.threadId, { state: target.state as ThreadPreviewState, url: target.url }, !isSettled);
+    // The hook takes a new object as a new state of the page, so the same state keeps its object.
+    const initial = useMemo(() => ({ state: target.state as ThreadPreviewState, url: target.url }), [target.state, target.url]);
+    const { status, restoring, requestRestore, requestRetry } = usePreviewStatus(target.threadId, initial, !isSettled);
 
     // A preview that is ready again needs no card, and nothing here keeps it awake.
     useEffect(() => {
