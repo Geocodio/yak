@@ -171,6 +171,23 @@ it('shows a fix turn that runs in a sub-thread on the row of its main thread', f
         ->and($row['children'][0])->toMatchArray(['viewerState' => 'working', 'state' => 'working']);
 });
 
+it('is at work from the start, while the first turn of a new thread is made ready', function (TaskStatus $status) {
+    $owner = User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $owner->id]);
+    YakTask::factory()->create(['thread_id' => $thread->id, 'status' => $status, 'dispatched_at' => now()]);
+
+    expect(rowOf($owner, $thread))->toMatchArray(['viewerState' => 'working', 'stateLine' => null]);
+})->with([TaskStatus::Pending, TaskStatus::Running]);
+
+it('is the turn of the owner when nothing starts the first turn', function () {
+    $owner = User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $owner->id]);
+    // GitHub did not find the branch to start on, so no job was sent.
+    YakTask::factory()->create(['thread_id' => $thread->id, 'status' => TaskStatus::Pending, 'dispatched_at' => null]);
+
+    expect(rowOf($owner, $thread)['viewerState'])->toBe('your_turn');
+});
+
 it('is not the turn of the owner while a sub-thread goes on by itself', function (array $child, ?TaskStatus $task, string $state) {
     $owner = User::factory()->create();
     $main = Thread::factory()->create(['created_by_user_id' => $owner->id]);

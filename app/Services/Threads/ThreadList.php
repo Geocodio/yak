@@ -389,7 +389,7 @@ class ThreadList
             ->with([
                 'creator:id,name,avatar_url',
                 'children.creator:id,name,avatar_url',
-                'tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'mode', 'started_by_user_id', 'completed_at', DB::raw('SUBSTR(error_log, 1, 300) AS error_log')])->orderBy('id'),
+                'tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'mode', 'started_by_user_id', 'dispatched_at', 'completed_at', DB::raw('SUBSTR(error_log, 1, 300) AS error_log')])->orderBy('id'),
                 'children' => function (Relation $relation) use ($user, $status, $withReviewData): void {
                     self::scopeChildren($relation, $user, $status);
 
@@ -747,7 +747,7 @@ class ThreadList
             ->with([
                 'creator:id,name,avatar_url',
                 'children.creator:id,name,avatar_url',
-                'tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'mode', 'started_by_user_id', 'completed_at'])->orderBy('id'),
+                'tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'mode', 'started_by_user_id', 'dispatched_at', 'completed_at'])->orderBy('id'),
                 'children' => fn (Relation $relation) => self::scopeChildren($relation, $user, $status),
                 'children.tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'started_by_user_id', 'completed_at'])->orderBy('id'),
                 'repositories:' . self::ROW_COLUMNS,
@@ -1301,6 +1301,10 @@ class ThreadList
         $computer = $thread->owner_side === ThreadOwnerSide::Device ? $thread->ownerDevice : null;
         $isOnOwnComputer = $computer !== null && $computer->user_id === $viewer->id;
 
+        // The first job of a thread makes the sandbox and the branch ready, and only then writes the first turn.
+        $head = $thread->tasks->last();
+        $isBeforeFirstTurn = $row['lastTurnState'] === null && $thread->blocked_reason === null && $head?->dispatched_at !== null && in_array($head->status, ThreadRequestStatus::TURN_TASK_STATUSES, true);
+
         $decision = ThreadStateRule::decide([
             'isOpen' => $thread->isOpen(),
             'closedAt' => $thread->closed_at,
@@ -1308,7 +1312,8 @@ class ThreadList
             'needsYouLabel' => $row['needsYouReason'] === null ? null : (is_string($row['needsYouLabel']) ? $row['needsYouLabel'] : 'Needs you'),
             'isWorking' => $isUnderWay && (in_array($row['status'], [ThreadListStatus::Running->value, ThreadListStatus::WaitingForRepository->value], true)
                 || $boardState === 'working'
-                || ($boardState === 'starting' && $thread->start_requested_at !== null)),
+                || ($boardState === 'starting' && $thread->start_requested_at !== null)
+                || $isBeforeFirstTurn),
             'isQueued' => $isUnderWay && (($row['isQueued'] ?? false) || ($boardState === 'waiting' && $row['stackState'] === 'queued' && $thread->blocked_reason === null)),
             // The work is pushed, and its pull request opens only after the checks.
             'isAwaitingChecks' => $boardState === 'checks' && $pullRequests === [],
