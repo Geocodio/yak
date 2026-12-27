@@ -29,42 +29,56 @@ test.describe('new thread on a phone', () => {
     });
 });
 
-test('on a desktop, New thread works again after another page opened before its form had loaded', async ({ yak, page }) => {
-    yak.serve('shell/repositories');
-    await yak.open('home/start');
-    yak.answer('GET', '/', () => new Promise(() => {}));
+test('a desktop opens the form at once from the data it read ahead, while the page and a newer answer are slow', async ({ yak, page }) => {
+    await yak.open('thread/working', dialogData);
+    await yak.waitForSent('GET', '/threads/new/form');
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const visits = yak.sentTo('GET', '/threads/thread01').length;
+    yak.answer('GET', '/threads/new/form', () => new Promise(() => {}));
+
     await page.keyboard.press('Meta+Shift+o');
-    await yak.waitForSent('GET', '/');
+
+    await expect(page.getByTestId('new-thread-dialog').getByTestId('start-thread-description')).toBeFocused();
+    // The data of the form never runs the page behind it again.
+    expect(yak.sentTo('GET', '/threads/thread01')).toHaveLength(visits);
+});
+
+test('a desktop opens the dialog before its data is there, and then shows the form', async ({ yak, page }) => {
+    let answer = (): void => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    yak.answer('GET', '/threads/new/form', async () => {
+        await held;
+    });
+    await yak.open('home/start', dialogData);
+    await page.keyboard.press('Meta+Shift+o');
+    const dialog = page.getByTestId('new-thread-dialog');
+    await expect(dialog.getByTestId('new-thread-loading')).toBeVisible();
+
+    answer();
+    await expect(dialog.getByTestId('start-thread-description')).toBeFocused();
+    await expect(dialog.getByTestId('new-thread-loading')).toHaveCount(0);
+});
+
+test('another page reads the data of the form again, because a started thread or a setting changes it', async ({ yak, page }) => {
+    yak.serve('shell/repositories', dialogData);
+    await yak.open('home/start', dialogData);
+    await yak.waitForSent('GET', '/threads/new/form');
     await page.getByTestId('rail-operations').click();
     await page.getByTestId('sidebar').locator('a[href="/repos"]').click();
     await expect(page).toHaveURL(/\/repos$/);
-
-    dialogData(yak.props);
-    await page.keyboard.press('Meta+Shift+o');
-    await expect(page.getByTestId('new-thread-dialog').getByTestId('start-thread-description')).toBeVisible();
+    await yak.waitForSent('GET', '/threads/new/form', 2);
 });
 
 test('a desktop says when the form did not load, and Retry loads it', async ({ yak, page }) => {
-    await yak.open('home/start');
-    yak.answer('GET', '/', { status: 500, body: 'Server Error' });
+    yak.answer('GET', '/threads/new/form', { status: 500, body: 'Server Error' });
+    await yak.open('home/start', dialogData);
     await page.keyboard.press('Meta+Shift+o');
     const dialog = page.getByTestId('new-thread-dialog');
     await expect(dialog).toContainText('Could not load the form');
 
-    yak.answer('GET', '/', () => dialogData(yak.props));
+    yak.answer('GET', '/threads/new/form', () => {});
     await dialog.getByRole('button', { name: 'Retry' }).click();
     await expect(dialog.getByTestId('start-thread-description')).toBeVisible();
-});
-
-test('New thread opens also when the answer carries the errors of an earlier form', async ({ yak, page }) => {
-    await yak.open('home/start');
-    yak.answer('GET', '/', () => {
-        dialogData(yak.props);
-        yak.props.errors = { name: 'The name is taken.' };
-    });
-    await page.keyboard.press('Meta+Shift+o');
-
-    await expect(page.getByTestId('new-thread-dialog').getByTestId('start-thread-description')).toBeVisible();
 });
 
 test('new thread stays a centred dialog on a desktop', async ({ yak, page }) => {

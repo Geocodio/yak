@@ -42,7 +42,8 @@ function document(saved: SavedPage): string {
     }
 
     const styles = [manifest['resources/css/app.css']?.file, ...(script.css ?? [])].filter(Boolean).map((file) => `<link rel="stylesheet" href="/build/${file}">`).join('');
-    const json = JSON.stringify(saved).replaceAll('<', '\\u003c');
+    // The server never sends this optional prop with a whole page.
+    const json = JSON.stringify({ ...saved, props: { ...saved.props, newThread: undefined } }).replaceAll('<', '\\u003c');
 
     return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Yak</title><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`
         + `<meta name="yak-embed-log" content="1">${styles}<script type="module" src="/build/${script.file}"></script></head>`
@@ -187,6 +188,11 @@ export class Yak {
             return route.fulfill({ json: this.live.authorize(String(sent.body?.channel_name), this.props) });
         }
 
+        // The new-thread dialog reads its data on every page. A saved page has it only when the test adds it.
+        if (method === 'GET' && url.pathname === '/threads/new/form' && this.props?.newThread !== undefined) {
+            return route.fulfill({ json: this.props.newThread });
+        }
+
         const isInertia = headers['x-inertia'] === 'true';
 
         // A saved form: the server redirects back, and the browser gets the page as it is now.
@@ -213,7 +219,7 @@ export class Yak {
     private async answerPage(route: Route, saved: SavedPage, headers: Record<string, string>): Promise<void> {
         const only = headers['x-inertia-partial-component'] === saved.component ? headers['x-inertia-partial-data']?.split(',') : undefined;
         const except = headers['x-inertia-partial-component'] === saved.component ? headers['x-inertia-partial-except']?.split(',') : undefined;
-        const props = Object.fromEntries(Object.entries(saved.props).filter(([key]) => key === 'errors' || ((only?.includes(key) ?? true) && !except?.includes(key))));
+        const props = Object.fromEntries(Object.entries(saved.props).filter(([key]) => key === 'errors' || ((only?.includes(key) ?? key !== 'newThread') && !except?.includes(key))));
 
         // As the server does: a poll puts page 1 before the rows on the page, and a list that is reset replaces them.
         const reset = headers['x-inertia-reset']?.split(',') ?? [];

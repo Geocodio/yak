@@ -146,7 +146,7 @@ class HandleInertiaRequests extends Middleware
                 ? ['look' => LookData::from($user->currentLook())]
                 : []),
             'threadList' => $isEmbed ? null : Inertia::once(fn (): ?array => $user instanceof User ? [...($threadList() ?? []), 'views' => ThreadListView::listFor($user)] : null)->fresh($isSidebarSent),
-            // Loaded by a partial reload when the new-thread dialog opens.
+            // Loaded by a partial reload when access or an account arrives; the dialog itself reads `threads.new.form`.
             'newThread' => Inertia::optional(fn (): array => NewThreadData::for($user)),
             'nav' => $isEmbed ? null : Inertia::once(fn (): array => [
                 'activeTaskCount' => $user === null ? 0 : YakTask::query()->whereIn('status', TaskStatus::activeValues())->count(),

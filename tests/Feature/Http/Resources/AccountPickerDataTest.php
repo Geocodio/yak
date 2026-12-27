@@ -6,6 +6,7 @@ use App\Models\Repository;
 use App\Models\User;
 use App\Models\UserRepositorySetting;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
+use Illuminate\Support\Facades\DB;
 
 function checked(ClaudeAccount $account): ClaudeAccount
 {
@@ -68,4 +69,30 @@ it('reports brokenDefaultAccountId when the repository default is unusable', fun
 
     UserRepositorySetting::query()->update(['claude_account_id' => $valid->id]);
     expect(AccountPickerData::forUser($me)['defaultsByRepo'][$repository->slug]['brokenDefaultAccountId'])->toBeNull();
+});
+
+it('runs the same number of queries for many repositories as for one', function () {
+    $me = User::factory()->create();
+    $mine = checked(ClaudeAccount::factory()->for($me, 'owner')->create());
+    checked(ClaudeAccount::factory()->system()->create());
+    $addRepository = function () use ($me, $mine): void {
+        $repository = Repository::factory()->create(['is_active' => true]);
+        UserRepositorySetting::query()->create(['user_id' => $me->id, 'repo' => $repository->slug, 'claude_account_id' => $mine->id]);
+    };
+    $countQueries = function () use ($me): int {
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        AccountPickerData::forUser($me);
+
+        return count(DB::getQueryLog());
+    };
+
+    $addRepository();
+    $countQueries();
+    $forOne = $countQueries();
+    foreach (range(1, 5) as $_) {
+        $addRepository();
+    }
+
+    expect($countQueries())->toBe($forOne);
 });

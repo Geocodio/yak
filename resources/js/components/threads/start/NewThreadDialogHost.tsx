@@ -1,63 +1,85 @@
-import { router, usePage } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { usePage } from '@inertiajs/react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { NewThreadDialog } from '@/components/threads/start/NewThreadDialog';
 import type { StartMode } from '@/components/threads/start/startDraft';
+import { form as newThreadForm } from '@/routes/threads/new';
 import type { SharedProps } from '@/types/shared';
 import type { SharedFile } from '@/types/threads';
 
 type OpenOptions = { prompt?: string; mode?: StartMode; repository?: string; pullRequest?: { repo: string; number: number }; idea?: { isPrivate: boolean; files: SharedFile[] } };
+type FormData = NonNullable<SharedProps['newThread']>;
 
 /**
- * Mounted once in the app shell; opens the new-thread dialog on `yak:open-new-thread`, loading its data with a partial reload.
- * `newThread` is an optional prop, so any full reload of the page drops it; the host keeps the last copy so an open dialog,
- * and the prompt typed into it, survives that reload. Each opening asks for it again, so the form starts from the latest picks.
+ * Mounted once in the app shell; opens the new-thread dialog on `yak:open-new-thread`. The data of the form is read ahead,
+ * on the first page and again on every other one, because a started thread or a changed setting changes it. So the dialog
+ * opens with the form in it. Each opening reads it once more, behind the form, for a tab that stood still for long.
  */
 export function NewThreadDialogHost() {
-    const loaded = usePage<SharedProps>().props.newThread;
-    const lastLoaded = useRef(loaded);
-    if (loaded) {
-        lastLoaded.current = loaded;
-    }
-    const newThread = loaded ?? lastLoaded.current;
+    const { props: { newThread: reloaded }, url } = usePage<SharedProps>();
+    const [data, setData] = useState<FormData>();
+    const [hasFailed, setHasFailed] = useState(false);
     const [open, setOpen] = useState(false);
-    const [initial, setInitial] = useState<OpenOptions>({});
-    const [loading, setLoading] = useState<'loading' | 'failed' | null>(null);
+    const [opening, setOpening] = useState<{ count: number; options: OpenOptions }>({ count: 0, options: {} });
+    const reading = useRef<AbortController | null>(null);
 
-    const load = () => {
-        let isAnswered = false;
-        const answer = (outcome: 'failed' | null): false => {
-            isAnswered = true;
-            setLoading(outcome);
-
-            return false;
-        };
-        const fail = () => answer('failed');
-        // Another page that opens meanwhile takes the answer away, and with it the dialog that waits for it.
-        const finish = () => {
-            if (!isAnswered) {
-                setOpen(false);
-                setLoading(null);
+    const load = useCallback(async () => {
+        reading.current?.abort();
+        const controller = new AbortController();
+        reading.current = controller;
+        setHasFailed(false);
+        try {
+            const response = await fetch(newThreadForm.url(), { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal: controller.signal });
+            if (!response.ok) {
+                throw new Error(`Request failed (${response.status})`);
             }
-        };
-        setLoading('loading');
-        // Errors of an earlier form can come with the answer; the data for this one is there all the same.
-        router.reload({ only: ['newThread'], onSuccess: () => void answer(null), onError: () => void answer(null), onNetworkError: fail, onHttpException: fail, onFinish: finish });
-    };
+            const answer = (await response.json()) as FormData;
+            if (!controller.signal.aborted) {
+                setData(answer);
+            }
+        } catch {
+            if (!controller.signal.aborted) {
+                setHasFailed(true);
+            }
+        } finally {
+            if (reading.current === controller) {
+                reading.current = null;
+            }
+        }
+    }, []);
+
+    const path = url.split(/[?#]/)[0];
+    useEffect(() => {
+        void load();
+
+        return () => reading.current?.abort();
+    }, [path, load]);
+
+    // The form reloads the prop itself when an account or access to a repository arrives.
+    useEffect(() => {
+        if (reloaded) {
+            setData(reloaded);
+        }
+    }, [reloaded]);
 
     useEffect(() => {
         const show = (event: Event) => {
+            const options = (event as CustomEvent<OpenOptions | null>).detail ?? {};
             // A second press of the shortcut leaves the form, and what is typed in it, as it is. A form with the text of
             // an idea stays one, so that text is never kept as a draft.
-            setInitial((current) => (open && current.idea !== undefined ? current : ((event as CustomEvent<OpenOptions | null>).detail ?? {})));
+            setOpening((current) => (open ? (current.options.idea !== undefined ? current : { ...current, options }) : { count: current.count + 1, options }));
             if (!open) {
                 setOpen(true);
-                load();
+                if (reading.current === null) {
+                    void load();
+                }
             }
         };
         window.addEventListener('yak:open-new-thread', show);
 
         return () => window.removeEventListener('yak:open-new-thread', show);
-    }, [open]);
+    }, [open, load]);
 
-    return <NewThreadDialog open={open} onOpenChange={setOpen} loading={loading} onRetry={load} initialPrompt={initial.prompt} initialMode={initial.mode} initialRepository={initial.pullRequest?.repo ?? initial.repository} initialPullRequest={initial.pullRequest} idea={initial.idea} data={newThread} />;
+    const { count, options } = opening;
+
+    return <NewThreadDialog open={open} onOpenChange={setOpen} openingCount={count} hasFailed={hasFailed} onRetry={() => void load()} initialPrompt={options.prompt} initialMode={options.mode} initialRepository={options.pullRequest?.repo ?? options.repository} initialPullRequest={options.pullRequest} idea={options.idea} data={data} />;
 }
