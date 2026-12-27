@@ -10,13 +10,14 @@ use Throwable;
 
 /**
  * Runs the Incus commands that put a template copy on a server and take it away. Every command is an
- * array, and the time limits of one job add up to less than the 900 seconds its worker gives it.
+ * array. The longest job (delete, copy, snapshot, clean-up, delete of a revoked row) stays under the
+ * 900 seconds its worker gives it.
  */
 class TemplateTransfer
 {
     private const int DELETE_SECONDS = 60;
 
-    private const int COPY_SECONDS = 720;
+    private const int COPY_SECONDS = 660;
 
     private const int SNAPSHOT_SECONDS = 30;
 

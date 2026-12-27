@@ -6,6 +6,7 @@ use App\Enums\TemplateCopyStatus;
 use App\Models\SandboxTemplateCopy;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Sandboxes\TemplateTransfer;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
@@ -13,7 +14,7 @@ use Illuminate\Queue\Middleware\WithoutOverlapping;
 /**
  * Removes one retired template copy. A failure leaves the row, and the sync offers it again.
  */
-class DeleteTemplateCopyJob implements ShouldQueue
+class DeleteTemplateCopyJob implements ShouldBeUnique, ShouldQueue
 {
     use Queueable;
 
@@ -25,9 +26,16 @@ class DeleteTemplateCopyJob implements ShouldQueue
 
     public bool $failOnTimeout = true;
 
+    public int $uniqueFor = 960;
+
     public function __construct(public readonly int $copyId)
     {
         $this->onQueue('yak-deployments');
+    }
+
+    public function uniqueId(): string
+    {
+        return (string) $this->copyId;
     }
 
     /** @return list<WithoutOverlapping> */

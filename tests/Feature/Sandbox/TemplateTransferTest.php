@@ -82,7 +82,7 @@ test('a copy removes what is there, copies and takes the snapshot', function ():
 
     expect($ran->getArrayCopy())->toBe([
         transferDelete($copy),
-        [['incus', 'copy', 'yak-tpl-app/ready-v2', $target, '--mode=push'], 720],
+        [['incus', 'copy', 'yak-tpl-app/ready-v2', $target, '--mode=push'], 660],
         [['incus', 'snapshot', 'create', $target, 'ready'], 30],
     ])
         ->and($copy->refresh()->status)->toBe(TemplateCopyStatus::Ready)
@@ -120,7 +120,7 @@ test('a copy that takes too long counts as a lost connection', function (): void
     $ran = fakeTransferIncus(function (string $command): void {
         if (str_starts_with($command, 'incus copy ')) {
             $process = new SymfonyProcess(['incus']);
-            $process->setTimeout(720);
+            $process->setTimeout(660);
 
             throw new ProcessTimedOutException(new SymfonyProcessTimedOutException($process, SymfonyProcessTimedOutException::TYPE_GENERAL), Process::result());
         }
@@ -326,4 +326,61 @@ test('a delete job leaves a copy that is still wanted', function (): void {
 
     Process::assertNothingRan();
     expect($copy->fresh())->not->toBeNull();
+});
+
+test('a waiting job does not copy again after another job failed', function (): void {
+    Process::fake();
+    $copy = pendingTransferCopy();
+    $run = ActionRuns::start($copy, 'template-copy');
+    $waiting = new CopyTemplateToServerJob($copy->id, $run->id);
+    $copy->update(['status' => TemplateCopyStatus::Failed, 'attempts' => 1, 'error' => 'No space.', 'last_attempt_at' => now()]);
+
+    app()->call([$waiting, 'handle']);
+
+    Process::assertNothingRan();
+    expect($run->refresh()->message)->toBe('No space.');
+});
+
+test('a job queued for a failed row copies it', function (): void {
+    $ran = fakeTransferIncus();
+    $copy = pendingTransferCopy(['status' => TemplateCopyStatus::Failed, 'attempts' => 1, 'last_attempt_at' => now()]);
+
+    runTransferCopyJob($copy);
+
+    expect($ran)->toHaveCount(3)
+        ->and($copy->refresh()->status)->toBe(TemplateCopyStatus::Ready);
+});
+
+test('a server that stops answering during the copy is left alone and tried again', function (): void {
+    $isReachable = true;
+    $this->partialMock(SandboxServers::class)->shouldReceive('isReachable')->andReturnUsing(function () use (&$isReachable): bool {
+        return $isReachable;
+    });
+    $copy = pendingTransferCopy();
+    $ran = fakeTransferIncus(function (string $command) use (&$isReachable) {
+        if (str_starts_with($command, 'incus copy ')) {
+            $isReachable = false;
+
+            return Process::result(errorOutput: 'Error: i/o timeout', exitCode: 1);
+        }
+    });
+
+    runTransferCopyJob($copy);
+
+    expect($ran)->toHaveCount(2)
+        ->and($copy->refresh()->status)->toBe(TemplateCopyStatus::Failed)
+        ->and($copy->attempts)->toBe(1);
+
+    $this->travel(61)->minutes();
+    expect(array_column(app(TemplateCopies::class)->sync('runner-1'), 'id'))->toContain($copy->id);
+});
+
+test('a delete offered twice queues one job', function (): void {
+    Queue::fake();
+    $copy = pendingTransferCopy(['status' => TemplateCopyStatus::Deleting]);
+
+    DeleteTemplateCopyJob::dispatch($copy->id);
+    DeleteTemplateCopyJob::dispatch($copy->id);
+
+    Queue::assertPushed(DeleteTemplateCopyJob::class, 1);
 });

@@ -37,8 +37,12 @@ class CopyTemplateToServerJob implements ShouldBeUnique, ShouldQueue
     /** Over the timeout, and short enough that a lost job does not block the next offer of the sync. */
     public int $uniqueFor = 960;
 
+    /** A count and not a time: the sync stamps the row when it queues the job. */
+    public readonly int $attemptsAtDispatch;
+
     public function __construct(public readonly int $copyId, public readonly ?int $actionRunId = null)
     {
+        $this->attemptsAtDispatch = (int) SandboxTemplateCopy::query()->whereKey($copyId)->value('attempts');
         $this->onQueue('yak-deployments');
     }
 
@@ -81,6 +85,13 @@ class CopyTemplateToServerJob implements ShouldBeUnique, ShouldQueue
 
         if ($copy->status === TemplateCopyStatus::Ready) {
             $run?->succeed();
+
+            return;
+        }
+
+        // Another job failed while this one waited; the sync offers the row again after its pause.
+        if ($copy->status === TemplateCopyStatus::Failed && $copy->attempts > $this->attemptsAtDispatch) {
+            $run?->fail((string) $copy->error);
 
             return;
         }
