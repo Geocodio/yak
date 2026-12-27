@@ -1,4 +1,4 @@
-# Yak for iPhone and iPad
+# Yak for iPhone, iPad and Apple Vision Pro
 
 Each company builds its own copy. Nothing in this folder holds a team ID, bundle identifier or key.
 
@@ -14,7 +14,9 @@ The app is a thin shell around the web app: one web view for each Yak, with its 
 
 - **Sign-in.** The app holds one device token for each Yak. When the web view lands on `/login`, the app asks the API for a one-time code and posts it to `/desktop/session`, which signs the web view in and returns to the page the person wanted.
 - **Links.** Pages of the Yak stay in its web view, a branch preview opens in a screen over it, and every other address opens in Safari.
-- **The menu's "App settings" row.** The page posts `{type: 'openSettings'}` to the `yakApp` message handler.
+- **Messages of the page.** The page posts to the `yakApp` message handler (`ShellMessage`), for example `{type: 'openSettings'}` from the menu's "App settings" row.
+- **Windows.** On an iPad and Apple Vision Pro a pane of a thread, such as its preview, opens in a window of its own and stays on that thread (`Yak/Windows`). The window is a web view whose `window.name` names the pane, and the web app then draws that pane alone. There is one main window. All web views of a Yak share one session, and a sign-in ends the session before it, so they sign in one after another (`ShellSignInTurns`).
+- **Apple Vision Pro.** `YakVision/target.yml` builds the same sources as a visionOS app. It has no Live Activities, widgets or share sheet, and pairs by address because apps cannot use the headset's cameras. TestFlight does not get it yet.
 
 `Packages/YakKit` holds the logic without UIKit or SwiftUI. The menu bar app in `desktop/quick` uses it too, so it also has code that the iPhone app does not call.
 
@@ -22,6 +24,7 @@ The app is a thin shell around the web app: one web view for each Yak, with its 
 
 - `bundle exec fastlane lint` checks the format and the project rules (`scripts/check-rules.sh`), and tests the rules themselves.
 - `bundle exec fastlane test` runs the tests of `YakKit`, the unit tests and the UI tests on an iPhone Duo simulator. `only:YakTests/ShellModelTests` runs a part, `device:"iPhone 18 Pro"` takes another simulator.
+- `bundle exec fastlane vision` builds the app for the simulator of Apple Vision Pro. On GitHub the job runs only when someone starts the iOS workflow by hand.
 - `cd Packages/YakKit && swift test` runs only the package tests (also works on Linux).
 
 The UI tests start their own small server (`YakUITests/TestYak.swift`). A Debug build starts with Yaks that are paired already when `YAK_TEST_YAKS` holds a `name|address|token` line for each. This also works with a Yak on your Mac: `SIMCTL_CHILD_YAK_TEST_YAKS="Local|http://127.0.0.1:8000|<device token>" xcrun simctl launch <device> <bundle identifier>`.

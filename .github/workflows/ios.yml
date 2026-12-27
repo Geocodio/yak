@@ -45,6 +45,25 @@ jobs:
           path: ios/build/tests.xcresult
           if-no-files-found: ignore
 
+  vision:
+    # Only when someone starts the workflow by hand.
+    if: github.event_name == 'workflow_dispatch'
+    # The same hosted image as above, with the same rule about self-hosted runners.
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Select Xcode
+        run: sudo xcode-select -s "/Applications/Xcode_$(cat .xcode-version).app"
+      - name: Install the visionOS platform when the image lacks it
+        run: xcrun --sdk xrsimulator --show-sdk-path || xcodebuild -downloadPlatform visionOS
+      - name: Install tools
+        run: brew install xcodegen
+      - name: Install gems
+        run: bundle install
+      - name: Build
+        run: bundle exec fastlane vision
+
   yakkit-linux:
     runs-on: ubuntu-latest
     container: swift:6.2
