@@ -251,10 +251,12 @@ test('a question that waits is not sent for somebody else who logs in beside thi
     let isAway = true;
     let loggedIn = '1';
     const taken: string[] = [];
+    // As the real server: a request that does not say whose page it comes from is taken for the person who is logged in.
+    const isRefused = (headers: Record<string, string>): boolean => (headers['x-ask-person'] ?? loggedIn) !== loggedIn;
     await page.route('**/ask/messages', (route) => (isAway ? route.abort('internetdisconnected') : route.fallback()));
-    yak.answer('GET', MESSAGES, (_sent, headers) => (headers['x-ask-person'] === loggedIn ? { json: yak.answers[MESSAGES] } : { status: 409, json: {} }));
+    yak.answer('GET', MESSAGES, (_sent, headers) => (isRefused(headers) ? { status: 409, json: {} } : { json: yak.answers[MESSAGES] }));
     yak.answer('POST', MESSAGES, (sent, headers) => {
-        if (headers['x-ask-person'] !== loggedIn) {
+        if (isRefused(headers)) {
             return { status: 409, json: {} };
         }
         taken.push(sent.body.question);
