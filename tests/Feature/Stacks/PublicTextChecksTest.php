@@ -10,6 +10,7 @@ use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
+use App\Exceptions\StackRuleViolation;
 use App\Jobs\DeliverPublicTextsJob;
 use App\Jobs\StartChildThreadJob;
 use App\Models\ClaudeAccount;
@@ -24,6 +25,7 @@ use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadPlanPart;
 use App\Models\ThreadRepository;
+use App\Models\ThreadSecret;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Remote\RemoteAudience;
@@ -37,6 +39,7 @@ use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Teleport\ThreadOwnership;
 use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\Repos\RepositoryAccess;
+use App\Services\Threads\Secrets\ThreadSecrets;
 use App\Services\Threads\YakToolRouter;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
@@ -88,6 +91,21 @@ function publicTextStarts(): int
 {
     return Queue::pushed(StartChildThreadJob::class)->count();
 }
+
+it('takes no key that Claude can see to a public sub-thread that does not know it', function () {
+    $key = ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->parent->id, 'value' => 'hunter222!']);
+
+    expect(fn () => publicTextChild($this->parent, brief: 'Sign in with hunter222!'))->toThrow(StackRuleViolation::class, 'a key that a person shared')
+        ->and(Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $this->parent->id)->exists())->toBeFalse();
+
+    $child = publicTextChild($this->parent);
+    expect(fn () => app(StackMessenger::class)->send($this->parent, $child, 'The password is hunter222!'))->toThrow(StackRuleViolation::class, 'a key that a person shared');
+
+    // A sub-thread that knows the key hides it and checks its pushes for it.
+    expect(app(ThreadSecrets::class)->bringsUnknownKey('hunter222!', $this->parent, publicTextChild($this->parent, 'acme/website')))->toBeFalse();
+    $key->update(['is_for_public_repos' => true]);
+    expect(app(ThreadSecrets::class)->bringsUnknownKey('hunter222!', $this->parent, $child))->toBeFalse();
+});
 
 it('starts the public part at once, like the private parts', function () {
     proposePlan($this->parent, [planPart('site', ['repo' => 'acme/open']), planPart('api')]);

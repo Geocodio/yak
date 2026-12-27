@@ -9,6 +9,7 @@ use App\Models\TaskAttachment;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
+use App\Services\Threads\Secrets\ThreadSecrets;
 use App\Services\Threads\ThreadArtifacts;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\Storage;
@@ -104,8 +105,10 @@ final class BriefFiles
                 $missing[] = "{$name} (not in the shared folder)";
             } elseif ($disk->size($path) > $limit) {
                 $missing[] = "{$name} (over " . Number::fileSize($limit) . ')';
+            } elseif (app(ThreadSecrets::class)->bringsUnknownKey($content = (string) $disk->get($path), $parent, $task->thread)) {
+                $missing[] = "{$name} (holds a key that a person shared with this thread)";
             } else {
-                $copy = TaskAttachment::storeContent($name, (string) $disk->get($path), $disk->mimeType($path) ?: 'application/octet-stream', ['yak_task_id' => $task->id]);
+                $copy = TaskAttachment::storeContent($name, $content, $disk->mimeType($path) ?: 'application/octet-stream', ['yak_task_id' => $task->id]);
                 // The brief points at the file by this exact name, which passed names().
                 $copy->update(['original_name' => $name]);
                 $attachmentIds[] = $copy->id;

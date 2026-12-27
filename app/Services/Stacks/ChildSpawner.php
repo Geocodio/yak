@@ -25,6 +25,7 @@ use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\Repos\ThreadRepositoryBranches;
 use App\Services\Threads\SandboxCapacity;
+use App\Services\Threads\Secrets\ThreadSecrets;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use App\YakPromptBuilder;
@@ -168,6 +169,10 @@ class ChildSpawner
                 'branch_name' => $opensPullRequest ? $branch : null,
                 'thread_id' => $child->id,
             ]);
+
+            if (app(ThreadSecrets::class)->bringsUnknownKey("{$brief}\n{$title}\n{$name}", $locked, $child)) {
+                throw new StackRuleViolation('The brief holds a key that a person shared with this thread, and the sub-thread may not have it. Take the key out of the brief.');
+            }
 
             if (RepositoryMix::leavesPrivateWork($locked, $child)) {
                 app(PublicTextChecks::class)->recordSentBrief($locked, $child, BriefFiles::withNames($child));

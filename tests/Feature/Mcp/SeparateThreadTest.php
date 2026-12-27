@@ -27,6 +27,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadConnectionUse;
 use App\Models\ThreadEvent;
+use App\Models\ThreadSecret;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
@@ -212,6 +213,27 @@ it('copies the named files before the first turn, and names the ones that could 
         ->and($task->attachments()->pluck('original_name')->all())->toBe(['plan.md'])
         ->and($task->description)->toContain('sample.csv (not in the shared folder)');
     Queue::assertPushed(RunYakJob::class, 1);
+});
+
+it('takes no key that Claude can see into a thread that does not know it', function () {
+    Storage::fake('artifacts');
+    $from = threadAsking($this->person);
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $from->id, 'value' => 'hunter/222!']);
+    Storage::disk('artifacts')->put('shared/plan.md', '# Plan');
+    Storage::disk('artifacts')->put('shared/setup.json', '{"password":"hunter\\/222!"}');
+    Artifact::factory()->shared('plan.md')->create(['yak_task_id' => $from->tasks()->sole()->id]);
+    Artifact::factory()->shared('setup.json')->create(['yak_task_id' => $from->tasks()->sole()->id]);
+
+    $refused = startSeparate($from, ['description' => 'Sign in with hunter/222!']);
+    expect($refused->isError)->toBeTrue()
+        ->and($refused->content)->toContain('a key that a person shared')->not->toContain('hunter')
+        ->and(separateFrom($from))->toBeNull();
+
+    startSeparate($from, ['files' => ['plan.md', 'setup.json']], 'call-2');
+    app()->call([Queue::pushed(StartSeparateThreadJob::class)->sole(), 'handle']);
+
+    expect(separateFrom($from)->tasks()->sole()->attachments()->pluck('original_name')->all())->toBe(['plan.md'])
+        ->and(separateCard($from, $this->person)['missing'])->toBe(['setup.json (holds a key that a person shared with this thread)']);
 });
 
 it('starts the thread without its files when copying them fails', function () {

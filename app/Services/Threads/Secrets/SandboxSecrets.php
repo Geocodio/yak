@@ -316,6 +316,16 @@ class SandboxSecrets
     }
 
     /**
+     * Whether a text holds one of the values, or a part of one that the push check knows, in any form.
+     *
+     * @param  list<string>  $values
+     */
+    public static function holdsAny(string $text, #[\SensitiveParameter] array $values): bool
+    {
+        return array_any(self::recognisable($values)[0], fn (string $form): bool => str_contains($text, $form));
+    }
+
+    /**
      * The forms of the values the runner takes out of its output, and the lines the push guard looks for.
      *
      * @param  list<string>  $values

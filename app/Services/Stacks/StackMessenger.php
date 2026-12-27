@@ -16,6 +16,7 @@ use App\Services\Teleport\StackMessageInbox;
 use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\QueuedMessageRunner;
+use App\Services\Threads\Secrets\ThreadSecrets;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnRequester;
 use Illuminate\Support\Facades\RateLimiter;
@@ -47,6 +48,11 @@ class StackMessenger
     public function send(Thread $from, Thread $to, string $text, StackThreadMessageKind $kind = StackThreadMessageKind::Message): StackThreadMessage
     {
         $this->assertReceiverOpen($to);
+
+        if (app(ThreadSecrets::class)->bringsUnknownKey($text, $from, $to)) {
+            throw new StackRuleViolation('The message holds a key that a person shared with this thread, and the other thread may not have it. Take the key out of the message.');
+        }
+
         $this->throttle($from, $to);
 
         return $this->carry($from, $to, $text, $kind, $this->requesters->for($from));

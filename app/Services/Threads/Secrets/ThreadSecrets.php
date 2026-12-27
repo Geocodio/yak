@@ -57,6 +57,17 @@ class ThreadSecrets
             ->all());
     }
 
+    /**
+     * Whether a text or a file would take a key that Claude has seen into a thread that does not know it: that thread would
+     * neither hide the key nor stop a push of it. Null is a thread of its own, which knows none.
+     */
+    public function bringsUnknownKey(string $text, Thread $from, ?Thread $to): bool
+    {
+        $unknown = array_values(array_diff($this->seenValues($from), $to === null ? [] : $this->seenValues($to)));
+
+        return $unknown !== [] && SandboxSecrets::holdsAny($text, $unknown);
+    }
+
     public function hadAny(Thread $thread): bool
     {
         return ThreadSecret::query()->where('root_thread_id', self::rootId($thread))->exists();
