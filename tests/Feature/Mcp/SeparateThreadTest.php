@@ -255,6 +255,9 @@ it('takes along only files that it can check from a thread with a key that Claud
     'a zip' => ["PK\x03\x04packed\x00", false],
     'a RAR archive' => ["Rar!\x1a\x07\x01\x00", false],
     'a PDF' => ["%PDF-1.7\n%\xe2\xe3\xcf\xd3\n", false],
+    'a PDF behind an empty line' => ["\n%PDF-1.7\n1 0 obj", false],
+    'bytes that look like an old kind of picture' => ["\x00\x00\x10\x10" . str_repeat("\xff", 40), false],
+    'text about a PDF' => ['The file starts with %PDF.', true],
     'a PDF of plain signs' => ["%PDF-1.7\n1 0 obj", false],
 ]);
 

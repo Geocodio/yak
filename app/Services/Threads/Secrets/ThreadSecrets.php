@@ -70,12 +70,14 @@ class ThreadSecrets
 
     /**
      * Whether a file can take such a key along unseen: everything but plain text, which {@see bringsUnknownKey()} reads, and
-     * pictures without an archive in them. A PDF packs its text.
+     * pictures without an archive in them. A PDF packs its text. It stops a key that is copied by mistake, not one that
+     * somebody disguises: Claude can send a visible key anywhere.
      */
     public function mayHideUnknownKey(string $content, Thread $from, ?Thread $to): bool
     {
-        $isText = mb_check_encoding($content, 'UTF-8') && ! str_contains($content, "\0") && ! str_starts_with($content, '%PDF');
-        $isPicture = ! $isText && @getimagesizefromstring($content) !== false && ! str_contains($content, "PK\x05\x06");
+        $isText = mb_check_encoding($content, 'UTF-8') && ! str_contains($content, "\0") && ! str_contains(substr($content, 0, 1024), '%PDF-');
+        $picture = $isText ? false : @getimagesizefromstring($content);
+        $isPicture = $picture !== false && in_array($picture[2], [IMAGETYPE_PNG, IMAGETYPE_JPEG, IMAGETYPE_GIF, IMAGETYPE_WEBP], true) && ! str_contains($content, "PK\x05\x06");
 
         return ! $isText && ! $isPicture && $this->unknownIn($from, $to) !== [];
     }
