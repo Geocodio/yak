@@ -109,7 +109,8 @@ class AskSessions
             ->update(['state' => AskMessageState::Running, 'attempts' => $message->attempts + 1, 'is_new_session' => $isNew]) === 1;
 
         if (! $isClaimed) {
-            $session->update(['ask_message_id' => null]);
+            // The caller does not know a new session, and the next question must start one with the earlier text.
+            $isNew ? $this->end($session) : $session->update(['ask_message_id' => null]);
 
             return false;
         }

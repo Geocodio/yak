@@ -172,6 +172,27 @@ describe('stop', function (): void {
         expect(askCommandsTo(askSessionOf($this->person), 'turn'))->toHaveCount(1);
     });
 
+    test('a stop while Claude starts leaves no second session, and the next question gets the earlier text', function (): void {
+        askYak($this->person, 'Before?');
+        app(AskSessions::class)->end(askSessionOf($this->person));
+        $stopped = app(AskConversation::class)->ask($this->person, 'Stopped?');
+        $next = app(AskConversation::class)->ask($this->person, 'Next?');
+        AskMessage::query()->whereNotIn('id', [$stopped->id, $next->id])->update(['state' => AskMessageState::Answered]);
+        askHost(['useradd' => function () use ($stopped) {
+            app(AskConversation::class)->stop($stopped);
+
+            return Process::result('');
+        }]);
+
+        app(AskSessions::class)->advance($this->person);
+
+        expect($stopped->refresh()->state)->toBe(AskMessageState::Stopped)
+            ->and($next->refresh()->state)->toBe(AskMessageState::Running)
+            ->and(AskSession::query()->live()->count())->toBe(1)
+            ->and(askCommandsTo(askSessionOf($this->person), 'turn'))->toHaveCount(1)
+            ->and(askCommandsTo(askSessionOf($this->person), 'turn')[0]['text'])->toContain('Before?')->toEndWith('Next?');
+    });
+
     test('when Claude does not confirm a stop, the next question goes on after a minute', function (): void {
         $message = askYak($this->person);
         $lost = askSessionOf($this->person);
