@@ -32,10 +32,10 @@
     - /etc/otelcol-contrib
     - /etc/systemd/system/otelcol-contrib.service.d
 
-# The ingest token only writes: a runner reads nothing back.
+# The token of the runners only writes: a runner reads nothing back.
 - name: Write the ingest token of the collector
   ansible.builtin.copy:
-    content: "{{ telemetryd_ingest_token }}"
+    content: "{{ yak_runner_ingest_token }}"
     dest: /etc/otelcol-contrib/token
     owner: otelcol-contrib
     group: otelcol-contrib
@@ -67,11 +67,15 @@
         dest: "/var/cache/otelcol-contrib_{{ yak_otelcol_version }}.deb"
         checksum: "sha256:{{ yak_otelcol_sha256 }}"
         mode: "0644"
+      # A limit for the whole download, not only for a silent connection.
+      async: 600
+      poll: 5
 
     - name: Install the collector package
       ansible.builtin.apt:
         deb: "/var/cache/otelcol-contrib_{{ yak_otelcol_version }}.deb"
         allow_downgrade: true
+        lock_timeout: 120
   rescue:
     - name: Stop on a collector that did not install
       ansible.builtin.fail:
@@ -85,3 +89,24 @@
     enabled: true
     state: started
     daemon_reload: true
+
+- name: Restart the collector when its files changed
+  ansible.builtin.meta: flush_handlers
+
+# Active alone is not enough: a unit in a restart loop is active between two falls.
+- name: Watch the collector for restarts
+  ansible.builtin.shell: |
+    sleep 5
+    before=$(systemctl show otelcol-contrib -p NRestarts --value)
+    sleep 12
+    systemctl is-active --quiet otelcol-contrib && [ "$(systemctl show otelcol-contrib -p NRestarts --value)" = "$before" ]
+  register: yak_collector_watch
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Check that the collector stays up
+  ansible.builtin.assert:
+    that: yak_collector_watch.rc == 0
+    fail_msg: "The collector of {{ inventory_hostname }} does not stay up, see journalctl -u otelcol-contrib on {{ inventory_hostname }}."
+    quiet: true

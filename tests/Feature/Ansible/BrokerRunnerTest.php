@@ -186,12 +186,12 @@ it('fails a runner whose broker never writes its reading', function (string $ans
     'no answer' => ['exit 124'],
 ])->skip($withoutAnsible);
 
-it('runs the broker after Incus on a runner, checks it after the main play and builds it once', function () use ($role) {
+it('runs the broker last on a runner, checks it after the main play and builds it once', function () use ($role) {
     $plays = collect(Yaml::parseFile(base_path('ansible/playbook.yml')))->keyBy('name');
     $runners = $plays['Set up the runners'];
-    $check = $plays->last();
+    $check = $plays['Check the brokers of the runners'];
 
-    expect($runners['roles'][3])->toBe(['role' => 'yak-broker', 'tags' => ['yak-broker']])
+    expect(Arr::last($runners['roles']))->toBe(['role' => 'yak-broker', 'tags' => ['yak-broker']])
         ->and($runners['pre_tasks'][1]['tags'])->toBe(['yak-broker'])
         ->and($check['name'])->toBe('Check the brokers of the runners')
         ->and($check)->toMatchArray(['hosts' => 'all', 'tags' => ['yak-runner', 'yak-broker']])

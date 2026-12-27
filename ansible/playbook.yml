@@ -99,10 +99,6 @@
     - role: yak-broker
       tags: [yak-broker]
 
-    # Last: a collector that fails leaves the sandbox part of the runner set up.
-    - role: yak-runner-telemetry
-      tags: [yak-runner-telemetry]
-
 - name: Provision Yak server
   hosts: all:!yak_runners
   become: true
@@ -291,3 +287,23 @@
       ansible.builtin.import_role:
         name: yak-container
         tasks_from: runner-check
+
+# Its own play, at the very end: a collector that fails or downloads slowly costs a runner only its telemetry.
+- name: Set up the collectors of the runners
+  hosts: all
+  gather_facts: false
+  become: true
+  force_handlers: true
+  tags: [yak-runner, yak-runner-telemetry]
+  vars_files:
+    - vault/secrets.yml
+    - group_vars/yak.yml
+
+  pre_tasks:
+    - name: Leave the main server out
+      ansible.builtin.meta: end_host
+      when: inventory_hostname not in yak_runner_names
+      tags: always
+
+  roles:
+    - role: yak-runner-telemetry

@@ -32,7 +32,10 @@
     volumes:
       - "{{ telemetryd_data_path }}:/var/lib/telemetryd"
     env:
-      TELEMETRYD_AUTH_INGEST_TOKEN: "{{ telemetryd_ingest_token }}"
+      # With runners a list: the app's token and theirs. The last filter keeps Ansible from making it a real list.
+      TELEMETRYD_AUTH_INGEST_TOKEN: >-
+        {{ ([telemetryd_ingest_token, yak_runner_ingest_token] | to_json
+           if yak_runner_names | length > 0 else telemetryd_ingest_token) | string }}
       TELEMETRYD_AUTH_QUERY_TOKEN: "{{ telemetryd_query_token }}"
       TELEMETRYD_STORAGE_DISK_BUDGET: "{{ telemetryd_disk_budget }}"
     # Loopback only, for the link proxy below: Docker's iptables rules bypass UFW.

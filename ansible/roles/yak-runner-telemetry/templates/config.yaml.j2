@@ -44,13 +44,14 @@ receivers:
           match_type: strict
   # Only these units and the kernel, never the whole journal.
   journald/units:
-    units: [yak-broker, incus, ssh, "wg-quick@{{ yak_link_interface }}"]
+    units: [yak-broker, incus, "wg-quick@{{ yak_link_interface }}"]
     priority: info
     storage: file_storage
-    operators: &journal
+    operators:
       - type: filter
         expr: body.MESSAGE == nil
-      - type: severity_parser
+      - &severity
+        type: severity_parser
         parse_from: body.PRIORITY
         overwrite_text: true
         mapping:
@@ -68,19 +69,47 @@ receivers:
         if: body._PID == "1" and body.UNIT != nil
         field: attributes["systemd.unit"]
         value: EXPR(body.UNIT)
+      # The broker logs JSON, and some of it holds text of a thread. Anything else it prints, such
+      # as a panic, stays on the runner. Every step drops the line when it cannot do its work.
+      - type: json_parser
+        if: 'body._PID != "1" and (body._SYSTEMD_UNIT == "yak-broker.service" or body.COREDUMP_UNIT == "yak-broker.service")'
+        parse_from: body.MESSAGE
+        parse_to: body.broker
+        on_error: drop_quiet
+      - type: filter
+        expr: 'body._PID != "1" and (body._SYSTEMD_UNIT == "yak-broker.service" or body.COREDUMP_UNIT == "yak-broker.service") and (type(body.broker?.msg) != "string" or body.broker.msg == "runner stderr")'
       - type: add
-        if: body._TRANSPORT == "kernel"
-        field: attributes["systemd.unit"]
-        value: kernel
+        if: 'body._PID != "1" and (body._SYSTEMD_UNIT == "yak-broker.service" or body.COREDUMP_UNIT == "yak-broker.service")'
+        field: body.MESSAGE
+        value: >-
+          EXPR(body.broker.msg
+          + (type(body.broker?.reason) == "string" ? ": " + body.broker.reason : "")
+          + (type(body.broker?.error) == "string" ? ": " + body.broker.error : ""))
+        on_error: drop_quiet
+      - type: severity_parser
+        if: 'body._PID != "1" and (body._SYSTEMD_UNIT == "yak-broker.service" or body.COREDUMP_UNIT == "yak-broker.service") and type(body.broker?.level) == "string"'
+        parse_from: body.broker.level
+        overwrite_text: true
       # The message alone: the other fields hold command lines and more.
-      - type: move
+      - &message
+        type: move
         from: body.MESSAGE
         to: body
   journald/kernel:
     dmesg: true
     priority: warning
     storage: file_storage
-    operators: *journal
+    operators:
+      - type: filter
+        expr: body.MESSAGE == nil
+      # Every blocked packet from the internet.
+      - type: filter
+        expr: 'type(body.MESSAGE) == "string" and body.MESSAGE startsWith "[UFW "'
+      - *severity
+      - type: add
+        field: attributes["systemd.unit"]
+        value: kernel
+      - *message
 
 processors:
   memory_limiter:

@@ -143,7 +143,7 @@ it('collects the metrics and the chosen journal lines of a runner under its own 
         ->and($config['receivers']['host_metrics']['collection_interval'])->toBe('15s')
         ->and(array_keys($config['receivers']['host_metrics']['scrapers']))->toBe(['cpu', 'load', 'memory', 'network', 'filesystem'])
         ->and($config['receivers']['host_metrics']['scrapers']['cpu']['metrics']['system.cpu.utilization']['attributes'])->toBe(['state'])
-        ->and($config['receivers']['journald/units'])->toMatchArray(['units' => ['yak-broker', 'incus', 'ssh', 'wg-quick@wg-yak'], 'priority' => 'info'])
+        ->and($config['receivers']['journald/units'])->toMatchArray(['units' => ['yak-broker', 'incus', 'wg-quick@wg-yak'], 'priority' => 'info'])
         ->and($config['receivers']['journald/kernel'])->toMatchArray(['dmesg' => true, 'priority' => 'warning'])
         ->and($config['processors']['memory_limiter']['limit_mib'])->toBe(200)
         ->and($config['processors']['resource']['attributes'])->toBe([
@@ -192,11 +192,18 @@ it('limits the collector and lets it read the journal by group', function () use
         ->toContain("NoNewPrivileges=true\n")
         ->and($tasks['Write the ingest token of the collector'])->toMatchArray(['no_log' => true, 'diff' => false])
         ->and($tasks['Write the ingest token of the collector']['ansible.builtin.copy'])->toMatchArray([
-            'content' => '{{ telemetryd_ingest_token }}',
+            'content' => '{{ yak_runner_ingest_token }}',
             'owner' => 'otelcol-contrib',
             'mode' => '0400',
         ])
         ->and(file_get_contents($role('tasks/main.yml')))->not->toContain('telemetryd_query_token');
+});
+
+it('gives the download and the package step a time limit', function () use ($role) {
+    [$download, $install] = collect(Yaml::parseFile($role('tasks/main.yml')))->firstWhere('name', 'Install the collector')['block'];
+
+    expect($download)->toMatchArray(['async' => 600, 'poll' => 5])
+        ->and($install['ansible.builtin.apt']['lock_timeout'])->toBe(120);
 });
 
 it('fails the runner with a clear message when the download fails', function () use ($run, $role) {
@@ -209,11 +216,130 @@ it('fails the runner with a clear message when the download fails', function () 
         ->and($result['output'])->toContain('The collector 0.0.0 could not be installed on runner-1');
 })->skip($withoutAnsible);
 
-it('sets up the collector last on a runner', function () {
-    $play = collect(Yaml::parseFile(base_path('ansible/playbook.yml')))->firstWhere('name', 'Set up the runners');
+it('sets up the collectors in a play of their own, after everything else', function () {
+    $plays = collect(Yaml::parseFile(base_path('ansible/playbook.yml')));
+    $play = $plays->last();
 
-    expect(Arr::last($play['roles']))->toBe(['role' => 'yak-runner-telemetry', 'tags' => ['yak-runner-telemetry']]);
+    expect($play['name'])->toBe('Set up the collectors of the runners')
+        ->and($play)->toMatchArray(['hosts' => 'all', 'become' => true, 'gather_facts' => false, 'force_handlers' => true, 'tags' => ['yak-runner', 'yak-runner-telemetry']])
+        ->and($play['vars_files'])->toBe($plays->firstWhere('name', 'Check the brokers of the runners')['vars_files'])
+        ->and($play['pre_tasks'][0])->toMatchArray(['ansible.builtin.meta' => 'end_host', 'when' => 'inventory_hostname not in yak_runner_names', 'tags' => 'always'])
+        ->and($play['roles'])->toBe([['role' => 'yak-runner-telemetry']]);
 });
+
+it('gives telemetryd a token of its own for runners only', function (array $runners, string $expected) use ($run, $main) {
+    $env = collect(Yaml::parseFile($main('tasks/main.yml')))->firstWhere('name', 'Run telemetryd container')['community.docker.docker_container']['env'];
+    $groupVars = Yaml::parseFile(base_path('ansible/group_vars/yak.yml'));
+    $result = $run('yak', [['ansible.builtin.copy' => ['content' => "{{ {'token': token, 'string': token is string} | to_json }}", 'dest' => '{{ out }}/token'], 'vars' => ['token' => $env['TELEMETRYD_AUTH_INGEST_TOKEN']]]], [
+        'yak_runner_names' => $runners,
+        'telemetryd_ingest_token' => 'app-secret',
+        'yak_runner_ingest_token' => $groupVars['yak_runner_ingest_token'],
+    ]);
+
+    expect($result['ok'])->toBeTrue($result['output']);
+
+    $token = json_decode($result['files']['token'], true);
+
+    // A list would reach Docker as something else than a string.
+    expect($token['token'])->toBe($expected)->and($token['string'])->toBeTrue();
+})->with([
+    'none' => [[], 'app-secret'],
+    'one' => [['runner-1'], '["app-secret", "' . hash('sha256', 'yak-runner-telemetry:app-secret') . '"]'],
+])->skip($withoutAnsible);
+
+it('leaves the handler quiet without the package', function () use ($role) {
+    $restart = Yaml::parseFile($role('handlers/main.yml'))[0];
+
+    expect($restart['failed_when'])->toBe("yak_collector_restart is failed and 'Could not find' not in yak_collector_restart.msg | default('')");
+});
+
+it('fails the role when the collector does not stay up', function (string $restarts, bool $ok) use ($run, $role) {
+    $tasks = collect(Yaml::parseFile($role('tasks/main.yml')))->keyBy('name');
+    $result = $run('runner-1', [$tasks['Watch the collector for restarts'], $tasks['Check that the collector stays up']], [], [
+        'systemctl' => "[ \"\$1\" = show ] && {$restarts}\nexit 0",
+        'sleep' => 'exit 0',
+    ]);
+
+    expect($result['ok'])->toBe($ok, $result['output'])
+        ->and(str_contains($result['output'], 'The collector of runner-1 does not stay up'))->toBe(! $ok);
+})->with([
+    'steady' => ['echo 0', true],
+    'restart loop' => ['date +%N', false],
+])->skip($withoutAnsible);
+
+/** Real journal records through the real collector: a stand-in journalctl prints them, a file takes what would leave. */
+it('sends only chosen parts of the journal lines', function () use ($render) {
+    $dir = storage_path('framework/testing/otelcol-logs-' . uniqid());
+    File::ensureDirectoryExists($dir);
+
+    $record = fn (string $message, array $fields = []): string => json_encode($fields + [
+        '__CURSOR' => uniqid(), '__REALTIME_TIMESTAMP' => (string) (time() * 1_000_000), 'PRIORITY' => '6',
+        '_PID' => '812', '_SYSTEMD_UNIT' => 'yak-broker.service', '_CMDLINE' => 'secret-command-line', 'MESSAGE' => $message,
+    ], JSON_UNESCAPED_SLASHES);
+    $broker = fn (array $line): string => $record(json_encode(['time' => '2026-01-01T00:00:00Z'] + $line));
+
+    File::put("{$dir}/units", implode("\n", [
+        $broker(['level' => 'WARN', 'msg' => 'start refused', 'channel' => 'secret-channel', 'reason' => 'credential_exposure']),
+        $broker(['level' => 'ERROR', 'msg' => 'start runner failed', 'channel' => 'secret-channel', 'error' => 'exit status 1']),
+        $broker(['level' => 'INFO', 'msg' => 'nested', 'error' => ['text' => 'secret-nested'], 'reason' => ['secret-list'], 'line' => 'secret-line']),
+        $broker(['level' => 'WARN', 'msg' => 'runner stderr', 'channel' => 'secret-channel', 'line' => 'secret-stderr']),
+        $broker(['level' => 'WARN', 'msg' => ['secret-msg']]),
+        $record('{"level":"WARN","msg":"secret-broken'),
+        $record('panic: secret-panic'),
+        $record('null'),
+        $record('"secret-string"'),
+        // How journalctl prints a message that is not text.
+        $record('', ['MESSAGE' => [115, 101, 99, 114, 101, 116]]),
+        $record('secret-coredump', ['_SYSTEMD_UNIT' => 'systemd-coredump@1.service', 'COREDUMP_UNIT' => 'yak-broker.service']),
+        $record('yak-broker.service: Failed with result exit-code.', ['_PID' => '1', '_SYSTEMD_UNIT' => 'init.scope', 'UNIT' => 'yak-broker.service']),
+        $record('Daemon started', ['_SYSTEMD_UNIT' => 'incus.service']),
+    ]) . "\n");
+    $kernel = ['_TRANSPORT' => 'kernel', '_SYSTEMD_UNIT' => null, 'PRIORITY' => '4'];
+    File::put("{$dir}/kernel", implode("\n", [
+        $record('[UFW BLOCK] IN=eth0 SRC=203.0.113.9', $kernel),
+        $record('EXT4-fs error', $kernel),
+    ]) . "\n");
+    File::put("{$dir}/journalctl", "#!/bin/sh\ncase \"\$*\" in *--version*) echo 'systemd 257'; exit ;; *--dmesg*) cat {$dir}/kernel ;; *) cat {$dir}/units ;; esac\nexec sleep 30\n");
+    chmod("{$dir}/journalctl", 0755);
+
+    $config = Yaml::parse($render('runner-1')['config.yaml']);
+    foreach (['journald/units', 'journald/kernel'] as $receiver) {
+        unset($config['receivers'][$receiver]['storage']);
+        $config['receivers'][$receiver]['journalctl_path'] = "{$dir}/journalctl";
+    }
+    unset($config['receivers']['host_metrics'], $config['service']['pipelines']['metrics'], $config['processors']['transform']);
+    $config['exporters'] = ['file' => ['path' => "{$dir}/sent"]];
+    unset($config['extensions'], $config['service']['extensions']);
+    $config['service']['pipelines']['logs']['exporters'] = ['file'];
+    File::put("{$dir}/config.yaml", Yaml::dump($config, 10, 2));
+
+    try {
+        $result = Process::run(['timeout', '6', 'otelcol-contrib', "--config={$dir}/config.yaml"]);
+        $sent = File::exists("{$dir}/sent") ? File::get("{$dir}/sent") : '';
+    } finally {
+        File::deleteDirectory($dir);
+    }
+
+    $lines = collect(explode("\n", trim($sent)))->filter()
+        ->flatMap(fn (string $batch): array => data_get(json_decode($batch, true), 'resourceLogs.*.scopeLogs.*.logRecords.*'))
+        ->map(fn (array $line): array => [
+            data_get($line, 'body.stringValue'),
+            $line['severityText'] ?? null,
+            collect($line['attributes'])->mapWithKeys(fn (array $attribute): array => [$attribute['key'] => $attribute['value']['stringValue']])->all(),
+        ])
+        ->sortBy(0)->values()->all();
+    $unit = fn (string $name): array => ['systemd.unit' => $name];
+
+    expect($sent)->not->toContain('secret', $result->errorOutput())
+        ->and($lines)->toBe([
+            ['Daemon started', 'INFO', $unit('incus.service')],
+            ['EXT4-fs error', 'WARN', $unit('kernel')],
+            ['nested', 'INFO', $unit('yak-broker.service')],
+            ['start refused: credential_exposure', 'WARN', $unit('yak-broker.service')],
+            ['start runner failed: exit status 1', 'ERROR', $unit('yak-broker.service')],
+            ['yak-broker.service: Failed with result exit-code.', 'INFO', $unit('yak-broker.service')],
+        ]);
+})->skip($withoutCollector);
 
 it('keeps the sandboxes of a runner away from the telemetry port', function () use ($run) {
     $script = Process::run(['python3', base_path('ansible/roles/incus/files/private_ranges.py'), '10.101.0.1', '10.100.0.1']);
