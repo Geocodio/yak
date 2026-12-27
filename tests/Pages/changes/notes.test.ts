@@ -277,6 +277,23 @@ test('leaves after Esc closes the list under the pointer', async ({ yak, page })
     await expect(tray(page)).toHaveCount(0);
 });
 
+test('keeps the focus on the tray when Esc closes a list that was opened with the keyboard', async ({ yak, page }) => {
+    await yak.open('thread/changes/notes-sent');
+    await openDiff(page);
+    await finishNotes(yak);
+    const toggle = page.getByTestId('notes-tray-toggle');
+    await toggle.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('notes-list')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.clock.runFor(200);
+    await expect(page.getByTestId('notes-list')).toHaveCount(0);
+
+    await page.clock.runFor(4_500);
+
+    await expect(toggle).toBeFocused();
+});
+
 test('marks a pin whose lines Claude rewrote as outdated', async ({ yak, page }) => {
     await yak.open('thread/changes/notes');
     notesOf(yak)[0].state = 'outdated';

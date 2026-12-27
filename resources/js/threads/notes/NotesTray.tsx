@@ -1,7 +1,7 @@
 import { Button, IconButton, cn } from '@geocodio/console-ui';
 import { router } from '@inertiajs/react';
 import { ArrowUp, ArrowUpRight, Check, ChevronUp, LoaderCircle, Minus, Paperclip, Pencil, Square, Trash2, X } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { stop } from '@/routes/threads';
 import type { ThreadNote } from '@/types/thread-notes';
 import { useLiveSnapshot } from '@/threads/presence/useLiveLayer';
@@ -142,6 +142,7 @@ export function NotesTray({ threadId, notes, runningSendKey, isLayerOn, onShowNo
     const root = useRef<HTMLDivElement>(null);
     const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
     const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const isOpenedByPointer = useRef(false);
     const listId = useId();
     const hereKey = useNotesHere();
     const tray = trayState(notes.notes, notes.waitingSendKeys, runningSendKey, notes.answeredSendKey);
@@ -191,7 +192,7 @@ export function NotesTray({ threadId, notes, runningSendKey, isLayerOn, onShowNo
                 close();
 
                 // Esc turns a mouse click's focus into keyboard focus, which would keep an answered set on screen.
-                if (tray.state === 'done' && document.activeElement instanceof HTMLElement && root.current?.contains(document.activeElement)) {
+                if (tray.state === 'done' && isOpenedByPointer.current && document.activeElement instanceof HTMLElement && root.current?.contains(document.activeElement)) {
                     document.activeElement.blur();
                 }
             }
@@ -283,11 +284,13 @@ export function NotesTray({ threadId, notes, runningSendKey, isLayerOn, onShowNo
     };
 
     // A click while the list folds away opens it again.
-    const toggle = (): void => {
+    const toggle = (event: MouseEvent<HTMLButtonElement>): void => {
         if (isOpen && !isClosing) {
             close();
         } else {
             clearTimeout(closeTimer.current);
+            // A click made with Enter or Space has no click count.
+            isOpenedByPointer.current = event.detail > 0;
             setIsClosing(false);
             setIsOpen(true);
         }
