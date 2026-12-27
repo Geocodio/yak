@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import type { VisitOptions } from '@inertiajs/core';
+import type { PendingVisit, VisitCallbacks, VisitOptions } from '@inertiajs/core';
 import { isEmbedActive } from '@/embed/bridge';
 import { isPanelFrameUrl } from '@/threads/dock/panelFrame';
 import { ownPane } from '@/threads/window/paneWindow';
@@ -21,6 +21,9 @@ const KEPT_FOR = ['5s', '30s'];
 
 /** The path of the thread that is on its way, until it fails or the person goes elsewhere. */
 let awaitedPath: string | null = null;
+
+/** True from the click until the opening page shows. */
+let isOpeningPageComing = false;
 
 /** Set by the opening page while it shows. */
 let showFailure: (() => void) | null = null;
@@ -123,6 +126,7 @@ export function dropLostLoadAhead(error: Error & { url?: string }): boolean {
 /** Joins the opening page to its load. Loads the thread itself when nothing does: after Retry, and after back or forward. */
 export function watchOpening(onFailure: () => void): () => void {
     showFailure = onFailure;
+    isOpeningPageComing = false;
     if (!wasOpenedHere()) {
         loadOpened();
     }
@@ -176,22 +180,37 @@ export function installThreadOpening(): void {
         }
     });
 
-    router.on('before', ({ detail: { visit } }) => {
+    router.on('before', ({ detail }) => {
+        const visit: PendingVisit & Partial<VisitCallbacks> = detail.visit;
+        // Inertia drops the opening page when a read of the page that is left is answered before it shows. It cancels
+        // the reads that run at the click, so one that starts after it ends in the same way.
+        if (isOpeningPageComing && visit.async && !visit.prefetch && visit.method === 'get' && window.location.pathname !== awaitedPath) {
+            visit.onCancel?.();
+            visit.onFinish?.({ ...visit, cancelled: true } as Parameters<VisitCallbacks['onFinish']>[0]);
+
+            return false;
+        }
         if (visit.prefetch || visit.async || visit.method !== 'get' || visit.url.pathname === window.location.pathname) {
-            return;
+            return undefined;
         }
         awaitedPath = null;
+        isOpeningPageComing = false;
         if (!opensThread(visit.url.href)) {
-            return;
+            return undefined;
         }
         const path = visit.url.pathname;
         awaitedPath = path;
         if (router.getCached(visit.url.href) !== null) {
-            return;
+            return undefined;
         }
         visit.component = OPENING_PAGE;
         // Inertia keeps a once prop, and tells the server that it has it, only when the page props leave it out.
-        visit.pageProps = (_, { threadList, nav, ...shared }) => shared;
+        visit.pageProps = (_, { threadList, nav, ...shared }) => {
+            // Set here and not at the click: a visit that a guard stops never gets this far.
+            isOpeningPageComing = true;
+
+            return shared;
+        };
         // Inertia cannot stop an answer that was loading before the click. One that comes after the person left again,
         // by Back or another link, must not pull them to this thread.
         const loading = router.getPrefetching(visit.url.href);
@@ -200,10 +219,13 @@ export function installThreadOpening(): void {
         } else {
             loading.response = loading.response.then((response) => (awaitedPath === path ? response : new Promise(() => {})));
         }
+
+        return undefined;
     });
     // Back and forward stop the load, so an opening page they return to starts its own.
     window.addEventListener('popstate', () => {
         awaitedPath = null;
+        isOpeningPageComing = false;
     });
     // Coming back to a thread must not show the page from the first visit, with its unread line.
     router.on('success', ({ detail: { page } }) => forget(page.url));
