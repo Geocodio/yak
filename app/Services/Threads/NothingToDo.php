@@ -30,15 +30,18 @@ class NothingToDo
     }
 
     /**
-     * Closes a thread whose job ended before Yak asked for a verdict, so its reply cannot have one.
+     * Closes a thread whose job ended before Yak asked flaky test and Sentry jobs for a verdict, so its reply cannot have
+     * one. A CI failure job always had to name its outcome, so its thread still needs one that leaves nothing to do.
      */
     public function closeWithoutVerdict(Thread $thread): void
     {
         $run = $thread->runs()->latest('id')->first();
 
-        if ($run !== null) {
-            $this->closeIfEmpty($thread, $run);
+        if ($run?->task === null || ($run->task->source === BuiltInAutomation::CiFailures->value && ! $this->isVerdict($run->task, $run))) {
+            return;
         }
+
+        $this->closeIfEmpty($thread, $run);
     }
 
     private function closeIfEmpty(Thread $thread, TaskRun $run): void

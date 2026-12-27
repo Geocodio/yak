@@ -11,8 +11,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Queue\Queueable;
 
 /**
- * Closes the threads of jobs that Yak started itself and that finished without changes before Yak ended such a job with
- * a verdict ({@see NothingToDo}). Nothing in them says that a person has to act, and no later turn closes them.
+ * Closes the threads of jobs that Yak started itself and that finished without changes before a verdict closed such a
+ * thread ({@see NothingToDo}). No later turn closes them. A CI failure that Yak could not fix stays open for a person.
  *
  * shortcut: works through a fixed set of old threads, delete it with its schedule once none of them is open.
  */
