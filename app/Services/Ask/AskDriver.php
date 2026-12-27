@@ -10,7 +10,6 @@ use App\Enums\TaskRunOutcome;
 use App\Enums\TurnState;
 use App\Events\AskAnswerGrew;
 use App\Events\AskMessageChanged;
-use App\Jobs\Ask\AdvanceAskJob;
 use App\Models\AskMessage;
 use App\Models\AskSession;
 use App\Models\TaskRun;
@@ -270,9 +269,7 @@ class AskDriver
             }
         }
 
-        if ($session->user_id !== null) {
-            AdvanceAskJob::dispatch($session->user_id);
-        }
+        $this->sessions->handOver($session);
     }
 
     private function failWith(AskSession $session, AskMessage $message, ?AccountFailure $failure): void

@@ -75,7 +75,7 @@ class AskSessions
         });
     }
 
-    /** False when the question failed at once and the next one may go. */
+    /** False when the question failed at once and the next one may go. True also when it waits for a place. */
     private function start(User $person, AskMessage $message, ?AskSession $session): bool
     {
         $account = $this->accounts->forConversation($person);
@@ -101,13 +101,23 @@ class AskSessions
 
         $isNew = $session === null;
 
-        try {
-            $session ??= $this->open($person, $account, $model);
-        } catch (Throwable $exception) {
-            report($exception);
-            $this->fail($message, AskFailure::DidNotStart);
+        if ($session === null) {
+            $session = $this->takePlace($person, $account, $model);
 
-            return false;
+            if ($session === null) {
+                $this->showWaiting($message);
+
+                return true;
+            }
+
+            try {
+                $this->open($person, $session, $account);
+            } catch (Throwable $exception) {
+                report($exception);
+                $this->fail($message, AskFailure::DidNotStart);
+
+                return false;
+            }
         }
 
         // The session names its question before Claude gets it, so no line of the answer comes before the driver knows whose it is.
@@ -115,7 +125,7 @@ class AskSessions
 
         // One statement: a question the person stopped meanwhile stays stopped.
         $isClaimed = AskMessage::query()->whereKey($message->id)->where('state', AskMessageState::Waiting)
-            ->update(['state' => AskMessageState::Running, 'attempts' => $message->attempts + 1, 'is_new_session' => $isNew]) === 1;
+            ->update(['state' => AskMessageState::Running, 'activity' => null, 'attempts' => $message->attempts + 1, 'is_new_session' => $isNew]) === 1;
 
         if (! $isClaimed) {
             // The caller does not know a new session, and the next question must start one with the earlier text.
@@ -139,17 +149,71 @@ class AskSessions
             && $session->last_used_at->isAfter(now()->subMinutes(self::QUIET_MINUTES));
     }
 
-    private function open(User $person, ClaudeAccount $account, string $model): AskSession
+    /**
+     * A new session, when the memory of the room has a place for it: a quiet session of somebody else gives up its own.
+     * Null when all are in work.
+     */
+    private function takePlace(User $person, ClaudeAccount $account, string $model): ?AskSession
     {
-        $session = AskSession::query()->create([
-            'user_id' => $person->id,
-            'claude_account_id' => $account->id,
-            // Named before the room is made: the sweep keeps every room that a live session names.
-            'room' => AskRoom::name(),
-            'model' => $model,
-            'last_used_at' => now(),
-        ]);
+        return Cache::lock('ask:sessions', 60)->block(10, function () use ($person, $account, $model): ?AskSession {
+            while (AskSession::query()->live()->count() >= (int) config('yak.ask.sessions')) {
+                if (! $this->endOneQuiet()) {
+                    return null;
+                }
+            }
 
+            return AskSession::query()->create([
+                'user_id' => $person->id,
+                'claude_account_id' => $account->id,
+                // Named before the room is made: the sweep keeps every room that a live session names.
+                'room' => AskRoom::name(),
+                'model' => $model,
+                'last_used_at' => now(),
+            ]);
+        });
+    }
+
+    private function endOneQuiet(): bool
+    {
+        foreach (AskSession::query()->live()->whereNull('ask_message_id')->oldest('last_used_at')->get() as $quiet) {
+            // Under the lock of its person, so it never ends while it gets a question.
+            $isEnded = Cache::lock("ask:person:{$quiet->user_id}", 60)->get(function () use ($quiet): bool {
+                $quiet->refresh();
+                $isQuiet = $quiet->ask_message_id === null;
+                $isQuiet && $this->end($quiet);
+
+                return $isQuiet;
+            });
+
+            if ($isEnded === true) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function showWaiting(AskMessage $message): void
+    {
+        if ($message->activity === null) {
+            $message->update(['activity' => 'Waiting for a free place']);
+            AskMessageChanged::dispatch($message);
+        }
+    }
+
+    /** After a question ended: the person's next one, and the first one of somebody who waits for a place. */
+    public function handOver(AskSession $session): void
+    {
+        $withSession = AskSession::query()->live()->whereNotNull('user_id')->select('user_id');
+        $waiting = AskMessage::query()->where('state', AskMessageState::Waiting)->whereNotIn('user_id', $withSession)->oldest('id')->value('user_id');
+
+        foreach (array_unique(array_filter([$session->user_id, $waiting])) as $personId) {
+            AdvanceAskJob::dispatch($personId);
+        }
+    }
+
+    private function open(User $person, AskSession $session, ClaudeAccount $account): void
+    {
         try {
             $this->room->ensure();
             $this->room->admit($session);
@@ -161,8 +225,6 @@ class AskSessions
 
             throw $exception;
         }
-
-        return $session;
     }
 
     /**
@@ -227,9 +289,7 @@ class AskSessions
             }
         }
 
-        if ($session->user_id !== null) {
-            AdvanceAskJob::dispatch($session->user_id);
-        }
+        $this->handOver($session);
     }
 
     /** A question that ended already, for example by Stop, keeps its end. */

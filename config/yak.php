@@ -958,6 +958,8 @@ return [
         'keep_days' => 7,
         // Sandboxes of this conversation, all people. They have their own places next to the threads.
         'places' => (int) env('YAK_ASK_PLACES', 4),
+        // Conversations with a running Claude, all people. They share the memory of the room, at about 300 MB each.
+        'sessions' => (int) env('YAK_ASK_SESSIONS', 6),
         'sandbox_memory' => env('YAK_ASK_SANDBOX_MEMORY', '2GB'),
         'room_memory' => env('YAK_ASK_ROOM_MEMORY', '2GB'),
     ],

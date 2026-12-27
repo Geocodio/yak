@@ -173,6 +173,23 @@ describe('several questions', function (): void {
         expect($isFree)->toBeFalse();
     });
 
+    test('a full room gives the place of a quiet conversation, and else the question waits for the next end', function (): void {
+        config(['yak.ask.sessions' => 1]);
+        askYak($this->person);
+        $first = askSessionOf($this->person);
+        $waiting = askYak($other = User::factory()->create());
+
+        expect($waiting)->state->toBe(AskMessageState::Waiting)->activity->toBe('Waiting for a free place')
+            ->and($first->refresh()->ended_at)->toBeNull();
+
+        askClaudeSays($first, askClaudeAnswers('One.'));
+        askNext($other);
+
+        expect($waiting->refresh())->state->toBe(AskMessageState::Running)->activity->toBeNull()
+            ->and($first->refresh()->ended_at)->not->toBeNull()
+            ->and(AskSession::query()->live()->count())->toBe(1);
+    });
+
     test('two people have two sessions', function (): void {
         askYak($this->person);
         askYak($other = User::factory()->create());
