@@ -190,6 +190,16 @@ test('says that notes are unavailable when the app that comes back has none', as
     }).toPass();
 });
 
+test('the frame has the name by which the Mac app finds it, with and without notes', async ({ yak, page }) => {
+    serveFrames(yak);
+    await openApp(yak);
+    await expect(page.getByTestId('output-frame')).toHaveAttribute('name', 'yak-preview');
+
+    await yak.open('thread/files/preview', (props) => void delete (props as { appNotes?: unknown }).appNotes, previewTab);
+    await page.reload();
+    await expect(page.getByTestId('preview-frame')).toHaveAttribute('name', 'yak-preview');
+});
+
 test.describe('in the Mac app', () => {
     test.beforeEach(async ({ yak, page }) => {
         await page.addInitScript(fakeBridge);
