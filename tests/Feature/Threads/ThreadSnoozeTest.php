@@ -89,7 +89,7 @@ it('keeps one snooze when the day changes, and wakes at once', function () {
 
 it('refuses a day that is not ahead, and one too far ahead', function (?string $until) {
     $this->actingAs($this->user)->post(route('threads.snooze.store', $this->thread), ['until' => $until])
-        ->assertSessionHasErrors(['until' => 'Pick a day after today, within five years.']);
+        ->assertSessionHasErrors(['until' => 'Pick a later time, within five years.']);
 })->with(['none' => null, 'no date' => 'when it rains', 'past' => '-1 day', 'far' => '+6 years']);
 
 it('refuses a sub-thread and a closed thread', function () {
