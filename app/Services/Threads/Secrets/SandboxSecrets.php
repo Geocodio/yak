@@ -445,11 +445,9 @@ class SandboxSecrets
         foreach (explode("\n", $value) as $line) {
             $words = self::allMatches('/"(?:[^"\\\\]++|\\\\.)++"(?=\s|$)|\S+/', $line)[0];
             $start = array_find_key($words, fn (string $word, int $index): bool => str_starts_with($word, '#') && ! in_array($words[$index - 1] ?? '', ['login', 'account', 'password'], true));
-            array_push($active, ...array_slice($words, 0, $start));
-
-            if ($start !== 0) {
-                $isAfterLogin = false;
-            }
+            $inLine = array_slice($words, 0, $start);
+            array_push($active, ...$inLine);
+            $isAfterLogin = $start === 0 && $isAfterLogin;
 
             if ($start !== null) {
                 $comment = trim(ltrim(implode(' ', array_slice($words, $start)), '#'));
@@ -461,6 +459,11 @@ class SandboxSecrets
                 $inComment = self::allMatches('/(?<!\S)password ("[^"]*"|\S+)/', $comment)[1];
                 // In any other comment `password` can be a word of a sentence.
                 array_push($passwords, ...($isAfterLogin ? $inComment : array_filter($inComment, fn (string $word): bool => preg_match('/^[a-z]+(?:[-_\'\/][a-z]+)*[.,:;!?)]*$/i', $word) !== 1)));
+            }
+
+            if ($inLine !== []) {
+                // An old password can stand between a login and its new password.
+                $isAfterLogin = array_intersect($inLine, ['machine', 'login', 'account', 'default']) !== [] && ! in_array('password', $inLine, true);
             }
         }
 
