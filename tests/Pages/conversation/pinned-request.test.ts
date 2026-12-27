@@ -74,6 +74,8 @@ test('a click on the line jumps to the request', async ({ yak, page }) => {
     await expect(pinned).toHaveAttribute('data-message-id', target);
     await page.getByTestId('thread-pinned-request-jump').click();
     await expect.poll(() => page.evaluate(({ selector, target }) => Math.abs(document.getElementById(target)!.getBoundingClientRect().top - document.querySelector(selector)!.getBoundingClientRect().top) < 40, { selector: scrollerSelector, target })).toBe(true);
+    // The mark is a ring 4 pixels around the request: its upper side shows below the edge too.
+    await expect.poll(() => page.evaluate(({ selector, target }) => document.getElementById(target)!.getBoundingClientRect().top - document.querySelector(selector)!.getBoundingClientRect().top, { selector: scrollerSelector, target })).toBeGreaterThanOrEqual(4);
     await expect(pinned).toHaveAttribute('data-shown', 'false');
     // Its words exist once again: in the message itself.
     await expect(pinned).toHaveText('');
