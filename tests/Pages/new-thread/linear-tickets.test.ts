@@ -206,6 +206,20 @@ test('waits for the newest text of the ticket before the start', async ({ yak, p
     await expect(page.getByTestId('start-thread-submit')).toBeEnabled();
 });
 
+test('stops waiting for a newer text that never comes, and starts with the one it has', async ({ yak, page }) => {
+    await open(yak, page, ({ fetched }) => fetched.data !== null && (fetched.data.repositoryByTeam.WEB = 'acme/site'));
+    yak.answer('GET', '/threads/new/linear-tickets/WEB-91', answered(text, 'refreshing'));
+    await page.getByTestId('linear-tab-free').click();
+    await page.getByRole('button', { name: 'Start a thread for WEB-91' }).click();
+    await expect(page.getByTestId('composer-ticket')).toContainText('Reading');
+
+    await expect(async () => {
+        await page.clock.runFor(1500);
+        await expect(page.getByTestId('composer-ticket-old')).toContainText('Could not reach Linear.', { timeout: 50 });
+    }).toPass({ intervals: [10], timeout: 10_000 });
+    await expect(page.getByTestId('start-thread-submit')).toBeEnabled();
+});
+
 test('a taken ticket still needs a repository', async ({ yak, page }) => {
     await open(yak, page);
     yak.answer('GET', '/threads/new/linear-tickets/WEB-91', answered({ ...text, takenBy: 'Priya Shah' }));
