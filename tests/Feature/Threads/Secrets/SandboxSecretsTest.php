@@ -420,6 +420,12 @@ it('takes a sign behind the word password in a comment for no password', functio
     expect($patterns)->toContain('first-pass-1')->not->toContain('password =')->not->toContain('password -');
 });
 
+it('takes one ordinary word behind password in a comment for text', function () {
+    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["# the login needs password rotation\n# use the same login as password management\nmachine a.example.com\n  login sam\n  # password authentication\n  # password correct-horse-battery (old)\n  password first-pass-1\n# was: machine b.example.com login sam password correcthorsebattery\n# machine c.example.com\n#   login sam\n#   password wronghorsebattery\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
+
+    expect($patterns)->toContain('first-pass-1', 'correct-horse-battery', 'correcthorsebattery', 'wronghorsebattery')->not->toContain('password rotation')->not->toContain('password management')->not->toContain('authentication')->not->toContain('password authentication');
+});
+
 it('recognises the login in a Docker config inside a Secret', function () {
     $config = base64_encode('{"auths":{"ghcr.io":{"auth":"' . base64_encode('sam:hunter222') . '"}}}');
     $account = base64_encode('{"type":"service_account","private_key":"short-key-1"}');
