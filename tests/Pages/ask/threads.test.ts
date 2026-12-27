@@ -221,13 +221,22 @@ test('a person who can open no repository is told how to get one', async ({ yak,
 test('typing in a form further up does not move the conversation', async ({ yak, page }) => {
     await yak.open('ask/home');
     await page.keyboard.press('Control+j');
-    await page.locator('article', { hasText: 'How long do we keep the logs?' }).getByTestId('ask-make-thread').click();
+    await page.getByTestId('ask-make-thread').last().click();
     const form = page.getByTestId('ask-draft');
     await expect.poll(() => form.evaluate((element) => element.getAnimations({ subtree: true }).filter((animation) => animation.playState === 'running').length)).toBe(0);
     await expect(page.getByTestId('ask-draft-start')).toBeInViewport();
-    const before = (await form.boundingBox())?.y;
-    await page.getByTestId('ask-draft-title').pressSequentially(' for longer');
-    expect(Math.abs(((await form.boundingBox())?.y ?? 0) - (before ?? 0))).toBeLessThan(2);
+    // Close to the end, but not at it: there a new answer scrolls along, and typing must not.
+    const log = page.getByRole('region', { name: 'Questions and answers' });
+    const top = await log.evaluate(async (element) => {
+        element.scrollTop = element.scrollHeight - element.clientHeight - 40;
+        await new Promise((resolve) => element.addEventListener('scroll', resolve, { once: true }));
+
+        return element.scrollTop;
+    });
+    await page.getByTestId('ask-draft-added').evaluate((field: HTMLTextAreaElement) => field.focus({ preventScroll: true }));
+    await page.keyboard.type('For longer');
+    await expect(page.getByTestId('ask-draft-added')).toHaveValue('For longer');
+    expect(await log.evaluate((element) => element.scrollTop)).toBe(top);
 });
 
 test('the cross closes the view of a thread and leaves the thread alone', async ({ yak, page }) => {
