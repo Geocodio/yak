@@ -261,6 +261,22 @@ it('leaves the dev server alone after a turn with no changes', function () {
     expect(sandboxCommands())->toBe([]);
 });
 
+it('reads an idea after every turn, and remembers whether it has an app', function () {
+    Queue::fake();
+    $thread = previewSandboxThread();
+    $thread->forceFill(['is_idea' => true])->save();
+
+    queueSandboxOutput('cat: .yak/preview.yml: No such file or directory', 1);
+    app(ThreadPreviewDevServer::class)->warmAfterTurn($thread);
+    expect($thread->fresh()->has_preview_app)->toBeFalse();
+
+    queueSandboxOutput("port: 3000\nhealth_probe_path: /up\ncold_start: bin/serve\n");
+    queueSandboxOutput('curl: (7) refused', 7);
+    app(ThreadPreviewDevServer::class)->warmAfterTurn($thread);
+    expect($thread->fresh()->has_preview_app)->toBeTrue();
+    Queue::assertPushed(StartThreadPreviewJob::class, 1);
+});
+
 it('does not rerun a failing cold_start when a turn ends', function () {
     Queue::fake();
     $thread = previewSandboxThread();

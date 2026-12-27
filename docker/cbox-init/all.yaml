@@ -66,12 +66,13 @@ processes:
       signal: SIGQUIT
       timeout: 30
 
-  # Every minute, never two runs at once. `yak:healthcheck` drives the Claude CLI against the shared
-  # CLAUDE_CONFIG_DIR; run as root it would leave a root-owned `.oauth_refresh.lock` there (the mutex
-  # around OAuth token refresh), every www-data refresh would then block on it, and every task 401s
-  # once the access token expires.
+  # `schedule:work` starts a run on every minute, also while the one before is still busy: a task that
+  # repeats within the minute keeps its run alive until the minute ends. `yak:healthcheck` drives the
+  # Claude CLI against the shared CLAUDE_CONFIG_DIR; run as root it would leave a root-owned
+  # `.oauth_refresh.lock` there (the mutex around OAuth token refresh), every www-data refresh would
+  # then block on it, and every task 401s once the access token expires.
   scheduler:
-    command: ["run-logged", "scheduler.log", "-", "bash", "-c", "while true; do php /app/artisan schedule:run --no-interaction; sleep 60; done"]
+    command: ["run-logged", "scheduler.log", "-", "php", "/app/artisan", "schedule:work", "--no-interaction"]
     working_dir: /app
     restart: always
     shutdown:

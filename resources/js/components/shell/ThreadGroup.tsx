@@ -18,7 +18,7 @@ export function ThreadGroup({ group, isCollapsed, onToggle, activeThreadId = nul
                     aria-expanded={!isCollapsed}
                     onClick={onToggle}
                     data-testid={`thread-group-toggle-${group.slug}`}
-                    className="flex w-full items-center gap-1.5 rounded-control px-2 pb-1 pt-3.5 text-left text-[11.5px] font-medium text-muted hover:text-body focus-visible:text-body"
+                    className="flex w-full items-center gap-1.5 rounded-control px-2 pb-1 pt-3.5 text-left text-[11.5px] font-medium text-muted hover:text-body focus-visible:text-body focus-visible:outline-none"
                 >
                     <ChevronRight size={10} strokeWidth={3} aria-hidden className={cn('shrink-0 transition-transform duration-200 motion-reduce:transition-none', !isCollapsed && 'rotate-90')} />
                     <span className={cn('truncate', group.isMono && 'font-mono text-[11px]')}>{group.title}</span>

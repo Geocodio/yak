@@ -10,6 +10,8 @@ On a phone, a bar at the bottom edge takes the place of the rail, with **Threads
 
 The Yak logo and `/` open home, where you start a new thread. On a phone, home is your list of threads as soon as you have one. If you have not connected GitHub yet, home first asks you to connect your GitHub account, because Yak shows you the repositories that you can open there. On a new installation a checklist follows (Add a repository, Add a Claude account, and an optional Connect a channel). Otherwise you get the new thread form. A slim setup bar above the pages says what is left for you: connect your own Claude account, set up [Teleport](teleport.md), replace a token that stopped working, or (for admins) add the shared Yak account. You can dismiss the neutral reminders.
 
+When Linear is connected, your tickets stand beside the form, or under it on a narrow screen. See [Start from a ticket](channels.md#start-from-a-ticket).
+
 ## Command palette and keyboard shortcuts
 
 The command palette runs actions, jumps to pages and finds threads, repositories and pull requests from one input.

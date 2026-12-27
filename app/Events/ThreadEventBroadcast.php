@@ -4,6 +4,7 @@ namespace App\Events;
 
 use App\Models\Thread;
 use App\Services\Threads\ActionVia;
+use App\Services\Threads\SeparateThreadCard;
 use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
@@ -60,6 +61,11 @@ class ThreadEventBroadcast implements ShouldBroadcastNow
      */
     public function broadcastWith(): array
     {
+        // What the card may show depends on who reads it, so each browser fetches it for its own person.
+        if ($this->type === SeparateThreadCard::EVENT) {
+            return ['sequence' => $this->sequence, 'pointer' => true];
+        }
+
         $payload = [
             'sequence' => $this->sequence,
             'type' => $this->type,

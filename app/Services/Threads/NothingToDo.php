@@ -24,6 +24,28 @@ class NothingToDo
 
     public function closeAfterTurn(Thread $thread, TaskRun $run): void
     {
+        if ($run->task !== null && $this->isVerdict($run->task, $run)) {
+            $this->closeIfEmpty($thread, $run);
+        }
+    }
+
+    /**
+     * Closes a thread whose job ended before Yak asked flaky test and Sentry jobs for a verdict, so its reply cannot have
+     * one. A CI failure job always had to name its outcome, so its thread still needs one that leaves nothing to do.
+     */
+    public function closeWithoutVerdict(Thread $thread): void
+    {
+        $run = $thread->runs()->latest('id')->first();
+
+        if ($run?->task === null || ($run->task->source === BuiltInAutomation::CiFailures->value && ! $this->isVerdict($run->task, $run))) {
+            return;
+        }
+
+        $this->closeIfEmpty($thread, $run);
+    }
+
+    private function closeIfEmpty(Thread $thread, TaskRun $run): void
+    {
         $task = $run->task;
 
         // A thread that somebody owns, or that a person started, is theirs to close.
@@ -35,10 +57,12 @@ class NothingToDo
             return;
         }
 
-        if ($this->isVerdict($task, $run)
-            && $this->hasEmptyDiffOf($thread, $run)
-            && $this->familyWork->reasonToStayOpen($thread) === null) {
-            FlakyTestClaim::query()->where('yak_task_id', $task->id)->update(['settled_at' => now()]);
+        if ($this->hasEmptyDiffOf($thread, $run) && $this->familyWork->reasonToStayOpen($thread) === null) {
+            // Without a verdict nobody said that the tests are fine, so a scan may start work on them again.
+            if ($this->isVerdict($task, $run)) {
+                FlakyTestClaim::query()->where('yak_task_id', $task->id)->update(['settled_at' => now()]);
+            }
+
             $this->closer->close($thread, ThreadCloseReason::NothingToDo->value);
         }
     }

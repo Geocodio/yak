@@ -66,7 +66,7 @@ it('drops a broken or oversized command and logs only its size', function (): vo
     config(['yak.e2e.enabled' => true]);
     (new E2eServiceProvider(app()))->boot();
     $client->xAdd('threads:7:in', '*', ['command' => 'not json']);
-    $client->xAdd('threads:7:in', '*', ['command' => json_encode(['pad' => str_repeat('x', 70_000)])]);
+    $client->xAdd('threads:7:in', '*', ['command' => json_encode(['pad' => str_repeat('x', E2eBrokerWire::MAX_COMMAND_BYTES)])]);
     $client->sAdd('broker:channels', 'threads:7');
     Log::spy();
 

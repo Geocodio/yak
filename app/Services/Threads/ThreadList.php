@@ -702,25 +702,7 @@ class ThreadList
      */
     public static function rowFor(User $user, Thread $thread): ?array
     {
-        $roots = Thread::query()
-            ->withoutVisibilityScope()
-            ->visibleTo($user)
-            ->whereKey($thread->id)
-            ->select('threads.*')
-            ->addSelect(['latest_run_id' => self::latestRunId()])
-            ->withExists('shares as is_shared')
-            ->with([
-                'creator:id,name,avatar_url',
-                'children.creator:id,name,avatar_url',
-                'tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'mode', 'started_by_user_id', 'completed_at'])->orderBy('id'),
-                'children' => fn (Relation $relation) => self::scopeChildren($relation, $user, $thread->status->value),
-                'children.tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'started_by_user_id', 'completed_at'])->orderBy('id'),
-                'repositories:' . self::ROW_COLUMNS,
-                'children.repositories:' . self::ROW_COLUMNS,
-            ])
-            ->get();
-
-        $row = self::rows($roots, $user)[0] ?? null;
+        $row = self::rows(self::rootsByKey($user, [$thread->id], $thread->status->value), $user)[0] ?? null;
 
         // A sub-thread's row is built as the list builds it: the root's privacy, and no delete from the list.
         if ($row !== null && $thread->parent_thread_id !== null) {
@@ -731,6 +713,43 @@ class ThreadList
         }
 
         return $row === null ? null : self::withoutListKeys($row);
+    }
+
+    /**
+     * The rows of these open main threads, without the ones the viewer may not see.
+     *
+     * @param  list<int>  $threadIds
+     * @return list<array<string, mixed>>
+     */
+    public static function openRowsFor(User $user, array $threadIds): array
+    {
+        return $threadIds === [] ? [] : array_map(self::withoutListKeys(...), self::rows(self::rootsByKey($user, $threadIds, 'open'), $user));
+    }
+
+    /**
+     * @param  list<int>  $threadIds
+     * @param  string  $status  the status the sub-threads in the rows have
+     * @return EloquentCollection<int, Thread>
+     */
+    private static function rootsByKey(User $user, array $threadIds, string $status): EloquentCollection
+    {
+        return Thread::query()
+            ->withoutVisibilityScope()
+            ->visibleTo($user)
+            ->whereKey($threadIds)
+            ->select('threads.*')
+            ->addSelect(['latest_run_id' => self::latestRunId()])
+            ->withExists('shares as is_shared')
+            ->with([
+                'creator:id,name,avatar_url',
+                'children.creator:id,name,avatar_url',
+                'tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'mode', 'started_by_user_id', 'completed_at'])->orderBy('id'),
+                'children' => fn (Relation $relation) => self::scopeChildren($relation, $user, $status),
+                'children.tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'started_by_user_id', 'completed_at'])->orderBy('id'),
+                'repositories:' . self::ROW_COLUMNS,
+                'children.repositories:' . self::ROW_COLUMNS,
+            ])
+            ->get();
     }
 
     /**

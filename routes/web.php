@@ -100,8 +100,10 @@ use App\Http\Controllers\Tasks\PullRequestImageController;
 use App\Http\Controllers\Tasks\TaskRedirectController;
 use App\Http\Controllers\Threads\ContinueTurnController;
 use App\Http\Controllers\Threads\ExistingWorkController;
+use App\Http\Controllers\Threads\LinearTicketController;
 use App\Http\Controllers\Threads\LocalTurnsController;
 use App\Http\Controllers\Threads\NewThreadController;
+use App\Http\Controllers\Threads\NewThreadFormController;
 use App\Http\Controllers\Threads\OpenQuestionsController;
 use App\Http\Controllers\Threads\Preview\ThreadPreviewHeartbeatController;
 use App\Http\Controllers\Threads\Preview\ThreadPreviewRestoreController;
@@ -574,6 +576,7 @@ Route::middleware(['auth'])->group(function () {
         ->name('threads.restore.retry');
     Route::get('threads/log', ThreadLogController::class)->name('threads.log');
     Route::get('threads/new', NewThreadController::class)->name('threads.new');
+    Route::get('threads/new/form', NewThreadFormController::class)->name('threads.new.form');
     Route::post('threads', StoreThreadController::class)->name('threads.store');
     Route::post('sandbox-warmups', [SandboxWarmupController::class, 'store'])->middleware('throttle:60,1')->name('sandbox-warmups.store');
     Route::post('sandbox-warmups/release', [SandboxWarmupController::class, 'release'])->middleware('throttle:60,1')->name('sandbox-warmups.release');
@@ -780,6 +783,23 @@ Route::middleware(['auth'])->group(function () {
     Route::get('threads/new/my-pull-requests', [ExistingWorkController::class, 'mine'])
         ->middleware('throttle:60,1')
         ->name('threads.my-pull-requests');
+
+    Route::get('threads/new/linear-tickets', [LinearTicketController::class, 'index'])
+        ->middleware('throttle:60,1')
+        ->name('threads.linear-tickets');
+
+    Route::get('threads/new/linear-tickets/{identifier}', [LinearTicketController::class, 'show'])
+        ->where('identifier', '[A-Z][A-Z0-9]*-\d+')
+        ->middleware('throttle:120,1')
+        ->name('threads.linear-tickets.show');
+
+    Route::get('threads/new/linear-people', [LinearTicketController::class, 'people'])
+        ->middleware('throttle:60,1')
+        ->name('threads.linear-people');
+
+    Route::put('threads/new/linear-people', [LinearTicketController::class, 'pickPerson'])
+        ->middleware('throttle:10,1')
+        ->name('threads.linear-people.pick');
 
     Route::get('threads/new/repository-setup', RepositorySetupStatusController::class)
         ->middleware('throttle:60,1')

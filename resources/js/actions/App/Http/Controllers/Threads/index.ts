@@ -34,6 +34,7 @@ import WipRescueDismissController from './WipRescueDismissController'
 import RestoreRetryController from './RestoreRetryController'
 import ThreadLogController from './ThreadLogController'
 import NewThreadController from './NewThreadController'
+import NewThreadFormController from './NewThreadFormController'
 import StoreThreadController from './StoreThreadController'
 import SandboxWarmupController from './SandboxWarmupController'
 import ThreadListController from './ThreadListController'
@@ -67,6 +68,7 @@ import ThreadStepImageController from './ThreadStepImageController'
 import TerminalSessionController from './TerminalSessionController'
 import RepositoryAccessController from './RepositoryAccessController'
 import ExistingWorkController from './ExistingWorkController'
+import LinearTicketController from './LinearTicketController'
 import RepositorySetupStatusController from './RepositorySetupStatusController'
 import ThreadRepositoryAccessController from './ThreadRepositoryAccessController'
 import ThreadRepositoryController from './ThreadRepositoryController'
@@ -109,6 +111,7 @@ const Threads = {
     RestoreRetryController: Object.assign(RestoreRetryController, RestoreRetryController),
     ThreadLogController: Object.assign(ThreadLogController, ThreadLogController),
     NewThreadController: Object.assign(NewThreadController, NewThreadController),
+    NewThreadFormController: Object.assign(NewThreadFormController, NewThreadFormController),
     StoreThreadController: Object.assign(StoreThreadController, StoreThreadController),
     SandboxWarmupController: Object.assign(SandboxWarmupController, SandboxWarmupController),
     ThreadListController: Object.assign(ThreadListController, ThreadListController),
@@ -142,6 +145,7 @@ const Threads = {
     TerminalSessionController: Object.assign(TerminalSessionController, TerminalSessionController),
     RepositoryAccessController: Object.assign(RepositoryAccessController, RepositoryAccessController),
     ExistingWorkController: Object.assign(ExistingWorkController, ExistingWorkController),
+    LinearTicketController: Object.assign(LinearTicketController, LinearTicketController),
     RepositorySetupStatusController: Object.assign(RepositorySetupStatusController, RepositorySetupStatusController),
     ThreadRepositoryAccessController: Object.assign(ThreadRepositoryAccessController, ThreadRepositoryAccessController),
     ThreadRepositoryController: Object.assign(ThreadRepositoryController, ThreadRepositoryController),

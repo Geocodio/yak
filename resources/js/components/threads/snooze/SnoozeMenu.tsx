@@ -2,7 +2,7 @@ import { Popover } from '@base-ui/react/popover';
 import { Button, Sheet, TextInput, cn } from '@geocodio/console-ui';
 import { AlarmClock, ChevronRight, Loader2 } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
-import { OUT_OF_RANGE, isSnoozable, parseDay, snoozeChoices, snoozeDay } from '@/lib/snoozeDays';
+import { OUT_OF_RANGE, isAtWakeHour, isSnoozable, parseDay, snoozeChoices, snoozeDay, snoozeTime } from '@/lib/snoozeDays';
 import { snoozeThread, wakeThread } from '@/lib/threadSnooze';
 import { useKeyboardOffset } from '@/lib/useKeyboardOffset';
 
@@ -41,7 +41,7 @@ function SnoozeDays({ threadId, snoozedUntil = null, onDone }: Target & { onDone
                     aria-activedescendant={choices[highlighted] && `${listId}-${choices[highlighted].key}`}
                     aria-invalid={problem !== null || undefined}
                     autoComplete="off"
-                    placeholder="3 days, next tuesday, jan 12"
+                    placeholder="1 hour, 3 days, next tuesday"
                     value={text}
                     onChange={(event) => {
                         setText(event.target.value);
@@ -152,7 +152,7 @@ export function SnoozedLine({ threadId, snoozedUntil }: { threadId: string; snoo
     return (
         <div className="mt-2 flex items-center gap-1 rounded-control bg-panel-2 py-1 pr-1 pl-2.5 text-[12.5px] text-body" data-testid="thread-snoozed">
             <AlarmClock size={13} aria-hidden className="mr-1 shrink-0 text-muted" />
-            <span className="min-w-0 flex-1">Snoozed until {snoozeDay(until)}<span className="max-sm:hidden">, {until.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</span></span>
+            <span className="min-w-0 flex-1">Snoozed until {snoozeDay(until)}{isAtWakeHour(until) && <span className="max-sm:hidden">, {snoozeTime(until)}</span>}</span>
             <SnoozeButton threadId={threadId} snoozedUntil={snoozedUntil} className={action} testId="thread-snooze-change">Change</SnoozeButton>
             <button type="button" onClick={() => wakeThread(threadId, snoozedUntil)} className={action} data-testid="thread-wake">Wake now</button>
         </div>

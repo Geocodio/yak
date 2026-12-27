@@ -1,5 +1,6 @@
 import type { Fetched } from './async';
 import type { OpenPullRequest } from './existing-work';
+import type { LinearTicketsData } from './linear';
 import type { NewThreadPageData } from './threads';
 
 /** Mirrors App\Http\Resources\WelcomeData. */
@@ -14,7 +15,11 @@ export type WelcomeData = {
     channelsUrl: string;
 };
 
-/** The viewer's open pull requests as a job last read them from GitHub; mirrors `OpenWorkList::readMine`. */
-export type StartScreenPageData = { myPullRequests: Fetched<OpenPullRequest[]> };
+export type StartScreenPageData = {
+    /** The viewer's open pull requests as a job last read them from GitHub; mirrors `OpenWorkList::readMine`. */
+    myPullRequests: Fetched<OpenPullRequest[]>;
+    /** Null while Linear is not connected and the viewer cannot connect it. */
+    linearTickets: LinearTicketsData | null;
+};
 
 export type WelcomePageData = NewThreadPageData & StartScreenPageData & { welcome: WelcomeData };

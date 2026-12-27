@@ -123,6 +123,13 @@ test('keeps a public_limit event as a card without a transcript entry or an acti
     assert.deepEqual(state.limitCards, [{ sequence: 1, at, data: { source: 'a log', needed: 'the last line' } }]);
 });
 
+test('a separate_thread event replaces its card by key, at the place of its first event', () => {
+    const card = (sequence, key, state) => ({ sequence, type: 'separate_thread', createdAt: at, data: { key, state, files: 0, missing: [], thread: null } });
+    const state = apply(initialEventState(), card(1, '7', 'starting'), card(2, '8', 'started'), card(3, '7', 'started'));
+
+    assert.deepEqual(state.separateThreads.map(({ sequence, data }) => [sequence, data.key, data.state]), [[1, '7', 'started'], [2, '8', 'started']]);
+});
+
 test('the same public_limit request at another sequence is a second card', () => {
     const data = { source: 'a log', needed: 'the last line' };
     const state = apply(initialEventState(), { sequence: 1, type: 'public_limit', createdAt: at, data }, { sequence: 3, type: 'public_limit', createdAt: at, data });

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Elapsed } from '@/components/activity/Elapsed';
 import { MediaLightbox } from '@/components/tasks/MediaLightbox';
 import { isViewable } from '@/components/threads/files/sharedFiles';
-import { currentVersion, type OutputTarget } from '@/threads/output/outputTargets';
+import { appWords, currentVersion, type OutputTarget } from '@/threads/output/outputTargets';
 import { agentTitle, isRunning } from '@/threads/panels/agents/agentsState';
 import { useAgents } from '@/threads/panels/agents/AgentsContext';
 import type { PageProps } from '@/types/shared';
@@ -113,7 +113,7 @@ export function EverythingSoFar({ files, targets, selectedId, onSelect, onAskYak
                     <li key={target.id} className="flex" data-testid="idea-row-app">
                         <button type="button" onClick={() => onSelect(target.id)} aria-current={selectedId === target.id || undefined} title={target.title} className={cn(CARD, 'cursor-pointer hover:opacity-85', selectedId === target.id && '[&>span:first-child]:outline-2 [&>span:first-child]:outline-accent')}>
                             <span className={TILE}><Globe size={18} aria-hidden /></span>
-                            <Words name="Running app" detail={target.title} />
+                            <Words name={appWords(target.state)} detail={target.title} />
                         </button>
                     </li>
                 ))}

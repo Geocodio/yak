@@ -54,6 +54,7 @@ use Throwable;
  * @property Carbon|null $writing_style_edited_at
  * @property string|null $last_merge_method `merge`, `squash` or `rebase`: the last method this person merged with
  * @property array{repo: string, repositories: list<array{repo: string, role: string}>, claudeAccountId: ?string}|null $last_thread_picks what this person picked in the new-thread form last time, where the next one starts
+ * @property string|null $linear_email the address this person said they use in Linear, when it is not the one they sign in with
  */
 #[Fillable(['name', 'email', 'password', 'slack_user_id', 'direct_messages_enabled', 'default_thread_visibility', 'github_id', 'github_login', 'github_linked_at', 'avatar_url'])]
 #[Hidden(['password', 'remember_token', 'github_access_token', 'github_refresh_token', 'agents_md', 'writing_style_text'])]
@@ -67,6 +68,19 @@ class User extends Authenticatable
         'direct_messages_enabled' => true,
         'default_thread_visibility' => 'team',
     ];
+
+    /**
+     * The address Linear knows this person by.
+     */
+    public function linearEmail(): string
+    {
+        return $this->linear_email ?? (string) $this->email;
+    }
+
+    public function isInLinearAs(?string $email): bool
+    {
+        return $email !== null && in_array(mb_strtolower($email), [mb_strtolower($this->linearEmail()), mb_strtolower((string) $this->email)], true);
+    }
 
     /**
      * Get the attributes that should be cast.

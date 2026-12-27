@@ -100,7 +100,7 @@ test.describe('the bar at the bottom of a phone', () => {
         await yak.open('shell/repositories');
         let answer = (): void => {};
         const held = new Promise<void>((resolve) => (answer = resolve));
-        yak.answer('GET', '/repos', async () => {
+        yak.answer('GET', '/threads/new/form', async () => {
             await held;
             withForm(yak.props);
         });
@@ -114,12 +114,12 @@ test.describe('the bar at the bottom of a phone', () => {
 
     test('New thread says when its form did not load, and Retry loads it', async ({ yak, page }) => {
         await yak.open('shell/repositories');
-        yak.answer('GET', '/repos', { status: 500, body: 'Server Error' });
+        yak.answer('GET', '/threads/new/form', { status: 500, body: 'Server Error' });
         await page.getByTestId('tab-new-task').click();
         const sheet = page.getByTestId('new-thread-dialog');
         await expect(sheet).toContainText('Could not load the form');
 
-        yak.answer('GET', '/repos', () => withForm(yak.props));
+        yak.answer('GET', '/threads/new/form', () => withForm(yak.props));
         await sheet.getByRole('button', { name: 'Retry' }).click();
         await expect(page.getByTestId('start-thread-description')).toBeVisible();
     });
