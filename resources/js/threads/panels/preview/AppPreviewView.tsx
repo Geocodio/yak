@@ -16,6 +16,15 @@ import { PointerToggle } from './PointerToggle';
 import type { PreviewPageState } from './previewTroubleRules';
 import { APP_NOTES_READY_MS, appNotesUnavailableReason, previewReferrerPolicy, previewSandbox, widthFor, type DeviceWidth } from './previewState';
 
+export type FramedPage = {
+    /** The page is drawn. */
+    isReady: boolean;
+    /** What is wrong with it. */
+    state: PreviewPageState;
+    /** The page the frame is on, which a click in the app changes; null before its first report. */
+    location: string | null;
+};
+
 type Props = {
     thread: ThreadData;
     notes: ThreadNotesHandle;
@@ -37,8 +46,8 @@ type Props = {
     overlay?: ReactNode;
     /** Drawn over the framed page only: why it does not show. */
     trouble?: ReactNode;
-    /** Told what the framed page says is wrong with it, and whether it is drawn. */
-    onPageChange: (page: { isReady: boolean; state: PreviewPageState }) => void;
+    /** Told what the framed page says about itself. */
+    onPageChange: (page: FramedPage) => void;
     /** Called when the frame's load event fires. */
     onFrameLoaded?: () => void;
 };
@@ -67,7 +76,7 @@ export function AppPreviewView({ thread, notes, isLayerOn, address, path, app, d
         setLocation(null);
     }, [address, reloadKey]);
 
-    useEffect(() => onPageChange({ isReady, state: pageState }), [isReady, pageState, onPageChange]);
+    useEffect(() => onPageChange({ isReady, state: pageState, location }), [isReady, pageState, location, onPageChange]);
 
     // Show pin for a note on another page than the frame is on. When the address already names the note's page, as it
     // does after a person clicks through the app, only a fresh load takes the frame back there.

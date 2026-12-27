@@ -13,7 +13,7 @@ import type { SharedProps } from '@/types/shared';
 import { FollowChip } from './FollowChip';
 import { AppSwitcher } from './AppSwitcher';
 import { AppNotesUnavailable } from './AppNotesUnavailable';
-import { AppPreviewView } from './AppPreviewView';
+import { AppPreviewView, type FramedPage } from './AppPreviewView';
 import { PreviewFrame } from './PreviewFrame';
 import { TextPageView } from './TextPageView';
 import { TextViewSwitch } from './TextViewSwitch';
@@ -28,7 +28,6 @@ import { addressFor, isDesktopSafari, previewViewFor, rememberedPreviewView, rem
 import { RequestsView } from './requests/RequestsView';
 import { ViewSwitch } from './ViewSwitch';
 import { PreviewTrouble } from './PreviewTrouble';
-import type { PreviewPageState } from './previewTroubleRules';
 import { usePreviewTrouble } from './usePreviewTrouble';
 import { usePreviewStatus } from './usePreviewStatus';
 import type { ThreadPreviewApp, ThreadPreviewState } from '@/types/threads';
@@ -247,7 +246,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     const frameKey = `${address?.split('#')[0]}|${reloadKey}`;
     const isFrameLoading = isReady && address !== null && !useFallback && textLanguage === null && loadedFrame !== frameKey;
     const markFrameLoaded = () => setLoadedFrame(frameKey);
-    const [framedPage, setFramedPage] = useState<{ isReady: boolean; state: PreviewPageState }>({ isReady: false, state: null });
+    const [framedPage, setFramedPage] = useState<FramedPage>({ isReady: false, state: null, location: null });
     const isNotesOnApp = appNotes !== null && notes !== undefined && selected.kind === 'app' && textLanguage === null;
     const isFrameShown = isReady && address !== null && !useFallback && selected.kind !== 'file' && !isEmpty && !isRequestsShown;
     const { trouble, dismiss } = usePreviewTrouble({ isShown: isFrameShown, frameKey, isLoading: isFrameLoading, isPageReady: isNotesOnApp && framedPage.isReady, page: isNotesOnApp ? framedPage.state : null });
@@ -274,7 +273,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
             {...switches}
         />
     );
-    const troubleCard = trouble === null || address === null ? null : <PreviewTrouble trouble={trouble} threadId={target.threadId} canDrive={canDrive} address={address} path={path} onReload={() => setReloadKey((key) => key + 1)} onDismiss={dismiss} />;
+    const troubleCard = trouble === null || address === null ? null : <PreviewTrouble trouble={trouble} threadId={target.threadId} canDrive={canDrive} address={address} path={framedPage.location ?? path} onReload={() => setReloadKey((key) => key + 1)} onDismiss={dismiss} />;
     const livePill = isLiveShown && trouble === null ? (
         <span
             className="pointer-events-none absolute bottom-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-pill border border-hair bg-panel px-3 py-1 text-[12px] text-body shadow-sm"
