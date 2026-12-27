@@ -245,6 +245,21 @@ test.describe('the items', () => {
         await page.locator('body').press('k');
         await expect(page.getByTestId('review-item-finding:3')).toHaveAttribute('aria-current', 'true');
     });
+
+    test('j and k leave the list alone while the conversation with Yak covers it', async ({ yak, page }) => {
+        await yak.open('thread/reviews/state-stuck', (props) => { props.hasAsk = true; });
+        await openTab(page);
+        await page.locator('body').press('k');
+        await expect(page.getByTestId('review-item-finding:3')).toHaveAttribute('aria-current', 'true');
+
+        await page.keyboard.press('Control+j');
+        await page.getByTestId('ask-back').press('j');
+        await expect(page.getByTestId('review-item-finding:3')).toHaveAttribute('aria-current', 'true');
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.ask-page')).not.toHaveAttribute('inert', '');
+        await page.locator('body').press('j');
+        await expect(page.getByTestId('review-item-finding:4')).toHaveAttribute('aria-current', 'true');
+    });
 });
 
 test.describe('the whole review', () => {
