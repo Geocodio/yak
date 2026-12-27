@@ -1,4 +1,4 @@
-import { expect, test } from '../support/yak.ts';
+import { expect, test, type Yak } from '../support/yak.ts';
 import { acceptNotes, noteOf, notesOf, openDiff, selectDiffLines } from './helpers.ts';
 
 const tray = (page: import('playwright/test').Page) => page.getByTestId('notes-tray');
@@ -220,8 +220,7 @@ test('says the notes are done for a moment when Yak finishes, waits while someon
     await openDiff(page);
     await expect(tray(page)).toHaveAttribute('data-tray-state', /working|waiting/);
 
-    notesOf(yak).forEach((note) => Object.assign(note, { state: 'done', outcome: 'done', answeredAt: '2026-03-02T09:32:00+00:00' }));
-    yak.append('notes.changed', {});
+    await finishNotes(yak);
     await expect(tray(page)).toContainText('2 notes done');
 
     await tray(page).hover();
@@ -232,6 +231,49 @@ test('says the notes are done for a moment when Yak finishes, waits while someon
     await page.clock.runFor(4_100);
     await expect(tray(page)).toHaveAttribute('data-leaving', 'true');
     await page.clock.runFor(300);
+    await expect(tray(page)).toHaveCount(0);
+});
+
+/** Yak answers every note of the thread, and the page hears of it. */
+async function finishNotes(yak: Yak): Promise<void> {
+    notesOf(yak).forEach((note) => Object.assign(note, { state: 'done', outcome: 'done', answeredAt: '2026-03-02T09:32:00+00:00' }));
+    yak.append('notes.changed', {});
+    await expect(tray(yak.page)).toHaveAttribute('data-tray-state', 'done');
+}
+
+test('leaves after the notes were sent with the keyboard', async ({ yak, page }) => {
+    await yak.open('thread/changes/notes');
+    yak.answer('POST', '/threads/thread01/notes/send', ({ body }) => {
+        notesOf(yak).forEach((note) => Object.assign(note, { state: 'sent', sendKey: body.send_key }));
+
+        return { json: {} };
+    });
+    await openDiff(page);
+    await page.getByTestId('notes-tray-toggle').focus();
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('notes-tray-send')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(tray(page)).toHaveAttribute('data-tray-state', 'working');
+    await finishNotes(yak);
+
+    await page.clock.runFor(4_500);
+
+    await expect(tray(page)).toHaveCount(0);
+});
+
+test('leaves after Esc closes the list under the pointer', async ({ yak, page }) => {
+    await yak.open('thread/changes/notes-sent');
+    await openDiff(page);
+    await finishNotes(yak);
+    await page.getByTestId('notes-tray-toggle').click();
+    await page.getByTestId('notes-list-row').first().hover();
+    await page.keyboard.press('Escape');
+    await page.clock.runFor(200);
+    await expect(page.getByTestId('notes-list')).toHaveCount(0);
+    await expect.poll(() => tray(page).evaluate((pill) => pill.parentElement!.matches(':hover'))).toBe(false);
+
+    await page.clock.runFor(4_500);
+
     await expect(tray(page)).toHaveCount(0);
 });
 

@@ -21,9 +21,15 @@ const FOLD_MILLISECONDS = 180;
 /** How long the tray says a set is done, and how long it takes to leave after that; matches `notes-tray-leave`. */
 const DONE_MILLISECONDS = 4000;
 const LEAVE_MILLISECONDS = 260;
+const IDLE_CHECK_MILLISECONDS = 100;
 
 /** Rows after this many arrive together instead of one by one. */
 const STAGGERED_ROWS = 8;
+
+/** Whether someone points at the tray or has it focused with the keyboard. A touch screen keeps `:hover` after a tap, so it does not count there. */
+function isInUse(tray: HTMLElement | null): boolean {
+    return tray !== null && ((window.matchMedia('(hover: hover)').matches && tray.matches(':hover')) || tray.querySelector(':focus-visible') !== null);
+}
 
 function NoteMini({ note, isLayerOn, className, style }: { note: ThreadNote; isLayerOn: boolean; className?: string; style?: CSSProperties }) {
     return (
@@ -132,7 +138,6 @@ export function NotesTray({ threadId, notes, runningSendKey, isLayerOn, onShowNo
     const [isClosing, setIsClosing] = useState(false);
     const [editingId, setEditingId] = useState<number | null>(null);
     const [foldingId, setFoldingId] = useState<number | null>(null);
-    const [isHeld, setIsHeld] = useState(false);
     const [isLeaving, setIsLeaving] = useState(false);
     const root = useRef<HTMLDivElement>(null);
     const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -184,6 +189,11 @@ export function NotesTray({ threadId, notes, runningSendKey, isLayerOn, onShowNo
         const onKeyDown = (event: KeyboardEvent): void => {
             if (event.key === 'Escape' && editingId === null) {
                 close();
+
+                // Esc turns a mouse click's focus into keyboard focus, which would keep an answered set on screen.
+                if (tray.state === 'done' && document.activeElement instanceof HTMLElement && root.current?.contains(document.activeElement)) {
+                    document.activeElement.blur();
+                }
             }
         };
         // A press inside a frame, such as the preview of the running app, reaches only the frame: the page sees its focus leave.
@@ -213,27 +223,33 @@ export function NotesTray({ threadId, notes, runningSendKey, isLayerOn, onShowNo
             setIsOpen(false);
             setIsClosing(false);
             setEditingId(null);
-            setIsHeld(false);
         }
     }, [isListGone]);
 
-    // An answered set says so for a moment and leaves, but never while someone points at it or reads its list.
-    const isDoneIdle = tray.state === 'done' && !isUndoOnly && !isOpen && !isHeld;
+    // An answered set says so for a moment and leaves, but never while someone points at it, has it focused or reads its list.
+    // It asks the page each time: a button or row that goes away under the pointer or with the focus sends no leave event.
+    const isDoneClosed = tray.state === 'done' && !isUndoOnly && !isOpen;
     const { answeredSendKey, forgetAnswered } = notes;
     useEffect(() => {
-        if (!isDoneIdle) {
+        if (!isDoneClosed) {
             return;
         }
 
-        const leave = setTimeout(() => setIsLeaving(true), DONE_MILLISECONDS);
-        const forget = setTimeout(forgetAnswered, DONE_MILLISECONDS + LEAVE_MILLISECONDS);
+        let idleMilliseconds = 0;
+        const timer = setInterval(() => {
+            idleMilliseconds = isInUse(root.current) ? 0 : idleMilliseconds + IDLE_CHECK_MILLISECONDS;
+            setIsLeaving(idleMilliseconds >= DONE_MILLISECONDS);
+
+            if (idleMilliseconds >= DONE_MILLISECONDS + LEAVE_MILLISECONDS) {
+                forgetAnswered();
+            }
+        }, IDLE_CHECK_MILLISECONDS);
 
         return () => {
-            clearTimeout(leave);
-            clearTimeout(forget);
+            clearInterval(timer);
             setIsLeaving(false);
         };
-    }, [isDoneIdle, answeredSendKey, forgetAnswered]);
+    }, [isDoneClosed, answeredSendKey, forgetAnswered]);
 
     if (tray.state === 'none' && !isUndoOnly) {
         return null;
@@ -287,10 +303,6 @@ export function NotesTray({ threadId, notes, runningSendKey, isLayerOn, onShowNo
         <div
             ref={root}
             className="absolute bottom-[66px] left-1/2 z-30 flex w-max max-w-[calc(100%-24px)] -translate-x-1/2 flex-col items-center gap-2 max-sm:w-[calc(100%-24px)]"
-            onPointerEnter={() => setIsHeld(true)}
-            onPointerLeave={() => setIsHeld(false)}
-            onFocus={(event) => setIsHeld((held) => held || event.target.matches(':focus-visible'))}
-            onBlur={() => setIsHeld(false)}
         >
             {isListShown && (
                 <div id={listId} role="region" aria-label="Notes for Yak" className="notes-list w-0 min-w-full overflow-y-auto overscroll-contain rounded-[12px] border border-hair bg-panel p-1 shadow-overlay" style={{ maxHeight: 'min(60vh, 440px)' }} data-closing={isClosing || undefined} data-testid="notes-list">
