@@ -69,6 +69,23 @@ test('another page reads the data of the form again, because a started thread or
     await yak.waitForSent('GET', '/threads/new/form', 2);
 });
 
+test('a default visibility saved on the page the person is on reaches the form', async ({ yak, page }) => {
+    await yak.open('settings/profile', (props) => {
+        dialogData(props);
+        props.newThread.defaultVisibility = 'team';
+    });
+    await yak.waitForSent('GET', '/threads/new/form');
+    yak.answer('PATCH', '/settings/profile/default-thread-visibility', () => {
+        yak.props.newThread.defaultVisibility = 'private';
+    });
+    await page.getByRole('group', { name: 'New threads start as' }).getByRole('button', { name: 'Only me' }).click();
+    await yak.waitForSent('GET', '/threads/new/form', 2);
+
+    // The read of the opening never answers: the form has the new default without it.
+    await page.keyboard.press('Meta+Shift+o');
+    await expect(page.getByTestId('new-thread-dialog').getByTestId('start-visibility-private')).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('a desktop says when the form did not load, and Retry loads it', async ({ yak, page }) => {
     yak.answer('GET', '/threads/new/form', { status: 500, body: 'Server Error' });
     await yak.open('home/start', dialogData);

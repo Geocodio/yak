@@ -1,4 +1,4 @@
-import { usePage } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { NewThreadDialog } from '@/components/threads/start/NewThreadDialog';
 import type { StartMode } from '@/components/threads/start/startDraft';
@@ -53,6 +53,13 @@ export function NewThreadDialogHost() {
 
         return () => reading.current?.abort();
     }, [path, load]);
+
+    // A saved setting, such as the default visibility, changes the form while the page stays the same.
+    useEffect(() => router.on('finish', ({ detail: { visit } }) => {
+        if (visit.method !== 'get') {
+            void load();
+        }
+    }), [load]);
 
     // The form reloads the prop itself when an account or access to a repository arrives.
     useEffect(() => {
