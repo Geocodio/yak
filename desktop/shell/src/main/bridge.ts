@@ -36,3 +36,20 @@ export function acceptTabStatus(sender: BridgeSender, raw: unknown): { tabId: nu
 export function withTabStatuses<Tab extends { id: number }>(tabs: Tab[], statuses: ReadonlyMap<number, TabStatus>): (Tab & { status: TabStatus })[] {
     return tabs.map((tab) => ({ ...tab, status: statuses.get(tab.id) ?? 'none' }));
 }
+
+export type FrameFailure = { url: string; code: number; reason: string };
+
+/** The Preview panel names its frame; on an idea the name also tells the page in it not to take the cursor. */
+const PREVIEW_FRAME_NAMES: readonly string[] = ['yak-preview', 'yak-idea-page'];
+
+/** A navigation that another one replaced. */
+const ERR_ABORTED = -3;
+
+/**
+ * What to tell the page about a frame that did not load, or null when it is not the page's own Preview frame. Chromium
+ * shows such a frame as a white page and fires its load event, so the page cannot see the failure itself.
+ */
+export function previewFrameFailure(frame: { name: string; isDirectChild: boolean } | null, url: string, code: number, reason: string): FrameFailure | null {
+    if (frame === null || !frame.isDirectChild || !PREVIEW_FRAME_NAMES.includes(frame.name) || code === ERR_ABORTED) return null;
+    return { url, code, reason };
+}

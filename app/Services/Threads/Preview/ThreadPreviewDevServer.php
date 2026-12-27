@@ -380,7 +380,11 @@ class ThreadPreviewDevServer
     {
         $ready = Cache::get($this->key('ready', $thread));
 
-        return is_array($ready) && ($thread->sandbox_state_changed_at === null || $ready['at'] >= $thread->sandbox_state_changed_at->getTimestamp()) ? $ready : null;
+        if (! is_array($ready) || ($thread->sandbox_state_changed_at !== null && $ready['at'] < $thread->sandbox_state_changed_at->getTimestamp())) {
+            return null;
+        }
+
+        return ['port' => (int) $ready['port'], 'at' => (int) $ready['at']];
     }
 
     private function remember(Thread $thread, string $state, ?string $error = null, ?int $port = null): string

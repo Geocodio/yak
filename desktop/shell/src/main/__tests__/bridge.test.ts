@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acceptTabStatus, isBridgeSender, isTrustedSender, parseTabStatus, withTabStatuses, type BridgeSender } from '../bridge';
+import { acceptTabStatus, isBridgeSender, isTrustedSender, previewFrameFailure, parseTabStatus, withTabStatuses, type BridgeSender } from '../bridge';
 
 const ORIGIN = 'https://yak.example.com';
 const sender = (overrides: Partial<BridgeSender> = {}): BridgeSender => ({
@@ -51,5 +51,21 @@ describe('the bridge', () => {
             { id: 2, status: 'none' },
             { id: 3, status: 'needsYou' },
         ]);
+    });
+});
+
+describe('previewFrameFailure', () => {
+    const preview = { name: 'yak-preview', isDirectChild: true };
+
+    it('aFailedPreviewFrameIsReportedWithItsAddressAndReason', () => {
+        expect(previewFrameFailure(preview, 'https://accounts.example.test/', -27, 'ERR_BLOCKED_BY_RESPONSE')).toEqual({ url: 'https://accounts.example.test/', code: -27, reason: 'ERR_BLOCKED_BY_RESPONSE' });
+        expect(previewFrameFailure({ ...preview, name: 'yak-idea-page' }, 'https://a.test/', -102, 'ERR_CONNECTION_REFUSED')).not.toBeNull();
+    });
+
+    it('anAbortedLoadAFrameInsideTheAppAndAnyOtherFrameAreLeftOut', () => {
+        expect(previewFrameFailure(preview, 'https://a.test/', -3, 'ERR_ABORTED')).toBeNull();
+        expect(previewFrameFailure({ ...preview, isDirectChild: false }, 'https://a.test/', -27, 'ERR_BLOCKED_BY_RESPONSE')).toBeNull();
+        expect(previewFrameFailure({ ...preview, name: '' }, 'https://a.test/', -27, 'ERR_BLOCKED_BY_RESPONSE')).toBeNull();
+        expect(previewFrameFailure(null, 'https://a.test/', -27, 'ERR_BLOCKED_BY_RESPONSE')).toBeNull();
     });
 });

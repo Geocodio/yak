@@ -18,5 +18,10 @@ if (location.origin === argument('yak-origin')) {
             });
             return () => ipcRenderer.removeListener('desktop:update-ready', listener);
         },
+        onPreviewFrameFailed(callback: (failure: { url: string; code: number; reason: string }) => void): () => void {
+            const listener = (_event: IpcRendererEvent, failure: { url: string; code: number; reason: string }): void => callback(failure);
+            ipcRenderer.on('desktop:frame-failed', listener);
+            return () => ipcRenderer.removeListener('desktop:frame-failed', listener);
+        },
     });
 }

@@ -83,15 +83,21 @@
                     <style>
                         :root { color-scheme: light dark; }
                         body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 14px/1.5 system-ui, sans-serif; background: light-dark(#fbfbfc, #0f1011); color: light-dark(#26262b, #e6e6ea); }
-                        main { max-width: 26rem; padding: 1.5rem; }
+                        main { max-width: 26rem; margin: 1.5rem; padding: 1.25rem; display: flex; gap: .75rem; border: 1px solid light-dark(#e3e3e8, #2a2b30); border-radius: 10px; background: light-dark(#ffffff, #17181a); }
+                        i { flex: none; width: 14px; height: 14px; margin-top: .2rem; border: 2px solid light-dark(#dcdce2, #3a3b41); border-top-color: light-dark(#4a6fa5, #8ab0e6); border-radius: 50%; animation: turn 1s linear infinite; }
+                        @keyframes turn { to { transform: rotate(1turn); } }
+                        @media (prefers-reduced-motion: reduce) { i { animation: none; } }
                         h1 { margin: 0 0 .35rem; font-size: 1rem; }
                         p { margin: 0; color: light-dark(#5c5c66, #a3a3ad); }
                     </style>
                     </head>
                     <body>
                     <main role="status">
-                        <h1>The app is not answering right now</h1>
-                        <p>It often restarts while Yak works. This page tries again by itself every 2 seconds. If the app is down, Yak starts it again.</p>
+                        <i aria-hidden="true"></i>
+                        <div>
+                            <h1>The app is not answering right now</h1>
+                            <p>It often restarts while Yak works. This page tries again by itself every 2 seconds. If the app is down, Yak starts it again.</p>
+                        </div>
                     </main>
                     <script>
                         if (parent !== window) {

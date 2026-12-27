@@ -55,6 +55,20 @@ A sandbox woken for a preview counts toward the awake limit (8 host-wide, 4 per 
 | This thread is closed | Closed threads do not run a preview. | Start a new thread. |
 | This thread runs on your computer | The work and dev server are on your computer. | Run the app there, or [teleport](teleport.md) the thread back to Yak. |
 
+### When the page does not show
+
+The panel says why a page does not show, so you do not have to guess at a white panel.
+
+| Panel shows | Meaning | What to do |
+|---|---|---|
+| The app is not answering right now | The dev server stopped answering, for example because it restarts. | Wait. The page tries again every 2 seconds, and Yak starts an app that is down. |
+| Waiting for the app to answer | The page has not finished loading after 10 seconds. | Wait, or select "Reload". |
+| The app shows an empty page | The page loaded, but nothing is on it. The card shows the first error in it. | "Ask Yak to fix it". |
+| *A site* does not allow this | The app went to a site that refuses to be shown inside another page, such as a sign-in page. | Open the preview in its own tab and sign in there, then come back and reload. |
+| The preview could not load | The connection failed. The card shows the error code. | "Try again". |
+
+The last two show in [Yak for Mac](mac-app.md) only, because a browser does not tell Yak why a frame failed. In Yak for Mac, the preview's own tab opens inside the app. The empty page card needs [notes on the running app](threads.md) turned on for the install.
+
 ### Safari
 
 Desktop Safari blocks the sign-in that a preview needs inside a frame. The panel shows "Open the preview in a new tab" instead, and the preview works the same in its own tab. iOS Safari shows the frame. Operators can turn the fallback off with `YAK_THREADS_PREVIEW_SAFARI_FALLBACK`.

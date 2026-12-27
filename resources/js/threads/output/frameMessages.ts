@@ -13,10 +13,14 @@ export type FrameMessage =
     | { type: 'yak.notes.pointer'; anchor: FrameAnchor | null; x: number; y: number; mode: 'point' | 'note' }
     | { type: 'yak.notes.key'; key: 'n' | 'Escape' }
     | { type: 'yak.notes.typing'; on: boolean }
-    | { type: 'yak.notes.location'; path: string };
+    | { type: 'yak.notes.location'; path: string }
+    | { type: 'yak.notes.empty'; on: boolean; error: string | null }
+    /** Sent by the preview proxy's own page, shown while the app does not answer. */
+    | { type: 'yak.preview.unreachable' };
 
 const MAX_SELECTOR = 1024;
 const MAX_TEXT = 200;
+const MAX_ERROR = 300;
 const MAX_ITEMS = 500;
 const TAG = /^[a-z][a-z0-9-]{0,31}$/;
 const MAX_PATH = 1024;
@@ -142,6 +146,10 @@ export function readFrameMessage(data: unknown): FrameMessage | null {
             return typeof data.on === 'boolean' ? { type: data.type, on: data.on } : null;
         case 'yak.notes.location':
             return typeof data.path === 'string' && isSafePreviewPath(data.path) ? { type: data.type, path: data.path } : null;
+        case 'yak.notes.empty':
+            return typeof data.on === 'boolean' ? { type: data.type, on: data.on, error: typeof data.error === 'string' && data.error.trim() !== '' ? data.error.slice(0, MAX_ERROR) : null } : null;
+        case 'yak.preview.unreachable':
+            return { type: data.type };
         default:
             return null;
     }

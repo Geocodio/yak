@@ -13,6 +13,7 @@ import type { ThreadAppNotes, ThreadData } from '@/types/threads';
 import { AppNotesUnavailable } from './AppNotesUnavailable';
 import { NoteModeToggle } from './NoteModeToggle';
 import { PointerToggle } from './PointerToggle';
+import type { PreviewPageState } from './previewTroubleRules';
 import { APP_NOTES_READY_MS, appNotesUnavailableReason, previewReferrerPolicy, previewSandbox, widthFor, type DeviceWidth } from './previewState';
 
 type Props = {
@@ -34,6 +35,10 @@ type Props = {
     renderToolbar: (switches: { noteToggle: ReactNode; pointerToggle: ReactNode }) => ReactNode;
     /** Drawn over the frame, such as the Live pill. */
     overlay?: ReactNode;
+    /** Drawn over the framed page only: why it does not show. */
+    trouble?: ReactNode;
+    /** Told what the framed page says is wrong with it, and whether it is drawn. */
+    onPageChange: (page: { isReady: boolean; state: PreviewPageState }) => void;
     /** Called when the frame's load event fires. */
     onFrameLoaded?: () => void;
 };
@@ -42,12 +47,13 @@ type Props = {
  * The running app in the Preview tab with notes: the toolbar with Add note, the framed app inside the stage, and the
  * line that says why notes are unavailable when the app's page never starts the notes script.
  */
-export function AppPreviewView({ thread, notes, isLayerOn, address, path, app, device, reloadKey, title, appNotes, focusNoteNumber = null, focusToken = 0, renderToolbar, overlay = null, onFrameLoaded }: Props) {
+export function AppPreviewView({ thread, notes, isLayerOn, address, path, app, device, reloadKey, title, appNotes, focusNoteNumber = null, focusToken = 0, renderToolbar, overlay = null, trouble = null, onPageChange, onFrameLoaded }: Props) {
     const [isNoteMode, setIsNoteMode] = useState(false);
     const [isReady, setIsReady] = useState(false);
     const [loadCount, setLoadCount] = useState(0);
     const [hasTimedOut, setHasTimedOut] = useState(false);
     const [location, setLocation] = useState<string | null>(null);
+    const [pageState, setPageState] = useState<PreviewPageState>(null);
     const [frameLoad, setFrameLoad] = useState(0);
     const origin = useMemo(() => new URL(address).origin, [address]);
     const spot = useMemo(() => ({ target: 'app', path, app }), [path, app]);
@@ -60,6 +66,8 @@ export function AppPreviewView({ thread, notes, isLayerOn, address, path, app, d
         setHasTimedOut(false);
         setLocation(null);
     }, [address, reloadKey]);
+
+    useEffect(() => onPageChange({ isReady, state: pageState }), [isReady, pageState, onPageChange]);
 
     // Show pin for a note on another page than the frame is on. When the address already names the note's page, as it
     // does after a person clicks through the app, only a fresh load takes the frame back there.
@@ -119,8 +127,8 @@ export function AppPreviewView({ thread, notes, isLayerOn, address, path, app, d
                 noteToggle: <NoteModeToggle isNoteMode={isNoteMode} onChange={setIsNoteMode} isDisabled={!isReady} />,
                 pointerToggle: live.others.length > 0 ? <PointerToggle isVisible={live.isPointerVisible} onChange={liveLayer.setPointerVisible} /> : null,
             })}
-            {reason === 'not_ready' && <AppNotesUnavailable reason={reason} appNotes={appNotes} />}
-            <div className={cn('flex min-h-0 flex-1 justify-center overflow-auto', device !== 'desktop' && 'bg-panel-2 p-4')} data-testid="preview-frame-wrap">
+            {reason === 'not_ready' && trouble === null && pageState === null && <AppNotesUnavailable reason={reason} appNotes={appNotes} />}
+            <div className={cn('relative flex min-h-0 flex-1 justify-center overflow-auto', device !== 'desktop' && 'bg-panel-2 p-4')} data-testid="preview-frame-wrap">
                 <div style={{ width: widthFor(device) }} className={cn('flex h-full max-w-full flex-col overflow-hidden', device !== 'desktop' && 'rounded-card border border-hair')}>
                     <OutputStage
                         key={reloadKey}
@@ -137,6 +145,7 @@ export function AppPreviewView({ thread, notes, isLayerOn, address, path, app, d
                         }}
                         onReadyChange={setIsReady}
                         onLocationChange={setLocation}
+                        onPageStateChange={setPageState}
                         isNoteMode={isNoteMode}
                         notes={notes}
                         shownNotes={shownNotes}
@@ -149,6 +158,7 @@ export function AppPreviewView({ thread, notes, isLayerOn, address, path, app, d
                         spot={spot}
                     />
                 </div>
+                {trouble}
             </div>
             {overlay}
             {isHintShown && isReady && <NotesHint kind={isNoteMode ? 'mode' : 'idle'} />}

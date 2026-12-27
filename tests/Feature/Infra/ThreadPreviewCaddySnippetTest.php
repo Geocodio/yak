@@ -62,7 +62,7 @@ it('adds the notes script only to HTML pages that are not downloads', function (
     expect($this->snippet)
         ->toContain('header Content-Type text/html*')
         ->toContain('header !Content-Disposition')
-        ->toContain('"</head>" "<script src=\\"/_yak/notes.js\\" nonce=\\"yaknotes\\" data-yak-parent=\\"https://{{ yak_domain }}\\" defer></script></head>"')
+        ->toContain('"</head>" "<script src=\\"/_yak/notes.js\\" nonce=\\"yaknotes\\" data-yak-parent=\\"https://{{ yak_domain }}\\"></script></head>"')
         ->and($replace)->toBeGreaterThan(strpos($this->snippet, 'forward_auth'))
         ->and($replace)->toBeLessThan(strpos($this->snippet, 'reverse_proxy {http.request'));
 });

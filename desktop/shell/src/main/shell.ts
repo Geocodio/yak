@@ -1,6 +1,6 @@
 import path from 'node:path';
-import { app, BaseWindow, ipcMain, nativeTheme, powerMonitor, session, shell as electronShell, WebContentsView } from 'electron';
-import { acceptTabStatus, isBridgeSender, isTrustedSender, withTabStatuses, type TabStatus } from './bridge';
+import { app, BaseWindow, ipcMain, nativeTheme, powerMonitor, session, shell as electronShell, webFrameMain, WebContentsView } from 'electron';
+import { acceptTabStatus, isBridgeSender, isTrustedSender, previewFrameFailure, withTabStatuses, type TabStatus } from './bridge';
 import { resolveAppUrl } from './config';
 import { InstallationSet } from './installations/InstallationSet';
 import { InstallationsController } from './installations/InstallationsController';
@@ -514,6 +514,12 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         loadWatcher.watch(tab.id, view, installation, current, isPreview);
 
         if (!isPreview) {
+            view.webContents.on('did-fail-load', (_event, code, reason, url, isMainFrame, processId, routingId) => {
+                if (isMainFrame || !isTrustedSender(view.webContents.getURL(), new URL(current().url).origin)) return;
+                const frame = webFrameMain.fromId(processId, routingId) ?? null;
+                const failure = previewFrameFailure(frame && { name: frame.name, isDirectChild: frame.parent === view.webContents.mainFrame }, url, code, reason);
+                if (failure !== null) view.webContents.send('desktop:frame-failed', failure);
+            });
             opening.start(tab.id);
             // The page answered after "does not answer" or a sign-in, but it has not drawn yet.
             view.webContents.on('did-navigate', () => opening.refresh(tab.id));
