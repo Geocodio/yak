@@ -196,21 +196,30 @@ async function send<T>(url: string, body: Record<string, unknown> | FormData): P
     throw new Refused(sentences?.[0] ?? 'Yak could not take this. Try again.', field);
 }
 
-function setUnsent(unsent: Unsent[]): void {
-    set({ unsent });
-
+/** Keeps what is not sent yet for a reload, with the draft that the person changed. Only this tab has it, until it is sent or the person logs out. */
+function persist(): void {
     try {
-        // Only this tab keeps it, until it is sent or the person logs out.
-        const kept = unsent.map((entry) => (entry.status === 'sending' ? { ...entry, status: 'offline' as const } : entry));
+        const kept = snapshot.unsent.map((entry) => (entry.status === 'sending' ? { ...entry, status: 'offline' as const } : entry));
+        const drafts = Object.fromEntries(kept.flatMap(({ key }) => (snapshot.drafts[key] === undefined ? [] : [[key, { ...snapshot.drafts[key], isStarting: false }]])));
 
         if (kept.length === 0) {
             sessionStorage.removeItem(UNSENT_KEY);
         } else {
-            sessionStorage.setItem(UNSENT_KEY, JSON.stringify({ personId, unsent: kept }));
+            sessionStorage.setItem(UNSENT_KEY, JSON.stringify({ personId, unsent: kept, drafts }));
         }
     } catch {
         // A browser that keeps nothing still sends it from this page.
     }
+}
+
+function setUnsent(unsent: Unsent[]): void {
+    set({ unsent });
+    persist();
+}
+
+function setDraft(key: string, draft: ThreadDraft): void {
+    set({ drafts: { ...snapshot.drafts, [key]: draft } });
+    persist();
 }
 
 const changeUnsent = (key: string, change: Partial<Unsent>): void => setUnsent(snapshot.unsent.map((entry) => (entry.key === key ? { ...entry, ...change } : entry)));
@@ -341,7 +350,7 @@ export function changeDraft(key: string, change: Partial<ThreadDraft>): void {
     const draft = snapshot.drafts[key];
 
     if (draft !== undefined) {
-        set({ drafts: { ...snapshot.drafts, [key]: { ...draft, ...change } } });
+        setDraft(key, { ...draft, ...change });
     }
 }
 
@@ -379,7 +388,7 @@ export function editWork(key: string): void {
 
     if (entry !== undefined) {
         // The key of the text is the key of its thread, also after a reload.
-        set({ drafts: { ...snapshot.drafts, [key]: { ...draftOfWork(entry.text), ...snapshot.drafts[key], sendKey: key } } });
+        setDraft(key, { ...draftOfWork(entry.text), ...snapshot.drafts[key], sendKey: key });
         changeUnsent(key, { status: 'draft', error: null });
     }
 }
@@ -402,14 +411,20 @@ async function withDrawings(pictures: AskPicture[], body: Record<string, string 
 /** Starts the thread of a draft. The server knows the key of the draft, so a second try never starts a second thread. */
 export async function startThread(key: string, messageId?: number): Promise<void> {
     const entry = snapshot.unsent.find((other) => other.key === key);
-    // A draft does not outlive a reload; the text does.
     const draft = snapshot.drafts[key] ?? (entry === undefined ? undefined : { ...draftOfWork(entry.text), sendKey: entry.key });
 
-    if (draft === undefined || draft.repo === null) {
+    if (draft === undefined) {
         return;
     }
 
-    set({ drafts: { ...snapshot.drafts, [key]: { ...draft, isStarting: true, error: null, isAccountProblem: false } } });
+    setDraft(key, { ...draft, isStarting: draft.repo !== null, error: null, isAccountProblem: false });
+
+    // The person has to pick the repository, so the form comes back.
+    if (draft.repo === null) {
+        editWork(key);
+
+        return;
+    }
     changeUnsent(key, { status: 'sending', error: null });
 
     try {
@@ -489,10 +504,10 @@ export function connectAsk(userId: number): () => void {
     set({ isOnline: navigator.onLine });
 
     try {
-        const kept = JSON.parse(sessionStorage.getItem(UNSENT_KEY) ?? 'null') as { personId: number; unsent: Unsent[] } | null;
+        const kept = JSON.parse(sessionStorage.getItem(UNSENT_KEY) ?? 'null') as { personId: number; unsent: Unsent[]; drafts: Record<string, ThreadDraft> } | null;
 
         if (kept?.personId === userId && snapshot.unsent.length === 0) {
-            set({ unsent: kept.unsent });
+            set({ unsent: kept.unsent, drafts: { ...snapshot.drafts, ...kept.drafts } });
         } else if (kept !== null && kept.personId !== userId) {
             sessionStorage.removeItem(UNSENT_KEY);
         }

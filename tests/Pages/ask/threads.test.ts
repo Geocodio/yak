@@ -134,6 +134,34 @@ test('a form that did not start says why, keeps its words and starts with the sa
     expect(second.body.send_key).toBe(first.body.send_key);
 });
 
+test('a reload keeps the form of work that is not a thread yet, and what the person changed in it', async ({ yak, page }) => {
+    await yak.open('ask/home');
+    await page.keyboard.press('Control+j');
+    await page.getByTestId('ask-field').fill('fix the login redirect in billing for everybody');
+    await page.getByTestId('ask-start-thread').click();
+    await page.getByTestId('ask-draft-title').fill('Only the title may go');
+    await page.getByTestId('ask-draft').getByTestId('start-visibility-private').click();
+    yak.answer('POST', '/ask/threads', { status: 422, json: { errors: { repo: ['Pick a repository that you can open.'] } } });
+
+    await page.reload();
+    await page.keyboard.press('Control+j');
+    await expect(page.getByTestId('ask-draft-title')).toHaveValue('Only the title may go');
+    await page.getByTestId('ask-draft-start').click();
+    await expect(page.getByTestId('ask-trouble')).toBeVisible();
+
+    await page.reload();
+    await page.keyboard.press('Control+j');
+    startsThreads(yak);
+    await page.getByTestId('ask-trouble').getByTestId('ask-again').click();
+    await expect(page.locator('#ask-95')).toBeVisible();
+    const tries = yak.sentTo('POST', '/ask/threads').map((sent) => sent.body);
+    expect(tries).toHaveLength(2);
+    expect(tries[1]).toMatchObject({ title: 'Only the title may go', visibility: 'private', send_key: tries[0].send_key });
+    await page.reload();
+    await page.keyboard.press('Control+j');
+    await expect(page.getByTestId('ask-unsent')).toHaveCount(0);
+});
+
 test('an answer with sensitive data makes a private thread, and says why', async ({ yak, page }) => {
     await yak.open('ask/home', undefined, undefined, (saved) => saved.answers!['/ask/messages'].messages.forEach((message: AskMessage) => { message.sensitiveConnections = ['Billing']; }));
     await page.keyboard.press('Control+j');
