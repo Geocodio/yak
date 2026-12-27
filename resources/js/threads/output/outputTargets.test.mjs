@@ -95,7 +95,9 @@ test('an idea offers the removed app of a build that can be restored, and never 
     const removed = (threadId, canRestore) => ({ ...preview(threadId), state: 'destroyed', canRestore });
     const ids = (targets) => outputTargets('main', targets, [file('f1', 'a.html')], false, true).map((target) => target.id);
 
-    assert.deepEqual(ids([removed('main', true), removed('build', true), removed('other', false)]), ['thread:build', 'file:f1']);
+    assert.deepEqual(ids([removed('main', true), removed('build', true), removed('other', false)]), ['file:f1', 'thread:build']);
+    // Without a page the own app stands in for the empty picture, and stays first.
+    assert.deepEqual(outputTargets('main', [removed('main', true), removed('build', true)], [], false, true).map((target) => target.id), ['app', 'thread:build']);
 });
 
 test('an app is called running only while it runs', () => {

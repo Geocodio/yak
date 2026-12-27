@@ -56,18 +56,25 @@ test.describe('with room for both', () => {
         await expect(apps.first()).toHaveText('Running appDark invoices');
     });
 
-    test('the removed app of a build offers its restore, and the own one of the idea does not show', async ({ yak, page }) => {
-        const removed = (threadId: string, title: string) => ({ threadId, title, kind: 'implement', url: null, state: 'destroyed', canRestore: true, apps: [{ name: 'default', url: null, path: '/', isDefault: true, hasApi: false }] });
-        await open(yak, (props) => {
-            props.thread.preview.targets = [removed('dream011', 'Dark invoices'), removed('build001', 'Invoices in the app')];
-        });
-        const apps = page.getByTestId('idea-row-app');
-        await expect(apps).toHaveText(['Removed appInvoices in the app']);
+    for (const [name, files] of [['a page', ['dark-invoices.html']], ['only a picture', ['sketch.png']], ['no file', []]] as const) {
+        test(`with ${name}, the removed app of a build waits in the row and offers its restore`, async ({ yak, page }) => {
+            const removed = (threadId: string, title: string) => ({ threadId, title, kind: 'implement', url: null, state: 'destroyed', canRestore: true, apps: [{ name: 'default', url: null, path: '/', isDefault: true, hasApi: false }] });
+            await open(yak, (props) => {
+                props.sharedFiles = files.map((file) => ({ ...props.sharedFiles.find((shared: { name: string }) => shared.name === 'dark-invoices.html'), name: file, kind: file.endsWith('.png') ? 'image' : 'report' }));
+                props.thread.preview.targets = [removed('dream011', 'Dark invoices'), removed('build001', 'Invoices in the app')];
+            });
+            const apps = page.getByTestId('idea-row-app');
+            await expect(apps).toHaveText(['Removed appInvoices in the app']);
+            // It never shows by itself in place of the picture.
+            await expect(name === 'a page' ? page.getByTestId('shared-file-bar') : page.getByText('No picture yet')).toBeVisible();
+            await expect(page.getByTestId('preview-restore')).toHaveCount(0);
 
-        await apps.getByRole('button').click();
-        await page.getByTestId('preview-restore').click();
-        await yak.waitForSent('POST', '/threads/build001/preview/restore');
-    });
+            await apps.getByRole('button').click();
+            await expect(apps).toHaveText(['Removed appInvoices in the app']);
+            await page.getByTestId('preview-restore').click();
+            await yak.waitForSent('POST', '/threads/build001/preview/restore');
+        });
+    }
 
     test('an idea with only a picture and no app has no app in its row', async ({ yak, page }) => {
         await open(yak, (props) => {

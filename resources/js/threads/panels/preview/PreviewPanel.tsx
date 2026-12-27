@@ -244,6 +244,8 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     const frameKey = `${address?.split('#')[0]}|${reloadKey}`;
     const isFrameLoading = isReady && address !== null && !useFallback && textLanguage === null && loadedFrame !== frameKey;
     const markFrameLoaded = () => setLoadedFrame(frameKey);
+    // On an idea, an own app that cannot open only stands in for the empty picture.
+    const rowTargets = targets.filter((entry) => entry.kind !== 'app' || isOpenable(entry.state ?? ''));
     const isNotesOnApp = appNotes !== null && notes !== undefined && selected.kind === 'app' && textLanguage === null;
     const toolbarFor = (switches: { noteToggle?: ReactNode; pointerToggle?: ReactNode }) => (
         <PreviewToolbar
@@ -386,7 +388,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
             )}
                 </>
             )}
-            {isIdea && (sharedFiles ?? []).length > 0 && <EverythingSoFar files={sharedFiles ?? []} targets={isEmpty ? [] : targets.map((entry) => (entry.id === selected.id && entry.state !== null ? { ...entry, state: status.state } : entry))} selectedId={isEmpty ? null : selected.id} onSelect={selectTarget} onAskYak={onAskYak} />}
+            {isIdea && (sharedFiles ?? []).length + rowTargets.length > 0 && <EverythingSoFar files={sharedFiles ?? []} targets={rowTargets.map((entry) => (entry.id === selected.id && entry.state !== null ? { ...entry, state: status.state } : entry))} selectedId={isEmpty ? null : selected.id} onSelect={selectTarget} onAskYak={onAskYak} />}
         </div>
     );
 }

@@ -63,10 +63,11 @@ export function appWords(state: string | null): string {
     }
 }
 
-/** The thread's own app first (when the repository has a preview manifest, and the thread has a repository at all), then each sub-thread's preview, then each shared HTML file, oldest first. An idea lists only the apps that open, and those of its builds that can be restored. */
+/** The thread's own app first (when the repository has a preview manifest, and the thread has a repository at all), then each sub-thread's preview, then each shared HTML file, oldest first. An idea lists only the apps that open, and last, so that none of them is what shows by itself, those of its builds that can be restored. */
 export function outputTargets(threadId: string, previewTargets: ThreadPreviewTarget[], sharedFiles: SharedFile[], hasRepository = true, isIdea = false): OutputTarget[] {
     const own = previewTargets.find((target) => target.threadId === threadId) ?? previewTargets[0];
-    const others = previewTargets.filter((target) => target !== own && (!isIdea || isOpenable(target.state) || isRestorableBuild(target)));
+    const others = previewTargets.filter((target) => target !== own && (!isIdea || isOpenable(target.state)));
+    const removed = isIdea ? previewTargets.filter((target) => target !== own && isRestorableBuild(target)) : [];
     const reports = sharedFiles.filter((candidate) => candidate.kind === 'report');
     const targets: OutputTarget[] = [];
     // Without a preview manifest or a repository there is no app to run: the own app only stands in while there is nothing else to show.
@@ -77,13 +78,14 @@ export function outputTargets(threadId: string, previewTargets: ThreadPreviewTar
         targets.push({ id: 'app', kind: 'app', title: own.title, host: hostOf(own.url), threadId: own.threadId, state: own.state, file: null, version: 1 });
     }
 
-    for (const target of others) {
-        targets.push({ id: `thread:${target.threadId}`, kind: 'thread', title: target.title, host: hostOf(target.url), threadId: target.threadId, state: target.state, file: null, version: 1 });
-    }
+    const threadTarget = (target: ThreadPreviewTarget): OutputTarget => ({ id: `thread:${target.threadId}`, kind: 'thread', title: target.title, host: hostOf(target.url), threadId: target.threadId, state: target.state, file: null, version: 1 });
+    targets.push(...others.map(threadTarget));
 
     for (const file of reports) {
         targets.push({ id: `file:${file.id}`, kind: 'file', title: file.name, host: null, threadId: null, state: null, file, version: currentVersion(file) });
     }
+
+    targets.push(...removed.map(threadTarget));
 
     return targets;
 }
