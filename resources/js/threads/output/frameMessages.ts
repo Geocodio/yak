@@ -76,7 +76,7 @@ function readLength(value: unknown): number | null {
 
 /** The page's own error text on one line, without control or invisible characters, so that a person sees all of what a message to Yak quotes. */
 function readError(value: unknown): string | null {
-    const text = typeof value === 'string' ? value.slice(0, MAX_ERROR).replace(/[\s\p{C}]+/gu, ' ').trim() : '';
+    const text = typeof value === 'string' ? value.slice(0, MAX_ERROR).replace(/[\s\p{C}\p{Default_Ignorable_Code_Point}]+/gu, ' ').trim() : '';
 
     return text === '' ? null : text;
 }
