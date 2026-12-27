@@ -1,6 +1,6 @@
 import type { Page } from 'playwright/test';
 import { expect, test, type Yak } from '../support/yak.ts';
-import { answerThreadList, closeViewMenu, pickThreadView } from './helpers.ts';
+import { answerThreadList, closeViewMenu, pickThreadFilter, pickThreadView } from './helpers.ts';
 
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -83,12 +83,18 @@ test('says when nothing waits for the person, and how much Yak does meanwhile', 
     await expect(calm).toContainText('Nothing is waiting for you');
     await expect(calm).toContainText('Yak is busy with 2 threads.');
 
-    await yak.open('threads/new', (props) => onlyWork(props, 1));
-    await expect(calm).toContainText('Yak is busy with 1 thread.');
-
     // One step to do ends the calm.
     await yak.open('threads/new', (props) => withStates(props));
     await expect(page.getByTestId('thread-group-needs-you')).toBeVisible();
+    await expect(calm).toHaveCount(0);
+
+    await yak.open('threads/new', (props) => onlyWork(props, 1));
+    await expect(calm).toContainText('Yak is busy with 1 thread.');
+
+    // What a filter hides may wait for the person.
+    answerThreadList(yak, { everyone: yak.props.threadList });
+    await pickThreadFilter(page, 'source', 'dashboard');
+    await expect(page.getByTestId('thread-row-works0')).toBeVisible();
     await expect(calm).toHaveCount(0);
 });
 

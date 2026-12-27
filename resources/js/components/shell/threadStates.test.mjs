@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { badgeCount, isFolded, legacyGroups, listGroups, readArrangement, sortByState, toggleCollapsed } from './threadStates.ts';
+import { badgeCount, calmCount, isFolded, legacyGroups, listGroups, readArrangement, sortByState, toggleCollapsed } from './threadStates.ts';
 
 const row = (id, viewerState, extra = {}) => ({ id, viewerState, needsYouReason: null, status: 'stopped', group: 'today', lastActivityAt: '2026-12-16T10:00:00Z', ...extra });
 const list = (extra = {}) => ({ starred: [], needsYou: [], threads: [], merged: [], ...extra });
@@ -35,6 +35,15 @@ test('merged threads are done today, and just done once one of them is older', (
 
     assert.equal(title(0, null), 'Done today');
     assert.equal(title(0, 2), 'Done');
+});
+
+test('it counts what Yak works on only while no thread needs the person or is their turn', () => {
+    const calm = (...rows) => calmCount(listGroups(list({ threads: [row('works', 'working'), ...rows], needsOwner: [row('free', 'needs_you')] }), by('state')));
+
+    assert.equal(calm(row('checks', 'checks_running'), row('waits', 'waiting_on_others'), row('quiet', 'your_turn', { isDusty: true })), 2);
+    assert.equal(calm(row('reply', 'your_turn')), null);
+    assert.equal(calm(row('review', 'review_for_you')), null);
+    assert.equal(calm(row('asks', 'needs_you')), null);
 });
 
 test('threads without an owner come last in every grouping, claimable and folded until the person opens the group', () => {
