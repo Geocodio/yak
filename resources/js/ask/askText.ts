@@ -86,35 +86,68 @@ export function repositoryOfAnswer(message: Pick<AskMessage, 'question' | 'answe
 
 export type Fact = { text: string; isTaken: boolean; picture?: AskPicture };
 
-/** A picture of this conversation, alone on its line, as Yak writes it. */
-const PICTURE_LINE = /^[ \t]*!\[[^\]\n]*\]\(\/ask\/pictures\/(\d+)\)[ \t]*$/gm;
+/** A picture of this conversation, wherever Yak wrote it. */
+const PICTURE = /!\[[^\]\n]*\]\(\/ask\/pictures\/(\d+)\)/g;
 
 /** The pictures that an answer shows, in their order. One that Claude made and left out is not among them. */
 export function picturesIn(answer: string | null, pictures: AskPicture[]): AskPicture[] {
-    const shown = [...(answer ?? '').matchAll(PICTURE_LINE)].map((match) => Number(match[1]));
+    const shown = [...(answer ?? '').matchAll(PICTURE)].map((match) => Number(match[1]));
 
     return shown.flatMap((id, index) => (shown.indexOf(id) === index ? pictures.filter((picture) => picture.id === id) : []));
 }
 
 export type AnswerPart = { html: string } | { pictureId: number; title: string };
 
+const PICTURE_TAG = /<img\b[^>]*\bsrc="\/ask\/pictures\/(\d+)"[^>]*>/g;
+/** Tags that have no end. */
+const SINGLE = new Set(['img', 'br', 'hr', 'input']);
+
+/** The paragraphs, lists and other parts that the HTML of an answer is made of. Its tags always match, because it comes from Markdown. */
+function blocksOf(html: string): string[] {
+    const blocks: string[] = [];
+    let depth = 0;
+    let start = 0;
+
+    for (const tag of html.matchAll(/<(\/?)([a-z][a-z0-9]*)\b[^>]*>/gi)) {
+        depth += SINGLE.has(tag[2].toLowerCase()) ? 0 : tag[1] === '/' ? -1 : 1;
+
+        if (depth === 0) {
+            const end = tag.index + tag[0].length;
+            blocks.push(html.slice(start, end));
+            start = end;
+        }
+    }
+
+    return [...blocks, html.slice(start)];
+}
+
 /**
- * The HTML of an answer, cut at its pictures. Every other image goes: a page of somebody else could learn from its address
- * what the answer was about.
+ * The HTML of an answer, cut at its pictures. One inside a paragraph or a list comes right after it. Every other image
+ * goes: a page of somebody else could learn from its address what the answer was about.
  */
 export function answerParts(html: string): AnswerPart[] {
-    const pieces = html.split(/<p>\s*(<img\b[^>]*\bsrc="\/ask\/pictures\/\d+"[^>]*>)\s*<\/p>/);
+    const parts: AnswerPart[] = [];
 
-    return pieces.flatMap((piece, index): AnswerPart[] => {
-        if (index % 2 === 1) {
-            const title = /\balt="([^"]*)"/.exec(piece)?.[1] ?? '';
+    for (const block of blocksOf(html)) {
+        const text = block.replace(/<img\b[^>]*>/gi, '');
+        const last = parts.at(-1);
 
-            return [{ pictureId: Number(/\/ask\/pictures\/(\d+)/.exec(piece)?.[1]), title: title.replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&') }];
+        // What held only an image leaves no empty paragraph.
+        if (text === block ? text.trim() !== '' : /[^\s]/.test(text.replace(/<[^>]*>/g, ''))) {
+            if (last !== undefined && 'html' in last) {
+                last.html += text;
+            } else {
+                parts.push({ html: text.trimStart() });
+            }
         }
-        const text = piece.replace(/<img\b[^>]*>/gi, '').trim();
 
-        return text === '' ? [] : [{ html: text }];
-    });
+        for (const picture of block.matchAll(PICTURE_TAG)) {
+            const title = /\balt="([^"]*)"/.exec(picture[0])?.[1] ?? '';
+            parts.push({ pictureId: Number(picture[1]), title: title.replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&') });
+        }
+    }
+
+    return parts;
 }
 
 /** One line of Markdown as plain text; a link keeps its address, because the thread cannot follow a word. */
@@ -127,7 +160,7 @@ const plain = (line: string): string => line
 /** What Yak can take along to a thread: the question and the sentences of the answer, each to be left out by itself. */
 export function factsFrom(question: string, answer: string | null, pictures: AskPicture[] = []): Fact[] {
     const sentences = (answer ?? '')
-        .replace(PICTURE_LINE, '')
+        .replace(PICTURE, '')
         .replace(/```[\s\S]*?(```|$)/g, '\n')
         .split('\n')
         .flatMap((line) => plain(line).split(/(?<=[.!?])\s+(?=\p{Lu})/u))
@@ -167,7 +200,7 @@ export function dayLabel(iso: string, now: number): string | null {
 
 /** The first sentence of an answer in a few words, for the line beside the yak. */
 export function shortAnswer(answer: string): string {
-    const first = plain(answer.replace(PICTURE_LINE, '').trim().split('\n')[0] ?? '').replace(/`/g, '').split(/(?<=[.!?])\s/)[0];
+    const first = plain(answer.replace(PICTURE, '').trim().split('\n')[0] ?? '').replace(/`/g, '').split(/(?<=[.!?])\s/)[0];
 
     return [...first].length > 60 ? `${[...first].slice(0, 59).join('').trimEnd()}…` : first;
 }

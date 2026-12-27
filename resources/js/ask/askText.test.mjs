@@ -65,8 +65,8 @@ const shot = { id: 9, title: 'The page', isDrawing: false, width: 1440, height: 
 test('an answer is cut at its pictures, and an image from elsewhere never loads', () => {
     const picture = '<p><img src="/ask/pictures/7" alt="How &quot;it&quot; goes" /></p>';
     assert.deepEqual(answerParts(`<p>Yes.</p>\n${picture}\n<p>And no.</p>`), [{ html: '<p>Yes.</p>' }, { pictureId: 7, title: 'How "it" goes' }, { html: '<p>And no.</p>' }]);
-    assert.deepEqual(answerParts('<p>Look <img src="https://example.com/a.png?secret" alt="x" /></p><p><img alt="y" src="//example.com/b.png"></p>'), [{ html: '<p>Look </p><p></p>' }]);
-    assert.deepEqual(answerParts('<p><img src="/ask/pictures/7/../../logout" alt="" /></p>'), [{ html: '<p></p>' }]);
+    assert.deepEqual(answerParts('<p>Look <img src="https://example.com/a.png?secret" alt="x" /></p><p><img alt="y" src="//example.com/b.png"></p>'), [{ html: '<p>Look </p>' }]);
+    assert.deepEqual(answerParts('<p><img src="/ask/pictures/7/../../logout" alt="" /></p>'), []);
 });
 
 test('pictures go along with the words, numbered as the files they become', () => {
@@ -94,4 +94,13 @@ test('a short text stands in the title alone, and a longer one goes along whole'
     }
     assert.equal(isAllInTitle('fix the login redirect\nIt goes to /home'), false);
     assert.equal(isAllInTitle(`fix ${'the login redirect '.repeat(8)}`), false);
+});
+
+test('a picture without an empty line around it shows after the text it stands in', () => {
+    const picture = '<img src="/ask/pictures/7" alt="How" />';
+    assert.deepEqual(answerParts(`<p>Here:\n${picture}\nIt runs daily.</p>\n<p>Done.</p>`), [{ html: '<p>Here:\n\nIt runs daily.</p>' }, { pictureId: 7, title: 'How' }, { html: '<p>Done.</p>' }]);
+    assert.deepEqual(answerParts(`<ul>\n<li>One<ul><li>${picture} Two</li></ul></li>\n<li>Three</li>\n</ul><hr />`), [{ html: '<ul>\n<li>One<ul><li> Two</li></ul></li>\n<li>Three</li>\n</ul>' }, { pictureId: 7, title: 'How' }, { html: '<hr />' }]);
+    assert.deepEqual(answerParts('<p>One</p>\n<hr />\n<p>Two</p>'), [{ html: '<p>One</p>\n<hr />\n<p>Two</p>' }]);
+    assert.deepEqual(picturesIn('See ![How](/ask/pictures/7) here.', [drawing]), [drawing]);
+    assert.deepEqual(factsFrom('Does it?', 'See this now ![How](/ask/pictures/7)', [drawing]).map((fact) => fact.text), ['I asked: Does it?', 'See this now', 'How invoices go out']);
 });
