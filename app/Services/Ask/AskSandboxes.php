@@ -214,10 +214,10 @@ class AskSandboxes
             for _ in $(seq 100); do ip route | grep -q '^default' && break; sleep 0.1; done
             run_git() { git -c core.hooksPath=/dev/null -c credential.helper= -c credential.https://github.com.helper= -c 'credential.helper=!f() { [ -n "$YAK_FETCH_TOKEN" ] && echo username=x-access-token && echo "password=$YAK_FETCH_TOKEN"; }; f' "$@"; }
             for _ in 1 2 3; do
-                if [ -d .git ]; then run_git fetch --quiet "$2" "$1"; else run_git clone --quiet --branch "$1" "$2" .; fi && break
+                if [ -d .git ]; then run_git fetch --quiet "$2" "$1"; else run_git clone --quiet --branch "$1" "$2" .; fi && fetched=1 && break
                 sleep 1
             done
-            [ -d .git ] || exit 1
+            [ -n "${fetched:-}" ] || exit 1
             if git rev-parse --quiet --verify FETCH_HEAD >/dev/null; then unset YAK_FETCH_TOKEN; run_git checkout --quiet --force --detach FETCH_HEAD; fi
             SH;
 

@@ -12,9 +12,12 @@ use App\Services\Ask\AskRoom;
 use App\Services\Ask\AskSandboxes;
 use App\Services\Threads\SandboxCapacity;
 use Illuminate\Contracts\Queue\Job;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
+use Illuminate\Support\Str;
+use Symfony\Component\Process\Process as SystemProcess;
 
 require_once __DIR__ . '/../../Support/AskHelpers.php';
 
@@ -85,6 +88,39 @@ test('a sandbox that still has a network is never used', function (): void {
         ->and(AskSandbox::query()->count())->toBe(0);
     Process::assertRan(fn ($process): bool => str_starts_with(askCommand($process), 'incus delete yak-ask-box-'));
 });
+
+test('code that could not be fetched is never answered from, also when the template has an older copy', function (bool $isReachable): void {
+    $directory = sys_get_temp_dir() . '/ask-fetch-' . Str::random(8);
+    File::makeDirectory("{$directory}/bin", recursive: true);
+    File::put("{$directory}/bin/ip", "#!/bin/sh\necho default via 10.0.0.1\n");
+    File::put("{$directory}/bin/sleep", "#!/bin/sh\n");
+    exec("chmod +x {$directory}/bin/*");
+    $git = 'git -c user.name=Yak -c user.email=yak@example.com -C';
+    exec("git init -q -b main {$directory}/origin && echo old > {$directory}/origin/code && {$git} {$directory}/origin add . && {$git} {$directory}/origin commit -qm old"
+        . " && git clone -q {$directory}/origin {$directory}/workspace && echo new > {$directory}/origin/code && {$git} {$directory}/origin commit -qam new");
+
+    app(AskSandboxes::class)->run($this->person, $this->repository, 'ls', 5);
+    $command = [];
+    Process::assertRan(function ($process) use (&$command): bool {
+        $isFetch = str_contains(askCommand($process), 'https://github.com/acme/widgets.git');
+        $command = $isFetch ? $process->command : $command;
+
+        return $isFetch;
+    });
+
+    // The script runs here with real git; GitHub's address leads to the local copy, or to nothing.
+    $script = new SystemProcess(array_slice($command, array_search('bash', $command, true)), "{$directory}/workspace", [
+        'PATH' => "{$directory}/bin:" . getenv('PATH'),
+        'GIT_CONFIG_COUNT' => '1',
+        'GIT_CONFIG_KEY_0' => "url.{$directory}/" . ($isReachable ? 'origin' : 'missing') . '.insteadOf',
+        'GIT_CONFIG_VALUE_0' => 'https://github.com/acme/widgets.git',
+    ]);
+    $exitCode = $script->setInput("token\n")->run();
+    $code = trim(File::get("{$directory}/workspace/code"));
+    File::deleteDirectory($directory);
+
+    expect([$exitCode === 0, $code])->toBe($isReachable ? [true, 'new'] : [false, 'old']);
+})->with(['GitHub answers' => true, 'GitHub does not answer' => false]);
 
 test('a repository the person cannot open is refused', function (): void {
     askYak($this->person);
