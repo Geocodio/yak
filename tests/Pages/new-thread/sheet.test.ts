@@ -184,6 +184,18 @@ test.describe('when newer data arrives in the open form', () => {
         });
     }
 
+    test('New thread over a form opened for a repository keeps that repository', async ({ yak, page }) => {
+        const arrive = await openOnEarlierData(yak, page, {}, { repository: 'acme/site' });
+        await arrive();
+        await page.evaluate(() => window.dispatchEvent(new CustomEvent('yak:open-new-thread', { detail: {} })));
+        await page.getByTestId('start-thread-description').fill('Fix the footer');
+
+        await expect.poll(() => storedDraft(page)).toMatchObject({ description: 'Fix the footer' });
+        await expect(repo(page)).toContainText('site');
+        // The repository the dialog was opened for is no pick, so the next form does not start from it.
+        expect(await storedDraft(page)).toMatchObject({ repo: null });
+    });
+
     test('a pick of the person stays, and so does the default it is measured against', async ({ yak, page }) => {
         const arrive = await openOnEarlierData(yak, page, { defaultRepo: 'acme/site' });
         await repo(page).click();

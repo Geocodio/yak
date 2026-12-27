@@ -55,7 +55,7 @@ export function StartThreadForm({
     defaultRepo,
     defaultVisibility,
     lastPicks,
-    initialRepository,
+    initialRepository: latestInitialRepository,
     onStarted,
     autoFocus,
     onRepoChange,
@@ -97,6 +97,9 @@ export function StartThreadForm({
     const { docs, follows = null } = usePage<SharedProps & { follows?: { id: string; title: string; isPrivate: boolean } | null }>().props;
     const field = useStartField();
     const isFromIdea = ideaFiles !== undefined;
+    const [firstInitialRepository] = useState(latestInitialRepository);
+    /** A second press of "New thread" names another repository or none, and leaves the form as it is. The one of an idea is found in the data, which can arrive later. */
+    const initialRepository = isFromIdea ? latestInitialRepository : firstInitialRepository;
     const [savedDraft, setSavedDraft] = useState(() => (isFromIdea ? { ...EMPTY_DRAFT, claudeAccountId: lastPicks?.claudeAccountId ?? null } : withLastPicks(readStartDraft(), lastPicks)));
     const startOf = (draft: StartDraft) =>
         restoreStartDraft(draft, {
@@ -230,9 +233,9 @@ export function StartThreadForm({
     const { description, repo, mode, repositories, claude_account_id: claudeAccountId, model, effort } = form.data;
     useEffect(() => {
         if (!hasSent && !isFromIdea) {
-            saveStartDraft(draftOfForm({ description, repo, mode, repositories, claude_account_id: claudeAccountId, model, effort }, { defaultRepo: start.defaultRepo, initialRepository, saved: savedDraft }));
+            saveStartDraft(draftOfForm({ description, repo, mode, repositories, claude_account_id: claudeAccountId, model, effort }, { defaultRepo: start.defaultRepo, initialRepository: latestInitialRepository ?? initialRepository, saved: savedDraft }));
         }
-    }, [description, repo, mode, repositories, claudeAccountId, model, effort, start.defaultRepo, initialRepository, savedDraft, hasSent, isFromIdea]);
+    }, [description, repo, mode, repositories, claudeAccountId, model, effort, start.defaultRepo, latestInitialRepository, initialRepository, savedDraft, hasSent, isFromIdea]);
     useWarmSandbox({ repo: activeRepo === '' || activeRepo === NO_REPOSITORY ? null : activeRepo, description: form.data.description, isSent: isStarting || hasSent });
 
     useEffect(() => {
