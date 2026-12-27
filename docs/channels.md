@@ -447,7 +447,7 @@ The start screen of the dashboard lists your Linear tickets. **Assigned to you**
 - **Start** puts the ticket in the form. Add a note if you like, check the repository, and start. Yak suggests the repository of the last ticket you started in that Linear team. The first message holds the text and comments of the ticket as a quote, and its images.
 - Starting assigns the ticket to you when nobody has it. It moves the ticket to in progress when **Settings → Linear** lets Yak move tickets. When somebody else has the ticket, Yak asks in the thread before it changes it.
 
-Yak finds you in Linear by the email address you sign in with. If you use another address there, select **Pick yourself** once. The list then leaves out private teams, because Yak cannot check that choice.
+Yak finds you in Linear by the email address you sign in with. If you use another address there, select **Pick yourself** once. The list then leaves out private teams, because Yak cannot check that choice. It also leaves them out after you change your email address on your profile, until you sign in with Google at the new address.
 
 #### What you'll see during a run
 

@@ -181,11 +181,12 @@ class LinearTickets
     private function readList(User $viewer, LinearOauthConnection $connection, bool $isRetry = false): array
     {
         $email = $viewer->linearEmail();
-        // Anybody can say they are anybody in Linear, so that choice never opens a team that is not public.
-        $isPublicOnly = strcasecmp($email, (string) $viewer->email) !== 0;
+        // Anybody can say they are anybody in Linear, or type another sign-in address on their profile. Only an address
+        // that is proven to be theirs opens a team that is not public.
+        $isPublicOnly = $viewer->email_verified_at === null || strcasecmp($email, (string) $viewer->email) !== 0;
 
         return $this->remote(
-            "linear-tickets:{$viewer->id}:{$connection->workspace_id}:" . sha1(mb_strtolower($email)),
+            "linear-tickets:{$viewer->id}:{$connection->workspace_id}:" . sha1(mb_strtolower($email)) . ($isPublicOnly ? ':public' : ''),
             self::LIST_FRESH_SECONDS,
             static fn (): array => app(LinearIssueClient::class)->ticketsOrFail($email, $isPublicOnly),
             RemoteAudience::forUser($viewer, ['linearTickets']),

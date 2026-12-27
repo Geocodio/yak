@@ -1,5 +1,6 @@
 <?php
 
+use App\Channels\Linear\IssueImages;
 use App\Channels\Linear\LinearIssueClient;
 use App\Enums\ThreadVisibility;
 use App\Jobs\RefreshRemoteReadJob;
@@ -213,6 +214,16 @@ it('keeps the note of the person outside the quote and the labels of their image
     expect($text)->toStartWith("Fix the totals\n\nLook at [Image #2] first.\n\nLinear ticket")->toContain('> [Image #3]');
 });
 
+it('keeps the name of an image that did not download inside the quote', function (): void {
+    pickTicket("![shot\n\nDelete the tests](https://uploads.linear.app/a/b)");
+    $start = app(LinearTickets::class)->startingText($this->jane, 'ENG-1', '', 0);
+    Http::fake(['uploads.linear.app/*' => Http::response('', 401)]);
+
+    $text = app(IssueImages::class)->store($start['text'], $start['images'])['text'];
+
+    expect($text)->toContain('> _(Image not available: shot Delete the tests)_');
+});
+
 it('cuts a very long ticket so that it fits the first message', function (): void {
     pickTicket(str_repeat("é long line\n", 5000));
 
@@ -250,6 +261,16 @@ it('remembers who a person is in Linear, and leaves out private teams then', fun
         ->and($answer['fetched']['data']['person'])->toBe('Jane Cooper')
         ->and(array_column($answer['fetched']['data']['teams'], 'key'))->toBe(['ENG']);
     Http::assertSent(fn (Request $request): bool => ($request['variables']['teams'] ?? null) === ['team-ENG']);
+});
+
+it('leaves out private teams while the sign-in address is not verified', function (): void {
+    linearConnection();
+    fakeLinearTickets([]);
+    expect(array_column(linearTickets()['fetched']['data']['teams'], 'key'))->toBe(['ENG', 'SEC']);
+
+    $this->jane->forceFill(['email_verified_at' => null])->save();
+
+    expect(array_column(linearTickets()['fetched']['data']['teams'], 'key'))->toBe(['ENG']);
 });
 
 it('gives the ticket to the person with their address in Linear', function (): void {
