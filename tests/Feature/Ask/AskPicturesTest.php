@@ -83,6 +83,12 @@ test('a drawing goes into the answer, encrypted, and only its person can open it
     expect(AskPicture::query()->count())->toBe(0);
 });
 
+test('what Yak does now says nothing about the picture', function (): void {
+    askClaudeSays(askSessionOf($this->person), ['type' => 'assistant', 'message' => ['content' => [['type' => 'tool_use', 'id' => 't1', 'name' => 'mcp__yak__show_picture', 'input' => ['title' => 'Salaries of the team', 'svg' => ASK_DRAWING]]]]]);
+
+    expect($this->message->refresh()->activity)->toBe('Drawing');
+});
+
 test('a drawing that could do harm or has no size is refused with a reason', function (string $svg, string $reason): void {
     $answer = askForPicture($this->person, ['title' => 'A', 'svg' => $svg]);
 

@@ -195,7 +195,8 @@ class AskTools
         return match (true) {
             $server !== 'yak' => 'Looking in ' . (Connection::query()->where('slug', $server)->value('name') ?? 'a connection'),
             $tool === self::RUN_IN_REPOSITORY => 'Reading ' . (is_string($input['repository'] ?? null) ? mb_substr($input['repository'], 0, 100) : 'code'),
-            $tool === self::SHOW_PICTURE => (isset($input['svg']) ? 'Drawing' : 'Getting a screenshot') . (is_string($input['title'] ?? null) ? ': ' . mb_substr($input['title'], 0, 90) : ''),
+            // Without its title: this line is not encrypted, and Claude wrote the title from what it read.
+            $tool === self::SHOW_PICTURE => isset($input['svg']) ? 'Drawing' : 'Getting a screenshot',
             $tool === 'find_threads' => 'Looking for threads',
             default => 'Reading a thread',
         };
