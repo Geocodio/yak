@@ -4,6 +4,7 @@ use App\Enums\AskFailure;
 use App\Enums\AskMessageState;
 use App\Enums\TaskMode;
 use App\Enums\TaskRunKind;
+use App\Enums\ThreadTitleSource;
 use App\Enums\ThreadVisibility;
 use App\Events\AskMessageChanged;
 use App\Jobs\Ask\AnswerAskToolCallJob;
@@ -110,7 +111,7 @@ describe('a thread from the conversation', function (): void {
 
         $thread = Thread::query()->sole();
         $task = $thread->tasks()->sole();
-        expect($thread)->created_by_user_id->toBe($this->person->id)->title->toBe('Fix the login redirect')->repo->toBe('acme/app')
+        expect($thread)->created_by_user_id->toBe($this->person->id)->title->toBe('Fix the login redirect')->title_source->toBe(ThreadTitleSource::Typed)->repo->toBe('acme/app')
             ->and($task->mode)->toBe(TaskMode::Fix)
             ->and($task->description)->toContain('Two rules match.')->not->toContain('secret-plan');
 

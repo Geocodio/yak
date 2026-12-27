@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\TaskMode;
+use App\Enums\ThreadTitleSource;
 use App\Enums\ThreadVisibility;
 use App\Http\Requests\Ask\StartAskThreadRequest;
 use App\Http\Resources\AskMessageData;
@@ -66,7 +67,12 @@ class AskThreadController extends Controller
                     sendKey: $key,
                     visibility: $visibility,
                     isPublishConfirmed: $visibility === ThreadVisibility::Private && $sensitive->isEmpty(),
-                    claim: fn (YakTask $task) => $sensitivity->recordUses($task->thread()->withoutGlobalScopes()->firstOrFail(), $sensitive, $person),
+                    claim: function (YakTask $task) use ($sensitivity, $sensitive, $person): void {
+                        $thread = $task->thread()->withoutGlobalScopes()->firstOrFail();
+                        // The person saw this title and could change it, so no generated one takes its place.
+                        $thread->update(['title_source' => ThreadTitleSource::Typed]);
+                        $sensitivity->recordUses($thread, $sensitive, $person);
+                    },
                     title: $request->string('title')->toString(),
                 );
             } catch (ThreadAccountUnavailable $exception) {
