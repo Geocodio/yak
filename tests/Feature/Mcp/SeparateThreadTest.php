@@ -405,6 +405,22 @@ it('checks the sensitive connections also when the copy stopped halfway', functi
     Queue::assertPushed(RunYakJob::class, 1);
 });
 
+it('checks the sensitive connections also when the new thread was closed before the copy', function () {
+    Storage::fake('artifacts');
+    User::factory()->create();
+    $from = threadAsking($this->person);
+    Storage::disk('artifacts')->put('shared/plan.md', '# Plan');
+    Artifact::factory()->shared('plan.md')->create(['yak_task_id' => $from->tasks()->sole()->id]);
+    startSeparate($from, ['files' => ['plan.md']]);
+    separateFrom($from)->update(['status' => ThreadStatus::Closed]);
+    ThreadConnectionUse::query()->create(['root_thread_id' => $from->id, 'connection_id' => Connection::factory()->create(['is_sensitive' => true, 'access' => ConnectionAccess::Chosen])->id]);
+
+    app()->call([Queue::pushed(StartSeparateThreadJob::class)->sole(), 'handle']);
+
+    expect(separateFrom($from)->tasks()->sole()->attachments()->count())->toBe(0);
+    Queue::assertNotPushed(RunYakJob::class);
+});
+
 it('gives the tool and its rule only to a main thread that works for people', function (array $attributes, bool $isOffered) {
     $thread = Thread::factory()->create($attributes);
 

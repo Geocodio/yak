@@ -108,12 +108,12 @@ class StartSeparateThreadJob implements ShouldQueue
      */
     private function start(Thread $thread, Thread $from, YakTask $task, int $files, array $missing): void
     {
-        if ($thread->isOpen() && ! $thread->runs()->exists()) {
-            if ($files > 0 && ! $this->carriesLimits($thread, $from, $task)) {
-                $files = 0;
-                $missing = array_map(fn (string $name): string => "{$name} (this thread read a sensitive connection)", $this->files);
-            }
+        if ($files > 0 && ! $this->carriesLimits($thread, $from, $task)) {
+            $files = 0;
+            $missing = array_map(fn (string $name): string => "{$name} (this thread read a sensitive connection)", $this->files);
+        }
 
+        if ($thread->isOpen() && ! $thread->runs()->exists()) {
             if ($missing !== []) {
                 $task->update(['description' => $task->description . "\n\nThese files could not come along: " . implode(', ', $missing) . '. Ask for the ones you need.']);
             }
