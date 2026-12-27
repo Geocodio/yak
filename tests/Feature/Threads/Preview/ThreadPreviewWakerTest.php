@@ -1,10 +1,13 @@
 <?php
 
 use App\DataTransferObjects\PreviewManifest;
+use App\Enums\RestoreStepName;
+use App\Enums\RestoreStepStatus;
 use App\Enums\ThreadSandboxState;
 use App\Jobs\Threads\StartThreadPreviewJob;
 use App\Jobs\Threads\WakeThreadPreviewJob;
 use App\Models\Thread;
+use App\Models\ThreadRestoreStep;
 use App\Models\User;
 use App\Services\DeploymentContainerManager;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -80,6 +83,32 @@ it('returns waking without sleeping while the dev server starts', function () {
     expect($outcome->state)->toBe('waking')->and($outcome->steps)->toContain('Starting the dev server');
     Sleep::assertNeverSlept();
     Queue::assertPushed(StartThreadPreviewJob::class, fn (StartThreadPreviewJob $job): bool => $job->queue === 'yak-deployments' && $job->timeout === 900);
+});
+
+it('starts no dev server while the sandbox is still being built, and does once the build ended or died', function () {
+    Queue::fake();
+    $thread = previewSandboxThread();
+    ThreadRestoreStep::factory()->create(['thread_id' => $thread->id, 'position' => 1, 'step' => RestoreStepName::CreateSandbox, 'status' => RestoreStepStatus::Succeeded, 'started_at' => now()]);
+    $setup = ThreadRestoreStep::factory()->create(['thread_id' => $thread->id, 'position' => 3, 'step' => RestoreStepName::RunSetupScript, 'status' => RestoreStepStatus::Running, 'started_at' => now()]);
+
+    expect(app(ThreadPreviewWaker::class)->wake($thread)->state)->toBe('waking')
+        ->and(app(SandboxManager::class)->calls)->toBe([]);
+    Queue::assertNotPushed(StartThreadPreviewJob::class);
+
+    $wakes = function () use ($thread): void {
+        queueSandboxOutput("port: 3000\nhealth_probe_path: /up\ncold_start: bin/serve\n");
+        queueSandboxOutput('refused', 7);
+        Cache::flush();
+        app(ThreadPreviewWaker::class)->wake($thread->fresh());
+    };
+
+    $this->travel(11)->minutes();
+    $wakes();
+    Queue::assertPushed(StartThreadPreviewJob::class, 1);
+
+    $setup->update(['status' => RestoreStepStatus::Succeeded, 'started_at' => now()]);
+    $wakes();
+    Queue::assertPushed(StartThreadPreviewJob::class, 2);
 });
 
 it('returns waiting_for_slot at the cap with nothing to evict', function () {

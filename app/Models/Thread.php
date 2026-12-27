@@ -25,6 +25,7 @@ use App\Enums\TurnState;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Concerns\RecordsThreadStates;
 use App\Models\Scopes\VisibleThreadScope;
+use App\Services\Threads\Preview\ThreadPreviewRestore;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadTurns;
 use Carbon\CarbonImmutable;
@@ -830,6 +831,15 @@ class Thread extends Model
         $restoreBeganAt = $this->restoreSteps()->whereNotIn('status', [RestoreStepStatus::Succeeded, RestoreStepStatus::Skipped])->value('created_at');
 
         return $restoreBeganAt !== null && ! $this->runs()->where('agent_started_at', '>=', $restoreBeganAt)->exists();
+    }
+
+    /** True while the steps that build a running sandbox go on. A step that began too long ago belongs to a job that died. */
+    public function isSandboxBeingBuilt(): bool
+    {
+        return $this->sandbox_state === ThreadSandboxState::Running
+            && $this->blocked_reason !== ThreadBlockReason::RestoreFailed
+            && $this->hasUnfinishedRestore()
+            && $this->restoreSteps()->where('started_at', '>=', now()->subSeconds(ThreadPreviewRestore::RUNNING_STEP_SECONDS))->exists();
     }
 
     /**
