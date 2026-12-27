@@ -111,17 +111,19 @@ class AskSandboxes
     }
 
     /**
-     * The sandbox itself keeps only the start and the end of the output, so no command can fill the memory of the worker.
-     * Both parts are longer than what {@see cut()} leaves, so it always removes the place where they meet.
+     * Only the start and the end of the output reach this worker, so no command can fill its memory. The filter runs on
+     * this side, where the command cannot write around it, and `timeout` too, so no client stays behind. Both parts
+     * are longer than what {@see cut()} leaves, so it always removes the place where they meet.
      */
     private function execute(string $container, string $command, int $timeoutSeconds): ProcessResult
     {
         $bytes = self::OUTPUT_CHARACTERS * 2;
 
         return Process::timeout($timeoutSeconds + 30)->run([
+            'bash', '-c', 'set -o pipefail; timeout --kill-after=5 "$@" 2>&1 | { head -c ' . $bytes . '; tail -c ' . $bytes . '; }', 'bash', (string) ($timeoutSeconds + 15),
             'incus', 'exec', $container, '--cwd', IncusSandboxManager::workspacePath(), '--env', 'HOME=/home/yak', '--',
             'setpriv', '--reuid=1001', '--regid=1001', '--init-groups', '--',
-            'bash', '-c', 'set -o pipefail; timeout --kill-after=5 "$1" bash -c "$2" 2>&1 | { head -c ' . $bytes . '; tail -c ' . $bytes . '; }', 'bash', (string) $timeoutSeconds, $command,
+            'timeout', '--kill-after=5', (string) $timeoutSeconds, 'bash', '-c', $command,
         ]);
     }
 

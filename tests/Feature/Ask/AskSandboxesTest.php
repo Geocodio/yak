@@ -137,10 +137,15 @@ test('a command keeps its exit code and only the start and the end of a long out
         return $isCommand;
     });
 
-    // The part that runs in the sandbox runs here for real.
-    $script = new SystemProcess(array_slice($ran, array_search('bash', $ran, true)));
+    // Runs here for real, with a program that stands in for Incus and runs what comes after its own and setpriv's options.
+    $directory = sys_get_temp_dir() . '/ask-incus-' . Str::random(8);
+    File::makeDirectory($directory);
+    File::put("{$directory}/incus", "#!/bin/bash\nwhile [ \"\$1\" != timeout ]; do shift; done\nexec \"\$@\"\n");
+    chmod("{$directory}/incus", 0755);
+    $script = new SystemProcess($ran, null, ['PATH' => "{$directory}:" . getenv('PATH')]);
 
     expect($script->run())->toBe($exitCode)->and($script->getOutput())->toHaveLength($length)->toStartWith($start)->toEndWith($end);
+    File::deleteDirectory($directory);
 })->with([
     'short' => ['echo out; echo error >&2; exit 3', 3, 10, "out\n", "error\n"],
     'long' => ['echo first; head -c 5000000 /dev/zero | tr "\\0" x; echo last', 0, 120000, "first\n", "last\n"],
