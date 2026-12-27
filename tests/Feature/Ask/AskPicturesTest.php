@@ -180,7 +180,7 @@ describe('a screenshot', function (): void {
         expect(str_contains($read, "{$shot->id} | The new invoices page"))->toBe($mayRead)->and($read)->not->toContain('A frame of the video');
 
         // Only the picture itself counts here, not the read before it.
-        $this->message->update(['sensitive_connection_ids' => null]);
+        $this->message->refresh()->update(['sensitive_connection_ids' => null]);
         $answer = askForPicture($this->person, ['title' => 'The invoices page', 'screenshot' => $shot->id]);
         expect($this->message->refresh()->sensitive_connection_ids)->toBe($mayRead ? [$use->connection_id] : null);
         expect($answer['is_error'])->toBe(! $mayRead)->and(AskPicture::query()->count())->toBe($mayRead ? 1 : 0);
