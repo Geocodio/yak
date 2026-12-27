@@ -13,6 +13,7 @@ use App\Services\Ask\AskRoom;
 use App\Services\Ask\AskSandboxes;
 use App\Services\Threads\SandboxCapacity;
 use Illuminate\Contracts\Queue\Job;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Process\Factory as ProcessFactory;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
@@ -20,6 +21,7 @@ use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
+use Symfony\Component\Process\Exception\ProcessTimedOutException as SymfonyTimedOutException;
 use Symfony\Component\Process\Process as SystemProcess;
 
 require_once __DIR__ . '/../../Support/AskHelpers.php';
@@ -64,7 +66,7 @@ test('a question about ideas starts no sandbox, and one that names a repository 
 });
 
 test('a command runs on the new code, in a copy that has lost its network, and the token is not in any command', function (): void {
-    askHost(['bash -c rg login' => "app/Login.php\n"]);
+    askHost([' rg login' => "app/Login.php\n"]);
     askYak($this->person, 'Where is the code?');
     askToRunInRepository($this->person, ['repository' => 'acme/widgets', 'command' => 'rg login']);
 
@@ -124,6 +126,33 @@ test('code that could not be fetched is never answered from, also when the templ
 
     expect([$exitCode === 0, $code])->toBe($isReachable ? [true, 'new'] : [false, 'old']);
 })->with(['GitHub answers' => true, 'GitHub does not answer' => false]);
+
+test('a command keeps its exit code and only the start and the end of a long output', function (string $command, int $exitCode, int $length, string $start, string $end): void {
+    app(AskSandboxes::class)->run($this->person, $this->repository, $command, 5);
+    $ran = [];
+    Process::assertRan(function ($process) use (&$ran, $command): bool {
+        $isCommand = str_ends_with(askCommand($process), $command);
+        $ran = $isCommand ? $process->command : $ran;
+
+        return $isCommand;
+    });
+
+    // The part that runs in the sandbox runs here for real.
+    $script = new SystemProcess(array_slice($ran, array_search('bash', $ran, true)));
+
+    expect($script->run())->toBe($exitCode)->and($script->getOutput())->toHaveLength($length)->toStartWith($start)->toEndWith($end);
+})->with([
+    'short' => ['echo out; echo error >&2; exit 3', 3, 10, "out\n", "error\n"],
+    'long' => ['echo first; head -c 5000000 /dev/zero | tr "\\0" x; echo last', 0, 120000, "first\n", "last\n"],
+]);
+
+test('a sandbox that does not answer gives Claude an error, and nothing keeps the command', function (): void {
+    askHost([' rg zanzibar' => fn () => throw new ProcessTimedOutException(new SymfonyTimedOutException(new SystemProcess(['rg', 'zanzibar']), SymfonyTimedOutException::TYPE_GENERAL), Process::result(''))]);
+    askYak($this->person);
+    askToRunInRepository($this->person, ['repository' => 'acme/widgets', 'command' => 'rg zanzibar']);
+
+    expect(askCommandsTo(askSessionOf($this->person), 'tool_result')[0])->is_error->toBeTrue()->content->toContain('did not answer after 60 seconds')->not->toContain('zanzibar');
+});
 
 test('a repository the person cannot open is refused', function (): void {
     askYak($this->person);

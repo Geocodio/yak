@@ -17,7 +17,9 @@ use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\SandboxCapacity;
 use App\Support\SecretRedactor;
 use Illuminate\Contracts\Cache\Lock;
+use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Str;
@@ -87,12 +89,14 @@ class AskSandboxes
 
             $this->wake($sandbox);
 
-            $result = Process::timeout($timeoutSeconds + 30)->run([
-                'incus', 'exec', $sandbox->container, '--cwd', IncusSandboxManager::workspacePath(), '--env', 'HOME=/home/yak', '--',
-                'setpriv', '--reuid=1001', '--regid=1001', '--init-groups', '--',
-                'timeout', '--kill-after=5', (string) $timeoutSeconds, 'bash', '-c', $command,
-            ]);
+            try {
+                $result = $this->execute($sandbox->container, $command, $timeoutSeconds);
+            } catch (ProcessTimedOutException) {
+                // Not thrown on: its message repeats the command, which can hold the person's words.
+                $sandbox->update(['last_used_at' => now()]);
 
+                return ['output' => "[The sandbox did not answer after {$timeoutSeconds} seconds.]", 'isError' => true];
+            }
             $sandbox->update(['last_used_at' => now()]);
             $output = trim($result->output() . ($result->errorOutput() === '' ? '' : "\n" . $result->errorOutput()));
             $status = match (true) {
@@ -104,6 +108,21 @@ class AskSandboxes
 
             return ['output' => trim($this->cut(SecretRedactor::redact(mb_scrub($output))) . "\n" . $status), 'isError' => $result->failed()];
         });
+    }
+
+    /**
+     * The sandbox itself keeps only the start and the end of the output, so no command can fill the memory of the worker.
+     * Both parts are longer than what {@see cut()} leaves, so it always removes the place where they meet.
+     */
+    private function execute(string $container, string $command, int $timeoutSeconds): ProcessResult
+    {
+        $bytes = self::OUTPUT_CHARACTERS * 2;
+
+        return Process::timeout($timeoutSeconds + 30)->run([
+            'incus', 'exec', $container, '--cwd', IncusSandboxManager::workspacePath(), '--env', 'HOME=/home/yak', '--',
+            'setpriv', '--reuid=1001', '--regid=1001', '--init-groups', '--',
+            'bash', '-c', 'set -o pipefail; timeout --kill-after=5 "$1" bash -c "$2" 2>&1 | { head -c ' . $bytes . '; tail -c ' . $bytes . '; }', 'bash', (string) $timeoutSeconds, $command,
+        ]);
     }
 
     /** Starts the sandbox early when the page or the question names a repository, but only when a place is free anyway. */
@@ -331,6 +350,6 @@ class AskSandboxes
 
         return mb_strlen($output) <= self::OUTPUT_CHARACTERS
             ? $output
-            : mb_substr($output, 0, $half) . "\n[Cut: " . (mb_strlen($output) - self::OUTPUT_CHARACTERS) . " characters]\n" . mb_substr($output, -$half);
+            : mb_substr($output, 0, $half) . "\n[Cut here, because the output is long]\n" . mb_substr($output, -$half);
     }
 }
