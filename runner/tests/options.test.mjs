@@ -172,3 +172,19 @@ test('an auto mode run pins hooks on, over what the caller sets', () => {
   assert.equal(buildOptions(start({ settings: { disableAllHooks: true } }), {}).settings.disableAllHooks, false);
   assert.equal('disableAllHooks' in buildOptions(start({ permissionMode: 'bypassPermissions' }), {}).settings, false);
 });
+
+test('a conversation gets only the tools that Yak answers, and reads no file, setting or memory', () => {
+  const connection = { type: 'sdk', name: 'reports' };
+  const options = buildOptions(start({ conversation: true, cwd: '/ask/20001', appendSystemPrompt: 'You are Yak.', settingSources: ['user', 'project'], mcpConfigPath: '/does/not/exist.json', resume: 'old', permissionMode: 'bypassPermissions' }), {}, { yak: { type: 'sdk', name: 'yak' }, reports: connection });
+  assert.deepEqual(options.tools, []);
+  assert.equal(options.permissionMode, 'dontAsk');
+  assert.deepEqual(options.allowedTools, ['mcp__yak', 'mcp__reports']);
+  assert.deepEqual(options.settingSources, []);
+  assert.deepEqual(options.settings.permissions.deny, ['Read', 'Read(//**)']);
+  assert.equal(options.strictMcpConfig, true);
+  assert.equal(options.persistSession, false);
+  assert.equal(options.systemPrompt, 'You are Yak.');
+  assert.equal('resume' in options, false);
+  assert.equal('allowDangerouslySkipPermissions' in options, false);
+  assert.equal(options.mcpServers.reports, connection);
+});

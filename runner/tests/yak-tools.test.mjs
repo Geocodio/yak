@@ -246,3 +246,14 @@ test('send_api_request sends a call_id that is a real UUID by default', () => {
   byName('send_api_request').handler({ name: 'n', expected_status: 200, path: '/' });
   assert.match(written[0].call_id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 });
+
+test('a start can allow slower answers', async () => {
+  const tools = createYakTools({ write: () => {}, timeoutMs: 60_000 });
+  tools.waitUpTo(5);
+  // The limit's own timer does not keep the process alive.
+  const alive = setTimeout(() => {}, 1_000);
+  const result = await tools.call('slow', {});
+  clearTimeout(alive);
+  assert.equal(result.isError, true);
+  assert.match(result.content[0].text, /after 5 ms/);
+});

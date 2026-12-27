@@ -67,3 +67,12 @@ test('a command with a heredoc reads end of input after it, although its stdin n
   const [code] = await once(child, 'close');
   assert.deepEqual([code, output], [0, 'heredoc\npiped\nend\n']);
 });
+
+test('a conversation gets its own home and no variable of the operator or GitHub', () => {
+  const environment = buildChildEnvironment(start({ conversation: true, cwd: '/ask/20001', claudeConfigDir: '/ask/20001/.claude', passthroughEnv: ['NPM_TOKEN'] }), { PATH: '/bin', GH_TOKEN: 'ghp_x', NPM_TOKEN: 'npm_x', ANTHROPIC_API_KEY: 'sk' });
+  assert.equal(environment.HOME, '/ask/20001');
+  assert.equal(environment.CLAUDE_CODE_DISABLE_ATTACHMENTS, '1');
+  assert.equal(environment.CLAUDE_CODE_DISABLE_AUTO_MEMORY, '1');
+  assert.equal(environment.PATH, '/bin');
+  for (const name of ['GH_TOKEN', 'NPM_TOKEN', 'ANTHROPIC_API_KEY', 'CLAUDE_ENV_FILE']) assert.equal(name in environment, false);
+});

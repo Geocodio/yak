@@ -105,6 +105,10 @@ function desktopCoverageAllowed(): array
             'usage.cover.store',
             'usage.cover.destroy',
         ],
+        'Asks or stops a question in the person\'s own Ask Yak conversation, whose tools only read or run in a sandbox without network; issues no credential' => [
+            'ask.store',
+            'ask.stop',
+        ],
         'Work inside a thread as the person; issues no credential that outlives the Mac' => [
             'pr-reviews.for-pr.rerun',
             'pr-reviews.for-pr.runs.rerun',
