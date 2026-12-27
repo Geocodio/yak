@@ -20,7 +20,7 @@ import { repositoryMix } from './repositoryMix';
 import { WorkPicker } from './WorkPicker';
 import { useWarmSandbox } from './useWarmSandbox';
 import { VisibilitySwitch } from './VisibilitySwitch';
-import { EMPTY_DRAFT, draftOfForm, withLastPicks, readStartDraft, restoreStartDraft, saveStartDraft, type StartMode } from './startDraft';
+import { EMPTY_DRAFT, draftOfForm, startPicks, withLastPicks, readStartDraft, restoreStartDraft, saveStartDraft, type StartDraft, type StartMode } from './startDraft';
 import { WORK_TYPES } from '@/components/threads/threadMarks';
 import { CONTOUR } from '@/lib/contour';
 import { readRemote } from '@/lib/readRemote';
@@ -97,16 +97,20 @@ export function StartThreadForm({
     const { docs, follows = null } = usePage<SharedProps & { follows?: { id: string; title: string; isPrivate: boolean } | null }>().props;
     const field = useStartField();
     const isFromIdea = ideaFiles !== undefined;
-    const [savedDraft] = useState(() => (isFromIdea ? { ...EMPTY_DRAFT, claudeAccountId: lastPicks?.claudeAccountId ?? null } : withLastPicks(readStartDraft(), lastPicks)));
-    const form = useForm<{ repo: string; mode: StartMode; description: string; claude_account_id: string; model: string | null; effort: string | null; attachments: File[]; attachment_refs: string[]; repositories: PickerRepository[] }>({
-        ...restoreStartDraft(savedDraft, {
+    const [savedDraft, setSavedDraft] = useState(() => (isFromIdea ? { ...EMPTY_DRAFT, claudeAccountId: lastPicks?.claudeAccountId ?? null } : withLastPicks(readStartDraft(), lastPicks)));
+    const startOf = (draft: StartDraft) =>
+        restoreStartDraft(draft, {
             repos: repos.map((repo) => repo.slug),
             accountIds: picker.accounts.filter((account) => account.usable !== false).map((account) => String(account.id)),
             defaultRepo,
             initialRepository,
             initialMode,
             noRepository: NO_REPOSITORY,
-        }),
+        });
+    /** What the picks of the form started from. The draft is measured against this, not against data that arrived later. */
+    const [start, setStart] = useState(() => ({ picks: startPicks(startOf(savedDraft)), defaultRepo }));
+    const form = useForm<{ repo: string; mode: StartMode; description: string; claude_account_id: string; model: string | null; effort: string | null; attachments: File[]; attachment_refs: string[]; repositories: PickerRepository[] }>({
+        ...startOf(savedDraft),
         description: initialDescription || savedDraft.description,
         attachments: [],
         attachment_refs: [],
@@ -146,13 +150,32 @@ export function StartThreadForm({
         };
         // Only the repositories the form started with are checked again; later picks are checked when they are added.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [start.picks]);
     const [pickedWork, setPickedWork] = useState<PickedWork | null>(null);
     /** The person saw that the picked work has a thread, and starts another one. */
     const [isStartingAnyway, setIsStartingAnyway] = useState(false);
     const [findingNumber, setFindingNumber] = useState<number | null>(null);
     const [linkProblem, setLinkProblem] = useState<string | null>(null);
     const lookups = useRef(0);
+    /**
+     * The data of the form is read again while it is open: another default, newer last picks, one more repository. A form
+     * whose picks are still the ones it started with moves along; one pick of the person keeps them all.
+     */
+    const isPicking = pickedWork !== null || findingNumber !== null || form.processing;
+    const freshDraft = isFromIdea ? { ...savedDraft, claudeAccountId: lastPicks?.claudeAccountId ?? null } : withLastPicks(savedDraft, lastPicks);
+    const freshPicks = startPicks(startOf(freshDraft));
+    useEffect(() => {
+        if (isPicking || (freshPicks === start.picks && defaultRepo === start.defaultRepo && freshDraft.basedOn === savedDraft.basedOn) || startPicks(form.data) !== start.picks) {
+            return;
+        }
+        const { mode: _mode, ...fresh } = startOf(freshDraft);
+        form.setData((data) => ({ ...data, ...fresh }));
+        setSavedDraft(freshDraft);
+        setStart({ picks: freshPicks, defaultRepo });
+        setIsCheckingRestored(fresh.repositories.length > 0);
+        // Only fresh data moves the form, or the end of a lookup that held it back.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [freshPicks, defaultRepo, freshDraft.basedOn, isPicking]);
     /** The repository the thread starts in. An idea has none, and the one picked for another mode waits in the form. */
     const activeRepo = isIdea ? NO_REPOSITORY : form.data.repo;
     useEffect(() => onRepoChange?.(activeRepo), [activeRepo, onRepoChange]);
@@ -205,9 +228,9 @@ export function StartThreadForm({
     const { description, repo, mode, repositories, claude_account_id: claudeAccountId, model, effort } = form.data;
     useEffect(() => {
         if (!hasSent && !isFromIdea) {
-            saveStartDraft(draftOfForm({ description, repo, mode, repositories, claude_account_id: claudeAccountId, model, effort }, { defaultRepo, initialRepository, saved: savedDraft }));
+            saveStartDraft(draftOfForm({ description, repo, mode, repositories, claude_account_id: claudeAccountId, model, effort }, { defaultRepo: start.defaultRepo, initialRepository, saved: savedDraft }));
         }
-    }, [description, repo, mode, repositories, claudeAccountId, model, effort, defaultRepo, initialRepository, savedDraft, hasSent, isFromIdea]);
+    }, [description, repo, mode, repositories, claudeAccountId, model, effort, start.defaultRepo, initialRepository, savedDraft, hasSent, isFromIdea]);
     useWarmSandbox({ repo: activeRepo === '' || activeRepo === NO_REPOSITORY ? null : activeRepo, description: form.data.description, isSent: isStarting || hasSent });
 
     useEffect(() => {

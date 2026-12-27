@@ -1,4 +1,5 @@
-import { expect, savedPage, test } from '../support/yak.ts';
+import type { Page } from 'playwright/test';
+import { expect, savedPage, test, type Yak } from '../support/yak.ts';
 import { boxOf, phone } from '../phone/helpers.ts';
 
 /** The saved start screen holds the data that the new-thread dialog asks for. */
@@ -111,6 +112,63 @@ for (const [shown, arrives, expected] of [['team', 'private', 'private'], ['priv
         await expect(dialog.getByTestId(`start-visibility-${expected}`)).toHaveAttribute('aria-pressed', 'true');
     });
 }
+
+test.describe('when newer data arrives in the open form', () => {
+    const repo = (page: Page) => page.getByTestId('new-thread-dialog').getByTestId('start-thread-repo');
+    const storedDraft = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('yak.newThreadDraft') ?? 'null'));
+
+    /** Opens the dialog on the data read ahead. The answer to the read of the opening waits for the returned function. */
+    async function openOnEarlierData(yak: Yak, page: Page, newer: Record<string, unknown>, options: Record<string, unknown> = {}, earlier: Record<string, unknown> = {}): Promise<() => Promise<void>> {
+        const { repos, picker, defaultRepo } = savedPage('new-thread/ready').props;
+        await yak.open('thread/working', (props) => void Object.assign(props, { newThread: { repos, picker, defaultRepo, defaultVisibility: 'team', lastPicks: null, ...earlier } }));
+        await yak.waitForSent('GET', '/threads/new/form');
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        let answer = (): void => {};
+        const held = new Promise<void>((resolve) => (answer = resolve));
+        yak.answer('GET', '/threads/new/form', async () => {
+            await held;
+            Object.assign(yak.props.newThread, { repos, ...newer });
+        });
+        await page.evaluate((detail) => window.dispatchEvent(new CustomEvent('yak:open-new-thread', { detail })), options);
+        await expect(page.getByTestId('new-thread-dialog').getByTestId('start-thread-description')).toBeFocused();
+
+        return async () => {
+            const answered = page.waitForResponse((response) => new URL(response.url()).pathname === '/threads/new/form');
+            answer();
+            await answered;
+            await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        };
+    }
+
+    test('another default repository is taken, and never kept as a pick of the person', async ({ yak, page }) => {
+        const arrive = await openOnEarlierData(yak, page, { defaultRepo: 'acme/site' });
+        await expect(repo(page)).toContainText('app');
+        await page.getByTestId('start-thread-description').fill('Fix the footer');
+
+        await arrive();
+        await expect(repo(page)).toContainText('site');
+        await expect(page.getByTestId('start-thread-description')).toHaveValue('Fix the footer');
+        expect(await storedDraft(page)).toMatchObject({ description: 'Fix the footer', repo: null });
+    });
+
+    test('the repositories of the thread that was just started are taken', async ({ yak, page }) => {
+        const arrive = await openOnEarlierData(yak, page, { lastPicks: { repo: 'acme/site', repositories: [], claudeAccountId: null } });
+
+        await arrive();
+        await expect(repo(page)).toContainText('site');
+    });
+
+    test('a pick of the person stays, and so does the default it is measured against', async ({ yak, page }) => {
+        const arrive = await openOnEarlierData(yak, page, { defaultRepo: 'acme/site' });
+        await repo(page).click();
+        await page.getByTestId('repo-option').filter({ hasText: 'api' }).click();
+        await expect(repo(page)).toContainText('api');
+
+        await arrive();
+        await expect(repo(page)).toContainText('api');
+        expect(await storedDraft(page)).toMatchObject({ repo: 'acme/api' });
+    });
+});
 
 test('a desktop says when the form did not load, and Retry loads it', async ({ yak, page }) => {
     yak.answer('GET', '/threads/new/form', { status: 500, body: 'Server Error' });
