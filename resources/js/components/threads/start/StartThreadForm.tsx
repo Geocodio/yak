@@ -22,7 +22,7 @@ import { repositoryMix } from './repositoryMix';
 import { WorkPicker } from './WorkPicker';
 import { useWarmSandbox } from './useWarmSandbox';
 import { VisibilitySwitch } from './VisibilitySwitch';
-import { EMPTY_DRAFT, draftOfForm, withLastPicks, readStartDraft, restoreStartDraft, saveStartDraft, type StartMode } from './startDraft';
+import { EMPTY_DRAFT, draftOfForm, startPicks, withLastPicks, readStartDraft, restoreStartDraft, saveStartDraft, type StartDraft, type StartMode } from './startDraft';
 import { WORK_TYPES } from '@/components/threads/threadMarks';
 import { CONTOUR } from '@/lib/contour';
 import { readRemote } from '@/lib/readRemote';
@@ -59,7 +59,7 @@ export function StartThreadForm({
     defaultRepo,
     defaultVisibility,
     lastPicks,
-    initialRepository,
+    initialRepository: latestInitialRepository,
     onStarted,
     autoFocus,
     onRepoChange,
@@ -106,25 +106,38 @@ export function StartThreadForm({
     const { docs, follows = null } = usePage<SharedProps & { follows?: { id: string; title: string; isPrivate: boolean } | null }>().props;
     const field = useStartField();
     const isFromIdea = ideaFiles !== undefined;
-    const [savedDraft] = useState(() => (isFromIdea ? { ...EMPTY_DRAFT, claudeAccountId: lastPicks?.claudeAccountId ?? null } : withLastPicks(readStartDraft(), lastPicks)));
-    const form = useForm<{ repo: string; mode: StartMode; description: string; claude_account_id: string; model: string | null; effort: string | null; attachments: File[]; attachment_refs: string[]; repositories: PickerRepository[] }>({
-        ...restoreStartDraft(savedDraft, {
+    const [firstInitialRepository] = useState(latestInitialRepository);
+    /** A second press of "New thread" names another repository or none, and leaves the form as it is. The one of an idea is found in the data, which can arrive later. */
+    const initialRepository = isFromIdea ? latestInitialRepository : firstInitialRepository;
+    const [savedDraft, setSavedDraft] = useState(() => (isFromIdea ? { ...EMPTY_DRAFT, claudeAccountId: lastPicks?.claudeAccountId ?? null } : withLastPicks(readStartDraft(), lastPicks)));
+    const startOf = (draft: StartDraft) =>
+        restoreStartDraft(draft, {
             repos: repos.map((repo) => repo.slug),
             accountIds: picker.accounts.filter((account) => account.usable !== false).map((account) => String(account.id)),
             defaultRepo,
             initialRepository,
             initialMode,
             noRepository: NO_REPOSITORY,
-        }),
+        });
+    /** What the picks of the form started from. The draft is measured against this, not against data that arrived later. */
+    const [start, setStart] = useState(() => ({ picks: startPicks(startOf(savedDraft)), defaultRepo }));
+    const form = useForm<{ repo: string; mode: StartMode; description: string; claude_account_id: string; model: string | null; effort: string | null; attachments: File[]; attachment_refs: string[]; repositories: PickerRepository[] }>({
+        ...startOf(savedDraft),
         description: initialDescription || savedDraft.description,
         attachments: [],
         attachment_refs: [],
     });
-    const [pickedVisibility, setPickedVisibility] = useState(defaultVisibility);
+    /** A default that arrives while the form is open may make the thread private, but never opens it to the team by itself. */
+    const [startVisibility, setStartVisibility] = useState(defaultVisibility);
+    if (defaultVisibility === 'private' && startVisibility !== 'private') {
+        setStartVisibility('private');
+    }
+    /** Null until the person picks one. */
+    const [pickedVisibility, setPickedVisibility] = useState<typeof defaultVisibility | null>(null);
     /** An idea is for the person alone until they say otherwise, whatever their default is. */
     const [ideaVisibility, setIdeaVisibility] = useState<typeof defaultVisibility>('private');
     const isIdea = form.data.mode === 'idea';
-    const visibility = follows?.isPrivate === true ? 'private' : isIdea ? ideaVisibility : pickedVisibility;
+    const visibility = follows?.isPrivate === true ? 'private' : isIdea ? ideaVisibility : (pickedVisibility ?? startVisibility);
     const [isBlocked, setIsBlocked] = useState(false);
     /** Extra repositories restored from the draft are checked again: access can change while the draft waits. */
     const [isCheckingRestored, setIsCheckingRestored] = useState(() => form.data.repositories.length > 0);
@@ -147,15 +160,44 @@ export function StartThreadForm({
         return () => {
             isCurrent = false;
         };
-        // Only the repositories the form started with are checked again; later picks are checked when they are added.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+        // oxlint-disable-next-line react-hooks/exhaustive-deps -- only the repositories the form started with are checked again; later picks are checked when they are added
+    }, [start.picks]);
     const [pickedWork, setPickedWork] = useState<PickedWork | null>(null);
     /** The person saw that the picked work has a thread, and starts another one. */
     const [isStartingAnyway, setIsStartingAnyway] = useState(false);
     const [findingNumber, setFindingNumber] = useState<number | null>(null);
     const [linkProblem, setLinkProblem] = useState<string | null>(null);
     const lookups = useRef(0);
+    /**
+     * The data of the form is read again while it is open: another default, newer last picks, one more repository. A form
+     * whose picks are still the ones it started with moves along; one pick of the person keeps them all.
+     */
+    const isWaiting = findingNumber !== null || form.processing;
+    const hasPickedWork = pickedWork !== null;
+    const freshDraft = isFromIdea ? { ...savedDraft, claudeAccountId: lastPicks?.claudeAccountId ?? null } : withLastPicks(savedDraft, lastPicks);
+    const freshPicks = startPicks(startOf(freshDraft));
+    useEffect(() => {
+        const hasNewLastPicks = freshDraft.basedOn !== savedDraft.basedOn;
+        if (isWaiting || (freshPicks === start.picks && defaultRepo === start.defaultRepo && !hasNewLastPicks)) {
+            return;
+        }
+        if (hasPickedWork || startPicks(form.data) !== start.picks) {
+            // The person picked over these last picks too, so the next form must not put them back.
+            if (hasNewLastPicks) {
+                setSavedDraft(freshDraft);
+            }
+
+            return;
+        }
+        if (freshPicks !== start.picks) {
+            const { mode: _mode, ...fresh } = startOf(freshDraft);
+            form.setData((data) => ({ ...data, ...fresh }));
+            setIsCheckingRestored(fresh.repositories.length > 0);
+        }
+        setSavedDraft(freshDraft);
+        setStart({ picks: freshPicks, defaultRepo });
+        // oxlint-disable-next-line react-hooks/exhaustive-deps -- only fresh data moves the form, or the end of a lookup that held it back
+    }, [freshPicks, defaultRepo, freshDraft.basedOn, isWaiting, hasPickedWork]);
     /** The repository the thread starts in. An idea has none, and the one picked for another mode waits in the form. */
     const activeRepo = isIdea ? NO_REPOSITORY : form.data.repo;
     useEffect(() => onRepoChange?.(activeRepo), [activeRepo, onRepoChange]);
@@ -213,9 +255,9 @@ export function StartThreadForm({
     const { description, repo, mode, repositories, claude_account_id: claudeAccountId, model, effort } = form.data;
     useEffect(() => {
         if (!hasSent && !isFromIdea) {
-            saveStartDraft(draftOfForm({ description, repo, mode, repositories, claude_account_id: claudeAccountId, model, effort }, { defaultRepo, initialRepository, saved: savedDraft }));
+            saveStartDraft(draftOfForm({ description, repo, mode, repositories, claude_account_id: claudeAccountId, model, effort }, { defaultRepo: start.defaultRepo, initialRepository: latestInitialRepository ?? initialRepository, saved: savedDraft }));
         }
-    }, [description, repo, mode, repositories, claudeAccountId, model, effort, defaultRepo, initialRepository, savedDraft, hasSent, isFromIdea]);
+    }, [description, repo, mode, repositories, claudeAccountId, model, effort, start.defaultRepo, latestInitialRepository, initialRepository, savedDraft, hasSent, isFromIdea]);
     useWarmSandbox({ repo: activeRepo === '' || activeRepo === NO_REPOSITORY ? null : activeRepo, description: form.data.description, isSent: isStarting || hasSent });
 
     useEffect(() => {
@@ -333,13 +375,18 @@ export function StartThreadForm({
     };
 
     const initialPullRequestKey = initialPullRequest === undefined ? null : `${initialPullRequest.repo}#${initialPullRequest.number}`;
+    const isInitialRepositoryKnown = initialPullRequest !== undefined && repos.some(({ slug }) => slug.toLowerCase() === initialPullRequest.repo.toLowerCase());
+    const triedPullRequestKey = useRef<string | null>(null);
     useEffect(() => {
-        if (initialPullRequest !== undefined) {
+        // The repository can come with data that arrives later; the pick then runs again, unless the person chose other work or another repository.
+        const isAgain = triedPullRequestKey.current === initialPullRequestKey;
+        triedPullRequestKey.current = initialPullRequestKey;
+        if (initialPullRequest !== undefined && (!isAgain || (isInitialRepositoryKnown && pickedWork === null && form.data.repo.toLowerCase() === initialPullRequest.repo.toLowerCase()))) {
+            setLinkProblem(null);
             void pickLink(initialPullRequest).then((problem) => problem !== null && setLinkProblem(`${problem} Yak starts a new branch.`));
         }
-        // Only another pull request is a new pick.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [initialPullRequestKey]);
+        // oxlint-disable-next-line react-hooks/exhaustive-deps -- only another pull request, or its repository arriving, is a new pick
+    }, [initialPullRequestKey, isInitialRepositoryKnown]);
 
     const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
     const [activeIndex, setActiveIndex] = useState(0);

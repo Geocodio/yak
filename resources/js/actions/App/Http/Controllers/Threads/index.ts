@@ -34,6 +34,7 @@ import WipRescueDismissController from './WipRescueDismissController'
 import RestoreRetryController from './RestoreRetryController'
 import ThreadLogController from './ThreadLogController'
 import NewThreadController from './NewThreadController'
+import NewThreadFormController from './NewThreadFormController'
 import StoreThreadController from './StoreThreadController'
 import SandboxWarmupController from './SandboxWarmupController'
 import ThreadListController from './ThreadListController'
@@ -110,6 +111,7 @@ const Threads = {
     RestoreRetryController: Object.assign(RestoreRetryController, RestoreRetryController),
     ThreadLogController: Object.assign(ThreadLogController, ThreadLogController),
     NewThreadController: Object.assign(NewThreadController, NewThreadController),
+    NewThreadFormController: Object.assign(NewThreadFormController, NewThreadFormController),
     StoreThreadController: Object.assign(StoreThreadController, StoreThreadController),
     SandboxWarmupController: Object.assign(SandboxWarmupController, SandboxWarmupController),
     ThreadListController: Object.assign(ThreadListController, ThreadListController),

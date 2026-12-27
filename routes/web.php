@@ -102,6 +102,7 @@ use App\Http\Controllers\Threads\ExistingWorkController;
 use App\Http\Controllers\Threads\LinearTicketController;
 use App\Http\Controllers\Threads\LocalTurnsController;
 use App\Http\Controllers\Threads\NewThreadController;
+use App\Http\Controllers\Threads\NewThreadFormController;
 use App\Http\Controllers\Threads\OpenQuestionsController;
 use App\Http\Controllers\Threads\Preview\ThreadPreviewHeartbeatController;
 use App\Http\Controllers\Threads\Preview\ThreadPreviewRestoreController;
@@ -567,6 +568,7 @@ Route::middleware(['auth'])->group(function () {
         ->name('threads.restore.retry');
     Route::get('threads/log', ThreadLogController::class)->name('threads.log');
     Route::get('threads/new', NewThreadController::class)->name('threads.new');
+    Route::get('threads/new/form', NewThreadFormController::class)->name('threads.new.form');
     Route::post('threads', StoreThreadController::class)->name('threads.store');
     Route::post('sandbox-warmups', [SandboxWarmupController::class, 'store'])->middleware('throttle:60,1')->name('sandbox-warmups.store');
     Route::post('sandbox-warmups/release', [SandboxWarmupController::class, 'release'])->middleware('throttle:60,1')->name('sandbox-warmups.release');

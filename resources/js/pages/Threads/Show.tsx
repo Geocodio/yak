@@ -2,7 +2,7 @@ import { usePullRequestToasts } from '@/threads/usePullRequestToasts';
 import { isApiResponseNote, isAppNote, isCodeNote, isSharedFileNote } from '@/types/thread-notes';
 import { Head, router, usePage } from '@inertiajs/react';
 import { cn } from '@geocodio/console-ui';
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { failedStepReason, withStoppedStep } from '@/threads/phoneHeader';
 import { OpenQuestionCards } from '@/components/threads/cards/OpenQuestionCards';
@@ -46,6 +46,8 @@ import { AppLayout } from '@/layouts/AppLayout';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { ClaudeWorkingStrip } from '@/threads/dock/ClaudeWorkingStrip';
 import { DOCK_TAB_IDS, phoneDockIdFor, phoneTabIdFor, phoneTabs, type PhoneTabId } from '@/threads/dock/dockState';
+import { ConversationResizeHandle } from '@/threads/dock/ConversationResizeHandle';
+import { conversationWidthCss, DEFAULT_CONVERSATION, readConversationWidth, writeConversationWidth } from '@/threads/dock/conversationWidth';
 import { ThreadDockPanel } from '@/threads/dock/ThreadDock';
 import { ThreadPhoneTabs } from '@/threads/dock/ThreadPhoneTabs';
 import { useDockState } from '@/threads/dock/useDockState';
@@ -303,6 +305,12 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const [hidesThread, setHidesThread] = useState(false);
     const isThreadHidden = isDesktop && activeDock !== null && hidesThread;
     const isViewOpen = activeDock !== null;
+    const splitRow = useRef<HTMLDivElement>(null);
+    const [conversationWidth, setConversationWidth] = useState(readConversationWidth);
+    const chooseConversationWidth = (width: number): void => {
+        setConversationWidth(width);
+        writeConversationWidth(width);
+    };
     useEffect(() => setHidesThread(false), [thread.id, isViewOpen]);
     // A command that puts the focus in the thread needs it on the page at once: nothing hidden takes the focus.
     const revealThread = useCallback(() => flushSync(() => setHidesThread(false)), []);
@@ -357,6 +365,8 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const latestRun = runs.at(-1);
     // A narrow window has no room for a third column: there the rail opens over the conversation.
     const isOverlayRail = !hasRailRoom(activeDock !== null);
+    // The width that the rail takes from the conversation and the open view.
+    const railWidth = showsChrome && !isIdea && isRailOpen && !isOverlayRail ? 312 : 0;
     const isRailHidden = isDesktop ? !isRailOpen : phoneTab !== 'overview';
 
     /** Opens a view and decides the rail: Files in Changed mode takes the full width, a narrow screen floats the rail, otherwise it stays beside the view. */
@@ -909,7 +919,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
             {showsChrome && isPhoneDockVisible && <ClaudeWorkingStrip thread={thread} onOpenChat={() => setPhoneTab('chat')} />}
 
             {/* Clipped, not hidden: a hidden row still scrolls sideways to the closed rail when something in it is brought into view. */}
-            <div className="relative flex min-h-0 min-w-0 flex-1 lg:overflow-clip">
+            <div ref={splitRow} className="group/split relative flex min-h-0 min-w-0 flex-1 lg:overflow-clip" style={{ '--conversation-width': conversationWidthCss(showsChrome ? conversationWidth : DEFAULT_CONVERSATION, railWidth) } as CSSProperties}>
                 {pane === 'overview' && activeDock === null && missingPane === null && (
                     <div className="min-w-0 flex-1 overflow-y-auto bg-app" data-testid="pane-window-overview">
                         <div className="mx-auto w-full max-w-[640px]"><Overview {...panelProps} /></div>
@@ -917,7 +927,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
                 )}
                 {missingPane !== null && <PaneWindowEmpty threadId={thread.id} label={labelOfPane(missingPane)} />}
                 <div
-                    className={pane !== null ? 'hidden' : cn('min-w-0 flex-1 flex-col bg-app lg:flex', isEmbed || shownTab === 'chat' ? 'flex' : 'hidden', !isEmbed && 'lg:flex-[1_1_0px] lg:transition-[flex-grow,flex-basis,margin] lg:duration-280 lg:ease-(--ease-out-quart) lg:motion-reduce:transition-none', !isEmbed && activeDock !== null && 'lg:flex-[0_0_380px]', isThreadHidden && 'lg:-ml-[380px]')}
+                    className={pane !== null ? 'hidden' : cn('min-w-0 flex-1 flex-col bg-app lg:flex', isEmbed || shownTab === 'chat' ? 'flex' : 'hidden', !isEmbed && 'lg:flex-[1_1_0px] lg:transition-[flex-grow,flex-basis,margin] lg:duration-280 lg:ease-(--ease-out-quart) lg:motion-reduce:transition-none', !isEmbed && activeDock !== null && 'lg:flex-[0_0_var(--conversation-width)] lg:group-data-resizing/split:transition-none', isThreadHidden && 'lg:-ml-[var(--conversation-width)]')}
                     inert={isThreadHidden}
                     data-testid="thread-conversation"
                 >
@@ -955,7 +965,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
                     {teleport.state === 'on_device' ? <TeleportCard threadId={thread.id} teleport={teleport} queued={queuedMessages} canDrive={canDrive} onTeleport={() => setIsTeleportOpen(true)} /> : showsComposer && <ThreadComposer onBeforeFocus={revealThread} isSlim={isQuestionOpen} onFocusChange={setIsComposerFocused} joinChip={joinChip === null ? null : <JoinThemChip people={joinChip.people} place={placeOf(joinChip.target, joinPlaces)} onJoin={() => openSpot(live.state.where[joinChip.people[0].id as number].spot as Spot)} />} stopRequester={runs.filter((run) => run.isActive).at(-1)?.requester ?? null} liveSteps={liveSteps} slashCommands={slashCommands} isWaitingForRepository={card === 'repository_question'} thread={thread} composer={composer} queued={queuedMessages} queue={queue} notice={notice} teleportState={teleport.state} isOffline={linkKind === 'offline'} restoredDraft={restoredDraft} request={request} onAddSubThread={canAddSubThread ? () => setIsAddingSubThread(true) : undefined} />}
                 </div>
 
-                {!isEmbed && <ThreadDockPanel active={activeDock} isPhoneVisible={isPhoneDockVisible} panelProps={{ ...panelProps, sharedFiles: ideaPage.previewFiles }} onClose={isIdea && activeDock?.id === 'preview' ? null : () => selectDock(null)} closeLabel={isIdea ? 'Back to the picture' : undefined} isThreadHidden={isThreadHidden} isAlone={pane !== null} needsYou={request.status.key === 'needs_you' || question !== null || (ownRequest !== null && ownState?.state !== 'merged') || openQuestions.some(({ forName }) => forName === null) || board?.rows.some(({ state }) => state === 'needs_you') === true} onHideThread={setHidesThread} />}
+                {!isEmbed && <ThreadDockPanel active={activeDock} isPhoneVisible={isPhoneDockVisible} panelProps={{ ...panelProps, sharedFiles: ideaPage.previewFiles }} onClose={isIdea && activeDock?.id === 'preview' ? null : () => selectDock(null)} closeLabel={isIdea ? 'Back to the picture' : undefined} isThreadHidden={isThreadHidden} isAlone={pane !== null} needsYou={request.status.key === 'needs_you' || question !== null || (ownRequest !== null && ownState?.state !== 'merged') || openQuestions.some(({ forName }) => forName === null) || board?.rows.some(({ state }) => state === 'needs_you') === true} onHideThread={setHidesThread} resizeHandle={showsChrome && isDesktop && !isThreadHidden && <ConversationResizeHandle row={splitRow} width={conversationWidth} beside={railWidth} onChange={chooseConversationWidth} />} />}
 
                 {showsChrome && !isIdea && <aside
                     aria-label="Overview"

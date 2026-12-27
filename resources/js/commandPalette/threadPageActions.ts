@@ -142,7 +142,7 @@ export function headerActions({ threadId, parentThreadId = null, isOwner, visibi
                       keywords: ['later', 'remind', 'postpone', 'hide', 'sleep', 'until', 'tomorrow'],
                       steps: {
                           title: 'Snooze until',
-                          placeholder: '3 days, next tuesday, jan 12',
+                          placeholder: '1 hour, 3 days, next tuesday',
                           items: (query: string) => snoozeChoices(query).choices.map(({ key, label, until }) => ({ id: `thread-snooze-${key}`, label, keywords: [], hint: snoozeDay(until), run: () => snoozeThread(threadId, until, snoozedUntil) })),
                       },
                   },

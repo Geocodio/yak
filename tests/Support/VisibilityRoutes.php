@@ -300,7 +300,7 @@ class VisibilityRoutes
             // Device pairing and the viewer's own paired devices: per user, no thread data.
             'device.show', 'device.approve', 'device.deny', 'settings.devices', 'settings.devices.destroy',
             // New-thread form and creation: reads the repositories the viewer can open and their own accounts only.
-            'threads.new', 'threads.store', 'threads.repository-access', 'threads.repository-setup',
+            'threads.new', 'threads.new.form', 'threads.store', 'threads.repository-access', 'threads.repository-setup',
             // Names the threads that work on a pull request; ExistingWorkListTest covers what a private one gives away.
             'threads.existing-work', 'threads.my-pull-requests',
             // The viewer's own Linear tickets; LinearTicketsTest covers that a private thread leaves no trace on them.

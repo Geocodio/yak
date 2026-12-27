@@ -27,6 +27,7 @@ import queue from './queue'
 import idea from './idea'
 import wipRescue from './wip-rescue'
 import restore from './restore'
+import newMethodCa2948 from './new'
 import views from './views'
 import snooze from './snooze'
 import draft from './draft'
@@ -1724,7 +1725,7 @@ repositorySetup.head = (options?: RouteQueryOptions): RouteDefinition<'head'> =>
 })
 
 /**
-* @see routes/web.php:854
+* @see routes/web.php:856
 * @route '/threads/{unknownThread}'
 */
 export const unknown = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1738,7 +1739,7 @@ unknown.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:854
+* @see routes/web.php:856
 * @route '/threads/{unknownThread}'
 */
 unknown.url = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -1764,7 +1765,7 @@ unknown.url = (args: { unknownThread: string | number } | [unknownThread: string
 }
 
 /**
-* @see routes/web.php:854
+* @see routes/web.php:856
 * @route '/threads/{unknownThread}'
 */
 unknown.get = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1773,7 +1774,7 @@ unknown.get = (args: { unknownThread: string | number } | [unknownThread: string
 })
 
 /**
-* @see routes/web.php:854
+* @see routes/web.php:856
 * @route '/threads/{unknownThread}'
 */
 unknown.head = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1821,7 +1822,7 @@ const threads = {
     wipRescue: Object.assign(wipRescue, wipRescue),
     restore: Object.assign(restore, restore),
     log: Object.assign(log, log),
-    new: Object.assign(newMethod, newMethod),
+    new: Object.assign(newMethod, newMethodCa2948),
     store: Object.assign(store, store),
     show: Object.assign(show, show),
     list: Object.assign(list, list),

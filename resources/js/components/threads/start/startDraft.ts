@@ -103,6 +103,11 @@ export function restoreStartDraft(
     };
 }
 
+/** The repositories, account and model of a form as one text, to tell whether the person changed any since it started. */
+export function startPicks({ repo, repositories, claude_account_id, model, effort }: { repo: string; repositories: StartRepository[]; claude_account_id: string; model: string | null; effort: string | null }): string {
+    return JSON.stringify([repo, repositories.map((extra) => [extra.repo, extra.role]), claude_account_id, model, effort]);
+}
+
 /**
  * The draft to store for what the form holds now. An extra repository Yak cannot reach is left out, so a reload never
  * brings it back without its block. While the form shows the repository it was opened for (a dialog opened from a
