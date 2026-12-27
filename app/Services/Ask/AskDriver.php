@@ -37,10 +37,11 @@ class AskDriver
     private const array LOST = ['runner_exited', 'no_runner', 'start_refused', 'restarted'];
 
     /**
-     * The answers being written, by channel. `text` is the answer so far and `sent` how much of it the person has.
+     * The answers being written, by channel. `text` is the answer so far, `sent` how much of it was handled and
+     * `shown` what the person has of it, without secrets.
      * An answer starts again when Claude writes after a tool call, so `isNextFresh` says that the next text replaces it.
      *
-     * @var array<string, array{messageId: int, userId: int, text: string, sent: int, isNextFresh: bool, flushedAt: float}>
+     * @var array<string, array{messageId: int, userId: int, text: string, sent: int, shown: string, isNextFresh: bool, flushedAt: int}>
      */
     private array $writing = [];
 
@@ -117,7 +118,7 @@ class AskDriver
         $this->flush($session->channel());
         $known = $this->writing[$session->channel()] ?? null;
         $text = $known !== null && $known['messageId'] === $message->id ? $known['text'] : (string) $message->answer;
-        $this->writing[$session->channel()] = ['messageId' => $message->id, 'userId' => $message->user_id, 'text' => $text, 'sent' => mb_strlen($text), 'isNextFresh' => true, 'flushedAt' => microtime(true)];
+        $this->writing[$session->channel()] = ['messageId' => $message->id, 'userId' => $message->user_id, 'text' => $text, 'sent' => mb_strlen($text), 'shown' => SecretRedactor::redact($text), 'isNextFresh' => true, 'flushedAt' => AskMessage::nowInMilliseconds()];
     }
 
     private function write(string $channel, mixed $delta): void
@@ -129,7 +130,7 @@ class AskDriver
         $isFresh = $this->writing[$channel]['isNextFresh'];
 
         if ($isFresh) {
-            $this->writing[$channel] = [...$this->writing[$channel], 'text' => '', 'sent' => 0, 'isNextFresh' => false];
+            $this->writing[$channel] = [...$this->writing[$channel], 'text' => '', 'sent' => 0, 'shown' => '', 'isNextFresh' => false];
         }
 
         $this->writing[$channel]['text'] .= $delta['text'];
@@ -145,7 +146,7 @@ class AskDriver
     public function flushDue(): void
     {
         foreach ($this->writing as $channel => $answer) {
-            if ((microtime(true) - $answer['flushedAt']) * 1000 >= self::FLUSH_MILLISECONDS) {
+            if (AskMessage::nowInMilliseconds() - $answer['flushedAt'] >= self::FLUSH_MILLISECONDS) {
                 $this->flush($channel);
             }
         }
@@ -173,9 +174,12 @@ class AskDriver
             return;
         }
 
-        $message->update(['answer' => SecretRedactor::redact($answer['text'])]);
-        AskAnswerGrew::dispatch($answer['userId'], $answer['messageId'], $answer['sent'], SecretRedactor::redact(mb_substr($answer['text'], $answer['sent'])));
-        $this->writing[$channel] = [...$answer, 'sent' => mb_strlen($answer['text']), 'flushedAt' => microtime(true)];
+        // The whole answer is checked each time: a secret can come in two pieces, and then its first piece is taken back.
+        $shown = SecretRedactor::redact($answer['text']);
+        $same = mb_strlen(mb_strcut($shown, 0, strspn($shown ^ $answer['shown'], "\0")));
+        $message->update(['answer' => $shown]);
+        AskAnswerGrew::dispatch($answer['userId'], $answer['messageId'], $same, mb_substr($shown, $same));
+        $this->writing[$channel] = [...$answer, 'sent' => mb_strlen($answer['text']), 'shown' => $shown, 'flushedAt' => AskMessage::nowInMilliseconds()];
     }
 
     /**

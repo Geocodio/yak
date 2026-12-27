@@ -91,6 +91,28 @@ describe('one question', function (): void {
         expect($session->refresh()->ask_message_id)->toBeNull()->and($session->ended_at)->toBeNull();
     });
 
+    test('each next piece reaches the person, and a secret that comes in two pieces is taken back', function (): void {
+        Event::fake([AskAnswerGrew::class]);
+        $this->freezeTime();
+        $message = askYak($this->person);
+        $session = askSessionOf($this->person);
+        askClaudeSays($session, askClaudeBegins());
+
+        foreach (['Grün: ', 'ghp_abcdefghij', 'klmnopqrstuvwxyz', ' done'] as $piece) {
+            askClaudeSays($session, askClaudeWrites($piece));
+            $this->travel(200)->milliseconds();
+            $this->artisan('yak:thread-drivers', ['--once' => true]);
+        }
+
+        $page = '';
+        foreach (Event::dispatched(AskAnswerGrew::class) as [$event]) {
+            ['offset' => $offset, 'text' => $text] = $event->broadcastWith();
+            $page = mb_substr($page, 0, $offset) . $text;
+        }
+
+        expect(Event::dispatched(AskAnswerGrew::class))->toHaveCount(4)->and($page)->toBe('Grün: [redacted] done')->and($message->refresh()->answer)->toBe($page);
+    });
+
     test('what Claude wrote before a tool call gives way to the answer after it', function (): void {
         $message = askYak($this->person);
         $session = askSessionOf($this->person);
