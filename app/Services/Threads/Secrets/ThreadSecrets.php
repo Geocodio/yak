@@ -63,9 +63,23 @@ class ThreadSecrets
      */
     public function bringsUnknownKey(string $text, Thread $from, ?Thread $to): bool
     {
-        $unknown = array_values(array_diff($this->seenValues($from), $to === null ? [] : $this->seenValues($to)));
+        $unknown = $this->unknownIn($from, $to);
 
         return $unknown !== [] && SandboxSecrets::holdsAny($text, $unknown);
+    }
+
+    /** Whether a file is packed, so that nobody can tell whether it takes such a key along: zip, gzip, bzip2, xz, 7z or zstd. */
+    public function mayHideUnknownKey(string $content, Thread $from, ?Thread $to): bool
+    {
+        return preg_match('/^(?:PK[\x03\x05\x07]|\x1f\x8b|BZh|\xfd7zXZ|7z\xbc\xaf|\x28\xb5\x2f\xfd)/', $content) === 1 && $this->unknownIn($from, $to) !== [];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function unknownIn(Thread $from, ?Thread $to): array
+    {
+        return array_values(array_diff($this->seenValues($from), $to === null ? [] : $this->seenValues($to)));
     }
 
     public function hadAny(Thread $thread): bool

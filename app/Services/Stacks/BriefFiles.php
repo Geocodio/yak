@@ -107,6 +107,8 @@ final class BriefFiles
                 $missing[] = "{$name} (over " . Number::fileSize($limit) . ')';
             } elseif (app(ThreadSecrets::class)->bringsUnknownKey($content = (string) $disk->get($path), $parent, $task->thread)) {
                 $missing[] = "{$name} (holds a key that a person shared with this thread)";
+            } elseif (app(ThreadSecrets::class)->mayHideUnknownKey($content, $parent, $task->thread)) {
+                $missing[] = "{$name} (packed, so Yak cannot check it for the keys of this thread)";
             } else {
                 $copy = TaskAttachment::storeContent($name, $content, $disk->mimeType($path) ?: 'application/octet-stream', ['yak_task_id' => $task->id]);
                 // The brief points at the file by this exact name, which passed names().

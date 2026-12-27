@@ -170,8 +170,8 @@ class ChildSpawner
                 'thread_id' => $child->id,
             ]);
 
-            if (app(ThreadSecrets::class)->bringsUnknownKey("{$brief}\n{$title}\n{$name}", $locked, $child)) {
-                throw new StackRuleViolation('The brief holds a key that a person shared with this thread, and the sub-thread may not have it. Take the key out of the brief.');
+            if (app(ThreadSecrets::class)->bringsUnknownKey(implode("\n", [$brief, (string) $title, $name, ...$files]), $locked, $child)) {
+                throw new StackRuleViolation('The brief holds a key that a person shared with this thread, and the sub-thread may not have it. Take the key out of the brief, the title and the names of the files.');
             }
 
             if (RepositoryMix::leavesPrivateWork($locked, $child)) {

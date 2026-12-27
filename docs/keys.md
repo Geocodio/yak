@@ -86,7 +86,7 @@ A team can share one vault: each person makes a token for it and connects it for
 
 ## Public repos
 
-Keys work in [public repos](public-repos.md) too. Strangers can write issues and comments there that Claude reads, so the card warns you more strongly before you share a visible key. A visible key that you share in a private thread does not reach a sub-thread in a public repo. Yak also stops Claude from writing it into the request, a message or a copied file for such a sub-thread, or for a separate thread. It does not look inside a zip.
+Keys work in [public repos](public-repos.md) too. Strangers can write issues and comments there that Claude reads, so the card warns you more strongly before you share a visible key. A visible key that you share in a private thread does not reach a sub-thread in a public repo. Yak also stops Claude from writing it into the request, a message or a copied file for such a sub-thread, or for a separate thread. A packed file, such as a zip, stays behind when the thread has a visible key that the other thread does not know. Yak does not find a key in a picture or a PDF.
 
 ## For operators
 

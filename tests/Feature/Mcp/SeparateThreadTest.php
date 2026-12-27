@@ -219,6 +219,7 @@ it('takes no key that Claude can see into a thread that does not know it', funct
     Storage::fake('artifacts');
     $from = threadAsking($this->person);
     ThreadSecret::factory()->visible()->create(['root_thread_id' => $from->id, 'value' => 'hunter/222!']);
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $from->id, 'variable' => 'OTHER_KEY', 'value' => 'hunter-222']);
     Storage::disk('artifacts')->put('shared/plan.md', '# Plan');
     Storage::disk('artifacts')->put('shared/setup.json', '{"password":"hunter\\/222!"}');
     Artifact::factory()->shared('plan.md')->create(['yak_task_id' => $from->tasks()->sole()->id]);
@@ -229,11 +230,28 @@ it('takes no key that Claude can see into a thread that does not know it', funct
         ->and($refused->content)->toContain('a key that a person shared')->not->toContain('hunter')
         ->and(separateFrom($from))->toBeNull();
 
-    startSeparate($from, ['files' => ['plan.md', 'setup.json']], 'call-2');
+    expect(startSeparate($from, ['files' => ['hunter-222.md', 'plan.md']], 'call-3')->isError)->toBeTrue('a name of a file can hold a key too');
+
+    Storage::disk('artifacts')->put('shared/all.zip', "PK\x03\x04packed");
+    Artifact::factory()->shared('all.zip')->create(['yak_task_id' => $from->tasks()->sole()->id]);
+    startSeparate($from, ['files' => ['plan.md', 'setup.json', 'all.zip']], 'call-2');
     app()->call([Queue::pushed(StartSeparateThreadJob::class)->sole(), 'handle']);
 
     expect(separateFrom($from)->tasks()->sole()->attachments()->pluck('original_name')->all())->toBe(['plan.md'])
-        ->and(separateCard($from, $this->person)['missing'])->toBe(['setup.json (holds a key that a person shared with this thread)']);
+        ->and(separateCard($from, $this->person)['missing'])->toBe(['setup.json (holds a key that a person shared with this thread)', 'all.zip (packed, so Yak cannot check it for the keys of this thread)']);
+});
+
+it('copies a packed file from a thread without a key that Claude can see', function () {
+    Storage::fake('artifacts');
+    $from = threadAsking($this->person);
+    ThreadSecret::factory()->create(['root_thread_id' => $from->id]);
+    Storage::disk('artifacts')->put('shared/all.zip', "PK\x03\x04packed");
+    Artifact::factory()->shared('all.zip')->create(['yak_task_id' => $from->tasks()->sole()->id]);
+
+    startSeparate($from, ['files' => ['all.zip']]);
+    app()->call([Queue::pushed(StartSeparateThreadJob::class)->sole(), 'handle']);
+
+    expect(separateCard($from, $this->person))->toMatchArray(['files' => 1, 'missing' => []]);
 });
 
 it('starts the thread without its files when copying them fails', function () {

@@ -96,6 +96,7 @@ it('takes no key that Claude can see to a public sub-thread that does not know i
     $key = ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->parent->id, 'value' => 'hunter222!']);
 
     expect(fn () => publicTextChild($this->parent, brief: 'Sign in with hunter222!'))->toThrow(StackRuleViolation::class, 'a key that a person shared')
+        ->and(fn () => app(ChildSpawner::class)->spawn($this->parent, 'helper', 'Read the file.', ThreadKind::Implement, null, repo: 'acme/open', files: ['hunter222!.md']))->toThrow(StackRuleViolation::class, 'a key that a person shared')
         ->and(Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $this->parent->id)->exists())->toBeFalse();
 
     $child = publicTextChild($this->parent);
