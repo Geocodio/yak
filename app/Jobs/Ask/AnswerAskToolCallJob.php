@@ -43,7 +43,7 @@ class AnswerAskToolCallJob implements ShouldBeEncrypted, ShouldQueue
     /**
      * @param  array<string, mixed>  $input
      */
-    public function __construct(public readonly int $sessionId, public readonly string $callId, public readonly string $tool, public readonly array $input)
+    public function __construct(public readonly int $sessionId, public readonly int $messageId, public readonly string $callId, public readonly string $tool, public readonly array $input)
     {
         $this->dispatchedAt = now()->getTimestamp();
         $this->onQueue('yak-interactive');
@@ -57,9 +57,10 @@ class AnswerAskToolCallJob implements ShouldBeEncrypted, ShouldQueue
     public function handle(AskTools $tools, AskSandboxes $sandboxes, ConnectionCaller $connections): void
     {
         $session = AskSession::query()->live()->with('user')->find($this->sessionId);
-        $message = $session?->ask_message_id === null ? null : AskMessage::query()->where('state', AskMessageState::Running)->find($session->ask_message_id);
+        $message = AskMessage::query()->where('state', AskMessageState::Running)->find($this->messageId);
 
-        if ($session?->user === null || $message === null) {
+        // A call of a stopped question never runs for the next one, which can have the same session.
+        if ($session?->user === null || $message === null || $session->ask_message_id !== $message->id) {
             return;
         }
 

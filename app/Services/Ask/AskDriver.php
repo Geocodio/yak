@@ -202,15 +202,16 @@ class AskDriver
     private function callTool(AskSession $session, array $line): void
     {
         $callId = (string) ($line['call_id'] ?? '');
+        $message = $this->runningMessage($session);
 
-        if ($this->runningMessage($session) === null) {
+        if ($message === null) {
             $this->tools->answer($session, $callId, 'The person stopped this question.', isError: true);
 
             return;
         }
 
         $session->update(['last_used_at' => now()]);
-        $this->tools->handle($session, $callId, (string) ($line['tool'] ?? ''), (array) ($line['input'] ?? []));
+        $this->tools->handle($session, $message, $callId, (string) ($line['tool'] ?? ''), (array) ($line['input'] ?? []));
     }
 
     /**

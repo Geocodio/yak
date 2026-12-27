@@ -6,6 +6,7 @@ use App\Enums\ToolSource;
 use App\Jobs\Ask\AnswerAskToolCallJob;
 use App\Mcp\ToolCaller;
 use App\Mcp\YakToolCatalog;
+use App\Models\AskMessage;
 use App\Models\AskSession;
 use App\Models\Connection;
 use App\Models\User;
@@ -76,7 +77,7 @@ class AskTools
     /**
      * @param  array<string, mixed>  $input
      */
-    public function handle(AskSession $session, string $callId, string $tool, array $input): void
+    public function handle(AskSession $session, AskMessage $message, string $callId, string $tool, array $input): void
     {
         // The broker can deliver a line twice; the second one must not run the tool again.
         if (! Cache::add("ask:tool-call:{$session->id}:{$callId}", true, 3600)) {
@@ -84,7 +85,7 @@ class AskTools
         }
 
         if ($tool === self::RUN_IN_REPOSITORY || $tool === self::CONNECTION_CALL) {
-            AnswerAskToolCallJob::dispatch($session->id, $callId, $tool, $input);
+            AnswerAskToolCallJob::dispatch($session->id, $message->id, $callId, $tool, $input);
 
             return;
         }

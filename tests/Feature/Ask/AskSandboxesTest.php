@@ -1,6 +1,7 @@
 <?php
 
 use App\Channels\GitHub\AppService;
+use App\Enums\AskMessageState;
 use App\Enums\AskSandboxState;
 use App\Jobs\Ask\AnswerAskToolCallJob;
 use App\Jobs\Ask\PrepareAskSandboxJob;
@@ -12,6 +13,7 @@ use App\Services\Ask\AskRoom;
 use App\Services\Ask\AskSandboxes;
 use App\Services\Threads\SandboxCapacity;
 use Illuminate\Contracts\Queue\Job;
+use Illuminate\Process\Factory as ProcessFactory;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
@@ -152,9 +154,25 @@ test('a full house gives the place of the one that slept longest, and else the q
     expect(AskSandbox::query()->pluck('user_id')->all())->toBe([$this->person->id]);
 
     app(AskConversation::class)->stop($message);
-    $before = AskSandbox::query()->sole()->last_used_at;
+    Process::swap(new ProcessFactory);
+    askHost();
     app()->call([Queue::pushed(AnswerAskToolCallJob::class)->last(), 'handle']);
-    expect(AskSandbox::query()->sole()->last_used_at->equalTo($before))->toBeTrue();
+    Process::assertNothingRan();
+});
+
+test('a waiting command of a stopped question does not run for the next question of the same session', function (): void {
+    config(['yak.ask.places' => 0]);
+    $stopped = askYak($this->person);
+    askToRunInRepository($this->person, ['repository' => 'acme/widgets', 'command' => 'ls']);
+    app(AskConversation::class)->stop($stopped);
+    askClaudeSays(askSessionOf($this->person), askClaudeAnswers(''));
+    $next = askYak($this->person, 'Next?');
+    config(['yak.ask.places' => 1]);
+
+    app()->call([Queue::pushed(AnswerAskToolCallJob::class)->last(), 'handle']);
+
+    expect($next->state)->toBe(AskMessageState::Running)->and(AskSandbox::query()->count())->toBe(0)
+        ->and(askCommandsTo(askSessionOf($this->person), 'tool_result'))->toBe([]);
 });
 
 test('the sweep puts quiet sandboxes to sleep, deletes old ones and what no row knows', function (): void {
