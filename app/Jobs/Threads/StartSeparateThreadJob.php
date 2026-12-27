@@ -67,7 +67,7 @@ class StartSeparateThreadJob implements ShouldQueue
             return true;
         }
 
-        $task->attachments()->withoutGlobalScopes()->get()->each(fn (TaskAttachment $attachment) => $attachment->delete());
+        $task->attachments()->withoutGlobalScopes()->whereNull('thread_turn_message_id')->whereNull('thread_note_id')->get()->each(fn (TaskAttachment $attachment) => $attachment->delete());
 
         return false;
     }
@@ -97,7 +97,7 @@ class StartSeparateThreadJob implements ShouldQueue
         [$thread, $from, $task] = $this->models();
 
         if ($thread !== null && $from !== null && $task !== null) {
-            $copied = $task->attachments()->withoutGlobalScopes()->pluck('original_name')->all();
+            $copied = $task->attachments()->withoutGlobalScopes()->whereNull('thread_turn_message_id')->whereNull('thread_note_id')->pluck('original_name')->all();
             $missing = array_map(fn (string $name): string => "{$name} (could not be copied)", array_values(array_diff($this->files, $copied)));
             $this->start($thread, $from, $task, count($copied), $missing);
         }

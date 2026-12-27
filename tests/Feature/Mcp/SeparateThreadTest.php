@@ -405,6 +405,24 @@ it('checks the sensitive connections also when the copy stopped halfway', functi
     Queue::assertPushed(RunYakJob::class, 1);
 });
 
+it('keeps a file that a person sent in the new thread when the copies may not come along', function () {
+    Storage::fake('artifacts');
+    User::factory()->create();
+    $from = threadAsking($this->person);
+    startSeparate($from, ['files' => ['plan.md']]);
+    $thread = separateFrom($from);
+    $task = $thread->tasks()->sole();
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id]);
+    $message = ThreadTurnMessage::factory()->create(['task_run_id' => $run->id]);
+    TaskAttachment::storeContent('plan.md', '# Plan', 'text/markdown', ['yak_task_id' => $task->id]);
+    TaskAttachment::storeContent('notes.txt', 'Notes', 'text/plain', ['yak_task_id' => $task->id, 'thread_turn_message_id' => $message->id]);
+    ThreadConnectionUse::query()->create(['root_thread_id' => $from->id, 'connection_id' => Connection::factory()->create(['is_sensitive' => true, 'access' => ConnectionAccess::Chosen])->id]);
+
+    Queue::pushed(StartSeparateThreadJob::class)->sole()->failed(new RuntimeException('timeout'));
+
+    expect($task->attachments()->pluck('original_name')->all())->toBe(['notes.txt']);
+});
+
 it('checks the sensitive connections also when the new thread was closed before the copy', function () {
     Storage::fake('artifacts');
     User::factory()->create();
