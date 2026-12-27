@@ -388,7 +388,10 @@ it('applies a sensitive connection that the turn read after it asked for the thr
 ]);
 
 it('shows on the card and in the request that the reaper started the thread without its files', function () {
+    Storage::fake('artifacts');
     $from = threadAsking($this->person);
+    Storage::disk('artifacts')->put('shared/plan.md', '# Plan');
+    Artifact::factory()->shared('plan.md')->create(['yak_task_id' => $from->tasks()->sole()->id]);
     startSeparate($from, ['files' => ['plan.md']]);
     $lateJob = Queue::pushed(StartSeparateThreadJob::class)->sole();
 
@@ -402,6 +405,9 @@ it('shows on the card and in the request that the reaper started the thread with
 
     app()->call([$lateJob, 'handle']);
 
+    // The file is there to copy, but the request already says that it did not come along.
+    expect(separateFrom($from)->tasks()->sole()->attachments()->count())->toBe(0)
+        ->and(separateCard($from, $this->person))->toBe($card);
     Queue::assertPushed(RunYakJob::class, 1);
 });
 
