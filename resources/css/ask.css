@@ -1,0 +1,185 @@
+/* Ask Yak: the conversation behind the page, and the yak that keeps it. */
+.ask-stage {
+    /* How much of the page stays in view while it is down. */
+    --ask-strip: 4.875rem;
+}
+
+.ask-stage[data-ask='open'],
+.ask-stage[data-ask='closing'] {
+    overflow: clip;
+}
+
+.ask-stage[data-ask='open'] > .ask-page,
+.ask-stage[data-ask='closing'] > .ask-page {
+    overflow: hidden;
+    background: var(--bg);
+    transform-origin: 50% 0;
+}
+
+.ask-stage[data-ask='open'] > .ask-page {
+    transform: translateY(calc(100dvh - var(--ask-strip))) scale(0.94);
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -10px 44px light-dark(rgb(0 0 0 / 0.2), rgb(0 0 0 / 0.6));
+    pointer-events: none;
+}
+
+/* The button lies over the strip of the page, so a click anywhere on the page brings it back. */
+.ask-back {
+    height: var(--ask-strip);
+}
+
+.ask-stage[data-ask='closing'] .ask-back {
+    visibility: hidden;
+}
+
+.ask-landscape path,
+.ask-trail path {
+    fill: none;
+    vector-effect: non-scaling-stroke;
+}
+
+.ask-landscape path {
+    stroke: color-mix(in srgb, var(--accent) 17%, transparent);
+}
+
+.ask-landscape path:nth-child(5n) {
+    stroke: color-mix(in srgb, var(--accent) 34%, transparent);
+    stroke-width: 1.6;
+}
+
+.ask-trail path {
+    stroke: var(--accent);
+    stroke-width: 1.6;
+    stroke-linecap: round;
+}
+
+.ask-composer {
+    box-shadow: 0 10px 34px light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.4));
+}
+
+.ask-field {
+    field-sizing: content;
+}
+
+.ask-answer {
+    font-size: 15px;
+    line-height: 1.6;
+}
+
+.ask-answer > :first-child {
+    margin-top: 0.15rem;
+}
+
+.ask-answer > :last-child {
+    margin-bottom: 0;
+}
+
+.ask-headline > p:first-child {
+    margin-bottom: 0.35rem;
+    font-size: 20px;
+    line-height: 1.4;
+    font-weight: 500;
+}
+
+.ask-fact > :first-child {
+    margin-top: 1px;
+    flex-shrink: 0;
+}
+
+.ask-yak {
+    overflow: visible;
+    transition: opacity 300ms, filter 300ms;
+}
+
+.ask-yak.is-offline {
+    opacity: 0.55;
+    filter: saturate(0.25);
+}
+
+/* What was typed in the palette, on its way to the yak or to the row of its thread. */
+.ask-flight {
+    position: fixed;
+    inset: 0 auto auto 0;
+    z-index: 90;
+    pointer-events: none;
+}
+
+.ask-flight > span {
+    display: block;
+    max-width: 60vw;
+    overflow: hidden;
+    border: 1px solid var(--accent-edge);
+    border-radius: 9px;
+    background: var(--panel);
+    padding: 0.35rem 0.7rem;
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transform-origin: 0 50%;
+}
+
+@keyframes ask-sign-in {
+    from {
+        transform: scale(0);
+    }
+    60% {
+        transform: scale(1.22);
+    }
+}
+
+@keyframes ask-peek-in {
+    from {
+        opacity: 0;
+        transform: translateX(-6px);
+    }
+}
+
+@keyframes ask-found {
+    0%,
+    45% {
+        background-color: var(--accent-soft);
+        box-shadow: 0 0 0 10px var(--accent-soft);
+    }
+}
+
+.ask-exchange.is-found {
+    border-radius: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .ask-stage[data-ask='open'] > .ask-page {
+        transition: transform 640ms var(--ask-spring), border-radius 300ms;
+    }
+
+    .ask-stage[data-ask='closing'] > .ask-page {
+        transition: transform 400ms cubic-bezier(0.22, 0.8, 0.2, 1), border-radius 300ms;
+    }
+
+    .ask-stage[data-ask='open'] .ask-composer {
+        animation: row-enter 420ms var(--ease-out-quart) both;
+    }
+
+    .ask-exchange.is-found {
+        animation: ask-found 2400ms ease-out;
+    }
+
+    .ask-sign {
+        animation: ask-sign-in 320ms var(--ease-out-quart);
+    }
+
+    .ask-peek {
+        animation: ask-peek-in 240ms var(--ease-out-quart);
+    }
+}
+
+@media (max-width: 639px) {
+    .ask-stage {
+        --ask-strip: 4.25rem;
+    }
+
+    .ask-field {
+        font-size: 16px;
+    }
+}

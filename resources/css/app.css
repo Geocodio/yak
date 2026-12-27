@@ -5,6 +5,7 @@
 @import './start.css';
 @import './black-hole.css';
 @import './terrain.css';
+@import './ask.css';
 @import './board.css';
 /* The fonts of a look. A browser downloads one only when a page uses its family. */
 @import '@fontsource/inter/latin-400.css';
@@ -45,6 +46,11 @@
 :root {
     --merged: light-dark(#7a52b3, #b294e0);
     --merged-soft: light-dark(rgba(122, 82, 179, 0.11), rgba(178, 148, 224, 0.16));
+}
+
+/* Questions to Ask Yak on the usage page. It tells apart from the brand, the accent and grey for people who are colour-blind too. */
+:root {
+    --ask: light-dark(#7a5bd0, #a38bea);
 }
 
 /*

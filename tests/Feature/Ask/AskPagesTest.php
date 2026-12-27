@@ -1,0 +1,189 @@
+<?php
+
+use App\Enums\AskFailure;
+use App\Enums\AskMessageState;
+use App\Enums\TaskMode;
+use App\Enums\TaskRunKind;
+use App\Enums\ThreadVisibility;
+use App\Events\AskMessageChanged;
+use App\Models\AskMessage;
+use App\Models\ClaudeAccount;
+use App\Models\Repository;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\User;
+use App\Services\Ask\AskConversation;
+use App\Services\Threads\AuthProxyPlaceholders;
+use App\Services\Threads\ThreadAccountUnavailable;
+use App\Services\Threads\ThreadStarter;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia as Assert;
+
+require_once __DIR__ . '/../../Support/AskHelpers.php';
+
+/* What the pages of Ask Yak read and change: the account, what was seen, and the threads that start from the conversation. */
+beforeEach(function (): void {
+    askWorld();
+    $this->person = User::factory()->create(['name' => 'Jane Cooper']);
+    $this->actingAs($this->person);
+});
+
+describe('the account of the conversation', function (): void {
+    test('the next question runs on the account the person picked, and the conversation is still there', function (): void {
+        askYak($this->person, 'First?');
+        askClaudeSays(askSessionOf($this->person), askClaudeAnswers('One.'));
+        $own = ClaudeAccount::factory()->create(['name' => 'Jane', 'owner_user_id' => $this->person->id, 'validated_at' => now()]);
+
+        $this->put(route('settings.claude-accounts.conversation.update'), ['account_id' => $own->id])->assertRedirect()->assertSessionHasNoErrors();
+        askYak($this->person, 'Second?');
+
+        $start = askCommandsTo(askSessionOf($this->person), 'start_runner')[0];
+        expect(app(AuthProxyPlaceholders::class)->resolve($start['start']['placeholder'], '10.30.0.9')?->name)->toBe('Jane');
+        $this->getJson('/ask/messages')->assertJsonPath('messages.0.answer', 'One.')->assertJsonCount(2, 'messages')->assertJsonPath('setup.accountName', 'Jane');
+
+        $this->put(route('settings.claude-accounts.conversation.update'), ['account_id' => null])->assertSessionHasNoErrors();
+        $this->getJson('/ask/messages')->assertJsonPath('setup.accountName', 'Shared');
+    });
+
+    test('an account of somebody else, or one that cannot run, is refused', function (): void {
+        $other = ClaudeAccount::factory()->create(['owner_user_id' => User::factory()->create()->id, 'validated_at' => now()]);
+
+        $this->put(route('settings.claude-accounts.conversation.update'), ['account_id' => $other->id])->assertSessionHasErrors('account_id');
+        $this->put(route('settings.claude-accounts.conversation.update'), ['account_id' => 999])->assertSessionHasErrors('account_id');
+        expect($this->person->refresh()->ask_claude_account_id)->toBeNull();
+    });
+});
+
+test('while Ask Yak is off, no address answers and no page knows about it', function (): void {
+    config(['yak.ask.enabled' => false]);
+
+    $this->getJson('/ask/messages')->assertNotFound();
+    $this->postJson('/ask/seen', ['up_to' => 1])->assertNotFound();
+    $this->postJson('/ask/threads', [])->assertNotFound();
+    $this->put(route('settings.claude-accounts.conversation.update'), ['account_id' => null])->assertNotFound();
+    $this->get(route('home'))->assertInertia(fn (Assert $page) => $page->missing('hasAsk'));
+    config(['yak.ask.enabled' => true]);
+    $this->get(route('home'))->assertInertia(fn (Assert $page) => $page->where('hasAsk', true));
+});
+
+test('an answer is new until the person saw it, in every window', function (): void {
+    $messages = AskMessage::factory()->answered()->count(2)->create(['user_id' => $this->person->id]);
+    $other = AskMessage::factory()->answered()->create();
+    $this->getJson('/ask/messages')->assertJsonPath('messages.0.isNew', true);
+    Event::fake([AskMessageChanged::class]);
+
+    $this->postJson('/ask/seen', ['up_to' => $messages[0]->id])->assertNoContent();
+
+    $this->getJson('/ask/messages')->assertJsonPath('messages.0.isNew', false)->assertJsonPath('messages.1.isNew', true);
+    Event::assertDispatched(AskMessageChanged::class);
+    $this->postJson('/ask/seen', ['up_to' => $other->id])->assertNoContent();
+    expect($other->refresh()->seen_at)->toBeNull();
+});
+
+test('a question that is asked again takes the place of the one that failed, and never of an answer or of somebody else', function (): void {
+    $failed = AskMessage::factory()->create(['user_id' => $this->person->id, 'state' => AskMessageState::Failed, 'failure' => AskFailure::Broke]);
+    $answered = AskMessage::factory()->answered()->create(['user_id' => $this->person->id]);
+    $other = AskMessage::factory()->create(['state' => AskMessageState::Failed, 'failure' => AskFailure::Broke]);
+
+    foreach ([$failed, $answered, $other] as $message) {
+        $this->postJson('/ask/messages', ['question' => 'Again?', 'instead_of' => $message->id])->assertCreated();
+    }
+
+    expect($failed->fresh())->toBeNull()->and($answered->fresh())->not->toBeNull()->and($other->fresh())->not->toBeNull();
+});
+
+describe('a thread from the conversation', function (): void {
+    beforeEach(function (): void {
+        Repository::factory()->create(['slug' => 'acme/app', 'name' => 'app', 'is_default' => true]);
+        $this->message = AskMessage::factory()->answered('Two rules match. secret-plan stays here.')->create(['user_id' => $this->person->id, 'question' => 'Why does login redirect twice?']);
+        $this->body = ['send_key' => (string) Str::uuid(), 'message_id' => $this->message->id, 'title' => 'Fix the login redirect', 'repo' => 'acme/app', 'mode' => 'fix', 'description' => "Fix the login redirect\n\nWhat we know:\n- Two rules match."];
+    });
+
+    test('is a normal thread with exactly the text the person saw', function (): void {
+        $this->postJson('/ask/threads', $this->body)->assertCreated()->assertJsonPath('message.id', $this->message->id)->assertJsonPath('message.thread.title', 'Fix the login redirect');
+
+        $thread = Thread::query()->sole();
+        $task = $thread->tasks()->sole();
+        expect($thread)->created_by_user_id->toBe($this->person->id)->title->toBe('Fix the login redirect')->repo->toBe('acme/app')
+            ->and($task->mode)->toBe(TaskMode::Fix)
+            ->and($task->description)->toContain('Two rules match.')->not->toContain('secret-plan');
+
+        // A teammate reads the thread and finds no way back to the conversation.
+        $this->actingAs(User::factory()->create())->get(route('threads.show', $thread))->assertOk()->assertDontSee('secret-plan')->assertDontSee('Why does login redirect twice?');
+        $this->getJson('/ask/messages')->assertJsonPath('messages', []);
+    });
+
+    test('starts once, also after a double click or a lost answer', function (): void {
+        $this->postJson('/ask/threads', $this->body)->assertCreated();
+        $this->postJson('/ask/threads', $this->body)->assertCreated();
+        $this->postJson('/ask/threads', [...$this->body, 'message_id' => null, 'send_key' => $key = (string) Str::uuid()])->assertCreated()->assertJsonPath('message.answer', null);
+        $this->postJson('/ask/threads', [...$this->body, 'message_id' => null, 'send_key' => $key])->assertCreated();
+
+        expect(Thread::query()->count())->toBe(2)->and($this->person->askMessages()->count())->toBe(2);
+    });
+
+    test('is private when the threads of this person start private', function (): void {
+        $this->person->forceFill(['default_thread_visibility' => ThreadVisibility::Private])->save();
+        $this->getJson('/ask/messages')->assertJsonPath('setup.isPrivateByDefault', true);
+
+        $this->postJson('/ask/threads', $this->body)->assertCreated();
+
+        expect(Thread::query()->sole()->visibility)->toBe(ThreadVisibility::Private);
+    });
+
+    test('that cannot start says why and leaves nothing behind', function (): void {
+        $this->mock(ThreadStarter::class)->shouldReceive('start')->andThrow(new ThreadAccountUnavailable('No Claude account can run this.'));
+
+        $this->postJson('/ask/threads', $this->body)->assertUnprocessable()->assertJsonPath('errors.account.0', 'No Claude account can run this.');
+        $this->postJson('/ask/threads', [...$this->body, 'repo' => 'acme/unknown'])->assertUnprocessable()->assertJsonValidationErrors('repo');
+        expect(Thread::query()->count())->toBe(0)->and($this->message->refresh()->thread_id)->toBeNull();
+    });
+
+    test('cannot start from a question of somebody else', function (): void {
+        $this->actingAs(User::factory()->create())->postJson('/ask/threads', $this->body)->assertNotFound();
+        expect(Thread::query()->count())->toBe(0);
+    });
+
+    test('is not named to a person who can no longer open it', function (): void {
+        $thread = Thread::factory()->create(['title' => 'Hidden work', 'created_by_user_id' => User::factory()->create()->id, 'visibility' => ThreadVisibility::Private]);
+        $this->message->update(['thread_id' => $thread->id]);
+
+        $this->getJson('/ask/messages')->assertOk()->assertJsonPath('messages.0.thread', null)->assertDontSee('Hidden work');
+    });
+});
+
+test('usage counts questions as their own work and lists only your own', function (): void {
+    $this->travelTo('2026-12-17 12:00:00');
+    $account = ClaudeAccount::query()->sole();
+    $teammate = User::factory()->create(['name' => 'Priya Shah']);
+
+    foreach ([[$this->person, 1, 0.5], [$this->person, 2, 0.25], [$teammate, 3, 2.0]] as [$user, $hoursAgo, $cost]) {
+        TaskRun::factory()->create(['yak_task_id' => null, 'kind' => TaskRunKind::Ask, 'claude_account_id' => $account->id, 'driver_user_id' => $user->id, 'cost_usd' => 0, 'recorded_cost_usd' => $cost, 'started_at' => now()->subHours($hoursAgo)]);
+    }
+
+    $page = $this->get(route('usage'))->assertInertia(fn (Assert $page) => $page
+        ->where('breakdown.0.groups.ask', ['runs' => 3, 'costUsd' => 2.75])
+        ->where('breakdown.0.groups.thread', ['runs' => 0, 'costUsd' => 0]));
+    $version = $page->viewData('page')['version'];
+
+    $detail = $this->get(route('usage', ['detail' => ['account' => $account->id, 'group' => 'ask', 'days' => 14, 'limit' => 10]]), ['X-Inertia' => 'true', 'X-Inertia-Version' => $version, 'X-Inertia-Partial-Component' => 'UsageLimits/Index', 'X-Inertia-Partial-Data' => 'usageDetail'])
+        ->assertJsonPath('props.usageDetail.itemCount', 1)
+        ->assertJsonPath('props.usageDetail.items.0.detail', '2 questions')
+        ->assertJsonPath('props.usageDetail.items.0.costUsd', 0.75);
+    expect($detail->getContent())->not->toContain('Priya');
+
+    $this->get('/costs')->assertInertia(fn (Assert $page) => $page
+        ->where('summary.claudeCode.amount', 2.75)->where('summary.claudeCode.questions', 3)->where('summary.claudeCode.tasks', 0));
+    $this->get('/costs?source=ask')->assertInertia(fn (Assert $page) => $page->where('summary.claudeCode.amount', 2.75));
+    $this->get('/costs?repo=acme/app')->assertInertia(fn (Assert $page) => $page->where('summary.claudeCode.amount', 0));
+});
+
+test('Claude hears that a question became a thread', function (): void {
+    $thread = Thread::factory()->create(['title' => 'Fix the login redirect', 'created_by_user_id' => $this->person->id]);
+    $message = AskMessage::factory()->answered('Two rules match.')->create(['user_id' => $this->person->id]);
+    app(AskConversation::class)->keepThread($this->person, $thread, $message, 'Fix it');
+    askYak($this->person, 'How far is it?');
+
+    expect(askCommandsTo(askSessionOf($this->person), 'turn')[0]['text'])->toContain($thread->public_id);
+});

@@ -1,0 +1,47 @@
+# Ask Yak
+
+Ask Yak is one private conversation between you and Yak. Ask a quick question from any page, keep working, and look at the answer when it suits you. Work that changes code goes to a [thread](threads.md), which you can start from the conversation.
+
+Ask Yak is off until an operator turns it on. See [Turn it on](#turn-it-on).
+
+## Ask a question
+
+1. Press `Cmd+K` (`Ctrl+K` elsewhere) and type the question.
+2. Press `Enter`. The palette closes and you stay on your page. `Cmd+Enter` asks and opens the conversation too.
+
+The yak at the top left shows how it goes. It moves while Yak works, shows a number when an answer is new, and a red sign when a question needs a look. On a phone it sits in the middle of the bar at the bottom, and at the top right of a thread.
+
+Words that look like a search, such as the name of a thread, still open the first match. Text that starts like work ("fix the login redirect") offers **Start a thread** first. `Enter` then starts the thread at once with your text, in the repository the row names.
+
+## The conversation
+
+Select the yak or press `Cmd+J`. The page drops down and shows the conversation behind it. `Esc`, `Cmd+J` or a click on the page brings the page back.
+
+- Yak knows which page you have open. The cross beside **Sees ...** leaves the page out of a question.
+- You can ask several questions at once. Yak answers them in order.
+- Yak can look up threads you can open, read from your connections, and read or run code in a private copy of a repository. It cannot change anything outside that copy.
+- A question asked while you are offline goes out when you are back.
+- Yak deletes each question after 7 days.
+
+## Make it a thread
+
+**Make this a thread** under an answer opens a form with a title, a repository, the kind of work, and what Yak takes along. Take out the lines you do not want to share. The readers of the thread see the title and the ticked lines, and nothing else of the conversation. The thread starts private if your threads start private.
+
+## Who can see it
+
+Only you. Teammates and admins cannot open the conversation, find it with search, or read it through a thread. On a shared Claude account the usage page shows the total of all questions together, and lists only your own.
+
+## The Claude account
+
+Pick the account under **Settings > Claude accounts > Your conversation**. The default is the shared Yak account. The next question runs on the account you pick, and the conversation stays. When the account is at its limit or its token expired, the question stays with the reason. Yak never moves it to another account by itself.
+
+## Turn it on
+
+Set `YAK_ASK_ENABLED=true` and restart Yak. Ask Yak needs a shared Claude account, or an account of your own that you picked for it.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `YAK_ASK_ENABLED` | `false` | Turns Ask Yak on for everyone |
+| `YAK_ASK_MODEL` | `sonnet` | The model family that answers |
+
+Limits on sandboxes, memory and conversations at the same time are in [Operations](operations.md). `php artisan yak:ask-measure {email} {file}` measures how fast Yak answers a list of questions, one per line of the file. Add `--model=haiku` to compare a model.

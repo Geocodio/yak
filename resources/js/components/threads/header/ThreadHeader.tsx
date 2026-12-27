@@ -1,7 +1,8 @@
 import { ConfirmDialog, Menu, cn, toast } from '@geocodio/console-ui';
 import { Link, router, usePage } from '@inertiajs/react';
-import { AlarmClock, AppWindowMac, ArrowLeft, Ban, Copy, Hammer, Hand, Lightbulb, Link2, SquareCheck, MessageSquareCode, Moon, MoreHorizontal, MoveRight, PanelRight, Pencil, RotateCcw, Share2, Star, Trash2, Video, XCircle } from 'lucide-react';
+import { AlarmClock, AppWindowMac, ArrowLeft, Ban, Copy, Hammer, Hand, Lightbulb, Link2, SquareCheck, MessageSquareCode, Moon, MoreHorizontal, MoveRight, PanelRight, Pencil, RotateCcw, Share2, Star, Trash2, Video, X, XCircle } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { YakButton } from '@/ask/YakButton';
 import { THREAD_GROUP, headerActions } from '@/commandPalette/threadPageActions';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
 import { canOpenPanes } from '@/lib/phoneApp';
@@ -32,7 +33,7 @@ import { ThreadLifecycleStrip } from '@/components/threads/actions/ThreadLifecyc
 import { cancel, reopen, requestReview, show } from '@/routes/threads';
 import { IdeaRequestDialog } from '@/components/ideas/screen/IdeaRequestDialog';
 import { useBuildIdea } from '@/components/ideas/screen/useBuildIdea';
-import { ideas } from '@/routes';
+import { home, ideas } from '@/routes';
 import { RestDialog } from '@/components/ideas/RestDialog';
 import type { IdeaRest } from '@/types/ideas';
 import type { ClosedInfo } from '@/types/redesign';
@@ -153,8 +154,8 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     const titleInput = useRef<HTMLInputElement>(null);
     const isRenameSettled = useRef(false);
     const isDesktop = useMediaQuery('(min-width: 900px)');
-    // An unfolded phone on its side: the title needs the room, so Claim and Share stay in the menu and the visibility goes below.
-    const isSnug = !useMediaQuery('(min-width: 1024px)') && isDesktop;
+    // A small window or an unfolded phone on its side: the title needs the room, so Claim and Share stay in the menu and the visibility goes below.
+    const isSnug = !useMediaQuery('(min-width: 1100px)') && isDesktop;
     const isOpen = thread.status === 'open';
     const claim = useClaimThread(thread.id);
     const canClaim = thread.canClaim === true && isOpen && thread.parentThreadId === null;
@@ -258,7 +259,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
         return () => window.clearTimeout(timer);
     }, [isRenaming]);
 
-    const { openPullRequestCount = 0, closedInfo = null, idea } = usePage<{ openPullRequestCount?: number; closedInfo?: ClosedInfo | null; idea?: { rest: IdeaRest | null } }>().props;
+    const { openPullRequestCount = 0, closedInfo = null, idea, hasAsk = false } = usePage<{ hasAsk?: true; openPullRequestCount?: number; closedInfo?: ClosedInfo | null; idea?: { rest: IdeaRest | null } }>().props;
     const [ideaGoal, setIdeaGoal] = useState<'ticket' | 'build' | null>(null);
     const { build, isPending: isOpeningBuild } = useBuildIdea(() => setIdeaGoal('build'));
     const canUseIdea = isIdea && hasIdeaPage && canDrive && isOpen;
@@ -461,6 +462,12 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                                 </button>
                             </PaneWindowMenu>
                         )}
+                        {!isIdea && isDesktop && (
+                            <Link href={home.url()} aria-label="Close this view" title="Close this view. The thread goes on." className={HEADER_ICON_BUTTON} data-testid="thread-view-close">
+                                <X size={15} aria-hidden />
+                            </Link>
+                        )}
+                        {hasAsk && !isDesktop && <YakButton place="thread" />}
                     </div>
                 </div>
             </div>

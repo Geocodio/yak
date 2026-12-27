@@ -14,6 +14,12 @@ enum AskFailure: string
     case TookTooLong = 'took_too_long';
     case Broke = 'broke';
 
+    /** Whether another account, or a new token, is the way out. */
+    public function isAboutAccount(): bool
+    {
+        return in_array($this, [self::NoAccount, self::AccountRefused, self::AccountLimit], true);
+    }
+
     public function sentence(): string
     {
         return match ($this) {

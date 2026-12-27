@@ -366,8 +366,9 @@ class AskSessions
         $parts = [];
         $length = 0;
 
-        foreach ($person->askMessages()->where('id', '<', $before->id)->latest('id')->lazy(50) as $message) {
-            $part = "Person: {$message->question}\nYak: " . ($message->answer ?? '(no answer)');
+        foreach ($person->askMessages()->where('id', '<', $before->id)->with('thread')->latest('id')->lazy(50) as $message) {
+            $became = $message->thread === null ? null : "(This became the thread [{$message->thread->title}](/threads/{$message->thread->public_id}).)";
+            $part = "Person: {$message->question}\nYak: " . (implode("\n", array_filter([$message->answer, $became])) ?: '(no answer)');
             $length += mb_strlen($part);
 
             if ($length > self::CARRIED_CHARACTERS) {

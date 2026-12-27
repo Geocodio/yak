@@ -83,7 +83,7 @@ function Detail({ detail, group, fetch, onMore, onRetry }: { detail: UsageDetail
     );
 }
 
-/** Where an account's usage goes: four kinds of work, each opening in place to its parts, models and biggest items. */
+/** Where an account's usage goes: the kinds of work, each opening in place to its parts, models and biggest items. */
 export function UsageBreakdown({ accounts, periods, detail }: { accounts: UsageAccount[]; periods: UsagePeriod[]; detail: UsageDetail | undefined }) {
     const [accountId, setAccountId] = useState(() => firstBusyAccount(periods, accounts.map((account) => account.id)));
     const [days, setDays] = useState<number>(DEFAULT_DAYS);

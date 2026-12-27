@@ -35,7 +35,7 @@ test('nobody else reaches the conversation by its address', function (User $othe
     $other->save();
     $this->actingAs($other);
 
-    $this->getJson('/ask/messages')->assertOk()->assertExactJson(['messages' => []]);
+    $this->getJson('/ask/messages')->assertOk()->assertJsonPath('messages', [])->assertDontSee('zanzibar');
     $this->postJson("/ask/messages/{$this->message->id}/stop")->assertNotFound();
 })->with('others');
 

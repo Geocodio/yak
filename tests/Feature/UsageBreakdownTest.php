@@ -65,6 +65,7 @@ it('splits each visible account into the four kinds of work for every period', f
                 'fast' => ['runs' => 1, 'costUsd' => 0.5],
                 'thread' => ['runs' => 1, 'costUsd' => 2.5],
                 'setup' => ['runs' => 0, 'costUsd' => 0],
+                'ask' => ['runs' => 0, 'costUsd' => 0],
             ]])
             ->where('breakdown.1.groups.deep', ['runs' => 2, 'costUsd' => 7])
             ->where('breakdown.2.days', 35)

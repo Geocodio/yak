@@ -159,6 +159,8 @@ class HandleInertiaRequests extends Middleware
             'setup' => fn () => ! $isEmbed && $user instanceof User ? SetupData::for($user) : null,
             'repositoryAccess' => fn (): ?array => ! $isEmbed && $user instanceof User ? RepositoryAccessData::for($user) : null,
             'version' => fn (): ?array => ! $isEmbed && $user instanceof User ? VersionData::current() : null,
+            // Present, and true, only while Ask Yak is on: the yak, its questions in the palette and the conversation behind the page.
+            ...(! $isEmbed && $user instanceof User && config('yak.ask.enabled') ? ['hasAsk' => true] : []),
             // Present, and true, only while the newest changelog entry is one this person has not seen.
             ...(! $isEmbed && $user instanceof User && ! $request->hasHeader('X-Inertia-Partial-Data') && self::hasUnreadChangelog($user)
                 ? ['changelogUnread' => true, ...self::changelogPopout($user)]

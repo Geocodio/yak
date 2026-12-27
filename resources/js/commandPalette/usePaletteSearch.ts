@@ -10,7 +10,7 @@ const MINIMUM_CHARACTERS = 2;
 const GITHUB_POLL_MILLISECONDS = 1000;
 const GITHUB_POLL_LIMIT = 15;
 
-type Results = { threads: PaletteSearchThread[]; repositories: PaletteSearchRepository[]; pullRequests: PaletteSearchPullRequest[]; gitHubPullRequests: PaletteGitHubPullRequest[] };
+type Results = { threads: PaletteSearchThread[]; repositories: PaletteSearchRepository[]; pullRequests: PaletteSearchPullRequest[]; gitHubPullRequests: PaletteGitHubPullRequest[]; /** Whether the server did not answer this query yet. */ isPending: boolean };
 
 const NO_RESULTS: PaletteSearchResults = { threads: [], repositories: [], pullRequests: [] };
 
@@ -22,6 +22,7 @@ const NO_RESULTS: PaletteSearchResults = { threads: [], repositories: [], pullRe
  */
 export function usePaletteSearch(query: string, isOpen: boolean): Results {
     const [results, setResults] = useState<PaletteSearchResults>(NO_RESULTS);
+    const [answered, setAnswered] = useState<string | null>(null);
     const guard = useRef<ReturnType<typeof latestOnly<PaletteSearchResults>> | null>(null);
     guard.current ??= latestOnly<PaletteSearchResults>();
     const trimmed = query.trim();
@@ -30,6 +31,7 @@ export function usePaletteSearch(query: string, isOpen: boolean): Results {
     useEffect(() => {
         if (!isSearching) {
             setResults(NO_RESULTS);
+            setAnswered(null);
 
             return;
         }
@@ -43,6 +45,7 @@ export function usePaletteSearch(query: string, isOpen: boolean): Results {
                         return;
                     }
                     setResults(body);
+                    setAnswered(trimmed);
                     if (body.gitHubPullRequests?.state === 'loading' && polls < GITHUB_POLL_LIMIT) {
                         timer = setTimeout(() => fetchResults(polls + 1), GITHUB_POLL_MILLISECONDS);
                     }
@@ -50,6 +53,7 @@ export function usePaletteSearch(query: string, isOpen: boolean): Results {
                 .catch(() => {
                     if (!controller.signal.aborted) {
                         setResults(NO_RESULTS);
+                        setAnswered(trimmed);
                     }
                 });
         };
@@ -61,5 +65,5 @@ export function usePaletteSearch(query: string, isOpen: boolean): Results {
         };
     }, [isSearching, trimmed]);
 
-    return { ...results, gitHubPullRequests: results.gitHubPullRequests?.pullRequests ?? [] };
+    return { ...results, gitHubPullRequests: results.gitHubPullRequests?.pullRequests ?? [], isPending: isSearching && answered !== trimmed && navigator.onLine };
 }

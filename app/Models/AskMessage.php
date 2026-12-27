@@ -6,6 +6,8 @@ use App\Enums\AskFailure;
 use App\Enums\AskMessageState;
 use Carbon\CarbonImmutable;
 use Database\Factories\AskMessageFactory;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -31,6 +33,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $first_word_ms
  * @property int|null $answer_ms
  * @property CarbonImmutable|null $finished_at
+ * @property int|null $thread_id The thread the person started from this question.
+ * @property CarbonImmutable|null $seen_at When the person saw the answer, or that there is none.
  * @property CarbonImmutable $created_at
  */
 class AskMessage extends Model
@@ -57,6 +61,7 @@ class AskMessage extends Model
             'first_word_ms' => 'integer',
             'answer_ms' => 'integer',
             'finished_at' => 'immutable_datetime',
+            'seen_at' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',
         ];
     }
@@ -69,6 +74,25 @@ class AskMessage extends Model
     public function millisecondsSinceAsked(): int
     {
         return max(0, self::nowInMilliseconds() - $this->asked_at_ms);
+    }
+
+    /** Whether the person did not see yet how this question ended. */
+    public function isNew(): bool
+    {
+        return $this->seen_at === null && in_array($this->state, [AskMessageState::Answered, AskMessageState::Failed], true);
+    }
+
+    /** @param  Builder<AskMessage>  $query */
+    #[Scope]
+    protected function unseen(Builder $query): void
+    {
+        $query->whereNull('seen_at')->whereIn('state', [AskMessageState::Answered, AskMessageState::Failed]);
+    }
+
+    /** @return BelongsTo<Thread, $this> */
+    public function thread(): BelongsTo
+    {
+        return $this->belongsTo(Thread::class);
     }
 
     /** @return BelongsTo<User, $this> */

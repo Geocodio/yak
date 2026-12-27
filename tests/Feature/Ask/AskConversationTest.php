@@ -475,7 +475,7 @@ describe('seven days', function (): void {
         $this->travel(7)->days();
         $this->travel(1)->minutes();
 
-        $this->actingAs($this->person)->getJson('/ask/messages')->assertOk()->assertExactJson(['messages' => []]);
+        $this->actingAs($this->person)->getJson('/ask/messages')->assertOk()->assertJsonPath('messages', []);
         $this->artisan('yak:ask-sweep')->assertSuccessful();
 
         expect(AskMessage::query()->count())->toBe(0)

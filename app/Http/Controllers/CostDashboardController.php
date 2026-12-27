@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\TaskRunKind;
 use App\Models\AiUsage;
 use App\Models\DailyCost;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Models\VideoMetric;
 use App\Models\YakTask;
 use Carbon\CarbonImmutable;
@@ -19,6 +21,9 @@ use stdClass;
 
 class CostDashboardController extends Controller
 {
+    /** The source of what people ask Yak in their own conversation. */
+    private const string ASK = 'ask';
+
     public function __invoke(Request $request): Response
     {
         // `repo` and `source` are nullable because the dashboard's filters
@@ -56,7 +61,7 @@ class CostDashboardController extends Controller
 
     /**
      * @param  array{start: CarbonImmutable, end: CarbonImmutable}  $range
-     * @return array{claudeCode: array{amount: float, tasks: int}, apiSpend: array{amount: float, calls: int}, taskCount: int, avgCost: float, avgDuration: string, successRate: float, clarificationRate: float}
+     * @return array{claudeCode: array{amount: float, tasks: int, questions: int}, apiSpend: array{amount: float, calls: int}, taskCount: int, avgCost: float, avgDuration: string, successRate: float, clarificationRate: float}
      */
     private function summary(array $range, string $repo, string $source): array
     {
@@ -79,11 +84,13 @@ class CostDashboardController extends Controller
         $clarificationRate = $taskCount > 0 ? round(((int) $stats->clarification_count / $taskCount) * 100) : 0.0;
 
         $apiSpend = $this->apiSpendSummary($range, $repo, $source);
+        $asked = $this->askDays($range, $repo, $source);
 
         return [
             'claudeCode' => [
-                'amount' => round((float) ($stats->total_cost ?? 0), 2),
+                'amount' => round((float) ($stats->total_cost ?? 0) + $asked->sum('total'), 2),
                 'tasks' => $taskCount,
+                'questions' => (int) $asked->sum('questions'),
             ],
             'apiSpend' => $apiSpend,
             'taskCount' => $taskCount,
@@ -92,6 +99,23 @@ class CostDashboardController extends Controller
             'successRate' => (float) $successRate,
             'clarificationRate' => (float) $clarificationRate,
         ];
+    }
+
+    /**
+     * What Ask Yak cost on each day, for everyone together. A question has no task and no repository.
+     *
+     * @param  array{start: CarbonImmutable, end: CarbonImmutable}  $range
+     * @return Collection<int, array{date: string, questions: int, total: float}>
+     */
+    private function askDays(array $range, string $repo, string $source): Collection
+    {
+        if ($repo !== '' || ! in_array($source, ['', self::ASK], true)) {
+            return collect();
+        }
+
+        return TaskRun::query()->toBase()->where('kind', TaskRunKind::Ask->value)->whereBetween('started_at', [$range['start'], $range['end']])
+            ->selectRaw('DATE(started_at) as date, COUNT(*) as questions, SUM(recorded_cost_usd) as total')->groupBy(DB::raw('DATE(started_at)'))->get()
+            ->map(fn (stdClass $day): array => ['date' => (string) $day->date, 'questions' => (int) $day->questions, 'total' => (float) $day->total])->values();
     }
 
     /**
@@ -158,7 +182,7 @@ class CostDashboardController extends Controller
      */
     private function chart(array $range, string $period, string $repo, string $source): array
     {
-        $claudeCode = $this->dailyClaudeCode($range)
+        $claudeCode = $this->dailyClaudeCode($range)->concat($this->askDays($range, '', ''))
             ->groupBy(fn (array $day): string => $this->bucketDate($day['date'], $period))
             ->map(fn (Collection $group): float => $group->sum(fn (array $day): float => $day['total']));
 
@@ -225,10 +249,13 @@ class CostDashboardController extends Controller
             ->when($source !== '', fn ($q) => $q->where('source', $source))
             ->groupBy(DB::raw('DATE(created_at)'), 'source')
             ->orderByDesc(DB::raw('DATE(created_at)'))
-            ->get();
+            ->get()
+            ->map(fn (YakTask $row): array => ['date' => (string) $row->getAttribute('date'), 'source' => (string) ($row->getAttribute('source') ?? 'manual'), 'tasks' => (int) $row->getAttribute('source_count'), 'total' => (float) $row->getAttribute('source_cost')])
+            ->toBase()
+            ->concat($this->askDays($range, $repo, $source)->map(fn (array $day): array => ['date' => $day['date'], 'source' => self::ASK, 'tasks' => 0, 'total' => $day['total']]));
 
         return $rows
-            ->groupBy(fn ($row): string => $this->bucketDate((string) $row->getAttribute('date'), $period))
+            ->groupBy(fn (array $row): string => $this->bucketDate($row['date'], $period))
             ->map(function (Collection $group, string $date) use ($period): array {
                 /** @var array<string, float> $sources */
                 $sources = [];
@@ -236,11 +263,9 @@ class CostDashboardController extends Controller
                 $totalCost = 0.0;
 
                 foreach ($group as $row) {
-                    $src = (string) ($row->getAttribute('source') ?? 'manual');
-                    $cost = (float) $row->getAttribute('source_cost');
-                    $sources[$src] = round(($sources[$src] ?? 0.0) + $cost, 2);
-                    $totalCount += (int) $row->getAttribute('source_count');
-                    $totalCost += $cost;
+                    $sources[$row['source']] = round(($sources[$row['source']] ?? 0.0) + $row['total'], 2);
+                    $totalCount += $row['tasks'];
+                    $totalCost += $row['total'];
                 }
 
                 return [
@@ -371,6 +396,7 @@ class CostDashboardController extends Controller
             ->whereNotNull('source')
             ->distinct()
             ->pluck('source')
+            ->when(TaskRun::query()->where('kind', TaskRunKind::Ask)->exists(), fn (Collection $sources) => $sources->push(self::ASK))
             ->sort()
             ->values()
             ->all();

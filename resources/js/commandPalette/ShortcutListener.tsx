@@ -14,31 +14,36 @@ const BLOCKING_SURFACES = '[role="dialog"], [role="alertdialog"], [role="menu"],
  * True while the palette, a dialog or a menu is open. Toasts also use `role="dialog"` and sit in a live region, so
  * they are skipped.
  */
-function isSurfaceOpen(): boolean {
+export function isPageBlocked(): boolean {
     return document.querySelector(`[${PALETTE_ATTRIBUTE}]`) !== null || [...document.querySelectorAll(BLOCKING_SURFACES)].some((surface) => surface.closest('[aria-live]') === null);
 }
 
 /** The one global keydown listener for app shortcuts. Mounted once, by `AppCommandPalette`. */
-export function ShortcutListener() {
+export function ShortcutListener({ hasAsk }: { hasAsk: boolean }) {
     useEffect(() => {
         const match = createSequenceMatcher(SEQUENCE_TIMEOUT_MILLISECONDS);
 
         const onKeyDown = (event: KeyboardEvent) => {
             const modified = modifierShortcut(event);
-            if (modified !== null) {
+            // While Ask Yak is off the key stays with the browser.
+            if (modified !== null && (modified !== 'askYak' || hasAsk)) {
                 event.preventDefault();
                 if (event.repeat) {
                     return;
                 }
                 if (modified === 'openPalette') {
                     window.dispatchEvent(new CustomEvent('yak:toggle-palette'));
-                } else if (!isSurfaceOpen()) {
+                } else if (modified === 'askYak') {
+                    if (!isPageBlocked() || document.querySelector(`[${PALETTE_ATTRIBUTE}]`) !== null) {
+                        window.dispatchEvent(new CustomEvent('yak:toggle-conversation'));
+                    }
+                } else if (!isPageBlocked()) {
                     openNewThread();
                 }
 
                 return;
             }
-            if (event.metaKey || event.ctrlKey || event.altKey || event.repeat || event.key.length !== 1 || isTypingTarget(event.target as HTMLElement | null) || isSurfaceOpen()) {
+            if (event.metaKey || event.ctrlKey || event.altKey || event.repeat || event.key.length !== 1 || isTypingTarget(event.target as HTMLElement | null) || isPageBlocked()) {
                 return;
             }
 
@@ -54,7 +59,7 @@ export function ShortcutListener() {
         window.addEventListener('keydown', onKeyDown);
 
         return () => window.removeEventListener('keydown', onKeyDown);
-    }, []);
+    }, [hasAsk]);
 
     return null;
 }
