@@ -762,7 +762,7 @@ class ThreadList
      * What only the row of a sub-thread says: its short name and its state in the words of the plan board.
      *
      * @param  SubThread  $subThread
-     * @return array{name: string, stackState: string, state: string, stateText: string, takenOver: bool, needsYouReason?: null, needsYouLabel?: null}
+     * @return array{name: string, stackState: string, state: string, stateText: string, takenOver: bool, needsYouReason?: null, needsYouLabel?: null, needsYouDetail?: null}
      */
     private static function subThreadKeys(Thread $child, array $subThread): array
     {
@@ -774,7 +774,7 @@ class ThreadList
             'takenOver' => $child->taken_over_at !== null,
         ];
 
-        return in_array($subThread['state'], SubThreadState::OVER_STATES, true) ? [...$keys, 'needsYouReason' => null, 'needsYouLabel' => null] : $keys;
+        return in_array($subThread['state'], SubThreadState::OVER_STATES, true) ? [...$keys, 'needsYouReason' => null, 'needsYouLabel' => null, 'needsYouDetail' => null] : $keys;
     }
 
     /**

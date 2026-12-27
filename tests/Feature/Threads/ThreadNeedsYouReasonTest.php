@@ -13,6 +13,7 @@ use App\Models\ThreadConnectionRequest;
 use App\Models\ThreadDecision;
 use App\Models\ThreadPlan;
 use App\Models\ThreadPlanPart;
+use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Plans\ChoiceOffers;
@@ -253,6 +254,14 @@ it('puts the question of the one sub-thread that asks on the row of its main thr
     $ask('Docs', 'Which page?');
 
     expect(listRowOf($parent, $this->requester))->toMatchArray(['needsYouLabel' => '2 sub-threads need you', 'needsYouDetail' => null]);
+});
+
+it('leaves out the question of a sub-thread that is merged', function () {
+    $parent = needsYouThread($this->requester);
+    $child = Thread::factory()->child($parent)->create(['open_questions' => [['id' => 'form', 'userId' => $this->requester->id, 'runId' => null, 'questions' => [['text' => 'Which form?']]]]]);
+    ThreadRepository::factory()->create(['thread_id' => $child->id, 'pull_request_number' => 7, 'pull_request_url' => 'https://github.com/acme/widgets/pull/7', 'pull_request_state' => 'merged']);
+
+    expect(listRowOf($parent, $this->requester)['children'][0])->toMatchArray(['state' => 'merged', 'needsYouReason' => null, 'needsYouLabel' => null, 'needsYouDetail' => null]);
 });
 
 it('shows the question that a later turn of a finished sub-thread holds open, until it is answered', function () {
