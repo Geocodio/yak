@@ -1,0 +1,22 @@
+---
+- name: Read the firewall rules before closing ports
+  ansible.builtin.command: ufw show added
+  register: yak_redis_link_ufw
+  changed_when: false
+  check_mode: false
+
+# Only the rules from yak_redis_link_sources to the current link address stay. The auth proxy
+# names its own sources, address, port and comment with the yak_ufw_ variables.
+- name: Close the port to addresses that are gone
+  ansible.builtin.command:
+    argv: "{{ ['ufw', 'delete'] + (item | regex_replace('^ufw | comment .*$', '')).split() }}"
+  loop: >-
+    {{ yak_redis_link_ufw.stdout_lines | select('search', "comment '" ~ comment ~ "'$") | difference(wanted) | list }}
+  vars:
+    comment: "{{ yak_ufw_comment | default('Yak Redis link') }}"
+    # The rules to keep, as ufw writes them.
+    wanted: >-
+      {{ (yak_ufw_sources | default(yak_redis_link_sources)) | map('regex_replace', '^(.*)$',
+         'ufw allow in on ' ~ yak_link_interface ~ ' from \1 to ' ~ (yak_ufw_to | default(yak_link_main_address))
+         ~ ' port ' ~ (yak_ufw_port | default('6379')) ~ " proto tcp comment '" ~ comment ~ "'") | list }}
+  changed_when: true

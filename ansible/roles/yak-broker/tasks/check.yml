@@ -1,0 +1,43 @@
+---
+# Runs as a runner, after the main server let its user into Redis.
+
+# The broker writes this key every few seconds. The password goes in over stdin, so no process
+# list shows it, and no_log keeps it out of the output.
+- name: Look for the reading of the broker on the main server
+  ansible.builtin.command:
+    argv: [timeout, "5", docker, exec, -i, "{{ redis_container_name }}", redis-cli]
+    stdin: |
+      AUTH {{ redis_password }}
+      EXISTS broker:host@{{ inventory_hostname }}
+  delegate_to: "{{ yak_link_main }}"
+  register: yak_broker_reading
+  until: yak_broker_reading.stdout_lines | default([]) | last | default('') == '1'
+  retries: 16
+  delay: 2
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  no_log: true
+
+- name: Check that the broker writes to the main server
+  ansible.builtin.assert:
+    that: yak_broker_reading.stdout_lines | default([]) | last | default('') == '1'
+    fail_msg: "The broker of {{ inventory_hostname }} writes no reading to the Redis of the main server, or that Redis does not answer or refuses its password, see journalctl -u yak-broker on {{ inventory_hostname }}."
+    quiet: true
+
+# Active alone is not enough: a unit in a restart loop is active between two falls.
+- name: Watch the broker for restarts
+  ansible.builtin.shell: |
+    before=$(systemctl show yak-broker -p NRestarts --value)
+    sleep 10
+    systemctl is-active --quiet yak-broker && [ "$(systemctl show yak-broker -p NRestarts --value)" = "$before" ]
+  register: yak_broker_watch
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Check that the broker stays up
+  ansible.builtin.assert:
+    that: yak_broker_watch.rc == 0
+    fail_msg: "The broker of {{ inventory_hostname }} does not stay up, see journalctl -u yak-broker on {{ inventory_hostname }}."
+    quiet: true

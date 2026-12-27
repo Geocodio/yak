@@ -31,6 +31,8 @@ class VisibilityRoutes
         'threads.show' => ['GET', '/threads/{thread}'],
         'threads.seen' => ['POST', '/threads/{thread}/seen'],
         'threads.star' => ['POST', '/threads/{thread}/star', [], 302],
+        'threads.snooze.store' => ['POST', '/threads/{thread}/snooze', ['until' => '+3 days'], 302],
+        'threads.snooze.destroy' => ['DELETE', '/threads/{thread}/snooze', [], 302],
         'threads.claim' => ['POST', '/threads/{thread}/claim', [], 302],
         'threads.draft.update' => ['PUT', '/threads/{thread}/draft', ['body' => 'A reply'], 204],
         'threads.title.update' => ['PATCH', '/threads/{thread}/title', ['title' => 'Renamed'], 302],

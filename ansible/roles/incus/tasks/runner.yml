@@ -1,0 +1,175 @@
+---
+# Runs as a runner. Tasks for the main server delegate to it, so a failure drops only this runner.
+
+# Sandboxes leave through this table, and Incus does not masquerade for them.
+- name: Install the runner firewall
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - { src: yak-runner.nft.j2, dest: /etc/yak/yak-runner.nft }
+    - { src: yak-runner-firewall.service.j2, dest: /etc/systemd/system/yak-runner-firewall.service }
+
+- name: Create the drop-in folder of Incus
+  ansible.builtin.file:
+    path: /etc/systemd/system/incus.service.d
+    state: directory
+    mode: "0755"
+
+- name: Start Incus after the link
+  ansible.builtin.template:
+    src: incus-override.conf.j2
+    dest: /etc/systemd/system/incus.service.d/yak.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Start the runner firewall
+  ansible.builtin.systemd:
+    name: yak-runner-firewall
+    enabled: true
+    state: started
+    daemon_reload: true
+
+# Every run, so a changed or flushed table is back.
+- name: Load the runner firewall
+  ansible.builtin.command: systemctl reload yak-runner-firewall
+  changed_when: false
+
+- name: Install OpenSSL on the main server
+  ansible.builtin.apt:
+    name: openssl
+    state: present
+  delegate_to: "{{ yak_link_main }}"
+  throttle: 1
+
+- name: Create the folder of the Incus client on the main server
+  ansible.builtin.file:
+    path: "{{ yak_incus_client_path }}"
+    state: directory
+    owner: root
+    group: "{{ yak_container_www_data_uid }}"
+    mode: "0750"
+  delegate_to: "{{ yak_link_main }}"
+  throttle: 1
+
+# One runner at a time, so all of them get the same certificate. The key never leaves the main server.
+- name: Make the client certificate of the main server
+  ansible.builtin.shell: |
+    set -eu
+    [ -s client.key ] && [ -s client.crt ] && exit 0
+    umask 077
+    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 -subj /CN=yak \
+      -keyout client.key.new -out client.crt.new
+    mv client.key.new client.key
+    mv client.crt.new client.crt
+    echo made
+  args:
+    chdir: "{{ yak_incus_client_path }}"
+  register: incus_client_made
+  changed_when: "'made' in incus_client_made.stdout"
+  delegate_to: "{{ yak_link_main }}"
+  throttle: 1
+
+# The web user of the Yak container reads the key through its group.
+- name: Set the rights of the client certificate and key
+  ansible.builtin.file:
+    path: "{{ yak_incus_client_path }}/{{ item.name }}"
+    owner: root
+    group: "{{ yak_container_www_data_uid }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { name: client.key, mode: "0640" }
+    - { name: client.crt, mode: "0644" }
+  delegate_to: "{{ yak_link_main }}"
+  throttle: 1
+
+- name: Read the client certificate of the main server
+  ansible.builtin.slurp:
+    src: "{{ yak_incus_client_path }}/client.crt"
+  register: incus_client_certificate
+  delegate_to: "{{ yak_link_main }}"
+
+- name: Copy the client certificate to the runner
+  ansible.builtin.copy:
+    content: "{{ incus_client_certificate.content | b64decode }}"
+    dest: /etc/yak/incus-client.crt
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Trust the client certificate of the main server and no older one
+  ansible.builtin.script: trust.py /etc/yak/incus-client.crt yak
+  args:
+    executable: python3
+  register: incus_trust
+  changed_when: "'changed' in incus_trust.stdout"
+
+- name: Offer the Incus API on the link
+  ansible.builtin.shell: |
+    set -eu
+    wanted={{ yak_servers[inventory_hostname].link }}:{{ yak_incus_port }}
+    if [ "$(incus config get core.https_address)" != "$wanted" ]; then
+      incus config set core.https_address "$wanted"
+      echo changed
+    fi
+  register: incus_api
+  changed_when: "'changed' in incus_api.stdout"
+
+- name: Let only the main server reach the Incus API
+  community.general.ufw:
+    rule: allow
+    direction: in
+    interface: "{{ yak_link_interface }}"
+    from_ip: "{{ yak_link_main_address }}"
+    to_port: "{{ yak_incus_port }}"
+    proto: tcp
+    comment: Yak Incus API
+
+# The main server pins this certificate for the Incus API of the runner. The connection of Ansible
+# vouches for it.
+- name: Read the Incus certificate of the runner
+  ansible.builtin.slurp:
+    src: /var/lib/incus/server.crt
+  register: incus_server_certificate
+
+# What a runner returns is hostile: one certificate and nothing else, of limited size.
+- name: Check the Incus certificate of the runner
+  ansible.builtin.assert:
+    that:
+      - incus_server_certificate.content | length < 11000
+      - incus_server_certificate.content | b64decode is match('-----BEGIN CERTIFICATE-----\n[A-Za-z0-9+/=\n]+-----END CERTIFICATE-----\n?\Z')
+    fail_msg: "{{ inventory_hostname }} did not return one certificate."
+    quiet: true
+
+# Only what OpenSSL writes from it is stored.
+- name: Encode the Incus certificate of the runner again
+  ansible.builtin.command:
+    argv: [openssl, x509, -outform, PEM]
+    stdin: "{{ incus_server_certificate.content | b64decode }}"
+  register: incus_server_certificate_pem
+  changed_when: false
+  check_mode: false
+  delegate_to: "{{ yak_link_main }}"
+
+- name: Create the folder of the runner certificates on the main server
+  ansible.builtin.file:
+    path: "{{ yak_incus_client_path }}/servercerts"
+    state: directory
+    owner: root
+    group: "{{ yak_container_www_data_uid }}"
+    mode: "0750"
+  delegate_to: "{{ yak_link_main }}"
+  throttle: 1
+
+- name: Store the Incus certificate of the runner on the main server
+  ansible.builtin.copy:
+    content: "{{ incus_server_certificate_pem.stdout }}\n"
+    dest: "{{ yak_incus_client_path }}/servercerts/{{ inventory_hostname }}.crt"
+    owner: root
+    group: "{{ yak_container_www_data_uid }}"
+    mode: "0640"
+  delegate_to: "{{ yak_link_main }}"

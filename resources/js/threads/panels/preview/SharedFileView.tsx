@@ -125,7 +125,9 @@ export function SharedFileView({ file, notes, isLayerOn, picker, focusNoteNumber
         setIsNoteModeOn(false);
     };
 
-    const isTrayHidden = trayState(notes.notes, notes.waitingSendKeys, null).state === 'none';
+    const isTrayHidden = trayState(notes.notes, notes.waitingSendKeys, null, notes.answeredSendKey).state === 'none';
+    // The idle hint is for a thread without notes; it never takes the place of a tray that has just left.
+    const isHintShown = isTrayHidden && (isNoteMode || notes.notes.length === 0);
 
     return (
         <div className="relative flex min-h-0 flex-1 flex-col" data-testid="shared-file-view" data-file-id={file.id}>
@@ -168,7 +170,7 @@ export function SharedFileView({ file, notes, isLayerOn, picker, focusNoteNumber
                     followScrollY={followScrollY}
                 />
             )}
-            {isTrayHidden && !isEarlier && !isSourceShown && !isCompared && !arePartsShown && !isGone && <NotesHint kind={isNoteMode ? 'mode' : 'idle'} label={idea === null ? undefined : 'Point at something'} />}
+            {isHintShown && !isEarlier && !isSourceShown && !isCompared && !arePartsShown && !isGone && <NotesHint kind={isNoteMode ? 'mode' : 'idle'} label={idea === null ? undefined : 'Point at something'} />}
         </div>
     );
 }

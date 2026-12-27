@@ -1,0 +1,12 @@
+---
+- name: Read whether the clock is synchronised
+  ansible.builtin.command: timedatectl show -p NTPSynchronized --value
+  register: yak_runner_clock
+  changed_when: false
+  check_mode: false
+
+- name: Check that the clock is synchronised
+  ansible.builtin.assert:
+    that: yak_runner_clock.stdout == 'yes'
+    fail_msg: "The clock of {{ inventory_hostname }} is not synchronised. Turn on time synchronisation (timedatectl set-ntp true) and run again."
+    quiet: true

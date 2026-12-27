@@ -1,0 +1,97 @@
+---
+# The last runner left the inventory, so its machine must not reach this server any more.
+# Every step also works after a run that stopped half way: a unit or a file may be gone already.
+- name: Stop the link and its firewall
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: false
+    state: stopped
+  loop:
+    - "wg-quick@{{ yak_link_interface }}"
+    - yak-link-firewall
+  register: yak_link_stop
+  failed_when: yak_link_stop is failed and 'Could not find' not in yak_link_stop.msg | default('')
+
+# Also when the unit was not running, and from here, since the installed script may be gone. The
+# config file goes last, so a run that stops before that tries again.
+- name: Remove the routes and route rules of the link
+  ansible.builtin.script:
+    cmd: yak-link down {{ yak_link_interface }}
+  changed_when: false
+
+- name: Check that no route rule of the link stays
+  ansible.builtin.command: ip rule show priority 5000
+  register: yak_link_rules
+  changed_when: false
+  failed_when: "'lookup main' in yak_link_rules.stdout"
+
+- name: Close the link port
+  ansible.builtin.include_tasks: ufw-close.yml
+  vars:
+    yak_link_sources: []
+
+# The Redis of the main server is offered to runners only, see roles/redis.
+- name: Stop the Redis link
+  ansible.builtin.systemd:
+    name: "{{ item.name }}"
+    enabled: "{{ item.enabled | default(omit) }}"
+    state: stopped
+  loop:
+    - { name: yak-redis-link.socket, enabled: false }
+    - { name: yak-redis-link.service }
+  register: yak_redis_link_stop
+  failed_when: yak_redis_link_stop is failed and 'Could not find' not in yak_redis_link_stop.msg | default('')
+
+# A deploy that was cut off may leave the container of the config check behind.
+- name: Remove a left check of the Redis config
+  ansible.builtin.command: docker rm -f -v yak-redis-check
+  register: yak_redis_check_left
+  changed_when: "'yak-redis-check' in yak_redis_check_left.stdout | default('')"
+  failed_when: false
+
+- name: Close Redis to the runners
+  ansible.builtin.include_role:
+    name: redis
+    tasks_from: ufw-close
+  vars:
+    yak_redis_link_sources: []
+
+# The sandboxes of the runners, see roles/yak-broker.
+- name: Close the auth proxy to the runners
+  ansible.builtin.include_role:
+    name: redis
+    tasks_from: ufw-close
+  vars:
+    yak_ufw_sources: []
+    yak_ufw_comment: Yak auth proxy for runner sandboxes
+
+- name: Remove the files of the link
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/wireguard/yak-peers
+    - /etc/wireguard/yak-link.interface
+    - /etc/wireguard/yak-link.nft
+    - "/etc/wireguard/{{ yak_link_interface }}.key"
+    - "/etc/systemd/system/wg-quick@{{ yak_link_interface }}.service.d"
+    - /etc/systemd/system/yak-link-firewall.service
+    - /usr/local/sbin/yak-link
+    - /etc/systemd/system/yak-redis-link.socket
+    - /etc/systemd/system/yak-redis-link.service
+    - /usr/local/sbin/yak-redis-check
+    - "/etc/wireguard/{{ yak_link_interface }}.conf"
+
+# The key and certificate that the runners trusted. config.yml stays: a container that still mounts
+# this folder read-only cannot run incus without it.
+- name: Remove the key and certificates of the Incus client
+  ansible.builtin.file:
+    path: "{{ client }}/{{ item }}"
+    state: absent
+  vars:
+    client: "{{ yak_incus_client_path }}"
+  loop: [client.key, client.crt, client.key.new, client.crt.new, servercerts]
+
+- name: Forget the units of the link
+  ansible.builtin.systemd:
+    daemon_reload: true

@@ -77,6 +77,7 @@
     rule: allow
     port: "443"
     proto: udp
+  when: "'443' in (ufw_allowed_ports | map('string'))"
   tags: [http3-firewall]
 
 - name: Enable UFW

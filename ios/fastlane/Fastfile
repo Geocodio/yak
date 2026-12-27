@@ -32,6 +32,15 @@ platform :ios do
     Bundler.with_unbundled_env { sh("ruby #{File.join(IOS_ROOT, "fastlane/test/release_support_test.rb").shellescape}") }
   end
 
+  desc "Build the app for the simulator of Apple Vision Pro"
+  lane :vision do
+    generate
+    sh(
+      "cd #{IOS_ROOT.shellescape} && xcodebuild build -project Yak.xcodeproj -scheme YakVision " \
+      "-destination 'generic/platform=visionOS Simulator' -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO"
+    )
+  end
+
   desc "YakKit's tests, the app's unit tests and the UI tests on an iPhone Duo. Only some: fastlane test only:YakTests/ShellModelTests"
   lane :test do |options|
     device = options[:device] || "iPhone Duo"

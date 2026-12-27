@@ -16,7 +16,7 @@ import { isSameState, stateOfView } from "@/components/shell/savedViews";
 import { NO_FILTERS, narrowList } from "@/components/shell/threadFilters";
 import { ThreadGroup } from "@/components/shell/ThreadGroup";
 import { repoNamer } from "@/components/shell/repoNames";
-import { legacyGroups, listGroups } from "@/components/shell/threadStates";
+import { isFolded, legacyGroups, listGroups } from "@/components/shell/threadStates";
 import { filterNames, threadViewSections } from "@/components/shell/threadViewSections";
 import { useListMotion, useListPreferences } from "@/components/shell/useListLayout";
 import { useThreadViewActions } from "@/components/shell/ThreadViews";
@@ -281,7 +281,7 @@ export function ThreadListPanel({
                         <ThreadGroup
                             key={group.key}
                             group={group}
-                            isCollapsed={collapsed.includes(group.key)}
+                            isCollapsed={isFolded(group, collapsed)}
                             onToggle={() => toggleGroup(group.key)}
                             activeThreadId={activeThreadId}
                             details={details}

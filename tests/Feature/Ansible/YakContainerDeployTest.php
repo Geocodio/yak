@@ -212,3 +212,9 @@ it('removes exited worker containers before pruning images', function () use ($t
         ->and($all[$indexOf($all, 'Remove exited worker containers')]['ansible.builtin.command']['cmd'])->toContain('docker rm')
         ->and($indexOf($all, 'Remove exited worker containers'))->toBeLessThan($indexOf($all, 'Remove unused Docker images older than a day'));
 });
+
+it('shows no diff of the environment file, which holds secrets', function () {
+    $task = collect(Yaml::parseFile(base_path('ansible/roles/yak-container/tasks/main.yml')))->firstWhere('name', 'Template env file');
+
+    expect($task['diff'])->toBeFalse();
+});

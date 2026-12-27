@@ -1,0 +1,19 @@
+---
+- name: Read the firewall rules
+  ansible.builtin.command: ufw show added
+  register: yak_link_ufw
+  changed_when: false
+  check_mode: false
+
+# A removed runner or a changed address must not stay open: only the rules for yak_link_sources stay.
+- name: Close the link port to addresses that are gone
+  ansible.builtin.command:
+    argv: "{{ ['ufw', 'delete'] + (item | regex_replace('^ufw | comment .*$', '')).split() }}"
+  loop: >-
+    {{ yak_link_ufw.stdout_lines | select('search', "comment 'Yak link'$") | difference(wanted) | list }}
+  vars:
+    # The rules to keep, as ufw writes them.
+    wanted: >-
+      {{ yak_link_sources | map('regex_replace', '^(.*)$',
+         'ufw allow from \1 to any port ' ~ yak_link_port ~ " proto udp comment 'Yak link'") | list }}
+  changed_when: true

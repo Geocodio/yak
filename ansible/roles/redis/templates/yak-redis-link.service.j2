@@ -1,0 +1,11 @@
+# Managed by Ansible (roles/redis).
+[Unit]
+Description=Forward the Redis connections of the runners
+Requires=yak-redis-link.socket
+After=yak-redis-link.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --connections-max=2048 127.0.0.1:6379
+DynamicUser=true
+# Each connection takes two sockets and two pipes, six files.
+LimitNOFILE=16384

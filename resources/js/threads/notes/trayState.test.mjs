@@ -5,11 +5,11 @@ import { notesCountLabel, trayState, trayWhere } from './trayState.ts';
 const note = (number, state, sendKey = null, path = 'resources/js/DealCard.tsx') => ({ id: number, number, state, sendKey, surface: 'code', anchor: { repo: 'acme/widgets', path } });
 
 test('shows nothing without notes', () => {
-    assert.equal(trayState([], [], null).state, 'none');
+    assert.equal(trayState([], [], null, null).state, 'none');
 });
 
 test('ready notes come first', () => {
-    const result = trayState([note(1, 'sent', 'k'), note(2, 'ready')], [], null);
+    const result = trayState([note(1, 'sent', 'k'), note(2, 'ready')], [], null, null);
 
     assert.equal(result.state, 'notes');
     assert.equal(result.count, 1);
@@ -19,25 +19,26 @@ test('ready notes come first', () => {
 test('a set in the queue is waiting, a running set is working', () => {
     const notes = [note(1, 'sent', 'k'), note(2, 'sent', 'k')];
 
-    assert.equal(trayState(notes, ['k'], null).state, 'waiting');
-    assert.equal(trayState(notes, [], 'k').state, 'working');
-    assert.equal(trayState(notes, [], 'k').count, 2);
+    assert.equal(trayState(notes, ['k'], null, null).state, 'waiting');
+    assert.equal(trayState(notes, [], 'k', null).state, 'working');
+    assert.equal(trayState(notes, [], 'k', null).count, 2);
 });
 
-test('the newest answered set is done', () => {
+test('the set answered just now is done, and older answered sets show nothing', () => {
     const notes = [note(1, 'done', 'a'), note(2, 'done', 'b'), note(3, 'done', 'b')];
-    const result = trayState(notes, [], null);
+    const result = trayState(notes, [], null, 'b');
 
     assert.equal(result.state, 'done');
     assert.equal(result.count, 2);
+    assert.equal(trayState(notes, [], null, null).state, 'none');
 });
 
 test('a set with a note still sent is not done', () => {
-    assert.equal(trayState([note(1, 'done', 'a'), note(2, 'sent', 'a')], [], null).state, 'working');
+    assert.equal(trayState([note(1, 'done', 'a'), note(2, 'sent', 'a')], [], null, null).state, 'working');
 });
 
 test('outdated notes alone show nothing', () => {
-    assert.equal(trayState([note(1, 'outdated')], [], null).state, 'none');
+    assert.equal(trayState([note(1, 'outdated')], [], null, null).state, 'none');
 });
 
 test('says where with one note, one place and several places', () => {

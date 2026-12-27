@@ -1,0 +1,11 @@
+# Managed by Ansible. A runner server only answers: it must not reach containers or sandboxes
+# through this server. The first two lines replace this table and leave every other table alone.
+table inet yak_link
+delete table inet yak_link
+table inet yak_link {
+    chain forward {
+        type filter hook forward priority filter; policy accept;
+        iifname "{{ yak_link_interface }}" ct state established,related accept
+        iifname "{{ yak_link_interface }}" drop
+    }
+}

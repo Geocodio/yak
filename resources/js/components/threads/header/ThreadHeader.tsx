@@ -1,9 +1,10 @@
 import { ConfirmDialog, Menu, cn, toast } from '@geocodio/console-ui';
 import { Link, router, usePage } from '@inertiajs/react';
-import { ArrowLeft, Ban, Copy, Hammer, Hand, Lightbulb, Link2, SquareCheck, MessageSquareCode, Moon, MoreHorizontal, MoveRight, PanelRight, Pencil, RotateCcw, Share2, Star, Trash2, Video, XCircle } from 'lucide-react';
+import { AlarmClock, AppWindowMac, ArrowLeft, Ban, Copy, Hammer, Hand, Lightbulb, Link2, SquareCheck, MessageSquareCode, Moon, MoreHorizontal, MoveRight, PanelRight, Pencil, RotateCcw, Share2, Star, Trash2, Video, XCircle } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { THREAD_GROUP, headerActions } from '@/commandPalette/threadPageActions';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
+import { canOpenPanes } from '@/lib/phoneApp';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { StatusPill } from '@/components/threads/StatusPill';
 import { threadStatus } from '@/threads/threadStatus';
@@ -21,6 +22,7 @@ import { ClaimButton, useClaimThread } from '@/components/threads/claim/ClaimBut
 import { HEADER_ICON_BUTTON, ShareButton } from '@/components/threads/share/ShareButton';
 import { ShareThreadDialog } from '@/components/threads/share/ShareThreadDialog';
 import { VisibilityBadge } from '@/components/threads/share/VisibilityBadge';
+import { SnoozeButton, SnoozeSheet, SnoozedLine } from '@/components/threads/snooze/SnoozeMenu';
 import { OnComputerBadge } from '@/components/threads/teleport/OnComputerBadge';
 import { breadcrumbParent } from '@/components/threads/header/breadcrumbParent';
 import { refreshThreadList, toggleStar } from '@/lib/threadStar';
@@ -37,6 +39,7 @@ import type { ClosedInfo } from '@/types/redesign';
 import { update as updateTitle } from '@/routes/threads/title';
 import { ThreadPresence } from '@/components/threads/people/ThreadPresence';
 import { ThreadDockToggles } from '@/threads/dock/ThreadDock';
+import { PaneWindowMenu, openPaneWindow } from '@/threads/window/PaneWindowMenu';
 import { PublicRepoHeaderBadge } from '@/threads/PublicRepoHeaderBadge';
 import { usePublicRepoLimits } from '@/threads/usePublicRepoLimits';
 import { HeldPullRequestButton, OpenPullRequestButton, PullRequestPill, ViewPullRequestButton, requestWalkthrough } from '@/threads/panels/changes/OpenPullRequestButton';
@@ -156,6 +159,11 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     const claim = useClaimThread(thread.id);
     const canClaim = thread.canClaim === true && isOpen && thread.parentThreadId === null;
     const canStar = thread.parentThreadId === null;
+    // An idea has its own rest, and a thread without an owner is claimed first.
+    const canSnooze = canStar && isOpen && !isIdea && thread.canClaim !== true;
+    // A snooze that ended while the page was open says nothing any more.
+    const snoozedUntil = thread.snoozedUntil !== undefined && Date.parse(thread.snoozedUntil) > Date.now() ? thread.snoozedUntil : null;
+    const [isSnoozing, setIsSnoozing] = useState(false);
     // A thread on the person's computer cannot push or open a pull request from Yak. Only the owner publishes a private thread.
     // A thread that only reads has nothing of its own to publish, but the main thread's click also publishes its sub-threads.
     const hasNothingToPublish = readOnlyRepositories(thread).length > 0 && subThreadCount === 0;
@@ -177,11 +185,13 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                 openShareDialog: () => setIsSharing(true),
                 canStar,
                 isStarred: thread.isStarred,
+                canSnooze,
+                snoozedUntil,
                 canClose: canDrive && isOpen,
                 canDelete: canDrive,
                 subThreadCount,
             }),
-        [thread.id, thread.parentThreadId, thread.canShare, thread.visibility, canOpenPullRequest, thread.pullRequestOpening?.state, thread.hasNothingToPublish, publishWarning, isPublicRepo, canStar, thread.isStarred, canDrive, isOpen, subThreadCount],
+        [thread.id, thread.parentThreadId, thread.canShare, thread.visibility, canOpenPullRequest, thread.pullRequestOpening?.state, thread.hasNothingToPublish, publishWarning, isPublicRepo, canStar, thread.isStarred, canSnooze, snoozedUntil, canDrive, isOpen, subThreadCount],
     );
     const pillInput: HeaderPillInput = {
         noticeStatus: threadStatus(notice, 'idle'),
@@ -266,9 +276,12 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
             { key: 'idea-build', label: 'Build it', icon: <Hammer size={14} />, onSelect: build, testId: 'thread-menu-idea-build' },
         ] : []),
         ...(canStar && !isDesktop ? [{ key: 'star', label: thread.isStarred ? 'Remove star' : 'Star thread', icon: <Star size={14} className={cn(thread.isStarred && 'fill-warn text-warn')} />, onSelect: () => toggleStar(thread.id), testId: 'thread-menu-star' }] : []),
+        ...(canSnooze && (!isDesktop || isSnug) ? [{ key: 'snooze', label: snoozedUntil === null ? 'Snooze' : 'Change snooze', icon: <AlarmClock size={14} />, onSelect: () => setIsSnoozing(true), testId: 'thread-menu-snooze' }] : []),
         ...(canDrive ? [{ key: 'rename', label: 'Rename', icon: <Pencil size={14} />, onSelect: startRenaming, testId: 'thread-menu-rename' }] : []),
         { key: 'copy-link', label: 'Copy thread link', icon: <Link2 size={14} />, onSelect: () => copyThreadLink(thread.id), testId: 'thread-menu-copy-link' },
         ...(thread.branch !== null ? [{ key: 'copy-branch', label: 'Copy branch name', icon: <Copy size={14} />, onSelect: () => copyBranchName(thread.branch as string), testId: 'thread-menu-copy-branch' }] : []),
+        // For a keyboard and VoiceOver, which cannot hold a button, and for the narrow page without those buttons.
+        ...(!isIdea && canOpenPanes() ? [{ key: 'pane-window', label: 'Open in its own window', icon: <AppWindowMac size={14} />, submenu: [{ id: 'overview', label: 'Overview' }, ...dockPanels].map(({ id, label }) => ({ key: id, label, onSelect: () => openPaneWindow(thread.id, id), testId: `thread-menu-pane-window-${id}` })), testId: 'thread-menu-pane-window' }] : []),
         ...(canClaim && (!isDesktop || isSnug) ? [{ key: 'claim', label: claim.hasFailed ? 'Could not claim. Try again' : 'Claim thread', icon: <Hand size={14} />, disabled: claim.isClaiming, onSelect: claim.claim, testId: 'thread-menu-claim' }] : []),
         ...(thread.canShare && (!isDesktop || isSnug) ? [{ key: 'share', label: 'Share', icon: <Share2 size={14} />, onSelect: () => setIsSharing(true), testId: 'thread-menu-share' }] : []),
         ...((isIdea ? hasLinearTickets : !isDesktop && hasLinearTickets && !hasLinearIssues) ? [{ key: 'linear', label: isIdea && hasLinearIssues ? 'Linked tickets' : 'Link a Linear ticket', icon: <SquareCheck size={14} />, onSelect: () => setIsLinkingTicket(true), testId: 'thread-menu-linear' }] : []),
@@ -298,9 +311,9 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
 
     return (
         <header className="@container shrink-0 border-b border-hair bg-app px-4 py-2.5 sm:px-5" data-testid="thread-header">
-            {/* On a phone the title starts on the text column of the messages. From `lg` the buttons wrap to a row of their own where they would leave the title less than 10rem. */}
+            {/* On a phone the title starts on the text column of the messages. From `lg` the buttons wrap to a row of their own where they would leave the title less than 10rem, or 14rem where the clock takes some of it. */}
             <div className="flex items-center gap-x-3 gap-y-2 max-sm:gap-2 max-sm:pl-1 lg:flex-wrap">
-                <div className="min-w-0 flex-1 lg:grow-[999] lg:basis-40">
+                <div className={cn('min-w-0 flex-1 lg:grow-[999]', canSnooze ? 'lg:basis-56' : 'lg:basis-40')}>
                     <div className="flex min-w-0 items-center gap-2">
                         {isIdea && (
                             <Link href={ideas.url()} aria-label="Back to Ideas" className="-ml-1.5 inline-flex h-8 shrink-0 items-center gap-1 rounded-control px-1.5 text-[13px] text-muted hover:bg-panel-2 hover:text-body max-lg:h-10" data-testid="idea-back">
@@ -366,6 +379,11 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                                 <Star size={14} className={cn(thread.isStarred && 'fill-warn text-warn')} aria-hidden />
                             </button>
                         )}
+                        {canSnooze && (
+                            <SnoozeButton threadId={thread.id} snoozedUntil={snoozedUntil} label={snoozedUntil === null ? 'Snooze' : 'Change snooze'} testId="thread-snooze" className="-ml-1.5 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-control text-faint hover:bg-panel-2 hover:text-body data-[popup-open]:bg-panel-2 data-[popup-open]:text-body max-lg:hidden">
+                                <AlarmClock size={14} aria-hidden />
+                            </SnoozeButton>
+                        )}
                     </div>
                     {titleError !== null && <p className="mt-0.5 text-[12px] text-fail" role="alert" data-testid="thread-title-error">{titleError}</p>}
                     {/* Below desktop width the header is one line: the repository, source and diff live in Overview and Files. A sub-thread keeps the way to its parent, and a public repo its badge. */}
@@ -428,17 +446,21 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                             className={cn(HEADER_ICON_BUTTON, 'p-0 max-sm:size-10')}
                             data-testid="thread-menu"
                         />
-                        {!isIdea && <button
-                            type="button"
-                            aria-pressed={isRailOpen}
-                            aria-label="Overview"
-                            title="Overview"
-                            data-testid="thread-rail-toggle"
-                            onClick={onToggleRail}
-                            className={cn(HEADER_ICON_BUTTON, 'aria-pressed:bg-panel-2 aria-pressed:text-body max-lg:hidden')}
-                        >
-                            <PanelRight size={14} aria-hidden />
-                        </button>}
+                        {!isIdea && (
+                            <PaneWindowMenu threadId={thread.id} pane="overview" label="Overview" onOpened={() => { if (isRailOpen) { onToggleRail(); } }}>
+                                <button
+                                    type="button"
+                                    aria-pressed={isRailOpen}
+                                    aria-label="Overview"
+                                    title="Overview"
+                                    data-testid="thread-rail-toggle"
+                                    onClick={onToggleRail}
+                                    className={cn(HEADER_ICON_BUTTON, 'aria-pressed:bg-panel-2 aria-pressed:text-body max-lg:hidden')}
+                                >
+                                    <PanelRight size={14} aria-hidden />
+                                </button>
+                            </PaneWindowMenu>
+                        )}
                     </div>
                 </div>
             </div>
@@ -455,6 +477,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                 />
             )}
             {!isIdea && hasLinearTickets && hasLinearIssues && <LinearTicketsButton data={familyLinearIssues} threadId={thread.id} testId="thread-header-linear-tickets-phone" className="mt-2 -ml-8 h-10 w-[calc(100%+2rem)] justify-center sm:hidden" />}
+            {snoozedUntil !== null && <SnoozedLine threadId={thread.id} snoozedUntil={snoozedUntil} />}
             <ThreadLifecycleStrip threadId={thread.id} parentThreadId={thread.parentThreadId} />
             <ConfirmDialog
                 open={confirming === 'close'}
@@ -499,6 +522,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
             {(!isDesktop || isIdea) && hasLinearTickets && <LinearTicketsSheet open={isLinkingTicket} onOpenChange={setIsLinkingTicket} data={isIdea ? { ...familyLinearIssues, canCreate: false } : familyLinearIssues} threadId={thread.id} />}
             {isPickingRest && idea !== undefined && <RestDialog idea={{ id: thread.id, title: thread.title, rest: idea.rest }} onClose={() => setIsPickingRest(false)} />}
             {ideaGoal !== null && <IdeaRequestDialog goal={ideaGoal} onClose={() => setIdeaGoal(null)} />}
+            {canSnooze && <SnoozeSheet open={isSnoozing} onOpenChange={setIsSnoozing} threadId={thread.id} snoozedUntil={snoozedUntil} />}
             {isSharing && <ShareThreadDialog thread={thread} onClose={() => setIsSharing(false)} />}
         </header>
     );

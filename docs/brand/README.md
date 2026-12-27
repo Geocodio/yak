@@ -25,6 +25,7 @@ The wordmark is JetBrains Mono ExtraBold, outlined in every SVG, so no font inst
 - `social-card-1200x630.png` is the share image.
 - `print/` contains the 3D print files (below).
 - `source/` contains the scripts that generate all of the above.
+- `character/` is the animated yak, drawn as SVG in code; [`character/yak-guide.md`](character/yak-guide.md) says how to use it and add variations. Use the flat mark for the logo, favicon and print, the 3D renders for pictures, and this yak for movement inside the product.
 
 ## Printing on a Bambu printer
 

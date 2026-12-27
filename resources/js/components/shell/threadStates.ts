@@ -70,6 +70,8 @@ export type ListGroup = {
     isLoud: boolean;
     /** Nobody owns its threads, so each row offers to claim it. */
     isClaimable?: boolean;
+    /** Folded until the person opens it: its key is stored while it is open, not while it is folded. */
+    startsFolded?: boolean;
 };
 
 /** A row's state, also for a row an older server sent without one. */
@@ -149,6 +151,11 @@ function needsOwnerGroup(data: ThreadListData, grouping: ThreadListGrouping): Li
     return { ...group(grouping, 'needs_owner', NEEDS_OWNER_LABEL, data.needsOwner ?? []), isClaimable: true };
 }
 
+/** Threads the person put aside, in the order they come back. One key for every grouping, so it stays as the person left it. */
+function snoozedGroup(data: ThreadListData): ListGroup {
+    return { ...group('none', 'snoozed', 'Snoozed', data.snoozed ?? []), key: 'open:snoozed', startsFolded: true };
+}
+
 /** Every row once, outside Starred: the server's order, which is the newest thread first. */
 function unstarredRows(data: ThreadListData): ThreadListRow[] {
     const seen = new Set(data.starred.map((row) => row.id));
@@ -176,6 +183,7 @@ export function listGroups(data: ThreadListData, { grouping, subgroup, order }: 
         needsOwnerGroup(data, grouping),
         ...own.slice(loudCount),
         pullRequestGroup(data, grouping),
+        snoozedGroup(data),
     ].filter((candidate) => candidate.rows.length + candidate.pullRequests.length > 0);
 }
 
@@ -184,6 +192,11 @@ export function legacyGroups(data: ThreadListData): ListGroup[] {
     const day = (key: ThreadListRow['group'], title: string) => group('date', key, title, data.threads.filter((row) => row.group === key));
 
     return [group('date', 'starred', 'Starred', data.starred), group('date', 'needs_you', 'Needs you', data.needsYou, true), day('today', 'Today'), day('this_week', 'This week'), day('older', 'Older')].filter((candidate) => candidate.rows.length > 0);
+}
+
+/** Is the group folded, given the keys the person toggled? */
+export function isFolded(candidate: ListGroup, collapsed: string[]): boolean {
+    return collapsed.includes(candidate.key) !== (candidate.startsFolded === true);
 }
 
 /** The collapsed set after the person toggles one group. */
@@ -211,7 +224,7 @@ export function movesRows(before: ThreadListData | null, after: ThreadListData |
 }
 
 function rowIds(data: ThreadListData): Set<string> {
-    return new Set([...data.starred, ...data.needsYou, ...(data.needsOwner ?? []), ...data.threads, ...(data.merged ?? [])].map((row) => row.id));
+    return new Set([...data.starred, ...data.needsYou, ...(data.needsOwner ?? []), ...data.threads, ...(data.merged ?? []), ...(data.snoozed ?? [])].map((row) => row.id));
 }
 
 /** The rows a refresh brought onto the list, such as a thread just started, so each can arrive with a short motion. */
