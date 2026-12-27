@@ -123,6 +123,11 @@ class StartSeparateThreadJob implements ShouldQueue
                 : ResolveExistingWork::start($thread, new PendingExistingWork($this->pullRequest, $this->branch), User::query()->find($task->started_by_user_id));
         }
 
+        if (! $thread->isOpen()) {
+            // Nothing waits any more, so yak:reap-lost-pending must not run the request of a closed thread in a new one.
+            $task->update(['dispatched_at' => null]);
+        }
+
         app(SeparateThreadCard::class)->publish($from, $thread, 'started', $files, $missing);
     }
 

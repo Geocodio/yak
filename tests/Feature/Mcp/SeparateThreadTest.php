@@ -5,6 +5,7 @@ use App\DataTransferObjects\YakToolCall;
 use App\DataTransferObjects\YakToolResult;
 use App\Enums\ConnectionAccess;
 use App\Enums\TaskRunKind;
+use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSource;
 use App\Enums\ThreadStatus;
@@ -326,6 +327,24 @@ it('does not start a thread that was closed or already runs before its files are
     'closed' => [fn (Thread $thread) => $thread->update(['status' => ThreadStatus::Closed])],
     'already running' => [fn (Thread $thread) => TaskRun::factory()->create(['yak_task_id' => $thread->tasks()->sole()->id, 'thread_id' => $thread->id])],
 ]);
+
+it('never runs the request of a thread that was closed before its files are copied', function (bool $isJobLost) {
+    $from = threadAsking($this->person);
+    startSeparate($from, ['files' => ['plan.md']]);
+    separateFrom($from)->update(['status' => ThreadStatus::Closed]);
+
+    if (! $isJobLost) {
+        app()->call([Queue::pushed(StartSeparateThreadJob::class)->sole(), 'handle']);
+    }
+
+    foreach (range(1, 2) as $sweep) {
+        $this->travel(11)->minutes();
+        $this->artisan('yak:reap-lost-pending')->assertSuccessful();
+    }
+
+    Queue::assertNotPushed(RunYakJob::class);
+    expect(separateFrom($from)->tasks()->sole()->status)->toBe(TaskStatus::Cancelled);
+})->with(['the copy ran' => [false], 'the copy was lost' => [true]]);
 
 it('applies a sensitive connection that the turn read after it asked for the thread', function (ConnectionAccess $access, int $files, ThreadVisibility $visibility) {
     Storage::fake('artifacts');
