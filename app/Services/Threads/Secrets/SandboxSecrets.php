@@ -454,8 +454,10 @@ class SandboxSecrets
             if ($start !== null) {
                 $comment = trim(ltrim(implode(' ', array_slice($words, $start)), '#'));
                 // A login that somebody switched off, on one line or on several, reads like an active one.
-                $isLogin = $start === 0 && preg_match('/^(?:(?:default|(?:machine|login|account|password|port|protocol) (?:"[^"]*"|\S+))(?: (?=[^#])|(?= #|$)))+(?:#.*| #.*)?$/', $comment) === 1;
-                $isAfterLogin = $isLogin && ($isAfterLogin || preg_match('/^(?:default|machine|login|account)\b/', $comment) === 1);
+                $isWholeLogin = $start === 0 && preg_match('/^(?:(?:default|(?:machine|login|account|password|port|protocol) (?:"[^"]*"|\S+))(?: (?=[^#])|(?= #|$)))+(?:#.*| #.*)?$/', $comment) === 1;
+                // Other words can stand around it, but "login and password here" is a sentence.
+                $holdsLogin = preg_match('/(?<!\S)(?:machine|login|account) (?!(?:and|or|with|by|via|using|for|name|account|password|[^\w"]) )(?:"[^"]*"|\S*[^\s,.:;]) (?:login|account|port|protocol|password) \S/', $comment) === 1;
+                $isAfterLogin = $holdsLogin || ($isWholeLogin && ($isAfterLogin || preg_match('/^(?:default|machine|login|account)\b/', $comment) === 1));
                 $inComment = self::allMatches('/(?<!\S)password ("[^"]*"|\S+)/', $comment)[1];
                 // In any other comment `password` can be a word of a sentence.
                 array_push($passwords, ...($isAfterLogin ? $inComment : array_filter($inComment, fn (string $word): bool => preg_match('/^[a-z]+(?:[-_\'\/][a-z]+)*[.,:;!?)]*$/i', $word) !== 1)));

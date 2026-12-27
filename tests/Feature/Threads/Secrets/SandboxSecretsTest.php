@@ -383,6 +383,12 @@ it('recognises a password of a .netrc that starts with a #', function () {
     expect($patterns)->toContain('#hunter222!');
 });
 
+it('reads a login that somebody switched off with words around it', function () {
+    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["machine a.example.com login sam password first-pass-1\n# old: machine b.example.com login sam password correct-horse-battery\n# login sam password wrong-horse-battery (old)\n# the login with password authentication-only\n# a machine account password policy-of-ours\n# login name, password required-by-mail\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
+
+    expect($patterns)->toContain('correct-horse-battery', 'wrong-horse-battery')->not->toContain('authentication-only')->not->toContain('password authentication-only')->not->toContain('password policy-of-ours')->not->toContain('password required-by-mail');
+});
+
 it('recognises the login in a Docker config inside a Secret', function () {
     $config = base64_encode('{"auths":{"ghcr.io":{"auth":"' . base64_encode('sam:hunter222') . '"}}}');
     $account = base64_encode('{"type":"service_account","private_key":"short-key-1"}');
