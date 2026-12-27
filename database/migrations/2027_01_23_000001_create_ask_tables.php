@@ -34,7 +34,7 @@ return new class extends Migration
             $table->string('activity', 120)->nullable();
             $table->string('failure', 32)->nullable();
             $table->dateTime('retry_at')->nullable();
-            $table->string('page_path', 500)->nullable();
+            $table->text('page_path')->nullable();
             $table->text('page_title')->nullable();
             $table->unsignedTinyInteger('attempts')->default(0);
             $table->boolean('is_new_session')->default(false);

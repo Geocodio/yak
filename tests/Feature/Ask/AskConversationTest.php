@@ -104,7 +104,7 @@ describe('one question', function (): void {
     });
 
     test('the text is encrypted in the database', function (): void {
-        $message = askYak($this->person, 'A secret plan');
+        $message = askYak($this->person, 'A secret plan', '/threads?query=secret');
         askClaudeSays(askSessionOf($this->person), askClaudeAnswers('A secret answer'));
 
         expect(json_encode(DB::table('ask_messages')->find($message->id)))->not->toContain('secret');

@@ -46,6 +46,7 @@ class AskMessage extends Model
             'state' => AskMessageState::class,
             'question' => 'encrypted',
             'answer' => 'encrypted',
+            'page_path' => 'encrypted',
             'page_title' => 'encrypted',
             'failure' => AskFailure::class,
             'retry_at' => 'immutable_datetime',
