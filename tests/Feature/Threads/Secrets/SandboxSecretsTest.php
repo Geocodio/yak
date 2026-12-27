@@ -414,6 +414,12 @@ it('takes a heading below a complete login for ordinary text', function () {
     expect(explode("\n", ($this->file)(SandboxSecrets::script([], [$value], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns')))->toContain('first-pass-1')->not->toContain('authentication-method');
 });
 
+it('takes a sign behind the word password in a comment for no password', function () {
+    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["# login and password = the ones of the vault\n# password - see the vault\nmachine a.example.com login sam password first-pass-1\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
+
+    expect($patterns)->toContain('first-pass-1')->not->toContain('password =')->not->toContain('password -');
+});
+
 it('recognises the login in a Docker config inside a Secret', function () {
     $config = base64_encode('{"auths":{"ghcr.io":{"auth":"' . base64_encode('sam:hunter222') . '"}}}');
     $account = base64_encode('{"type":"service_account","private_key":"short-key-1"}');
