@@ -164,7 +164,9 @@ class CreateThread extends YakTool
                 isPublishConfirmed: $from === null && $visibility === ThreadVisibility::Private,
                 context: $from === null ? null : [YakTask::STARTED_FROM_THREAD => $from->id, YakTask::STARTED_FROM_OUTSIDE_TEXT => app(OutsideText::class)->started($from)],
                 claim: $from === null ? null : function (YakTask $task) use ($caller, $continues, $files): void {
-                    ThreadTarget::carryFromCaller($caller, Thread::query()->withoutGlobalScopes()->findOrFail($task->thread_id));
+                    $started = Thread::query()->withoutGlobalScopes()->findOrFail($task->thread_id);
+                    $started->forceFill(['holds_text_of_another_thread' => true])->save();
+                    ThreadTarget::carryFromCaller($caller, $started);
 
                     // If the start is lost after the commit, yak:reap-lost-pending finds the task by this stamp. The check of a
                     // branch or pull request has its own run instead, but that run starts only after the files are copied.

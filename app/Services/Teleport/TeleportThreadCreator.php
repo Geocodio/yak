@@ -47,6 +47,7 @@ class TeleportThreadCreator
             'owner_user_id' => $user->id,
             'created_by_user_id' => $user->id,
             'continued_from_thread_id' => $continuedFrom?->id,
+            'holds_text_of_another_thread' => $continuedFrom !== null && $continuedFrom->holds_text_of_another_thread,
             'kind' => ThreadKind::General,
             'source' => ThreadSource::Teleport,
             'owner_side' => ThreadOwnerSide::Device,

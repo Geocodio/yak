@@ -89,6 +89,7 @@ it('starts a thread of its own when a person asks, and leaves a card', function 
     expect($result->isError)->toBeFalse($result->content)
         ->and($result->content)->toContain($thread->public_id, 'nothing comes back here')
         ->and($thread->parent_thread_id)->toBeNull()
+        ->and($thread->holds_text_of_another_thread)->toBeTrue()
         ->and($thread->repo)->toBe('acme/docs')
         ->and($thread->source)->toBe(ThreadSource::Dashboard)
         ->and($thread->owner_user_id)->toBe($this->person->id)

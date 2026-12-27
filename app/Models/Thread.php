@@ -164,6 +164,7 @@ use Illuminate\Support\Str;
  * @property bool $is_automation_setup A read-only thread that proposes an automation.
  * @property int $page_revision
  * @property bool $has_public_repo_limits
+ * @property bool $holds_text_of_another_thread Claude wrote its first request, or that of a thread it goes on from, in another thread.
  * @property bool $is_idea
  * @property CarbonImmutable|null $idea_let_go_at
  * @property CarbonImmutable|null $idea_rested_at since when it rests; kept after its day came until somebody opens it or writes in it
@@ -201,6 +202,7 @@ class Thread extends Model
         'needs_sandbox_restart' => false,
         'has_public_repo_limits' => false,
         'builds_on_existing_branch' => false,
+        'holds_text_of_another_thread' => false,
         'is_idea' => false,
     ];
 
@@ -277,6 +279,7 @@ class Thread extends Model
             'walkthrough_requested_at' => 'immutable_datetime',
             'walkthrough_filming_skipped_at' => 'immutable_datetime',
             'all_ready_notified_at' => 'immutable_datetime',
+            'holds_text_of_another_thread' => 'boolean',
             'is_idea' => 'boolean',
             'idea_let_go_at' => 'immutable_datetime',
             'idea_rested_at' => 'immutable_datetime',

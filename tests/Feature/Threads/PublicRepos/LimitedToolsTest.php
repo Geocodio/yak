@@ -307,8 +307,7 @@ it('reads no thread of its own repository that used a tool which can bring priva
 
 it('reads no separate thread, which text of another thread started, unless a person asked', function (): void {
     $thread = limitedToolsThread();
-    $target = limitedToolsThread(['result_summary' => 'Fixed the parser.']);
-    YakTask::factory()->create(['thread_id' => $target->id, 'repo' => $target->repo, 'context' => json_encode([YakTask::STARTED_FROM_THREAD => 1])]);
+    $target = limitedToolsThread(['result_summary' => 'Fixed the parser.', 'holds_text_of_another_thread' => true]);
 
     actAs(null);
     expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $target->public_id])->content)->toBe(ThreadTarget::NOT_FOUND)
@@ -318,21 +317,20 @@ it('reads no separate thread, which text of another thread started, unless a per
     expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $target->public_id])->content)->toContain('Fixed the parser.');
 });
 
-it('reads no separate thread after its request moved on with /clear, unless a person asked', function (): void {
+it('reads no thread that goes on from a separate thread, also when a thread between them is deleted', function (): void {
     $thread = limitedToolsThread();
-    $target = limitedToolsThread(['result_summary' => 'Fixed the parser.']);
-    $task = YakTask::factory()->create(['thread_id' => $target->id, 'repo' => $target->repo, 'context' => json_encode([YakTask::STARTED_FROM_THREAD => 1])]);
-    $second = app(ThreadFactory::class)->continuing($target, $task);
-    $third = app(ThreadFactory::class)->continuing($second, $task->fresh());
+    $target = limitedToolsThread(['holds_text_of_another_thread' => true]);
+    YakTask::factory()->create(['thread_id' => $target->id, 'repo' => $target->repo]);
+    // `/clear` moves the latest task only, so the first request stays behind.
+    $second = app(ThreadFactory::class)->continuing($target, YakTask::factory()->create(['thread_id' => $target->id, 'repo' => $target->repo]));
+    $third = app(ThreadFactory::class)->continuing($second, $second->tasks()->sole());
+    $second->delete();
 
     actAs(null);
-    foreach ([$target, $second, $third] as $readable) {
-        expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $readable->public_id])->content)->toBe(ThreadTarget::NOT_FOUND)
-            ->and(callLimitedToolsTool($thread, 'find_threads')->content)->not->toContain($readable->public_id);
+    foreach ([$target, $third] as $unreadable) {
+        expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $unreadable->public_id])->content)->toBe(ThreadTarget::NOT_FOUND)
+            ->and(callLimitedToolsTool($thread, 'find_threads')->content)->not->toContain($unreadable->public_id);
     }
-
-    actAs(User::factory()->create());
-    expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $target->public_id])->content)->toContain('Fixed the parser.');
 });
 
 it('leaves other repositories and ticket links out of the first message of a limited thread', function (): void {
