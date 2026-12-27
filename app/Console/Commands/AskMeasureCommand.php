@@ -34,13 +34,12 @@ class AskMeasureCommand extends Command
             return self::FAILURE;
         }
 
-        if (is_string($this->option('model')) && $this->option('model') !== '') {
-            config(['yak.ask.model' => $this->option('model')]);
-        }
-
+        $model = is_string($this->option('model')) && $this->option('model') !== '' ? $this->option('model') : null;
         $rows = [];
 
         foreach ($questions as $index => $question) {
+            // A worker can start a question too. The choice ends by itself when this command is stopped halfway.
+            $sessions->useModel($person, $model, self::LONGEST_SECONDS + 60);
             $message = AskMessage::query()->create(['user_id' => $person->id, 'state' => AskMessageState::Waiting, 'question' => $question, 'asked_at_ms' => AskMessage::nowInMilliseconds()]);
             $sessions->advance($person);
             $deadline = now()->addSeconds(self::LONGEST_SECONDS);
@@ -53,6 +52,7 @@ class AskMeasureCommand extends Command
             $this->components->info('Question ' . ($index + 1) . ' of ' . count($questions) . ": {$message->state->value}");
         }
 
+        $sessions->useModel($person, null);
         $this->table(['#', 'State', 'New session', 'First sign (ms)', 'First word (ms)', 'Full answer (ms)'], $rows);
 
         foreach ([3 => 'First sign', 4 => 'First word', 5 => 'Full answer'] as $column => $label) {

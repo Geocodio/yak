@@ -326,6 +326,9 @@ test('the measuring command prints the times and none of the text', function ():
         ->doesntExpectOutputToContain('What is a thread?')
         ->assertSuccessful();
 
-    expect(askSessionOf($this->person)->model)->toContain('haiku');
+    // The model reaches the workers through the cache: the config of this process is the same as before.
+    expect(askSessionOf($this->person)->model)->toContain('haiku')->and(config('yak.ask.model'))->toBe('sonnet');
+    askYak($this->person, 'A question after it');
+    expect(askSessionOf($this->person)->model)->toContain('sonnet');
     unlink($file);
 });

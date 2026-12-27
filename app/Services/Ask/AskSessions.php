@@ -51,6 +51,12 @@ class AskSessions
         private readonly ClaudeModelCatalog $models,
     ) {}
 
+    /** Uses another model for this person for a while, also in the queue workers. Null goes back to the configured one. */
+    public function useModel(User $person, ?string $model, int $seconds = 0): void
+    {
+        $model === null ? Cache::forget("ask:model:{$person->id}") : Cache::put("ask:model:{$person->id}", $model, $seconds);
+    }
+
     /** Gives Claude the person's oldest waiting question, unless one is still in work. */
     public function advance(User $person): void
     {
@@ -86,7 +92,7 @@ class AskSessions
             return false;
         }
 
-        $model = $this->models->resolve((string) config('yak.ask.model'));
+        $model = $this->models->resolve((string) (Cache::get("ask:model:{$person->id}") ?? config('yak.ask.model')));
 
         if ($session !== null && ! $this->fits($session, $account, $model)) {
             $this->end($session);
