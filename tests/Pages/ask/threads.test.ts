@@ -25,7 +25,7 @@ test('clear work starts a thread at once from the palette', async ({ yak, page }
     await expect(page.getByTestId('palette-start-thread')).toContainText('acme/billing');
     await page.getByTestId('app-palette').press('Enter');
 
-    expect((await yak.waitForSent('POST', '/ask/threads')).body).toMatchObject({ title: 'Fix the login redirect in billing', repo: 'acme/billing', mode: 'fix', message_id: null, description: 'Fix the login redirect in billing' });
+    expect((await yak.waitForSent('POST', '/ask/threads')).body).toMatchObject({ title: 'Fix the login redirect in billing', repo: 'acme/billing', mode: 'fix', message_id: null, description: 'Fix the login redirect in billing', has_seen_title: 0 });
     await expect(page.getByTestId('ask-peek')).toHaveText('Thread started');
     await page.getByTestId('ask-yak').click();
     await expect(page.locator('#ask-95').getByTestId('ask-thread')).toHaveAttribute('href', started.url);
@@ -45,7 +45,7 @@ test('an answer becomes a thread with the text the person chose', async ({ yak, 
     await page.getByTestId('ask-draft-start').click();
 
     const { body } = await yak.waitForSent('POST', '/ask/threads');
-    expect(body).toMatchObject({ title: 'Keep the logs for 60 days', repo: 'acme/app', mode: 'fix', visibility: 'private', pictures: [] });
+    expect(body).toMatchObject({ title: 'Keep the logs for 60 days', repo: 'acme/app', mode: 'fix', visibility: 'private', pictures: [], has_seen_title: 1 });
     expect(body.description).toMatch(/^Keep the logs for 60 days\n\nErrors too, please\.\n\nWhat we know:/);
     expect(body.description).toContain('Errors stay 90 days.');
     expect(body.description).not.toContain('Audit lines never expire.');

@@ -141,7 +141,7 @@ describe('a thread from the conversation', function (): void {
     beforeEach(function (): void {
         Repository::factory()->create(['slug' => 'acme/app', 'name' => 'app', 'is_default' => true]);
         $this->message = AskMessage::factory()->answered('Two rules match. secret-plan stays here.')->create(['user_id' => $this->person->id, 'question' => 'Why does login redirect twice?']);
-        $this->body = ['send_key' => (string) Str::uuid(), 'message_id' => $this->message->id, 'title' => 'Fix the login redirect', 'repo' => 'acme/app', 'mode' => 'fix', 'description' => "Fix the login redirect\n\nWhat we know:\n- Two rules match."];
+        $this->body = ['send_key' => (string) Str::uuid(), 'message_id' => $this->message->id, 'title' => 'Fix the login redirect', 'has_seen_title' => true, 'repo' => 'acme/app', 'mode' => 'fix', 'description' => "Fix the login redirect\n\nWhat we know:\n- Two rules match."];
     });
 
     test('is a normal thread with exactly the text the person saw', function (): void {
@@ -186,6 +186,12 @@ describe('a thread from the conversation', function (): void {
 
         expect(Thread::query()->sole()->visibility)->toBe(ThreadVisibility::Private);
     })->with(['the answer got lost' => [true], 'the line got lost' => [false]]);
+
+    test('started at once from the palette still gets a better title', function (): void {
+        $this->postJson('/ask/threads', [...$this->body, 'message_id' => null, 'has_seen_title' => 0])->assertCreated();
+
+        expect(Thread::query()->sole()->title_source)->toBe(ThreadTitleSource::FirstLine);
+    });
 
     test('is private when the threads of this person start private', function (): void {
         $this->person->forceFill(['default_thread_visibility' => ThreadVisibility::Private])->save();

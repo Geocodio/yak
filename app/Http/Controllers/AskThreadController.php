@@ -59,6 +59,7 @@ class AskThreadController extends Controller
             $sensitive = $conversation->sensitiveConnections($person, $message, array_map(intval(...), $request->validated('pictures', [])));
             // Data of a sensitive connection makes a thread private, as a call in the thread itself does.
             $visibility = $sensitive->isNotEmpty() ? ThreadVisibility::Private : ($request->enum('visibility', ThreadVisibility::class) ?? $person->default_thread_visibility);
+            $hasSeenTitle = $request->boolean('has_seen_title');
             $attachments = $this->attachPictures($request, $person);
 
             try {
@@ -73,10 +74,14 @@ class AskThreadController extends Controller
                     sendKey: $key,
                     visibility: $visibility,
                     isPublishConfirmed: $visibility === ThreadVisibility::Private && $sensitive->isEmpty(),
-                    claim: function (YakTask $task) use ($sensitivity, $sensitive, $person): void {
+                    claim: function (YakTask $task) use ($hasSeenTitle, $sensitivity, $sensitive, $person): void {
                         $thread = $task->thread()->withoutGlobalScopes()->firstOrFail();
-                        // The person saw this title and could change it, so no generated one takes its place.
-                        $thread->update(['title_source' => ThreadTitleSource::Typed]);
+
+                        // A title that the person saw in the form stays. One cut from the text of the palette gets a better one.
+                        if ($hasSeenTitle) {
+                            $thread->update(['title_source' => ThreadTitleSource::Typed]);
+                        }
+
                         $sensitivity->recordUses($thread, $sensitive, $person);
                     },
                     title: $request->string('title')->toString(),

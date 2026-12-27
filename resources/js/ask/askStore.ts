@@ -18,7 +18,7 @@ export type AskPage = { path: string; title: string };
 export type Unsent = { /** Goes along, so the server takes a second try for the same one. */ key: string; kind: 'question' | 'thread'; text: string; page: AskPage | null; /** `draft` waits for the person, who still changes the thread. */ status: 'sending' | 'offline' | 'failed' | 'draft'; error: string | null; /** The question that failed, whose place this one takes. */ insteadOf?: number };
 
 /** A thread that the person can still change before anybody else reads it. */
-export type ThreadDraft = { sendKey: string; title: string; repo: string | null; mode: ThreadKind; /** Null until the person picks one: the server then uses what they prefer. */ visibility: 'team' | 'private' | null; facts: Fact[]; /** The person's own words beside the facts. */ added: string; isStarting: boolean; error: string | null; isAccountProblem: boolean };
+export type ThreadDraft = { sendKey: string; title: string; /** Whether the person saw the title in the form, so that it stays. */ hasSeenTitle?: boolean; repo: string | null; mode: ThreadKind; /** Null until the person picks one: the server then uses what they prefer. */ visibility: 'team' | 'private' | null; facts: Fact[]; /** The person's own words beside the facts. */ added: string; isStarting: boolean; error: string | null; isAccountProblem: boolean };
 
 export type AskSnapshot = {
     load: 'loading' | 'ready' | 'failed';
@@ -429,7 +429,7 @@ export async function startThread(key: string, messageId?: number): Promise<void
 
     try {
         const pictures = draft.facts.flatMap((fact) => (fact.isTaken && fact.picture !== undefined ? [fact.picture] : []));
-        const answer = await send<{ message: AskMessage }>(threadsStore.url(), await withDrawings(pictures, { send_key: draft.sendKey, message_id: messageId ?? null, title: draft.title.trim(), repo: draft.repo, mode: draft.mode, visibility: draft.visibility, description: descriptionFrom(draft.title.trim(), draft.facts, draft.added) }));
+        const answer = await send<{ message: AskMessage }>(threadsStore.url(), await withDrawings(pictures, { send_key: draft.sendKey, message_id: messageId ?? null, title: draft.title.trim(), has_seen_title: draft.hasSeenTitle ? 1 : 0, repo: draft.repo, mode: draft.mode, visibility: draft.visibility, description: descriptionFrom(draft.title.trim(), draft.facts, draft.added) }));
 
         if (answer !== null) {
             keep(answer.message);

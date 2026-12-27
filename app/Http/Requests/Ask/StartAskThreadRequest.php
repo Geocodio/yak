@@ -22,6 +22,8 @@ class StartAskThreadRequest extends FormRequest
             // The same key for a second try, so a lost answer never starts the thread twice.
             'send_key' => ['required', 'uuid'],
             'message_id' => ['nullable', 'integer'],
+            // False for work that starts at once from the palette, where the title is only the start of the text.
+            'has_seen_title' => ['boolean'],
             'title' => ['required', 'string', 'max:120'],
             'repo' => ['required', 'string', function (string $attribute, mixed $value, Closure $fail): void {
                 if (Repository::findBySlugOrAlias((string) $value)?->is_active !== true) {
