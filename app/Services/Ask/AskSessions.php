@@ -135,12 +135,14 @@ class AskSessions
         $session = AskSession::query()->create([
             'user_id' => $person->id,
             'claude_account_id' => $account->id,
-            'room' => $this->room->ensure(),
+            // Named before the room is made: the sweep keeps every room that a live session names.
+            'room' => AskRoom::name(),
             'model' => $model,
             'last_used_at' => now(),
         ]);
 
         try {
+            $this->room->ensure();
             $this->room->admit($session);
             $placeholder = $this->placeholders->issue($session->placeholderSubject(), $account, $this->room->address($session->room), $session->room);
             $this->streams->register($session->channel());

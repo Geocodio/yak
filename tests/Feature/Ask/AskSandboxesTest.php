@@ -180,6 +180,27 @@ test('a room of an earlier version goes when its last session ended', function (
     Process::assertRan(fn ($process): bool => askCommand($process) === 'incus delete yak-ask-room-old --force');
 });
 
+test('the sweep keeps a room that is still being made', function (): void {
+    config(['yak.ask.enabled' => false]);
+    $swept = null;
+    $made = false;
+    askHost([
+        'incus list ' . AskRoom::PREFIX => function () use (&$made) {
+            return Process::result($made ? AskRoom::name() . ",RUNNING\n" : '');
+        },
+        'incus start' => function () use (&$swept, &$made) {
+            $made = true;
+            $swept = app(AskRoom::class)->deleteOld();
+
+            return Process::result('');
+        },
+    ]);
+
+    askYak($this->person);
+
+    expect($swept)->toBe(0)->and(askSessionOf($this->person)->room)->toBe(AskRoom::name());
+});
+
 test('the room is made once from the base template, with nothing private in it', function (): void {
     askHost(['incus list ' . AskRoom::PREFIX => '']);
     app(AskRoom::class)->ensure();
