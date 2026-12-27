@@ -82,6 +82,12 @@ class ThreadRecovery
             && $thread->restore_requested_at->greaterThan(now()->subSeconds(self::RESTORE_GUARD_SECONDS));
     }
 
+    /** True for a sub-thread whose first start failed: rebuilding its sandbox would leave its brief unread. */
+    public static function hasFailedFirstStart(Thread $thread): bool
+    {
+        return $thread->isChild() && SubThreadState::failedStarts(collect([$thread]), StackListing::states(collect([$thread]))) !== [];
+    }
+
     /**
      * False when a restore already runs or is queued and nothing was dispatched. The queued record is the
      * thread's `restore_requested_at`, set under the thread row lock, so repeated calls dispatch one job.
@@ -91,7 +97,7 @@ class ThreadRecovery
     public function retryRestore(Thread $thread, ?User $actor = null): bool
     {
         // A sub-thread whose first start failed has a brief nobody has worked on, so the retry is the start itself.
-        if ($thread->isChild() && SubThreadState::failedStarts(collect([$thread]), StackListing::states(collect([$thread]))) !== []) {
+        if (self::hasFailedFirstStart($thread)) {
             return app(StackActions::class)->rerun($thread, $actor, isPersonRequest: $actor !== null);
         }
 
