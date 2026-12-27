@@ -154,6 +154,7 @@ test('waits for an image, and tries again when it did not load', async ({ yak, p
 
     await expect(panel(page)).toContainText('This image did not load.');
     await panel(page).getByRole('button', { name: 'Try again' }).click();
+    await expect(panel(page).locator('img[data-linear-image]')).toHaveAttribute('src', /\/images\//);
     await expect(panel(page).getByText('This image did not load.')).toHaveCount(0);
 });
 
