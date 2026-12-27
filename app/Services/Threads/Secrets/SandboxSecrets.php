@@ -447,7 +447,7 @@ class SandboxSecrets
         $isValue = false;
 
         // A login with the name of its user, not a sentence such as "login uses password authentication".
-        $user = '(?:login|account) (?!(?:with|by|via|using|uses?|is|has|needs?|requires?|takes|expects|and|or)(?: |$))\S+(?: |$)';
+        $user = '(?:login|account) (?!(?:with|by|via|using|uses?|is|has|needs?|requires?|takes|expects|and|or|details?|data|info|names?|page|form|here|below|above)(?: |$))\S+(?: |$)';
         $lines = explode("\n", $value);
 
         foreach ($lines as $number => $line) {
@@ -464,11 +464,11 @@ class SandboxSecrets
                 // Other words can stand around it, but "login and password here" is a sentence.
                 $holdsLogin = preg_match('/(?<!\S)(?:machine|login|account) (?!(?:and|or|with|by|via|using|for|name|account|password|[^\w"]) )(?:"[^"]*"|\S*[^\s,.:;]) (?:login|account|port|protocol|password) \S/', $comment) === 1;
                 // Surely no sentence, such as "login requires password authentication": a machine with the name of a host, a
-                // machine with a user, or a user or a password beside each other on the lines below a machine.
+                // machine with a user, or a user and a password on two lines below a machine, also below an active one.
                 $isSure = (($isWholeLogin || $holdsLogin) && preg_match('/(?<!\S)machine "?(?:localhost|[^\s"]+\.[a-z0-9-]+)(?::\d+)?"?(?: |$)/i', $comment) === 1)
-                    || ($isWholeLogin && preg_match("/^(?:machine \\S+|default) (?:{$user}|password \\S+ (?:login|account) )/", $comment) === 1)
-                    || ($isWholeLogin && ($switchedOff === 'opened' || $isWaiting) && preg_match("/^{$user}/", $comment) === 1)
-                    || ($isWholeLogin && $switchedOff === 'opened' && preg_match("/^#+ ?{$user}/", trim((string) preg_replace('/\s+/', ' ', $lines[$number + 1] ?? ''))) === 1);
+                    || ($isWholeLogin && preg_match("/^(?:machine \\S+|default) (?:(?:port|protocol) \\S+ )*(?:{$user}|password \\S+ (?:login|account) )/", $comment) === 1)
+                    || ($isWholeLogin && ($switchedOff === 'opened' || $active !== []) && preg_match("/^{$user}/", $comment) === 1)
+                    || ($isWholeLogin && ($switchedOff === 'opened' || $isWaiting) && preg_match("/^#+ ?{$user}/", trim((string) preg_replace('/\s+/', ' ', $lines[$number + 1] ?? ''))) === 1);
                 $switchedOff = match (true) {
                     $isSure || ($isWholeLogin && $switchedOff === 'sure') => 'sure',
                     $isWholeLogin && preg_match($switchedOff === 'opened' ? '/^(?:default|machine|port|protocol)\b/' : '/^(?:default|machine)\b/', $comment) === 1 => 'opened',

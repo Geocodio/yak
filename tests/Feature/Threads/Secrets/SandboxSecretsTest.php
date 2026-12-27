@@ -444,6 +444,7 @@ it('takes a sentence about a login in a comment of a .netrc for text', function 
     'machine a.example.com needs password authentication',
     'default login uses password authentication', 'default login is password authentication', "login details\n# password authentication", "login uses\n# password authentication", "machine names\n# password authentication",
     "machine b.example.com login sam password x\n# password authentication",
+    "\nmachine b.example.com\n# login details\n# password authentication\nlogin alex password x", "\nmachine b.example.com login alex password x\n# login name\n# password authentication",
     "default\n# login uses password authentication", "machine names\n# login uses password authentication", "machine names\n# password authentication\n# login uses it",
 ]);
 
@@ -457,6 +458,7 @@ it('recognises a password of one word in a login that somebody switched off', fu
     "# machine gitlab\n#   login sam\n#   password correcthorsebattery", "# default\n#   login sam\n#   password correcthorsebattery",
     "# machine gitlab\n# port 993\n# login sam\n# password correcthorsebattery",
     "# machine gitlab\n# port 993\n# protocol imap\n# login sam\n# password correcthorsebattery",
+    '# machine gitlab port 993 login sam password correcthorsebattery', "machine gitlab login alex password second-pass-2\n# login sam\n# password correcthorsebattery", "machine gitlab\n# password correcthorsebattery\n# login sam\nlogin alex password second-pass-2",
     "# machine gitserver login sam\n# password correcthorsebattery", "machine gitlab\n# login sam\n# password correcthorsebattery\nlogin alex password second-pass-2", "# machine gitlab\n# password correcthorsebattery\n# login sam", "# machine gitlab\r\n# password correcthorsebattery\r\n#\tlogin   sam\r", "# machine gitlab\n# protocol imap\n# login sam\n# password correcthorsebattery", "# machine gitlab\n# login svc-password\n# password correcthorsebattery", "# machine gitlab\n# login sam (password below)\n# password correcthorsebattery", '# machine gitserver password correcthorsebattery login sam',
 ]);
 
