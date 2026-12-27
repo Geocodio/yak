@@ -209,15 +209,40 @@ test.describe('when newer data arrives in the open form', () => {
         await expect(repo(page)).toContainText('api');
     });
 
-    test('a pick of the person stays, and so does the default it is measured against', async ({ yak, page }) => {
+    test('a pick of the person stays, and is kept as one when it is the new default', async ({ yak, page }) => {
         const arrive = await openOnEarlierData(yak, page, { defaultRepo: 'acme/site' });
         await repo(page).click();
+        await page.getByTestId('repo-option').filter({ hasText: 'site' }).click();
+        await expect(repo(page)).toContainText('site');
+
+        await arrive();
+        await page.getByTestId('start-thread-description').fill('Fix the footer');
+        await expect.poll(() => storedDraft(page)).toMatchObject({ description: 'Fix the footer', repo: 'acme/site' });
+        await expect(repo(page)).toContainText('site');
+    });
+
+    test('a picked pull request stays when another default repository arrives', async ({ yak, page }) => {
+        yak.answer('GET', '/threads/new/existing-work', { json: { state: 'ready', data: null, pullRequests: [{ repo: 'acme/app', number: 12, title: 'Add a footer', branch: 'footer', isFork: false, thread: null }], branches: [] } });
+        const arrive = await openOnEarlierData(yak, page, { defaultRepo: 'acme/site' });
+        await page.keyboard.insertText('Fix the checks of https://github.com/acme/app/pull/12');
+        await expect(page.getByTestId('work-chip')).toContainText('#12 Add a footer');
+
+        await arrive();
+        await expect(repo(page)).toContainText('app');
+        await expect(page.getByTestId('work-chip')).toContainText('#12 Add a footer');
+    });
+
+    test('a repository picked meanwhile stays when the one of the pull request arrives', async ({ yak, page }) => {
+        const { repos } = savedPage('new-thread/ready').props;
+        yak.answer('GET', '/threads/new/existing-work', { json: { state: 'ready', data: null, pullRequests: [{ repo: 'acme/site', number: 12, title: 'Add a footer', branch: 'footer', isFork: false, thread: null }], branches: [] } });
+        const arrive = await openOnEarlierData(yak, page, {}, { pullRequest: { repo: 'acme/site', number: 12 } }, { repos: repos.filter(({ slug }: { slug: string }) => slug !== 'acme/site') });
+        await repo(page).click();
         await page.getByTestId('repo-option').filter({ hasText: 'api' }).click();
-        await expect(repo(page)).toContainText('api');
 
         await arrive();
         await expect(repo(page)).toContainText('api');
-        expect(await storedDraft(page)).toMatchObject({ repo: 'acme/api' });
+        await expect(page.getByTestId('work-chip')).toHaveText('New branch');
+        expect(yak.sentTo('GET', '/threads/new/existing-work').filter(({ query }) => query.number === '12')).toEqual([]);
     });
 });
 
