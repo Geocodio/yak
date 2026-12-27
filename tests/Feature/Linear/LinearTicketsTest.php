@@ -412,7 +412,7 @@ it('gives the list the state, labels and pull requests of a ticket the way Linea
     $pull = fn (int $number, array $metadata): array => ['title' => "Pull {$number}", 'url' => "https://github.com/acme/app/pull/{$number}", 'metadata' => $metadata];
     fakeLinearTickets(['mine' => [
         ticketNode('ENG-1', [
-            'state' => ['name' => 'In Review', 'type' => 'started', 'color' => '#0f783c', 'position' => 2],
+            'state' => ['name' => 'In Progress', 'type' => 'started', 'color' => '#0f783c', 'position' => 1],
             'labels' => ['nodes' => [['name' => 'Bug', 'color' => '#eb5757'], ['name' => 'Odd', 'color' => 'red;background:url(x)']]],
             'attachments' => ['nodes' => [$pull(1, ['status' => 'merged']), $pull(2, ['status' => 'inReview']), $pull(3, ['status' => 'open', 'draft' => true]), $pull(4, []), $pull(1, ['status' => 'merged']), ['title' => 'No pull request', 'url' => 'javascript:alert(1)/pull/9', 'metadata' => []]]],
             'parent' => ['identifier' => 'ENG-9'],
@@ -422,7 +422,8 @@ it('gives the list the state, labels and pull requests of a ticket the way Linea
 
     $ticket = listedTickets()['ENG-1'];
 
-    expect($ticket)->toMatchArray(['stateColor' => '#0f783c', 'stateProgress' => 0.5, 'parentIdentifier' => 'ENG-9', 'cycleSpan' => ['label' => 'Cycle 7', 'startsAt' => '2026-03-01', 'endsAt' => '2026-03-08'], 'labels' => [['name' => 'Bug', 'color' => '#eb5757'], ['name' => 'Odd', 'color' => '#95a2b3']]])
+    expect($ticket)->toMatchArray(['stateColor' => '#0f783c', // The first of the three started states of the team.
+        'stateProgress' => 0.25, 'parentIdentifier' => 'ENG-9', 'cycleSpan' => ['label' => 'Cycle 7', 'startsAt' => '2026-03-01', 'endsAt' => '2026-03-08'], 'labels' => [['name' => 'Bug', 'color' => '#eb5757'], ['name' => 'Odd', 'color' => '#95a2b3']]])
         ->and(array_column($ticket['pullRequests'], 'state', 'number'))->toBe([1 => 'merged', 2 => 'open', 3 => 'draft', 4 => null]);
 });
 
