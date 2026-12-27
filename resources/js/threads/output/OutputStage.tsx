@@ -86,6 +86,8 @@ type Props = {
     loadCount?: number;
     /** Told when the frame's notes script becomes ready, and when a new page loads in the frame. */
     onReadyChange?: (isReady: boolean) => void;
+    /** Told how many pages have started in the frame, so that each new one counts. */
+    onStartCountChange?: (count: number) => void;
     /** Told the page the frame is on, as its notes script reports it; null before the first report. */
     onLocationChange?: (path: string | null) => void;
     /** Told when the framed page says that it is empty or that its app does not answer. */
@@ -120,7 +122,7 @@ function boxStyle(rect: FrameRect, scroll: { x: number; y: number }): React.CSSP
  * pointer, a pin at each noted element, and the editor for a new note. The frame keeps showing the version it had
  * while an editor is open, and comes back to the same scroll position when it switches to a newer one.
  */
-export function OutputStage({ src, title, target, sandbox = 'allow-scripts', referrerPolicy = 'same-origin', origin = null, onFrameLoad, loadCount = 0, onReadyChange, onLocationChange, onPageStateChange, isNoteMode, notes, shownNotes, focusNoteNumber = null, focusToken = 0, isLayerOn, onKey, onNoteSaved, keepScrollOnReload = true, thread, spot, followScrollY = null }: Props) {
+export function OutputStage({ src, title, target, sandbox = 'allow-scripts', referrerPolicy = 'same-origin', origin = null, onFrameLoad, loadCount = 0, onReadyChange, onStartCountChange, onLocationChange, onPageStateChange, isNoteMode, notes, shownNotes, focusNoteNumber = null, focusToken = 0, isLayerOn, onKey, onNoteSaved, keepScrollOnReload = true, thread, spot, followScrollY = null }: Props) {
     const version = target.kind === 'shared_file' ? target.version : 0;
     const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
     const [overlay, setOverlay] = useState<HTMLDivElement | null>(null);
@@ -160,6 +162,7 @@ export function OutputStage({ src, title, target, sandbox = 'allow-scripts', ref
     const { scrollTo, setMode, track, setPointerReports, onPointer } = output;
 
     useEffect(() => onReadyChange?.(output.isReady), [output.isReady, onReadyChange]);
+    useEffect(() => onStartCountChange?.(output.startCount), [output.startCount, onStartCountChange]);
     useEffect(() => onLocationChange?.(output.location), [output.location, onLocationChange]);
     useEffect(() => onPageStateChange?.(output.pageState), [output.pageState, onPageStateChange]);
 

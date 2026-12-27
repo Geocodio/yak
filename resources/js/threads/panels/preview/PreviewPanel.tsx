@@ -246,10 +246,10 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     const frameKey = `${address?.split('#')[0]}|${reloadKey}`;
     const isFrameLoading = isReady && address !== null && !useFallback && textLanguage === null && loadedFrame !== frameKey;
     const markFrameLoaded = () => setLoadedFrame(frameKey);
-    const [framedPage, setFramedPage] = useState<FramedPage>({ isReady: false, state: null, location: null });
+    const [framedPage, setFramedPage] = useState<FramedPage>({ isReady: false, startCount: 0, state: null, location: null });
     const isNotesOnApp = appNotes !== null && notes !== undefined && selected.kind === 'app' && textLanguage === null;
     const isFrameShown = isReady && address !== null && !useFallback && selected.kind !== 'file' && !isEmpty && !isRequestsShown;
-    const { trouble, dismiss } = usePreviewTrouble({ isShown: isFrameShown, frameKey, isLoading: isFrameLoading, isPageReady: isNotesOnApp && framedPage.isReady, page: isNotesOnApp ? framedPage.state : null });
+    const { trouble, dismiss } = usePreviewTrouble({ isShown: isFrameShown, frameKey, isLoading: isFrameLoading, isPageReady: isNotesOnApp && framedPage.isReady, startCount: framedPage.startCount, page: isNotesOnApp ? framedPage.state : null });
     // On an idea, an own app that cannot open only stands in for the empty picture.
     const rowTargets = targets.filter((entry) => entry.kind !== 'app' || isOpenable(entry.state ?? ''));
     const toolbarFor = (switches: { noteToggle?: ReactNode; pointerToggle?: ReactNode }) => (

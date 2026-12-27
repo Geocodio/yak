@@ -19,6 +19,8 @@ import { APP_NOTES_READY_MS, appNotesUnavailableReason, previewReferrerPolicy, p
 export type FramedPage = {
     /** The page is drawn. */
     isReady: boolean;
+    /** Rises each time a page starts in the frame. */
+    startCount: number;
     /** What is wrong with it. */
     state: PreviewPageState;
     /** The page the frame is on, which a click in the app changes; null before its first report. */
@@ -59,6 +61,7 @@ type Props = {
 export function AppPreviewView({ thread, notes, isLayerOn, address, path, app, device, reloadKey, title, appNotes, focusNoteNumber = null, focusToken = 0, renderToolbar, overlay = null, trouble = null, onPageChange, onFrameLoaded }: Props) {
     const [isNoteMode, setIsNoteMode] = useState(false);
     const [isReady, setIsReady] = useState(false);
+    const [startCount, setStartCount] = useState(0);
     const [loadCount, setLoadCount] = useState(0);
     const [hasTimedOut, setHasTimedOut] = useState(false);
     const [location, setLocation] = useState<string | null>(null);
@@ -76,7 +79,7 @@ export function AppPreviewView({ thread, notes, isLayerOn, address, path, app, d
         setLocation(null);
     }, [address, reloadKey]);
 
-    useEffect(() => onPageChange({ isReady, state: pageState, location }), [isReady, pageState, location, onPageChange]);
+    useEffect(() => onPageChange({ isReady, startCount, state: pageState, location }), [isReady, startCount, pageState, location, onPageChange]);
 
     // Show pin for a note on another page than the frame is on. When the address already names the note's page, as it
     // does after a person clicks through the app, only a fresh load takes the frame back there.
@@ -155,6 +158,7 @@ export function AppPreviewView({ thread, notes, isLayerOn, address, path, app, d
                             onFrameLoaded?.();
                         }}
                         onReadyChange={setIsReady}
+                        onStartCountChange={setStartCount}
                         onLocationChange={setLocation}
                         onPageStateChange={setPageState}
                         isNoteMode={isNoteMode}

@@ -11,11 +11,13 @@ type Input = {
     isLoading: boolean;
     /** The page is drawn, though its load event may still wait, as for a slow picture. */
     isPageReady: boolean;
+    /** Rises each time a page starts in the frame. */
+    startCount: number;
     page: PreviewPageState;
 };
 
 /** Why the frame shows no page. A frame that failed looks like a loaded one from outside, so the reasons come from the Mac app and the page itself. */
-export function usePreviewTrouble({ isShown, frameKey, isLoading, isPageReady, page }: Input): { trouble: PreviewTroubleData | null; dismiss: () => void } {
+export function usePreviewTrouble({ isShown, frameKey, isLoading, isPageReady, startCount, page }: Input): { trouble: PreviewTroubleData | null; dismiss: () => void } {
     const [failed, setFailed] = useState<{ frameKey: string; failure: PreviewFrameFailure } | null>(null);
     const [slowKey, setSlowKey] = useState<string | null>(null);
     const [dismissedPage, setDismissedPage] = useState<PreviewPageState>(null);
@@ -23,11 +25,7 @@ export function usePreviewTrouble({ isShown, frameKey, isLoading, isPageReady, p
     useEffect(() => (isShown ? desktopBridge()?.onPreviewFrameFailed?.((failure) => setFailed({ frameKey, failure })) : undefined), [isShown, frameKey]);
 
     // A page that starts in the frame after all, as after going back, ends the failure.
-    useEffect(() => {
-        if (isPageReady) {
-            setFailed(null);
-        }
-    }, [isPageReady]);
+    useEffect(() => setFailed(null), [startCount]);
 
     const isWaiting = isShown && isLoading && !isPageReady;
 

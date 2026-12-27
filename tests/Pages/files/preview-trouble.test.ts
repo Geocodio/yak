@@ -193,6 +193,15 @@ test.describe('in the Mac app', () => {
         await expect(page.getByTestId('note-mode-toggle')).toBeEnabled();
     });
 
+    test('the card leaves when a page starts in the frame after all', async ({ page }) => {
+        await fail(page, { url: 'https://accounts.example.com/login', code: -27, reason: 'ERR_BLOCKED_BY_RESPONSE' });
+        await expect(trouble(page)).toBeVisible();
+
+        await frameOf(page).locator('body').evaluate(() => location.reload());
+
+        await expect(trouble(page)).toHaveCount(0);
+    });
+
     test('shows the error of a page that could not load', async ({ page }) => {
         await fail(page, { url: `${appOrigin}/`, code: -101, reason: 'ERR_CONNECTION_RESET' });
 

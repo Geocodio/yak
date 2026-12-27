@@ -8,6 +8,8 @@ type PointerReport = { anchor: FrameAnchor | null; x: number; y: number; mode: '
 
 export type OutputFrame = {
     isReady: boolean;
+    /** How many pages have started in the frame. A page after another one leaves `isReady` on. */
+    startCount: number;
     /** A person changes a field of the framed page now. */
     isTyping: boolean;
     /** The framed page's path and query as its script last reported it; null before the first report. */
@@ -36,6 +38,7 @@ export type OutputFrame = {
  */
 export function useOutputFrame(frame: HTMLIFrameElement | null, src: string, origin: string | null = null): OutputFrame {
     const [isReady, setIsReady] = useState(false);
+    const [startCount, setStartCount] = useState(0);
     const [isTyping, setIsTyping] = useState(false);
     const [scroll, setScroll] = useState<OutputFrame['scroll']>({ x: 0, y: 0, maxY: null, pageHeight: null });
     const [rects, setRects] = useState<Record<string, FrameRect | null>>({});
@@ -83,6 +86,7 @@ export function useOutputFrame(frame: HTMLIFrameElement | null, src: string, ori
                 case 'yak.notes.ready':
                     readyRef.current = true;
                     setIsReady(true);
+                    setStartCount((count) => count + 1);
                     setPageState(null);
                     setIsTyping(false);
                     setScroll({ x: 0, y: 0, maxY: null, pageHeight: null });
@@ -196,5 +200,5 @@ export function useOutputFrame(frame: HTMLIFrameElement | null, src: string, ori
         return () => void keyHandlers.current.delete(handler);
     }, []);
 
-    return { isReady, isTyping, location, pageState, scroll, rects, hover, setMode, track, scrollTo, setPointerReports, onPick, onKey, onPointer };
+    return { isReady, startCount, isTyping, location, pageState, scroll, rects, hover, setMode, track, scrollTo, setPointerReports, onPick, onKey, onPointer };
 }
