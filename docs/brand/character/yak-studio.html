@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Yak studio</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfbfc,#131416);--paper:light-dark(#f6f2ea,#1f1d1a);--panel:light-dark(#fff,#1b1c1f);--panel-2:light-dark(#eef0f2,#26272b);--text:light-dark(#282a30,#e6e7ea);--text-2:light-dark(#5d6169,#a3a8b0);--border:light-dark(#e3e4e8,#2f3035);--accent:light-dark(#b45c35,#d58f71);--ink:light-dark(#fff,#101014);--red:light-dark(#a53226,#ee8f84)}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;color:var(--text);background:var(--bg)}
+main{max-width:1080px;margin:auto;padding:36px 24px 80px}h1{font-size:28px;letter-spacing:-.02em;margin:0}h2{font-size:20px;letter-spacing:-.01em;margin:64px 0 4px}p{margin:0;color:var(--text-2);max-width:64ch}
+button,input,textarea{font:inherit;color:inherit}button{cursor:pointer;background:var(--panel-2);border:0;border-radius:8px;padding:5px 12px;font-weight:500}button:hover{background:color-mix(in srgb,var(--panel-2) 88%,var(--text))}button[aria-pressed=true]{background:var(--accent);color:var(--ink)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}svg{overflow:visible;display:block}
+.studio{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(300px,1fr);gap:22px;margin-top:22px}
+.stage{position:sticky;top:18px;height:520px;border-radius:18px;background:var(--paper);display:flex;align-items:flex-end;justify-content:center;gap:40px;padding-bottom:64px;overflow:hidden}
+.stage .big{width:205px;height:355px}.stage .small{width:32px;height:55.4px}.stage.dark{background:#17181b;color:#e6e7ea}
+.stage label{position:absolute;left:16px;bottom:13px;font-size:13.5px;display:flex;gap:7px;align-items:center;cursor:pointer}.stage input{accent-color:var(--accent)}
+.set{margin-bottom:18px}.set h3{font-size:13.5px;font-weight:600;margin:0 0 7px}.chips{display:flex;flex-wrap:wrap;gap:6px}
+.dial{display:grid;grid-template-columns:7em 1fr 3.4em;gap:10px;align-items:center;font-size:14px}.dial input{accent-color:var(--accent);width:100%}.dial output{text-align:right;font-variant-numeric:tabular-nums;color:var(--text-2)}
+.out textarea{width:100%;height:92px;resize:vertical;font:13px/1.5 "IBM Plex Mono",ui-monospace,monospace;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--panel)}.said{font-size:13.5px;color:var(--text-2);min-height:21px;margin-top:6px}.said.bad{color:var(--red)}
+.board{background:var(--paper);border-radius:18px;padding:30px;margin-top:16px}
+.model{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:24px;align-items:center}.model>svg{width:100%;max-width:440px;height:auto;margin:auto}
+.parts{display:grid;gap:9px;margin:0}.parts div{display:grid;grid-template-columns:6em 1fr;gap:12px}.parts dt{font-weight:600}.parts dd{margin:0;color:var(--text-2)}
+.cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:18px 20px}.col b{font-weight:600;display:block}.col small{font-size:13px;color:var(--text-2)}.sw{display:flex;height:52px;border-radius:10px;overflow:hidden;margin-bottom:6px}.sw i{flex:1}
+.fam{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:26px 12px;align-items:start}.fam button{background:none;padding:0;border-radius:12px}.fam svg{width:100%;height:190px}.fam b{display:block;font-weight:600;margin-top:4px}.fam small{font-weight:400;font-size:13px;color:var(--text-2)}
+.film{display:flex;gap:4px;overflow-x:auto;padding:34px 4px 4px}.film svg{width:84px;height:145px;flex:none}
+.no{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:24px 14px;text-align:center}.no svg{width:86px;height:149px;margin:0 auto 10px}.no b{font-weight:600;display:block}.no small{color:var(--text-2);font-size:13.5px}
+@media (max-width:760px){.studio{grid-template-columns:minmax(0,1fr)}.stage{position:relative;top:0;height:420px}.stage .big{width:160px;height:277px}main{padding:24px 16px 60px}.board{padding:22px 16px}}
+</style></head><body><main>
+<h1 data-yak-id="title">Yak studio</h1><p data-yak-id="intro">Pose the yak, dress it, and take the drawing with you.</p>
+<div class="studio">
+  <div class="stage" id="stage" data-yak-id="stage"><svg class="big" id="big"></svg><svg class="small" id="small"></svg><label><input type="checkbox" id="dark">On dark</label></div>
+  <div>
+    <div class="set" data-yak-id="wear"><h3>Wears or holds</h3><div class="chips" id="wear"></div></div>
+    <div class="set" data-yak-id="moods"><h3>Mood</h3><div class="chips" id="moods"></div></div>
+    <div class="set" data-yak-id="moves"><h3>Play</h3><div class="chips" id="moves"></div></div>
+    <div class="set" data-yak-id="joints"><h3>Joints</h3><div id="dials"></div></div>
+    <div class="set out" data-yak-id="own-drawing"><h3>Draw your own thing</h3><div class="chips" id="slots" style="margin-bottom:8px"></div><textarea id="svg" spellcheck="false" aria-label="SVG of the thing"></textarea><div class="said" id="said" role="status">Colours are names: rust, gold.light, ink.deep, or rust~ for shaded.</div></div>
+    <div class="chips" data-yak-id="export"><button id="saveSvg">Download SVG</button><button id="savePng">Download PNG</button><button id="copy">Copy as variation</button></div>
+  </div>
+</div>
+
+<h2 data-yak-id="proportions-title">Proportions</h2><p>52 wide, 90 high. The feet stand on zero.</p>
+<div class="board model" data-yak-id="proportions"><svg id="model" viewBox="-62 -96 124 104" role="img" aria-label="The yak with its measures"></svg>
+<dl class="parts"><div><dt>Cap</dt><dd>40 wide. Down is calm, up is looking.</dd></div><div><dt>Horns</dt><dd>Rust on your left, sage on your right. Always.</dd></div><div><dt>Fringe</dt><dd>Five strands, each a different length.</dd></div><div><dt>Eyes</dt><dd>Only visible when the cap is up.</dd></div><div><dt>Muzzle</dt><dd>Nostrils, never a mouth.</dd></div><div><dt>Arms</dt><dd>One round line each, no fingers.</dd></div></dl></div>
+
+<h2>Colours</h2><p>Light, base and deep. Gold and red are for things only.</p><div class="board cols" id="colours" data-yak-id="colours"></div>
+<h2>The family</h2><p>One yak, one thing. Click one to load it above.</p><div class="board fam" id="family" data-yak-id="family"></div>
+<h2>Movement</h2><p>Get ready, move, land, settle. The hair always comes last.</p><div class="board" data-yak-id="movement"><div class="film" id="hop"></div><div class="film" id="gulp"></div><div class="film" id="shake"></div></div>
+<h2>Not like this</h2><p>These stop being our yak.</p><div class="board no" id="no" data-yak-id="not-like-this"></div>
+</main>
+<script src="yak.js"></script>
+<script src="variations.js"></script>
+<script>
+const $ = id => document.getElementById(id), NS = 'http://www.w3.org/2000/svg', el = (tag, text) => Object.assign(document.createElement(tag), text == null ? {} : {textContent: text});
+const newSvg = () => document.createElementNS(NS, 'svg'), FRAME = '-50 -106 100 112';
+const still = (svg, seconds, {mood = {}, pose = {}, parts = [], move} = {}) => { const y = new Yak(svg); y.wake = () => {}; y.dress(parts); y.pose(pose); y.mood(mood); if (move) y.play(move); y.advance(seconds); return y; };
+
+/* the studio */
+const yaks = [new Yak($('big')), new Yak($('small'))], MOODS = {Calm: {}, Ponders: {working: true}, 'Has something': {fresh: true}, 'Needs you': {bad: true}, Sleeps: {asleep: true}};
+const JOINTS = {capY: ['Cap lift', -20, .5, .5, 0], capR: ['Cap tilt', -8, 8, .5, 0], lean: ['Lean', -8, 8, .5, 0], squash: ['Squash', .78, 1.28, .01, 1], hornL: ['Left horn', -26, 26, 1, 0], hornR: ['Right horn', -26, 26, 1, 0], armL: ['Left arm', 0, 160, 1, 0], armR: ['Right arm', 0, 160, 1, 0], lookX: ['Look aside', -3, 3, .1, 0], lookY: ['Look up, down', -3, 3, .1, 0], smile: ['Smile', 0, 1, .05, 0]};
+const S = {mood: {}, pose: {}, on: 'cap', svg: '', name: null};
+const press = (box, value) => [...$(box).children].forEach(b => b.setAttribute('aria-pressed', b.dataset.value === String(value)));
+const parts = () => S.svg.trim() ? [{on: S.on, svg: S.svg}] : [];
+function say(text, isBad) { $('said').textContent = text; $('said').classList.toggle('bad', !!isBad); }
+function apply() {
+  const page = new DOMParser().parseFromString('<svg xmlns="' + NS + '">' + S.svg + '</svg>', 'image/svg+xml');
+  if (page.querySelector('parsererror')) say('This is not finished SVG yet.', true);
+  else if (page.querySelector('script,foreignObject,image,use,a,style') || [...page.querySelectorAll('*')].some(n => [...n.attributes].some(a => /^on|href|style/i.test(a.name)))) say('Use plain shapes only: path, circle, ellipse, rect.', true);
+  else try { yaks.forEach(y => y.dress(parts())); say('Colours are names: rust, gold.light, ink.deep, or rust~ for shaded.'); } catch (error) { say(error.message, true); }
+  yaks.forEach(y => { y.pose({...S.pose}); y.mood(S.mood); });
+  for (const k in JOINTS) { const i = $('dial-' + k); i.value = S.pose[k] ?? JOINTS[k][4]; i.nextElementSibling.textContent = S.pose[k] ?? 'free'; }
+}
+function load(name) { const v = YAK_VARIATIONS[name]; S.name = name; S.mood = {}; S.pose = {...v?.pose}; S.on = v?.parts[0].on ?? 'cap'; S.svg = $('svg').value = v?.parts[0].svg.replaceAll('/><', '/>\n<') ?? ''; press('wear', name); press('slots', S.on); press('moods', 'Calm'); apply(); }
+[[null, 'Nothing'], ...Object.entries(YAK_VARIATIONS).map(([k, v]) => [k, v.title])].forEach(([k, t]) => { const b = el('button', t); b.dataset.value = k; b.onclick = () => load(k); $('wear').append(b); });
+Object.entries(MOODS).forEach(([k, m]) => { const b = el('button', k); b.dataset.value = k; b.onclick = () => { S.mood = m; if (k !== 'Calm') S.pose = {}; press('moods', k); apply(); }; $('moods').append(b); });
+[['hop', 'Hop'], ['gulp', 'Swallow'], ['shake', 'Shake']].forEach(([k, t]) => { const b = el('button', t); b.onclick = () => yaks.forEach(y => y.play(k)); $('moves').append(b); });
+Yak.SLOTS.forEach(k => { const b = el('button', k); b.dataset.value = k; b.onclick = () => { S.on = k; press('slots', k); apply(); }; $('slots').append(b); });
+for (const k in JOINTS) { const [t, min, max, step, rest] = JOINTS[k], l = el('label', ''), i = Object.assign(el('input'), {type: 'range', id: 'dial-' + k, min, max, step, value: rest}); l.className = 'dial'; l.append(el('span', t), i, el('output', 'free')); i.oninput = () => { S.pose[k] = +i.value; apply(); }; $('dials').append(l); }
+$('svg').oninput = () => { S.svg = $('svg').value; S.name = null; press('wear', ''); apply(); };
+$('dark').onchange = () => $('stage').classList.toggle('dark', $('dark').checked);
+document.addEventListener('pointermove', e => yaks.forEach(y => { const r = y.svg.getBoundingClientRect(), dx = e.clientX - r.left - r.width / 2, dy = e.clientY - r.top - r.height * .6, far = Math.max(140, Math.hypot(dx, dy)); y.look(dx / far * 2.7, dy / far * 2.7); }));
+
+/* taking it with you */
+function drawing() { const svg = newSvg(); still(svg, 3, {mood: S.mood, pose: S.pose, parts: parts()}); svg.setAttribute('viewBox', FRAME); svg.setAttribute('width', 1000); svg.setAttribute('height', 1120); return new XMLSerializer().serializeToString(svg); }
+function download(url, name) { const a = Object.assign(el('a'), {href: url, download: name}); document.body.append(a); a.click(); a.remove(); }
+const fileName = end => 'yak-' + (S.name ?? 'custom') + '.' + end;
+const attempt = run => async () => { try { await run(); } catch (error) { say(error.message, true); } };
+$('saveSvg').onclick = attempt(() => { download(URL.createObjectURL(new Blob([drawing()], {type: 'image/svg+xml'})), fileName('svg')); say('Saved ' + fileName('svg') + '. If nothing arrives, open this page in its own tab.'); });
+$('savePng').onclick = attempt(async () => { const image = new Image(); image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(drawing()); await image.decode(); const c = Object.assign(el('canvas'), {width: 2000, height: 2240}); c.getContext('2d').drawImage(image, 0, 0, 2000, 2240); download(c.toDataURL('image/png'), fileName('png')); say('Saved ' + fileName('png') + '. If nothing arrives, open this page in its own tab.'); });
+$('copy').onclick = async () => { const text = "'my-yak': " + JSON.stringify({title: 'My yak', use: '', pose: S.pose, parts: parts()}, null, 2); try { await navigator.clipboard.writeText(text); say('Copied. Paste it into variations.js.'); } catch { const t = Object.assign(el('textarea'), {value: text}); document.body.append(t); t.select(); const ok = document.execCommand('copy'); t.remove(); say(ok ? 'Copied. Paste it into variations.js.' : 'The browser did not allow copying.', !ok); } };
+
+/* the guide */
+const model = $('model'), shape = (tag, attributes, text) => { const e = document.createElementNS(NS, tag); for (const k in attributes) e.setAttribute(k, attributes[k]); if (text) e.textContent = text; model.append(e); return e; };
+const g = shape('svg', {x: -26, y: -90, width: 52, height: 90, overflow: 'visible'}); still(g, 3, {pose: {capY: -14.5}});
+const line = {stroke: 'currentColor', 'stroke-width': .35, opacity: .55}, label = {'font-size': 3.7, fill: 'currentColor', 'dominant-baseline': 'middle'};
+shape('line', {x1: -48, x2: 48, y1: 0, y2: 0, ...line});
+const measure = (x, a, b, text, end) => { shape('path', {d: `M${x - 1.4} ${a}H${x + 1.4}M${x} ${a}V${b}M${x - 1.4} ${b}H${x + 1.4}`, fill: 'none', ...line}); shape('text', {x: x + (end ? -3 : 3), y: (a + b) / 2, 'text-anchor': end ? 'end' : 'start', ...label}, text); };
+measure(33, -86.5, -56, 'horns', false); measure(33, -56, -9, 'body 47', false); measure(33, -9, 0, 'feet', false); measure(-33, -72, -49.5, 'cap 22', true); measure(-33, -41.5, -29.3, 'eyes 12', true); measure(-33, -26, -15.4, 'muzzle 10', true);
+shape('path', {d: 'M-20 4V6.4M-20 5.2H20M20 4V6.4', fill: 'none', ...line}); shape('text', {x: 0, y: 9.4, 'text-anchor': 'middle', ...label}, 'cap 40, body 36');
+const USE = {slate: 'Body', cream: 'Cap and fringe', rust: 'Horn on your left', sage: 'Horn on your right', peach: 'Muzzle, blush', ink: 'Eyes, dark things', paper: 'Light things', gold: 'Things only', red: 'Things only'};
+for (const [name, steps] of Object.entries(Yak.COLOURS)) { const c = el('div'), sw = el('div'); c.className = 'col'; sw.className = 'sw'; steps.forEach(h => { const i = el('i'); i.style.background = h; i.title = h; sw.append(i); }); const code = el('small', steps[1]); code.style.fontFamily = '"IBM Plex Mono",ui-monospace,monospace'; c.append(sw, el('b', name), el('small', USE[name] + ' '), code); $('colours').append(c); }
+for (const [name, v] of Object.entries(YAK_VARIATIONS)) { const b = el('button'), svg = newSvg(); still(svg, 3, v); svg.setAttribute('viewBox', FRAME); b.append(svg, el('b', v.title), el('small', v.use)); b.onclick = () => { load(name); scrollTo({top: 0, behavior: 'smooth'}); }; $('family').append(b); }
+for (const [move, mood] of [['hop', {fresh: true}], ['gulp', {working: true}], ['shake', {bad: true}]]) for (const t of [.001, .1, .18, .26, .34, .44, .54, .66, .85, 1.2, 1.7]) { const svg = newSvg(); $(move).append(svg); still(svg, t, {mood, move}); }
+const NO = [['Swapped horns', 'Rust is on your left', s => { s.style.transform = 'scaleX(-1)'; }], ['New colours', 'It is slate', s => { s.style.filter = 'hue-rotate(130deg)'; }], ['Outlines', 'Light makes the shape', s => { s.style.filter = 'drop-shadow(1.4px 0 0 #222) drop-shadow(-1.4px 0 0 #222) drop-shadow(0 1.4px 0 #222) drop-shadow(0 -1.4px 0 #222)'; }], ['Stretched', 'Use squash instead', s => { s.setAttribute('preserveAspectRatio', 'none'); s.style.width = '130px'; s.style.height = '112px'; s.style.marginTop = '37px'; }], ['Overdressed', 'One thing, two at most', () => {}, ['hard-hat', 'headphones', 'sunglasses', 'coffee']]];
+for (const [title, why, spoil, wears] of NO) { const d = el('div'), svg = newSvg(); still(svg, 3, {pose: {capY: -14.5, ...(wears ? {armL: 62} : {})}, parts: (wears ?? []).flatMap(w => YAK_VARIATIONS[w].parts)}); spoil(svg); d.append(svg, el('b', title), el('small', why)); $('no').append(d); }
+load('detective');
+</script></body></html>
