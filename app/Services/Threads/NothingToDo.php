@@ -55,7 +55,11 @@ class NothingToDo
         }
 
         if ($this->hasEmptyDiffOf($thread, $run) && $this->familyWork->reasonToStayOpen($thread) === null) {
-            FlakyTestClaim::query()->where('yak_task_id', $task->id)->update(['settled_at' => now()]);
+            // Without a verdict nobody said that the tests are fine, so a scan may start work on them again.
+            if ($this->isVerdict($task, $run)) {
+                FlakyTestClaim::query()->where('yak_task_id', $task->id)->update(['settled_at' => now()]);
+            }
+
             $this->closer->close($thread, ThreadCloseReason::NothingToDo->value);
         }
     }

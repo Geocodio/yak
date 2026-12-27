@@ -4,6 +4,7 @@ use App\Enums\TaskStatus;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
 use App\Jobs\Threads\CloseOldThreadsWithoutChangesJob;
+use App\Models\FlakyTestClaim;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadDiff;
@@ -54,6 +55,16 @@ it('closes an old thread that finished without changes', function (string $sourc
         ->and($thread->close_reason)->toBe('nothing_to_do')
         ->and(ThreadList::for($viewer, withSidebarExtras: true))->not->toHaveKey('needsOwner');
 })->with(['flaky-test', 'ci-failure', 'sentry']);
+
+it('does not settle the tests of an old thread, as nobody said that they are fine', function () {
+    $thread = oldFinishedThread();
+    $claim = FlakyTestClaim::factory()->create(['yak_task_id' => $thread->tasks()->sole()->id]);
+
+    closeOldThreads();
+
+    expect($thread->refresh()->status)->toBe(ThreadStatus::Closed)
+        ->and($claim->refresh()->settled_at)->toBeNull();
+});
 
 it('leaves a thread open that is newer, unfinished, of a person or has work in it', function (Closure $make) {
     $thread = $make();
