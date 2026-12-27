@@ -304,6 +304,19 @@ it('reads no thread of its own repository that used a tool which can bring priva
     expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $target->public_id])->content)->toContain('Fixed the parser.');
 })->with(['connection_call', 'find_threads', 'read_thread'])->with(['in the thread' => [false], 'in a sub-thread' => [true]]);
 
+it('reads no separate thread, which text of another thread started, unless a person asked', function (): void {
+    $thread = limitedToolsThread();
+    $target = limitedToolsThread(['result_summary' => 'Fixed the parser.']);
+    YakTask::factory()->create(['thread_id' => $target->id, 'repo' => $target->repo, 'context' => json_encode([YakTask::STARTED_FROM_THREAD => 1])]);
+
+    actAs(null);
+    expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $target->public_id])->content)->toBe(ThreadTarget::NOT_FOUND)
+        ->and(callLimitedToolsTool($thread, 'find_threads')->content)->not->toContain($target->public_id);
+
+    actAs(User::factory()->create());
+    expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $target->public_id])->content)->toContain('Fixed the parser.');
+});
+
 it('leaves other repositories and ticket links out of the first message of a limited thread', function (): void {
     Repository::factory()->create(['slug' => 'acme/hidden-repo', 'is_active' => true]);
     $thread = limitedToolsThread();

@@ -16,8 +16,8 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 
 /**
  * Whether a text that an outsider can shape set the work of a thread off: an alert, a failed check, or the run of an
- * automation that a call or an event started. It stays true for the life of the thread and of
- * the ones that continue it, because Claude and the branch keep what the text led to.
+ * automation that a call or an event started. It stays true for the life of the thread, of the ones that continue it and
+ * of the separate threads that Claude starts from it, because Claude and the branch keep what the text led to.
  */
 class OutsideText
 {
@@ -113,7 +113,11 @@ class OutsideText
             ->where(fn (QueryBuilder $runs) => $runs->whereIn('id', $named)->orWhereIn('thread_id', $threadIds))
             ->where(fn (QueryBuilder $runs) => $runs->whereNotNull('payload')->orWhere('trigger_depth', '>', 0))
             ->max('created_at');
-        $alert = YakTask::query()->withoutGlobalScopes()->toBase()->whereIn('thread_id', $threadIds)->whereIn('source', self::ALERT_SOURCES)->max('created_at');
+        $alert = YakTask::query()->withoutGlobalScopes()->toBase()->whereIn('thread_id', $threadIds)
+            ->where(fn (QueryBuilder $tasks) => $tasks
+                ->whereIn('source', self::ALERT_SOURCES)
+                ->orWhere('context', 'like', '%"' . YakTask::STARTED_FROM_OUTSIDE_TEXT . '":true%'))
+            ->max('created_at');
 
         return max($run, $alert);
     }

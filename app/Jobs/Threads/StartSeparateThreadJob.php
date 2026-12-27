@@ -3,9 +3,11 @@
 namespace App\Jobs\Threads;
 
 use App\DataTransferObjects\PendingExistingWork;
+use App\Models\TaskAttachment;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Stacks\BriefFiles;
 use App\Services\Threads\ExistingWork\ResolveExistingWork;
 use App\Services\Threads\SeparateThreadCard;
@@ -44,7 +46,8 @@ class StartSeparateThreadJob implements ShouldQueue
     {
         [$thread, $from, $task] = $this->models();
 
-        if ($thread === null || $from === null || $task === null) {
+        // A copy that comes after yak:reap-lost-pending started the thread changes nothing.
+        if ($thread === null || $from === null || $task === null || SeparateThreadCard::filesToCopy($from->id, $thread->id) === null) {
             return;
         }
 
@@ -52,9 +55,45 @@ class StartSeparateThreadJob implements ShouldQueue
         $this->start($thread, $from, $task, count($copied['attachmentIds']), $copied['missing']);
     }
 
+    /**
+     * Gives the thread the limits of the sensitive connections that the first thread read. The turn there went on after it
+     * asked for this thread, so a file can hold what it read since. False, without the files, when a reader may not use one.
+     */
+    private function carriesLimits(Thread $thread, Thread $from, YakTask $task): bool
+    {
+        $sensitivity = app(ConnectionSensitivity::class);
+
+        if ($sensitivity->mayCarryInto($thread, $from) && $sensitivity->carryInto($thread, $from, User::query()->find($task->started_by_user_id), $from->runs()->max('id'))) {
+            return true;
+        }
+
+        $task->attachments()->withoutGlobalScopes()->get()->each(fn (TaskAttachment $attachment) => $attachment->delete());
+
+        return false;
+    }
+
     public function failed(Throwable $exception): void
     {
         report($exception);
+        $this->startWithoutCopying();
+    }
+
+    /**
+     * The start of a separate thread whose job was lost, or null when the task does not wait for one.
+     */
+    public static function lost(YakTask $task): ?self
+    {
+        $fromThreadId = $task->startedFromThreadId();
+        $files = $fromThreadId === null ? null : SeparateThreadCard::filesToCopy($fromThreadId, (int) $task->thread_id);
+
+        return $files === null ? null : new self((int) $task->thread_id, (int) $fromThreadId, $files);
+    }
+
+    /**
+     * Starts the thread with the files it has already, and names the others on the card and in the request.
+     */
+    public function startWithoutCopying(): void
+    {
         [$thread, $from, $task] = $this->models();
 
         if ($thread !== null && $from !== null && $task !== null) {
@@ -69,6 +108,11 @@ class StartSeparateThreadJob implements ShouldQueue
      */
     private function start(Thread $thread, Thread $from, YakTask $task, int $files, array $missing): void
     {
+        if ($files > 0 && ! $this->carriesLimits($thread, $from, $task)) {
+            $files = 0;
+            $missing = array_map(fn (string $name): string => "{$name} (this thread read a sensitive connection)", $this->files);
+        }
+
         if ($thread->isOpen() && ! $thread->runs()->exists()) {
             if ($missing !== []) {
                 $task->update(['description' => $task->description . "\n\nThese files could not come along: " . implode(', ', $missing) . '. Ask for the ones you need.']);

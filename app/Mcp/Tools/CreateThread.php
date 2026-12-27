@@ -20,6 +20,7 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
+use App\Services\CoOwner\OutsideText;
 use App\Services\Repositories\RepositoryPeople;
 use App\Services\Stacks\BriefFiles;
 use App\Services\Threads\ExistingWork\ExistingWorkResolver;
@@ -31,6 +32,7 @@ use App\Services\Threads\ThreadTurns;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\JsonSchema\Types\Type;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Laravel\Mcp\Request;
@@ -39,7 +41,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('create_thread')]
-#[Description('Start a new, separate Yak thread in the name of the person who asks, with the options of the new-thread form. It is for independent work: it does not belong to the thread or session that starts it, and nothing comes back. Inside a Yak thread, use it only when the words of a person ask for a new or separate thread. For a piece of the work of this thread, use spawn_thread, which is the default when a person asks for another thread. When you are not sure which one they mean, ask them. Write `description` as the full request: the thread sees nothing else of this conversation. `mode` change edits code and opens a pull request; research only reads and answers. `repo` is the main repository as owner/name; `repositories` adds more, each with role changes or context. `visibility` team or private; without it, private when this thread is private, else the default of the person. `files` names files of the shared folder of this thread that go along as copies. `claude_account` is the name or id of one of their accounts or a shared one; leave out `claude_account`, `model` and `effort` to use their defaults. `branch` or `pull_request` continues existing work in `repo`. Answers with the id and link of the new thread.')]
+#[Description('Start a new, separate Yak thread in the name of the person who asks, with the options of the new-thread form. It is for independent work: it does not belong to the thread or session that starts it, and nothing comes back. Inside a Yak thread, use it only when the words of a person ask for a new or separate thread. For a piece of the work of this thread, use spawn_thread, which is the default when a person asks for another thread. When you are not sure which one they mean, ask them. Write `description` as the full request: the thread sees nothing else of this conversation. `mode` change edits code and opens a pull request; research only reads and answers. `repo` is the main repository as owner/name; `repositories` adds more, each with role changes or context. `visibility` team or private; without it, the default of the person. A thread that starts from a private thread is always private. `files` names files of the shared folder of this thread that go along as copies. `claude_account` is the name or id of one of their accounts or a shared one; leave out `claude_account`, `model` and `effort` to use their defaults. `branch` or `pull_request` continues existing work in `repo`. Answers with the id and link of the new thread.')]
 class CreateThread extends YakTool
 {
     public function __construct(
@@ -137,6 +139,11 @@ class CreateThread extends YakTool
         $this->existingWork->precheck($repository->slug, $pullRequest, $branch);
         $continues = $pullRequest === null && $branch === null ? null : new PendingExistingWork($pullRequest, $branch);
 
+        // The request and the files come from a private thread, so only its owner may show them to more people.
+        if ($from?->isPrivate() === true && ($validated['visibility'] ?? null) === ThreadVisibility::Team->value) {
+            throw new ToolRefused('This thread is private, so a separate thread from it is private too. Leave visibility out. The person can share the new thread from its page.');
+        }
+
         $visibility = ThreadVisibility::tryFrom((string) ($validated['visibility'] ?? '')) ?? ($from?->isPrivate() === true ? ThreadVisibility::Private : $person->default_thread_visibility);
 
         try {
@@ -155,32 +162,37 @@ class CreateThread extends YakTool
                 pendingExistingWork: $continues,
                 // Claude wrote the request here, so the owner still confirms that a private thread may publish.
                 isPublishConfirmed: $from === null && $visibility === ThreadVisibility::Private,
-                context: $from === null ? null : [YakTask::STARTED_FROM_THREAD => $from->id],
-                claim: $from === null ? null : function (YakTask $task) use ($caller, $files, $continues): void {
+                context: $from === null ? null : [YakTask::STARTED_FROM_THREAD => $from->id, YakTask::STARTED_FROM_OUTSIDE_TEXT => app(OutsideText::class)->started($from)],
+                claim: $from === null ? null : function (YakTask $task) use ($caller, $continues): void {
                     ThreadTarget::carryFromCaller($caller, Thread::query()->withoutGlobalScopes()->findOrFail($task->thread_id));
 
-                    // If the job that copies the files is lost, yak:reap-lost-pending starts the thread without them.
-                    if ($files !== [] && $continues === null) {
+                    // If the start is lost after the commit, yak:reap-lost-pending finds the task by this stamp.
+                    if ($continues === null) {
                         $task->update(['dispatched_at' => now()]);
                     }
                 },
-                launches: $files === [],
+                launches: $from === null,
             );
         } catch (ThreadAccountUnavailable $unavailable) {
             throw new ToolRefused($unavailable->getMessage());
         }
 
-        if ($files === [] && $continues !== null) {
-            ResolveExistingWork::start($thread, $continues, $person);
+        if ($from === null) {
+            if ($continues !== null) {
+                ResolveExistingWork::start($thread, $continues, $person);
+            }
+
+            return $this->started($thread, null);
         }
 
-        if ($from !== null) {
-            app(SeparateThreadCard::class)->publish($from, $thread, $files === [] ? 'started' : 'starting', count($files));
-        }
+        app(SeparateThreadCard::class)->publish($from, $thread, $files === [] ? 'started' : 'starting', count($files), names: $files);
 
-        if ($from !== null && $files !== []) {
-            StartSeparateThreadJob::dispatch($thread->id, $from->id, $files, $continues?->pullRequest, $continues?->branch);
-        }
+        // The thread driver runs this tool inside a transaction, and a worker cannot find the new thread before it commits.
+        DB::afterCommit(fn () => match (true) {
+            $files !== [] => StartSeparateThreadJob::dispatch($thread->id, $from->id, $files, $continues?->pullRequest, $continues?->branch),
+            $continues !== null => ResolveExistingWork::start($thread, $continues, $person),
+            default => $this->starter->launch($thread, $thread->tasks()->firstOrFail()),
+        });
 
         return $this->started($thread, $from);
     }

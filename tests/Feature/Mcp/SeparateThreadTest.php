@@ -3,9 +3,11 @@
 use App\DataTransferObjects\TurnSpeaker;
 use App\DataTransferObjects\YakToolCall;
 use App\DataTransferObjects\YakToolResult;
+use App\Enums\ConnectionAccess;
 use App\Enums\TaskRunKind;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSource;
+use App\Enums\ThreadStatus;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
@@ -19,6 +21,7 @@ use App\Models\Artifact;
 use App\Models\ClaudeAccount;
 use App\Models\Connection;
 use App\Models\Repository;
+use App\Models\TaskAttachment;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadConnectionUse;
@@ -27,10 +30,13 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Prompts\PlanningRules;
+use App\Services\CoOwner\OutsideText;
 use App\Services\Threads\ActionVia;
+use App\Services\Threads\Repos\ThreadsAwaitingRepository;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnOrigin;
 use App\Services\Threads\YakToolRouter;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -148,7 +154,7 @@ it('carries the limits of a sensitive connection along', function () {
     $from = threadAsking($this->person, ['visibility' => ThreadVisibility::Private]);
     ThreadConnectionUse::query()->create(['root_thread_id' => $from->id, 'connection_id' => Connection::factory()->create(['is_sensitive' => true])->id]);
 
-    $result = startSeparate($from, ['visibility' => 'team']);
+    $result = startSeparate($from);
 
     expect($result->isError)->toBeFalse($result->content)
         ->and(separateFrom($from)->visibility)->toBe(ThreadVisibility::Private)
@@ -233,6 +239,186 @@ it('starts nothing and leaves no card when there is no Claude account', function
     expect(startSeparate($from)->content)->toContain('No usable Claude account')
         ->and(separateFrom($from))->toBeNull()
         ->and(ThreadEvent::query()->where('type', 'separate_thread')->exists())->toBeFalse();
+});
+
+it('queues nothing before the tool call is committed', function (array $arguments, string $jobClass) {
+    $from = threadAsking($this->person);
+
+    DB::transaction(function () use ($from, $arguments, $jobClass): void {
+        startSeparate($from, $arguments);
+
+        Queue::assertNotPushed($jobClass);
+    });
+
+    Queue::assertPushed($jobClass, 1);
+})->with([
+    'no files' => [[], RunYakJob::class],
+    'files' => [['files' => ['plan.md']], StartSeparateThreadJob::class],
+    'a branch' => [['branch' => 'feature/export'], ResolveExistingWorkJob::class],
+]);
+
+it('refuses a team thread from a private thread', function () {
+    $from = threadAsking($this->person, ['visibility' => ThreadVisibility::Private]);
+
+    expect(startSeparate($from, ['visibility' => 'team'])->content)->toContain('is private too')
+        ->and(separateFrom($from))->toBeNull();
+});
+
+it('keeps the outside text that started the first thread, also over a second separate thread', function () {
+    $from = threadAsking($this->person);
+    $outsideText = app(OutsideText::class);
+    startSeparate($from);
+    $plain = separateFrom($from);
+    YakTask::query()->where('thread_id', $from->id)->update(['source' => 'sentry']);
+    startSeparate($from, callId: 'call-2');
+    $second = Thread::query()->latest('id')->firstOrFail();
+    $run = TaskRun::factory()->create(['yak_task_id' => $second->tasks()->sole()->id, 'thread_id' => $second->id, 'turn_state' => TurnState::Running]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'source' => 'thread', 'author_user_id' => $this->person->id]);
+    startSeparate($second, callId: 'call-3');
+    $third = Thread::query()->latest('id')->firstOrFail();
+
+    expect($outsideText->started($plain))->toBeFalse()
+        ->and($outsideText->started($second))->toBeTrue()
+        ->and($third->is($second))->toBeFalse()
+        ->and($outsideText->started($third))->toBeTrue();
+});
+
+it('is not started by the reaper while it waits for its repository', function (array $arguments) {
+    Repository::query()->where('slug', 'acme/docs')->update(['setup_status' => 'running']);
+    $from = threadAsking($this->person);
+    startSeparate($from, ['repo' => 'acme/docs', ...$arguments]);
+    Queue::pushed(StartSeparateThreadJob::class)->each(fn (StartSeparateThreadJob $job) => app()->call([$job, 'handle']));
+
+    $this->travel(11)->minutes();
+    $this->artisan('yak:reap-lost-pending')->assertSuccessful();
+
+    expect(separateFrom($from)->tasks()->sole()->dispatched_at)->toBeNull();
+    Queue::assertNotPushed(RunYakJob::class);
+})->with(['no files' => [[]], 'files' => [['files' => ['plan.md']]]]);
+
+it('is started by the reaper when its start was lost', function (array $arguments) {
+    $from = threadAsking($this->person);
+    // The queued start vanishes: the transaction commits, and nothing after it runs.
+    DB::transaction(function () use ($from, $arguments): void {
+        startSeparate($from, $arguments);
+        DB::afterCommit(fn () => Queue::fake());
+    });
+
+    $this->artisan('yak:reap-lost-pending')->assertSuccessful();
+    Queue::assertNotPushed(RunYakJob::class);
+
+    $this->travel(11)->minutes();
+    $this->artisan('yak:reap-lost-pending')->assertSuccessful();
+
+    Queue::assertPushed(RunYakJob::class, 1);
+})->with(['no files' => [[]], 'files' => [['files' => ['plan.md']]]]);
+
+it('does not start a thread that was closed or already runs before its files are copied', function (Closure $change) {
+    $from = threadAsking($this->person);
+    startSeparate($from, ['files' => ['plan.md']]);
+    $change(separateFrom($from));
+
+    app()->call([Queue::pushed(StartSeparateThreadJob::class)->sole(), 'handle']);
+
+    Queue::assertNotPushed(RunYakJob::class);
+    expect(separateFrom($from)->tasks()->sole()->description)->not->toContain('plan.md');
+})->with([
+    'closed' => [fn (Thread $thread) => $thread->update(['status' => ThreadStatus::Closed])],
+    'already running' => [fn (Thread $thread) => TaskRun::factory()->create(['yak_task_id' => $thread->tasks()->sole()->id, 'thread_id' => $thread->id])],
+]);
+
+it('applies a sensitive connection that the turn read after it asked for the thread', function (ConnectionAccess $access, int $files, ThreadVisibility $visibility) {
+    Storage::fake('artifacts');
+    User::factory()->create();
+    $from = threadAsking($this->person);
+    Storage::disk('artifacts')->put('shared/plan.md', '# Plan');
+    Artifact::factory()->shared('plan.md')->create(['yak_task_id' => $from->tasks()->sole()->id]);
+    startSeparate($from, ['files' => ['plan.md']]);
+    ThreadConnectionUse::query()->create(['root_thread_id' => $from->id, 'connection_id' => Connection::factory()->create(['is_sensitive' => true, 'access' => $access])->id]);
+
+    app()->call([Queue::pushed(StartSeparateThreadJob::class)->sole(), 'handle']);
+
+    $thread = separateFrom($from);
+    expect($thread->visibility)->toBe($visibility)
+        ->and($thread->tasks()->sole()->attachments()->count())->toBe($files)
+        ->and(separateCard($from, $this->person))->toMatchArray(['state' => 'started', 'files' => $files, 'missing' => $files === 1 ? [] : ['plan.md (this thread read a sensitive connection)']]);
+    Queue::assertPushed(RunYakJob::class, 1);
+})->with([
+    'everyone may use it: the new thread becomes private' => [ConnectionAccess::Everyone, 1, ThreadVisibility::Private],
+    'a reader may not use it: the file stays behind' => [ConnectionAccess::Chosen, 0, ThreadVisibility::Team],
+]);
+
+it('shows on the card and in the request that the reaper started the thread without its files', function () {
+    $from = threadAsking($this->person);
+    startSeparate($from, ['files' => ['plan.md']]);
+    $lateJob = Queue::pushed(StartSeparateThreadJob::class)->sole();
+
+    $this->travel(11)->minutes();
+    $this->artisan('yak:reap-lost-pending')->assertSuccessful();
+
+    $card = separateCard($from, $this->person);
+    expect($card)->toMatchArray(['state' => 'started', 'files' => 0, 'missing' => ['plan.md (could not be copied)']])
+        ->and($card)->not->toHaveKey('names')
+        ->and(separateFrom($from)->tasks()->sole()->description)->toContain('plan.md (could not be copied)');
+
+    app()->call([$lateJob, 'handle']);
+
+    Queue::assertPushed(RunYakJob::class, 1);
+});
+
+it('sends the card again when the setup of the repository ends', function (string $status) {
+    $repository = Repository::query()->where('slug', 'acme/docs')->firstOrFail();
+    $repository->update(['setup_status' => 'running']);
+    $from = threadAsking($this->person);
+    startSeparate($from, ['repo' => 'acme/docs']);
+    $cards = fn (): int => ThreadEvent::query()->where('thread_id', $from->id)->where('type', 'separate_thread')->count();
+
+    expect($cards())->toBe(1);
+    $repository->forceFill(['setup_status' => $status]);
+    app(ThreadsAwaitingRepository::class)->repositoryStatusChanged($repository);
+
+    expect($cards())->toBe(2)
+        ->and(separateCard($from, $this->person)['thread']['isWaitingForRepository'])->toBeFalse();
+})->with(['ready', 'failed']);
+
+it('starts a thread for a person who asked in another channel', function (string $source) {
+    $from = threadAsking($this->person, source: $source);
+
+    $result = startSeparate($from);
+
+    expect($result->isError)->toBeFalse($result->content)->and(separateFrom($from)?->owner_user_id)->toBe($this->person->id);
+})->with(['slack', 'linear', 'github', 'email']);
+
+it('checks the sensitive connections also when the copy stopped halfway', function () {
+    Storage::fake('artifacts');
+    User::factory()->create();
+    $from = threadAsking($this->person);
+    startSeparate($from, ['files' => ['plan.md', 'sample.csv']]);
+    $task = separateFrom($from)->tasks()->sole();
+    TaskAttachment::storeContent('plan.md', '# Plan', 'text/markdown', ['yak_task_id' => $task->id]);
+    ThreadConnectionUse::query()->create(['root_thread_id' => $from->id, 'connection_id' => Connection::factory()->create(['is_sensitive' => true, 'access' => ConnectionAccess::Chosen])->id]);
+
+    Queue::pushed(StartSeparateThreadJob::class)->sole()->failed(new RuntimeException('timeout'));
+
+    expect($task->attachments()->count())->toBe(0)
+        ->and(separateCard($from, $this->person))->toMatchArray(['state' => 'started', 'files' => 0]);
+    Queue::assertPushed(RunYakJob::class, 1);
+});
+
+it('checks the sensitive connections also when the new thread was closed before the copy', function () {
+    Storage::fake('artifacts');
+    User::factory()->create();
+    $from = threadAsking($this->person);
+    Storage::disk('artifacts')->put('shared/plan.md', '# Plan');
+    Artifact::factory()->shared('plan.md')->create(['yak_task_id' => $from->tasks()->sole()->id]);
+    startSeparate($from, ['files' => ['plan.md']]);
+    separateFrom($from)->update(['status' => ThreadStatus::Closed]);
+    ThreadConnectionUse::query()->create(['root_thread_id' => $from->id, 'connection_id' => Connection::factory()->create(['is_sensitive' => true, 'access' => ConnectionAccess::Chosen])->id]);
+
+    app()->call([Queue::pushed(StartSeparateThreadJob::class)->sole(), 'handle']);
+
+    expect(separateFrom($from)->tasks()->sole()->attachments()->count())->toBe(0);
+    Queue::assertNotPushed(RunYakJob::class);
 });
 
 it('gives the tool and its rule only to a main thread that works for people', function (array $attributes, bool $isOffered) {

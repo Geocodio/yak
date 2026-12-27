@@ -4,6 +4,7 @@ namespace App\Services\Threads;
 
 use App\Enums\ThreadBlockReason;
 use App\Models\Thread;
+use App\Models\ThreadEvent;
 use App\Models\User;
 
 /**
@@ -20,10 +21,44 @@ class SeparateThreadCard
     /**
      * @param  'starting'|'started'  $state
      * @param  list<string>  $missing  the files that could not come along, each with its reason
+     * @param  list<string>  $names  the files still to copy, for a start that has to be recovered; no reader gets them
      */
-    public function publish(Thread $from, Thread $started, string $state, int $files, array $missing = []): void
+    public function publish(Thread $from, Thread $started, string $state, int $files, array $missing = [], array $names = []): void
     {
-        $this->events->append($from->id, self::EVENT, ['threadId' => $started->id, 'state' => $state, 'files' => $files, 'missing' => $missing]);
+        $this->events->append($from->id, self::EVENT, ['threadId' => $started->id, 'state' => $state, 'files' => $files, 'missing' => $missing, 'names' => $names]);
+    }
+
+    /**
+     * The files that a separate thread still waits for, or null when it does not wait for a copy.
+     *
+     * @return list<string>|null
+     */
+    public static function filesToCopy(int $fromThreadId, int $startedThreadId): ?array
+    {
+        $card = self::latest($fromThreadId, $startedThreadId);
+
+        return ($card['state'] ?? null) === 'starting' ? $card['names'] ?? [] : null;
+    }
+
+    /**
+     * Sends the card again when the new thread changed, because an open page reads it only when it is sent.
+     */
+    public function refresh(Thread $started): void
+    {
+        $fromThreadId = $started->tasks()->withoutGlobalScopes()->oldest('id')->first()?->startedFromThreadId();
+        $card = $fromThreadId === null ? null : self::latest($fromThreadId, $started->id);
+
+        if ($card !== null) {
+            $this->events->append((int) $fromThreadId, self::EVENT, $card);
+        }
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private static function latest(int $fromThreadId, int $startedThreadId): ?array
+    {
+        return ThreadEvent::query()->where('thread_id', $fromThreadId)->where('type', self::EVENT)->where('payload->threadId', $startedThreadId)->latest('sequence')->first()?->payload;
     }
 
     /**
