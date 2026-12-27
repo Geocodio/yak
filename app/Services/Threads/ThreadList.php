@@ -1327,9 +1327,11 @@ class ThreadList
             'isAwaitingChecks' => $boardState === 'checks' && $pullRequests === [],
             // Neither card gives the row a line. A paused queue waits for a decision, or for somebody to resume it.
             'hasOpenCard' => $isAskedToPublish || $family->contains(fn (Thread $member): bool => $member->queue_paused_reason !== null),
-            // A sub-thread that failed or is on a computer is unfinished for everybody, not only for the person who has to act.
-            'hasUnfinishedWork' => in_array(TurnState::StoppedByGuard, array_column($familyRows, 'lastTurnState'), true)
+            // What failed, is blocked or is on a computer is unfinished for everybody, not only for the person who has to act.
+            // A sub-thread that is blocked is `failed` on the board.
+            'hasUnfinishedWork' => ($boardState === null && ($row['isFailed'] || $row['status'] === ThreadListStatus::Blocked->value))
                 || in_array('failed', array_column($familyRows, 'state'), true)
+                || in_array(TurnState::StoppedByGuard, array_column($familyRows, 'lastTurnState'), true)
                 || $family->contains(fn (Thread $member): bool => $member->unpushed_commits_error !== null || $member->owner_side === ThreadOwnerSide::Device)
                 || $pullRequestRows->contains(fn (ThreadRepository $repository): bool => $repository->hasPushWithoutPullRequest()),
             // Who merged knew every reply before the merge. A snooze that ended reminds the viewer until they open the thread.

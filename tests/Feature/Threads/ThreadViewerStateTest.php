@@ -425,19 +425,29 @@ it('keeps an open thread out of Merged while something is left in it', function 
     }, null],
 ]);
 
-it('keeps a merged thread with others only for the sub-threads that ask them something or failed', function () {
-    $owner = User::factory()->create(['name' => 'Sam Lee']);
-    $teammate = User::factory()->create();
-    [$asking, $failing] = Thread::factory()->count(2)->create(['created_by_user_id' => $owner->id])
-        ->each(fn (Thread $thread) => openPullRequest($thread, ['pull_request_state' => 'merged', 'pull_request_closed_at' => now()->subHours(2)]));
-    Thread::factory()->child($asking)->create(['created_by_user_id' => $teammate->id]);
-    Thread::factory()->child($asking)->create(['created_by_user_id' => $teammate->id, 'open_questions' => [['id' => 'form', 'userId' => $teammate->id, 'runId' => null, 'questions' => [['text' => 'Which form?']]]]]);
-    YakTask::factory()->create(['thread_id' => Thread::factory()->child($failing)->create(['created_by_user_id' => $owner->id, 'failure_retries' => 2])->id, 'status' => TaskStatus::Failed]);
+it('counts only the sub-threads that ask somebody else something as waiting, once the thread is merged', function () {
+    [$owner, $teammate] = User::factory()->count(2)->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $owner->id]);
+    openPullRequest($thread, ['pull_request_state' => 'merged', 'pull_request_closed_at' => now()->subHours(2)]);
+    Thread::factory()->child($thread)->create(['created_by_user_id' => $teammate->id]);
+    Thread::factory()->child($thread)->create(['created_by_user_id' => $teammate->id, 'open_questions' => [['id' => 'form', 'userId' => $teammate->id, 'runId' => null, 'questions' => [['text' => 'Which form?']]]]]);
 
-    expect(rowOf($owner, $asking))->toMatchArray(['viewerState' => 'waiting_on_others', 'stateLine' => '1 of 2 sub-threads · waiting on others'])
-        ->and(rowOf($owner, $failing)['viewerState'])->toBe('needs_you')
-        ->and(ThreadList::rowFor($teammate, $failing))->toMatchArray(['viewerState' => 'waiting_on_others', 'stateLine' => 'Waiting on Sam Lee']);
+    expect(rowOf($owner, $thread))->toMatchArray(['viewerState' => 'waiting_on_others', 'stateLine' => '1 of 2 sub-threads · waiting on others']);
 });
+
+it('tells a teammate that a merged thread waits on its owner while something in it failed or is blocked', function (Closure $stop) {
+    $owner = User::factory()->create(['name' => 'Sam Lee']);
+    $thread = Thread::factory()->create(['created_by_user_id' => $owner->id]);
+    openPullRequest($thread, ['pull_request_state' => 'merged', 'pull_request_closed_at' => now()->subHours(2)]);
+    $stop($thread);
+
+    expect(rowOf($owner, $thread)['viewerState'])->toBe('needs_you')
+        ->and(ThreadList::rowFor(User::factory()->create(), $thread))->toMatchArray(['viewerState' => 'waiting_on_others', 'stateLine' => 'Waiting on Sam Lee']);
+})->with([
+    'its last request failed' => [fn (Thread $thread) => finishedTurn($thread, now()->subHour())->update(['turn_state' => TurnState::Failed])],
+    'it is blocked' => [fn (Thread $thread) => $thread->update(['blocked_reason' => ThreadBlockReason::UsageLimit])],
+    'a sub-thread failed' => [fn (Thread $thread) => YakTask::factory()->create(['thread_id' => Thread::factory()->child($thread)->create(['created_by_user_id' => $thread->created_by_user_id, 'failure_retries' => 2])->id, 'status' => TaskStatus::Failed])],
+]);
 
 it('sends the viewer\'s grouping and collapsed groups with the list', function () {
     $owner = User::factory()->create(['thread_list_grouping' => 'date', 'thread_list_collapsed' => ['state:merged']]);
