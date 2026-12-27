@@ -19,7 +19,7 @@ type Initial = { state: ThreadPreviewState; url: string | null };
 
 /**
  * The live state of one preview target. Polls the status endpoint at once and then every 2 s while the preview is waking (or a
- * restore was requested) and sends a heartbeat every minute while the panel is open on a ready preview. While nobody looks at
+ * restore was requested, or the sandbox could not be created) and sends a heartbeat every minute while the panel is open on a ready preview. While nobody looks at
  * the app (`isShown` is false), it neither wakes the sandbox nor keeps it awake.
  */
 export function usePreviewStatus(threadId: string, initial: Initial, isShown: boolean): { status: PreviewStatus; restoring: boolean; requestRestore: () => void; requestRetry: () => void } {
@@ -43,7 +43,8 @@ export function usePreviewStatus(threadId: string, initial: Initial, isShown: bo
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- hiding the app keeps the state it had last
     }, [initial]);
 
-    const shouldPoll = isShown && (restoring || isTransitional(status.state));
+    // A sandbox that could not be created can get a new try from the conversation or the Files tab.
+    const shouldPoll = isShown && (restoring || isTransitional(status.state) || status.state === 'create_failed');
 
     useEffect(() => {
         if (!shouldPoll) {

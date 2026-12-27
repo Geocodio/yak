@@ -68,6 +68,37 @@ test('offers a new try for a sandbox that could not be created', async ({ yak, p
     await expect(page.getByTestId('preview-restore')).toBeEnabled();
 });
 
+test('keeps trying while the first answers after Try again still say that the sandbox could not be created', async ({ yak, page }) => {
+    const failed = { state: 'create_failed', steps: [], log: [], error: null, url: null };
+    yak.answer('POST', '/threads/thread01/preview/restore', { json: {} });
+    yak.answer('GET', '/threads/thread01/preview/status', { json: { ...failed, isRestoring: true } });
+    await yak.open('thread/files/editor', inState('create_failed', (preview) => void Object.assign(preview.targets[0], { canRestore: true })), previewTab);
+
+    await page.getByTestId('preview-restore').click();
+    await yak.waitForSent('POST', '/threads/thread01/preview/restore');
+    const asked = yak.sentTo('GET', '/threads/thread01/preview/status').length;
+    await page.clock.fastForward(2000);
+    await expect.poll(() => yak.sentTo('GET', '/threads/thread01/preview/status').length).toBeGreaterThan(asked);
+    await expect(page.getByTestId('preview-restore')).toBeDisabled();
+
+    yak.answer('GET', '/threads/thread01/preview/status', { json: { ...failed, state: 'starting_dev_server', isRestoring: true } });
+    await page.clock.fastForward(2000);
+    await expect(page.getByTestId('preview-progress-current')).toHaveText('Starting the dev server');
+});
+
+test('follows a new try that somebody started outside the Preview tab', async ({ yak, page }) => {
+    const answer = { steps: [], log: [], error: null, isRestoring: false };
+    yak.answer('GET', '/threads/thread01/preview/status', { json: { ...answer, state: 'create_failed', url: null } });
+    yak.answer('GET', `${appOrigin}/`, { body: '<p>App</p>', contentType: 'text/html' });
+    await yak.open('thread/files/editor', inState('create_failed'), previewTab);
+    await expect(page.getByText('The sandbox could not be created')).toBeVisible();
+
+    yak.answer('GET', '/threads/thread01/preview/status', { json: { ...answer, state: 'ready', url: `${appOrigin}/` } });
+    await page.clock.fastForward(2000);
+
+    await expect(page.getByTestId('preview-frame')).toHaveAttribute('src', `${appOrigin}/`);
+});
+
 test('goes from a starting dev server to a ready preview when the status says so', async ({ yak, page }) => {
     yak.answer('GET', '/threads/thread01/preview/status', { json: { state: 'starting_dev_server', steps: [], log: [], error: null, url: null } });
     await yak.open('thread/files/editor', inState('starting_dev_server'), previewTab);
