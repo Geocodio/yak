@@ -8,6 +8,7 @@ use App\Http\Requests\Ask\StartAskThreadRequest;
 use App\Http\Resources\AskMessageData;
 use App\Models\AskPicture;
 use App\Models\TaskAttachment;
+use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Ask\AskConversation;
@@ -39,6 +40,13 @@ class AskThreadController extends Controller
 
             if ($message?->thread !== null) {
                 return $message;
+            }
+
+            // The first try can save the thread and then break, before the conversation has its line.
+            $known = Thread::query()->withoutGlobalScopes()->where('created_by_user_id', $person->id)->where('send_key', $key)->first();
+
+            if ($known !== null) {
+                return $conversation->keepThread($person, $known, $message, $request->string('description')->toString());
             }
 
             $sensitive = $conversation->sensitiveConnections($person, $message, array_map(intval(...), $request->validated('pictures', [])));

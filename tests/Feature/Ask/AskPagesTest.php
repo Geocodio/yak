@@ -128,6 +128,16 @@ describe('a thread from the conversation', function (): void {
         expect(Thread::query()->count())->toBe(2)->and($this->person->askMessages()->count())->toBe(2);
     });
 
+    test('that was saved without its line in the conversation gets the line on the next try', function (?int $messageId): void {
+        $body = [...$this->body, ...($messageId === null ? ['message_id' => null] : [])];
+        $thread = Thread::factory()->create(['title' => 'Fix the login redirect', 'created_by_user_id' => $this->person->id, 'send_key' => $this->body['send_key']]);
+
+        $this->postJson('/ask/threads', $body)->assertCreated()->assertJsonPath('message.thread.id', $thread->public_id);
+        $this->postJson('/ask/threads', $body)->assertCreated();
+
+        expect(Thread::query()->count())->toBe(1)->and($this->person->askMessages()->count())->toBe($messageId === null ? 2 : 1);
+    })->with(['from an answer' => [1], 'from the palette' => [null]]);
+
     test('is private when the threads of this person start private', function (): void {
         $this->person->forceFill(['default_thread_visibility' => ThreadVisibility::Private])->save();
         $this->getJson('/ask/messages')->assertJsonPath('setup.isPrivateByDefault', true);

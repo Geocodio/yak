@@ -44,7 +44,7 @@ class AskConversation
     /** The line about the thread that this key started, when it already did. */
     public function startedBy(User $person, string $sendKey): ?AskMessage
     {
-        return $person->askMessages()->whereHas('thread', fn ($threads) => $threads->where('created_by_user_id', $person->id)->where('send_key', $sendKey))->first();
+        return $person->askMessages()->whereIn('thread_id', Thread::query()->withoutGlobalScopes()->select('id')->where('created_by_user_id', $person->id)->where('send_key', $sendKey))->first();
     }
 
     /** Keeps a line about a thread: at the question it came from, or as a line of its own for work that went to a thread at once. */
