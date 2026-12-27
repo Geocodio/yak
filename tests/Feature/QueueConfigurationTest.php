@@ -1,6 +1,10 @@
 <?php
 
 use App\Enums\NotificationType;
+use App\Jobs\Ask\AdvanceAskJob;
+use App\Jobs\Ask\AnswerAskToolCallJob;
+use App\Jobs\Ask\CloseAskSessionJob;
+use App\Jobs\Ask\PrepareAskSandboxJob;
 use App\Jobs\CleanupJob;
 use App\Jobs\CreatePullRequestJob;
 use App\Jobs\ProcessCIResultJob;
@@ -309,4 +313,15 @@ test('the interactive worker outlives the longest job a person waits on', functi
         ->and(PrepareThreadTurnJob::TIMEOUT_SECONDS)->toBeLessThanOrEqual(900)
         ->and(ThreadActionJob::TIMEOUT_SECONDS)->toBeLessThanOrEqual(900)
         ->and(RunSkillActionJob::TIMEOUT_SECONDS)->toBeLessThanOrEqual(900);
+});
+
+test('a private conversation never holds a worker that a thread waits for, and has more workers than sandboxes', function () {
+    $worker = containerProcesses('worker')['yak-ask-worker'];
+
+    expect($worker['command'])->toContain('--queue=yak-ask')
+        ->and($worker['scale'])->toBe(6)->toBeGreaterThan(config('yak.ask.places'));
+
+    foreach ([new AdvanceAskJob(1), new AnswerAskToolCallJob(1, 1, 'c1', 'run_in_repository', []), new CloseAskSessionJob(1), new PrepareAskSandboxJob(1, 1)] as $job) {
+        expect($job->queue)->toBe('yak-ask')->and($job->timeout)->toBeLessThan(900);
+    }
 });

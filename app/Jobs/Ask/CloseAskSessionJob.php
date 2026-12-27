@@ -21,7 +21,7 @@ class CloseAskSessionJob implements ShouldQueue
 
     public function __construct(public readonly int $sessionId)
     {
-        $this->onQueue('yak-interactive');
+        $this->onQueue('yak-ask');
     }
 
     public function handle(BrokerStreams $streams, AskRoom $room): void

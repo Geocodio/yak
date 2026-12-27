@@ -19,7 +19,7 @@ class AdvanceAskJob implements ShouldQueue
 
     public function __construct(public readonly int $personId)
     {
-        $this->onQueue('yak-interactive');
+        $this->onQueue('yak-ask');
     }
 
     public function handle(AskSessions $sessions): void

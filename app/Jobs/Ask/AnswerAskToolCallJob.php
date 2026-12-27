@@ -46,7 +46,7 @@ class AnswerAskToolCallJob implements ShouldBeEncrypted, ShouldQueue
     public function __construct(public readonly int $sessionId, public readonly int $messageId, public readonly string $callId, public readonly string $tool, public readonly array $input)
     {
         $this->dispatchedAt = now()->getTimestamp();
-        $this->onQueue('yak-interactive');
+        $this->onQueue('yak-ask');
     }
 
     public function retryUntil(): CarbonInterface

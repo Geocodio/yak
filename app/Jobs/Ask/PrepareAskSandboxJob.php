@@ -19,7 +19,7 @@ class PrepareAskSandboxJob implements ShouldQueue
 
     public function __construct(public readonly int $personId, public readonly int $repositoryId)
     {
-        $this->onQueue('yak-interactive');
+        $this->onQueue('yak-ask');
     }
 
     public function handle(AskSandboxes $sandboxes): void
