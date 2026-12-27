@@ -23,7 +23,7 @@ class ThreadSnoozeController extends Controller
         abort_unless($thread->isRoot() && $thread->isOpen(), 422, 'Only an open main thread can be snoozed.');
         $validated = $request->validate(
             ['until' => ['required', 'date', 'after:now', 'before:+5 years']],
-            ['until' => 'Pick a day after today, within five years.'],
+            ['until' => 'Pick a later time, within five years.'],
         );
 
         ThreadSnooze::query()->updateOrCreate(
