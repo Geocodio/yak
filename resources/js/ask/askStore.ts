@@ -7,8 +7,9 @@ import { index, seen, stop as stopRoute, store as storeRoute } from '@/routes/as
 import { store as threadsStore } from '@/routes/ask/threads';
 import { getEcho } from '@/threads/realtime/echo';
 import { pollWhileVisible } from '@/threads/realtime/pollWhileVisible';
-import type { AskMessage, AskProgress, AskSetup } from '@/types/ask';
-import { descriptionFrom, factsFrom, kindFrom, repositoryFrom, shortAnswer, titleFrom, type Fact, type ThreadKind } from './askText';
+import type { AskMessage, AskPicture, AskProgress, AskSetup } from '@/types/ask';
+import { descriptionFrom, factsFrom, kindFrom, repositoryFrom, repositoryOfAnswer, shortAnswer, titleFrom, type Fact, type ThreadKind } from './askText';
+import { forgetDrawings, pngOfDrawing } from './pictures';
 import { isOpen, withGrowth, withProgress, withRead } from './progress';
 
 export type AskPage = { path: string; title: string };
@@ -17,7 +18,7 @@ export type AskPage = { path: string; title: string };
 export type Unsent = { key: string; kind: 'question' | 'thread'; text: string; page: AskPage | null; /** `draft` waits for the person, who still changes the thread. */ status: 'sending' | 'offline' | 'failed' | 'draft'; error: string | null; /** The newest question when this one was sent, to find out later whether it arrived. */ after: number };
 
 /** A thread that the person can still change before anybody else reads it. */
-export type ThreadDraft = { sendKey: string; title: string; repo: string | null; mode: ThreadKind; facts: Fact[]; isStarting: boolean; error: string | null };
+export type ThreadDraft = { sendKey: string; title: string; repo: string | null; mode: ThreadKind; visibility: 'team' | 'private'; facts: Fact[]; /** The person's own words beside the facts. */ added: string; isStarting: boolean; error: string | null; isAccountProblem: boolean };
 
 export type AskSnapshot = {
     load: 'loading' | 'ready' | 'failed';
@@ -142,15 +143,19 @@ export function markSeen(): void {
 
 /* ---------- sending ---------- */
 
-class Refused extends Error {}
+class Refused extends Error {
+    constructor(message: string, readonly field?: string) {
+        super(message);
+    }
+}
 
-/** Posts JSON. A refusal of the server throws a sentence for the person; a lost connection throws what `fetch` threw. */
-async function send<T>(url: string, body: Record<string, unknown>): Promise<T | null> {
+/** Posts JSON, or a form when files go along. A refusal of the server throws a sentence for the person; a lost connection throws what `fetch` threw. */
+async function send<T>(url: string, body: Record<string, unknown> | FormData): Promise<T | null> {
     const response = await fetch(url, {
         method: 'POST',
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrfToken(), 'X-Requested-With': 'XMLHttpRequest' },
+        headers: { Accept: 'application/json', ...(body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), 'X-XSRF-TOKEN': csrfToken(), 'X-Requested-With': 'XMLHttpRequest' },
         credentials: 'same-origin',
-        body: JSON.stringify(body),
+        body: body instanceof FormData ? body : JSON.stringify(body),
         signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     });
 
@@ -168,7 +173,9 @@ async function send<T>(url: string, body: Record<string, unknown>): Promise<T | 
 
     const answer = (await response.json().catch(() => null)) as { errors?: Record<string, string[]> } | null;
 
-    throw new Refused(Object.values(answer?.errors ?? {})[0]?.[0] ?? 'Yak could not take this. Try again.');
+    const [field, sentences] = Object.entries(answer?.errors ?? {})[0] ?? [];
+
+    throw new Refused(sentences?.[0] ?? 'Yak could not take this. Try again.', field);
 }
 
 function setUnsent(unsent: Unsent[]): void {
@@ -193,6 +200,8 @@ const changeUnsent = (key: string, change: Partial<Unsent>): void => setUnsent(s
 /** Forgets everything on the page of a person who logs out. */
 export function forgetAsk(): void {
     setUnsent([]);
+    closedDrafts.clear();
+    forgetDrawings();
     set({ messages: [], drafts: {}, peek: null, isOpen: false });
 }
 
@@ -294,12 +303,19 @@ export async function stopQuestion(message: AskMessage): Promise<boolean> {
 
 /* ---------- threads ---------- */
 
-function draftOf(text: string, facts: Fact[]): ThreadDraft {
-    return { sendKey: newKey(), title: titleFrom(text), repo: repositoryFrom(text, snapshot.setup?.repositories ?? [], snapshot.setup?.defaultRepository ?? null), mode: kindFrom(text), facts, isStarting: false, error: null };
+/** Drafts of answers that the person closed. They come back as they were. */
+const closedDrafts = new Map<string, ThreadDraft>();
+
+function draftOf(text: string, facts: Fact[], repo: string | null, added = ''): ThreadDraft {
+    return { sendKey: newKey(), title: titleFrom(text), repo, mode: kindFrom(text), visibility: snapshot.setup?.isPrivateByDefault ? 'private' : 'team', facts, added, isStarting: false, error: null, isAccountProblem: false };
 }
 
+/** Text of the person's own that is longer than its title goes along whole. */
+const draftOfWork = (text: string): ThreadDraft => draftOf(text, [], repositoryFrom(text, snapshot.setup?.repositories ?? [], snapshot.setup?.defaultRepository ?? null), text.trim() === titleFrom(text) ? '' : text.trim());
+
 export function openDraft(message: AskMessage): void {
-    set({ drafts: { ...snapshot.drafts, [message.id]: draftOf(message.question, factsFrom(message.question, message.answer)) } });
+    const draft = closedDrafts.get(String(message.id)) ?? draftOf(message.question, factsFrom(message.question, message.answer, message.pictures), repositoryOfAnswer(message, snapshot.setup?.repositories ?? [], snapshot.setup?.defaultRepository ?? null));
+    set({ drafts: { ...snapshot.drafts, [message.id]: draft } });
 }
 
 export function changeDraft(key: string, change: Partial<ThreadDraft>): void {
@@ -311,12 +327,13 @@ export function changeDraft(key: string, change: Partial<ThreadDraft>): void {
 }
 
 export function closeDraft(key: string): void {
-    const { [key]: _closed, ...drafts } = snapshot.drafts;
+    const { [key]: closed, ...drafts } = snapshot.drafts;
+
+    if (closed !== undefined) {
+        closedDrafts.set(key, { ...closed, isStarting: false, error: null });
+    }
     set({ drafts });
 }
-
-/** Text of the person's own that is longer than its title goes along whole. */
-const factsOfWork = (text: string): Fact[] => (text.trim() === titleFrom(text) ? [] : [{ text: text.trim(), isTaken: true }]);
 
 /** Clear work from the palette becomes a thread at once. Without a repository to start in, the person picks one first. */
 export function startWork(text: string, page: AskPage | null): void {
@@ -343,26 +360,42 @@ export function editWork(key: string): void {
 
     if (entry !== undefined) {
         // The key of the text is the key of its thread, also after a reload.
-        set({ drafts: { ...snapshot.drafts, [key]: { ...draftOf(entry.text, factsOfWork(entry.text)), ...snapshot.drafts[key], sendKey: key } } });
+        set({ drafts: { ...snapshot.drafts, [key]: { ...draftOfWork(entry.text), ...snapshot.drafts[key], sendKey: key } } });
         changeUnsent(key, { status: 'draft', error: null });
     }
+}
+
+/** Drawings go along as they look here; a screenshot is on the server. A drawing that cannot be painted goes along as its text. */
+async function withDrawings(pictures: AskPicture[], body: Record<string, string | number | null>): Promise<Record<string, unknown> | FormData> {
+    const painted = await Promise.all(pictures.filter((picture) => picture.isDrawing).map(async (picture) => ({ id: picture.id, png: await pngOfDrawing(picture).catch(() => null) })));
+
+    if (painted.length === 0) {
+        return { ...body, pictures: pictures.map((picture) => picture.id) };
+    }
+    const form = new FormData();
+    Object.entries(body).forEach(([name, value]) => value !== null && form.append(name, String(value)));
+    pictures.forEach((picture) => form.append('pictures[]', String(picture.id)));
+    painted.forEach(({ id, png }) => png !== null && form.append(`drawings[${id}]`, png, 'drawing.png'));
+
+    return form;
 }
 
 /** Starts the thread of a draft. The server knows the key of the draft, so a second try never starts a second thread. */
 export async function startThread(key: string, messageId?: number): Promise<void> {
     const entry = snapshot.unsent.find((other) => other.key === key);
     // A draft does not outlive a reload; the text does.
-    const draft = snapshot.drafts[key] ?? (entry === undefined ? undefined : { ...draftOf(entry.text, factsOfWork(entry.text)), sendKey: entry.key });
+    const draft = snapshot.drafts[key] ?? (entry === undefined ? undefined : { ...draftOfWork(entry.text), sendKey: entry.key });
 
     if (draft === undefined || draft.repo === null) {
         return;
     }
 
-    set({ drafts: { ...snapshot.drafts, [key]: { ...draft, isStarting: true, error: null } } });
+    set({ drafts: { ...snapshot.drafts, [key]: { ...draft, isStarting: true, error: null, isAccountProblem: false } } });
     changeUnsent(key, { status: 'sending', error: null });
 
     try {
-        const answer = await send<{ message: AskMessage }>(threadsStore.url(), { send_key: draft.sendKey, message_id: messageId ?? null, title: draft.title.trim(), repo: draft.repo, mode: draft.mode, description: descriptionFrom(draft.title.trim(), draft.facts) });
+        const pictures = draft.facts.flatMap((fact) => (fact.isTaken && fact.picture !== undefined ? [fact.picture] : []));
+        const answer = await send<{ message: AskMessage }>(threadsStore.url(), await withDrawings(pictures, { send_key: draft.sendKey, message_id: messageId ?? null, title: draft.title.trim(), repo: draft.repo, mode: draft.mode, visibility: draft.visibility, description: descriptionFrom(draft.title.trim(), draft.facts, draft.added) }));
 
         if (answer !== null) {
             keep(answer.message);
@@ -375,7 +408,7 @@ export async function startThread(key: string, messageId?: number): Promise<void
         }
     } catch (failure) {
         const error = failure instanceof Refused ? failure.message : 'Yak could not be reached. Check your connection and try again.';
-        changeDraft(key, { isStarting: false, error });
+        changeDraft(key, { isStarting: false, error, isAccountProblem: failure instanceof Refused && failure.field === 'account' });
         changeUnsent(key, { status: 'failed', error });
 
         if (!snapshot.isOpen) {

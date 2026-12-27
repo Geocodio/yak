@@ -20,16 +20,35 @@ Select the yak or press `Cmd+J`. The page drops down and shows the conversation 
 - Yak knows which page you have open. The cross beside **Sees ...** leaves the page out of a question.
 - You can ask several questions at once. Yak answers them in order.
 - Yak can look up threads you can open, read from your connections, and read or run code in a private copy of a repository. It cannot change anything outside that copy.
+- An answer can hold pictures. See [Pictures](#pictures).
 - A question asked while you are offline goes out when you are back.
 - Yak deletes each question after 7 days.
 
+## Pictures
+
+Yak adds a picture when it says more than words. You can also ask for one ("draw it", "show me the page"). Select a picture to see it large or to save it.
+
+- **Drawings and charts**: Yak draws how something works, or a chart of numbers, in the colors of your look.
+- **Screenshots of a thread**: Yak shows one that a thread already took, if you can open that thread.
+- **New screenshots**: Yak starts the app in its private copy of the repository and takes one. The copy has no network and little memory, so not every app starts there. Yak then answers without it.
+
+Yak looks at a screenshot before it shows it. Pictures from other websites never load in an answer.
+
 ## Make it a thread
 
-**Make this a thread** under an answer opens a form with a title, a repository, the kind of work, and what Yak takes along. Take out the lines you do not want to share. The readers of the thread see the title and the ticked lines, and nothing else of the conversation. The thread starts private if your threads start private.
+**Make this a thread** under an answer opens a form.
+
+1. Change the title if you want.
+2. Pick **Team** or **Only me**. The form starts with your default.
+3. Leave out the lines and pictures that you do not want to share, and add your own words, such as what you want instead.
+4. Check the repository, and pick **Change** or **Research**.
+5. Select **Start**, or press `Cmd+Enter`.
+
+The readers of the thread see the title, the ticked lines and pictures and your own words, and nothing else of the conversation. `Esc` closes the form and keeps what you typed until you reload the page.
 
 ## Who can see it
 
-Only you. Teammates and admins cannot open the conversation, find it with search, or read it through a thread. On a shared Claude account the usage page shows the total of all questions together, and lists only your own.
+Only you. Teammates and admins cannot open the conversation or its pictures, find it with search, or read it through a thread. On a shared Claude account the usage page shows the total of all questions together, and lists only your own.
 
 ## The Claude account
 

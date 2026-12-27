@@ -1,4 +1,4 @@
-import type { AskMessage, AskRepository } from '@/types/ask';
+import type { AskMessage, AskPicture, AskRepository } from '@/types/ask';
 
 /** The rules that read what a person typed. No component, so `node --test` runs them. */
 
@@ -63,7 +63,7 @@ export function kindFrom(text: string): ThreadKind {
     return isWork(text) && !/^(please |can you |could you )?(investigate|research)\b/i.test(text.trim()) ? 'fix' : 'research';
 }
 
-/** The repository the text names, else the one where the person last started a thread. */
+/** The repository the text names, else the fallback. */
 export function repositoryFrom(text: string, repositories: AskRepository[], fallback: string | null): string | null {
     const words = ` ${text.toLowerCase().replace(/[^\p{L}\p{N}/_.-]+/gu, ' ').replace(/[.]+(\s|$)/g, ' ')} `;
     const named = repositories.find(({ slug }) => words.includes(` ${slug.toLowerCase()} `)) ?? repositories.find(({ slug }) => words.includes(` ${(slug.split('/').pop() ?? slug).toLowerCase()} `));
@@ -71,7 +71,45 @@ export function repositoryFrom(text: string, repositories: AskRepository[], fall
     return named?.slug ?? fallback;
 }
 
-export type Fact = { text: string; isTaken: boolean };
+/** Where the thread of an answer starts: what the question names, the thread that was open, what the answer names, the last pick. */
+export function repositoryOfAnswer(message: Pick<AskMessage, 'question' | 'answer' | 'pageRepository'>, repositories: AskRepository[], lastPick: string | null): string | null {
+    const openThread = repositories.find(({ slug }) => slug === message.pageRepository)?.slug ?? null;
+
+    return repositoryFrom(message.question, repositories, null) ?? openThread ?? repositoryFrom(message.answer ?? '', repositories, lastPick);
+}
+
+export type Fact = { text: string; isTaken: boolean; picture?: AskPicture };
+
+/** A picture of this conversation, alone on its line, as Yak writes it. */
+const PICTURE_LINE = /^[ \t]*!\[[^\]\n]*\]\(\/ask\/pictures\/(\d+)\)[ \t]*$/gm;
+
+/** The pictures that an answer shows, in their order. One that Claude made and left out is not among them. */
+export function picturesIn(answer: string | null, pictures: AskPicture[]): AskPicture[] {
+    const shown = [...(answer ?? '').matchAll(PICTURE_LINE)].map((match) => Number(match[1]));
+
+    return shown.flatMap((id, index) => (shown.indexOf(id) === index ? pictures.filter((picture) => picture.id === id) : []));
+}
+
+export type AnswerPart = { html: string } | { pictureId: number; title: string };
+
+/**
+ * The HTML of an answer, cut at its pictures. Every other image goes: a page of somebody else could learn from its address
+ * what the answer was about.
+ */
+export function answerParts(html: string): AnswerPart[] {
+    const pieces = html.split(/<p>\s*(<img\b[^>]*\bsrc="\/ask\/pictures\/\d+"[^>]*>)\s*<\/p>/);
+
+    return pieces.flatMap((piece, index): AnswerPart[] => {
+        if (index % 2 === 1) {
+            const title = /\balt="([^"]*)"/.exec(piece)?.[1] ?? '';
+
+            return [{ pictureId: Number(/\/ask\/pictures\/(\d+)/.exec(piece)?.[1]), title: title.replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&') }];
+        }
+        const text = piece.replace(/<img\b[^>]*>/gi, '').trim();
+
+        return text === '' ? [] : [{ html: text }];
+    });
+}
 
 /** One line of Markdown as plain text; a link keeps its address, because the thread cannot follow a word. */
 const plain = (line: string): string => line
@@ -81,8 +119,9 @@ const plain = (line: string): string => line
     .trim();
 
 /** What Yak can take along to a thread: the question and the sentences of the answer, each to be left out by itself. */
-export function factsFrom(question: string, answer: string | null): Fact[] {
+export function factsFrom(question: string, answer: string | null, pictures: AskPicture[] = []): Fact[] {
     const sentences = (answer ?? '')
+        .replace(PICTURE_LINE, '')
         .replace(/```[\s\S]*?(```|$)/g, '\n')
         .split('\n')
         .flatMap((line) => plain(line).split(/(?<=[.!?])\s+(?=\p{Lu})/u))
@@ -90,16 +129,21 @@ export function factsFrom(question: string, answer: string | null): Fact[] {
         .filter((sentence) => wordsOf(sentence).length > 1);
     const asked = question.trim().replace(/\s+/g, ' ');
 
-    return [`I asked: ${asked}`, ...sentences]
+    const words: Fact[] = [`I asked: ${asked}`, ...sentences]
         .slice(0, MAX_FACTS)
         .map((text) => ({ text: [...text].length > FACT_CHARACTERS ? `${[...text].slice(0, FACT_CHARACTERS).join('')}…` : text, isTaken: true }));
+
+    return [...words, ...picturesIn(answer, pictures).map((picture) => ({ text: picture.title, isTaken: true, picture }))];
 }
 
 /** The first message of the thread. Its readers see this text and nothing else of the conversation. */
-export function descriptionFrom(title: string, facts: Fact[]): string {
+export function descriptionFrom(title: string, facts: Fact[], added = ''): string {
     const taken = facts.filter((fact) => fact.isTaken);
+    const pictures = taken.filter((fact) => fact.picture !== undefined);
+    // A picture is a file of the message. Its mark counts the files in the order in which they are sent.
+    const lines = taken.map((fact) => (fact.picture === undefined ? `- ${fact.text}` : `- [Image #${pictures.indexOf(fact) + 1}] ${fact.text}`));
 
-    return taken.length === 0 ? title : `${title}\n\nWhat we know:\n${taken.map((fact) => `- ${fact.text}`).join('\n')}`;
+    return [title, added.trim(), lines.length === 0 ? '' : `What we know:\n${lines.join('\n')}`].filter((part) => part !== '').join('\n\n');
 }
 
 /** "Yesterday", or null for today. */
@@ -117,7 +161,7 @@ export function dayLabel(iso: string, now: number): string | null {
 
 /** The first sentence of an answer in a few words, for the line beside the yak. */
 export function shortAnswer(answer: string): string {
-    const first = plain(answer.trim().split('\n')[0] ?? '').replace(/`/g, '').split(/(?<=[.!?])\s/)[0];
+    const first = plain(answer.replace(PICTURE_LINE, '').trim().split('\n')[0] ?? '').replace(/`/g, '').split(/(?<=[.!?])\s/)[0];
 
     return [...first].length > 60 ? `${[...first].slice(0, 59).join('').trimEnd()}…` : first;
 }

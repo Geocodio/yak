@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Gate;
  *
  * @phpstan-type Progress array{id: int, state: string, activity: ?string, failure: ?string, isAccountProblem: bool, retryAt: ?string}
  * @phpstan-type Picture array{id: int, title: string, isDrawing: bool, width: int, height: int}
- * @phpstan-type StartedThread array{id: string, title: string, url: string, label: string, tone: string}
+ * @phpstan-type StartedThread array{id: string, title: string, url: string, label: string, tone: string, repo: ?string, isPrivate: bool}
  */
 final class AskMessageData
 {
@@ -87,6 +87,6 @@ final class AskMessageData
 
         $status = ThreadRequestStatus::for($thread);
 
-        return ['id' => $thread->public_id, 'title' => $thread->title, 'url' => route('threads.show', $thread, false), 'label' => $status['label'], 'tone' => $status['tone']];
+        return ['id' => $thread->public_id, 'title' => $thread->title, 'url' => route('threads.show', $thread, false), 'label' => $status['label'], 'tone' => $status['tone'], 'repo' => $thread->hasRepository() ? $thread->repo : null, 'isPrivate' => $thread->isPrivate()];
     }
 }

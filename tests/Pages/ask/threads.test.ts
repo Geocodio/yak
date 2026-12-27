@@ -3,7 +3,7 @@ import { expect, test, type Yak } from '../support/yak.ts';
 
 /* Real work leaves the conversation as a thread, and its readers see only the text that the person saw. */
 
-const started = { id: 'newone01', title: 'Fix the login redirect', url: '/threads/newone01', label: 'Working', tone: 'info' };
+const started = { id: 'newone01', title: 'Fix the login redirect', url: '/threads/newone01', label: 'Working', tone: 'info', repo: 'acme/billing', isPrivate: false };
 
 function startsThreads(yak: Yak): void {
     yak.answer('POST', '/ask/threads', (sent) => {
@@ -35,19 +35,22 @@ test('an answer becomes a thread with the text the person chose', async ({ yak, 
     await yak.open('ask/home');
     startsThreads(yak);
     await page.keyboard.press('Control+j');
-    await page.getByTestId('ask-make-thread').first().click();
-    await expect(page.getByTestId('ask-draft-readers')).toContainText('Your team can read this thread');
+    await page.locator('article', { hasText: 'How long do we keep the logs?' }).getByTestId('ask-make-thread').click();
+    await expect(page.getByTestId('ask-draft-readers')).toContainText('Your team reads this');
     await page.getByTestId('ask-draft-title').fill('Keep the logs for 60 days');
-    await page.getByTestId('ask-draft-fact').last().click();
-    await page.getByTestId('ask-draft').getByRole('button', { name: 'Change' }).click();
+    await page.getByRole('checkbox', { name: 'Audit lines never expire.' }).click();
+    await page.getByTestId('ask-draft-added').fill('Errors too, please.');
+    await page.getByTestId('ask-draft-mode-fix').click();
+    await page.getByTestId('ask-draft').getByTestId('start-visibility-private').click();
     await page.getByTestId('ask-draft-start').click();
 
     const { body } = await yak.waitForSent('POST', '/ask/threads');
-    expect(body).toMatchObject({ title: 'Keep the logs for 60 days', repo: 'acme/app', mode: 'fix' });
+    expect(body).toMatchObject({ title: 'Keep the logs for 60 days', repo: 'acme/app', mode: 'fix', visibility: 'private', pictures: [] });
+    expect(body.description).toMatch(/^Keep the logs for 60 days\n\nErrors too, please\.\n\nWhat we know:/);
     expect(body.description).toContain('Errors stay 90 days.');
     expect(body.description).not.toContain('Audit lines never expire.');
     await expect(page.getByTestId('ask-draft')).toHaveCount(0);
-    await expect(page.getByTestId('ask-thread').last()).toContainText('Keep the logs for 60 days');
+    await expect(page.getByTestId('ask-thread').filter({ hasText: 'Keep the logs for 60 days' })).toContainText('acme/billing · your team');
 });
 
 test('a thread that does not start keeps its text, and a second try uses the same key', async ({ yak, page }) => {
@@ -67,6 +70,88 @@ test('a thread that does not start keeps its text, and a second try uses the sam
     await expect(page.locator('#ask-95')).toBeVisible();
     expect((await yak.waitForSent('POST', '/ask/threads', 2)).body.send_key).toBe(first.body.send_key);
     await expect(page.getByTestId('ask-sign')).toHaveCount(0);
+});
+
+test('without a repository Start opens the list, and the pick lets it start by keyboard', async ({ yak, page }) => {
+    await yak.open('ask/home', undefined, undefined, (saved) => { saved.answers!['/ask/messages'].setup.defaultRepository = null; });
+    startsThreads(yak);
+    await page.keyboard.press('Control+j');
+    await page.locator('article', { hasText: 'How long do we keep the logs?' }).getByTestId('ask-make-thread').click();
+    await expect(page.getByTestId('ask-draft-title')).toBeFocused();
+    await page.getByTestId('ask-draft-start').click();
+    await page.getByTestId('repo-search').fill('bill');
+    await page.getByTestId('repo-search').press('Enter');
+    await expect(page.getByRole('button', { name: 'Repository acme/billing' })).toBeVisible();
+    await page.getByTestId('ask-draft-title').press('Control+Enter');
+    expect((await yak.waitForSent('POST', '/ask/threads')).body).toMatchObject({ repo: 'acme/billing', visibility: 'team' });
+});
+
+test('Escape closes the list, then the form, then the conversation, and the form keeps its words', async ({ yak, page }) => {
+    await yak.open('ask/home');
+    await page.keyboard.press('Control+j');
+    const make = page.locator('article', { hasText: 'How long do we keep the logs?' }).getByTestId('ask-make-thread');
+    await make.click();
+    await page.getByTestId('ask-draft-added').fill('Half a wish');
+    await page.getByRole('button', { name: 'Repository acme/app' }).click();
+    await expect(page.getByTestId('repo-search')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('repo-search')).toHaveCount(0);
+    await expect(page.getByTestId('ask-draft')).toBeVisible();
+    await page.getByTestId('ask-draft-added').press('Escape');
+    await expect(page.getByTestId('ask-draft')).toHaveCount(0);
+    await expect(page.locator('.ask-page')).toHaveAttribute('inert', '');
+    await make.click();
+    await expect(page.getByTestId('ask-draft-added')).toHaveValue('Half a wish');
+    await page.getByTestId('ask-draft-close').click();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.ask-page')).not.toHaveAttribute('inert', '');
+});
+
+test('a form that did not start says why, keeps its words and starts with the same key', async ({ yak, page }) => {
+    await yak.open('ask/home');
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    yak.answer('POST', '/ask/threads', async () => {
+        await held;
+
+        return { status: 422, json: { errors: { account: ['The Claude account is at its limit.'] } } };
+    });
+    await page.keyboard.press('Control+j');
+    await page.locator('article', { hasText: 'How long do we keep the logs?' }).getByTestId('ask-make-thread').click();
+    await page.getByTestId('ask-draft-added').fill('Keep this');
+    await page.getByTestId('ask-draft-start').click();
+    await expect(page.getByTestId('ask-draft-starting')).toContainText('Starting in acme/app');
+    await expect(page.getByTestId('ask-draft-close')).toHaveCount(0);
+    release();
+    await expect(page.getByTestId('ask-draft-error')).toContainText('The Claude account is at its limit.');
+    await expect(page.getByTestId('ask-draft-error').getByRole('link')).toHaveAttribute('href', '/settings/claude-accounts');
+    await expect(page.getByTestId('ask-draft-start')).toBeInViewport();
+    await expect(page.getByTestId('ask-draft-added')).toHaveValue('Keep this');
+    startsThreads(yak);
+    await page.getByTestId('ask-draft-start').click();
+    await expect(page.getByTestId('ask-draft')).toHaveCount(0);
+    const [first, second] = yak.sentTo('POST', '/ask/threads');
+    expect(second.body.send_key).toBe(first.body.send_key);
+});
+
+test('a person who can open no repository is told how to get one', async ({ yak, page }) => {
+    await yak.open('ask/home', undefined, undefined, (saved) => Object.assign(saved.answers!['/ask/messages'].setup, { repositories: [], defaultRepository: null, isPrivateByDefault: true }));
+    await page.keyboard.press('Control+j');
+    await page.getByTestId('ask-make-thread').last().click();
+    await expect(page.getByTestId('ask-draft-no-repository').getByRole('link', { name: 'Connect GitHub' })).toBeVisible();
+    await expect(page.getByTestId('ask-draft-start')).toHaveCount(0);
+});
+
+test('typing in a form further up does not move the conversation', async ({ yak, page }) => {
+    await yak.open('ask/home');
+    await page.keyboard.press('Control+j');
+    await page.locator('article', { hasText: 'How long do we keep the logs?' }).getByTestId('ask-make-thread').click();
+    const form = page.getByTestId('ask-draft');
+    await expect.poll(() => form.evaluate((element) => element.getAnimations({ subtree: true }).filter((animation) => animation.playState === 'running').length)).toBe(0);
+    await expect(page.getByTestId('ask-draft-start')).toBeInViewport();
+    const before = (await form.boundingBox())?.y;
+    await page.getByTestId('ask-draft-title').pressSequentially(' for longer');
+    expect(Math.abs(((await form.boundingBox())?.y ?? 0) - (before ?? 0))).toBeLessThan(2);
 });
 
 test('the cross closes the view of a thread and leaves the thread alone', async ({ yak, page }) => {

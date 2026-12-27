@@ -19,7 +19,7 @@ export type SavedPage = { component: string; url: string; savedAt: string; props
 /** The props of a saved page: typed for a thread, so that a change which the app no longer knows fails the type check. */
 export type PropsOf<Name extends string> = Name extends `thread/${string}` ? SharedProps & ThreadPageData : SharedProps & Json;
 export type SentRequest = { method: string; path: string; query: Record<string, string>; body: Json };
-type Answer = { status?: number; json?: Json; body?: string; headers?: Record<string, string>; contentType?: string };
+type Answer = { status?: number; json?: Json; body?: string | Buffer; headers?: Record<string, string>; contentType?: string };
 type Answering = Answer | ((sent: SentRequest, headers: Record<string, string>) => Answer | void | Promise<Answer | void>);
 
 const publicFiles = new Map<string, Buffer | null>();

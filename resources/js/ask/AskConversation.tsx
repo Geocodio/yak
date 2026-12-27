@@ -144,7 +144,8 @@ export function AskConversation({ isClosing }: { isClosing: boolean }) {
         if (isAtEnd.current && scroller.current !== null) {
             scroller.current.scrollTop = scroller.current.scrollHeight;
         }
-    });
+        // Not when a draft changes: a person who types in one further up stays there.
+    }, [messages, unsent, load]);
 
     useLayoutEffect(() => {
         const found = revealId === undefined ? null : document.getElementById(`ask-${revealId}`);

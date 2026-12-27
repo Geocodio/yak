@@ -81,9 +81,40 @@
     font-weight: 500;
 }
 
-.ask-fact > :first-child {
-    margin-top: 1px;
-    flex-shrink: 0;
+.ask-draft {
+    box-shadow: 0 1px 2px light-dark(rgb(60 40 20 / 0.06), rgb(0 0 0 / 0.4)), 0 14px 40px -12px light-dark(rgb(60 40 20 / 0.2), rgb(0 0 0 / 0.6));
+}
+
+.ask-picture > button {
+    box-shadow: 0 1px 2px light-dark(rgb(60 40 20 / 0.05), rgb(0 0 0 / 0.4)), 0 10px 30px -14px light-dark(rgb(60 40 20 / 0.22), rgb(0 0 0 / 0.6));
+}
+
+/* A line that stays behind is struck through, and its tick goes. */
+.ask-tick svg {
+    color: var(--accent-ink);
+    stroke-dasharray: 24;
+    stroke-dashoffset: 24;
+}
+
+.ask-fact[aria-checked='true'] .ask-tick {
+    border-color: var(--accent);
+    background: var(--accent);
+}
+
+.ask-fact[aria-checked='true'] .ask-tick svg {
+    stroke-dashoffset: 0;
+}
+
+.ask-words {
+    background: linear-gradient(currentColor, currentColor) 0 58% / 0 1px no-repeat;
+}
+
+.ask-fact[aria-checked='false'] .ask-words {
+    background-size: 100% 1px;
+}
+
+.ask-fact[aria-checked='false'] .ask-thumb {
+    opacity: 0.35;
 }
 
 .ask-yak {
@@ -149,6 +180,19 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+    .ask-tick,
+    .ask-fact {
+        transition: background-color 150ms, border-color 150ms, color 200ms;
+    }
+
+    .ask-tick svg {
+        transition: stroke-dashoffset 180ms ease-out;
+    }
+
+    .ask-words {
+        transition: background-size 250ms ease-out;
+    }
+
     .ask-stage[data-ask='open'] > .ask-page {
         transition: transform 640ms var(--ask-spring), border-radius 300ms;
     }

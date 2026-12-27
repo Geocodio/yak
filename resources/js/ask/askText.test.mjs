@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { askedBefore, dayLabel, descriptionFrom, factsFrom, kindFrom, paletteOrder, repositoryFrom, shortAnswer, titleFrom } from './askText.ts';
+import { answerParts, askedBefore, dayLabel, descriptionFrom, factsFrom, kindFrom, paletteOrder, picturesIn, repositoryFrom, repositoryOfAnswer, shortAnswer, titleFrom } from './askText.ts';
 
 test('a question asks, work starts a thread and a search shows its results', () => {
     assert.equal(paletteOrder('how long is a reset link valid', [], true), 'ask');
@@ -57,4 +57,33 @@ test('names a day and shortens an answer', () => {
     assert.equal(dayLabel(new Date(2026, 1, 27, 12).toISOString(), now), 'Friday');
     assert.equal(shortAnswer('**60 minutes.** After that it expires.'), '60 minutes.');
     assert.equal([...shortAnswer('word '.repeat(40))].length <= 60, true);
+});
+
+const drawing = { id: 7, title: 'How invoices go out', isDrawing: true, width: 640, height: 250 };
+const shot = { id: 9, title: 'The page', isDrawing: false, width: 1440, height: 900 };
+
+test('an answer is cut at its pictures, and an image from elsewhere never loads', () => {
+    const picture = '<p><img src="/ask/pictures/7" alt="How &quot;it&quot; goes" /></p>';
+    assert.deepEqual(answerParts(`<p>Yes.</p>\n${picture}\n<p>And no.</p>`), [{ html: '<p>Yes.</p>' }, { pictureId: 7, title: 'How "it" goes' }, { html: '<p>And no.</p>' }]);
+    assert.deepEqual(answerParts('<p>Look <img src="https://example.com/a.png?secret" alt="x" /></p><p><img alt="y" src="//example.com/b.png"></p>'), [{ html: '<p>Look </p><p></p>' }]);
+    assert.deepEqual(answerParts('<p><img src="/ask/pictures/7/../../logout" alt="" /></p>'), [{ html: '<p></p>' }]);
+});
+
+test('pictures go along with the words, numbered as the files they become', () => {
+    const answer = `Yes. It works.\n\n![How](/ask/pictures/7)\n\n![Page](/ask/pictures/9)`;
+    assert.deepEqual(picturesIn(answer, [shot, drawing, { ...shot, id: 11 }]), [drawing, shot]);
+    const facts = factsFrom('Does it?', answer, [shot, drawing]);
+    assert.deepEqual(facts.map((fact) => fact.text), ['I asked: Does it?', 'Yes.', 'It works.', 'How invoices go out', 'The page'].filter((text) => facts.some((fact) => fact.text === text)));
+    facts.find((fact) => fact.picture?.id === 7).isTaken = false;
+    assert.match(descriptionFrom('Fix it', facts, ' At 8, please. '), /^Fix it\n\nAt 8, please\.\n\nWhat we know:\n- I asked: Does it\?\n[\s\S]*\n- \[Image #1\] The page$/);
+    assert.equal(shortAnswer('![How](/ask/pictures/7)\n\nYes, it does.'), 'Yes, it does.');
+});
+
+test('a thread starts in the repository of the question, of the open thread, of the answer or of the last pick', () => {
+    const repositories = [{ slug: 'acme/api', name: 'api', isPublic: false }, { slug: 'acme/web', name: 'web', isPublic: false }, { slug: 'acme/docs', name: 'docs', isPublic: false }];
+    const at = (question, pageRepository, answer) => repositoryOfAnswer({ question, pageRepository, answer }, repositories, 'acme/api');
+    assert.equal(at('Fix web', 'acme/docs', null), 'acme/web');
+    assert.equal(at('Fix it', 'acme/docs', 'It is in web.'), 'acme/docs');
+    assert.equal(at('Fix it', 'acme/hidden', 'It is in web.'), 'acme/web');
+    assert.equal(at('Fix it', null, 'Yes.'), 'acme/api');
 });

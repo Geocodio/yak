@@ -623,7 +623,7 @@
         "openLog": null
     },
     "url": "/threads/expnrt01",
-    "version": "84432b61d101f371748b83bf0c664223",
+    "version": "3f09e4f50928de4e7cad5b5ee681d940",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -787,10 +787,14 @@
                         "title": "Speed up the export",
                         "url": "/threads/expnrt01",
                         "label": "Working",
-                        "tone": "info"
+                        "tone": "info",
+                        "repo": "acme/app",
+                        "isPrivate": false
                     },
+                    "pictures": [],
                     "pagePath": null,
                     "pageTitle": null,
+                    "pageRepository": null,
                     "askedAt": "2026-03-01T13:30:00+00:00"
                 },
                 {
@@ -806,12 +810,55 @@
                     "isNew": false,
                     "seconds": 1.4,
                     "thread": null,
+                    "pictures": [],
                     "pagePath": null,
                     "pageTitle": null,
+                    "pageRepository": null,
                     "askedAt": "2026-03-02T07:30:00+00:00"
                 },
                 {
                     "id": 3,
+                    "state": "answered",
+                    "activity": null,
+                    "failure": null,
+                    "isAccountProblem": false,
+                    "retryAt": null,
+                    "question": "When do we send the invoices?",
+                    "answer": "Invoices go out at 6 in the morning, New York time.\n\nThe job runs once a day. If it fails, it tries again after an hour, up to three times.\n\n![How invoices go out](/ask/pictures/1)\n\n![The invoices page](/ask/pictures/2)",
+                    "answerHtml": "<p>Invoices go out at 6 in the morning, New York time.</p>\n<p>The job runs once a day. If it fails, it tries again after an hour, up to three times.</p>\n<p><img src=\"/ask/pictures/1\" alt=\"How invoices go out\" /></p>\n<p><img src=\"/ask/pictures/2\" alt=\"The invoices page\" /></p>\n",
+                    "isNew": false,
+                    "seconds": 1.4,
+                    "thread": null,
+                    "pictures": [
+                        {
+                            "id": 1,
+                            "title": "How invoices go out",
+                            "isDrawing": true,
+                            "width": 640,
+                            "height": 250
+                        },
+                        {
+                            "id": 2,
+                            "title": "The invoices page",
+                            "isDrawing": false,
+                            "width": 1440,
+                            "height": 900
+                        },
+                        {
+                            "id": 3,
+                            "title": "A picture that Claude left out",
+                            "isDrawing": false,
+                            "width": 40,
+                            "height": 20
+                        }
+                    ],
+                    "pagePath": null,
+                    "pageTitle": null,
+                    "pageRepository": null,
+                    "askedAt": "2026-03-02T08:30:00+00:00"
+                },
+                {
+                    "id": 4,
                     "state": "answered",
                     "activity": null,
                     "failure": null,
@@ -823,8 +870,10 @@
                     "isNew": false,
                     "seconds": 1.4,
                     "thread": null,
+                    "pictures": [],
                     "pagePath": null,
                     "pageTitle": null,
+                    "pageRepository": null,
                     "askedAt": "2026-03-02T08:30:00+00:00"
                 }
             ],

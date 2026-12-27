@@ -9,7 +9,7 @@ const editing = (change: (messages: AskMessage[]) => void) => (saved: SavedPage)
 const open = (yak: Yak, change: (messages: AskMessage[]) => void = () => undefined, name: 'ask/home' | 'ask/thread' = 'ask/home') => yak.open(name, undefined, undefined, editing(change));
 
 function question(text: string, change: Partial<AskMessage> = {}): AskMessage {
-    return { id: 90, state: 'waiting', activity: null, failure: null, isAccountProblem: false, retryAt: null, question: text, answer: null, answerHtml: null, isNew: false, seconds: null, thread: null, pagePath: '/', pageTitle: 'Threads', askedAt: '2026-03-02T09:30:00Z', ...change };
+    return { id: 90, state: 'waiting', activity: null, failure: null, isAccountProblem: false, retryAt: null, question: text, answer: null, answerHtml: null, isNew: false, seconds: null, thread: null, pictures: [], pagePath: '/', pageTitle: 'Threads', pageRepository: null, askedAt: '2026-03-02T09:30:00Z', ...change };
 }
 
 /** The server keeps each question it takes. */
@@ -134,7 +134,7 @@ test('the conversation says that it loads, that it did not load, and loads again
     await yak.waitForSent('GET', MESSAGES, 2);
     yak.answer('GET', MESSAGES, () => ({ json: yak.answers[MESSAGES] }));
     await page.getByRole('button', { name: 'Try again' }).click();
-    await expect(page.getByTestId('ask-exchange')).toHaveCount(3);
+    await expect(page.getByTestId('ask-exchange')).toHaveCount(4);
 });
 
 test('a slow answer says so, and the person can stop it', async ({ yak, page }) => {

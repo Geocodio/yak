@@ -12,7 +12,9 @@ export type AskProgress = {
     retryAt: string | null;
 };
 
-export type StartedThread = { id: string; title: string; url: string; label: string; tone: string };
+export type StartedThread = { id: string; title: string; url: string; label: string; tone: string; repo: string | null; isPrivate: boolean };
+
+export type AskPicture = { id: number; title: string; /** Drawn by Yak, in the colors of the page. Otherwise a screenshot. */ isDrawing: boolean; width: number; height: number };
 
 /** Mirrors App\Http\Resources\AskMessageData::from(). */
 export type AskMessage = AskProgress & {
@@ -23,8 +25,11 @@ export type AskMessage = AskProgress & {
     isNew: boolean;
     seconds: number | null;
     thread: StartedThread | null;
+    pictures: AskPicture[];
     pagePath: string | null;
     pageTitle: string | null;
+    /** The repository of the thread that was open. */
+    pageRepository: string | null;
     askedAt: string;
 };
 

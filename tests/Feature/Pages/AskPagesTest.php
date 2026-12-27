@@ -34,6 +34,10 @@ function askedBefore(User $person): Thread
     ]);
     $asked('Why is the nightly export slow?', "The export reads every row twice.\n\nIt loads the full list to count it, and then loads it again to write the file. A cursor does both in one pass.", 20, ['thread_id' => $thread->id]);
     $asked('How long do we keep the logs?', "**30 days.** The value is `retention_days` in `config/logging.php`.\n\n- Errors stay 90 days.\n- Audit lines never expire.", 2);
+    $invoices = $asked('When do we send the invoices?', 'Placeholder', 1);
+    $picture = fn (string $title, bool $isDrawing, int $width, int $height) => $invoices->pictures()->create(['title' => $title, 'is_drawing' => $isDrawing, 'width' => $width, 'height' => $height, 'body' => '<svg/>'])->id;
+    $invoices->update(['answer' => "Invoices go out at 6 in the morning, New York time.\n\nThe job runs once a day. If it fails, it tries again after an hour, up to three times.\n\n![How invoices go out](/ask/pictures/{$picture('How invoices go out', true, 640, 250)})\n\n![The invoices page](/ask/pictures/{$picture('The invoices page', false, 1440, 900)})"]);
+    $picture('A picture that Claude left out', false, 40, 20);
     $asked('Which review took the longest this week?', 'The one of the export, with 41 minutes. Most of that time went to one agent that read the whole history of the file, and the rest of the review waited for it to end.', 1);
 
     return $thread;
