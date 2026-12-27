@@ -1,0 +1,339 @@
+<?php
+
+namespace App\Services\Linear;
+
+use App\Channels\Linear\IssueImages;
+use App\Channels\Linear\LinearIssueClient;
+use App\Models\LinearOauthConnection;
+use App\Models\Thread;
+use App\Models\ThreadLinearIssue;
+use App\Models\User;
+use App\Services\Remote\RemoteAudience;
+use App\Services\Remote\RemoteRead;
+use App\Services\Threads\ThreadList;
+use App\Support\Markdown;
+use Closure;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
+
+/**
+ * The Linear tickets a person can start a thread from: their own and the ones nobody has in their teams, each with the
+ * thread that already works on it. The array shapes are the source of truth for resources/js/types/linear.ts.
+ *
+ * What Linear says comes from {@see RemoteRead}, so no request waits on it. The threads depend on who looks, so they
+ * are added on every request.
+ *
+ * @phpstan-import-type FetchedData from RemoteRead
+ *
+ * @phpstan-type LinearTeam array{key: string, name: string, hasCycles: bool, active: ?array{label: string, endsAt: string}, next: ?array{label: string, startsAt: string}}
+ * @phpstan-type RawTicket array{id: string, identifier: string, title: string, url: string, priority: int, estimate: int|float|null, teamKey: string, stateName: string, stateType: string, projectName: ?string, cycle: 'active'|'next'|null, isMine: bool, isTeamPrivate: bool}
+ * @phpstan-type RawList array{person: ?string, urlKey: string, teams: list<LinearTeam>, tickets: list<RawTicket>, hasMore: bool}
+ * @phpstan-type TicketThread array{id: string, state: string, stateLine: ?string, ownerName: ?string}
+ * @phpstan-type LinearTicketText array{identifier: string, title: string, url: string, description: string, assigneeName: ?string, assigneeEmail: ?string, labels: list<string>, comments: list<array{author: string, body: string, createdAt: string}>}
+ */
+class LinearTickets
+{
+    private const LIST_FRESH_SECONDS = 120;
+
+    private const TEXT_FRESH_SECONDS = 60;
+
+    private const PEOPLE_FRESH_SECONDS = 600;
+
+    /** How long a person can still start from a ticket that left their list after they picked it. */
+    private const LISTED_SECONDS = 3600;
+
+    private const SHOWN_COMMENTS = 5;
+
+    /** The description of a task is a TEXT column of 64 KB, which also holds up to 10,000 characters of the person. */
+    private const MAX_QUOTE_BYTES = 20_000;
+
+    /**
+     * The tickets for the start screen; null when Linear is not connected and this person cannot connect it.
+     *
+     * @return array{connection: 'connected'|'expired'|'none', canConnect: bool, movesTickets: bool, isPersonPicked: bool, email: string, fetched: FetchedData}|null
+     */
+    public function read(User $viewer, bool $isRetry = false): ?array
+    {
+        $connection = LinearOauthConnection::active();
+        $isExpired = $connection === null && LinearOauthConnection::query()->exists();
+        $canConnect = $viewer->is_admin && filled(config('yak.channels.linear.oauth_client_id'));
+
+        if ($connection === null && ! $isExpired && ! $canConnect) {
+            return null;
+        }
+
+        $fetched = $connection === null ? ['state' => 'ready', 'data' => null, 'updatedAt' => null, 'error' => null] : $this->readList($viewer, $connection, $isRetry);
+
+        return [
+            'connection' => match (true) {
+                $connection !== null => 'connected',
+                $isExpired => 'expired',
+                default => 'none',
+            },
+            'canConnect' => $canConnect,
+            'movesTickets' => $connection?->move_issues_to_started_state === true,
+            'isPersonPicked' => $viewer->linear_email !== null,
+            'email' => $viewer->linearEmail(),
+            'fetched' => [...$fetched, 'data' => $fetched['data'] === null ? null : $this->withThreads($viewer, $fetched['data'], (string) $fetched['updatedAt'])],
+        ];
+    }
+
+    /**
+     * One ticket with its text, for a person whose list has it or just had it; null for any other ticket.
+     *
+     * @return FetchedData|null
+     */
+    public function readTicket(User $viewer, string $identifier, bool $isRetry = false): ?array
+    {
+        $connection = LinearOauthConnection::active();
+
+        if ($connection === null || ! $this->isListed($viewer, $connection, $identifier)) {
+            return null;
+        }
+
+        $fetched = $this->remote(
+            self::textKey($connection, $identifier),
+            self::TEXT_FRESH_SECONDS,
+            static fn (): ?array => app(LinearIssueClient::class)->ticketTextOrFail($identifier),
+            RemoteAudience::forUser($viewer, ['linearTicket']),
+            $isRetry,
+        );
+        /** @var LinearTicketText|null $text */
+        $text = $fetched['data'];
+
+        return [...$fetched, 'data' => $text === null ? null : [
+            'identifier' => $text['identifier'],
+            'bodyHtml' => self::html($text['description']),
+            'labels' => $text['labels'],
+            // Somebody else who has the ticket by now, also when the list still shows it as free.
+            'takenBy' => $text['assigneeEmail'] !== null && ! $viewer->isInLinearAs($text['assigneeEmail']) ? $text['assigneeName'] : null,
+            'comments' => array_map(
+                fn (array $comment): array => ['author' => $comment['author'], 'html' => self::html($comment['body']), 'createdAt' => $comment['createdAt']],
+                array_slice($text['comments'], -self::SHOWN_COMMENTS),
+            ),
+        ]];
+    }
+
+    /**
+     * The first message of a thread that starts from a ticket: which ticket it is, what the person adds, and the title
+     * and text of the ticket as a quote. Other people write tickets, so every line of theirs is quoted: none of it can
+     * pass for a request of the person who starts the thread. The title comes apart too, to name the thread.
+     *
+     * Null while the text of the ticket was never read.
+     *
+     * @param  int  $attachedImages  the highest number among the images the person attached, which keep their labels
+     * @return array{title: string, text: string, images: list<array{reference: string, url: string, name: string}>}|null
+     */
+    public function startingText(User $viewer, string $identifier, string $note, int $attachedImages): ?array
+    {
+        $connection = LinearOauthConnection::active();
+
+        if ($connection === null || ! $this->isListed($viewer, $connection, $identifier)) {
+            return null;
+        }
+
+        /** @var LinearTicketText|null $ticket */
+        $ticket = RemoteRead::lastGood(self::textKey($connection, $identifier));
+
+        if ($ticket === null) {
+            return null;
+        }
+
+        $title = Str::squish($ticket['title']);
+        $quoted = trim(implode("\n\n", [
+            "**{$title}**",
+            ...($ticket['description'] === '' ? [] : [$ticket['description']]),
+            ...array_map(fn (array $comment): string => "**{$comment['author']} commented:**\n\n{$comment['body']}", $ticket['comments']),
+        ]));
+        $extracted = app(IssueImages::class)->extract($quoted, $attachedImages);
+        $quote = (string) preg_replace('/^/m', '> ', str_replace(["\r\n", "\r"], "\n", trim($extracted['text'])));
+        $shown = mb_strcut($quote, 0, self::MAX_QUOTE_BYTES);
+
+        return [
+            'title' => $title,
+            'text' => implode("\n\n", array_filter([
+                "Work on Linear ticket [{$ticket['identifier']}]({$ticket['url']}).",
+                trim($note),
+                'The ticket says:',
+                $shown,
+                $shown === $quote ? '' : 'The ticket is longer. Read the rest in Linear.',
+            ], fn (string $part): bool => $part !== '')),
+            'images' => $extracted['images'],
+        ];
+    }
+
+    /**
+     * Everybody in Linear, for a person to say who they are there.
+     *
+     * @return FetchedData|null null when Linear is not connected
+     */
+    public function readPeople(User $viewer, bool $isRetry = false): ?array
+    {
+        $connection = LinearOauthConnection::active();
+
+        return $connection === null ? null : $this->remote(
+            "linear-people:{$connection->workspace_id}",
+            self::PEOPLE_FRESH_SECONDS,
+            static fn (): array => app(LinearIssueClient::class)->peopleOrFail(),
+            RemoteAudience::forUser($viewer, ['linearPeople']),
+            $isRetry,
+        );
+    }
+
+    /**
+     * @return FetchedData
+     */
+    private function readList(User $viewer, LinearOauthConnection $connection, bool $isRetry = false): array
+    {
+        $email = $viewer->linearEmail();
+        $isPublicOnly = self::seesPublicTeamsOnly($viewer);
+
+        return $this->remote(
+            'linear-tickets:' . self::listScope($viewer, $connection),
+            self::LIST_FRESH_SECONDS,
+            static fn (): array => app(LinearIssueClient::class)->ticketsOrFail($email, $isPublicOnly),
+            RemoteAudience::forUser($viewer, ['linearTickets']),
+            $isRetry,
+        );
+    }
+
+    /**
+     * Anybody can say they are anybody in Linear, or type another sign-in address on their profile. Only an address that
+     * is proven to be theirs opens a team that is not public.
+     */
+    private static function seesPublicTeamsOnly(User $viewer): bool
+    {
+        return $viewer->email_verified_at === null || strcasecmp($viewer->linearEmail(), (string) $viewer->email) !== 0;
+    }
+
+    /**
+     * Whose list it is and what it may hold: nothing remembered for one Linear person or one level of access counts for another.
+     */
+    private static function listScope(User $viewer, LinearOauthConnection $connection): string
+    {
+        return "{$viewer->id}:{$connection->workspace_id}:" . sha1(mb_strtolower($viewer->linearEmail())) . (self::seesPublicTeamsOnly($viewer) ? ':public' : '');
+    }
+
+    /**
+     * Whether the list of this person has the ticket, or had it a moment ago: a ticket that somebody else takes leaves
+     * the list while the person still writes their note. A person who left the team since then has lost the ticket.
+     */
+    private function isListed(User $viewer, LinearOauthConnection $connection, string $identifier): bool
+    {
+        $list = $this->readList($viewer, $connection)['data'];
+        $listedKey = 'linear-ticket-listed:' . self::listScope($viewer, $connection) . ":{$identifier}";
+
+        if ($list === null) {
+            return false;
+        }
+
+        if (in_array($identifier, array_column($list['tickets'], 'identifier'), true)) {
+            Cache::put($listedKey, true, self::LISTED_SECONDS);
+
+            return true;
+        }
+
+        return in_array(Str::beforeLast($identifier, '-'), array_column($list['teams'], 'key'), true) && Cache::has($listedKey);
+    }
+
+    /**
+     * @param  RawList  $list
+     * @param  string  $listedAt  when Linear gave the list
+     * @return array<string, mixed>
+     */
+    private function withThreads(User $viewer, array $list, string $listedAt): array
+    {
+        $links = ThreadLinearIssue::query()->whereIn('linear_issue_id', array_column($list['tickets'], 'id'))->get(['thread_id', 'linear_issue_id', 'assignee_email', 'updated_at']);
+        // A thread the person may not see leaves no trace, not even that somebody works on the ticket.
+        $threads = Thread::query()->withoutVisibilityScope()->visibleTo($viewer)
+            ->whereKey($links->pluck('thread_id')->unique())
+            ->with('owner:id,name')
+            ->get()
+            ->sortByDesc(fn (Thread $thread): array => [$thread->isOpen(), $thread->owner_user_id === $viewer->id, $thread->last_activity_at?->getTimestamp() ?? 0, $thread->id]);
+        $linksByTicket = $links->groupBy('linear_issue_id');
+        // Starting a thread assigns the ticket, which the list hears of with its next read. An older link knows less than the list.
+        $newlyAssigned = $links->filter(fn (ThreadLinearIssue $link): bool => $link->updated_at?->gte($listedAt) === true && $viewer->isInLinearAs($link->assignee_email))->pluck('linear_issue_id')->all();
+        $chosen = [];
+
+        foreach ($list['tickets'] as $ticket) {
+            $threadIds = $linksByTicket->get($ticket['id'], collect())->pluck('thread_id');
+            $thread = $threads->first(fn (Thread $thread): bool => $threadIds->contains($thread->id));
+
+            // The closed thread of an open ticket is no reason to keep the person from starting a new one.
+            if ($thread !== null && ($thread->isOpen() || $ticket['stateType'] === 'completed')) {
+                $chosen[$ticket['id']] = $thread;
+            }
+        }
+
+        $openIds = array_map(fn (Thread $thread): int => $thread->id, array_filter($chosen, fn (Thread $thread): bool => $thread->isOpen()));
+        $rows = collect(ThreadList::openRowsFor($viewer, array_values(array_unique($openIds))))->keyBy('id');
+
+        return [
+            ...$list,
+            'tickets' => array_map(function (array $ticket) use ($viewer, $chosen, $rows, $newlyAssigned): array {
+                $thread = $chosen[$ticket['id']] ?? null;
+                $row = $thread === null ? null : $rows->get($thread->public_id);
+
+                return [
+                    ...$ticket,
+                    'isMine' => $ticket['isMine'] || in_array($ticket['id'], $newlyAssigned, true),
+                    'thread' => $thread === null ? null : [
+                        'id' => $thread->public_id,
+                        'state' => $row['viewerState'] ?? 'closed',
+                        'stateLine' => $row['stateLine'] ?? null,
+                        'ownerName' => $thread->owner_user_id === $viewer->id ? null : $thread->owner?->name,
+                    ],
+                ];
+            }, $list['tickets']),
+            'repositoryByTeam' => (object) $this->repositoryByTeam($viewer),
+        ];
+    }
+
+    /**
+     * The repository of the last thread this person started or linked for a ticket of each team.
+     *
+     * @return array<string, string>
+     */
+    private function repositoryByTeam(User $viewer): array
+    {
+        return ThreadLinearIssue::query()
+            ->join('threads', 'threads.id', '=', 'thread_linear_issues.thread_id')
+            ->where('thread_linear_issues.linked_by_user_id', $viewer->id)
+            ->latest('thread_linear_issues.id')
+            ->limit(100)
+            ->toBase()
+            ->get(['thread_linear_issues.identifier', 'threads.repo'])
+            ->mapToGroups(fn (object $link): array => [Str::beforeLast($link->identifier, '-') => $link->repo])
+            ->map(fn (Collection $repositories): string => (string) $repositories->first())
+            ->all();
+    }
+
+    /**
+     * A read whose last attempt failed waits a minute before the next one, unless a person pressed Try again.
+     *
+     * @param  Closure(): mixed  $fetch
+     * @return FetchedData
+     */
+    private function remote(string $key, int $freshSeconds, Closure $fetch, RemoteAudience $audience, bool $isRetry): array
+    {
+        $fetched = RemoteRead::read($key, $freshSeconds, $fetch, $audience);
+
+        if ($isRetry && $fetched['state'] === 'unreachable') {
+            RemoteRead::retry($key, $fetched);
+            $fetched = RemoteRead::read($key, $freshSeconds, $fetch, $audience);
+        }
+
+        return $fetched;
+    }
+
+    private static function textKey(LinearOauthConnection $connection, string $identifier): string
+    {
+        return "linear-ticket-text:{$connection->workspace_id}:{$identifier}";
+    }
+
+    private static function html(string $markdown): string
+    {
+        return Markdown::toHtml(app(IssueImages::class)->extract($markdown)['text']);
+    }
+}

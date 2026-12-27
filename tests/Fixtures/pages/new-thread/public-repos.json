@@ -292,6 +292,7 @@
             "updatedAt": null,
             "error": null
         },
+        "linearTickets": null,
         "follows": null
     },
     "url": "/threads/new",

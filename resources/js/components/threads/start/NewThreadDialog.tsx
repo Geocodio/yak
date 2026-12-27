@@ -1,10 +1,13 @@
 import { Dialog, Sheet, Skeleton, cn } from '@geocodio/console-ui';
+import { Link } from '@inertiajs/react';
 import { X } from 'lucide-react';
 import { JobFailure } from '@/components/async/JobFailure';
 import { repositoryIn } from '@/components/ideas/screen/ideaScreen';
 import { useMediaQuery } from '@/lib/useMediaQuery';
+import { newMethod as newThread } from '@/routes/threads';
 import { useKeyboardOffset } from '@/lib/useKeyboardOffset';
-import type { NewThreadPageData, SharedFile } from '@/types/threads';
+import type { SharedProps } from '@/types/shared';
+import type { SharedFile } from '@/types/threads';
 import type { StartMode } from './startDraft';
 import { StartThreadPanel } from './StartThreadPanel';
 
@@ -43,7 +46,7 @@ export function NewThreadDialog({
     openingCount,
     hasFailed,
     onRetry,
-}: { data: Omit<NewThreadPageData, 'emailToYakAddress'> | undefined; /** Tells one opening from the next, so each starts with a form of its own. */ openingCount: number; /** The data did not load; it matters only while there is none. */ hasFailed: boolean; onRetry: () => void; open: boolean; onOpenChange: (open: boolean) => void; initialPrompt?: string; initialMode?: StartMode; initialRepository?: string; initialPullRequest?: { repo: string; number: number }; /** The prompt is the text of an idea: it names the repository, and the person picks one when it names none they can use. */ idea?: { isPrivate: boolean; files: SharedFile[] } }) {
+}: { data: SharedProps['newThread']; /** Tells one opening from the next, so each starts with a form of its own. */ openingCount: number; /** The data did not load; it matters only while there is none. */ hasFailed: boolean; onRetry: () => void; open: boolean; onOpenChange: (open: boolean) => void; initialPrompt?: string; initialMode?: StartMode; initialRepository?: string; initialPullRequest?: { repo: string; number: number }; /** The prompt is the text of an idea: it names the repository, and the person picks one when it names none they can use. */ idea?: { isPrivate: boolean; files: SharedFile[] } }) {
     const isDesktop = useMediaQuery('(min-width: 900px)');
     const keyboardOffset = useKeyboardOffset();
     const failure = <JobFailure title="Could not load the form" message="Check your connection and try again." onRetry={onRetry} />;
@@ -84,7 +87,12 @@ export function NewThreadDialog({
                 </button>
             </div>
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
-                {data !== undefined ? panel(true) : hasFailed ? <div className="px-4 pt-2">{failure}</div> : <FormSkeleton />}
+                {data !== undefined ? (
+                    <>
+                        {data.hasLinear && idea === undefined && <Link href={newThread.url()} onClick={() => onOpenChange(false)} className="flex min-h-11 items-center px-4 text-[13px] font-medium text-accent-text" data-testid="new-thread-linear">Start from a Linear ticket</Link>}
+                        {panel(true)}
+                    </>
+                ) : hasFailed ? <div className="px-4 pt-2">{failure}</div> : <FormSkeleton />}
             </div>
         </Sheet>
     );

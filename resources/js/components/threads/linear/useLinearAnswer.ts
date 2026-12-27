@@ -37,11 +37,11 @@ export function useLinearAnswer<Data>(url: string | null, { delayMs = 0, pollMs 
 
                     const isWaiting = next.state === 'loading' || next.state === 'refreshing';
 
-                    if (isWaiting && next.data === null && tries >= MAX_TRIES) {
-                        setAnswer({ state: 'unreachable', data: null, updatedAt: null, error: null });
+                    if (isWaiting && tries >= MAX_TRIES) {
+                        setAnswer({ ...next, state: 'unreachable' });
                     } else {
                         setAnswer(next);
-                        if (isWaiting && tries < MAX_TRIES) {
+                        if (isWaiting) {
                             timer = setTimeout(ask, pollMs);
                         }
                     }

@@ -10,6 +10,7 @@ import { RepositoryAccessCard } from '@/components/repositoryAccess/RepositoryAc
 import { useRepositoryAccess } from '@/repositoryAccess/useRepositoryAccess';
 import { edit as editRepository } from '@/routes/repos';
 import { repositorySetup } from '@/routes/threads';
+import type { PickedTicket } from '@/types/linear';
 import type { SharedProps } from '@/types/shared';
 import type { NewThreadPageData, RepositorySetupState, SharedFile } from '@/types/threads';
 import { NO_REPOSITORY } from './RepositoryPicker';
@@ -31,6 +32,9 @@ type Props = Omit<NewThreadPageData, 'emailToYakAddress'> & {
     example?: StartExample;
     /** A pull request picked outside the composer, which the thread continues. */
     startWork?: StartWork;
+    /** The Linear ticket the thread starts from, picked outside the composer. */
+    pickedTicket?: PickedTicket | null;
+    onTicketDrop?: () => void;
     /** Text the description starts with. */
     initialDescription?: string;
     /** The mode the composer opens with; it wins over the saved draft's mode. */

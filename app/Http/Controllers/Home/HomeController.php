@@ -6,6 +6,7 @@ use App\Enums\SessionCodePurpose;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\NewThreadData;
 use App\Http\Resources\WelcomeData;
+use App\Services\Linear\LinearTickets;
 use App\Services\Threads\ExistingWork\OpenWorkList;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -21,7 +22,7 @@ use Inertia\Response;
  */
 class HomeController extends Controller
 {
-    public function __invoke(Request $request, OpenWorkList $work): View|RedirectResponse|Response
+    public function __invoke(Request $request, OpenWorkList $work, LinearTickets $tickets): View|RedirectResponse|Response
     {
         $user = $request->user();
 
@@ -43,6 +44,7 @@ class HomeController extends Controller
             'welcome' => WelcomeData::forUser($user),
             ...NewThreadData::for($user),
             'myPullRequests' => fn (): array => $work->readMine($user),
+            'linearTickets' => fn (): ?array => $tickets->read($user),
         ]);
     }
 }

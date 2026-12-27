@@ -439,6 +439,16 @@ Delegation opens an agent session on the issue. Yak immediately posts an acknowl
 
 Follow-up messages inside the agent session are supported. Once a PR is open, commenting in the session is feedback: Yak runs a follow-up turn in the same thread, applies your message and pushes commits to the same branch (see [Follow-ups](#follow-ups-2) below). If the PR has already merged or closed, Yak declines politely and points you at a fresh issue.
 
+#### Start from a ticket
+
+The start screen of the dashboard lists your Linear tickets. **Assigned to you** has the ones that wait for you first, then what is in progress and what is not started. **Unassigned** has the tickets in your teams that nobody has yet. The menu at the top switches between this cycle, the next cycle and everything that is open. A team without cycles shows all its open tickets.
+
+- **Open** goes to the thread that already works on a ticket. You only see threads that you may read.
+- **Start** puts the ticket in the form. Add a note if you like, check the repository, and start. Yak suggests the repository of the last ticket you started in that Linear team. A ticket of a private Linear team starts a thread that only you can see, unless you pick **Team**. The first message holds the title, text and comments of the ticket as a quote, and its images.
+- Starting assigns the ticket to you when nobody has it. It moves the ticket to in progress when **Settings → Linear** lets Yak move tickets. When somebody else has the ticket, Yak asks in the thread before it changes it.
+
+Yak finds you in Linear by the email address you sign in with. If you use another address there, select **Pick yourself** once. The list then leaves out private teams, because Yak cannot check that choice. It also leaves them out after you change your email address on your profile, until you sign in with Google at the new address.
+
 #### What you'll see during a run
 
 - **Acknowledgement (sync).** Posted during the webhook response, before the 10-second SLA. Runs through Yak's personality agent with a short timeout, so the voice matches later messages -- if the LLM is slow or unreachable, it falls back to a static template but still sounds like Yak.

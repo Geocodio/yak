@@ -37,7 +37,10 @@ class StoreThreadRequest extends FormRequest
             'repositories' => ['nullable', 'array', 'max:10'],
             'repositories.*.repo' => ['required', 'string', 'max:255', 'distinct', 'different:repo'],
             'repositories.*.role' => ['required', Rule::in([RepositoryRole::Changes->value, RepositoryRole::Context->value])],
-            'description' => ['required', 'string', 'min:3', 'max:10000'],
+            // The ticket says what to do, so the person need not add anything.
+            'description' => [...($this->filled('linear_issue') ? ['nullable'] : ['required', 'min:3']), 'string', 'max:10000'],
+            // A ticket of the person's own list. StoreThreadController checks it.
+            'linear_issue' => ['nullable', 'string', 'regex:/^[A-Z][A-Z0-9]*-\d+$/'],
             'claude_account_id' => ['nullable', 'integer'],
             'model' => ['nullable', 'string', ClaudeModelCatalog::rule()],
             'effort' => ['nullable', Rule::enum(EffortLevel::class)],
@@ -62,7 +65,7 @@ class StoreThreadRequest extends FormRequest
     {
         // An idea starts in the empty workspace, whatever the form still holds from another mode.
         if ($this->isIdea()) {
-            $this->merge(['repo' => Repository::workspace()->slug, 'repositories' => [], 'pull_request' => null, 'branch' => null]);
+            $this->merge(['repo' => Repository::workspace()->slug, 'repositories' => [], 'pull_request' => null, 'branch' => null, 'linear_issue' => null]);
         }
 
         $repository = Repository::findBySlugOrAlias((string) $this->input('repo'));

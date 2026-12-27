@@ -22,7 +22,7 @@ type Step = {
     onAction?: () => void;
 };
 
-export default function Welcome({ welcome, repos, picker, defaultRepo, defaultVisibility, lastPicks, myPullRequests, auth, setup, repositoryAccess }: PageProps<WelcomePageData>) {
+export default function Welcome({ welcome, repos, picker, defaultRepo, defaultVisibility, lastPicks, myPullRequests, linearTickets, auth, setup, repositoryAccess }: PageProps<WelcomePageData>) {
     const [isAccountDialogOpen, setIsAccountDialogOpen] = useState(false);
     const isList = useIsThreadListPage();
     // An unfolded phone that folds keeps what the person typed on the start screen for the next time it unfolds.
@@ -81,7 +81,7 @@ export default function Welcome({ welcome, repos, picker, defaultRepo, defaultVi
                 {isList && <ThreadListPanel isPage />}
                 {isStart && hasStarted && (
                     <div className={isList ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
-                        <StartScreen testId="welcome-page" welcomeName={auth.user?.name.split(' ')[0]} myPullRequests={myPullRequests} repos={repos} picker={picker} defaultRepo={defaultRepo} defaultVisibility={defaultVisibility} lastPicks={lastPicks} reloadOnly={['repos', 'picker', 'defaultRepo', 'welcome']} />
+                        <StartScreen testId="welcome-page" welcomeName={auth.user?.name.split(' ')[0]} myPullRequests={myPullRequests} linearTickets={linearTickets} repos={repos} picker={picker} defaultRepo={defaultRepo} defaultVisibility={defaultVisibility} lastPicks={lastPicks} reloadOnly={['repos', 'picker', 'defaultRepo', 'welcome']} />
                     </div>
                 )}
             </>

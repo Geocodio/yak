@@ -99,6 +99,7 @@ use App\Http\Controllers\Tasks\PullRequestImageController;
 use App\Http\Controllers\Tasks\TaskRedirectController;
 use App\Http\Controllers\Threads\ContinueTurnController;
 use App\Http\Controllers\Threads\ExistingWorkController;
+use App\Http\Controllers\Threads\LinearTicketController;
 use App\Http\Controllers\Threads\LocalTurnsController;
 use App\Http\Controllers\Threads\NewThreadController;
 use App\Http\Controllers\Threads\NewThreadFormController;
@@ -774,6 +775,23 @@ Route::middleware(['auth'])->group(function () {
     Route::get('threads/new/my-pull-requests', [ExistingWorkController::class, 'mine'])
         ->middleware('throttle:60,1')
         ->name('threads.my-pull-requests');
+
+    Route::get('threads/new/linear-tickets', [LinearTicketController::class, 'index'])
+        ->middleware('throttle:60,1')
+        ->name('threads.linear-tickets');
+
+    Route::get('threads/new/linear-tickets/{identifier}', [LinearTicketController::class, 'show'])
+        ->where('identifier', '[A-Z][A-Z0-9]*-\d+')
+        ->middleware('throttle:120,1')
+        ->name('threads.linear-tickets.show');
+
+    Route::get('threads/new/linear-people', [LinearTicketController::class, 'people'])
+        ->middleware('throttle:60,1')
+        ->name('threads.linear-people');
+
+    Route::put('threads/new/linear-people', [LinearTicketController::class, 'pickPerson'])
+        ->middleware('throttle:10,1')
+        ->name('threads.linear-people.pick');
 
     Route::get('threads/new/repository-setup', RepositorySetupStatusController::class)
         ->middleware('throttle:60,1')

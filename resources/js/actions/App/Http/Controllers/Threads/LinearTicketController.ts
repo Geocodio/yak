@@ -1,0 +1,188 @@
+import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
+/**
+* @see \App\Http\Controllers\Threads\LinearTicketController::index
+* @see app/Http/Controllers/Threads/LinearTicketController.php:19
+* @route '/threads/new/linear-tickets'
+*/
+export const index = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: index.url(options),
+    method: 'get',
+})
+
+index.definition = {
+    methods: ["get","head"],
+    url: '/threads/new/linear-tickets',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+* @see \App\Http\Controllers\Threads\LinearTicketController::index
+* @see app/Http/Controllers/Threads/LinearTicketController.php:19
+* @route '/threads/new/linear-tickets'
+*/
+index.url = (options?: RouteQueryOptions) => {
+    return index.definition.url + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Threads\LinearTicketController::index
+* @see app/Http/Controllers/Threads/LinearTicketController.php:19
+* @route '/threads/new/linear-tickets'
+*/
+index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: index.url(options),
+    method: 'get',
+})
+
+/**
+* @see \App\Http\Controllers\Threads\LinearTicketController::index
+* @see app/Http/Controllers/Threads/LinearTicketController.php:19
+* @route '/threads/new/linear-tickets'
+*/
+index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: index.url(options),
+    method: 'head',
+})
+
+/**
+* @see \App\Http\Controllers\Threads\LinearTicketController::show
+* @see app/Http/Controllers/Threads/LinearTicketController.php:24
+* @route '/threads/new/linear-tickets/{identifier}'
+*/
+export const show = (args: { identifier: string | number } | [identifier: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: show.url(args, options),
+    method: 'get',
+})
+
+show.definition = {
+    methods: ["get","head"],
+    url: '/threads/new/linear-tickets/{identifier}',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+* @see \App\Http\Controllers\Threads\LinearTicketController::show
+* @see app/Http/Controllers/Threads/LinearTicketController.php:24
+* @route '/threads/new/linear-tickets/{identifier}'
+*/
+show.url = (args: { identifier: string | number } | [identifier: string | number ] | string | number, options?: RouteQueryOptions) => {
+    if (typeof args === 'string' || typeof args === 'number') {
+        args = { identifier: args }
+    }
+
+    if (Array.isArray(args)) {
+        args = {
+            identifier: args[0],
+        }
+    }
+
+    args = applyUrlDefaults(args)
+
+    const parsedArgs = {
+        identifier: args.identifier,
+    }
+
+    return show.definition.url
+            .replace('{identifier}', parsedArgs.identifier.toString())
+            .replace(/\/+$/, '') + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Threads\LinearTicketController::show
+* @see app/Http/Controllers/Threads/LinearTicketController.php:24
+* @route '/threads/new/linear-tickets/{identifier}'
+*/
+show.get = (args: { identifier: string | number } | [identifier: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: show.url(args, options),
+    method: 'get',
+})
+
+/**
+* @see \App\Http\Controllers\Threads\LinearTicketController::show
+* @see app/Http/Controllers/Threads/LinearTicketController.php:24
+* @route '/threads/new/linear-tickets/{identifier}'
+*/
+show.head = (args: { identifier: string | number } | [identifier: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: show.url(args, options),
+    method: 'head',
+})
+
+/**
+* @see \App\Http\Controllers\Threads\LinearTicketController::people
+* @see app/Http/Controllers/Threads/LinearTicketController.php:29
+* @route '/threads/new/linear-people'
+*/
+export const people = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: people.url(options),
+    method: 'get',
+})
+
+people.definition = {
+    methods: ["get","head"],
+    url: '/threads/new/linear-people',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+* @see \App\Http\Controllers\Threads\LinearTicketController::people
+* @see app/Http/Controllers/Threads/LinearTicketController.php:29
+* @route '/threads/new/linear-people'
+*/
+people.url = (options?: RouteQueryOptions) => {
+    return people.definition.url + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Threads\LinearTicketController::people
+* @see app/Http/Controllers/Threads/LinearTicketController.php:29
+* @route '/threads/new/linear-people'
+*/
+people.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: people.url(options),
+    method: 'get',
+})
+
+/**
+* @see \App\Http\Controllers\Threads\LinearTicketController::people
+* @see app/Http/Controllers/Threads/LinearTicketController.php:29
+* @route '/threads/new/linear-people'
+*/
+people.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: people.url(options),
+    method: 'head',
+})
+
+/**
+* @see \App\Http\Controllers\Threads\LinearTicketController::pickPerson
+* @see app/Http/Controllers/Threads/LinearTicketController.php:37
+* @route '/threads/new/linear-people'
+*/
+export const pickPerson = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
+    url: pickPerson.url(options),
+    method: 'put',
+})
+
+pickPerson.definition = {
+    methods: ["put"],
+    url: '/threads/new/linear-people',
+} satisfies RouteDefinition<["put"]>
+
+/**
+* @see \App\Http\Controllers\Threads\LinearTicketController::pickPerson
+* @see app/Http/Controllers/Threads/LinearTicketController.php:37
+* @route '/threads/new/linear-people'
+*/
+pickPerson.url = (options?: RouteQueryOptions) => {
+    return pickPerson.definition.url + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Threads\LinearTicketController::pickPerson
+* @see app/Http/Controllers/Threads/LinearTicketController.php:37
+* @route '/threads/new/linear-people'
+*/
+pickPerson.put = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
+    url: pickPerson.url(options),
+    method: 'put',
+})
+
+const LinearTicketController = { index, show, people, pickPerson }
+
+export default LinearTicketController
