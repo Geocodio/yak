@@ -32,8 +32,10 @@ use App\Services\VideoRenderer;
 use App\Services\VideoThumbnailer;
 use App\Support\PublicId;
 use App\Support\ThreadUnavailablePage;
+use App\Telemetry\Servers;
 use Carbon\CarbonImmutable;
 use Cbox\TelemetryUi\Facades\TelemetryUi;
+use Cbox\TelemetryUi\Panels\Builtin;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
@@ -129,6 +131,7 @@ class AppServiceProvider extends ServiceProvider
 
         app(AppDiskUsage::class)->registerGauges();
         app(SandboxPoolUsage::class)->registerGauges();
+        app(Servers\ServerGauges::class)->register();
         $this->configureTelemetryUi();
         $this->configureCliRateLimiters();
 
@@ -193,24 +196,28 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('manageRepository', fn (User $user, Repository $repository): bool => app(RepositoryPeople::class)->canAdminister($user, $repository));
         Gate::define('viewTelemetryUi', fn (?User $user): bool => $user !== null);
 
+        // The Servers page asks for these panels one by one, and a panel is only served from a registered page.
+        TelemetryUi::removePage('system')->removePage('hosts');
+        TelemetryUi::page('servers', 'Servers', hidden: true);
+
+        foreach ([
+            Servers\ServersMemory::class, Servers\ServersCpu::class, Servers\ServersDisk::class,
+            Servers\ServersAwake::class, Servers\ServersNetworkIn::class, Servers\ServersNetworkOut::class,
+            Servers\ServerMemory::class, Servers\ServerCpu::class, Servers\ServerDisk::class,
+            Servers\ServerNetwork::class, Servers\ServerLog::class,
+            Builtin\SystemMemory::class, Builtin\SystemFilesystem::class, Builtin\SystemNetwork::class, Builtin\HostLogs::class,
+        ] as $panel) {
+            TelemetryUi::panel($panel, 'servers');
+        }
+
         TelemetryUi::metricPanel(
             id: 'yak-app-disk',
             title: 'App disk',
             metric: 'yak_app_disk_usage_bytes',
-            page: 'system',
+            page: 'servers',
             unit: 'bytes',
             by: 'state',
             subtitle: 'Used and size of the disk that holds Yak storage',
-        );
-
-        TelemetryUi::metricPanel(
-            id: 'yak-sandbox-pool',
-            title: 'Sandbox pool',
-            metric: 'yak_sandbox_pool_usage_bytes',
-            page: 'system',
-            unit: 'bytes',
-            by: 'state',
-            subtitle: 'Used and size of the Incus ZFS pool that holds the sandboxes',
         );
     }
 

@@ -42,14 +42,14 @@ it('blocks guests from the telemetry api', function () {
     $this->get('/telemetry-ui/api/v2/bootstrap')->assertForbidden();
 });
 
-it('adds the app disk and sandbox pool panels to the package system page', function () {
-    $panels = $this->actingAs(User::factory()->create())
-        ->getJson('/telemetry-ui/api/v2/pages/system')
-        ->assertOk()
-        ->json('panels.*.id');
+it('replaces the package system and hosts pages with the servers page', function () {
+    $this->actingAs(User::factory()->create());
 
-    expect($panels)->toContain('yak-app-disk', 'yak-sandbox-pool')
-        ->not->toContain('yak-cpu-utilization', 'yak-memory-utilization');
+    $this->getJson('/telemetry-ui/api/v2/pages/system')->assertNotFound();
+    $this->getJson('/telemetry-ui/api/v2/pages/hosts')->assertNotFound();
+
+    expect($this->getJson('/telemetry-ui/api/v2/pages/servers')->assertOk()->json('panels.*.id'))
+        ->toContain('system-memory', 'system-filesystem', 'system-network', 'host-logs', 'yak-app-disk');
 });
 
 it('refuses ids that could steer the package api elsewhere', function (string $path) {
