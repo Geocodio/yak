@@ -8,6 +8,7 @@ use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadSandbox;
+use Illuminate\Support\Collection;
 use Mockery\MockInterface;
 
 /**
@@ -30,6 +31,8 @@ function fakeTurnCollaborators(bool $slotFree = true, ?SandboxWake $wake = null)
     $fakes['sandbox']->shouldReceive('holdAwake')->byDefault();
     $fakes['sandbox']->shouldReceive('releaseHold')->byDefault();
     $fakes['sandbox']->shouldReceive('touch', 'markSessionOpen')->byDefault();
+    // Every page reads the New thread form ahead, which resolves accounts from rows of the database.
+    $fakes['resolver']->shouldReceive('preloaded')->andReturnUsing(fn (Collection $starterIds, Collection $repos): ClaudeAccountResolver => (new ClaudeAccountResolver)->preloaded($starterIds, $repos))->byDefault();
 
     app()->instance(ThreadCommands::class, $fakes['commands']);
     app()->instance(AccountConcurrency::class, $fakes['concurrency']);
