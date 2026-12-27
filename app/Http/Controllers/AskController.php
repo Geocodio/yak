@@ -1,0 +1,41 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\Ask\AskRequest;
+use App\Http\Resources\AskMessageData;
+use App\Models\AskMessage;
+use App\Models\User;
+use App\Services\Ask\AskConversation;
+use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Response;
+
+/**
+ * A person's own conversation with Yak. Every query starts at the signed-in person, so a question of somebody else does
+ * not exist here, for an admin too.
+ */
+class AskController extends Controller
+{
+    public function index(#[CurrentUser] User $person): JsonResponse
+    {
+        return response()->json(['messages' => $person->askMessages()->oldest('id')->get()->map(AskMessageData::from(...))->all()])
+            ->header('Cache-Control', 'no-store, private');
+    }
+
+    public function store(AskRequest $request, #[CurrentUser] User $person, AskConversation $conversation): JsonResponse
+    {
+        $message = $conversation->ask($person, $request->string('question')->toString(), $request->validated('page_path'), $request->validated('page_title'));
+
+        return response()->json(['message' => AskMessageData::from($message)], 201);
+    }
+
+    public function stop(int $message, #[CurrentUser] User $person, AskConversation $conversation): Response
+    {
+        /** @var AskMessage $asked */
+        $asked = $person->askMessages()->findOrFail($message);
+        $conversation->stop($asked);
+
+        return response()->noContent();
+    }
+}

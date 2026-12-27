@@ -88,6 +88,8 @@ In (broker to runner):
 
 Out (runner to broker): every SDK message as one JSON line, unchanged, plus runner lines `runner.started` (`holdsSteps` true when the runner holds steps and checks the settings; the driver replaces a live runner that never said so), `runner.interrupted` (as soon as the runner has passed an `interrupt` to the SDK), `runner.error`, `runner.exit_after_result` and `runner.done`, plus `yak.tool_call` (section 4).
 
+`start` with `conversation: true` (channels `asks:{id}`, a person's private conversation) runs beside those of other people in one container: Claude gets no built-in tool, reads no settings, project or MCP file, keeps no transcript, and `@/path` in a message reads nothing. Only the tools of `yakTools` and `connections` may run. `appendSystemPrompt` is the whole system prompt, text is always streamed, `HOME` is `cwd`, no operator variable is passed on, and the runner sends no memory warning. `toolTimeoutMs` replaces the 120 s of section 4. `end` or the end of the process ends the session for good: it is never resumed.
+
 Lifetime: one runner per thread, alive between turns and across pauses. It is restarted with `resume` after a sandbox stop, a broker restart or a crash. A model change between turns uses `set_model` and needs no restart. The broker kills a runner with the full kill script (every descendant, then the session); a bare process-group kill orphans the Bash tool's processes.
 
 ## 4. Yak tool protocol

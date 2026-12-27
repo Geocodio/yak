@@ -27,6 +27,7 @@ use App\Http\Controllers\Api\Cli\TeleportController;
 use App\Http\Controllers\Api\Cli\ThreadLookupController;
 use App\Http\Controllers\AppEmbed\SessionController as AppEmbedSessionController;
 use App\Http\Controllers\ArtifactController;
+use App\Http\Controllers\AskController;
 use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\Auth\LinearOAuthController;
 use App\Http\Controllers\Automations\AutomationController;
@@ -99,6 +100,7 @@ use App\Http\Controllers\Tasks\PullRequestImageController;
 use App\Http\Controllers\Tasks\TaskRedirectController;
 use App\Http\Controllers\Threads\ContinueTurnController;
 use App\Http\Controllers\Threads\ExistingWorkController;
+use App\Http\Controllers\Threads\LinearTicketController;
 use App\Http\Controllers\Threads\LocalTurnsController;
 use App\Http\Controllers\Threads\NewThreadController;
 use App\Http\Controllers\Threads\NewThreadFormController;
@@ -192,6 +194,7 @@ use App\Http\Controllers\WalkthroughController;
 use App\Http\Controllers\YakUpdateController;
 use App\Http\Middleware\BindDeviceToolCaller;
 use App\Http\Middleware\ClientProtocol;
+use App\Http\Middleware\EnsureAskIsOn;
 use App\Mcp\Servers\YakServer;
 use App\Models\User;
 use App\Services\E2e\E2eMode;
@@ -430,6 +433,12 @@ Route::middleware(['auth'])->group(function () {
         ->name('prompts.versions.show')
         ->where('version', '[0-9]+');
     Route::get('palette/search', PaletteSearchController::class)->name('palette.search');
+
+    Route::middleware(EnsureAskIsOn::class)->prefix('ask')->name('ask.')->group(function (): void {
+        Route::get('messages', [AskController::class, 'index'])->name('index');
+        Route::post('messages', [AskController::class, 'store'])->middleware('throttle:30,1')->name('store');
+        Route::post('messages/{message}/stop', [AskController::class, 'stop'])->whereNumber('message')->name('stop');
+    });
     Route::get('pr-reviews', PrReviewFeedbackController::class)->name('pr-reviews');
     Route::post('pr-reviews/suggestions/{suggestion}/apply', [ReviewTuningSuggestionController::class, 'apply'])->middleware('can:manageYak')->name('pr-reviews.suggestions.apply');
     Route::post('pr-reviews/suggestions/{suggestion}/dismiss', [ReviewTuningSuggestionController::class, 'dismiss'])->middleware('can:manageYak')->name('pr-reviews.suggestions.dismiss');
@@ -779,6 +788,23 @@ Route::middleware(['auth'])->group(function () {
     Route::get('threads/new/my-pull-requests', [ExistingWorkController::class, 'mine'])
         ->middleware('throttle:60,1')
         ->name('threads.my-pull-requests');
+
+    Route::get('threads/new/linear-tickets', [LinearTicketController::class, 'index'])
+        ->middleware('throttle:60,1')
+        ->name('threads.linear-tickets');
+
+    Route::get('threads/new/linear-tickets/{identifier}', [LinearTicketController::class, 'show'])
+        ->where('identifier', '[A-Z][A-Z0-9]*-\d+')
+        ->middleware('throttle:120,1')
+        ->name('threads.linear-tickets.show');
+
+    Route::get('threads/new/linear-people', [LinearTicketController::class, 'people'])
+        ->middleware('throttle:60,1')
+        ->name('threads.linear-people');
+
+    Route::put('threads/new/linear-people', [LinearTicketController::class, 'pickPerson'])
+        ->middleware('throttle:10,1')
+        ->name('threads.linear-people.pick');
 
     Route::get('threads/new/repository-setup', RepositorySetupStatusController::class)
         ->middleware('throttle:60,1')

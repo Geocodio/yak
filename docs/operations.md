@@ -16,7 +16,7 @@ A turn travels through these parts: a queue worker in the container starts it, t
 |---|---|---|---|---|
 | Yak app | Dashboard, webhooks, API for the `yak` CLI. | Container `yak` (nginx and php-fpm, loopback port 8080 on the host). | Programs `nginx`, `php-fpm` | `docker logs yak` |
 | Queue workers | Run jobs: turn starts, finishers, PRs, renders, previews. | Container `yak` | Programs below, see [Queues and workers](#queues-and-workers) | `/home/yak/logs/<program>.log` on the host |
-| Scheduler | Runs `schedule:run` once a minute. | Container `yak` | Program `scheduler` | `/home/yak/logs/scheduler.log` |
+| Scheduler | Runs `schedule:work`, which starts `schedule:run` every minute. | Container `yak` | Program `scheduler` | `/home/yak/logs/scheduler.log` |
 | Thread drivers | Read runner output from Redis, update turns and threads, publish events, enforce timeouts and the runaway guard. | Container `yak` | Program `yak-thread-drivers` (`yak:thread-drivers`) | `/home/yak/logs/yak-thread-drivers.log`, `yak-thread-drivers-error.log` |
 | `yak-broker` | Starts one runner per thread in its sandbox (`incus exec`), copies runner lines to and from Redis, and refuses to start a runner when it finds a Claude login in the shared credentials file. Allows at most 5 starts of one thread in 5 minutes. Protocol: `broker/PROTOCOL.md`. | Host | `systemd` unit `yak-broker`, user `yak-broker` (in `incus-admin`), environment in `/etc/yak/broker.env` | `journalctl -u yak-broker` |
 | Auth proxy | Part of `yak-broker`. Accepts requests from sandboxes to Claude's API, swaps the `yakph-` placeholder for the real credential and forwards them. | Host, `10.100.0.1:8787` (`yak_auth_proxy_address`) | Same unit | `journalctl -u yak-broker` |
@@ -60,6 +60,7 @@ All queues use Redis. The workers run inside the container under cbox-init, the 
 | `yak-deployments` | `yak-deployments-worker` | 2 | 900s | 3 | Branch deployments: build, wake, rebuild, destroy. |
 | `yak-scripts` | `yak-scripts-worker` | 1 | 900s | 1 | Script steps of automations: a sandbox, the script, its removal. The stop window lets a running script finish. |
 | `yak-interactive` | `yak-interactive-worker` | 4 | 900s | 1 | Work a person waits on: preparing a message's turn, thread and repository actions (close, delete, open PR, arm approvals), skill installs, Claude account checks. |
+| `yak-ask` | `yak-ask-worker` | 6 | 900s | 1 | Private conversations (Ask Yak): handing over questions, and the sandboxes and connection calls they need. Apart from `yak-interactive`, so a long command there never holds up a thread. |
 | `yak-poll` | `yak-poll-worker` | 1 | 600s | 1 | Polling GitHub for PR reactions. |
 | `yak-api-requests` | `yak-api-requests-worker` | 4 | 360s | 1 | API requests sent from a thread. |
 
@@ -73,7 +74,7 @@ Queue depth, throughput and worker state show on the System page.
 
 ## Scheduled Commands
 
-`schedule:run` runs every minute as `www-data`. The commands are defined in `routes/console.php`.
+`schedule:work` starts `schedule:run` every minute as `www-data`, also while the previous run is still busy. The commands are defined in `routes/console.php`.
 
 | Command | Cadence | Purpose |
 |---|---|---|
@@ -140,6 +141,10 @@ Set any of these in `yak_extra_env` in the vault (see [Setup](setup.md#other-set
 | Sandboxes awake at once, all threads | 8 | `YAK_THREADS_AWAKE_CAP` | `threads.awake_cap` |
 | Sandboxes awake at once, per person | 4 | `YAK_THREADS_PERSON_AWAKE_CAP` | `threads.person_awake_cap` |
 | Sandboxes awake at once, automation work | 3 | `YAK_THREADS_AWAKE_CAP_AUTOMATION` | `threads.awake_cap_automation` |
+| Sandboxes of private conversations (Ask Yak), all people | 4 | `YAK_ASK_PLACES` | `ask.places` |
+| Memory of each of them | 2GB | `YAK_ASK_SANDBOX_MEMORY` | `ask.sandbox_memory` |
+| Conversations with a running Claude, all people | 6 | `YAK_ASK_SESSIONS` | `ask.sessions` |
+| Memory of the container that runs all conversations | 2GB | `YAK_ASK_ROOM_MEMORY` | `ask.room_memory` |
 | Free host memory below which idle sandboxes are stopped | 8 GB | `YAK_THREADS_MEMORY_FLOOR_GB` | `threads.memory_floor_gb` |
 | Storage pool use above which stopped sandboxes are destroyed | 80% | `YAK_THREADS_POOL_WATERMARK_PERCENT` | `threads.pool_watermark_percent` |
 | Minutes a paused sandbox must be idle before it can be evicted for capacity | 10 | `YAK_THREADS_EVICTION_GRACE_MINUTES` | `threads.eviction_grace_minutes` |

@@ -31,13 +31,16 @@ class IssueImages
     /**
      * Replace each image in the text with its label. An image used twice keeps one label.
      *
+     * A name is always one line: it goes back into the text when the download fails, and that text can be a quote.
+     *
+     * @param  int  $after  labels up to this number are taken by images the text does not hold
      * @return array{text: string, images: list<IssueImage>}
      */
-    public function extract(string $text): array
+    public function extract(string $text, int $after = 0): array
     {
         $images = [];
 
-        $replaced = preg_replace_callback(self::PATTERN, function (array $match) use (&$images): string {
+        $replaced = preg_replace_callback(self::PATTERN, function (array $match) use (&$images, $after): string {
             [$url, $alt] = $match['node'] !== null ? $this->parseNode($match['node']) : [$match['url'], (string) $match['alt']];
 
             if ($url === null) {
@@ -49,7 +52,7 @@ class IssueImages
             }
 
             $key = Str::before($url, '?');
-            $images[$key] ??= ['reference' => 'Image #' . (count($images) + 1), 'url' => $key, 'name' => $alt];
+            $images[$key] ??= ['reference' => 'Image #' . (count($images) + $after + 1), 'url' => $key, 'name' => Str::squish($alt)];
 
             return '[' . $images[$key]['reference'] . ']';
         }, $text, flags: PREG_UNMATCHED_AS_NULL);

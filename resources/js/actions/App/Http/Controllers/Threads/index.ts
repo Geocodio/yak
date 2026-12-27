@@ -69,6 +69,7 @@ import ThreadStepImageController from './ThreadStepImageController'
 import TerminalSessionController from './TerminalSessionController'
 import RepositoryAccessController from './RepositoryAccessController'
 import ExistingWorkController from './ExistingWorkController'
+import LinearTicketController from './LinearTicketController'
 import RepositorySetupStatusController from './RepositorySetupStatusController'
 import ThreadRepositoryAccessController from './ThreadRepositoryAccessController'
 import ThreadRepositoryController from './ThreadRepositoryController'
@@ -146,6 +147,7 @@ const Threads = {
     TerminalSessionController: Object.assign(TerminalSessionController, TerminalSessionController),
     RepositoryAccessController: Object.assign(RepositoryAccessController, RepositoryAccessController),
     ExistingWorkController: Object.assign(ExistingWorkController, ExistingWorkController),
+    LinearTicketController: Object.assign(LinearTicketController, LinearTicketController),
     RepositorySetupStatusController: Object.assign(RepositorySetupStatusController, RepositorySetupStatusController),
     ThreadRepositoryAccessController: Object.assign(ThreadRepositoryAccessController, ThreadRepositoryAccessController),
     ThreadRepositoryController: Object.assign(ThreadRepositoryController, ThreadRepositoryController),

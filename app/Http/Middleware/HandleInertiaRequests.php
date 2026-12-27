@@ -12,6 +12,7 @@ use App\Http\Resources\RepositoryAccessData;
 use App\Http\Resources\SetupData;
 use App\Http\Resources\UserActionRunsData;
 use App\Http\Resources\VersionData;
+use App\Models\LinearOauthConnection;
 use App\Models\Thread;
 use App\Models\ThreadListView;
 use App\Models\User;
@@ -147,7 +148,7 @@ class HandleInertiaRequests extends Middleware
                 : []),
             'threadList' => $isEmbed ? null : Inertia::once(fn (): ?array => $user instanceof User ? [...($threadList() ?? []), 'views' => ThreadListView::listFor($user)] : null)->fresh($isSidebarSent),
             // Loaded by a partial reload when access or an account arrives; the dialog itself reads `threads.new.form`.
-            'newThread' => Inertia::optional(fn (): array => NewThreadData::for($user)),
+            'newThread' => Inertia::optional(fn (): array => [...NewThreadData::for($user), 'hasLinear' => LinearOauthConnection::active() !== null]),
             'nav' => $isEmbed ? null : Inertia::once(fn (): array => [
                 'activeTaskCount' => $user === null ? 0 : YakTask::query()->whereIn('status', TaskStatus::activeValues())->count(),
                 'needsYouCount' => $user instanceof User ? NeedsYouCount::for($user, $threadList()['needsYouCount'] ?? null) : 0,

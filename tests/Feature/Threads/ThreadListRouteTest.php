@@ -97,6 +97,7 @@ test('the new thread form has its data at an address of its own', function () {
     $this->actingAs($user)->getJson(route('threads.new.form'))
         ->assertOk()
         ->assertJsonPath('repos.0.slug', $repository->slug)
+        ->assertJsonPath('hasLinear', false)
         ->assertJsonStructure(['repos', 'picker' => ['accounts', 'defaultsByRepo', 'models'], 'defaultRepo', 'defaultVisibility', 'lastPicks']);
 });
 

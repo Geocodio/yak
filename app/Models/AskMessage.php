@@ -1,0 +1,79 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\AskFailure;
+use App\Enums\AskMessageState;
+use Carbon\CarbonImmutable;
+use Database\Factories\AskMessageFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * One question of a person to Yak and its answer. Only that person may read it, admins included, so read it through
+ * {@see User::askMessages()}. The text is encrypted: a query log or a database page never shows it.
+ *
+ * @property int $id
+ * @property int $user_id
+ * @property AskMessageState $state
+ * @property string $question
+ * @property string|null $answer
+ * @property string|null $activity What Yak does now, such as "Reading a thread".
+ * @property AskFailure|null $failure
+ * @property CarbonImmutable|null $retry_at When an account at its limit works again.
+ * @property string|null $page_path The page of Yak the person had open.
+ * @property string|null $page_title
+ * @property int $attempts
+ * @property bool $is_new_session Whether Claude had to start for this question.
+ * @property int $asked_at_ms Unix time in milliseconds; the three times below count from it.
+ * @property int|null $first_sign_ms
+ * @property int|null $first_word_ms
+ * @property int|null $answer_ms
+ * @property CarbonImmutable|null $finished_at
+ * @property CarbonImmutable $created_at
+ */
+class AskMessage extends Model
+{
+    /** @use HasFactory<AskMessageFactory> */
+    use HasFactory;
+
+    protected $guarded = ['id'];
+
+    protected function casts(): array
+    {
+        return [
+            'state' => AskMessageState::class,
+            'question' => 'encrypted',
+            'answer' => 'encrypted',
+            'page_path' => 'encrypted',
+            'page_title' => 'encrypted',
+            'failure' => AskFailure::class,
+            'retry_at' => 'immutable_datetime',
+            'attempts' => 'integer',
+            'is_new_session' => 'boolean',
+            'asked_at_ms' => 'integer',
+            'first_sign_ms' => 'integer',
+            'first_word_ms' => 'integer',
+            'answer_ms' => 'integer',
+            'finished_at' => 'immutable_datetime',
+            'created_at' => 'immutable_datetime',
+        ];
+    }
+
+    public static function nowInMilliseconds(): int
+    {
+        return (int) now()->getTimestampMs();
+    }
+
+    public function millisecondsSinceAsked(): int
+    {
+        return max(0, self::nowInMilliseconds() - $this->asked_at_ms);
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+}

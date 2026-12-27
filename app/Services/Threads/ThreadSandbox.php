@@ -12,6 +12,7 @@ use App\Exceptions\DatasetCommandFailed;
 use App\Models\Repository;
 use App\Models\SandboxEviction;
 use App\Models\Thread;
+use App\Services\Ask\AskSandboxes;
 use App\Services\Datasets\DatasetClones;
 use App\Services\Stacks\ResearchChildRunner;
 use App\Services\Threads\Contracts\BrokerStreams;
@@ -641,7 +642,8 @@ class ThreadSandbox
     {
         while (($reason = $this->capacity->takePlace($thread)) instanceof EvictionReason) {
             // A sandbox warmed for somebody who is still typing gives way first: nobody works in it yet.
-            if ($reason === EvictionReason::MemoryFloor && app(WarmSandboxes::class)->evictOne()) {
+            // So does a sleeping one of a conversation with Yak: it comes back in seconds.
+            if ($reason === EvictionReason::MemoryFloor && (app(WarmSandboxes::class)->evictOne() || app(AskSandboxes::class)->evictOne())) {
                 continue;
             }
 

@@ -348,8 +348,8 @@ class LinearIssueSync
 
         $person = app(ResponsiblePersonResolver::class)->resolveUser(null, $row->linkedBy ?? $thread->creator, (string) $thread->repo);
 
-        if ($person?->email !== null && $this->client->setAssignee($row->linear_issue_id, $person->email)) {
-            $row->update(['assignee_name' => $person->name, 'assignee_email' => $person->email]);
+        if ($person?->email !== null && $this->client->setAssignee($row->linear_issue_id, $person->linearEmail())) {
+            $row->update(['assignee_name' => $person->name, 'assignee_email' => $person->linearEmail()]);
         }
     }
 

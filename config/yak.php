@@ -940,6 +940,30 @@ return [
         'log_input_max_characters' => (int) env('YAK_CONNECTIONS_LOG_INPUT_MAX_CHARACTERS', 2000),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Ask Yak
+    |--------------------------------------------------------------------------
+    |
+    | One private conversation per person. Claude runs in a small shared
+    | container without tools of its own; the person's sandbox of a repository
+    | starts only when a question needs code.
+    |
+    */
+
+    'ask' => [
+        'enabled' => (bool) env('YAK_ASK_ENABLED', false),
+        // A family alias, resolved to the newest model of that family when a session starts.
+        'model' => env('YAK_ASK_MODEL', 'sonnet'),
+        'keep_days' => 7,
+        // Sandboxes of this conversation, all people. They have their own places next to the threads.
+        'places' => (int) env('YAK_ASK_PLACES', 4),
+        // Conversations with a running Claude, all people. They share the memory of the room, at about 300 MB each.
+        'sessions' => (int) env('YAK_ASK_SESSIONS', 6),
+        'sandbox_memory' => env('YAK_ASK_SANDBOX_MEMORY', '2GB'),
+        'room_memory' => env('YAK_ASK_ROOM_MEMORY', '2GB'),
+    ],
+
     'e2e' => [
         'enabled' => (bool) env('YAK_E2E', false),
     ],
