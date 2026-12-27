@@ -109,7 +109,9 @@ export function AppPreviewView({ thread, notes, isLayerOn, address, path, app, d
         }
     }, [isReady]);
 
-    const isTrayHidden = trayState(notes.notes, notes.waitingSendKeys, null).state === 'none';
+    const isTrayHidden = trayState(notes.notes, notes.waitingSendKeys, null, notes.answeredSendKey).state === 'none';
+    // The idle hint is for a thread without notes; it never takes the place of a tray that has just left.
+    const isHintShown = isTrayHidden && (isNoteMode || notes.notes.length === 0);
 
     return (
         <div className="relative flex min-h-0 flex-1 flex-col" data-testid="app-preview-view">
@@ -149,7 +151,7 @@ export function AppPreviewView({ thread, notes, isLayerOn, address, path, app, d
                 </div>
             </div>
             {overlay}
-            {isTrayHidden && isReady && <NotesHint kind={isNoteMode ? 'mode' : 'idle'} />}
+            {isHintShown && isReady && <NotesHint kind={isNoteMode ? 'mode' : 'idle'} />}
         </div>
     );
 }

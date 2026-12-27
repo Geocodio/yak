@@ -54,3 +54,16 @@ test('shows the picture link on the conversation row once the picture exists, wi
     await expect(link).toHaveAttribute('href', /task-attachments\/7\?expires=1&signature=/);
     await expect(page.locator('[data-testid="note-set-row"][data-note-number="1"] [data-testid="note-set-screenshot"]')).toHaveCount(0);
 });
+
+test('shows neither the tray nor the idle hint over a shared file whose notes were answered before', async ({ yak, page }) => {
+    const notes = savedPage('thread/files/note-set').answers!['/threads/thread01/notes'];
+    notes.notes.forEach((note: { state: string; outcome: string }) => Object.assign(note, { state: 'done', outcome: 'done' }));
+    yak.answer('GET', '/threads/thread01/notes', { json: { ...notes, waitingSendKeys: [] } });
+    await yak.open('thread/files/note-set');
+    await page.getByTestId('note-set-card').hover();
+    await showPin(page, 1).click();
+
+    await expect(page.getByTestId('note-pin-bubble')).toContainText('Done by Yak');
+    await expect(page.getByTestId('notes-tray')).toHaveCount(0);
+    await expect(page.getByTestId('notes-hint')).toHaveCount(0);
+});

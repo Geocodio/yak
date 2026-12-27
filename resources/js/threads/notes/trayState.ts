@@ -20,9 +20,9 @@ function newestKeyWhere(notes: ThreadNote[], matches: (setNotes: ThreadNote[]) =
 
 /**
  * What the tray shows: ready notes first, else the newest set still sent (waiting in the queue, or being worked on),
- * else the newest set whose notes are all answered.
+ * else the set that was answered just now, until the tray has shown it.
  */
-export function trayState(notes: ThreadNote[], waitingSendKeys: string[], runningSendKey: string | null): TrayState {
+export function trayState(notes: ThreadNote[], waitingSendKeys: string[], runningSendKey: string | null, answeredSendKey: string | null): TrayState {
     const ready = notes.filter((note) => note.state === 'ready');
 
     if (ready.length > 0) {
@@ -38,12 +38,10 @@ export function trayState(notes: ThreadNote[], waitingSendKeys: string[], runnin
         return { state: isWaiting ? 'waiting' : 'working', count: setNotes.length, notes: setNotes };
     }
 
-    const doneKey = newestKeyWhere(notes, (setNotes) => setNotes.every((note) => note.state === 'done'));
+    const answered = answeredSendKey === null ? [] : notes.filter((note) => note.sendKey === answeredSendKey);
 
-    if (doneKey !== null) {
-        const setNotes = notes.filter((note) => note.sendKey === doneKey);
-
-        return { state: 'done', count: setNotes.length, notes: setNotes };
+    if (answered.length > 0 && answered.every((note) => note.state === 'done')) {
+        return { state: 'done', count: answered.length, notes: answered };
     }
 
     return { state: 'none', count: 0, notes: [] };

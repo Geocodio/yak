@@ -19,10 +19,13 @@ export type NotesFetcher = {
     sendNow(threadId: string, id: number, sendKey: string): Promise<void>;
 };
 
-/** `removed` holds the notes removed from the list that Undo can still bring back, newest last. */
-export type NotesSnapshot = { threadId: string | null; notes: ThreadNote[]; waitingSendKeys: string[]; isLoading: boolean; error: string | null; removed: ThreadNote[] };
+/**
+ * `removed` holds the notes removed from the list that Undo can still bring back, newest last. `answeredSendKey` names
+ * the newest set that Yak finished while this page watched; a set that was already answered on load is never named.
+ */
+export type NotesSnapshot = { threadId: string | null; notes: ThreadNote[]; waitingSendKeys: string[]; isLoading: boolean; error: string | null; removed: ThreadNote[]; answeredSendKey: string | null };
 
-const EMPTY: NotesSnapshot = { threadId: null, notes: [], waitingSendKeys: [], isLoading: false, error: null, removed: [] };
+const EMPTY: NotesSnapshot = { threadId: null, notes: [], waitingSendKeys: [], isLoading: false, error: null, removed: [], answeredSendKey: null };
 
 /** How long the list offers Undo for a removed note; the server keeps it a little longer, for a slow request. */
 export const UNDO_MILLISECONDS = 6000;
@@ -35,6 +38,13 @@ const globalTimers: NotesTimers = {
 };
 
 const byNumber = (notes: ThreadNote[]): ThreadNote[] => [...notes].sort((a, b) => a.number - b.number);
+
+/** The send key of the newest set that had a sent note before and is all done now. */
+function newlyAnswered(before: ThreadNote[], after: ThreadNote[]): string | null {
+    const wasSent = new Set(before.filter((note) => note.state === 'sent').map((note) => note.sendKey));
+
+    return after.filter((note) => wasSent.has(note.sendKey) && after.every((other) => other.sendKey !== note.sendKey || other.state === 'done')).at(-1)?.sendKey ?? null;
+}
 
 /** The notes of the one thread on screen, observable through `subscribe` and `getSnapshot`. */
 export function createNotesStore(fetcher: NotesFetcher, timers: NotesTimers = globalTimers) {
@@ -87,7 +97,8 @@ export function createNotesStore(fetcher: NotesFetcher, timers: NotesTimers = gl
                 const response = await fetcher.list(threadId);
 
                 if (requestId === latestLoad && snapshot.threadId === threadId) {
-                    publish({ notes: byNumber(response.notes), waitingSendKeys: response.waitingSendKeys, isLoading: false, error: null });
+                    const notes = byNumber(response.notes);
+                    publish({ notes, waitingSendKeys: response.waitingSendKeys, isLoading: false, error: null, answeredSendKey: newlyAnswered(snapshot.notes, notes) ?? snapshot.answeredSendKey });
                 }
             } catch (failure) {
                 if (requestId === latestLoad && snapshot.threadId === threadId) {
@@ -145,6 +156,11 @@ export function createNotesStore(fetcher: NotesFetcher, timers: NotesTimers = gl
             const note = await fetcher.restore(threadId, id);
             forgetRemoved(id);
             ifShown(threadId, () => ({ notes: byNumber([...snapshot.notes.filter((known) => known.id !== id), note]) }));
+        },
+
+        /** The tray has shown the answered set, so it does not come back. */
+        forgetAnswered(): void {
+            publish({ answeredSendKey: null });
         },
 
         async send(threadId: string, sendKey: string): Promise<void> {
