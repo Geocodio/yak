@@ -7,6 +7,7 @@ use App\Http\Requests\Ask\MarkAskSeenRequest;
 use App\Http\Resources\AskMessageData;
 use App\Http\Resources\AskSetupData;
 use App\Models\AskMessage;
+use App\Models\AskPicture;
 use App\Models\User;
 use App\Services\Ask\AskConversation;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -22,7 +23,7 @@ class AskController extends Controller
     public function index(#[CurrentUser] User $person): JsonResponse
     {
         return response()->json([
-            'messages' => $person->askMessages()->with('thread')->oldest('id')->get()->map(AskMessageData::from(...))->all(),
+            'messages' => AskMessageData::list($person->askMessages()->with(['thread', 'pictures' => fn ($pictures) => $pictures->select(AskPicture::WITHOUT_BODY)])->oldest('id')->get()),
             'setup' => AskSetupData::for($person),
         ])
             ->header('Cache-Control', 'no-store, private');

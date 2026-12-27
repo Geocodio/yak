@@ -50,7 +50,7 @@ describe('one question', function (): void {
         expect($start['uid'])->toBe(20000 + $session->id)
             ->and($start['container'])->toStartWith('yak-ask-room-')
             ->and($start['start']['conversation'])->toBeTrue()
-            ->and(array_column($start['start']['yakTools'], 'name'))->toBe(['find_threads', 'read_thread', 'run_in_repository'])
+            ->and(array_column($start['start']['yakTools'], 'name'))->toBe(['find_threads', 'read_thread', 'run_in_repository', 'show_picture'])
             ->and($start['start']['model'])->toContain('sonnet')
             ->and($start['start']['placeholder'])->toStartWith('yakph-')
             ->and(json_encode($start))->not->toContain('sk-ant-');

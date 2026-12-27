@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * One question of a person to Yak and its answer. Only that person may read it, admins included, so read it through
@@ -87,6 +88,12 @@ class AskMessage extends Model
     protected function unseen(Builder $query): void
     {
         $query->whereNull('seen_at')->whereIn('state', [AskMessageState::Answered, AskMessageState::Failed]);
+    }
+
+    /** @return HasMany<AskPicture, $this> Load it with {@see AskPicture::WITHOUT_BODY} for a list. */
+    public function pictures(): HasMany
+    {
+        return $this->hasMany(AskPicture::class)->oldest('id');
     }
 
     /** @return BelongsTo<Thread, $this> */

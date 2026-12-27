@@ -6,13 +6,18 @@ use App\Enums\TaskMode;
 use App\Enums\ThreadVisibility;
 use App\Http\Requests\Ask\StartAskThreadRequest;
 use App\Http\Resources\AskMessageData;
+use App\Models\AskPicture;
+use App\Models\TaskAttachment;
 use App\Models\User;
 use App\Services\Ask\AskConversation;
 use App\Services\Threads\ThreadAccountUnavailable;
 use App\Services\Threads\ThreadStarter;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -34,6 +39,9 @@ class AskThreadController extends Controller
                 return $message;
             }
 
+            $visibility = $request->enum('visibility', ThreadVisibility::class) ?? $person->default_thread_visibility;
+            $attachments = $this->attachPictures($request, $person);
+
             try {
                 $thread = $threads->start(
                     $person,
@@ -42,18 +50,48 @@ class AskThreadController extends Controller
                     $request->string('description')->toString(),
                     null,
                     null,
+                    $attachments,
                     sendKey: $key,
-                    visibility: $person->default_thread_visibility,
-                    isPublishConfirmed: $person->default_thread_visibility === ThreadVisibility::Private,
+                    visibility: $visibility,
+                    isPublishConfirmed: $visibility === ThreadVisibility::Private,
                     title: $request->string('title')->toString(),
                 );
             } catch (ThreadAccountUnavailable $exception) {
                 throw ValidationException::withMessages(['account' => $exception->getMessage()]);
+            } finally {
+                TaskAttachment::discard($attachments);
             }
 
             return $conversation->keepThread($person, $thread, $message, $request->string('description')->toString());
         });
 
         return response()->json(['message' => AskMessageData::from($message->refresh())], 201);
+    }
+
+    /**
+     * The pictures the person ticked, as files of the first message. Their text names them in the same order.
+     *
+     * @return Collection<int, TaskAttachment>
+     */
+    private function attachPictures(StartAskThreadRequest $request, User $person): Collection
+    {
+        /** @var list<int> $ids */
+        $ids = $request->validated('pictures', []);
+        $pictures = AskPicture::query()->whereIn('ask_message_id', $person->askMessages()->select('id'))->whereKey($ids)->get()->keyBy('id');
+        /** @var array<int, UploadedFile> $drawings */
+        $drawings = $request->file('drawings', []);
+
+        return collect($ids)->map(fn (int|string $id): ?AskPicture => $pictures->get((int) $id))->filter()->values()->map(function (AskPicture $picture, int $index) use ($drawings, $person): TaskAttachment {
+            $name = Str::slug($picture->title) ?: 'picture';
+            $drawing = $picture->is_drawing ? ($drawings[$picture->id] ?? null) : null;
+            $contents = $drawing === null ? $picture->contents() : (string) $drawing->get();
+            [$extension, $type] = match (true) {
+                ! $picture->is_drawing => ['webp', 'image/webp'],
+                $drawing === null => ['svg', 'image/svg+xml'],
+                default => ['png', 'image/png'],
+            };
+
+            return TaskAttachment::storeContent("{$name}.{$extension}", $contents, $type, ['reference' => 'Image #' . ($index + 1), 'uploaded_by_user_id' => $person->id]);
+        });
     }
 }

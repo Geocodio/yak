@@ -3,14 +3,18 @@
 namespace App\Http\Resources;
 
 use App\Models\AskMessage;
+use App\Models\AskPicture;
+use App\Models\Thread;
 use App\Services\Threads\ThreadRequestStatus;
 use App\Support\Markdown;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 
 /**
  * One question and its answer, for the person who asked. Mirrored by resources/js/types/ask.ts.
  *
  * @phpstan-type Progress array{id: int, state: string, activity: ?string, failure: ?string, isAccountProblem: bool, retryAt: ?string}
+ * @phpstan-type Picture array{id: int, title: string, isDrawing: bool, width: int, height: int}
  * @phpstan-type StartedThread array{id: string, title: string, url: string, label: string, tone: string}
  */
 final class AskMessageData
@@ -33,9 +37,25 @@ final class AskMessageData
     }
 
     /**
-     * @return array{id: int, state: string, activity: ?string, failure: ?string, isAccountProblem: bool, retryAt: ?string, question: string, answer: ?string, answerHtml: ?string, isNew: bool, seconds: ?float, thread: ?StartedThread, pagePath: ?string, pageTitle: ?string, askedAt: string}
+     * The whole conversation, oldest first.
+     *
+     * @param  Collection<int, AskMessage>  $messages
+     * @return list<array<string, mixed>>
      */
-    public static function from(AskMessage $message): array
+    public static function list(Collection $messages): array
+    {
+        $pages = $messages->mapWithKeys(fn (AskMessage $message): array => [$message->id => preg_match('~^/threads/([\w-]+)~', (string) $message->page_path, $matches) === 1 ? $matches[1] : null])->filter();
+        // Only threads the person can open; the scope of the model sees to that.
+        $repositories = $pages->isEmpty() ? collect() : Thread::query()->whereIn('public_id', $pages->unique()->values())->pluck('repo', 'public_id');
+
+        return array_values($messages->map(fn (AskMessage $message): array => self::from($message, $repositories->get($pages->get($message->id))))->all());
+    }
+
+    /**
+     * @param  ?string  $pageRepository  the repository of the thread the person had open
+     * @return array{id: int, state: string, activity: ?string, failure: ?string, isAccountProblem: bool, retryAt: ?string, question: string, answer: ?string, answerHtml: ?string, isNew: bool, seconds: ?float, thread: ?StartedThread, pictures: list<Picture>, pagePath: ?string, pageTitle: ?string, pageRepository: ?string, askedAt: string}
+     */
+    public static function from(AskMessage $message, ?string $pageRepository = null): array
     {
         return [
             ...self::progress($message),
@@ -45,8 +65,10 @@ final class AskMessageData
             'isNew' => $message->isNew(),
             'seconds' => $message->answer_ms === null ? null : round($message->answer_ms / 1000, 1),
             'thread' => self::thread($message),
+            'pictures' => array_values($message->pictures->map(fn (AskPicture $picture): array => ['id' => $picture->id, 'title' => $picture->title, 'isDrawing' => $picture->is_drawing, 'width' => $picture->width, 'height' => $picture->height])->all()),
             'pagePath' => $message->page_path,
             'pageTitle' => $message->page_title,
+            'pageRepository' => $pageRepository,
             'askedAt' => $message->created_at->toIso8601String(),
         ];
     }

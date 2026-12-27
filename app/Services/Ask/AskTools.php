@@ -4,8 +4,12 @@ namespace App\Services\Ask;
 
 use App\Enums\ToolSource;
 use App\Jobs\Ask\AnswerAskToolCallJob;
+use App\Mcp\ThreadReadAccess;
+use App\Mcp\ThreadTarget;
+use App\Mcp\ThreadText;
 use App\Mcp\ToolCaller;
 use App\Mcp\YakToolCatalog;
+use App\Models\Artifact;
 use App\Models\AskMessage;
 use App\Models\AskSession;
 use App\Models\Connection;
@@ -24,12 +28,14 @@ class AskTools
 {
     public const string RUN_IN_REPOSITORY = 'run_in_repository';
 
+    public const string SHOW_PICTURE = 'show_picture';
+
     public const string CONNECTION_CALL = 'connection_call';
 
     /** Tools of the catalog that read threads and answer at once. */
     private const array READING = ['find_threads', 'read_thread'];
 
-    public function __construct(private readonly BrokerStreams $streams) {}
+    public function __construct(private readonly BrokerStreams $streams, private readonly AskPictures $pictures) {}
 
     /**
      * @return list<array{name: string, description: string, inputSchema: array<string, mixed>, alwaysLoad: bool}>
@@ -61,6 +67,23 @@ class AskTools
             'alwaysLoad' => true,
         ];
 
+        $definitions[] = [
+            'name' => self::SHOW_PICTURE,
+            'description' => 'Makes a picture for the answer and returns the line that shows it. Give a title and exactly one source: `svg` for a drawing or chart of your own, `repository` with `path` for an image file in the private copy, such as a screenshot you took there, or `screenshot` with the number of a screenshot that read_thread listed. You see a screenshot before the person does: show it only when it is right.',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'title' => ['type' => 'string', 'description' => 'What the picture shows, in a few words. It stands under the picture.'],
+                    'svg' => ['type' => 'string', 'description' => 'One <svg> with xmlns and viewBox="0 0 640 H". The page fills in the colors of the person: use only var(--text), var(--text-2), var(--border-strong), var(--panel), var(--panel-2), var(--accent), var(--accent-soft), var(--ok), var(--ok-soft), var(--warn), var(--warn-soft), var(--fail), var(--fail-soft), var(--info) and var(--info-soft). No background, no font-family, text of 14 px or more. A word needs about 0.6 times its font size per letter, so make each box wide enough.'],
+                    'repository' => ['type' => 'string'],
+                    'path' => ['type' => 'string', 'description' => 'PNG, JPEG, WebP or GIF, from the root of the repository or absolute.'],
+                    'screenshot' => ['type' => 'integer'],
+                ],
+                'required' => ['title'],
+            ],
+            'alwaysLoad' => true,
+        ];
+
         return $definitions;
     }
 
@@ -84,7 +107,7 @@ class AskTools
             return;
         }
 
-        if ($tool === self::RUN_IN_REPOSITORY || $tool === self::CONNECTION_CALL) {
+        if (in_array($tool, [self::RUN_IN_REPOSITORY, self::SHOW_PICTURE, self::CONNECTION_CALL], true)) {
             AnswerAskToolCallJob::dispatch($session->id, $message->id, $callId, $tool, $input);
 
             return;
@@ -102,7 +125,7 @@ class AskTools
 
         try {
             $response = app()->call([$reader, 'handle'], ['request' => new Request($input)]);
-            $this->answer($session, $callId, (string) $response->content(), $response->isError());
+            $this->answer($session, $callId, $response->content() . ($tool === 'read_thread' && ! $response->isError() ? $this->screenshotsOf($session, $input) : ''), $response->isError());
         } catch (Throwable $exception) {
             report($exception);
             $this->answer($session, $callId, 'Yak could not read that.', isError: true);
@@ -111,10 +134,29 @@ class AskTools
         }
     }
 
-    public function answer(AskSession $session, string $callId, string $text, bool $isError = false): void
+    /**
+     * The screenshots of the thread that was read, which this conversation can show.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    private function screenshotsOf(AskSession $session, array $input): string
+    {
+        $thread = ThreadTarget::find($input['thread'] ?? null);
+
+        if ($thread === null || ! ThreadReadAccess::mayRead($session->user, null, $thread)) {
+            return '';
+        }
+
+        $lines = $this->pictures->ofThread($thread)->map(fn (Artifact $picture): string => "{$picture->id} | " . ThreadText::oneLine((string) ($picture->caption ?? $picture->filename)));
+
+        return $lines->isEmpty() ? '' : "\n\nScreenshots of this thread, for " . self::SHOW_PICTURE . ":\n" . $lines->implode("\n");
+    }
+
+    /** `$image` is WebP that Claude looks at. */
+    public function answer(AskSession $session, string $callId, string $text, bool $isError = false, ?string $image = null): void
     {
         if ($session->refresh()->ended_at === null) {
-            $this->streams->command($session->channel(), ['type' => 'tool_result', 'call_id' => $callId, 'is_error' => $isError, 'content' => $text]);
+            $this->streams->command($session->channel(), ['type' => 'tool_result', 'call_id' => $callId, 'is_error' => $isError, 'content' => $text, ...($image === null ? [] : ['image' => ['data' => base64_encode($image), 'mimeType' => 'image/webp']])]);
         }
     }
 
@@ -130,6 +172,7 @@ class AskTools
         return match (true) {
             $server !== 'yak' => 'Looking in ' . (Connection::query()->where('slug', $server)->value('name') ?? 'a connection'),
             $tool === self::RUN_IN_REPOSITORY => 'Reading ' . (is_string($input['repository'] ?? null) ? mb_substr($input['repository'], 0, 100) : 'code'),
+            $tool === self::SHOW_PICTURE => (isset($input['svg']) ? 'Drawing' : 'Getting a screenshot') . (is_string($input['title'] ?? null) ? ': ' . mb_substr($input['title'], 0, 90) : ''),
             $tool === 'find_threads' => 'Looking for threads',
             default => 'Reading a thread',
         };
