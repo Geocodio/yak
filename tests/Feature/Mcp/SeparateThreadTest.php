@@ -346,6 +346,24 @@ it('applies a sensitive connection that the turn read after it asked for the thr
     'a reader may not use it: the file stays behind' => [ConnectionAccess::Chosen, 0, ThreadVisibility::Team],
 ]);
 
+it('shows on the card and in the request that the reaper started the thread without its files', function () {
+    $from = threadAsking($this->person);
+    startSeparate($from, ['files' => ['plan.md']]);
+    $lateJob = Queue::pushed(StartSeparateThreadJob::class)->sole();
+
+    $this->travel(11)->minutes();
+    $this->artisan('yak:reap-lost-pending')->assertSuccessful();
+
+    $card = separateCard($from, $this->person);
+    expect($card)->toMatchArray(['state' => 'started', 'files' => 0, 'missing' => ['plan.md (could not be copied)']])
+        ->and($card)->not->toHaveKey('names')
+        ->and(separateFrom($from)->tasks()->sole()->description)->toContain('plan.md (could not be copied)');
+
+    app()->call([$lateJob, 'handle']);
+
+    Queue::assertPushed(RunYakJob::class, 1);
+});
+
 it('gives the tool and its rule only to a main thread that works for people', function (array $attributes, bool $isOffered) {
     $thread = Thread::factory()->create($attributes);
 

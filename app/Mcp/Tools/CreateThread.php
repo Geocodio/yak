@@ -185,7 +185,7 @@ class CreateThread extends YakTool
             return $this->started($thread, null);
         }
 
-        app(SeparateThreadCard::class)->publish($from, $thread, $files === [] ? 'started' : 'starting', count($files));
+        app(SeparateThreadCard::class)->publish($from, $thread, $files === [] ? 'started' : 'starting', count($files), names: $files);
 
         // The thread driver runs this tool inside a transaction, and a worker cannot find the new thread before it commits.
         DB::afterCommit(fn () => match (true) {

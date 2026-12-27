@@ -4,6 +4,7 @@ namespace App\Services\Threads;
 
 use App\Enums\ThreadBlockReason;
 use App\Models\Thread;
+use App\Models\ThreadEvent;
 use App\Models\User;
 
 /**
@@ -20,10 +21,23 @@ class SeparateThreadCard
     /**
      * @param  'starting'|'started'  $state
      * @param  list<string>  $missing  the files that could not come along, each with its reason
+     * @param  list<string>  $names  the files still to copy, for a start that has to be recovered; no reader gets them
      */
-    public function publish(Thread $from, Thread $started, string $state, int $files, array $missing = []): void
+    public function publish(Thread $from, Thread $started, string $state, int $files, array $missing = [], array $names = []): void
     {
-        $this->events->append($from->id, self::EVENT, ['threadId' => $started->id, 'state' => $state, 'files' => $files, 'missing' => $missing]);
+        $this->events->append($from->id, self::EVENT, ['threadId' => $started->id, 'state' => $state, 'files' => $files, 'missing' => $missing, 'names' => $names]);
+    }
+
+    /**
+     * The files that a separate thread still waits for, or null when it does not wait for a copy.
+     *
+     * @return list<string>|null
+     */
+    public static function filesToCopy(int $fromThreadId, int $startedThreadId): ?array
+    {
+        $card = ThreadEvent::query()->where('thread_id', $fromThreadId)->where('type', self::EVENT)->where('payload->threadId', $startedThreadId)->latest('sequence')->first()?->payload;
+
+        return ($card['state'] ?? null) === 'starting' ? $card['names'] ?? [] : null;
     }
 
     /**

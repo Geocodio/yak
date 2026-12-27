@@ -46,7 +46,8 @@ class StartSeparateThreadJob implements ShouldQueue
     {
         [$thread, $from, $task] = $this->models();
 
-        if ($thread === null || $from === null || $task === null) {
+        // A copy that comes after yak:reap-lost-pending started the thread changes nothing.
+        if ($thread === null || $from === null || $task === null || SeparateThreadCard::filesToCopy($from->id, $thread->id) === null) {
             return;
         }
 
@@ -65,6 +66,25 @@ class StartSeparateThreadJob implements ShouldQueue
     public function failed(Throwable $exception): void
     {
         report($exception);
+        $this->startWithoutCopying();
+    }
+
+    /**
+     * The start of a separate thread whose job was lost, or null when the task does not wait for one.
+     */
+    public static function lost(YakTask $task): ?self
+    {
+        $fromThreadId = $task->startedFromThreadId();
+        $files = $fromThreadId === null ? null : SeparateThreadCard::filesToCopy($fromThreadId, (int) $task->thread_id);
+
+        return $files === null ? null : new self((int) $task->thread_id, (int) $fromThreadId, $files);
+    }
+
+    /**
+     * Starts the thread with the files it has already, and names the others on the card and in the request.
+     */
+    public function startWithoutCopying(): void
+    {
         [$thread, $from, $task] = $this->models();
 
         if ($thread !== null && $from !== null && $task !== null) {
