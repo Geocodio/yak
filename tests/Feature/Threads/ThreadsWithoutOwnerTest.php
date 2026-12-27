@@ -80,6 +80,19 @@ test('the group lists the threads without an owner that wait for a person, and s
     ])->and(needsOwnerLines($this->priya))->toHaveCount(6);
 });
 
+test('a merged thread stays merged with an idle sub-thread that nobody started, in the group and for who claims it', function () {
+    $thread = withPullRequest(alertThread(), 'passing');
+    $thread->repositories()->update(['pull_request_state' => 'merged', 'pull_request_closed_at' => now()]);
+    Thread::factory()->child($thread)->create(['result_summary' => 'Found the cause.']);
+
+    expect(needsOwnerLines($this->jane))->toBe([$thread->public_id => 'Merged']);
+
+    $this->actingAs($this->jane)->post(route('threads.claim', $thread));
+
+    expect(ThreadList::rowFor($this->jane, $thread))->toMatchArray(['viewerState' => 'merged', 'stateLine' => 'Merged'])
+        ->and(ThreadList::rowFor($this->priya, $thread))->toMatchArray(['viewerState' => 'merged', 'stateLine' => 'Merged']);
+});
+
 test('the group leaves out threads that work, wait for checks, review a pull request, never started or have a person', function () {
     alertThread(TurnState::Running);
     withPullRequest(alertThread(), 'pending');

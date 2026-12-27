@@ -387,6 +387,7 @@ it('calls an open thread merged once its pull requests are and the viewer has no
     }],
     'a repository that is only read' => [fn (Thread $thread) => ThreadRepository::factory()->context()->create(['thread_id' => $thread->id, 'repo' => 'acme/docs', 'last_pushed_sha' => 'def456'])],
     'the last reply of a sub-thread came before the merge' => [fn (Thread $thread, User $owner) => finishedTurn(Thread::factory()->child($thread)->create(['created_by_user_id' => $owner->id]), now()->subHours(3))],
+    'a sub-thread that a teammate asked for is idle' => [fn (Thread $thread) => finishedTurn(Thread::factory()->child($thread)->create(['created_by_user_id' => User::factory()->create()->id]), now()->subHours(3))],
     'the snooze ended and the thread was opened since' => [function (Thread $thread, User $owner): void {
         ThreadSnooze::factory()->create(['user_id' => $owner->id, 'thread_id' => $thread->id, 'snoozed_until' => now()->subHour()]);
         ThreadView::query()->create(['thread_id' => $thread->id, 'user_id' => $owner->id, 'last_seen_at' => now()]);
@@ -415,12 +416,28 @@ it('keeps an open thread out of Merged while something is left in it', function 
         finishedTurn($child, now()->subHour())->update(['turn_state' => TurnState::StoppedByGuard]);
         ThreadView::query()->create(['thread_id' => $child->id, 'user_id' => $thread->created_by_user_id, 'last_seen_at' => now()]);
     }, null],
+    'a sub-thread that failed' => [fn (Thread $thread) => YakTask::factory()->create(['thread_id' => Thread::factory()->child($thread)->create(['created_by_user_id' => $thread->created_by_user_id])->id, 'status' => TaskStatus::Failed]), null],
+    'a sub-thread on the computer of the owner' => [fn (Thread $thread) => Thread::factory()->child($thread)->ownedByDevice(Device::factory()->create(['user_id' => $thread->created_by_user_id])->id)->create(['created_by_user_id' => $thread->created_by_user_id]), null],
     'a snooze that ended and that nobody noticed' => [fn (Thread $thread) => ThreadSnooze::factory()->create(['user_id' => $thread->created_by_user_id, 'thread_id' => $thread->id, 'snoozed_until' => now()->subHour()]), 'Back from snooze'],
     'a sub-thread with a push without a pull request' => [function (Thread $thread): void {
         $child = Thread::factory()->create(['parent_thread_id' => $thread->id, 'root_thread_id' => $thread->id, 'created_by_user_id' => $thread->created_by_user_id]);
         ThreadRepository::factory()->create(['thread_id' => $child->id, 'last_pushed_sha' => 'def456']);
     }, null],
 ]);
+
+it('keeps a merged thread with others only for the sub-threads that ask them something or failed', function () {
+    $owner = User::factory()->create(['name' => 'Sam Lee']);
+    $teammate = User::factory()->create();
+    [$asking, $failing] = Thread::factory()->count(2)->create(['created_by_user_id' => $owner->id])
+        ->each(fn (Thread $thread) => openPullRequest($thread, ['pull_request_state' => 'merged', 'pull_request_closed_at' => now()->subHours(2)]));
+    Thread::factory()->child($asking)->create(['created_by_user_id' => $teammate->id]);
+    Thread::factory()->child($asking)->create(['created_by_user_id' => $teammate->id, 'open_questions' => [['id' => 'form', 'userId' => $teammate->id, 'runId' => null, 'questions' => [['text' => 'Which form?']]]]]);
+    YakTask::factory()->create(['thread_id' => Thread::factory()->child($failing)->create(['created_by_user_id' => $owner->id, 'failure_retries' => 2])->id, 'status' => TaskStatus::Failed]);
+
+    expect(rowOf($owner, $asking))->toMatchArray(['viewerState' => 'waiting_on_others', 'stateLine' => '1 of 2 sub-threads · waiting on others'])
+        ->and(rowOf($owner, $failing)['viewerState'])->toBe('needs_you')
+        ->and(ThreadList::rowFor($teammate, $failing))->toMatchArray(['viewerState' => 'waiting_on_others', 'stateLine' => 'Waiting on Sam Lee']);
+});
 
 it('sends the viewer\'s grouping and collapsed groups with the list', function () {
     $owner = User::factory()->create(['thread_list_grouping' => 'date', 'thread_list_collapsed' => ['state:merged']]);

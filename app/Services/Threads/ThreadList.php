@@ -659,7 +659,11 @@ class ThreadList
             $isBackFromSnooze = $snoozedUntil !== null && ! $snoozedUntil->greaterThan($now) && ! $seen->get($root->id)?->greaterThanOrEqualTo($snoozedUntil);
 
             $row['isUnread'] = $row['isUnread'] || in_array(true, array_column($children, 'isUnread'), true);
-            $row = self::withViewerState($row, $root, $user, isset($ownedIds[$root->id]) || (! $root->isChild() && $root->owner_user_id === $user->id), $waits, $reviewWork, array_map(fn (array $child): ThreadState => ThreadState::from($child['viewerState']), $children), $now, $isBackFromSnooze);
+            // An idle sub-thread that is not the viewer's waits for no answer, so for its main thread it counts as closed.
+            $childStates = array_values($root->children->values()->map(fn (Thread $child, int $index): ThreadState => $children[$index]['viewerState'] === ThreadState::WaitingOnOthers->value && $waits[$child->id] === null
+                ? ThreadState::Closed
+                : ThreadState::from($children[$index]['viewerState']))->all());
+            $row = self::withViewerState($row, $root, $user, isset($ownedIds[$root->id]) || (! $root->isChild() && $root->owner_user_id === $user->id), $waits, $reviewWork, $childStates, $now, $isBackFromSnooze);
 
             if ($snoozedUntil?->greaterThan($now)) {
                 $row['snoozedUntil'] = $snoozedUntil->toIso8601String();
@@ -1323,7 +1327,11 @@ class ThreadList
             'isAwaitingChecks' => $boardState === 'checks' && $pullRequests === [],
             // Neither card gives the row a line. A paused queue waits for a decision, or for somebody to resume it.
             'hasOpenCard' => $isAskedToPublish || $family->contains(fn (Thread $member): bool => $member->queue_paused_reason !== null),
-            'hasUnfinishedWork' => in_array(TurnState::StoppedByGuard, array_column($familyRows, 'lastTurnState'), true) || $family->contains(fn (Thread $member): bool => $member->unpushed_commits_error !== null) || $pullRequestRows->contains(fn (ThreadRepository $repository): bool => $repository->hasPushWithoutPullRequest()),
+            // A sub-thread that failed or is on a computer is unfinished for everybody, not only for the person who has to act.
+            'hasUnfinishedWork' => in_array(TurnState::StoppedByGuard, array_column($familyRows, 'lastTurnState'), true)
+                || in_array('failed', array_column($familyRows, 'state'), true)
+                || $family->contains(fn (Thread $member): bool => $member->unpushed_commits_error !== null || $member->owner_side === ThreadOwnerSide::Device)
+                || $pullRequestRows->contains(fn (ThreadRepository $repository): bool => $repository->hasPushWithoutPullRequest()),
             // Who merged knew every reply before the merge. A snooze that ended reminds the viewer until they open the thread.
             'hasNewReply' => $isBackFromSnooze || ($newReplyAt !== null && ($lastMergedAt === null || $newReplyAt->greaterThan($lastMergedAt))),
             'remainingWork' => $thread->remaining_work,
