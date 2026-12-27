@@ -248,6 +248,19 @@ it('still starts from a ticket that somebody else took after the person picked i
     expect(Thread::query()->count())->toBe(1);
 });
 
+it('keeps the text that one person read from a person whose list does not have the ticket', function (): void {
+    pickTicket();
+    $priya = User::factory()->create(['name' => 'Priya Shah', 'email' => 'priya@example.com']);
+    Http::swap(new Factory);
+    fakeLinearTickets([], people: [['name' => 'Priya Shah', 'email' => 'priya@example.com']]);
+    $this->actingAs($priya);
+    expect(linearTickets()['fetched']['data']['tickets'])->toBe([]);
+
+    expect(app(LinearTickets::class)->startingText($priya, 'ENG-1', '', 0))->toBeNull()
+        ->and(app(LinearTickets::class)->startingText($this->jane, 'ENG-1', '', 0))->not->toBeNull();
+    $this->getJson(route('threads.linear-tickets.show', 'ENG-1'))->assertNotFound();
+});
+
 it('does not start a thread for a ticket whose text is not there or that is not on the list', function (string $identifier): void {
     linearConnection();
     fakeLinearTickets(['free' => [ticketNode('ENG-1')]]);
