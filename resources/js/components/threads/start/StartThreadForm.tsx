@@ -151,8 +151,7 @@ export function StartThreadForm({
         return () => {
             isCurrent = false;
         };
-        // Only the repositories the form started with are checked again; later picks are checked when they are added.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        // oxlint-disable-next-line react-hooks/exhaustive-deps -- only the repositories the form started with are checked again; later picks are checked when they are added
     }, [start.picks]);
     const [pickedWork, setPickedWork] = useState<PickedWork | null>(null);
     /** The person saw that the picked work has a thread, and starts another one. */
@@ -188,8 +187,7 @@ export function StartThreadForm({
         }
         setSavedDraft(freshDraft);
         setStart({ picks: freshPicks, defaultRepo });
-        // Only fresh data moves the form, or the end of a lookup that held it back.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        // oxlint-disable-next-line react-hooks/exhaustive-deps -- only fresh data moves the form, or the end of a lookup that held it back
     }, [freshPicks, defaultRepo, freshDraft.basedOn, isWaiting, hasPickedWork]);
     /** The repository the thread starts in. An idea has none, and the one picked for another mode waits in the form. */
     const activeRepo = isIdea ? NO_REPOSITORY : form.data.repo;
@@ -347,8 +345,7 @@ export function StartThreadForm({
             setLinkProblem(null);
             void pickLink(initialPullRequest).then((problem) => problem !== null && setLinkProblem(`${problem} Yak starts a new branch.`));
         }
-        // Only another pull request, or its repository arriving, is a new pick.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        // oxlint-disable-next-line react-hooks/exhaustive-deps -- only another pull request, or its repository arriving, is a new pick
     }, [initialPullRequestKey, isInitialRepositoryKnown]);
 
     const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
