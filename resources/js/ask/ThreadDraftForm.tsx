@@ -27,13 +27,15 @@ function RepositoryName({ slug }: { slug: string }) {
 }
 
 /** The thread as its readers will see it, before anybody can read it. `onCancel` closes it; the same form comes back with its words. */
-export function ThreadDraftForm({ id, draft, setup, onStart, onCancel }: { id: string; draft: ThreadDraft; setup: AskSetup | null; onStart: () => void; onCancel: () => void }) {
+export function ThreadDraftForm({ id, draft, setup, sensitiveConnections = [], onStart, onCancel }: { id: string; /** Connections that make the thread private, whatever the person prefers. */ sensitiveConnections?: string[]; draft: ThreadDraft; setup: AskSetup | null; onStart: () => void; onCancel: () => void }) {
     const form = useRef<HTMLFormElement>(null);
     const title = useRef<HTMLTextAreaElement>(null);
     const repositoryPicker = useRef<HTMLSpanElement>(null);
     const repositories = setup?.repositories ?? [];
     const repository = repositories.find((candidate) => candidate.slug === draft.repo);
     const isBusy = draft.isStarting;
+    const isHeldPrivate = sensitiveConnections.length > 0;
+    const visibility = isHeldPrivate ? 'private' : draft.visibility;
     const hasNoRepository = setup !== null && repositories.length === 0;
 
     // It unfolds from the link that opened it, while the conversation around it glides to its new place.
@@ -118,8 +120,8 @@ export function ThreadDraftForm({ id, draft, setup, onStart, onCancel }: { id: s
             ) : (
                 <fieldset disabled={isBusy} className={cn('min-w-0 px-3 pt-1.5 pb-2.5 transition-opacity duration-200 motion-reduce:transition-none max-sm:px-2', isBusy && 'opacity-55')}>
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 pb-1.5 pl-2" data-rise>
-                        <span className="text-[13px] text-muted" data-testid="ask-draft-readers">{draft.visibility === 'private' ? 'Only you read this' : 'Your team reads this'}{repository?.isPublic && '. The repository is public, so its pull request will be too.'}</span>
-                        <VisibilitySwitch value={draft.visibility} onChange={(visibility) => changeDraft(id, { visibility })} isLocked={false} className="ml-auto max-sm:[&>button]:px-2" />
+                        <span className="text-[13px] text-muted" data-testid="ask-draft-readers">{visibility === 'private' ? 'Only you read this' : 'Your team reads this'}{isHeldPrivate && `, because the conversation read ${sensitiveConnections.join(' and ')}`}{repository?.isPublic && '. The repository is public, so its pull request will be too.'}</span>
+                        <VisibilitySwitch value={visibility} onChange={(picked) => changeDraft(id, { visibility: picked })} isLocked={isHeldPrivate} lockedReason="Sensitive data keeps this thread private. You can share it later with people who may use the connection." className="ml-auto max-sm:[&>button]:px-2" />
                     </div>
                     {draft.facts.map((fact, index) => (
                         <button

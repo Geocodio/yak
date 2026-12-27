@@ -30,6 +30,8 @@ export type AskMessage = AskProgress & {
     pageTitle: string | null;
     /** The repository of the thread that was open. */
     pageRepository: string | null;
+    /** Connections with sensitive data that the answer can hold. A thread from it is private. */
+    sensitiveConnections: string[];
     askedAt: string;
 };
 

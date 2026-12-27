@@ -139,7 +139,7 @@ export function Exchange({ message, draft, setup, isFirstOpen }: { message: AskM
                     {message.thread === null && <button type="button" className={cn(TEXT_BUTTON, 'inline-flex items-center gap-1')} onClick={() => openDraft(message)} data-testid="ask-make-thread">Make this a thread <ArrowRight size={12} aria-hidden="true" /></button>}
                 </p>
             )}
-            {draft !== undefined && message.thread === null && <ThreadDraftForm id={String(message.id)} draft={draft} setup={setup} onStart={() => void startThread(String(message.id), message.id)} onCancel={() => closeDraft(String(message.id))} />}
+            {draft !== undefined && message.thread === null && <ThreadDraftForm id={String(message.id)} draft={draft} setup={setup} sensitiveConnections={message.sensitiveConnections} onStart={() => void startThread(String(message.id), message.id)} onCancel={() => closeDraft(String(message.id))} />}
         </article>
     );
 }

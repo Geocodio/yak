@@ -6,9 +6,11 @@ use App\Mcp\ThreadReadAccess;
 use App\Models\Artifact;
 use App\Models\AskMessage;
 use App\Models\AskPicture;
+use App\Models\Connection;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Connections\ConnectionSensitivity;
 use App\Services\SvgLogoValidator;
 use App\Support\SecretRedactor;
 use GdImage;
@@ -36,7 +38,7 @@ class AskPictures
     /** What Claude looks at. */
     private const int WIDTH_FOR_CLAUDE = 1000;
 
-    public function __construct(private readonly SvgLogoValidator $svg) {}
+    public function __construct(private readonly SvgLogoValidator $svg, private readonly ConnectionSensitivity $sensitivity) {}
 
     /**
      * @throws PictureRefused
@@ -106,7 +108,7 @@ class AskPictures
      *
      * @throws PictureRefused
      */
-    public function fromThread(User $person, int $artifactId): string
+    public function fromThread(User $person, AskMessage $message, int $artifactId): string
     {
         $artifact = Artifact::query()->find($artifactId);
         $thread = $artifact === null ? null : Thread::query()->withoutGlobalScopes()->whereIn('id', YakTask::query()->withoutGlobalScopes()->whereKey($artifact->yak_task_id)->select('thread_id'))->first();
@@ -120,6 +122,8 @@ class AskPictures
         if (! $disk->exists((string) $artifact->disk_path) || $disk->size((string) $artifact->disk_path) > self::MAX_BYTES) {
             throw new PictureRefused('The file of this screenshot is gone or too large.');
         }
+
+        $message->addSensitiveConnections($this->sensitivity->sensitiveUsesOf($thread)->map(fn (Connection $connection): int => $connection->id));
 
         return (string) $disk->get((string) $artifact->disk_path);
     }

@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Models\AskMessage;
 use App\Models\AskPicture;
+use App\Models\Connection;
 use App\Models\Thread;
 use App\Services\Threads\ThreadRequestStatus;
 use App\Support\Markdown;
@@ -48,14 +49,17 @@ final class AskMessageData
         // Only threads the person can open; the scope of the model sees to that.
         $repositories = $pages->isEmpty() ? collect() : Thread::query()->whereIn('public_id', $pages->unique()->values())->pluck('repo', 'public_id');
 
-        return array_values($messages->map(fn (AskMessage $message): array => self::from($message, $repositories->get($pages->get($message->id))))->all());
+        $sensitive = Connection::withTrashed()->where('is_sensitive', true)->whereKey($messages->flatMap(fn (AskMessage $message): array => $message->sensitive_connection_ids ?? [])->unique()->all())->orderBy('name')->pluck('name', 'id');
+
+        return array_values($messages->map(fn (AskMessage $message): array => self::from($message, $repositories->get($pages->get($message->id)), array_values($sensitive->only($message->sensitive_connection_ids ?? [])->all())))->all());
     }
 
     /**
      * @param  ?string  $pageRepository  the repository of the thread the person had open
-     * @return array{id: int, state: string, activity: ?string, failure: ?string, isAccountProblem: bool, retryAt: ?string, question: string, answer: ?string, answerHtml: ?string, isNew: bool, seconds: ?float, thread: ?StartedThread, pictures: list<Picture>, pagePath: ?string, pageTitle: ?string, pageRepository: ?string, askedAt: string}
+     * @param  list<string>  $sensitiveConnections  names of those whose data the answer can hold, so its thread is private
+     * @return array{id: int, state: string, activity: ?string, failure: ?string, isAccountProblem: bool, retryAt: ?string, question: string, answer: ?string, answerHtml: ?string, isNew: bool, seconds: ?float, thread: ?StartedThread, pictures: list<Picture>, pagePath: ?string, pageTitle: ?string, pageRepository: ?string, sensitiveConnections: list<string>, askedAt: string}
      */
-    public static function from(AskMessage $message, ?string $pageRepository = null): array
+    public static function from(AskMessage $message, ?string $pageRepository = null, array $sensitiveConnections = []): array
     {
         return [
             ...self::progress($message),
@@ -69,6 +73,7 @@ final class AskMessageData
             'pagePath' => $message->page_path,
             'pageTitle' => $message->page_title,
             'pageRepository' => $pageRepository,
+            'sensitiveConnections' => $sensitiveConnections,
             'askedAt' => $message->created_at->toIso8601String(),
         ];
     }

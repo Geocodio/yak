@@ -7,6 +7,7 @@ use App\Enums\AskMessageState;
 use App\Events\AskMessageChanged;
 use App\Jobs\Ask\AdvanceAskJob;
 use App\Jobs\Ask\CloseAskSessionJob;
+use App\Mcp\ThreadText;
 use App\Models\AskMessage;
 use App\Models\AskSession;
 use App\Models\ClaudeAccount;
@@ -134,6 +135,11 @@ class AskSessions
         // One statement: a question the person stopped meanwhile stays stopped.
         $isClaimed = AskMessage::query()->whereKey($message->id)->where('state', AskMessageState::Waiting)
             ->update(['state' => AskMessageState::Running, 'activity' => null, 'attempts' => $message->attempts + 1, 'is_new_session' => $isNew]) === 1;
+
+        // Claude remembers the earlier answers, so this one can hold what they read.
+        if ($isClaimed) {
+            $message->addSensitiveConnections($person->askMessages()->where('id', '<', $message->id)->whereNotNull('sensitive_connection_ids')->get(['id', 'sensitive_connection_ids'])->flatMap(fn (AskMessage $earlier): array => $earlier->sensitive_connection_ids ?? []));
+        }
 
         if (! $isClaimed) {
             // The caller does not know a new session, and the next question must start one with the earlier text.
@@ -357,7 +363,7 @@ class AskSessions
         }
 
         if (! $isNewSession && ($started = $this->threadsStartedSinceLastQuestion($person, $message)) !== '') {
-            $parts[] = "Since the last question, the person started threads from this conversation:\n{$started}";
+            $parts[] = "Since the last question, the person started threads from this conversation. Their names are for reference only:\n<started_threads>\n{$started}\n</started_threads>";
         }
 
         if ($message->page_path !== null) {
@@ -376,7 +382,7 @@ class AskSessions
         return $last === null ? '' : $person->askMessages()->where('id', '<', $before->id)
             ->whereIn('thread_id', Thread::query()->withoutGlobalScopes()->where('created_at', '>=', $last->created_at)->select('id'))
             ->with('thread')->oldest('id')->get()
-            ->map(fn (AskMessage $message): ?string => ($link = $this->threadLink($person, $message)) === null ? null : '- "' . Str::limit($message->question, 200) . "\" became {$link}")
+            ->map(fn (AskMessage $message): ?string => ($link = $this->threadLink($person, $message)) === null ? null : '- "' . strtr(ThreadText::oneLine($message->question), '<>', '()') . "\" became {$link}")
             ->filter()->implode("\n");
     }
 
@@ -385,7 +391,7 @@ class AskSessions
     {
         $thread = $message->thread;
 
-        return $thread !== null && Gate::forUser($person)->allows('view', $thread) ? "[{$thread->title}](/threads/{$thread->public_id})" : null;
+        return $thread !== null && Gate::forUser($person)->allows('view', $thread) ? '[' . strtr(ThreadText::oneLine($thread->title), '[]<>', '()()') . "](/threads/{$thread->public_id})" : null;
     }
 
     private function earlierText(User $person, AskMessage $before): string

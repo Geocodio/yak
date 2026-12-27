@@ -13,7 +13,9 @@ use App\Models\Artifact;
 use App\Models\AskMessage;
 use App\Models\AskSession;
 use App\Models\Connection;
+use App\Models\Thread;
 use App\Models\User;
+use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Connections\ThreadConnections;
 use App\Services\Threads\Contracts\BrokerStreams;
 use Illuminate\Support\Facades\Cache;
@@ -35,7 +37,7 @@ class AskTools
     /** Tools of the catalog that read threads and answer at once. */
     private const array READING = ['find_threads', 'read_thread'];
 
-    public function __construct(private readonly BrokerStreams $streams, private readonly AskPictures $pictures) {}
+    public function __construct(private readonly BrokerStreams $streams, private readonly AskPictures $pictures, private readonly ConnectionSensitivity $sensitivity) {}
 
     /**
      * @return list<array{name: string, description: string, inputSchema: array<string, mixed>, alwaysLoad: bool}>
@@ -125,12 +127,28 @@ class AskTools
 
         try {
             $response = app()->call([$reader, 'handle'], ['request' => new Request($input)]);
+            $this->recordSensitiveThreads($message, $tool, $input, (string) $response->content());
             $this->answer($session, $callId, $response->content() . ($tool === 'read_thread' && ! $response->isError() ? $this->screenshotsOf($session, $input) : ''), $response->isError());
         } catch (Throwable $exception) {
             report($exception);
             $this->answer($session, $callId, 'Yak could not read that.', isError: true);
         } finally {
             app()->forgetInstance(ToolCaller::class);
+        }
+    }
+
+    /**
+     * A thread can hold data of a sensitive connection, so the answer can hold it too.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    private function recordSensitiveThreads(AskMessage $message, string $tool, array $input, string $result): void
+    {
+        // Each line of a list of threads starts with an id.
+        $ids = $tool === 'read_thread' ? [(string) ($input['thread'] ?? '')] : (preg_match_all('/^(\w+) \| /m', $result, $lines) ? $lines[1] : []);
+
+        foreach (Thread::query()->withoutGlobalScopes()->whereIn('public_id', $ids)->get() as $thread) {
+            $message->addSensitiveConnections($this->sensitivity->sensitiveUsesOf($thread)->map(fn (Connection $connection): int => $connection->id));
         }
     }
 

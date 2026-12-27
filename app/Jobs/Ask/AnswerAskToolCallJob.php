@@ -68,7 +68,7 @@ class AnswerAskToolCallJob implements ShouldBeEncrypted, ShouldQueue
         }
 
         match ($this->tool) {
-            AskTools::CONNECTION_CALL => $this->callConnection($session, $session->user, $tools, $connections),
+            AskTools::CONNECTION_CALL => $this->callConnection($session, $session->user, $message, $tools, $connections),
             AskTools::SHOW_PICTURE => $this->showPicture($session, $session->user, $message, $tools, $sandboxes, $pictures),
             default => $this->runInRepository($session, $session->user, $message, $tools, $sandboxes),
         };
@@ -84,7 +84,7 @@ class AnswerAskToolCallJob implements ShouldBeEncrypted, ShouldQueue
                 $image = null;
             } else {
                 $bytes = isset($this->input['screenshot'])
-                    ? $pictures->fromThread($person, (int) $this->input['screenshot'])
+                    ? $pictures->fromThread($person, $message, (int) $this->input['screenshot'])
                     : $this->fileOfRepository($person, $message, $sandboxes);
 
                 if ($bytes === null) {
@@ -126,7 +126,7 @@ class AnswerAskToolCallJob implements ShouldBeEncrypted, ShouldQueue
         return $bytes;
     }
 
-    private function callConnection(AskSession $session, User $person, AskTools $tools, ConnectionCaller $connections): void
+    private function callConnection(AskSession $session, User $person, AskMessage $message, AskTools $tools, ConnectionCaller $connections): void
     {
         $connection = Connection::query()->where('slug', (string) ($this->input['connection'] ?? ''))->first();
         $tool = (string) ($this->input['tool'] ?? '');
@@ -137,6 +137,8 @@ class AnswerAskToolCallJob implements ShouldBeEncrypted, ShouldQueue
             return;
         }
 
+        // First, so a thread that starts from this answer is private whatever happens next.
+        $message->addSensitiveConnections($connection->is_sensitive ? [$connection->id] : []);
         $answer = $connections->call($connection, $person, $tool, (array) ($this->input['arguments'] ?? []), callId: $this->callId, isPrivate: true);
         $text = $connection->is_sensitive && ! $answer->isError ? Prompts::render('partials-sensitive-connections') . "\n\n" . $answer->text : $answer->text;
         $tools->answer($session, $this->callId, $text, $answer->isError);

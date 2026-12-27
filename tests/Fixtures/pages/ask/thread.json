@@ -623,7 +623,7 @@
         "openLog": null
     },
     "url": "/threads/expnrt01",
-    "version": "3f09e4f50928de4e7cad5b5ee681d940",
+    "version": "8dd586dae6ef093af2c12b910bc4705c",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -795,6 +795,7 @@
                     "pagePath": null,
                     "pageTitle": null,
                     "pageRepository": null,
+                    "sensitiveConnections": [],
                     "askedAt": "2026-03-01T13:30:00+00:00"
                 },
                 {
@@ -814,6 +815,7 @@
                     "pagePath": null,
                     "pageTitle": null,
                     "pageRepository": null,
+                    "sensitiveConnections": [],
                     "askedAt": "2026-03-02T07:30:00+00:00"
                 },
                 {
@@ -855,6 +857,7 @@
                     "pagePath": null,
                     "pageTitle": null,
                     "pageRepository": null,
+                    "sensitiveConnections": [],
                     "askedAt": "2026-03-02T08:30:00+00:00"
                 },
                 {
@@ -874,6 +877,7 @@
                     "pagePath": null,
                     "pageTitle": null,
                     "pageRepository": null,
+                    "sensitiveConnections": [],
                     "askedAt": "2026-03-02T08:30:00+00:00"
                 }
             ],

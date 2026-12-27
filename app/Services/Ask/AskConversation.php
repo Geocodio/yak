@@ -6,10 +6,13 @@ use App\Enums\AskMessageState;
 use App\Events\AskMessageChanged;
 use App\Jobs\Ask\AdvanceAskJob;
 use App\Models\AskMessage;
+use App\Models\AskPicture;
 use App\Models\AskSession;
+use App\Models\Connection;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\Contracts\BrokerStreams;
+use Illuminate\Support\Collection;
 
 /**
  * The one long conversation of a person with Yak: ask and stop. Nothing here waits for Claude.
@@ -20,9 +23,8 @@ class AskConversation
 
     public function ask(User $person, string $question, ?string $pagePath = null, ?string $pageTitle = null, ?int $insteadOf = null): AskMessage
     {
-        if ($insteadOf !== null) {
-            $person->askMessages()->whereKey($insteadOf)->whereIn('state', [AskMessageState::Failed, AskMessageState::Stopped])->delete();
-        }
+        $replaced = $insteadOf === null ? null : $person->askMessages()->whereIn('state', [AskMessageState::Failed, AskMessageState::Stopped])->find($insteadOf);
+        $replaced?->delete();
 
         $message = AskMessage::query()->create([
             'user_id' => $person->id,
@@ -30,6 +32,7 @@ class AskConversation
             'question' => $question,
             'page_path' => $pagePath,
             'page_title' => $pageTitle,
+            'sensitive_connection_ids' => $replaced?->sensitive_connection_ids,
             'asked_at_ms' => AskMessage::nowInMilliseconds(),
         ]);
 
@@ -58,6 +61,20 @@ class AskConversation
         AskMessageChanged::dispatch($message);
 
         return $message;
+    }
+
+    /**
+     * The sensitive connections whose data a thread from this answer and these pictures can hold.
+     *
+     * @param  array<int>  $pictureIds
+     * @return Collection<int, Connection>
+     */
+    public function sensitiveConnections(User $person, ?AskMessage $message, array $pictureIds = []): Collection
+    {
+        $sources = $person->askMessages()->where(fn ($sources) => $sources->whereKey($message?->id)->orWhereIn('id', AskPicture::query()->whereKey($pictureIds)->select('ask_message_id')))->get();
+
+        return Connection::withTrashed()->where('is_sensitive', true)
+            ->whereKey($sources->flatMap(fn (AskMessage $source): array => $source->sensitive_connection_ids ?? [])->unique()->all())->orderBy('name')->get();
     }
 
     /** The person saw everything up to this question, so no page of theirs shows it as new any more. */

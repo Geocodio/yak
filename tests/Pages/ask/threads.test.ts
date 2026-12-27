@@ -134,6 +134,16 @@ test('a form that did not start says why, keeps its words and starts with the sa
     expect(second.body.send_key).toBe(first.body.send_key);
 });
 
+test('an answer with sensitive data makes a private thread, and says why', async ({ yak, page }) => {
+    await yak.open('ask/home', undefined, undefined, (saved) => saved.answers!['/ask/messages'].messages.forEach((message: AskMessage) => { message.sensitiveConnections = ['Billing']; }));
+    await page.keyboard.press('Control+j');
+    await page.getByTestId('ask-make-thread').last().click();
+    const form = page.getByTestId('ask-draft');
+    await expect(form.getByTestId('ask-draft-readers')).toHaveText('Only you read this, because the conversation read Billing');
+    await expect(form.getByTestId('start-visibility-private')).toHaveAttribute('aria-pressed', 'true');
+    await expect(form.getByTestId('start-visibility-team')).toBeDisabled();
+});
+
 test('a person who can open no repository is told how to get one', async ({ yak, page }) => {
     await yak.open('ask/home', undefined, undefined, (saved) => Object.assign(saved.answers!['/ask/messages'].setup, { repositories: [], defaultRepository: null, isPrivateByDefault: true }));
     await page.keyboard.press('Control+j');

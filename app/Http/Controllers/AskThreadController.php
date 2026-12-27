@@ -9,7 +9,9 @@ use App\Http\Resources\AskMessageData;
 use App\Models\AskPicture;
 use App\Models\TaskAttachment;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Ask\AskConversation;
+use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Threads\ThreadAccountUnavailable;
 use App\Services\Threads\ThreadStarter;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -26,20 +28,22 @@ use Illuminate\Validation\ValidationException;
  */
 class AskThreadController extends Controller
 {
-    public function __invoke(StartAskThreadRequest $request, #[CurrentUser] User $person, ThreadStarter $threads, AskConversation $conversation): JsonResponse
+    public function __invoke(StartAskThreadRequest $request, #[CurrentUser] User $person, ThreadStarter $threads, AskConversation $conversation, ConnectionSensitivity $sensitivity): JsonResponse
     {
         $key = $request->string('send_key')->toString();
         $messageId = $request->validated('message_id');
 
         // Two clicks, or two windows, start one thread.
-        $message = Cache::lock("ask-thread:{$person->id}", 30)->block(10, function () use ($request, $person, $threads, $conversation, $key, $messageId) {
+        $message = Cache::lock("ask-thread:{$person->id}", 30)->block(10, function () use ($request, $person, $threads, $conversation, $sensitivity, $key, $messageId) {
             $message = $messageId === null ? $conversation->startedBy($person, $key) : $person->askMessages()->findOrFail((int) $messageId);
 
             if ($message?->thread !== null) {
                 return $message;
             }
 
-            $visibility = $request->enum('visibility', ThreadVisibility::class) ?? $person->default_thread_visibility;
+            $sensitive = $conversation->sensitiveConnections($person, $message, array_map(intval(...), $request->validated('pictures', [])));
+            // Data of a sensitive connection makes a thread private, as a call in the thread itself does.
+            $visibility = $sensitive->isNotEmpty() ? ThreadVisibility::Private : ($request->enum('visibility', ThreadVisibility::class) ?? $person->default_thread_visibility);
             $attachments = $this->attachPictures($request, $person);
 
             try {
@@ -53,7 +57,8 @@ class AskThreadController extends Controller
                     $attachments,
                     sendKey: $key,
                     visibility: $visibility,
-                    isPublishConfirmed: $visibility === ThreadVisibility::Private,
+                    isPublishConfirmed: $visibility === ThreadVisibility::Private && $sensitive->isEmpty(),
+                    claim: fn (YakTask $task) => $sensitivity->recordUses($task->thread()->withoutGlobalScopes()->firstOrFail(), $sensitive, $person),
                     title: $request->string('title')->toString(),
                 );
             } catch (ThreadAccountUnavailable $exception) {

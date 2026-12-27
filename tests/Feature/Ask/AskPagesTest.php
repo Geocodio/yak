@@ -6,17 +6,22 @@ use App\Enums\TaskMode;
 use App\Enums\TaskRunKind;
 use App\Enums\ThreadVisibility;
 use App\Events\AskMessageChanged;
+use App\Jobs\Ask\AnswerAskToolCallJob;
 use App\Models\AskMessage;
 use App\Models\ClaudeAccount;
+use App\Models\Connection;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadConnectionUse;
 use App\Models\User;
 use App\Services\Ask\AskConversation;
 use App\Services\Threads\AuthProxyPlaceholders;
 use App\Services\Threads\ThreadAccountUnavailable;
 use App\Services\Threads\ThreadStarter;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -139,6 +144,43 @@ describe('a thread from the conversation', function (): void {
         $this->postJson('/ask/threads', [...$this->body, 'repo' => 'acme/unknown'])->assertUnprocessable()->assertJsonValidationErrors('repo');
         expect(Thread::query()->count())->toBe(0)->and($this->message->refresh()->thread_id)->toBeNull();
     });
+
+    test('from an answer that can hold data of a sensitive connection is private, and only for people who may use it', function (): void {
+        $connection = Connection::factory()->sensitive()->create(['name' => 'Billing', 'slug' => 'billing', 'access' => 'chosen', 'tools' => [['name' => 'read_report', 'description' => '', 'inputSchema' => [], 'annotations' => ['readOnlyHint' => true]]]]);
+        $connection->users()->attach($this->person);
+        Http::fake();
+        askYak($this->person, 'What does Acme pay?');
+        $session = askSessionOf($this->person);
+        askClaudeSays($session, ['type' => 'yak.tool_call', 'call_id' => 'c1', 'tool' => 'connection_call', 'input' => ['connection' => 'billing', 'tool' => 'read_report', 'arguments' => []]]);
+        app()->call([Queue::pushed(AnswerAskToolCallJob::class)->last(), 'handle']);
+        askClaudeSays($session, askClaudeAnswers('It pays 900 a month.'));
+        // The next answer reads nothing, but Claude remembers.
+        $later = askYak($this->person, 'Is that a lot?');
+        askClaudeSays($session, askClaudeAnswers('Yes, 900 is a lot.'));
+        $this->getJson('/ask/messages')->assertJsonPath('messages.0.sensitiveConnections', [])->assertJsonPath('messages.2.sensitiveConnections', ['Billing']);
+
+        $this->postJson('/ask/threads', [...$this->body, 'message_id' => $later->id, 'visibility' => 'team', 'description' => '900 is a lot'])->assertCreated();
+
+        $thread = Thread::query()->sole();
+        expect($thread)->visibility->toBe(ThreadVisibility::Private)->publish_acknowledged_at->toBeNull()
+            ->and(ThreadConnectionUse::query()->sole())->root_thread_id->toBe($thread->id)->connection_id->toBe($connection->id);
+        $this->actingAs(User::factory()->create())->get(route('threads.show', $thread))->assertForbidden()->assertDontSee('900');
+    });
+
+    test('from an answer that read a thread with sensitive data is private too, also when the question was asked again', function (string $tool): void {
+        $source = Thread::factory()->create(['title' => 'Billing report', 'visibility' => ThreadVisibility::Private, 'created_by_user_id' => $this->person->id, 'owner_user_id' => $this->person->id]);
+        ThreadConnectionUse::factory()->create(['root_thread_id' => $source->id, 'connection_id' => Connection::factory()->sensitive()->create()->id]);
+        $asked = askYak($this->person, 'What did the report say?');
+        askClaudeSays(askSessionOf($this->person), ['type' => 'yak.tool_call', 'call_id' => 'c1', 'tool' => $tool, 'input' => $tool === 'read_thread' ? ['thread' => $source->public_id] : ['query' => 'report']]);
+        expect($asked->refresh()->sensitive_connection_ids)->toHaveCount(1);
+        app(AskConversation::class)->stop($asked);
+
+        $this->postJson('/ask/messages', ['question' => 'What did the report say?', 'instead_of' => $asked->id])->assertCreated();
+        $again = $this->person->askMessages()->latest('id')->first();
+        $this->postJson('/ask/threads', [...$this->body, 'message_id' => $again->id, 'visibility' => 'team'])->assertCreated();
+
+        expect(Thread::query()->latest('id')->first()->visibility)->toBe(ThreadVisibility::Private);
+    })->with(['read_thread', 'find_threads']);
 
     test('cannot start from a question of somebody else', function (): void {
         $this->actingAs(User::factory()->create())->postJson('/ask/threads', $this->body)->assertNotFound();
