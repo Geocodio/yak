@@ -464,8 +464,11 @@ class SandboxSecrets
                 array_push($passwords, ...($isAfterLogin ? $inComment : array_filter($inComment, fn (string $word): bool => preg_match('/^[a-z]+(?:[-_\'\/][a-z]+)*[.,:;!?)]*$/i', $word) !== 1)));
             }
 
+            // A login behind its password on the same line is complete.
+            $opens = in_array('password', $inLine, true) ? ['machine', 'default'] : ['machine', 'default', 'login', 'account'];
+
             foreach ($inLine as $word) {
-                $isWaiting = $isValue ? $isWaiting : (in_array($word, ['machine', 'default'], true) || ($isWaiting && $word !== 'password'));
+                $isWaiting = $isValue ? $isWaiting : (in_array($word, $opens, true) || ($isWaiting && $word !== 'password'));
                 $isValue = ! $isValue && $word !== 'default';
             }
         }
