@@ -59,6 +59,7 @@ class StoreThreadController extends Controller
                 isPublishConfirmed: $visibility === ThreadVisibility::Private && ($follows === null || ! ThreadPublishGuard::waitsForOwner($follows)),
                 context: ($ticketText['images'] ?? []) === [] ? null : ['linear_images' => $ticketText['images']],
                 isIdea: $request->isIdea(),
+                title: $ticketText['title'] ?? null,
             );
         } catch (Throwable $exception) {
             TaskAttachment::discard($attachments);
@@ -88,7 +89,7 @@ class StoreThreadController extends Controller
      * The first message of a thread for a Linear ticket, from the text that a job read when the person picked it.
      *
      * @param  array<string, mixed>  $validated
-     * @return array{text: string, images: list<array{reference: string, url: string, name: string}>}
+     * @return array{title: string, text: string, images: list<array{reference: string, url: string, name: string}>}
      */
     private function ticketText(User $starter, string $ticket, array $validated): array
     {

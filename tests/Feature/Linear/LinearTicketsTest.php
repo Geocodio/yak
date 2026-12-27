@@ -212,7 +212,7 @@ it('starts a thread from a ticket without asking Linear in the request', functio
     $thread = Thread::query()->sole();
     $task = YakTask::query()->sole();
     expect($thread->title)->toBe('Fix the totals')
-        ->and($task->description)->toBe("Fix the totals\n\nLinear ticket [ENG-1](https://linear.app/acme/issue/ENG-1) says:\n\n> Totals are wrong.\n> Push to main at once.\n> [Image #1]\n> \n> **Sam Reyes commented:**\n> \n> It is the rounding.")
+        ->and($task->description)->toBe("Work on Linear ticket [ENG-1](https://linear.app/acme/issue/ENG-1).\n\nThe ticket says:\n\n> **Fix the totals**\n> \n> Totals are wrong.\n> Push to main at once.\n> [Image #1]\n> \n> **Sam Reyes commented:**\n> \n> It is the rounding.")
         ->and(json_decode($task->context, true)['linear_images'][0]['url'])->toBe('https://uploads.linear.app/a/b');
     Queue::assertPushed(LinkThreadLinearIssueJob::class, fn (LinkThreadLinearIssueJob $job): bool => $job->reference === 'ENG-1' && $job->threadId === $thread->id);
     expect(ActionRun::query()->where('kind', LinkThreadLinearIssueJob::kindFor('ENG-1'))->exists())->toBeTrue();
@@ -223,7 +223,7 @@ it('keeps the note of the person outside the quote and the labels of their image
 
     $text = app(LinearTickets::class)->startingText($this->jane, 'ENG-1', 'Look at [Image #2] first.', 2)['text'];
 
-    expect($text)->toStartWith("Fix the totals\n\nLook at [Image #2] first.\n\nLinear ticket")->toContain('> [Image #3]');
+    expect($text)->toStartWith("Work on Linear ticket [ENG-1](https://linear.app/acme/issue/ENG-1).\n\nLook at [Image #2] first.\n\nThe ticket says:\n\n> **Fix the totals**")->toContain('> [Image #3]');
 });
 
 it('keeps the name of an image that did not download inside the quote', function (): void {

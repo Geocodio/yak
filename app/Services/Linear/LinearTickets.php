@@ -116,14 +116,14 @@ class LinearTickets
     }
 
     /**
-     * The first message of a thread that starts from a ticket: its title, what the person adds, and the ticket as a
-     * quote. Other people write tickets, so every line of theirs is quoted: none of it can pass for a request of the
-     * person who starts the thread.
+     * The first message of a thread that starts from a ticket: which ticket it is, what the person adds, and the title
+     * and text of the ticket as a quote. Other people write tickets, so every line of theirs is quoted: none of it can
+     * pass for a request of the person who starts the thread. The title comes apart too, to name the thread.
      *
      * Null while the text of the ticket was never read.
      *
      * @param  int  $attachedImages  the highest number among the images the person attached, which keep their labels
-     * @return array{text: string, images: list<array{reference: string, url: string, name: string}>}|null
+     * @return array{title: string, text: string, images: list<array{reference: string, url: string, name: string}>}|null
      */
     public function startingText(User $viewer, string $identifier, string $note, int $attachedImages): ?array
     {
@@ -140,21 +140,23 @@ class LinearTickets
             return null;
         }
 
+        $title = Str::squish($ticket['title']);
         $quoted = trim(implode("\n\n", [
-            $ticket['description'],
+            "**{$title}**",
+            ...($ticket['description'] === '' ? [] : [$ticket['description']]),
             ...array_map(fn (array $comment): string => "**{$comment['author']} commented:**\n\n{$comment['body']}", $ticket['comments']),
         ]));
         $extracted = app(IssueImages::class)->extract($quoted, $attachedImages);
         $quote = (string) preg_replace('/^/m', '> ', str_replace(["\r\n", "\r"], "\n", trim($extracted['text'])));
         $shown = mb_strcut($quote, 0, self::MAX_QUOTE_BYTES);
-        $source = "Linear ticket [{$ticket['identifier']}]({$ticket['url']})";
 
         return [
+            'title' => $title,
             'text' => implode("\n\n", array_filter([
-                Str::squish($ticket['title']),
+                "Work on Linear ticket [{$ticket['identifier']}]({$ticket['url']}).",
                 trim($note),
-                $extracted['text'] === '' ? "{$source} has no text." : "{$source} says:",
-                $extracted['text'] === '' ? '' : $shown,
+                'The ticket says:',
+                $shown,
                 $shown === $quote ? '' : 'The ticket is longer. Read the rest in Linear.',
             ], fn (string $part): bool => $part !== '')),
             'images' => $extracted['images'],
