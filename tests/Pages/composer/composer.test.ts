@@ -475,6 +475,22 @@ test.describe('the draft', () => {
         expect((await yak.waitForSent('PUT', drafts)).body).toEqual({ body: 'Half a thought' });
     });
 
+    test('is cleared on the server after a send, also when only the start of the reply was saved', async ({ yak, page }) => {
+        await yak.open('thread/composer/idle');
+        const input = page.getByTestId('thread-composer-input');
+
+        await input.fill('Half a');
+        await page.clock.fastForward(800);
+        await yak.waitForSent('PUT', drafts);
+        await input.fill('Half a thought, finished');
+        await page.getByTestId('thread-send').click();
+        await yak.waitForSent('POST', messages);
+        await page.clock.fastForward(800);
+
+        await expect.poll(() => yak.sentTo('PUT', drafts).at(-1)?.body).toEqual({ body: '' });
+        await expect(input).toHaveValue('');
+    });
+
     test('opens with the reply started on another device', async ({ yak, page }) => {
         await yak.open('thread/composer/idle', (props) => {
             props.composer.draft = 'Typed on the phone';

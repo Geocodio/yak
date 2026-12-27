@@ -80,9 +80,6 @@ class ThreadMessageSender
      */
     private function sendAndClearDraft(Thread $thread, User $user, ThreadMessageInput $input): ThreadMessageResult
     {
-        // Sending can take a while, and the person may type the next reply meanwhile: only the draft from before it goes.
-        $draft = ThreadDraft::bodyFor($user, $thread);
-
         // A writer's reply typed in the composer answers the open held steps when the page showed all of them. The holds close first, and the reply then goes out as the
         // answer: into the running turn whoever started it, or as the next turn. A command is no reply and waits. The
         // answer buttons close the holds themselves.
@@ -127,7 +124,8 @@ class ThreadMessageSender
         }
 
         if ($input->isFromPerson() && $input->intent === null && $input->noteSet === null && $input->answeredQuestions === null) {
-            ThreadDraft::forget($user, $thread, $draft);
+            // A slow or repeated send can arrive when the next reply is the draft already: only the text that was sent goes.
+            ThreadDraft::forget($user, $thread, $input->text);
             app(ThreadOpenQuestions::class)->answeredInPrompt($thread, $user);
         }
 
