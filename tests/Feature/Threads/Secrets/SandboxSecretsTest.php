@@ -450,7 +450,7 @@ it('recognises a password of one word in a login that somebody switched off', fu
     expect(explode("\n", ($this->file)(SandboxSecrets::script([], [$value], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns')))->toContain('correcthorsebattery');
 })->with([
     '# machine gitlab login sam password correcthorsebattery', '# default login sam password correcthorsebattery', '# machine b.example.com:8443 login sam password correcthorsebattery',
-    '# old: machine localhost login sam password correcthorsebattery', '# old: machine b.example.com:8443 login sam password correcthorsebattery',
+    '# old: machine "b.example.com" login "sam" password correcthorsebattery', '# machine "b.example.com" password correcthorsebattery', '# old: machine localhost login sam password correcthorsebattery', '# old: machine b.example.com:8443 login sam password correcthorsebattery',
     "# machine gitlab\n#   login sam\n#   password correcthorsebattery", "# default\n#   login sam\n#   password correcthorsebattery", "# login sam\n# password correcthorsebattery",
 ]);
 

@@ -462,7 +462,7 @@ class SandboxSecrets
                 // Surely no sentence, such as "login requires password authentication": a machine with the name of a host, a
                 // machine with a user, or a line that leaves the password to the next one.
                 $isAfterLogin = ($isWholeLogin && $isAfterLogin)
-                    || (($isWholeLogin || $holdsLogin) && preg_match('/(?<!\S)machine (?:localhost|\S+\.[a-z0-9-]+(?::\d+)?)(?: |$)/i', $comment) === 1)
+                    || (($isWholeLogin || $holdsLogin) && preg_match('/(?<!\S)machine "?(?:localhost|[^\s"]+\.[a-z0-9-]+)(?::\d+)?"?(?: |$)/i', $comment) === 1)
                     || ($startsLogin && preg_match('/^(?:machine \S+|default) (?:login|account) (?!(?:with|by|via|using|needs|requires|and|or) )\S+ .*password /', $comment) === 1)
                     || ($startsLogin && ! str_contains($comment, 'password'));
                 $inComment = self::allMatches('/(?<!\S)password ("[^"]*"|(?=\S*[^\W_])\S+)/', $comment)[1];
