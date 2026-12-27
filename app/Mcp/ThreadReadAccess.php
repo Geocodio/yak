@@ -4,6 +4,7 @@ namespace App\Mcp;
 
 use App\Models\Thread;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\ThreadAccess;
@@ -40,14 +41,18 @@ class ThreadReadAccess
             || $access->peopleWhoCanSee($callingRoot)->whereNotIn('users.id', $access->peopleWhoCanSee($target)->select('users.id'))->doesntExist();
     }
 
-    /** Whether Claude used a tool in the thread's family that can bring private text into it. A call that was refused counts too. */
+    /**
+     * Whether private text can be in the thread's family: Claude used a tool there that can bring it in, also when the call
+     * was refused, or Claude wrote the first message in another thread, whose text nobody checked.
+     */
     private static function mayHoldPrivateText(Thread $thread): bool
     {
         $rootId = $thread->root_thread_id ?? $thread->id;
 
-        return DB::table('thread_tool_calls')
-            ->whereIn('tool', ['connection_call', 'find_threads', 'read_thread'])
-            ->whereIn('thread_id', Thread::query()->withoutGlobalScopes()->whereKey($rootId)->orWhere('root_thread_id', $rootId)->select('id'))
-            ->exists();
+        return YakTask::query()->withoutGlobalScopes()->where('thread_id', $rootId)->where('context', 'like', '%"' . YakTask::STARTED_FROM_THREAD . '":%')->exists()
+            || DB::table('thread_tool_calls')
+                ->whereIn('tool', ['connection_call', 'find_threads', 'read_thread'])
+                ->whereIn('thread_id', Thread::query()->withoutGlobalScopes()->whereKey($rootId)->orWhere('root_thread_id', $rootId)->select('id'))
+                ->exists();
     }
 }
