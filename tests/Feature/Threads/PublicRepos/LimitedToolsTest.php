@@ -25,6 +25,7 @@ use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\PublicRepos\LimitCardPublisher;
 use App\Services\Threads\PublicRepos\PublicRepoToolRouter;
 use App\Services\Threads\ThreadEventPublisher;
+use App\Services\Threads\ThreadFactory;
 use App\Services\Threads\YakToolRouter;
 use App\YakPromptBuilder;
 use Illuminate\Support\Facades\DB;
@@ -303,6 +304,82 @@ it('reads no thread of its own repository that used a tool which can bring priva
     actAs(User::factory()->create());
     expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $target->public_id])->content)->toContain('Fixed the parser.');
 })->with(['connection_call', 'find_threads', 'read_thread'])->with(['in the thread' => [false], 'in a sub-thread' => [true]]);
+
+it('reads no separate thread, which text of another thread started, unless a person asked', function (): void {
+    $thread = limitedToolsThread();
+    $target = limitedToolsThread(['result_summary' => 'Fixed the parser.', 'holds_text_of_another_thread' => true]);
+
+    actAs(null);
+    expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $target->public_id])->content)->toBe(ThreadTarget::NOT_FOUND)
+        ->and(callLimitedToolsTool($thread, 'find_threads')->content)->not->toContain($target->public_id);
+
+    actAs(User::factory()->create());
+    expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $target->public_id])->content)->toContain('Fixed the parser.');
+});
+
+it('reads no thread that goes on from a separate thread, also when a thread between them is deleted', function (): void {
+    $thread = limitedToolsThread();
+    $target = limitedToolsThread(['holds_text_of_another_thread' => true]);
+    YakTask::factory()->create(['thread_id' => $target->id, 'repo' => $target->repo]);
+    // `/clear` moves the latest task only, so the first request stays behind.
+    $second = app(ThreadFactory::class)->continuing($target, YakTask::factory()->create(['thread_id' => $target->id, 'repo' => $target->repo]));
+    $third = app(ThreadFactory::class)->continuing($second, $second->tasks()->sole());
+    $second->delete();
+
+    actAs(null);
+    foreach ([$target, $third] as $unreadable) {
+        expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $unreadable->public_id])->content)->toBe(ThreadTarget::NOT_FOUND)
+            ->and(callLimitedToolsTool($thread, 'find_threads')->content)->not->toContain($unreadable->public_id);
+    }
+});
+
+it('reads no thread that goes on from one that may hold private text', function (Closure $earlier): void {
+    $previous = $earlier();
+    $next = app(ThreadFactory::class)->continuing($previous, YakTask::factory()->create(['thread_id' => $previous->id, 'repo' => $previous->repo]));
+
+    actAs(null);
+    expect($next->fresh()->holds_text_of_another_thread)->toBeTrue()
+        ->and(callLimitedToolsTool(limitedToolsThread(), 'read_thread', ['thread' => $next->public_id])->content)->toBe(ThreadTarget::NOT_FOUND);
+})->with([
+    'a sub-thread of a separate thread' => [function (): Thread {
+        $root = limitedToolsThread(['holds_text_of_another_thread' => true]);
+
+        return limitedToolsThread(['parent_thread_id' => $root->id, 'root_thread_id' => $root->id]);
+    }],
+    'a thread that read another thread' => [function (): Thread {
+        $previous = limitedToolsThread();
+        DB::table('thread_tool_calls')->insert(['thread_id' => $previous->id, 'call_id' => (string) Str::uuid(), 'generation' => 1, 'tool' => 'read_thread', 'created_at' => now(), 'updated_at' => now()]);
+
+        return $previous;
+    }],
+]);
+
+it('reads no thread that moved here from a private repository, also when its repository was not known in between', function (array $route): void {
+    Queue::fake();
+    $reader = limitedToolsThread();
+    Repository::factory()->create(['slug' => 'acme/hidden-repo', 'github_visibility' => GitHubVisibility::Private]);
+    $thread = Thread::factory()->create(['repo' => 'acme/hidden-repo', 'source' => 'sentry']);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/hidden-repo']);
+
+    foreach ($route as $repo) {
+        $thread = app(ThreadFactory::class)->moved($thread, $task->fresh(), $repo);
+    }
+
+    actAs(null);
+    expect($thread->fresh()->hasPublicRepoLimits())->toBeTrue()
+        ->and(callLimitedToolsTool($reader, 'read_thread', ['thread' => $thread->public_id])->content)->toBe(ThreadTarget::NOT_FOUND);
+})->with([
+    'straight' => [['acme/open']],
+    'by way of an unknown repository' => [[Thread::UNKNOWN_REPOSITORY, 'acme/open']],
+]);
+
+it('still reads a thread that goes on from one that always had the limits', function (): void {
+    $earlier = limitedToolsThread();
+    $next = app(ThreadFactory::class)->continuing($earlier, YakTask::factory()->create(['thread_id' => $earlier->id, 'repo' => $earlier->repo]));
+
+    actAs(null);
+    expect(callLimitedToolsTool(limitedToolsThread(), 'read_thread', ['thread' => $next->public_id])->content)->not->toBe(ThreadTarget::NOT_FOUND);
+});
 
 it('leaves other repositories and ticket links out of the first message of a limited thread', function (): void {
     Repository::factory()->create(['slug' => 'acme/hidden-repo', 'is_active' => true]);

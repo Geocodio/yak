@@ -252,6 +252,46 @@
         }
       }
     },
+    "connect.typed.hint1.detail" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It is the one you open in a browser"
+          }
+        }
+      }
+    },
+    "connect.typed.hint1.title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter the address of your Yak"
+          }
+        }
+      }
+    },
+    "connect.typed.hint2.detail" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yak opens the page for it here"
+          }
+        }
+      }
+    },
+    "connect.typed.hint2.title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in and approve this device"
+          }
+        }
+      }
+    },
     "dialog.framedPage" : {
       "localizations" : {
         "en" : {
@@ -578,6 +618,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scan again"
+          }
+        }
+      }
+    },
+    "pane.close" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close window"
+          }
+        }
+      }
+    },
+    "pane.gone" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Yak is not on this device any more"
+          }
+        }
+      }
+    },
+    "pane.gone.detail" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close this window, or pair the Yak again in the main window."
           }
         }
       }

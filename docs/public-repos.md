@@ -46,7 +46,7 @@ A thread that works in a private repo can read a public repo, but it cannot writ
 
 - Two public repos never share a thread. Start one thread for each.
 - If you pick a public repo first and a private one second, Yak makes the private one the primary.
-- A limited thread works in no other repo, and neither do its sub-threads.
+- A limited thread works in no other repo, and neither do its sub-threads. A separate thread that it starts is in the same repo and limited too.
 
 See [Multi-repo threads](multi-repo.md) and [Sub-threads](sub-threads.md).
 

@@ -1653,6 +1653,10 @@ details[open] > summary > .activity-chevron {
         animation: notes-shake 320ms ease-in-out both;
     }
 
+    .notes-tray[data-leaving] {
+        animation: notes-tray-leave 260ms cubic-bezier(0.4, 0, 1, 1) both;
+    }
+
     .notes-tray-mini[data-done='true'] {
         animation: notes-pop 320ms cubic-bezier(0.3, 1.6, 0.5, 1) both;
     }
@@ -1680,6 +1684,13 @@ details[open] > summary > .activity-chevron {
     to {
         opacity: 0;
         transform: translateY(4px) scale(0.98);
+    }
+}
+
+@keyframes notes-tray-leave {
+    to {
+        opacity: 0;
+        transform: translateY(8px) scale(0.97);
     }
 }
 

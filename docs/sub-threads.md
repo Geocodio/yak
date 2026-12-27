@@ -19,6 +19,19 @@ An Implement or Mockup sub-thread works on a branch named `yak/<parent branch>/<
 
 Claude can send shared files along with a brief, such as a mockup to follow. The sub-thread gets a copy of each with its first message, within the size and number limits of attachments. Claude names each file one by one. When a file cannot come along, the sub-thread is told which one.
 
+## A sub-thread or a separate thread
+
+A sub-thread does a piece of the work of its main thread, and its result comes back there. A **separate thread** is for independent work that has little to do with the thread you are in, such as a bug you notice on the way. It has its own sandbox, branch and pull request, it is not in the stack, and nothing comes back.
+
+Ask for one in your own words: "start a separate thread for the slow CSV export". It starts at once, and a card in the conversation links to it. Yak uses a sub-thread unless your words say that you want a separate thread. When it is in doubt, it asks whether the work is part of this thread. It never starts a separate thread that nobody asked for.
+
+- Yak writes the first message of the new thread for you, and that message says so and links back. It cannot approve anything in your name, so a push or merge still needs your own message there.
+- Shared files go along when Yak names them. The card says which file could not come along and why.
+- A separate thread that starts from a private thread is private too. You can share it from its own page.
+- From a thread with [public repo limits](public-repos.md), a separate thread can start only in the same repository.
+- A teammate who may not open the new thread sees only that Yak started one, without its title or a link.
+- A sub-thread, an idea and an automation run cannot start one.
+
 ## One job with several pull requests
 
 A thread can change several repositories itself (see [Multi-repo threads](multi-repo.md)). When the work is better done side by side, Yak splits it. The thread you wrote in becomes the **main thread**: it plans, answers you and tests the result, and writes no code. Each part gets a sub-thread with its own pull request, also the part in the main thread's own repository.

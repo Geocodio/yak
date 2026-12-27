@@ -53,11 +53,11 @@ Choose **None, added when needed** under Repositories to start a thread that has
 An idea is a thread for something you do not know enough about to ask for as a change. Pick **Idea** in the start form, or write one sentence on the [Ideas page](dashboard.md#ideas). An idea starts without a repository and only you can see it. Switch it to **Team** before you start, or share it later (see [Private threads](#sharing-and-private-threads)). Starting an idea does not change your default visibility or the repositories the form remembers.
 
 - Yak answers your first message with a page: a sample table, a before and after, a prototype you can click, a small calculator. The data is made up, and the page says so.
-- An idea has a screen of its own: the talk on the left, one big picture on the right, and **Everything so far** under it. The light bulb in the icon rail leads back to all ideas.
+- An idea has a screen of its own: the talk on the left, one big picture on the right, and **Everything so far** under it. The light bulb in the icon rail leads back to all ideas. The thread list stays open or folded, as you left it. You can [make the talk wider](#the-thread-page).
 - The picture is the newest page, and a page that Yak saves later shows there without a click. `where-are-we.html` shows by itself only while there is no other page.
 - What you open yourself stays. After you pick another page or an earlier version, a new page is only a line in the talk and an item in the row. Pick the newest page, and new pages show by themselves again. A new page also waits while you write a note or fill in a field on the page.
 - Each page Yak makes is one line in the talk, with its version. Click it to see that version. **Before and after** puts a version beside the one before it, and **Point at something** pins a note on the page.
-- Under the picture is every page and file, then what runs now. A small picture runs no script, so a page that draws itself with a script can look empty there.
+- Under the picture is every page and file, then the app of the idea and those of its builds, when there are any, then what runs now. The app says **Running app** or **Sleeping app**; opening one that sleeps wakes it. When the sandbox of a build was removed, its app says **Removed app** and opens on **Restore preview**. The own app of an idea is not on a branch, so it goes with its sandbox and leaves the row; the shared files stay. A repository that the idea only reads is not its app. A small picture runs no script, so a page that draws itself with a script can look empty there.
 - Yak can end a reply with up to three next moves. A click puts the words in the message box, and you send them.
 - On a phone the screen has two tabs, **Talk** and **Picture**. A dot on **Picture** says that there is a new page.
 - Say what you want to see next, in any order. Yak shows it, runs a small test and gives you the numbers, or reads pages and links them.
@@ -231,6 +231,8 @@ The header shows the title, a **Private** badge when it applies, the status, the
 
 - The right sidebar has **Environment**, **Stack**, **Changes**, **PRs** and **Details**.
 - The dock opens beside the conversation and has **Preview**, **Files**, **Terminal** and **Subagents**. Toggle each in the header.
+
+Drag the line between the conversation and the open view to share out the room. With the keyboard, move the focus to the line and use the left and right arrow keys. Double-click the line to go back to 380 px. This browser remembers the width, for every thread and idea. `Esc` during a drag puts the line back. The conversation keeps at least 320 px and the view at least 400 px. In a smaller window the conversation gives way first, and your width comes back when there is room. Where even both minimums do not fit, such as at 900 px beside the thread list, the two share the room.
 
 ### The side panel
 

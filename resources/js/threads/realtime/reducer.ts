@@ -26,6 +26,7 @@ export function initialEventState(): ThreadEventState {
         decisions: [],
         armedMerges: [],
         limitCards: [],
+        separateThreads: [],
         endedAllowances: [],
         autoModeOff: [],
         setup: [],
@@ -212,6 +213,12 @@ function applyEvent(state: ThreadEventState, event: ThreadEventEnvelope): Thread
             const data = event.data as ThreadEventEnvelope<'public_limit'>['data'];
 
             return { ...next, limitCards: [...state.limitCards, { sequence: event.sequence, at: event.createdAt, data }] };
+        }
+        case 'separate_thread': {
+            const data = event.data as ThreadEventEnvelope<'separate_thread'>['data'];
+            const isKnown = state.separateThreads.some((card) => card.data.key === data.key);
+
+            return { ...next, separateThreads: isKnown ? state.separateThreads.map((card) => (card.data.key === data.key ? { ...card, data } : card)) : [...state.separateThreads, { sequence: event.sequence, at: event.createdAt, data }] };
         }
         case 'setup': {
             const data = event.data as ThreadEventEnvelope<'setup'>['data'];

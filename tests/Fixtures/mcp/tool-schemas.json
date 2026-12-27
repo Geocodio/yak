@@ -1,6 +1,6 @@
 {
   "spawn_thread": {
-    "description": "Start one sub-thread: a helper with a place of its own. Use it only when the work needs its own branch, another repository, its own pull request or its own preview. For parallel work in this checkout (research, exploring, building parts on the same branch), use your own Agent tool; for two or more pull requests side by side, use propose_plan. Kinds: `implement` gets its own sandbox and branch: without `repo` you merge its branch into yours when its result arrives, with `repo` (another repository) it opens its own pull request there. `mockup` gets its own sandbox and branch for design mockups and takes no `repo`. `research` is read-only with no branch or pull request, runs in the sandbox of this thread, and may take `repo` to look at another repository through a read-only checkout (without `repo` it sees the repositories of this thread). `general` is open-ended work without its own branch and takes no `repo`. To read another repository's code, start a `research` sub-thread with `repo`. The result of the sub-thread comes back to this thread as a message on its own. Do not wait or poll, and do not tell the person to go check it; end your reply and continue when the result arrives.",
+    "description": "Start one sub-thread: a helper with a place of its own for a piece of the work of this thread. For independent work that a person wants in a new, separate thread, use create_thread. Use it only when the work needs its own branch, another repository, its own pull request or its own preview. For parallel work in this checkout (research, exploring, building parts on the same branch), use your own Agent tool; for two or more pull requests side by side, use propose_plan. Kinds: `implement` gets its own sandbox and branch: without `repo` you merge its branch into yours when its result arrives, with `repo` (another repository) it opens its own pull request there. `mockup` gets its own sandbox and branch for design mockups and takes no `repo`. `research` is read-only with no branch or pull request, runs in the sandbox of this thread, and may take `repo` to look at another repository through a read-only checkout (without `repo` it sees the repositories of this thread). `general` is open-ended work without its own branch and takes no `repo`. To read another repository's code, start a `research` sub-thread with `repo`. The result of the sub-thread comes back to this thread as a message on its own. Do not wait or poll, and do not tell the person to go check it; end your reply and continue when the result arrives.",
     "alwaysLoad": false,
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1900,7 +1900,7 @@
     }
   },
   "create_thread": {
-    "description": "Start a new Yak thread in your name, with the options of the new-thread form. Write `description` as the full request: the thread sees nothing else of this conversation. `mode` change edits code and opens a pull request; research only reads and answers. `repo` is the main repository as owner/name; `repositories` adds more, each with role changes or context. `visibility` team or private; without it, your default. `claude_account` is the name or id of one of your accounts or a shared one; leave out `claude_account`, `model` and `effort` to use your defaults. `branch` or `pull_request` continues existing work in `repo`. An unknown repo or account answers with the ones you may pick. Answers with the id and link of the new thread.",
+    "description": "Start a new, separate Yak thread in the name of the person who asks, with the options of the new-thread form. It is for independent work: it does not belong to the thread or session that starts it, and nothing comes back. Inside a Yak thread, use it only when the words of a person ask for a new or separate thread. For a piece of the work of this thread, use spawn_thread, which is the default when a person asks for another thread. When you are not sure which one they mean, ask them. Write `description` as the full request: the thread sees nothing else of this conversation. `mode` change edits code and opens a pull request; research only reads and answers. `repo` is the main repository as owner/name; `repositories` adds more, each with role changes or context. `visibility` team or private; without it, the default of the person. A thread that starts from a private thread is always private. `files` names files of the shared folder of this thread that go along as copies. `claude_account` is the name or id of one of their accounts or a shared one; leave out `claude_account`, `model` and `effort` to use their defaults. `branch` or `pull_request` continues existing work in `repo`. Answers with the id and link of the new thread.",
     "inputSchema": {
       "properties": {
         "description": {
@@ -1967,6 +1967,13 @@
         },
         "pull_request": {
           "type": "integer"
+        },
+        "files": {
+          "description": "Only from inside a Yak thread: the exact name of each file in your shared folder that the new thread needs. It gets a copy of each. In a public repository a file can end up in public: name only what may be public.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         }
       },
       "type": "object",

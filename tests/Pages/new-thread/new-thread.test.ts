@@ -350,4 +350,22 @@ test.describe('in the new-thread dialog', () => {
         await expect(page.getByText('claude setup-token')).toBeVisible();
         expect(new URL(page.url()).pathname).toBe('/threads/thread01');
     });
+
+    test('shows the form in the open dialog once an account is added', async ({ yak, page }) => {
+        const ready = await yak.open('new-thread/ready');
+        const { repos, picker, defaultRepo } = ready.props;
+        await yak.open('thread/working', (props) => {
+            props.newThread = { repos, picker: { ...picker, accounts: [] }, defaultRepo, defaultVisibility: 'team', lastPicks: null };
+        });
+        await page.getByTestId('new-thread').click();
+        await page.getByTestId('new-thread-add-account').click();
+        await expect(page.getByText('claude setup-token')).toBeVisible();
+
+        // Only the reload of the page's prop brings the account: the dialog's own read never answers again.
+        yak.answer('GET', '/threads/new/form', () => new Promise(() => {}));
+        yak.props.newThread.picker = picker;
+        await page.keyboard.press('Escape');
+
+        await expect(page.getByTestId('new-thread-dialog').getByTestId('start-thread-description')).toBeVisible();
+    });
 });

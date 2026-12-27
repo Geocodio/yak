@@ -248,6 +248,8 @@ class ThreadStarter
         // first turn waits; ThreadsAwaitingRepository dispatches it when setup finishes.
         if ($isRepositorySettingUp) {
             $thread->forceFill(['blocked_reason' => ThreadBlockReason::WaitingForRepository, 'blocked_at' => now()])->save();
+            // A task that waits here is not lost, so yak:reap-lost-pending must not start it.
+            $task->update(['dispatched_at' => null]);
 
             return;
         }

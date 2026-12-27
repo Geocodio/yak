@@ -5,7 +5,7 @@ import type { StepHold } from '@/types/threads';
 import type { ThreadEventDataMap, ChildCardData, CutReason, ChildResultData, RepositoryCardData, ApiRequestsCardData, RunSummary, WorkSummary } from '@/types/thread-events';
 
 export type ConversationItem = {
-    kind: 'text' | 'thinking' | 'tools' | 'edits' | 'result' | 'child' | 'childResult' | 'repository' | 'apiRequests' | 'agent' | 'action' | 'comment' | 'decision' | 'decisionVariants' | 'decisionOutcome' | 'stackMessage' | 'publicLimit' | 'steps' | 'armedMerge' | 'compacting' | 'compaction' | 'hold' | 'allowancesEnded' | 'autoModeOff';
+    kind: 'text' | 'thinking' | 'tools' | 'edits' | 'result' | 'child' | 'childResult' | 'repository' | 'apiRequests' | 'agent' | 'action' | 'comment' | 'decision' | 'decisionVariants' | 'decisionOutcome' | 'stackMessage' | 'publicLimit' | 'separateThread' | 'steps' | 'armedMerge' | 'compacting' | 'compaction' | 'hold' | 'allowancesEnded' | 'autoModeOff';
     key: string;
     sequence: number;
     role: 'assistant';
@@ -53,6 +53,8 @@ export type ConversationItem = {
     decision?: ThreadDecision;
     /** The merge of an `armedMerge` item, in its latest state. */
     armedMerge?: ArmedMerge;
+    /** The card of a `separateThread` item. */
+    separateThread?: ThreadEventDataMap['separate_thread'];
     /** What Yak asked for in a `publicLimit` item. */
     publicLimit?: ThreadEventDataMap['public_limit'];
     /** True on the newest `publicLimit` item of the thread; only that one offers Add details. */

@@ -141,18 +141,27 @@ test.describe('the list of the notes on the tray', () => {
     });
 });
 
-test('lists how Yak answered each note of a finished set, without edit or remove', async ({ yak, page }) => {
-    await yak.open('thread/changes/notes-settled');
+test('lists how Yak answered each note of a set that just finished, without edit or remove, for as long as the list is open', async ({ yak, page }) => {
+    await yak.open('thread/changes/notes-settled', undefined, undefined, (saved) => {
+        saved.answers!['/threads/thread01/notes'].notes.forEach((note: { state: string }) => (note.state = 'sent'));
+    });
     await openDiff(page);
+    await expect(page.getByTestId('notes-tray')).toHaveAttribute('data-tray-state', /working|waiting/);
+    notesOf(yak).forEach((note) => (note.state = 'done'));
+    yak.append('notes.changed', {});
+    await expect(page.getByTestId('notes-tray')).toHaveAttribute('data-tray-state', 'done');
 
     await page.getByTestId('notes-tray-toggle').click();
+    await page.mouse.move(0, 0);
+    await page.clock.runFor(10_000);
     await expect(list(page).getByTestId('notes-list-outcome')).toHaveText(['Used the helper.', 'The name is public API.']);
     await expect(list(page).getByTestId('notes-list-edit')).toHaveCount(0);
 });
 
-test('removing the last unsent note next to a finished set does not reopen the list when Undo is over', async ({ yak, page }) => {
+test('removing the last unsent note next to a set Yak works on does not reopen the list when Undo is over', async ({ yak, page }) => {
     await yak.open('thread/changes/notes-settled', undefined, undefined, (saved) => {
         const notes = saved.answers!['/threads/thread01/notes'].notes;
+        notes.forEach((note: { state: string }) => (note.state = 'sent'));
         notes.push({ ...notes[0], id: 9, number: 9, state: 'ready', body: 'One more thing.', isMine: true, canEdit: true, sendKey: null, sentAt: null, answeredAt: null, outcome: null, outcomeSummary: null });
     });
     yak.answer('DELETE', '/threads/thread01/notes/*', () => ({ status: 204 }));

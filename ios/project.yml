@@ -4,12 +4,15 @@ include:
     relativePaths: false
   - path: YakShare/target.yml
     relativePaths: false
+  - path: YakVision/target.yml
+    relativePaths: false
 configFiles:
   Debug: Config.xcconfig
   Release: Config.xcconfig
 options:
   deploymentTarget:
     iOS: "27.0"
+    visionOS: "27.0"
   createIntermediateGroups: true
 settings:
   base:
@@ -60,9 +63,9 @@ targets:
           - CFBundleURLName: $(YAK_BUNDLE_ID)
             CFBundleURLSchemes: [yak]
         UILaunchScreen: {}
-        # One window: two web views of one Yak would sign each other out.
+        # A pane of a thread can open in a window of its own.
         UIApplicationSceneManifest:
-          UIApplicationSupportsMultipleScenes: false
+          UIApplicationSupportsMultipleScenes: true
         YakAppGroup: $(YAK_APP_GROUP)
         YakAppBundleID: $(YAK_BUNDLE_ID)
         NSSupportsLiveActivities: true

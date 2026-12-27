@@ -62,6 +62,9 @@ export type ThreadNotesHandle = {
     removeWithUndo: (id: number) => void;
     undoRemove: (id: number) => void;
     send: (sendKey: string) => Promise<void>;
+    /** The set that Yak answered just now, until the tray has shown it. */
+    answeredSendKey: string | null;
+    forgetAnswered: () => void;
 };
 
 /**
@@ -104,6 +107,8 @@ export function useThreadNotes(threadId: string, isWanted: boolean, version: num
             removeWithUndo: (id) => void notesStore.removeWithUndo(threadId, id).catch((failure: unknown) => toast.error(`The note was not removed. ${failure instanceof Error ? failure.message : ''}`.trim())),
             undoRemove: (id) => void notesStore.undoRemove(threadId, id).catch((failure: unknown) => toast.error(failure instanceof Error ? failure.message : 'The note could not be put back.')),
             send: (sendKey) => notesStore.send(threadId, sendKey),
+            answeredSendKey: isCurrent ? snapshot.answeredSendKey : null,
+            forgetAnswered: notesStore.forgetAnswered,
         }),
         [snapshot, isCurrent, threadId],
     );

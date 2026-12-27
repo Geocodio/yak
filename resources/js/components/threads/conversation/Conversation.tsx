@@ -26,6 +26,7 @@ import { chooseDecision, pickVariant, refusalOf, withdrawDecision } from '@/thre
 import { variantFiles } from '@/threads/decisions/decisionWords';
 import type { DecisionChoiceKey, ThreadDecision, VariantKey } from '@/types/thread-decisions';
 import { ChildResultRow } from './ChildResultRow';
+import { SeparateThreadCard } from './SeparateThreadCard';
 import { StackMessageRow } from './StackMessageRow';
 import { StepsLine } from './StepsLine';
 import { useFoldedEntries } from './useFoldedEntries';
@@ -162,6 +163,10 @@ function EventRow({ missingRequests = null, canAddDetails = true, isAnnounced = 
 
     if (item.kind === 'hold') {
         return item.hold ? <HeldStep hold={item.hold} otherHolds={item.otherHolds} threadId={threadId} isAnnounced={isAnnounced} /> : null;
+    }
+
+    if (item.kind === 'separateThread') {
+        return item.separateThread ? <SeparateThreadCard card={item.separateThread} /> : null;
     }
 
     if (item.kind === 'publicLimit') {

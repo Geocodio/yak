@@ -23,6 +23,7 @@ use App\Services\Threads\LegacyConversation;
 use App\Services\Threads\Notes\NoteSetText;
 use App\Services\Threads\RunnerRecovery;
 use App\Services\Threads\SandboxMemory;
+use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadComments;
 use App\Services\Threads\ThreadOrigin;
 use App\Services\Walkthroughs\WalkthroughTurn;
@@ -47,7 +48,7 @@ use Illuminate\Support\Str;
  *
  * @phpstan-type AnsweredQuestions array{questions: list<array{header: string, question: string, options: list<array{label: string, description: string|null, chosen: bool}>, other: string|null, skipped: bool}>, note: string|null, leftToClaude: bool, cancelled: bool}
  * @phpstan-type NoteSetCard array{notes: list<array{id: int, number: int, surface: 'code'|'shared_file'|'app'|'api_response', path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, artifactId?: string, version?: int, where: string, quote: string, body: string, author: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}}>}
- * @phpstan-type MessageRow array{sandboxMemory?: ?array{kind: 'restarted'|'raised'|'warned', title: string, body: string, processes: list<array{command: string, count: int, memory: string}>, footer: string}, decision?: ?array{id: int, role: 'request'|'both'|'pick'|'mix'|'withdrawn'}, noteSet?: ?NoteSetCard, answeredQuestions?: ?AnsweredQuestions, review?: ?ReviewRow, channelCard?: ?Card, id: string, uuid: ?string, text: string, authorName: ?string, authorInitials: string, via: ?array{key: string, label: string, reference: ?string, url: ?string}, isReply: bool, isRetry: bool, retryNumber: ?int, model: ?string, effort: ?string, state: 'pending'|'read'|'cancelled', canEditText: bool, intent: ?string, sendKey: ?string, mode: 'steer'|'queue'|null, sentAt: string, readAfterSequence: ?int, attachmentIds: list<int>, bodyHtml: string, attachments: list<array<string, mixed>>, author?: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}, email?: array{noteHtml: string, forwarded: ?array{from: ?string, date: ?string, subject: ?string, bodyHtml: string}}}
+ * @phpstan-type MessageRow array{sandboxMemory?: ?array{kind: 'restarted'|'raised'|'warned', title: string, body: string, processes: list<array{command: string, count: int, memory: string}>, footer: string}, decision?: ?array{id: int, role: 'request'|'both'|'pick'|'mix'|'withdrawn'}, noteSet?: ?NoteSetCard, answeredQuestions?: ?AnsweredQuestions, review?: ?ReviewRow, channelCard?: ?Card, id: string, uuid: ?string, text: string, authorName: ?string, authorInitials: string, via: ?array{key: string, label: string, reference: ?string, url: ?string}, isReply: bool, isRetry: bool, retryNumber: ?int, model: ?string, effort: ?string, state: 'pending'|'read'|'cancelled', canEditText: bool, intent: ?string, sendKey: ?string, mode: 'steer'|'queue'|null, sentAt: string, readAfterSequence: ?int, attachmentIds: list<int>, bodyHtml: string, attachments: list<array<string, mixed>>, author?: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}, startedFrom?: array{threadId: ?string, title: ?string}, email?: array{noteHtml: string, forwarded: ?array{from: ?string, date: ?string, subject: ?string, bodyHtml: string}}}
  */
 final class ThreadMessagesData
 {
@@ -215,6 +216,10 @@ final class ThreadMessagesData
                 $message['email'] = $email;
             }
 
+            if (! $isRetry && $row->kind === TurnMessageKind::Prompt && $firstRunIds->contains($run->id) && $run->task?->startedFromThreadId() !== null) {
+                $message['startedFrom'] = self::startedFrom($run->task->startedFromThreadId(), $viewer);
+            }
+
             $messages[] = $message;
         }
 
@@ -225,7 +230,15 @@ final class ThreadMessagesData
         // The first turn writes its message row later, so until a run exists the starting request is the pending message.
         if ($rows->isEmpty() && $root !== null && filled($root->description) && ! $thread->runs()->exists()) {
             $continuesLegacy = $thread->continued_from_thread_id !== null && Thread::query()->withoutGlobalScopes()->whereKey($thread->continued_from_thread_id)->where('is_legacy', true)->exists();
-            $messages[] = self::initialMessage($continuesLegacy ? ($thread->headTask() ?? $root) : $root, $person);
+            $request = $continuesLegacy ? ($thread->headTask() ?? $root) : $root;
+            $startedFromId = $request->startedFromThreadId();
+            $message = self::initialMessage($request, $person);
+
+            if ($startedFromId !== null) {
+                $message['startedFrom'] = self::startedFrom($startedFromId, $viewer);
+            }
+
+            $messages[] = $message;
         }
 
         $delivered = array_filter(array_column($messages, 'uuid'));
@@ -731,6 +744,20 @@ final class ThreadMessagesData
 
             return $codeDepth > 0 ? $part : (preg_replace_callback($pattern, fn (array $found): string => "{$found[1]}<mark data-mention>{$found[2]}</mark>", $part) ?? $part);
         }, $parts));
+    }
+
+    /**
+     * The thread whose Claude wrote the request, named only for a reader who can see it.
+     *
+     * @return array{threadId: ?string, title: ?string}
+     */
+    private static function startedFrom(int $threadId, ?User $viewer): array
+    {
+        $from = Thread::query()->withoutGlobalScopes()->find($threadId);
+
+        return $from !== null && app(ThreadAccess::class)->canSee($viewer, $from)
+            ? ['threadId' => $from->public_id, 'title' => $from->title !== '' ? $from->title : $from->name]
+            : ['threadId' => null, 'title' => null];
     }
 
     /**

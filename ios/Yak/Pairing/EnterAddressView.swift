@@ -62,7 +62,9 @@ struct EnterAddressView: View {
                 .frame(maxWidth: .infinity)
                 .padding(24)
             }
-            .scrollDismissesKeyboard(.interactively)
+            #if !os(visionOS)
+                .scrollDismissesKeyboard(.interactively)
+            #endif
             .onChange(of: pairingModel.confirmation != nil) { _, isFound in
                 // The keyboard may cover the button that the found instance makes useful.
                 if isFound { withAnimation { scroller.scrollTo("continue", anchor: .bottom) } }

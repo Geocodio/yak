@@ -3,6 +3,7 @@
 use App\Enums\ThreadListFilter;
 use App\Enums\ThreadSource;
 use App\Enums\TurnState;
+use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -86,6 +87,17 @@ test('the yak filter is accepted and the new thread data loads only on request',
 
     $this->actingAs($user)->get(route('threads.log'))
         ->assertInertia(fn ($page) => $page->missing('newThread'));
+});
+
+test('the new thread form has its data at an address of its own', function () {
+    $user = User::factory()->create();
+    $repository = Repository::factory()->create(['is_active' => true]);
+
+    $this->getJson(route('threads.new.form'))->assertUnauthorized();
+    $this->actingAs($user)->getJson(route('threads.new.form'))
+        ->assertOk()
+        ->assertJsonPath('repos.0.slug', $repository->slug)
+        ->assertJsonStructure(['repos', 'picker' => ['accounts', 'defaultsByRepo', 'models'], 'defaultRepo', 'defaultVisibility', 'lastPicks']);
 });
 
 test('the thread list endpoint narrows by sources and starters', function () {
