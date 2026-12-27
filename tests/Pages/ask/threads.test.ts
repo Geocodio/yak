@@ -25,7 +25,7 @@ test('clear work starts a thread at once from the palette', async ({ yak, page }
     await expect(page.getByTestId('palette-start-thread')).toContainText('acme/billing');
     await page.getByTestId('app-palette').press('Enter');
 
-    expect((await yak.waitForSent('POST', '/ask/threads')).body).toMatchObject({ title: 'Fix the login redirect in billing', repo: 'acme/billing', mode: 'fix', message_id: null });
+    expect((await yak.waitForSent('POST', '/ask/threads')).body).toMatchObject({ title: 'Fix the login redirect in billing', repo: 'acme/billing', mode: 'fix', message_id: null, description: 'Fix the login redirect in billing' });
     await expect(page.getByTestId('ask-peek')).toHaveText('Thread started');
     await page.getByTestId('ask-yak').click();
     await expect(page.locator('#ask-95').getByTestId('ask-thread')).toHaveAttribute('href', started.url);
@@ -119,6 +119,8 @@ test('a form that did not start says why, keeps its words and starts with the sa
     await page.keyboard.press('Control+j');
     await page.locator('article', { hasText: 'How long do we keep the logs?' }).getByTestId('ask-make-thread').click();
     await page.getByTestId('ask-draft-added').fill('Keep this');
+    await page.getByTestId('ask-draft-title').fill('Keep the logs for 60 days');
+    await page.getByRole('checkbox', { name: 'Audit lines never expire.' }).click();
     await page.getByTestId('ask-draft-start').click();
     await expect(page.getByTestId('ask-draft-starting')).toContainText('Starting in acme/app');
     await expect(page.getByTestId('ask-draft-close')).toHaveCount(0);
@@ -127,11 +129,15 @@ test('a form that did not start says why, keeps its words and starts with the sa
     await expect(page.getByTestId('ask-draft-error').getByRole('link')).toHaveAttribute('href', '/settings/claude-accounts');
     await expect(page.getByTestId('ask-draft-start')).toBeInViewport();
     await expect(page.getByTestId('ask-draft-added')).toHaveValue('Keep this');
+    await expect(page.getByTestId('ask-draft-title')).toHaveValue('Keep the logs for 60 days');
+    await expect(page.getByRole('checkbox', { name: 'Audit lines never expire.' })).not.toBeChecked();
     startsThreads(yak);
     await page.getByTestId('ask-draft-start').click();
     await expect(page.getByTestId('ask-draft')).toHaveCount(0);
     const [first, second] = yak.sentTo('POST', '/ask/threads');
-    expect(second.body.send_key).toBe(first.body.send_key);
+    expect(second.body).toEqual(first.body);
+    expect(second.body.title).toBe('Keep the logs for 60 days');
+    expect(second.body.description).not.toContain('Audit lines');
 });
 
 test('a reload keeps the form of work that is not a thread yet, and what the person changed in it', async ({ yak, page }) => {
@@ -144,13 +150,13 @@ test('a reload keeps the form of work that is not a thread yet, and what the per
     yak.answer('POST', '/ask/threads', { status: 422, json: { errors: { repo: ['Pick a repository that you can open.'] } } });
 
     await page.reload();
-    await page.keyboard.press('Control+j');
+    await page.getByTestId('ask-yak').click();
     await expect(page.getByTestId('ask-draft-title')).toHaveValue('Only the title may go');
     await page.getByTestId('ask-draft-start').click();
     await expect(page.getByTestId('ask-trouble')).toBeVisible();
 
     await page.reload();
-    await page.keyboard.press('Control+j');
+    await page.getByTestId('ask-yak').click();
     startsThreads(yak);
     await page.getByTestId('ask-trouble').getByTestId('ask-again').click();
     await expect(page.locator('#ask-95')).toBeVisible();
@@ -158,8 +164,18 @@ test('a reload keeps the form of work that is not a thread yet, and what the per
     expect(tries).toHaveLength(2);
     expect(tries[1]).toMatchObject({ title: 'Only the title may go', visibility: 'private', send_key: tries[0].send_key });
     await page.reload();
-    await page.keyboard.press('Control+j');
+    await page.getByTestId('ask-yak').click();
     await expect(page.getByTestId('ask-unsent')).toHaveCount(0);
+});
+
+test('trying again without a repository to start in brings the form back', async ({ yak, page }) => {
+    await page.addInitScript(() => sessionStorage.setItem('yak:ask-unsent', JSON.stringify({ personId: 1, unsent: [{ key: 'b0c9a7a4-6a1e-4d0b-9f0e-2f4f5b1c7d10', kind: 'thread', text: 'fix the login redirect', page: null, status: 'failed', error: 'Try again.' }], drafts: {} })));
+    await yak.open('ask/home', undefined, undefined, (saved) => { saved.answers!['/ask/messages'].setup.defaultRepository = null; });
+    await page.keyboard.press('Control+j');
+    await page.getByTestId('ask-trouble').getByTestId('ask-again').click();
+    await expect(page.getByTestId('ask-draft-title')).toHaveValue('Fix the login redirect');
+    await expect(page.getByRole('button', { name: 'Pick a repository' })).toBeEnabled();
+    expect(yak.sentTo('POST', '/ask/threads')).toEqual([]);
 });
 
 test('an answer with sensitive data makes a private thread, and says why', async ({ yak, page }) => {

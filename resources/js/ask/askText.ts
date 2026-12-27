@@ -49,9 +49,15 @@ export function askedBefore(messages: AskMessage[], text: string): AskMessage[] 
         .reverse();
 }
 
+const POLITE = /^(please |can you |could you )/i;
+const END = /[.?!\s]+$/;
+
+/** Whether the title says all of the text, so that the text need not stand below it once more. */
+export const isAllInTitle = (text: string): boolean => titleFrom(text).toLowerCase() === text.trim().replace(POLITE, '').replace(END, '').toLowerCase();
+
 export function titleFrom(text: string): string {
-    const line = text.trim().replace(/^(please |can you |could you )/i, '').split('\n')[0].trim();
-    const title = [...line].slice(0, TITLE_CHARACTERS).join('').replace(/[.?!\s]+$/, '');
+    const line = text.trim().replace(POLITE, '').split('\n')[0].trim();
+    const title = [...line].slice(0, TITLE_CHARACTERS).join('').replace(END, '');
 
     return title.charAt(0).toUpperCase() + title.slice(1);
 }

@@ -8,7 +8,7 @@ import { store as threadsStore } from '@/routes/ask/threads';
 import { getEcho } from '@/threads/realtime/echo';
 import { pollWhileVisible } from '@/threads/realtime/pollWhileVisible';
 import type { AskMessage, AskPicture, AskProgress, AskSetup } from '@/types/ask';
-import { descriptionFrom, factsFrom, kindFrom, repositoryFrom, repositoryOfAnswer, shortAnswer, titleFrom, type Fact, type ThreadKind } from './askText';
+import { descriptionFrom, factsFrom, isAllInTitle, kindFrom, repositoryFrom, repositoryOfAnswer, shortAnswer, titleFrom, type Fact, type ThreadKind } from './askText';
 import { forgetDrawings, pngOfDrawing } from './pictures';
 import { isOpen, withGrowth, withProgress, withRead } from './progress';
 
@@ -339,7 +339,7 @@ function draftOf(text: string, facts: Fact[], repo: string | null, added = ''): 
 }
 
 /** Text of the person's own that is longer than its title goes along whole. */
-const draftOfWork = (text: string): ThreadDraft => draftOf(text, [], repositoryFrom(text, snapshot.setup?.repositories ?? [], snapshot.setup?.defaultRepository ?? null), text.trim() === titleFrom(text) ? '' : text.trim());
+const draftOfWork = (text: string): ThreadDraft => draftOf(text, [], repositoryFrom(text, snapshot.setup?.repositories ?? [], snapshot.setup?.defaultRepository ?? null), isAllInTitle(text) ? '' : text.trim());
 
 export function openDraft(message: AskMessage): void {
     const draft = closedDrafts.get(String(message.id)) ?? draftOf(message.question, factsFrom(message.question, message.answer, message.pictures), repositoryOfAnswer(message, snapshot.setup?.repositories ?? [], snapshot.setup?.defaultRepository ?? null));

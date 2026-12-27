@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answerParts, askedBefore, dayLabel, descriptionFrom, factsFrom, kindFrom, paletteOrder, picturesIn, repositoryFrom, repositoryOfAnswer, shortAnswer, titleFrom } from './askText.ts';
+import { answerParts, askedBefore, dayLabel, descriptionFrom, factsFrom, isAllInTitle, kindFrom, paletteOrder, picturesIn, repositoryFrom, repositoryOfAnswer, shortAnswer, titleFrom } from './askText.ts';
 
 test('a question asks, work starts a thread and a search shows its results', () => {
     assert.equal(paletteOrder('how long is a reset link valid', [], true), 'ask');
@@ -86,4 +86,12 @@ test('a thread starts in the repository of the question, of the open thread, of 
     assert.equal(at('Fix it', 'acme/docs', 'It is in web.'), 'acme/docs');
     assert.equal(at('Fix it', 'acme/hidden', 'It is in web.'), 'acme/web');
     assert.equal(at('Fix it', null, 'Yes.'), 'acme/api');
+});
+
+test('a short text stands in the title alone, and a longer one goes along whole', () => {
+    for (const text of ['fix the login redirect', 'Please fix the login redirect.', ' Fix the login redirect ']) {
+        assert.equal(isAllInTitle(text), true, text);
+    }
+    assert.equal(isAllInTitle('fix the login redirect\nIt goes to /home'), false);
+    assert.equal(isAllInTitle(`fix ${'the login redirect '.repeat(8)}`), false);
 });
