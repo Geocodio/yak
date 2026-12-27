@@ -67,6 +67,18 @@ final readonly class ClarificationQuestion
     }
 
     /**
+     * Whether the text holds a picture drawn with characters: a box, a frame or a bar. The card shows text in a
+     * proportional font and joins its lines, so such a picture is unreadable there. A file tree (├ └) and a
+     * markdown table do not count.
+     */
+    public function hasTextDrawing(): bool
+    {
+        $texts = [$this->question, ...array_column($this->options, 'description'), ...array_column($this->options, 'preview')];
+
+        return preg_match('/\+[-=]{3,}\+|[┌┐╔╗╭╮┏┓]|[█▓▒░]{3,}/u', implode("\n", $texts)) === 1;
+    }
+
+    /**
      * @return list<string>
      */
     public function labels(): array
