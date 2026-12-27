@@ -74,6 +74,13 @@ class ServersData
             'copies' => $selected !== null && $selected !== SandboxReference::LOCAL && $user->isAdmin()
                 ? $this->copyList($selected, $this->wanted($rows->get($selected), $templates), $rows->get($selected))
                 : null,
+            // Takes the place of the shared `docs` prop, so it keeps its `baseUrl`.
+            'docs' => [
+                'baseUrl' => Docs::url(),
+                'addServer' => Docs::url('servers.add'),
+                'serverTrouble' => Docs::url('servers.trouble'),
+                'telemetry' => Docs::url('servers.telemetry'),
+            ],
         ];
     }
 

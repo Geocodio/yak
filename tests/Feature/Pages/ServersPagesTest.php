@@ -10,6 +10,7 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Services\Sandboxes\TemplateCopies;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\SavedPage;
 
@@ -19,6 +20,8 @@ use Tests\Support\SavedPage;
 beforeEach(function (): void {
     SavedPage::start();
     Queue::fake();
+    // The bootstrap of the package asks for its metrics; here nobody answers.
+    Http::fake(['localhost:9090/*' => Http::failedConnection()]);
     config([
         'yak.sandbox.servers' => 'runner-1,runner-2', 'yak.sandbox.base_extras_hash' => '',
         'yak.threads.awake_cap' => 10, 'yak.threads.person_awake_cap' => 5,
@@ -79,7 +82,7 @@ function savedCopies(string $server, array $changes = []): void
 
 function savedServers(string $name, ?string $server = null): void
 {
-    SavedPage::matches("system/{$name}", test()->get($server === null ? route('servers.index') : route('servers.show', $server)));
+    SavedPage::matches("system/{$name}", test()->get($server === null ? route('servers.index') : route('servers.show', $server)), ['/telemetry-ui/api/v2/bootstrap']);
 }
 
 function savedFailure(): array

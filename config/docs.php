@@ -72,6 +72,11 @@ return [
         // Previews
         'previews' => 'previews/',
 
+        // Servers
+        'servers.add' => 'setup/#add-a-sandbox-server',
+        'servers.telemetry' => 'dashboard/#system',
+        'servers.trouble' => 'troubleshooting/#a-sandbox-server-does-not-work',
+
         // Teleport
         'teleport' => 'teleport/',
         'teleport.install' => 'teleport/#install',
