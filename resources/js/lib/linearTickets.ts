@@ -20,7 +20,7 @@ const byPriority = (first: LinearTicket, second: LinearTicket): number => (first
 /** The teams the list is about: the picked one, or all of them. */
 export const teamsOf = (list: LinearTicketList, teamKey: string | null): LinearTeam[] => list.teams.filter((team) => teamKey === null || team.key === teamKey);
 
-/** What a scope comes down to: teams without a cycle show everything that is open, and between two cycles the next one shows. */
+/** What a scope comes down to: teams without a cycle show everything that is open, and a cycle that no team has gives way to the one they have. */
 export function scopeOf(scope: TicketScope, teams: LinearTeam[]): TicketScope {
     const hasActive = teams.some((team) => team.active !== null);
     const hasNext = teams.some((team) => team.next !== null);
@@ -29,7 +29,7 @@ export function scopeOf(scope: TicketScope, teams: LinearTeam[]): TicketScope {
         return 'open';
     }
 
-    return scope === 'cycle' && !hasActive ? 'next' : scope;
+    return hasActive && (scope === 'cycle' || !hasNext) ? 'cycle' : 'next';
 }
 
 /** The scopes a person can pick: a cycle that does not exist is no choice. */

@@ -25,6 +25,8 @@ test('puts free tickets that somebody has a thread for last', () => {
 test('falls back when there is no cycle now, or none at all', () => {
     assert.equal(scopeOf('cycle', [team()]), 'cycle');
     assert.equal(scopeOf('cycle', [team({ active: null })]), 'next');
+    assert.equal(scopeOf('next', [team()]), 'next');
+    assert.equal(scopeOf('next', [team({ next: null })]), 'cycle');
     assert.equal(scopeOf('next', [team({ active: null, next: null, hasCycles: false })]), 'open');
     assert.deepEqual(scopeChoices([team({ next: null })]), ['cycle', 'open']);
     assert.deepEqual(scopeChoices([team({ active: null, next: null })]), []);
