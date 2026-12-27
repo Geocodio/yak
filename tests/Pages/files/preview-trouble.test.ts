@@ -46,6 +46,19 @@ test('says why an app shows an empty page, and asks Yak to fix it with the first
     expect(sent.body.message).toContain(`Could not load the script ${appOrigin}/assets/app.js`);
 });
 
+test('the card leaves when the app draws after all', async ({ yak, page }) => {
+    serveFrames(yak, { app: emptyApp });
+    await openApp(yak);
+    await expect(page.getByTestId('note-mode-toggle')).toBeEnabled();
+    await page.clock.fastForward(5000);
+    await expect(trouble(page)).toBeVisible();
+
+    await frameOf(page).locator('#app').evaluate((element) => (element.textContent = 'Deals'));
+    await page.clock.fastForward(1000);
+
+    await expect(trouble(page)).toHaveCount(0);
+});
+
 test('names the page that a click in the app led to', async ({ yak, page }) => {
     serveFrames(yak, { app: `<html><head>${notesTag}</head><body><a href="/deals">Deals</a></body></html>` });
     yak.answer('GET', `${appOrigin}/deals`, { body: emptyApp, contentType: 'text/html' });

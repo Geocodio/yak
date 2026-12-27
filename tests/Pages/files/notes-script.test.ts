@@ -399,3 +399,29 @@ test('a choice that leaves the field without the focus is not filling in', async
     await arrived(page);
     expect(await messages(page, 'yak.notes.typing')).toEqual([]);
 });
+
+/** What the script says about a page that has been open for a while: one entry for each time it became empty or not. */
+async function emptyReports(yak: Yak, page: Page, body: string): Promise<Message[]> {
+    yak.answer('GET', '/plain', { body: `<html><head>${collector}<script>${notesScript}</script></head><body>${body}</body></html>`, contentType: 'text/html' });
+    await page.clock.install();
+    await page.goto('/plain');
+    await expect.poll(() => messages(page, 'yak.notes.ready')).toHaveLength(1);
+    await page.clock.fastForward(6000);
+    await arrived(page);
+
+    return messages(page, 'yak.notes.empty');
+}
+
+const pagesWithoutText = {
+    'an empty mount point': { body: '<div id="app"></div>', isEmpty: true },
+    'a box without a look of its own': { body: '<div style="height: 200px"></div>', isEmpty: true },
+    'a canvas': { body: '<canvas width="200" height="200"></canvas>', isEmpty: false },
+    'an svg': { body: '<svg width="200" height="200"><circle cx="50" cy="50" r="40"/></svg>', isEmpty: false },
+    'a coloured box': { body: '<div style="height: 200px; background: teal"></div>', isEmpty: false },
+};
+
+for (const [name, { body, isEmpty }] of Object.entries(pagesWithoutText)) {
+    test(`a page with only ${name} is ${isEmpty ? 'empty' : 'drawn'}`, async ({ yak, page }) => {
+        expect(await emptyReports(yak, page, body)).toEqual(isEmpty ? [{ type: 'yak.notes.empty', on: true, error: null }] : []);
+    });
+}
