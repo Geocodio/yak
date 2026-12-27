@@ -355,6 +355,18 @@ describe('when something breaks', function (): void {
             ->and(askSessionOf($this->person))->toBeNull();
     });
 
+    test('a session that a killed worker left half made is never asked', function (): void {
+        $half = AskSession::query()->create(['user_id' => $this->person->id, 'claude_account_id' => ClaudeAccount::query()->sole()->id, 'room' => 'yak-ask-room-1', 'model' => 'claude-sonnet-5-5', 'last_used_at' => now()]);
+        config(['yak.ask.model' => 'claude-sonnet-5-5']);
+        $message = askYak($this->person);
+
+        expect($message->state)->toBe(AskMessageState::Running)
+            ->and($half->refresh()->ended_at)->not->toBeNull()
+            ->and(askSessionOf($this->person)->model)->toBe($half->model)
+            ->and(askCommandsTo($half, 'turn'))->toBe([])
+            ->and(askCommandsTo(askSessionOf($this->person), 'turn'))->toHaveCount(1);
+    });
+
     test('a question that Claude never answers ends after a while', function (): void {
         $message = askYak($this->person);
         $this->travel(15)->minutes();

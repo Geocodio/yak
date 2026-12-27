@@ -67,6 +67,12 @@ class AskSessions
                 return;
             }
 
+            // This worker has the lock, so nobody makes this session any more.
+            if ($session !== null && $session->opened_at === null) {
+                $this->end($session);
+                $session = null;
+            }
+
             while (($message = $person->askMessages()->where('state', AskMessageState::Waiting)->oldest('id')->first()) !== null) {
                 if ($this->start($person, $message, $session)) {
                     return;
@@ -220,6 +226,7 @@ class AskSessions
             $placeholder = $this->placeholders->issue($session->placeholderSubject(), $account, $this->room->address($session->room), $session->room);
             $this->streams->register($session->channel());
             $this->streams->command($session->channel(), $this->startCommand($person, $session, $placeholder));
+            $session->update(['opened_at' => now()]);
         } catch (Throwable $exception) {
             $this->end($session);
 

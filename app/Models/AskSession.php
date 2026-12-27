@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property float $cost_usd What Claude reported for the session so far.
  * @property int|null $ask_message_id
  * @property CarbonImmutable $last_used_at
+ * @property CarbonImmutable|null $opened_at Null while the session is being made.
  * @property CarbonImmutable|null $ended_at
  * @property CarbonImmutable $created_at
  * @property-read ClaudeAccount|null $claudeAccount
@@ -35,6 +36,7 @@ class AskSession extends Model
         return [
             'cost_usd' => 'float',
             'last_used_at' => 'immutable_datetime',
+            'opened_at' => 'immutable_datetime',
             'ended_at' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',
         ];

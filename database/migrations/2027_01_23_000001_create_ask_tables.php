@@ -19,6 +19,8 @@ return new class extends Migration
             // The question Claude works on, also after the person stopped it, until its last line came.
             $table->unsignedBigInteger('ask_message_id')->nullable();
             $table->dateTime('last_used_at');
+            // Set when Claude was told to start. Without it the worker died while it made the session.
+            $table->dateTime('opened_at')->nullable();
             $table->dateTime('ended_at')->nullable();
             $table->timestamps();
 
