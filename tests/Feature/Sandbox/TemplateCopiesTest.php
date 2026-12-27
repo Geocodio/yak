@@ -31,7 +31,7 @@ function copyOf(Repository $repository, int $version = 1, TemplateCopyStatus $st
         'repository_id' => $repository->id,
         'source' => "yak-tpl-{$repository->slug}/ready-v{$version}",
         'version' => (string) $version,
-        'container' => "yak-tpl-{$repository->slug}-v{$version}",
+        'container' => "yak-tpl-{$repository->slug}-r{$repository->id}-v{$version}",
         'status' => $status,
         ...$attributes,
     ]);
@@ -71,7 +71,7 @@ test('creates pending rows for the base image and every current template', funct
 
     $due = templateCopies()->sync('runner-1');
 
-    expect(containersOf($due))->toBe(['yak-base-v15-0123456789ab', 'yak-tpl-app-v12']);
+    expect(containersOf($due))->toBe(['yak-base-v15-0123456789ab', "yak-tpl-app-r{$repository->id}-v12"]);
     $this->assertDatabaseHas('sandbox_template_copies', ['server' => 'runner-1', 'repository_id' => null, 'source' => 'yak-base/ready', 'version' => '15-0123456789ab', 'status' => 'pending']);
     $this->assertDatabaseHas('sandbox_template_copies', ['server' => 'runner-1', 'repository_id' => $repository->id, 'source' => 'yak-tpl-app/ready-v12', 'version' => '12', 'status' => 'pending']);
 
@@ -88,11 +88,12 @@ test('creates nothing for the main server', function (): void {
 });
 
 test('copies the template a renamed repository still points at', function (): void {
-    repositoryWithTemplate('old-name')->update(['slug' => 'new-name']);
+    $repository = repositoryWithTemplate('old-name');
+    $repository->update(['slug' => 'new-name']);
 
     templateCopies()->sync('runner-1');
 
-    $this->assertDatabaseHas('sandbox_template_copies', ['source' => 'yak-tpl-old-name/ready-v1', 'container' => 'yak-tpl-old-name-v1']);
+    $this->assertDatabaseHas('sandbox_template_copies', ['source' => 'yak-tpl-old-name/ready-v1', 'container' => "yak-tpl-old-name-r{$repository->id}-v1"]);
 });
 
 test('creates no row for the workspace, a repository without a template or a snapshot without a version', function (): void {
@@ -123,12 +124,12 @@ test('deletes the copies of a deleted repository, also when its name comes back'
     $repository = repositoryWithTemplate();
     $copy = copyOf($repository);
     $repository->delete();
-    repositoryWithTemplate();
+    $returned = repositoryWithTemplate();
 
     $due = templateCopies()->sync('runner-1');
 
     expect($copy->refresh())->status->toBe(TemplateCopyStatus::Deleting)->repository_id->toBeNull()
-        ->and(containersOf($due))->toBe(['yak-base-v15']);
+        ->and(containersOf($due))->toBe(['yak-base-v15', "yak-tpl-app-r{$returned->id}-v1"]);
 });
 
 test('offers a row again only when it is due', function (TemplateCopyStatus $status, string $column, ?int $minutesAgo, bool $isDue): void {
@@ -155,7 +156,7 @@ test('keeps an old version until ten minutes after the new one is ready', functi
 
     expect($old->refresh())->status->toBe(TemplateCopyStatus::Ready)->replaced_at->toBeNull();
 
-    SandboxTemplateCopy::query()->where('container', 'yak-tpl-app-v2')->update(['status' => TemplateCopyStatus::Ready]);
+    SandboxTemplateCopy::query()->where('container', "yak-tpl-app-r{$repository->id}-v2")->update(['status' => TemplateCopyStatus::Ready]);
     templateCopies()->sync('runner-1');
 
     expect($old->refresh())->status->toBe(TemplateCopyStatus::Ready)->replaced_at->not->toBeNull();
@@ -218,4 +219,134 @@ test('a revoked row does not become ready again', function (): void {
 
     expect($copy->updateIfStatus(TemplateCopyStatus::Copying, ['status' => TemplateCopyStatus::Ready]))->toBeFalse()
         ->and($copy->refresh()->status)->toBe(TemplateCopyStatus::Deleting);
+});
+
+test('keeps the repository id readable in a cut name', function (): void {
+    $template = 'yak-tpl-' . str_repeat('a', 60);
+
+    expect(TemplateCopies::containerName($template, '12', 345))->toHaveLength(63)
+        ->toEndWith('-' . substr(sha1("{$template}-r345-v12"), 0, 8) . '-r345-v12');
+});
+
+test('gives two repositories with one template name their own containers', function (): void {
+    $first = repositoryWithTemplate('a/b', 1, ['sandbox_snapshot' => 'yak-tpl-a-b/ready-v1']);
+    $second = repositoryWithTemplate('a-b', 2);
+
+    expect(containersOf(templateCopies()->sync('runner-1')))
+        ->toContain("yak-tpl-a-b-r{$first->id}-v1", "yak-tpl-a-b-r{$second->id}-v2");
+});
+
+test('deletes a row of the same container with another owner or source', function (string $column, Closure $value): void {
+    $repository = repositoryWithTemplate();
+    $copy = copyOf($repository, attributes: [$column => $value()]);
+
+    $due = templateCopies()->sync('runner-1');
+
+    expect($copy->refresh()->status)->toBe(TemplateCopyStatus::Deleting)
+        ->and(containersOf($due))->toBe(['yak-base-v15']);
+})->with([
+    'another owner' => ['repository_id', fn () => Repository::factory()->pendingSetup()->create()->id],
+    'another source' => ['source', fn () => 'yak-tpl-other/ready-v1'],
+]);
+
+test('a ready row of another source does not replace the old version', function (): void {
+    $repository = repositoryWithTemplate('app', 2);
+    $old = copyOf($repository, 1);
+    copyOf($repository, 2, attributes: ['source' => 'yak-tpl-other/ready-v2']);
+
+    templateCopies()->sync('runner-1');
+
+    expect($old->refresh()->replaced_at)->toBeNull();
+});
+
+test('copies none of the repositories that share one snapshot', function (): void {
+    Log::shouldReceive('channel')->with('yak')->once()->andReturnSelf();
+    Log::shouldReceive('warning')->once();
+    $renamed = repositoryWithTemplate('app');
+    $copy = copyOf($renamed);
+    $renamed->update(['slug' => 'app-renamed']);
+    repositoryWithTemplate('app', 1, ['github_visibility' => GitHubVisibility::Public, 'sandbox_built_limited' => true]);
+
+    templateCopies()->sync('runner-1');
+    $due = templateCopies()->sync('runner-1');
+
+    expect($copy->refresh()->status)->toBe(TemplateCopyStatus::Deleting)
+        ->and(containersOf($due))->toBe(['yak-base-v15']);
+});
+
+test('copies nothing of an inactive repository', function (): void {
+    $repository = repositoryWithTemplate('app', 1, ['is_active' => false]);
+    $copy = copyOf($repository);
+
+    $due = templateCopies()->sync('runner-1');
+
+    expect($copy->refresh()->status)->toBe(TemplateCopyStatus::Deleting)
+        ->and(containersOf($due))->toBe(['yak-base-v15']);
+});
+
+test('knows the base image by its container, whatever its source is', function (): void {
+    templateCopies()->sync('runner-1');
+    config()->set('yak.sandbox.base_template', 'yak-tpl-custom');
+    templateCopies()->sync('runner-1');
+
+    $base = SandboxTemplateCopy::query()->sole();
+
+    expect($base->status)->toBe(TemplateCopyStatus::Deleting);
+
+    $base->delete();
+    $due = templateCopies()->sync('runner-1');
+
+    expect(containersOf($due))->toBe(['yak-base-v15'])
+        ->and(templateCopies()->sync('runner-1'))->toHaveCount(1)
+        ->and(SandboxTemplateCopy::query()->sole()->status)->toBe(TemplateCopyStatus::Pending);
+});
+
+test('does not offer a row whose repository changed while it was made', function (array $change): void {
+    $repository = repositoryWithTemplate();
+    SandboxTemplateCopy::created(function (SandboxTemplateCopy $copy) use ($repository, $change): void {
+        if ($copy->repository_id === $repository->id) {
+            Repository::query()->whereKey($repository->id)->update($change);
+        }
+    });
+
+    $due = templateCopies()->sync('runner-1');
+
+    expect(containersOf($due))->toBe(['yak-base-v15'])
+        ->and(SandboxTemplateCopy::query()->where('repository_id', $repository->id)->sole()->status)->toBe(TemplateCopyStatus::Deleting);
+})->with([
+    'another snapshot' => [['sandbox_snapshot' => null]],
+    'no longer up to date' => [['sandbox_base_version' => 1]],
+]);
+
+test('says from fresh state whether a copy is still wanted', function (Closure $change): void {
+    $repository = repositoryWithTemplate();
+    $copy = copyOf($repository, status: TemplateCopyStatus::Copying);
+
+    expect(templateCopies()->isStillWanted($copy))->toBeTrue();
+
+    $change($repository->fresh());
+
+    expect(templateCopies()->isStillWanted($copy))->toBeFalse();
+})->with([
+    'new version' => [fn (Repository $repository) => $repository->update(['sandbox_snapshot' => 'yak-tpl-app/ready-v2'])],
+    'public' => [fn (Repository $repository) => $repository->update(['github_visibility' => GitHubVisibility::Public])],
+    'inactive' => [fn (Repository $repository) => $repository->update(['is_active' => false])],
+    'deleted' => [fn (Repository $repository) => $repository->delete()],
+    'shared snapshot' => [fn () => repositoryWithTemplate('twin', 1, ['sandbox_snapshot' => 'yak-tpl-app/ready-v1'])],
+]);
+
+test('says whether a base image copy is still wanted', function (): void {
+    [$base] = templateCopies()->sync('runner-1');
+
+    expect(templateCopies()->isStillWanted($base))->toBeTrue();
+
+    config()->set('yak.sandbox.base_version', 16);
+
+    expect(templateCopies()->isStillWanted($base))->toBeFalse();
+});
+
+test('does not offer a stuck copy again right after it was queued', function (): void {
+    $copy = copyOf(repositoryWithTemplate(), status: TemplateCopyStatus::Copying, attributes: ['started_at' => now()->subMinutes(30), 'last_attempt_at' => now()->subMinute()]);
+
+    expect(containersOf(templateCopies()->sync('runner-1')))->not->toContain($copy->container);
 });

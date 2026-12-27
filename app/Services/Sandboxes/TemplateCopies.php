@@ -24,6 +24,8 @@ class TemplateCopies
 
     private const string BASE_NAME = 'yak-base';
 
+    private const string BASE_CONTAINER_PREFIX = self::BASE_NAME . '-v';
+
     /** A queued or running copy that is silent for this long is lost. */
     private const int STALE_MINUTES = 20;
 
@@ -34,9 +36,10 @@ class TemplateCopies
 
     public function __construct(private readonly IncusSandboxManager $sandbox) {}
 
-    public static function containerName(string $templateContainer, string $version): string
+    /** The id keeps apart two repositories whose slugs give one template name. */
+    public static function containerName(string $templateContainer, string $version, ?int $repositoryId = null): string
     {
-        $suffix = "-v{$version}";
+        $suffix = ($repositoryId === null ? '' : "-r{$repositoryId}") . "-v{$version}";
         $name = $templateContainer . $suffix;
 
         if (strlen($name) <= self::NAME_MAX_LENGTH) {
@@ -70,10 +73,19 @@ class TemplateCopies
         $due = [];
 
         foreach ($templates as $template) {
-            $row = $rows->get($template['container']) ?? SandboxTemplateCopy::query()->createOrFirst(
-                ['server' => $server, 'container' => $template['container']],
-                [...$template, 'status' => TemplateCopyStatus::Pending],
-            );
+            $row = $rows->get($template['container']);
+
+            if ($row === null) {
+                $row = SandboxTemplateCopy::query()->createOrFirst(
+                    ['server' => $server, 'container' => $template['container']],
+                    [...$template, 'status' => TemplateCopyStatus::Pending],
+                );
+
+                // A revoke that ran while the list was made does not cover a row made after it.
+                if ($row->wasRecentlyCreated && ! $this->isStillWanted($row)) {
+                    $row->updateIfStatus(TemplateCopyStatus::Pending, ['status' => TemplateCopyStatus::Deleting]);
+                }
+            }
 
             // A row that still waits for its delete keeps the name; the next run after that creates it anew.
             if ($this->needsJob($row)) {
@@ -82,6 +94,26 @@ class TemplateCopies
         }
 
         return $due;
+    }
+
+    /**
+     * Whether the server should still have this copy, from the repository as it is now. Ask just
+     * before a copy counts as ready.
+     */
+    public function isStillWanted(SandboxTemplateCopy $copy): bool
+    {
+        if ($this->isBaseImage($copy)) {
+            return $this->isCopyOf($copy, $this->baseTemplate());
+        }
+
+        $repository = $copy->repository_id === null
+            ? null
+            : Repository::query()->withoutVisibilityScope()->find($copy->repository_id);
+        $template = $repository === null ? null : $this->templateOf($repository);
+
+        return $template !== null
+            && $this->isCopyOf($copy, $template)
+            && Repository::query()->withoutVisibilityScope()->where('sandbox_snapshot', $template['source'])->count() === 1;
     }
 
     /** One statement, so no copy of the repository counts as ready on any server after it. */
@@ -109,6 +141,40 @@ class TemplateCopies
      */
     private function templates(): array
     {
+        $templates = [self::BASE_NAME => $this->baseTemplate()];
+
+        $repositories = Repository::query()
+            ->withoutVisibilityScope()
+            ->whereNotNull('sandbox_snapshot')
+            ->where('sandbox_snapshot', '!=', '')
+            ->orderBy('id')
+            ->get();
+
+        foreach ($repositories->groupBy('sandbox_snapshot') as $source => $sharing) {
+            // One local container cannot hold two repositories, so nobody knows whose content it is.
+            if ($sharing->count() > 1) {
+                $this->logOnce("shared:{$source}", 'A template that several repositories point at is not copied to other servers', [
+                    'repositories' => $sharing->pluck('slug')->all(),
+                    'snapshot' => $source,
+                ]);
+
+                continue;
+            }
+
+            $repository = $sharing->sole();
+            $template = $this->templateOf($repository);
+
+            if ($template !== null) {
+                $templates[$repository->id] = $template;
+            }
+        }
+
+        return $templates;
+    }
+
+    /** @return Template */
+    private function baseTemplate(): array
+    {
         $version = (string) config('yak.sandbox.base_version', 1);
         $extrasHash = (string) config('yak.sandbox.base_extras_hash', '');
 
@@ -116,44 +182,57 @@ class TemplateCopies
             $version .= "-{$extrasHash}";
         }
 
-        $templates = [self::BASE_NAME => [
+        return [
             'repository_id' => null,
             'source' => config('yak.sandbox.base_template', self::BASE_NAME) . '/' . config('yak.sandbox.snapshot_name', 'ready'),
             'version' => $version,
             'container' => self::containerName(self::BASE_NAME, $version),
-        ]];
+        ];
+    }
 
-        $repositories = Repository::query()
-            ->withoutVisibilityScope()
-            ->selectable()
-            ->whereNotNull('sandbox_snapshot')
-            ->where('sandbox_snapshot', '!=', '')
-            ->orderBy('id')
-            ->get();
+    /**
+     * The copy a runner must have of this repository, or null when it must have none.
+     *
+     * @return Template|null
+     */
+    private function templateOf(Repository $repository): ?array
+    {
+        $source = (string) $repository->sandbox_snapshot;
 
-        foreach ($repositories as $repository) {
-            if (! $this->sandbox->isTemplateUpToDate($repository)) {
-                continue;
-            }
-
-            $source = (string) $repository->sandbox_snapshot;
-            $reference = TemplateSnapshotRef::parse($source);
-
-            if ($reference === null) {
-                $this->logUnreadableSnapshot($repository, $source);
-
-                continue;
-            }
-
-            $templates[$repository->id] = [
-                'repository_id' => $repository->id,
-                'source' => $source,
-                'version' => (string) $reference->version,
-                'container' => self::containerName(explode('/', $source)[0], (string) $reference->version),
-            ];
+        if ($source === '' || $repository->is_workspace || ! $repository->is_active || ! $this->sandbox->isTemplateUpToDate($repository)) {
+            return null;
         }
 
-        return $templates;
+        $reference = TemplateSnapshotRef::parse($source);
+
+        if ($reference === null) {
+            $this->logOnce("unreadable:{$repository->id}:{$source}", 'A template without a version is not copied to other servers', [
+                'repository' => $repository->slug,
+                'snapshot' => $source,
+            ]);
+
+            return null;
+        }
+
+        return [
+            'repository_id' => $repository->id,
+            'source' => $source,
+            'version' => (string) $reference->version,
+            'container' => self::containerName(explode('/', $source)[0], (string) $reference->version, $repository->id),
+        ];
+    }
+
+    private function isBaseImage(SandboxTemplateCopy $row): bool
+    {
+        return str_starts_with($row->container, self::BASE_CONTAINER_PREFIX);
+    }
+
+    /** @param  Template  $template */
+    private function isCopyOf(SandboxTemplateCopy $row, array $template): bool
+    {
+        return $row->container === $template['container']
+            && $row->repository_id === $template['repository_id']
+            && $row->source === $template['source'];
     }
 
     /**
@@ -169,10 +248,11 @@ class TemplateCopies
         }
 
         // A repository row without a repository belongs to one that is deleted.
-        $owner = $row->repository_id ?? (str_starts_with($row->source, 'yak-tpl-') ? null : self::BASE_NAME);
+        $owner = $this->isBaseImage($row) ? self::BASE_NAME : $row->repository_id;
         $template = $owner === null ? null : ($templates[$owner] ?? null);
 
-        if ($template === null) {
+        // The name alone does not say what is in a container.
+        if ($template === null || ($template['container'] === $row->container && ! $this->isCopyOf($row, $template))) {
             $row->updateIfStatus($status, ['status' => TemplateCopyStatus::Deleting]);
 
             return;
@@ -188,7 +268,9 @@ class TemplateCopies
 
         if ($status === TemplateCopyStatus::Ready) {
             if ($row->replaced_at === null) {
-                if ($rows->get($template['container'])?->status === TemplateCopyStatus::Ready) {
+                $current = $rows->get($template['container']);
+
+                if ($current?->status === TemplateCopyStatus::Ready && $this->isCopyOf($current, $template)) {
                     $row->updateIfStatus($status, ['replaced_at' => now()]);
                 }
             } elseif ($row->replaced_at <= now()->subMinutes(self::REPLACED_KEEP_MINUTES)) {
@@ -208,7 +290,9 @@ class TemplateCopies
     {
         return match ($row->status) {
             TemplateCopyStatus::Pending => $this->isOlderThan($row->last_attempt_at, self::STALE_MINUTES),
-            TemplateCopyStatus::Copying => $this->isOlderThan($row->started_at, self::STALE_MINUTES),
+            // Queued again counts too, or a stuck row is offered each minute until a worker takes it.
+            TemplateCopyStatus::Copying => $this->isOlderThan($row->started_at, self::STALE_MINUTES)
+                && $this->isOlderThan($row->last_attempt_at, self::STALE_MINUTES),
             TemplateCopyStatus::Failed => $this->isOlderThan($row->last_attempt_at, self::FAILED_RETRY_MINUTES),
             TemplateCopyStatus::Ready, TemplateCopyStatus::Deleting => false,
         };
@@ -219,14 +303,15 @@ class TemplateCopies
         return $moment === null || $moment < now()->subMinutes($minutes);
     }
 
-    /** The command runs each minute, so each unreadable value is logged only the first time. */
-    private function logUnreadableSnapshot(Repository $repository, string $snapshot): void
+    /**
+     * The command runs each minute, so each problem is logged only the first time.
+     *
+     * @param  array<string, mixed>  $context
+     */
+    private function logOnce(string $key, string $message, array $context): void
     {
-        if (Cache::add("sandbox-template-copies:unreadable:{$repository->id}:{$snapshot}", true)) {
-            Log::channel('yak')->warning('A template without a version is not copied to other servers', [
-                'repository' => $repository->slug,
-                'snapshot' => $snapshot,
-            ]);
+        if (Cache::add("sandbox-template-copies:{$key}", true)) {
+            Log::channel('yak')->warning($message, $context);
         }
     }
 }
