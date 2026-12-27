@@ -18,7 +18,7 @@ export type AskPage = { path: string; title: string };
 export type Unsent = { /** Goes along, so the server takes a second try for the same one. */ key: string; kind: 'question' | 'thread'; text: string; page: AskPage | null; /** `draft` waits for the person, who still changes the thread. */ status: 'sending' | 'offline' | 'failed' | 'draft'; error: string | null; /** The question that failed, whose place this one takes. */ insteadOf?: number };
 
 /** A thread that the person can still change before anybody else reads it. */
-export type ThreadDraft = { sendKey: string; title: string; repo: string | null; mode: ThreadKind; visibility: 'team' | 'private'; facts: Fact[]; /** The person's own words beside the facts. */ added: string; isStarting: boolean; error: string | null; isAccountProblem: boolean };
+export type ThreadDraft = { sendKey: string; title: string; repo: string | null; mode: ThreadKind; /** Null until the person picks one: the server then uses what they prefer. */ visibility: 'team' | 'private' | null; facts: Fact[]; /** The person's own words beside the facts. */ added: string; isStarting: boolean; error: string | null; isAccountProblem: boolean };
 
 export type AskSnapshot = {
     load: 'loading' | 'ready' | 'failed';
@@ -335,7 +335,7 @@ export async function stopQuestion(message: AskMessage): Promise<boolean> {
 const closedDrafts = new Map<string, ThreadDraft>();
 
 function draftOf(text: string, facts: Fact[], repo: string | null, added = ''): ThreadDraft {
-    return { sendKey: newKey(), title: titleFrom(text), repo, mode: kindFrom(text), visibility: snapshot.setup?.isPrivateByDefault ? 'private' : 'team', facts, added, isStarting: false, error: null, isAccountProblem: false };
+    return { sendKey: newKey(), title: titleFrom(text), repo, mode: kindFrom(text), visibility: null, facts, added, isStarting: false, error: null, isAccountProblem: false };
 }
 
 /** Text of the person's own that is longer than its title goes along whole. */

@@ -40,6 +40,13 @@ test('a drawing has the colors and the font of the page, and follows another loo
     await expect(page.getByTestId('ask-picture').first()).toHaveAttribute('data-state', 'shown');
 });
 
+test('a drawing that could run something never shows', async ({ yak, page }) => {
+    yak.answer('GET', PICTURE, { body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 250"><g onload="alert(1)"/></svg>', contentType: 'image/svg+xml' });
+    await yak.open('ask/home');
+    await page.keyboard.press('Control+j');
+    await expect(page.getByTestId('ask-picture-failed').first()).toContainText('How invoices go out');
+});
+
 test('a picture keeps its place while it loads, says when it does not come, and tries again', async ({ yak, page }) => {
     let release = (): void => undefined;
     const held = new Promise<void>((resolve) => { release = resolve; });

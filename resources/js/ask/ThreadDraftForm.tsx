@@ -35,7 +35,7 @@ export function ThreadDraftForm({ id, draft, setup, sensitiveConnections = [], o
     const repository = repositories.find((candidate) => candidate.slug === draft.repo);
     const isBusy = draft.isStarting;
     const isHeldPrivate = sensitiveConnections.length > 0;
-    const visibility = isHeldPrivate ? 'private' : draft.visibility;
+    const visibility = isHeldPrivate ? 'private' : (draft.visibility ?? (setup?.isPrivateByDefault === false ? 'team' : 'private'));
     const hasNoRepository = setup !== null && repositories.length === 0;
 
     // It unfolds from the link that opened it, while the conversation around it glides to its new place.

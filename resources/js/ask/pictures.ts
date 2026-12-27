@@ -6,6 +6,12 @@ import type { AskPicture } from '@/types/ask';
 const COLORS = ['--text', '--text-2', '--text-3', '--border', '--border-strong', '--panel', '--panel-2', '--accent', '--accent-soft', '--accent-ink', '--ok', '--ok-soft', '--warn', '--warn-soft', '--fail', '--fail-soft', '--info', '--info-soft'];
 const FONT_WEIGHTS = ['400', '600'];
 
+const SVG = 'http://www.w3.org/2000/svg';
+
+/** Whether a part of a drawing could run something or lead somewhere. */
+const isActive = (element: Element): boolean => ['script', 'foreignObject', 'parsererror'].includes(element.localName)
+    || [...element.attributes].some(({ localName, value }) => /^on/i.test(localName) || (localName === 'href' && !value.trim().startsWith('#')));
+
 const drawings = new Map<number, Promise<string>>();
 
 /** The SVG text of a drawing. One that did not load is asked for again. */
@@ -59,10 +65,20 @@ export async function paintedDrawing({ id, width, height }: Pick<AskPicture, 'id
     fonts ??= fontFaces();
     const look = getComputedStyle(document.documentElement);
     const colors = COLORS.map((name) => `${name}:${look.getPropertyValue(name)}`).join(';');
-    const style = `<style>${await fonts}svg{color-scheme:${isDark() ? 'dark' : 'light'};${colors};background:var(--panel);font-family:"Yak drawing",system-ui,sans-serif;fill:var(--text)}</style>`;
-    const painted = svg.replace(/<svg\b[^>]*>/, (tag) => `${tag.replace(/\s(width|height)\s*=\s*("[^"]*"|'[^']*')/g, '').replace(/\/?>$/, '')} width="${width * 2}" height="${height * 2}">${style}${tag.endsWith('/>') ? '</svg>' : ''}`);
+    const drawing = new DOMParser().parseFromString(svg, 'image/svg+xml');
+    const root = drawing.documentElement;
 
-    return new Blob([painted], { type: 'image/svg+xml' });
+    // The server checked it. A browser that reads it in another way shows nothing.
+    if (root.localName !== 'svg' || [...drawing.querySelectorAll('*')].some(isActive)) {
+        throw new Error('Not a drawing');
+    }
+    const style = drawing.createElementNS(SVG, 'style');
+    style.textContent = `${await fonts}svg{color-scheme:${isDark() ? 'dark' : 'light'};${colors};background:var(--panel);font-family:"Yak drawing",system-ui,sans-serif;fill:var(--text)}`;
+    root.prepend(style);
+    root.setAttribute('width', String(width * 2));
+    root.setAttribute('height', String(height * 2));
+
+    return new Blob([new XMLSerializer().serializeToString(drawing)], { type: 'image/svg+xml' });
 }
 
 /** The drawing as it looks on this page, as a PNG that a thread can show and Claude can read. */
