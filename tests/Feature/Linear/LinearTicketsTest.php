@@ -17,9 +17,11 @@ use App\Services\Linear\LinearIssueSync;
 use App\Services\Linear\LinearTickets;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 
 beforeEach(function (): void {
     Cache::flush();
@@ -260,6 +262,21 @@ it('keeps the note of the person outside the quote and the labels of their image
     $text = app(LinearTickets::class)->startingText($this->jane, 'ENG-1', 'Look at [Image #2] first.', 2)['text'];
 
     expect($text)->toStartWith("Work on Linear ticket [ENG-1](https://linear.app/acme/issue/ENG-1).\n\nLook at [Image #2] first.\n\nThe ticket says:\n\n> **Fix the totals**")->toContain('> [Image #3]');
+});
+
+it('numbers the images of the ticket after the ones the person attached', function (): void {
+    pickTicket('![shot](https://uploads.linear.app/a/b)');
+    Queue::fake();
+    Storage::fake('artifacts');
+
+    $this->post(route('threads.store'), [
+        'repo' => 'acme/app', 'mode' => 'fix', 'description' => 'Look at [Image #2] first.', 'linear_issue' => 'ENG-1',
+        'attachments' => [UploadedFile::fake()->image('second.png')], 'attachment_refs' => ['Image #2'],
+    ])->assertSessionHasNoErrors();
+
+    $task = YakTask::query()->sole();
+    expect($task->description)->toContain('Look at [Image #2] first.')->toContain('> [Image #3]')
+        ->and(json_decode($task->context, true)['linear_images'][0]['reference'])->toBe('Image #3');
 });
 
 it('keeps the name of an image that did not download inside the quote', function (): void {
