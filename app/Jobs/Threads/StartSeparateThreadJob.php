@@ -108,6 +108,9 @@ class StartSeparateThreadJob implements ShouldQueue
      */
     private function start(Thread $thread, Thread $from, YakTask $task, int $files, array $missing): void
     {
+        // A person can close the thread while the files are copied.
+        $thread->refresh();
+
         if ($files > 0 && ! $this->carriesLimits($thread, $from, $task)) {
             $files = 0;
             $missing = array_map(fn (string $name): string => "{$name} (this thread read a sensitive connection)", $this->files);

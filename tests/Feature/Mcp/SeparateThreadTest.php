@@ -367,6 +367,25 @@ it('never runs the request of a thread that was closed before its files are copi
     expect(separateFrom($from)->tasks()->sole()->status)->toBe(TaskStatus::Cancelled);
 })->with(['the copy ran' => [false], 'the copy was lost' => [true]]);
 
+it('never runs the request of a thread that was closed while its files are copied', function (array $arguments) {
+    Storage::fake('artifacts');
+    $from = threadAsking($this->person);
+    Storage::disk('artifacts')->put('shared/plan.md', '# Plan');
+    Artifact::factory()->shared('plan.md')->create(['yak_task_id' => $from->tasks()->sole()->id]);
+    startSeparate($from, ['files' => ['plan.md'], ...$arguments]);
+    TaskAttachment::created(fn () => Thread::query()->whereKey(separateFrom($from)->id)->update(['status' => ThreadStatus::Closed]));
+
+    app()->call([Queue::pushed(StartSeparateThreadJob::class)->sole(), 'handle']);
+    $this->travel(11)->minutes();
+    $this->artisan('yak:reap-lost-pending')->assertSuccessful();
+
+    $task = separateFrom($from)->tasks()->sole();
+    expect($task->attachments()->count())->toBe(1)
+        ->and($task->dispatched_at)->toBeNull();
+    Queue::assertNotPushed(RunYakJob::class);
+    Queue::assertNotPushed(ResolveExistingWorkJob::class);
+})->with(['a plain start' => [[]], 'a start on a branch' => [['branch' => 'feature/export']]]);
+
 it('applies a sensitive connection that the turn read after it asked for the thread', function (ConnectionAccess $access, int $files, ThreadVisibility $visibility) {
     Storage::fake('artifacts');
     User::factory()->create();
