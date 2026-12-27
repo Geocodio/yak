@@ -1,0 +1,340 @@
+<?php
+
+namespace App\Services\Ask;
+
+use App\DataTransferObjects\StreamEntry;
+use App\Enums\AskFailure;
+use App\Enums\AskMessageState;
+use App\Enums\TaskRunKind;
+use App\Enums\TaskRunOutcome;
+use App\Enums\TurnState;
+use App\Events\AskAnswerGrew;
+use App\Events\AskMessageChanged;
+use App\Jobs\Ask\AdvanceAskJob;
+use App\Models\AskMessage;
+use App\Models\AskSession;
+use App\Models\TaskRun;
+use App\Services\ClaudeAccounts\AccountFailure;
+use App\Services\ClaudeAccounts\AccountFailureClassifier;
+use App\Services\ClaudeAccounts\AccountFailureKind;
+use App\Services\ClaudeAccounts\UsageLimitNotice;
+use App\Services\ClaudeAccounts\UsageReadings;
+use App\Services\Threads\BrokerLine;
+use App\Services\Threads\TurnCost;
+use App\Support\SecretRedactor;
+use Carbon\CarbonImmutable;
+
+/**
+ * Applies what Claude writes in a conversation: the growing answer, its tool calls, its end and its cost. Runs in the
+ * loop of `yak:thread-drivers`, so it never waits for a tool or a container.
+ */
+class AskDriver
+{
+    private const int FLUSH_MILLISECONDS = 150;
+
+    /** What the broker says when the session's runner is not there any more. */
+    private const array LOST = ['runner_exited', 'no_runner', 'start_refused', 'restarted'];
+
+    /**
+     * The answers being written, by channel. `text` is the answer so far and `sent` how much of it the person has.
+     * An answer starts again when Claude writes after a tool call, so `isNextFresh` says that the next text replaces it.
+     *
+     * @var array<string, array{messageId: int, userId: int, text: string, sent: int, isNextFresh: bool, flushedAt: float}>
+     */
+    private array $writing = [];
+
+    /** @var array<string, array{0: int, 1: int}> the last line applied per channel: the broker can deliver one twice */
+    private array $applied = [];
+
+    public function __construct(private readonly AskSessions $sessions, private readonly AskTools $tools, private readonly UsageReadings $usageReadings) {}
+
+    public function handle(StreamEntry $entry): void
+    {
+        $position = [$entry->generation, $entry->sequence];
+
+        if ($position <= ($this->applied[$entry->channel] ?? [0, 0])) {
+            return;
+        }
+
+        $this->apply($entry);
+        $this->applied[$entry->channel] = $position;
+    }
+
+    private function apply(StreamEntry $entry): void
+    {
+        $line = $entry->line;
+        $type = $line['type'] ?? null;
+
+        // Text comes many times a second, so it is only collected here and needs no query.
+        if (! $entry->fromBroker && $type === 'stream_event' && ($line['event']['type'] ?? null) === 'content_block_delta') {
+            $this->write($entry->channel, $line['event']['delta'] ?? []);
+
+            return;
+        }
+
+        $session = AskSession::query()->live()->with(['user', 'claudeAccount'])->find(AskSession::idOf($entry->channel));
+
+        if ($session === null) {
+            $this->forget($entry->channel);
+
+            return;
+        }
+
+        if ($entry->fromBroker) {
+            if (in_array(BrokerLine::event($line), self::LOST, true)) {
+                $this->forget($entry->channel);
+                $this->sessions->lose($session);
+            }
+
+            return;
+        }
+
+        match ($type) {
+            'stream_event' => ($line['event']['type'] ?? null) === 'message_start' ? $this->beginMessage($session) : null,
+            'assistant' => $this->showActivity($session, $line),
+            'yak.tool_call' => $this->callTool($session, $line),
+            'rate_limit_event' => $session->claudeAccount === null ? null : $this->usageReadings->record($session->claudeAccount, $line, CarbonImmutable::now(), $session->model),
+            'result' => $this->finish($session, $line),
+            default => null,
+        };
+    }
+
+    private function beginMessage(AskSession $session): void
+    {
+        $message = $this->runningMessage($session);
+
+        if ($message === null) {
+            $this->forget($session->channel());
+
+            return;
+        }
+
+        if ($message->first_sign_ms === null) {
+            $message->update(['first_sign_ms' => $message->millisecondsSinceAsked()]);
+        }
+
+        $this->flush($session->channel());
+        $known = $this->writing[$session->channel()] ?? null;
+        $text = $known !== null && $known['messageId'] === $message->id ? $known['text'] : (string) $message->answer;
+        $this->writing[$session->channel()] = ['messageId' => $message->id, 'userId' => $message->user_id, 'text' => $text, 'sent' => mb_strlen($text), 'isNextFresh' => true, 'flushedAt' => microtime(true)];
+    }
+
+    private function write(string $channel, mixed $delta): void
+    {
+        if (! isset($this->writing[$channel]) || ! is_array($delta) || ($delta['type'] ?? null) !== 'text_delta' || ! is_string($delta['text'] ?? null) || $delta['text'] === '') {
+            return;
+        }
+
+        $isFresh = $this->writing[$channel]['isNextFresh'];
+
+        if ($isFresh) {
+            $this->writing[$channel] = [...$this->writing[$channel], 'text' => '', 'sent' => 0, 'isNextFresh' => false];
+        }
+
+        $this->writing[$channel]['text'] .= $delta['text'];
+
+        if ($isFresh) {
+            $message = AskMessage::query()->find($this->writing[$channel]['messageId']);
+            $message?->update(['first_word_ms' => $message->first_word_ms ?? $message->millisecondsSinceAsked(), 'activity' => null]);
+            $this->flush($channel);
+        }
+    }
+
+    /** Sends the text that came in since the last time, for the answers that are due. */
+    public function flushDue(): void
+    {
+        foreach ($this->writing as $channel => $answer) {
+            if ((microtime(true) - $answer['flushedAt']) * 1000 >= self::FLUSH_MILLISECONDS) {
+                $this->flush($channel);
+            }
+        }
+    }
+
+    public function hasPending(): bool
+    {
+        return array_any($this->writing, fn (array $answer): bool => mb_strlen($answer['text']) > $answer['sent']);
+    }
+
+    private function flush(string $channel): void
+    {
+        $answer = $this->writing[$channel] ?? null;
+
+        if ($answer === null || mb_strlen($answer['text']) <= $answer['sent']) {
+            return;
+        }
+
+        // Read and saved as a model, so the text is encrypted. A question that was stopped takes no more text.
+        $message = AskMessage::query()->where('state', AskMessageState::Running)->find($answer['messageId']);
+
+        if ($message === null) {
+            $this->forget($channel);
+
+            return;
+        }
+
+        $message->update(['answer' => SecretRedactor::redact($answer['text'])]);
+        AskAnswerGrew::dispatch($answer['userId'], $answer['messageId'], $answer['sent'], SecretRedactor::redact(mb_substr($answer['text'], $answer['sent'])));
+        $this->writing[$channel] = [...$answer, 'sent' => mb_strlen($answer['text']), 'flushedAt' => microtime(true)];
+    }
+
+    /**
+     * @param  array<string, mixed>  $line
+     */
+    private function showActivity(AskSession $session, array $line): void
+    {
+        foreach ((array) ($line['message']['content'] ?? []) as $block) {
+            if (! is_array($block) || ($block['type'] ?? null) !== 'tool_use') {
+                continue;
+            }
+
+            $message = $this->runningMessage($session);
+
+            if ($message !== null) {
+                $message->update(['activity' => AskTools::activity((string) ($block['name'] ?? ''), (array) ($block['input'] ?? []))]);
+                AskMessageChanged::dispatch($message);
+            }
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $line
+     */
+    private function callTool(AskSession $session, array $line): void
+    {
+        $callId = (string) ($line['call_id'] ?? '');
+
+        if ($this->runningMessage($session) === null) {
+            $this->tools->answer($session, $callId, 'The person stopped this question.', isError: true);
+
+            return;
+        }
+
+        $session->update(['last_used_at' => now()]);
+        $this->tools->handle($session, $callId, (string) ($line['tool'] ?? ''), (array) ($line['input'] ?? []));
+    }
+
+    /**
+     * The result line ends the question: Claude has no background work here that could go on after it.
+     *
+     * @param  array<string, mixed>  $line
+     */
+    private function finish(AskSession $session, array $line): void
+    {
+        $message = $session->ask_message_id === null ? null : AskMessage::query()->find($session->ask_message_id);
+        $this->flush($session->channel());
+        $this->forget($session->channel());
+
+        $failure = (new AccountFailureClassifier)->classify($line);
+        $answer = is_string($line['result'] ?? null) ? trim(SecretRedactor::redact($line['result'])) : '';
+        $isAnswered = $failure === null && ($line['is_error'] ?? false) !== true && $answer !== '';
+
+        $this->recordUsage($session, $message, $line, $isAnswered);
+
+        // Yak's own proxy refused the placeholder: a new session gets a new one.
+        if ($failure?->kind === AccountFailureKind::ProxyRejected) {
+            $this->sessions->lose($session);
+
+            return;
+        }
+
+        $session->update(['ask_message_id' => null, 'last_used_at' => now()]);
+
+        if ($message?->state === AskMessageState::Running) {
+            if ($isAnswered) {
+                $elapsed = $message->millisecondsSinceAsked();
+                $message->update(['state' => AskMessageState::Answered, 'answer' => $answer, 'activity' => null, 'first_sign_ms' => $message->first_sign_ms ?? $elapsed, 'first_word_ms' => $message->first_word_ms ?? $elapsed, 'answer_ms' => $elapsed, 'finished_at' => now()]);
+                AskMessageChanged::dispatch($message);
+            } else {
+                $this->failWith($session, $message, $failure);
+            }
+        }
+
+        if ($session->user_id !== null) {
+            AdvanceAskJob::dispatch($session->user_id);
+        }
+    }
+
+    private function failWith(AskSession $session, AskMessage $message, ?AccountFailure $failure): void
+    {
+        $account = $session->claudeAccount;
+
+        if ($account !== null && $failure?->kind === AccountFailureKind::AuthFailed) {
+            $account->markInvalid('Claude rejected this secret.');
+            $this->sessions->fail($message, AskFailure::AccountRefused);
+            $this->sessions->end($session);
+
+            return;
+        }
+
+        if ($account !== null && $failure?->kind === AccountFailureKind::UsageLimit) {
+            $account->recordUsageLimit(null, $session->model);
+            // Without a name: the notice of a shared account goes to other people.
+            app(UsageLimitNotice::class)->send($account, $account->usage_limit_resets_at);
+            $this->sessions->fail($message, AskFailure::AccountLimit, $account->usage_limit_resets_at);
+
+            return;
+        }
+
+        $this->sessions->fail($message, AskFailure::Broke);
+    }
+
+    /**
+     * What the question used, on the account it ran on. The row holds no text, and it stays when the question is deleted.
+     *
+     * @param  array<string, mixed>  $line
+     */
+    private function recordUsage(AskSession $session, ?AskMessage $message, array $line, bool $isAnswered): void
+    {
+        $tokens = TurnCost::tokens($line);
+        $startedAt = $message === null ? now() : CarbonImmutable::createFromTimestampMs($message->asked_at_ms);
+
+        TaskRun::query()->create([
+            'kind' => TaskRunKind::Ask,
+            'claude_account_id' => $session->claude_account_id,
+            'driver_user_id' => $session->user_id,
+            'model' => $session->model,
+            'turn_state' => match (true) {
+                $message?->state === AskMessageState::Stopped => TurnState::Interrupted,
+                $isAnswered => TurnState::Completed,
+                default => TurnState::Failed,
+            },
+            'outcome' => $isAnswered ? TaskRunOutcome::Success : TaskRunOutcome::Error,
+            'started_at' => $startedAt,
+            'agent_started_at' => $startedAt,
+            'agent_finished_at' => now(),
+            'finished_at' => now(),
+            'num_turns' => (int) ($line['num_turns'] ?? 0),
+            'input_tokens' => $tokens['input'],
+            'output_tokens' => $tokens['output'],
+            'cache_read_tokens' => $tokens['cache_read'],
+            'cache_creation_tokens' => $tokens['cache_creation'],
+            'model_usage' => TurnCost::modelUsage($line),
+            'recorded_cost_usd' => TurnCost::deltaUsd($line, $session->cost_usd),
+        ]);
+
+        $session->update(['cost_usd' => TurnCost::sessionTotalUsd($line, $session->cost_usd)]);
+    }
+
+    /** A line that keeps failing ends its question. Its text is not kept anywhere. */
+    public function giveUp(StreamEntry $entry): void
+    {
+        $session = AskSession::query()->live()->find(AskSession::idOf($entry->channel));
+
+        if ($session !== null) {
+            $message = $this->runningMessage($session);
+            $message === null ?: $this->sessions->fail($message, AskFailure::Broke);
+            $this->forget($entry->channel);
+            $this->sessions->lose($session);
+        }
+    }
+
+    private function runningMessage(AskSession $session): ?AskMessage
+    {
+        return $session->ask_message_id === null ? null : AskMessage::query()->where('state', AskMessageState::Running)->find($session->ask_message_id);
+    }
+
+    private function forget(string $channel): void
+    {
+        unset($this->writing[$channel]);
+    }
+}

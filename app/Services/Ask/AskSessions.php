@@ -1,0 +1,301 @@
+<?php
+
+namespace App\Services\Ask;
+
+use App\Enums\AskFailure;
+use App\Enums\AskMessageState;
+use App\Events\AskMessageChanged;
+use App\Jobs\Ask\AdvanceAskJob;
+use App\Jobs\Ask\CloseAskSessionJob;
+use App\Models\AskMessage;
+use App\Models\AskSession;
+use App\Models\ClaudeAccount;
+use App\Models\User;
+use App\Services\ClaudeAccounts\ClaudeAccountResolver;
+use App\Services\ClaudeAccounts\ClaudeModelCatalog;
+use App\Services\Threads\AuthProxyPlaceholders;
+use App\Services\Threads\Contracts\BrokerStreams;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
+use Throwable;
+
+/**
+ * Hands a person's questions to Claude, one after the other, and starts and ends the session behind them. A session is
+ * never moved to another account and never has text cut out of it: a new one starts with the text of the last days.
+ */
+class AskSessions
+{
+    /** Below the life of a one-shot placeholder, so a session always ends before its placeholder does. */
+    private const int LONGEST_MINUTES = 180;
+
+    private const int QUIET_MINUTES = 30;
+
+    /** A question whose session was lost is asked once more. */
+    private const int ATTEMPTS = 2;
+
+    private const int CARRIED_CHARACTERS = 40_000;
+
+    /** An answer to a tool call that waits for a place for a sandbox can take this long. */
+    public const int TOOL_TIMEOUT_SECONDS = 540;
+
+    public function __construct(
+        private readonly BrokerStreams $streams,
+        private readonly AskRoom $room,
+        private readonly AskTools $tools,
+        private readonly AskSandboxes $sandboxes,
+        private readonly AuthProxyPlaceholders $placeholders,
+        private readonly ClaudeAccountResolver $accounts,
+        private readonly ClaudeModelCatalog $models,
+    ) {}
+
+    /** Gives Claude the person's oldest waiting question, unless one is still in work. */
+    public function advance(User $person): void
+    {
+        Cache::lock("ask:person:{$person->id}", 300)->block(30, function () use ($person): void {
+            $session = AskSession::query()->live()->where('user_id', $person->id)->latest('id')->first();
+
+            if ($session?->ask_message_id !== null) {
+                return;
+            }
+
+            while (($message = $person->askMessages()->where('state', AskMessageState::Waiting)->oldest('id')->first()) !== null) {
+                if ($this->start($person, $message, $session)) {
+                    return;
+                }
+            }
+        });
+    }
+
+    /** False when the question failed at once and the next one may go. */
+    private function start(User $person, AskMessage $message, ?AskSession $session): bool
+    {
+        $account = $this->accounts->forConversation($person);
+
+        if ($account === null) {
+            $this->fail($message, AskFailure::NoAccount);
+
+            return false;
+        }
+
+        if (! $account->isUsable()) {
+            $this->fail($message, AskFailure::AccountRefused);
+
+            return false;
+        }
+
+        $model = $this->models->resolve((string) config('yak.ask.model'));
+
+        if ($session !== null && ! $this->fits($session, $account, $model)) {
+            $this->end($session);
+            $session = null;
+        }
+
+        $isNew = $session === null;
+
+        try {
+            $session ??= $this->open($person, $account, $model);
+        } catch (Throwable $exception) {
+            report($exception);
+            $this->fail($message, AskFailure::DidNotStart);
+
+            return false;
+        }
+
+        // The session names its question before Claude gets it, so no line of the answer comes before the driver knows whose it is.
+        $session->update(['ask_message_id' => $message->id, 'last_used_at' => now()]);
+
+        // One statement: a question the person stopped meanwhile stays stopped.
+        $isClaimed = AskMessage::query()->whereKey($message->id)->where('state', AskMessageState::Waiting)
+            ->update(['state' => AskMessageState::Running, 'attempts' => $message->attempts + 1, 'is_new_session' => $isNew]) === 1;
+
+        if (! $isClaimed) {
+            $session->update(['ask_message_id' => null]);
+
+            return false;
+        }
+
+        $this->streams->command($session->channel(), ['type' => 'turn', 'uuid' => (string) Str::uuid(), 'text' => $this->textFor($person, $message, $isNew)]);
+        AskMessageChanged::dispatch($message->refresh());
+        rescue(fn () => $this->sandboxes->prepareFor($person, $message));
+
+        return true;
+    }
+
+    private function fits(AskSession $session, ClaudeAccount $account, string $model): bool
+    {
+        return $session->claude_account_id === $account->id
+            && $session->model === $model
+            && $session->created_at->isAfter(now()->subMinutes(self::LONGEST_MINUTES))
+            && $session->last_used_at->isAfter(now()->subMinutes(self::QUIET_MINUTES));
+    }
+
+    private function open(User $person, ClaudeAccount $account, string $model): AskSession
+    {
+        $session = AskSession::query()->create([
+            'user_id' => $person->id,
+            'claude_account_id' => $account->id,
+            'room' => $this->room->ensure(),
+            'model' => $model,
+            'last_used_at' => now(),
+        ]);
+
+        try {
+            $this->room->admit($session);
+            $placeholder = $this->placeholders->issue($session->placeholderSubject(), $account, $this->room->address($session->room), $session->room);
+            $this->streams->register($session->channel());
+            $this->streams->command($session->channel(), $this->startCommand($person, $session, $placeholder));
+        } catch (Throwable $exception) {
+            $this->end($session);
+
+            throw $exception;
+        }
+
+        return $session;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function startCommand(User $person, AskSession $session, string $placeholder): array
+    {
+        return [
+            'type' => 'start_runner',
+            'container' => $session->room,
+            'uid' => $session->systemUserId(),
+            'cwd' => $session->homeDirectory(),
+            'start' => [
+                'type' => 'start',
+                // Claude gets no tool of its own, no files and no settings: only the tools below.
+                'conversation' => true,
+                'permissionMode' => 'dontAsk',
+                'model' => $session->model,
+                'effort' => $this->models->clampEffort($session->model, 'low'),
+                'appendSystemPrompt' => view('ask.instructions', ['personName' => $person->name, 'repositories' => $this->sandboxes->repositoriesFor($person)->pluck('slug')->all()])->render(),
+                'cwd' => $session->homeDirectory(),
+                'claudeConfigDir' => $session->homeDirectory() . '/.claude',
+                'placeholder' => $placeholder,
+                'anthropicBaseUrl' => (string) config('yak.threads.auth_proxy_url'),
+                'yakTools' => $this->tools->definitions(),
+                'connections' => $this->tools->connections($person),
+                'toolTimeoutMs' => (self::TOOL_TIMEOUT_SECONDS + 30) * 1000,
+                'resume' => null,
+            ],
+        ];
+    }
+
+    /**
+     * Ends the session behind the conversation: its placeholder stops working at once, its text leaves Redis, and its
+     * system user goes. The conversation stays.
+     */
+    public function end(AskSession $session): void
+    {
+        if ($session->ended_at !== null) {
+            return;
+        }
+
+        $session->update(['ended_at' => now(), 'ask_message_id' => null]);
+        $this->placeholders->revoke($session->placeholderSubject());
+        $this->streams->command($session->channel(), ['type' => 'kill']);
+        $this->streams->unregister($session->channel());
+        CloseAskSessionJob::dispatch($session->id);
+    }
+
+    /** The session is gone in the middle of a question: it is asked again in a new session, once. */
+    public function lose(AskSession $session): void
+    {
+        $message = $session->ask_message_id === null ? null : AskMessage::query()->find($session->ask_message_id);
+        $this->end($session);
+
+        if ($message?->state === AskMessageState::Running) {
+            if ($message->attempts < self::ATTEMPTS) {
+                $message->update(['state' => AskMessageState::Waiting, 'answer' => null, 'activity' => null]);
+                AskMessageChanged::dispatch($message);
+            } else {
+                $this->fail($message, AskFailure::Broke);
+            }
+        }
+
+        if ($session->user_id !== null) {
+            AdvanceAskJob::dispatch($session->user_id);
+        }
+    }
+
+    /** A question that ended already, for example by Stop, keeps its end. */
+    public function fail(AskMessage $message, AskFailure $failure, ?\DateTimeInterface $retryAt = null): void
+    {
+        AskMessage::query()->whereKey($message->id)->whereIn('state', [AskMessageState::Waiting, AskMessageState::Running])
+            ->update(['state' => AskMessageState::Failed, 'failure' => $failure, 'retry_at' => $retryAt, 'activity' => null, 'finished_at' => now()]);
+
+        AskMessageChanged::dispatch($message->refresh());
+    }
+
+    /**
+     * Ends sessions that nobody used for a while or that wait for a last line that does not come, and moves on what a
+     * lost worker left behind.
+     */
+    public function sweep(): void
+    {
+        $sessions = AskSession::query()->live()->whereNull('ask_message_id')->where('last_used_at', '<=', now()->subMinutes(self::QUIET_MINUTES))->get();
+        $sessions->each(fn (AskSession $session) => $this->end($session));
+
+        foreach (AskSession::query()->live()->whereNotNull('ask_message_id')->get() as $session) {
+            $message = AskMessage::query()->find($session->ask_message_id);
+            $isSilent = $session->last_used_at->isBefore(now()->subSeconds(self::TOOL_TIMEOUT_SECONDS + 120));
+
+            if ($isSilent && $message?->state === AskMessageState::Running) {
+                $this->fail($message, AskFailure::TookTooLong);
+            }
+
+            // Stopped, and Claude did not confirm it within a minute: the next question does not wait for it.
+            if ($isSilent || $message === null || $message->finished_at?->isBefore(now()->subMinute()) === true) {
+                $this->lose($session);
+            }
+        }
+
+        $inWork = AskSession::query()->live()->whereNotNull('ask_message_id')->select('ask_message_id');
+
+        foreach (AskMessage::query()->where('state', AskMessageState::Running)->where('updated_at', '<=', now()->subMinute())->whereNotIn('id', $inWork)->get() as $message) {
+            $this->fail($message, AskFailure::Broke);
+        }
+
+        AskMessage::query()->where('state', AskMessageState::Waiting)->where('updated_at', '<=', now()->subMinute())->distinct()->pluck('user_id')
+            ->each(fn (int $personId) => AdvanceAskJob::dispatch($personId));
+    }
+
+    /**
+     * A question always follows a line of Yak, because text that starts with a slash runs as a command of Claude Code.
+     */
+    private function textFor(User $person, AskMessage $message, bool $isNewSession): string
+    {
+        $parts = [];
+
+        if ($isNewSession && ($earlier = $this->earlierText($person, $message)) !== '') {
+            $parts[] = "The conversation so far, for reference only:\n<earlier_conversation>\n{$earlier}\n</earlier_conversation>";
+        }
+
+        if ($message->page_path !== null) {
+            $parts[] = 'The person has this page of Yak open: ' . trim("{$message->page_path} {$message->page_title}");
+        }
+
+        return implode("\n\n", [...$parts, "The person asks:\n{$message->question}"]);
+    }
+
+    private function earlierText(User $person, AskMessage $before): string
+    {
+        $parts = [];
+        $length = 0;
+
+        foreach ($person->askMessages()->where('id', '<', $before->id)->latest('id')->lazy(50) as $message) {
+            $part = "Person: {$message->question}\nYak: " . ($message->answer ?? '(no answer)');
+            $length += mb_strlen($part);
+
+            if ($length > self::CARRIED_CHARACTERS) {
+                break;
+            }
+
+            array_unshift($parts, $part);
+        }
+
+        return implode("\n\n", $parts);
+    }
+}

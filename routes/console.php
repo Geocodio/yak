@@ -93,6 +93,7 @@ Schedule::command('automations:send-digests')->everyFifteenMinutes()->withoutOve
 Schedule::command('automations:drain-events')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:sweep-api-requests')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:thread-sandboxes')->everyMinute()->withoutOverlapping(15);
+Schedule::command('yak:ask-sweep')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:warm-sandboxes')->everyFifteenSeconds()->withoutOverlapping(1);
 Schedule::command('yak:report-stuck-turns')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:reap-account-slots')->everyMinute()->withoutOverlapping(15);

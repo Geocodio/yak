@@ -86,6 +86,17 @@ class ClaudeAccountResolver
     }
 
     /**
+     * The account of a person's conversation with Yak: the one they picked, else the shared one. A picked account that
+     * is at its limit or needs a new secret is returned as it is, so the conversation says so and never moves by itself.
+     */
+    public function forConversation(User $person): ?ClaudeAccount
+    {
+        $picked = $person->ask_claude_account_id === null ? null : $this->find($person->ask_claude_account_id);
+
+        return $picked?->isVisibleTo($person) === true ? $picked : $this->sharedAccountFor(ClaudeAccountRoute::ALL_REPOSITORIES);
+    }
+
+    /**
      * The account and model of a thread Yak opens by itself. It keeps the routed account when that account needs a
      * new secret, so the thread says what is wrong and waits instead of moving to another account.
      */

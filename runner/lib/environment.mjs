@@ -23,6 +23,7 @@ export function passthroughNames(start) {
 // the agent sees. The CLI authenticates with the thread's placeholder against the host's auth
 // proxy, which swaps in the real credential. No real credential exists inside the sandbox.
 export function buildChildEnvironment(start, processEnvironment) {
+  if (start.conversation) return conversationEnvironment(start, processEnvironment);
   const environment = {};
   for (const name of [...PASSTHROUGH_VARIABLES, ...passthroughNames(start)]) {
     if (processEnvironment[name] !== undefined) environment[name] = processEnvironment[name];
@@ -48,6 +49,30 @@ export function buildChildEnvironment(start, processEnvironment) {
     environment.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS = '1';
   }
   return environment;
+}
+
+// A conversation shares its container with those of other people, so it gets no operator variable and no GitHub token,
+// and its home is its own directory. Memory is off because the conversation keeps only what Yak sends it.
+function conversationEnvironment(start, processEnvironment) {
+  const environment = {};
+  for (const name of ['PATH', 'LANG', 'LC_ALL']) {
+    if (processEnvironment[name] !== undefined) environment[name] = processEnvironment[name];
+  }
+  return {
+    ...environment,
+    HOME: start.cwd,
+    CLAUDE_CONFIG_DIR: start.claudeConfigDir,
+    CLAUDE_STREAM_IDLE_TIMEOUT_MS: STREAM_IDLE_TIMEOUT_MS,
+    CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS: STREAM_IDLE_TIMEOUT_MS,
+    ANTHROPIC_BASE_URL: start.anthropicBaseUrl,
+    CLAUDE_CODE_OAUTH_TOKEN: start.placeholder,
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+    CLAUDE_CODE_DISABLE_ATTACHMENTS: '1',
+    CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+    CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1',
+    // Without built-in tools there is no tool search, so every tool is offered at the start.
+    ENABLE_TOOL_SEARCH: 'false',
+  };
 }
 
 export function sensitiveValues(processEnvironment, start = {}) {

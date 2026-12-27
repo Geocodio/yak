@@ -1,0 +1,183 @@
+<?php
+
+use App\Channels\GitHub\AppService;
+use App\Enums\AskSandboxState;
+use App\Jobs\Ask\AnswerAskToolCallJob;
+use App\Jobs\Ask\PrepareAskSandboxJob;
+use App\Models\AskSandbox;
+use App\Models\Repository;
+use App\Models\User;
+use App\Services\Ask\AskConversation;
+use App\Services\Ask\AskRoom;
+use App\Services\Ask\AskSandboxes;
+use App\Services\Threads\SandboxCapacity;
+use Illuminate\Contracts\Queue\Job;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Sleep;
+
+require_once __DIR__ . '/../../Support/AskHelpers.php';
+
+beforeEach(function (): void {
+    askWorld();
+    $this->person = User::factory()->create();
+    $this->repository = Repository::factory()->create(['slug' => 'acme/widgets', 'sandbox_snapshot' => 'yak-tpl-widgets/v3', 'default_branch' => 'main']);
+    $this->mock(AppService::class, function ($mock): void {
+        $mock->shouldReceive('getScopedInstallationToken')->andReturn('ghs_readonlytoken');
+        $mock->shouldReceive('revokeInstallationToken');
+    });
+    config(['yak.channels.github.installation_id' => 7]);
+});
+
+function askSandbox(User $person, Repository $repository, AskSandboxState $state = AskSandboxState::Awake, int $quietMinutes = 0): AskSandbox
+{
+    return AskSandbox::query()->create(['user_id' => $person->id, 'repository_id' => $repository->id, 'container' => 'yak-ask-box-' . fake()->unique()->lexify('????????'), 'state' => $state, 'last_used_at' => now()->subMinutes($quietMinutes)]);
+}
+
+/** Runs the queued tool call of the open question. Returns the job, so a test can look at its release. */
+function askToRunInRepository(User $person, array $input): Job
+{
+    $session = askSessionOf($person);
+    askClaudeSays($session, ['type' => 'yak.tool_call', 'call_id' => 'c' . fake()->unique()->randomNumber(6), 'tool' => 'run_in_repository', 'input' => $input]);
+    /** @var AnswerAskToolCallJob $job */
+    $job = Queue::pushed(AnswerAskToolCallJob::class)->last();
+    $queueJob = Mockery::mock(Job::class);
+    $queueJob->shouldReceive('release')->andReturnNull();
+    $job->setJob($queueJob);
+    app()->call([$job, 'handle']);
+
+    return $queueJob;
+}
+
+test('a question about ideas starts no sandbox, and one that names a repository starts it early', function (): void {
+    askYak($this->person, 'What should we call it?');
+    Queue::assertNotPushed(PrepareAskSandboxJob::class);
+
+    askYak(User::factory()->create(), 'How do widgets log in?');
+    Queue::assertPushed(PrepareAskSandboxJob::class, fn (PrepareAskSandboxJob $job): bool => $job->repositoryId === $this->repository->id);
+});
+
+test('a command runs on the new code, in a copy that has lost its network, and the token is not in any command', function (): void {
+    askHost(['bash -c rg login' => "app/Login.php\n"]);
+    askYak($this->person, 'Where is the code?');
+    askToRunInRepository($this->person, ['repository' => 'acme/widgets', 'command' => 'rg login']);
+
+    expect(askCommandsTo(askSessionOf($this->person), 'tool_result')[0])->content->toBe('app/Login.php')->is_error->toBeFalse();
+    $order = [];
+    Process::assertDidntRun(function ($process) use (&$order): bool {
+        $command = askCommand($process);
+
+        foreach (['copy' => 'incus copy yak-tpl-widgets/v3 yak-ask-box-', 'private access' => '/home/yak/mcp-config.json', 'code' => 'https://github.com/acme/widgets.git', 'cut' => 'eth0 none', 'check' => '/sys/class/net', 'run' => 'rg login'] as $name => $part) {
+            if (str_contains($command, $part)) {
+                $order[] = $name;
+            }
+        }
+
+        return str_contains($command, 'ghs_readonlytoken');
+    });
+    expect(array_values(array_unique($order)))->toBe(['copy', 'private access', 'code', 'cut', 'check', 'run']);
+});
+
+test('a sandbox that still has a network is never used', function (): void {
+    askHost(['ls /sys/class/net' => "default via 10.30.0.1 dev eth0\neth0\nlo\n"]);
+
+    expect(fn () => app(AskSandboxes::class)->run($this->person, $this->repository, 'ls', 5))->toThrow(RuntimeException::class, 'still has a network')
+        ->and(AskSandbox::query()->count())->toBe(0);
+    Process::assertRan(fn ($process): bool => str_starts_with(askCommand($process), 'incus delete yak-ask-box-'));
+});
+
+test('a repository the person cannot open is refused', function (): void {
+    askYak($this->person);
+    askToRunInRepository($this->person, ['repository' => 'acme/hidden', 'command' => 'ls']);
+
+    expect(askCommandsTo(askSessionOf($this->person), 'tool_result')[0])->is_error->toBeTrue()->content->toContain('cannot open');
+});
+
+test('a sleeping sandbox wakes for the next command and is not made again', function (): void {
+    $sandbox = askSandbox($this->person, $this->repository, AskSandboxState::Asleep, 5);
+    app(AskSandboxes::class)->run($this->person, $this->repository, 'ls', 5);
+
+    Process::assertRan(fn ($process): bool => askCommand($process) === "incus resume {$sandbox->container}");
+    Process::assertDidntRun(fn ($process): bool => str_contains(askCommand($process), 'incus copy'));
+    expect($sandbox->refresh()->state)->toBe(AskSandboxState::Awake);
+});
+
+test('a full house gives the place of the one that slept longest, and else the question waits and can be stopped', function (): void {
+    config(['yak.ask.places' => 1]);
+    $busy = askSandbox(User::factory()->create(), $this->repository);
+    $message = askYak($this->person);
+    askToRunInRepository($this->person, $input = ['repository' => 'acme/widgets', 'command' => 'ls'])->shouldHaveReceived('release')->once();
+
+    expect($message->refresh()->activity)->toBe('Waiting for a free sandbox for acme/widgets')->and(askCommandsTo(askSessionOf($this->person), 'tool_result'))->toBe([]);
+
+    $busy->update(['state' => AskSandboxState::Asleep]);
+    askToRunInRepository($this->person, $input);
+    expect(AskSandbox::query()->pluck('user_id')->all())->toBe([$this->person->id]);
+
+    app(AskConversation::class)->stop($message);
+    $before = AskSandbox::query()->sole()->last_used_at;
+    app()->call([Queue::pushed(AnswerAskToolCallJob::class)->last(), 'handle']);
+    expect(AskSandbox::query()->sole()->last_used_at->equalTo($before))->toBeTrue();
+});
+
+test('the sweep puts quiet sandboxes to sleep, deletes old ones and what no row knows', function (): void {
+    askHost(['incus list yak-ask-box-' => "yak-ask-box-orphan\n"]);
+    $new = askSandbox($this->person, $this->repository);
+    $quiet = askSandbox(User::factory()->create(), $this->repository, quietMinutes: 3);
+    $old = askSandbox(User::factory()->create(), $this->repository, AskSandboxState::Asleep, 31);
+
+    app(AskSandboxes::class)->sweep();
+
+    expect($new->refresh()->state)->toBe(AskSandboxState::Awake)->and($quiet->refresh()->state)->toBe(AskSandboxState::Asleep)->and(AskSandbox::query()->find($old->id))->toBeNull();
+    Process::assertRan(fn ($process): bool => askCommand($process) === 'incus delete yak-ask-box-orphan --force');
+});
+
+test('a room of an earlier version goes when its last session ended', function (): void {
+    askHost(['incus list ' . AskRoom::PREFIX => AskRoom::name() . ",RUNNING\nyak-ask-room-old,RUNNING\n"]);
+    askYak($this->person);
+    askSessionOf($this->person)->update(['room' => 'yak-ask-room-old']);
+    expect(app(AskRoom::class)->deleteOld())->toBe(0);
+
+    askSessionOf($this->person)->update(['ended_at' => now()]);
+    expect(app(AskRoom::class)->deleteOld())->toBe(1);
+    Process::assertRan(fn ($process): bool => askCommand($process) === 'incus delete yak-ask-room-old --force');
+});
+
+test('the room is made once from the base template, with nothing private in it', function (): void {
+    askHost(['incus list ' . AskRoom::PREFIX => '']);
+    app(AskRoom::class)->ensure();
+
+    Process::assertRan(fn ($process): bool => str_starts_with(askCommand($process), 'incus copy yak-base') && str_contains(askCommand($process), AskRoom::name()));
+    Process::assertRan(fn ($process): bool => str_contains(askCommand($process), 'incus file delete ' . AskRoom::name() . '/home/yak/mcp-config.json'));
+});
+
+test('when a thread needs memory, the sleeping sandboxes go and those in use stay', function (): void {
+    $asleep = askSandbox($this->person, $this->repository, AskSandboxState::Asleep, 5);
+    $awake = askSandbox(User::factory()->create(), $this->repository);
+    $this->partialMock(SandboxCapacity::class, function ($mock): void {
+        $mock->shouldReceive('ramBelowFloor')->andReturnUsing(fn (): bool => AskSandbox::query()->count() > 1);
+        $mock->shouldReceive('evictionCandidate')->never();
+        $mock->shouldReceive('destroyCandidates')->andReturn(collect());
+    });
+
+    $this->artisan('yak:thread-sandboxes')->assertSuccessful();
+
+    expect(AskSandbox::query()->pluck('id')->all())->toBe([$awake->id]);
+    Process::assertRan(fn ($process): bool => askCommand($process) === "incus delete {$asleep->container} --force");
+});
+
+test('the measuring command prints the times and none of the text', function (): void {
+    $file = tempnam(sys_get_temp_dir(), 'ask');
+    file_put_contents($file, "What is a thread?\n\n");
+    Sleep::fake();
+    Sleep::whenFakingSleep(fn () => askClaudeSays(askSessionOf($this->person), askClaudeAnswers('A place where Yak works.')));
+
+    $this->artisan('yak:ask-measure', ['email' => $this->person->email, 'file' => $file, '--model' => 'haiku'])
+        ->expectsOutputToContain('Question 1 of 1: answered')
+        ->expectsOutputToContain('First word: middle')
+        ->doesntExpectOutputToContain('What is a thread?')
+        ->assertSuccessful();
+
+    expect(askSessionOf($this->person)->model)->toContain('haiku');
+    unlink($file);
+});

@@ -9,6 +9,7 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
 use App\Models\SandboxEviction;
 use App\Models\Thread;
+use App\Services\Ask\AskSandboxes;
 use App\Services\Automations\AutomationOutcomes;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Threads\Contracts\BrokerStreams;
@@ -190,7 +191,7 @@ class ThreadSandboxesCommand extends Command
     private function enforceMemoryFloor(ThreadSandbox $sandboxes, SandboxCapacity $capacity): void
     {
         while ($capacity->ramBelowFloor()) {
-            if (! $this->evictForMemory($sandboxes, $capacity, SandboxReference::LOCAL)) {
+            if (! app(AskSandboxes::class)->evictOne() && ! $this->evictForMemory($sandboxes, $capacity, SandboxReference::LOCAL)) {
                 break;
             }
         }

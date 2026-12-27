@@ -30,11 +30,13 @@ class ConnectionCaller
      * Every call is logged here, before the first request is sent and completed after the answer, so each caller
      * (a thread, an automation check) leaves a row, also when the worker is killed in the middle of the call.
      *
+     * A call from a person's private conversation is logged without the person and the arguments: admins read this log.
+     *
      * @param  array<string, mixed>  $arguments
      */
-    public function call(Connection $connection, ?User $user, string $tool, array $arguments, ?int $threadId = null, ?string $callId = null): ConnectionAnswer
+    public function call(Connection $connection, ?User $user, string $tool, array $arguments, ?int $threadId = null, ?string $callId = null, bool $isPrivate = false): ConnectionAnswer
     {
-        $row = $this->log->begin($connection, $user?->id, $threadId, $callId ?? (string) Str::uuid(), $tool, $arguments);
+        $row = $this->log->begin($connection, $isPrivate ? null : $user?->id, $threadId, $callId ?? (string) Str::uuid(), $tool, $isPrivate ? [] : $arguments);
         $started = microtime(true);
         $answer = $this->attempt($connection, $user, $tool, $arguments);
         $this->log->finish($row, $answer, (int) round((microtime(true) - $started) * 1000));
