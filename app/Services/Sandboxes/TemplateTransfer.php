@@ -1,0 +1,89 @@
+<?php
+
+namespace App\Services\Sandboxes;
+
+use App\DataTransferObjects\SandboxReference;
+use App\Exceptions\SandboxCommandFailed;
+use App\Models\SandboxTemplateCopy;
+use Illuminate\Support\Facades\Process;
+use Throwable;
+
+/**
+ * Runs the Incus commands that put a template copy on a server and take it away. Every command is an
+ * array, and the time limits of one job add up to less than the 900 seconds its worker gives it.
+ */
+class TemplateTransfer
+{
+    private const int DELETE_SECONDS = 60;
+
+    private const int COPY_SECONDS = 720;
+
+    private const int SNAPSHOT_SECONDS = 30;
+
+    private const string SNAPSHOT = 'ready';
+
+    /** A runner decides how much Incus writes back. */
+    private const int ERROR_MAX_LENGTH = 10_000;
+
+    public function __construct(private readonly SandboxServers $servers) {}
+
+    /**
+     * A copy of a snapshot is a stopped container with no snapshots, so it gets its own to start from.
+     *
+     * @throws Throwable after the half copied container is removed
+     */
+    public function copy(SandboxTemplateCopy $copy): void
+    {
+        $target = $this->target($copy);
+
+        $this->remove($target);
+
+        try {
+            $this->run('template copy', ['incus', 'copy', $copy->source, $target, '--mode=push'], self::COPY_SECONDS);
+            $this->run('template snapshot', ['incus', 'snapshot', 'create', $target, self::SNAPSHOT], self::SNAPSHOT_SECONDS);
+        } catch (Throwable $failure) {
+            // The next attempt and the delete of the row both remove what stays behind here.
+            if ($this->servers->isReachable($copy->server)) {
+                rescue(fn () => $this->remove($target));
+            }
+
+            throw $failure;
+        }
+    }
+
+    /**
+     * The row goes only after the container is gone.
+     *
+     * @throws Throwable
+     */
+    public function delete(SandboxTemplateCopy $copy): void
+    {
+        $this->remove($this->target($copy));
+
+        $copy->delete();
+    }
+
+    private function target(SandboxTemplateCopy $copy): string
+    {
+        return (string) new SandboxReference($copy->server, $copy->container);
+    }
+
+    private function remove(string $target): void
+    {
+        $this->run('template delete', ['incus', 'delete', $target, '--force'], self::DELETE_SECONDS, tolerate: 'Instance not found');
+    }
+
+    /** @param list<string> $command */
+    private function run(string $operation, array $command, int $seconds, ?string $tolerate = null): void
+    {
+        $result = Process::timeout($seconds)->run($command);
+
+        if ($result->successful() || ($tolerate !== null && str_contains($result->errorOutput(), $tolerate))) {
+            return;
+        }
+
+        $error = mb_substr(trim($result->errorOutput()), 0, self::ERROR_MAX_LENGTH);
+
+        throw new SandboxCommandFailed("Sandbox {$operation} failed (exit {$result->exitCode()}): {$error}", (int) $result->exitCode());
+    }
+}
