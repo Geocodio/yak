@@ -150,6 +150,24 @@ it('takes the assignee of a thread link only when it is newer than the list', fu
     $this->getJson(route('threads.linear-tickets'))->assertJsonPath('fetched.data.tickets.0.isMine', true);
 });
 
+it('keeps the time of the list through a retry that fails, so an old thread link stays older', function (): void {
+    linearConnection();
+    ThreadLinearIssue::factory()->create(['thread_id' => Thread::factory()->create(['owner_user_id' => $this->jane->id])->id, 'linear_issue_id' => 'id-ENG-1', 'identifier' => 'ENG-1', 'assignee_email' => 'jane@example.com']);
+    $this->travel(1)->minutes();
+    fakeLinearTickets(['free' => [ticketNode('ENG-1')]]);
+    $listedAt = linearTickets()['fetched']['updatedAt'];
+
+    $this->travel(3)->minutes();
+    Http::swap(new Factory);
+    Http::fake(['api.linear.app/graphql' => Http::response([], 502)]);
+    $this->getJson(route('threads.linear-tickets'));
+
+    foreach ([['retry' => 1], []] as $query) {
+        $this->getJson(route('threads.linear-tickets', $query))->assertJsonPath('fetched.updatedAt', $listedAt)->assertJsonPath('fetched.data.tickets.0.isMine', false);
+    }
+    $this->getJson(route('threads.linear-tickets'))->assertJsonPath('fetched.state', 'unreachable');
+});
+
 it('suggests the repository of the last ticket of a team', function (): void {
     linearConnection();
     foreach (['acme/old' => 'ENG-1', 'acme/app' => 'ENG-2', 'acme/site' => 'WEB-1'] as $repo => $identifier) {

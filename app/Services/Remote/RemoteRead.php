@@ -14,7 +14,7 @@ use Laravel\SerializableClosure\SerializableClosure;
  * Nothing calls the fetcher inline.
  *
  * @phpstan-type FetchedData array{state: 'loading'|'ready'|'refreshing'|'unreachable', data: mixed, updatedAt: ?string, error: ?string}
- * @phpstan-type Entry array{data: mixed, fetchedAt: ?string, failedAt: ?string, error: ?string}
+ * @phpstan-type Entry array{data: mixed, fetchedAt: ?string, failedAt: ?string, error: ?string, isDue?: bool}
  */
 final class RemoteRead
 {
@@ -42,8 +42,9 @@ final class RemoteRead
 
         $fetchedAt = $entry['fetchedAt'] === null ? null : Carbon::parse($entry['fetchedAt']);
         $failedAt = $entry['failedAt'] === null ? null : Carbon::parse($entry['failedAt']);
+        $isDue = $entry['isDue'] ?? false;
 
-        if ($failedAt !== null && ($fetchedAt === null || $failedAt->greaterThan($fetchedAt))) {
+        if ($failedAt !== null && ($isDue || $fetchedAt === null || $failedAt->greaterThan($fetchedAt))) {
             if ($failedAt->diffInSeconds(now(), true) >= self::RETRY_SECONDS) {
                 self::queueRefresh($key, $fetch, $audience);
             }
@@ -51,7 +52,7 @@ final class RemoteRead
             return ['state' => 'unreachable', 'data' => $entry['data'], 'updatedAt' => $fetchedAt?->toIso8601String(), 'error' => $entry['error']];
         }
 
-        $age = $fetchedAt === null ? PHP_INT_MAX : $fetchedAt->diffInSeconds(now(), true);
+        $age = $isDue || $fetchedAt === null ? PHP_INT_MAX : $fetchedAt->diffInSeconds(now(), true);
 
         if ($age >= $freshSeconds) {
             self::queueRefresh($key, $fetch, $audience);
@@ -82,14 +83,15 @@ final class RemoteRead
 
         $fetchedAt = $entry['fetchedAt'] === null ? null : Carbon::parse($entry['fetchedAt']);
         $failedAt = $entry['failedAt'] === null ? null : Carbon::parse($entry['failedAt']);
+        $isDue = $entry['isDue'] ?? false;
 
-        if ($failedAt !== null && ($fetchedAt === null || $failedAt->greaterThan($fetchedAt))) {
+        if ($failedAt !== null && ($isDue || $fetchedAt === null || $failedAt->greaterThan($fetchedAt))) {
             return $failedAt->diffInSeconds(now(), true) >= self::RETRY_SECONDS
                 ? null
                 : ['state' => 'unreachable', 'data' => $entry['data'], 'updatedAt' => $fetchedAt?->toIso8601String(), 'error' => $entry['error']];
         }
 
-        if ($fetchedAt === null || $fetchedAt->diffInSeconds(now(), true) >= $freshSeconds) {
+        if ($isDue || $fetchedAt === null || $fetchedAt->diffInSeconds(now(), true) >= $freshSeconds) {
             return null;
         }
 
@@ -113,7 +115,7 @@ final class RemoteRead
     }
 
     /**
-     * Marks the cached data as due for a refresh and keeps it on screen. The next read queues the fetcher
+     * Marks the cached data as due for a refresh and keeps it on screen, with the time it was read. The next read queues the fetcher
      * and answers `refreshing`; a failed last attempt stays failed until the refresh succeeds.
      */
     public static function invalidate(string $key): void
@@ -121,7 +123,7 @@ final class RemoteRead
         $entry = self::entry($key);
 
         if ($entry !== null) {
-            self::store($key, [...$entry, 'fetchedAt' => $entry['fetchedAt'] === null ? null : Carbon::createFromTimestamp(0)->toIso8601String(), 'failedAt' => null, 'error' => null]);
+            self::store($key, [...$entry, 'failedAt' => null, 'error' => null, 'isDue' => true]);
         }
 
         Cache::forget(self::refreshingKey($key));
