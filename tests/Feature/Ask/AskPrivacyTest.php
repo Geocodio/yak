@@ -74,7 +74,7 @@ test('a finished question makes no thread, no task and no text in its usage row'
 
 test('a read of a connection is logged without the person and the words, and a tool that writes never runs', function (): void {
     $tools = [['name' => 'read_report', 'description' => '', 'inputSchema' => [], 'annotations' => ['readOnlyHint' => true]], ['name' => 'delete_report', 'description' => '', 'inputSchema' => []]];
-    Connection::factory()->create(['slug' => 'reports', 'tools' => $tools]);
+    Connection::factory()->create(['slug' => 'reports', 'tools' => $tools, 'auth' => 'token', 'account_mode' => 'personal']);
     Http::fake();
     askYak($this->person, 'What is in the report?');
     $session = askSessionOf($this->person);
@@ -85,7 +85,7 @@ test('a read of a connection is logged without the person and the words, and a t
     }
 
     $results = array_column(askCommandsTo($session, 'tool_result'), null, 'call_id');
-    expect(ConnectionCall::query()->sole())->tool->toBe('read_report')->user_id->toBeNull()->input->not->toContain('zanzibar')
+    expect(ConnectionCall::query()->sole())->tool->toBe('read_report')->user_id->toBeNull()->input->not->toContain('zanzibar')->error->toBe('The call failed.')
         ->and($results)->toHaveKeys(['read_report', 'delete_report'])
         ->and($results['delete_report'])->is_error->toBeTrue()->content->toContain('only use tools that read');
 

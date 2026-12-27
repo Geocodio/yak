@@ -41,7 +41,13 @@ class ConnectionCallLog
     {
         $call->forceFill([
             'is_error' => $answer->isError,
-            'error' => $answer->isError ? ($answer->isServerText ? 'The tool reported an error.' : mb_substr(SecretRedactor::redact($answer->text), 0, 255)) : null,
+            'error' => match (true) {
+                ! $answer->isError => null,
+                // Yak's own sentence can name the person.
+                $call->is_private => 'The call failed.',
+                $answer->isServerText => 'The tool reported an error.',
+                default => mb_substr(SecretRedactor::redact($answer->text), 0, 255),
+            },
             'duration_ms' => $durationMilliseconds,
         ])->save();
     }
