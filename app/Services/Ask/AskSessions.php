@@ -30,6 +30,9 @@ class AskSessions
 
     private const int QUIET_MINUTES = 30;
 
+    /** Longer than {@see AdvanceAskJob} may run, so no second worker opens a session while the first one makes the room. */
+    private const int LOCK_SECONDS = 660;
+
     /** A question whose session was lost is asked once more. */
     private const int ATTEMPTS = 2;
 
@@ -51,7 +54,7 @@ class AskSessions
     /** Gives Claude the person's oldest waiting question, unless one is still in work. */
     public function advance(User $person): void
     {
-        Cache::lock("ask:person:{$person->id}", 300)->block(30, function () use ($person): void {
+        Cache::lock("ask:person:{$person->id}", self::LOCK_SECONDS)->block(30, function () use ($person): void {
             $session = AskSession::query()->live()->where('user_id', $person->id)->latest('id')->first();
 
             if ($session?->ask_message_id !== null) {

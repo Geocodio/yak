@@ -15,6 +15,7 @@ use App\Services\Ask\AskConversation;
 use App\Services\Ask\AskSessions;
 use App\Services\Threads\AuthProxyPlaceholders;
 use App\Services\Threads\Contracts\BrokerStreams;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Process;
@@ -135,6 +136,19 @@ describe('several questions', function (): void {
         askClaudeSays($session, askClaudeAnswers('Two.', 0.05));
 
         expect(TaskRun::query()->where('kind', TaskRunKind::Ask)->pluck('recorded_cost_usd')->map(floatval(...))->all())->toBe([0.02, 0.03]);
+    });
+
+    test('the wait for a room that takes the whole time of the job lets no second worker in', function (): void {
+        $isFree = null;
+        askHost(['useradd' => function () use (&$isFree) {
+            $this->travel((new AdvanceAskJob($this->person->id))->timeout)->seconds();
+            $isFree = Cache::lock("ask:person:{$this->person->id}", 1)->get();
+
+            return Process::result('');
+        }]);
+        askYak($this->person);
+
+        expect($isFree)->toBeFalse();
     });
 
     test('two people have two sessions', function (): void {
