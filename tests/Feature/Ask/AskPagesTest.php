@@ -113,6 +113,18 @@ test('an answer is new until the person saw it, in every window', function (): v
     expect($other->refresh()->seen_at)->toBeNull();
 });
 
+test('a question that failed is new until the person saw it, and one that waits or was stopped never is', function (): void {
+    foreach ([AskMessageState::Failed, AskMessageState::Stopped, AskMessageState::Waiting] as $state) {
+        AskMessage::factory()->create(['user_id' => $this->person->id, 'state' => $state, 'failure' => $state === AskMessageState::Failed ? AskFailure::Broke : null]);
+    }
+    $isNew = fn (): array => array_column($this->getJson('/ask/messages')->json('messages'), 'isNew');
+    expect($isNew())->toBe([true, false, false]);
+
+    $this->postJson('/ask/seen', ['up_to' => $this->person->askMessages()->max('id')])->assertNoContent();
+
+    expect($isNew())->toBe([false, false, false])->and($this->person->askMessages()->whereNotNull('seen_at')->count())->toBe(1);
+});
+
 test('a question that is asked again takes the place of the one that failed, and never of an answer or of somebody else', function (): void {
     $failed = AskMessage::factory()->create(['user_id' => $this->person->id, 'state' => AskMessageState::Failed, 'failure' => AskFailure::Broke]);
     $answered = AskMessage::factory()->answered()->create(['user_id' => $this->person->id]);
