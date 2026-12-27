@@ -157,7 +157,7 @@ test.describe('a thread on a phone that folds', () => {
         await expect(page.getByRole('dialog')).toBeVisible();
 
         await page.keyboard.press('Escape');
-        await page.setViewportSize({ width: 1024, height: 768 });
+        await page.setViewportSize({ width: 1100, height: 768 });
         await expect(page.getByTestId('share-button')).toBeVisible();
         await expect(page.getByTestId('thread-claim')).toBeVisible();
     });
