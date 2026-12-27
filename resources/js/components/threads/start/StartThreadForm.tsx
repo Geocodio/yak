@@ -164,11 +164,21 @@ export function StartThreadForm({
      * The data of the form is read again while it is open: another default, newer last picks, one more repository. A form
      * whose picks are still the ones it started with moves along; one pick of the person keeps them all.
      */
-    const isPicking = pickedWork !== null || findingNumber !== null || form.processing;
+    const isWaiting = findingNumber !== null || form.processing;
+    const hasPickedWork = pickedWork !== null;
     const freshDraft = isFromIdea ? { ...savedDraft, claudeAccountId: lastPicks?.claudeAccountId ?? null } : withLastPicks(savedDraft, lastPicks);
     const freshPicks = startPicks(startOf(freshDraft));
     useEffect(() => {
-        if (isPicking || (freshPicks === start.picks && defaultRepo === start.defaultRepo && freshDraft.basedOn === savedDraft.basedOn) || startPicks(form.data) !== start.picks) {
+        const hasNewLastPicks = freshDraft.basedOn !== savedDraft.basedOn;
+        if (isWaiting || (freshPicks === start.picks && defaultRepo === start.defaultRepo && !hasNewLastPicks)) {
+            return;
+        }
+        if (hasPickedWork || startPicks(form.data) !== start.picks) {
+            // The person picked over these last picks too, so the next form must not put them back.
+            if (hasNewLastPicks) {
+                setSavedDraft(freshDraft);
+            }
+
             return;
         }
         if (freshPicks !== start.picks) {
@@ -180,7 +190,7 @@ export function StartThreadForm({
         setStart({ picks: freshPicks, defaultRepo });
         // Only fresh data moves the form, or the end of a lookup that held it back.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [freshPicks, defaultRepo, freshDraft.basedOn, isPicking]);
+    }, [freshPicks, defaultRepo, freshDraft.basedOn, isWaiting, hasPickedWork]);
     /** The repository the thread starts in. An idea has none, and the one picked for another mode waits in the form. */
     const activeRepo = isIdea ? NO_REPOSITORY : form.data.repo;
     useEffect(() => onRepoChange?.(activeRepo), [activeRepo, onRepoChange]);

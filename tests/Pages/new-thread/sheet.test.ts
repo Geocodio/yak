@@ -196,6 +196,19 @@ test.describe('when newer data arrives in the open form', () => {
         expect(await storedDraft(page)).toMatchObject({ repo: null });
     });
 
+    test('a repository picked before newer last picks arrive is still there on the next opening', async ({ yak, page }) => {
+        const arrive = await openOnEarlierData(yak, page, { lastPicks: { repo: 'acme/site', repositories: [], claudeAccountId: null } });
+        await repo(page).click();
+        await page.getByTestId('repo-option').filter({ hasText: 'api' }).click();
+        await arrive();
+        await expect(repo(page)).toContainText('api');
+
+        await page.keyboard.press('Escape');
+        await expect(page.getByTestId('new-thread-dialog')).toHaveCount(0);
+        await page.keyboard.press('Meta+Shift+o');
+        await expect(repo(page)).toContainText('api');
+    });
+
     test('a pick of the person stays, and so does the default it is measured against', async ({ yak, page }) => {
         const arrive = await openOnEarlierData(yak, page, { defaultRepo: 'acme/site' });
         await repo(page).click();
