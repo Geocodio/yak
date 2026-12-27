@@ -23,7 +23,7 @@ class AskController extends Controller
     public function index(#[CurrentUser] User $person): JsonResponse
     {
         return response()->json([
-            'messages' => AskMessageData::list($person->askMessages()->with(['thread', 'pictures' => fn ($pictures) => $pictures->select(AskPicture::WITHOUT_BODY)])->oldest('id')->get()),
+            'messages' => AskMessageData::list($person->askMessages()->with(['pictures' => fn ($pictures) => $pictures->select(AskPicture::WITHOUT_BODY)])->oldest('id')->get()),
             'setup' => AskSetupData::for($person),
         ])
             ->header('Cache-Control', 'no-store, private');

@@ -20,6 +20,7 @@ use App\Services\Ask\AskConversation;
 use App\Services\Threads\AuthProxyPlaceholders;
 use App\Services\Threads\ThreadAccountUnavailable;
 use App\Services\Threads\ThreadStarter;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -59,6 +60,25 @@ describe('the account of the conversation', function (): void {
         $this->put(route('settings.claude-accounts.conversation.update'), ['account_id' => 999])->assertSessionHasErrors('account_id');
         expect($this->person->refresh()->ask_claude_account_id)->toBeNull();
     });
+});
+
+test('a longer conversation with more threads needs no more queries', function (): void {
+    $read = function (): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->getJson('/ask/messages')->assertOk();
+
+        return count(DB::getQueryLog());
+    };
+    $askAndStart = fn () => AskMessage::factory()->answered()->create(['user_id' => $this->person->id, 'thread_id' => Thread::factory()->create(['created_by_user_id' => $this->person->id])->id]);
+    $askAndStart();
+    $read();
+    $withOne = $read();
+    $askAndStart();
+    $askAndStart();
+
+    expect($read())->toBe($withOne);
+    $this->getJson('/ask/messages')->assertJsonPath('messages.2.thread.label', 'Done');
 });
 
 test('while Ask Yak is off, no address answers and no page knows about it', function (): void {

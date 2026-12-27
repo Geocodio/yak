@@ -55,6 +55,25 @@ final class ThreadRequestStatus
     }
 
     /**
+     * The status keys of many threads, with one query for each key instead of a few for each thread.
+     *
+     * @param  list<int>  $threadIds
+     * @return array<int, string>
+     */
+    public static function keysOf(array $threadIds): array
+    {
+        $keys = array_fill_keys($threadIds, 'done');
+
+        foreach ($threadIds === [] ? [] : array_reverse(array_diff(self::KEYS, ['done'])) as $key) {
+            foreach (self::scope(Thread::query()->withoutVisibilityScope()->whereIn('threads.id', $threadIds), [$key])->pluck('threads.id') as $id) {
+                $keys[(int) $id] = $key;
+            }
+        }
+
+        return $keys;
+    }
+
+    /**
      * Narrows the threads to those whose status is one of the keys. Unknown
      * keys are ignored; with no known key the query is left alone.
      *
