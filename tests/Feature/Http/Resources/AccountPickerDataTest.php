@@ -96,3 +96,23 @@ it('runs the same number of queries for many repositories as for one', function 
 
     expect($countQueries())->toBe($forOne);
 });
+
+it('runs the same number of queries for many repositories while the fallback account covers the shared one', function () {
+    $me = User::factory()->create();
+    $backup = checked(ClaudeAccount::factory()->system()->create(['is_fallback' => true]));
+    checked(ClaudeAccount::factory()->system()->default()->create(['covered_by_account_id' => $backup->id, 'covered_until' => now()->addDay()]));
+    $countQueries = function () use ($me, $backup): int {
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        expect(collect(AccountPickerData::forUser($me)['defaultsByRepo'])->pluck('accountId')->unique()->all())->toBe([$backup->id]);
+
+        return count(DB::getQueryLog());
+    };
+
+    Repository::factory()->create(['is_active' => true]);
+    $countQueries();
+    $forOne = $countQueries();
+    Repository::factory()->count(5)->create(['is_active' => true]);
+
+    expect($countQueries())->toBe($forOne);
+});

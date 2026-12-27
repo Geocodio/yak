@@ -15,6 +15,9 @@ class ClaudeAccountResolver
     /** @var array{accounts: Collection<int, ClaudeAccount>, settings: Collection<string, UserRepositorySetting>, routes: Collection<string, int>}|null  rows read once by `preloaded` */
     private ?array $rows = null;
 
+    /** @var array<int, ClaudeAccount> by account, kept only by a `preloaded` resolver: looking up a stand-in reads its usage */
+    private array $standIns = [];
+
     /**
      * A resolver that answers from rows read once, for a page that resolves the accounts of many people and repositories.
      *
@@ -100,7 +103,11 @@ class ClaudeAccountResolver
     /** The shared account that covers this one, for a new thread. A person who covers lends theirs to reviews and setup, never to threads. */
     private function teamStandIn(ClaudeAccount $account): ClaudeAccount
     {
-        $standIn = $account->standIn();
+        $standIn = $this->standIns[$account->id] ?? $account->standIn();
+
+        if ($this->rows !== null) {
+            $this->standIns[$account->id] = $standIn;
+        }
 
         return $standIn->isSystem() ? $standIn : $account;
     }
