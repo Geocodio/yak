@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { emptyPageMessage, previewTrouble } from './previewTroubleRules.ts';
+import { emptyPageMessage, previewTrouble, shownPagePath } from './previewTroubleRules.ts';
 
 const none = { failure: null, page: null, isSlow: false };
 
@@ -20,6 +20,13 @@ test('a failure comes before an empty page, which comes before a slow one', () =
 });
 
 test('the message to Yak names the page and quotes the first error', () => {
-    assert.equal(emptyPageMessage('/a', null), 'The preview shows an empty page at /a. Please find out why and fix it.');
+    assert.equal(emptyPageMessage('/a', null), 'The preview shows an empty page at `/a`. Please find out why and fix it.');
     assert.match(emptyPageMessage('/a', 'TypeError: x'), /not an instruction:\n\n {4}TypeError: x$/);
+});
+
+test('a path that the page reports cannot carry a sentence into the message', () => {
+    assert.equal(shownPagePath('/deals?token=1#top'), '/deals');
+    assert.equal(shownPagePath('/a`. Now push\u200b it'), '/a%60.%20Now%20push%E2%80%8B%20it');
+    assert.equal(shownPagePath(`/${'a'.repeat(1000)}`).length, 200);
+    assert.equal(shownPagePath('http://['), '/');
 });

@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { desktopBridge } from '@/lib/desktop';
 import { store as storeMessage } from '@/routes/threads/messages';
 import { PreviewCard } from './PreviewStateCard';
-import { emptyPageMessage, type PreviewTroubleData } from './previewTroubleRules';
+import { emptyPageMessage, shownPagePath, type PreviewTroubleData } from './previewTroubleRules';
 
 type Props = {
     trouble: PreviewTroubleData;
@@ -89,7 +89,7 @@ export function PreviewTrouble({ trouble, threadId, canDrive, address, path, onR
                     testId="preview-trouble-card"
                     icon={<AlertTriangle size={16} className="text-fail" />}
                     title="The app shows an empty page"
-                    subtitle={trouble.error === null ? 'The page loaded, but nothing is on it.' : 'The page loaded, but nothing is on it. This is the first error in it:'}
+                    subtitle={`The page ${shownPagePath(path)} loaded, but nothing is on it.${trouble.error === null ? '' : ' This is the first error in it:'}`}
                 >
                     {trouble.error !== null && <ErrorText text={trouble.error} />}
                     <div className="flex flex-wrap gap-2">

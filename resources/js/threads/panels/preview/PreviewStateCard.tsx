@@ -50,7 +50,7 @@ export function PreviewCard({ icon, title, subtitle, children, testId, isCompact
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-pill bg-panel-2 text-muted">{icon}</span>
                     <div className="min-w-0">
                         <h2 className="text-[15px] font-semibold text-body">{title}</h2>
-                        {subtitle !== undefined && <p className="text-[13px] text-muted">{subtitle}</p>}
+                        {subtitle !== undefined && <p className="text-[13px] break-words text-muted">{subtitle}</p>}
                     </div>
                 </div>
                 {children}

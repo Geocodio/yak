@@ -42,7 +42,7 @@ test('says why an app shows an empty page, and asks Yak to fix it with the first
     await expect(page.getByTestId('app-notes-unavailable')).toHaveCount(0);
     await page.getByTestId('preview-trouble-ask').click();
     const sent = await yak.waitForSent('POST', '/threads/thread01/messages');
-    expect(sent.body.message).toContain('The preview shows an empty page at /');
+    expect(sent.body.message).toContain('The preview shows an empty page at `/`');
     expect(sent.body.message).toContain(`Could not load the script ${appOrigin}/assets/app.js`);
 });
 
@@ -59,10 +59,11 @@ test('names the page that a click in the app led to', async ({ yak, page }) => {
         await page.clock.fastForward(5000);
         await expect(trouble(page)).toContainText('The app shows an empty page', { timeout: 500 });
     }).toPass();
+    await expect(trouble(page)).toContainText('The page /deals loaded');
     await page.getByTestId('preview-trouble-ask').click();
 
     const sent = await yak.waitForSent('POST', '/threads/thread01/messages');
-    expect(sent.body.message).toContain('The preview shows an empty page at /deals.');
+    expect(sent.body.message).toContain('The preview shows an empty page at `/deals`.');
 });
 
 test('an empty page can be shown anyway', async ({ yak, page }) => {
