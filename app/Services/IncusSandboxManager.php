@@ -15,6 +15,8 @@ use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\Plugins\SandboxPluginBundle;
 use App\Services\Sandboxes\SandboxServers;
+use App\Services\Sandboxes\TemplateCopies;
+use App\Services\Sandboxes\TemplateCopyQueue;
 use App\Services\Threads\PublicRepos\RepositoryReach;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
@@ -730,11 +732,16 @@ SH;
 
     /**
      * Deletes the repository's template container, if one exists, without touching the
-     * repository row.
+     * repository row. Its copies on other servers go too.
      */
     public function destroyTemplate(Repository $repository): void
     {
+        // First, so no copy counts as ready while or after the template goes.
+        app(TemplateCopies::class)->revoke($repository);
+
         Process::timeout(self::DELETE_TIMEOUT)->run("incus delete {$this->templateName($repository)} --force 2>/dev/null");
+
+        rescue(fn () => app(TemplateCopyQueue::class)->deletesEverywhere());
     }
 
     /**

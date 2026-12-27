@@ -26,6 +26,9 @@ class TemplateCopies
 
     private const string BASE_CONTAINER_PREFIX = self::BASE_NAME . '-v';
 
+    /** Exactly the names containerName() gives a copy; the group is the version. */
+    private const string COPY_NAME = '/^(?:yak-tpl-[a-z0-9-]+-r\d+-v(?=\d+$)|yak-base-v(?=\d+(?:-[0-9a-f]{12})?$))([0-9a-f-]+)$/D';
+
     /** A queued or running copy that is silent for this long is lost. */
     private const int STALE_MINUTES = 20;
 
@@ -49,6 +52,33 @@ class TemplateCopies
         $hash = '-' . substr(sha1($name), 0, 8);
 
         return substr($templateContainer, 0, self::NAME_MAX_LENGTH - strlen($hash . $suffix)) . $hash . $suffix;
+    }
+
+    public static function isCopyName(string $name): bool
+    {
+        return strlen($name) <= self::NAME_MAX_LENGTH && preg_match(self::COPY_NAME, $name) === 1;
+    }
+
+    /** Gives a copy that has no row a row to delete it by. A row that exists stays as it is. */
+    public function retireLeftover(string $server, string $container): void
+    {
+        if (! self::isCopyName($container) || preg_match(self::COPY_NAME, $container, $matches) !== 1) {
+            return;
+        }
+
+        SandboxTemplateCopy::query()->firstOrCreate(
+            ['server' => $server, 'container' => $container],
+            ['source' => '', 'version' => $matches[1], 'status' => TemplateCopyStatus::Deleting],
+        );
+    }
+
+    /** The copies that wait for a worker or run now, on all servers. */
+    public function queuedCount(): int
+    {
+        return SandboxTemplateCopy::query()
+            ->whereIn('status', [TemplateCopyStatus::Pending, TemplateCopyStatus::Copying])
+            ->where('last_attempt_at', '>=', now()->subMinutes(self::STALE_MINUTES))
+            ->count();
     }
 
     /**
