@@ -23,6 +23,7 @@ use App\Services\Threads\BrokerLine;
 use App\Services\Threads\TurnCost;
 use App\Support\SecretRedactor;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Applies what Claude writes in a conversation: the growing answer, its tool calls, its end and its cost. Runs in the
@@ -229,24 +230,39 @@ class AskDriver
         $answer = is_string($line['result'] ?? null) ? trim(SecretRedactor::redact($line['result'])) : '';
         $isAnswered = $failure === null && ($line['is_error'] ?? false) !== true && $answer !== '';
 
-        $this->recordUsage($session, $message, $line, $isAnswered);
-
         // Yak's own proxy refused the placeholder: a new session gets a new one.
         if ($failure?->kind === AccountFailureKind::ProxyRejected) {
+            $this->recordUsage($session, $message, $line, $isAnswered);
             $this->sessions->lose($session);
 
             return;
         }
 
-        $session->update(['ask_message_id' => null, 'last_used_at' => now()]);
+        // Without a question the line was applied before and only what follows its writes failed.
+        if ($session->ask_message_id !== null) {
+            $running = $message?->state === AskMessageState::Running ? $message : null;
 
-        if ($message?->state === AskMessageState::Running) {
-            if ($isAnswered) {
-                $elapsed = $message->millisecondsSinceAsked();
-                $message->update(['state' => AskMessageState::Answered, 'answer' => $answer, 'activity' => null, 'first_sign_ms' => $message->first_sign_ms ?? $elapsed, 'first_word_ms' => $message->first_word_ms ?? $elapsed, 'answer_ms' => $elapsed, 'finished_at' => now()]);
-                AskMessageChanged::dispatch($message);
-            } else {
-                $this->failWith($session, $message, $failure);
+            if ($running !== null && ! $isAnswered) {
+                $this->failWith($session, $running, $failure);
+            }
+
+            // All or nothing: a line whose writes fail comes again and must find the question still in work.
+            DB::transaction(function () use ($session, $message, $line, $running, $isAnswered, $answer): void {
+                $this->recordUsage($session, $message, $line, $isAnswered);
+                $session->update(['ask_message_id' => null, 'last_used_at' => now()]);
+
+                if ($running !== null && $isAnswered) {
+                    $elapsed = $running->millisecondsSinceAsked();
+                    $running->update(['state' => AskMessageState::Answered, 'answer' => $answer, 'activity' => null, 'first_sign_ms' => $running->first_sign_ms ?? $elapsed, 'first_word_ms' => $running->first_word_ms ?? $elapsed, 'answer_ms' => $elapsed, 'finished_at' => now()]);
+                }
+            });
+
+            if ($running !== null && $isAnswered) {
+                AskMessageChanged::dispatch($running);
+            }
+
+            if ($session->claudeAccount !== null && $failure?->kind === AccountFailureKind::AuthFailed) {
+                $this->sessions->end($session);
             }
         }
 
@@ -262,7 +278,6 @@ class AskDriver
         if ($account !== null && $failure?->kind === AccountFailureKind::AuthFailed) {
             $account->markInvalid('Claude rejected this secret.');
             $this->sessions->fail($message, AskFailure::AccountRefused);
-            $this->sessions->end($session);
 
             return;
         }

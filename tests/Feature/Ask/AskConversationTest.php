@@ -321,6 +321,26 @@ describe('when something breaks', function (): void {
         expect($this->person->askMessages()->first()->state)->toBe(AskMessageState::Running);
     });
 
+    test('one failed write does not lose the finished answer or count its cost twice', function (string $model): void {
+        $message = askYak($this->person);
+        $session = askSessionOf($this->person);
+        $isBroken = true;
+        $model::saving(function ($row) use (&$isBroken): void {
+            if ($isBroken && ($row instanceof TaskRun || $row->state === AskMessageState::Answered)) {
+                $isBroken = false;
+
+                throw new RuntimeException('The database is away');
+            }
+        });
+
+        askClaudeSays($session, askClaudeAnswers('The whole answer.'));
+        $this->artisan('yak:thread-drivers', ['--once' => true]);
+
+        expect($message->refresh())->state->toBe(AskMessageState::Answered)->answer->toBe('The whole answer.')
+            ->and($session->refresh())->ask_message_id->toBeNull()->ended_at->toBeNull()
+            ->and(TaskRun::query()->where('kind', TaskRunKind::Ask)->pluck('recorded_cost_usd')->map(floatval(...))->all())->toBe([0.01]);
+    })->with(['the usage row' => TaskRun::class, 'the answer' => AskMessage::class]);
+
     test('a failing line fails the question and leaves no text in Redis', function (): void {
         $message = askYak($this->person);
         $session = askSessionOf($this->person);
