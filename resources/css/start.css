@@ -187,6 +187,11 @@
     background: conic-gradient(var(--state-color) calc(var(--state-progress) * 1turn), transparent 0) content-box;
 }
 
+/* Linear's own colour for work that has not started is a very pale grey, which disappears on a light panel. */
+.linear-state:is([data-type='unstarted'], [data-type='backlog'], [data-type='triage']) {
+    border-color: color-mix(in srgb, var(--state-color) 55%, var(--text));
+}
+
 .linear-state[data-type='backlog'] {
     border-style: dashed;
 }
