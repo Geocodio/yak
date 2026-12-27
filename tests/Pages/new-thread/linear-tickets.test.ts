@@ -77,6 +77,13 @@ test('a filter on tickets without a label has a name the server can keep', async
     expect((await yak.waitForSent('PATCH', '/settings/linear-ticket-list')).body).toMatchObject({ filters: { labels: ['__none__'] } });
 });
 
+test('a saved filter on a team that left the list hides nothing', async ({ yak, page }) => {
+    await open(yak, page, (data) => (data.arrangement = { filters: { teams: ['GONE'] } }));
+
+    await expect(ticket(page, 'ENG-244')).toBeVisible();
+    await expect(page.getByTestId('linear-view-filters')).toHaveCount(0);
+});
+
 test('says that no ticket matches the filters', async ({ yak, page }) => {
     await open(yak, page, (data) => (data.arrangement = { filters: { labels: ['Gone'] } }));
 

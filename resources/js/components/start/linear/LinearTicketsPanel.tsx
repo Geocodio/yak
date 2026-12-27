@@ -104,10 +104,10 @@ export function LinearTicketsPanel({ data, isDocked, isCovering, pickedIdentifie
     };
 
     const allTeams = list?.teams ?? [];
-    const { filters } = view;
+    // A team can leave the list with the next read. A filter on it would hide every ticket, so it counts for nothing then.
+    const pickedTeams = view.filters.teams.filter((key) => allTeams.some((entry) => entry.key === key));
+    const filters = list === null ? view.filters : { ...view.filters, teams: pickedTeams };
     const isFiltered = filterNames(filters, allTeams).length > 0;
-    // A team can leave the list with the next read.
-    const pickedTeams = filters.teams.filter((key) => allTeams.some((entry) => entry.key === key));
     const team = pickedTeams.length === 1 ? pickedTeams[0] : null;
     const teams = list === null ? [] : teamsOf(list, team);
     const scope = scopeOf(pickedScope, teams);
