@@ -6,6 +6,7 @@ use App\DataTransferObjects\YakToolResult;
 use App\Enums\TaskRunKind;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSource;
+use App\Enums\ThreadStatus;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
@@ -308,6 +309,20 @@ it('is started by the reaper when its start was lost', function (array $argument
 
     Queue::assertPushed(RunYakJob::class, 1);
 })->with(['no files' => [[]], 'files' => [['files' => ['plan.md']]]]);
+
+it('does not start a thread that was closed or already runs before its files are copied', function (Closure $change) {
+    $from = threadAsking($this->person);
+    startSeparate($from, ['files' => ['plan.md']]);
+    $change(separateFrom($from));
+
+    app()->call([Queue::pushed(StartSeparateThreadJob::class)->sole(), 'handle']);
+
+    Queue::assertNotPushed(RunYakJob::class);
+    expect(separateFrom($from)->tasks()->sole()->description)->not->toContain('plan.md');
+})->with([
+    'closed' => [fn (Thread $thread) => $thread->update(['status' => ThreadStatus::Closed])],
+    'already running' => [fn (Thread $thread) => TaskRun::factory()->create(['yak_task_id' => $thread->tasks()->sole()->id, 'thread_id' => $thread->id])],
+]);
 
 it('gives the tool and its rule only to a main thread that works for people', function (array $attributes, bool $isOffered) {
     $thread = Thread::factory()->create($attributes);
