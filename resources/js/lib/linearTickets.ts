@@ -39,8 +39,18 @@ export function scopeChoices(teams: LinearTeam[]): TicketScope[] {
     return cycles.length === 0 ? [] : [...cycles, 'open'];
 }
 
+/** The tickets of a scope. A team without cycles has no other place for its open tickets, so they stand beside this cycle of the other teams. */
 export function ticketsIn(list: LinearTicketList, scope: TicketScope, teamKey: string | null): LinearTicket[] {
-    return list.tickets.filter((ticket) => (teamKey === null || ticket.teamKey === teamKey) && (scope === 'open' ? !isDone(ticket) : ticket.cycle === (scope === 'cycle' ? 'active' : 'next')));
+    const withoutCycles = list.teams.filter((team) => team.active === null && team.next === null).map((team) => team.key);
+    const isInScope = (ticket: LinearTicket): boolean => {
+        if (scope === 'open' || (scope === 'cycle' && withoutCycles.includes(ticket.teamKey))) {
+            return !isDone(ticket);
+        }
+
+        return ticket.cycle === (scope === 'cycle' ? 'active' : 'next');
+    };
+
+    return list.tickets.filter((ticket) => (teamKey === null || ticket.teamKey === teamKey) && isInScope(ticket));
 }
 
 export type TicketGroup = { key: 'waiting' | 'going' | 'todo' | 'loose' | 'held'; label: string | null; tickets: LinearTicket[] };

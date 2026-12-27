@@ -33,10 +33,16 @@ test('falls back when there is no cycle now, or none at all', () => {
 });
 
 test('a scope keeps finished tickets of the cycle, and leaves them out of all open', () => {
-    const list = { tickets: [ticket('A', { stateType: 'completed' }), ticket('B', { cycle: 'next' }), ticket('C', { cycle: null, teamKey: 'WEB' })] };
+    const list = { teams: [team(), team({ key: 'WEB', active: { label: 'Cycle 3', endsAt: '' } })], tickets: [ticket('A', { stateType: 'completed' }), ticket('B', { cycle: 'next' }), ticket('C', { cycle: null, teamKey: 'WEB' })] };
     const inScope = (scope, teamKey = null) => ticketsIn(list, scope, teamKey).map((entry) => entry.identifier);
 
     assert.deepEqual([inScope('cycle'), inScope('next'), inScope('open'), inScope('open', 'WEB')], [['A'], ['B'], ['B', 'C'], ['C']]);
+});
+
+test('this cycle has the open tickets of a team without cycles too', () => {
+    const list = { teams: [team(), team({ key: 'WEB', hasCycles: false, active: null, next: null })], tickets: [ticket('A'), ticket('B', { cycle: null }), ticket('C', { cycle: null, teamKey: 'WEB' })] };
+
+    assert.deepEqual(['cycle', 'next'].map((scope) => ticketsIn(list, scope, null).map((entry) => entry.identifier)), [['A', 'C'], []]);
 });
 
 test('names the cycle and its date only when the teams share them', () => {

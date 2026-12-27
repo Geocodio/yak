@@ -143,7 +143,8 @@ export function LinearTicketsPanel({ data, isDocked, pickedIdentifier, onPick }:
     };
 
     const line = cycleLine(scope, teams);
-    const total = ownCount + own.done.length;
+    // The open tickets of a team without cycles are no part of what is left in this one.
+    const total = tickets.filter((ticket) => ticket.isMine && ticket.cycle === 'active').length;
     const hasProgress = tab === 'mine' && scope === 'cycle' && total > 0;
     const frame = cn('flex flex-col bg-panel text-[13px]', isDocked ? 'w-[clamp(350px,36%,400px)] shrink-0 border-l border-hair' : 'mt-6 w-full overflow-hidden rounded-xl border border-hair');
 
