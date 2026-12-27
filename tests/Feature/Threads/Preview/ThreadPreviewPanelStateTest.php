@@ -282,6 +282,17 @@ it('shows a build of an idea as an app only when that build has one', function (
     expect(array_column(panelState($idea)['targets'], 'state'))->toBe(['no_manifest', 'no_manifest', 'no_manifest', 'sandbox_asleep', 'sandbox_asleep']);
 });
 
+it('offers to restore the removed app of a build of an idea, and nothing for a build without an app', function () {
+    $idea = Thread::factory()->idea()->paused()->create();
+    Thread::factory()->child($idea)->destroyed()->create(['repo' => 'acme/app', 'has_preview_app' => true]);
+    Thread::factory()->child($idea)->destroyed()->create(['repo' => 'acme/library', 'has_preview_app' => false]);
+
+    [, $withApp, $withoutApp] = panelState($idea, $idea->owner)['targets'];
+
+    expect($withApp)->toMatchArray(['state' => 'destroyed', 'canRestore' => true])
+        ->and($withoutApp)->toMatchArray(['state' => 'no_manifest', 'canRestore' => false]);
+});
+
 it('gives search no preview address for an idea without an app', function () {
     $idea = Thread::factory()->idea()->paused()->create(['preview_hostname' => 't-abc.yak.example.com']);
     $panel = app(ThreadPreviewPanelState::class);

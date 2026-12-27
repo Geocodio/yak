@@ -56,6 +56,19 @@ test.describe('with room for both', () => {
         await expect(apps.first()).toHaveText('Running appDark invoices');
     });
 
+    test('the removed app of a build offers its restore, and the own one of the idea does not show', async ({ yak, page }) => {
+        const removed = (threadId: string, title: string) => ({ threadId, title, kind: 'implement', url: null, state: 'destroyed', canRestore: true, apps: [{ name: 'default', url: null, path: '/', isDefault: true, hasApi: false }] });
+        await open(yak, (props) => {
+            props.thread.preview.targets = [removed('dream011', 'Dark invoices'), removed('build001', 'Invoices in the app')];
+        });
+        const apps = page.getByTestId('idea-row-app');
+        await expect(apps).toHaveText(['Removed appInvoices in the app']);
+
+        await apps.getByRole('button').click();
+        await page.getByTestId('preview-restore').click();
+        await yak.waitForSent('POST', '/threads/build001/preview/restore');
+    });
+
     test('an idea with only a picture and no app has no app in its row', async ({ yak, page }) => {
         await open(yak, (props) => {
             props.sharedFiles = [{ ...props.sharedFiles[0], name: 'sketch.png', kind: 'image' }];

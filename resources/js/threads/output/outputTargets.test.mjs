@@ -91,8 +91,16 @@ test('an idea lists only the apps that open, also without a repository', () => {
     assert.deepEqual(ids([at('main', 'no_manifest')], []), ['app']);
 });
 
+test('an idea offers the removed app of a build that can be restored, and never its own', () => {
+    const removed = (threadId, canRestore) => ({ ...preview(threadId), state: 'destroyed', canRestore });
+    const ids = (targets) => outputTargets('main', targets, [file('f1', 'a.html')], false, true).map((target) => target.id);
+
+    assert.deepEqual(ids([removed('main', true), removed('build', true), removed('other', false)]), ['thread:build', 'file:f1']);
+});
+
 test('an app is called running only while it runs', () => {
     assert.equal(appWords('ready'), 'Running app');
     assert.equal(appWords('sandbox_asleep'), 'Sleeping app');
+    assert.equal(appWords('destroyed'), 'Removed app');
     assert.equal(appWords('starting_dev_server'), 'App');
 });

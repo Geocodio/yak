@@ -42,6 +42,11 @@ export function isOpenable(state: string): boolean {
     return OPENABLE_STATES.includes(state);
 }
 
+/** A build has a branch, so its removed app comes back from there. The own app of an idea was never on a branch: a restore would bring a sandbox without it. */
+function isRestorableBuild(target: ThreadPreviewTarget): boolean {
+    return target.state === 'destroyed' && target.canRestore;
+}
+
 /** What the row of an idea calls an app in this state. */
 export function appWords(state: string | null): string {
     switch (state) {
@@ -49,6 +54,8 @@ export function appWords(state: string | null): string {
             return 'Running app';
         case 'sandbox_asleep':
             return 'Sleeping app';
+        case 'destroyed':
+            return 'Removed app';
         case 'failing':
             return 'App did not start';
         default:
@@ -56,10 +63,10 @@ export function appWords(state: string | null): string {
     }
 }
 
-/** The thread's own app first (when the repository has a preview manifest, and the thread has a repository at all), then each sub-thread's preview, then each shared HTML file, oldest first. An idea lists only the apps that open. */
+/** The thread's own app first (when the repository has a preview manifest, and the thread has a repository at all), then each sub-thread's preview, then each shared HTML file, oldest first. An idea lists only the apps that open, and those of its builds that can be restored. */
 export function outputTargets(threadId: string, previewTargets: ThreadPreviewTarget[], sharedFiles: SharedFile[], hasRepository = true, isIdea = false): OutputTarget[] {
     const own = previewTargets.find((target) => target.threadId === threadId) ?? previewTargets[0];
-    const others = previewTargets.filter((target) => target !== own && (!isIdea || isOpenable(target.state)));
+    const others = previewTargets.filter((target) => target !== own && (!isIdea || isOpenable(target.state) || isRestorableBuild(target)));
     const reports = sharedFiles.filter((candidate) => candidate.kind === 'report');
     const targets: OutputTarget[] = [];
     // Without a preview manifest or a repository there is no app to run: the own app only stands in while there is nothing else to show.
