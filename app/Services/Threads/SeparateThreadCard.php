@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\DataTransferObjects\PendingExistingWork;
 use App\Enums\ThreadBlockReason;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
@@ -22,22 +23,23 @@ class SeparateThreadCard
      * @param  'starting'|'started'  $state
      * @param  list<string>  $missing  the files that could not come along, each with its reason
      * @param  list<string>  $names  the files still to copy, for a start that has to be recovered; no reader gets them
+     * @param  PendingExistingWork|null  $continues  what the thread continues, for the same recovery; no reader gets it
      */
-    public function publish(Thread $from, Thread $started, string $state, int $files, array $missing = [], array $names = []): void
+    public function publish(Thread $from, Thread $started, string $state, int $files, array $missing = [], array $names = [], ?PendingExistingWork $continues = null): void
     {
-        $this->events->append($from->id, self::EVENT, ['threadId' => $started->id, 'state' => $state, 'files' => $files, 'missing' => $missing, 'names' => $names]);
+        $this->events->append($from->id, self::EVENT, ['threadId' => $started->id, 'state' => $state, 'files' => $files, 'missing' => $missing, 'names' => $names, 'pullRequest' => $continues?->pullRequest, 'branch' => $continues?->branch]);
     }
 
     /**
-     * The files that a separate thread still waits for, or null when it does not wait for a copy.
+     * What a separate thread that still waits for its files starts with, or null when it does not wait for a copy.
      *
-     * @return list<string>|null
+     * @return array{names: list<string>, pullRequest: int|null, branch: string|null}|null
      */
-    public static function filesToCopy(int $fromThreadId, int $startedThreadId): ?array
+    public static function waitingStart(int $fromThreadId, int $startedThreadId): ?array
     {
         $card = self::latest($fromThreadId, $startedThreadId);
 
-        return ($card['state'] ?? null) === 'starting' ? $card['names'] ?? [] : null;
+        return ($card['state'] ?? null) === 'starting' ? ['names' => $card['names'] ?? [], 'pullRequest' => $card['pullRequest'] ?? null, 'branch' => $card['branch'] ?? null] : null;
     }
 
     /**

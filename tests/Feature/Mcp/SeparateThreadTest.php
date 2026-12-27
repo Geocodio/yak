@@ -328,6 +328,26 @@ it('does not start a thread that was closed or already runs before its files are
     'already running' => [fn (Thread $thread) => TaskRun::factory()->create(['yak_task_id' => $thread->tasks()->sole()->id, 'thread_id' => $thread->id])],
 ]);
 
+it('still continues the branch or pull request when the copy of the files was lost', function (array $arguments, ?int $pullRequest, ?string $branch) {
+    $from = threadAsking($this->person);
+    startSeparate($from, ['files' => ['plan.md'], ...$arguments]);
+
+    foreach (range(1, 2) as $sweep) {
+        $this->travel(11)->minutes();
+        $this->artisan('yak:reap-lost-pending')->assertSuccessful();
+    }
+
+    Queue::assertPushed(ResolveExistingWorkJob::class, 1);
+    Queue::assertPushed(ResolveExistingWorkJob::class, fn (ResolveExistingWorkJob $job): bool => $job->pullRequest === $pullRequest && $job->branch === $branch);
+    Queue::assertNotPushed(RunYakJob::class);
+    expect(separateFrom($from)->tasks()->sole()->dispatched_at)->toBeNull()
+        ->and(separateCard($from, $this->person))->toMatchArray(['state' => 'started', 'missing' => ['plan.md (could not be copied)']])
+        ->not->toHaveKeys(['pullRequest', 'branch']);
+})->with([
+    'branch' => [['branch' => 'feature/export'], null, 'feature/export'],
+    'pull request' => [['pull_request' => 42], 42, null],
+]);
+
 it('never runs the request of a thread that was closed before its files are copied', function (bool $isJobLost) {
     $from = threadAsking($this->person);
     startSeparate($from, ['files' => ['plan.md']]);

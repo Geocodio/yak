@@ -163,11 +163,12 @@ class CreateThread extends YakTool
                 // Claude wrote the request here, so the owner still confirms that a private thread may publish.
                 isPublishConfirmed: $from === null && $visibility === ThreadVisibility::Private,
                 context: $from === null ? null : [YakTask::STARTED_FROM_THREAD => $from->id, YakTask::STARTED_FROM_OUTSIDE_TEXT => app(OutsideText::class)->started($from)],
-                claim: $from === null ? null : function (YakTask $task) use ($caller, $continues): void {
+                claim: $from === null ? null : function (YakTask $task) use ($caller, $continues, $files): void {
                     ThreadTarget::carryFromCaller($caller, Thread::query()->withoutGlobalScopes()->findOrFail($task->thread_id));
 
-                    // If the start is lost after the commit, yak:reap-lost-pending finds the task by this stamp.
-                    if ($continues === null) {
+                    // If the start is lost after the commit, yak:reap-lost-pending finds the task by this stamp. The check of a
+                    // branch or pull request has its own run instead, but that run starts only after the files are copied.
+                    if ($continues === null || $files !== []) {
                         $task->update(['dispatched_at' => now()]);
                     }
                 },
@@ -185,7 +186,7 @@ class CreateThread extends YakTool
             return $this->started($thread, null);
         }
 
-        app(SeparateThreadCard::class)->publish($from, $thread, $files === [] ? 'started' : 'starting', count($files), names: $files);
+        app(SeparateThreadCard::class)->publish($from, $thread, $files === [] ? 'started' : 'starting', count($files), names: $files, continues: $continues);
 
         // The thread driver runs this tool inside a transaction, and a worker cannot find the new thread before it commits.
         DB::afterCommit(fn () => match (true) {

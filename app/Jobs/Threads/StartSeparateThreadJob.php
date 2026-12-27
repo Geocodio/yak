@@ -47,7 +47,7 @@ class StartSeparateThreadJob implements ShouldQueue
         [$thread, $from, $task] = $this->models();
 
         // A copy that comes after yak:reap-lost-pending started the thread changes nothing.
-        if ($thread === null || $from === null || $task === null || SeparateThreadCard::filesToCopy($from->id, $thread->id) === null) {
+        if ($thread === null || $from === null || $task === null || SeparateThreadCard::waitingStart($from->id, $thread->id) === null) {
             return;
         }
 
@@ -84,9 +84,9 @@ class StartSeparateThreadJob implements ShouldQueue
     public static function lost(YakTask $task): ?self
     {
         $fromThreadId = $task->startedFromThreadId();
-        $files = $fromThreadId === null ? null : SeparateThreadCard::filesToCopy($fromThreadId, (int) $task->thread_id);
+        $start = $fromThreadId === null ? null : SeparateThreadCard::waitingStart($fromThreadId, (int) $task->thread_id);
 
-        return $files === null ? null : new self((int) $task->thread_id, (int) $fromThreadId, $files);
+        return $start === null ? null : new self((int) $task->thread_id, (int) $fromThreadId, $start['names'], $start['pullRequest'], $start['branch']);
     }
 
     /**
@@ -118,9 +118,13 @@ class StartSeparateThreadJob implements ShouldQueue
                 $task->update(['description' => $task->description . "\n\nThese files could not come along: " . implode(', ', $missing) . '. Ask for the ones you need.']);
             }
 
-            $this->pullRequest === null && $this->branch === null
-                ? app(ThreadStarter::class)->launch($thread, $task)
-                : ResolveExistingWork::start($thread, new PendingExistingWork($this->pullRequest, $this->branch), User::query()->find($task->started_by_user_id));
+            if ($this->pullRequest === null && $this->branch === null) {
+                app(ThreadStarter::class)->launch($thread, $task);
+            } else {
+                // The check with GitHub has its own run, which the page shows with a Retry only while the task has no stamp.
+                $task->update(['dispatched_at' => null]);
+                ResolveExistingWork::start($thread, new PendingExistingWork($this->pullRequest, $this->branch), User::query()->find($task->started_by_user_id));
+            }
         }
 
         if (! $thread->isOpen()) {
