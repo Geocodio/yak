@@ -19,6 +19,7 @@ use App\Models\PrReviewFinding;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\ThreadSnooze;
 use App\Models\ThreadTurnMessage;
 use App\Models\ThreadView;
 use App\Models\User;
@@ -373,6 +374,11 @@ it('calls an open thread merged once its pull requests are and the viewer has no
         ThreadView::query()->create(['thread_id' => $thread->id, 'user_id' => $owner->id, 'last_seen_at' => now()]);
     }],
     'a repository that is only read' => [fn (Thread $thread) => ThreadRepository::factory()->context()->create(['thread_id' => $thread->id, 'repo' => 'acme/docs', 'last_pushed_sha' => 'def456'])],
+    'the last reply of a sub-thread came before the merge' => [fn (Thread $thread, User $owner) => finishedTurn(Thread::factory()->child($thread)->create(['created_by_user_id' => $owner->id]), now()->subHours(3))],
+    'the snooze ended and the thread was opened since' => [function (Thread $thread, User $owner): void {
+        ThreadSnooze::factory()->create(['user_id' => $owner->id, 'thread_id' => $thread->id, 'snoozed_until' => now()->subHour()]);
+        ThreadView::query()->create(['thread_id' => $thread->id, 'user_id' => $owner->id, 'last_seen_at' => now()]);
+    }],
 ]);
 
 it('keeps an open thread out of Merged while something is left in it', function (Closure $leave, ?string $line) {
@@ -391,6 +397,13 @@ it('keeps an open thread out of Merged while something is left in it', function 
         ThreadView::query()->create(['thread_id' => $thread->id, 'user_id' => $thread->created_by_user_id, 'last_seen_at' => now()]);
     }, 'Paused after a long run'],
     'a reply after the merge that nobody read' => [fn (Thread $thread) => finishedTurn($thread, now()->subHour()), null],
+    'a reply of a sub-thread after the merge that nobody read' => [fn (Thread $thread) => finishedTurn(Thread::factory()->child($thread)->create(['created_by_user_id' => $thread->created_by_user_id]), now()->subHour()), null],
+    'a sub-thread that Yak paused, also once it was read' => [function (Thread $thread): void {
+        $child = Thread::factory()->child($thread)->create(['created_by_user_id' => $thread->created_by_user_id]);
+        finishedTurn($child, now()->subHour())->update(['turn_state' => TurnState::StoppedByGuard]);
+        ThreadView::query()->create(['thread_id' => $child->id, 'user_id' => $thread->created_by_user_id, 'last_seen_at' => now()]);
+    }, null],
+    'a snooze that ended and that nobody noticed' => [fn (Thread $thread) => ThreadSnooze::factory()->create(['user_id' => $thread->created_by_user_id, 'thread_id' => $thread->id, 'snoozed_until' => now()->subHour()]), 'Back from snooze'],
     'a sub-thread with a push without a pull request' => [function (Thread $thread): void {
         $child = Thread::factory()->create(['parent_thread_id' => $thread->id, 'root_thread_id' => $thread->id, 'created_by_user_id' => $thread->created_by_user_id]);
         ThreadRepository::factory()->create(['thread_id' => $child->id, 'last_pushed_sha' => 'def456']);

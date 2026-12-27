@@ -654,14 +654,15 @@ class ThreadList
                 $row['needsYouDetail'] = $count === 1 ? $needyChildren[0]['needsYouDetail'] : null;
             }
 
-            $row['isUnread'] = $row['isUnread'] || in_array(true, array_column($children, 'isUnread'), true);
-            $row = self::withViewerState($row, $root, $user, isset($ownedIds[$root->id]) || (! $root->isChild() && $root->owner_user_id === $user->id), $waits, $reviewWork, array_map(fn (array $child): ThreadState => ThreadState::from($child['viewerState']), $children), $now);
-
             $snoozedUntil = $root->isOpen() ? $snoozes->get($root->id) : null;
+            $isBackFromSnooze = $snoozedUntil !== null && ! $snoozedUntil->greaterThan($now) && ! $seen->get($root->id)?->greaterThanOrEqualTo($snoozedUntil);
+
+            $row['isUnread'] = $row['isUnread'] || in_array(true, array_column($children, 'isUnread'), true);
+            $row = self::withViewerState($row, $root, $user, isset($ownedIds[$root->id]) || (! $root->isChild() && $root->owner_user_id === $user->id), $waits, $reviewWork, array_map(fn (array $child): ThreadState => ThreadState::from($child['viewerState']), $children), $now, $isBackFromSnooze);
 
             if ($snoozedUntil?->greaterThan($now)) {
                 $row['snoozedUntil'] = $snoozedUntil->toIso8601String();
-            } elseif ($snoozedUntil !== null && ! $seen->get($root->id)?->greaterThanOrEqualTo($snoozedUntil)) {
+            } elseif ($isBackFromSnooze) {
                 $row['isUnread'] = true;
                 $row['stateLine'] = $row['needsYouReason'] === null ? 'Back from snooze' : $row['stateLine'];
             }
@@ -1267,7 +1268,7 @@ class ThreadList
      * @param  list<ThreadState>  $childStates
      * @return array<string, mixed>
      */
-    private static function withViewerState(array $row, Thread $thread, User $viewer, bool $isOwner, array $waits, array $reviewWork, array $childStates, CarbonInterface $now): array
+    private static function withViewerState(array $row, Thread $thread, User $viewer, bool $isOwner, array $waits, array $reviewWork, array $childStates, CarbonInterface $now, bool $isBackFromSnooze = false): array
     {
         $login = $viewer->github_login === null ? null : strtolower($viewer->github_login);
         $wait = $waits[$thread->id] ?? null;
@@ -1287,6 +1288,8 @@ class ThreadList
         }
 
         $family = collect([$thread])->concat($thread->parent_thread_id === null && $thread->relationLoaded('children') ? $thread->children : []);
+        $familyRows = [$row, ...($row['children'] ?? [])];
+        $newReplyAt = collect($familyRows)->max('newReplyAt');
         $lastMergedAt = $pullRequestRows->where('pull_request_state', 'merged')->max('pull_request_closed_at');
         // Only the owner may publish the held work of a private family.
         $isAskedToPublish = $thread->owner_user_id === $viewer->id
@@ -1319,9 +1322,9 @@ class ThreadList
             'isAwaitingChecks' => $boardState === 'checks' && $pullRequests === [],
             // Neither card gives the row a line. A paused queue waits for a decision, or for somebody to resume it.
             'hasOpenCard' => $isAskedToPublish || $family->contains(fn (Thread $member): bool => $member->queue_paused_reason !== null),
-            'hasUnfinishedWork' => $row['lastTurnState'] === TurnState::StoppedByGuard || $family->contains(fn (Thread $member): bool => $member->unpushed_commits_error !== null) || $pullRequestRows->contains(fn (ThreadRepository $repository): bool => $repository->hasPushWithoutPullRequest()),
-            // Who merged knew every reply before the merge.
-            'hasNewReply' => $row['newReplyAt'] !== null && ($lastMergedAt === null || $row['newReplyAt']->greaterThan($lastMergedAt)),
+            'hasUnfinishedWork' => in_array(TurnState::StoppedByGuard, array_column($familyRows, 'lastTurnState'), true) || $family->contains(fn (Thread $member): bool => $member->unpushed_commits_error !== null) || $pullRequestRows->contains(fn (ThreadRepository $repository): bool => $repository->hasPushWithoutPullRequest()),
+            // Who merged knew every reply before the merge. A snooze that ended reminds the viewer until they open the thread.
+            'hasNewReply' => $isBackFromSnooze || ($newReplyAt !== null && ($lastMergedAt === null || $newReplyAt->greaterThan($lastMergedAt))),
             'remainingWork' => $thread->remaining_work,
             'unfinishedLine' => match (true) {
                 $row['lastTurnState'] === TurnState::Interrupted => 'Stopped',
