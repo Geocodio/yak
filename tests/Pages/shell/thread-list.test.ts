@@ -207,6 +207,24 @@ test('sub-threads nest under their parent and fold away', async ({ yak, page }) 
     await expect(children).toBeVisible();
 });
 
+test('a merged thread in one line shows under the pointer the button that unfolds its sub-threads', async ({ yak, page }) => {
+    await yak.open('threads/new', (props: Json) => {
+        const parent = changeRow(props, 'parent01', { viewerState: 'merged', stateLine: 'Merged' });
+        parent.children = [{ ...parent.children[0], state: 'merged', stateText: 'Merged' }];
+        props.threadList.collapsedGroups = [];
+    });
+    const toggle = page.getByTestId('thread-toggle-parent01');
+
+    await expect(page.getByTestId('thread-title-parent01')).toBeVisible();
+    await expect(page.getByTestId('thread-state-line-parent01')).toHaveCount(0);
+    await expect(toggle).toHaveCSS('opacity', '0');
+    await page.getByTestId('thread-title-parent01').hover();
+    await expect(toggle).toHaveCSS('opacity', '1');
+    await toggle.click();
+
+    await expect(page.getByTestId('thread-children-parent01')).toBeVisible();
+});
+
 test('a family whose parts all rest starts folded, and unfolds for a part that works or is open', async ({ yak, page }) => {
     const children = page.getByTestId('thread-children-parent01');
     const family = (states: string[]) => (props: Json) => {
