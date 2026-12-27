@@ -131,7 +131,7 @@ export function ConversationResizeHandle({ row, width, beside, onChange }: { row
             onLostPointerCapture={() => end(false)}
             onDoubleClick={() => onChange(DEFAULT_CONVERSATION)}
             onKeyDown={onKeyDown}
-            className="group absolute inset-y-0 -left-1 w-2.5 cursor-col-resize touch-none select-none focus-visible:outline-none pointer-coarse:-left-3 pointer-coarse:w-6"
+            className="group absolute inset-y-0 -left-1 w-1.5 cursor-col-resize touch-none select-none focus-visible:outline-none pointer-coarse:-left-3 pointer-coarse:w-6"
             data-testid="conversation-resize-handle"
         >
             {/* Over the whole page while dragging: a frame under the pointer gets no events, and the cursor stays. */}
