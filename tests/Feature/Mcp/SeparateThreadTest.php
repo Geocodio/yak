@@ -34,6 +34,7 @@ use App\Prompts\PlanningRules;
 use App\Services\CoOwner\OutsideText;
 use App\Services\Threads\ActionVia;
 use App\Services\Threads\Repos\ThreadsAwaitingRepository;
+use App\Services\Threads\ThreadStarter;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnOrigin;
 use App\Services\Threads\YakToolRouter;
@@ -299,11 +300,10 @@ it('is not started by the reaper while it waits for its repository', function (a
 
 it('is started by the reaper when its start was lost', function (array $arguments) {
     $from = threadAsking($this->person);
-    // The queued start vanishes: the transaction commits, and nothing after it runs.
-    DB::transaction(function () use ($from, $arguments): void {
-        startSeparate($from, $arguments);
-        DB::afterCommit(fn () => Queue::fake());
-    });
+    // The worker stops after the commit: neither the launch nor the job that copies the files runs.
+    $this->instance(ThreadStarter::class, Mockery::mock(app(ThreadStarter::class))->makePartial()->shouldReceive('launch')->andReturnNull()->getMock());
+    startSeparate($from, $arguments);
+    app()->forgetInstance(ThreadStarter::class);
 
     $this->artisan('yak:reap-lost-pending')->assertSuccessful();
     Queue::assertNotPushed(RunYakJob::class);
