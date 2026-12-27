@@ -16,7 +16,10 @@ use App\Services\Sandboxes\TemplateCopies;
 use App\Services\Sandboxes\TemplateCopyQueue;
 use App\Services\SandboxPoolUsage;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Process\PendingProcess;
+use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\FakeAgentRunner;
@@ -77,7 +80,7 @@ function readyRepositoryCopy(Repository $repository, string $server = 'runner-1'
     ]);
 }
 
-function runSync(): void
+function runSandboxServersSync(): void
 {
     test()->artisan('yak:sandbox-servers')->assertSuccessful();
 }
@@ -102,7 +105,7 @@ test('with no runners it only stores the disk pool of the main server', function
     $ran = fakeSyncIncus(fn () => Process::result('{"space":{"used":5,"total":10}}'));
     syncRepository();
 
-    runSync();
+    runSandboxServersSync();
 
     expect($ran->getArrayCopy())->toBe(['incus query /1.0/storage-pools/default/resources 2>/dev/null'])
         ->and(app(SandboxPoolUsage::class)->cached())->toBe(['usedBytes' => 5, 'totalBytes' => 10])
@@ -117,10 +120,10 @@ test('a reachable runner gets a row and each copy is queued once', function (): 
     reachableServer('runner-1');
     syncRepository();
 
-    runSync();
+    runSandboxServersSync();
     $this->travel(1)->minutes();
     reachableServer('runner-1');
-    runSync();
+    runSandboxServersSync();
 
     expect(SandboxServer::query()->where('name', 'runner-1')->exists())->toBeTrue()
         ->and(SandboxTemplateCopy::query()->count())->toBe(2)
@@ -132,20 +135,20 @@ test('a runner that stops answering is marked with its last answer and cleared w
     Queue::fake();
     fakeSyncIncus();
     reachableServer('runner-1');
-    runSync();
+    runSandboxServersSync();
     $answeredAt = now()->getTimestamp();
 
     $this->travel(5)->minutes();
     runnerGoesDown();
-    runSync();
+    runSandboxServersSync();
     $this->travel(5)->minutes();
-    runSync();
+    runSandboxServersSync();
     $server = SandboxServer::query()->where('name', 'runner-1')->sole();
 
     expect($server->unreachable_since?->getTimestamp())->toBe($answeredAt);
 
     reachableServer('runner-1');
-    runSync();
+    runSandboxServersSync();
 
     expect($server->refresh()->unreachable_since)->toBeNull();
 });
@@ -156,7 +159,7 @@ test('a runner that never answered is marked with the time of the check and gets
     reachableServer('other');
     syncRepository();
 
-    runSync();
+    runSandboxServersSync();
 
     expect(SandboxServer::query()->where('name', 'runner-1')->sole()->unreachable_since?->getTimestamp())->toBe(now()->getTimestamp())
         ->and(SandboxTemplateCopy::query()->count())->toBe(0)
@@ -171,7 +174,7 @@ test('one failing server does not stop the others', function (): void {
     reachableServer('runner-1');
     reachableServer('runner-2');
 
-    runSync();
+    runSandboxServersSync();
 
     expect(SandboxTemplateCopy::query()->where('server', 'runner-2')->count())->toBe(1);
 });
@@ -185,7 +188,7 @@ test('a removed server that gives no answer keeps its rows and gets no new ones'
     $copy = SandboxTemplateCopy::factory()->create(['status' => TemplateCopyStatus::Deleting]);
     syncRepository();
 
-    runSync();
+    runSandboxServersSync();
 
     expect(SandboxTemplateCopy::query()->sole()->id)->toBe($copy->id);
     Queue::assertNothingPushed();
@@ -197,8 +200,8 @@ test('a delete is queued once while the first one waits', function (): void {
     reachableServer('runner-1');
     SandboxTemplateCopy::factory()->create(['status' => TemplateCopyStatus::Deleting]);
 
-    runSync();
-    runSync();
+    runSandboxServersSync();
+    runSandboxServersSync();
 
     Queue::assertPushed(DeleteTemplateCopyJob::class, 1);
 });
@@ -219,14 +222,14 @@ test('at most three copies wait at once, the base image first and then the last 
 
     $queued = fn (): array => SandboxTemplateCopy::query()->whereNotNull('last_attempt_at')->pluck('source')->sort()->values()->all();
 
-    runSync();
-    runSync();
+    runSandboxServersSync();
+    runSandboxServersSync();
 
     expect($queued())->toBe(['yak-base/ready', 'yak-tpl-middle/ready-v2', 'yak-tpl-new/ready-v2']);
     Queue::assertPushed(CopyTemplateToServerJob::class, 3);
 
     SandboxTemplateCopy::query()->whereNotNull('last_attempt_at')->update(['status' => TemplateCopyStatus::Ready]);
-    runSync();
+    runSandboxServersSync();
 
     expect($queued())->toHaveCount(5);
     Queue::assertPushed(CopyTemplateToServerJob::class, 5);
@@ -260,7 +263,7 @@ test('a revoked copy is deleted after its runner comes back', function (): void 
         ->and(remoteCommands($ran))->toBe([]);
 
     reachableServer('runner-1');
-    runSync();
+    runSandboxServersSync();
 
     expect(remoteCommands($ran))->toContain("incus delete runner-1:{$copy->container} --force")
         ->and(SandboxTemplateCopy::query()->find($copy->id))->toBeNull();
@@ -314,8 +317,8 @@ test('each hour a container without a row is deleted, and nothing else', functio
     Queue::fake();
     reachableServer('runner-1');
 
-    runSync();
-    runSync();
+    runSandboxServersSync();
+    runSandboxServersSync();
 
     $rows = SandboxTemplateCopy::query()->where('status', TemplateCopyStatus::Deleting)->pluck('container')->all();
 
@@ -333,7 +336,7 @@ test('a listed container that has a row is left alone', function (): void {
     Queue::fake();
     reachableServer('runner-1');
 
-    runSync();
+    runSandboxServersSync();
 
     expect($copy->refresh()->status)->toBe(TemplateCopyStatus::Ready);
     Queue::assertNotPushed(DeleteTemplateCopyJob::class);
@@ -362,4 +365,153 @@ test('a finished setup queues the copies of the new template', function (): void
     // A public repository is only up to date once the job saved how the template was built.
     expect(SandboxTemplateCopy::query()->whereNotNull('repository_id')->whereNotNull('last_attempt_at')->count())->toBe(1);
     Queue::assertPushed(CopyTemplateToServerJob::class);
+});
+
+/** @return list<string> */
+function hostileNames(int $count, int $from = 1): array
+{
+    return array_map(fn (int $number): string => "yak-tpl-gone-r{$number}-v1", range($from, $from + $count - 1));
+}
+
+function fakeListing(array &$names, int $exitCode = 0): ArrayObject
+{
+    return fakeSyncIncus(function (string $command) use (&$names, $exitCode) {
+        return str_starts_with($command, 'incus list ') ? Process::result(implode("\n", $names) . "\n", exitCode: $exitCode) : null;
+    });
+}
+
+test('a leftover behind many known copies is still found', function (): void {
+    Queue::fake();
+    $known = SandboxTemplateCopy::factory()->ready()->count(120)
+        ->sequence(fn (Sequence $sequence): array => ['container' => "yak-tpl-known-r{$sequence->index}-v1"])
+        ->create()->pluck('container')->all();
+    $names = [...$known, 'yak-tpl-gone-r99-v1'];
+    fakeListing($names);
+    reachableServer('runner-1');
+
+    runSandboxServersSync();
+
+    expect(SandboxTemplateCopy::query()->where('container', 'yak-tpl-gone-r99-v1')->value('status'))->toBe(TemplateCopyStatus::Deleting);
+});
+
+test('a runner that lists new names each hour never has more than 100 leftovers', function (): void {
+    Queue::fake();
+    Log::shouldReceive('channel')->with('yak')->andReturnSelf();
+    Log::shouldReceive('warning')->once()->withArgs(fn (string $message): bool => str_contains($message, 'unknown template copies'));
+    $names = hostileNames(150);
+    fakeListing($names);
+    reachableServer('runner-1');
+    runSandboxServersSync();
+
+    $this->travel(61)->minutes();
+    $names = hostileNames(150, 1000);
+    reachableServer('runner-1');
+    runSandboxServersSync();
+
+    expect(SandboxTemplateCopy::query()->where('source', '')->count())->toBe(100);
+});
+
+test('a listing over the size limit makes no rows and leaves the other server alone', function (): void {
+    config(['yak.sandbox.servers' => 'runner-1,runner-2']);
+    Queue::fake();
+    Exceptions::fake();
+    $huge = 'yak-tpl-gone-r1-v1' . PHP_EOL . str_repeat('x', 1024 * 1024);
+    fakeSyncIncus(fn (string $command) => match (true) {
+        str_starts_with($command, 'incus list runner-1:') => Process::result($huge),
+        str_starts_with($command, 'incus list runner-2:') => Process::result('yak-tpl-gone-r2-v1'),
+        default => null,
+    });
+    reachableServer('runner-1');
+    reachableServer('runner-2');
+
+    runSandboxServersSync();
+
+    expect(SandboxTemplateCopy::query()->where('source', '')->pluck('server')->all())->toBe(['runner-2']);
+    Exceptions::assertReported(fn (RuntimeException $failure): bool => str_contains($failure->getMessage(), 'runner-1 gave more than'));
+});
+
+test('a failed listing makes no rows and is tried again after five minutes', function (): void {
+    Queue::fake();
+    Exceptions::fake();
+    $names = ['yak-tpl-gone-r1-v1'];
+    $ran = fakeListing($names, exitCode: 1);
+    $listings = fn (): int => count(array_filter($ran->getArrayCopy(), fn (string $command): bool => str_starts_with($command, 'incus list ')));
+    reachableServer('runner-1');
+
+    runSandboxServersSync();
+    runSandboxServersSync();
+
+    expect($listings())->toBe(1)
+        ->and(SandboxTemplateCopy::query()->where('source', '')->count())->toBe(0);
+    Exceptions::assertReported(fn (RuntimeException $failure): bool => str_contains($failure->getMessage(), 'exit 1'));
+
+    $this->travel(6)->minutes();
+    reachableServer('runner-1');
+    runSandboxServersSync();
+
+    expect($listings())->toBe(2);
+});
+
+test('at most 20 deletes are offered per server, real templates before leftovers', function (): void {
+    Queue::fake();
+    fakeSyncIncus();
+    reachableServer('runner-1');
+    $leftovers = SandboxTemplateCopy::factory()->count(20)->create(['status' => TemplateCopyStatus::Deleting, 'source' => '']);
+    $real = SandboxTemplateCopy::factory()->create(['status' => TemplateCopyStatus::Deleting]);
+
+    runSandboxServersSync();
+
+    Queue::assertPushed(DeleteTemplateCopyJob::class, 20);
+    Queue::assertPushed(DeleteTemplateCopyJob::class, fn (DeleteTemplateCopyJob $job): bool => $job->copyId === $real->id);
+    Queue::assertNotPushed(DeleteTemplateCopyJob::class, fn (DeleteTemplateCopyJob $job): bool => $job->copyId === $leftovers->last()->id);
+});
+
+test('a failed delete waits five minutes and does not hold up the other deletes', function (): void {
+    reachableServer('runner-1');
+    $broken = SandboxTemplateCopy::factory()->create(['status' => TemplateCopyStatus::Deleting]);
+    $fine = SandboxTemplateCopy::factory()->create(['status' => TemplateCopyStatus::Deleting]);
+    $ran = fakeSyncIncus(fn (string $command) => str_contains($command, "delete runner-1:{$broken->container} ") ? Process::result(errorOutput: 'busy', exitCode: 1) : null);
+    $attempts = fn (): int => count(array_filter($ran->getArrayCopy(), fn (string $command): bool => str_contains($command, "delete runner-1:{$broken->container} ")));
+
+    runSandboxServersSync();
+
+    expect($attempts())->toBe(1)
+        ->and($fine->fresh())->toBeNull();
+
+    runSandboxServersSync();
+
+    expect($attempts())->toBe(1);
+
+    $this->travel(6)->minutes();
+    reachableServer('runner-1');
+    runSandboxServersSync();
+
+    expect($attempts())->toBe(2);
+});
+
+test('a copy for a server that stopped answering holds no slot', function (): void {
+    config(['yak.sandbox.servers' => 'runner-1,runner-2']);
+    Queue::fake();
+    reachableServer('runner-2');
+    SandboxTemplateCopy::factory()->count(3)->create(['server' => 'runner-1', 'last_attempt_at' => now()]);
+
+    app(TemplateCopyQueue::class)->copiesEverywhere();
+
+    Queue::assertPushed(CopyTemplateToServerJob::class, 1);
+});
+
+test('copies stay revoked when the local delete throws, and the next run queues their delete', function (): void {
+    Queue::fake();
+    $repository = syncRepository();
+    $copy = readyRepositoryCopy($repository);
+    reachableServer('runner-1');
+    fakeSyncIncus(fn (string $command) => str_contains($command, 'delete yak-tpl-app ') ? throw new RuntimeException('no incus') : null);
+
+    expect(fn () => app(IncusSandboxManager::class)->destroyTemplate($repository))->toThrow(RuntimeException::class)
+        ->and($copy->refresh()->status)->toBe(TemplateCopyStatus::Deleting);
+    Queue::assertNotPushed(DeleteTemplateCopyJob::class);
+
+    runSandboxServersSync();
+
+    Queue::assertPushed(DeleteTemplateCopyJob::class, fn (DeleteTemplateCopyJob $job): bool => $job->copyId === $copy->id);
 });

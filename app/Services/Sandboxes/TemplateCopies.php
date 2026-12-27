@@ -8,6 +8,7 @@ use App\Enums\TemplateCopyStatus;
 use App\Models\Repository;
 use App\Models\SandboxTemplateCopy;
 use App\Services\IncusSandboxManager;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -72,10 +73,15 @@ class TemplateCopies
         );
     }
 
-    /** The copies that wait for a worker or run now, on all servers. */
-    public function queuedCount(): int
+    /**
+     * The copies that wait for a worker or run now.
+     *
+     * @param  list<string>|null  $servers  only these, or all
+     */
+    public function queuedCount(?array $servers = null): int
     {
         return SandboxTemplateCopy::query()
+            ->when($servers !== null, fn (Builder $query) => $query->whereIn('server', $servers))
             ->whereIn('status', [TemplateCopyStatus::Pending, TemplateCopyStatus::Copying])
             ->where('last_attempt_at', '>=', now()->subMinutes(self::STALE_MINUTES))
             ->count();
@@ -154,12 +160,17 @@ class TemplateCopies
             ->update(['status' => TemplateCopyStatus::Deleting]);
     }
 
-    /** @return Collection<int, SandboxTemplateCopy> */
+    /**
+     * Copies of real templates come before leftovers, which have no source.
+     *
+     * @return Collection<int, SandboxTemplateCopy>
+     */
     public function deletable(string $server): Collection
     {
         return SandboxTemplateCopy::query()
             ->where('server', $server)
             ->where('status', TemplateCopyStatus::Deleting)
+            ->orderByRaw("source = ''")
             ->orderBy('id')
             ->get();
     }

@@ -10,6 +10,8 @@ use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
+use Illuminate\Support\Facades\Cache;
+use Throwable;
 
 /**
  * Removes one retired template copy. A failure leaves the row, and the sync offers it again.
@@ -28,6 +30,8 @@ class DeleteTemplateCopyJob implements ShouldBeUnique, ShouldQueue
 
     public int $uniqueFor = 960;
 
+    private const int FAILED_PAUSE_MINUTES = 5;
+
     public function __construct(public readonly int $copyId)
     {
         $this->onQueue('yak-deployments');
@@ -36,6 +40,22 @@ class DeleteTemplateCopyJob implements ShouldBeUnique, ShouldQueue
     public function uniqueId(): string
     {
         return (string) $this->copyId;
+    }
+
+    /** The sync offers no delete of a copy while this key is set. */
+    public static function pauseKey(int $copyId): string
+    {
+        return "sandbox-template-copies:delete-failed:{$copyId}";
+    }
+
+    public static function pause(int $copyId): void
+    {
+        Cache::put(self::pauseKey($copyId), true, now()->addMinutes(self::FAILED_PAUSE_MINUTES));
+    }
+
+    public function failed(?Throwable $failure): void
+    {
+        self::pause($this->copyId);
     }
 
     /** @return list<WithoutOverlapping> */

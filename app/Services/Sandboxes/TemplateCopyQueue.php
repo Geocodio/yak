@@ -19,6 +19,8 @@ class TemplateCopyQueue
     /** Copies run one at a time, so more waiting jobs only hold up the deletes behind them. */
     private const int COPIES_AT_ONCE = 3;
 
+    private const int DELETES_PER_SERVER = 20;
+
     public function __construct(
         private readonly SandboxServers $servers,
         private readonly TemplateCopies $copies,
@@ -38,7 +40,9 @@ class TemplateCopyQueue
     {
         $due = [];
 
-        foreach ($this->reachableRunners() as $server) {
+        $reachable = $this->reachableRunners();
+
+        foreach ($reachable as $server) {
             rescue(function () use ($server, &$due): void {
                 $due = [...$due, ...$this->copies->sync($server)];
             });
@@ -49,15 +53,20 @@ class TemplateCopyQueue
         }
 
         // A caller that finds the lock taken leaves the rows for the next run.
-        Cache::lock('sandbox-template-copies:queue', 60)->get(function () use ($due): void {
-            $free = max(0, self::COPIES_AT_ONCE - $this->copies->queuedCount());
+        Cache::lock('sandbox-template-copies:queue', 60)->get(function () use ($due, $reachable): void {
+            // The job of a server that gives no answer ends without work, so it holds no slot.
+            $free = max(0, self::COPIES_AT_ONCE - $this->copies->queuedCount($reachable));
+
+            if ($free === 0) {
+                return;
+            }
 
             foreach (array_slice($this->mostWantedFirst($due), 0, $free) as $copy) {
                 // Stamped first, so the next run does not queue it again. Pending, so a retry counts as waiting.
                 $status = $copy->status === TemplateCopyStatus::Failed ? TemplateCopyStatus::Pending : $copy->status;
 
                 if ($copy->updateIfStatus($copy->status, ['status' => $status, 'last_attempt_at' => now()])) {
-                    CopyTemplateToServerJob::dispatch($copy->id);
+                    rescue(fn () => CopyTemplateToServerJob::dispatch($copy->id));
                 }
             }
         });
@@ -67,8 +76,14 @@ class TemplateCopyQueue
     {
         foreach ($this->reachableRunners() as $server) {
             rescue(function () use ($server): void {
-                foreach ($this->copies->deletable($server) as $copy) {
-                    DeleteTemplateCopyJob::dispatch($copy->id);
+                $offered = $this->copies->deletable($server)
+                    ->reject(fn (SandboxTemplateCopy $copy): bool => Cache::has(DeleteTemplateCopyJob::pauseKey($copy->id)))
+                    ->take(self::DELETES_PER_SERVER);
+
+                foreach ($offered as $copy) {
+                    rescue(function () use ($copy): void {
+                        DeleteTemplateCopyJob::dispatch($copy->id);
+                    });
                 }
             });
         }
