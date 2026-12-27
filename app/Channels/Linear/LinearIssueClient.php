@@ -320,6 +320,8 @@ class LinearIssueClient
             'description' => (string) ($issue['description'] ?? ''),
             'assigneeName' => $issue['assignee']['name'] ?? null,
             'assigneeEmail' => $issue['assignee']['email'] ?? null,
+            // shortcut: only the web container of the previous release reads this, remove it one release later.
+            'labels' => [],
             'parent' => ($issue['parent'] ?? null) === null ? null : [
                 ...self::relatedTicket($issue['parent']),
                 'childCount' => count($siblings),

@@ -34,7 +34,7 @@ use RuntimeException;
  * @phpstan-type TicketThread array{id: string, state: string, stateLine: ?string, ownerName: ?string}
  * @phpstan-type RelatedTicket array{identifier: string, title: string, url: string, teamKey: string, isTeamPrivate: bool, stateName: string, stateType: string, stateColor: string, stateProgress: float}
  * @phpstan-type ParentTicket array{identifier: string, title: string, url: string, teamKey: string, isTeamPrivate: bool, stateName: string, stateType: string, stateColor: string, stateProgress: float, childCount: int, doneCount: int}
- * @phpstan-type LinearTicketText array{identifier: string, title: string, url: string, description: string, assigneeName: ?string, assigneeEmail: ?string, parent: ?ParentTicket, children: list<RelatedTicket>, relations: list<array{kind: 'blocking'|'blockedBy'|'related', ticket: RelatedTicket}>, mentions: list<RelatedTicket>, comments: list<array{author: string, body: string, createdAt: string}>}
+ * @phpstan-type LinearTicketText array{identifier: string, title: string, url: string, description: string, assigneeName: ?string, assigneeEmail: ?string, labels: list<string>, parent: ?ParentTicket, children: list<RelatedTicket>, relations: list<array{kind: 'blocking'|'blockedBy'|'related', ticket: RelatedTicket}>, mentions: list<RelatedTicket>, comments: list<array{author: string, body: string, createdAt: string}>}
  */
 class LinearTickets
 {
