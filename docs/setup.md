@@ -529,7 +529,7 @@ An additional server, called a runner, only runs sandboxes. The app, the databas
 The run ends by checking that the broker of the runner reports to the main server, and that the Yak container reaches the Incus of the runner. To look again, on the main server:
 
 ```bash
-docker exec -u www-data yak incus list runner-1: --format csv -c n   # empty, or its sandboxes
+docker exec -u www-data yak incus list runner-1: --format csv -c n   # empty, or its sandboxes and template copies
 wg show wg-yak                                                        # a recent handshake per runner
 ```
 
@@ -538,7 +538,7 @@ A runner that fails is left out of the rest of the run; the main server and the 
 ### Change or remove a runner
 
 - Change: edit the inventory or the vault and run the full playbook. The wait for the worker container of step 4 applies here and when you remove a runner.
-- Change `yak_runner_subnet`: the runner needs a new sandbox network. On the runner, delete the old one, which also deletes every sandbox of that runner, then run the full playbook:
+- Change `yak_runner_subnet`: the runner needs a new sandbox network. On the runner, delete the old one, which also deletes every sandbox and template copy of that runner, then run the full playbook. Yak copies the templates again by itself within about an hour.
 
   ```bash
   for name in $(incus list --format csv -c n); do incus delete --force "$name"; done
@@ -547,7 +547,7 @@ A runner that fails is left out of the rest of the run; the main server and the 
   incus network delete yak-sandbox
   ```
 
-- Remove: delete the runner from the inventory and its password from the vault, then run the full playbook. The main server stops trusting it and closes its ports to it. The runner itself is not cleaned up.
+- Remove: delete the runner from the inventory and its password from the vault, then run the full playbook. The main server stops trusting it and closes its ports to it. The runner itself is not cleaned up. It still holds copies of the templates of your repositories, private ones included, with their checked-out code, so wipe it before you give it up or use it for something else.
 - Then delete the keys that the removed runner left in Redis. This is good practice, and a must if the runner filled Redis: its keys stay and Redis keeps refusing writes. On the main server, with the name of the runner in the last line:
 
   ```bash

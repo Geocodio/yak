@@ -48,8 +48,9 @@ receivers:
     priority: info
     storage: file_storage
     operators:
+      # Also a message that journalctl gives as bytes, which no replacement would see.
       - type: filter
-        expr: body.MESSAGE == nil
+        expr: type(body.MESSAGE) != "string"
       - &severity
         type: severity_parser
         parse_from: body.PRIORITY
@@ -102,7 +103,7 @@ receivers:
     storage: file_storage
     operators:
       - type: filter
-        expr: body.MESSAGE == nil
+        expr: type(body.MESSAGE) != "string"
       # Every blocked packet from the internet.
       - type: filter
         expr: 'type(body.MESSAGE) == "string" and body.MESSAGE startsWith "[UFW "'
@@ -124,6 +125,13 @@ processors:
       - key: service.name
         value: yak-runner
         action: upsert
+  # A template name holds the slug of a repository, which only admins may see. Every form of it,
+  # such as an AppArmor profile or a cut name, keeps "yak-tpl-" and the repository id and version.
+  transform/names:
+    log_statements:
+      - context: log
+        statements:
+          - replace_pattern(log.body, "yak-tpl-(?:[a-z0-9-]*-(r[0-9]+-v[0-9]+)[a-z0-9-]*|[a-z0-9-]+)", "yak-tpl-$$1")
   # The labels of the main server.
   transform:
     metric_statements:
@@ -162,5 +170,5 @@ service:
       exporters: [otlp_http]
     logs:
       receivers: [journald/units, journald/kernel]
-      processors: [memory_limiter, resource]
+      processors: [memory_limiter, resource, transform/names]
       exporters: [otlp_http]

@@ -197,7 +197,7 @@ it('limits the collector and lets it read the journal by group', function () use
             'mode' => '0400',
         ])
         ->and(file_get_contents($role('tasks/main.yml')))->not->toContain('telemetryd_query_token');
-});
+})->skip($withoutAnsible);
 
 it('gives the download and the package step a time limit', function () use ($role) {
     [$download, $install] = collect(Yaml::parseFile($role('tasks/main.yml')))->firstWhere('name', 'Install the collector')['block'];
@@ -295,11 +295,17 @@ it('sends only chosen parts of the journal lines', function () use ($render) {
         $record('secret-coredump', ['_SYSTEMD_UNIT' => 'systemd-coredump@1.service', 'COREDUMP_UNIT' => 'yak-broker.service']),
         $record('yak-broker.service: Failed with result exit-code.', ['_PID' => '1', '_SYSTEMD_UNIT' => 'init.scope', 'UNIT' => 'yak-broker.service']),
         $record('Daemon started', ['_SYSTEMD_UNIT' => 'incus.service']),
+        // Template names hold the slug of a repository, which only admins may see: a copy, its
+        // source on the main server, a cut name with a hash and a name cut short.
+        $record('Copy yak-tpl-secret-repo-r7-v3 of yak-tpl-secret-repo/ready-v3, yak-tpl-secret-organisation-secret-na-1a2b3c4d-r12-v4 and yak-tpl-secret-', ['_SYSTEMD_UNIT' => 'incus.service']),
+        // The same as bytes, which the replacement would not see.
+        $record('', ['_SYSTEMD_UNIT' => 'incus.service', 'MESSAGE' => array_values(unpack('C*', 'yak-tpl-secret'))]),
     ]) . "\n");
     $kernel = ['_TRANSPORT' => 'kernel', '_SYSTEMD_UNIT' => null, 'PRIORITY' => '4'];
     File::put("{$dir}/kernel", implode("\n", [
         $record('[UFW BLOCK] IN=eth0 SRC=203.0.113.9', $kernel),
         $record('EXT4-fs error', $kernel),
+        $record('audit: apparmor="DENIED" profile="incus-yak-tpl-secret-repo-r7-v3_</var/lib/incus>" comm="yak-tpl-secret-"', $kernel),
     ]) . "\n");
     File::put("{$dir}/journalctl", "#!/bin/sh\ncase \"\$*\" in *--version*) echo 'systemd 257'; exit ;; *--dmesg*) cat {$dir}/kernel ;; *) cat {$dir}/units ;; esac\nexec sleep 30\n");
     chmod("{$dir}/journalctl", 0755);
@@ -334,8 +340,10 @@ it('sends only chosen parts of the journal lines', function () use ($render) {
 
     expect($sent)->not->toContain('secret', $result->errorOutput())
         ->and($lines)->toBe([
+            ['Copy yak-tpl-r7-v3 of yak-tpl-/ready-v3, yak-tpl-r12-v4 and yak-tpl-', 'INFO', $unit('incus.service')],
             ['Daemon started', 'INFO', $unit('incus.service')],
             ['EXT4-fs error', 'WARN', $unit('kernel')],
+            ['audit: apparmor="DENIED" profile="incus-yak-tpl-r7-v3_</var/lib/incus>" comm="yak-tpl-"', 'WARN', $unit('kernel')],
             ['kill failed', 'WARN', $unit('yak-broker.service')],
             ['nested', 'INFO', $unit('yak-broker.service')],
             ['start refused: credential_exposure', 'WARN', $unit('yak-broker.service')],

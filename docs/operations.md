@@ -54,7 +54,7 @@ The broker, wake proxy and terminal bridge are Go binaries built from `broker/` 
 Each runner server runs the OpenTelemetry Collector (`yak_otelcol_version` in `ansible/group_vars/yak.yml`, with the checksum of its package; change both together). It sends to telemetryd over the link, under the name of the runner and the service `yak-runner`:
 
 - CPU, load, memory, the network of physical devices and the root filesystem, every 15 seconds.
-- From the journal, at priority info and above, `incus`, `wg-quick@wg-yak` and `yak-broker`, and at priority warning and above the kernel. Only the message of a line is sent. Of a broker line only its `msg`, `reason` and `error` (no `error` for a failed kill, which holds output from the sandbox), with its level. The output of runner processes, anything else the broker prints (such as a panic) and the kernel's `[UFW ...]` lines stay on the runner. Nothing of `ssh` is sent.
+- From the journal, at priority info and above, `incus`, `wg-quick@wg-yak` and `yak-broker`, and at priority warning and above the kernel. Only the message of a line is sent, with the repository slug cut out of template names (`yak-tpl-<slug>-r7-v3` leaves as `yak-tpl-r7-v3`). Of a broker line only its `msg`, `reason` and `error` (no `error` for a failed kill, which holds output from the sandbox), with its level. The output of runner processes, anything else the broker prints (such as a panic) and the kernel's `[UFW ...]` lines stay on the runner. Nothing of `ssh` is sent.
 
 While the main server is away, the collector keeps up to 200 MB on disk in `/var/lib/otelcol-contrib` and sends it later. It may use 300 MB of memory and half a CPU core.
 

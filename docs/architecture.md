@@ -127,7 +127,7 @@ Real credentials never enter a sandbox.
 
 ## Servers
 
-The main server runs the app, the databases, a broker and sandboxes. An additional server, a runner, runs Incus, a broker and sandboxes only. A WireGuard link connects each runner to the main server: the app reaches the runner's Incus API over it with a client certificate, and the broker of the runner reaches Redis with a user of its own. A runner is trusted less than the main server. It never holds the app's secrets, the admin password of Redis, a Claude credential, the GitHub key, the session store key or the client key of the Incus API. New sandboxes are not placed on runners yet. Setup is in [Add a sandbox server](setup.md#add-a-sandbox-server).
+The main server runs the app, the databases, a broker and sandboxes. An additional server, a runner, runs Incus, a broker and sandboxes only. A WireGuard link connects each runner to the main server: the app reaches the runner's Incus API over it with a client certificate, and the broker of the runner reaches Redis with a user of its own. A runner is trusted less than the main server. It never holds the app's secrets, the admin password of Redis, a Claude credential, the GitHub key, the session store key or the client key of the Incus API. It does hold the checked-out code of every active repository with a current template, private ones included, since it keeps a copy of each template. New sandboxes are not placed on runners yet. Setup is in [Add a sandbox server](setup.md#add-a-sandbox-server).
 
 ## Session store
 
