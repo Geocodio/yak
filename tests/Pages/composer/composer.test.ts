@@ -1,4 +1,5 @@
-import { as, expect, jane, priya, test } from '../support/yak.ts';
+import type { Page } from 'playwright/test';
+import { as, expect, jane, priya, test, type Yak } from '../support/yak.ts';
 import { keptIn } from './helpers.ts';
 
 const messages = '/threads/thread01/messages';
@@ -510,6 +511,55 @@ test.describe('the draft', () => {
         await expect(page.getByTestId('thread-composer-input')).toHaveValue('Not saved yet');
         await page.clock.fastForward(1000);
         await expect.poll(() => yak.sentTo('PUT', drafts).at(-1)?.body).toEqual({ body: 'Not saved yet' });
+    });
+
+    /** The browser drops its own copy of the text once the server has confirmed the save. */
+    const draftIsConfirmed = (page: Page): Promise<void> => expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('yak:thread-draft:')))).toEqual([]);
+
+    /** Holds the next reload of the page back, with the draft as the server had it when the reload asked. */
+    async function reloadThatReads(yak: Yak, draft: string): Promise<() => void> {
+        let release = (): void => {};
+        const released = new Promise<void>((resolve) => (release = resolve));
+        yak.answer('GET', '/threads/thread01', async () => {
+            await released;
+            yak.props.composer.draft = draft;
+            // Its meter shows that the page drew this answer.
+            yak.props.composer.context = { tokens: 50000, input: 0, cacheRead: 50000, cacheCreation: 0 };
+        });
+        const reads = yak.sentTo('GET', '/threads/thread01').length;
+        await yak.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+        await yak.waitForSent('GET', '/threads/thread01', reads + 1);
+
+        return release;
+    }
+
+    test('keeps the last words when a reload that began before they were saved answers late', async ({ yak, page }) => {
+        await yak.open('thread/composer/idle');
+        const input = page.getByTestId('thread-composer-input');
+        const release = await reloadThatReads(yak, 'At what point');
+
+        await input.fill('At what point does Yak do this');
+        await page.clock.fastForward(800);
+        await yak.waitForSent('PUT', drafts);
+        await draftIsConfirmed(page);
+
+        release();
+        await expect(page.getByTestId('composer-context')).toBeVisible();
+
+        await expect(input).toHaveValue('At what point does Yak do this');
+    });
+
+    test('takes a reply from another device that a later reload brings', async ({ yak, page }) => {
+        await yak.open('thread/composer/idle');
+        const input = page.getByTestId('thread-composer-input');
+
+        await input.fill('Typed here');
+        await page.clock.fastForward(800);
+        await yak.waitForSent('PUT', drafts);
+        await draftIsConfirmed(page);
+        (await reloadThatReads(yak, 'Typed here, finished on the phone'))();
+
+        await expect(input).toHaveValue('Typed here, finished on the phone');
     });
 
     test('says so when the draft has not saved for a while, and when it saves again', async ({ yak, page }) => {

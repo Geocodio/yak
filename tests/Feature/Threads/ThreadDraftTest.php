@@ -1,7 +1,9 @@
 <?php
 
 use App\Http\Resources\ThreadComposerData;
+use App\Models\PendingSteeringMessage;
 use App\Models\ThreadDraft;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadFactory;
@@ -66,6 +68,16 @@ it('clears the draft when the reply is sent, and leaves a teammate\'s draft alon
     $this->actingAs($this->user)->postJson("{$this->path}/messages", ['message' => 'hello'])->assertOk();
 
     expect(ThreadDraft::query()->pluck('user_id')->all())->toBe([$teammate->id]);
+});
+
+it('keeps the next reply when it was typed while the message was still on its way', function () {
+    ThreadDraft::factory()->create(['user_id' => $this->user->id, 'thread_id' => $this->thread->id, 'body' => 'hello']);
+    ThreadTurnMessage::created(fn () => ThreadDraft::put($this->user, $this->thread, 'And one more thing'));
+    PendingSteeringMessage::created(fn () => ThreadDraft::put($this->user, $this->thread, 'And one more thing'));
+
+    $this->actingAs($this->user)->postJson("{$this->path}/messages", ['message' => 'hello'])->assertOk();
+
+    expect(ThreadDraft::bodyFor($this->user, $this->thread))->toBe('And one more thing');
 });
 
 it('keeps the draft when a button\'s message is refused', function () {
