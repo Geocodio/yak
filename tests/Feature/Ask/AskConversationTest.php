@@ -278,6 +278,19 @@ describe('the account', function (): void {
         expect(askSessionOf($this->person)->claude_account_id)->toBe($own->id);
     });
 
+    test('the cover of the shared account answers people who picked none, and a picked account stays', function (): void {
+        $cover = ClaudeAccount::factory()->system()->create(['name' => 'Cover']);
+        $shared = ClaudeAccount::query()->where('name', 'Shared')->sole();
+        $shared->forceFill(['covered_by_account_id' => $cover->id, 'covered_until' => now()->addHours(3)])->save();
+        $picker = User::factory()->create();
+        $picker->forceFill(['ask_claude_account_id' => $shared->id])->save();
+
+        askYak($this->person);
+        askYak($picker);
+
+        expect(askSessionOf($this->person)->claude_account_id)->toBe($cover->id)->and(askSessionOf($picker)->claude_account_id)->toBe($shared->id);
+    });
+
     test('an expired token gives an error before anything starts', function (): void {
         $own = ClaudeAccount::factory()->expired()->create(['owner_user_id' => $this->person->id]);
         $this->person->forceFill(['ask_claude_account_id' => $own->id])->save();
