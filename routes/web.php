@@ -27,6 +27,7 @@ use App\Http\Controllers\Api\Cli\TeleportController;
 use App\Http\Controllers\Api\Cli\ThreadLookupController;
 use App\Http\Controllers\AppEmbed\SessionController as AppEmbedSessionController;
 use App\Http\Controllers\ArtifactController;
+use App\Http\Controllers\AskController;
 use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\Auth\LinearOAuthController;
 use App\Http\Controllers\Automations\AutomationController;
@@ -192,6 +193,7 @@ use App\Http\Controllers\WalkthroughController;
 use App\Http\Controllers\YakUpdateController;
 use App\Http\Middleware\BindDeviceToolCaller;
 use App\Http\Middleware\ClientProtocol;
+use App\Http\Middleware\EnsureAskIsOn;
 use App\Mcp\Servers\YakServer;
 use App\Models\User;
 use App\Services\E2e\E2eMode;
@@ -430,6 +432,12 @@ Route::middleware(['auth'])->group(function () {
         ->name('prompts.versions.show')
         ->where('version', '[0-9]+');
     Route::get('palette/search', PaletteSearchController::class)->name('palette.search');
+
+    Route::middleware(EnsureAskIsOn::class)->prefix('ask')->name('ask.')->group(function (): void {
+        Route::get('messages', [AskController::class, 'index'])->name('index');
+        Route::post('messages', [AskController::class, 'store'])->middleware('throttle:30,1')->name('store');
+        Route::post('messages/{message}/stop', [AskController::class, 'stop'])->whereNumber('message')->name('stop');
+    });
     Route::get('pr-reviews', PrReviewFeedbackController::class)->name('pr-reviews');
     Route::post('pr-reviews/suggestions/{suggestion}/apply', [ReviewTuningSuggestionController::class, 'apply'])->middleware('can:manageYak')->name('pr-reviews.suggestions.apply');
     Route::post('pr-reviews/suggestions/{suggestion}/dismiss', [ReviewTuningSuggestionController::class, 'dismiss'])->middleware('can:manageYak')->name('pr-reviews.suggestions.dismiss');

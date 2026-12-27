@@ -1,0 +1,21 @@
+<?php
+
+namespace App\Http\Requests\Ask;
+
+use Illuminate\Foundation\Http\FormRequest;
+
+class AskRequest extends FormRequest
+{
+    /**
+     * @return array<string, list<string>>
+     */
+    public function rules(): array
+    {
+        return [
+            'question' => ['required', 'string', 'max:8000'],
+            // The page the person has open, left out when they do not want Yak to see it.
+            'page_path' => ['nullable', 'string', 'max:500', 'regex:~^/(?!/)[^\s]*$~'],
+            'page_title' => ['nullable', 'string', 'max:200'],
+        ];
+    }
+}

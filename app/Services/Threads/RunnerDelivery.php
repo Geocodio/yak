@@ -91,6 +91,25 @@ class RunnerDelivery
     }
 
     /**
+     * Delivers to a container that was just made, also when one with the same name had a delivery before. Unlike
+     * {@see ensure()}, a whole runner of another version is not enough.
+     */
+    public function deliverToNew(string $container): bool
+    {
+        Cache::forget("runner-delivery:{$container}");
+
+        if (! $this->ensure($container)) {
+            return false;
+        }
+
+        $directory = (string) config('yak.sandbox.runner_bundle_path');
+        $versions = [$this->bundleVersion($directory, 'deps'), $this->bundleVersion($directory, 'src')];
+
+        // Without a whole bundle the image carries no runner, as in development, and the one of the template counts.
+        return in_array(null, $versions, true) || $this->installedVersions($container) === $versions;
+    }
+
+    /**
      * Has the next start look at the sandbox's versions again: the runner there is not the one last delivered.
      */
     public static function forget(Thread $thread): void
