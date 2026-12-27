@@ -11,6 +11,7 @@ use App\Models\Thread;
 use App\Models\ThreadRestoreStep;
 use App\Models\User;
 use App\Services\DeploymentContainerManager;
+use App\Services\Stacks\ChildSpawner;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\Preview\ThreadPreviewWaker;
@@ -121,6 +122,22 @@ it('starts no dev server while a new try builds the sandbox, although the block 
     expect(app(ThreadPreviewWaker::class)->wake($thread)->state)->toBe('waking')
         ->and(app(SandboxManager::class)->calls)->toBe([]);
     Queue::assertNotPushed(StartThreadPreviewJob::class);
+});
+
+it('starts no dev server on the copied sandbox of a sub-thread before its first start ended', function () {
+    Queue::fake();
+    $thread = previewSandboxThread();
+    $thread->update(['start_requested_at' => now()]);
+
+    expect(app(ThreadPreviewWaker::class)->wake($thread)->state)->toBe('waking')
+        ->and(app(SandboxManager::class)->calls)->toBe([]);
+
+    app(ChildSpawner::class)->finishStartRequest($thread->id);
+    queueSandboxOutput("port: 3000\nhealth_probe_path: /up\ncold_start: bin/serve\n");
+    queueSandboxOutput('refused', 7);
+    app(ThreadPreviewWaker::class)->wake($thread);
+
+    Queue::assertPushed(StartThreadPreviewJob::class, 1);
 });
 
 it('returns waiting_for_slot at the cap with nothing to evict', function () {

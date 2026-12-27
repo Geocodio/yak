@@ -833,13 +833,21 @@ class Thread extends Model
         return $restoreBeganAt !== null && ! $this->runs()->where('agent_started_at', '>=', $restoreBeganAt)->exists();
     }
 
-    /** True while the steps that build a running sandbox go on. A step that began too long ago belongs to a job that died. */
+    /**
+     * True while a running sandbox still gets its checkout and setup. The first start of a sub-thread copies the sandbox of
+     * its parent and records no steps; its start request stands until that start ended. A step that began too long ago
+     * belongs to a job that died.
+     */
     public function isSandboxBeingBuilt(): bool
     {
-        return $this->sandbox_state === ThreadSandboxState::Running
-            && $this->restoreSteps()->where('status', RestoreStepStatus::Failed)->doesntExist()
-            && $this->hasUnfinishedRestore()
-            && $this->restoreSteps()->where('started_at', '>=', now()->subSeconds(ThreadPreviewRestore::RUNNING_STEP_SECONDS))->exists();
+        if ($this->sandbox_state !== ThreadSandboxState::Running) {
+            return false;
+        }
+
+        return $this->start_requested_at !== null
+            || ($this->restoreSteps()->where('status', RestoreStepStatus::Failed)->doesntExist()
+                && $this->hasUnfinishedRestore()
+                && $this->restoreSteps()->where('started_at', '>=', now()->subSeconds(ThreadPreviewRestore::RUNNING_STEP_SECONDS))->exists());
     }
 
     /**
