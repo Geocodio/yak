@@ -4,7 +4,9 @@ import { ArrowUpRight, CornerDownRight } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { YakMarkFace } from '@/components/brand/YakMark';
 import { PROMPT_CARD, PromptButton, PromptKeys } from '@/components/start/PromptParts';
+import { ComposerTicket, ComposerTicketEffect } from '@/components/start/linear/ComposerTicket';
 import { useStartField, type StartExample, type StartWork } from '@/components/start/StartFieldContext';
+import { useLinearAnswer } from '@/components/threads/linear/useLinearAnswer';
 import { AttachButton, AttachmentDropOverlay, DraftAttachments } from '@/components/attachments/Attachments';
 import { AttachmentTextarea, type AttachmentTextareaHandle } from '@/components/attachments/AttachmentTextarea';
 import { useAttachmentDraft } from '@/components/attachments/useAttachmentDraft';
@@ -25,9 +27,11 @@ import { WORK_TYPES } from '@/components/threads/threadMarks';
 import { CONTOUR } from '@/lib/contour';
 import { readRemote } from '@/lib/readRemote';
 import { existingWork, store } from '@/routes/threads';
+import { show as showTicket } from '@/routes/threads/linear-tickets';
 import { claudeAccounts } from '@/routes/settings';
 import { addedPullRequestLink, startWorkLabel, workNote, workOfPullRequest, type PullRequestLink } from '@/threads/existingWork';
 import type { OpenWorkList, PickedWork } from '@/types/existing-work';
+import type { LinearTicketText, PickedTicket } from '@/types/linear';
 import type { SharedProps } from '@/types/shared';
 import type { NewThreadPageData, SharedFile } from '@/types/threads';
 
@@ -62,6 +66,8 @@ export function StartThreadForm({
     isQueueing = false,
     example,
     startWork,
+    pickedTicket = null,
+    onTicketDrop,
     initialDescription = '',
     initialMode,
     initialPullRequest,
@@ -87,6 +93,9 @@ export function StartThreadForm({
     example?: StartExample;
     /** A pull request picked outside the composer, which the thread continues. */
     startWork?: StartWork;
+    /** The Linear ticket the thread starts from. */
+    pickedTicket?: PickedTicket | null;
+    onTicketDrop?: () => void;
     /** Text the description starts with. */
     initialDescription?: string;
     /** The mode the form opens with; it wins over the saved draft's mode. */
@@ -179,6 +188,9 @@ export function StartThreadForm({
     const effectiveEffort = form.data.effort ?? chosenAccount?.defaultEffort ?? defaults?.effort ?? null;
     // Work belongs to one repository, so another primary repository puts it aside.
     const work = !isIdea && pickedWork?.repo === form.data.repo ? pickedWork : null;
+    // An idea starts from nothing but a thought, so the ticket waits until the person picks another mode.
+    const ticket = isIdea ? null : pickedTicket;
+    const { answer: ticketAnswer, retry: retryTicket } = useLinearAnswer<LinearTicketText>(pickedTicket === null ? null : showTicket.url(pickedTicket.ticket.identifier));
     const existingThread = work !== null && !isStartingAnyway ? work.thread : null;
     const isPublicByRepo = new Map(repos.map((repo) => [repo.slug, repo.isPublic]));
     const badgedSlugs = repos.filter((repo) => repo.isPublic && !repo.isVisibilityUnknown).map((repo) => repo.slug);
@@ -188,7 +200,7 @@ export function StartThreadForm({
     const hasUsableRepository = existingThread === null && findingNumber === null && !noRepos && form.data.repo !== '' && !isBlocked && !isCheckingRestored && !hasSeveralPublic;
     const characters = [...form.data.description].length;
     const isTooLong = characters > MAX_DESCRIPTION;
-    const canSubmit = !noAccounts && !isTooLong && !broughtFiles.isLoading && form.data.description.trim().length >= 3 && (isIdea || hasUsableRepository);
+    const canSubmit = !noAccounts && !isTooLong && !broughtFiles.isLoading && (ticket === null ? form.data.description.trim().length >= 3 : ticketAnswer?.data != null) && (isIdea || hasUsableRepository);
 
     const isResearch = form.data.mode === 'research';
     const contextRepos = extras.filter((extra) => isResearch || extra.role === 'context');
@@ -251,6 +263,32 @@ export function StartThreadForm({
         // Only a new id is a new pick.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [startWork?.id]);
+
+    /** The repository before the ticket, for when the person drops the ticket again. */
+    const repositoryBeforeTicket = useRef<string | null>(null);
+    useEffect(() => {
+        if (pickedTicket === null) {
+            return;
+        }
+        repositoryBeforeTicket.current ??= form.data.repo;
+        // A ticket of a team that the person never worked for says nothing about its code, so they choose.
+        const suggested = repos.find(({ slug }) => slug === pickedTicket.repository)?.slug ?? (repos.length === 1 ? repos[0].slug : '');
+        form.clearErrors();
+        form.setData((data) => ({ ...data, repo: suggested, mode: data.mode === 'idea' ? 'fix' : data.mode, repositories: data.repositories.filter((extra) => extra.repo !== suggested) }));
+        textareaRef.current?.focus();
+        field?.wave();
+        // Only another ticket is a new pick.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [pickedTicket?.ticket.id]);
+
+    const dropTicket = () => {
+        const before = repositoryBeforeTicket.current;
+        repositoryBeforeTicket.current = null;
+        form.clearErrors();
+        form.setData((data) => (data.repo === '' && before !== null ? { ...data, repo: before } : data));
+        onTicketDrop?.();
+        textareaRef.current?.focus();
+    };
 
     /** Picks the pull request of a link, and gives the reason when the thread cannot continue it. A later pick wins. */
     const pickLink = async ({ repo: linkedRepo, number }: PullRequestLink): Promise<string | null> => {
@@ -371,6 +409,7 @@ export function StartThreadForm({
             attachment_refs: draft.refs,
             visibility,
             ...(follows === null ? {} : { follows: follows.id }),
+            ...(ticket === null ? {} : { linear_issue: ticket.ticket.identifier }),
             ...(work === null ? {} : work.pullRequest === null ? { branch: work.branch } : { pull_request: work.pullRequest.number }),
         }));
         form.post(store.url(), {
@@ -410,7 +449,7 @@ export function StartThreadForm({
         }
     };
 
-    const error = Object.entries(errors).find(([key]) => key.startsWith('repositories'))?.[1] ?? errors.repos ?? errors.claude_account_id ?? errors.pull_request ?? errors.branch ?? errors.repo ?? errors.description ?? errors.model ?? errors.effort ?? errors.mode ?? errors.follows;
+    const error = Object.entries(errors).find(([key]) => key.startsWith('repositories'))?.[1] ?? errors.repos ?? errors.claude_account_id ?? errors.pull_request ?? errors.branch ?? errors.repo ?? errors.linear_issue ?? errors.description ?? errors.model ?? errors.effort ?? errors.mode ?? errors.follows;
 
     const startLabel = isIdea ? 'Start idea' : work !== null ? startWorkLabel(work, isResearch, isQueueing) : `${isQueueing ? 'Queue' : 'Start'} ${isResearch ? 'research' : 'change'}`;
     const isStartDisabled = !canSubmit || isStarting;
@@ -429,6 +468,7 @@ export function StartThreadForm({
                 {...draft.dropzoneProps}
             >
                 <AttachmentDropOverlay draft={draft} />
+                {ticket !== null && <ComposerTicket picked={ticket} answer={ticketAnswer} onRetry={retryTicket} onDrop={dropTicket} onStartAnyway={submit} />}
                 <div className="flex items-start gap-3 px-4 pb-1 pt-4">
                     <YakMarkFace className="-mt-px size-[30px] shrink-0" />
                     <AttachmentTextarea
@@ -438,7 +478,7 @@ export function StartThreadForm({
                         mentions={repositoryMentions}
                         rows={3}
                         autoFocus={autoFocus}
-                        placeholder={isIdea ? 'What if customers could...' : work !== null ? 'What should Yak do next on this work?' : 'What should Yak do? Say what is wrong or what you want, and where to look if you know.'}
+                        placeholder={isIdea ? 'What if customers could...' : ticket !== null ? 'Anything to add? Yak reads the ticket, its comments and its images.' : work !== null ? 'What should Yak do next on this work?' : 'What should Yak do? Say what is wrong or what you want, and where to look if you know.'}
                         value={form.data.description}
                         onValueChange={changeDescription}
                         onFocus={() => field?.wave()}
@@ -535,6 +575,7 @@ export function StartThreadForm({
                         />
                     </div>
                 )}
+                {ticket !== null && <ComposerTicketEffect picked={ticket} repo={form.data.repo} takenBy={ticketAnswer?.data?.takenBy ?? null} />}
                 {hasSeveralPublic && (
                     <p className="border-t border-hair bg-fail-soft px-3.5 py-2.5 text-[12.5px] leading-normal text-fail" id="public-repos-refusal" role="alert" data-testid="public-repos-refusal">
                         {ONE_THREAD_EACH}

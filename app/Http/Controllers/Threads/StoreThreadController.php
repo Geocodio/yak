@@ -7,14 +7,19 @@ use App\Enums\TaskMode;
 use App\Enums\ThreadVisibility;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Threads\StoreThreadRequest;
+use App\Jobs\Threads\LinkThreadLinearIssueJob;
+use App\Models\ActionRun;
 use App\Models\TaskAttachment;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Linear\LinearTickets;
+use App\Services\Remote\ActionRuns;
 use App\Services\Threads\ExistingWork\ResolveExistingWork;
 use App\Services\Threads\ThreadAccountUnavailable;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadStarter;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -29,10 +34,12 @@ class StoreThreadController extends Controller
         $branch = $validated['branch'] ?? null;
         $continues = $pullRequest === null && $branch === null ? null : new PendingExistingWork($pullRequest, $branch);
 
+        $starter = $request->user() ?? abort(403);
+        $ticket = $validated['linear_issue'] ?? null;
+        $ticketText = $ticket === null ? null : $this->ticketText($starter, $ticket, $validated);
         $attachments = TaskAttachment::storeFromRequest($request);
 
         $follows = $this->follows($request);
-        $starter = $request->user() ?? abort(403);
         $visibility = $this->visibility($validated['visibility'] ?? ($request->isIdea() ? ThreadVisibility::Private->value : null), $follows, $starter);
 
         try {
@@ -40,7 +47,7 @@ class StoreThreadController extends Controller
                 $starter,
                 $validated['repo'],
                 $request->isIdea() ? TaskMode::Fix : TaskMode::from($validated['mode']),
-                $validated['description'],
+                $ticketText['text'] ?? $validated['description'],
                 isset($validated['claude_account_id']) ? (int) $validated['claude_account_id'] : null,
                 $validated['model'] ?? null,
                 $attachments,
@@ -50,6 +57,7 @@ class StoreThreadController extends Controller
                 pendingExistingWork: $continues,
                 visibility: $visibility,
                 isPublishConfirmed: $visibility === ThreadVisibility::Private && ($follows === null || ! ThreadPublishGuard::waitsForOwner($follows)),
+                context: ($ticketText['images'] ?? []) === [] ? null : ['linear_images' => $ticketText['images']],
                 isIdea: $request->isIdea(),
             );
         } catch (Throwable $exception) {
@@ -65,11 +73,29 @@ class StoreThreadController extends Controller
             $this->rememberPicks($starter, $validated, $follows);
         }
 
+        if ($ticket !== null) {
+            ActionRuns::startAndDispatch($thread, LinkThreadLinearIssueJob::kindFor($ticket), $starter, fn (ActionRun $run) => LinkThreadLinearIssueJob::dispatch($run->id, $thread->id, $starter->id, $ticket));
+        }
+
         if ($continues !== null) {
             ResolveExistingWork::start($thread, $continues, $request->user());
         }
 
         return redirect()->route('threads.show', $thread);
+    }
+
+    /**
+     * The first message of a thread for a Linear ticket, from the text that a job read when the person picked it.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array{text: string, images: list<array{reference: string, url: string, name: string}>}
+     */
+    private function ticketText(User $starter, string $ticket, array $validated): array
+    {
+        $attachedImages = max([0, ...array_map(fn (mixed $reference): int => (int) Str::after((string) $reference, 'Image #'), array_values((array) ($validated['attachment_refs'] ?? [])))]);
+
+        return app(LinearTickets::class)->startingText($starter, $ticket, (string) ($validated['description'] ?? ''), $attachedImages)
+            ?? throw ValidationException::withMessages(['linear_issue' => "Linear has not sent the text of {$ticket} yet. Your note is still here. Try again in a moment."]);
     }
 
     /**

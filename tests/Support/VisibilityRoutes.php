@@ -303,6 +303,8 @@ class VisibilityRoutes
             'threads.new', 'threads.store', 'threads.repository-access', 'threads.repository-setup',
             // Names the threads that work on a pull request; ExistingWorkListTest covers what a private one gives away.
             'threads.existing-work', 'threads.my-pull-requests',
+            // The viewer's own Linear tickets; LinearTicketsTest covers that a private thread leaves no trace on them.
+            'threads.linear-tickets', 'threads.linear-tickets.show', 'threads.linear-people', 'threads.linear-people.pick',
             // Device-token protocol for the app: phones, no web session; instance is public discovery, me reads the device owner only.
             'app.instance', 'app.device.code', 'app.device.token', 'app.device.pair', 'app.me', 'app.device.destroy', 'app.action-runs.show',
             // A queued action's run: the person who started it or anyone who may view its thread; ActionRunTest covers a stranger.

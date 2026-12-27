@@ -51,6 +51,8 @@ import files from './files'
 import stepImages from './step-images'
 import terminalSessions from './terminal-sessions'
 import repositoryAccessE0c408 from './repository-access'
+import linearTicketsAc306f from './linear-tickets'
+import linearPeopleFf978c from './linear-people'
 import repositories from './repositories'
 import pullRequests from './pull-requests'
 /**
@@ -679,7 +681,7 @@ log.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Threads\NewThreadController::__invoke
-* @see app/Http/Controllers/Threads/NewThreadController.php:18
+* @see app/Http/Controllers/Threads/NewThreadController.php:19
 * @route '/threads/new'
 */
 export const newMethod = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -694,7 +696,7 @@ newMethod.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\NewThreadController::__invoke
-* @see app/Http/Controllers/Threads/NewThreadController.php:18
+* @see app/Http/Controllers/Threads/NewThreadController.php:19
 * @route '/threads/new'
 */
 newMethod.url = (options?: RouteQueryOptions) => {
@@ -703,7 +705,7 @@ newMethod.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Threads\NewThreadController::__invoke
-* @see app/Http/Controllers/Threads/NewThreadController.php:18
+* @see app/Http/Controllers/Threads/NewThreadController.php:19
 * @route '/threads/new'
 */
 newMethod.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -713,7 +715,7 @@ newMethod.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Threads\NewThreadController::__invoke
-* @see app/Http/Controllers/Threads/NewThreadController.php:18
+* @see app/Http/Controllers/Threads/NewThreadController.php:19
 * @route '/threads/new'
 */
 newMethod.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -723,7 +725,7 @@ newMethod.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Threads\StoreThreadController::__invoke
-* @see app/Http/Controllers/Threads/StoreThreadController.php:23
+* @see app/Http/Controllers/Threads/StoreThreadController.php:28
 * @route '/threads'
 */
 export const store = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -738,7 +740,7 @@ store.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\StoreThreadController::__invoke
-* @see app/Http/Controllers/Threads/StoreThreadController.php:23
+* @see app/Http/Controllers/Threads/StoreThreadController.php:28
 * @route '/threads'
 */
 store.url = (options?: RouteQueryOptions) => {
@@ -747,7 +749,7 @@ store.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Threads\StoreThreadController::__invoke
-* @see app/Http/Controllers/Threads/StoreThreadController.php:23
+* @see app/Http/Controllers/Threads/StoreThreadController.php:28
 * @route '/threads'
 */
 store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -1590,6 +1592,94 @@ myPullRequests.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => 
 })
 
 /**
+* @see \App\Http\Controllers\Threads\LinearTicketController::linearTickets
+* @see app/Http/Controllers/Threads/LinearTicketController.php:19
+* @route '/threads/new/linear-tickets'
+*/
+export const linearTickets = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: linearTickets.url(options),
+    method: 'get',
+})
+
+linearTickets.definition = {
+    methods: ["get","head"],
+    url: '/threads/new/linear-tickets',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+* @see \App\Http\Controllers\Threads\LinearTicketController::linearTickets
+* @see app/Http/Controllers/Threads/LinearTicketController.php:19
+* @route '/threads/new/linear-tickets'
+*/
+linearTickets.url = (options?: RouteQueryOptions) => {
+    return linearTickets.definition.url + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Threads\LinearTicketController::linearTickets
+* @see app/Http/Controllers/Threads/LinearTicketController.php:19
+* @route '/threads/new/linear-tickets'
+*/
+linearTickets.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: linearTickets.url(options),
+    method: 'get',
+})
+
+/**
+* @see \App\Http\Controllers\Threads\LinearTicketController::linearTickets
+* @see app/Http/Controllers/Threads/LinearTicketController.php:19
+* @route '/threads/new/linear-tickets'
+*/
+linearTickets.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: linearTickets.url(options),
+    method: 'head',
+})
+
+/**
+* @see \App\Http\Controllers\Threads\LinearTicketController::linearPeople
+* @see app/Http/Controllers/Threads/LinearTicketController.php:29
+* @route '/threads/new/linear-people'
+*/
+export const linearPeople = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: linearPeople.url(options),
+    method: 'get',
+})
+
+linearPeople.definition = {
+    methods: ["get","head"],
+    url: '/threads/new/linear-people',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+* @see \App\Http\Controllers\Threads\LinearTicketController::linearPeople
+* @see app/Http/Controllers/Threads/LinearTicketController.php:29
+* @route '/threads/new/linear-people'
+*/
+linearPeople.url = (options?: RouteQueryOptions) => {
+    return linearPeople.definition.url + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Threads\LinearTicketController::linearPeople
+* @see app/Http/Controllers/Threads/LinearTicketController.php:29
+* @route '/threads/new/linear-people'
+*/
+linearPeople.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: linearPeople.url(options),
+    method: 'get',
+})
+
+/**
+* @see \App\Http\Controllers\Threads\LinearTicketController::linearPeople
+* @see app/Http/Controllers/Threads/LinearTicketController.php:29
+* @route '/threads/new/linear-people'
+*/
+linearPeople.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: linearPeople.url(options),
+    method: 'head',
+})
+
+/**
 * @see \App\Http\Controllers\Threads\RepositorySetupStatusController::__invoke
 * @see app/Http/Controllers/Threads/RepositorySetupStatusController.php:16
 * @route '/threads/new/repository-setup'
@@ -1634,7 +1724,7 @@ repositorySetup.head = (options?: RouteQueryOptions): RouteDefinition<'head'> =>
 })
 
 /**
-* @see routes/web.php:836
+* @see routes/web.php:854
 * @route '/threads/{unknownThread}'
 */
 export const unknown = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1648,7 +1738,7 @@ unknown.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:836
+* @see routes/web.php:854
 * @route '/threads/{unknownThread}'
 */
 unknown.url = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -1674,7 +1764,7 @@ unknown.url = (args: { unknownThread: string | number } | [unknownThread: string
 }
 
 /**
-* @see routes/web.php:836
+* @see routes/web.php:854
 * @route '/threads/{unknownThread}'
 */
 unknown.get = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1683,7 +1773,7 @@ unknown.get = (args: { unknownThread: string | number } | [unknownThread: string
 })
 
 /**
-* @see routes/web.php:836
+* @see routes/web.php:854
 * @route '/threads/{unknownThread}'
 */
 unknown.head = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1770,6 +1860,8 @@ const threads = {
     repositoryAccess: Object.assign(repositoryAccess, repositoryAccessE0c408),
     existingWork: Object.assign(existingWork, existingWork),
     myPullRequests: Object.assign(myPullRequests, myPullRequests),
+    linearTickets: Object.assign(linearTickets, linearTicketsAc306f),
+    linearPeople: Object.assign(linearPeople, linearPeopleFf978c),
     repositorySetup: Object.assign(repositorySetup, repositorySetup),
     repositories: Object.assign(repositories, repositories),
     pullRequests: Object.assign(pullRequests, pullRequests),

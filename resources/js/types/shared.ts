@@ -36,7 +36,7 @@ export type SharedProps = {
     threadList: ThreadListData | null;
     /** Present only while the person's look is not the default. */
     look?: LookView;
-    newThread?: Omit<NewThreadPageData, 'emailToYakAddress'>;
+    newThread?: Omit<NewThreadPageData, 'emailToYakAddress'> & { /** Whether the start screen has Linear tickets to start from. */ hasLinear?: boolean };
     operationsPanel: OperationsPanelData | null;
     setup: SetupProps | null;
     /** Null for a guest and inside the phone's web view. */

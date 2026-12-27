@@ -97,6 +97,14 @@ final class RemoteRead
     }
 
     /**
+     * The last good data however old it is, without queueing anything; null when nothing was ever read.
+     */
+    public static function lastGood(string $key): mixed
+    {
+        return self::entry($key)['data'] ?? null;
+    }
+
+    /**
      * Stores data a job already has, as a fresh successful read.
      */
     public static function put(string $key, mixed $data): void
