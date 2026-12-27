@@ -468,7 +468,7 @@ class SandboxSecrets
                 $isSure = (($isWholeLogin || $holdsLogin) && preg_match('/(?<!\S)machine "?(?:localhost|[^\s"]+\.[a-z0-9-]+)(?::\d+)?"?(?: |$)/i', $comment) === 1)
                     || ($isWholeLogin && preg_match("/^(?:machine \\S+|default) (?:{$user}|password \\S+ (?:login|account) )/", $comment) === 1)
                     || ($isWholeLogin && ($switchedOff === 'opened' || $isWaiting) && preg_match("/^{$user}/", $comment) === 1)
-                    || ($isWholeLogin && $switchedOff === 'opened' && preg_match("/^[ \\t]*#+[ \\t]*{$user}/", $lines[$number + 1] ?? '') === 1);
+                    || ($isWholeLogin && $switchedOff === 'opened' && preg_match("/^#+ ?{$user}/", trim((string) preg_replace('/\s+/', ' ', $lines[$number + 1] ?? ''))) === 1);
                 $switchedOff = match (true) {
                     $isSure || ($isWholeLogin && $switchedOff === 'sure') => 'sure',
                     $isWholeLogin && preg_match($switchedOff === 'opened' ? '/^(?:default|machine|port|protocol)\b/' : '/^(?:default|machine)\b/', $comment) === 1 => 'opened',
