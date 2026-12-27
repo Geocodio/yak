@@ -334,17 +334,17 @@ it('re-checks only quiet open threads with a calm record', function () {
     $dusty = Thread::factory()->create(['last_activity_at' => $old]);
     $important = Thread::factory()->create(['last_activity_at' => $old]);
     $closed = Thread::factory()->closed()->create(['last_activity_at' => $old]);
+    $merged = Thread::factory()->create(['last_activity_at' => $old]);
 
-    foreach ([[$quiet, 'your_turn', false], [$recent, 'your_turn', false], [$prQuiet, 'working', false], [$dusty, 'your_turn', true], [$important, 'needs_you', false], [$closed, 'your_turn', false]] as [$thread, $state, $isDusty]) {
+    foreach ([[$quiet, 'your_turn', false], [$merged, 'merged', false], [$recent, 'your_turn', false], [$prQuiet, 'working', false], [$dusty, 'your_turn', true], [$important, 'needs_you', false], [$closed, 'your_turn', false]] as [$thread, $state, $isDusty]) {
         ThreadViewerState::query()->create(['thread_id' => $thread->id, 'user_id' => $this->owner->id, 'state' => $state, 'is_dusty' => $isDusty, 'state_since' => now()]);
     }
 
-    releaseStateLocks($quiet, $recent, $prQuiet, $dusty, $important, $closed);
+    releaseStateLocks($quiet, $merged, $recent, $prQuiet, $dusty, $important, $closed);
     Bus::fake([RecordThreadStatesJob::class]);
     $this->artisan(RecordThreadDust::class)->assertSuccessful();
 
-    Bus::assertDispatched(RecordThreadStatesJob::class, 1);
-    Bus::assertDispatched(RecordThreadStatesJob::class, fn (RecordThreadStatesJob $job) => $job->rootThreadId === $quiet->id);
+    expect(Bus::dispatched(RecordThreadStatesJob::class)->pluck('rootThreadId')->all())->toEqualCanonicalizing([$quiet->id, $merged->id]);
 });
 
 it('pushes when CI fails for good but not when it passes', function () {
