@@ -196,12 +196,12 @@ it('keeps serving a ready preview while the expired health check is renewed in t
     app(ThreadPreviewWaker::class)->wake($thread);
     Queue::fake();
 
-    expect(app(ThreadPreviewWaker::class)->requestWake($thread)->state)->toBe('ready');
+    expect(app(ThreadPreviewWaker::class)->requestWake($thread, acceptsExpiredCheck: true)->state)->toBe('ready');
     Queue::assertNothingPushed();
 
     $this->travel(31)->seconds();
 
-    $outcome = app(ThreadPreviewWaker::class)->requestWake($thread);
+    $outcome = app(ThreadPreviewWaker::class)->requestWake($thread, acceptsExpiredCheck: true);
 
     expect($outcome->state)->toBe('ready')->and($outcome->port)->toBe(3000);
     Queue::assertPushed(WakeThreadPreviewJob::class, 1);
@@ -218,7 +218,7 @@ it('stops serving a preview once the renewed health check failed', function () {
 
     app(ThreadPreviewWaker::class)->wake($thread);
 
-    expect(app(ThreadPreviewWaker::class)->requestWake($thread)->state)->toBe('waking');
+    expect(app(ThreadPreviewWaker::class)->requestWake($thread, acceptsExpiredCheck: true)->state)->toBe('waking');
 });
 
 it('shows the waking page after the sandbox was paused and resumed since the last health check', function () {
@@ -229,5 +229,16 @@ it('shows the waking page after the sandbox was paused and resumed since the las
     $this->travel(31)->seconds();
     $thread->forceFill(['sandbox_state_changed_at' => now()])->save();
 
+    expect(app(ThreadPreviewWaker::class)->requestWake($thread, acceptsExpiredCheck: true)->state)->toBe('waking');
+});
+
+it('makes a caller without a retry page wait for the renewed health check', function () {
+    $thread = previewSandboxThread(['sandbox_ip' => '10.0.0.7', 'sandbox_state_changed_at' => now()->subMinute()]);
+    queueHealthyPreview();
+    app(ThreadPreviewWaker::class)->wake($thread);
+    Queue::fake();
+    $this->travel(31)->seconds();
+
     expect(app(ThreadPreviewWaker::class)->requestWake($thread)->state)->toBe('waking');
+    Queue::assertPushed(WakeThreadPreviewJob::class, 1);
 });

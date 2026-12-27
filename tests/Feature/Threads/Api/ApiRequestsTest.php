@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\Threads\Api\ApiRequests;
 use App\Services\Threads\Api\SandboxCurl;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
+use App\Services\Threads\Preview\ThreadPreviewWaker;
 use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\ThreadEventPublisher;
 use Illuminate\Support\Facades\DB;
@@ -334,4 +335,16 @@ it('tells the parent thread too when a sub-thread request changes', function () 
     app(ApiRequests::class)->send($thread, apiInput(), $this->person, '00000000-0000-4000-8000-000000000001');
 
     expect($published)->toContain([$thread->id, 'api_requests.changed'], [$parent->id, 'api_requests.changed']);
+});
+
+it('leaves a request waiting while the expired health check of the app is renewed', function () {
+    $thread = previewSandboxThread(['sandbox_ip' => '10.0.0.7', 'sandbox_state_changed_at' => now()->subMinute()]);
+    queueHealthyPreview();
+    app(ThreadPreviewWaker::class)->wake($thread);
+    $this->travel(31)->seconds();
+
+    $response = $this->requests->send($thread, apiInput(), $this->person, '00000000-0000-4000-8000-000000000001');
+
+    expect($response->state)->toBe(ApiResponseState::Waiting);
+    Queue::assertNotPushed(SendApiRequestJob::class);
 });
