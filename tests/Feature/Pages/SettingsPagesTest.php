@@ -337,13 +337,13 @@ it('saves the system page of an admin with awake sandboxes', function (): void {
         Thread::factory()->create(['owner_user_id' => $this->priya->id, 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => "yak-thread-{$index}"]);
     }
 
-    SavedPage::matches('settings/system', $this->get('/system'), ['/telemetry-ui/api/v2/bootstrap']);
+    SavedPage::matches('settings/system', $this->get('/system/p/dashboard'), ['/telemetry-ui/api/v2/bootstrap']);
 });
 
 it('saves the system page of a member', function (): void {
     $this->actingAs($this->priya);
 
-    SavedPage::matches('settings/system-member', $this->get('/system'), ['/telemetry-ui/api/v2/bootstrap']);
+    SavedPage::matches('settings/system-member', $this->get('/system/p/dashboard'), ['/telemetry-ui/api/v2/bootstrap']);
 });
 
 it('saves the skills page', function (): void {

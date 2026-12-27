@@ -125,7 +125,7 @@ test('a private thread is missing from the thread log, costs, analytics and syst
             ->where('summary.claudeCode.amount', 1));
         $this->get('/analytics')->assertInertia(fn (Assert $page) => $page
             ->where('filters.repos', ['acme/api']));
-        $this->get('/system')->assertOk()->assertDontSee('secret/repo');
+        $this->get('/system/servers')->assertOk()->assertDontSee('secret/repo');
     }
 
     $this->actingAs($owner);

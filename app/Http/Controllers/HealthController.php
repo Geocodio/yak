@@ -24,6 +24,7 @@ class HealthController extends Controller
         'queue-worker' => 'troubleshooting',
         'last-task-completed' => 'troubleshooting',
         'incus-daemon' => 'architecture.sandbox',
+        'sandbox-servers' => 'architecture.sandbox',
         'sandbox-base-template' => 'architecture.sandbox',
         'claude-accounts' => 'accounts',
         'repositories' => 'repositories',

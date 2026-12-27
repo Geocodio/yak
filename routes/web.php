@@ -87,7 +87,9 @@ use App\Http\Controllers\Repositories\RepositoryDatasetController;
 use App\Http\Controllers\Repositories\RepositoryRunController;
 use App\Http\Controllers\Repositories\RepositorySettingsController;
 use App\Http\Controllers\Repositories\SentryAlertController;
+use App\Http\Controllers\RetryTemplateCopyController;
 use App\Http\Controllers\ReviewPillController;
+use App\Http\Controllers\ServersController;
 use App\Http\Controllers\Settings\ConnectionController;
 use App\Http\Controllers\Settings\ConnectionSignInController;
 use App\Http\Controllers\Settings\McpServerController;
@@ -376,6 +378,9 @@ Route::middleware(['auth'])->group(function () {
     Route::post('changelog/dismiss', [ChangelogController::class, 'dismiss'])->name('changelog.dismiss');
 
     Route::get('health', [HealthController::class, 'index'])->name('health');
+    Route::get('system/servers', [ServersController::class, 'index'])->name('servers.index');
+    Route::get('system/servers/{server}', [ServersController::class, 'show'])->name('servers.show');
+    Route::post('system/servers/{server}/copies/{copy}/retry', RetryTemplateCopyController::class)->middleware('can:manageYak')->name('servers.copies.retry');
     Route::get('system/{path?}', SystemController::class)->where('path', '.*')->name('system');
     Route::post('health/refresh', [HealthController::class, 'refreshAll'])->name('health.refresh');
     Route::post('health/{check}/refresh', [HealthController::class, 'refreshOne'])->name('health.check.refresh');

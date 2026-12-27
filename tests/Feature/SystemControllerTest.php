@@ -1,19 +1,13 @@
 <?php
 
-use App\Enums\ThreadSandboxState;
-use App\Models\Thread;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 
-it('opens the system section on the package system page', function () {
+it('leads the old system pages to the servers page', function (string $path) {
     $this->actingAs(User::factory()->create())
-        ->get(route('system'))
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('System/Index')
-            ->where('telemetryBase', '/telemetry-ui')
-            ->where('path', 'p/system'));
-});
+        ->get($path)
+        ->assertRedirect(route('servers.index'));
+})->with(['/system', '/system/p/system', '/system/p/hosts']);
 
 it('serves the package pages under the system section', function (string $path) {
     $this->actingAs(User::factory()->create())
@@ -29,7 +23,7 @@ it('refuses paths the package does not serve', function () {
 });
 
 it('redirects guests away from the system section', function () {
-    $this->get(route('system'))->assertRedirect(route('login'));
+    $this->get(route('servers.index'))->assertRedirect(route('login'));
 });
 
 it('lets signed-in users read the telemetry api', function () {
@@ -63,27 +57,3 @@ it('refuses ids that could steer the package api elsewhere', function (string $p
     'query characters' => 'errors/abc%3Fx%3D1',
     'empty id' => 'traces/',
 ]);
-
-it('gives admins the awake slots as counts only and members null', function () {
-    $admin = User::factory()->create();
-    $other = User::factory()->create(['name' => 'Tessa Teammate']);
-    config(['claude-accounts.admin_user_ids' => [$admin->id], 'yak.threads.awake_cap' => 8, 'yak.threads.person_awake_cap' => 4]);
-    Thread::factory()->private($other)->create(['title' => 'Secret pricing plan', 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'yak-thread-a']);
-    Thread::factory()->paused()->create(['owner_user_id' => $other->id]);
-    Thread::factory()->create(['owner_user_id' => $admin->id, 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'yak-thread-b']);
-    Thread::factory()->create(['owner_user_id' => null, 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'yak-thread-c']);
-
-    $response = $this->actingAs($admin)->get(route('system'));
-
-    $response->assertInertia(fn (Assert $page) => $page
-        ->where('awakeSlots.total', 8)
-        ->where('awakeSlots.used', 4)
-        ->where('awakeSlots.perPersonCap', 4)
-        ->where('awakeSlots.people.0.name', 'Tessa Teammate')
-        ->where('awakeSlots.people.0.initials', 'TT')
-        ->where('awakeSlots.people.0.awake', 2));
-    expect($response->getContent())->not->toContain('Secret pricing plan');
-
-    $this->actingAs(User::factory()->create())->get(route('system'))
-        ->assertInertia(fn (Assert $page) => $page->where('awakeSlots', null));
-});

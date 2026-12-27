@@ -22,6 +22,8 @@ import Ideas from './Ideas'
 import YakUpdateController from './YakUpdateController'
 import ChangelogController from './ChangelogController'
 import HealthController from './HealthController'
+import ServersController from './ServersController'
+import RetryTemplateCopyController from './RetryTemplateCopyController'
 import SystemController from './SystemController'
 import ChannelController from './ChannelController'
 import SkillController from './SkillController'
@@ -30,6 +32,7 @@ import PromptController from './PromptController'
 import PromptPreviewController from './PromptPreviewController'
 import PromptVersionController from './PromptVersionController'
 import PaletteSearchController from './PaletteSearchController'
+import AskController from './AskController'
 import Devices from './Devices'
 import Cli from './Cli'
 import Api from './Api'
@@ -63,6 +66,8 @@ const Controllers = {
     YakUpdateController: Object.assign(YakUpdateController, YakUpdateController),
     ChangelogController: Object.assign(ChangelogController, ChangelogController),
     HealthController: Object.assign(HealthController, HealthController),
+    ServersController: Object.assign(ServersController, ServersController),
+    RetryTemplateCopyController: Object.assign(RetryTemplateCopyController, RetryTemplateCopyController),
     SystemController: Object.assign(SystemController, SystemController),
     ChannelController: Object.assign(ChannelController, ChannelController),
     SkillController: Object.assign(SkillController, SkillController),
@@ -71,6 +76,7 @@ const Controllers = {
     PromptPreviewController: Object.assign(PromptPreviewController, PromptPreviewController),
     PromptVersionController: Object.assign(PromptVersionController, PromptVersionController),
     PaletteSearchController: Object.assign(PaletteSearchController, PaletteSearchController),
+    AskController: Object.assign(AskController, AskController),
     Devices: Object.assign(Devices, Devices),
     Cli: Object.assign(Cli, Cli),
     Api: Object.assign(Api, Api),
