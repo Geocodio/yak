@@ -12,6 +12,7 @@ use App\Services\Ask\AskRoom;
 use App\Services\Ask\AskSandboxes;
 use App\Services\Threads\SandboxCapacity;
 use Illuminate\Contracts\Queue\Job;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -185,6 +186,33 @@ test('the room is made once from the base template, with nothing private in it',
 
     Process::assertRan(fn ($process): bool => str_starts_with(askCommand($process), 'incus copy yak-base') && str_contains(askCommand($process), AskRoom::name()));
     Process::assertRan(fn ($process): bool => str_contains(askCommand($process), 'incus file delete ' . AskRoom::name() . '/home/yak/mcp-config.json'));
+});
+
+test('a room without the runner of this version is never used, because an older one gives Claude its own tools', function (string $installed, bool $isUsed): void {
+    $directory = sys_get_temp_dir() . '/ask-runner-' . Str::random(8);
+    File::makeDirectory($directory);
+    foreach (['deps', 'src'] as $part) {
+        File::put("{$directory}/{$part}.version", "new\n");
+        File::put("{$directory}/{$part}.tgz", '');
+    }
+    config(['yak.sandbox.runner_bundle_path' => $directory]);
+    Cache::put('runner-delivery:' . AskRoom::name(), 'new:new', 3600);
+    // The push itself fails, and the runner of the template is whole.
+    askHost(['incus list ' . AskRoom::PREFIX => '', 'incus file push' => Process::result('', 'no', 1), '.deps-version 2>' => $installed]);
+
+    $room = rescue(fn () => app(AskRoom::class)->ensure(), null, false);
+    File::deleteDirectory($directory);
+
+    expect($room !== null)->toBe($isUsed);
+    $isUsed ?: Process::assertRan(fn ($process): bool => str_starts_with(askCommand($process), 'incus delete ' . AskRoom::PREFIX));
+})->with(['the runner of the template' => ["old\nold\n", false], 'the runner of this version' => ["new\nnew\n", true]]);
+
+test('a room that a killed worker left half made is made again', function (): void {
+    askHost(['test -d /ask' => "unfinished\n"]);
+    $room = app(AskRoom::class)->ensure();
+
+    Process::assertRan(fn ($process): bool => askCommand($process) === "incus delete {$room} --force");
+    Process::assertRan(fn ($process): bool => str_starts_with(askCommand($process), 'incus copy yak-base'));
 });
 
 test('when a thread needs memory, the sleeping sandboxes go and those in use stay', function (): void {

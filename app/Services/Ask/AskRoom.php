@@ -23,6 +23,9 @@ class AskRoom
 {
     public const string PREFIX = 'yak-ask-room-';
 
+    /** Holds the home of each session. */
+    private const string HOMES = '/ask';
+
     /** Copy, start and unpacking the runner, on a slow host. */
     private const int LOCK_SECONDS = 600;
 
@@ -36,11 +39,12 @@ class AskRoom
         Cache::lock('ask:room', self::LOCK_SECONDS)->block(120, function () use ($room): void {
             $state = $this->states()[$room] ?? null;
 
-            if ($state === 'RUNNING') {
+            // A worker can be killed while it makes the room, and such a room can still have the runner of the template.
+            if ($state === 'RUNNING' && trim($this->asRoot($room, 'test -d ' . self::HOMES . ' || echo unfinished')) !== 'unfinished') {
                 return;
             }
 
-            // A stopped room has no live session, so a fresh copy is as good as a start and also heals a half-made one.
+            // A stopped room has no live session, so a fresh copy is as good as a start.
             if ($state !== null) {
                 $this->incus->deleteContainer($room);
             }
@@ -50,11 +54,12 @@ class AskRoom
             try {
                 Process::timeout(30)->run(['incus', 'config', 'set', $room, 'limits.memory=' . config('yak.ask.room_memory')])->throw();
 
-                if (! $this->runnerDelivery->ensure($room)) {
-                    throw new RuntimeException('The room of Ask Yak has no whole runner');
+                if (! $this->runnerDelivery->deliverToNew($room)) {
+                    throw new RuntimeException('The room of Ask Yak did not get the runner of this version');
                 }
 
-                $this->asRoot($room, 'install -d -m 711 /ask');
+                // Last, because it marks the room as finished.
+                $this->asRoot($room, 'install -d -m 711 ' . self::HOMES);
             } catch (\Throwable $exception) {
                 $this->incus->deleteContainer($room);
 
