@@ -120,6 +120,7 @@ it('shows a failed copy as a problem, first in the list, with its next try', fun
     runnerProps(fn (Assert $page) => $page
         ->where('servers.1.state', 'problem')
         ->where('servers.1.problem', '1 template copy failed')
+        ->where('servers.1.problemCount', 1)
         ->where('copies.0.name', 'secret-app')
         ->where('copies.0.error', 'There is not enough disk space on runner-1.')
         ->where('copies.0.attempts', 3)
@@ -138,7 +139,7 @@ it('shows a full disk as a problem', function (): void {
     reachableServer('runner-1', ['pool_used' => 91]);
     pageCopy(null, TemplateCopyStatus::Ready);
 
-    runnerProps(fn (Assert $page) => $page->where('servers.1.state', 'problem')->where('servers.1.problem', 'The sandbox disk is over 90% full'));
+    runnerProps(fn (Assert $page) => $page->where('servers.1.state', 'problem')->where('servers.1.problem', 'The sandbox disk is over 90% full')->where('servers.1.problemCount', 1));
 });
 
 it('tells a runner that is down from one that never answered', function (): void {

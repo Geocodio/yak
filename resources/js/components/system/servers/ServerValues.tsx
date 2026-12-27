@@ -1,12 +1,11 @@
 import { Badge, cn } from '@geocodio/console-ui';
 import { ArrowUpRight, ChevronRight } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import type { ReactNode } from 'react';
 import { Card } from '@/components/accounts/AccountsSection';
 import { SectionLink } from '@/components/system/SystemShell';
-import { formatBytes, formatWhen } from '@/lib/format';
+import { formatBytes } from '@/lib/format';
 import type { Server } from '@/types/servers';
-import { awakeLine, meterTone, stateBadge } from './serverRules';
+import { awakeLine, cardMessage, listLine, meterTone, stateBadge } from './serverRules';
 
 function Meter({ label, detail, value }: { label: string; detail: string | null; value: number | null }) {
     return (
@@ -33,30 +32,23 @@ function Meters({ server }: { server: Server }) {
     );
 }
 
-function noAnswer(server: Server): string {
-    return server.unreachableSince === null ? 'No answer' : `No answer since ${formatWhen(server.unreachableSince)}`;
-}
-
-function listLine(server: Server): string {
-    switch (server.state) {
-        case 'preparing':
-            return `${server.templates?.ready ?? 0} of ${server.templates?.total ?? 0} templates are ready`;
-        case 'problem':
-            return server.problem ?? '';
-        case 'unreachable':
-            return noAnswer(server);
-        case 'never':
-            return 'Yak has never heard from it';
-        case 'active':
-            return awakeLine(server);
-    }
-}
-
 export function ServerTabs({ servers, selected }: { servers: Server[]; selected: string | null }) {
     const bar = useRef<HTMLElement>(null);
-    // In braces: a newer Chromium returns a promise from scrollIntoView, which React takes for a cleanup.
     useEffect(() => {
-        bar.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        // Only the bar moves: scrollIntoView would scroll the page down to the tabs on a phone.
+        const showTab = () => {
+            const tabBar = bar.current;
+            const tab = tabBar?.querySelector('[aria-current]');
+
+            if (tabBar && tab) {
+                const outer = tabBar.getBoundingClientRect();
+                const inner = tab.getBoundingClientRect();
+                tabBar.scrollLeft += Math.max(0, inner.right - outer.right) - Math.max(0, outer.left - inner.left);
+            }
+        };
+        showTab();
+        // The font of the look can arrive after the first draw and widen the tabs.
+        void document.fonts.ready.then(showTab);
     }, [selected]);
 
     const tabs = [
@@ -114,18 +106,10 @@ export function ServerList({ servers }: { servers: Server[] }) {
 export function ServerCard({ server, telemetryEnabled, troubleUrl, showProblem }: { server: Server; telemetryEnabled: boolean; troubleUrl: string; showProblem: boolean }) {
     const badge = stateBadge(server);
     const isSilent = server.state === 'unreachable' || server.state === 'never';
-    let message: ReactNode = showProblem ? server.problem : null;
-
-    if (server.state === 'preparing') {
-        message = 'Yak copies the templates one after another.';
-    } else if (server.state === 'unreachable') {
-        message = `${noAnswer(server)}. ${telemetryEnabled ? 'The charts and the log stop there. ' : ''}Yak tries again every few seconds.`;
-    } else if (server.state === 'never') {
-        message = 'Yak has never heard from this server. Run the full playbook, and read its last lines.';
-    }
+    const message = cardMessage(server, telemetryEnabled, showProblem);
 
     return (
-        <Card className={cn('flex flex-col gap-3 px-3.5 py-3.5', server.state === 'unreachable' && 'bg-fail-soft')}>
+        <Card className="flex flex-col gap-3 px-3.5 py-3.5">
             <div className="flex flex-wrap items-center gap-2" data-testid="server-card">
                 <span className="font-semibold text-body">{server.label}</span>
                 <Badge tone={badge.tone}>{badge.label}</Badge>

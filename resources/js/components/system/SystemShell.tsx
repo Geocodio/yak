@@ -1,9 +1,10 @@
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { PageHeader, cn } from '@geocodio/console-ui';
 import { TelemetryToolbar, TelemetryUiProvider, useBoot } from '@cboxdk/telemetry-ui';
 import '../../../css/telemetry-ui.css';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useIsDark, useLookRevision } from '@/look/lookStore';
 
 /** Where the section lives; the package's own paths sit under it unchanged. */
@@ -44,7 +45,8 @@ export function SectionLink({ to, ...props }: { to: string } & Omit<ComponentPro
                     return;
                 }
                 event.preventDefault();
-                router.visit(sectionUrl(to, carriedSearch()));
+                // The servers pages stay mounted, so focus stays on a tab and telemetry is not asked again.
+                router.visit(sectionUrl(to, carriedSearch()), { preserveState: to.startsWith('/servers') });
             }}
         />
     );
@@ -84,25 +86,26 @@ function SectionNav({ pathname, groups }: { pathname: string; groups: NavGroup[]
 }
 
 /** Every page the package found data for, in its own groups, with Explore after the overview. */
-function PackageNav({ pathname }: { pathname: string }) {
+function usePackageGroups(): NavGroup[] {
     const boot = useBoot();
 
-    const pages = boot.nav.map((group) => ({
-        group: group.group,
-        items: group.pages.map((page) => ({ href: `/p/${page.slug}`, label: page.label })),
-    }));
-    const isOverview = (group: { items: { href: string }[] }) => group.items.some((item) => item.href === '/p/dashboard');
+    return useMemo(() => {
+        const pages = boot.nav.map((group) => ({
+            group: group.group,
+            items: group.pages.map((page) => ({ href: `/p/${page.slug}`, label: page.label })),
+        }));
+        const isOverview = (group: NavGroup) => group.items.some((item) => item.href === '/p/dashboard');
 
-    return (
-        <SectionNav
-            pathname={pathname}
-            groups={[
-                ...pages.filter(isOverview),
-                { group: 'Explore', items: boot.explore.map((entry) => ({ href: `/explore/${entry.signal}`, label: entry.label })) },
-                ...pages.filter((group) => !isOverview(group)),
-            ]}
-        />
-    );
+        return [
+            ...pages.filter(isOverview),
+            { group: 'Explore', items: boot.explore.map((entry) => ({ href: `/explore/${entry.signal}`, label: entry.label })) },
+            ...pages.filter((group) => !isOverview(group)),
+        ];
+    }, [boot]);
+}
+
+function PackageNav({ pathname }: { pathname: string }) {
+    return <SectionNav pathname={pathname} groups={usePackageGroups()} />;
 }
 
 function Frame({ nav, children }: { nav: ReactNode; children: ReactNode }) {
@@ -119,37 +122,21 @@ function Frame({ nav, children }: { nav: ReactNode; children: ReactNode }) {
 }
 
 /**
- * The System section: the header, the package's toolbar and the section nav around a page. The package's links become
- * Yak URLs under /system, and the window, filters and open drawer live in the address bar so a view survives a reload.
- * With telemetry off the package is not there to ask, so neither its provider nor its pages show.
+ * The package's provider, with the window, filters and open drawer in the address bar so a view survives a reload. Its
+ * links become Yak URLs under /system.
  */
-export function SystemShell({ telemetryBase, pathname, telemetryEnabled = true, children }: {
-    telemetryBase: string;
-    pathname: string;
-    telemetryEnabled?: boolean;
-    children: ReactNode;
-}) {
+function SectionProvider({ telemetryBase, pathname, children }: { telemetryBase: string; pathname: string; children: ReactNode }) {
     const prefersDark = useIsDark();
-    const lookRevision = useLookRevision();
+    const { url } = usePage();
     const [search, setSearch] = useState(() => window.location.search);
+    useEffect(() => setSearch(window.location.search), [url]);
     const onSearchChange = useCallback((next: string) => {
         setSearch(next);
         window.history.replaceState(window.history.state, '', `${window.location.pathname}${next}`);
     }, []);
 
-    if (!telemetryEnabled) {
-        return (
-            <>
-                <PageHeader crumbs={['Insights', 'System']} />
-                <Frame nav={<SectionNav pathname={pathname} groups={[]} />}>{children}</Frame>
-            </>
-        );
-    }
-
     return (
         <TelemetryUiProvider
-            // The package's charts read their colors once, when they mount.
-            key={`${pathname}:${lookRevision}`}
             config={{ base: telemetryBase }}
             className={prefersDark ? 'dark' : undefined}
             pathname={pathname}
@@ -158,6 +145,18 @@ export function SystemShell({ telemetryBase, pathname, telemetryEnabled = true, 
             onNavigate={({ pathname: to, search: next }) => router.visit(sectionUrl(to, next))}
             href={({ pathname: to, search: next }) => sectionUrl(to, next)}
         >
+            {children}
+        </TelemetryUiProvider>
+    );
+}
+
+/** The header, the package's toolbar and the section nav around one of the package's pages. */
+export function SystemShell({ telemetryBase, pathname, children }: { telemetryBase: string; pathname: string; children: ReactNode }) {
+    const lookRevision = useLookRevision();
+
+    return (
+        // The package's charts read their colors once, when they mount.
+        <SectionProvider key={`${pathname}:${lookRevision}`} telemetryBase={telemetryBase} pathname={pathname}>
             <PageHeader crumbs={['Insights', 'System']}>
                 <div className="ml-4 min-w-0">
                     <TelemetryToolbar />
@@ -165,6 +164,47 @@ export function SystemShell({ telemetryBase, pathname, telemetryEnabled = true, 
             </PageHeader>
 
             <Frame nav={<PackageNav pathname={pathname} />}>{children}</Frame>
-        </TelemetryUiProvider>
+        </SectionProvider>
+    );
+}
+
+/** Puts what only the package knows, its toolbar and its pages, into the shell around the provider. */
+function ShellParts({ toolbar, onGroups }: { toolbar: HTMLElement | null; onGroups: (groups: NavGroup[]) => void }) {
+    const prefersDark = useIsDark();
+    const groups = usePackageGroups();
+    useEffect(() => onGroups(groups), [groups, onGroups]);
+
+    return toolbar && createPortal(<div className={cn('t-scope', prefersDark && 'dark')}><TelemetryToolbar /></div>, toolbar);
+}
+
+/**
+ * The shell of a page of Yak's own, which shows without waiting for the package. `children` gets `charts`, which puts
+ * the package's panels in one place of the page: only that place, the toolbar and the package's menu groups wait for
+ * the package or show its error. It gives nothing when telemetry is off.
+ */
+export function OwnPageShell({ telemetryBase, pathname, telemetryEnabled, children }: {
+    telemetryBase: string;
+    pathname: string;
+    telemetryEnabled: boolean;
+    children: (charts: (panels: ReactNode) => ReactNode) => ReactNode;
+}) {
+    const lookRevision = useLookRevision();
+    const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
+    const [groups, setGroups] = useState<NavGroup[]>([]);
+    const charts = (panels: ReactNode) => telemetryEnabled && (
+        <SectionProvider key={lookRevision} telemetryBase={telemetryBase} pathname={pathname}>
+            <ShellParts toolbar={toolbar} onGroups={setGroups} />
+            {panels}
+        </SectionProvider>
+    );
+
+    return (
+        <>
+            <PageHeader crumbs={['Insights', 'System']}>
+                <div ref={setToolbar} className="ml-4 min-w-0" />
+            </PageHeader>
+
+            <Frame nav={<SectionNav pathname={pathname} groups={groups} />}>{children(charts)}</Frame>
+        </>
     );
 }

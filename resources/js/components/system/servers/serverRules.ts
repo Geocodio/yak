@@ -1,19 +1,16 @@
+import { clockTime, formatAgo, formatWhen } from '../../../lib/format.ts';
 import type { Server, TemplateCopy } from '@/types/servers';
 
 const SHOWN_COPIES = 8;
 
-export function stateBadge(server: Pick<Server, 'state' | 'problem'>): { label: string; tone: 'ok' | 'info' | 'warn' | 'fail'; dot: string } {
+export function stateBadge(server: Pick<Server, 'state' | 'problemCount'>): { label: string; tone: 'ok' | 'info' | 'warn' | 'fail'; dot: string } {
     switch (server.state) {
         case 'active':
             return { label: 'Active', tone: 'ok', dot: 'bg-ok' };
         case 'preparing':
             return { label: 'Getting ready', tone: 'info', dot: 'bg-info' };
-        case 'problem': {
-            // "2 template copies failed" starts with its count; a full disk is one problem.
-            const count = Number.parseInt(server.problem ?? '', 10) || 1;
-
-            return { label: `Active, ${count} ${count === 1 ? 'problem' : 'problems'}`, tone: 'warn', dot: 'bg-warn' };
-        }
+        case 'problem':
+            return { label: `Active, ${server.problemCount} ${server.problemCount === 1 ? 'problem' : 'problems'}`, tone: 'warn', dot: 'bg-warn' };
         case 'unreachable':
             return { label: 'Not reachable', tone: 'fail', dot: 'bg-fail' };
         case 'never':
@@ -25,23 +22,95 @@ export function awakeLine(server: Pick<Server, 'awake' | 'awakeCap' | 'placesSan
     return server.placesSandboxes ? `${server.awake} of ${server.awakeCap} sandboxes awake` : 'Yak does not place sandboxes here yet.';
 }
 
+function noAnswer(server: Pick<Server, 'unreachableSince'>, now?: Date): string {
+    return server.unreachableSince === null ? 'No answer' : `No answer since ${formatWhen(server.unreachableSince, now)}`;
+}
+
+/** The line under a server's name in the list. */
+export function listLine(server: Server, now?: Date): string {
+    switch (server.state) {
+        case 'preparing':
+            return server.templates === null || server.templates.total === 0 ? 'There are no templates yet.' : `${server.templates.ready} of ${server.templates.total} templates are ready`;
+        case 'problem':
+            return server.problem ?? '';
+        case 'unreachable':
+            return noAnswer(server, now);
+        case 'never':
+            return 'Yak has never heard from it';
+        case 'active':
+            return awakeLine(server);
+    }
+}
+
+/** The sentence on a server's card. `showProblem` is false where the page shows the failed copies themselves. */
+export function cardMessage(server: Server, telemetryEnabled: boolean, showProblem: boolean, now?: Date): string | null {
+    switch (server.state) {
+        case 'preparing':
+            return 'Yak copies the templates one after another.';
+        case 'unreachable':
+            return `${noAnswer(server, now)}. ${telemetryEnabled ? 'The charts and the log stop there. ' : ''}Yak tries again every few seconds.`;
+        case 'never':
+            return 'Yak has never heard from this server. Run the full playbook, and read its last lines.';
+        default:
+            return showProblem ? server.problem : null;
+    }
+}
+
+/** The right side of a copy's row. */
+export function copyWhen(copy: Pick<TemplateCopy, 'state' | 'at'>, now: number = Date.now()): string {
+    switch (copy.state) {
+        case 'ready':
+            return copy.at === null ? 'Ready' : formatAgo(copy.at, now);
+        case 'copying': {
+            if (copy.at === null) {
+                return 'Copying';
+            }
+
+            const seconds = Math.max(0, Math.round((now - Date.parse(copy.at)) / 1000));
+
+            return `Copying for ${seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min`}`;
+        }
+        case 'pending':
+            return 'Waiting';
+        case 'deleting':
+            return 'Deleting';
+        case 'failed':
+            return '';
+    }
+}
+
+export function failedNote(copy: Pick<TemplateCopy, 'attempts' | 'nextTryAt'>, server: Pick<Server, 'state'>, now: number = Date.now()): string {
+    const tried = copy.attempts > 0 ? `Tried ${copy.attempts} ${copy.attempts === 1 ? 'time' : 'times'}. ` : '';
+
+    if (server.state === 'unreachable' || server.state === 'never') {
+        return `${tried}Yak tries again when it is back.`;
+    }
+
+    const next = copy.nextTryAt !== null && Date.parse(copy.nextTryAt) > now ? `at ${clockTime(copy.nextTryAt)}` : 'soon';
+
+    return `${tried}Yak tries again ${next}.`;
+}
+
 export function meterTone(percent: number): string {
     return percent > 90 ? 'bg-fail' : percent >= 75 ? 'bg-warn' : 'bg-ok';
 }
 
-/** A long list keeps every copy that needs attention and fills up with the newest ready ones, in the order of the server. */
-export function shortList(copies: TemplateCopy[]): TemplateCopy[] {
+/**
+ * The part of a long list to show, in the order of the server: every copy that runs, failed, goes away or is in `keep`,
+ * then waiting copies and the newest ready ones share the room that is left. `waiting` counts the waiting ones left out.
+ */
+export function shortList(copies: TemplateCopy[], keep: ReadonlySet<number> = new Set()): { shown: TemplateCopy[]; waiting: number } {
     if (copies.length <= SHOWN_COPIES) {
-        return copies;
+        return { shown: copies, waiting: 0 };
     }
 
-    const room = Math.max(0, SHOWN_COPIES - copies.filter((copy) => copy.state !== 'ready').length);
-    const newest = new Set(
-        copies
-            .filter((copy) => copy.state === 'ready')
-            .sort((first, second) => (second.at ?? '').localeCompare(first.at ?? ''))
-            .slice(0, room),
-    );
+    const isFixed = (copy: TemplateCopy) => (copy.state !== 'ready' && copy.state !== 'pending') || keep.has(copy.id);
+    const room = Math.max(0, SHOWN_COPIES - copies.filter(isFixed).length);
+    const waiting = copies.filter((copy) => copy.state === 'pending' && !isFixed(copy));
+    const ready = copies.filter((copy) => copy.state === 'ready' && !isFixed(copy)).sort((first, second) => (second.at ?? '').localeCompare(first.at ?? ''));
+    // Each kind gets half of the room, and what one does not use goes to the other.
+    const waitingRoom = Math.min(waiting.length, Math.max(room - ready.length, Math.floor(room / 2)));
+    const picked = new Set([...waiting.slice(0, waitingRoom), ...ready.slice(0, room - waitingRoom)]);
 
-    return copies.filter((copy) => copy.state !== 'ready' || newest.has(copy));
+    return { shown: copies.filter((copy) => isFixed(copy) || picked.has(copy)), waiting: waiting.length - waitingRoom };
 }

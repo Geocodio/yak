@@ -1,12 +1,13 @@
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, usePage } from '@inertiajs/react';
 import { TelemetryPanel } from '@cboxdk/telemetry-ui';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Card } from '@/components/accounts/AccountsSection';
 import { AwakeSandboxesCard } from '@/components/system/AwakeSandboxesCard';
-import { SystemShell } from '@/components/system/SystemShell';
+import { OwnPageShell } from '@/components/system/SystemShell';
 import { ServerCard, ServerList, ServerTabs } from '@/components/system/servers/ServerValues';
 import { Templates } from '@/components/system/servers/Templates';
+import { reloadServers } from '@/components/system/servers/reload';
 import { AppLayout } from '@/layouts/AppLayout';
 import { pollWhileVisible } from '@/threads/realtime/pollWhileVisible';
 import type { ServersPageProps } from '@/types/servers';
@@ -32,7 +33,7 @@ function History({ server, mainService }: { server: string | null; mainService: 
     const isMain = server === MAIN;
 
     return (
-        <>
+        <div className="flex flex-col gap-6">
             <Section title="Over time">
                 <div className="grid gap-4 lg:grid-cols-2" data-testid="charts">
                     {server === null
@@ -52,7 +53,7 @@ function History({ server, mainService }: { server: string | null; mainService: 
                     {isMain ? <TelemetryPanel id="main-server-log" /> : <TelemetryPanel id="server-log" params={{ server }} />}
                 </Section>
             )}
-        </>
+        </div>
     );
 }
 
@@ -62,47 +63,51 @@ export default function Servers({ telemetryBase, telemetryEnabled, mainService, 
     const server = hasOne ? servers[0] : servers.find((candidate) => candidate.name === selected);
     const title = hasOne ? 'Server' : 'Servers';
 
-    useEffect(() => pollWhileVisible(() => router.reload({ only: ['servers', 'awakeSlots', 'copies'] }), { intervalMs: RELOAD_MS }), []);
+    const [isStale, setIsStale] = useState(false);
+
+    useEffect(() => pollWhileVisible(() => reloadServers(setIsStale), { intervalMs: RELOAD_MS }), []);
 
     return (
         <>
             <Head title={title} />
-            <SystemShell telemetryBase={telemetryBase} telemetryEnabled={telemetryEnabled} pathname={selected === null ? '/servers' : `/servers/${selected}`}>
-                <div className="flex flex-col gap-6 text-[13px]" data-testid="servers-page">
-                    <div>
-                        <h1 className="text-[20px] font-semibold text-body">{title}</h1>
-                        <p className="mt-0.5 text-muted">{hasOne ? 'The machine that runs Yak and its sandboxes.' : 'The machines that run Yak and its sandboxes.'}</p>
+            <OwnPageShell telemetryBase={telemetryBase} telemetryEnabled={telemetryEnabled} pathname={selected === null ? '/servers' : `/servers/${selected}`}>
+                {(charts) => (
+                    <div className="flex flex-col gap-6 text-[13px]" data-testid="servers-page">
+                        <div>
+                            <h1 className="text-[20px] font-semibold text-body">{title}</h1>
+                            <p className="mt-0.5 text-muted">{hasOne ? 'The machine that runs Yak and its sandboxes.' : 'The machines that run Yak and its sandboxes.'}</p>
+                            <p role="status" className="mt-1 text-warn">{isStale ? 'Yak could not load the newest values.' : ''}</p>
+                        </div>
+                        {!hasOne && <ServerTabs servers={servers} selected={selected} />}
+                        {!server && <ServerList servers={servers} />}
+                        {server && (
+                            <ServerCard
+                                server={server}
+                                telemetryEnabled={telemetryEnabled}
+                                troubleUrl={docs.serverTrouble}
+                                showProblem={!copies?.some((copy) => copy.state === 'failed')}
+                            />
+                        )}
+                        {server?.templates && server.state !== 'never' && <Templates key={server.name} server={server} copies={copies} />}
+                        {(hasOne || selected === null) && awakeSlots !== null && <AwakeSandboxesCard slots={awakeSlots} />}
+                        {charts(server?.state !== 'never' && <History key={server?.name ?? 'all'} server={server?.name ?? null} mainService={mainService} />)}
+                        {!telemetryEnabled && server?.state !== 'never' && (
+                            <Section title="Over time">
+                                <Card className="px-3.5 py-4 text-muted">
+                                    Telemetry is off, so Yak keeps no charts. The values above still update.{' '}
+                                    <a href={docs.telemetry} target="_blank" rel="noopener noreferrer" className="text-accent-text underline">How to turn it on</a>
+                                </Card>
+                            </Section>
+                        )}
+                        {hasOne && isAdmin && (
+                            <p className="text-muted">
+                                You can add a server that only runs sandboxes. Yak does not place sandboxes there yet.{' '}
+                                <a href={docs.addServer} target="_blank" rel="noopener noreferrer" className="text-accent-text underline">How to add a server</a>
+                            </p>
+                        )}
                     </div>
-                    {!hasOne && <ServerTabs servers={servers} selected={selected} />}
-                    {!server && <ServerList servers={servers} />}
-                    {server && (
-                        <ServerCard
-                            server={server}
-                            telemetryEnabled={telemetryEnabled}
-                            troubleUrl={docs.serverTrouble}
-                            showProblem={!copies?.some((copy) => copy.state === 'failed')}
-                        />
-                    )}
-                    {server?.templates && server.state !== 'never' && <Templates key={server.name} server={server} copies={copies} />}
-                    {(hasOne || selected === null) && awakeSlots !== null && <AwakeSandboxesCard slots={awakeSlots} />}
-                    {server?.state !== 'never' && (telemetryEnabled ? (
-                        <History server={server?.name ?? null} mainService={mainService} />
-                    ) : (
-                        <Section title="Over time">
-                            <Card className="px-3.5 py-4 text-muted">
-                                Telemetry is off, so Yak keeps no charts. The values above still update.{' '}
-                                <a href={docs.telemetry} target="_blank" rel="noopener noreferrer" className="text-accent-text underline">How to turn it on</a>
-                            </Card>
-                        </Section>
-                    ))}
-                    {hasOne && isAdmin && (
-                        <p className="text-muted">
-                            You can add a server that only runs sandboxes. Yak does not place sandboxes there yet.{' '}
-                            <a href={docs.addServer} target="_blank" rel="noopener noreferrer" className="text-accent-text underline">How to add a server</a>
-                        </p>
-                    )}
-                </div>
-            </SystemShell>
+                )}
+            </OwnPageShell>
         </>
     );
 }

@@ -25,8 +25,8 @@
             "needsYou": [],
             "threads": [
                 {
-                    "id": "a2xzsv8e",
-                    "title": "Dolore magnam quia.",
+                    "id": "t8tzk5rs",
+                    "title": "Impedit aut repudiandae natus.",
                     "repo": "acme/widgets",
                     "workType": "change",
                     "step": null,
@@ -239,6 +239,7 @@
                 "unreachableSince": null,
                 "templates": null,
                 "problem": null,
+                "problemCount": 0,
                 "placesSandboxes": true
             },
             {
@@ -265,6 +266,7 @@
                     "total": 4
                 },
                 "problem": null,
+                "problemCount": 0,
                 "placesSandboxes": false
             },
             {
@@ -291,6 +293,7 @@
                     "total": 4
                 },
                 "problem": null,
+                "problemCount": 0,
                 "placesSandboxes": false
             }
         ],
@@ -315,7 +318,7 @@
         "copies": null
     },
     "url": "/system/servers",
-    "version": "4c7b30e951643f3e47ee1fbcb3c80325",
+    "version": "565749c3ac6025b615c712ccd8278d10",
     "sharedProps": [
         "errors",
         "userActionRuns",

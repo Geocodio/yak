@@ -33,7 +33,7 @@ use Illuminate\Support\Collection;
  * @phpstan-import-type Template from TemplateCopies
  *
  * @phpstan-type ActionRunShape array{id: int, kind: string, status: 'pending'|'done'|'failed', message: ?string, result: array<string, mixed>|null, startedAt: string, finishedAt: ?string}
- * @phpstan-type Server array{name: string, label: string, state: 'active'|'preparing'|'problem'|'unreachable'|'never', awake: int, awakeCap: int, memory: array{percent: int, total: int}|null, cpu: array{percent: int, threads: int}|null, disk: array{percent: int, total: int}|null, unreachableSince: ?string, templates: array{ready: int, total: int}|null, problem: ?string, placesSandboxes: bool}
+ * @phpstan-type Server array{name: string, label: string, state: 'active'|'preparing'|'problem'|'unreachable'|'never', awake: int, awakeCap: int, memory: array{percent: int, total: int}|null, cpu: array{percent: int, threads: int}|null, disk: array{percent: int, total: int}|null, unreachableSince: ?string, templates: array{ready: int, total: int}|null, problem: ?string, problemCount: int, placesSandboxes: bool}
  * @phpstan-type Copy array{id: int, name: string, state: 'pending'|'copying'|'ready'|'failed'|'deleting', error: ?string, note: ?string, at: ?string, attempts: int, nextTryAt: ?string, retry: ActionRunShape|null}
  */
 class ServersData
@@ -104,6 +104,7 @@ class ServersData
             'unreachableSince' => null,
             'templates' => null,
             'problem' => $isFull ? $this->diskProblem() : null,
+            'problemCount' => (int) $isFull,
             'placesSandboxes' => true,
         ];
     }
@@ -147,6 +148,7 @@ class ServersData
                 $failed > 0 => $failed === 1 ? '1 template copy failed' : "{$failed} template copies failed",
                 default => $this->diskProblem(),
             },
+            'problemCount' => $failed + (int) $isFull,
             // Yak starts no sandbox on a runner yet.
             'placesSandboxes' => false,
         ];

@@ -49,6 +49,8 @@ The broker, wake proxy and terminal bridge are Go binaries built from `broker/` 
 
 ## Runner metrics and logs
 
+**System > Servers** shows each server, its log and its template copies. With runner servers, Health has the line "Sandbox servers".
+
 Each runner server runs the OpenTelemetry Collector (`yak_otelcol_version` in `ansible/group_vars/yak.yml`, with the checksum of its package; change both together). It sends to telemetryd over the link, under the name of the runner and the service `yak-runner`:
 
 - CPU, load, memory, the network of physical devices and the root filesystem, every 15 seconds.

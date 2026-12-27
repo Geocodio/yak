@@ -30,6 +30,7 @@ export type Server = {
     templates: { ready: number; total: number } | null;
     /** Set for the state `problem` only. */
     problem: string | null;
+    problemCount: number;
     placesSandboxes: boolean;
 };
 

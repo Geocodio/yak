@@ -25,7 +25,7 @@
             "needsYou": [],
             "threads": [
                 {
-                    "id": "4v9r3fpe",
+                    "id": "8dhn25re",
                     "title": "Dicta accusamus non.",
                     "repo": "acme/widgets",
                     "workType": "change",
@@ -68,7 +68,7 @@
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 },
                 {
-                    "id": "re8qzw8w",
+                    "id": "r8chbmsb",
                     "title": "Nihil quam quaerat ipsum earum.",
                     "repo": "acme/widgets",
                     "workType": "change",
@@ -282,6 +282,7 @@
                 "unreachableSince": null,
                 "templates": null,
                 "problem": null,
+                "problemCount": 0,
                 "placesSandboxes": true
             },
             {
@@ -308,6 +309,7 @@
                     "total": 4
                 },
                 "problem": "1 template copy failed",
+                "problemCount": 1,
                 "placesSandboxes": false
             },
             {
@@ -334,6 +336,7 @@
                     "total": 0
                 },
                 "problem": null,
+                "problemCount": 0,
                 "placesSandboxes": false
             }
         ],
@@ -342,7 +345,7 @@
         "copies": null
     },
     "url": "/system/servers/runner-1",
-    "version": "4c7b30e951643f3e47ee1fbcb3c80325",
+    "version": "565749c3ac6025b615c712ccd8278d10",
     "sharedProps": [
         "errors",
         "userActionRuns",

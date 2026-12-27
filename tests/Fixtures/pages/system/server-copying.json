@@ -25,7 +25,7 @@
             "needsYou": [],
             "threads": [
                 {
-                    "id": "sae05ftt",
+                    "id": "gps7jx7w",
                     "title": "Et autem sint laboriosam.",
                     "repo": "acme/widgets",
                     "workType": "change",
@@ -239,6 +239,7 @@
                 "unreachableSince": null,
                 "templates": null,
                 "problem": null,
+                "problemCount": 0,
                 "placesSandboxes": true
             },
             {
@@ -265,6 +266,7 @@
                     "total": 4
                 },
                 "problem": null,
+                "problemCount": 0,
                 "placesSandboxes": false
             },
             {
@@ -291,6 +293,7 @@
                     "total": 0
                 },
                 "problem": null,
+                "problemCount": 0,
                 "placesSandboxes": false
             }
         ],
@@ -360,7 +363,7 @@
         ]
     },
     "url": "/system/servers/runner-1",
-    "version": "4c7b30e951643f3e47ee1fbcb3c80325",
+    "version": "565749c3ac6025b615c712ccd8278d10",
     "sharedProps": [
         "errors",
         "userActionRuns",

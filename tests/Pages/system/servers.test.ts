@@ -16,6 +16,17 @@ function panels(yak: Yak): () => string[] {
 
 const card = (page: Page) => page.getByTestId('servers-page');
 const retryPath = /\/system\/servers\/runner-1\/copies\/\d+\/retry/;
+const bootstrapPath = '/telemetry-ui/api/v2/bootstrap';
+const staleLine = 'Yak could not load the newest values.';
+
+/** The values, tabs and menu of a server, which need nothing from telemetry. */
+async function showsValues(page: Page): Promise<void> {
+    await expect(page.getByRole('heading', { level: 1, name: 'Servers' })).toBeVisible();
+    await expect(page.getByTestId('server-tabs')).toBeVisible();
+    await expect(card(page)).toContainText('47%');
+    await expect(page.getByTestId('templates')).toContainText('3 of 4 are ready');
+    await expect(page.getByTestId('system-nav').getByRole('link', { name: 'Servers' })).toBeVisible();
+}
 
 test('one server shows its values, charts and log, without tabs, list or the word runner', async ({ yak, page }) => {
     const asked = panels(yak);
@@ -58,7 +69,7 @@ test('lists all servers, with one chart per measure, and claims no sandbox on a 
 test('names the problem of each server, and shows no value of one that is silent', async ({ yak, page }) => {
     await yak.open('system/servers-trouble');
 
-    await expect(page.getByTestId('server-runner-1')).toContainText('Active, 1 problem');
+    await expect(page.getByTestId('server-runner-1')).toContainText('Active, 2 problems');
     await expect(page.getByTestId('server-runner-1')).toContainText('1 template copy failed');
     await expect(page.getByTestId('server-runner-1').locator('.bg-fail')).toHaveCount(1);
     await expect(page.getByTestId('server-runner-2')).toContainText('Not reachable');
@@ -135,11 +146,11 @@ test('a refused try says why at its row until the next try', async ({ yak, page 
     });
 
     await row.getByRole('button', { name: 'Try again' }).click();
-    await expect(row.getByRole('alert')).toHaveText(sentence);
+    await expect(row.getByTestId('retry-answer')).toHaveText(sentence);
 
     isRefused = false;
     await row.getByRole('button', { name: 'Try again' }).click();
-    await expect(row.getByRole('alert')).toHaveCount(0);
+    await expect(row.getByTestId('retry-answer')).toHaveText('');
 });
 
 test('a copy that is gone leaves the list, without an error over the page', async ({ yak, page }) => {
@@ -201,6 +212,161 @@ test('works without telemetry', async ({ yak, page }) => {
     expect(yak.sentTo('GET', /\/telemetry-ui\//)).toEqual([]);
 });
 
+test('shows the values when telemetry answers its start with an error', async ({ yak, page }) => {
+    yak.answer('GET', bootstrapPath, { status: 500, json: { message: 'Broken' } });
+    await yak.open('system/server-failed');
+
+    await showsValues(page);
+    await page.clock.runFor(30_000);
+    await expect(page.locator('.t-scope')).toContainText(/Broken|wrong|500/i);
+    await showsValues(page);
+});
+
+test('shows the values while telemetry does not answer, and the menu and toolbar come later', async ({ yak, page }) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    yak.answer('GET', bootstrapPath, async () => {
+        await held;
+    });
+    await yak.open('system/server-failed');
+
+    await showsValues(page);
+    await expect(page.getByTestId('charts')).toHaveCount(0);
+    await expect(page.getByTestId('system-nav').getByRole('link', { name: 'Dashboard' })).toHaveCount(0);
+    release();
+});
+
+test('a tab keeps the focus and telemetry is not asked again', async ({ yak, page }) => {
+    yak.serve('system/server-copying');
+    await yak.open('system/servers');
+    await expect(page.getByTestId('system-nav').getByRole('link', { name: 'Dashboard' })).toBeVisible();
+
+    const tab = page.getByTestId('server-tabs').getByRole('link', { name: /^runner-1\b/ });
+    await tab.focus();
+    await page.keyboard.press('Enter');
+
+    await expect(page.getByTestId('templates')).toBeVisible();
+    await expect(tab).toBeFocused();
+    await expect(page.getByTestId('charts')).toBeVisible();
+    expect(yak.sentTo('GET', bootstrapPath)).toHaveLength(1);
+});
+
+test('the focus stays on the row through Try again, also when the row moves', async ({ yak, page }) => {
+    await yak.open('system/server-failed');
+    const row = page.getByTestId('copy-acme/shop');
+    yak.answer('POST', retryPath, () => {
+        const [failed, ...others] = yak.props.copies;
+        yak.props.copies = [...others, { ...failed, state: 'pending', error: null, retry: { ...failed.retry, status: 'pending', message: null } }];
+    });
+
+    await row.getByRole('button', { name: 'Try again: acme/shop' }).focus();
+    await page.keyboard.press('Enter');
+
+    await expect(row.getByTestId('pending-action')).toBeVisible();
+    await expect(row).toBeFocused();
+});
+
+test('a copy that waits, then runs, then fails says only what it does', async ({ yak, page }) => {
+    await yak.open('system/server-failed', (props) => {
+        Object.assign(props.copies[0], { state: 'pending', error: null, retry: { ...props.copies[0].retry, status: 'pending', message: null } });
+    });
+    const row = page.getByTestId('copy-acme/shop');
+    await expect(row.getByTestId('pending-action')).toContainText('Waiting for the copy to start');
+
+    Object.assign(yak.props.copies[0], { state: 'copying', at: yak.props.copies[1].at });
+    await page.clock.runFor(11_000);
+    await expect(row).toContainText('Copying for');
+    await expect(row.getByTestId('pending-action')).toHaveCount(0);
+    await expect(row.getByRole('button')).toHaveCount(0);
+
+    Object.assign(yak.props.copies[0], { state: 'failed', error: 'The disk is full.', retry: { ...yak.props.copies[0].retry, status: 'failed', message: 'The disk is full.' } });
+    await page.clock.runFor(11_000);
+    await expect(row).toContainText('The disk is full.');
+    await expect(row.getByRole('button', { name: 'Try again: acme/shop' })).toBeEnabled();
+});
+
+test('a double click on Try again sends one request', async ({ yak, page }) => {
+    await yak.open('system/server-failed');
+    yak.answer('POST', retryPath, async () => new Promise<void>(() => {}));
+
+    await page.getByTestId('copy-acme/shop').getByRole('button', { name: 'Try again: acme/shop' }).dblclick();
+
+    await yak.waitForSent('POST', retryPath);
+    await expect(page.getByRole('button', { name: 'Starting: acme/shop' })).toBeDisabled();
+    expect(yak.sentTo('POST', retryPath)).toHaveLength(1);
+});
+
+test('a server that left the configuration leads back to the list, without an error over the page', async ({ yak, page }) => {
+    yak.serve('system/servers');
+    await yak.open('system/server-failed');
+    yak.answer('GET', '/system/servers/runner-1', { status: 404, body: '<h1>Not found</h1>', contentType: 'text/html' });
+
+    await page.clock.runFor(11_000);
+
+    await expect(page).toHaveURL(/\/system\/servers(\?.*)?$/);
+    await expect(page.getByTestId('server-local')).toBeVisible();
+    await expect(page.locator('dialog, iframe')).toHaveCount(0);
+});
+
+test('a poll that fails keeps the values and says so in one line until one works', async ({ yak, page }) => {
+    await yak.open('system/server-failed');
+    let isBroken = true;
+    yak.answer('GET', '/system/servers/runner-1', () => (isBroken ? { status: 500, body: '<h1>Error</h1>', contentType: 'text/html' } : undefined));
+
+    await page.clock.runFor(21_000);
+
+    await expect(card(page).getByRole('status').filter({ hasText: staleLine })).toHaveCount(1);
+    await showsValues(page);
+    await expect(page.locator('dialog, iframe')).toHaveCount(0);
+    await expect(page.getByText('Something went wrong')).toHaveCount(0);
+
+    isBroken = false;
+    await page.clock.runFor(11_000);
+    await expect(page.getByText(staleLine)).toHaveCount(0);
+});
+
+test('a server that answers without a reading shows Unknown', async ({ yak, page }) => {
+    await yak.open('system/servers', (props) => {
+        Object.assign(props.servers[1], { memory: null, cpu: null, disk: null });
+    });
+
+    await expect(page.getByTestId('server-runner-1')).toContainText('Active');
+    await expect(page.getByTestId('server-runner-1').getByText('Unknown')).toHaveCount(3);
+});
+
+test('a runner without templates says so in one sentence', async ({ yak, page }) => {
+    await yak.open('system/servers', (props) => {
+        Object.assign(props.servers[1], { state: 'preparing', templates: { ready: 0, total: 0 } });
+    });
+
+    await expect(page.getByTestId('server-runner-1')).toContainText('There are no templates yet.');
+    await expect(page.getByTestId('server-runner-1')).not.toContainText('0 of 0');
+});
+
+for (const [saved, text] of [['system/server-copying', 'Getting ready'], ['system/server-failed', 'Active, 1 problem'], ['system/server-down', 'No answer since'], ['system/server-never', 'No contact yet']] as const) {
+    test(`${saved} shows its state with telemetry off`, async ({ yak, page }) => {
+        await yak.open(saved, (props) => {
+            props.telemetryEnabled = false;
+        });
+
+        await expect(card(page)).toContainText(text);
+        await expect(page.getByTestId('charts')).toHaveCount(0);
+        expect(yak.sentTo('GET', /\/telemetry-ui\//)).toEqual([]);
+    });
+}
+
+test('a long list of waiting copies is capped', async ({ yak, page }) => {
+    await yak.open('system/server-copying', (props) => {
+        const waiting = props.copies.find((copy: { state: string }) => copy.state === 'pending');
+        props.copies.push(...Array.from({ length: 20 }, (_, index) => ({ ...waiting, id: 100 + index, name: `acme/app-${index}` })));
+    });
+
+    await expect(page.locator('[data-testid^="copy-"]')).toHaveCount(8);
+    await expect(page.getByTestId('more-waiting')).toContainText('16 more');
+});
+
 test.describe('on a phone', () => {
     test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
@@ -212,7 +378,14 @@ test.describe('on a phone', () => {
             props.copies = null;
         });
 
-        await expect(page.getByTestId('server-tabs').locator('[aria-current="page"]')).toBeInViewport();
+        // The tab is inside the bar sideways, and nothing has scrolled up or down: the menu above the page stays.
+        await expect.poll(() => page.getByTestId('server-tabs').evaluate((bar) => {
+            const tab = bar.querySelector('[aria-current="page"]')!.getBoundingClientRect();
+            const edges = bar.getBoundingClientRect();
+
+            return tab.left >= edges.left - 1 && tab.right <= edges.right + 1;
+        })).toBe(true);
+        expect(await page.evaluate(() => [...document.querySelectorAll('*')].filter((element) => element.scrollTop > 0).length)).toBe(0);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     });
 });
