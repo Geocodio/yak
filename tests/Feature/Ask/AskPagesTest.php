@@ -320,6 +320,26 @@ test('a session that goes on hears once about a thread that started meanwhile', 
         ->and($turns[2]['text'])->not->toContain('Fix the login redirect');
 });
 
+test('a thread that starts while the next question waits is told once', function (): void {
+    $start = function (string $title): Thread {
+        $thread = Thread::factory()->create(['title' => $title, 'created_by_user_id' => $this->person->id]);
+        app(AskConversation::class)->keepThread($this->person, $thread, null, $title);
+
+        return $thread;
+    };
+    askYak($this->person, 'First?');
+    $session = askSessionOf($this->person);
+    app(AskConversation::class)->ask($this->person, 'Second?');
+    $start('Started while it waits');
+    askClaudeSays($session, askClaudeAnswers('One.'));
+    askNext($this->person);
+    askClaudeSays($session, askClaudeAnswers('Two.'));
+    askYak($this->person, 'Third?');
+    $texts = array_column(askCommandsTo($session, 'turn'), 'text');
+
+    expect(substr_count(implode($texts), 'Started while it waits'))->toBe(1)->and($texts[1])->toContain('Started while it waits');
+});
+
 test('Claude does not hear of a thread that the person can no longer open', function (): void {
     $thread = Thread::factory()->create(['title' => 'Hidden work', 'created_by_user_id' => User::factory()->create()->id, 'visibility' => ThreadVisibility::Private]);
     AskMessage::factory()->answered('Two rules match.')->create(['user_id' => $this->person->id, 'thread_id' => $thread->id]);

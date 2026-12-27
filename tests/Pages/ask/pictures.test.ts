@@ -20,6 +20,9 @@ test('an answer shows its pictures in their order, and one opens large', async (
 
     await shown.first().getByRole('button', { name: 'Enlarge: How invoices go out' }).click();
     await expect(page.getByTestId('media-lightbox')).toBeVisible();
+    const saved = page.waitForEvent('download');
+    await page.getByTestId('media-lightbox-download').click();
+    expect((await saved).suggestedFilename()).toBe('How invoices go out.svg');
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('media-lightbox')).toHaveCount(0);
     await expect(page.locator('.ask-page')).toHaveAttribute('inert', '');

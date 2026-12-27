@@ -112,9 +112,9 @@ function Composer({ accountName, isLoaded, isOnline, onSent }: { accountName: st
 /** What was typed stays when the conversation closes halfway. */
 let keptText = '';
 
-/** A click on a link to a page of Yak stays in the app, as every other link does. */
+/** A click on a link in an answer to a page of Yak stays in the app. Every other link here says itself what it does. */
 function followInside(event: ReactMouseEvent): void {
-    const link = (event.target as Element).closest('a');
+    const link = (event.target as Element).closest<HTMLAnchorElement>('.ask-answer a');
 
     if (event.defaultPrevented || link === null || link.origin !== window.location.origin || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
         return;

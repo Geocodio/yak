@@ -194,6 +194,10 @@ test('a person who can open no repository is told how to get one', async ({ yak,
     await page.getByTestId('ask-make-thread').last().click();
     await expect(page.getByTestId('ask-draft-no-repository').getByRole('link', { name: 'Connect GitHub' })).toBeVisible();
     await expect(page.getByTestId('ask-draft-start')).toHaveCount(0);
+    // GitHub answers only to a visit of the browser itself.
+    const visit = page.waitForRequest(/\/github\/connect|\/settings\/github/);
+    await page.getByTestId('ask-draft-no-repository').getByRole('link', { name: 'Connect GitHub' }).click();
+    expect((await visit).isNavigationRequest()).toBe(true);
 });
 
 test('typing in a form further up does not move the conversation', async ({ yak, page }) => {

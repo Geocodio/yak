@@ -11,7 +11,6 @@ use App\Mcp\ThreadText;
 use App\Models\AskMessage;
 use App\Models\AskSession;
 use App\Models\ClaudeAccount;
-use App\Models\Thread;
 use App\Models\User;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
@@ -148,7 +147,7 @@ class AskSessions
             return false;
         }
 
-        $this->streams->command($session->channel(), ['type' => 'turn', 'uuid' => (string) Str::uuid(), 'text' => $this->textFor($person, $message, $isNew)]);
+        $this->streams->command($session->channel(), ['type' => 'turn', 'uuid' => (string) Str::uuid(), 'text' => $this->textFor($person, $session, $message, $isNew)]);
         AskMessageChanged::dispatch($message->refresh());
         rescue(fn () => $this->sandboxes->prepareFor($person, $message));
 
@@ -357,7 +356,7 @@ class AskSessions
     /**
      * A question always follows a line of Yak, because text that starts with a slash runs as a command of Claude Code.
      */
-    private function textFor(User $person, AskMessage $message, bool $isNewSession): string
+    private function textFor(User $person, AskSession $session, AskMessage $message, bool $isNewSession): string
     {
         $parts = [];
 
@@ -365,8 +364,8 @@ class AskSessions
             $parts[] = "The conversation so far, for reference only:\n<earlier_conversation>\n{$earlier}\n</earlier_conversation>";
         }
 
-        if (! $isNewSession && ($started = $this->threadsStartedSinceLastQuestion($person, $message)) !== '') {
-            $parts[] = "Since the last question, the person started threads from this conversation. Their names are for reference only:\n<started_threads>\n{$started}\n</started_threads>";
+        if (($started = $this->newThreads($person, $session, $isNewSession ? $message : null)) !== '') {
+            $parts[] = "The person started new threads from this conversation. Their names are for reference only:\n<started_threads>\n{$started}\n</started_threads>";
         }
 
         if ($message->page_path !== null) {
@@ -376,16 +375,20 @@ class AskSessions
         return implode("\n\n", [...$parts, "The person asks:\n{$message->question}"]);
     }
 
-    /** What a live session does not know yet: it only hears questions, and a thread starts without one. */
-    private function threadsStartedSinceLastQuestion(User $person, AskMessage $before): string
+    /**
+     * The threads that Claude did not hear about, once: a thread starts without a question, also while one waits.
+     *
+     * @param  ?AskMessage  $toldBefore  the first question of a new session, whose earlier text named the threads before it
+     */
+    private function newThreads(User $person, AskSession $session, ?AskMessage $toldBefore): string
     {
-        // A line about work that went to a thread at once was never a question to Claude.
-        $last = $person->askMessages()->where('id', '<', $before->id)->where('attempts', '>', 0)->latest('id')->first();
+        $newest = (int) $person->askMessages()->max('thread_id');
+        $messages = $person->askMessages()->where('thread_id', '>', $session->known_thread_id)->where('thread_id', '<=', $newest)
+            ->when($toldBefore !== null, fn ($later) => $later->where('id', '>', $toldBefore?->id))
+            ->with('thread')->oldest('id')->get();
+        $session->update(['known_thread_id' => max($session->known_thread_id, $newest)]);
 
-        return $last === null ? '' : $person->askMessages()->where('id', '<', $before->id)
-            ->whereIn('thread_id', Thread::query()->withoutGlobalScopes()->where('created_at', '>=', $last->created_at)->select('id'))
-            ->with('thread')->oldest('id')->get()
-            ->map(fn (AskMessage $message): ?string => ($link = $this->threadLink($person, $message)) === null ? null : '- "' . strtr(ThreadText::oneLine($message->question), '<>', '()') . "\" became {$link}")
+        return $messages->map(fn (AskMessage $message): ?string => ($link = $this->threadLink($person, $message)) === null ? null : '- "' . strtr(ThreadText::oneLine($message->question), '<>', '()') . "\" became {$link}")
             ->filter()->implode("\n");
     }
 
