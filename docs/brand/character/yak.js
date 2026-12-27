@@ -78,7 +78,9 @@ const Yak = (() => {
       this.draw();
     }
     paint(svg) {
-      const used = new Set(), painted = svg.replace(/(fill|stroke)="([^"]+)"/g, (whole, attribute, value) => {
+      // The colour rule below reads only fill="…" and stroke="…", so every other way to write a colour is refused.
+      if (/\bstyle\b|-color\s*=|\b(fill|stroke(-width)?)(\s+=|=(?!"))/i.test(svg)) throw new Error('Write colours as fill="rust" or stroke="ink", and widths as stroke-width="1.2": double quotes, no spaces around =, no style and no stop-color.');
+      const used = new Set(), painted = svg.replace(/(fill|stroke)="([^"]*)"/gi, (whole, attribute, value) => {
         if (value === 'none') return whole; const [, name, shade] = value.match(/^([a-z]+)(~|\.light|\.deep)?$/) || [];
         if (!COLOURS[name]) throw new Error(`"${value}" is not a colour of the yak. Use: ${Object.keys(COLOURS).join(', ')}`);
         if (shade === '~' && attribute === 'stroke') throw new Error(`stroke="${value}": a line has one colour. Use ${name}, ${name}.light or ${name}.deep.`);
