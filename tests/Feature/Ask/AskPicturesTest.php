@@ -181,6 +181,19 @@ test('ticked pictures become files of the thread, and no picture of somebody els
         ]);
 });
 
+test('a picture of an answer with sensitive data makes the thread of another answer private', function (): void {
+    Repository::factory()->create(['slug' => 'acme/app']);
+    $connection = Connection::factory()->sensitive()->create();
+    $source = AskMessage::factory()->answered()->create(['user_id' => $this->person->id, 'sensitive_connection_ids' => [$connection->id]]);
+    $picture = AskPicture::factory()->create(['ask_message_id' => $source->id]);
+    $other = AskMessage::factory()->answered()->create(['user_id' => $this->person->id]);
+
+    $this->actingAs($this->person)->postJson('/ask/threads', ['send_key' => (string) Str::uuid(), 'message_id' => $other->id, 'title' => 'Fix it', 'repo' => 'acme/app', 'mode' => 'fix', 'visibility' => 'team', 'description' => 'Fix it', 'pictures' => [$picture->id]])->assertCreated();
+
+    expect(Thread::query()->sole()->visibility)->toBe(ThreadVisibility::Private)
+        ->and(ThreadConnectionUse::query()->sole()->connection_id)->toBe($connection->id);
+});
+
 test('a thread that does not start keeps no file', function (): void {
     $picture = AskPicture::factory()->create(['ask_message_id' => $this->message->id]);
     Repository::factory()->create(['slug' => 'acme/app']);
