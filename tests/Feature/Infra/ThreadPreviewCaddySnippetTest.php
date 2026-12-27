@@ -137,3 +137,8 @@ it('answers a page load with a page that retries when the app does not answer', 
         ->toContain('frame-ancestors https://{{ yak_domain }}')
         ->toContain("parent.postMessage({ type: 'yak.preview.unreachable' }, 'https://{{ yak_domain }}');");
 });
+
+it('keeps the directive after the included snippet on a line of its own', function () {
+    // Ansible renders with trim_blocks and strips the last line break of an included file.
+    expect($this->caddyfile)->toContain("{% include 'thread-preview.caddy.j2' %}\n\n    @preview host");
+});
