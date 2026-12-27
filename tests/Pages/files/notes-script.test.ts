@@ -425,3 +425,19 @@ for (const [name, { body, isEmpty }] of Object.entries(pagesWithoutText)) {
         expect(await emptyReports(yak, page, body)).toEqual(isEmpty ? [{ type: 'yak.notes.empty', on: true, error: null }] : []);
     });
 }
+
+const failingScripts = {
+    'a thrown error': { script: "throw new TypeError('deals is undefined')", error: /TypeError: deals is undefined$/ },
+    'a rejected promise': { script: "Promise.reject(new TypeError('deals is undefined'))", error: /^TypeError: deals is undefined$/ },
+    'only the first of two errors': { script: "setTimeout(() => { throw new Error('second: deals is undefined') }); throw new TypeError('deals is undefined')", error: /TypeError: deals is undefined$/ },
+};
+
+for (const [name, { script, error }] of Object.entries(failingScripts)) {
+    test(`an empty page is reported with ${name}`, async ({ yak, page }) => {
+        yak.expectedErrors = /deals is undefined/;
+
+        const reports = await emptyReports(yak, page, `<div id="app"></div><script>${script}</script>`);
+
+        expect(reports).toEqual([{ type: 'yak.notes.empty', on: true, error: expect.stringMatching(error) }]);
+    });
+}
