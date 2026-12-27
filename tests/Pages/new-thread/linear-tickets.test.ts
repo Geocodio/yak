@@ -67,6 +67,16 @@ test('filters, groups and sorts the tickets, and keeps it on the account', async
     expect((await yak.waitForSent('PATCH', '/settings/linear-ticket-list', 3)).body).toEqual({ group: 'project', subgroup: 'cycle' });
 });
 
+test('a filter on tickets without a label has a name the server can keep', async ({ yak, page }) => {
+    await open(yak, page);
+    await page.getByTestId('linear-view').click();
+    await page.getByTestId('view-filter').click();
+    await page.getByTestId('filter-labels').click();
+    await page.getByRole('menuitemcheckbox', { name: /^No label/ }).or(page.getByRole('menuitem', { name: /^No label/ })).click();
+
+    expect((await yak.waitForSent('PATCH', '/settings/linear-ticket-list')).body).toMatchObject({ filters: { labels: ['__none__'] } });
+});
+
 test('says that no ticket matches the filters', async ({ yak, page }) => {
     await open(yak, page, (data) => (data.arrangement = { filters: { labels: ['Gone'] } }));
 

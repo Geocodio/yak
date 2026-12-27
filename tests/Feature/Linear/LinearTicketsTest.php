@@ -484,9 +484,9 @@ it('keeps how a person arranged the tickets, one change at a time', function ():
     $save = fn (array $change) => $this->patchJson(route('settings.linear-ticket-list.update'), $change);
 
     $save(['group' => 'project', 'subgroup' => null, 'collapsed' => ['project:Billing']])->assertNoContent();
-    $save(['filters' => ['labels' => ['Bug'], 'hasThread' => true]])->assertNoContent();
+    $save(['filters' => ['labels' => ['Bug', '__none__'], 'hasThread' => true]])->assertNoContent();
     $save(['group' => 'mood'])->assertUnprocessable();
     $save(['filters' => ['mood' => ['good']]])->assertUnprocessable();
 
-    expect(linearTickets()['arrangement'])->toBe(['group' => 'project', 'subgroup' => null, 'collapsed' => ['project:Billing'], 'filters' => ['labels' => ['Bug'], 'hasThread' => true]]);
+    expect(linearTickets()['arrangement'])->toBe(['group' => 'project', 'subgroup' => null, 'collapsed' => ['project:Billing'], 'filters' => ['labels' => ['Bug', '__none__'], 'hasThread' => true]]);
 });

@@ -61,7 +61,7 @@ test('filters by several values of one field and by every field at once', () => 
 
     assert.deepEqual(fit({}), ['A', 'B', 'C']);
     assert.deepEqual(fit({ statuses: ['Todo', 'In Progress'], labels: ['Bug'] }), ['A', 'B']);
-    assert.deepEqual(fit({ labels: [''] }), ['C']);
+    assert.deepEqual(fit({ labels: ['__none__'] }), ['C']);
     assert.deepEqual(fit({ pullRequests: ['merged'] }), ['B']);
     assert.deepEqual(fit({ hasThread: true }), ['A']);
     assert.equal(threadCount(tickets, { ...NO_FILTERS, statuses: ['In Progress'] }), 0);
@@ -73,7 +73,7 @@ test('counts what each value would show given the other filters', () => {
 
     assert.deepEqual(filterOptions(tickets, filters, 'priorities', teams), [{ key: '1', label: 'Urgent', count: 1 }, { key: '4', label: 'Low', count: 0 }, { key: '0', label: 'No priority', count: 1 }]);
     assert.deepEqual(filterOptions(tickets, filters, 'labels', teams).map(({ label, count }) => [label, count]), [['Bug', 1], ['No label', 0]]);
-    assert.deepEqual(filterNames({ ...filters, teams: ['WEB'], labels: [''], pullRequests: ['open'], hasThread: true }, teams), ['Todo', 'Urgent', 'No label', 'Website', 'Open PR', 'Has a thread']);
+    assert.deepEqual(filterNames({ ...filters, teams: ['WEB'], labels: ['__none__'], pullRequests: ['open'], hasThread: true }, teams), ['Todo', 'Urgent', 'No label', 'Website', 'Open PR', 'Has a thread']);
 });
 
 test('reads a stored view, and leaves out what this release does not know', () => {

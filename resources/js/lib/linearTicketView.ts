@@ -18,8 +18,8 @@ const PULL_REQUEST_LABELS: Record<string, string> = { open: 'Open', draft: 'Draf
 export const NO_FILTERS: TicketFilters = { statuses: [], priorities: [], labels: [], projects: [], teams: [], pullRequests: [], hasThread: false };
 export const DEFAULT_VIEW: TicketView = { group: 'status', subgroup: 'cycle', order: 'priority', details: ['priority', 'labels', 'points', 'pull_request'], collapsed: [], filters: NO_FILTERS };
 
-/** No label, project or cycle. Linear takes no empty name, so this key is free. */
-const NONE = '';
+/** No label, project or cycle. Not an empty string: the server reads that as null and refuses the filter. */
+const NONE = '__none__';
 
 type Value = { key: string; label: string };
 
