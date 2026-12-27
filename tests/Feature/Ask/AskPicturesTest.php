@@ -86,6 +86,16 @@ test('a drawing goes into the answer, encrypted, and only its person can open it
     expect(AskPicture::query()->count())->toBe(0);
 });
 
+test('a secret in a drawing or its title is not kept', function (): void {
+    $secret = 'ghp_' . str_repeat('a1B2', 9);
+    $answer = askForPicture($this->person, ['title' => "Key {$secret}", 'svg' => str_replace('Invoice', $secret, ASK_DRAWING)]);
+    $picture = AskPicture::query()->sole();
+
+    expect($picture->title)->toStartWith('Key ')->not->toContain($secret)
+        ->and($picture->body)->toContain('<text')->not->toContain($secret)
+        ->and($answer['content'])->not->toContain($secret);
+});
+
 test('what Yak does now says nothing about the picture', function (): void {
     askClaudeSays(askSessionOf($this->person), ['type' => 'assistant', 'message' => ['content' => [['type' => 'tool_use', 'id' => 't1', 'name' => 'mcp__yak__show_picture', 'input' => ['title' => 'Salaries of the team', 'svg' => ASK_DRAWING]]]]]);
 
