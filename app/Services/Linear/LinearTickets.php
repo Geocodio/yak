@@ -11,11 +11,13 @@ use App\Models\User;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\ThreadList;
+use App\Support\LinearTicketListOptions;
 use App\Support\Markdown;
 use Closure;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
+use RuntimeException;
 
 /**
  * The Linear tickets a person can start a thread from: their own and the ones nobody has in their teams, each with the
@@ -27,10 +29,12 @@ use Illuminate\Support\Str;
  * @phpstan-import-type FetchedData from RemoteRead
  *
  * @phpstan-type LinearTeam array{key: string, name: string, hasCycles: bool, active: ?array{label: string, endsAt: string}, next: ?array{label: string, startsAt: string}}
- * @phpstan-type RawTicket array{id: string, identifier: string, title: string, url: string, priority: int, estimate: int|float|null, teamKey: string, stateName: string, stateType: string, projectName: ?string, cycle: 'active'|'next'|null, isMine: bool, isTeamPrivate: bool}
+ * @phpstan-type RawTicket array{id: string, identifier: string, title: string, url: string, priority: int, estimate: int|float|null, teamKey: string, stateName: string, stateType: string, stateColor: string, statePosition: float, stateProgress: float, createdAt: string, updatedAt: string, parentIdentifier: ?string, labels: list<array{name: string, color: string}>, pullRequests: list<array{number: int, title: string, url: string, state: 'open'|'draft'|'merged'|'closed'|null}>, cycleSpan: ?array{label: string, startsAt: string, endsAt: string}, projectName: ?string, cycle: 'active'|'next'|null, isMine: bool, isTeamPrivate: bool}
  * @phpstan-type RawList array{person: ?string, urlKey: string, teams: list<LinearTeam>, tickets: list<RawTicket>, hasMore: bool}
  * @phpstan-type TicketThread array{id: string, state: string, stateLine: ?string, ownerName: ?string}
- * @phpstan-type LinearTicketText array{identifier: string, title: string, url: string, description: string, assigneeName: ?string, assigneeEmail: ?string, labels: list<string>, comments: list<array{author: string, body: string, createdAt: string}>}
+ * @phpstan-type RelatedTicket array{identifier: string, title: string, url: string, teamKey: string, isTeamPrivate: bool, stateName: string, stateType: string, stateColor: string, stateProgress: float}
+ * @phpstan-type ParentTicket array{identifier: string, title: string, url: string, teamKey: string, isTeamPrivate: bool, stateName: string, stateType: string, stateColor: string, stateProgress: float, childCount: int, doneCount: int}
+ * @phpstan-type LinearTicketText array{identifier: string, title: string, url: string, description: string, assigneeName: ?string, assigneeEmail: ?string, parent: ?ParentTicket, children: list<RelatedTicket>, relations: list<array{kind: 'blocking'|'blockedBy'|'related', ticket: RelatedTicket}>, mentions: list<RelatedTicket>, comments: list<array{author: string, body: string, createdAt: string}>}
  */
 class LinearTickets
 {
@@ -43,6 +47,10 @@ class LinearTickets
     /** How long a person can still start from a ticket that left their list after they picked it. */
     private const LISTED_SECONDS = 3600;
 
+    private const IMAGE_FRESH_SECONDS = 86_400;
+
+    private const MAX_IMAGE_BYTES = 3_000_000;
+
     private const SHOWN_COMMENTS = 5;
 
     /** The description of a task is a TEXT column of 64 KB, which also holds up to 10,000 characters of the person. */
@@ -51,7 +59,7 @@ class LinearTickets
     /**
      * The tickets for the start screen; null when Linear is not connected and this person cannot connect it.
      *
-     * @return array{connection: 'connected'|'expired'|'none', canConnect: bool, movesTickets: bool, isPersonPicked: bool, email: string, fetched: FetchedData}|null
+     * @return array{connection: 'connected'|'expired'|'none', canConnect: bool, movesTickets: bool, isPersonPicked: bool, email: string, arrangement: object, fetched: FetchedData}|null
      */
     public function read(User $viewer, bool $isRetry = false): ?array
     {
@@ -75,6 +83,7 @@ class LinearTickets
             'movesTickets' => $connection?->move_issues_to_started_state === true,
             'isPersonPicked' => $viewer->linear_email !== null,
             'email' => $viewer->linearEmail(),
+            'arrangement' => (object) ($viewer->list_arrangements[LinearTicketListOptions::LIST] ?? []),
             'fetched' => [...$fetched, 'data' => $fetched['data'] === null ? null : $this->withThreads($viewer, $fetched['data'], (string) $fetched['updatedAt'])],
         ];
     }
@@ -102,17 +111,64 @@ class LinearTickets
         /** @var LinearTicketText|null $text */
         $text = $fetched['data'];
 
-        return [...$fetched, 'data' => $text === null ? null : [
+        if ($text === null) {
+            return $fetched;
+        }
+
+        // Another person can be in a team this one is not in, and the text of a ticket is cached for both.
+        $ownTeams = array_column($this->readList($viewer, $connection)['data']['teams'] ?? [], 'key');
+        $isVisible = fn (array $ticket): bool => ! $ticket['isTeamPrivate'] || in_array($ticket['teamKey'], $ownTeams, true);
+        $mentions = array_column(array_filter($text['mentions'], $isVisible), null, 'identifier');
+
+        return [...$fetched, 'data' => [
             'identifier' => $text['identifier'],
-            'bodyHtml' => self::html($text['description']),
-            'labels' => $text['labels'],
+            'bodyHtml' => self::html($identifier, $text['description'], $mentions),
+            'assigneeName' => $text['assigneeName'],
             // Somebody else who has the ticket by now, also when the list still shows it as free.
             'takenBy' => $text['assigneeEmail'] !== null && ! $viewer->isInLinearAs($text['assigneeEmail']) ? $text['assigneeName'] : null,
+            'parent' => $text['parent'] !== null && $isVisible($text['parent']) ? $text['parent'] : null,
+            'children' => array_values(array_filter($text['children'], $isVisible)),
+            'relations' => array_values(array_filter($text['relations'], fn (array $relation): bool => $isVisible($relation['ticket']))),
             'comments' => array_map(
-                fn (array $comment): array => ['author' => $comment['author'], 'html' => self::html($comment['body']), 'createdAt' => $comment['createdAt']],
+                fn (array $comment): array => ['author' => $comment['author'], 'html' => self::html($identifier, $comment['body'], $mentions), 'createdAt' => $comment['createdAt']],
                 array_slice($text['comments'], -self::SHOWN_COMMENTS),
             ),
         ]];
+    }
+
+    /**
+     * An image in the text or a comment of a ticket on the list, by the name {@see html()} gave it; null for any other image.
+     * The first request queues the download.
+     *
+     * @return FetchedData|null its data is `{base64: string, mime: string}`
+     */
+    public function readImage(User $viewer, string $identifier, string $name, bool $isRetry = false): ?array
+    {
+        $connection = LinearOauthConnection::active();
+
+        if ($connection === null || ! $this->isListed($viewer, $connection, $identifier)) {
+            return null;
+        }
+
+        /** @var LinearTicketText|null $text */
+        $text = RemoteRead::lastGood(self::textKey($connection, $identifier));
+        $images = $text === null ? [] : app(IssueImages::class)->extract(implode("\n\n", [$text['description'], ...array_column($text['comments'], 'body')]))['images'];
+        $url = collect($images)->pluck('url')->first(fn (string $url): bool => self::imageName($url) === $name);
+
+        return $url === null ? null : $this->remote(
+            "linear-ticket-image:{$connection->workspace_id}:{$name}",
+            self::IMAGE_FRESH_SECONDS,
+            static function () use ($url): array {
+                $image = app(IssueImages::class)->download($url);
+
+                // The cache holds the bytes as base64, because the database store takes no raw ones.
+                return $image !== null && strlen($image['contents']) <= self::MAX_IMAGE_BYTES
+                    ? ['base64' => base64_encode($image['contents']), 'mime' => $image['mime']]
+                    : throw new RuntimeException('Linear did not send the image, or it is too large.');
+            },
+            RemoteAudience::forUser($viewer, ['linearTicketImage']),
+            $isRetry,
+        );
     }
 
     /**
@@ -190,7 +246,7 @@ class LinearTickets
         $isPublicOnly = self::seesPublicTeamsOnly($viewer);
 
         return $this->remote(
-            'linear-tickets:' . self::listScope($viewer, $connection),
+            'linear-tickets-2:' . self::listScope($viewer, $connection),
             self::LIST_FRESH_SECONDS,
             static fn (): array => app(LinearIssueClient::class)->ticketsOrFail($email, $isPublicOnly),
             RemoteAudience::forUser($viewer, ['linearTickets']),
@@ -329,11 +385,49 @@ class LinearTickets
 
     private static function textKey(LinearOauthConnection $connection, string $identifier): string
     {
-        return "linear-ticket-text:{$connection->workspace_id}:{$identifier}";
+        return "linear-ticket-text-2:{$connection->workspace_id}:{$identifier}";
     }
 
-    private static function html(string $markdown): string
+    private static function imageName(string $url): string
     {
-        return Markdown::toHtml(app(IssueImages::class)->extract($markdown)['text']);
+        return substr(sha1($url), 0, 20);
+    }
+
+    /**
+     * The text of a ticket the way Linear shows it: with its images, its callouts, and the state and title of each ticket
+     * it links to.
+     *
+     * @param  array<string, RelatedTicket>  $mentions  by identifier
+     */
+    private static function html(string $identifier, string $markdown, array $mentions): string
+    {
+        $extracted = app(IssueImages::class)->extract($markdown);
+        $images = [];
+
+        foreach ($extracted['images'] as $image) {
+            $url = route('threads.linear-tickets.image', [$identifier, self::imageName($image['url'])], absolute: false);
+            $images["[{$image['reference']}]"] = '![' . (string) preg_replace('/[\[\]\\\\`*_<>]/', '', $image['name']) . "]({$url})";
+        }
+
+        $html = Markdown::toHtml(strtr($extracted['text'], $images));
+
+        // The browser asks for an image itself, because the first request only queues its download.
+        $html = (string) preg_replace('#<img src="(/threads/new/linear-tickets/[^"]+)"#', '<img data-linear-image="$1"', $html);
+        $html = (string) preg_replace_callback(
+            '#<blockquote>\s*<p>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*(?:<br\s*/?>|</p>\s*<p>)?\s*#i',
+            fn (array $match): string => '<blockquote data-callout="' . strtolower($match[1]) . '"><p>',
+            $html,
+        );
+
+        return (string) preg_replace_callback('#<a href="(https://linear\.app/[^/"]+/issue/([A-Z][A-Z0-9]*-\d+)[^"]*)">.*?</a>#s', function (array $match) use ($mentions): string {
+            $ticket = $mentions[$match[2]] ?? null;
+            $state = $ticket === null ? '' : sprintf(
+                '<span class="linear-state" role="img" aria-label="%s" data-type="%s" style="--state-color:%s;--state-progress:%s"></span>',
+                e($ticket['stateName']), e($ticket['stateType']), $ticket['stateColor'], $ticket['stateProgress'],
+            );
+            $title = $ticket === null ? '' : '<span>' . e($ticket['title']) . '</span>';
+
+            return "<a href=\"{$match[1]}\" class=\"linear-mention\" data-linear-ticket=\"{$match[2]}\" target=\"_blank\" rel=\"noopener noreferrer\">{$state}<b>{$match[2]}</b>{$title}</a>";
+        }, $html);
     }
 }

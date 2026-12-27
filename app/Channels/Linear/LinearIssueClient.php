@@ -7,6 +7,7 @@ use App\Services\Linear\LinearTickets;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
@@ -16,6 +17,7 @@ use RuntimeException;
  *
  * @phpstan-import-type RawList from LinearTickets
  * @phpstan-import-type LinearTicketText from LinearTickets
+ * @phpstan-import-type RelatedTicket from LinearTickets
  */
 class LinearIssueClient
 {
@@ -32,6 +34,12 @@ class LinearIssueClient
 
     /** For reads of a whole list, which only queued jobs do. */
     private const LIST_TIMEOUT_SECONDS = 15;
+
+    /** How many tickets that a text links to show their title and state. */
+    private const MAX_MENTIONS = 30;
+
+    /** A ticket that another one names: enough to show it as Linear does, and to say who may see it. */
+    private const RELATED_FIELDS = 'identifier title url team { key visibility } state { name type color }';
 
     private const ISSUE_FIELDS = 'id identifier title url createdAt team { id } state { name type } assignee { name email }';
 
@@ -162,7 +170,7 @@ class LinearIssueClient
     public function ticketsOrFail(string $email, bool $isPublicOnly): array
     {
         $who = $this->post(
-            'query($email: String!) { organization { urlKey } users(first: 1, filter: { email: { eqIgnoreCase: $email }, active: { eq: true } }) { nodes { id name teams(first: 50) { nodes { id key name visibility cyclesEnabled activeCycle { name number endsAt } cycles(first: 1, filter: { isNext: { eq: true } }) { nodes { name number startsAt } } } } } } }',
+            'query($email: String!) { organization { urlKey } users(first: 1, filter: { email: { eqIgnoreCase: $email }, active: { eq: true } }) { nodes { id name teams(first: 50) { nodes { id key name visibility cyclesEnabled activeCycle { name number endsAt } cycles(first: 1, filter: { isNext: { eq: true } }) { nodes { name number startsAt } } states(first: 20, filter: { type: { eq: "started" } }) { nodes { name position } } } } } } }',
             ['email' => $email],
             self::LIST_TIMEOUT_SECONDS,
         ) ?? throw new RuntimeException('Linear could not be reached.');
@@ -198,8 +206,17 @@ class LinearIssueClient
             return $list;
         }
 
+        $startedStates = [];
+
+        foreach ($teams as $team) {
+            $states = $team['states']['nodes'] ?? [];
+            usort($states, fn (array $first, array $second): int => $first['position'] <=> $second['position']);
+            $startedStates[$team['key']] = array_column($states, 'name');
+        }
+
+        // Linear refuses a query above 10,000 points. This one has about 7,900, most of them for the labels and the pull requests.
         // shortcut: the first 100 of each kind and 50 unassigned outside these two cycles, as the list says when there are more; follow the cursor when teams reach that.
-        $fields = 'pageInfo { hasNextPage } nodes { id identifier title url priority estimate team { key } state { name type } project { name } cycle { isActive isNext } }';
+        $fields = 'pageInfo { hasNextPage } nodes { id identifier title url priority estimate createdAt updatedAt team { key } state { name type color position } project { name } parent { identifier } cycle { isActive isNext name number startsAt endsAt } labels(first: 5) { nodes { name color } } attachments(first: 5, filter: { url: { contains: "/pull/" } }) { nodes { title url metadata } } }';
         $isOpen = 'state: { type: { nin: ["completed", "canceled", "duplicate"] } }';
         $found = $this->post(
             'query($user: ID!, $teams: [ID!]!) {'
@@ -227,6 +244,15 @@ class LinearIssueClient
                     'teamKey' => (string) $node['team']['key'],
                     'stateName' => (string) $node['state']['name'],
                     'stateType' => (string) $node['state']['type'],
+                    'stateColor' => self::color($node['state']['color'] ?? null),
+                    'statePosition' => (float) ($node['state']['position'] ?? 0),
+                    'stateProgress' => self::progress((string) $node['state']['type'], array_search($node['state']['name'], $startedStates[$node['team']['key']] ?? [], true), count($startedStates[$node['team']['key']] ?? [])),
+                    'createdAt' => (string) ($node['createdAt'] ?? ''),
+                    'updatedAt' => (string) ($node['updatedAt'] ?? ''),
+                    'parentIdentifier' => $node['parent']['identifier'] ?? null,
+                    'labels' => array_values(array_map(fn (array $tag): array => ['name' => (string) $tag['name'], 'color' => self::color($tag['color'] ?? null)], $node['labels']['nodes'] ?? [])),
+                    'pullRequests' => self::pullRequests($node['attachments']['nodes'] ?? []),
+                    'cycleSpan' => ($node['cycle'] ?? null) === null || ! isset($node['cycle']['number']) ? null : ['label' => $label($node['cycle']), 'startsAt' => (string) $node['cycle']['startsAt'], 'endsAt' => (string) $node['cycle']['endsAt']],
                     'projectName' => $node['project']['name'] ?? null,
                     'cycle' => match (true) {
                         ($node['cycle']['isActive'] ?? false) === true => 'active',
@@ -252,8 +278,9 @@ class LinearIssueClient
      */
     public function ticketTextOrFail(string $identifier): ?array
     {
+        $related = self::RELATED_FIELDS;
         $json = $this->post(
-            'query($id: String!) { issue(id: $id) { identifier title url description assignee { name email } labels { nodes { name } } comments(first: 50) { nodes { body createdAt user { name } botActor { name } } } } }',
+            "query(\$id: String!) { issue(id: \$id) { identifier title url description assignee { name email } parent { {$related} children(first: 50) { nodes { state { type } } } } children(first: 50) { nodes { {$related} } } relations(first: 20) { nodes { type relatedIssue { {$related} } } } inverseRelations(first: 20) { nodes { type issue { {$related} } } } comments(first: 50) { nodes { body createdAt user { name } botActor { name } } } } }",
             ['id' => $identifier],
             self::LIST_TIMEOUT_SECONDS,
         );
@@ -275,6 +302,17 @@ class LinearIssueClient
         ], $issue['comments']['nodes'] ?? []);
         usort($comments, fn (array $first, array $second): int => $first['createdAt'] <=> $second['createdAt']);
 
+        $siblings = array_column($issue['parent']['children']['nodes'] ?? [], 'state');
+        $relations = [];
+
+        foreach ($issue['relations']['nodes'] ?? [] as $relation) {
+            $relations[] = ['kind' => $relation['type'] === 'blocks' ? 'blocking' : 'related', 'ticket' => self::relatedTicket($relation['relatedIssue'])];
+        }
+
+        foreach ($issue['inverseRelations']['nodes'] ?? [] as $relation) {
+            $relations[] = ['kind' => $relation['type'] === 'blocks' ? 'blockedBy' : 'related', 'ticket' => self::relatedTicket($relation['issue'])];
+        }
+
         return [
             'identifier' => (string) $issue['identifier'],
             'title' => (string) $issue['title'],
@@ -282,9 +320,111 @@ class LinearIssueClient
             'description' => (string) ($issue['description'] ?? ''),
             'assigneeName' => $issue['assignee']['name'] ?? null,
             'assigneeEmail' => $issue['assignee']['email'] ?? null,
-            'labels' => array_column($issue['labels']['nodes'] ?? [], 'name'),
+            'parent' => ($issue['parent'] ?? null) === null ? null : [
+                ...self::relatedTicket($issue['parent']),
+                'childCount' => count($siblings),
+                'doneCount' => count(array_filter($siblings, fn (array $state): bool => $state['type'] === 'completed')),
+            ],
+            'children' => array_values(array_map(self::relatedTicket(...), $issue['children']['nodes'] ?? [])),
+            'relations' => $relations,
+            'mentions' => $this->mentionedTickets(implode("\n", [(string) ($issue['description'] ?? ''), ...array_column($comments, 'body')])),
             'comments' => $comments,
         ];
+    }
+
+    /**
+     * The tickets a text links to. Without an answer from Linear the links stay plain, which is no reason to fail the ticket.
+     *
+     * @return list<RelatedTicket>
+     */
+    private function mentionedTickets(string $text): array
+    {
+        preg_match_all('#https://linear\.app/[^/\s]+/issue/([A-Z][A-Z0-9]*)-(\d{1,9})#', $text, $links, PREG_SET_ORDER);
+        $wanted = array_slice(array_values(array_unique(array_map(fn (array $link): string => "{$link[1]}-{$link[2]}", $links))), 0, self::MAX_MENTIONS);
+
+        if ($wanted === []) {
+            return [];
+        }
+
+        $nodes = $this->request(
+            'query($filter: IssueFilter!) { issues(first: ' . self::MAX_MENTIONS . ', filter: $filter) { nodes { ' . self::RELATED_FIELDS . ' } } }',
+            ['filter' => ['or' => array_map(fn (string $identifier): array => ['team' => ['key' => ['eq' => Str::beforeLast($identifier, '-')]], 'number' => ['eq' => (int) Str::afterLast($identifier, '-')]], $wanted)]],
+            'data.issues.nodes',
+        );
+
+        return is_array($nodes) ? array_values(array_map(self::relatedTicket(...), $nodes)) : [];
+    }
+
+    /**
+     * @param  array<string, mixed>  $node
+     * @return RelatedTicket
+     */
+    private static function relatedTicket(array $node): array
+    {
+        return [
+            'identifier' => (string) $node['identifier'],
+            'title' => (string) $node['title'],
+            'url' => (string) $node['url'],
+            'teamKey' => (string) ($node['team']['key'] ?? ''),
+            // A team that Linear says nothing about counts as private.
+            'isTeamPrivate' => ($node['team']['visibility'] ?? null) !== 'public',
+            'stateName' => (string) $node['state']['name'],
+            'stateColor' => self::color($node['state']['color'] ?? null),
+            'stateType' => (string) $node['state']['type'],
+            'stateProgress' => self::progress((string) $node['state']['type'], false, 0),
+        ];
+    }
+
+    /**
+     * How full the ring of a state is, from 0 to 1. A team orders the states of its running work, so the later ones are fuller.
+     */
+    private static function progress(string $type, int|string|false $place, int $count): float
+    {
+        return match (true) {
+            $type === 'completed' => 1.0,
+            $type !== 'started' => 0.0,
+            is_int($place) => round(($place + 1) / ($count + 1), 2),
+            default => 0.5,
+        };
+    }
+
+    /** A colour goes into the style of an element, so nothing but a hex colour gets through. */
+    private static function color(mixed $color): string
+    {
+        return is_string($color) && preg_match('/^#[0-9a-f]{3,8}$/i', $color) === 1 ? $color : '#95a2b3';
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $attachments
+     * @return list<array{number: int, title: string, url: string, state: 'open'|'draft'|'merged'|'closed'|null}>
+     */
+    private static function pullRequests(array $attachments): array
+    {
+        $found = [];
+
+        foreach ($attachments as $attachment) {
+            $url = (string) ($attachment['url'] ?? '');
+
+            if (preg_match('#^https://[^\s"]+/pull/(\d+)#', $url, $match) !== 1) {
+                continue;
+            }
+
+            $status = strtolower((string) ($attachment['metadata']['status'] ?? ''));
+            $found[$match[0]] = [
+                'number' => (int) $match[1],
+                'title' => (string) ($attachment['title'] ?? ''),
+                'url' => $match[0],
+                'state' => match (true) {
+                    in_array($status, ['merged', 'closed', 'draft'], true) => $status,
+                    ($attachment['metadata']['draft'] ?? false) === true => 'draft',
+                    // Anything else it says, such as in review or approved, is a kind of open. Without a status the state is not known.
+                    $status !== '' => 'open',
+                    default => null,
+                },
+            ];
+        }
+
+        return array_values($found);
     }
 
     /**

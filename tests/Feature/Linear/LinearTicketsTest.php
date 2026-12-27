@@ -37,11 +37,11 @@ function ticketNode(string $identifier, array $overrides = []): array
 /**
  * @param  array<string, list<array<string, mixed>>>  $tickets  by kind: mine, done, free, rest
  */
-function fakeLinearTickets(array $tickets, ?array $issue = null, array $people = [['name' => 'Jane Cooper', 'email' => 'jane@example.com']]): void
+function fakeLinearTickets(array $tickets, ?array $issue = null, array $people = [['name' => 'Jane Cooper', 'email' => 'jane@example.com']], array $linked = []): void
 {
-    $team = fn (string $key, string $visibility): array => ['id' => "team-{$key}", 'key' => $key, 'name' => $key, 'visibility' => $visibility, 'cyclesEnabled' => true, 'activeCycle' => ['name' => null, 'number' => 7, 'endsAt' => '2026-03-08T00:00:00Z'], 'cycles' => ['nodes' => []]];
+    $team = fn (string $key, string $visibility): array => ['id' => "team-{$key}", 'key' => $key, 'name' => $key, 'visibility' => $visibility, 'cyclesEnabled' => true, 'states' => ['nodes' => [['name' => 'Live', 'position' => 3], ['name' => 'In Review', 'position' => 2], ['name' => 'In Progress', 'position' => 1]]], 'activeCycle' => ['name' => null, 'number' => 7, 'endsAt' => '2026-03-08T00:00:00Z'], 'cycles' => ['nodes' => []]];
 
-    Http::fake(['api.linear.app/graphql' => function (Request $request) use ($tickets, $issue, $people, $team) {
+    Http::fake(['api.linear.app/graphql' => function (Request $request) use ($tickets, $issue, $people, $team, $linked) {
         $query = (string) $request['query'];
         $email = $request['variables']['email'] ?? null;
         $page = fn (string $kind): array => ['pageInfo' => ['hasNextPage' => false], 'nodes' => $tickets[$kind] ?? []];
@@ -50,6 +50,7 @@ function fakeLinearTickets(array $tickets, ?array $issue = null, array $people =
             str_contains($query, 'organization') => ['organization' => ['urlKey' => 'acme'], 'users' => ['nodes' => in_array($email, array_column($people, 'email'), true) ? [['id' => 'person-1', 'name' => 'Jane Cooper', 'teams' => ['nodes' => [$team('ENG', 'public'), $team('SEC', 'private')]]]] : []]],
             str_contains($query, 'mine:') => ['mine' => $page('mine'), 'done' => $page('done'), 'free' => $page('free'), 'rest' => $page('rest')],
             str_contains($query, 'users(first: 250') => ['users' => ['nodes' => $people]],
+            str_contains($query, '$filter: IssueFilter!') => ['issues' => ['nodes' => $linked]],
             default => ['issue' => $issue],
         }]);
     }]);
@@ -75,7 +76,7 @@ it('puts the tickets on both start screens without asking Linear in the request'
 
     $this->get(route($route))->assertOk()->assertInertia(fn ($page) => $page->where('linearTickets.connection', 'connected')->where('linearTickets.fetched.state', 'loading'));
 
-    Queue::assertPushed(RefreshRemoteReadJob::class, fn (RefreshRemoteReadJob $job): bool => str_starts_with($job->key, 'linear-tickets:'));
+    Queue::assertPushed(RefreshRemoteReadJob::class, fn (RefreshRemoteReadJob $job): bool => str_starts_with($job->key, 'linear-tickets-2:'));
 })->with(['home', 'threads.new']);
 
 it('lists own, finished and unassigned tickets with the cycle of each team', function (): void {
@@ -206,7 +207,7 @@ it('shows the text of a ticket on the list only', function (): void {
     $this->getJson(route('threads.linear-tickets.show', 'ENG-1'))->assertJsonPath('state', 'loading');
     $ticket = $this->getJson(route('threads.linear-tickets.show', 'ENG-1'))->assertJsonPath('state', 'ready')->json('data');
 
-    expect($ticket['bodyHtml'])->toContain('<strong>Broken</strong>', '[Image #1]')->not->toContain('<script>', 'uploads.linear.app')
+    expect($ticket['bodyHtml'])->toContain('<strong>Broken</strong>', '<img data-linear-image="/threads/new/linear-tickets/ENG-1/images/')->not->toContain('<script>', 'uploads.linear.app', '[Image #1]')
         ->and($ticket['takenBy'])->toBe('Priya Shah')
         ->and(array_column($ticket['comments'], 'author'))->toBe(['Robot', 'Sam Reyes']);
 
@@ -382,4 +383,88 @@ it('gives the ticket to the person with their address in Linear', function (): v
 
     expect($row->refresh()->assignee_email)->toBe('jane@old.example')
         ->and(app(LinearIssueCheck::class)->looksOff($row, $row->threadOrFail()))->toBeFalse();
+});
+
+it('gives the list the state, labels and pull requests of a ticket the way Linear shows them', function (): void {
+    linearConnection();
+    $pull = fn (int $number, array $metadata): array => ['title' => "Pull {$number}", 'url' => "https://github.com/acme/app/pull/{$number}", 'metadata' => $metadata];
+    fakeLinearTickets(['mine' => [
+        ticketNode('ENG-1', [
+            'state' => ['name' => 'In Review', 'type' => 'started', 'color' => '#0f783c', 'position' => 2],
+            'labels' => ['nodes' => [['name' => 'Bug', 'color' => '#eb5757'], ['name' => 'Odd', 'color' => 'red;background:url(x)']]],
+            'attachments' => ['nodes' => [$pull(1, ['status' => 'merged']), $pull(2, ['status' => 'inReview']), $pull(3, ['status' => 'open', 'draft' => true]), $pull(4, []), $pull(1, ['status' => 'merged']), ['title' => 'No pull request', 'url' => 'javascript:alert(1)/pull/9', 'metadata' => []]]],
+            'parent' => ['identifier' => 'ENG-9'],
+            'cycle' => ['isActive' => true, 'isNext' => false, 'name' => null, 'number' => 7, 'startsAt' => '2026-03-01', 'endsAt' => '2026-03-08'],
+        ]),
+    ]]);
+
+    $ticket = listedTickets()['ENG-1'];
+
+    expect($ticket)->toMatchArray(['stateColor' => '#0f783c', 'stateProgress' => 0.5, 'parentIdentifier' => 'ENG-9', 'cycleSpan' => ['label' => 'Cycle 7', 'startsAt' => '2026-03-01', 'endsAt' => '2026-03-08'], 'labels' => [['name' => 'Bug', 'color' => '#eb5757'], ['name' => 'Odd', 'color' => '#95a2b3']]])
+        ->and(array_column($ticket['pullRequests'], 'state', 'number'))->toBe([1 => 'merged', 2 => 'open', 3 => 'draft', 4 => null]);
+});
+
+/** @return array<string, mixed> */
+function relatedNode(string $identifier, string $visibility = 'public'): array
+{
+    return ['identifier' => $identifier, 'title' => "Title of <{$identifier}>", 'url' => "https://linear.app/acme/issue/{$identifier}/title", 'team' => ['key' => explode('-', $identifier)[0], 'visibility' => $visibility], 'state' => ['name' => 'Todo', 'type' => 'unstarted', 'color' => '#e2e2e2']];
+}
+
+it('shows callouts, linked tickets and relations, but none of a private team the person is not in', function (): void {
+    linearConnection();
+    $issue = ['identifier' => 'ENG-1', 'title' => 'Fix it', 'url' => '', 'assignee' => null,
+        'description' => "> [!NOTE]\n> Read this first.\n\nSee [ENG-2](https://linear.app/acme/issue/ENG-2/title) and [HR-3](https://linear.app/acme/issue/HR-3/salaries).",
+        'parent' => [...relatedNode('ENG-5'), 'children' => ['nodes' => [['state' => ['type' => 'completed']], ['state' => ['type' => 'started']]]]],
+        'children' => ['nodes' => [relatedNode('SEC-6', 'private'), relatedNode('HR-7', 'private')]],
+        'relations' => ['nodes' => [['type' => 'blocks', 'relatedIssue' => relatedNode('ENG-8')], ['type' => 'related', 'relatedIssue' => relatedNode('HR-9', 'private')]]],
+        'inverseRelations' => ['nodes' => [['type' => 'blocks', 'issue' => relatedNode('ENG-10')]]],
+        'comments' => ['nodes' => []]];
+    fakeLinearTickets(['mine' => [ticketNode('ENG-1')]], $issue, linked: [relatedNode('ENG-2'), relatedNode('HR-3', 'private')]);
+    linearTickets();
+    $this->getJson(route('threads.linear-tickets.show', 'ENG-1'));
+
+    $ticket = $this->getJson(route('threads.linear-tickets.show', 'ENG-1'))->assertJsonPath('state', 'ready')->json('data');
+
+    expect($ticket['bodyHtml'])->toContain('<blockquote data-callout="note"><p>Read this first.', '--state-color:#e2e2e2', '<b>ENG-2</b><span>Title of &lt;ENG-2&gt;</span></a>', '<b>HR-3</b></a>')->not->toContain('Title of &lt;HR-3')
+        ->and($ticket['parent'])->toMatchArray(['identifier' => 'ENG-5', 'childCount' => 2, 'doneCount' => 1])
+        ->and(array_column($ticket['children'], 'identifier'))->toBe(['SEC-6'])
+        ->and(array_map(fn (array $relation): array => [$relation['kind'], $relation['ticket']['identifier']], $ticket['relations']))->toBe([['blocking', 'ENG-8'], ['blockedBy', 'ENG-10']]);
+});
+
+it('downloads an image of a listed ticket in a job, and no other image', function (): void {
+    pickTicket('![shot](https://uploads.linear.app/a/b)');
+    $html = $this->getJson(route('threads.linear-tickets.show', 'ENG-1'))->json('data.bodyHtml');
+    preg_match('/data-linear-image="([^"]+)"/', $html, $match);
+    $png = (string) base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+    Http::fake(['uploads.linear.app/*' => Http::response($png)]);
+
+    $this->get($match[1])->assertStatus(202);
+    $image = $this->get($match[1])->assertOk()->assertHeader('Content-Type', 'image/png');
+
+    expect($image->getContent())->toBe($png);
+    $this->get(route('threads.linear-tickets.image', ['ENG-1', str_repeat('a', 20)]))->assertNotFound();
+    $this->get(route('threads.linear-tickets.image', ['SEC-1', basename($match[1])]))->assertNotFound();
+});
+
+it('says that an image did not load, and tries again when asked', function (): void {
+    pickTicket('![clip](https://uploads.linear.app/a/clip.mp4)');
+    $url = route('threads.linear-tickets.image', ['ENG-1', substr(sha1('https://uploads.linear.app/a/clip.mp4'), 0, 20)]);
+    Http::fake(['uploads.linear.app/*' => Http::response('no image')]);
+
+    $this->get($url)->assertStatus(202);
+    $this->get($url)->assertNotFound();
+    $this->get("{$url}?retry=1")->assertStatus(202);
+});
+
+it('keeps how a person arranged the tickets, one change at a time', function (): void {
+    linearConnection();
+    fakeLinearTickets([]);
+    $save = fn (array $change) => $this->patchJson(route('settings.linear-ticket-list.update'), $change);
+
+    $save(['group' => 'project', 'subgroup' => null, 'collapsed' => ['project:Billing']])->assertNoContent();
+    $save(['filters' => ['labels' => ['Bug'], 'hasThread' => true]])->assertNoContent();
+    $save(['group' => 'mood'])->assertUnprocessable();
+    $save(['filters' => ['mood' => ['good']]])->assertUnprocessable();
+
+    expect(linearTickets()['arrangement'])->toBe(['group' => 'project', 'subgroup' => null, 'collapsed' => ['project:Billing'], 'filters' => ['labels' => ['Bug'], 'hasThread' => true]]);
 });

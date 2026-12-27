@@ -30,6 +30,7 @@ import PromptController from './PromptController'
 import PromptPreviewController from './PromptPreviewController'
 import PromptVersionController from './PromptVersionController'
 import PaletteSearchController from './PaletteSearchController'
+import AskController from './AskController'
 import Devices from './Devices'
 import Cli from './Cli'
 import Api from './Api'
@@ -71,6 +72,7 @@ const Controllers = {
     PromptPreviewController: Object.assign(PromptPreviewController, PromptPreviewController),
     PromptVersionController: Object.assign(PromptVersionController, PromptVersionController),
     PaletteSearchController: Object.assign(PaletteSearchController, PaletteSearchController),
+    AskController: Object.assign(AskController, AskController),
     Devices: Object.assign(Devices, Devices),
     Cli: Object.assign(Cli, Cli),
     Api: Object.assign(Api, Api),

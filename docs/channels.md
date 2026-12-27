@@ -441,7 +441,11 @@ Follow-up messages inside the agent session are supported. Once a PR is open, co
 
 #### Start from a ticket
 
-The start screen of the dashboard lists your Linear tickets. **Assigned to you** has the ones that wait for you first, then what is in progress and what is not started. **Unassigned** has the tickets in your teams that nobody has yet. The menu at the top switches between this cycle, the next cycle and everything that is open. A team without cycles shows all its open tickets.
+The start screen of the dashboard lists your Linear tickets. Tickets that a thread works on come first, then the tickets that are ready to start, in the order of your Linear states. Work that is under way without a thread, and finished work, is folded: select the line of a group to open it. **Unassigned** has the tickets in your teams that nobody has yet. The menu on the right switches between this cycle, the next cycle and everything that is open. A team without cycles shows all its open tickets.
+
+Select the title of the list to filter, group and sort the tickets and to choose what each row shows. Yak keeps these choices on your account, also which groups are folded.
+
+Select a ticket to read it. The panel gets wider and shows the text with its images, the properties, sub-issues, related tickets, pull requests and the latest comments. The arrows go to the previous and the next ticket. A ticket that is under way or done has no **Start** button, because there is probably a pull request for it already. To work on it anyway, open the ticket and pick **Start a thread anyway** in its menu.
 
 - **Open** goes to the thread that already works on a ticket. You only see threads that you may read.
 - **Start** puts the ticket in the form. Add a note if you like, check the repository, and start. Yak suggests the repository of the last ticket you started in that Linear team. A ticket of a private Linear team starts a thread that only you can see, unless you pick **Team**. The first message holds the title, text and comments of the ticket as a quote, and its images.

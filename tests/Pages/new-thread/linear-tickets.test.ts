@@ -7,39 +7,72 @@ type Props = { linearTickets: LinearTicketsData };
 const wide = { width: 1440, height: 900 };
 const panel = (page: Page) => page.getByRole('complementary', { name: 'Your Linear tickets' });
 const ticket = (page: Page, identifier: string) => page.getByTestId(`linear-ticket-${identifier}`);
-const text = { identifier: 'WEB-91', bodyHtml: '<p>The last column is gone.</p>', labels: [], takenBy: null as string | null, comments: [] };
+const text = { identifier: 'WEB-91', bodyHtml: '<p>The last column is gone.</p>', assigneeName: null as string | null, parent: null, children: [], relations: [], takenBy: null as string | null, comments: [] };
+const group = (page: Page, key: string) => page.getByTestId(`linear-group-status:${key}`);
+const openTicket = (page: Page) => ticket(page, 'ENG-244').getByRole('button', { name: /^Password reset/ }).click();
 const answered = (data: object | null, state = 'ready') => ({ json: { state, data, updatedAt: null, error: null } });
 
 async function open(yak: Yak, page: Page, change?: (data: LinearTicketsData) => void): Promise<void> {
     await page.setViewportSize(wide);
     await yak.open('new-thread/linear', (props: Props) => change?.(props.linearTickets));
     yak.answer('GET', '/threads/new/linear-tickets/WEB-91', answered(text));
+    yak.answer('GET', /\/images\//, { body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"/>', contentType: 'image/svg+xml' });
+    yak.answer('PATCH', '/settings/linear-ticket-list', { status: 204 });
     yak.answer('POST', '/threads', () => {});
 }
 
-test('lists what is left in the cycle and what nobody has', async ({ yak, page }) => {
-    await open(yak, page, ({ fetched }) => {
-        const [first, second] = fetched.data?.tickets ?? [];
-        Object.assign(first.thread ?? {}, { state: 'review_for_you' });
-        Object.assign(second.thread ?? {}, { state: 'working' });
-    });
+test('shows threads and tickets to start, and folds away what is under way or done', async ({ yak, page }) => {
+    await open(yak, page);
 
-    await expect(page.getByTestId('linear-group-waiting').getByRole('listitem')).toHaveCount(1);
-    await expect(page.getByTestId('linear-group-going').getByRole('listitem')).toHaveCount(2);
-    await expect(page.getByTestId('linear-group-todo').getByRole('listitem').first()).toContainText('ENG-244');
-    await expect(page.getByTestId('linear-cycle')).toContainText('Cycle 9ends Thursday2 of 8 done');
+    await expect(group(page, 'threads').getByRole('listitem')).toHaveCount(2);
     await expect(ticket(page, 'ENG-231').getByRole('link', { name: 'Open the thread of ENG-231' })).toHaveAttribute('href', '/threads/ticket01');
+    await expect(group(page, 'Todo').getByRole('listitem').first()).toContainText('ENG-244');
+    await expect(group(page, 'Todo').getByRole('listitem').nth(1)).toContainText('ENG-245');
+    await expect(page.getByTestId('linear-cycle')).toContainText('Cycle 9ends Thursday2 of 10 done');
 
-    await page.getByRole('button', { name: 'Show 2 done' }).click();
-    await expect(ticket(page, 'ENG-198')).toBeVisible();
+    const review = group(page, 'In Review');
+    await expect(review.getByRole('listitem')).toHaveCount(0);
+    await review.getByRole('button', { name: 'In Review' }).click();
+    await expect(ticket(page, 'ENG-217')).toContainText('#415');
+    await expect(ticket(page, 'ENG-217').getByRole('button', { name: /Start/ })).toHaveCount(0);
+    expect((await yak.waitForSent('PATCH', '/settings/linear-ticket-list')).body).toEqual({ collapsed: ['status:In Review'] });
 
     await page.getByTestId('linear-tab-free').click();
-    await expect(page.getByTestId('linear-group-loose').getByRole('listitem')).toHaveCount(2);
-    await expect(page.getByTestId('linear-group-held')).toContainText('Priya Shah has a thread');
+    await expect(group(page, 'Todo').getByRole('listitem')).toHaveCount(2);
+    await expect(group(page, 'threads')).toContainText('Priya Shah has a thread');
 
     await page.getByRole('button', { name: 'Linear team: all my teams' }).click();
     await page.getByRole('menuitem', { name: 'Website' }).or(page.getByRole('menuitemcheckbox', { name: 'Website' })).or(page.getByRole('menuitemradio', { name: 'Website' })).click();
-    await expect(page.getByTestId('linear-group-loose').getByRole('listitem')).toHaveCount(1);
+    await expect(group(page, 'Todo').getByRole('listitem')).toHaveCount(1);
+});
+
+test('filters, groups and sorts the tickets, and keeps it on the account', async ({ yak, page }) => {
+    await open(yak, page);
+    await page.getByTestId('linear-view').click();
+    await page.getByTestId('view-filter').click();
+    await page.getByTestId('filter-labels').click();
+    await expect(page.getByTestId('filter-labels-Bug-count')).toHaveText('2');
+    await page.getByTestId('filter-labels-Customer').click();
+    expect((await yak.waitForSent('PATCH', '/settings/linear-ticket-list')).body).toMatchObject({ filters: { labels: ['Customer'], hasThread: false } });
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('linear-list').getByRole('listitem')).toHaveCount(1);
+
+    await page.getByTestId('linear-view-filters').click();
+    await page.getByTestId('linear-view').click();
+    await page.getByTestId('view-group').click();
+    await page.getByTestId('view-group-project').click();
+    await expect(page.getByTestId('linear-group-project:Account security').getByRole('listitem')).toHaveCount(1);
+    expect((await yak.waitForSent('PATCH', '/settings/linear-ticket-list', 3)).body).toEqual({ group: 'project', subgroup: 'cycle' });
+});
+
+test('says that no ticket matches the filters', async ({ yak, page }) => {
+    await open(yak, page, (data) => (data.arrangement = { filters: { labels: ['Gone'] } }));
+
+    await expect(page.getByTestId('linear-none-match')).toBeVisible();
+    await page.getByTestId('linear-none-match').getByRole('button', { name: 'Clear filters' }).click();
+    await expect(ticket(page, 'ENG-244')).toBeVisible();
 });
 
 test('starts a thread for a ticket without a word, in the repository of the last one', async ({ yak, page }) => {
@@ -69,15 +102,78 @@ test('asks for a repository when the team is new to the person, and gives the ol
     await expect(page.getByTestId('start-thread-repo')).toContainText('app');
 });
 
-test('shows the text of a ticket before the start', async ({ yak, page }) => {
+test('shows a ticket the way Linear does in a wider panel, and goes back to the list', async ({ yak, page }) => {
     await open(yak, page);
-    await ticket(page, 'ENG-244').getByRole('button', { name: /^Password reset/ }).click();
+    const widthOf = async () => (await panel(page).boundingBox())?.width ?? 0;
+    const listWidth = await widthOf();
+    await openTicket(page);
 
-    await expect(panel(page)).toContainText('Expected: the link opens the form for a new password.');
+    await expect.poll(widthOf).toBeGreaterThan(listWidth + 200);
+    await expect(panel(page).getByRole('img', { name: 'The sign-in page' })).toHaveAttribute('src', /\/images\//);
+    await expect(panel(page).locator('blockquote[data-callout="note"]')).toHaveText(/This only happens when/);
+    await expect(page.getByTestId('linear-ticket-parent')).toContainText('ENG-190 Make two-factor work for every team');
+    await expect(panel(page).getByRole('complementary', { name: 'Properties of the ticket' })).toContainText('BlockingENG-251');
     await expect(panel(page)).toContainText('Sam Reyes');
+    await expect(page.getByTestId('linear-ticket-place')).toContainText('3 / 6');
+
+    await panel(page).getByRole('button', { name: 'Next ticket' }).click();
+    await expect(panel(page).getByRole('heading', { name: 'Say in the email what the link does' })).toBeVisible();
+    await panel(page).getByRole('button', { name: 'Back to the list' }).click();
+    await expect.poll(widthOf).toBe(listWidth);
+    await expect(ticket(page, 'ENG-244').getByRole('button', { name: /^Password reset/ })).toBeFocused();
+
+    await openTicket(page);
+    await panel(page).getByRole('link', { name: /ENG-251/ }).first().click();
+    await expect(panel(page).getByRole('heading', { name: 'Move the first customers to the new billing' })).toBeVisible();
     await panel(page).getByRole('button', { name: 'Start thread' }).click();
-    await expect(page.getByTestId('composer-ticket')).toContainText('ENG-244');
-    await expect(page.getByTestId('linear-tickets')).toBeVisible();
+    await expect(page.getByTestId('composer-ticket')).toContainText('ENG-251');
+});
+
+test('waits for an image, and tries again when it did not load', async ({ yak, page }) => {
+    await open(yak, page);
+    let asked = 0;
+    yak.answer('GET', /\/images\//, ({ query }) => (query.retry === '1' ? { body: '<svg xmlns="http://www.w3.org/2000/svg"/>', contentType: 'image/svg+xml' } : { status: ++asked === 1 ? 202 : 404 }));
+    await openTicket(page);
+
+    await expect(panel(page)).toContainText('This image did not load.');
+    await panel(page).getByRole('button', { name: 'Try again' }).click();
+    await expect(panel(page).getByText('This image did not load.')).toHaveCount(0);
+});
+
+test('a ticket under way leads to its pull request, and a start is one step further', async ({ yak, page }) => {
+    await open(yak, page, (data) => (data.arrangement = { collapsed: ['status:In Review'] }));
+    yak.answer('GET', '/threads/new/linear-tickets/ENG-217', answered({ ...text, identifier: 'ENG-217' }));
+    await ticket(page, 'ENG-217').getByRole('button').click();
+
+    await expect(page.getByTestId('linear-ticket-note')).toHaveText('Linear has this ticket in “In Review”, with pull request #415.');
+    await expect(panel(page).getByRole('link', { name: 'Open pull request' })).toHaveAttribute('href', 'https://github.com/acme/app/pull/415');
+    await expect(panel(page).getByRole('button', { name: 'Start thread' })).toHaveCount(0);
+    await panel(page).getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: 'Start a thread anyway' }).click();
+    await expect(page.getByTestId('composer-ticket')).toContainText('ENG-217');
+});
+
+test('says that a ticket is gone, or that Linear did not answer', async ({ yak, page }) => {
+    await open(yak, page);
+    yak.answer('GET', '/threads/new/linear-tickets/ENG-244', answered(null, 'unreachable'));
+    await openTicket(page);
+    await expect(page.getByTestId('linear-ticket-failed')).toBeVisible();
+
+    yak.answer('GET', '/threads/new/linear-tickets/ENG-244', answered(null));
+    await page.getByTestId('linear-ticket-failed').getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByTestId('linear-ticket-gone')).toBeVisible();
+    await expect(panel(page).getByRole('button', { name: 'Start thread' })).toHaveCount(0);
+});
+
+test('an open ticket covers the composer where there is no room for both', async ({ yak, page }) => {
+    await open(yak, page);
+    await page.setViewportSize({ width: 1330, height: 800 });
+    await openTicket(page);
+    const covers = async () => (await panel(page).boundingBox())?.width === (await panel(page).locator('..').boundingBox())?.width;
+    const screenWidth = (await panel(page).locator('..').boundingBox())?.width ?? 0;
+
+    expect(screenWidth).toBeLessThan(980);
+    await expect.poll(covers).toBe(true);
 });
 
 test('says that somebody else took the ticket, and that Linear sent no text', async ({ yak, page }) => {
@@ -167,6 +263,7 @@ test.describe('without a list', () => {
         { name: 'the sign-in expired', shows: 'linear-expired', change: (data) => Object.assign(data, { connection: 'expired', canConnect: true, fetched: { ...data.fetched, data: null } }) },
         { name: 'Linear was never connected', shows: 'linear-none', change: (data) => Object.assign(data, { connection: 'none', canConnect: true, fetched: { ...data.fetched, data: null } }) },
         { name: 'the cycle is finished', shows: 'linear-cycle-done', change: ({ fetched }) => fetched.data !== null && (fetched.data.tickets = fetched.data.tickets.filter(({ stateType, isMine }) => stateType === 'completed' || !isMine)) },
+        { name: 'nothing is left to start', shows: 'linear-none-ready', change: ({ fetched }) => fetched.data !== null && (fetched.data.tickets = fetched.data.tickets.filter(({ stateType, isMine }) => stateType === 'started' || !isMine)) },
         { name: 'nothing is assigned', shows: 'linear-none-mine', change: ({ fetched }) => fetched.data !== null && (fetched.data.tickets = []) },
     ];
 
