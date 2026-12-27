@@ -246,10 +246,12 @@ When a limit is hit the status becomes **Stopped** and the conversation shows a 
 
 ## The thread page
 
-The header shows the title, a **Private** badge when it applies, the status, the share button and the dock toggles. Panels sit in two places.
+The header shows the title, the status and who can see the thread: **Only you**, **Team** or **Shared with 2 people**. Select that to change it. Next to it stands only what helps now, such as the pull request once there is one. The **…** menu has the rest: **Star thread**, **Snooze**, **Rename**, **Link a Linear ticket**, the links to copy and the ways to close the thread. A linked ticket gets a button of its own.
+
+Panels sit in two places.
 
 - The right sidebar has **Environment**, **Stack**, **Changes**, **PRs** and **Details**.
-- The dock opens beside the conversation and has **Preview**, **Files**, **Terminal** and **Subagents**. Toggle each in the header.
+- The dock opens beside the conversation. **Preview** always has a tab in the header. **Files** gets its tab with the first changed file, and **Review** with the first review. **Terminal**, **Subagents** and the views without a tab open from the **…** menu, and have a tab until you close them.
 
 Drag the line between the conversation and the open view to share out the room. With the keyboard, move the focus to the line and use the left and right arrow keys. Double-click the line to go back to 380 px. This browser remembers the width, for every thread and idea. `Esc` during a drag puts the line back. The conversation keeps at least 320 px and the view at least 400 px. In a smaller window the conversation gives way first, and your width comes back when there is room. Where even both minimums do not fit, such as at 900 px beside the thread list, the two share the room.
 
@@ -425,7 +427,7 @@ GitHub tells Yak about every comment, review, push and check result, and Yak loo
 
 ## Sharing and private threads
 
-A thread started on Yak is visible to the team by default: to everyone who can open its repositories on GitHub. Select the share button in the header to change that. Only the thread's owner can open the dialog. Nobody is read-only: whoever can see a thread can send messages, stop Claude and manage the queue. The people you pick can do everything you can in the thread except change who it is shared with: ask Claude, use the terminal, open a pull request, close it and delete it. Their requests use your Claude account. Sub-threads follow their parent. The list of people holds only who can open the thread's repositories on GitHub.
+A thread started on Yak is visible to the team by default: to everyone who can open its repositories on GitHub. The header says so beside the title; select it to change that. Only the thread's owner can open the dialog. Nobody is read-only: whoever can see a thread can send messages, stop Claude and manage the queue. The people you pick can do everything you can in the thread except change who it is shared with: ask Claude, use the terminal, open a pull request, close it and delete it. Their requests use your Claude account. Sub-threads follow their parent. The list of people holds only who can open the thread's repositories on GitHub.
 
 | Share mode | Who can read | Who can send messages |
 | --- | --- | --- |

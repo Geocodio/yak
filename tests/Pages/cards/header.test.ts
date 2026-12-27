@@ -1,4 +1,4 @@
-import { openPalette } from '../shell/helpers.ts';
+import { openFromMenu, openPalette } from '../shell/helpers.ts';
 import { expect, test } from '../support/yak.ts';
 
 const openPullRequest = (page: import('playwright/test').Page) => page.getByTestId('thread-header-open-pr').getByTestId('open-pull-request');
@@ -117,18 +117,54 @@ test.describe('the pull request chip in the header', () => {
     });
 });
 
-test.describe('managing a thread from the header', () => {
-    test('the star toggles', async ({ yak, page }) => {
+test.describe('what the header offers', () => {
+    /** The names of its buttons, from left to right. */
+    const controls = (page: import('playwright/test').Page) => page.getByTestId('thread-header').getByRole('button').evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label') ?? button.textContent));
+
+    test('a new thread has four controls beside its title', async ({ yak, page }) => {
+        await yak.open('thread/working', ({ thread }) => Object.assign(thread, { visibility: 'private', isOwner: true, canShare: true }));
+
+        await expect.poll(() => controls(page)).toEqual([yak.props.thread.title, 'Only you', 'Preview', 'More actions', 'Overview']);
+    });
+
+    test('Files comes with the first changed file and Review with the first review', async ({ yak, page }) => {
+        await yak.open('thread/reviews/state-reviewed', (props) => {
+            props.diffTotals = { additions: 12, deletions: 3, filesCount: 22 };
+        });
+
+        await expect(page.getByTestId('thread-dock-toggles').getByRole('button')).toHaveText(['Preview', 'Files22', 'Review']);
+    });
+
+    test('the terminal opens from the menu, and has a tab until it is closed', async ({ yak, page }) => {
         await yak.open('thread/working');
-        await expect(page.getByTestId('thread-star')).toHaveAttribute('aria-pressed', 'false');
+        const tab = page.getByTestId('thread-dock-toggle-terminal');
+        await expect(page.getByTestId('thread-dock-toggle-preview')).toBeVisible();
+        await expect(tab).toHaveCount(0);
+
+        await openFromMenu(page, 'terminal');
+        await tab.click();
+
+        await expect(tab).toHaveCount(0);
+        await page.getByTestId('thread-menu').click();
+        await expect(page.getByTestId('thread-menu-view-terminal')).toBeVisible();
+    });
+});
+
+test.describe('managing a thread from the header', () => {
+    test('the star toggles from the menu', async ({ yak, page }) => {
+        await yak.open('thread/working');
         yak.answer('POST', '/threads/thread01/star', () => {
             yak.props.thread.isStarred = true;
         });
+        const star = page.getByTestId('thread-menu-star');
 
-        await page.getByTestId('thread-star').click();
+        await page.getByTestId('thread-menu').click();
+        await expect(star).toHaveText('Star thread');
+        await star.click();
 
         await yak.waitForSent('POST', '/threads/thread01/star');
-        await expect(page.getByTestId('thread-star')).toHaveAttribute('aria-pressed', 'true');
+        await page.getByTestId('thread-menu').click();
+        await expect(star).toHaveText('Remove star');
     });
 
     test('closing asks first and sends nothing until it is confirmed', async ({ yak, page }) => {

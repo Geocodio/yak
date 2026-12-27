@@ -36,7 +36,7 @@ function queueFileRead($test, string $bytes): void
 
 function openFilesPanel($test, Thread $thread)
 {
-    return visit(route('threads.show', $thread))->click('[data-testid="thread-dock-toggle-files"]')
+    return openFromThreadMenu(visit(route('threads.show', $thread)), 'files')
         ->click('[data-testid="files-tree-item"]');
 }
 
