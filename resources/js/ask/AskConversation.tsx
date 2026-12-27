@@ -131,6 +131,7 @@ export function AskConversation({ isClosing }: { isClosing: boolean }) {
     const isAtEnd = useRef(true);
     const keyboard = useKeyboardOffset();
     const isThinking = messages.some((message) => message.state === 'running') || unsent.some((entry) => entry.status === 'sending');
+    const pictures = messages.flatMap((message) => message.pictures);
     const firstOpenId = messages.find(isMessageOpen)?.id;
     const shape = [...messages.map((message) => `${message.id}${message.state}${message.thread?.id ?? ''}`), ...unsent.map((entry) => entry.key + entry.status), ...Object.keys(drafts)].join();
     const isFirstTime = load === 'ready' && messages.length === 0 && unsent.length === 0;
@@ -215,7 +216,7 @@ export function AskConversation({ isClosing }: { isClosing: boolean }) {
                         return (
                             <div key={message.id} className="flex flex-col gap-6">
                                 {isNewDay && <h2 className="text-[13px] font-medium text-muted" data-testid="ask-day">{next}</h2>}
-                                <Exchange message={message} draft={drafts[message.id]} setup={setup} isFirstOpen={message.id === firstOpenId} />
+                                <Exchange message={message} pictures={pictures} draft={drafts[message.id]} setup={setup} isFirstOpen={message.id === firstOpenId} />
                             </div>
                         );
                     })}

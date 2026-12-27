@@ -84,6 +84,23 @@ test('while Yak writes, a new picture has its place, and an image from elsewhere
     expect(yak.sent.filter((sent) => sent.path.includes('example.com'))).toEqual([]);
 });
 
+test('an answer can show an earlier picture again and take it along, and says when one is gone', async ({ yak, page }) => {
+    yak.answer('GET', PICTURE, { body: drawing, contentType: 'image/svg+xml' });
+    await yak.open('ask/home', undefined, undefined, (saved) => {
+        const { messages } = saved.answers!['/ask/messages'] as { messages: AskMessage[] };
+        const [{ id }] = messages.flatMap((message) => message.pictures);
+        const line = (picture: number) => `<p><img src="/ask/pictures/${picture}" alt="The drawing" /></p>`;
+        Object.assign(messages.at(-1)!, { answer: `Again:\n\n![The drawing](/ask/pictures/${id})\n\n![The drawing](/ask/pictures/999)`, answerHtml: `<p>Again:</p>${line(id)}${line(999)}` });
+    });
+    await page.keyboard.press('Control+j');
+    const last = page.getByTestId('ask-exchange').last();
+    await expect(last.getByTestId('ask-picture')).toHaveAttribute('data-state', 'shown');
+    await expect(last.getByTestId('ask-picture-gone')).toContainText('The picture “The drawing” is gone.');
+    await expect(last.getByTestId('ask-picture-to-come')).toHaveCount(0);
+    await last.getByTestId('ask-make-thread').click();
+    await expect(last.getByRole('checkbox', { name: 'How invoices go out' })).toBeChecked();
+});
+
 test('ticked pictures go along to the thread, the drawing as it looks here', async ({ yak, page }) => {
     yak.answer('GET', PICTURE, { body: drawing, contentType: 'image/svg+xml' });
     await yak.open('ask/home');

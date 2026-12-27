@@ -1,6 +1,6 @@
 import { Link } from '@inertiajs/react';
 import { Button, cn } from '@geocodio/console-ui';
-import { ArrowRight, MessagesSquare } from 'lucide-react';
+import { ArrowRight, ImageOff, MessagesSquare } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Prose } from '@/components/Prose';
 import { formatMoment } from '@/components/accounts/routing/routes';
@@ -29,7 +29,7 @@ function Question({ text }: { text: string }) {
 /** Where a picture stands before its size is known: Yak still writes. */
 const UNKNOWN_SIZE = { isDrawing: true, width: 640, height: 280 };
 
-function Answer({ html, text, pictures }: { html: string; text: string; pictures: AskPicture[] }) {
+function Answer({ html, text, pictures, isWriting }: { html: string; text: string; pictures: AskPicture[]; isWriting: boolean }) {
     const hasHeadline = [...(text.trim().split('\n')[0] ?? '')].length <= HEADLINE_CHARACTERS;
 
     return answerParts(html).map((part, index) => {
@@ -38,11 +38,15 @@ function Answer({ html, text, pictures }: { html: string; text: string; pictures
         }
         const picture = pictures.find(({ id }) => id === part.pictureId);
 
-        return picture === undefined ? <PictureToCome key={index} title={part.title} /> : <Picture key={index} picture={picture} />;
+        if (picture !== undefined) {
+            return <Picture key={index} picture={picture} />;
+        }
+
+        return isWriting ? <PictureToCome key={index} title={part.title} /> : <p key={index} className="my-3.5 flex items-center gap-2.5 rounded-xl border border-hair bg-panel px-4 py-3 text-[13px] text-muted" data-testid="ask-picture-gone"><ImageOff size={14} className="shrink-0" aria-hidden="true" />The picture “{part.title}” is gone. Yak deleted it with its question.</p>;
     });
 }
 
-/** Keeps the place of a picture until the page knows it, or says that it is gone. */
+/** Keeps the place of a picture until the page knows it. */
 function PictureToCome({ title }: { title: string }) {
     return (
         <figure className="my-3.5" data-testid="ask-picture-to-come">
@@ -109,7 +113,7 @@ function ThreadLine({ thread, hasJustStarted }: { thread: StartedThread; hasJust
 }
 
 /** One question with everything that can come of it. */
-export function Exchange({ message, draft, setup, isFirstOpen }: { message: AskMessage; draft: ThreadDraft | undefined; setup: AskSetup | null; isFirstOpen: boolean }) {
+export function Exchange({ message, pictures, draft, setup, isFirstOpen }: { message: AskMessage; /** Of the whole conversation: an answer can show an earlier picture again. */ pictures: AskPicture[]; draft: ThreadDraft | undefined; setup: AskSetup | null; isFirstOpen: boolean }) {
     const text = message.answer ?? '';
     const hadNoThread = useRef(message.thread === null);
     const html = message.answerHtml ?? (text === '' ? '' : renderStreamingMarkdown(text));
@@ -118,7 +122,7 @@ export function Exchange({ message, draft, setup, isFirstOpen }: { message: AskM
     return (
         <article id={`ask-${message.id}`} className="ask-exchange" data-testid="ask-exchange" data-state={message.state}>
             <Question text={message.question} />
-            {html !== '' && <Answer html={html} text={text} pictures={message.pictures} />}
+            {html !== '' && <Answer html={html} text={text} pictures={pictures} isWriting={isOpen(message)} />}
             {isOpen(message) && <Working message={message} isFirst={isFirstOpen} />}
             {message.state === 'failed' && (
                 <Trouble actions={

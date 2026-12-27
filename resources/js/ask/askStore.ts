@@ -342,7 +342,7 @@ function draftOf(text: string, facts: Fact[], repo: string | null, added = ''): 
 const draftOfWork = (text: string): ThreadDraft => draftOf(text, [], repositoryFrom(text, snapshot.setup?.repositories ?? [], snapshot.setup?.defaultRepository ?? null), isAllInTitle(text) ? '' : text.trim());
 
 export function openDraft(message: AskMessage): void {
-    const draft = closedDrafts.get(String(message.id)) ?? draftOf(message.question, factsFrom(message.question, message.answer, message.pictures), repositoryOfAnswer(message, snapshot.setup?.repositories ?? [], snapshot.setup?.defaultRepository ?? null));
+    const draft = closedDrafts.get(String(message.id)) ?? draftOf(message.question, factsFrom(message.question, message.answer, snapshot.messages.flatMap((other) => other.pictures)), repositoryOfAnswer(message, snapshot.setup?.repositories ?? [], snapshot.setup?.defaultRepository ?? null));
     set({ drafts: { ...snapshot.drafts, [message.id]: draft } });
 }
 
