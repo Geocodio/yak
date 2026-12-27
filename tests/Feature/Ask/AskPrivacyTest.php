@@ -116,13 +116,15 @@ test('the conversation gets only the tools of a connection that read, and only c
 
 test('its tools read only the threads that the person can open', function (): void {
     $private = Thread::factory()->create(['visibility' => 'private', 'title' => 'Hidden plan', 'owner_user_id' => User::factory()]);
+    $open = Thread::factory()->create(['title' => 'Open plan']);
     askYak($this->person, 'What is hidden?');
     $session = askSessionOf($this->person);
 
-    askClaudeSays($session, ['type' => 'yak.tool_call', 'call_id' => 'c1', 'tool' => 'read_thread', 'input' => ['thread' => $private->public_id]], ['type' => 'yak.tool_call', 'call_id' => 'c2', 'tool' => 'close_thread', 'input' => []]);
+    askClaudeSays($session, ['type' => 'yak.tool_call', 'call_id' => 'c1', 'tool' => 'read_thread', 'input' => ['thread' => $private->public_id]], ['type' => 'yak.tool_call', 'call_id' => 'c3', 'tool' => 'read_thread', 'input' => ['thread' => $open->public_id]], ['type' => 'yak.tool_call', 'call_id' => 'c2', 'tool' => 'close_thread', 'input' => []]);
 
     $results = array_column(askCommandsTo($session, 'tool_result'), null, 'call_id');
     expect($results['c1']['content'])->not->toContain('Hidden plan')
+        ->and($results['c3'])->is_error->toBeFalse()->content->toContain('Open plan')
         ->and($results['c2'])->is_error->toBeTrue()->content->toContain('no tool close_thread');
 });
 

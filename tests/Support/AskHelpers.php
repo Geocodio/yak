@@ -60,7 +60,7 @@ function askCommand(PendingProcess $process): string
 function askYak(User $person, string $question = 'What does Yak do?', ?string $pagePath = null): AskMessage
 {
     $message = app(AskConversation::class)->ask($person, $question, $pagePath);
-    app(AskSessions::class)->advance($person);
+    askHandOver($person);
 
     return $message->refresh();
 }
@@ -119,6 +119,18 @@ function askCommandsTo(AskSession $session, ?string $type = null): array
 /** Runs the queued hand-over that the end of a question asked for. */
 function askNext(User $person): void
 {
-    Queue::assertPushed(AdvanceAskJob::class, fn (AdvanceAskJob $job): bool => $job->personId === $person->id);
+    expect(askHandOvers($person))->toBeGreaterThan(app()->bound("ask.handed.{$person->id}") ? app("ask.handed.{$person->id}") : 0, 'Nothing asked for the next hand-over');
+    askHandOver($person);
+}
+
+/** Runs the hand-over and remembers how many were asked for, so {@see askNext()} sees whether a new one came. */
+function askHandOver(User $person): void
+{
+    app()->instance("ask.handed.{$person->id}", askHandOvers($person));
     app(AskSessions::class)->advance($person);
+}
+
+function askHandOvers(User $person): int
+{
+    return Queue::pushed(AdvanceAskJob::class, fn (AdvanceAskJob $job): bool => $job->personId === $person->id)->count();
 }
