@@ -111,6 +111,14 @@ class KnownCiFixes
     }
 
     /**
+     * Whether Yak tried long enough to update the branch with a fix that merged.
+     */
+    public function isMergeOlderThan(ThreadRepository $row, int $hours): bool
+    {
+        return $this->tasks($row->awaited_fix_task_ids ?? [])->max('pr_merged_at')?->gt(now()->subHours($hours)) !== true;
+    }
+
+    /**
      * What a turn that fixes the other checks has to know. Null when every check is covered too, because then a person
      * asked for the fix here although they saw the other one, unless the turn started for another reason.
      *

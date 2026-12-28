@@ -5,6 +5,7 @@ use App\Enums\StopKind;
 use App\Enums\TaskStatus;
 use App\Jobs\ProcessCIResultJob;
 use App\Jobs\RetryYakJob;
+use App\Jobs\SendNotificationJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
 use App\Models\CiFailureClaim;
 use App\Models\FlakyTestClaim;
@@ -130,6 +131,22 @@ it('waits without a turn for a fix that covers every failing check, and updates 
 
     expect($row->refresh()->waiting_on_default_branch_at)->toBeNull()->and($row->ci_status)->toBe('running')
         ->and(Http::recorded(fn (Request $request): bool => str_contains($request->url(), 'update-branch')))->toHaveCount(1);
+});
+
+it('gives up a day after the merge when GitHub keeps refusing to update the branch', function (): void {
+    $fix = fixTask(['status' => TaskStatus::Success, 'pr_url' => FIX_URL]);
+    $row = redResult(brokenRow());
+    YakTask::factory()->create(['repo' => 'org/widgets', 'thread_id' => $row->thread_id]);
+    $this->travel(3)->days();
+    $fix->update(['pr_merged_at' => now()]);
+
+    app(RepositoryCiRetry::class)->endOverdueDefaultBranchWaits();
+    expect($row->refresh()->waiting_on_default_branch_at)->not->toBeNull();
+
+    $this->travel(25)->hours();
+    app(RepositoryCiRetry::class)->endOverdueDefaultBranchWaits();
+    expect($row->refresh()->waiting_on_default_branch_at)->toBeNull();
+    Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job): bool => str_contains($job->message, 'trying to update the branch from main'));
 });
 
 it('fixes the failure here when the awaited fix ends without a merge', function (): void {

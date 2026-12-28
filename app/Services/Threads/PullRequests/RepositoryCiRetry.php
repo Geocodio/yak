@@ -172,20 +172,25 @@ class RepositoryCiRetry
 
     /**
      * The default branch did not pass within the limit. The branch stops waiting, and the person hears it. A wait for a
-     * fix has no limit: it ends when the fix merges or stops.
+     * fix has no limit while the fix is under way. Once it merged, the limit is for the update of the branch.
      */
     public function endOverdueDefaultBranchWaits(): void
     {
         $overdue = ThreadRepository::query()->where('waiting_on_default_branch_at', '<=', now()->subHours(DefaultBranchCi::WAIT_LIMIT_HOURS))->get()
-            ->filter(fn (ThreadRepository $row): bool => $this->knownFixes->awaitedState($row) === null);
+            ->filter(fn (ThreadRepository $row): bool => match ($this->knownFixes->awaitedState($row)) {
+                null => true,
+                'merged' => $this->knownFixes->isMergeOlderThan($row, DefaultBranchCi::WAIT_LIMIT_HOURS),
+                default => false,
+            });
 
         foreach ($overdue as $row) {
+            $isForFix = $this->knownFixes->awaitedState($row) !== null;
             $row->forceFill(['waiting_on_default_branch_at' => null, 'default_branch_wait_checks' => null])->save();
             $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
 
             if ($thread?->isOpen() === true && ! $row->hasEnded()) {
                 $defaultBranch = Repository::query()->where('slug', $row->repo)->value('default_branch') ?? 'the default branch';
-                $this->giveUp($row, YakTask::query()->where('thread_id', $row->thread_id)->latest('id')->first(), 'after ' . DefaultBranchCi::WAIT_LIMIT_HOURS . " hours of waiting for {$defaultBranch} to pass");
+                $this->giveUp($row, YakTask::query()->where('thread_id', $row->thread_id)->latest('id')->first(), 'after ' . DefaultBranchCi::WAIT_LIMIT_HOURS . ' hours of ' . ($isForFix ? "trying to update the branch from {$defaultBranch}, which has the fix" : "waiting for {$defaultBranch} to pass"));
             }
         }
     }
