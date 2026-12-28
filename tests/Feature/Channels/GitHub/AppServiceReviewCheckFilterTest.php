@@ -104,7 +104,7 @@ it('names the tests that failed far above the excerpt of a job log', function ()
 
     $output = (string) $this->github->getFailedCheckRunOutput(12345, 'acme/widgets', 'abc');
 
-    expect(CiCheckDetails::build([], $output)[0]['testClasses'])->toBe(['Tests\Feature\OwnTest', 'Tests\Feature\FlakyTest'])
+    expect(CiCheckDetails::build([], $output)[0]['testClasses'])->toBe(['Tests\Feature\FlakyTest', 'Tests\Feature\OwnTest'])
         ->and(substr_count($output, 'FlakyTest'))->toBe(1)
         ->and(substr_count($output, 'more output'))->toBe(78);
 });

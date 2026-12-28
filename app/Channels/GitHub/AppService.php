@@ -886,11 +886,12 @@ class AppService
                     // A long run prints its first failures far above the excerpt, and whoever compares failures needs every name.
                     $earlier = array_unique(array_diff($failed($log), $failed($excerpt)));
 
+                    $parts[] = "Job log excerpt:\n\n{$excerpt}";
+
+                    // After the excerpt, because a prompt cuts a long output at its end and the error matters more.
                     if ($earlier !== []) {
                         $parts[] = "Failed earlier in the log:\n\n" . implode("\n", array_map(fn (string $test): string => "   FAILED  {$test}", $earlier));
                     }
-
-                    $parts[] = "Job log excerpt:\n\n{$excerpt}";
                 }
             }
 
