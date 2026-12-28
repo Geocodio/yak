@@ -10,6 +10,7 @@ use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Support\ReviewWording;
 use App\Support\UntrustedFence;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 
 /**
@@ -39,12 +40,14 @@ class KnownCiFixes
         }
 
         $names = self::failingNames($row->ci_checks ?? []);
-        $awaited = $names === [] ? [] : $this->awaitedIds($row);
+        $holder = $names === [] ? null : $this->holderOfWait($row);
+        $awaited = $holder->awaited_fix_task_ids ?? [];
 
-        if ($awaited !== [] && $this->stateOf($awaited) === 'merged') {
+        if ($holder !== null && $this->awaitedState($holder) === 'merged') {
             $task = $this->tasks($awaited)->firstOrFail();
 
-            return array_fill_keys($names, KnownCiFix::of($task, 'merged', isAwaited: true));
+            // A later push took the merged pull request off the task, and one that the task has now is another one.
+            return array_fill_keys($names, $task->pr_merged_at !== null ? KnownCiFix::of($task, 'merged', isAwaited: true) : new KnownCiFix($task->id, 'merged', null, null, isAwaited: true));
         }
 
         return $this->covering($row->repo, $row->ci_checks ?? [], $row->thread_id, $awaited);
@@ -108,7 +111,19 @@ class KnownCiFixes
     {
         $ids = $holder->waiting_on_default_branch_at === null ? [] : ($holder->awaited_fix_task_ids ?? []);
 
-        return $ids === [] ? null : $this->stateOf($ids);
+        if ($ids === []) {
+            return null;
+        }
+
+        $tasks = $this->tasks($ids);
+        $underWay = $this->underWayIds($tasks);
+        $isMerged = fn (YakTask $task): bool => self::mergedAt($task, $holder) !== null;
+
+        return match (true) {
+            $tasks->count() < count($ids), $tasks->contains(fn (YakTask $task): bool => ! $isMerged($task) && ! in_array($task->id, $underWay, true)) => 'ended',
+            $tasks->every($isMerged) => 'merged',
+            default => 'under_way',
+        };
     }
 
     /**
@@ -116,7 +131,16 @@ class KnownCiFixes
      */
     public function isMergeOlderThan(ThreadRepository $row, int $hours): bool
     {
-        return $this->tasks($row->awaited_fix_task_ids ?? [])->max('pr_merged_at')?->gt(now()->subHours($hours)) !== true;
+        return $this->tasks($row->awaited_fix_task_ids ?? [])->max(fn (YakTask $task): ?CarbonInterface => self::mergedAt($task, $row))?->gt(now()->subHours($hours)) !== true;
+    }
+
+    /**
+     * When the fix merged that the branch waits for. A merge from before the wait is an older fix of the same thread,
+     * and the branch waits for the next one.
+     */
+    private static function mergedAt(YakTask $task, YakTask|ThreadRepository $holder): ?CarbonInterface
+    {
+        return $task->pr_merged_at ?? ($task->previous_pr_merged_at?->gte($holder->waiting_on_default_branch_at) === true ? $task->previous_pr_merged_at : null);
     }
 
     /**
@@ -244,25 +268,6 @@ class KnownCiFixes
     }
 
     /**
-     * @param  list<int>  $ids
-     * @return 'under_way'|'merged'|'ended'
-     */
-    private function stateOf(array $ids): string
-    {
-        $tasks = $this->tasks($ids);
-        $underWay = $this->underWayIds($tasks);
-        // A thread that pushes again after its merge takes the ended pull request off its task. The claim keeps the merge.
-        $mergedIds = $tasks->contains('pr_merged_at', null) ? CiFailureClaim::query()->whereIn('yak_task_id', $ids)->whereNotNull('fix_merge_sha')->pluck('yak_task_id')->all() : [];
-        $isMerged = fn (YakTask $task): bool => $task->pr_merged_at !== null || in_array($task->id, $mergedIds, true);
-
-        return match (true) {
-            $tasks->count() < count($ids), $tasks->contains(fn (YakTask $task): bool => ! $isMerged($task) && ! in_array($task->id, $underWay, true)) => 'ended',
-            $tasks->every($isMerged) => 'merged',
-            default => 'under_way',
-        };
-    }
-
-    /**
      * The tasks with an open pull request, and those that still work towards one, in one query for all of them.
      *
      * @param  Collection<int, YakTask>  $tasks
@@ -278,11 +283,9 @@ class KnownCiFixes
     }
 
     /**
-     * The fixes the branch waits for: on the row for a later push, on the head task while its run waits for CI.
-     *
-     * @return list<int>
+     * Who waits for a fix: the row for a later push, the head task while its run waits for CI.
      */
-    private function awaitedIds(ThreadRepository $row): array
+    private function holderOfWait(ThreadRepository $row): YakTask|ThreadRepository|null
     {
         $task = $row->isPrimary() ? YakTask::query()->withoutGlobalScopes()->where('thread_id', $row->thread_id)->latest('id')->first() : null;
         // A stopped task waits for nothing, so nobody updates its branch when the fix merges.
@@ -290,11 +293,11 @@ class KnownCiFixes
 
         foreach ([$row, $task] as $holder) {
             if ($holder?->waiting_on_default_branch_at !== null && filled($holder->awaited_fix_task_ids)) {
-                return $holder->awaited_fix_task_ids;
+                return $holder;
             }
         }
 
-        return [];
+        return null;
     }
 
     /**

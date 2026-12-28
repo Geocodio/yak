@@ -75,6 +75,7 @@ use Illuminate\Support\Str;
  * @property int $deploy_resume_count
  * @property string|null $claimed_job_class
  * @property CarbonImmutable|null $pr_merged_at
+ * @property CarbonImmutable|null $previous_pr_merged_at when the pull request merged that a later push of the thread took off the task
  * @property CarbonImmutable|null $pr_closed_at
  * @property array<int, string>|null $review_replies
  * @property CarbonImmutable|null $pr_opened_at
@@ -178,6 +179,7 @@ class YakTask extends Model
             'completed_at' => 'datetime',
             'interrupted_by_deploy_at' => 'datetime',
             'pr_merged_at' => 'datetime',
+            'previous_pr_merged_at' => 'datetime',
             'pr_closed_at' => 'datetime',
             'pr_opened_at' => 'datetime',
             'pr_state_checked_at' => 'datetime',

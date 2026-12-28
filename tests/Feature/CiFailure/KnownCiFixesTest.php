@@ -154,15 +154,28 @@ it('waits without a turn for a fix that covers every failing check, and updates 
     expect($row->refresh()->waiting_on_default_branch_at)->toBeNull()->and($row->ci_status)->toBe('running')->and($updates())->toBe(1);
 });
 
-it('still counts a fix as merged after its thread pushed again', function (): void {
-    $fix = fixTask(['status' => TaskStatus::Success, 'pr_url' => FIX_URL]);
+it('still counts a fix as merged after its thread pushed again, but not for a wait that starts later', function (string $source): void {
+    $fix = fixTask(['status' => TaskStatus::Success, 'pr_url' => FIX_URL, 'source' => $source]);
+    $fixRow = ThreadRepository::factory()->create(['thread_id' => $fix->thread_id, 'repo' => 'org/widgets', 'pull_request_url' => FIX_URL, 'pull_request_state' => 'open', 'last_pushed_sha' => 'fix-1', 'pull_request_head_sha' => 'fix-1']);
     $row = redResult(brokenRow());
-    app(RecordPullRequestOutcome::class)->record(FIX_URL, merged: true, mergeCommitSha: 'merge-sha');
-    // What ThreadRepository::leavePullRequest() does to the task on the next push.
-    $fix->update(['pr_url' => null, 'pr_number' => null, 'pr_merged_at' => null]);
+    $this->travel(2)->days();
+    app(RecordPullRequestOutcome::class)->record(FIX_URL, merged: true);
+    $fix->thread->update(['status' => 'open', 'closed_at' => null]);
+    $fixRow->refresh()->recordPush($fix->thread->refresh(), 'fix-2');
 
-    expect(app(KnownCiFixes::class)->awaitedState($row))->toBe('merged');
-});
+    expect($fix->refresh()->pr_url)->toBeNull()
+        ->and(app(KnownCiFixes::class)->awaitedState($row))->toBe('merged')
+        ->and(app(KnownCiFixes::class)->forRow($row)['Security Audit'])->state->toBe('merged')->pullRequestNumber->toBeNull();
+
+    // The branch waited two days, and still gets a day for the update after the merge.
+    app(RepositoryCiRetry::class)->endOverdueDefaultBranchWaits();
+    expect($row->refresh()->waiting_on_default_branch_at)->not->toBeNull();
+
+    // The next fix of the same thread is still open, so a branch that waits for that one is not updated again and again.
+    $this->travel(1)->hours();
+    $fix->update(['pr_url' => FIX_URL . '9']);
+    expect(app(KnownCiFixes::class)->awaitedState(redResult($row)))->toBe('under_way');
+})->with([CiFailureTaskCreator::SOURCE, 'flaky-test']);
 
 it('gives up a day after the merge when GitHub keeps refusing to update the branch', function (): void {
     $fix = fixTask(['status' => TaskStatus::Success, 'pr_url' => FIX_URL]);

@@ -275,7 +275,7 @@ class ThreadRepository extends Model
     private function leavePullRequest(): void
     {
         YakTask::query()->where('thread_id', $this->thread_id)->where('pr_url', $this->pull_request_url)
-            ->update(['pr_url' => null, 'pr_number' => null, 'pr_merged_at' => null, 'pr_closed_at' => null]);
+            ->update(['previous_pr_merged_at' => DB::raw('coalesce(pr_merged_at, previous_pr_merged_at)'), 'pr_url' => null, 'pr_number' => null, 'pr_merged_at' => null, 'pr_closed_at' => null]);
 
         $this->forceFill([
             'pull_request_url' => null,
