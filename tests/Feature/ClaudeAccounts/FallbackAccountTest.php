@@ -15,6 +15,7 @@ use App\Jobs\WarnWeeklyUsageJob;
 use App\Mail\AccountProblemMail;
 use App\Models\ClaudeAccount;
 use App\Models\ClaudeAccountRoute;
+use App\Models\ClaudeAccountUsageSample;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -311,12 +312,14 @@ it('shows other people whose account the fallback is and whether it can take wor
     Mail::fake();
     $own = coverWithOwnAccount();
     $own->update(['status' => 'expired']);
+    ClaudeAccountUsageSample::factory()->create(['claude_account_id' => $own->id, 'utilisation' => 0.42]);
     $other = User::factory()->admin()->create();
     $seenBy = fn (User $user): array => collect(ClaudeAccountRoutesData::for($user)['accounts'])->firstWhere('id', $own->id);
     $ran = Thread::factory()->create(['claude_account_id' => $this->main->id, 'blocked_reason' => ThreadBlockReason::UsageLimit, 'blocked_at' => now()]);
 
     expect($seenBy($other))->toMatchArray(['name' => "Jane's account", 'usable' => false, 'weekly' => null, 'isMine' => false])
         ->and($seenBy($this->admin)['name'])->toBe('Work')
+        ->and($seenBy($this->admin)['weekly']['percent'])->toBe(42)
         ->and(json_encode(UsageLimitsData::for($other, app(UsageHistory::class))))->not->toContain('Work');
 
     $own->update(['status' => 'active']);
