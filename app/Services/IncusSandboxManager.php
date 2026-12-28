@@ -402,9 +402,10 @@ class IncusSandboxManager implements SandboxShell
 
             $this->run(
                 $containerName,
-                'git config --global --replace-all credential.https://github.com.helper '
-                . escapeshellarg("!f() { echo \"protocol=https\nhost=github.com\nusername=x-access-token\npassword={$token}\"; }; f"),
+                // From standard input: an error of a command holds its command line, never its input.
+                'git config --global --replace-all credential.https://github.com.helper "$(cat)"',
                 timeout: 10,
+                input: "!f() { echo \"protocol=https\nhost=github.com\nusername=x-access-token\npassword={$token}\"; }; f",
             );
         }
 
