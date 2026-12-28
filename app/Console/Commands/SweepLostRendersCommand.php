@@ -14,6 +14,8 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Queue\RedisQueue;
+use Illuminate\Redis\Connections\PhpRedisConnection;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -97,17 +99,24 @@ class SweepLostRendersCommand extends Command
             Log::channel('yak')->warning('Handed a render its dead worker held back to the queue', ['payload' => mb_substr((string) $payload, 0, 300)]);
         }
 
+        if (! $redis instanceof PhpRedisConnection) {
+            return Queue::size(self::RENDER_QUEUE) > 0;
+        }
+
         // Read at one moment, since a job moves between the three while it is taken or released.
-        /** @var list<list<string>> $payloads */
         $payloads = $redis->transaction(function ($transaction) use ($key): void {
             $transaction->lrange($key, 0, -1);
             $transaction->zrange($key . ':delayed', 0, -1);
             $transaction->zrange($key . ':reserved', 0, -1);
         });
 
+        if ($payloads === false) {
+            return true;
+        }
+
         // Copies of templates share the queue and can wait there for hours. They finish no render.
         return array_any(
-            array_merge(...$payloads),
+            Arr::flatten($payloads),
             fn (string $payload): bool => data_get(json_decode($payload, true), 'displayName') !== CopyTemplateToServerJob::class,
         );
     }
