@@ -475,7 +475,7 @@ See [Repositories](repositories.md#re-running-setup).
 
 ## Add a sandbox server
 
-An additional server, called a runner, only runs sandboxes. The app, the database and every secret of the app stay on the main server. The current version links a runner and lets the app reach it, but does not place new sandboxes there yet.
+An additional server, called a runner, only runs sandboxes. The app, the database and every secret of the app stay on the main server. Yak runs PR reviews there. Every other sandbox stays on the main server.
 
 ### What it needs
 

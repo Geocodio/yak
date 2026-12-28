@@ -25,7 +25,7 @@
             "needsYou": [],
             "threads": [
                 {
-                    "id": "c96ncjrj",
+                    "id": "r72cxzj0",
                     "title": "Et autem sint laboriosam.",
                     "repo": "acme/widgets",
                     "workType": "change",
@@ -240,7 +240,7 @@
                 "templates": null,
                 "problem": null,
                 "problemCount": 0,
-                "placesSandboxes": true
+                "reviews": 0
             },
             {
                 "name": "runner-1",
@@ -267,7 +267,7 @@
                 },
                 "problem": "1 template copy failed",
                 "problemCount": 1,
-                "placesSandboxes": false
+                "reviews": 0
             },
             {
                 "name": "runner-2",
@@ -294,7 +294,7 @@
                 },
                 "problem": null,
                 "problemCount": 0,
-                "placesSandboxes": false
+                "reviews": 0
             }
         ],
         "selected": "runner-1",
@@ -371,7 +371,7 @@
         ]
     },
     "url": "/system/servers/runner-1",
-    "version": "565749c3ac6025b615c712ccd8278d10",
+    "version": "e1648f45ff42e7894103e7a28ab7fa55",
     "sharedProps": [
         "errors",
         "userActionRuns",

@@ -81,12 +81,12 @@ test('a member of an install with one server gets no line about adding one and n
     await expect(page.getByText('How to add a server')).toHaveCount(0);
 });
 
-test('lists all servers, with one chart per measure, and claims no sandbox on a runner', async ({ yak, page }) => {
+test('lists all servers, with one chart per measure, and counts the PR reviews of a runner', async ({ yak, page }) => {
     const asked = panels(yak);
     await yak.open('system/servers');
 
     await expect(page.getByTestId('server-local')).toContainText('3 of 10 sandboxes awake');
-    await expect(page.getByTestId('server-runner-1')).toContainText('Yak does not place sandboxes here yet.');
+    await expect(page.getByTestId('server-runner-1')).toContainText('No PR reviews running');
     await expect(page.getByTestId('server-runner-1')).not.toContainText('awake');
     await expect(page.getByTestId('awake-sandboxes')).toBeVisible();
     await expect.poll(asked).toEqual(['servers-awake', 'servers-cpu', 'servers-disk', 'servers-memory', 'servers-network-in', 'servers-network-out']);

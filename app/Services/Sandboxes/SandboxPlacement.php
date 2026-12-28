@@ -98,6 +98,24 @@ class SandboxPlacement
     }
 
     /**
+     * The running PR reviews of each server that has one, in one query for all of them.
+     *
+     * @return array<string, int>
+     */
+    public function reviewCounts(): array
+    {
+        /** @var array<string, int> */
+        return YakTask::query()
+            ->withoutGlobalScopes()
+            ->where('mode', TaskMode::Review)
+            ->where('status', TaskStatus::Running)
+            ->whereNotNull('sandbox_host')
+            ->pluck('sandbox_host')
+            ->countBy()
+            ->all();
+    }
+
+    /**
      * Null when the lock stays taken: there is no place now, and the caller asks again later.
      *
      * @template TResult

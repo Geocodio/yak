@@ -10,7 +10,7 @@ use App\Services\Sandboxes\SandboxServers;
 use Carbon\CarbonImmutable;
 
 /**
- * Says which runner servers give no answer and which template copies failed. It reads Redis and the
+ * Says which runner servers give no answer, which have an Incus that does not respond, and which template copies failed. It reads Redis and the
  * database only, so it answers inside the request.
  */
 class SandboxServersCheck implements HealthCheck
@@ -38,7 +38,9 @@ class SandboxServersCheck implements HealthCheck
         $down = array_values(array_filter($runners, fn (string $runner): bool => ! $this->servers->isReachable($runner)));
         $failed = SandboxTemplateCopy::query()->whereIn('server', $runners)->where('status', TemplateCopyStatus::Failed)->pluck('server');
 
-        if ($down === [] && $failed->isEmpty()) {
+        $paused = array_values(array_filter(array_diff($runners, $down), $this->servers->isPaused(...)));
+
+        if ($down === [] && $paused === [] && $failed->isEmpty()) {
             return HealthResult::ok((count($runners) + 1) . ' servers, all answer');
         }
 
@@ -47,6 +49,10 @@ class SandboxServersCheck implements HealthCheck
         if ($down !== []) {
             $since = SandboxServer::query()->whereIn('name', $down)->get()->keyBy('name');
             $sentences[] = $this->firstThree(array_map(fn (string $runner): string => $this->silence($runner, $since->get($runner)?->unreachable_since), $down));
+        }
+
+        if ($paused !== []) {
+            $sentences[] = 'Incus on ' . $this->firstThree($paused) . ' does not respond';
         }
 
         if ($failed->isNotEmpty()) {
