@@ -73,7 +73,7 @@ class DeleteTemplateCopyJob implements ShouldBeUnique, ShouldQueue
     {
         $copy = SandboxTemplateCopy::query()->find($this->copyId);
 
-        if ($copy?->status !== TemplateCopyStatus::Deleting || ! $servers->isReachable($copy->server)) {
+        if ($copy?->status !== TemplateCopyStatus::Deleting || ! $servers->isReachable($copy->server) || $servers->isPaused($copy->server)) {
             return;
         }
 

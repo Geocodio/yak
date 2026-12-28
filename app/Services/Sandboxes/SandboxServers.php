@@ -22,6 +22,8 @@ class SandboxServers
 
     private const int REDIS_ERROR_LOG_SECONDS = 60;
 
+    private const int PAUSE_MINUTES = 5;
+
     /** A runner decides what its reading holds, so a longer one is not read and not used. */
     private const int READING_MAX_BYTES = 4096;
 
@@ -152,6 +154,27 @@ class SandboxServers
         if (! $this->isReachable($server)) {
             throw SandboxServerUnreachable::named($server);
         }
+    }
+
+    /**
+     * Keeps new work off a runner whose Incus did not answer in time. Its broker can still send readings,
+     * so it stays reachable. The main server is never paused: there is nowhere else to go.
+     */
+    public function pause(string $server): void
+    {
+        if ($server !== SandboxReference::LOCAL) {
+            Cache::put(self::pausedKey($server), true, now()->addMinutes(self::PAUSE_MINUTES));
+        }
+    }
+
+    public function isPaused(string $server): bool
+    {
+        return $server !== SandboxReference::LOCAL && Cache::has(self::pausedKey($server));
+    }
+
+    private static function pausedKey(string $server): string
+    {
+        return "sandbox-server-paused:{$server}";
     }
 
     private function readingSeconds(): int

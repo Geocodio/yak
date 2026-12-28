@@ -111,7 +111,7 @@ class CopyTemplateToServerJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        if (! $servers->isReachable($copy->server)) {
+        if (! $servers->isReachable($copy->server) || $servers->isPaused($copy->server)) {
             $run?->fail("{$copy->server} gives no answer.");
 
             return;
@@ -189,7 +189,7 @@ class CopyTemplateToServerJob implements ShouldBeUnique, ShouldQueue
     /** A row that cannot be removed now stays Deleting, and the sync offers the delete again. */
     private function removeRevoked(SandboxTemplateCopy $copy, TemplateTransfer $transfer, SandboxServers $servers): void
     {
-        if (! $servers->isReachable($copy->server)) {
+        if (! $servers->isReachable($copy->server) || $servers->isPaused($copy->server)) {
             return;
         }
 
