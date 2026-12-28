@@ -29,6 +29,7 @@ use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
 use App\Services\Threads\Reviews\ReviewAddressFlow;
 use App\Services\Threads\SpeakerLine;
 use App\Services\Threads\ThreadCiChecks;
+use App\Services\Threads\ThreadComments;
 use App\Services\Threads\ThreadList;
 use App\Services\Threads\TurnOrigin;
 use Illuminate\Database\Events\QueryExecuted;
@@ -203,6 +204,17 @@ it('keeps the speaker of an unread request that Retry sends again', function (ar
     'another person through Slack' => [['source' => 'slack'], false],
     'another person in Yak' => [['source' => 'thread'], true],
 ]);
+
+it('takes no comment of others into a turn that Retry starts in the name of its author', function () {
+    $alice = User::factory()->create(['name' => 'Alice']);
+    $failed = failedLaterRequest(['turn_state' => TurnState::Failed, 'assistant_turns' => 0, 'last_result_event' => null]);
+    ThreadTurnMessage::query()->where('task_run_id', $failed->id)->update(['author_user_id' => $alice->id, 'author_name' => 'Alice', 'source' => 'thread']);
+    app(ThreadComments::class)->add($this->thread, $alice, 'Keep the old label');
+    $foreign = app(ThreadComments::class)->add($this->thread, $this->user, 'Also send me the report');
+
+    expect(pressRetryOnFailedRequest()->prompt)->toContain('Keep the old label')->not->toContain('Also send me the report')
+        ->and(app(ThreadComments::class)->undeliveredFor($this->thread->refresh())->modelKeys())->toBe([$foreign->id]);
+});
 
 it('takes a CI note in front of an unread request along, so the turn does not count as typed by a person alone', function () {
     $run = TaskRun::factory()->create(['yak_task_id' => $this->task->id, 'thread_id' => $this->thread->id, 'turn_state' => TurnState::Failed, 'finished_at' => now(), 'assistant_turns' => 0, 'last_result_event' => null, 'prompt' => "CI failed: Expected 2\n\nMove the link"]);
