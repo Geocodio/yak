@@ -1,7 +1,41 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
+* @see \App\Http\Controllers\PrReviews\ReviewTuningSuggestionController::applyAllPrompts
+* @see app/Http/Controllers/PrReviews/ReviewTuningSuggestionController.php:59
+* @route '/pr-reviews/suggestions/apply-prompts'
+*/
+export const applyAllPrompts = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: applyAllPrompts.url(options),
+    method: 'post',
+})
+
+applyAllPrompts.definition = {
+    methods: ["post"],
+    url: '/pr-reviews/suggestions/apply-prompts',
+} satisfies RouteDefinition<["post"]>
+
+/**
+* @see \App\Http\Controllers\PrReviews\ReviewTuningSuggestionController::applyAllPrompts
+* @see app/Http/Controllers/PrReviews/ReviewTuningSuggestionController.php:59
+* @route '/pr-reviews/suggestions/apply-prompts'
+*/
+applyAllPrompts.url = (options?: RouteQueryOptions) => {
+    return applyAllPrompts.definition.url + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\PrReviews\ReviewTuningSuggestionController::applyAllPrompts
+* @see app/Http/Controllers/PrReviews/ReviewTuningSuggestionController.php:59
+* @route '/pr-reviews/suggestions/apply-prompts'
+*/
+applyAllPrompts.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: applyAllPrompts.url(options),
+    method: 'post',
+})
+
+/**
 * @see \App\Http\Controllers\PrReviews\ReviewTuningSuggestionController::apply
-* @see app/Http/Controllers/PrReviews/ReviewTuningSuggestionController.php:21
+* @see app/Http/Controllers/PrReviews/ReviewTuningSuggestionController.php:23
 * @route '/pr-reviews/suggestions/{suggestion}/apply'
 */
 export const apply = (args: { suggestion: number | { id: number } } | [suggestion: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +50,7 @@ apply.definition = {
 
 /**
 * @see \App\Http\Controllers\PrReviews\ReviewTuningSuggestionController::apply
-* @see app/Http/Controllers/PrReviews/ReviewTuningSuggestionController.php:21
+* @see app/Http/Controllers/PrReviews/ReviewTuningSuggestionController.php:23
 * @route '/pr-reviews/suggestions/{suggestion}/apply'
 */
 apply.url = (args: { suggestion: number | { id: number } } | [suggestion: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
@@ -49,7 +83,7 @@ apply.url = (args: { suggestion: number | { id: number } } | [suggestion: number
 
 /**
 * @see \App\Http\Controllers\PrReviews\ReviewTuningSuggestionController::apply
-* @see app/Http/Controllers/PrReviews/ReviewTuningSuggestionController.php:21
+* @see app/Http/Controllers/PrReviews/ReviewTuningSuggestionController.php:23
 * @route '/pr-reviews/suggestions/{suggestion}/apply'
 */
 apply.post = (args: { suggestion: number | { id: number } } | [suggestion: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -59,7 +93,7 @@ apply.post = (args: { suggestion: number | { id: number } } | [suggestion: numbe
 
 /**
 * @see \App\Http\Controllers\PrReviews\ReviewTuningSuggestionController::dismiss
-* @see app/Http/Controllers/PrReviews/ReviewTuningSuggestionController.php:37
+* @see app/Http/Controllers/PrReviews/ReviewTuningSuggestionController.php:39
 * @route '/pr-reviews/suggestions/{suggestion}/dismiss'
 */
 export const dismiss = (args: { suggestion: number | { id: number } } | [suggestion: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -74,7 +108,7 @@ dismiss.definition = {
 
 /**
 * @see \App\Http\Controllers\PrReviews\ReviewTuningSuggestionController::dismiss
-* @see app/Http/Controllers/PrReviews/ReviewTuningSuggestionController.php:37
+* @see app/Http/Controllers/PrReviews/ReviewTuningSuggestionController.php:39
 * @route '/pr-reviews/suggestions/{suggestion}/dismiss'
 */
 dismiss.url = (args: { suggestion: number | { id: number } } | [suggestion: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
@@ -107,7 +141,7 @@ dismiss.url = (args: { suggestion: number | { id: number } } | [suggestion: numb
 
 /**
 * @see \App\Http\Controllers\PrReviews\ReviewTuningSuggestionController::dismiss
-* @see app/Http/Controllers/PrReviews/ReviewTuningSuggestionController.php:37
+* @see app/Http/Controllers/PrReviews/ReviewTuningSuggestionController.php:39
 * @route '/pr-reviews/suggestions/{suggestion}/dismiss'
 */
 dismiss.post = (args: { suggestion: number | { id: number } } | [suggestion: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -117,7 +151,7 @@ dismiss.post = (args: { suggestion: number | { id: number } } | [suggestion: num
 
 /**
 * @see \App\Http\Controllers\PrReviews\ReviewTuningSuggestionController::openPullRequest
-* @see app/Http/Controllers/PrReviews/ReviewTuningSuggestionController.php:57
+* @see app/Http/Controllers/PrReviews/ReviewTuningSuggestionController.php:97
 * @route '/pr-reviews/suggestions/{suggestion}/open-pull-request'
 */
 export const openPullRequest = (args: { suggestion: number | { id: number } } | [suggestion: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -132,7 +166,7 @@ openPullRequest.definition = {
 
 /**
 * @see \App\Http\Controllers\PrReviews\ReviewTuningSuggestionController::openPullRequest
-* @see app/Http/Controllers/PrReviews/ReviewTuningSuggestionController.php:57
+* @see app/Http/Controllers/PrReviews/ReviewTuningSuggestionController.php:97
 * @route '/pr-reviews/suggestions/{suggestion}/open-pull-request'
 */
 openPullRequest.url = (args: { suggestion: number | { id: number } } | [suggestion: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
@@ -165,7 +199,7 @@ openPullRequest.url = (args: { suggestion: number | { id: number } } | [suggesti
 
 /**
 * @see \App\Http\Controllers\PrReviews\ReviewTuningSuggestionController::openPullRequest
-* @see app/Http/Controllers/PrReviews/ReviewTuningSuggestionController.php:57
+* @see app/Http/Controllers/PrReviews/ReviewTuningSuggestionController.php:97
 * @route '/pr-reviews/suggestions/{suggestion}/open-pull-request'
 */
 openPullRequest.post = (args: { suggestion: number | { id: number } } | [suggestion: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -173,6 +207,6 @@ openPullRequest.post = (args: { suggestion: number | { id: number } } | [suggest
     method: 'post',
 })
 
-const ReviewTuningSuggestionController = { apply, dismiss, openPullRequest }
+const ReviewTuningSuggestionController = { applyAllPrompts, apply, dismiss, openPullRequest }
 
 export default ReviewTuningSuggestionController

@@ -342,6 +342,7 @@ function desktopCoverageAllowed(): array
             'settings.pr-review.reset',
             'settings.pr-review.update',
             'pr-reviews.suggestions.apply',
+            'pr-reviews.suggestions.apply-prompts',
             'pr-reviews.suggestions.dismiss',
             'pr-reviews.suggestions.open-pull-request',
             'settings.notifications.devices.test',

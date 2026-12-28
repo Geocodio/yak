@@ -96,7 +96,7 @@ final class YakConfigData
             'readAt' => $snapshot->readAt?->toIso8601String(),
             'readError' => $snapshot->readError,
             'directoryUrl' => $githubUrl !== null ? "{$githubUrl}/tree/{$branch}/.yak" : null,
-            'configPullRequest' => self::configPullRequest($repository, $files === []),
+            'configPullRequest' => self::configPullRequest($repository, $snapshot->canMigrateSettings()),
             'files' => $files,
             'values' => [
                 'description' => $config['description'] ?? null,
@@ -117,14 +117,14 @@ final class YakConfigData
     }
 
     /**
-     * Only looked up while the repository has no `.yak/` files, because the
+     * Only looked up while the settings can still move into `.yak/`, because the
      * pull request matters only until it merges. A GitHub failure gives null.
      *
      * @return array{number: int, title: string, url: string}|null
      */
-    private static function configPullRequest(Repository $repository, bool $hasNoFiles): ?array
+    private static function configPullRequest(Repository $repository, bool $canMigrateSettings): ?array
     {
-        if (! $hasNoFiles) {
+        if (! $canMigrateSettings) {
             return null;
         }
 
