@@ -1,0 +1,245 @@
+<?php
+
+use App\Enums\RepositoryPermission;
+use App\Enums\TaskMode;
+use App\Enums\TaskRunKind;
+use App\Enums\ThreadSource;
+use App\Enums\ThreadVisibility;
+use App\Enums\TurnState;
+use App\Models\AutomationRun;
+use App\Models\Repository;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\ThreadAgent;
+use App\Models\ThreadTurnMessage;
+use App\Models\User;
+use App\Models\YakTask;
+use App\Services\Macs\MacAccess;
+
+const MAC_OFF = 'Mac builds are off for this repository. A Yak admin can turn them on.';
+const MAC_NOT_A_PERSON = 'Only a thread that a person started can use a Mac.';
+const MAC_NOBODY = 'Yak cannot tell which person this turn works for, so it cannot use a Mac.';
+
+beforeEach(function (): void {
+    askGitHubWhoOpensRepositories();
+    $this->jane = User::factory()->withGitHub(101, 'jane')->create(['name' => 'Jane Cooper']);
+    $this->priya = User::factory()->withGitHub(102, 'priya')->create(['name' => 'Priya Shah']);
+    $this->repository = Repository::factory()->create(['slug' => 'acme/widgets', 'mac_builds_enabled' => true]);
+    letOpen($this->repository, RepositoryPermission::Write, $this->jane);
+    letOpen($this->repository, RepositoryPermission::Read, $this->priya);
+});
+
+/**
+ * @param  array<string, mixed>  $attributes
+ * @param  array<string, mixed>  $task
+ */
+function macThread(array $attributes = [], array $task = []): Thread
+{
+    $thread = Thread::factory()->create($attributes + ['source' => ThreadSource::Dashboard, 'created_by_user_id' => test()->jane->id]);
+    YakTask::factory()->create($task + ['thread_id' => $thread->id, 'repo' => $thread->repo]);
+
+    return $thread;
+}
+
+/** @param  array<string, mixed>  $prompt */
+function macTurn(Thread $thread, array $prompt = [], array $run = []): TaskRun
+{
+    $turn = TaskRun::factory()->create($run + ['thread_id' => $thread->id, 'yak_task_id' => $thread->tasks()->withoutGlobalScopes()->value('id'), 'turn_state' => TurnState::Running]);
+    ThreadTurnMessage::factory()->create($prompt + ['task_run_id' => $turn->id, 'author_user_id' => test()->jane->id, 'source' => 'thread', 'text' => 'Build the app']);
+
+    return $turn;
+}
+
+/** @param  array<string, mixed>  $message */
+function macSteer(TaskRun $turn, array $message): void
+{
+    ThreadTurnMessage::factory()->steer()->create($message + ['task_run_id' => $turn->id, 'source' => 'thread', 'text' => 'Also this']);
+}
+
+function macRefusal(Thread $thread): ?string
+{
+    return app(MacAccess::class)->refusal($thread->fresh());
+}
+
+function automationThread(): Thread
+{
+    return macThread(['source' => ThreadSource::Automation, 'automation_run_id' => AutomationRun::factory()->create()->id]);
+}
+
+function subThread(Thread $parent): Thread
+{
+    $child = Thread::factory()->child($parent)->create(['source' => ThreadSource::Stack, 'created_by_user_id' => test()->jane->id, 'brief_by_user_id' => test()->jane->id]);
+    YakTask::factory()->create(['thread_id' => $child->id, 'repo' => $child->repo, 'started_by_user_id' => test()->jane->id]);
+
+    return $child;
+}
+
+function separateThread(Thread $from, array $attributes = []): Thread
+{
+    return macThread($attributes, ['context' => json_encode([YakTask::STARTED_FROM_THREAD => $from->id])]);
+}
+
+test('a person with write access who started the thread may use a Mac', function () {
+    $thread = macThread();
+    macTurn($thread);
+
+    expect(macRefusal($thread))->toBeNull()
+        ->and(app(MacAccess::class)->personFor($thread)?->id)->toBe($this->jane->id);
+});
+
+test('the switch of the repository must be on', function () {
+    $this->repository->update(['mac_builds_enabled' => false]);
+    $thread = macThread();
+    macTurn($thread);
+
+    expect(macRefusal($thread))->toBe(MAC_OFF);
+});
+
+test('a thread that Yak started is refused', function (ThreadSource $source) {
+    $thread = macThread(['source' => $source]);
+    macTurn($thread);
+
+    expect(macRefusal($thread))->toBe(MAC_NOT_A_PERSON);
+})->with([ThreadSource::Sentry, ThreadSource::Automation, ThreadSource::RepositoryResearch, ThreadSource::PreviewRepair]);
+
+test('a thread without a creator is refused, whoever asks in it', function () {
+    $thread = macThread(['created_by_user_id' => null]);
+    macTurn($thread);
+
+    expect(macRefusal($thread))->toBe(MAC_NOT_A_PERSON);
+});
+
+test('review and setup threads are refused', function (TaskMode $mode) {
+    $thread = macThread(task: ['mode' => $mode]);
+    macTurn($thread);
+
+    expect(macRefusal($thread))->toBe(MAC_NOT_A_PERSON);
+})->with([TaskMode::Review, TaskMode::Setup]);
+
+test('read access is not enough', function () {
+    $thread = macThread();
+    macTurn($thread, ['author_user_id' => $this->priya->id]);
+
+    expect(macRefusal($thread))->toBe('Priya Shah needs write access to this repository on GitHub to use a Mac.');
+});
+
+test('a turn that Yak started itself counts as the starter', function () {
+    $thread = macThread();
+    macTurn($thread, ['author_user_id' => null, 'source' => 'ci']);
+
+    expect(macRefusal($thread))->toBeNull();
+});
+
+test('somebody else who wrote into a turn of Yak leaves it with nobody', function () {
+    $thread = macThread();
+    macSteer(macTurn($thread, ['author_user_id' => null, 'source' => 'ci']), ['author_user_id' => $this->priya->id]);
+
+    expect(macRefusal($thread))->toBe(MAC_NOBODY);
+});
+
+test('words of somebody without write access in the turn of a writer refuse', function () {
+    $thread = macThread();
+    macSteer(macTurn($thread), ['author_user_id' => $this->priya->id]);
+
+    expect(macRefusal($thread))->toBe('Priya Shah needs write access to this repository on GitHub to use a Mac.');
+});
+
+test('words of an outsider in the turn of a writer refuse', function () {
+    $thread = macThread();
+    macSteer(macTurn($thread), ['author_user_id' => null, 'author_name' => 'Sam', 'source' => 'slack']);
+
+    expect(macRefusal($thread))->toBe(MAC_NOBODY);
+});
+
+test('a report of a sub-thread or of Yak in the turn of a writer does not refuse', function (string $source) {
+    $thread = macThread();
+    macSteer(macTurn($thread), ['author_user_id' => null, 'source' => $source]);
+
+    expect(macRefusal($thread))->toBeNull();
+})->with(['stack', 'ci', 'system']);
+
+test('an outsider without an account counts as nobody', function () {
+    $thread = macThread();
+    macTurn($thread, ['author_user_id' => null, 'author_name' => 'Sam', 'source' => 'slack']);
+
+    expect(macRefusal($thread))->toBe(MAC_NOBODY);
+});
+
+test('without an active turn there is nobody', function () {
+    $thread = macThread();
+    macTurn($thread, run: ['turn_state' => TurnState::Completed]);
+
+    expect(macRefusal($thread))->toBe(MAC_NOBODY);
+});
+
+test('a turn that keeps the limits of an automation has nobody', function () {
+    $thread = macThread();
+    macTurn($thread, ['author_user_id' => null, 'source' => 'automation']);
+
+    expect(macRefusal($thread))->toBe(MAC_NOBODY);
+});
+
+test('a sub-thread follows its root', function () {
+    $child = subThread(macThread());
+    macTurn($child);
+    $automated = subThread(automationThread());
+    macTurn($automated);
+
+    expect(macRefusal($child))->toBeNull()
+        ->and(macRefusal($automated))->toBe(MAC_NOT_A_PERSON);
+});
+
+test('a separate thread follows the threads it was started from', function () {
+    $good = separateThread(macThread());
+    macTurn($good);
+    $bad = separateThread(subThread(separateThread(automationThread())));
+    macTurn($bad);
+
+    expect(macRefusal($good))->toBeNull()
+        ->and(macRefusal($bad))->toBe(MAC_NOT_A_PERSON);
+});
+
+test('the switch must be on where the starting thread works', function () {
+    Repository::factory()->create(['slug' => 'acme/docs', 'mac_builds_enabled' => false]);
+    $thread = separateThread(macThread(['repo' => 'acme/docs']));
+    macTurn($thread);
+
+    expect(macRefusal($thread))->toBe(MAC_NOT_A_PERSON);
+});
+
+test('a starting thread that is gone, or a loop, refuses', function () {
+    $from = macThread();
+    $orphan = separateThread($from);
+    macTurn($orphan);
+    $from->tasks()->delete();
+    $from->delete();
+
+    $loop = separateThread($first = macThread());
+    $first->tasks()->firstOrFail()->update(['context' => json_encode([YakTask::STARTED_FROM_THREAD => $loop->id])]);
+    macTurn($loop);
+
+    expect(macRefusal($orphan))->toBe(MAC_NOT_A_PERSON)
+        ->and(macRefusal($loop))->toBe(MAC_NOT_A_PERSON);
+});
+
+test('the answer does not depend on who is signed in', function () {
+    $private = ['visibility' => ThreadVisibility::Private, 'owner_user_id' => $this->jane->id];
+    $thread = separateThread(macThread($private), $private);
+    macTurn($thread);
+
+    // Yak's reply to background agents works for the person of the turn that started them.
+    $followUp = macThread($private);
+    $origin = macTurn($followUp, run: ['turn_state' => TurnState::Completed]);
+    $reply = macTurn($followUp, ['author_user_id' => null, 'source' => 'system'], ['kind' => TaskRunKind::AgentFollowUp]);
+    ThreadAgent::factory()->create(['thread_id' => $followUp->id, 'task_run_id' => $origin->id, 'follow_up_run_id' => $reply->id]);
+
+    $automated = macThread($private + ['automation_run_id' => AutomationRun::factory()->create()->id]);
+    macTurn($automated, ['author_user_id' => null, 'source' => 'system']);
+
+    $this->actingAs($this->priya);
+
+    expect(app(MacAccess::class)->refusal($thread))->toBeNull()
+        ->and(app(MacAccess::class)->refusal($followUp))->toBeNull()
+        ->and(app(MacAccess::class)->refusal($automated))->toBe(MAC_NOT_A_PERSON)
+        ->and(app(MacAccess::class)->personFor($automated))->toBeNull();
+});
