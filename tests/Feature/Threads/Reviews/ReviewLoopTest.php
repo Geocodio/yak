@@ -653,3 +653,20 @@ it('counts what the next turn takes until that turn has started, not what the la
     expect($status['key'])->toBe('fixing')
         ->and($status['counts'])->toMatchArray(['done' => 0, 'total' => 1, 'retries' => 1]);
 });
+
+it('counts the open findings during a turn of a person, not the plan of the last fix turn', function (bool $isReturned): void {
+    if ($isReturned) {
+        returnedFinding($this);
+    }
+
+    $last = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'completed']);
+    foreach (range(1, 5) as $number) {
+        ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => 'finding:' . (9100 + $number), 'status' => 'fixed', 'task_run_id' => $last->id]);
+    }
+    TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'running']);
+
+    $status = ReviewStatusData::for(($this->row)());
+
+    expect($status['key'])->toBe('fixing')
+        ->and($status['counts'])->toMatchArray(['done' => 0, 'total' => 1, 'retries' => $isReturned ? 1 : 0]);
+})->with(['a new finding' => [false], 'one that two fixes did not solve' => [true]]);

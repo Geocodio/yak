@@ -463,7 +463,8 @@ final class ReviewStatusData
             return $counts;
         }
 
-        $keys = $loop->nextFixKeys($thread, $row, $items);
+        // With nothing for a fix turn, the open items wait for a person or for the review of the commits a person's turn makes.
+        $keys = $loop->nextFixKeys($thread, $row, $items) ?: array_column($items, 'key');
 
         return $keys === [] ? $counts : [...$counts, 'done' => 0, 'total' => count($keys), 'retries' => self::retries($url, $keys)];
     }
