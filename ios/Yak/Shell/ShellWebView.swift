@@ -65,7 +65,10 @@ final class ShellWebPage: NSObject, ShellPage {
         configuration.ignoresViewportScaleLimits = true
         // The web app opens some windows after it asked the server. A preview runs the code of a branch and may not.
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = model.kind == .yak
-        webView = WKWebView(frame: .zero, configuration: configuration)
+        webView =
+            model.kind == .yak
+            ? BarlessWebView(frame: .zero, configuration: configuration)
+            : WKWebView(frame: .zero, configuration: configuration)
         super.init()
         if model.kind == .yak {
             configuration.userContentController.add(WeakMessageHandler(self), name: Self.handlerName)
@@ -99,7 +102,12 @@ final class ShellWebPage: NSObject, ShellPage {
                 MainActor.assumeIsolated { model?.addressChanged(view.url) }
             },
             webView.observe(\.themeColor) { [weak model] view, _ in
-                MainActor.assumeIsolated { model?.colorChanged(view.themeColor?.cgColor) }
+                MainActor.assumeIsolated {
+                    model?.colorChanged(view.themeColor?.cgColor)
+                    // It shows below the page while the keyboard is up, and the look of the page can differ from the phone's.
+                    view.backgroundColor = view.themeColor ?? background
+                    view.scrollView.backgroundColor = view.themeColor ?? background
+                }
             },
             webView.observe(\.isLoading) { [weak model] view, _ in
                 MainActor.assumeIsolated { model?.loadingChanged(view.isLoading) }
@@ -351,6 +359,12 @@ extension ShellWebPage: WKScriptMessageHandler {
         else { return }
         model.onMessage(message)
     }
+}
+
+/// Without the bar of arrows above the keyboard. It covers the lowest button of a sheet and takes room that a folded phone
+/// does not have. A tap beside the field closes the keyboard.
+private final class BarlessWebView: WKWebView {
+    override var inputAccessoryView: UIView? { nil }
 }
 
 /// Sees every touch on the web view and takes none.

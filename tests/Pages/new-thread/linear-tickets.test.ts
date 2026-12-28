@@ -347,8 +347,11 @@ test('the new-thread sheet of a phone leads to the tickets', async ({ yak, page 
         home.newThread = { repos, picker, defaultRepo, defaultVisibility, lastPicks: null, hasLinear: true };
     });
     await page.getByRole('button', { name: 'New thread' }).first().click();
+    yak.serve('new-thread/linear');
     await page.getByTestId('new-thread-linear').click();
 
-    await expect(page.getByTestId('linear-tickets')).toBeVisible();
+    // The tickets stand below the composer, so the button lands on them, and no keyboard covers them.
+    await expect(ticket(page, 'ENG-244')).toBeInViewport();
     await expect(page.getByTestId('new-thread-dialog')).toHaveCount(0);
+    await expect(page.getByTestId('start-thread-description')).not.toBeFocused();
 });
