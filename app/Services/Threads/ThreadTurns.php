@@ -307,8 +307,11 @@ class ThreadTurns
             $comments = $isNarrowingOnly ? new Collection : $this->commentsFor($thread, $text, $prompt === '' ? (string) $request?->text : $prompt);
 
             // Who starts a turn that works with the accounts of somebody else, as Retry can, must not put words into it by a comment. Those wait for the next turn.
-            if ($driver !== null && $speaker->user !== null && ! $speaker->user->is($driver)) {
-                $comments = $comments->where('author_user_id', $speaker->user->id)->values();
+            // Yak's own text in a sub-thread works for the author of its brief.
+            $worksFor = $speaker->user ?? ($speaker->isNobody() && $thread->isChild() ? ActiveRequester::ofSubThread($thread) : null);
+
+            if ($driver !== null && $worksFor !== null && ! $worksFor->is($driver)) {
+                $comments = $comments->where('author_user_id', $worksFor->id)->values();
             }
 
             if ($comments->isNotEmpty()) {

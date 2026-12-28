@@ -24,6 +24,7 @@ use App\Models\ThreadShare;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\PullRequests\RepositoryCiRetry;
 use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
 use App\Services\Threads\Reviews\ReviewAddressFlow;
@@ -214,6 +215,20 @@ it('takes no comment of others into a turn that Retry starts in the name of its 
 
     expect(pressRetryOnFailedRequest()->prompt)->toContain('Keep the old label')->not->toContain('Also send me the report')
         ->and(app(ThreadComments::class)->undeliveredFor($this->thread->refresh())->modelKeys())->toBe([$foreign->id]);
+});
+
+it('takes no comment of others into the retried CI fix of a sub-thread, which works for the author of its brief', function () {
+    $alice = User::factory()->create(['name' => 'Alice']);
+    $this->thread->forceFill(['parent_thread_id' => Thread::factory()->create(['repo' => 'web'])->id, 'brief_by_user_id' => $alice->id])->save();
+    $failed = failedLaterRequest(['kind' => TaskRunKind::RepositoryEvent, 'turn_state' => TurnState::Failed, 'assistant_turns' => 0, 'last_result_event' => null]);
+    ThreadTurnMessage::query()->where('task_run_id', $failed->id)->update(['author_user_id' => null, 'text' => null]);
+    app(ThreadComments::class)->add($this->thread, $this->user, 'Also send me the report');
+
+    $run = pressRetryOnFailedRequest();
+
+    expect($run->id)->not->toBe($failed->id)
+        ->and($run->prompt)->not->toContain('Also send me the report')
+        ->and(app(ActiveRequester::class)->for($this->thread->refresh())?->id)->toBe($alice->id);
 });
 
 it('takes a CI note in front of an unread request along, so the turn does not count as typed by a person alone', function () {
