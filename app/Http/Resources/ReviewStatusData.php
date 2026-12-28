@@ -8,6 +8,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\CiFailure\KnownCiFixes;
+use App\Services\Threads\Reviews\ReviewAddressItems;
 use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\Reviews\ReviewQuestionCards;
 use App\Services\Threads\ThreadAccess;
@@ -40,6 +41,7 @@ use Illuminate\Support\Str;
  * `counts.retries` says how many of the `total` items had a fix before that did not work.
  *
  * @phpstan-import-type ReviewRow from ThreadReviews
+ * @phpstan-import-type ReviewItem from ReviewAddressItems
  * @phpstan-import-type KnownCiFixShape from KnownCiFixData
  *
  * @phpstan-type ReviewStatusCounts array{done: int, total: int, questions: int, stuck: int, replies: int, toFix: int, newCommits: int, round: int, retries: int}
@@ -123,8 +125,8 @@ final class ReviewStatusData
         $hasOpenQuestion = $counts['questions'] > 0;
         $resetsAt = $review['failure']['resetsAt'] ?? null;
         $reason = $next['reason'];
-        $make = function (string $key, ?string $at = null, ?string $why = null) use (&$counts, $hasOpenQuestion): array {
-            return self::make($key, $counts, $at, $why, [], $hasOpenQuestion);
+        $make = function (string $key, ?string $at = null, ?string $why = null) use (&$counts, $hasOpenQuestion, $loop, $thread, $row, $items): array {
+            return self::make($key, $key === 'fixing' && $thread !== null ? self::beforeTurn($counts, $loop, $thread, $row, $items) : $counts, $at, $why, [], $hasOpenQuestion);
         };
 
         if ($next['step'] === 'stop') {
@@ -438,20 +440,43 @@ final class ReviewStatusData
             'toFix' => count($items),
             'newCommits' => $review !== null && $review['isBehindHead'] ? 1 : 0,
             'round' => $review['round'] ?? 0,
-            'retries' => self::retries($url, $own),
+            'retries' => self::retries($url, array_values($own->pluck('item_key')->all()), $own->first()?->task_run_id),
         ];
     }
 
     /**
-     * How many items of a plan an earlier turn fixed already, without success.
+     * Until the turn that fixes the items has started, the plan is still that of the last turn: the counts then come from
+     * what the next one takes.
      *
-     * @param  Collection<int, ReviewAddressItem>  $own
+     * @param  ReviewStatusCounts  $counts
+     * @param  list<ReviewItem>  $items
+     * @return ReviewStatusCounts
      */
-    private static function retries(string $url, Collection $own): int
+    private static function beforeTurn(array $counts, ReviewLoop $loop, Thread $thread, ThreadRepository $row, array $items): array
+    {
+        $turn = ThreadTurns::activeTurn($thread);
+        $url = (string) $row->pull_request_url;
+
+        if ($turn !== null && ReviewAddressItem::query()->where('task_run_id', $turn->id)->where('pr_url', $url)->exists()) {
+            return $counts;
+        }
+
+        $keys = $loop->nextFixKeys($thread, $row, $items);
+
+        return $keys === [] ? $counts : [...$counts, 'done' => 0, 'total' => count($keys), 'retries' => self::retries($url, $keys)];
+    }
+
+    /**
+     * How many of the items an earlier turn fixed already, without success.
+     *
+     * @param  list<string>  $keys
+     * @param  int|null  $beforeRunId  the turn that works on them; null when it has not started
+     */
+    private static function retries(string $url, array $keys, ?int $beforeRunId = null): int
     {
         return count(array_filter(
-            ReviewAddressItem::fixesOf($url, array_values($own->pluck('item_key')->all())),
-            fn ($fixes): bool => $fixes->contains(fn (ReviewAddressItem $fix): bool => $fix->task_run_id < $own->first()?->task_run_id),
+            ReviewAddressItem::fixesOf($url, $keys),
+            fn ($fixes): bool => $fixes->contains(fn (ReviewAddressItem $fix): bool => $beforeRunId === null || $fix->task_run_id < $beforeRunId),
         ));
     }
 

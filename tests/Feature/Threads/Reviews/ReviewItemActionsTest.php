@@ -261,3 +261,7 @@ it('marks the comment of a dismissed finding too when the file cannot be read, s
 
     expect($finding->refresh()->resolution_status)->toBe('wont_fix')->and($finding->comment->resolution_status)->toBe('wont_fix');
 });
+
+it('says what a press on an item does', function (string $action, string $words): void {
+    pressItem($this, $action)->assertSessionHas('success', $words);
+})->with([['dismiss', 'Yak will not fix it.'], ['fix', 'Yak will take it up.']]);

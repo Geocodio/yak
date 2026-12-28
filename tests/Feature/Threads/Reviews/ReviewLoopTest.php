@@ -634,3 +634,15 @@ it('reviews the fix that a person asked for in the thread, and stops again when 
 
     expect(($this->loop)()->nextStep(($this->row)())['step'])->toBe($step);
 })->with([[true, 'review'], [false, 'stop']]);
+
+it('counts what the next turn takes until that turn has started, not what the last one did', function (): void {
+    returnedFinding($this);
+    ReviewAddressItem::query()->where('item_key', 'finding:9001')->get()->each(fn (ReviewAddressItem $item) => ReviewAddressItem::factory()->create([...$item->only(['thread_id', 'repo', 'pr_number', 'pr_url', 'task_run_id']), 'item_key' => 'finding:9002', 'status' => 'fixed']));
+    ($this->loop)()->advance($this->url);
+    $this->actingAs($this->jane)->post(route('threads.review-items', $this->thread), ['repo' => 'acme/app', 'number' => 214, 'key' => "finding:{$this->finding->id}", 'action' => 'retry'])->assertSessionHasNoErrors();
+
+    $status = ReviewStatusData::for(($this->row)());
+
+    expect($status['key'])->toBe('fixing')
+        ->and($status['counts'])->toMatchArray(['done' => 0, 'total' => 1, 'retries' => 1]);
+});

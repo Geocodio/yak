@@ -334,6 +334,20 @@ class ReviewLoop
     }
 
     /**
+     * The items the next fix turn takes: what Yak takes up by itself, and what a person pressed.
+     *
+     * @param  list<ReviewItem>  $items  {@see itemsToFix()}
+     * @return list<string> their item keys
+     */
+    public function nextFixKeys(Thread $thread, ThreadRepository $row, array $items): array
+    {
+        return array_values(array_unique([
+            ...array_column($this->fixableItems($row, $items), 'key'),
+            ...$this->pressedItems($thread, (string) $row->pull_request_url)->map(fn (ReviewAddressItem $item): string => $item->item_key)->all(),
+        ]));
+    }
+
+    /**
      * Why a fix turn cannot start on the thread now, or null when it may.
      */
     public function blockedBecause(Thread $thread): ?string
