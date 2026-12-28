@@ -250,7 +250,7 @@ test.describe('sending', () => {
     test('keeps the composer open on a thread that waits, and a sent message waits in the queued list', async ({ yak, page }) => {
         await yak.open('thread/composer/waiting');
         const input = page.getByTestId('thread-composer-input');
-        await expect(input).toHaveAttribute('placeholder', 'Message Yak. It reads this when its turn starts.');
+        await expect(input).toHaveAttribute('placeholder', 'Message Yak');
         await expect(page.getByTestId('thread-composer-hint')).toContainText('Yak reads it when its turn starts.');
 
         yak.answer('POST', messages, () => {

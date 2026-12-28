@@ -1,4 +1,4 @@
-import { expect, test } from '../support/yak.ts';
+import { expect, savedPage, test } from '../support/yak.ts';
 
 const secretPath = '/repo/.env';
 
@@ -204,18 +204,75 @@ test.describe('a thread that is shared with people', () => {
 });
 
 test.describe('a thread that does not open for the person', () => {
+    /** The page after a request, as the server sends it: a Yak page with status 403. */
+    const requestSent = (name: string) => {
+        const saved = savedPage(name);
+
+        return { status: 403, headers: { 'X-Inertia': 'true' }, json: { ...saved, props: { ...saved.props, request: 'pending' } } };
+    };
+
     test('says the thread is private, and the request is sent and waits', async ({ yak, page }) => {
         await yak.open('thread/cards/unavailable-private');
         await expect(page.getByRole('heading', { name: 'This thread is private' })).toBeVisible();
         await expect(page.getByText('Add rate limit headers')).toHaveCount(0);
-        yak.answer('POST', '/threads/thread01/access-request', () => {
-            yak.props.request = 'pending';
-        });
+        yak.answer('POST', '/threads/thread01/access-request', requestSent('thread/cards/unavailable-private'));
 
         await page.getByTestId('request-access').click();
 
         await yak.waitForSent('POST', '/threads/thread01/access-request');
         await expect(page.getByRole('heading', { name: 'Request sent' })).toBeVisible();
+    });
+
+    test('a file in a private thread asks for the thread, says when the request fails, and then waits', async ({ yak, page }) => {
+        await yak.open('thread/cards/unavailable-file');
+        await expect(page.getByRole('heading', { name: 'This file is in a private thread' })).toBeVisible();
+        yak.answer('POST', '/threads/thread01/access-request', { status: 500, body: 'error' });
+
+        await page.getByTestId('request-access').click();
+
+        await expect(page.getByTestId('request-access-failed')).toBeVisible();
+        yak.answer('POST', '/threads/thread01/access-request', requestSent('thread/cards/unavailable-file'));
+
+        await page.getByTestId('request-access').click();
+
+        await expect(page.getByRole('heading', { name: 'Request sent' })).toBeVisible();
+        await expect(page.getByText('This page opens the file when Priya says yes')).toBeVisible();
+        await expect(page.getByTestId('request-access-failed')).toHaveCount(0);
+    });
+
+    test('a file that downloads is loaded once when access is given', async ({ yak, page }) => {
+        await page.clock.install();
+        await yak.open('thread/cards/unavailable-file', (props) => {
+            Object.assign(props, { request: 'pending' });
+        });
+        await expect(page.getByRole('heading', { name: 'Request sent' })).toBeVisible();
+        const { pathname, href } = new URL(page.url());
+        let polls = 0;
+        yak.answer('GET', pathname, (_sent, headers): { status?: number; body?: string; headers: Record<string, string> } => {
+            if (headers['x-inertia'] !== 'true') {
+                return { body: 'a,b', headers: { 'Content-Disposition': 'attachment; filename="export.csv"' } };
+            }
+
+            polls += 1;
+
+            return { status: 409, headers: { 'X-Inertia-Location': href } };
+        });
+
+        const download = page.waitForEvent('download');
+        await page.clock.runFor(10_000);
+        await download;
+        await page.clock.runFor(30_000);
+
+        expect(polls).toBe(1);
+    });
+
+    test('says when any other page does not exist', async ({ yak, page }) => {
+        await yak.open('thread/cards/unavailable-missing', (props) => {
+            Object.assign(props, { subject: 'page' });
+        });
+
+        await expect(page.getByRole('heading', { name: 'Yak cannot find this page' })).toBeVisible();
+        await expect(page.getByTestId('request-access')).toHaveCount(0);
     });
 
     test('says when a thread does not exist', async ({ yak, page }) => {

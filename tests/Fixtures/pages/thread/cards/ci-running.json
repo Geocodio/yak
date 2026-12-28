@@ -602,6 +602,7 @@
                 ],
                 "sharedWithDefaultBranch": false,
                 "defaultBranchWait": null,
+                "fix": null,
                 "diagnosis": null,
                 "canRerun": false
             },

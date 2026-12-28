@@ -174,7 +174,14 @@
                     "status": "active"
                 }
             ],
-            "defaultsByRepo": [],
+            "defaultsByRepo": {
+                "workspace": {
+                    "accountId": 1,
+                    "brokenDefaultAccountId": null,
+                    "model": "sonnet",
+                    "effort": null
+                }
+            },
             "models": [
                 {
                     "family": "opus",

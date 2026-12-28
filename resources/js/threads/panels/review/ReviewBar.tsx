@@ -5,9 +5,9 @@ import type { ThreadReviews } from '@/types/reviews';
 import type { ReviewPullRequestRef } from './reviewFocus';
 import { AssignReviewer } from './AssignReviewer';
 import { ReviewWaitTip } from './ReviewWaitTip';
-import { FailedChecks, KeepFixingButton, STATUS_SURFACE, StatusButton, statusWords } from './ReviewStatusParts';
+import { FailedChecks, FixAnywayButton, KeepFixingButton, STATUS_SURFACE, StatusButton, statusWords } from './ReviewStatusParts';
 import { Sentence } from './ReviewParts';
-import { focusOf, hasBar, notFixedItems, notFixedReason, questionOf, viewsOf } from './reviewTab';
+import { fixAnyway, focusOf, hasBar, notFixedItems, notFixedReason, questionOf, viewsOf } from './reviewTab';
 
 /** More than these are in the Review tab. */
 const SHOWN = 3;
@@ -36,13 +36,15 @@ export function ReviewBar({ threadId, reviews, onOpenReview, canDrive = true }: 
     // The list below says the rest, so the number of rounds joins the title.
     const rounds = question === undefined && notFixed.length > 0 && view.status.counts.questions === 0 && view.status.stop?.reason === 'rounds' ? view.status.stop.rounds : null;
     const line = question ?? (rounds === null ? detail : null);
+    // The button to the fix and the one beside it go below the words where the bar is narrow.
+    const hasTwoButtons = canDrive && fixAnyway(view) !== null;
     const open = (key: string) => onOpenReview({ number, repo }, key);
 
     return (
-        <div className={cn('review-bar-fold', isFolded && 'is-folded')} inert={isFolded} data-testid="review-bar-fold">
+        <div className={cn('@container review-bar-fold', isFolded && 'is-folded')} inert={isFolded} data-testid="review-bar-fold">
             <section className={cn('min-h-0 overflow-hidden rounded-card border border-hair-strong transition-colors duration-300 motion-reduce:transition-none', STATUS_SURFACE[isMergeOnCard ? 'idle' : view.status.tone])} aria-label={`Review of #${number}`} data-testid="review-bar" data-status={view.status.key}>
-                <div className="flex min-h-12 items-center gap-3 pr-2.5 pl-3 max-sm:min-h-14">
-                    <div className="min-w-0 flex-1 py-2.5 text-[13.5px] leading-5 text-body">
+                <div className={cn('flex min-h-12 items-center gap-x-3 pr-2.5 pl-3 max-sm:min-h-14', hasTwoButtons && 'flex-wrap justify-end')}>
+                    <div className={cn('min-w-0 flex-1 py-2.5 text-[13.5px] leading-5 text-body', hasTwoButtons && 'basis-64')}>
                         <p className="m-0 font-semibold" role="status">
                             <span data-testid="review-bar-title">{title}</span>
                             {rounds !== null && <span className="font-normal text-muted" data-testid="review-bar-rounds"> after {rounds} {rounds === 1 ? 'round' : 'rounds'}</span>}
@@ -52,7 +54,8 @@ export function ReviewBar({ threadId, reviews, onOpenReview, canDrive = true }: 
                     </div>
                     {canAssign && <AssignReviewer view={view} place="review-bar-assign" label="Assign reviewer" variant={isMergeOnCard ? 'secondary' : 'tertiary'} className="shrink-0 max-sm:h-11" />}
                     {canDrive && <KeepFixingButton threadId={threadId} view={view} variant="tertiary" onRefusal={setRefusal} testId="review-bar-keep-fixing" className="-mr-1.5 shrink-0 max-sm:h-11" />}
-                    {canDrive && !isMergeOnCard && <StatusButton threadId={threadId} view={view} isPrimary={false} onSelect={open} onRefusal={setRefusal} testId="review-bar-action" className="shrink-0 max-sm:h-11" />}
+                    {canDrive && <FixAnywayButton view={view} testId="review-bar-fix-anyway" className="-mr-1.5 mb-2.5 shrink-0 max-sm:h-11 @min-[30rem]:mb-0" />}
+                    {canDrive && !isMergeOnCard && <StatusButton threadId={threadId} view={view} isPrimary={false} onSelect={open} onRefusal={setRefusal} testId="review-bar-action" className={cn('shrink-0 max-sm:h-11', hasTwoButtons && 'mb-2.5 @min-[30rem]:mb-0')} />}
                 </div>
                 {notFixed.length > 0 && (
                     <ul className="m-0 list-none border-t border-hair px-3 py-1.5" aria-label="Not fixed" data-testid="review-bar-not-fixed">

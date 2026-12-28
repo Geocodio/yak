@@ -160,7 +160,14 @@
         "repos": [],
         "picker": {
             "accounts": [],
-            "defaultsByRepo": [],
+            "defaultsByRepo": {
+                "workspace": {
+                    "accountId": null,
+                    "brokenDefaultAccountId": null,
+                    "model": "opus",
+                    "effort": null
+                }
+            },
             "models": [
                 {
                     "family": "opus",

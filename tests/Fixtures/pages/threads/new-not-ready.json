@@ -169,6 +169,12 @@
                     "brokenDefaultAccountId": null,
                     "model": "opus",
                     "effort": null
+                },
+                "workspace": {
+                    "accountId": null,
+                    "brokenDefaultAccountId": null,
+                    "model": "opus",
+                    "effort": null
                 }
             },
             "models": [

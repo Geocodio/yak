@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Jobs\Repositories\OpenReviewExcludesPullRequestJob;
+use App\Jobs\Repositories\OpenReviewRulePullRequestJob;
 use App\Models\Repository;
 use App\Models\ReviewTuningSuggestion;
 use App\Services\DeepReview\DeepReviewSettings;
@@ -16,7 +17,9 @@ use Illuminate\Support\Collection;
  * `resources/js/types/prReviews.ts`.
  *
  * `diff` is the change as lines the card shows: for a prompt each edit's old and new text, for settings the value now and
- * the value after, for path filters the patterns that are added.
+ * the value after, for path filters the patterns that are added. A prompt
+ * suggestion with a `repositoryRule` adds a rule to one repository's `.yak/AGENTS.md` or removes one, and its diff is
+ * that rule.
  *
  * @phpstan-import-type AreaMetrics from ReviewTuningMetrics
  *
@@ -27,9 +30,11 @@ use Illuminate\Support\Collection;
  *     title: string,
  *     why: string,
  *     evidence: list<string>,
- *     diff: list<array{label: string, before: string|null, after: string}>,
+ *     diff: list<array{label: string, before: string|null, after: string|null}>,
  *     promptSlug: string|null,
  *     canPrefillPrompt: bool,
+ *     repositoryRule: 'add'|'remove'|null,
+ *     copiesInstructions: bool,
  *     isLockedByFile: bool,
  *     undoes: string|null,
  *     pullRequest: array{status: 'pending'|'done'|'failed', message: string|null, url: string|null}|null,
@@ -44,6 +49,7 @@ use Illuminate\Support\Collection;
  *     state: string,
  *     before: AreaMetrics|null,
  *     after: AreaMetrics|null,
+ *     pullRequestUrl: string|null,
  *     verdict: 'helping'|'worse'|'measuring',
  * }
  */
@@ -55,7 +61,7 @@ final class ReviewTuningData
     public static function forAdmin(): array
     {
         $suggestions = app(ReviewTuningSuggestions::class);
-        $new = $suggestions->visible()->new()->with('reverts:id,title')->orderByDesc('id')->get();
+        $new = $suggestions->visible()->new()->with('reverts')->orderByDesc('id')->get();
         $repositories = Repository::query()->whereIn('slug', $new->pluck('scope')->unique()->all())->get()->keyBy('slug');
 
         $rows = [];
@@ -72,13 +78,15 @@ final class ReviewTuningData
      */
     private static function row(ReviewTuningSuggestion $suggestion, ?Repository $repository, ReviewTuningSuggestions $suggestions): array
     {
-        $run = null;
-        $isFileSet = false;
-
-        if ($suggestion->kind === 'path_excludes' && $repository !== null && $suggestions->isLockedByFile($repository)) {
-            $isFileSet = true;
-            $run = (ActionRunData::forKinds($repository, [OpenReviewExcludesPullRequestJob::kindFor($suggestion)], 10)[OpenReviewExcludesPullRequestJob::kindFor($suggestion)] ?? null);
-        }
+        $isFileSet = $suggestion->kind === 'path_excludes' && $repository !== null && $suggestions->isLockedByFile($repository);
+        $rule = $repository === null ? null : $suggestions->repositoryRule($suggestion);
+        $undoneRule = $repository === null ? null : $suggestions->undoneRule($suggestion);
+        $kind = match (true) {
+            $isFileSet => OpenReviewExcludesPullRequestJob::kindFor($suggestion),
+            $rule !== null || $undoneRule !== null => OpenReviewRulePullRequestJob::kindFor($suggestion),
+            default => null,
+        };
+        $run = $kind === null || $repository === null ? null : (ActionRunData::forKinds($repository, [$kind], 10)[$kind] ?? null);
 
         return [
             'id' => $suggestion->id,
@@ -87,9 +95,16 @@ final class ReviewTuningData
             'title' => $suggestion->title,
             'why' => $suggestion->why,
             'evidence' => $suggestion->evidence,
-            'diff' => self::diff($suggestion, $repository, $suggestions),
+            'diff' => match (true) {
+                $rule !== null => [['label' => 'New rule in .yak/AGENTS.md', 'before' => null, 'after' => $rule]],
+                $undoneRule !== null => [['label' => 'Removed from .yak/AGENTS.md', 'before' => $undoneRule, 'after' => null]],
+                default => self::diff($suggestion, $repository, $suggestions),
+            },
             'promptSlug' => $suggestion->kind === 'prompt' ? (string) ($suggestion->change['prompt'] ?? '') : null,
             'canPrefillPrompt' => $suggestion->kind === 'prompt' && $suggestions->proposedPrompt($suggestion) !== null,
+            'repositoryRule' => $rule !== null ? 'add' : ($undoneRule !== null ? 'remove' : null),
+            // The first rule creates the file, and the file replaces the instructions saved in Yak, so it starts with them.
+            'copiesInstructions' => $rule !== null && $repository !== null && filled($repository->agent_instructions) && $repository->storedSettings()->snapshot->file('AGENTS.md') === null,
             'isLockedByFile' => $isFileSet,
             'undoes' => $suggestion->reverts?->title,
             'pullRequest' => $run === null ? null : ['status' => $run['status'], 'message' => $run['message'], 'url' => is_string($run['result']['url'] ?? null) ? $run['result']['url'] : null],
@@ -97,7 +112,7 @@ final class ReviewTuningData
     }
 
     /**
-     * @return list<array{label: string, before: string|null, after: string}>
+     * @return list<array{label: string, before: string|null, after: string|null}>
      */
     private static function diff(ReviewTuningSuggestion $suggestion, ?Repository $repository, ReviewTuningSuggestions $suggestions): array
     {
@@ -158,6 +173,7 @@ final class ReviewTuningData
                 'state' => $suggestion->state,
                 'before' => $outcome['before'] ?? null,
                 'after' => $outcome['after'] ?? null,
+                'pullRequestUrl' => $suggestion->pull_request_url,
                 'verdict' => $outcome['verdict'] ?? 'measuring',
             ];
         }

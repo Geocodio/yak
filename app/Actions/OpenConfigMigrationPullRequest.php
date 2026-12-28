@@ -44,11 +44,11 @@ class OpenConfigMigrationPullRequest
             throw new RepositoryActionRefused("Could not read .yak/ for {$repository->slug} from GitHub; try again once the settings page shows the current config.");
         }
 
-        if ($snapshot->files !== []) {
+        if (! $snapshot->canMigrateSettings()) {
             throw new RepositoryActionRefused("{$repository->slug} already has .yak/ files");
         }
 
-        $migration = $this->configFiles->forMigration($repository);
+        $migration = $this->configFiles->forMigration($repository, $snapshot);
 
         $sources = [];
         foreach (array_keys($migration['files']) as $path) {

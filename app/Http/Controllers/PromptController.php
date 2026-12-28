@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\SavePrompt;
 use App\Facades\Telemetry;
 use App\Http\Requests\Prompts\SavePromptRequest;
 use App\Models\Prompt;
@@ -14,7 +15,6 @@ use App\Services\PromptResolver;
 use App\Services\ReviewTuning\ReviewTuningSuggestions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -47,47 +47,16 @@ class PromptController extends Controller
         ]);
     }
 
-    public function update(SavePromptRequest $request, string $slug, PromptResolver $resolver): RedirectResponse
+    public function update(SavePromptRequest $request, string $slug, SavePrompt $savePrompt): RedirectResponse
     {
         abort_unless(PromptDefinitions::has($slug), 404);
 
         $content = $request->string('content')->toString();
-        $fixture = PromptFixtures::firstData($slug);
-
-        $errors = $resolver->validate($content, $fixture);
-
-        if ($errors !== []) {
-            throw ValidationException::withMessages(['content' => $errors[0]]);
-        }
 
         try {
-            DB::transaction(function () use ($slug, $content, $resolver): void {
-                $prompt = Prompt::where('slug', $slug)->lockForUpdate()->firstOrFail();
-
-                $hasVersions = PromptVersion::where('prompt_id', $prompt->id)->exists();
-                $nextVersion = (int) PromptVersion::where('prompt_id', $prompt->id)->max('version') + 1;
-
-                if (! $hasVersions) {
-                    PromptVersion::create([
-                        'prompt_id' => $prompt->id,
-                        'content' => $resolver->fileContent($slug),
-                        'version' => $nextVersion,
-                        'created_at' => now(),
-                    ]);
-                    $nextVersion++;
-                }
-
-                PromptVersion::create([
-                    'prompt_id' => $prompt->id,
-                    'content' => $content,
-                    'version' => $nextVersion,
-                    'created_at' => now(),
-                ]);
-
-                $prompt->content = $content;
-                $prompt->is_customized = true;
-                $prompt->save();
-            });
+            $savePrompt($slug, $content);
+        } catch (ValidationException $invalid) {
+            throw $invalid;
         } catch (Throwable $e) {
             Log::warning('PromptController: save failed', [
                 'slug' => $slug,
