@@ -1,5 +1,6 @@
 import { PageHeader, cn } from '@geocodio/console-ui';
-import type { ReactNode } from 'react';
+import { usePage } from '@inertiajs/react';
+import { useEffect, type ReactNode } from 'react';
 import { SETTINGS_SECTIONS, type SettingsSlug } from '@/components/shell/settingsSections';
 import { useEmbed } from '@/embed/useEmbed';
 
@@ -25,6 +26,42 @@ export function settingsCrumbs(slug: SettingsSlug, ...below: string[]): string[]
     return below.length === 0 ? ['Settings', group, label] : ['Settings', label, ...below];
 }
 
+/** What a person does to use the page. */
+const TAKES_OVER = ['wheel', 'touchmove', 'pointerdown', 'keydown'];
+
+/**
+ * Scrolls to the section that the address names when it renders after the page, such as one that waits for a deferred
+ * prop. Inertia scrolls to a section that is there from the start. It stops when the person starts to use the page.
+ */
+function useLateSectionScroll(): void {
+    const { url } = usePage();
+
+    useEffect(() => {
+        const id = decodeURIComponent(url.split('#')[1] ?? '');
+
+        if (id === '' || document.getElementById(id) !== null) {
+            return;
+        }
+
+        const observer = new MutationObserver(() => {
+            const section = document.getElementById(id);
+
+            if (section !== null) {
+                stop();
+                section.scrollIntoView();
+            }
+        });
+        const stop = () => {
+            observer.disconnect();
+            TAKES_OVER.forEach((type) => window.removeEventListener(type, stop));
+        };
+        TAKES_OVER.forEach((type) => window.addEventListener(type, stop, { passive: true }));
+        observer.observe(document.body, { childList: true, subtree: true });
+
+        return stop;
+    }, [url]);
+}
+
 /**
  * The frame of a page in the Settings list: breadcrumbs, then one scrolling column with the title, what the page is for,
  * and its buttons and filters. The phone's web view draws its own header, so there the page is the column alone.
@@ -32,6 +69,7 @@ export function settingsCrumbs(slug: SettingsSlug, ...below: string[]): string[]
 export function SettingsLayout({ slug, action, children }: { slug: SettingsSlug; action?: ReactNode; children: ReactNode }) {
     const isEmbed = useEmbed() !== null;
     const { label, description } = pageOf(slug);
+    useLateSectionScroll();
 
     return (
         <>

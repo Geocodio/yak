@@ -99,6 +99,38 @@ test.describe('on a wide screen', () => {
         await expect(search).toHaveValue('');
     });
 
+    for (const [query, name, sectionId, deferred] of [
+        ['add a computer', 'settings/devices', 'add-computer', ['devices']],
+        ['routing', 'settings/claude-accounts-routing', 'routing-heading', ['accounts', 'yakAccounts', 'routing']],
+    ] as const) {
+        test(`the settings search scrolls to ${sectionId}, which renders after its page`, async ({ yak, page }) => {
+            await page.setViewportSize({ width: 1280, height: 500 });
+            const saved = yak.serve(name);
+            const data = Object.fromEntries(deferred.map((prop) => [prop, saved.props[prop]]));
+            deferred.forEach((prop) => delete saved.props[prop]);
+            saved.deferredProps = { default: [...deferred] };
+            const path = new URL(saved.url, 'http://yak.test').pathname;
+            const section = page.locator(`#${sectionId}`);
+            let release = () => {};
+            const released = new Promise<void>((resolve) => (release = resolve));
+            yak.answer('GET', path, async (_sent, headers) => {
+                if (headers['x-inertia-partial-data'] !== undefined) {
+                    await released;
+                    Object.assign(saved.props, data);
+                }
+            });
+            await yak.open('settings/people');
+
+            await page.getByTestId('settings-search').fill(query);
+            await page.getByTestId(`settings-search-row-${sectionId}`).click();
+            await expect(page).toHaveURL(new RegExp(`${path}#${sectionId}$`));
+            await expect(section).toHaveCount(0);
+            release();
+
+            await expect(section).toBeInViewport();
+        });
+    }
+
     test('the settings search ends when you pick the page that is open', async ({ yak, page }) => {
         await yak.open('settings/profile');
         const search = page.getByTestId('settings-search');
