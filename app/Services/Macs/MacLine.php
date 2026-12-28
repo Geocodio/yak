@@ -52,6 +52,8 @@ class MacLine
      *
      * @param  list<string>  $paths
      *
+     * It must not be called inside a database transaction: the line's lock ends before an outer commit does.
+     *
      * @throws MacRunRefused
      */
     public function queue(Thread $thread, string $command, array $paths, string $archivePath, int $minutes = 60): MacRun
@@ -281,7 +283,7 @@ class MacLine
     }
 
     /**
-     * The VMs of this Mac that have no active run and are not needed any more.
+     * The VMs of this Mac that have no active run on it and are not needed any more.
      *
      * @param  Collection<int, MacRun>  $unfinished
      * @param  \Illuminate\Support\Collection<string, Thread>  $threads  by public id
@@ -293,15 +295,18 @@ class MacLine
         $waiting = $unfinished->where('state', MacRunState::Waiting);
         $idleSince = now()->subMinutes(self::IDLE_MINUTES)->toDateTimeString();
 
-        return array_values(array_filter($mac->vmThreadIds(), function (string $vm) use ($unfinished, $waiting, $threads, $lastFinished, $idleSince): bool {
+        return array_values(array_filter($mac->vmThreadIds(), function (string $vm) use ($mac, $unfinished, $waiting, $threads, $lastFinished, $idleSince): bool {
             $thread = $threads->get($vm);
 
             if ($thread === null) {
                 return true;
             }
 
-            if ($unfinished->contains(fn (MacRun $run): bool => $run->state->isActive() && $run->thread_id === $thread->id)) {
-                return false;
+            $active = $unfinished->first(fn (MacRun $run): bool => $run->state->isActive() && $run->thread_id === $thread->id);
+
+            // While another Mac runs the thread, this copy goes, so that it does not live on beside the used one.
+            if ($active !== null) {
+                return $active->build_mac_id !== $mac->id;
             }
 
             if ($thread->status === ThreadStatus::Closed) {
@@ -351,7 +356,7 @@ class MacLine
                 }
 
                 $idle = collect($vms)
-                    ->reject(fn (string $vm): bool => $active->contains(fn (MacRun $other): bool => $other->thread?->public_id === $vm))
+                    ->reject(fn (string $vm): bool => $active->contains(fn (MacRun $other): bool => $other->build_mac_id === $mac->id && $other->thread?->public_id === $vm))
                     ->sortBy(fn (string $vm): string => (string) ($lastFinished[$threads->get($vm)->id ?? 0] ?? ''));
 
                 if ($idle->isEmpty()) {
@@ -386,7 +391,8 @@ class MacLine
         return $macs->contains(function (BuildMac $each) use ($run, $thread, $mac, $threads): bool {
             foreach ($each->vmThreadIds() as $vm) {
                 if ($vm === $thread->public_id) {
-                    if ($each->id !== $mac->id && $each->takesWork()) {
+                    // A Mac that holds a copy itself does not wait for the other one.
+                    if (! in_array($vm, $mac->vmThreadIds(), true) && $each->takesWork()) {
                         return true;
                     }
 

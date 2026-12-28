@@ -240,6 +240,55 @@ test('two threads of a family that wait on two Macs with a VM each do not wait f
         ->and(macReport($one)['run']?->id)->toBe($childRun->id);
 });
 
+test('a thread whose VM two Macs hold gets its run once, and the other copy goes', function () {
+    $thread = Thread::factory()->create();
+    [$one, $two] = BuildMac::factory()->count(2)->create(['vms' => [$thread->public_id]])->all();
+    $run = lineRun($thread);
+
+    expect(macReport($one, [$thread]))->toMatchArray(['deleteVms' => []])
+        ->and($run->fresh())->state->toBe(MacRunState::Starting)->build_mac_id->toBe($one->id)
+        ->and(macReport($two, [$thread]))->toMatchArray(['run' => null, 'deleteVms' => [$thread->public_id]])
+        ->and(macReport($one, [$thread], [$run->id => 'running']))->toMatchArray(['run' => null, 'deleteVms' => [], 'stopRuns' => []]);
+});
+
+test('a Mac that comes back with the VM of a thread does not leave its next run waiting', function (bool $isOfSubThread) {
+    [$parent, $child] = family();
+    [$one, $two] = BuildMac::factory()->count(2)->create()->all();
+    $work = function (BuildMac $mac, Thread $thread, array $vms): MacRun {
+        $run = macReport($mac, $vms)['run'];
+        macReport($mac, [$thread], [$run->id => 'running']);
+        line()->finish($run, MacRunState::Passed, 0, null);
+
+        return $run;
+    };
+    lineRun($parent);
+    $work($one, $parent, []);
+
+    $this->travel(BuildMac::SILENT_SECONDS + 1)->seconds();
+    lineRun($parent);
+    $work($two, $parent, []);
+
+    macReport($one, [$parent]);
+    $last = lineRun($isOfSubThread ? $child : $parent);
+    $vms = [$one->id => [$parent->public_id], $two->id => [$parent->public_id]];
+
+    foreach ([$one, $two, $one, $two, $one, $two] as $mac) {
+        $orders = macReport($mac, $vms[$mac->id], $last->fresh()->build_mac_id === $mac->id && $last->fresh()->state->isActive() ? [$last->id => 'running'] : []);
+        $vms[$mac->id] = array_values(array_diff($vms[$mac->id], $orders['deleteVms']));
+
+        if ($orders['run'] !== null) {
+            $vms[$mac->id] = [($isOfSubThread ? $child : $parent)->public_id];
+        }
+    }
+
+    expect($last->fresh()->state)->toBe(MacRunState::Running)
+        ->and(array_merge(...array_values($vms)))->toBe([($isOfSubThread ? $child : $parent)->public_id]);
+
+    line()->finish($last, MacRunState::Passed, 0, null);
+
+    expect($last->fresh()->state)->toBe(MacRunState::Passed);
+})->with(['the same thread' => false, 'its sub-thread' => true]);
+
 // Claiming
 
 test('two Macs that report in turn never get the same run', function () {
@@ -516,8 +565,10 @@ test('the sweep is scheduled every thirty seconds', function () {
  *
  * @param  list<BuildMac>  $macs
  * @param  array<int, int>  $more  thread id => runs still to queue after the one it has
+ * @param  ?BuildMac  $goesSilent  stops reporting once it holds a VM and runs nothing, and comes back with it while another
+ *                                 Mac runs the thread of that VM
  */
-function workTheLine(array $macs, array $more = []): void
+function workTheLine(array $macs, array $more = [], ?BuildMac $goesSilent = null): void
 {
     // Only Macs that start empty can be held to one VM for each family.
     $startsEmpty = collect($macs)->every(fn (BuildMac $mac): bool => $mac->vmThreadIds() === []);
@@ -530,9 +581,23 @@ function workTheLine(array $macs, array $more = []): void
 
     $familyOf = Thread::query()->get()->mapWithKeys(fn (Thread $thread): array => [$thread->public_id => $thread->root_thread_id ?? $thread->id]);
 
-    for ($turn = 0; $turn < 200; $turn++) {
+    $silentSince = null;
+    $isBack = false;
+
+    for ($turn = 0; $turn < 400; $turn++) {
         $mac = $macs[$turn % count($macs)];
         test()->travel(5)->seconds();
+
+        if ($mac->id === $goesSilent?->id && $silentSince !== null && ! $isBack) {
+            $elsewhere = MacRun::query()->whereIn('state', MacRunState::ACTIVE)->where('build_mac_id', '!=', $mac->id)->get();
+            // Long enough to count as silent, and another Mac took over one of its threads.
+            $isBack = $turn - $silentSince > intdiv(BuildMac::SILENT_SECONDS, 5)
+                && $elsewhere->contains(fn (MacRun $run): bool => in_array($run->thread->public_id, $vms[$mac->id], true));
+
+            if (! $isBack) {
+                continue;
+            }
+        }
 
         foreach ($runs[$mac->id] as $id => $state) {
             if ($state === 'running') {
@@ -545,6 +610,13 @@ function workTheLine(array $macs, array $more = []): void
                     lineRun($thread);
                 }
             }
+        }
+
+        // It goes silent between the end of a run and its next report.
+        if ($silentSince === null && $mac->id === $goesSilent?->id && $turn > 4 && $runs[$mac->id] === [] && $vms[$mac->id] !== []) {
+            $silentSince = $turn;
+
+            continue;
         }
 
         $orders = macReport($mac, $vms[$mac->id], $runs[$mac->id]);
@@ -567,7 +639,8 @@ function workTheLine(array $macs, array $more = []): void
 
         expect($active)->toBe(array_values(array_unique($active)));
 
-        if ($startsEmpty) {
+        // A Mac that was silent may bring a second copy along.
+        if ($startsEmpty && $silentSince === null) {
             expect($families)->toBe(array_values(array_unique($families)));
         }
 
@@ -576,7 +649,8 @@ function workTheLine(array $macs, array $more = []): void
         }
     }
 
-    expect(MacRun::query()->where('state', '!=', MacRunState::Passed)->count())->toBe(0);
+    expect(MacRun::query()->where('state', '!=', MacRunState::Passed)->count())->toBe(0)
+        ->and($goesSilent === null || $isBack)->toBeTrue();
 }
 
 test('two Macs that each hold a VM of the same family get both runs done', function () {
@@ -605,6 +679,32 @@ test('five threads in three families get all their runs done on two Macs', funct
     );
 
     expect(MacRun::count())->toBe(10);
+});
+
+test('the line gets done when a Mac goes silent and comes back with its old VMs', function (int $silent) {
+    [$first, $firstChild] = family();
+    [$second, $secondChild] = family();
+    $threads = [$first, $firstChild, $second, $secondChild, Thread::factory()->create()];
+
+    foreach ($threads as $thread) {
+        lineRun($thread);
+    }
+
+    $macs = [BuildMac::factory()->create(), BuildMac::factory()->create(['slots' => 2])];
+
+    workTheLine($macs, array_fill_keys(array_map(fn (Thread $thread): int => $thread->id, $threads), 3), $macs[$silent]);
+
+    expect(MacRun::count())->toBe(20);
+})->with(['the Mac with one slot' => 0, 'the Mac with two slots' => 1]);
+
+test('one thread gets all its runs done when its Mac goes silent and comes back with its VM', function () {
+    $thread = Thread::factory()->create();
+    lineRun($thread);
+    $macs = [BuildMac::factory()->create(), BuildMac::factory()->create()];
+
+    workTheLine($macs, [$thread->id => 3], $macs[0]);
+
+    expect(MacRun::count())->toBe(4);
 });
 
 // Queue
