@@ -120,7 +120,9 @@ export function ModelPicker({ models, value, onChange, defaultLabel, effort = nu
         const index = enabled.findIndex((segment) => segment.level === (effort as EffortLevel | null));
         const next = enabled[(index + (event.key === 'ArrowRight' ? 1 : -1) + enabled.length) % enabled.length];
         onEffortChange(next.level);
-        requestAnimationFrame(() => event.currentTarget.querySelector<HTMLElement>('[aria-checked="true"]')?.focus());
+        // React clears `event.currentTarget` before the next frame.
+        const group = event.currentTarget;
+        requestAnimationFrame(() => group.querySelector<HTMLElement>('[aria-checked="true"]')?.focus());
     };
 
     const triggerClass = variant === 'field'
