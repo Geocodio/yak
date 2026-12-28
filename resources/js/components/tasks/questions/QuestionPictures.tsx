@@ -78,7 +78,7 @@ function Picture({ attachment, onOpen }: { attachment: QuestionAttachmentData; o
                         <img src={attachment.url} alt={attachment.alt} onLoad={onLoad} onError={() => setState('failed')} className="absolute inset-0 size-full object-contain p-2" />
                     )}
                     {state === 'loading' && <div className="absolute inset-0 flex items-center justify-center bg-panel-2 text-[13px] text-muted motion-safe:animate-pulse" role="status">Loading the picture…</div>}
-                    <button type="button" onClick={onOpen} aria-label={`Open ${attachment.alt} at full size`} className="absolute inset-0 cursor-zoom-in rounded-[inherit] focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset" data-testid="question-picture-zoom" />
+                    <button type="button" onClick={onOpen} aria-label={`Open ${attachment.alt} at full size`} className="absolute inset-0 cursor-zoom-in rounded-[inherit] focus-visible:-outline-offset-2" data-testid="question-picture-zoom" />
                 </>
             )}
         </div>

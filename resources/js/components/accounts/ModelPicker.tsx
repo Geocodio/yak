@@ -221,7 +221,7 @@ export function ModelPicker({ models, value, onChange, defaultLabel, effort = nu
                                                 disabled={!isSupported}
                                                 tabIndex={isChecked ? 0 : -1}
                                                 onClick={() => onEffortChange(segment.level)}
-                                                className={`rounded-[6px] py-1 text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40 ${isChecked ? 'bg-panel font-medium text-body shadow-card' : 'text-muted hover:text-body'}`}
+                                                className={`rounded-[6px] py-1 text-[12px] focus-visible:outline-offset-0 disabled:cursor-not-allowed disabled:opacity-40 ${isChecked ? 'bg-panel font-medium text-body shadow-card' : 'text-muted hover:text-body'}`}
                                                 data-testid={`${testId}-effort-${segment.level ?? 'default'}`}
                                             >
                                                 {segment.label}
