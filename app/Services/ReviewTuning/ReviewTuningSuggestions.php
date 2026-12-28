@@ -335,6 +335,9 @@ final class ReviewTuningSuggestions
 
         $slug = (string) ($suggestion->change['prompt'] ?? '');
 
+        // A prompt that shipped after the table was filled has no row to lock yet.
+        Prompt::query()->firstOrCreate(['slug' => $slug], ['is_customized' => false]);
+
         DB::transaction(function () use ($suggestion, $by, $slug): void {
             // The lock makes a second click or a save in the editor wait, so no edit is made twice or lost.
             Prompt::query()->where('slug', $slug)->lockForUpdate()->first();

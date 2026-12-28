@@ -151,6 +151,16 @@ it('applies a prompt suggestion in one step, as a new version of the prompt', fu
         ->and($suggestion->applied_by_user_id)->toBe($this->admin->id);
 });
 
+it('applies a suggestion for a prompt that was never saved and has no row', function () {
+    Prompt::query()->where('slug', 'tasks-review')->delete();
+    $suggestion = promptSuggestion();
+
+    $this->actingAs($this->admin)->post(route('pr-reviews.suggestions.apply', $suggestion))->assertSessionHas('success');
+
+    expect(Prompt::query()->where('slug', 'tasks-review')->sole()->content)->toContain('Skip style nits.')
+        ->and($suggestion->refresh()->state)->toBe('applied');
+});
+
 it('leaves the prompt and the suggestion alone when the change does not fit, does not render or is for one repository', function (Closure $make, string $message) {
     $suggestion = $make();
 

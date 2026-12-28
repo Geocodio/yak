@@ -28,6 +28,9 @@ class SavePrompt
             throw ValidationException::withMessages(['content' => $errors[0]]);
         }
 
+        // A prompt that shipped after the table was filled has no row until its first save.
+        Prompt::query()->firstOrCreate(['slug' => $slug], ['is_customized' => false]);
+
         DB::transaction(function () use ($slug, $content): void {
             $prompt = Prompt::where('slug', $slug)->lockForUpdate()->firstOrFail();
 
