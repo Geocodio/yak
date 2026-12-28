@@ -211,3 +211,28 @@ it('sends no setup steps for a thread that ran before', function () {
 
     expect(ThreadEvent::query()->where('thread_id', $this->thread->id)->where('type', 'setup')->count())->toBe(0);
 });
+
+it('starts a turn whose prompt and system prompt are longer than 64 KB', function () {
+    $this->repository->update(['agent_instructions' => str_repeat('Run the tests. ', 4000)]);
+    $prompt = str_repeat('Fix the import. ', 5000);
+    $job = new class($this->task, $prompt) extends StartingJob
+    {
+        public function __construct(YakTask $task, private string $prompt)
+        {
+            parent::__construct($task);
+        }
+
+        public function start(Repository $repository): bool
+        {
+            return $this->startThreadTurn($repository, TaskRunKind::Initial, fn (Thread $thread): string => $this->prompt, function (): void {});
+        }
+    };
+    $job->withFakeQueueInteractions();
+
+    $started = $job->start($this->repository);
+
+    expect($job->failure)->toBeNull()
+        ->and($started)->toBeTrue()
+        ->and(strlen((string) $this->thread->refresh()->append_system_prompt))->toBeGreaterThan(65_535)
+        ->and(strlen((string) TaskRun::query()->where('thread_id', $this->thread->id)->sole()->prompt))->toBeGreaterThan(65_535);
+});
