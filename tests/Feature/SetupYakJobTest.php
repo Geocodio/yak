@@ -7,6 +7,7 @@ use App\DataTransferObjects\TaskStop;
 use App\Enums\NotificationType;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
+use App\Exceptions\AccountSlotUnavailable;
 use App\Jobs\Middleware\ClaimsTaskAtomically;
 use App\Jobs\Middleware\LimitsConcurrentSetups;
 use App\Jobs\Middleware\PausesDuringDrain;
@@ -15,6 +16,7 @@ use App\Jobs\SendNotificationJob;
 use App\Jobs\SetupYakJob;
 use App\Models\Repository;
 use App\Models\TaskLog;
+use App\Models\TaskRun;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
@@ -1151,4 +1153,49 @@ test('a setup stopped by the usage limit keeps the stop with its reset time', fu
         ->and(TaskStop::usageLimitResetTime($task->fresh()->stop_summary))->toBe('13:00')
         ->and($task->fresh()->error_log)->toBe('The Claude account has reached its usage limit')
         ->and(TaskLog::where('yak_task_id', $task->id)->where('message', 'Task failed')->value('level'))->toBe('info');
+});
+
+test('a setup without a free place waits and leaves the old template alone', function () {
+    config()->set('yak.sandbox.one_shot_places', 1);
+    $sandbox = new FakeSandboxManager;
+    $this->app->instance(IncusSandboxManager::class, $sandbox);
+    YakTask::factory()->running()->create(['mode' => TaskMode::Review, 'sandbox_host' => 'local']);
+    $repository = Repository::factory()->create(['slug' => 'full-repo', 'sandbox_snapshot' => 'yak-tpl-full-repo/ready', 'setup_status' => 'pending']);
+    $task = YakTask::factory()->pending()->create(['repo' => 'full-repo', 'mode' => TaskMode::Setup]);
+    $job = (new SetupYakJob($task))->withFakeQueueInteractions();
+
+    $job->handle(new FakeAgentRunner);
+
+    expect($task->fresh()->status)->toBe(TaskStatus::Pending)
+        ->and($task->fresh()->sandbox_host)->toBeNull()
+        ->and($sandbox->invalidatedTemplates)->toBe([])
+        ->and($sandbox->createdContainers)->toBe([])
+        ->and($repository->fresh()->setup_status)->toBe('pending')
+        ->and(TaskRun::where('yak_task_id', $task->id)->count())->toBe(0)
+        ->and(TaskLog::where('yak_task_id', $task->id)->count())->toBe(0);
+    $job->assertReleased(30);
+});
+
+test('a setup that waits for the Claude account gives its place back after its sandbox is gone', function () {
+    $sandbox = new class extends FakeSandboxManager
+    {
+        public ?string $hostWhenDestroyed = null;
+
+        public function destroy(string $containerName): void
+        {
+            $this->hostWhenDestroyed = YakTask::query()->where('repo', 'busy-repo')->value('sandbox_host');
+            parent::destroy($containerName);
+        }
+    };
+    $this->app->instance(IncusSandboxManager::class, $sandbox);
+    Repository::factory()->create(['slug' => 'busy-repo']);
+    $task = YakTask::factory()->pending()->create(['repo' => 'busy-repo', 'mode' => TaskMode::Setup]);
+    $job = (new SetupYakJob($task))->withFakeQueueInteractions();
+
+    $job->handle((new FakeAgentRunner)->queueException(new AccountSlotUnavailable('busy')));
+
+    expect($sandbox->hostWhenDestroyed)->toBe('local')
+        ->and($task->fresh()->status)->toBe(TaskStatus::Pending)
+        ->and($task->fresh()->sandbox_host)->toBeNull();
+    $job->assertReleased(30);
 });

@@ -13,6 +13,7 @@ use App\DataTransferObjects\ParsedPriorFinding;
 use App\DataTransferObjects\ParsedReview;
 use App\DataTransferObjects\PlacedReviewComments;
 use App\DataTransferObjects\ReviewFinding;
+use App\DataTransferObjects\SandboxReference;
 use App\DataTransferObjects\TaskStop;
 use App\Enums\ClaudeAccountWork;
 use App\Enums\ReviewFailureKind;
@@ -22,10 +23,14 @@ use App\Enums\TaskStatus;
 use App\Exceptions\AccountSlotUnavailable;
 use App\Exceptions\ClaudeAuthException;
 use App\Exceptions\DeepReviewHeld;
+use App\Exceptions\SandboxCommandFailed;
+use App\Exceptions\SandboxNotCreated;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Facades\Telemetry;
 use App\Jobs\Concerns\ClaimsTask;
 use App\Jobs\Concerns\GuardsTerminalTaskStatus;
 use App\Jobs\Concerns\NotifiesSourceOfFailure;
+use App\Jobs\Concerns\ReturnsTaskToQueue;
 use App\Jobs\Middleware\ClaimsTaskAtomically;
 use App\Jobs\Middleware\EnsureRepoReady;
 use App\Jobs\Middleware\PausesDuringDrain;
@@ -56,6 +61,9 @@ use App\Services\ReviewGraphics\ReviewBodyComposer;
 use App\Services\ReviewGraphics\ReviewBodyParts;
 use App\Services\ReviewGraphics\ReviewItem;
 use App\Services\ReviewOutputParser;
+use App\Services\Sandboxes\RunnerFault;
+use App\Services\Sandboxes\SandboxPlacement;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\TaskLogger;
 use App\Services\TaskMetricsAccumulator;
 use App\Services\Telemetry\RunRecorder;
@@ -85,6 +93,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
     use InteractsWithQueue;
     use NotifiesSourceOfFailure;
     use Queueable;
+    use ReturnsTaskToQueue;
 
     public int $timeout = 3600;
 
@@ -261,8 +270,15 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         }
 
         if ($this->isWaitingForDeepReviewPlace($metadata)) {
-            $this->task->update(['status' => TaskStatus::Pending]);
-            $this->release(30);
+            $this->returnToQueue(30);
+
+            return;
+        }
+
+        $server = app(SandboxPlacement::class)->placeReview($this->task, $repository);
+
+        if ($server === null) {
+            $this->returnToQueue(30);
 
             return;
         }
@@ -270,6 +286,9 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         $startedAt = time();
         $sandbox = app(IncusSandboxManager::class);
         $containerName = null;
+        $hasAgentAnswered = false;
+        $retryAfterSeconds = null;
+        $runnerFault = null;
         $recorder = RunRecorder::start($this->task, TaskRunKind::Review, self::class, $this->task->dispatched_at ?? $this->queuedAt, 'yak-one-shots');
 
         TaskLogger::info($this->task, 'Picked up review task', ['pr' => $this->task->pr_url]);
@@ -277,7 +296,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
 
         try {
             $this->sandboxIsLimited = $repository->isPublicOnGitHub();
-            $containerName = $sandbox->create($this->task, $repository, $this->sandboxIsLimited);
+            $containerName = $sandbox->create($this->task, $repository, $this->sandboxIsLimited, $server);
             $recorder->mark('sandbox_create');
             TaskLogger::info($this->task, 'Sandbox created', ['container' => $containerName]);
 
@@ -335,18 +354,24 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             $recorder->agentStarted($request);
             $agentStartedAt = now();
             $result = $agent->run($request);
+            $hasAgentAnswered = true;
             $agentFinishedAt = now();
             $recorder->agentFinished($result);
 
+            TaskMetricsAccumulator::record($this->task, $result);
+
+            if (! $result->isError) {
+                DailyCost::accumulate($result->costUsd);
+            }
+
+            // The review reads files from the sandbox for its comments, so it is not posted without the server.
+            app(SandboxServers::class)->assertReachable($server);
+
             if ($result->isError) {
-                TaskMetricsAccumulator::record($this->task, $result);
                 $this->handleError($result->resultSummary ?: 'Agent returned an error', $result->stop());
 
                 return;
             }
-
-            TaskMetricsAccumulator::record($this->task, $result);
-            DailyCost::accumulate($result->costUsd);
 
             try {
                 $parsed = app(ReviewOutputParser::class)->parse($result->resultSummary);
@@ -392,30 +417,77 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             TaskLogger::info($this->task, 'Review posted', ['findings' => count($parsed->findings)]);
         } catch (DeepReviewHeld $held) {
             // The fast review is posted; the retry finds it and runs only the deep pass once the window resets.
-            $this->task->update(['status' => TaskStatus::Pending]);
-            $this->release(max(30, (int) ceil(now()->diffInSeconds($held->until))));
+            $retryAfterSeconds = max(30, (int) ceil(now()->diffInSeconds($held->until)));
         } catch (AccountSlotUnavailable) {
-            // Every turn slot of the account is taken: back to Pending, so the retry claims the task again.
-            $this->task->update(['status' => TaskStatus::Pending]);
-            $this->release(30);
+            // Every turn slot of the account is taken: the task goes back to the queue once its sandbox is gone.
+            $retryAfterSeconds = 30;
         } catch (ClaudeAuthException $e) {
             Log::error('RunYakReviewJob auth failure', ['task_id' => $this->task->id, 'error' => $e->getMessage()]);
             $recorder->failed($e, 'claude_auth');
             $this->handleError($e->getMessage());
         } catch (\Throwable $e) {
-            Log::error('RunYakReviewJob failed', ['task_id' => $this->task->id, 'error' => $e->getMessage()]);
-            $recorder->failed($e);
-            $this->handleError($e->getMessage());
+            $runnerFault = RunnerFault::from($e, $server, $hasAgentAnswered);
+
+            if ($runnerFault !== null) {
+                Log::warning('A sandbox server failed a review', ['task_id' => $this->task->id, 'server' => $server, 'error' => $runnerFault->getMessage()]);
+                $recorder->failed($runnerFault, RunnerFault::category($runnerFault));
+            } else {
+                Log::error('RunYakReviewJob failed', ['task_id' => $this->task->id, 'error' => $e->getMessage()]);
+                $recorder->failed($e);
+                $this->handleError($e->getMessage());
+            }
         } finally {
             $recorder->closePostAgent();
 
-            if ($containerName !== null) {
-                $sandbox->destroy($containerName);
-                $recorder->mark('teardown');
-            }
+            try {
+                if ($containerName !== null) {
+                    $this->destroySandbox($sandbox, $containerName, $server);
+                    $recorder->mark('teardown');
+                }
+            } finally {
+                $recorder->finish();
 
-            $recorder->finish();
+                if ($runnerFault !== null) {
+                    $this->runOnAnotherServer($server, $runnerFault);
+                } elseif ($retryAfterSeconds !== null) {
+                    $this->returnToQueue($retryAfterSeconds);
+                }
+            }
         }
+    }
+
+    /**
+     * A runner that hangs keeps the sandbox until the cleanup finds it, and never fails the review for it.
+     */
+    private function destroySandbox(IncusSandboxManager $sandbox, string $containerName, string $server): void
+    {
+        if ($server === SandboxReference::LOCAL) {
+            $sandbox->destroy($containerName);
+
+            return;
+        }
+
+        rescue(fn () => $sandbox->destroy($containerName));
+    }
+
+    private function runOnAnotherServer(string $server, SandboxCommandFailed $fault): void
+    {
+        app(SandboxPlacement::class)->avoid($this->task, $server);
+
+        if (! $this->returnToQueue(5)) {
+            return;
+        }
+
+        if ($fault instanceof SandboxNotCreated && $fault->isServerFault) {
+            app(SandboxServers::class)->pause($server);
+        }
+
+        $reason = match (true) {
+            $fault instanceof SandboxServerUnreachable => "{$server} stopped answering.",
+            $fault instanceof SandboxNotCreated => "The sandbox could not be made on {$server}.",
+            default => "The review could not run on {$server}.",
+        };
+        TaskLogger::warning($this->task, "{$reason} The review starts again on another server.");
     }
 
     /**

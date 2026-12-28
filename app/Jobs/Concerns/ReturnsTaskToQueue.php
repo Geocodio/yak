@@ -1,0 +1,38 @@
+<?php
+
+namespace App\Jobs\Concerns;
+
+use App\Enums\TaskStatus;
+use App\Events\TaskStatusChanged;
+use App\Models\YakTask;
+use App\Services\Threads\ThreadPageRevision;
+
+/**
+ * Puts a claimed task back to Pending, so that a later try of the same job claims it again.
+ */
+trait ReturnsTaskToQueue
+{
+    /**
+     * Call it after the sandbox is destroyed: without a host the task holds no place on a server.
+     * False when the task no longer runs, such as after a person cancelled it. Then nothing changes.
+     */
+    private function returnToQueue(int $delaySeconds): bool
+    {
+        // One conditional update, so a cancel at the same moment is never overwritten.
+        $isReturned = YakTask::query()
+            ->whereKey($this->task->id)
+            ->where('status', TaskStatus::Running)
+            ->update(['status' => TaskStatus::Pending, 'sandbox_host' => null]) === 1;
+
+        if (! $isReturned) {
+            return false;
+        }
+
+        $this->task->refresh();
+        TaskStatusChanged::dispatch($this->task, TaskStatus::Running, TaskStatus::Pending);
+        ThreadPageRevision::bumpForPullRequest($this->task->pr_url);
+        $this->release($delaySeconds);
+
+        return true;
+    }
+}

@@ -16,6 +16,7 @@ use App\Exceptions\ClaudeAuthException;
 use App\Jobs\Concerns\ClaimsTask;
 use App\Jobs\Concerns\HandlesAgentJobFailure;
 use App\Jobs\Concerns\NotifiesSourceOfFailure;
+use App\Jobs\Concerns\ReturnsTaskToQueue;
 use App\Jobs\Middleware\ClaimsTaskAtomically;
 use App\Jobs\Middleware\LimitsConcurrentSetups;
 use App\Jobs\Middleware\PausesDuringDrain;
@@ -27,6 +28,7 @@ use App\Services\ConfigPullRequests;
 use App\Services\IncusSandboxManager;
 use App\Services\Repositories\RepositoryVisibility;
 use App\Services\RepositoryConfig;
+use App\Services\Sandboxes\SandboxPlacement;
 use App\Services\Sandboxes\TemplateCopyQueue;
 use App\Services\TaskLogger;
 use App\Services\TaskMetricsAccumulator;
@@ -53,6 +55,7 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
     use InteractsWithQueue;
     use NotifiesSourceOfFailure;
     use Queueable;
+    use ReturnsTaskToQueue;
 
     // Setup on heavy repos legitimately exceeds an hour: local docker image
     // builds, composer/npm installs, migrations, and verification. Task 5431
@@ -184,8 +187,16 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
+        // Asked before the old template goes: the repository keeps it while the setup waits.
+        if (! app(SandboxPlacement::class)->placeSetup($this->task)) {
+            $this->returnToQueue(30);
+
+            return;
+        }
+
         $sandbox = app(IncusSandboxManager::class);
         $containerName = null;
+        $hasNoAccountSlot = false;
         $recorder = RunRecorder::start($this->task, TaskRunKind::Setup, self::class, $this->task->dispatched_at ?? $this->queuedAt, 'yak-one-shots');
 
         TaskLogger::info($this->task, 'Picked up by worker — setup');
@@ -266,10 +277,9 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
             $this->handleSuccess($repository, $result, $sandbox, $containerName, $isLimited);
             $recorder->mark('post_agent');
         } catch (AccountSlotUnavailable) {
-            // Every turn slot of the account is taken: back to Pending, so the retry claims the task again.
-            $this->task->update(['status' => TaskStatus::Pending]);
+            // Every turn slot of the account is taken: the task goes back to the queue once its sandbox is gone.
+            $hasNoAccountSlot = true;
             TaskLog::query()->where('yak_task_id', $this->task->id)->where('message', 'Starting Claude agent')->delete();
-            $this->release(30);
         } catch (ClaudeAuthException $e) {
             Log::error('SetupYakJob auth failure', [
                 'task_id' => $this->task->id,
@@ -289,13 +299,19 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
         } finally {
             $recorder->closePostAgent();
 
-            // Always clean up the sandbox on setup (we snapshot first on success)
-            if ($containerName !== null) {
-                $sandbox->destroy($containerName);
-                $recorder->mark('teardown');
-            }
+            try {
+                // Always clean up the sandbox on setup (we snapshot first on success)
+                if ($containerName !== null) {
+                    $sandbox->destroy($containerName);
+                    $recorder->mark('teardown');
+                }
+            } finally {
+                $recorder->finish();
 
-            $recorder->finish();
+                if ($hasNoAccountSlot) {
+                    $this->returnToQueue(30);
+                }
+            }
         }
     }
 
