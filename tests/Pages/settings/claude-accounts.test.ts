@@ -291,5 +291,10 @@ test('an arrow key takes the focus to the next effort before the account is save
     await yak.waitForSent('PATCH', /^\/settings\/claude-accounts\/\d+$/);
     await expect(checked).toHaveAttribute('data-testid', start!);
     await expect(page.locator(`[data-testid="${start}"] + [role="radio"]`)).toBeFocused();
+
+    // A second press goes on from there, not from the level that is still saved.
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator(`[data-testid="${start}"] + [role="radio"] + [role="radio"]`)).toBeFocused();
+    expect((await yak.waitForSent('PATCH', /^\/settings\/claude-accounts\/\d+$/, 2)).body).toMatchObject({ default_effort: 'medium' });
     release();
 });

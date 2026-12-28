@@ -117,10 +117,12 @@ export function ModelPicker({ models, value, onChange, defaultLabel, effort = nu
 
         event.preventDefault();
         const enabled = SEGMENTS.filter((segment) => segment.level === null || supportedEfforts.includes(segment.level));
-        const index = enabled.findIndex((segment) => segment.level === (effort as EffortLevel | null));
+        // The focus is ahead of `effort` while an account card saves.
+        const radios = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]'));
+        const index = enabled.indexOf(SEGMENTS[radios.indexOf(event.target as HTMLElement)]);
         const next = enabled[(index + (event.key === 'ArrowRight' ? 1 : -1) + enabled.length) % enabled.length];
         onEffortChange(next.level);
-        event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[SEGMENTS.indexOf(next)]?.focus();
+        radios[SEGMENTS.indexOf(next)]?.focus();
     };
 
     const triggerClass = variant === 'field'
