@@ -415,7 +415,7 @@ it('nginx proxies the Reverb paths with websocket upgrade', function () {
     expect($nginx)->not->toContain('location / {');
 });
 
-it('restarts only running sandboxes, and succeeds when none are running', function () use ($ansibleYaml) {
+it('restarts only running sandboxes, and succeeds when none are running or one goes to sleep', function () use ($ansibleYaml) {
     $tasks = $ansibleYaml('ansible/roles/incus/tasks/main.yml');
     $script = collect($tasks)->firstWhere('name', 'Restart running sandboxes after an ACL or profile change')['ansible.builtin.shell'];
 
@@ -423,7 +423,7 @@ it('restarts only running sandboxes, and succeeds when none are running', functi
         $bin = sys_get_temp_dir() . '/incus-stub-' . bin2hex(random_bytes(6));
         mkdir($bin);
         $log = $bin . '/restarted';
-        file_put_contents($bin . '/incus', "#!/usr/bin/env bash\nif [ \"\$1\" = list ]; then printf '%s' " . escapeshellarg($listing) . '; else echo "$2" >> ' . escapeshellarg($log) . "; fi\n");
+        file_put_contents($bin . '/incus', "#!/usr/bin/env bash\nif [ \"\$1\" = list ]; then printf '%s' " . escapeshellarg($listing) . '; elif [ "$2" = asleep ]; then echo "Error: Instance is not running" >&2; exit 1; elif [ "$2" = broken ]; then echo "Error: Failed to start" >&2; exit 1; else echo "$2" >> ' . escapeshellarg($log) . "; fi\n");
         chmod($bin . '/incus', 0755);
         $result = Process::env(['PATH' => $bin . ':' . getenv('PATH')])->run(['bash', '-c', $script]);
 
@@ -433,6 +433,9 @@ it('restarts only running sandboxes, and succeeds when none are running', functi
     expect($run(''))->toBe([0, '']);
     expect($run("yak-base,RUNNING\nyak-tpl-acme,RUNNING\nthread-7,RUNNING\nthread-8,STOPPED\nthread-9,RUNNING\n"))
         ->toBe([0, "thread-7\nthread-9"]);
+    // One went to sleep after the list: no error. One really fails: the deploy stops, after the others.
+    expect($run("asleep,RUNNING\nthread-9,RUNNING\n"))->toBe([0, 'thread-9']);
+    expect($run("broken,RUNNING\nthread-9,RUNNING\n"))->toBe([1, 'thread-9']);
 });
 
 it('keeps sandbox egress working when Docker starts after ufw', function () use ($ansibleYaml) {

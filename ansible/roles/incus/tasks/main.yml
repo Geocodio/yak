@@ -271,9 +271,18 @@
   ansible.builtin.shell: |
     set -euo pipefail
     # awk, not grep: a host with no running sandboxes matches nothing, which is fine.
-    incus list -f csv -c n,s </dev/null \
-      | awk -F, '$2 == "RUNNING" && $1 != "yak-base" && $1 !~ /^yak-tpl-/ { print $1 }' \
-      | xargs -r -n1 incus restart
+    sandboxes=$(incus list -f csv -c n,s </dev/null \
+      | awk -F, '$2 == "RUNNING" && $1 != "yak-base" && $1 !~ /^yak-tpl-/ { print $1 }')
+    failed=0
+    for sandbox in $sandboxes; do
+      output=$(incus restart "$sandbox" </dev/null 2>&1) && continue
+      # A sandbox can go to sleep or be deleted after the list; it needs no restart then.
+      case "$output" in
+        *"not running"*|*"not found"*) ;;
+        *) echo "$sandbox: $output" >&2; failed=1 ;;
+      esac
+    done
+    exit "$failed"
   when: sandbox_acl_file.changed or sandbox_acl_create.changed or sandbox_acl_profile.changed
   changed_when: true
 
