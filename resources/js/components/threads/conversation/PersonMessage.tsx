@@ -48,7 +48,7 @@ export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabe
     return (
         <div
             id={`message-${message.uuid ?? message.id}`}
-            className="flex gap-3 rounded-[10px]"
+            className="flex scroll-mt-3 gap-3 rounded-[10px]"
             data-testid={pending ? 'thread-message-pending' : 'thread-message'}
             title={pending && deliveryNote === undefined ? 'Yak reads this as soon as it can.' : undefined}
         >

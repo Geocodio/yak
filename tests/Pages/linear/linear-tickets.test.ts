@@ -1,20 +1,28 @@
+import type { Page } from 'playwright/test';
 import { expect, test } from '../support/yak.ts';
 
 const searchPath = '/threads/thread01/linear-issues/search';
+
+/** Opens the search for the first ticket from the menu of the thread. */
+async function openSearch(page: Page): Promise<void> {
+    await page.getByTestId('thread-menu').click();
+    await page.getByTestId('thread-menu-linear').click();
+}
+
 test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
 });
 
-test('shows "Linear ticket" with no tickets and opens search', async ({ yak, page }) => {
+test('links the first ticket from the menu, and the header has no button before there is one', async ({ yak, page }) => {
     await yak.open('thread/families/linear-tickets', (props) => {
         props.familyLinearIssues.issues = [];
     });
     yak.answer('GET', searchPath, ({ query }) => ({ json: { state: 'ready', data: query.q === 'invite' ? [{ identifier: 'ENG-101', title: 'Invite teammates by email', url: 'https://linear.app/acme/issue/ENG-101', stateName: 'Todo', stateType: 'unstarted' }] : [], updatedAt: null, error: null } }));
+    await expect(page.getByTestId('thread-title')).toBeVisible();
+    await expect(page.getByTestId('thread-header-linear-tickets')).toHaveCount(0);
 
-    const button = page.getByTestId('thread-header-linear-tickets');
-    await expect(button).toContainText('Linear ticket');
-    await expect(button.getByTestId('linear-plus-icon')).toBeVisible();
-    await button.click();
+    await openSearch(page);
+    await expect(page.getByLabel('Search Linear tickets')).toBeFocused();
     await page.getByLabel('Search Linear tickets').fill('invite');
     await expect(page.getByTestId('linear-result-ENG-101')).toContainText('Invite teammates by email');
     expect((await yak.waitForSent('GET', searchPath)).query.q).toBe('invite');
@@ -29,7 +37,7 @@ test('says so when Linear cannot be reached', async ({ yak, page }) => {
     });
     yak.answer('GET', searchPath, { json: { state: 'unreachable', data: null, updatedAt: null, error: 'Linear could not be reached.' } });
 
-    await page.getByTestId('thread-header-linear-tickets').click();
+    await openSearch(page);
     await page.getByLabel('Search Linear tickets').fill('invite');
     await expect(page.getByTestId('linear-search-unreachable')).toContainText('Could not reach Linear');
 });
@@ -41,7 +49,7 @@ test('Try again asks Linear at once, and the searches after it do not', async ({
     yak.answer('GET', searchPath, { json: { state: 'unreachable', data: null, updatedAt: null, error: null } });
     const search = page.getByLabel('Search Linear tickets');
 
-    await page.getByTestId('thread-header-linear-tickets').click();
+    await openSearch(page);
     await search.fill('invite');
     await page.getByRole('button', { name: 'Try again' }).click();
     expect((await yak.waitForSent('GET', searchPath, 2)).query).toEqual({ q: 'invite', retry: '1' });
@@ -75,7 +83,7 @@ test('clicking Create Linear ticket posts to the create route', async ({ yak, pa
         props.familyLinearIssues.issues = [];
     });
 
-    await page.getByTestId('thread-header-linear-tickets').click();
+    await openSearch(page);
     await page.getByTestId('linear-create').click();
     await yak.waitForSent('POST', '/threads/thread01/linear-issues/create');
 });
@@ -91,6 +99,23 @@ test('shows a link in progress for each ticket, and a failed one by name', async
     await expect(popup).toContainText('Linking ENG-201');
     await expect(popup).toContainText('Linking ENG-202');
     await expect(popup).toContainText('Could not link ENG-203');
+});
+
+test('the header names a first ticket while it is linked, and says when that failed', async ({ yak, page }) => {
+    const openWith = (run: { status: 'pending' | 'failed'; message: string | null }) => yak.open('thread/families/linear-tickets', (props) => {
+        props.familyLinearIssues.issues = [];
+        props.actionRuns = { 'linear-issue.link:ENG-201': { id: 7, kind: 'linear-issue.link:ENG-201', result: null, startedAt: new Date().toISOString(), finishedAt: null, ...run } };
+    });
+    const button = page.getByTestId('thread-header-linear-tickets');
+
+    await openWith({ status: 'pending', message: null });
+    await expect(button).toHaveText('Linking ENG-201');
+
+    await openWith({ status: 'failed', message: 'Linear has no ticket for that reference.' });
+    await expect(button).toHaveText('Could not link ENG-201');
+    await button.click();
+    await expect(page.getByTestId('linear-tickets-popup')).toContainText('Linear has no ticket for that reference.');
+    await expect(page.getByLabel('Search Linear tickets')).toBeVisible();
 });
 
 test('the check card says a ticket could not be read when Linear gave no state', async ({ yak, page }) => {
@@ -129,8 +154,7 @@ test('a phone links the first ticket from the menu of the thread', async ({ yak,
     });
     await expect(page.locator('[data-testid^="thread-header-linear-tickets"]')).toHaveCount(0);
 
-    await page.getByTestId('thread-menu').click();
-    await page.getByTestId('thread-menu-linear').click();
+    await openSearch(page);
     const sheet = page.getByTestId('linear-tickets-sheet');
     await expect(sheet.getByTestId('linear-search-input')).toBeFocused();
     await sheet.getByTestId('linear-create').click();

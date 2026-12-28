@@ -388,6 +388,7 @@
             "movesTickets": true,
             "isPersonPicked": false,
             "email": "jane@example.com",
+            "arrangement": [],
             "fetched": {
                 "state": "ready",
                 "data": {
@@ -430,6 +431,19 @@
                             "teamKey": "ENG",
                             "stateName": "In Progress",
                             "stateType": "started",
+                            "stateColor": "#d9a100",
+                            "statePosition": 2,
+                            "stateProgress": 0.33,
+                            "createdAt": "2026-02-20T09:00:00Z",
+                            "updatedAt": "2026-03-01T09:00:00Z",
+                            "parentIdentifier": null,
+                            "labels": [],
+                            "pullRequests": [],
+                            "cycleSpan": {
+                                "label": "Cycle 9",
+                                "startsAt": "2026-02-19T12:00:00Z",
+                                "endsAt": "2026-03-05T12:00:00Z"
+                            },
                             "projectName": null,
                             "cycle": "active",
                             "isMine": true,
@@ -451,6 +465,19 @@
                             "teamKey": "ENG",
                             "stateName": "In Progress",
                             "stateType": "started",
+                            "stateColor": "#d9a100",
+                            "statePosition": 2,
+                            "stateProgress": 0.33,
+                            "createdAt": "2026-02-20T09:00:00Z",
+                            "updatedAt": "2026-03-01T09:00:00Z",
+                            "parentIdentifier": null,
+                            "labels": [],
+                            "pullRequests": [],
+                            "cycleSpan": {
+                                "label": "Cycle 9",
+                                "startsAt": "2026-02-19T12:00:00Z",
+                                "endsAt": "2026-03-05T12:00:00Z"
+                            },
                             "projectName": null,
                             "cycle": "active",
                             "isMine": true,
@@ -472,6 +499,55 @@
                             "teamKey": "ENG",
                             "stateName": "In Progress",
                             "stateType": "started",
+                            "stateColor": "#d9a100",
+                            "statePosition": 2,
+                            "stateProgress": 0.33,
+                            "createdAt": "2026-02-20T09:00:00Z",
+                            "updatedAt": "2026-03-01T09:00:00Z",
+                            "parentIdentifier": null,
+                            "labels": [],
+                            "pullRequests": [],
+                            "cycleSpan": {
+                                "label": "Cycle 9",
+                                "startsAt": "2026-02-19T12:00:00Z",
+                                "endsAt": "2026-03-05T12:00:00Z"
+                            },
+                            "projectName": null,
+                            "cycle": "active",
+                            "isMine": true,
+                            "isTeamPrivate": false,
+                            "thread": null
+                        },
+                        {
+                            "id": "id-ENG-217",
+                            "identifier": "ENG-217",
+                            "title": "Speed up the customer search",
+                            "url": "https://linear.app/acme/issue/ENG-217",
+                            "priority": 2,
+                            "estimate": null,
+                            "teamKey": "ENG",
+                            "stateName": "In Review",
+                            "stateType": "started",
+                            "stateColor": "#2f9e5a",
+                            "statePosition": 3,
+                            "stateProgress": 0.67,
+                            "createdAt": "2026-02-20T09:00:00Z",
+                            "updatedAt": "2026-03-01T09:00:00Z",
+                            "parentIdentifier": null,
+                            "labels": [],
+                            "pullRequests": [
+                                {
+                                    "number": 415,
+                                    "title": "Add an index for the customer search",
+                                    "url": "https://github.com/acme/app/pull/415",
+                                    "state": "open"
+                                }
+                            ],
+                            "cycleSpan": {
+                                "label": "Cycle 9",
+                                "startsAt": "2026-02-19T12:00:00Z",
+                                "endsAt": "2026-03-05T12:00:00Z"
+                            },
                             "projectName": null,
                             "cycle": "active",
                             "isMine": true,
@@ -488,6 +564,57 @@
                             "teamKey": "ENG",
                             "stateName": "Todo",
                             "stateType": "unstarted",
+                            "stateColor": "#8b93a0",
+                            "statePosition": 1,
+                            "stateProgress": 0,
+                            "createdAt": "2026-02-20T09:00:00Z",
+                            "updatedAt": "2026-03-01T09:00:00Z",
+                            "parentIdentifier": null,
+                            "labels": [
+                                {
+                                    "name": "Bug",
+                                    "color": "#eb5757"
+                                },
+                                {
+                                    "name": "Customer",
+                                    "color": "#f2994a"
+                                }
+                            ],
+                            "pullRequests": [],
+                            "cycleSpan": {
+                                "label": "Cycle 9",
+                                "startsAt": "2026-02-19T12:00:00Z",
+                                "endsAt": "2026-03-05T12:00:00Z"
+                            },
+                            "projectName": "Account security",
+                            "cycle": "active",
+                            "isMine": true,
+                            "isTeamPrivate": false,
+                            "thread": null
+                        },
+                        {
+                            "id": "id-ENG-245",
+                            "identifier": "ENG-245",
+                            "title": "Say in the email what the link does",
+                            "url": "https://linear.app/acme/issue/ENG-245",
+                            "priority": 4,
+                            "estimate": null,
+                            "teamKey": "ENG",
+                            "stateName": "Todo",
+                            "stateType": "unstarted",
+                            "stateColor": "#8b93a0",
+                            "statePosition": 1,
+                            "stateProgress": 0,
+                            "createdAt": "2026-02-20T09:00:00Z",
+                            "updatedAt": "2026-03-01T09:00:00Z",
+                            "parentIdentifier": "ENG-244",
+                            "labels": [],
+                            "pullRequests": [],
+                            "cycleSpan": {
+                                "label": "Cycle 9",
+                                "startsAt": "2026-02-19T12:00:00Z",
+                                "endsAt": "2026-03-05T12:00:00Z"
+                            },
                             "projectName": null,
                             "cycle": "active",
                             "isMine": true,
@@ -504,6 +631,24 @@
                             "teamKey": "WEB",
                             "stateName": "Todo",
                             "stateType": "unstarted",
+                            "stateColor": "#8b93a0",
+                            "statePosition": 1,
+                            "stateProgress": 0,
+                            "createdAt": "2026-02-20T09:00:00Z",
+                            "updatedAt": "2026-03-01T09:00:00Z",
+                            "parentIdentifier": null,
+                            "labels": [
+                                {
+                                    "name": "Bug",
+                                    "color": "#eb5757"
+                                }
+                            ],
+                            "pullRequests": [],
+                            "cycleSpan": {
+                                "label": "Cycle 9",
+                                "startsAt": "2026-02-19T12:00:00Z",
+                                "endsAt": "2026-03-05T12:00:00Z"
+                            },
                             "projectName": null,
                             "cycle": "active",
                             "isMine": true,
@@ -520,6 +665,19 @@
                             "teamKey": "ENG",
                             "stateName": "Todo",
                             "stateType": "unstarted",
+                            "stateColor": "#8b93a0",
+                            "statePosition": 1,
+                            "stateProgress": 0,
+                            "createdAt": "2026-02-20T09:00:00Z",
+                            "updatedAt": "2026-03-01T09:00:00Z",
+                            "parentIdentifier": null,
+                            "labels": [],
+                            "pullRequests": [],
+                            "cycleSpan": {
+                                "label": "Cycle 9",
+                                "startsAt": "2026-02-19T12:00:00Z",
+                                "endsAt": "2026-03-05T12:00:00Z"
+                            },
                             "projectName": null,
                             "cycle": "active",
                             "isMine": true,
@@ -536,6 +694,19 @@
                             "teamKey": "ENG",
                             "stateName": "Done",
                             "stateType": "completed",
+                            "stateColor": "#7a5fd0",
+                            "statePosition": 4,
+                            "stateProgress": 1,
+                            "createdAt": "2026-02-20T09:00:00Z",
+                            "updatedAt": "2026-03-01T09:00:00Z",
+                            "parentIdentifier": null,
+                            "labels": [],
+                            "pullRequests": [],
+                            "cycleSpan": {
+                                "label": "Cycle 9",
+                                "startsAt": "2026-02-19T12:00:00Z",
+                                "endsAt": "2026-03-05T12:00:00Z"
+                            },
                             "projectName": null,
                             "cycle": "active",
                             "isMine": true,
@@ -552,6 +723,19 @@
                             "teamKey": "WEB",
                             "stateName": "Done",
                             "stateType": "completed",
+                            "stateColor": "#7a5fd0",
+                            "statePosition": 4,
+                            "stateProgress": 1,
+                            "createdAt": "2026-02-20T09:00:00Z",
+                            "updatedAt": "2026-03-01T09:00:00Z",
+                            "parentIdentifier": null,
+                            "labels": [],
+                            "pullRequests": [],
+                            "cycleSpan": {
+                                "label": "Cycle 9",
+                                "startsAt": "2026-02-19T12:00:00Z",
+                                "endsAt": "2026-03-05T12:00:00Z"
+                            },
                             "projectName": null,
                             "cycle": "active",
                             "isMine": true,
@@ -568,6 +752,19 @@
                             "teamKey": "ENG",
                             "stateName": "Todo",
                             "stateType": "unstarted",
+                            "stateColor": "#8b93a0",
+                            "statePosition": 1,
+                            "stateProgress": 0,
+                            "createdAt": "2026-02-20T09:00:00Z",
+                            "updatedAt": "2026-03-01T09:00:00Z",
+                            "parentIdentifier": null,
+                            "labels": [],
+                            "pullRequests": [],
+                            "cycleSpan": {
+                                "label": "Cycle 9",
+                                "startsAt": "2026-02-19T12:00:00Z",
+                                "endsAt": "2026-03-05T12:00:00Z"
+                            },
                             "projectName": null,
                             "cycle": "active",
                             "isMine": false,
@@ -584,6 +781,19 @@
                             "teamKey": "WEB",
                             "stateName": "Todo",
                             "stateType": "unstarted",
+                            "stateColor": "#8b93a0",
+                            "statePosition": 1,
+                            "stateProgress": 0,
+                            "createdAt": "2026-02-20T09:00:00Z",
+                            "updatedAt": "2026-03-01T09:00:00Z",
+                            "parentIdentifier": null,
+                            "labels": [],
+                            "pullRequests": [],
+                            "cycleSpan": {
+                                "label": "Cycle 9",
+                                "startsAt": "2026-02-19T12:00:00Z",
+                                "endsAt": "2026-03-05T12:00:00Z"
+                            },
                             "projectName": null,
                             "cycle": "active",
                             "isMine": false,
@@ -600,6 +810,19 @@
                             "teamKey": "ENG",
                             "stateName": "Todo",
                             "stateType": "unstarted",
+                            "stateColor": "#8b93a0",
+                            "statePosition": 1,
+                            "stateProgress": 0,
+                            "createdAt": "2026-02-20T09:00:00Z",
+                            "updatedAt": "2026-03-01T09:00:00Z",
+                            "parentIdentifier": null,
+                            "labels": [],
+                            "pullRequests": [],
+                            "cycleSpan": {
+                                "label": "Cycle 9",
+                                "startsAt": "2026-02-19T12:00:00Z",
+                                "endsAt": "2026-03-05T12:00:00Z"
+                            },
                             "projectName": null,
                             "cycle": "active",
                             "isMine": false,
@@ -621,6 +844,19 @@
                             "teamKey": "ENG",
                             "stateName": "Todo",
                             "stateType": "unstarted",
+                            "stateColor": "#8b93a0",
+                            "statePosition": 1,
+                            "stateProgress": 0,
+                            "createdAt": "2026-02-20T09:00:00Z",
+                            "updatedAt": "2026-03-01T09:00:00Z",
+                            "parentIdentifier": null,
+                            "labels": [],
+                            "pullRequests": [],
+                            "cycleSpan": {
+                                "label": "Cycle 10",
+                                "startsAt": "2026-03-05T12:00:00Z",
+                                "endsAt": "2026-03-19T12:00:00Z"
+                            },
                             "projectName": "Billing rewrite",
                             "cycle": "next",
                             "isMine": true,
@@ -637,6 +873,15 @@
                             "teamKey": "ENG",
                             "stateName": "Backlog",
                             "stateType": "backlog",
+                            "stateColor": "#8b93a0",
+                            "statePosition": 1,
+                            "stateProgress": 0,
+                            "createdAt": "2026-02-20T09:00:00Z",
+                            "updatedAt": "2026-03-01T09:00:00Z",
+                            "parentIdentifier": null,
+                            "labels": [],
+                            "pullRequests": [],
+                            "cycleSpan": null,
                             "projectName": null,
                             "cycle": null,
                             "isMine": true,
@@ -679,11 +924,65 @@
             "state": "ready",
             "data": {
                 "identifier": "ENG-244",
-                "bodyHtml": "<p>A person whose team requires two-factor cannot reset their password.</p>\n<p>Expected: the link opens the form for a new password.</p>\n",
-                "labels": [
-                    "Bug"
-                ],
+                "bodyHtml": "<p>A person whose team requires two-factor cannot reset their password.</p>\n<p><img data-linear-image=\"/threads/new/linear-tickets/ENG-244/images/897bf75f4bd93a89c615\" alt=\"The sign-in page\" /></p>\n<blockquote data-callout=\"note\"><p>This only happens when <code>require_two_factor</code> is on.</p>\n</blockquote>\n<h2>What should happen</h2>\n<ul>\n<li><input checked=\"\" disabled=\"\" type=\"checkbox\"> Find out which check stops the link</li>\n<li><input disabled=\"\" type=\"checkbox\"> The link opens the form for a new password</li>\n</ul>\n<p>Do this before <a href=\"https://linear.app/acme/issue/ENG-251/move\" class=\"linear-mention\" data-linear-ticket=\"ENG-251\" target=\"_blank\" rel=\"noopener noreferrer\"><span class=\"linear-state\" role=\"img\" aria-label=\"Todo\" data-type=\"unstarted\" style=\"--state-color:#8b93a0;--state-progress:0\"></span><b>ENG-251</b><span>Move the first customers to the new billing</span></a>.</p>\n",
+                "assigneeName": "Jane Cooper",
                 "takenBy": null,
+                "parent": {
+                    "identifier": "ENG-190",
+                    "title": "Make two-factor work for every team",
+                    "url": "https://linear.app/acme/issue/ENG-190",
+                    "teamKey": "ENG",
+                    "isTeamPrivate": false,
+                    "stateName": "In Progress",
+                    "stateType": "started",
+                    "stateColor": "#d9a100",
+                    "stateProgress": 0.5,
+                    "childCount": 3,
+                    "doneCount": 1
+                },
+                "children": [
+                    {
+                        "identifier": "ENG-245",
+                        "title": "Say in the email what the link does",
+                        "url": "https://linear.app/acme/issue/ENG-245",
+                        "teamKey": "ENG",
+                        "isTeamPrivate": false,
+                        "stateName": "Todo",
+                        "stateType": "unstarted",
+                        "stateColor": "#8b93a0",
+                        "stateProgress": 0
+                    }
+                ],
+                "relations": [
+                    {
+                        "kind": "blocking",
+                        "ticket": {
+                            "identifier": "ENG-251",
+                            "title": "Move the first customers to the new billing",
+                            "url": "https://linear.app/acme/issue/ENG-251",
+                            "teamKey": "ENG",
+                            "isTeamPrivate": false,
+                            "stateName": "Todo",
+                            "stateType": "unstarted",
+                            "stateColor": "#8b93a0",
+                            "stateProgress": 0
+                        }
+                    },
+                    {
+                        "kind": "related",
+                        "ticket": {
+                            "identifier": "ENG-300",
+                            "title": "Two-factor for the API",
+                            "url": "https://linear.app/acme/issue/ENG-300",
+                            "teamKey": "ENG",
+                            "isTeamPrivate": false,
+                            "stateName": "Todo",
+                            "stateType": "unstarted",
+                            "stateColor": "#8b93a0",
+                            "stateProgress": 0
+                        }
+                    }
+                ],
                 "comments": [
                     {
                         "author": "Sam Reyes",

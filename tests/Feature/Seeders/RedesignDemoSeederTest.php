@@ -8,6 +8,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadDiff;
 use App\Models\User;
+use App\Services\Threads\ThreadList;
 use Database\Seeders\RedesignDemoSeeder;
 use Inertia\Testing\AssertableInertia;
 
@@ -69,6 +70,14 @@ test('the main thread shows four parts in four repositories, each with its pull 
             ->has('checklist', 3)
             ->where('request.source.key', 'email')
             ->where('closedInfo', null));
+});
+
+test('the demo thread that closed with its merge stands under Done today', function () {
+    $this->seed(RedesignDemoSeeder::class);
+
+    $list = ThreadList::for(User::query()->where('email', 'jane.cooper@example.com')->firstOrFail(), withSidebarExtras: true);
+
+    expect(array_column($list['merged'], 'title'))->toContain('Speed up the invoice export');
 });
 
 test('the demo has a connection in every state and automations with a found value', function () {

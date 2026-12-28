@@ -143,3 +143,32 @@ test('shows why a folder cannot be opened instead of a failed request', async ({
     await expect(page.getByTestId('files-locked')).toContainText("This folder can't be opened");
     await expect(page.getByTestId('files-locked')).toContainText('Yak keeps GitHub sign-ins here.');
 });
+
+test('says that the sandbox is being created, and shows the files once it runs', async ({ yak, page }) => {
+    yak.answer('GET', '/threads/thread01/files', { status: 409, json: { state: 'not_created', waitingForSlot: false } });
+    await yak.open('thread/files/editor', (props) => void (props.thread.sandboxState = 'none'), filesTab);
+
+    await expect(page.getByTestId('files-state-not_created')).toContainText('Creating the sandbox');
+    await expect(page.getByText('The sandbox was removed')).toHaveCount(0);
+
+    serveFile(yak);
+    (yak.props.thread as { sandboxState: string }).sandboxState = 'running';
+    yak.append('thread', { status: 'open', sandboxState: 'running', runnerState: 'busy', blockedReason: null, showKey: 'sandbox-created' });
+
+    await expect(page.getByTestId('files-tree-item')).toBeVisible();
+});
+
+test('offers a new try once the creation failed, and never calls that sandbox removed', async ({ yak, page }) => {
+    yak.answer('GET', '/threads/thread01/files', { status: 409, json: { state: 'not_created', waitingForSlot: false } });
+    await yak.open('thread/files/editor', (props) => void (props.thread.sandboxState = 'none'), filesTab);
+    await expect(page.getByTestId('files-state-not_created')).toBeVisible();
+
+    // Only the reason of the block changes: there was no sandbox before, and there is none now.
+    yak.answer('GET', '/threads/thread01/files', { status: 409, json: { state: 'destroyed', canRestore: true } });
+    (yak.props.thread as { blockedReason: string }).blockedReason = 'restore_failed';
+    yak.append('thread', { status: 'open', sandboxState: 'none', runnerState: 'none', blockedReason: 'restore_failed', showKey: 'sandbox-failed' });
+
+    await expect(page.getByTestId('files-state-destroyed')).toContainText('The sandbox could not be created');
+    await expect(page.getByTestId('files-restore')).toHaveText('Try again');
+    await expect(page.getByText('The sandbox was removed')).toHaveCount(0);
+});

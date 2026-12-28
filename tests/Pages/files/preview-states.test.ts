@@ -17,17 +17,86 @@ test('shows the waking state while the sandbox resumes', async ({ yak, page }) =
 
     await expect(page.getByTestId('preview-panel')).toBeVisible();
     await expect(page.getByTestId('preview-progress')).toBeVisible();
-    await expect(page.getByTestId('preview-activity')).toContainText('Resuming the sandbox');
+    await expect(page.getByTestId('preview-progress-current')).toHaveText('Waking the sandbox');
+    await expect(page.getByTestId('preview-log')).toHaveCount(0);
     await expect(page.getByTestId('preview-frame')).toHaveCount(0);
 });
 
-test('shows a starting dev server with its command and live output in the open activity panel', async ({ yak, page }) => {
+test('shows a starting dev server with its command and live output', async ({ yak, page }) => {
     yak.answer('GET', '/threads/thread01/preview/status', { json: { state: 'starting_dev_server', steps: [], log: ['vite ready in 812 ms', 'optimizing dependencies'], error: null, url: null } });
     await yak.open('thread/files/editor', inState('starting_dev_server', (preview) => void (preview.coldStartCommand = 'npm run dev')), previewTab);
 
-    await expect(page.getByTestId('preview-activity')).toBeVisible();
     await expect(page.getByTestId('preview-log')).toContainText('$ npm run dev');
     await expect(page.getByTestId('preview-log')).toContainText('optimizing dependencies');
+});
+
+test('follows a sandbox that is still being created until the app opens', async ({ yak, page }) => {
+    yak.answer('GET', '/threads/thread01/preview/status', { json: { state: 'not_created', steps: [], log: [], error: null, url: null } });
+    yak.answer('GET', `${appOrigin}/`, { body: '<p>App</p>', contentType: 'text/html' });
+    await yak.open('thread/files/editor', inState('not_created'), previewTab);
+
+    await expect(page.getByTestId('preview-progress-current')).toHaveText('Creating the sandbox');
+    await expect(page.getByText('The sandbox was removed')).toHaveCount(0);
+    expect(yak.sentTo('POST', '/threads/thread01/preview/warm')).toHaveLength(0);
+
+    yak.answer('GET', '/threads/thread01/preview/status', { json: { state: 'ready', steps: [], log: [], error: null, url: `${appOrigin}/` } });
+    await page.clock.fastForward(2000);
+
+    await expect(page.getByTestId('preview-frame')).toHaveAttribute('src', `${appOrigin}/`);
+});
+
+test('says that a sandbox waits when nothing runs in the thread', async ({ yak, page }) => {
+    yak.answer('GET', '/threads/thread01/preview/status', { json: { state: 'not_started', steps: [], log: [], error: null, url: null } });
+    await yak.open('thread/files/editor', inState('not_started'), previewTab);
+
+    await expect(page.getByTestId('preview-progress-current')).toHaveText('Waiting to create the sandbox');
+});
+
+test('offers a new try for a sandbox that could not be created', async ({ yak, page }) => {
+    yak.answer('POST', '/threads/thread01/preview/restore', { json: {} });
+    yak.answer('GET', '/threads/thread01/preview/status', { json: { state: 'create_failed', steps: [], log: [], error: null, url: null, isRestoring: true } });
+    await yak.open('thread/files/editor', inState('create_failed', (preview) => void Object.assign(preview.targets[0], { canRestore: true })), previewTab);
+
+    await expect(page.getByText('The sandbox could not be created')).toBeVisible();
+    await page.getByTestId('preview-restore').click();
+    await yak.waitForSent('POST', '/threads/thread01/preview/restore');
+    await expect(page.getByTestId('preview-restore')).toBeDisabled();
+
+    // The new try failed as well: the button comes back.
+    yak.answer('GET', '/threads/thread01/preview/status', { json: { state: 'create_failed', steps: [], log: [], error: null, url: null, isRestoring: false } });
+    await page.clock.fastForward(4000);
+    await expect(page.getByTestId('preview-restore')).toBeEnabled();
+});
+
+test('keeps trying while the first answers after Try again still say that the sandbox could not be created', async ({ yak, page }) => {
+    const failed = { state: 'create_failed', steps: [], log: [], error: null, url: null };
+    yak.answer('POST', '/threads/thread01/preview/restore', { json: {} });
+    yak.answer('GET', '/threads/thread01/preview/status', { json: { ...failed, isRestoring: true } });
+    await yak.open('thread/files/editor', inState('create_failed', (preview) => void Object.assign(preview.targets[0], { canRestore: true })), previewTab);
+
+    await page.getByTestId('preview-restore').click();
+    await yak.waitForSent('POST', '/threads/thread01/preview/restore');
+    const asked = yak.sentTo('GET', '/threads/thread01/preview/status').length;
+    await page.clock.fastForward(2000);
+    await expect.poll(() => yak.sentTo('GET', '/threads/thread01/preview/status').length).toBeGreaterThan(asked);
+    await expect(page.getByTestId('preview-restore')).toBeDisabled();
+
+    yak.answer('GET', '/threads/thread01/preview/status', { json: { ...failed, state: 'starting_dev_server', isRestoring: true } });
+    await page.clock.fastForward(2000);
+    await expect(page.getByTestId('preview-progress-current')).toHaveText('Starting the dev server');
+});
+
+test('follows a new try that somebody started outside the Preview tab', async ({ yak, page }) => {
+    const answer = { steps: [], log: [], error: null, isRestoring: false };
+    yak.answer('GET', '/threads/thread01/preview/status', { json: { ...answer, state: 'create_failed', url: null } });
+    yak.answer('GET', `${appOrigin}/`, { body: '<p>App</p>', contentType: 'text/html' });
+    await yak.open('thread/files/editor', inState('create_failed'), previewTab);
+    await expect(page.getByText('The sandbox could not be created')).toBeVisible();
+
+    yak.answer('GET', '/threads/thread01/preview/status', { json: { ...answer, state: 'ready', url: `${appOrigin}/` } });
+    await page.clock.fastForward(2000);
+
+    await expect(page.getByTestId('preview-frame')).toHaveAttribute('src', `${appOrigin}/`);
 });
 
 test('goes from a starting dev server to a ready preview when the status says so', async ({ yak, page }) => {

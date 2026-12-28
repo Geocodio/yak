@@ -237,7 +237,7 @@ class ThreadFileController extends Controller
 
         $body = $unavailable->webBody();
 
-        if ($unavailable->state === SandboxUnavailable::DESTROYED) {
+        if ($unavailable->state === SandboxUnavailable::DESTROYED && ! $unavailable->isNotCreated) {
             $body['canRestore'] = $thread->hasRepository() && Gate::allows('drive', $thread);
         }
 

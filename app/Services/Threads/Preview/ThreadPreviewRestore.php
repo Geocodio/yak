@@ -8,6 +8,7 @@ use App\Enums\ThreadOwnerSide;
 use App\Exceptions\ThreadActionRefused;
 use App\Jobs\Threads\RestoreThreadPreviewJob;
 use App\Models\Thread;
+use App\Models\User;
 use App\Services\Threads\ThreadRecovery;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
@@ -60,12 +61,13 @@ final class ThreadPreviewRestore
     }
 
     /**
-     * Starts a preview restore of a destroyed sandbox, or retries a failed one whatever the sandbox state.
+     * Starts a preview restore of a destroyed sandbox, or retries a failed one whatever the sandbox state. A sub-thread
+     * whose first start failed starts again as a whole, so that somebody works on its brief.
      * False when one already runs or was just dispatched; the result arrives through status and the `thread` event.
      *
      * @throws ThreadActionRefused
      */
-    public function begin(Thread $thread): bool
+    public function begin(Thread $thread, ?User $actor = null): bool
     {
         $thread->refresh();
 
@@ -79,6 +81,10 @@ final class ThreadPreviewRestore
 
         if (! $thread->hasRepository()) {
             throw ThreadActionRefused::because(ThreadActionRefused::NO_REPOSITORY, ThreadActionRefused::NO_REPOSITORY_SENTENCE);
+        }
+
+        if (ThreadRecovery::hasFailedFirstStart($thread)) {
+            return app(ThreadRecovery::class)->retryRestore($thread, $actor);
         }
 
         if ($this->isRunning($thread) || ThreadRecovery::isRestoreQueued($thread)) {

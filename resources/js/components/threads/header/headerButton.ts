@@ -1,0 +1,2 @@
+/** The look of the header's quiet buttons: words or an icon without an edge, filled while what the button opens is on the page. */
+export const HEADER_BUTTON = 'inline-flex h-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-muted transition-colors duration-150 hover:bg-panel-2 hover:text-body aria-pressed:bg-brand-soft aria-pressed:text-body motion-reduce:transition-none';

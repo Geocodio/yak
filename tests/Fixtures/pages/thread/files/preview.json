@@ -119,8 +119,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -132,7 +132,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -213,7 +213,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "fugiat-debitis-voluptatum",
+            "name": "dolor-ea-iste",
             "title": "Fix the login redirect",
             "repo": "acme/app",
             "kind": "general",
@@ -328,7 +328,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "2b9150e5-e384-3b29-950e-28d2a1087f43",
+                "uuid": "751e582f-1328-37c5-878f-660d1c7c51fb",
                 "text": "Fix the login redirect",
                 "authorName": "Yak",
                 "authorInitials": "Y",
@@ -458,7 +458,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -530,7 +530,7 @@
                 "sonnet": 1000000,
                 "haiku": 1000000,
                 "claude-fable-5-2": 1000000,
-                "claude-opus-5-5": 1000000,
+                "claude-opus-5-6": 1000000,
                 "claude-sonnet-5-5": 1000000,
                 "claude-haiku-5-5": 1000000
             },
@@ -542,10 +542,10 @@
         "notice": null,
         "modelLabels": {
             "claude-fable-5-2": "Fable 5.2",
-            "claude-opus-5-5": "Opus 5.5",
+            "claude-opus-5-6": "Opus 5.6",
             "claude-sonnet-5-5": "Sonnet 5.5",
             "claude-haiku-5-5": "Haiku 5.5",
-            "opus": "Opus 5.5",
+            "opus": "Opus 5.6",
             "fable": "Fable 5.2",
             "sonnet": "Sonnet 5.5",
             "haiku": "Haiku 5.5"
@@ -642,10 +642,10 @@
         },
         "runDetails": {
             "runCount": 2,
-            "stepCount": 99,
+            "stepCount": 184,
             "attempts": null,
-            "durationSeconds": 478,
-            "costUsd": 5.3295,
+            "durationSeconds": 1421,
+            "costUsd": 7.2992,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
@@ -676,7 +676,7 @@
             "repositorySlug": null
         },
         "turnAnchors": {
-            "task0001": "message-2b9150e5-e384-3b29-950e-28d2a1087f43"
+            "task0001": "message-751e582f-1328-37c5-878f-660d1c7c51fb"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -685,8 +685,8 @@
             {
                 "runId": "1",
                 "afterSequence": 3,
-                "durationSeconds": 261,
-                "stepCount": 91,
+                "durationSeconds": 796,
+                "stepCount": 110,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": false,
@@ -707,8 +707,8 @@
             {
                 "runId": "2",
                 "afterSequence": 5,
-                "durationSeconds": 216,
-                "stepCount": 8,
+                "durationSeconds": 624,
+                "stepCount": 74,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": false,
@@ -811,7 +811,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "54ddffe2080a2296f9b338eae6150fe9",
+    "version": "a731b486386c8ccb4179857ac1cf48af",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -941,7 +941,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -1096,7 +1096,8 @@
             "steps": [],
             "log": [],
             "error": null,
-            "url": "https://t-acmeapp01.yak.example.com/"
+            "url": "https://t-acmeapp01.yak.example.com/",
+            "isRestoring": false
         }
     },
     "savedAt": "2026-03-02T09:30:00Z"

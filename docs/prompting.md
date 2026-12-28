@@ -87,7 +87,7 @@ Claude gets one extra tool server named `yak`, running inside the runner. Each c
 | `report_note_outcome` | Reports, per pinned note of a note set, whether it was done and what was done |
 | `link_linear_issue` | Links a Linear ticket, given as `ENG-123` or its link, to the thread. `created` is true for a ticket made in this turn |
 | `propose_plan` | Splits a job into parts that sub-threads do side by side, each with its own pull request. A second call replaces the parts that have not started. Inputs: `headline` and `parts` (each with a `key`, `name`, `brief`, and optional `repo`, `model`, `merge_after` and `why`), optional `wait_for_approval` and `needs_joint_test`. See [One job with several pull requests](sub-threads.md#one-job-with-several-pull-requests) |
-| `update_steps` | Keeps the list of steps of a longer piece of work (`pending`, `active` or `done`) |
+| `update_steps` | Keeps the list of steps of a longer piece of work (`pending`, `active` or `done`). The thread list shows the active one under the title |
 | `set_checklist` | Leaves at most three things for a person to check before merging |
 | `set_remaining_work` | Says in one line what is still to do after the open pull requests, so a merge keeps the thread open. An empty `text` clears it. See [Keep the thread open after a merge](threads.md#keep-the-thread-open-after-a-merge) |
 | `report_joint_test` | Reports whether the parts of a plan work together. `must_change` has the keys of the parts that go back to work |

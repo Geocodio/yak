@@ -19,7 +19,7 @@ class ThreadPreviewStatus
     ) {}
 
     /**
-     * @return array{state: string, steps: list<string>, log: list<string>, error: ?string, url: ?string}
+     * @return array{state: 'ready'|'waking_sandbox'|'starting_dev_server'|'failing'|'no_manifest'|'invalid_manifest'|'destroyed'|'closed'|'local_machine'|'waiting_for_slot', steps: list<string>, log: list<string>, error: ?string, url: ?string}
      */
     public function for(Thread $thread): array
     {
@@ -66,6 +66,26 @@ class ThreadPreviewStatus
                 default => 'starting_dev_server',
             },
             default => $thread->blocked_reason === ThreadBlockReason::WaitingForSandbox ? 'waiting_for_slot' : 'waking_sandbox',
+        };
+    }
+
+    /**
+     * The state as the web shows it. A thread that has no sandbox yet reads as `destroyed` for the installed apps and
+     * for a restore, which treat both alike; the web tells a sandbox that is still to come from one that was removed.
+     *
+     * @param  'ready'|'waking_sandbox'|'starting_dev_server'|'failing'|'no_manifest'|'invalid_manifest'|'destroyed'|'closed'|'local_machine'|'waiting_for_slot'  $state
+     * @return 'ready'|'waking_sandbox'|'starting_dev_server'|'failing'|'no_manifest'|'invalid_manifest'|'destroyed'|'not_created'|'not_started'|'create_failed'|'closed'|'local_machine'|'waiting_for_slot'
+     */
+    public function webState(Thread $thread, string $state): string
+    {
+        if ($state !== 'destroyed' || $thread->sandbox_state !== ThreadSandboxState::None) {
+            return $state;
+        }
+
+        return match ($thread->blocked_reason) {
+            ThreadBlockReason::RestoreFailed => 'create_failed',
+            ThreadBlockReason::WaitingForSandbox => 'waiting_for_slot',
+            default => $thread->isAboutToGetSandbox() ? 'not_created' : 'not_started',
         };
     }
 }

@@ -29,7 +29,7 @@
                     "title": "Fix the login redirect",
                     "repo": "acme/app",
                     "workType": "change",
-                    "step": null,
+                    "step": "Archived options show the note too",
                     "status": "running",
                     "isQueued": false,
                     "needsYouReason": null,
@@ -119,8 +119,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -132,7 +132,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -322,7 +322,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "abc25ec3-61b0-418f-b96f-53a15c2819c4",
+                "uuid": "327e9d00-a894-4117-8bb1-3a8abf8c0ca2",
                 "text": "Record",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -403,7 +403,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -475,7 +475,7 @@
                 "sonnet": 1000000,
                 "haiku": 1000000,
                 "claude-fable-5-2": 1000000,
-                "claude-opus-5-5": 1000000,
+                "claude-opus-5-6": 1000000,
                 "claude-sonnet-5-5": 1000000,
                 "claude-haiku-5-5": 1000000
             },
@@ -484,7 +484,7 @@
                 "limit": null,
                 "canAddSteps": false,
                 "stepsToAdd": 300,
-                "startedAt": "2026-03-02T09:10:00+00:00",
+                "startedAt": "2026-03-02T09:11:00+00:00",
                 "isRunning": true
             },
             "conflicts": null,
@@ -494,10 +494,10 @@
         "notice": null,
         "modelLabels": {
             "claude-fable-5-2": "Fable 5.2",
-            "claude-opus-5-5": "Opus 5.5",
+            "claude-opus-5-6": "Opus 5.6",
             "claude-sonnet-5-5": "Sonnet 5.5",
             "claude-haiku-5-5": "Haiku 5.5",
-            "opus": "Opus 5.5",
+            "opus": "Opus 5.6",
             "fable": "Fable 5.2",
             "sonnet": "Sonnet 5.5",
             "haiku": "Haiku 5.5"
@@ -583,7 +583,7 @@
             "costUsd": 0.4852,
             "apiSpendUsd": 0,
             "sessionId": null,
-            "startedAt": "2026-03-02T09:10:00+00:00",
+            "startedAt": "2026-03-02T09:28:30+00:00",
             "completedAt": "2026-03-02T09:30:00+00:00",
             "errorLog": null,
             "errorLogTruncated": false
@@ -607,7 +607,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "task0001": "message-abc25ec3-61b0-418f-b96f-53a15c2819c4"
+            "task0001": "message-327e9d00-a894-4117-8bb1-3a8abf8c0ca2"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -676,7 +676,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "54ddffe2080a2296f9b338eae6150fe9",
+    "version": "a1635e2ef4e15b4e84634d152ab67b76",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -741,7 +741,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -806,7 +806,7 @@
             "usage": {
                 "turnCount": 1,
                 "costUsd": 0,
-                "activeHours": 0.33,
+                "activeHours": 0.03,
                 "note": "API-equivalent estimate. Subscription accounts are not billed per token."
             },
             "messages": [],

@@ -169,6 +169,37 @@ test.describe('on a wide screen', () => {
         }
     });
 
+    test('the list has its name, the search and New in one line, and the button that hides it shows to a pointer or a key', async ({ yak, page }) => {
+        await yak.open('threads/new');
+        const middle = async (testId: string) => page.getByTestId(testId).evaluate((element) => { const { top, height } = element.getBoundingClientRect(); return Math.round(top + height / 2); });
+        const hide = page.getByTestId('collapse-thread-list');
+        const line = await middle('thread-view-menu');
+
+        expect(await middle('thread-search-button')).toBe(line);
+        expect(await middle('new-thread')).toBe(line);
+        await expect(page.getByRole('button', { name: 'New thread', exact: true }).first()).toHaveText('New');
+        await page.mouse.move(900, 600);
+        await expect(hide).toHaveCSS('opacity', '0');
+        await page.getByTestId('thread-view-menu').hover();
+        await expect(hide).toHaveCSS('opacity', '1');
+        await page.mouse.move(900, 600);
+        await expect(hide).toHaveCSS('opacity', '0');
+        await page.getByTestId('thread-view-menu').focus();
+        await page.keyboard.press('Tab');
+        await expect(hide).toBeFocused();
+        await expect(hide).toHaveCSS('opacity', '1');
+    });
+
+    test('a wide window gives the list more room', async ({ yak, page }) => {
+        await yak.open('threads/new');
+        const panel = page.getByTestId('sidebar-panel');
+
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await expect(panel).toHaveCSS('width', '300px');
+        await page.setViewportSize({ width: 1920, height: 1080 });
+        await expect(panel).toHaveCSS('width', '360px');
+    });
+
     test('a collapsed thread panel reopens from the rail and with the bracket key', async ({ yak, page }) => {
         await yak.open('threads/new');
         const panel = page.getByTestId('sidebar-panel');

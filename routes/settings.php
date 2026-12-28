@@ -10,6 +10,7 @@ use App\Http\Controllers\Settings\EmailAddressController;
 use App\Http\Controllers\Settings\GitHubAccountController;
 use App\Http\Controllers\Settings\LimitsController;
 use App\Http\Controllers\Settings\LinearConnectionController;
+use App\Http\Controllers\Settings\LinearTicketListPreferenceController;
 use App\Http\Controllers\Settings\ListArrangementController;
 use App\Http\Controllers\Settings\LookController;
 use App\Http\Controllers\Settings\NotificationController;
@@ -60,6 +61,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('settings/notifications', [NotificationController::class, 'edit'])->name('settings.notifications');
     Route::put('settings/notifications', [NotificationController::class, 'updatePreferences'])->name('settings.notifications.preferences');
     Route::patch('settings/thread-list', ThreadListPreferenceController::class)->name('settings.thread-list.update');
+    Route::patch('settings/linear-ticket-list', LinearTicketListPreferenceController::class)->name('settings.linear-ticket-list.update');
     Route::patch('settings/lists/{list}', ListArrangementController::class)->whereIn('list', array_keys(ListArrangement::GROUPINGS))->name('settings.lists.update');
     Route::post('settings/notifications/devices', [PushDeviceController::class, 'store'])->middleware('not.desktop')->name('settings.notifications.devices.store');
     Route::patch('settings/notifications/devices/{pushDevice}', [PushDeviceController::class, 'update'])->name('settings.notifications.devices.update');

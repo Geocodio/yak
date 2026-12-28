@@ -124,6 +124,7 @@ Queue depth, throughput and worker state show on the System page.
 | `yak:prune-session-store` | daily | Delete session files of threads closed longer than `YAK_THREADS_SESSION_RETENTION_DAYS` ago. |
 | `yak:prune-thread-events` | daily | Delete the stored realtime events of threads closed longer than `YAK_THREADS_SESSION_RETENTION_DAYS` ago. |
 | `yak:prune-step-images` | daily | Delete kept images of steps older than `YAK_THREADS_STEP_IMAGE_RETENTION_DAYS`, in open threads too. |
+| `yak:prune-expired-cache` | hourly | Delete expired rows of the database cache. |
 | `yak:claude-accounts-expiry` | daily | Mark expired Claude accounts and warn owners 14 days before a token expires. |
 | `yak:video:prune`, `yak:observations:prune`, `yak:telemetry:prune` | daily | Delete old video artifacts, observations and telemetry events. |
 | `model:prune` (device authorizations) | daily | Delete expired `yak login` device codes. |
