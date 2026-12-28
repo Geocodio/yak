@@ -196,6 +196,7 @@ it('turns the text a repository suggestion adds into one rule', function (string
     'a list item' => ['    - Old nit.', "    - Old nit.\n    - A nit that\n      costs nothing.", '- **Skip nits.** A nit that costs nothing.'],
     'words inside a sentence' => ['(do not raise them again):**', '(do not raise them again; the same cause is a repeat):**', '- **Skip nits.** The same cause is a repeat'],
     'text before a sentence that starts with the same word' => ['Skip tests.', 'Skip style nits. Skip tests.', '- **Skip nits.** Skip style nits.'],
+    'text with bold at its ends' => ['Be thorough.', "Be thorough.\n- **Never** report style **nits**", '- **Skip nits.** **Never** report style **nits**'],
     'text that is replaced' => ['Be thorough.', 'Report only defects.', '- **Skip nits.** Report only defects.'],
     'text that is only removed' => ['Be thorough. Nitpick.', '', null],
     'a prompt variable' => ['Be thorough.', 'Be thorough. Read {{ $prBody }}.', null],

@@ -218,7 +218,8 @@ final class ReviewTuningSuggestions
         foreach ((array) ($suggestion->change['edits'] ?? []) as $edit) {
             $text = $this->addedText((string) $edit['find'], (string) $edit['replace']);
             // One list item: lines and nested items of the prompt run on.
-            $added[] = mb_ucfirst(trim((string) preg_replace('/\s*\R\s*(?:[-*]\s+)?/u', ' ', $text), " \t-*;:,"));
+            $line = (string) preg_replace('/\s*\R\s*(?:[-*]\s+)?/u', ' ', $text);
+            $added[] = mb_ucfirst(rtrim((string) preg_replace('/^[\s;:,]*(?:[-*]\s+)?/u', '', $line), " \t;:,"));
         }
 
         $rule = implode(' ', array_filter($added, fn (string $text): bool => $text !== ''));
