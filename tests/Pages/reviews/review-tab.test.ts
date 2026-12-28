@@ -1,5 +1,6 @@
 import type { Page } from 'playwright/test';
 import type { ThreadReviews } from '@/types/reviews';
+import { flash } from '../settings/helpers.ts';
 import { expect, savedPage, test } from '../support/yak.ts';
 
 /* The words of each status are checked in reviewStatus.test.mjs, the groups and buttons in reviewTab.test.mjs, what the server sends in tests/Feature/Threads/Reviews. Here: what the screens show and what a press does. */
@@ -79,6 +80,25 @@ test('a finding that two fixes did not solve is decided on the bar', async ({ ya
 
     await bar.getByRole('button', { name: 'Try again' }).click();
     await expect.poll(() => yak.sentTo('POST', ITEMS).at(-1)?.body).toMatchObject({ action: 'retry' });
+});
+
+test('a finding leaves the bar as soon as a person decides about it', async ({ yak, page }) => {
+    await yak.open('thread/reviews/state-your-call');
+    const list = page.getByTestId('review-bar').getByTestId('review-bar-not-fixed');
+    let answer = (): void => undefined;
+    const held = new Promise<void>((resolve) => { answer = resolve; });
+    yak.answer('POST', ITEMS, async (sent) => {
+        await held;
+        itemOf(yak.props, String(sent.body.key)).state = 'wont_fix';
+        flash(yak, { success: 'Yak will not fix it.' });
+    });
+
+    await list.getByRole('button', { name: "Don't fix" }).click();
+    await expect(list).toHaveCount(0);
+
+    answer();
+    await expect(page.getByText('Yak will not fix it.')).toBeVisible();
+    await expect(list).toHaveCount(0);
 });
 
 test('a person who can only read sees the finding without buttons', async ({ yak, page }) => {
