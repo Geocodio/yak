@@ -340,3 +340,14 @@ it('stops using an own fallback account once its owner is no admin any more', fu
     expect($own->fresh()->is_fallback)->toBeFalse()
         ->and($this->main->fresh())->covered_by_account_id->toBeNull()->covered_until->toBeNull();
 });
+
+it('lists an own fallback account for another admin before it covers anything', function (): void {
+    $own = ClaudeAccount::factory()->create(['owner_user_id' => User::factory()->admin(), 'name' => 'Work', 'validated_at' => now()]);
+    $seen = fn (): array => array_column(ClaudeAccountRoutesData::for(User::factory()->admin()->create())['accounts'], 'id');
+
+    expect($seen())->not->toContain($own->id);
+
+    app(FallbackAccounts::class)->choose($own);
+
+    expect($seen())->toContain($own->id);
+});
