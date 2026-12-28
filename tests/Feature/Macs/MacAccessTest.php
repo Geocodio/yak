@@ -3,9 +3,12 @@
 use App\Enums\RepositoryPermission;
 use App\Enums\TaskMode;
 use App\Enums\TaskRunKind;
+use App\Enums\TaskStatus;
 use App\Enums\ThreadSource;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
+use App\Jobs\RetryYakJob;
+use App\Jobs\RunYakJob;
 use App\Models\AutomationRun;
 use App\Models\Repository;
 use App\Models\TaskRun;
@@ -18,7 +21,11 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Macs\MacAccess;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+
+require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
+require_once __DIR__ . '/../../Support/FinishTurnHelpers.php';
 
 const MAC_OFF = 'Mac builds are off for this repository. A Yak admin can turn them on.';
 const MAC_NOT_A_PERSON = 'Only a thread that a person started can use a Mac.';
@@ -395,4 +402,44 @@ test('an answer of another thread that is only on the task refuses', function ()
     $task->update(['clarification_rounds' => [['questions' => [], 'summary' => 'Which one?', 'asked_at' => now()->toIso8601String(), 'answers' => [], 'note' => 'The second', 'answered_by' => 'Jane Cooper', 'answered_by_user_id' => $this->jane->id, 'answered_via' => 'agent', 'answered_at' => now()->toIso8601String(), 'consumed_at' => null]]]);
 
     expect(macRefusal($thread))->toBe(MAC_OTHER_THREAD);
+});
+
+test('a retried first turn of a separate thread stays allowed, a later message of Claude on the same task does not', function () {
+    Queue::fake();
+    $from = macThread();
+    $context = pendingRunYak([
+        'source' => 'dashboard',
+        'started_by_user_id' => $this->jane->id,
+        'context' => json_encode([YakTask::STARTED_FROM_THREAD => $from->id]),
+    ]);
+    $thread = $context['thread'];
+    $task = $context['task'];
+    Thread::query()->whereKey($thread->id)->update(['source' => ThreadSource::Dashboard, 'created_by_user_id' => $this->jane->id]);
+    $repository = Repository::query()->where('slug', 'test-repo')->firstOrFail();
+    $repository->update(['mac_builds_enabled' => true]);
+    letOpen($repository, RepositoryPermission::Write, $this->jane);
+    $endTurn = function () use ($thread): void {
+        TaskRun::query()->where('thread_id', $thread->id)->update(['turn_state' => TurnState::Failed->value]);
+        Thread::query()->whereKey($thread->id)->update(['lock_holder' => 'none', 'lock_turn_id' => null]);
+    };
+
+    (new RunYakJob($task))->handle();
+    $endTurn();
+    YakTask::query()->whereKey($task->id)->update(['status' => TaskStatus::Retrying->value]);
+    (new RetryYakJob($task->refresh()))->handle();
+
+    $retry = ThreadTurnMessage::query()->latest('id')->firstOrFail();
+    expect($retry->source)->toBe('agent')
+        ->and($retry->taskRun->kind)->toBe(TaskRunKind::Retry)
+        ->and(macRefusal($thread))->toBeNull();
+
+    // A message of Claude shows its text, or an empty one when it waited in the queue first.
+    foreach (['Also do this', ''] as $text) {
+        $endTurn();
+        macTurn($thread, ['source' => 'agent', 'text' => $text], ['kind' => TaskRunKind::FollowUp]);
+
+        expect(macRefusal($thread))->toBe(MAC_OTHER_THREAD);
+
+        ThreadTurnMessage::query()->latest('id')->firstOrFail()->delete();
+    }
 });

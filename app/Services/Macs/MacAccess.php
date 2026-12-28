@@ -3,6 +3,7 @@
 namespace App\Services\Macs;
 
 use App\Enums\TaskMode;
+use App\Enums\TaskRunKind;
 use App\Enums\ThreadSource;
 use App\Enums\TurnMessageKind;
 use App\Models\PendingSteeringMessage;
@@ -177,12 +178,7 @@ class MacAccess
 
         $openingIds = $tasks->unique('thread_id')
             ->filter(fn (YakTask $task): bool => $task->startedFromThreadId() !== null)
-            ->map(fn (YakTask $task): ?int => ThreadTurnMessage::query()
-                ->where('kind', TurnMessageKind::Prompt)
-                ->whereHas('taskRun', fn (Builder $run) => $run->withoutGlobalScopes()->where('yak_task_id', $task->id))
-                ->oldest('id')
-                ->value('id'))
-            ->filter()
+            ->flatMap(fn (YakTask $task): array => $this->promptsOfTheOpeningRequest($task))
             ->all();
 
         return ThreadTurnMessage::query()
@@ -191,6 +187,26 @@ class MacAccess
             ->whereKeyNot($openingIds)
             ->whereHas('taskRun', fn (Builder $run) => $run->withoutGlobalScopes()->whereIn('thread_id', $threadIds))
             ->exists();
+    }
+
+    /**
+     * The first prompt of the task, and those of a job that runs the same request again. Such a job stores no text,
+     * while a message stores what it says, or an empty text when it waited in the queue.
+     *
+     * @return list<int>
+     */
+    private function promptsOfTheOpeningRequest(YakTask $task): array
+    {
+        $prompts = fn (): Builder => ThreadTurnMessage::query()
+            ->where('kind', TurnMessageKind::Prompt)
+            ->whereHas('taskRun', fn (Builder $run) => $run->withoutGlobalScopes()->where('yak_task_id', $task->id));
+
+        $repeated = $prompts()
+            ->whereNull('text')
+            ->whereHas('taskRun', fn (Builder $run) => $run->withoutGlobalScopes()->whereIn('kind', [TaskRunKind::Initial, TaskRunKind::Retry]))
+            ->pluck('id');
+
+        return array_values(array_filter([$prompts()->oldest('id')->value('id'), ...$repeated->all()]));
     }
 
     private function isStartedByPerson(Thread $thread): bool
