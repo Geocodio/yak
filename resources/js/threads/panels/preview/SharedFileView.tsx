@@ -25,6 +25,7 @@ import { FollowChip } from './FollowChip';
 import { MarkdownSource } from './MarkdownSource';
 import { PreviewCard } from './PreviewStateCard';
 import { SharedFileBar } from './SharedFileBar';
+import { PageSizeSwitch } from './Switch';
 
 type Props = {
     file: SharedFile;
@@ -80,6 +81,7 @@ export function SharedFileView({ file, isDesign = false, notes, isLayerOn, picke
         doubtTimer.current = window.setTimeout(() => setIsLoadDoubted(!isReadyRef.current), LOAD_DOUBT_MS);
     };
     const isMarkdown = file.name.toLowerCase().endsWith('.md');
+    const [isFit, setIsFit] = useState(true);
     const [isSource, setIsSource] = useState(false);
     const isSourceShown = isMarkdown && isSource;
     // A note picked from the tray shows the latest version, formatted, where the note is pinned.
@@ -133,7 +135,7 @@ export function SharedFileView({ file, isDesign = false, notes, isLayerOn, picke
     return (
         <div className="relative flex min-h-0 flex-1 flex-col" data-testid="shared-file-view" data-file-id={file.id}>
             <ReportSpot spot={{ target: `file:${file.id}`, path: isEarlier ? 'before' : null }} />
-            <SharedFileBar file={file} isLayerOn={isLayerOn} isNoteMode={isNoteMode} onNoteModeChange={setIsNoteMode} version={version} onVersionChange={changeVersion} isSource={isMarkdown ? isSource : null} onSourceChange={changeSource} picker={picker} following={follow === null ? null : <FollowChip person={follow.person} onStop={follow.onStop} />} pointerToggle={live.others.length > 0 ? <PointerToggle isVisible={live.isPointerVisible} onChange={liveLayer.setPointerVisible} /> : null} idea={idea === null ? null : { isComparing: isCompared, onCompare: canCompare ? (on) => { setIsComparing(on); setIsNoteModeOn(false); setIsSource(false); } : null, switches: parts !== null && !isEarlier && !isCompared && !isGone && (
+            <SharedFileBar file={file} pageSize={isDesign && !isSourceShown && !isCompared && !arePartsShown && !isGone ? <PageSizeSwitch isFit={isFit} onChange={setIsFit} /> : null} isLayerOn={isLayerOn} isNoteMode={isNoteMode} onNoteModeChange={setIsNoteMode} version={version} onVersionChange={changeVersion} isSource={isMarkdown ? isSource : null} onSourceChange={changeSource} picker={picker} following={follow === null ? null : <FollowChip person={follow.person} onStop={follow.onStop} />} pointerToggle={live.others.length > 0 ? <PointerToggle isVisible={live.isPointerVisible} onChange={liveLayer.setPointerVisible} /> : null} idea={idea === null ? null : { isComparing: isCompared, onCompare: canCompare ? (on) => { setIsComparing(on); setIsNoteModeOn(false); setIsSource(false); } : null, switches: parts !== null && !isEarlier && !isCompared && !isGone && (
                 <button type="button" onClick={() => { setIsPageAsMade(arePartsShown); setIsNoteModeOn(false); }} className="h-7 max-sm:h-9 cursor-pointer rounded-control px-2 text-[12.5px] whitespace-nowrap text-muted hover:bg-panel-2 hover:text-body" data-testid="summary-switch">{arePartsShown ? 'Show the page' : 'Show the four parts'}</button>
             ) }} />
             {idea !== null && isLoadDoubted && !isGone && !isCompared && !arePartsShown && !isSourceShown && !isEarlier && (
@@ -159,6 +161,7 @@ export function SharedFileView({ file, isDesign = false, notes, isLayerOn, picke
                     {...(idea === null || isEarlier ? {} : { loadCount, onReadyChange: markReady, onFrameLoad: checkLoad })}
                     target={{ kind: 'shared_file', artifactId: file.id, version }}
                     pageWidth={isDesign ? DESIGN_WIDTH : null}
+                    isFit={isFit}
                     isNoteMode={isNoteMode}
                     notes={notes}
                     shownNotes={shownNotes}

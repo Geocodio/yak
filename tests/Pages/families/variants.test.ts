@@ -44,8 +44,17 @@ test('lets one person compare two pages and pick one', async ({ yak, page }) => 
     yak.append('decision', { ...event, pick: 'b', state: 'settled', pickedBy: event.raisedBy, pickedAt: '2026-03-02T09:31:00+00:00' });
     await expect(page.getByTestId('decision-outcome')).toContainText('Picked B: Three short steps.');
 
-    // The picked design keeps its desktop layout.
-    await expect.poll(() => page.getByTestId('shared-file-view').getByTestId('output-frame').evaluate((frame: HTMLElement) => frame.offsetWidth)).toBe(1280);
+    // The picked design keeps its desktop layout, and shows at its real size on request.
+    const picked = page.getByTestId('shared-file-view');
+    const frame = picked.getByTestId('output-frame');
+    await expect.poll(() => frame.evaluate((element: HTMLElement) => element.offsetWidth)).toBe(1280);
+    expect((await frame.boundingBox())!.width).toBeLessThan(1280);
+    await picked.getByTestId('page-size-real').click();
+    await expect.poll(async () => (await frame.boundingBox())!.width).toBe(1280);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(picked.getByTestId('page-size-fit')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    await page.setViewportSize({ width: 1400, height: 900 });
 
     // After the pick the files are listed on their own again.
     await page.getByTestId('preview-target-picker').click();
@@ -88,7 +97,7 @@ test('shows one design at a time where two would be too small, and the whole des
     const frame = compare(page).getByTestId('variants-pane-a').getByTestId('output-frame');
     await expect.poll(async () => (await frame.boundingBox())!.width).toBeLessThan(390);
 
-    await compare(page).getByTestId('variants-zoom-real').click();
+    await compare(page).getByTestId('page-size-real').click();
     await expect.poll(async () => (await frame.boundingBox())!.width).toBe(1280);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });

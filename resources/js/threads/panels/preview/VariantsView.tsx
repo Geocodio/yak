@@ -19,6 +19,7 @@ import { isSharedFileNote, type SharedFileNote } from '@/types/thread-notes';
 import type { ShownVariants, ThreadDecision, VariantKey, VariantSegment } from '@/types/thread-decisions';
 import type { SharedFile, ThreadData } from '@/types/threads';
 import { NoteModeToggle } from './NoteModeToggle';
+import { PageSizeSwitch, Switch } from './Switch';
 
 type Props = {
     thread: ThreadData;
@@ -42,29 +43,6 @@ type Props = {
     /** Escape while no note is being placed. */
     onEscape?: () => void;
 };
-
-const SEGMENT_BUTTON = 'inline-flex h-6 cursor-pointer items-center rounded-control px-2.5 text-[12px] whitespace-nowrap max-sm:h-9 max-sm:px-3.5';
-
-function Switch<Value extends string>({ label, value, options, onChange, testId }: { label: string; value: Value; options: { key: Value; label: string; name?: string }[]; onChange: (value: Value) => void; testId: string }) {
-    return (
-        <div className="inline-flex shrink-0 items-center gap-0.5 rounded-control bg-panel-2 p-0.5" role="group" aria-label={label} data-testid={testId}>
-            {options.map((option) => (
-                <button
-                    key={option.key}
-                    type="button"
-                    aria-pressed={value === option.key}
-                    aria-label={option.name}
-                    title={option.name}
-                    onClick={() => onChange(option.key)}
-                    className={cn(SEGMENT_BUTTON, value === option.key ? 'bg-panel font-medium text-body shadow-sm' : 'text-muted hover:text-body')}
-                    data-testid={`${testId}-${option.key}`}
-                >
-                    {option.label}
-                </button>
-            ))}
-        </div>
-    );
-}
 
 /**
  * The two variants of a shared file, each laid out as on a desktop and scaled to the room it has, with who asked for it,
@@ -173,7 +151,7 @@ export function VariantsView({ thread, decision, files, openVariant = 'a', openT
                 />
                 {!isWindow && decision.kind !== 'choice' && <span className="min-w-0 truncate">{variantsHead(decision)}</span>}
                 <span className={cn('min-w-0 flex-1', isWindow && 'sm:hidden')} />
-                <Switch label="Page size" testId="variants-zoom" value={isFit ? 'fit' : 'real'} onChange={(value) => setIsFit(value === 'fit')} options={[{ key: 'fit', label: 'Fit', name: 'Fit the whole width' }, { key: 'real', label: '100%', name: 'Real size' }]} />
+                <PageSizeSwitch isFit={isFit} onChange={setIsFit} />
                 <NoteModeToggle isNoteMode={isNoteMode} onChange={setIsNoteMode} />
                 {onCompare !== undefined && files.a !== null && files.b !== null && (
                     <button type="button" onClick={onCompare} className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-control border border-hair bg-panel px-2.5 text-[12.5px] whitespace-nowrap text-body hover:bg-panel-2 max-sm:h-9" data-testid="variants-compare">
