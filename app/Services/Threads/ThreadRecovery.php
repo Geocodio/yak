@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\Channels\GitHub\PullRequestAuthor;
 use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\TaskRunKind;
 use App\Enums\ThreadBlockReason;
@@ -138,15 +139,17 @@ class ThreadRecovery
         // Text that Yak wrote has nobody, also when the turn stored where it came from.
         $speaker = $speaker->user === null && in_array($speaker->source, PendingSteeringMessage::YAK_SOURCES, true) ? TurnSpeaker::nobody() : $speaker;
 
-        // Yak's own text in a sub-thread works for the author of its brief, unless somebody else wrote into the failed
-        // turn: Claude still knows their words, so the new turn has nobody's accounts either.
-        if ($thread->isChild() && $speaker->isNobody() && app(ActiveRequester::class)->ofLastTurn($thread, $failedRun) === null) {
+        // Yak's own text goes on with the work of the author of the brief, or of who started a main thread. When somebody
+        // else wrote into the failed turn, Claude still knows their words, so the new turn works for nobody.
+        $workFor = $speaker->isNobody() ? ($thread->isChild() ? ActiveRequester::ofSubThread($thread) : PullRequestAuthor::forThread($thread)) : null;
+
+        if ($workFor !== null && ActiveRequester::writerOf($failedRun, $workFor) === null) {
             $speaker = TurnSpeaker::betweenThreads(null);
         }
 
         // Who presses Retry on the request of somebody else must not put words into a turn with that person's accounts by
-        // a comment. Yak's own text in a sub-thread works for the author of its brief.
-        $worksFor = $speaker->user ?? ($thread->isChild() && $speaker->isNobody() ? ActiveRequester::ofSubThread($thread) : null);
+        // a comment. Only in a sub-thread does Yak's own text use somebody's accounts.
+        $accountsOf = $speaker->user ?? ($thread->isChild() ? $workFor : null);
 
         $prompt = ThreadTurnMessage::query()->where('task_run_id', $failedRun->id)->where('kind', TurnMessageKind::Prompt)->oldest('id')->first();
         $isConnectionReady = $prompt !== null && ConnectionReadyTurn::isFor($prompt);
@@ -177,7 +180,7 @@ class ThreadRecovery
             speaker: $speaker,
             kind: $isRepositoryEvent ? TaskRunKind::RepositoryEvent : null,
             sendKey: $cardKey,
-            takesCommentsOnlyOf: $worksFor?->is($user) === true ? null : $worksFor,
+            takesCommentsOnlyOf: $accountsOf?->is($user) === true ? null : $accountsOf,
         );
     }
 

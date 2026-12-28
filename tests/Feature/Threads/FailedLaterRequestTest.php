@@ -26,6 +26,7 @@ use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\PullRequests\ConflictFixes;
 use App\Services\Threads\PullRequests\RepositoryCiRetry;
 use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
+use App\Services\Threads\Repos\CommitAuthor;
 use App\Services\Threads\Reviews\ReviewAddressFlow;
 use App\Services\Threads\SpeakerLine;
 use App\Services\Threads\ThreadCiChecks;
@@ -248,6 +249,16 @@ it('gives the retried CI fix of a sub-thread nobody\'s accounts when another per
     expect($second->id)->not->toBe($first->id)
         ->and(app(ActiveRequester::class)->for($this->thread->refresh()))->toBeNull();
 });
+
+it('does not commit the retried CI fix under the name of the thread\'s starter when a teammate wrote into the failed turn', function (bool $isTeammate) {
+    $this->user->forceFill(['github_id' => 77, 'github_login' => 'jane'])->save();
+    $failed = failedLaterRequest(['kind' => TaskRunKind::RepositoryEvent, 'turn_state' => TurnState::Failed, 'last_result_event' => null]);
+    ThreadTurnMessage::query()->where('task_run_id', $failed->id)->update(['author_user_id' => null, 'text' => null]);
+    ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $failed->id, 'source' => 'thread', 'author_user_id' => $isTeammate ? User::factory() : $this->user->id]);
+
+    expect(pressRetryOnFailedRequest()->id)->not->toBe($failed->id)
+        ->and(CommitAuthor::for($this->thread->refresh()) === null)->toBe($isTeammate);
+})->with(['a teammate' => true, 'the starter' => false]);
 
 it('takes a CI note in front of an unread request along, so the turn does not count as typed by a person alone', function () {
     $run = TaskRun::factory()->create(['yak_task_id' => $this->task->id, 'thread_id' => $this->thread->id, 'turn_state' => TurnState::Failed, 'finished_at' => now(), 'assistant_turns' => 0, 'last_result_event' => null, 'prompt' => "CI failed: Expected 2\n\nMove the link"]);
