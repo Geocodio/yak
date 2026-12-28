@@ -341,7 +341,8 @@ it('sends only chosen parts of the journal lines', function () use ($render) {
         ->sortBy(0)->values()->all();
     $unit = fn (string $name): array => ['systemd.unit' => $name];
 
-    expect($sent)->not->toContain('secret', $result->errorOutput())
+    // A second argument of toContain() would be one more text to look for, not a message.
+    expect(str_contains($sent, 'secret'))->toBeFalse($sent)
         ->and($lines)->toBe([
             ['Copy yak-tpl-r7-v3 of yak-tpl-/ready-v3, yak-tpl-r12-v4 and yak-tpl-', 'INFO', $unit('incus.service')],
             ['Daemon started', 'INFO', $unit('incus.service')],
@@ -354,6 +355,38 @@ it('sends only chosen parts of the journal lines', function () use ($render) {
             ['start runner failed: exit status 1', 'ERROR', $unit('yak-broker.service')],
             ['yak-broker.service: Failed with result exit-code.', 'INFO', $unit('yak-broker.service')],
         ]);
+})->skip($withoutCollector);
+
+/** The charts of a runner ask for the labels that the main server's own metrics have. */
+it('sends memory and CPU use with the labels of the main server', function () use ($render) {
+    $dir = storage_path('framework/testing/otelcol-metrics-' . uniqid());
+    File::ensureDirectoryExists($dir);
+
+    $config = Yaml::parse($render('runner-1')['config.yaml']);
+    $config['receivers'] = ['host_metrics' => ['collection_interval' => '1s'] + $config['receivers']['host_metrics']];
+    $config['exporters'] = ['file' => ['path' => "{$dir}/sent"]];
+    unset($config['extensions'], $config['service']['extensions'], $config['service']['pipelines']['logs']);
+    $config['service']['pipelines']['metrics']['exporters'] = ['file'];
+    File::put("{$dir}/config.yaml", Yaml::dump($config, 10, 2));
+
+    try {
+        $result = Process::run(['timeout', '5', 'otelcol-contrib', "--config={$dir}/config.yaml"]);
+        $sent = File::exists("{$dir}/sent") ? File::get("{$dir}/sent") : '';
+    } finally {
+        File::deleteDirectory($dir);
+    }
+
+    $labels = collect(explode("\n", trim($sent)))->filter()
+        ->flatMap(fn (string $batch): array => data_get(json_decode($batch, true), 'resourceMetrics.*.scopeMetrics.*.metrics.*'))
+        ->groupBy('name')
+        ->map(fn ($metrics) => $metrics->flatMap(fn (array $metric): array => data_get($metric, '*.dataPoints.*.attributes.*'))
+            ->map(fn (array $attribute): string => $attribute['key'] . '=' . ($attribute['value']['stringValue'] ?? ''))->unique()->values()->all());
+
+    expect($labels->keys()->all())->toContain('system.memory.usage', 'system.memory.utilization', 'system.cpu.utilization')
+        ->and($labels['system.memory.usage'])->toContain('system.memory.state=used', 'system.memory.state=buffers')
+        ->and($labels['system.memory.utilization'])->toContain('system.memory.state=used')
+        ->and($labels['system.cpu.utilization'])->toContain('system.cpu.state=idle')
+        ->and($labels->flatten()->filter(fn (string $label): bool => str_starts_with($label, 'state='))->all())->toBe([], $result->errorOutput());
 })->skip($withoutCollector);
 
 it('keeps the sandboxes of a runner away from the telemetry port', function () use ($run) {
