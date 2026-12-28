@@ -12,6 +12,7 @@ const suggestions = [
         promptSlug: null,
         canPrefillPrompt: false,
         addsRepositoryRule: false,
+        copiesInstructions: false,
         isLockedByFile: false,
         undoes: null,
         pullRequest: null,
@@ -27,6 +28,7 @@ const suggestions = [
         promptSlug: 'tasks-review',
         canPrefillPrompt: true,
         addsRepositoryRule: false,
+        copiesInstructions: false,
         isLockedByFile: false,
         undoes: null,
         pullRequest: null,
@@ -42,6 +44,7 @@ const suggestions = [
         promptSlug: null,
         canPrefillPrompt: false,
         addsRepositoryRule: false,
+        copiesInstructions: false,
         isLockedByFile: true,
         undoes: null,
         pullRequest: null,
@@ -92,7 +95,7 @@ test('shows the suggestions with their evidence and diff, applies, dismisses and
 
 test('applies prompt suggestions one by one or all at once, and offers a repository its own rule', async ({ yak, page }) => {
     const prompt = suggestions[1];
-    const rule = { ...prompt, id: 14, scope: 'acme/api', addsRepositoryRule: true, diff: [{ label: 'New rule in .yak/AGENTS.md', before: null, after: '- **Skip nits.** Skip style nits.' }] };
+    const rule = { ...prompt, id: 14, scope: 'acme/api', addsRepositoryRule: true, copiesInstructions: true, diff: [{ label: 'New rule in .yak/AGENTS.md', before: null, after: '- **Skip nits.** Skip style nits.' }] };
     const stale = { ...prompt, id: 15, canPrefillPrompt: false };
     await yak.open('pr-reviews/index', (props) => {
         props.filters.tab = 'suggestions';
@@ -100,6 +103,7 @@ test('applies prompt suggestions one by one or all at once, and offers a reposit
     });
 
     await expect(page.getByTestId('suggestion-14')).toContainText('.yak/AGENTS.md of acme/api');
+    await expect(page.getByTestId('suggestion-14')).toContainText('copies them into it');
     await expect(page.getByTestId('suggestion-apply-14')).toHaveCount(0);
     await expect(page.getByTestId('suggestion-15')).toContainText('make it by hand');
     await expect(page.getByTestId('suggestion-apply-15')).toHaveCount(0);

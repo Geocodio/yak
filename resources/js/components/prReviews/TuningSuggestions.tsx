@@ -44,7 +44,12 @@ function PromptNote({ suggestion }: { suggestion: ReviewTuningSuggestion }) {
             ? null
             : 'Every repository shares this prompt, so a change in the editor affects all their reviews.';
 
-    return note === null ? null : <p className="m-0 text-[12px] text-muted">{note}</p>;
+    return note === null ? null : (
+        <p className="m-0 text-[12px] text-muted">
+            {note}
+            {suggestion.copiesInstructions && ' The file is new and replaces the agent instructions saved in Yak, so the pull request copies them into it. Everyone who can see the repository can read them there.'}
+        </p>
+    );
 }
 
 function SuggestionCard({ suggestion, isApplyingAll }: { suggestion: ReviewTuningSuggestion; isApplyingAll: boolean }) {

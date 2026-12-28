@@ -179,6 +179,8 @@ export type ReviewTuningSuggestion = {
     canPrefillPrompt: boolean;
     /** The change is a rule in the `.yak/AGENTS.md` of the scope's repository, made in a pull request. */
     addsRepositoryRule: boolean;
+    /** The pull request also puts the agent instructions saved in Yak in the repository. */
+    copiesInstructions: boolean;
     isLockedByFile: boolean;
     undoes: string | null;
     pullRequest: { status: 'pending' | 'done' | 'failed'; message: string | null; url: string | null } | null;

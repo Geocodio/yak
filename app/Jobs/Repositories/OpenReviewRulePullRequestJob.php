@@ -74,8 +74,8 @@ class OpenReviewRulePullRequestJob extends RepositoryActionJob
         $slug = $repository->github_full_name;
         $existing = $github->findOpenPullRequestForBranchOrFail($installationId, $slug, self::BRANCH);
         // The file replaces the instructions saved in Yak, so a new file starts with them.
-        $current = $github->getFileContents($installationId, $slug, self::FILE, $existing === null ? $repository->default_branch : self::BRANCH)
-            ?? (string) $repository->agent_instructions;
+        $file = $github->getFileContents($installationId, $slug, self::FILE, $existing === null ? $repository->default_branch : self::BRANCH);
+        $current = $file ?? (string) $repository->agent_instructions;
         // A try that failed halfway may have written the rule already.
         $content = str_contains($current, $rule) ? $current : app(YakConfigFiles::class)->withReviewRule($current, $rule);
 
@@ -84,6 +84,10 @@ class OpenReviewRulePullRequestJob extends RepositoryActionJob
         }
 
         $reason = "{$rule}\n\n{$suggestion->why}";
+
+        if ($file === null && trim($current) !== '') {
+            $reason .= "\n\n**Also in this change:** " . self::FILE . ' is new and replaces the agent instructions saved in Yak for this repository, so it starts with a copy of them. Check that they may be read by everyone who can see this repository.';
+        }
 
         if ($existing === null) {
             $pullRequest = app(ConfigPullRequests::class)->open(

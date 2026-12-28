@@ -294,6 +294,7 @@ describe('a prompt suggestion for one repository', function () {
 
         $this->actingAs($this->admin)->get(route('pr-reviews', ['tab' => 'suggestions']))->assertInertia(fn (Assert $page) => $page
             ->where('tuning.suggestions.0.addsRepositoryRule', true)
+            ->where('tuning.suggestions.0.copiesInstructions', true)
             ->where('tuning.suggestions.0.diff', [['label' => 'New rule in .yak/AGENTS.md', 'before' => null, 'after' => '- **Skip nits.** Skip style nits.']]));
         $this->post(route('pr-reviews.suggestions.open-pull-request', $this->suggestion))->assertRedirect();
 
@@ -307,6 +308,7 @@ describe('a prompt suggestion for one repository', function () {
         ($this->openPullRequest)();
 
         ($this->assertWritten)("Use Pest.\n\n## Pull request reviews\n\n- **Skip nits.** Skip style nits.\n");
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/pulls') && str_contains($request['body'], 'starts with a copy of them'));
         expect($this->run->refresh()->status)->toBe('done')->and($this->suggestion->refresh()->state)->toBe('applied');
         // The daily prune deletes finished runs after a month.
         $this->run->delete();

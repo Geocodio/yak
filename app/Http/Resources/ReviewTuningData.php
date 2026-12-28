@@ -33,6 +33,7 @@ use Illuminate\Support\Collection;
  *     promptSlug: string|null,
  *     canPrefillPrompt: bool,
  *     addsRepositoryRule: bool,
+ *     copiesInstructions: bool,
  *     isLockedByFile: bool,
  *     undoes: string|null,
  *     pullRequest: array{status: 'pending'|'done'|'failed', message: string|null, url: string|null}|null,
@@ -96,6 +97,8 @@ final class ReviewTuningData
             'promptSlug' => $suggestion->kind === 'prompt' ? (string) ($suggestion->change['prompt'] ?? '') : null,
             'canPrefillPrompt' => $suggestion->kind === 'prompt' && $suggestions->proposedPrompt($suggestion) !== null,
             'addsRepositoryRule' => $rule !== null,
+            // The first rule creates the file, and the file replaces the instructions saved in Yak, so it starts with them.
+            'copiesInstructions' => $rule !== null && $repository !== null && filled($repository->agent_instructions) && $repository->storedSettings()->snapshot->file('AGENTS.md') === null,
             'isLockedByFile' => $isFileSet,
             'undoes' => $suggestion->reverts?->title,
             'pullRequest' => $run === null ? null : ['status' => $run['status'], 'message' => $run['message'], 'url' => is_string($run['result']['url'] ?? null) ? $run['result']['url'] : null],
