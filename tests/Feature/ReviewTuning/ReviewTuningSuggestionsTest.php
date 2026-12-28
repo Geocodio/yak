@@ -67,6 +67,7 @@ it('drops a suggestion that breaks a rule and keeps the others', function (array
     'no title' => [['title' => ' ']],
     'a prompt Yak does not edit' => [['kind' => 'prompt', 'change' => ['prompt' => 'system', 'edits' => [['find' => 'a', 'replace' => 'b']]]]],
     'a prompt edit without text to find' => [['kind' => 'prompt', 'change' => ['prompt' => 'tasks-review', 'edits' => [['find' => '', 'replace' => 'b']]]]],
+    'a repository rule for a prompt that does not read it' => [['scope' => 'acme/api', 'kind' => 'prompt', 'change' => ['prompt' => 'agents-concern-classifier', 'edits' => [['find' => 'a', 'replace' => 'b']]]]],
     'path filters without a repository' => [['kind' => 'path_excludes', 'change' => ['patterns' => ['a/**']]]],
     'a tier change of nothing known' => [['change' => ['values' => ['colour' => 'blue']]]],
     'a deep review change of an unknown specialist' => [['kind' => 'deep_review', 'change' => ['values' => ['specialists' => ['astrology' => ['enabled' => true]]]]]],
@@ -163,7 +164,7 @@ it('leaves the prompt and the suggestion alone when the change does not fit, doe
     'an echo that runs code' => [fn () => promptSuggestion(" {{ config('app.key') }}"), 'does not fit'],
     'a condition that runs code' => [fn () => promptSuggestion(" @if(config('app.key')) x @endif"), 'does not fit'],
     'a PHP tag' => [fn () => promptSuggestion(' <?php echo 1; ?>'), 'does not fit'],
-    'one repository' => [fn () => promptSuggestion(scope: 'acme/api'), 'pull request'],
+    'one repository' => [fn () => promptSuggestion(scope: 'acme/api'), 'one repository'],
 ]);
 
 it('applies all prompt suggestions the page showed, and leaves what does not fit', function () {
@@ -270,6 +271,12 @@ it('does not open the editor with an edit that adds code, or put code together f
     'a changed echo' => [[['find' => '$prTitle', 'replace' => "config('app.key')"]]],
     'two edits' => [[['find' => 'Braces: { a', 'replace' => 'Braces: {{ a()'], ['find' => 'a() }.', 'replace' => 'a() }}.']]],
 ]);
+
+it('makes no repository rule for a prompt that does not read the repository file', function () {
+    $suggestion = ReviewTuningSuggestion::factory()->prompt('agents-review-feedback-triage')->create(['scope' => 'acme/api']);
+
+    expect(app(ReviewTuningSuggestions::class)->repositoryRule($suggestion))->toBeNull();
+});
 
 it('says when a prompt edit no longer finds its text', function () {
     $suggestion = ReviewTuningSuggestion::factory()->prompt()->create(['change' => ['prompt' => 'tasks-review', 'edits' => [['find' => 'text that is not there', 'replace' => 'x']]]]);

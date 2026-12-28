@@ -139,7 +139,7 @@ final class ReviewTuningSuggestions
                     }
                 }
 
-                return is_string($slug) && in_array($slug, ReviewTuningInput::PROMPTS, true) && $edits !== [] ? ['prompt' => $slug, 'edits' => array_slice($edits, 0, 5)] : null;
+                return is_string($slug) && in_array($slug, $isRepository ? ReviewTuningInput::PROMPTS_WITH_REPOSITORY_RULES : ReviewTuningInput::PROMPTS, true) && $edits !== [] ? ['prompt' => $slug, 'edits' => array_slice($edits, 0, 5)] : null;
 
             case 'path_excludes':
                 $patterns = array_values(array_unique(array_filter(array_map(fn (mixed $pattern): string => is_string($pattern) ? trim($pattern) : '', (array) ($change['patterns'] ?? [])), fn (string $pattern): bool => $pattern !== '' && mb_strlen($pattern) <= 200)));
@@ -204,12 +204,12 @@ final class ReviewTuningSuggestions
 
     /**
      * The rule a prompt suggestion for one repository adds to that repository's `.yak/AGENTS.md`. Every repository shares
-     * the prompts, so the text the edits add becomes a rule there. Null when the suggestion is for every repository, or
-     * when the edits add no text that reads the same outside the prompt.
+     * the prompts, so the text the edits add becomes a rule there. Null when the suggestion is for every repository, when
+     * its prompt does not read that file, or when the edits add no text that reads the same outside the prompt.
      */
     public function repositoryRule(ReviewTuningSuggestion $suggestion): ?string
     {
-        if ($suggestion->kind !== 'prompt' || $suggestion->isGlobal()) {
+        if ($suggestion->kind !== 'prompt' || $suggestion->isGlobal() || ! in_array($suggestion->change['prompt'] ?? null, ReviewTuningInput::PROMPTS_WITH_REPOSITORY_RULES, true)) {
             return null;
         }
 
@@ -330,7 +330,7 @@ final class ReviewTuningSuggestions
     private function applyPrompt(ReviewTuningSuggestion $suggestion, User $by): void
     {
         if (! $suggestion->isGlobal()) {
-            throw new \InvalidArgumentException('Every repository shares this prompt. Open this suggestion as a pull request for its repository.');
+            throw new \InvalidArgumentException('Every repository shares this prompt, so a suggestion for one repository is not applied to it.');
         }
 
         $slug = (string) ($suggestion->change['prompt'] ?? '');
