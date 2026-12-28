@@ -235,7 +235,7 @@ export const SETTINGS_SECTIONS: SettingsNavSection[] = [
                 label: 'Automation limits',
                 icon: icon(Bot),
                 description: 'The limits that automations follow, and when you get your daily digest of them.',
-                keywords: ['guardrails', 'ceilings', 'digest'],
+                keywords: ['automations', 'guardrails', 'ceilings', 'digest'],
             },
         ],
     },

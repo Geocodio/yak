@@ -82,6 +82,9 @@ test.describe('on a wide screen', () => {
         await expect(panel.getByTestId('settings-nav-costs')).toBeVisible();
         await expect(panel.getByTestId('settings-nav-profile')).toHaveCount(0);
 
+        await search.fill('automations');
+        await expect(panel.getByTestId('settings-nav-automations')).toBeVisible();
+
         await search.fill('zebra');
         await expect(panel.getByTestId('settings-search-empty')).toContainText('No settings match "zebra"');
         await panel.getByRole('button', { name: 'Clear search' }).click();
