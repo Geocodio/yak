@@ -72,6 +72,11 @@ final class TaskStopSummary
             return new TaskStop(StopKind::YakStopped, 'The walkthrough checks still fail, so Yak did not record a video.', '');
         }
 
+        // What Yak recorded about its runner is the reason, also when an earlier reply is the last result.
+        if ($run->runner_failure !== null) {
+            return new TaskStop(StopKind::YakStopped, $run->runner_failure['summary'], $run->runner_failure['detail']);
+        }
+
         $result = TurnResult::toAgentRunResult($run);
 
         // A turn that broke off after a reply holds that reply as its result, which is no reason.
