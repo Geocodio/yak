@@ -49,6 +49,14 @@ export function QueuedMessages({ threadId, messages, arriving, viewer, queue, is
         }
     }, [messages, editingId, onEditingChange]);
 
+    // A failed send belongs to the turn it was meant for; the next turn starts without it.
+    const canTakeMessages = isWorking && !isOnComputer;
+    useEffect(() => {
+        if (!canTakeMessages) {
+            setFailedId(null);
+        }
+    }, [canTakeMessages, failedId]);
+
     if (messages.length === 0 && arriving.length === 0) {
         return null;
     }
@@ -117,7 +125,7 @@ export function QueuedMessages({ threadId, messages, arriving, viewer, queue, is
     const isShared = messages.some((message) => message.author !== null) || queue?.pause?.by != null;
     const pause = queue?.pause ?? null;
     const canResume = pause === null ? queue?.state === 'waiting' && queue.canResume && waitingCount > 0 : pause.canResume;
-    const canSend = (message: ThreadQueuedMessage) => isWorking && !isOnComputer && message.mode === 'queue' && message.canSwitch && message.canSteer;
+    const canSend = (message: ThreadQueuedMessage) => canTakeMessages && message.mode === 'queue' && message.canSwitch && message.canSteer;
 
     const labelOf = ({ messages: [first, ...others] }: QueuedGroup): string => {
         if (first.mode === 'steer') {

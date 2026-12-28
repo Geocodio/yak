@@ -82,7 +82,7 @@ for (const [why, reply] of [['the turn could not take it', undefined], ['the ser
     });
 }
 
-test('drops the failed send once a stop leaves no turn to send into', async ({ yak, page }) => {
+test('drops the failed send once a stop leaves no turn to send into, also for the next turn', async ({ yak, page }) => {
     await yak.open('thread/queue/waiting');
     await page.getByTestId('queued-message-send-1').click();
     await expect(page.getByTestId('queued-message-error-1')).toBeVisible();
@@ -94,6 +94,15 @@ test('drops the failed send once a stop leaves no turn to send into', async ({ y
 
     await expect(page.getByTestId('queued-message-error-1')).toHaveCount(0);
     await expect(page.getByTestId('queued-message-1')).toBeVisible();
+
+    yak.answer('POST', '/threads/thread01/messages', () => {
+        yak.props.composer.state = 'working';
+    });
+    await page.getByTestId('thread-composer-input').fill('carry on');
+    await page.getByTestId('thread-composer-input').press('Enter');
+
+    await expect(page.getByTestId('queued-message-send-1')).toBeVisible();
+    await expect(page.getByTestId('queued-message-error-1')).toHaveCount(0);
 });
 
 test('offers to send now only what a running turn can take', async ({ yak, page }) => {
