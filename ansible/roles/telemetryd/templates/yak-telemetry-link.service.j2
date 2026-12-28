@@ -1,0 +1,9 @@
+# Managed by Ansible (roles/telemetryd).
+[Unit]
+Description=Forward the telemetry connections of the runners
+Requires=yak-telemetry-link.socket
+After=yak-telemetry-link.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd 127.0.0.1:4319
+DynamicUser=true

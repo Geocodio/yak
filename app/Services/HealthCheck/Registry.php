@@ -3,6 +3,7 @@
 namespace App\Services\HealthCheck;
 
 use App\Channels\ChannelRegistry;
+use App\Services\Sandboxes\SandboxServers;
 use InvalidArgumentException;
 
 class Registry
@@ -25,6 +26,7 @@ class Registry
         'repositories' => RepositoriesCheck::class,
         'webhook-signatures' => WebhookSignaturesCheck::class,
         'telemetry' => TelemetryCheck::class,
+        'sandbox-servers' => SandboxServersCheck::class,
     ];
 
     /**
@@ -33,7 +35,7 @@ class Registry
      *
      * @var list<string>
      */
-    private const INLINE_CHECKS = ['queue-worker', 'redis', 'last-task-completed', 'video-render', 'voiceover', 'claude-accounts', 'webhook-signatures', 'telemetry'];
+    private const INLINE_CHECKS = ['queue-worker', 'redis', 'last-task-completed', 'video-render', 'voiceover', 'claude-accounts', 'webhook-signatures', 'telemetry', 'sandbox-servers'];
 
     public static function runsInRequest(string $id): bool
     {
@@ -55,7 +57,7 @@ class Registry
     public function forSection(HealthSection $section): array
     {
         if ($section === HealthSection::System) {
-            return array_values(array_map(fn (string $class): HealthCheck => app($class), self::SYSTEM_CHECKS));
+            return array_values(array_map(fn (string $class): HealthCheck => app($class), $this->systemChecks()));
         }
 
         return $this->channelChecks();
@@ -63,8 +65,8 @@ class Registry
 
     public function get(string $id): HealthCheck
     {
-        if (isset(self::SYSTEM_CHECKS[$id])) {
-            return app(self::SYSTEM_CHECKS[$id]);
+        if (isset($this->systemChecks()[$id])) {
+            return app($this->systemChecks()[$id]);
         }
 
         foreach ($this->channelChecks() as $check) {
@@ -85,9 +87,21 @@ class Registry
     public function ids(): array
     {
         return array_merge(
-            array_keys(self::SYSTEM_CHECKS),
+            array_keys($this->systemChecks()),
             array_map(fn (HealthCheck $c): string => $c->id(), $this->channelChecks()),
         );
+    }
+
+    /**
+     * With one server there is nothing to say about servers.
+     *
+     * @return array<string, class-string<HealthCheck>>
+     */
+    private function systemChecks(): array
+    {
+        return count(app(SandboxServers::class)->names()) > 1
+            ? self::SYSTEM_CHECKS
+            : array_diff_key(self::SYSTEM_CHECKS, ['sandbox-servers' => true]);
     }
 
     /**

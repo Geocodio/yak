@@ -8,7 +8,7 @@ On a phone, a bar at the bottom edge takes the place of the rail, with **Threads
 
 ## Home
 
-The Yak logo and `/` open home, where you start a new thread. On a phone, home is your list of threads as soon as you have one. If you have not connected GitHub yet, home first asks you to connect your GitHub account, because Yak shows you the repositories that you can open there. On a new installation a checklist follows (Add a repository, Add a Claude account, and an optional Connect a channel). Otherwise you get the new thread form. A slim setup bar above the pages says what is left for you: connect your own Claude account, set up [Teleport](teleport.md), replace a token that stopped working, or (for admins) add the shared Yak account. You can dismiss the neutral reminders.
+The Yak logo and `/` open home (with [Ask Yak](ask-yak.md) on, the yak in the place of the logo opens your conversation, and **Threads** or `G H` opens home), where you start a new thread. On a phone, home is your list of threads as soon as you have one. If you have not connected GitHub yet, home first asks you to connect your GitHub account, because Yak shows you the repositories that you can open there. On a new installation a checklist follows (Add a repository, Add a Claude account, and an optional Connect a channel). Otherwise you get the new thread form. A slim setup bar above the pages says what is left for you: connect your own Claude account, set up [Teleport](teleport.md), replace a token that stopped working, or (for admins) add the shared Yak account. You can dismiss the neutral reminders.
 
 When Linear is connected, your tickets stand beside the form, or under it on a narrow screen. See [Start from a ticket](channels.md#start-from-a-ticket).
 
@@ -24,7 +24,7 @@ The command palette runs actions, jumps to pages and finds threads, repositories
 
 ### The empty palette
 
-With nothing typed, the palette lists every action that can run now, in groups. The group for the page you are on comes first (for example **This thread**), then **Create**, **Go to**, **View**, **Settings**, **Look** and **Help**. Threads, repositories and pull requests do not appear until you type.
+With nothing typed, the palette lists every action that can run now, in groups. The group for the page you are on comes first (for example **This thread**), then **Create**, **Go to**, **View**, **Settings**, **Look** and **Help**. Threads, repositories and pull requests do not appear until you type. With [Ask Yak](ask-yak.md) on, your conversation is the first row.
 
 ### What typing finds
 
@@ -90,13 +90,14 @@ Hover a row, or move the keyboard focus to it, to see everything else: the full 
 
 ### Keyboard shortcuts
 
-Hotkeys do not fire while a dialog or menu is open. Only `Cmd+K` and `Cmd+Shift+O` (`Ctrl` elsewhere) also work while you type in a field. Press `?` to open the full list in a dialog.
+Hotkeys do not fire while a dialog or menu is open. Only `Cmd+K`, `Cmd+J` and `Cmd+Shift+O` (`Ctrl` elsewhere) also work while you type in a field. Press `?` to open the full list in a dialog.
 
 Keys written as `G H` are sequences: press `G`, then `H`. The second key must follow within one second, or the sequence starts over.
 
 | Group | Keys | Action |
 | --- | --- | --- |
 | General | `Cmd+K` / `Ctrl+K` | Open the command palette |
+| General | `Cmd+J` / `Ctrl+J` | Open or close your [conversation with Yak](ask-yak.md), if it is on |
 | General | `?` | Keyboard shortcuts |
 | General | `Cmd+Shift+O` / `Ctrl+Shift+O` | New thread |
 | General | `[` | Toggle the sidebar |
@@ -120,6 +121,7 @@ Keys inside the open palette:
 | Keys | Action |
 | --- | --- |
 | `Enter` | Run the selected action |
+| `Cmd+Enter` / `Ctrl+Enter` | Ask Yak and open the conversation, if [Ask Yak](ask-yak.md) is on |
 | `Tab` | More actions for a result |
 | `Backspace` | Go back one step |
 | `Esc` | Close |
@@ -173,11 +175,24 @@ Charts of how Yak performs over the last 7, 30 or 90 days, filtered by repositor
 
 ### Costs
 
-Spend by day, week or month, filtered by repository and source. Claude Code figures are estimates at API list price, not a bill, because subscription accounts cover them. A separate "API-billed spend" card shows real Anthropic API usage by Yak itself (for example repository routing and notification copy). The page also shows tasks, average cost and duration, success and clarification rates, PR merge rate, and walkthrough video renders.
+Spend by day, week or month, filtered by repository and source. Claude Code figures are estimates at API list price, not a bill, because subscription accounts cover them. A separate "API-billed spend" card shows real Anthropic API usage by Yak itself (for example repository routing and notification copy). The page also shows tasks, average cost and duration, success and clarification rates, PR merge rate, and walkthrough video renders. Questions to [Ask Yak](ask-yak.md) are a source of their own, for everyone together.
 
 ### Health
 
 Live checks of everything Yak depends on, in two groups: System (queue worker, Redis, disk, sandbox host, Claude accounts, repositories, webhook signatures, video render, telemetry) and Channels (one check per channel). Checks run against the real dependency, so a full pass takes a few seconds. Choose **Refresh all** to rerun them, or refresh one row. Failing rows link to the matching docs.
+
+### System
+
+The machines that run Yak and its sandboxes, followed by queues, requests, traces, logs and errors for the installation. Every member sees it.
+
+It opens on **Servers**:
+
+- With one server, the page shows its memory, CPU and sandbox disk now, the charts over time, and the log of the machine.
+- With [sandbox servers](setup.md#add-a-sandbox-server) added, the page lists all servers and draws one line per server in each chart. Open a server for its own values, charts and log.
+- A server with templates shows how many are ready. Admins see the list, with the reason when a copy failed and **Try again**.
+- Admins also see which sandboxes are awake.
+
+The values at the top do not need telemetry. The charts and the logs do: they are off when the server config sets `TELEMETRY_ENABLED=false` or `TELEMETRY_UI_ENABLED=false`.
 
 ## Settings
 
@@ -215,4 +230,3 @@ A look is yours alone. It is saved on your account, so it is the same on all you
 - **Video walkthroughs**: how the walkthrough attached to each PR looks: fonts, logo, progress bar and, when `ELEVENLABS_API_KEY` is set, voiceover. Changes apply to the next render. See [Video walkthroughs](video-walkthroughs.md).
 - **People** (admins only): everyone who has signed in, with a role of Admin or Member. Admins change roles here. Nobody changes their own role, and an admin set in the server config is locked. See [Claude accounts](claude-accounts.md#admins).
 - **Channels**: Slack, Linear, Sentry, email, GitHub and Drone CI with their status, a Required badge on GitHub and a link to the setup docs. The email row shows the address to forward mail to. See [Channels](channels.md).
-- **System**: host resources, queues, requests, traces, logs and errors for the Yak installation, with navigation between them. Yak admins also see which sandboxes are awake.

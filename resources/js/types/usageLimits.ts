@@ -69,7 +69,7 @@ export type UsageLimitsPage = {
 
 export type Threshold = 75 | 90 | 100;
 
-export type UsageGroup = 'deep' | 'fast' | 'thread' | 'setup';
+export type UsageGroup = 'deep' | 'fast' | 'thread' | 'setup' | 'ask';
 
 export type UsageTotals = { runs: number; costUsd: number };
 

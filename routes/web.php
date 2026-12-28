@@ -28,6 +28,8 @@ use App\Http\Controllers\Api\Cli\ThreadLookupController;
 use App\Http\Controllers\AppEmbed\SessionController as AppEmbedSessionController;
 use App\Http\Controllers\ArtifactController;
 use App\Http\Controllers\AskController;
+use App\Http\Controllers\AskPictureController;
+use App\Http\Controllers\AskThreadController;
 use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\Auth\LinearOAuthController;
 use App\Http\Controllers\Automations\AutomationController;
@@ -87,7 +89,9 @@ use App\Http\Controllers\Repositories\RepositoryDatasetController;
 use App\Http\Controllers\Repositories\RepositoryRunController;
 use App\Http\Controllers\Repositories\RepositorySettingsController;
 use App\Http\Controllers\Repositories\SentryAlertController;
+use App\Http\Controllers\RetryTemplateCopyController;
 use App\Http\Controllers\ReviewPillController;
+use App\Http\Controllers\ServersController;
 use App\Http\Controllers\Settings\ConnectionController;
 use App\Http\Controllers\Settings\ConnectionSignInController;
 use App\Http\Controllers\Settings\McpServerController;
@@ -376,6 +380,9 @@ Route::middleware(['auth'])->group(function () {
     Route::post('changelog/dismiss', [ChangelogController::class, 'dismiss'])->name('changelog.dismiss');
 
     Route::get('health', [HealthController::class, 'index'])->name('health');
+    Route::get('system/servers', [ServersController::class, 'index'])->name('servers.index');
+    Route::get('system/servers/{server}', [ServersController::class, 'show'])->name('servers.show');
+    Route::post('system/servers/{server}/copies/{copy}/retry', RetryTemplateCopyController::class)->middleware('can:manageYak')->name('servers.copies.retry');
     Route::get('system/{path?}', SystemController::class)->where('path', '.*')->name('system');
     Route::post('health/refresh', [HealthController::class, 'refreshAll'])->name('health.refresh');
     Route::post('health/{check}/refresh', [HealthController::class, 'refreshOne'])->name('health.check.refresh');
@@ -436,6 +443,9 @@ Route::middleware(['auth'])->group(function () {
     Route::middleware(EnsureAskIsOn::class)->prefix('ask')->name('ask.')->group(function (): void {
         Route::get('messages', [AskController::class, 'index'])->name('index');
         Route::post('messages', [AskController::class, 'store'])->middleware('throttle:30,1')->name('store');
+        Route::get('pictures/{picture}', AskPictureController::class)->whereNumber('picture')->name('pictures.show');
+        Route::post('seen', [AskController::class, 'seen'])->name('seen');
+        Route::post('threads', AskThreadController::class)->middleware('throttle:30,1')->name('threads.store');
         Route::post('messages/{message}/stop', [AskController::class, 'stop'])->whereNumber('message')->name('stop');
     });
     Route::get('pr-reviews', PrReviewFeedbackController::class)->name('pr-reviews');

@@ -2,6 +2,7 @@ import { threadIdOfUrl } from '@/components/shell/threadUrl';
 import { usePage } from '@inertiajs/react';
 import { cn, useBrandFavicon } from '@geocodio/console-ui';
 import type { ReactNode } from 'react';
+import { AskStage } from '@/ask/AskStage';
 import { ConnectAccountBanners } from '@/components/async/ConnectAccountBanners';
 import { AppCommandPalette } from '@/components/AppCommandPalette';
 import { EmbedBridge } from '@/embed/EmbedBridge';
@@ -39,6 +40,7 @@ function PanelFrameShell({ url, children }: { url: string; children: ReactNode }
 export function AppLayout({ children }: { children: ReactNode }) {
     const { props, url } = usePage<SharedProps>();
     const isThreadPage = threadIdOfUrl(url) !== null;
+    const askPersonId = props.hasAsk === true ? (props.auth.user?.id ?? null) : null;
     const activeTaskCount = props.nav?.activeTaskCount ?? 0;
     // On a phone, and on a thread page below `lg`, toasts sit at the top, clear of the composer and the tab bar, whatever
     // their height. Elsewhere up to `lg` they sit above the tab bar.
@@ -85,8 +87,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
     // and the content column pads itself clear of the status bar when Yak
     // runs from the home screen under `viewport-fit=cover`. From `lg` the
     // sidebar clears the left edge, where a phone on its side has its camera, and the content column the right one.
-    return (
-        <div className="flex h-dvh w-full flex-col lg:flex-row" data-testid="app-shell">
+    const shell = (
+        <div className={cn('flex w-full flex-col lg:flex-row', askPersonId === null ? 'h-dvh' : 'h-full')} data-testid="app-shell">
             <Sidebar />
             <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-app pt-[env(safe-area-inset-top)] lg:pr-[env(safe-area-inset-right)] lg:pb-[env(safe-area-inset-bottom)]" data-testid="app-content">
                 <UpdateStrip />
@@ -109,4 +111,6 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <OpenInMacApp />
         </div>
     );
+
+    return askPersonId === null ? shell : <AskStage userId={askPersonId}>{shell}</AskStage>;
 }

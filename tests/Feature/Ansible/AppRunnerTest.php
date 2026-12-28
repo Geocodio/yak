@@ -184,8 +184,8 @@ it('leaves a deploy without runners as it was', function () use ($role, $ansible
     ]));
 })->skip($withoutAnsible, 'ansible-playbook is not installed');
 
-it('checks from the app container that each runner answers, in the last play', function () use ($role) {
-    $play = collect(Yaml::parseFile(base_path('ansible/playbook.yml')))->last();
+it('checks from the app container that each runner answers, after the main play', function () use ($role) {
+    $play = collect(Yaml::parseFile(base_path('ansible/playbook.yml')))->firstWhere('name', 'Check the brokers of the runners');
     [$list, $check] = Yaml::parseFile($role('yak-container/tasks/runner-check.yml'));
 
     expect(collect($play['tasks'])->last()['ansible.builtin.import_role'])->toBe(['name' => 'yak-container', 'tasks_from' => 'runner-check'])

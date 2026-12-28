@@ -43,6 +43,7 @@ Schedule::call(fn () => app(FallbackAccounts::class)->apply())->everyFifteenMinu
 Schedule::call(fn () => CheckUsageLimitJob::dispatchForLimitedAccounts())->everyFifteenMinutes()->name('claude-accounts:check-usage-limits')->withoutOverlapping(10);
 Schedule::command('yak:update-plugins')->hourly()->withoutOverlapping(120);
 Schedule::command('yak:cleanup-sandboxes')->hourly();
+Schedule::command('yak:sandbox-servers')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:rebuild-stale-templates')->everyFiveMinutes()->withoutOverlapping(30);
 Schedule::command('threads:record-dust')->hourly()->withoutOverlapping(30);
 Schedule::command('threads:close-quiet-replies')->everyFifteenMinutes()->withoutOverlapping(15);
