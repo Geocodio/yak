@@ -288,7 +288,7 @@ class VisibilityRoutes
             // One server and its template copies, with the totals that the swept servers.index shows; ServersPageTest covers that members see no repository name.
             'servers.show', 'servers.copies.retry',
             // Review settings and the answers to the weekly tuning suggestions: admin pages, no thread data.
-            'settings.pr-review', 'settings.pr-review.update', 'settings.pr-review.reset', 'pr-reviews.suggestions.apply', 'pr-reviews.suggestions.dismiss', 'pr-reviews.suggestions.open-pull-request',
+            'settings.pr-review', 'settings.pr-review.update', 'settings.pr-review.reset', 'pr-reviews.suggestions.apply', 'pr-reviews.suggestions.apply-prompts', 'pr-reviews.suggestions.dismiss', 'pr-reviews.suggestions.open-pull-request',
             // A rating of a finding of a review: written for the person who rates, no thread data comes back.
             'review-findings.rating',
             // Account usage readings, no thread data; UsageLimitsPageTest covers that a person sees only their own and the shared accounts.
