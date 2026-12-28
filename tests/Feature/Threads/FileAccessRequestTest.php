@@ -58,11 +58,16 @@ test('a request from a file link returns to the file, which loads in full once a
     $this->from($link)->post(route('threads.access-requests.store', $this->thread->public_id))->assertRedirect($link);
     $this->get($link)->assertForbidden()->assertInertia(fn (Assert $page) => $page->where('request', 'pending'));
 
-    app(ThreadSharing::class)->apply($this->thread, $this->owner, ThreadShareMode::People, [$this->person->id]);
-    $version = $this->get(route('threads.show', $this->thread))->inertiaPage()['version'];
+    $poll = ['X-Inertia' => 'true', 'X-Inertia-Version' => $this->get($link)->inertiaPage()['version']];
 
     foreach ($this->links as $link) {
-        $this->get($link, ['X-Inertia' => 'true', 'X-Inertia-Version' => $version])->assertStatus(409)->assertHeader('X-Inertia-Location', $link);
+        $this->get($link, $poll)->assertForbidden()->assertHeader('X-Inertia', 'true')->assertHeaderMissing('X-Inertia-Location');
+    }
+
+    app(ThreadSharing::class)->apply($this->thread, $this->owner, ThreadShareMode::People, [$this->person->id]);
+
+    foreach ($this->links as $link) {
+        $this->get($link, $poll)->assertStatus(409)->assertHeader('X-Inertia-Location', $link);
     }
 });
 
