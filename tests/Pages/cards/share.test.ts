@@ -236,6 +236,32 @@ test.describe('a thread that does not open for the person', () => {
         await expect(page.getByText('This page opens the file when Priya says yes')).toBeVisible();
     });
 
+    test('a file that downloads is loaded once when access is given', async ({ yak, page }) => {
+        await page.clock.install();
+        await yak.open('thread/cards/unavailable-file', (props) => {
+            Object.assign(props, { request: 'pending' });
+        });
+        await expect(page.getByRole('heading', { name: 'Request sent' })).toBeVisible();
+        const { pathname, href } = new URL(page.url());
+        let polls = 0;
+        yak.answer('GET', pathname, (_sent, headers): { status?: number; body?: string; headers: Record<string, string> } => {
+            if (headers['x-inertia'] !== 'true') {
+                return { body: 'a,b', headers: { 'Content-Disposition': 'attachment; filename="export.csv"' } };
+            }
+
+            polls += 1;
+
+            return { status: 409, headers: { 'X-Inertia-Location': href } };
+        });
+
+        const download = page.waitForEvent('download');
+        await page.clock.runFor(10_000);
+        await download;
+        await page.clock.runFor(30_000);
+
+        expect(polls).toBe(1);
+    });
+
     test('says when any other page does not exist', async ({ yak, page }) => {
         await yak.open('thread/cards/unavailable-missing', (props) => {
             Object.assign(props, { subject: 'page' });

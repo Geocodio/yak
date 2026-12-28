@@ -52,11 +52,22 @@ export default function Unavailable(props: Props) {
     const { start, stop } = usePoll(POLL_MS, { only: ['state', 'threadId', 'owner', 'request'], showProgress: false }, { autoStart: false });
 
     useEffect(() => {
-        if (isPending) {
-            start();
+        if (!isPending) {
+            return;
         }
 
-        return stop;
+        start();
+        // A file that downloads leaves this page open, and every further poll would download it again.
+        const removeListener = router.on('location', ({ detail }) => {
+            if (!detail.versionChange && detail.url.pathname === window.location.pathname) {
+                stop();
+            }
+        });
+
+        return () => {
+            removeListener();
+            stop();
+        };
         // start and stop are new functions on every render.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isPending]);
