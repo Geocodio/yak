@@ -1,4 +1,5 @@
 import type { Page } from 'playwright/test';
+import { pngBase64 } from '../composer/helpers.ts';
 import { expect, savedPage, test, type PropsOf, type Yak } from '../support/yak.ts';
 
 /* What a person does on the screen of an idea. The server is `ideas/thread-with-page`. */
@@ -184,6 +185,7 @@ test.describe('with room for both', () => {
     });
 
     test('the line of an image opens that version over the page, and the line of a zip downloads it', async ({ yak, page }) => {
+        await page.route('**/files/CHART**', (route) => route.fulfill({ body: Buffer.from(pngBase64, 'base64'), contentType: 'image/png' }));
         await open(yak, (idea) => {
             const sketch = idea.sharedFiles.find((file: { name: string }) => file.name === 'first-sketch.html')!;
             const saved = { ...idea.sharedFiles.find((file: { id: string }) => file.id === invoices)!.versions[0], version: 2 };
