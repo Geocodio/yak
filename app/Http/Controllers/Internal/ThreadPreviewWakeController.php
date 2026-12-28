@@ -49,7 +49,7 @@ class ThreadPreviewWakeController
 
         $this->activity->record($thread);
 
-        $outcome = $this->waker->requestWake($thread);
+        $outcome = $this->waker->requestWake($thread, acceptsExpiredCheck: true);
 
         $port = $outcome->port;
 

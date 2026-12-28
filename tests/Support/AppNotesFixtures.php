@@ -21,7 +21,7 @@ require_once __DIR__ . '/../Feature/Threads/Notes/NoteTestHelpers.php';
 function appNotesFixtureHtml(Request $request, string $variant, float $lateSeconds = 0, ?string $parent = null): string
 {
     $parent ??= 'http://127.0.0.1:' . $request->getPort();
-    $tag = '<script src="/yak-notes.js" nonce="yaknotes" data-yak-parent="' . e($parent) . '" defer></script>';
+    $tag = '<script src="/yak-notes.js" nonce="yaknotes" data-yak-parent="' . e($parent) . '"></script>';
 
     $notesScript = match (true) {
         $variant === 'strict' && $lateSeconds > 0 => '<script>setTimeout(function () { var tag = document.createElement("script"); tag.src = "/yak-notes.js"; tag.setAttribute("data-yak-parent", ' . json_encode($parent) . '); document.head.appendChild(tag); }, ' . (int) ($lateSeconds * 1000) . ');</script>',

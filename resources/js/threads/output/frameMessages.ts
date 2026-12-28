@@ -13,10 +13,14 @@ export type FrameMessage =
     | { type: 'yak.notes.pointer'; anchor: FrameAnchor | null; x: number; y: number; mode: 'point' | 'note' }
     | { type: 'yak.notes.key'; key: 'n' | 'Escape' }
     | { type: 'yak.notes.typing'; on: boolean }
-    | { type: 'yak.notes.location'; path: string };
+    | { type: 'yak.notes.location'; path: string }
+    | { type: 'yak.notes.empty'; on: boolean; error: string | null }
+    /** Sent by the preview proxy's own page, shown while the app does not answer. `on` is false when it makes way for the app. */
+    | { type: 'yak.preview.unreachable'; on: boolean };
 
 const MAX_SELECTOR = 1024;
 const MAX_TEXT = 200;
+const MAX_ERROR = 300;
 const MAX_ITEMS = 500;
 const TAG = /^[a-z][a-z0-9-]{0,31}$/;
 const MAX_PATH = 1024;
@@ -68,6 +72,13 @@ export function readAnchor(value: unknown): FrameAnchor | null {
 /** A length in pixels, or null when the page runs an older script or sends something else. */
 function readLength(value: unknown): number | null {
     return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+/** The page's own error text on one line, without control or invisible characters, so that a person sees all of what a message to Yak quotes. */
+function readError(value: unknown): string | null {
+    const text = typeof value === 'string' ? value.slice(0, MAX_ERROR).replace(/[\s\p{C}\p{Default_Ignorable_Code_Point}]+/gu, ' ').trim() : '';
+
+    return text === '' ? null : text;
 }
 
 /** A message from the frame, or null when it is not one of ours or breaks a cap. The file inside the frame can post anything. */
@@ -142,6 +153,10 @@ export function readFrameMessage(data: unknown): FrameMessage | null {
             return typeof data.on === 'boolean' ? { type: data.type, on: data.on } : null;
         case 'yak.notes.location':
             return typeof data.path === 'string' && isSafePreviewPath(data.path) ? { type: data.type, path: data.path } : null;
+        case 'yak.notes.empty':
+            return typeof data.on === 'boolean' ? { type: data.type, on: data.on, error: readError(data.error) } : null;
+        case 'yak.preview.unreachable':
+            return typeof data.on === 'boolean' ? { type: data.type, on: data.on } : null;
         default:
             return null;
     }

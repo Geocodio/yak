@@ -73,6 +73,8 @@ export class Yak {
     readonly sent: SentRequest[] = [];
     /** The videos that the page loaded. */
     readonly clips: string[] = [];
+    /** Set by a test whose page throws on purpose: errors that match do not fail it. */
+    expectedErrors: RegExp | null = null;
     private readonly pages = new Map<string, SavedPage>();
     private readonly customAnswers: Array<{ method: string; path: RegExp; answer: Answering }> = [];
     private current: SavedPage | null = null;
@@ -275,7 +277,7 @@ export const test = base.extend<{ live: LiveHub; yak: Yak; join: () => Promise<Y
         const yak = new Yak(page, live);
         const errors: Error[] = [];
         // WebKit reports a request that a new page cut off as an error of the old page.
-        page.on('pageerror', (error) => /due to access control checks/.test(error.message) || errors.push(error));
+        page.on('pageerror', (error) => /due to access control checks/.test(error.message) || yak.expectedErrors?.test(error.message) || errors.push(error));
         await provideRandomUuid(page);
         await page.route('**/*', (route) => yak.handle(route));
         await live.attach(page);
