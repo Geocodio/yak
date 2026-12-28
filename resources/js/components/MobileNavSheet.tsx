@@ -81,7 +81,7 @@ export function MobileNavSheet() {
             </div>
             {props.nav?.hasLinearTickets && (
                 // Home on a phone is the thread list, so the tickets are reached on the page of a new thread.
-                <Link href={newThreadPage.url()} className="mt-2 flex h-11 items-center gap-2 rounded-control px-2 text-[15px] text-muted hover:bg-panel-2 hover:text-body" data-testid="mobile-nav-linear">
+                <Link href={`${newThreadPage.url()}#linear-tickets`} onClick={() => setOpen(false)} className="mt-2 flex h-11 items-center gap-2 rounded-control px-2 text-[15px] text-muted hover:bg-panel-2 hover:text-body" data-testid="mobile-nav-linear">
                     <SquareKanban size={18} />
                     Linear tickets
                 </Link>

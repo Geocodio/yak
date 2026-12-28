@@ -331,7 +331,15 @@ test.describe('on a phone', () => {
             props.nav = { ...(props.nav as object), hasLinearTickets: true };
         });
         await page.getByTestId('mobile-nav-trigger').click();
-        await expect(page.getByTestId('mobile-nav-linear')).toHaveAttribute('href', /\/threads\/new$/);
+        await expect(page.getByTestId('mobile-nav-linear')).toHaveAttribute('href', /\/threads\/new#linear-tickets$/);
+
+        // On the page itself the address does not change, so the tap has to close the drawer.
+        await yak.open('threads/new', (props) => {
+            props.nav = { ...(props.nav as object), hasLinearTickets: true };
+        });
+        await page.getByTestId('mobile-nav-trigger').click();
+        await page.getByTestId('mobile-nav-linear').click();
+        await expect(page.getByTestId('mobile-nav')).toHaveCount(0);
     });
 
     for (const [name, isDesktopSession] of [['inside the Mac app', true], ['in a browser', false]] as const) {
