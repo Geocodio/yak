@@ -31,6 +31,7 @@ use Database\Factories\YakTaskFactory;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Attributes\ScopedBy;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -118,6 +119,9 @@ class YakTask extends Model
     /** The key in `context` that is true when an outside text had set off the work of that thread. */
     public const string STARTED_FROM_OUTSIDE_TEXT = 'started_from_outside_text';
 
+    /** The bytes a text column holds in MariaDB. */
+    private const int ERROR_LOG_BYTES = 65_535;
+
     protected $table = 'tasks';
 
     protected $guarded = [];
@@ -179,6 +183,16 @@ class YakTask extends Model
             'failure_kind' => ReviewFailureKind::class,
             'resets_at' => 'datetime',
         ];
+    }
+
+    /**
+     * An error can quote a whole SQL statement. It is cut to fit, so recording a failure never fails itself.
+     *
+     * @return Attribute<string|null, string|null>
+     */
+    protected function errorLog(): Attribute
+    {
+        return Attribute::make(set: fn (?string $value): ?string => $value === null ? null : mb_strcut($value, 0, self::ERROR_LOG_BYTES));
     }
 
     public function isTeleport(): bool
