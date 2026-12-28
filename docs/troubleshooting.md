@@ -154,7 +154,7 @@ Run the full playbook first: its message names the runner and the step. Setup is
 | `... is left out of the app` | The main server holds no certificate of the runner. Run the full playbook and read the first failure of that runner. |
 | `The Yak container does not reach the Incus of ...` | Run the full playbook. On the runner, check `systemctl status incus` and `ufw status` for port 8443. |
 | `The network ... already has a route` | Choose another `yak_runner_subnet`. |
-| `Incus on this server does not respond` | An Incus command on the runner reached its time limit, so Yak gives it no new work for 5 minutes. If it comes back, run `systemctl status incus` and `journalctl -u incus` on the runner, and check the free space of its storage pool. |
+| `Incus on this server does not respond` | An Incus command on the runner reached its time limit, or Incus could not make a sandbox, so Yak gives it no new work for 5 minutes. If it comes back, run `systemctl status incus` and `journalctl -u incus` on the runner, and check the free space of its storage pool. |
 
 ## Redis memory is full
 

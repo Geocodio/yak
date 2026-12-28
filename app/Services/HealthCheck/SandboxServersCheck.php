@@ -10,8 +10,8 @@ use App\Services\Sandboxes\SandboxServers;
 use Carbon\CarbonImmutable;
 
 /**
- * Says which runner servers give no answer, which have an Incus that does not respond, and which template copies failed. It reads Redis and the
- * database only, so it answers inside the request.
+ * Says which runner servers give no answer, which have an Incus that does not respond, and which
+ * template copies failed. It reads Redis and the database only, so it answers inside the request.
  */
 class SandboxServersCheck implements HealthCheck
 {
