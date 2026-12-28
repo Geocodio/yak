@@ -12,7 +12,7 @@ use App\Services\ConfigPullRequests;
 use App\Services\RepositoryConfigParser;
 use App\Services\ReviewTuning\ReviewTuningSuggestions;
 use App\Services\YakConfigFiles;
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 
 /**
  * Opens the pull request that adds the rule of a review tuning suggestion for one repository to its `.yak/AGENTS.md`,
@@ -26,6 +26,9 @@ class OpenReviewRulePullRequestJob extends RepositoryActionJob
 
     private const TITLE = 'Add rules for Yak reviews';
 
+    /** Each wait for another rule of the repository counts as a try. `handle()` catches what goes wrong, so nothing else is tried again. */
+    public int $tries = 60;
+
     public function __construct(int $actionRunId, public readonly int $suggestionId, public readonly int $userId)
     {
         parent::__construct($actionRunId);
@@ -36,17 +39,20 @@ class OpenReviewRulePullRequestJob extends RepositoryActionJob
         return "tune-rule:{$suggestion->id}";
     }
 
-    protected function perform(ActionRun $run, Repository $repository): array
+    /**
+     * Two rules for one repository share a branch, so the second goes back to the queue and builds on the first later.
+     * The worker is free in the meantime.
+     *
+     * @return list<WithoutOverlapping>
+     */
+    public function middleware(): array
     {
-        // Two rules for one repository share a branch, so the second waits and builds on the first.
-        return Cache::lock("review-rules-pull-request:{$repository->id}", $this->timeout)
-            ->block(60, fn (): array => $this->addRule($run, $repository));
+        $repositoryId = ActionRun::query()->whereKey($this->actionRunId)->value('subject_id');
+
+        return [(new WithoutOverlapping("review-rules:{$repositoryId}"))->releaseAfter(3)->expireAfter($this->timeout)];
     }
 
-    /**
-     * @return array{number: int, url: string, created: bool}
-     */
-    private function addRule(ActionRun $run, Repository $repository): array
+    protected function perform(ActionRun $run, Repository $repository): array
     {
         $suggestion = ReviewTuningSuggestion::query()->findOrFail($this->suggestionId);
         $suggestions = app(ReviewTuningSuggestions::class);

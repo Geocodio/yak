@@ -28,6 +28,7 @@ use App\Services\RepositoryConfigParser;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -338,6 +339,22 @@ describe('a prompt suggestion for one repository', function () {
         Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/git/blobs'));
         Http::assertSent(fn (Request $request): bool => $request->method() === 'PATCH' && str_contains($request['body'], 'Skip style nits.'));
         expect($this->suggestion->refresh()->state)->toBe('applied');
+    });
+
+    it('goes back to the queue while another rule for the repository is written', function () {
+        $job = (new OpenReviewRulePullRequestJob($this->run->id, $this->suggestion->id, $this->admin->id))->withFakeQueueInteractions();
+        [$middleware] = $job->middleware();
+        $lock = Cache::lock($middleware->getLockKey($job), 60);
+        $lock->get();
+
+        $middleware->handle($job, fn () => $job->handle());
+        $job->assertReleased(3);
+        expect($this->run->refresh()->status)->toBe('pending');
+
+        $lock->release();
+        fakeGithubConfigPullRequestApi(overrides: ['api.github.com/repos/acme/api/contents/*' => Http::response(['message' => 'Not Found'], 404)]);
+        $middleware->handle($job, fn () => $job->handle());
+        expect($this->run->refresh()->status)->toBe('done');
     });
 
     it('writes nothing and keeps the suggestion when the file cannot be read or gets too long', function (Closure $file, string $message) {
