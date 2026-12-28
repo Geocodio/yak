@@ -82,11 +82,14 @@ test('a finding that two fixes did not solve is decided on the bar', async ({ ya
 });
 
 test('a person who can only read sees the finding without buttons', async ({ yak, page }) => {
-    await yak.open('thread/reviews/state-your-call', ({ reviews }) => {
-        reviews.pullRequests[0].isPrimary = false;
+    await yak.open('thread/reviews/state-your-call', (props) => {
+        props.canDrive = false;
     });
+    const bar = page.getByTestId('review-bar');
 
-    await expect(page.getByTestId('review-bar').getByRole('button', { name: 'Try again' })).toHaveCount(0);
+    await expect(bar.getByTestId('review-bar-not-fixed')).toContainText('Fixed twice.');
+    await expect(bar.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+    await expect(bar.getByRole('button', { name: "Don't fix" })).toHaveCount(0);
 });
 
 test('the bar names each finding that is not fixed and why, and the tab shows every try', async ({ yak, page }) => {
