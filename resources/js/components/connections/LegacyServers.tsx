@@ -12,7 +12,7 @@ export function LegacyServers({ servers, onRemove, removing = [] }: { servers: L
 
     return (
         <section aria-labelledby="legacy-servers-title" className="mt-8" data-testid="legacy-servers">
-            <h2 id="legacy-servers-title" className="text-[13px] font-semibold">Servers outside connections</h2>
+            <h2 id="legacy-servers-title" className="text-[14px] font-semibold">Servers outside connections</h2>
             <p className="mt-1 max-w-prose text-[12.5px] leading-relaxed text-muted">
                 Their tokens are in every sandbox. Add the same server as a connection with the same name, and its token stays in Yak.
             </p>

@@ -80,7 +80,7 @@ test.describe('the cards and the composer on a phone', () => {
         await page.getByTestId('mobile-nav-toggle').click();
         await expect(page.getByTestId('mobile-nav')).toBeVisible();
         const switcher = page.locator('[data-testid="mobile-section-switcher"] button');
-        await expect(switcher).toHaveCount(4);
+        await expect(switcher).toHaveCount(2);
         for (const button of await switcher.all()) {
             expect((await boxOf(button)).height).toBeGreaterThanOrEqual(43.5);
         }
@@ -91,9 +91,8 @@ test.describe('the cards and the composer on a phone', () => {
         await expect(page.getByTestId('mobile-tab-bar')).toBeHidden();
         await page.getByTestId('mobile-nav-toggle').click();
         await expect(page.getByTestId('mobile-nav').getByRole('button', { name: 'New thread' })).toBeVisible();
-        await expect(page.getByTestId('mobile-section-switcher')).toContainText('Operations');
         await expect(page.getByTestId('mobile-section-switcher')).toContainText('Settings');
-        await page.getByTestId('mobile-section-operations').click();
+        await page.getByTestId('mobile-section-settings').click();
         await expect(page.getByTestId('mobile-nav')).toContainText('PR reviews');
         await expect(page.getByTestId('mobile-nav').locator('nav')).toContainText('Repositories');
     });
@@ -103,8 +102,6 @@ test.describe('the cards and the composer on a phone', () => {
         await expect(page.getByTestId('mobile-nav')).toHaveCount(0);
         await page.getByTestId('mobile-nav-toggle').click();
         await expect(page.getByTestId('mobile-section-threads')).toHaveText(/Threads/);
-        await expect(page.getByTestId('mobile-section-operations')).toHaveText(/Operations/);
-        await expect(page.getByTestId('mobile-section-insights')).toHaveText(/Insights/);
         await expect(page.getByTestId('mobile-section-settings')).toHaveText(/Settings/);
 
         await page.getByTestId('mobile-nav').getByTestId('thread-search-button').click();

@@ -9,7 +9,7 @@ test('lists threads from several sources and marks the log as the current page',
     await expect(page.getByTestId('thread-log-row-linear01')).toContainText('Linear ENG-7');
     await expect(page.getByTestId('thread-log-row-sentry01')).toContainText('Sentry thread');
     await expect(page.getByTestId('thread-log-row-longname')).toContainText('A very long thread title');
-    await expect(page.getByLabel('Operations').getByRole('link', { name: 'Thread log' })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('settings-nav-thread-log')).toHaveAttribute('aria-current', 'page');
 });
 
 test('picking a source puts it in the address and asks the server for it', async ({ yak, page }) => {
@@ -86,7 +86,7 @@ test('fits the table inside its container with a long title', async ({ yak, page
     await yak.open('threads/log');
 
     await expect(page.getByTestId('thread-log-table')).toBeVisible();
-    await expect.poll(() => page.getByTestId('thread-log-scroll').evaluate((box) => box.scrollWidth <= box.clientWidth)).toBe(true);
+    await expect.poll(() => page.getByTestId('settings-scroll').evaluate((box) => box.scrollWidth <= box.clientWidth)).toBe(true);
 });
 
 test.describe('on a phone', () => {
@@ -134,7 +134,7 @@ test('offers a retry when loading more threads fails', async ({ yak, page }) => 
         return { json: { ...saved, props: { ...saved.props, rows: more }, scrollProps: { rows: { ...saved.scrollProps.rows, currentPage: 2, previousPage: 1, nextPage: null } }, url: '/threads/log?page=2' }, headers: { 'X-Inertia': 'true', Vary: 'X-Inertia' } };
     });
 
-    await page.getByTestId('thread-log-scroll').evaluate((box) => box.scrollTo(0, 100000));
+    await page.getByTestId('settings-scroll').evaluate((box) => box.scrollTo(0, 100000));
     await expect(page.getByText('Could not load more threads.')).toBeVisible();
 
     isOffline = false;
@@ -165,7 +165,7 @@ for (const [change, submenu, choice] of [
             yak.props.arrangement = body;
         });
         const timesAskedForPage2 = () => yak.sentTo('GET', '/threads/log').filter(({ query }) => query.page === '2').length;
-        const scrollDown = () => page.getByTestId('thread-log-scroll').evaluate((box) => box.scrollTo(0, 100000));
+        const scrollDown = () => page.getByTestId('settings-scroll').evaluate((box) => box.scrollTo(0, 100000));
         await scrollDown();
         await expect(page.getByTestId('thread-log-row-onpage02')).toBeVisible();
         expect(timesAskedForPage2()).toBe(1);

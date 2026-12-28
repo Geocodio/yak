@@ -125,7 +125,7 @@ For a multi-repo thread, Yak adds a "Repositories in this thread" section after 
 
 ### Customizing The System Prompt
 
-Open **Prompts** in the sidebar and pick **System Rules**. A saved edit takes effect on the next turn that starts a runner, with no redeploy. This is the place for team-wide rules ("use Conventional Commits", "never add npm dependencies").
+Open **Settings > Prompts** and pick **System Rules**. A saved edit takes effect on the next turn that starts a runner, with no redeploy. This is the place for team-wide rules ("use Conventional Commits", "never add npm dependencies").
 
 Once you customize a prompt, the Blade file on disk is ignored for that deployment. Structural changes (a new variable, a new conditional block) need a code change. See [Development](development.md).
 

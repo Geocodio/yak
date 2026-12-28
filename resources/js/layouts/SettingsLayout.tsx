@@ -1,28 +1,56 @@
-import { PageHeader } from '@geocodio/console-ui';
+import { PageHeader, cn } from '@geocodio/console-ui';
 import type { ReactNode } from 'react';
 import { SETTINGS_SECTIONS, type SettingsSlug } from '@/components/shell/settingsSections';
-import { AppLayout } from '@/layouts/AppLayout';
+import { useEmbed } from '@/embed/useEmbed';
 
+/** The one column of every Settings page. */
+export const SETTINGS_COLUMN = 'mx-auto w-full max-w-[1200px] px-4 sm:px-8';
+
+/** The card around a table on a wide screen, where a table wider than the column scrolls inside it. A phone stacks the rows instead. */
+export const TABLE_CARD = 'md:overflow-x-auto md:rounded-card md:border md:border-hair md:bg-panel md:shadow-card';
+
+/** Pages of fields and short lists: their content stops at a width that reads well, from the same left edge as the title. */
+const FORM_PAGES: SettingsSlug[] = ['profile', 'look', 'devices', 'notifications', 'ssh-keys', 'agents-md', 'limits', 'pr-review', 'automations'];
+
+function pageOf(slug: SettingsSlug) {
+    const section = SETTINGS_SECTIONS.find(({ items }) => items.some((item) => item.slug === slug));
+
+    return { group: section?.title ?? '', label: section?.items.find((item) => item.slug === slug)?.label ?? '', description: section?.items.find((item) => item.slug === slug)?.description };
+}
+
+/** The breadcrumbs of a page in the Settings list. A page below it leaves out the group, so its own name has room. */
+export function settingsCrumbs(slug: SettingsSlug, ...below: string[]): string[] {
+    const { group, label } = pageOf(slug);
+
+    return below.length === 0 ? ['Settings', group, label] : ['Settings', label, ...below];
+}
+
+/**
+ * The frame of a page in the Settings list: breadcrumbs, then one scrolling column with the title, what the page is for,
+ * and its buttons and filters. The phone's web view draws its own header, so there the page is the column alone.
+ */
 export function SettingsLayout({ slug, action, children }: { slug: SettingsSlug; action?: ReactNode; children: ReactNode }) {
-    const item = SETTINGS_SECTIONS.flatMap((section) => section.items).find((candidate) => candidate.slug === slug);
-    const label = item?.label ?? 'Settings';
-    const isWide = slug === 'video' || slug === 'channels' || slug === 'claude-accounts' || slug === 'people';
+    const isEmbed = useEmbed() !== null;
+    const { label, description } = pageOf(slug);
 
     return (
-        <AppLayout>
-            <PageHeader crumbs={['Settings', label]} />
-            <div className="min-h-0 flex-1 overflow-auto">
-                <div className={`mx-auto w-full px-4 py-8 sm:px-8 ${isWide ? 'max-w-5xl' : slug === 'agents-md' ? 'max-w-[820px]' : slug === 'limits' ? 'max-w-[640px]' : slug === 'look' ? 'max-w-[964px]' : 'max-w-[560px]'}`}>
-                    <div className="mb-6 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-                        <div className="min-w-0">
-                            <h1 className="text-[18px] font-semibold">{label}</h1>
-                            {item?.description ? <p className="text-muted">{item.description}</p> : null}
+        <>
+            {!isEmbed && <PageHeader crumbs={settingsCrumbs(slug)} />}
+            {/* The key starts each page at its top. The keyboard must reach the column to scroll it. */}
+            <div key={slug} className="min-h-0 flex-1 overflow-auto outline-none" tabIndex={0} role="region" aria-label={label} data-testid="settings-scroll">
+                <div className={cn(SETTINGS_COLUMN, isEmbed ? 'py-3' : 'pb-12 pt-6')} data-testid="settings-column">
+                    {!isEmbed && (
+                        <div className="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-3" data-testid="settings-title">
+                            <div className="min-w-0 max-w-[640px]">
+                                <h1 className="text-[18px] font-semibold">{label}</h1>
+                                {description ? <p className="text-[13px] text-muted">{description}</p> : null}
+                            </div>
+                            {action ? <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{action}</div> : null}
                         </div>
-                        {action}
-                    </div>
-                    {children}
+                    )}
+                    {FORM_PAGES.includes(slug) ? <div className="max-w-[720px]">{children}</div> : children}
                 </div>
             </div>
-        </AppLayout>
+        </>
     );
 }

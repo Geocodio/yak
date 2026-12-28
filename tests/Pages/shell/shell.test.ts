@@ -16,7 +16,7 @@ test.describe('on a wide screen', () => {
         });
 
         const line = page.getByTestId('sidebar-version');
-        for (const section of ['threads', 'insights', 'settings', 'operations']) {
+        for (const section of ['threads', 'settings']) {
             await page.getByTestId(`rail-${section}`).click();
             await expect(line).toHaveText('1a2b3c4d· deployed 2 hours ago');
             await expect(line).toBeInViewport({ ratio: 1 });
@@ -34,48 +34,101 @@ test.describe('on a wide screen', () => {
     test('the sidebar has no version line when the server sends none', async ({ yak, page }) => {
         await yak.open('shell/repositories');
 
-        await expect(page.getByTestId('section-panel-operations')).toBeVisible();
+        await expect(page.getByTestId('section-panel-settings')).toBeVisible();
         await expect(page.getByTestId('sidebar-version')).toHaveCount(0);
     });
 
-    test('the rail switches between the thread list and the section drawers', async ({ yak, page }) => {
+    test('the rail switches between the thread list and the settings', async ({ yak, page }) => {
         await yak.open('shell/repositories');
 
         await expect(page.getByTestId('icon-rail')).toBeVisible();
-        for (const section of ['threads', 'operations', 'insights', 'settings']) {
-            await expect(page.getByTestId(`rail-${section}`)).toBeVisible();
-        }
+        await expect(page.getByTestId('rail-threads')).toBeVisible();
+        await expect(page.getByTestId('rail-settings')).toHaveAttribute('aria-current', 'true');
         await expect(page.getByTestId('app-brand')).toBeVisible();
         await expect(page.getByTestId('mobile-nav-trigger')).toBeHidden();
 
-        // The drawer of the open page shows the running previews that the server counted.
-        await expect(page.getByTestId('section-panel-operations')).toBeVisible();
-        await expect(page.getByTestId('section-panel-operations')).toContainText('3 running');
-
-        const drawers = {
-            operations: ['Repositories', 'Deployments', 'PR reviews'],
-            insights: ['Analytics', 'Costs', 'Health', 'System'],
-            settings: ['Prompts', 'Skills', 'Connections', 'Account', 'Agent', 'Workspace'],
-        };
-        for (const [section, labels] of Object.entries(drawers)) {
-            await page.getByTestId(`rail-${section}`).click();
-            const panel = page.getByTestId(`section-panel-${section}`);
-            await expect(panel).toBeVisible();
-            for (const label of labels) {
-                await expect(panel.getByText(label, { exact: true }).first()).toBeVisible();
-            }
+        const panel = page.getByTestId('section-panel-settings');
+        for (const label of ['Account', 'Agent', 'Code', 'Workspace', 'Insights']) {
+            await expect(panel.getByText(label, { exact: true })).toBeVisible();
         }
-        await expect(page.getByTestId('section-panel-settings').locator('a[href="/channels"]')).toBeVisible();
-        await expect(page.getByTestId('section-panel-settings').getByText('System', { exact: true })).toHaveCount(0);
-        await expect(page.getByText('Your profile, prompts')).toHaveCount(0);
+        await expect(panel.getByTestId('settings-nav-repositories')).toHaveAttribute('aria-current', 'page');
+        // The list shows the running previews that the server counted.
+        await expect(panel.getByTestId('settings-nav-deployments')).toContainText('3 running');
 
         await page.getByTestId('rail-threads').click();
         await expect(page.getByTestId('thread-list-panel')).toBeVisible();
 
-        await page.getByTestId('rail-operations').click();
+        await page.getByTestId('rail-settings').click();
         await page.getByTestId('section-panel-collapse').click();
         await expect(page.getByTestId('sidebar-panel')).toHaveAttribute('aria-hidden', 'true');
     });
+
+    test('every page of Settings has an icon of its own', async ({ yak, page }) => {
+        await yak.open('settings/people');
+
+        const icons = await page.locator('[data-testid^="settings-nav-"] > svg, [data-testid^="rail-"] > svg').evaluateAll((nodes) => nodes.map((node) => node.innerHTML));
+        expect(icons.length).toBeGreaterThan(25);
+        expect(new Set(icons).size).toBe(icons.length);
+    });
+
+    test('the settings search finds pages and their sections', async ({ yak, page }) => {
+        yak.serve('settings/limits');
+        await yak.open('settings/people');
+
+        const search = page.getByTestId('settings-search');
+        const panel = page.getByTestId('section-panel-settings');
+        await search.fill('budget');
+        await expect(panel.getByTestId('settings-search-row-limits-spend')).toHaveAttribute('href', '/settings/limits#limits-spend');
+        await expect(panel.getByTestId('settings-nav-costs')).toBeVisible();
+        await expect(panel.getByTestId('settings-nav-profile')).toHaveCount(0);
+
+        await search.fill('zebra');
+        await expect(panel.getByTestId('settings-search-empty')).toContainText('No settings match "zebra"');
+        await panel.getByRole('button', { name: 'Clear search' }).click();
+        await expect(search).toBeFocused();
+        await expect(panel.getByTestId('settings-nav-profile')).toBeVisible();
+
+        await search.fill('zebra');
+        await search.press('Escape');
+        await expect(search).toHaveValue('');
+
+        await search.fill('tasks and spend');
+        await search.press('Enter');
+        await expect(page).toHaveURL(/\/settings\/limits#limits-spend$/);
+        await expect(page.locator('#limits-spend')).toBeInViewport();
+        await expect(search).toHaveValue('');
+    });
+
+    test('the settings search leaves out what only admins can open', async ({ yak, page }) => {
+        await yak.open('settings/profile', (props) => {
+            (props.auth as { user: { isAdmin: boolean } }).user.isAdmin = false;
+        });
+
+        await expect(page.getByTestId('settings-nav-profile')).toBeVisible();
+        await expect(page.getByTestId('settings-nav-people')).toHaveCount(0);
+        await page.getByTestId('settings-search').fill('budget');
+        await expect(page.getByTestId('settings-nav-costs')).toBeVisible();
+        await expect(page.getByTestId('settings-nav-limits')).toHaveCount(0);
+    });
+
+    test('the open page is in view in the settings list on a low screen', async ({ yak, page }) => {
+        await page.setViewportSize({ width: 1280, height: 500 });
+        await yak.open('threads/log');
+
+        await expect(page.getByTestId('settings-nav-thread-log')).toBeInViewport();
+    });
+
+    for (const name of ['settings/profile', 'settings/people', 'settings/connections', 'settings/skills', 'settings/costs', 'usage-limits/index', 'settings/health', 'system/servers', 'threads/log', 'repositories/index', 'deployments/index', 'pr-reviews/index', 'analytics/index']) {
+        test(`the title of ${name} is at the place that every page of Settings has`, async ({ yak, page }) => {
+            await page.setViewportSize({ width: 1440, height: 900 });
+            await yak.open(name);
+
+            const title = page.getByTestId('settings-title').getByRole('heading', { level: 1 });
+            await expect(title).toBeVisible();
+            expect((await title.boundingBox())?.x).toBe(385);
+            expect((await page.getByTestId('settings-column').boundingBox())?.width).toBe(1087);
+        });
+    }
 
     test('the settings pages sit inside the shell with a Settings breadcrumb', async ({ yak, page }) => {
         await yak.open('shell/claude-accounts');
@@ -101,11 +154,11 @@ test.describe('on a wide screen', () => {
         await expect(page.getByTestId('sidebar-panel')).toHaveAttribute('aria-hidden', 'true');
 
         const order = await page.getByTestId('icon-rail').locator('a[data-testid^="rail-"], button[data-testid^="rail-"]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-testid')));
-        expect(order.slice(0, 6)).toEqual(['rail-threads', 'rail-ideas', 'rail-automations', 'rail-observations', 'rail-insights', 'rail-operations']);
+        expect(order.slice(0, 6)).toEqual(['rail-threads', 'rail-ideas', 'rail-automations', 'rail-observations', 'rail-changelog', 'rail-settings']);
 
-        await page.getByTestId('rail-operations').click();
-        await expect(page.getByTestId('section-panel-operations')).toBeVisible();
-        await expect(page.getByTestId('section-panel-operations').locator('a[href="/observations"]')).toHaveCount(0);
+        await page.getByTestId('rail-settings').click();
+        await expect(page.getByTestId('section-panel-settings')).toBeVisible();
+        await expect(page.getByTestId('section-panel-settings').locator('a[href="/observations"]')).toHaveCount(0);
     });
 
     test('the sidebar button opens the new thread dialog and keeps the page', async ({ yak, page }) => {
@@ -244,7 +297,7 @@ test.describe('beside a thread', () => {
         await expect.poll(() => new URL(page.url()).hash).toBe('');
     });
 
-    for (const section of ['threads', 'operations']) {
+    for (const section of ['threads', 'settings']) {
         test(`the ${section} rail button opens the sidebar over a docked panel`, async ({ yak, page }) => {
             await yak.open('thread/shell-stack');
             const panel = page.getByTestId('sidebar-panel');
@@ -296,16 +349,17 @@ test.describe('on a phone', () => {
         await page.getByTestId('mobile-nav-trigger').click();
         const drawer = page.getByTestId('mobile-nav');
         await expect(page.getByTestId('mobile-section-switcher')).toBeVisible();
-        // The threads have their own tab in the bar, so More starts at the next section.
-        await expect(page.getByTestId('section-panel-operations')).toBeVisible();
+        // The threads have their own tab in the bar, so More starts at the settings, below the pages that the rail holds on a wide screen.
+        await expect(page.getByTestId('section-panel-settings')).toBeVisible();
+        for (const label of ['Ideas', 'Automations', 'Observations']) {
+            await expect(drawer.getByRole('link', { name: label, exact: true })).toBeInViewport();
+        }
         await page.getByTestId('mobile-section-threads').click();
         await expect(drawer.getByTestId('thread-list-panel')).toBeVisible();
         await expect(page.getByTestId('mobile-nav-user')).toBeVisible();
         await expect(drawer.getByTestId('sidebar-version')).toBeInViewport({ ratio: 1 });
-        await page.getByTestId('mobile-section-insights').click();
+        await page.getByTestId('mobile-section-settings').click();
         await expect(drawer.locator('a[href="/health"]')).toBeVisible();
-        await page.getByTestId('mobile-section-operations').click();
-        await expect(page.getByTestId('section-panel-operations')).toBeVisible();
         await drawer.locator('a[href="/repos"]').click();
 
         await expect(page.getByTestId('mobile-nav')).toHaveCount(0);

@@ -3,6 +3,7 @@ import { Button, ConfirmDialog, Toggle } from '@geocodio/console-ui';
 import { ArrowLeft, CheckCircle2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useRouterAction } from '@/lib/useRouterAction';
+import { AppLayout } from '@/layouts/AppLayout';
 import { SettingsLayout } from '@/layouts/SettingsLayout';
 import { redirect } from '@/routes/auth/linear';
 import { index as connections } from '@/routes/connections';
@@ -137,4 +138,4 @@ export default function Linear({ linear }: Props) {
     );
 }
 
-Linear.layout = (page: ReactNode) => <SettingsLayout slug="connections">{page}</SettingsLayout>;
+Linear.layout = (page: ReactNode) => <AppLayout><SettingsLayout slug="connections">{page}</SettingsLayout></AppLayout>;

@@ -64,7 +64,7 @@ test('another page reads the data of the form again, because a started thread or
     yak.serve('shell/repositories', dialogData);
     await yak.open('home/start', dialogData);
     await yak.waitForSent('GET', '/threads/new/form');
-    await page.getByTestId('rail-operations').click();
+    await page.getByTestId('rail-settings').click();
     await page.getByTestId('sidebar').locator('a[href="/repos"]').click();
     await expect(page).toHaveURL(/\/repos$/);
     await yak.waitForSent('GET', '/threads/new/form', 2);
