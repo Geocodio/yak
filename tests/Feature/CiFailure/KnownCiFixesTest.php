@@ -1,5 +1,7 @@
 <?php
 
+use App\DataTransferObjects\TaskStop;
+use App\Enums\StopKind;
 use App\Enums\TaskStatus;
 use App\Jobs\ProcessCIResultJob;
 use App\Jobs\RetryYakJob;
@@ -165,6 +167,20 @@ it('parks the run of a task on the fix, and looks at the failure again when the 
 
     expect($task->refresh()->waiting_on_default_branch_at)->toBeNull();
     Queue::assertPushed(ProcessCIResultJob::class, fn (ProcessCIResultJob $job): bool => ! $job->passed);
+});
+
+it('stops a task whose awaited fix does not merge within a day, as a CI stop that names the checks', function (): void {
+    fixTask();
+    $task = YakTask::factory()->awaitingCi()->create(['repo' => 'org/widgets', 'branch_name' => 'yak/fix', 'source' => 'manual', 'thread_id' => Thread::factory()]);
+    (new ProcessCIResultJob($task, false, AUDIT_OUTPUT))->handle();
+
+    $this->travel(25)->hours();
+    $this->artisan('yak:timeout-ci')->assertSuccessful();
+
+    expect($task->refresh()->status)->toBe(TaskStatus::Failed)
+        ->and($task->stop_kind)->toBe(StopKind::YakStopped)
+        ->and($task->stop_summary)->toContain('The fix in another thread did not merge')->toContain('Security Audit')
+        ->and(TaskStop::isCiStop($task->stop_summary, null))->toBeTrue();
 });
 
 it('says that a merged fix updates the branch only while the task still waits for it', function (TaskStatus $status, array $states): void {
