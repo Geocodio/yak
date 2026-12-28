@@ -77,7 +77,7 @@ class PullRequestFacts
     }
 
     /**
-     * Replaces the requested reviewers with the payload's list of people (teams are ignored).
+     * Replaces the requested reviewers with the payload's list of people (teams and bots are ignored).
      *
      * @param  array<string, mixed>  $pullRequest
      */
@@ -154,7 +154,8 @@ class PullRequestFacts
         foreach ($users as $user) {
             $login = strtolower((string) data_get($user, 'login', ''));
 
-            if ($login !== '' && strcasecmp($login, $this->appService->appBotLogin()) !== 0) {
+            // A bot can review under another login than the one that was asked, so its request would never clear.
+            if ($login !== '' && data_get($user, 'type') !== 'Bot' && strcasecmp($login, $this->appService->appBotLogin()) !== 0) {
                 $logins[] = $login;
             }
         }

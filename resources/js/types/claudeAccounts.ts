@@ -87,7 +87,7 @@ export type Routing = {
     defaults: RouteCells;
     repositories: RoutedRepository[];
     sharedAccountId: number | null;
-    /** The shared account that takes team work while another waits for its limit; null while that is off. */
+    /** The account, shared or an admin's own, that takes team work while another waits for its limit; null while that is off. */
     fallbackAccountId: number | null;
     canRouteTeamWork: boolean;
 };

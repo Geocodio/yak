@@ -1397,7 +1397,8 @@ class ThreadList
             'isReviewedByViewer' => $isApprovedOnHead || $isMarkedOnHead,
             'isReviewRequestedFromViewer' => $login !== null && in_array($login, $requested, true),
             'hasChangesRequested' => collect($reviews)->contains(fn (array $review): bool => $review['state'] === 'changes_requested'),
-            'requestedReviewers' => $requested,
+            // The viewer's own review is a fact of its own, so nobody waits for themselves.
+            'requestedReviewers' => array_values(array_diff($requested, [$login])),
         ];
     }
 

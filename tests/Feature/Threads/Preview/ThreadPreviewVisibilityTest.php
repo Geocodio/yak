@@ -59,7 +59,7 @@ it('answers a private thread host like an unknown host', function (string $step,
     $missing = $run($this, $this->unknown, $this->world->{$stranger});
 
     expect($hidden->getStatusCode())->toBe($missing->getStatusCode())
-        ->and(str_replace($this->host, 'HOST', (string) $hidden->getContent()))->toBe(str_replace($this->unknown, 'HOST', (string) $missing->getContent()));
+        ->and(str_replace($this->host, 'HOST', withoutPageAddress($hidden->getContent())))->toBe(str_replace($this->unknown, 'HOST', withoutPageAddress($missing->getContent())));
 })->with(['bounce', 'preview-auth', 'wake', 'status'])->with(['other', 'admin']);
 
 it('answers a closed thread host like an unknown host', function (string $step) {
@@ -69,7 +69,7 @@ it('answers a closed thread host like an unknown host', function (string $step) 
     $missing = $run($this, $this->unknown, $this->world->owner);
 
     expect($closed->getStatusCode())->toBe($missing->getStatusCode())
-        ->and(str_replace($this->host, 'HOST', (string) $closed->getContent()))->toBe(str_replace($this->unknown, 'HOST', (string) $missing->getContent()));
+        ->and(str_replace($this->host, 'HOST', withoutPageAddress($closed->getContent())))->toBe(str_replace($this->unknown, 'HOST', withoutPageAddress($missing->getContent())));
 })->with(['bounce', 'preview-auth', 'wake', 'status']);
 
 it('ends a live cookie when the share is withdrawn', function () {

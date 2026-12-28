@@ -52,7 +52,7 @@ class ClaudeAccountRouteController extends Controller
     }
 
     /**
-     * Lets a shared account run the team work of an account until that account's limit resets: the fallback account
+     * Lets another account run the team work of an account until that account's limit resets: the fallback account
      * when it can take it, else the default shared account for a person's own.
      */
     public function standIn(Request $request, ClaudeAccount $account, CoverSharedAccount $covers, FallbackAccounts $fallbacks): RedirectResponse
@@ -60,9 +60,9 @@ class ClaudeAccountRouteController extends Controller
         Gate::authorize('manage', $account);
         $fallback = $fallbacks->current();
         $isFallback = $fallback !== null && $fallbacks->canTake($account, $fallback);
-        $shared = $isFallback ? $fallback : ClaudeAccount::globalSystemAccount();
+        $cover = $isFallback ? $fallback : ClaudeAccount::globalSystemAccount();
 
-        abort_unless($shared !== null && $covers->canStandIn($shared, $account) && $covers->start($account, $shared), 409);
+        abort_unless($cover !== null && $covers->canStandIn($cover, $account) && $covers->start($account, $cover), 409);
 
         if ($isFallback) {
             ContinueOnFallbackAccountJob::dispatch($account->id);

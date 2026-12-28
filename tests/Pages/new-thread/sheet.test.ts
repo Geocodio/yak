@@ -184,7 +184,7 @@ test.describe('when newer data arrives in the open form', () => {
     });
 
     test('the repositories of the thread that was just started are taken', async ({ yak, page }) => {
-        const arrive = await openOnEarlierData(yak, page, { lastPicks: { repo: 'acme/site', repositories: [], claudeAccountId: null } });
+        const arrive = await openOnEarlierData(yak, page, { lastPicks: { repo: 'acme/site', repositories: [] } });
 
         await arrive();
         await expect(repo(page)).toContainText('site');
@@ -202,8 +202,8 @@ test.describe('when newer data arrives in the open form', () => {
     });
 
     for (const [what, newer, earlier] of [
-        ['newer last picks bring another repository', { lastPicks: { repo: 'acme/site', repositories: [{ repo: 'acme/api', role: 'changes' }], claudeAccountId: null } }, {}],
-        ['only the default changes under last picks with another repository', { defaultRepo: 'acme/api' }, { lastPicks: { repo: 'acme/site', repositories: [{ repo: 'acme/api', role: 'changes' }], claudeAccountId: null } }],
+        ['newer last picks bring another repository', { lastPicks: { repo: 'acme/site', repositories: [{ repo: 'acme/api', role: 'changes' }] } }, {}],
+        ['only the default changes under last picks with another repository', { defaultRepo: 'acme/api' }, { lastPicks: { repo: 'acme/site', repositories: [{ repo: 'acme/api', role: 'changes' }] } }],
     ] as const) {
         test(`the thread can start after ${what}`, async ({ yak, page }) => {
             yak.answer('GET', '/threads/new/repository-access', { json: { allowed: true, reason: null, state: 'ready' } });
@@ -229,7 +229,7 @@ test.describe('when newer data arrives in the open form', () => {
     });
 
     test('a repository picked before newer last picks arrive is still there on the next opening', async ({ yak, page }) => {
-        const arrive = await openOnEarlierData(yak, page, { lastPicks: { repo: 'acme/site', repositories: [], claudeAccountId: null } });
+        const arrive = await openOnEarlierData(yak, page, { lastPicks: { repo: 'acme/site', repositories: [] } });
         await repo(page).click();
         await page.getByTestId('repo-option').filter({ hasText: 'api' }).click();
         await arrive();

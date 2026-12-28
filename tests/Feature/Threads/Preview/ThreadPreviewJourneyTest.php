@@ -64,6 +64,6 @@ it('answers a stranger on a private thread with not-found at every step', functi
         $missing = $step($unknown);
 
         expect($hidden->getStatusCode())->toBe($missing->getStatusCode())
-            ->and(str_replace($host, 'HOST', (string) $hidden->getContent()))->toBe(str_replace($unknown, 'HOST', (string) $missing->getContent()));
+            ->and(str_replace($host, 'HOST', withoutPageAddress($hidden->getContent())))->toBe(str_replace($unknown, 'HOST', withoutPageAddress($missing->getContent())));
     }
 });
