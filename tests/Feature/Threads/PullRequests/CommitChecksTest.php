@@ -31,13 +31,14 @@ beforeEach(function () {
 });
 
 /** @param list<array{status: string, conclusion: ?string}>|Throwable $runs */
-function workflowRunsOnGitHub(array|Throwable $runs, string $head = 'bbb', string $output = 'ReportTest failed'): void
+function workflowRunsOnGitHub(array|Throwable $runs, string $head = 'bbb', string $output = 'ReportTest failed', array $checks = []): void
 {
     $gitHub = Mockery::mock(AppService::class);
     $call = $gitHub->shouldReceive('latestCommitWorkflowRunsForBranch')->with(Mockery::any(), 'acme/web', 'yak/report');
     $runs instanceof Throwable ? $call->andThrow($runs) : $call->andReturn(array_map(fn (array $run): array => ['id' => 1, 'head_sha' => 'bbb', 'run_started_at' => now()->toIso8601String(), ...$run], $runs));
     $gitHub->shouldReceive('getFailedCheckRunOutput')->andReturn($output);
     $gitHub->shouldReceive('getBranchHeadSha')->andReturn($head);
+    $gitHub->shouldReceive('getCheckRunSummaries')->andReturn($checks);
     app()->instance(AppService::class, $gitHub);
 }
 
@@ -110,12 +111,17 @@ it('waits for the fix in another thread also when the red result never came', fu
     $fix = YakTask::factory()->running()->create(['repo' => 'acme/web', 'source' => 'ci-failure', 'thread_id' => Thread::factory()]);
     CiFailureClaim::factory()->create(['repo' => 'acme/web', 'job_name' => 'Security Audit', 'yak_task_id' => $fix->id]);
     $this->row->recordPush($this->thread, 'bbb');
-    workflowRunsOnGitHub([['status' => 'completed', 'conclusion' => 'failure']], output: "## Security Audit (https://github.com/acme/web/actions/runs/1/job/2)\n\nFound 1 advisory");
+    workflowRunsOnGitHub([['status' => 'completed', 'conclusion' => 'failure']], output: "## Security Audit (https://github.com/acme/web/actions/runs/1/job/2)\n\nFound 1 advisory", checks: [
+        ['id' => 2, 'isActionsJob' => true, 'name' => 'Security Audit', 'conclusion' => 'failure', 'durationSeconds' => 9, 'url' => null],
+        ['id' => 3, 'isActionsJob' => true, 'name' => 'Lint', 'conclusion' => 'success', 'durationSeconds' => 9, 'url' => null],
+    ]);
+    config()->set('yak.channels.github.installation_id', 99999);
     $this->travel(31)->minutes();
 
     $this->artisan('yak:timeout-ci')->assertSuccessful();
 
-    expect($this->row->refresh())->ci_status->toBe('failing')->awaited_fix_task_ids->toBe([$fix->id]);
+    expect($this->row->refresh())->ci_status->toBe('failing')->awaited_fix_task_ids->toBe([$fix->id])
+        ->and(array_column($this->row->ci_checks, 'state', 'name'))->toBe(['Security Audit' => 'failing', 'Lint' => 'passing']);
     Queue::assertNotPushed(RetryRepositoryCiJob::class);
 });
 
