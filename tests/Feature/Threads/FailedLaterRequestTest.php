@@ -74,8 +74,7 @@ it('says why the last request failed on the card, with Retry', function (array $
 
     expect($cards['card'])->toBe('stopped')
         ->and($cards['stopped'])->toMatchArray(['summary' => $summary, 'detail' => $detail])
-        ->and($cards['actions']['canRetry'])->toBeTrue()
-        ->and(ThreadCiChecks::for($this->thread, $this->user))->toBeNull();
+        ->and($cards['actions']['canRetry'])->toBeTrue();
 })->with([
     'an API error' => [[], 'Yak ran into a problem on its side and stopped before finishing.', 'API Error: 529 Overloaded'],
     'a runner failure in plain words, over the raw API error' => [['turn_state' => TurnState::Failed, 'runner_failure' => ['category' => 'proxy_rejected', 'summary' => 'Claude refused the credentials.', 'detail' => 'refused twice']], 'Claude refused the credentials.', 'refused twice'],
@@ -96,6 +95,21 @@ it('shows no card while a newer turn works, on a blocked thread or after a reque
     'blocked' => [fn (Thread $thread) => $thread->forceFill(['blocked_reason' => ThreadBlockReason::UsageLimit])->save()],
     'went well' => [fn (Thread $thread, TaskRun $run) => $run->update(['last_result_event' => ['is_error' => false, 'result' => 'Done']])],
 ]);
+
+it('hides the checks card only behind the stop card, so a blocked thread keeps it', function () {
+    config(['yak.channels.github.installation_id' => 42]);
+    $this->task->update(['branch_name' => 'yak/link']);
+    $run = failedLaterRequest();
+
+    expect(ThreadCiChecks::for($this->thread->refresh(), $this->user))->toBeNull();
+
+    $this->thread->forceFill(['blocked_reason' => ThreadBlockReason::UsageLimit])->save();
+    expect(ThreadCiChecks::for($this->thread->refresh(), $this->user))->not->toBeNull();
+
+    $this->thread->forceFill(['blocked_reason' => null])->save();
+    $run->update(['last_result_event' => ['is_error' => false, 'result' => 'Done']]);
+    expect(ThreadCiChecks::for($this->thread->refresh(), $this->user))->not->toBeNull();
+});
 
 it('names the reason in the thread list', function () {
     failedLaterRequest(['turn_state' => TurnState::Failed, 'runner_failure' => ['category' => 'proxy_rejected', 'summary' => 'Claude refused the credentials.', 'detail' => 'refused twice']]);
