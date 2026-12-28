@@ -55,6 +55,9 @@ class MacLine
 
     private const string SWEPT_AT = 'mac-line:swept-at';
 
+    /** Set while the last sweep saw no Mac that can serve, and no report since showed one. */
+    private const string NONE_CAN_SERVE = 'mac-line:none-can-serve';
+
     public function __construct(
         private readonly MacAccess $access,
         private readonly MacRunFiles $files,
@@ -202,6 +205,10 @@ class MacLine
                 ->pluck('finished_at', 'thread_id')
                 ->all();
 
+            if ($mac->canServe($mine->isNotEmpty())) {
+                Cache::forget(self::NONE_CAN_SERVE);
+            }
+
             $deleteVms = $this->idleVmsToDelete($mac, $unfinished, $threads, $lastFinished, $enabled);
             $run = $mac->takesWork() ? $this->claim($mac, $macs, $unfinished, $threads, $lastFinished, $deleteVms) : null;
 
@@ -258,11 +265,19 @@ class MacLine
             }
 
             $busyMacIds = $unfinished->filter(fn (MacRun $run): bool => $run->state->isActive())->pluck('build_mac_id')->all();
+            // One bad report is not enough: a deleted VM, for one, may show before the disk that it freed.
+            $sawNoneCanServe = Cache::pull(self::NONE_CAN_SERVE, false);
+            $noneCanServe = $trustsSilence && ! $this->anyCanServe($macs, $busyMacIds);
+
+            if ($noneCanServe) {
+                Cache::forever(self::NONE_CAN_SERVE, true);
+            }
+
             $error = match (true) {
                 // After a pause, the Mac that can serve may not have reported yet: the next sweep judges the waiting runs.
                 ! $trustsSilence => null,
                 ! $this->anyAnswers($macs) => 'No Mac answers.',
-                ! $this->anyCanServe($macs, $busyMacIds) => 'No Mac can take work right now.',
+                $noneCanServe && $sawNoneCanServe => 'No Mac can take work right now.',
                 default => null,
             };
 
@@ -341,11 +356,13 @@ class MacLine
         $waiting = $unfinished->where('state', MacRunState::Waiting);
         $idleSince = now()->subMinutes(self::IDLE_MINUTES)->toDateTimeString();
 
-        return array_values(array_filter($mac->vmThreadIds(), function (string $vm) use ($mac, $unfinished, $waiting, $threads, $lastFinished, $idleSince, $enabled): bool {
+        $mayBeInUse = $this->runsInUnknownVm($mac, $unfinished);
+
+        return array_values(array_filter($mac->vmThreadIds(), function (string $vm) use ($mac, $unfinished, $waiting, $threads, $lastFinished, $idleSince, $enabled, $mayBeInUse): bool {
             $thread = $threads->get($vm);
 
             if ($thread === null) {
-                return true;
+                return ! $mayBeInUse;
             }
 
             $active = $unfinished->first(fn (MacRun $run): bool => $run->state->isActive() && $run->thread_id === $thread->id);
@@ -405,7 +422,9 @@ class MacLine
                     return null;
                 }
 
+                $mayBeInUse = $this->runsInUnknownVm($mac, $active);
                 $idle = collect($vms)
+                    ->reject(fn (string $vm): bool => $mayBeInUse && ! $threads->has($vm))
                     ->reject(fn (string $vm): bool => $active->contains(fn (MacRun $other): bool => $other->build_mac_id === $mac->id && $other->thread?->public_id === $vm))
                     ->sortBy(fn (string $vm): string => (string) ($lastFinished[$threads->get($vm)->id ?? 0] ?? ''));
 
@@ -481,6 +500,16 @@ class MacLine
 
             return false;
         });
+    }
+
+    /**
+     * Whether an active run of this Mac lost its thread. Its VM is then one of the unknown threads.
+     *
+     * @param  Collection<int, MacRun>  $runs
+     */
+    private function runsInUnknownVm(BuildMac $mac, Collection $runs): bool
+    {
+        return $runs->contains(fn (MacRun $run): bool => $run->state->isActive() && $run->build_mac_id === $mac->id && $run->thread === null);
     }
 
     private function familyOf(Thread $thread): int

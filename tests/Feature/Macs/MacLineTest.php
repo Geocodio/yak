@@ -189,6 +189,31 @@ test('a VM of a thread that never ran, is closed or is unknown goes', function (
     expect(macReport($mac, [$closed, $never, 'unknown'])['deleteVms'])->toBe([$closed->public_id, $never->public_id, 'unknown']);
 });
 
+test('the VM of a deleted thread stays while a run is active in it', function () {
+    $mac = BuildMac::factory()->create(['slots' => 2]);
+    $thread = Thread::factory()->create();
+    $vm = $thread->public_id;
+    $run = lineActive($mac, $thread);
+    $thread->delete();
+
+    expect(macReport($mac, [$vm], [$run->id => 'running']))->toMatchArray(['stopRuns' => [$run->id], 'deleteVms' => []]);
+
+    line()->finish($run->fresh(), MacRunState::Stopped, null, null);
+
+    expect(macReport($mac, [$vm])['deleteVms'])->toBe([$vm]);
+});
+
+test('a full Mac does not evict the VM of a deleted thread while a run is active in it', function () {
+    $mac = BuildMac::factory()->create();
+    $thread = Thread::factory()->create();
+    $vm = $thread->public_id;
+    $run = lineActive($mac, $thread);
+    $thread->delete();
+    lineRun();
+
+    expect(macReport($mac, [$vm], [$run->id => 'running'])['deleteVms'])->toBe([]);
+});
+
 test('a closed thread stops its run, and loses its VM once the run ended', function () {
     $mac = BuildMac::factory()->create();
     $thread = Thread::factory()->create();
@@ -427,8 +452,8 @@ test('a Mac that takes no work gets no run, but its stops and deletions', functi
 
     expect($orders)->toMatchArray(['run' => null, 'stopRuns' => [$active->id], 'deleteVms' => [$idle->public_id]]);
 })->with([
-    'paused' => [['state' => 'paused', 'slots' => 2]],
-    'with a problem' => [['slots' => 2]],
+    'paused' => [['state' => 'paused', 'slots' => 3]],
+    'with a problem' => [['slots' => 3]],
 ]);
 
 test('the answer does not depend on who is signed in', function () {
@@ -615,6 +640,9 @@ test('the sweep fails waiting runs that no Mac can serve', function (array $macs
     $run = lineRun();
 
     line()->sweep();
+    $this->travel(30)->seconds();
+    BuildMac::query()->where('last_reported_at', '>', now()->subMinute())->update(['last_reported_at' => now()]);
+    line()->sweep();
 
     expect($run->fresh()->error)->toBe($error)
         ->and($run->fresh()->state)->toBe($error === null ? MacRunState::Waiting : MacRunState::Failed);
@@ -680,7 +708,42 @@ test('a sweep after a pause leaves the waiting runs for the next one to judge', 
 
     $this->travel(30)->seconds();
     line()->sweep();
+    expect($run->fresh()->state)->toBe(MacRunState::Waiting);
+
+    $this->travel(30)->seconds();
+    line()->sweep();
     expect($run->fresh()->error)->toBe(MAC_NONE_CAN);
+});
+
+test('one sweep that sees no Mac that can serve fails nothing, also after a Mac could serve in between', function (Closure $recover) {
+    $mac = BuildMac::factory()->create(['free_disk_bytes' => 0]);
+    $run = lineRun();
+    line()->sweep();
+
+    $recover($mac);
+    $mac->update(['free_disk_bytes' => 0]);
+    $this->travel(30)->seconds();
+    line()->sweep();
+
+    expect($run->fresh()->state)->toBe(MacRunState::Waiting);
+})->with([
+    'seen by a sweep' => [function (BuildMac $mac): void {
+        $mac->update(['free_disk_bytes' => 200 * 1024 ** 3]);
+        line()->sweep();
+    }],
+    'seen only by a report' => [function (BuildMac $mac): void {
+        // The report claims the run, so another one has to wait for the next sweep.
+        $claimed = macReport($mac->refresh(), changes: ['free_disk_bytes' => 200 * 1024 ** 3])['run'];
+        $claimed->update(['state' => MacRunState::Waiting, 'build_mac_id' => null, 'claimed_at' => null]);
+    }],
+]);
+
+test('the command ends the runs that the sweep ends', function () {
+    $run = lineRun(Thread::factory()->closed()->create());
+
+    $this->artisan('yak:mac-runs')->assertSuccessful();
+
+    expect($run->fresh()->state)->toBe(MacRunState::Stopped);
 });
 
 test('the sweep is scheduled every thirty seconds', function () {
