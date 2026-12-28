@@ -18,7 +18,7 @@ import { StartErrorBanner } from './StartErrorBanner';
 import { AccountMismatchNote, BrokenDefaultNote, NoOwnAccountNote, resolveAccountNote } from './accountNotes';
 import { ExistingThreadPanel } from './ExistingThreadPanel';
 import { MAX_REPOSITORIES, NO_REPOSITORY, RepositoryPicker, checkRepositoryAccess, type PickerRepository } from './RepositoryPicker';
-import { repositoryMix } from './repositoryMix';
+import { leadingRepo, repositoryMix } from './repositoryMix';
 import { WorkPicker } from './WorkPicker';
 import { useWarmSandbox } from './useWarmSandbox';
 import { VisibilitySwitch } from './VisibilitySwitch';
@@ -224,7 +224,10 @@ export function StartThreadForm({
 
     const noAccounts = picker.accounts.every((account) => account.usable === false);
     const noRepos = repos.length === 0;
-    const defaults = picker.defaultsByRepo[activeRepo] ?? picker.defaultsByRepo[NO_REPOSITORY];
+    const isPublicByRepo = new Map(repos.map((repo) => [repo.slug, repo.isPublic]));
+    const extras = isIdea ? [] : form.data.repositories;
+    const chosenRepos = [activeRepo, ...extras.map((extra) => extra.repo)].filter((repo) => isPublicByRepo.has(repo)).map((repo) => ({ repo, isPublic: isPublicByRepo.get(repo) === true }));
+    const defaults = picker.defaultsByRepo[leadingRepo(activeRepo, chosenRepos)] ?? picker.defaultsByRepo[NO_REPOSITORY];
     const accountNote = resolveAccountNote(picker.accounts, defaults?.brokenDefaultAccountId ?? null);
     const defaultAccount = picker.accounts.find((account) => account.id === defaults?.accountId);
     const chosenAccount = picker.accounts.find((account) => String(account.id) === form.data.claude_account_id);
@@ -238,10 +241,8 @@ export function StartThreadForm({
     // Text that is read again can hold a newer edit or comment, so the start waits for it.
     const hasTicketText = ticketAnswer?.data != null && ticketAnswer.state !== 'refreshing';
     const existingThread = work !== null && !isStartingAnyway ? work.thread : null;
-    const isPublicByRepo = new Map(repos.map((repo) => [repo.slug, repo.isPublic]));
     const badgedSlugs = repos.filter((repo) => repo.isPublic && !repo.isVisibilityUnknown).map((repo) => repo.slug);
-    const extras = isIdea ? [] : form.data.repositories;
-    const mix = repositoryMix([activeRepo, ...extras.map((extra) => extra.repo)].filter((repo) => isPublicByRepo.has(repo)).map((repo) => ({ repo, isPublic: isPublicByRepo.get(repo) === true })));
+    const mix = repositoryMix(chosenRepos);
     const mismatches = accountMismatches(picker, [activeRepo, ...extras.map((extra) => extra.repo)].filter((slug) => slug !== NO_REPOSITORY), (chosenAccount ?? defaultAccount)?.id);
     const hasSeveralPublic = mix.kind === 'several_public';
     const hasUsableRepository = existingThread === null && findingNumber === null && !noRepos && form.data.repo !== '' && !isBlocked && !isCheckingRestored && !hasSeveralPublic;

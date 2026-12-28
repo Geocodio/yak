@@ -33,6 +33,24 @@ test('a public repo next to a private one shows the mixed strip and the fixed Co
     await expect(chip.getByTestId('repo-role')).toHaveCount(0);
 });
 
+test('a private repo next to a public one that was picked first decides the account', async ({ yak, page }) => {
+    await yak.open(fixture, (props) => {
+        const [main] = props.picker.accounts;
+        props.picker.accounts = [{ ...main, id: 1, name: 'Main' }, { ...main, id: 2, name: 'Work' }];
+        props.picker.defaultsByRepo['acme/app'].accountId = 2;
+        props.defaultRepo = 'acme/cli';
+    });
+    yak.answer('GET', '/threads/new/repository-access', () => ({ json: { allowed: true, reason: null } }));
+    const account = page.getByRole('button', { name: 'Claude account' });
+    await expect(account).toContainText('Main');
+
+    await page.getByTestId('add-repo').click();
+    await page.getByRole('option', { name: 'acme/app' }).click();
+
+    await expect(account).toContainText('Work');
+    await expect(page.getByTestId('start-account-mismatch')).toContainText('acme/cli is set to run on Main.');
+});
+
 test('two public repos block Start and say why', async ({ yak, page }) => {
     await yak.open(fixture, (props) => {
         props.defaultRepo = 'acme/cli';
