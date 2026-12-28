@@ -152,7 +152,7 @@ test('keeps a message in view that is sent while many wait', async ({ yak, page 
     await expect(page.getByTestId('queued-messages-more')).toHaveText('Show 2 more');
 });
 
-test('keeps an open edit when a newer message regroups the list', async ({ yak, page }) => {
+test('keeps an open edit and the focus when a newer message regroups the list', async ({ yak, page }) => {
     await yak.open('thread/queue/waiting', sevenWaiting);
     yak.answer('POST', '/threads/thread01/messages', () => {
         yak.props.queuedMessages.push(waiting(8, 'one more thing'));
@@ -165,6 +165,7 @@ test('keeps an open edit when a newer message regroups the list', async ({ yak, 
 
     await expect(page.getByTestId('queued-message-8')).toBeVisible();
     await expect(page.getByTestId('queued-message-input-7')).toHaveValue('half a thought');
+    await expect(page.getByTestId('thread-composer-input')).toBeFocused();
 });
 
 test('opens the fold when Up edits a message behind it', async ({ yak, page }) => {
