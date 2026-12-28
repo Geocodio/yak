@@ -27,7 +27,7 @@ use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia;
 
 /*
- * Threads that Yak started and nobody owns: the "Needs an owner" group of Mine, the "No owner" filter, and claiming one.
+ * Threads that Yak started and nobody owns: the group without an owner in Mine, the "No owner" filter, and claiming one.
  */
 
 /** A thread from a Sentry alert whose first turn ended. */
@@ -67,6 +67,8 @@ test('the group lists the threads without an owner that wait for a person, and s
     $blocked = alertThread(thread: ['blocked_reason' => ThreadBlockReason::AccountExpired]);
     $toReview = withPullRequest(alertThread(), 'passing');
     $finished = alertThread();
+    $merged = withPullRequest(alertThread(), 'passing');
+    $merged->repositories()->update(['pull_request_state' => 'merged', 'pull_request_closed_at' => now()]);
 
     expect(needsOwnerLines($this->jane))->toEqualCanonicalizing([
         $asks->public_id => 'Asks a question',
@@ -74,7 +76,21 @@ test('the group lists the threads without an owner that wait for a person, and s
         $blocked->public_id => 'Blocked',
         $toReview->public_id => 'To review',
         $finished->public_id => 'Finished',
-    ])->and(needsOwnerLines($this->priya))->toHaveCount(5);
+        $merged->public_id => 'Merged',
+    ])->and(needsOwnerLines($this->priya))->toHaveCount(6);
+});
+
+test('a merged thread stays merged with an idle sub-thread that nobody started, in the group and for who claims it', function () {
+    $thread = withPullRequest(alertThread(), 'passing');
+    $thread->repositories()->update(['pull_request_state' => 'merged', 'pull_request_closed_at' => now()]);
+    Thread::factory()->child($thread)->create(['result_summary' => 'Found the cause.']);
+
+    expect(needsOwnerLines($this->jane))->toBe([$thread->public_id => 'Merged']);
+
+    $this->actingAs($this->jane)->post(route('threads.claim', $thread));
+
+    expect(ThreadList::rowFor($this->jane, $thread))->toMatchArray(['viewerState' => 'merged', 'stateLine' => 'Merged'])
+        ->and(ThreadList::rowFor($this->priya, $thread))->toMatchArray(['viewerState' => 'merged', 'stateLine' => 'Merged']);
 });
 
 test('the group leaves out threads that work, wait for checks, review a pull request, never started or have a person', function () {

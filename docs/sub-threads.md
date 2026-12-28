@@ -136,7 +136,7 @@ Stop, limit, take over, split, drop, run next and run again are recorded with th
 
 ## Where sub-threads show up
 
-- In the thread list, sub-threads nest under their parent. Expand or collapse them with "Expand sub-threads" and "Collapse sub-threads". A parent whose sub-thread waits for you says what it needs, for example "Website asks you", or "3 sub-threads need you".
+- In the thread list, sub-threads nest under their parent. Expand or collapse them with "Expand sub-threads" and "Collapse sub-threads". They start collapsed when nothing happens in them, for example when all are merged. A parent whose sub-thread waits for you says what it needs, for example "Website asks you: Which form?", or "3 sub-threads need you".
 - The parent's conversation shows the board, with one row per sub-thread. See [The board](#the-board).
 - The parent's conversation has one line for each message between the parent and a sub-thread. Select a line to read the whole text and to open the sub-thread.
 - A question a sub-thread asks at the end of a reply shows on the parent as a card at the end of the conversation, for example "Website asks". Answer it there. See [Questions](threads.md#questions).

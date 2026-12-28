@@ -80,4 +80,4 @@ If a device's last push failed, the row says so.
 
 ## Needs you in the sidebar
 
-The Threads sidebar has a "Needs you" group at the top and a badge on the Threads icon with its count. A thread is there when Yak asked you a question, also at the end of a reply, when it is blocked ("Your token stopped working" or "Blocked"), or when a turn finished and you have not looked at it yet ("Finished, not seen yet"). See [Threads](threads.md).
+The Threads sidebar starts with the group "Needs you". A thread is there when Yak asked you a question, also at the end of a reply, or when it is blocked ("Your token stopped working" or "Blocked"). "Your turn" follows, with pull requests to review or to merge and finished work that waits for what you want next. The number on the Threads icon counts the threads in "Needs you" and those that wait for your review. See [Threads](threads.md).

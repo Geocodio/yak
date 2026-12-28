@@ -36,8 +36,7 @@ it('opens a running agent, shows its steps and stops it', function () {
     $thread->forceFill(['event_sequence' => count($events)])->save();
 
     $page = visit(route('threads.show', $thread));
-    waitUntilPresent($page, '[data-testid="thread-dock-toggle-agents"]');
-    $page->click('[data-testid="thread-dock-toggle-agents"]')
+    openFromThreadMenu($page, 'agents')
         ->click('[data-testid="agent-row"][data-agent-id="aone"]')
         ->assertSeeIn('[data-testid="agent-detail-title"]', 'Build company mockups')
         ->assertSeeIn('[data-testid="agent-detail"]', 'echo agent-step-one')

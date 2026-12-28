@@ -4,7 +4,7 @@ Teleport moves a Claude Code session, and the git branch it works on, between yo
 
 A thread has one owner at a time:
 
-- While a thread is on your computer, Yak runs no turns on it. Preview, terminal and [ssh](ssh.md) are unavailable. The dashboard shows the thread as it was when it left Yak. A card stands in place of the message box, a badge beside the title names the computer, and the thread is in the **Teleported** group of your thread list. Teammates see it under **Waiting on others**.
+- While a thread is on your computer, Yak runs no turns on it. Preview, terminal and [ssh](ssh.md) are unavailable. The dashboard shows the thread as it was when it left Yak. A card stands in place of the message box, a badge beside the title names the computer, and the thread is in the group **On your computer** of your thread list. Teammates see it under **Waiting on others**.
 - While a thread is on Yak, the local session is read-only. Claude Code on your computer refuses new prompts in it until you teleport the thread back or clear the marker (see [yak marker](cli.md#yak-marker)).
 
 Only committed work travels, through GitHub. The session transcript travels through Yak.

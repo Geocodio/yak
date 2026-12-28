@@ -60,6 +60,28 @@ test('retries, cards and empty bodies stay out', () => {
     assert.equal(isPinnableRequest({ ...plain, bodyHtml: '<p> </p>' }), false);
 });
 
+test('a message that Yak wrote by itself takes no part and leaves the request before in place', () => {
+    const recording = { ...plain, intent: 'record_walkthrough', text: 'Record a walkthrough', authorName: 'Yak', author: { id: null } };
+    const fixTurn = { ...plain, intent: 'address_review', text: 'Fix the review feedback on #214', authorName: 'Yak', author: { id: null } };
+
+    for (const message of [recording, fixTurn, { ...recording, author: null }]) {
+        assert.equal(isPinnableRequest(message), false);
+        assert.equal(endsPinnedRequest(message), false);
+    }
+});
+
+test('a message of a person takes part, also when only their account is stored or only their name', () => {
+    assert.equal(isPinnableRequest({ ...plain, authorName: 'Yak', author: { id: 7 } }), true);
+    assert.equal(isPinnableRequest({ ...plain, authorName: 'Jane Cooper', author: { id: null } }), true);
+});
+
+test('the answer to a held step is no request', () => {
+    const answer = { ...plain, intent: 'held_step', bodyHtml: '<p>Go on</p>', authorName: 'Jane Cooper', author: { id: 7 } };
+
+    assert.equal(isPinnableRequest(answer), false);
+    assert.equal(endsPinnedRequest(answer), false);
+});
+
 test('a message sent after a decision still takes part', () => {
     assert.equal(isPinnableRequest({ ...plain, decision: { role: 'request' } }), true);
 });
