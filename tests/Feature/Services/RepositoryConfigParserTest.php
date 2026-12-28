@@ -150,3 +150,21 @@ it('caps the error list and counts the rest', function () {
     expect($errors)->toHaveCount(RepositoryConfigParser::MAX_ERRORS + 1)
         ->and(end($errors))->toBe('… and 4900 more errors');
 });
+
+it('accepts a mac setup command', function () {
+    $result = parseYak('config.yml', "version: 1\nmac: {setup: \"brew install xcodegen\"}\n");
+
+    expect($result['errors'])->toBe([])
+        ->and($result['data']['mac']['setup'])->toBe('brew install xcodegen');
+});
+
+it('rejects an empty or too long mac setup and other mac keys', function (string $mac, string $expectedKey) {
+    $errors = parseYak('config.yml', "version: 1\nmac: {$mac}\n")['errors'];
+
+    expect(collect($errors)->contains(fn (string $error): bool => str_starts_with($error, "{$expectedKey}: ")))->toBeTrue();
+})->with([
+    'empty' => ['{setup: ""}', 'mac.setup'],
+    'too long' => ['{setup: ' . str_repeat('a', 2001) . '}', 'mac.setup'],
+    'unknown key' => ['{image: x}', 'mac.image'],
+    'not a mapping' => ['xcode', 'mac'],
+]);
