@@ -51,10 +51,11 @@ class AskToFix
             throw ThreadActionRefused::because(ThreadActionRefused::CI_NOT_FAILING, 'CI is not failing on this pull request.');
         }
 
-        $fixes = $this->knownFixes->coveringAll($row->repo, array_values($row->ci_checks ?? []), $row->thread_id);
+        $checks = array_values($row->ci_checks ?? []);
+        $fixes = $this->knownFixes->covering($row->repo, $checks, $row->thread_id);
 
-        // The person saw that another thread fixes all of it, and wants the fix here.
-        if ($fixes !== null) {
+        // The person saw that other threads fix all of it, and wants the fix here.
+        if ($fixes !== [] && count($fixes) === count(KnownCiFixes::failingNames($checks))) {
             $row->update(['declined_fix_task_ids' => array_values(array_unique([...$row->declined_fix_task_ids ?? [], ...KnownCiFixes::taskIds($fixes)]))]);
         }
 

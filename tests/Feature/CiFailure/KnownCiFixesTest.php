@@ -218,6 +218,18 @@ it('keeps fixing here after a person asked for it, also when a later push is red
     Queue::assertPushed(RetryRepositoryCiJob::class);
 });
 
+it('declines a newer fix too when the person asks for the fix here again', function (): void {
+    $first = fixTask(['status' => TaskStatus::Success, 'pr_url' => FIX_URL]);
+    $second = fixTask([], ['job_name' => 'Lint']);
+    $row = brokenRow(['Security Audit', 'Lint']);
+    $row->update(['declined_fix_task_ids' => [$first->id]]);
+
+    app(AskToFix::class)->request($row->thread, $row->id, User::factory()->create());
+
+    expect($row->refresh()->declined_fix_task_ids)->toBe([$first->id, $second->id])
+        ->and(app(KnownCiFixes::class)->promptNote('org/widgets', $row->ci_checks, $row->thread_id))->toBeNull();
+});
+
 it('parks the run of a task on the fix, and looks at the failure again when the fix ends', function (): void {
     $fix = fixTask();
     $task = YakTask::factory()->awaitingCi()->create(['repo' => 'org/widgets', 'branch_name' => 'yak/fix', 'source' => 'manual', 'attempts' => 1, 'thread_id' => Thread::factory()]);
