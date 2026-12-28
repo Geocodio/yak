@@ -360,13 +360,31 @@ class ThreadPreviewDevServer
      */
     public function readyPort(Thread $thread): ?int
     {
+        $ready = $this->lastReady($thread);
+
+        return $ready !== null && $ready['at'] > now()->getTimestamp() - self::READY_SECONDS ? $ready['port'] : null;
+    }
+
+    /**
+     * The port of a dev server that answered its last probe, however long ago, and has not been stopped or paused since.
+     * A request is served from it while a new probe runs: a page that loads across the expiry would otherwise get the
+     * waking page in place of its scripts, and stay blank. The caller checks that the state is still ready.
+     */
+    public function lastReadyPort(Thread $thread): ?int
+    {
+        return $this->lastReady($thread)['port'] ?? null;
+    }
+
+    /** @return array{port: int, at: int}|null */
+    private function lastReady(Thread $thread): ?array
+    {
         $ready = Cache::get($this->key('ready', $thread));
 
         if (! is_array($ready) || ($thread->sandbox_state_changed_at !== null && $ready['at'] < $thread->sandbox_state_changed_at->getTimestamp())) {
             return null;
         }
 
-        return $ready['port'];
+        return ['port' => (int) $ready['port'], 'at' => (int) $ready['at']];
     }
 
     private function remember(Thread $thread, string $state, ?string $error = null, ?int $port = null): string
@@ -374,7 +392,7 @@ class ThreadPreviewDevServer
         Cache::put($this->key('state', $thread), $state, self::STATE_TTL_SECONDS);
 
         if ($port !== null) {
-            Cache::put($this->key('ready', $thread), ['port' => $port, 'at' => now()->getTimestamp()], self::READY_SECONDS);
+            Cache::put($this->key('ready', $thread), ['port' => $port, 'at' => now()->getTimestamp()], self::STATE_TTL_SECONDS);
         }
 
         $error === null ? Cache::forget($this->key('error', $thread)) : Cache::put($this->key('error', $thread), SecretRedactor::redact($error), self::STATE_TTL_SECONDS);

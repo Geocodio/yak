@@ -285,6 +285,8 @@ class VisibilityRoutes
             'settings.linear', 'settings.linear.update', 'settings.linear.disconnect',
             'settings.video', 'settings.video.update', 'settings.video.logo.destroy', 'settings.video.reset', 'settings.video.sample',
             'settings.limits', 'settings.limits.update', 'settings.limits.reset',
+            // One server and its template copies, with the totals that the swept servers.index shows; ServersPageTest covers that members see no repository name.
+            'servers.show', 'servers.copies.retry',
             // Review settings and the answers to the weekly tuning suggestions: admin pages, no thread data.
             'settings.pr-review', 'settings.pr-review.update', 'settings.pr-review.reset', 'pr-reviews.suggestions.apply', 'pr-reviews.suggestions.dismiss', 'pr-reviews.suggestions.open-pull-request',
             // A rating of a finding of a review: written for the person who rates, no thread data comes back.
@@ -556,7 +558,7 @@ class VisibilityRoutes
      */
     public static function lists(): array
     {
-        return ['tasks', 'threads.list', 'threads.log', 'deployments', 'costs', 'analytics', 'system', 'pr-reviews', 'observations', 'palette.search', 'ideas'];
+        return ['tasks', 'threads.list', 'threads.log', 'deployments', 'costs', 'analytics', 'system', 'servers.index', 'pr-reviews', 'observations', 'palette.search', 'ideas'];
     }
 
     /**

@@ -179,6 +179,19 @@ Spend by day, week or month, filtered by repository and source. Claude Code figu
 
 Live checks of everything Yak depends on, in two groups: System (queue worker, Redis, disk, sandbox host, Claude accounts, repositories, webhook signatures, video render, telemetry) and Channels (one check per channel). Checks run against the real dependency, so a full pass takes a few seconds. Choose **Refresh all** to rerun them, or refresh one row. Failing rows link to the matching docs.
 
+### System
+
+The machines that run Yak and its sandboxes, followed by queues, requests, traces, logs and errors for the installation. Every member sees it.
+
+It opens on **Servers**:
+
+- With one server, the page shows its memory, CPU and sandbox disk now, the charts over time, and the log of the machine.
+- With [sandbox servers](setup.md#add-a-sandbox-server) added, the page lists all servers and draws one line per server in each chart. Open a server for its own values, charts and log.
+- A server with templates shows how many are ready. Admins see the list, with the reason when a copy failed and **Try again**.
+- Admins also see which sandboxes are awake.
+
+The values at the top do not need telemetry. The charts and the logs do: they are off when the server config sets `TELEMETRY_ENABLED=false` or `TELEMETRY_UI_ENABLED=false`.
+
 ## Settings
 
 Settings has three groups: Account, Agent and Workspace.
@@ -216,4 +229,3 @@ A look is yours alone. It is saved on your account, so it is the same on all you
 - **Video walkthroughs**: how the walkthrough attached to each PR looks: fonts, logo, progress bar and, when `ELEVENLABS_API_KEY` is set, voiceover. Changes apply to the next render. See [Video walkthroughs](video-walkthroughs.md).
 - **People** (admins only): everyone who has signed in, with a role of Admin or Member. Admins change roles here. Nobody changes their own role, and an admin set in the server config is locked. See [Claude accounts](claude-accounts.md#admins).
 - **Channels**: Slack, Linear, Sentry, email, GitHub and Drone CI with their status, a Required badge on GitHub and a link to the setup docs. The email row shows the address to forward mail to. See [Channels](channels.md).
-- **System**: host resources, queues, requests, traces, logs and errors for the Yak installation, with navigation between them. Yak admins also see which sandboxes are awake.

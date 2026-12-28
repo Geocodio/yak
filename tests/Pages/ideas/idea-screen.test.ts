@@ -171,6 +171,8 @@ test.describe('with room for both', () => {
 
         // Picked in the row, it shows its newest version again, also when it came from another page.
         const frame = page.getByTestId('output-frame');
+        // The Mac app finds the frame by this name.
+        await expect(frame).toHaveAttribute('name', 'yak-idea-page');
         await row(page, 'dark-invoices.html').getByRole('button').click();
         await expect(frame).toHaveAttribute('title', 'One invoice, two themes, version 2');
         await line.first().getByRole('button').click();

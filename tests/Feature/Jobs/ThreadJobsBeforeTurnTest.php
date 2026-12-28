@@ -250,6 +250,5 @@ it('fails a retry whose error is larger than 64 KB', function () {
     (new RetryYakJob($context['task']))->handle();
 
     expect($context['task']->refresh()->status)->toBe(TaskStatus::Failed)
-        // YakTask cuts the error log at 65,535 bytes, so only the start of the error is kept.
-        ->and($context['task']->error_log)->toContain(substr($error, 0, 65_000));
+        ->and($context['task']->error_log)->toStartWith('Could not fetch the branch yak/ISSUE-1: ' . str_repeat('x', 60_000));
 });

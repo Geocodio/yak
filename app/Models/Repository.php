@@ -11,6 +11,7 @@ use App\Jobs\RemoveDatasetDataJob;
 use App\Models\Scopes\VisibleRepositoryScope;
 use App\Services\Repositories\RepositoryPeople;
 use App\Services\RepositoryConfig;
+use App\Services\Sandboxes\TemplateCopies;
 use App\Services\Tasks\TaskActions;
 use App\Services\Threads\Repos\RepositoryConnection;
 use App\Services\Threads\Repos\ThreadsAwaitingRepository;
@@ -176,6 +177,9 @@ class Repository extends Model
         });
 
         static::deleting(function (self $repository): void {
+            // Before the delete: the foreign key then forgets which copies were its own.
+            app(TemplateCopies::class)->revoke($repository);
+
             $repository->load('dataset.versions');
 
             // The alert rows cascade away with the repository, so the job carries the workflow ids.

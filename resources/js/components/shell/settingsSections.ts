@@ -1,12 +1,12 @@
 import type { SettingsNavSection } from '@geocodio/console-ui';
-import { Activity, Bell, Bot, FileText, Gauge, GitPullRequestArrow, Inbox, KeyRound, Monitor, Palette, Plug, Puzzle, Type, User, UserRound, Users, Vault, Video as VideoIcon } from 'lucide-react';
+import { Bell, Bot, FileText, Gauge, GitPullRequestArrow, Inbox, KeyRound, Monitor, Palette, Plug, Puzzle, Type, User, UserRound, Users, Vault, Video as VideoIcon } from 'lucide-react';
 import { createElement } from 'react';
-import { channels, prompts, skills, system } from '@/routes';
+import { channels, prompts, skills } from '@/routes';
 import { index as connections } from '@/routes/connections';
 import { edit as profileEdit } from '@/routes/profile';
 import { agentsMd, limits, look, notifications, onePassword, prReview, video } from '@/routes/settings';
 
-export type SettingsSlug = 'profile' | 'look' | 'claude-accounts' | 'devices' | 'people' | 'ssh-keys' | '1password' | 'notifications' | 'agents-md' | 'prompts' | 'skills' | 'connections' | 'video' | 'channels' | 'limits' | 'pr-review' | 'automations' | 'system';
+export type SettingsSlug = 'profile' | 'look' | 'claude-accounts' | 'devices' | 'people' | 'ssh-keys' | '1password' | 'notifications' | 'agents-md' | 'prompts' | 'skills' | 'connections' | 'video' | 'channels' | 'limits' | 'pr-review' | 'automations';
 
 const icon = (component: typeof User) => createElement(component, { size: 15 });
 
@@ -136,7 +136,6 @@ export const SETTINGS_SECTIONS: SettingsNavSection[] = [
                 description: 'The limits that automations follow, and when you get your daily digest of them.',
                 keywords: ['guardrails', 'ceilings', 'digest', 'limits'],
             },
-            { slug: 'system', href: system.url(), label: 'System', icon: icon(Activity), description: 'Health and logs of the Yak installation.' },
         ],
     },
 ];

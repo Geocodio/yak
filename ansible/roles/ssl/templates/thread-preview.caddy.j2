@@ -18,7 +18,12 @@
 {% if yak_thread_app_notes | default(false) %}
         handle /_yak/notes.js {
             rewrite * /yak-notes.js
-            reverse_proxy localhost:8080
+            reverse_proxy localhost:8080 {
+                # The web server lets a browser keep any script for a year. This one keeps its address across
+                # releases, so the browser asks each time whether it changed.
+                header_down Cache-Control no-cache
+                header_down -Expires
+            }
         }
 
 {% endif %}
@@ -46,13 +51,15 @@
                 # answers in identity encoding and the page can be rewritten.
                 encode zstd gzip
 
-                # Adds the notes script to HTML pages that are not downloads.
+                # Adds the notes script to HTML pages that are not downloads. It runs before the app's
+                # own deferred scripts, so that it sees the error that leaves a page empty. The `v` passes over
+                # copies that browsers were once told to keep for a year.
                 replace stream {
                     match {
                         header Content-Type text/html*
                         header !Content-Disposition
                     }
-                    "</head>" "<script src=\"/_yak/notes.js\" nonce=\"yaknotes\" data-yak-parent=\"https://{{ yak_domain }}\" defer></script></head>"
+                    "</head>" "<script src=\"/_yak/notes.js?v=2\" nonce=\"yaknotes\" data-yak-parent=\"https://{{ yak_domain }}\"></script></head>"
                 }
 
                 # Only for a repository that turned the policy rewrite on: the wake
@@ -104,3 +111,78 @@
         }
     }
 
+
+    # The app, or Yak itself while it is updated, did not answer. Caddy's own error has no body, which a frame shows as
+    # a white page, so a page load gets this page instead. It tries again until something answers, and tells the Preview
+    # panel around it. It is written here because it must also show while Yak is down. Requests for scripts, styles and
+    # data get the plain status.
+    handle_errors 502 503 504 {
+        handle @threadPreview {
+            # Tells this page's own retry apart from an app that answers 502 itself.
+            header X-Yak-Preview unreachable
+            header Cache-Control no-store
+
+            @page header_regexp Sec-Fetch-Dest ^(document|iframe)$
+            handle @page {
+                header Content-Type "text/html; charset=utf-8"
+                header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors https://{{ yak_domain }}"
+                respond <<HTML
+                    <!doctype html>
+                    <html lang="en">
+                    <head>
+                    <meta charset="utf-8">
+                    <meta name="viewport" content="width=device-width, initial-scale=1">
+                    <title>The app is not answering right now</title>
+                    <style>
+                        :root { color-scheme: light dark; }
+                        body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 14px/1.5 system-ui, sans-serif; background: light-dark(#fbfbfc, #0f1011); color: light-dark(#26262b, #e6e6ea); }
+                        main { max-width: 26rem; margin: 1.5rem; padding: 1.25rem; display: flex; gap: .75rem; border: 1px solid light-dark(#e3e3e8, #2a2b30); border-radius: 10px; background: light-dark(#ffffff, #17181a); }
+                        i { flex: none; width: 14px; height: 14px; margin-top: .2rem; border: 2px solid light-dark(#dcdce2, #3a3b41); border-top-color: light-dark(#4a6fa5, #8ab0e6); border-radius: 50%; animation: turn 1s linear infinite; }
+                        @keyframes turn { to { transform: rotate(1turn); } }
+                        @media (prefers-reduced-motion: reduce) { i { animation: none; } }
+                        h1 { margin: 0 0 .35rem; font-size: 1rem; }
+                        p { margin: 0; color: light-dark(#5c5c66, #a3a3ad); }
+                    </style>
+                    </head>
+                    <body>
+                    <main role="status">
+                        <i aria-hidden="true"></i>
+                        <div>
+                            <h1>The app is not answering right now</h1>
+                            <p>It often restarts while Yak works. This page tries again by itself every 2 seconds. If the app is down, Yak starts it again.</p>
+                        </div>
+                    </main>
+                    <script>
+                        function tellPanel(on) {
+                            if (parent !== window) {
+                                parent.postMessage({ type: 'yak.preview.unreachable', on: on }, 'https://{{ yak_domain }}');
+                            }
+                        }
+                        tellPanel(true);
+                        async function tryAgain() {
+                            if (!document.hidden) {
+                                try {
+                                    const answer = await fetch(location.href, { cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(10000) });
+                                    if (answer.headers.get('X-Yak-Preview') !== 'unreachable') {
+                                        tellPanel(false);
+                                        location.reload();
+                                        return;
+                                    }
+                                } catch (error) {
+                                    // The next try follows.
+                                }
+                            }
+                            setTimeout(tryAgain, 2000);
+                        }
+                        setTimeout(tryAgain, 2000);
+                    </script>
+                    </body>
+                    </html>
+                    HTML {err.status_code}
+            }
+
+            handle {
+                respond {err.status_code}
+            }
+        }
+    }

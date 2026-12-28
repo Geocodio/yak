@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use Cbox\Telemetry\Facades\Telemetry as CboxTelemetry;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Process;
 
 /**
@@ -22,6 +23,31 @@ class SandboxPoolUsage
     public const POOL_NAME = 'default';
 
     private const QUERY_TIMEOUT = 5;
+
+    private const CACHE_KEY = 'yak:sandbox-pool:main';
+
+    /** The command that stores it runs each minute; an older value says nothing. */
+    private const CACHE_MINUTES = 10;
+
+    /** A pool Incus cannot report keeps the last value until it expires. */
+    public function refreshCache(): void
+    {
+        $usage = $this->current();
+
+        if ($usage !== null) {
+            Cache::put(self::CACHE_KEY, $usage, now()->addMinutes(self::CACHE_MINUTES));
+        }
+    }
+
+    /**
+     * The pool as the server command last saw it, for code that must start no process.
+     *
+     * @return array{usedBytes: int, totalBytes: int}|null
+     */
+    public function cached(): ?array
+    {
+        return Cache::get(self::CACHE_KEY);
+    }
 
     /**
      * Publishes `yak.sandbox_pool.usage` in bytes with a `state` label

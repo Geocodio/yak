@@ -1,7 +1,7 @@
-import { BarChart3, Code2, DollarSign, Eye, Gauge, Heart, Lightbulb, ListChecks, MessageSquare, Rocket, Zap } from 'lucide-react';
+import { Activity, BarChart3, Code2, DollarSign, Eye, Gauge, Heart, Lightbulb, ListChecks, MessageSquare, Rocket, Zap } from 'lucide-react';
 import type { NavItem } from '@/components/Sidebar';
 import { SETTINGS_SECTIONS } from '@/components/shell/settingsSections';
-import { analytics, costs, deployments, health, ideas, observations, prReviews, repos, usage } from '@/routes';
+import { analytics, costs, deployments, health, ideas, observations, prReviews, repos, system, usage } from '@/routes';
 import { index as automationsIndex } from '@/routes/automations';
 import { log as threadLog } from '@/routes/threads';
 
@@ -24,9 +24,10 @@ export const INSIGHTS_ITEMS: NavItem[] = [
     { label: 'Costs', icon: DollarSign, url: costs.url() },
     { label: 'Usage', icon: Gauge, url: usage.url() },
     { label: 'Health', icon: Heart, url: health.url() },
+    { label: 'System', icon: Activity, url: system.url() },
 ];
 
-const SETTINGS_PREFIXES = ['/settings', '/prompts', '/skills', '/mcp', '/channels', '/system'];
+const SETTINGS_PREFIXES = ['/settings', '/prompts', '/skills', '/mcp', '/channels'];
 
 function startsWithPath(path: string, prefix: string): boolean {
     return path === prefix || path.startsWith(`${prefix}/`);

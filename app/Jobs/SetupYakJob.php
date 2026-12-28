@@ -27,6 +27,7 @@ use App\Services\ConfigPullRequests;
 use App\Services\IncusSandboxManager;
 use App\Services\Repositories\RepositoryVisibility;
 use App\Services\RepositoryConfig;
+use App\Services\Sandboxes\TemplateCopyQueue;
 use App\Services\TaskLogger;
 use App\Services\TaskMetricsAccumulator;
 use App\Services\Telemetry\RunRecorder;
@@ -375,6 +376,9 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
             'preview_manifest_hash' => $previewManifestHash,
             'test_command' => ClaudeCodeOutputParser::extractTestCommand($result->resultSummary) ?? $repository->test_command,
         ]);
+
+        // Only now does the template of a public repository count as up to date.
+        rescue(fn () => app(TemplateCopyQueue::class)->copiesEverywhere());
 
         app(EnqueuePrReview::class)->releaseHeld($repository);
 

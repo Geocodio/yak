@@ -38,6 +38,24 @@
         };
     }
 
+    var firstError = null;
+
+    // The first thing that went wrong in the page, for a page that stays empty. A script that does not load has no message.
+    window.addEventListener('error', function (event) {
+        var element = event.target;
+
+        if (firstError !== null || (element !== window && element.tagName !== 'SCRIPT')) {
+            return;
+        }
+        firstError = element === window ? String(event.message) : 'Could not load the script ' + String(element.src).split(/[?#]/)[0];
+    }, true);
+
+    window.addEventListener('unhandledrejection', function (event) {
+        if (firstError === null) {
+            firstError = String(event.reason);
+        }
+    });
+
     function send(message) {
         window.parent.postMessage(message, parentOrigin);
     }
@@ -433,6 +451,46 @@
 
     window.addEventListener('popstate', sendLocation);
 
+    var EMPTY_AFTER_MS = 5000;
+    var EMPTY_CHECK_MS = 1000;
+
+    // Nothing to see: no text, and no element that draws something by itself. A page in doubt counts as drawn.
+    function isPageEmpty() {
+        if (!document.body) {
+            return false;
+        }
+        if (document.body.innerText.trim() !== '') {
+            return false;
+        }
+
+        return !Array.prototype.some.call(document.body.querySelectorAll('*'), function (element) {
+            var box = element.getBoundingClientRect();
+
+            if (box.width === 0 || box.height === 0) {
+                return false;
+            }
+            if (element.shadowRoot || element.matches('img, svg, canvas, video, audio, iframe, object, embed, input, button, textarea, select')) {
+                return true;
+            }
+            var style = getComputedStyle(element);
+
+            return style.backgroundImage !== 'none' || style.boxShadow !== 'none' || parseFloat(style.borderTopWidth) > 0 || parseFloat(style.borderBottomWidth) > 0 || (style.backgroundColor !== 'rgba(0, 0, 0, 0)' && style.backgroundColor !== 'transparent');
+        });
+    }
+
+    function watchEmptyPage() {
+        setTimeout(function check(isReported) {
+            var isEmpty = isPageEmpty();
+
+            if (isEmpty !== Boolean(isReported)) {
+                send({ type: 'yak.notes.empty', on: isEmpty, error: firstError === null ? null : firstError.slice(0, 300) });
+            }
+            if (isEmpty) {
+                setTimeout(check, EMPTY_CHECK_MS, true);
+            }
+        }, EMPTY_AFTER_MS, false);
+    }
+
     function start() {
         var onChange = function () {
             scheduleReport();
@@ -451,6 +509,11 @@
         send({ type: 'yak.notes.ready', version: 1 });
         sendLocation();
         sendScroll();
+        if (document.readyState === 'complete') {
+            watchEmptyPage();
+        } else {
+            window.addEventListener('load', watchEmptyPage);
+        }
     }
 
     if (document.readyState === 'loading') {

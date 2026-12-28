@@ -193,6 +193,21 @@ test('exec fails as a transport failure when incus keeps failing to attach', fun
     Process::assertRanTimes(fn ($process) => in_array('true', $process->command, true), 3);
 });
 
+test('exec names the reason when a retry finds the container paused or stopped', function (string $secondError, string $exception) {
+    Sleep::fake();
+    $thread = Thread::factory()->create();
+
+    Process::fake(['*' => Process::sequence()
+        ->push(Process::result('', 'Error: Failed to retrieve PID of executing child process', 255))
+        ->push(Process::result('', $secondError, 1))]);
+
+    expect(fn () => incusManager()->exec($thread, ['true']))->toThrow(fn (SandboxCommandFailed $thrown) => expect($thrown::class)->toBe($exception)
+        ->and($thrown->getMessage())->toContain($secondError));
+})->with([
+    'paused' => ['Error: Instance is frozen', SandboxFrozen::class],
+    'stopped' => ['Error: Instance is not running', SandboxCommandFailed::class],
+]);
+
 test('available memory counts arc above minimum as free', function () {
     $meminfo = "MemTotal: 100 kB\nMemAvailable:   2048 kB\n";
     $arc = "size 4 5000\nc_min 4 3000\n";

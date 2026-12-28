@@ -1,0 +1,112 @@
+---
+# The OpenTelemetry Collector of a runner: host metrics and the journal of a few units, sent to the
+# telemetryd of the main server over the link.
+- name: Check the ingest token
+  ansible.builtin.assert:
+    that: telemetryd_ingest_token | default('', true) | trim | length > 0
+    fail_msg: Set telemetryd_ingest_token in vault/secrets.yml.
+    quiet: true
+
+# The package would make both, but the token and the config come before it.
+- name: Create the collector group
+  ansible.builtin.group:
+    name: otelcol-contrib
+    system: true
+
+- name: Create the collector user
+  ansible.builtin.user:
+    name: otelcol-contrib
+    group: otelcol-contrib
+    system: true
+    create_home: false
+    shell: /usr/sbin/nologin
+
+- name: Create the folders of the collector
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - /etc/otelcol-contrib
+    - /etc/systemd/system/otelcol-contrib.service.d
+
+# The token of the runners only writes: a runner reads nothing back.
+- name: Write the ingest token of the collector
+  ansible.builtin.copy:
+    content: "{{ yak_runner_ingest_token }}"
+    dest: /etc/otelcol-contrib/token
+    owner: otelcol-contrib
+    group: otelcol-contrib
+    mode: "0400"
+  no_log: true
+  diff: false
+  notify: Restart the collector
+
+# Before the package: it starts its service at once, and its own config listens on every address.
+- name: Write the collector config and unit
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - { src: config.yaml.j2, dest: /etc/otelcol-contrib/yak.yaml }
+    - { src: override.conf.j2, dest: /etc/systemd/system/otelcol-contrib.service.d/yak.conf }
+  notify: Restart the collector
+
+- name: Install the collector
+  block:
+    - name: Download the collector
+      ansible.builtin.get_url:
+        url: >-
+          https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v{{
+          yak_otelcol_version }}/otelcol-contrib_{{ yak_otelcol_version }}_linux_amd64.deb
+        dest: "/var/cache/otelcol-contrib_{{ yak_otelcol_version }}.deb"
+        checksum: "sha256:{{ yak_otelcol_sha256 }}"
+        mode: "0644"
+      # A limit for the whole download, not only for a silent connection.
+      async: 600
+      poll: 5
+
+    - name: Install the collector package
+      ansible.builtin.apt:
+        deb: "/var/cache/otelcol-contrib_{{ yak_otelcol_version }}.deb"
+        allow_downgrade: true
+        lock_timeout: 120
+  rescue:
+    - name: Stop on a collector that did not install
+      ansible.builtin.fail:
+        msg: >-
+          The collector {{ yak_otelcol_version }} could not be installed on {{ inventory_hostname }}.
+          The sandbox part of this runner is set up. The failed task above says why.
+
+- name: Start the collector
+  ansible.builtin.systemd:
+    name: otelcol-contrib
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Restart the collector when its files changed
+  ansible.builtin.meta: flush_handlers
+
+# Active alone is not enough: a unit in a restart loop is active between two falls.
+- name: Watch the collector for restarts
+  ansible.builtin.shell: |
+    sleep 5
+    before=$(systemctl show otelcol-contrib -p NRestarts --value)
+    sleep 12
+    systemctl is-active --quiet otelcol-contrib && [ "$(systemctl show otelcol-contrib -p NRestarts --value)" = "$before" ]
+  register: yak_collector_watch
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Check that the collector stays up
+  ansible.builtin.assert:
+    that: yak_collector_watch.rc == 0
+    fail_msg: "The collector of {{ inventory_hostname }} does not stay up, see journalctl -u otelcol-contrib on {{ inventory_hostname }}."
+    quiet: true

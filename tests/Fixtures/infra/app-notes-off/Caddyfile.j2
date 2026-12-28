@@ -31,7 +31,9 @@
         dns {{ caddy_dns_provider }} {{ caddy_dns_provider_api_token }}
     }
 
+{# Jinja drops one line break after the include, so the blank line keeps the next directive on a line of its own. #}
 {% include 'thread-preview.caddy.j2' %}
+
     @preview host *.{{ yak_domain }}
     handle @preview {
         # Preview cookie handshake. The dashboard bounce sends the browser
