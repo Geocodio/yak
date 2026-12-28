@@ -6,6 +6,7 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
 use App\Http\Resources\StackData;
 use App\Jobs\StartChildThreadJob;
+use App\Jobs\Threads\RestoreThreadPreviewJob;
 use App\Models\ClaudeAccount;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
@@ -204,6 +205,23 @@ it('starts a sub-thread again whose failed start left no block', function () {
     $this->actingAs($owner)->post(route('threads.restore.retry', $child))->assertSessionHasNoErrors();
 
     Queue::assertPushed(StartChildThreadJob::class);
+});
+
+it('starts a sub-thread whose first start failed from the preview card, instead of only building its sandbox', function () {
+    $owner = User::factory()->create();
+    $this->parent->update(['owner_user_id' => $owner->id, 'created_by_user_id' => $owner->id]);
+    $child = spawnedChild($this->parent, ThreadKind::Implement);
+    $child->forceFill(['owner_user_id' => $owner->id, 'queued_for_slot_at' => now()])->save();
+    (new StartChildThreadJob($child->id))->failed(new RuntimeException('git checkout failed (exit 1)'));
+    Queue::fake();
+    $status = fn () => $this->actingAs($owner)->getJson(route('threads.preview.status', $child));
+
+    $status()->assertJsonPath('state', 'create_failed');
+    $this->actingAs($owner)->postJson(route('threads.preview.restore', $child))->assertStatus(202);
+
+    Queue::assertPushed(StartChildThreadJob::class, fn (StartChildThreadJob $job): bool => $job->childThreadId === $child->id);
+    Queue::assertNotPushed(RestoreThreadPreviewJob::class);
+    $status()->assertJsonPath('state', 'not_created');
 });
 
 it('tells the person that the sub-thread could not start, not that it could not be restored', function () {

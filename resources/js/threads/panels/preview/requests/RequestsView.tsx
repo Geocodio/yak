@@ -168,8 +168,8 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
     const hasLoadFailed = isBaseLoading && failedExactKey === exactKey;
     const hasChanges = !isNew && drafts[selectedId] !== undefined;
     const isOwn = selected !== null && selected.createdBy === 'person' && selected.createdByUser?.id === meId;
-    // A send cannot go out from a closed thread, a removed sandbox or a person's computer.
-    const canSend = !['closed', 'destroyed', 'local_machine'].includes(thread.preview.state);
+    // A send cannot go out from a closed thread, a sandbox that is not there or a person's computer.
+    const canSend = thread.sandboxState !== 'none' && !['closed', 'destroyed', 'local_machine'].includes(thread.preview.state);
 
     const edit = (change: (current: ApiDraft) => ApiDraft) => {
         if (isBaseLoading) {
