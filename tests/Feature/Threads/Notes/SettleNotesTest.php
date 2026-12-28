@@ -7,6 +7,8 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadNote;
 use App\Models\User;
+use App\Services\Threads\Notes\ThreadNotes;
+use App\Services\Threads\ThreadRecovery;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\DB;
 
@@ -66,6 +68,23 @@ it('puts unreported notes back to ready when the turn fails', function () {
     expect($run->refresh()->turn_state)->toBe(TurnState::Failed)
         ->and(noteByNumber($thread, 2)->state)->toBe(NoteState::Ready)
         ->and(noteByNumber($thread, 2)->send_key)->toBeNull();
+});
+
+it('sends the open notes of a failed turn as a set again on Retry, and no other note', function () {
+    [$thread, $priya, $run] = runningSetWithOneReport();
+    finishRecapTurn($thread, $run, 'Could not.', TurnState::Failed);
+    postNote($thread, $priya, notePayload('Written later.', 60, ['const y = 2;']))->assertCreated();
+
+    $retried = app(ThreadRecovery::class)->retryFailedRequest($thread->refresh(), $run->refresh(), $priya);
+
+    expect($retried->id)->not->toBe($run->id)
+        ->and($retried->prompt)->toContain(ThreadNotes::SET_MARKER . 'Priya Nair]')->toContain('Rename this.')->not->toContain('formatDate')->not->toContain('Written later.')
+        ->and(noteByNumber($thread, 2)->state)->toBe(NoteState::Sent)
+        ->and(noteByNumber($thread, 3)->state)->toBe(NoteState::Ready);
+
+    reportNote($thread->refresh(), ['note' => 2, 'outcome' => 'done', 'summary' => 'Renamed.']);
+
+    expect(noteByNumber($thread, 2)->state)->toBe(NoteState::Done);
 });
 
 it('puts the notes of a withdrawn waiting set back to ready', function () {

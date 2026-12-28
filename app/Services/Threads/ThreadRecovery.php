@@ -28,6 +28,7 @@ use App\Services\Stacks\StackListing;
 use App\Services\Stacks\SubThreadState;
 use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Threads\Holds\HoldAnswerers;
+use App\Services\Threads\Notes\ThreadNotes;
 use App\Services\Threads\Preview\ThreadPreviewRestore;
 use App\Services\Threads\PullRequests\ConflictFixes;
 use App\Services\Threads\PullRequests\OpenPullRequest;
@@ -35,6 +36,7 @@ use App\Services\Threads\Reviews\ReviewAddressFlow;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use App\YakPromptBuilder;
 use Closure;
+use Illuminate\Support\Str;
 
 /**
  * Getting a thread going again: continue after a guard stop, retry a request that failed and retry a failed restore.
@@ -49,7 +51,7 @@ class ThreadRecovery
     /** Above the job's 900-second timeout, its release budget (20 x 30 seconds) and 300 seconds in the queue. */
     public const RESTORE_GUARD_SECONDS = 1800;
 
-    public function __construct(private readonly ThreadTurns $turns) {}
+    public function __construct(private readonly ThreadTurns $turns, private readonly ThreadNotes $notes) {}
 
     /**
      * A repeat while the continuation it started is still active answers with that run.
@@ -83,7 +85,7 @@ class ThreadRecovery
     /**
      * Starts a turn that goes on after a request that failed once the work was done. A recording is recorded again. A
      * request Claude never read goes along with its files, because the session does not hold it. A turn for an event on
-     * a pull request stays one, so the same work follows it.
+     * a pull request stays one, so the same work follows it, and pinned notes go out as notes again.
      *
      * @throws ThreadActionRefused
      */
@@ -98,6 +100,15 @@ class ThreadRecovery
 
         if ($recordingIntent !== null) {
             return $this->startAfter($thread, $failedRun, $head, $user, YakPromptBuilder::recordWalkthroughPrompt(skipsFilming: $thread->walkthrough_filming_skipped_at !== null), 'Record a walkthrough', $recordingIntent, queuesAdvance: true);
+        }
+
+        $noteIds = $this->notes->readyIdsOf($thread, $failedRun);
+
+        // The failed turn gave its notes back, so they go out as a set again: only then does Claude report on each of them.
+        if ($noteIds !== []) {
+            $this->notes->send($thread, $user, (string) Str::uuid(), $noteIds);
+
+            return TaskRun::query()->where('thread_id', $thread->id)->latest('id')->firstOrFail();
         }
 
         // Marks, replies and the next review go by the turn, so the plan of an address turn goes along with what was fixed.
