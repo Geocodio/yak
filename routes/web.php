@@ -25,6 +25,8 @@ use App\Http\Controllers\Api\Cli\SshLookupController;
 use App\Http\Controllers\Api\Cli\StackMessageController;
 use App\Http\Controllers\Api\Cli\TeleportController;
 use App\Http\Controllers\Api\Cli\ThreadLookupController;
+use App\Http\Controllers\Api\Mac\MacReportController;
+use App\Http\Controllers\Api\Mac\MacRunController;
 use App\Http\Controllers\AppEmbed\SessionController as AppEmbedSessionController;
 use App\Http\Controllers\ArtifactController;
 use App\Http\Controllers\AskController;
@@ -896,6 +898,15 @@ Route::prefix('api/cli/v1')->middleware('client.protocol:cli')->withoutMiddlewar
 Mcp::web('api/cli/v1/mcp', YakServer::class)
     ->middleware(['client.protocol:cli', 'auth.device', BindDeviceToolCaller::class])
     ->withoutMiddleware(ClientProtocol::WITHOUT_WEB_STATE);
+
+// What a build Mac calls: no session, authenticated by the token of the Mac. It sends no protocol version.
+Route::prefix('api/mac/v1')->middleware('auth.mac')->withoutMiddleware(ClientProtocol::WITHOUT_WEB_STATE)->group(function (): void {
+    Route::post('report', MacReportController::class)->name('mac.report');
+    Route::get('runs/{run}/files', [MacRunController::class, 'files'])->whereNumber('run')->name('mac.runs.files');
+    Route::post('runs/{run}/log', [MacRunController::class, 'log'])->whereNumber('run')->name('mac.runs.log');
+    Route::post('runs/{run}/results', [MacRunController::class, 'results'])->whereNumber('run')->name('mac.runs.results');
+    Route::post('runs/{run}/finish', [MacRunController::class, 'finish'])->whereNumber('run')->name('mac.runs.finish');
+});
 
 // The telemetry of this Yak, for a connection in Settings. The caller is a connection and not the yak command, so it
 // sends no protocol version.

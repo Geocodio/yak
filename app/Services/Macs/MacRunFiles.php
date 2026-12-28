@@ -3,6 +3,9 @@
 namespace App\Services\Macs;
 
 use App\Models\MacRun;
+use Closure;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -11,6 +14,21 @@ use RuntimeException;
 /** The files of a run on the `artifacts` disk. */
 class MacRunFiles
 {
+    public const int MAX_LOG_PART_BYTES = 1024 ** 2;
+
+    public const int MAX_RESULTS_PART_BYTES = 32 * 1024 ** 2;
+
+    public const int MAX_RESULTS_BYTES = 500 * 1024 ** 2;
+
+    /** A log longer than twice this keeps this much of its start and of its end. */
+    private const int LOG_END_BYTES = 5 * 1024 ** 2;
+
+    private const string LOG_CUT = "\n[The middle of this log was cut.]\n";
+
+    private const string LOG = 'log.txt';
+
+    private const string RESULTS = 'results.tar.gz';
+
     private const string ARCHIVE = 'files.tar.gz';
 
     /** Where the files wait for their run. */
@@ -68,5 +86,195 @@ class MacRunFiles
     public function forget(MacRun $run): void
     {
         Storage::disk('artifacts')->delete($run->folder() . '/' . self::ARCHIVE);
+    }
+
+    /** The absolute path of the archive that the Mac of an active run downloads. */
+    public function archivePath(MacRun $run): string
+    {
+        if (! $run->state->isActive()) {
+            $this->refuseEnded();
+        }
+
+        return $this->folder($run) . '/' . self::ARCHIVE;
+    }
+
+    /**
+     * Stores a part of the log, and returns how many bytes of it Yak has received in total.
+     *
+     * @param  resource  $body
+     */
+    public function appendLog(MacRun $run, int $offset, $body): int
+    {
+        return $this->append($run, $offset, $body, 'log_bytes', self::MAX_LOG_PART_BYTES, PHP_INT_MAX, $this->writeLog(...));
+    }
+
+    /**
+     * Stores a part of the results, and returns how many bytes of them Yak has received in total.
+     *
+     * @param  resource  $body
+     */
+    public function appendResults(MacRun $run, int $offset, $body): int
+    {
+        return $this->append($run, $offset, $body, 'results_bytes', self::MAX_RESULTS_PART_BYTES, self::MAX_RESULTS_BYTES, $this->writeResults(...));
+    }
+
+    /**
+     * A part that starts before the counted end is there already, or its start is: only what is new is written.
+     *
+     * @param  resource  $body
+     * @param  'log_bytes'|'results_bytes'  $counter
+     * @param  Closure(MacRun, resource, int, int, int): void  $write  the run, the part, where its new bytes start, how many they are, and the count before them
+     */
+    private function append(MacRun $run, int $offset, $body, string $counter, int $maxPartBytes, int $maxBytes, Closure $write): int
+    {
+        // The whole body arrives before the row is locked, so that a slow sender holds no lock.
+        $part = tmpfile();
+
+        if ($part === false) {
+            throw new RuntimeException('Could not take a part of a Mac run.');
+        }
+
+        try {
+            $size = stream_copy_to_stream($body, $part, $maxPartBytes + 1);
+
+            if ($size === false) {
+                throw new RuntimeException('Could not take a part of a Mac run.');
+            }
+
+            if ($size > $maxPartBytes) {
+                $this->refuse(413, 'payload_too_large', 'This part is too large.');
+            }
+
+            return DB::transaction(function () use ($run, $offset, $part, $size, $counter, $maxBytes, $write): int {
+                $current = MacRun::query()->lockForUpdate()->find($run->id);
+
+                if ($current === null || ! $current->state->isActive()) {
+                    $this->refuseEnded();
+                }
+
+                $total = $counter === 'log_bytes' ? $current->log_bytes : $current->results_bytes;
+
+                if ($offset > $total) {
+                    $this->refuse(409, 'wrong_offset', 'This part starts after what Yak has.', ['bytes' => $total]);
+                }
+
+                $skip = $total - $offset;
+
+                if ($skip >= $size) {
+                    return $total;
+                }
+
+                $newTotal = $total + $size - $skip;
+
+                if ($newTotal > $maxBytes) {
+                    $this->refuse(413, 'payload_too_large', 'The results are too large.');
+                }
+
+                // Committed only after the write: a failed write leaves the count as it was.
+                // shortcut: a commit that fails after a cut log is replaced repeats that part in the log's end; name the file by its count if that matters.
+                $current->update([$counter => $newTotal]);
+                File::ensureDirectoryExists($this->folder($current));
+                $write($current, $part, $skip, $size - $skip, $total);
+
+                return $newTotal;
+            });
+        } finally {
+            fclose($part);
+        }
+    }
+
+    /** @param  resource  $part */
+    private function writeResults(MacRun $run, $part, int $skip, int $length, int $total): void
+    {
+        $this->writeAt($this->folder($run) . '/' . self::RESULTS, $total, $part, $skip, $length);
+    }
+
+    /**
+     * Appends to the log while it is whole. Once it is longer, a new file with both ends replaces it in one step.
+     *
+     * @param  resource  $part
+     */
+    private function writeLog(MacRun $run, $part, int $skip, int $length, int $total): void
+    {
+        $path = $this->folder($run) . '/' . self::LOG;
+        $whole = 2 * self::LOG_END_BYTES;
+
+        if ($total + $length <= $whole) {
+            $this->writeAt($path, $total, $part, $skip, $length);
+
+            return;
+        }
+
+        $sizeOnDisk = $total <= $whole ? $total : $whole + strlen(self::LOG_CUT);
+        // A part is smaller than the end that is kept, so the new end is the last bytes of the old file and the part.
+        $fromOld = self::LOG_END_BYTES - $length;
+        $old = $this->open($path, 'r');
+        $new = $this->open("{$path}.new", 'w');
+
+        $this->copy($old, $new, 0, self::LOG_END_BYTES);
+
+        if (fwrite($new, self::LOG_CUT) !== strlen(self::LOG_CUT)) {
+            throw new RuntimeException('Could not write the log of a Mac run.');
+        }
+
+        $this->copy($old, $new, $sizeOnDisk - $fromOld, $fromOld);
+        $this->copy($part, $new, $skip, $length);
+        fclose($old);
+        fclose($new);
+
+        if (! File::move("{$path}.new", $path)) {
+            throw new RuntimeException('Could not write the log of a Mac run.');
+        }
+    }
+
+    /**
+     * Writes at the counted position, and drops what a failed write may have left after it.
+     *
+     * @param  resource  $part
+     */
+    private function writeAt(string $path, int $position, $part, int $skip, int $length): void
+    {
+        $file = $this->open($path, 'c');
+
+        if (! ftruncate($file, max(0, $position)) || fseek($file, $position) !== 0) {
+            throw new RuntimeException('Could not write a file of a Mac run.');
+        }
+
+        $this->copy($part, $file, $skip, $length);
+        fclose($file);
+    }
+
+    /** @return resource */
+    private function open(string $path, string $mode)
+    {
+        $file = fopen($path, $mode);
+
+        if ($file === false) {
+            throw new RuntimeException('Could not open a file of a Mac run.');
+        }
+
+        return $file;
+    }
+
+    /**
+     * @param  resource  $from
+     * @param  resource  $to
+     */
+    private function copy($from, $to, int $start, int $length): void
+    {
+        if (fseek($from, $start) !== 0 || stream_copy_to_stream($from, $to, $length) !== $length) {
+            throw new RuntimeException('Could not write a file of a Mac run.');
+        }
+    }
+
+    private function refuseEnded(): never
+    {
+        $this->refuse(409, 'run_ended', 'The run has ended. Drop it.');
+    }
+
+    /** @param  array<string, int>  $details */
+    private function refuse(int $status, string $error, string $message, array $details = []): never
+    {
+        throw new HttpResponseException(response()->json(['error' => $error, 'message' => $message] + ($details === [] ? [] : ['details' => $details]), $status));
     }
 }
