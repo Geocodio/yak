@@ -6,6 +6,7 @@ use App\Enums\RepositoryPermission;
 use App\Enums\TaskMode;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
+use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadSource;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
@@ -14,6 +15,7 @@ use App\Jobs\RetryYakJob;
 use App\Jobs\RunYakJob;
 use App\Models\AutomationRun;
 use App\Models\Repository;
+use App\Models\SshKey;
 use App\Models\TaskRun;
 use App\Models\Teleport;
 use App\Models\Thread;
@@ -23,9 +25,12 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Macs\MacAccess;
+use App\Services\Ssh\SandboxSshAddress;
+use App\Services\Ssh\TerminalTokens;
 use App\Services\Threads\ThreadMessageSender;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
@@ -341,6 +346,97 @@ test('a thread reached twice is no loop, and a loop refuses', function () {
 
     expect(macRefusal($twice))->toBeNull()
         ->and(macRefusal($loop))->toBe(MAC_NOT_A_PERSON);
+});
+
+function usedShell(Thread $thread, ?User $user): void
+{
+    DB::table('thread_shell_users')->insert(['thread_id' => $thread->id, 'user_id' => $user?->id]);
+}
+
+/** A thread whose sandbox a shell can reach, with the internal ssh API open to this test. */
+function macShellThread(): Thread
+{
+    shellsReadyForNewThreads();
+    config(['yak.deployments.internal.ingress_ip_cidr' => '0.0.0.0/0', 'yak.ssh.internal_token' => 'secret-token']);
+    $thread = macThread(['sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'yak-thread-mac']);
+    macTurn($thread);
+
+    return $thread;
+}
+
+test('a reader who opened the terminal of the thread refuses', function () {
+    $thread = macShellThread();
+    $token = app(TerminalTokens::class)->issue($this->priya, $thread, 'https://yak.example.test');
+
+    $this->withToken('secret-token')->postJson('/internal/ssh/terminal/redeem', [
+        'token' => $token,
+        'public_key' => SshKey::factory()->make()->public_key,
+        'origin' => 'https://yak.example.test',
+    ])->assertOk();
+
+    expect(macRefusal($thread))->toBe(MAC_PRIYA_READS);
+});
+
+test('a reader whose key opens an ssh connection to the sandbox refuses, one without a key does not', function () {
+    $thread = macShellThread();
+    SshKey::factory()->forUser($this->jane)->create();
+    $wake = fn () => $this->withToken('secret-token')->postJson('/internal/ssh/wake', ['address' => SandboxSshAddress::for($thread)])->assertJson(['state' => 'ready']);
+
+    $wake();
+    expect(macRefusal($thread))->toBeNull();
+
+    SshKey::factory()->forUser($this->priya)->create();
+    $wake();
+    expect(macRefusal($thread))->toBe(MAC_PRIYA_READS);
+});
+
+test('a reader with a shell anywhere in the checked families refuses', function (Closure $make) {
+    [$thread, $shell] = $make();
+    macTurn($thread);
+    usedShell($shell, $this->priya);
+
+    expect(macRefusal($thread))->toBe(MAC_PRIYA_READS);
+})->with([
+    'sub-thread' => [function (): array {
+        $root = macThread();
+
+        return [$root, subThread($root)];
+    }],
+    'root' => [function (): array {
+        $root = macThread();
+
+        return [subThread($root), $root];
+    }],
+    'continued thread' => [function (): array {
+        $first = macThread();
+
+        return [macThread(['continued_from_thread_id' => $first->id]), $first];
+    }],
+]);
+
+test('shells of writers only stay allowed', function () {
+    $thread = macThread();
+    macTurn($thread);
+    usedShell($thread, $this->jane);
+
+    expect(macRefusal($thread))->toBeNull();
+});
+
+test('the shell of a person who was deleted since refuses', function () {
+    $sam = User::factory()->withGitHub(104, 'sam')->create();
+    letOpen($this->repository, RepositoryPermission::Write, $sam);
+    $thread = macThread();
+    macTurn($thread);
+    usedShell($thread, $sam);
+    $sam->delete();
+
+    expect(macRefusal($thread))->toBe(MAC_NOBODY);
+});
+
+test('the migration of the shell users can run again', function () {
+    (require database_path('migrations/2027_01_28_000001_create_thread_shell_users_table.php'))->up();
+
+    expect(Schema::hasIndex('thread_shell_users', ['thread_id', 'user_id'], 'unique'))->toBeTrue();
 });
 
 const MAC_OTHER_THREAD = 'Another thread wrote into this one, so it cannot use a Mac. Start a new thread for it.';

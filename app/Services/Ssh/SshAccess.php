@@ -7,8 +7,10 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Macs\MacAccess;
 use App\Services\Threads\ThreadAccess;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Who may open a shell in which sandbox: whoever may drive the thread, while it is open, lives on the Yak side and
@@ -65,6 +67,22 @@ class SshAccess
         return User::query()->whereHas('sshKeys')->orderBy('id')->get()
             ->filter(fn (User $user): bool => $this->access->canDrive($user, $thread))
             ->values();
+    }
+
+    /**
+     * Notes who could open a shell in the sandbox, for what trusts its files later ({@see MacAccess}).
+     * Call it before the shell is let through, and let a failure stop that.
+     *
+     * @param  Collection<int, User>  $users
+     */
+    public function recordShellUsers(Thread $thread, Collection $users): void
+    {
+        DB::table('thread_shell_users')->insertOrIgnore($users->map(fn (User $user): array => [
+            'thread_id' => $thread->id,
+            'user_id' => $user->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ])->values()->all());
     }
 
     /**

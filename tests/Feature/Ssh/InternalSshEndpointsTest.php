@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\Ssh\SandboxSshAddress;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\ThreadSandbox;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -40,6 +41,39 @@ it('wakes a paused sandbox, installs keys and answers ready', function () {
 
     expect(sandboxOperations())->toBe(['resume', 'exec'])
         ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running);
+});
+
+it('records once who could open the connection it lets through', function () {
+    $keyed = SshKey::factory()->create()->user;
+    User::factory()->create();
+    $thread = Thread::factory()->paused()->create();
+
+    $this->postJson('/internal/ssh/wake', wakeAddress($thread))->assertJson(['state' => 'ready']);
+    $this->postJson('/internal/ssh/wake', wakeAddress($thread))->assertJson(['state' => 'ready']);
+
+    expect(DB::table('thread_shell_users')->get(['thread_id', 'user_id'])->map(fn (object $row): array => (array) $row)->all())
+        ->toBe([['thread_id' => $thread->id, 'user_id' => $keyed->id]]);
+});
+
+it('records nobody while no connection is let through', function () {
+    Queue::fake();
+    SshKey::factory()->create();
+
+    $this->postJson('/internal/ssh/wake', wakeAddress(Thread::factory()->stopped()->create()))->assertJson(['state' => 'waiting']);
+
+    expect(DB::table('thread_shell_users')->count())->toBe(0);
+});
+
+it('lets no connection through when it cannot record who could open it', function () {
+    SshKey::factory()->create();
+    $thread = Thread::factory()->paused()->create();
+    DB::beforeExecuting(function (string $query): void {
+        if (str_contains($query, 'thread_shell_users')) {
+            throw new RuntimeException('The database is gone.');
+        }
+    });
+
+    $this->postJson('/internal/ssh/wake', wakeAddress($thread))->assertServerError()->assertJsonMissingPath('state');
 });
 
 it('queues one restart of the thread queue once the sandbox is ready, and none while it waits', function () {

@@ -54,7 +54,9 @@ class MacAccess
             array_push($threadIds, ...$this->requesters->familyIds($member));
         }
 
-        if ($this->holdsTextOfAnotherThread(array_values(array_unique($threadIds)))) {
+        $threadIds = array_values(array_unique($threadIds));
+
+        if ($this->holdsTextOfAnotherThread($threadIds)) {
             return self::WRITTEN_INTO;
         }
 
@@ -70,6 +72,11 @@ class MacAccess
         foreach ($families as $member) {
             array_push($authors, ...$this->requesters->everyoneWhoAskedIn($member)->pluck('user')->all());
         }
+
+        // A shell can change the files too. A deleted person's row has no user and reads as nobody.
+        $shellUserIds = DB::table('thread_shell_users')->whereIn('thread_id', $threadIds)->distinct()->pluck('user_id');
+        $shellUsers = User::query()->findMany($shellUserIds->filter())->keyBy('id');
+        array_push($authors, ...$shellUserIds->map(fn (?int $userId): ?User => $userId === null ? null : $shellUsers->get($userId))->all());
 
         foreach ($authors as $author) {
             if ($author === null) {

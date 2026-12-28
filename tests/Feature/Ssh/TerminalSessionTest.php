@@ -5,6 +5,7 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
 use App\Jobs\PlaceShellGitHubTokenJob;
+use App\Models\SshKey;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadShare;
@@ -17,6 +18,7 @@ use App\Services\Ssh\SandboxSshAddress;
 use App\Services\Ssh\SshAccess;
 use App\Services\Ssh\TerminalTokens;
 use App\Services\Threads\Contracts\SandboxManager;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -156,6 +158,31 @@ it('redeems a token once, installs the key for the person\'s own shell user and 
     Queue::assertPushed(PlaceShellGitHubTokenJob::class, fn (PlaceShellGitHubTokenJob $job): bool => $job->threadId === $thread->id && $job->userId === $driver->id);
 
     redeemTerminal($token)->assertForbidden();
+});
+
+it('records only the person of the terminal as a shell user of the thread', function () {
+    SshKey::factory()->create();
+    $thread = liveTeamThread();
+    $driver = User::factory()->create();
+
+    redeemTerminal(openTerminal($driver, $thread->public_id)->json('token'))->assertOk();
+
+    expect(DB::table('thread_shell_users')->where('thread_id', $thread->id)->pluck('user_id')->all())->toBe([$driver->id]);
+});
+
+it('installs no terminal key when it cannot record the person', function () {
+    $thread = liveTeamThread();
+    $token = openTerminal(User::factory()->create(), $thread->public_id)->json('token');
+    $line = terminalKeyLine();
+    DB::beforeExecuting(function (string $query): void {
+        if (str_contains($query, 'thread_shell_users')) {
+            throw new RuntimeException('The database is gone.');
+        }
+    });
+
+    redeemTerminal($token, $line)->assertServerError();
+
+    expect(collect(app(SandboxManager::class)->calls)->where('operation', 'exec')->pluck('arguments.stdin')->implode(''))->not->toContain($line);
 });
 
 it('refuses an expired token', function () {
