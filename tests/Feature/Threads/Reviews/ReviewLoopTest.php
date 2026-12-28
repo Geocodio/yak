@@ -597,7 +597,7 @@ it('fixes a finding that came back once more and tells the turn what did not wor
 
     expect(($this->loop)()->advance($this->url))->toBe('fix');
 
-    $prompt = view('prompts.review-fix', ['number' => 214, 'repo' => 'acme/app', 'items' => ($this->loop)()->itemsToFix(($this->row)()), 'requests' => collect(), 'earlierFixes' => ReviewAddressItem::fixesOf($this->url, ["finding:{$this->finding->id}"]), 'answers' => null, 'rules' => ''])->render();
+    $prompt = TaskRun::query()->where('thread_id', $this->thread->id)->latest('id')->firstOrFail()->prompt;
     expect($prompt)->toContain('commit c0ffee1', 'Fix number 1.', 'Answer number 1.', 'Solve it in another way.')
         ->and(ReviewStatusData::for(($this->row)())['counts'])->toMatchArray(['total' => 1, 'retries' => 1]);
 });
