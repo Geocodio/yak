@@ -311,6 +311,18 @@ export const SETTINGS_SECTIONS: SettingsNavSection[] = [
 /** Settings pages only admins can open; the list hides them for members. */
 const ADMIN_ONLY_SLUGS = ['people', 'limits', 'pr-review'];
 
+/** Sections that only admins see on a page that everyone can open. */
+const ADMIN_ONLY_ROWS = ['awake-heading'];
+
 export function settingsSectionsFor(isAdmin: boolean): SettingsNavSection[] {
-    return SETTINGS_SECTIONS.map((section) => ({ ...section, items: section.items.filter((item) => isAdmin || !ADMIN_ONLY_SLUGS.includes(item.slug)) }));
+    if (isAdmin) {
+        return SETTINGS_SECTIONS;
+    }
+
+    return SETTINGS_SECTIONS.map((section) => ({
+        ...section,
+        items: section.items
+            .filter((item) => !ADMIN_ONLY_SLUGS.includes(item.slug))
+            .map((item) => ({ ...item, rows: item.rows?.filter((row) => !ADMIN_ONLY_ROWS.includes(row.id)) })),
+    }));
 }

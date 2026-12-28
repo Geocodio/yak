@@ -156,6 +156,12 @@ test.describe('on a wide screen', () => {
         await page.getByTestId('settings-search').fill('budget');
         await expect(page.getByTestId('settings-nav-costs')).toBeVisible();
         await expect(page.getByTestId('settings-nav-limits')).toHaveCount(0);
+
+        // Members can open Claude accounts, but not its section about sandboxes.
+        await page.getByTestId('settings-search').fill('routing');
+        await expect(page.getByTestId('settings-search-row-routing-heading')).toBeVisible();
+        await page.getByTestId('settings-search').fill('awake share');
+        await expect(page.getByTestId('settings-search-empty')).toBeVisible();
     });
 
     test('the open page is in view in the settings list on a low screen', async ({ yak, page }) => {
