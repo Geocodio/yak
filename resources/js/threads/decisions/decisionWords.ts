@@ -1,5 +1,5 @@
 import type { PersonRef } from '../../types/people.ts';
-import type { DecisionChoiceKey, ThreadDecision, VariantKey } from '../../types/thread-decisions.ts';
+import type { DecisionChoiceKey, ShownVariants, ThreadDecision, VariantKey } from '../../types/thread-decisions.ts';
 import type { SharedFile } from '../../types/threads.ts';
 
 /** The head of the card: the second person's request, then the first person's. */
@@ -110,4 +110,22 @@ export function variantTitle(decision: ThreadDecision, variant: VariantKey): str
     const text = decision.titles?.[variant] ?? (variant === 'a' ? decision.first : decision.second).text;
 
     return text.length > 80 ? `${text.slice(0, 79)}…` : text;
+}
+
+/** The letter and title of a file that is one of two designs waiting for a pick; null for any other file. */
+export function waitingDesign(decisions: ThreadDecision[], fileName: string): { decision: ThreadDecision; variant: VariantKey; title: string } | null {
+    const decision = decisions.find((candidate) => candidate.kind === 'choice' && candidate.state === 'variants' && (candidate.variants?.a === fileName || candidate.variants?.b === fileName));
+
+    if (decision === undefined) {
+        return null;
+    }
+
+    const variant = decision.variants?.a === fileName ? 'a' : 'b';
+
+    return { decision, variant, title: variantTitle(decision, variant) };
+}
+
+/** Whether a view that shows `segment` of a decision has this variant on screen. */
+export function isVariantShown(shown: ShownVariants | null | undefined, decisionId: number, variant: VariantKey): boolean {
+    return shown?.decisionId === decisionId && (shown.segment === 'both' || shown.segment === variant);
 }

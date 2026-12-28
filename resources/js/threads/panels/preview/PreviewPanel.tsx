@@ -81,7 +81,7 @@ function resolveApp(apps: ThreadPreviewApp[], remembered: string | null): Thread
     return reachable.find((candidate) => candidate.name === remembered) ?? reachable.find((candidate) => candidate.isDefault) ?? reachable[0] ?? apps.find((candidate) => candidate.isDefault) ?? apps[0];
 }
 
-export function PreviewPanel({ decisions, composerState, thread, canDrive, onShowConversation, sharedFiles, notes, previewRequest, follow = null, onPersonNavigate, appNotes = null, apiRequestsVersion = 0, onAskYak, isIdea = false }: PanelProps) {
+export function PreviewPanel({ decisions, composerState, thread, canDrive, onShowConversation, sharedFiles, notes, previewRequest, follow = null, onPersonNavigate, appNotes = null, apiRequestsVersion = 0, onAskYak, isIdea = false, onShownVariantsChange, onCompareVariants, comparedDecisionId = null }: PanelProps) {
     const preview = thread.preview;
     const hasRepository = !isWithoutRepository(thread);
     const docsUrl = usePage<SharedProps>().props.docs.baseUrl;
@@ -287,17 +287,20 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
 
     return (
         <div className="flex min-h-0 flex-1 flex-col" data-testid="preview-panel" data-state={status.state}>
-            {selected.kind === 'file' && selected.file !== null && notes !== undefined && variantsDecision !== undefined ? (
+            {variantsDecision !== undefined && variantsDecision.id === comparedDecisionId ? null : selected.kind === 'file' && selected.file !== null && notes !== undefined && variantsDecision !== undefined ? (
                 <VariantsView
                     key={variantsDecision.id}
                     thread={thread}
                     decision={variantsDecision}
-                    selectedFileId={selectedFile?.id ?? null}
+                    openVariant={selectedFile !== null && variantFiles(variantsDecision, sharedFiles ?? []).b?.id === selectedFile.id ? 'b' : 'a'}
+                    openToken={previewRequest?.id ?? 0}
+                    onCompare={onCompareVariants === undefined ? undefined : () => onCompareVariants(variantsDecision)}
+                    onShownChange={onShownVariantsChange}
                     files={variantFiles(variantsDecision, sharedFiles ?? [])}
                     notes={notes}
                     isLayerOn={isLayerOn}
                     isWorking={composerState === 'working'}
-                    picker={picker}
+                    lead={picker}
                 />
             ) : selected.kind === 'file' && selected.file !== null && notes !== undefined ? (
                 <SharedFileView

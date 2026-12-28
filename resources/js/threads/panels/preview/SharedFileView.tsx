@@ -11,6 +11,7 @@ import { trayState } from '@/threads/notes/trayState';
 import type { ThreadNotesHandle } from '@/threads/notes/useThreadNotes';
 import { ReportSpot } from '@/threads/presence/ReportSpot';
 import { OutputStage } from '@/threads/output/OutputStage';
+import { LOAD_DOUBT_MS } from '@/threads/output/usePageLoad';
 import { useNoteModeKeys } from '@/threads/output/useNoteModeKeys';
 import { currentVersion, isVersionKept } from '@/threads/output/outputTargets';
 import { raw } from '@/routes/shared-files';
@@ -23,9 +24,6 @@ import { FollowChip } from './FollowChip';
 import { MarkdownSource } from './MarkdownSource';
 import { PreviewCard } from './PreviewStateCard';
 import { SharedFileBar } from './SharedFileBar';
-
-/** How long a loaded page may take to answer before Yak says that something is wrong with it. */
-const LOAD_DOUBT_MS = 2500;
 
 type Props = {
     file: SharedFile;
