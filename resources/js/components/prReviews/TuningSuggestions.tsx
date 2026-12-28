@@ -109,7 +109,7 @@ export function TuningSuggestions({ tuning }: { tuning: ReviewTuning }) {
     const [isApplyingAll, setIsApplyingAll] = useState(false);
     const promptIds = tuning.suggestions.filter(isAnswerable).map((suggestion) => suggestion.id);
     const applyAll = () => router.post(applyPrompts.url(), { ids: promptIds }, { preserveScroll: true, onStart: () => setIsApplyingAll(true), onFinish: () => setIsApplyingAll(false) });
-    const poll = usePoll(3000, { only: ['tuning'] }, { autoStart: false });
+    const poll = usePoll(3000, { only: ['tuning', 'operationsPanel'] }, { autoStart: false });
 
     useEffect(() => {
         if (hasPendingPullRequest) {
