@@ -3,6 +3,7 @@
 namespace App\Services\Threads\PullRequests;
 
 use App\Enums\CoOwnerRequestStatus;
+use App\Exceptions\PullRequestHasNoChanges;
 use App\Models\CoOwnerRequest;
 use App\Models\Thread;
 use App\Models\YakTask;
@@ -171,6 +172,10 @@ class PullRequestOpening
     private function reason(Throwable $failure): string
     {
         $message = $failure->getMessage();
+
+        if ($failure instanceof PullRequestHasNoChanges) {
+            return $message;
+        }
 
         return str_starts_with($message, self::GITHUB_PREFIX)
             ? 'GitHub said: ' . substr($message, strlen(self::GITHUB_PREFIX))

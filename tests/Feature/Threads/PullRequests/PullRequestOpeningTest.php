@@ -2,6 +2,7 @@
 
 use App\Enums\CoOwnerRequestStatus;
 use App\Events\ThreadEventBroadcast;
+use App\Exceptions\PullRequestHasNoChanges;
 use App\Jobs\CreatePullRequestJob;
 use App\Jobs\Threads\OpenThreadPullRequestJob;
 use App\Models\CoOwnerRequest;
@@ -10,6 +11,7 @@ use App\Models\ThreadEvent;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\PullRequests\PullRequestOpening;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -83,6 +85,16 @@ it('hides other errors behind a plain reason', function () {
     app(PullRequestOpening::class)->finish($this->task, new RuntimeException('cURL error 28: timed out'));
 
     expect(app(PullRequestOpening::class)->stateFor($this->thread)['error'])->toBe('Yak could not reach GitHub. Try again in a moment.');
+});
+
+it('says that the branch has no changes and keeps that out of the error tracker', function () {
+    app(PullRequestOpening::class)->claim($this->thread);
+    $exception = PullRequestHasNoChanges::for('yak/work', 'main');
+
+    (new CreatePullRequestJob($this->task))->failed($exception);
+
+    expect(app(PullRequestOpening::class)->stateFor($this->thread))->toMatchArray(['state' => 'failed', 'error' => 'The branch yak/work has no changes against main, so there is nothing to open a pull request for.'])
+        ->and(app(ExceptionHandler::class)->shouldReport($exception))->toBeFalse();
 });
 
 it('leaves a pull request nobody asked for from the page alone', function () {
