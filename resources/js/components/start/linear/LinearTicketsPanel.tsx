@@ -110,6 +110,7 @@ export function LinearTicketsPanel({ data, isDocked, isCovering, pickedIdentifie
     const isFiltered = filterNames(filters, allTeams).length > 0;
     const team = pickedTeams.length === 1 ? pickedTeams[0] : null;
     const teams = list === null ? [] : teamsOf(list, team);
+    const shownTeams = pickedTeams.length === 0 ? allTeams : allTeams.filter((entry) => pickedTeams.includes(entry.key));
     const scope = scopeOf(pickedScope, teams);
     const choices = scopeChoices(teams);
     const isOwnTab = tab === 'mine';
@@ -343,7 +344,7 @@ export function LinearTicketsPanel({ data, isDocked, isCovering, pickedIdentifie
             )}
             <div ref={listRef} className={cn('min-h-0', isDocked && 'flex-1 overflow-y-auto')} data-testid="linear-list">
                 {content()}
-                {isListed && isCutOff(list, scope, isOwnTab) && <p className="border-t border-hair px-3.5 py-2.5 text-[12px] text-muted" data-testid="linear-cut-off">This list is long, so Yak shows only the tickets that changed last. Open Linear to see the others.</p>}
+                {isListed && isCutOff({ cutOff: list.cutOff, teams: shownTeams }, scope, isOwnTab) && <p className="border-t border-hair px-3.5 py-2.5 text-[12px] text-muted" data-testid="linear-cut-off">This list is long, so Yak shows only the tickets that changed last. Open Linear to see the others.</p>}
             </div>
             {isListed && (
                 <div className="flex items-center gap-2 border-t border-hair px-3.5 py-2.5 text-[12px] text-muted">

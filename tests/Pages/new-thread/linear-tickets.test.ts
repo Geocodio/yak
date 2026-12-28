@@ -98,6 +98,20 @@ test('the title menu picks the cycle, and a cut-off list says so only where tick
     await expect(page.getByTestId('linear-cut-off')).toContainText('only the tickets that changed last');
 });
 
+for (const { teams, notes } of [{ teams: [], notes: 1 }, { teams: ['ENG'], notes: 0 }, { teams: ['ENG', 'WEB'], notes: 0 }]) {
+    test(`a cut-off backlog of a team without cycles counts only while that team is on screen: ${teams.join(' and ') || 'all teams'}`, async ({ yak, page }) => {
+        await open(yak, page, (data) => {
+            data.arrangement = { filters: { teams } };
+            data.fetched.data?.cutOff.push('rest');
+            data.fetched.data?.teams.push({ key: 'OPS', name: 'Operations', hasCycles: false, active: null, next: null });
+        });
+        await page.getByTestId('linear-tab-free').click();
+
+        await expect(ticket(page, 'ENG-247')).toBeVisible();
+        await expect(page.getByTestId('linear-cut-off')).toHaveCount(notes);
+    });
+}
+
 test('says that no ticket matches the filters', async ({ yak, page }) => {
     await open(yak, page, (data) => (data.arrangement = { filters: { labels: ['Gone'] } }));
 
