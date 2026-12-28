@@ -104,7 +104,7 @@ final class ShellWebPage: NSObject, ShellPage {
             webView.observe(\.themeColor) { [weak model] view, _ in
                 MainActor.assumeIsolated {
                     model?.colorChanged(view.themeColor?.cgColor)
-                    // It shows below the page while the keyboard is up, and the look of the page can differ from the phone's.
+                    // It shows below the page above the keyboard. A light page can be on a dark phone.
                     view.backgroundColor = view.themeColor ?? background
                     view.scrollView.backgroundColor = view.themeColor ?? background
                 }
