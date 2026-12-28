@@ -167,6 +167,15 @@ it('parks the run of a task on the fix, and looks at the failure again when the 
     Queue::assertPushed(ProcessCIResultJob::class, fn (ProcessCIResultJob $job): bool => ! $job->passed);
 });
 
+it('says that a merged fix updates the branch only while the task still waits for it', function (TaskStatus $status, array $states): void {
+    $fix = fixTask(['status' => TaskStatus::Success, 'pr_url' => FIX_URL, 'pr_merged_at' => now()]);
+    $row = brokenRow();
+    $row->update(['role' => 'primary']);
+    YakTask::factory()->create(['repo' => 'org/widgets', 'status' => $status, 'thread_id' => $row->thread_id, 'waiting_on_default_branch_at' => now(), 'awaited_fix_task_ids' => [$fix->id]]);
+
+    expect(array_column(app(KnownCiFixes::class)->forRow($row), 'state'))->toBe($states);
+})->with(['waiting' => [TaskStatus::AwaitingCi, ['merged']], 'stopped' => [TaskStatus::Failed, []]]);
+
 it('names the covered checks in the retry prompt of a task', function (): void {
     fixTask(['status' => TaskStatus::Success, 'pr_url' => FIX_URL]);
     $task = YakTask::factory()->create(['repo' => 'org/widgets', 'thread_id' => Thread::factory()]);

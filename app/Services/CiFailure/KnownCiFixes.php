@@ -3,6 +3,7 @@
 namespace App\Services\CiFailure;
 
 use App\DataTransferObjects\KnownCiFix;
+use App\Enums\TaskStatus;
 use App\Models\CiFailureClaim;
 use App\Models\FlakyTestClaim;
 use App\Models\ThreadRepository;
@@ -247,6 +248,8 @@ class KnownCiFixes
     private function awaitedIds(ThreadRepository $row): array
     {
         $task = $row->isPrimary() ? YakTask::query()->withoutGlobalScopes()->where('thread_id', $row->thread_id)->latest('id')->first() : null;
+        // A stopped task waits for nothing, so nobody updates its branch when the fix merges.
+        $task = $task?->status === TaskStatus::AwaitingCi ? $task : null;
 
         foreach ([$row, $task] as $holder) {
             if ($holder?->waiting_on_default_branch_at !== null && filled($holder->awaited_fix_task_ids)) {
