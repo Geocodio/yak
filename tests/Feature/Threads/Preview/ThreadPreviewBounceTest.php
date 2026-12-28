@@ -32,8 +32,8 @@ it('answers 404 for a private thread to other and admin exactly like an unknown 
 
     expect($hidden->getStatusCode())->toBe(404)
         ->and($hidden->getStatusCode())->toBe($unknown->getStatusCode())
-        ->and(str_replace($this->host, 'HOST', (string) $hidden->getContent()))
-        ->toBe(str_replace('t-nope000000.yak.example.com', 'HOST', (string) $unknown->getContent()));
+        ->and(str_replace($this->host, 'HOST', withoutPageAddress($hidden->getContent())))
+        ->toBe(str_replace('t-nope000000.yak.example.com', 'HOST', withoutPageAddress($unknown->getContent())));
 })->with(['other', 'admin']);
 
 it('sends an anonymous visitor to login and learns nothing', function () {

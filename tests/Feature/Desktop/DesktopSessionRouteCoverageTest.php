@@ -36,6 +36,9 @@ function desktopCoverageRefusedByController(): array
 function desktopCoverageAllowed(): array
 {
     return [
+        'Answers 404 to every unknown address and changes nothing' => [
+            'unnamed {unknownAddress}',
+        ],
         'Starts or ends this very session; nothing outlives it' => [
             'login.store',
             'logout',
