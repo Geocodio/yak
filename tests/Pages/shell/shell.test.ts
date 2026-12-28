@@ -431,6 +431,21 @@ test.describe('on a phone', () => {
         expect(new URL(page.url()).pathname).toBe('/repos');
     });
 
+    test('the first Escape in the settings search clears it, and the next one closes the drawer', async ({ yak, page }) => {
+        await yak.open('settings/profile');
+        await page.getByTestId('mobile-nav-trigger').click();
+        const drawer = page.getByTestId('mobile-nav');
+        const search = drawer.getByTestId('settings-search');
+
+        await search.fill('budget');
+        await search.press('Escape');
+        await expect(search).toHaveValue('');
+        await expect(drawer.getByTestId('settings-nav-profile')).toBeVisible();
+
+        await search.press('Escape');
+        await expect(drawer).toHaveCount(0);
+    });
+
     for (const [name, isDesktopSession] of [['inside the Mac app', true], ['in a browser', false]] as const) {
         test(`the Log out row is ${isDesktopSession ? 'absent' : 'present'} ${name}`, async ({ yak, page }) => {
             await yak.open('shell/repositories', (props) => {
