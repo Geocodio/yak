@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { familyState, stateDetail, subThreadSummary } from './threadRowState.ts';
+import { familyRests, familyState, stateDetail, subThreadSummary } from './threadRowState.ts';
 
 const pullRequest = (state = 'open', ciStatus = 'passing') => ({ number: 7, url: '#', state, ciStatus, repo: 'acme/app', additions: 1, deletions: 1, changedFiles: 1 });
 const children = (...states) => states.map((state) => ({ state }));
@@ -62,6 +62,8 @@ test('the tooltip says more than the name of the state, or nothing', () => {
     assert.equal(stateDetail({ ...row, isFailed: true, viewerState: 'waiting_on_others', stateLine: 'Waiting on Priya Shah' }), 'Failed · Waiting on Priya Shah');
     assert.equal(stateDetail({ ...row, status: 'running', viewerState: 'working', isPausedForUpdate: true }), 'Paused for update');
     assert.equal(stateDetail({ ...row, status: 'running', viewerState: 'working', children: children('working') }), '1 sub-thread working');
+    // The row cuts a long step, so the tooltip has all of it.
+    assert.equal(stateDetail({ ...row, status: 'running', viewerState: 'working', step: 'Write the export: CSV first, then JSON', children: children('working') }), 'Write the export: CSV first, then JSON');
 });
 
 test('the tooltip counts the sub-threads by state', () => {
@@ -71,4 +73,14 @@ test('the tooltip counts the sub-threads by state', () => {
     assert.equal(subThreadSummary([{ state: 'checks', stateText: 'Fixing review feedback' }, { state: 'checks', stateText: 'Checks are running' }, { state: 'waiting', stateText: 'Review findings open' }, { state: 'checks', stateText: 'Yak reviewing' }]), '4: 1 fixing review feedback, 1 checks running, 1 findings open, 1 reviewing');
     // Whom a sub-thread asks is not a state of its own.
     assert.equal(subThreadSummary([{ state: 'waiting', stateText: 'Asks Jane' }, { state: 'waiting', stateText: 'Waits for a free place' }]), '2 waiting');
+});
+
+test('a family rests when none of its parts works, asks or is ready', () => {
+    const rests = (...parts) => familyRests(parts.map((part) => (typeof part === 'string' ? { state: part } : part)));
+
+    assert.equal(rests('done', 'merged', 'closed', 'stopped', 'waiting', 'planned'), true);
+    for (const state of ['starting', 'working', 'checks', 'needs_you', 'ready', 'failed']) {
+        assert.equal(rests('done', state), false, state);
+    }
+    assert.equal(rests({ state: 'waiting', stateText: 'Review findings open' }), false);
 });

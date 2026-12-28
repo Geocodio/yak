@@ -23,6 +23,7 @@ test('widths', () => {
 
 test('wake steps follow the state', () => {
     assert.deepEqual(stepStatuses('waking_sandbox'), ['active', 'pending', 'pending']);
+    assert.deepEqual(stepStatuses('not_created'), ['active', 'pending', 'pending']);
     assert.deepEqual(stepStatuses('sandbox_asleep'), ['active', 'pending', 'pending']);
     assert.deepEqual(stepStatuses('starting_dev_server'), ['done', 'active', 'pending']);
     assert.deepEqual(stepStatuses('ready'), ['done', 'done', 'done']);
@@ -31,6 +32,9 @@ test('wake steps follow the state', () => {
 
 test('only waking states poll', () => {
     assert.equal(isTransitional('starting_dev_server'), true);
+    assert.equal(isTransitional('not_created'), true);
+    assert.equal(isTransitional('not_started'), true);
+    assert.equal(isTransitional('create_failed'), false);
     assert.equal(isTransitional('ready'), false);
     assert.equal(isTransitional('closed'), false);
 });

@@ -102,6 +102,9 @@ export type PanelProps = {
     isIdea?: boolean;
 };
 
+/** How many files changed; the page knows it before the diff itself is loaded. */
+export type ChangeCount = Pick<ThreadDiffSummary, 'filesCount'>;
+
 /** What the page knows beyond the thread that a dock panel's visibility may read. */
 export type DockPage = { hasReviews: boolean };
 
@@ -114,7 +117,7 @@ export type Panel = {
     /** Hides the panel for threads it does not apply to. `page` says what the page knows beyond the thread. */
     visible: (thread: ThreadData, page: DockPage) => boolean;
     /** A component that renders its own count (or nothing) beside the label. */
-    badge?: ComponentType<{ thread: ThreadData; diff?: ThreadDiffSummary | null }>;
+    badge?: ComponentType<{ thread: ThreadData; diff?: ChangeCount | null }>;
 };
 
 /** One group of the Overview rail. It renders its own heading and hides itself when it has nothing to show. */

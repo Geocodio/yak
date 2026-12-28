@@ -1,6 +1,6 @@
 import { cn } from '@geocodio/console-ui';
 import { useEffect, useState } from 'react';
-import { NEEDS_OWNER_LABEL, STATE_LABELS } from '@/components/shell/threadStates';
+import { NO_OWNER_LABEL, STATE_LABELS } from '@/components/shell/threadStates';
 import type { ViewerState } from '@/types/shell';
 
 type Shape = 'dot' | 'alert' | 'eye' | 'ready' | 'turn' | 'laptop' | 'working' | 'queued' | 'checks' | 'people' | 'merged' | 'pull_request';
@@ -143,7 +143,7 @@ function shapeOf(state: ViewerState, isFailed: boolean, isQueued: boolean): Shap
 const shown = new Map<string, string>();
 
 /** True once the row with this id shows another value than it showed before, until `settle` is called. */
-export function useChange(id: string | undefined, value: string): [boolean, () => void] {
+function useChange(id: string | undefined, value: string): [boolean, () => void] {
     const [isChanged, setIsChanged] = useState(false);
 
     useEffect(() => {
@@ -167,7 +167,7 @@ export function useChange(id: string | undefined, value: string): [boolean, () =
  */
 export function ThreadStateIcon({ id, state, isFailed = false, isQueued = false, isDusty = false, isClaimable = false }: { id?: string; state: ViewerState | 'pull_request'; isFailed?: boolean; isQueued?: boolean; isDusty?: boolean; isClaimable?: boolean }) {
     const shape = state === 'pull_request' ? 'pull_request' : shapeOf(state, isFailed, isQueued);
-    const label = isClaimable ? NEEDS_OWNER_LABEL : state === 'pull_request' ? 'Pull request without a thread' : state === 'working' && isQueued ? 'Queued' : state === 'needs_you' && isFailed ? 'Needs you: failed' : STATE_LABELS[state];
+    const label = isClaimable ? NO_OWNER_LABEL : state === 'pull_request' ? 'Pull request without a thread' : state === 'working' && isQueued ? 'Queued' : state === 'needs_you' && isFailed ? 'Needs you: failed' : STATE_LABELS[state];
     const [isChanged, settle] = useChange(id === undefined ? undefined : `icon:${id}`, shape);
     const arrival = isChanged ? (shape === 'merged' ? 'pop' : 'fade') : null;
 

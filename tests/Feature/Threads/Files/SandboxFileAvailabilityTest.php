@@ -1,6 +1,7 @@
 <?php
 
 use App\DataTransferObjects\Files\SandboxUnavailable;
+use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
@@ -8,6 +9,7 @@ use App\Jobs\WakeThreadSandboxJob;
 use App\Models\Thread;
 use App\Models\ThreadShare;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\Files\SandboxFileAvailability;
@@ -63,7 +65,19 @@ it('offers no restore for a sandbox that never existed', function () {
     $thread = availabilityThread(ThreadSandboxState::None);
 
     expect(checkAvailability($thread)->state)->toBe('destroyed')
-        ->and(checkAvailability($thread)->canRestore)->toBeFalse();
+        ->and(checkAvailability($thread)->canRestore)->toBeFalse()
+        ->and(checkAvailability($thread)->message())->toBe('The sandbox is not created yet.')
+        ->and(checkAvailability($thread)->webBody())->toBe(['state' => 'not_started', 'waitingForSlot' => false]);
+
+    YakTask::factory()->create(['thread_id' => $thread->id, 'status' => TaskStatus::Running]);
+
+    expect(checkAvailability($thread)->webBody())->toBe(['state' => 'not_created', 'waitingForSlot' => false]);
+});
+
+it('says a sandbox that never existed waits for a free place', function () {
+    $thread = availabilityThread(ThreadSandboxState::None, ['blocked_reason' => ThreadBlockReason::WaitingForSandbox]);
+
+    expect(checkAvailability($thread)->webBody())->toBe(['state' => 'not_created', 'waitingForSlot' => true]);
 });
 
 it('offers a restore for a failed restore that left no sandbox', function () {

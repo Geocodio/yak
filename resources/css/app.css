@@ -144,6 +144,11 @@
     :is(div, section, article, li)[tabindex='-1']:not([role]):focus-visible {
         outline: none;
     }
+
+    /* After a click the ring waits for a key that moves (`installPointerFocus`). A text field shows it all the time. */
+    [data-pointer-focus] :focus-visible:not(input, textarea, select, [contenteditable]) {
+        outline: none;
+    }
 }
 
 /*
@@ -923,49 +928,6 @@ details[open] > summary > .activity-chevron {
     opacity: 0.7;
 }
 
-/* A row that lands in Needs you shows its tint once. */
-.thread-row-flash {
-    animation: thread-row-flash 1.2s ease-out;
-}
-
-@keyframes thread-row-flash {
-    0%,
-    40% {
-        background: var(--color-accent-soft);
-    }
-}
-
-/* A row that comes onto the list fades in with a soft tint once, so the eye finds where it landed. */
-.thread-row-arrive {
-    animation: thread-row-arrive 1.6s ease-out;
-}
-
-@keyframes thread-row-arrive {
-    0% {
-        opacity: 0;
-        translate: 0 -4px;
-        background: var(--color-panel-2);
-    }
-    20% {
-        opacity: 1;
-        translate: 0 0;
-    }
-    55% {
-        background: var(--color-panel-2);
-    }
-}
-
-/* A row that changes group slides there; the rest of the page swaps at once. */
-::view-transition-group(*) {
-    animation-duration: 220ms;
-    animation-timing-function: cubic-bezier(0.165, 0.84, 0.44, 1);
-}
-
-::view-transition-old(root),
-::view-transition-new(root) {
-    animation: none;
-}
-
 @media (prefers-reduced-motion: reduce) {
     .state-icon-ping::before {
         animation: none;
@@ -978,8 +940,6 @@ details[open] > summary > .activity-chevron {
     .state-icon-orbit,
     .state-icon-pop,
     .state-icon-fade,
-    .thread-row-flash,
-    .thread-row-arrive,
     .teleport-trip {
         animation: none;
     }

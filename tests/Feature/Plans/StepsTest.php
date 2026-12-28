@@ -3,6 +3,7 @@
 use App\DataTransferObjects\YakToolCall;
 use App\Enums\TaskRunKind;
 use App\Enums\TurnState;
+use App\Jobs\RecordThreadStatesJob;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
@@ -10,6 +11,8 @@ use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\Reviews\ReviewAddressFlow;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\YakToolRouter;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Cache;
 
 require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
 
@@ -29,6 +32,21 @@ it('update_steps replaces the list', function () {
             ['title' => 'Test it', 'state' => 'pending'],
         ])
         ->and($thread->fresh()->page_revision)->toBe(1);
+});
+
+it('update_steps refreshes the open thread lists, and the same list again does not', function () {
+    $thread = Thread::factory()->create();
+    $steps = [['title' => 'Write the export', 'state' => 'active']];
+    // Creating the thread already queued a pass, which holds the unique lock.
+    $lock = Cache::lock('laravel_unique_job:' . RecordThreadStatesJob::class . ':' . $thread->id);
+    $lock->forceRelease();
+    Bus::fake([RecordThreadStatesJob::class]);
+
+    app(YakToolRouter::class)->handle($thread, new YakToolCall('c1', 'update_steps', ['steps' => $steps]));
+    $lock->forceRelease();
+    app(YakToolRouter::class)->handle($thread, new YakToolCall('c2', 'update_steps', ['steps' => $steps]));
+
+    Bus::assertDispatchedTimes(RecordThreadStatesJob::class, 1);
 });
 
 it('update_steps cuts the list at 30 and refuses a list that is not steps', function () {

@@ -105,12 +105,12 @@ export function ShellSidebar() {
         <aside className="hidden shrink-0 border-r border-hair bg-sidebar pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] lg:flex" data-testid="sidebar">
             <IconRail active={pageWithoutPanel !== null || (isIdea && active === 'threads') ? null : active} railPage={isIdea ? 'ideas' : pageWithoutPanel} onSelect={select} onShowThreads={isPanelHidden && pageWithoutPanel === null ? open : undefined} />
             <div
-                className={cn('min-h-0 overflow-hidden transition-[width] duration-200 ease-out motion-reduce:transition-none', isPanelHidden ? 'w-0' : 'w-[300px]')}
+                className={cn('min-h-0 overflow-hidden transition-[width] duration-200 ease-out motion-reduce:transition-none', isPanelHidden ? 'w-0' : 'w-[300px] min-[1920px]:w-[360px]')}
                 aria-hidden={isPanelHidden || undefined}
                 inert={isPanelHidden}
                 data-testid="sidebar-panel"
             >
-                <div className="flex h-full w-[300px] min-h-0 flex-col">
+                <div className="flex h-full w-[300px] min-h-0 flex-col min-[1920px]:w-[360px]">
                     {active === 'threads' ? <ThreadListPanel onCollapse={collapse} /> : <SectionPanel section={active} onCollapse={collapse} />}
                     <VersionLine />
                     <RestartToUpdate />

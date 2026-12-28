@@ -85,6 +85,11 @@ class ThreadPreviewWaker
             return $this->ready($thread, $port, []);
         }
 
+        // The sandbox runs from the first step of its build on. Before the checkout and the setup are done the dev server would run the wrong code.
+        if ($thread->isSandboxBeingBuilt()) {
+            return PreviewWakeOutcome::waking(['Waking the sandbox']);
+        }
+
         $steps = [];
 
         if ($thread->sandbox_state !== ThreadSandboxState::Running) {

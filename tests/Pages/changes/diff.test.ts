@@ -1,3 +1,4 @@
+import { openFromMenu } from '../shell/helpers.ts';
 import { expect, test } from '../support/yak.ts';
 
 test.describe('a thread with a stored diff', () => {
@@ -94,7 +95,7 @@ test('says nothing about saving once the files of the last turn are there', asyn
 test.describe('a thread without a diff', () => {
     test('shows the empty state', async ({ yak, page }) => {
         await yak.open('thread/changes/empty');
-        await page.getByTestId('thread-dock-toggle-files').click();
+        await openFromMenu(page, 'files');
         await page.getByTestId('files-mode-changed').click();
 
         await expect(page.getByTestId('changes-empty')).toBeVisible();
@@ -105,7 +106,7 @@ test.describe('a thread without a diff', () => {
         await yak.open('thread/changes/empty', (props) => {
             props.thread.runnerState = 'busy';
         });
-        await page.getByTestId('thread-dock-toggle-files').click();
+        await openFromMenu(page, 'files');
         await page.getByTestId('files-mode-changed').click();
 
         await expect(page.getByTestId('changes-working')).toContainText('Yak is working');
@@ -116,7 +117,7 @@ test.describe('a thread without a diff', () => {
         await yak.open('thread/changes/empty', (props) => {
             props.composer.savingSince = '2026-03-02T09:29:54Z';
         });
-        await page.getByTestId('thread-dock-toggle-files').click();
+        await openFromMenu(page, 'files');
         await page.getByTestId('files-mode-changed').click();
 
         await expect(page.getByTestId('changes-saving')).toContainText('The turn is done');
@@ -132,7 +133,7 @@ test.describe('a thread without a diff', () => {
             props.thread.runnerState = 'busy';
             props.composer.savingSince = '2026-03-02T09:20:00Z';
         });
-        await page.getByTestId('thread-dock-toggle-files').click();
+        await openFromMenu(page, 'files');
         await page.getByTestId('files-mode-changed').click();
 
         await expect(page.getByTestId('changes-saving')).toContainText('The changes wait to be saved');

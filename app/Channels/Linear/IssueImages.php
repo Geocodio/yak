@@ -123,8 +123,7 @@ class IssueImages
     private function storeImage(array $image, array $attributes): ?TaskAttachment
     {
         try {
-            $contents = app(IssueFetcher::class)->downloadUpload($image['url']);
-            $raster = $contents === null ? null : $this->rasterize($contents);
+            $raster = $this->download($image['url']);
 
             if ($raster === null) {
                 return null;
@@ -139,6 +138,18 @@ class IssueImages
 
             return null;
         }
+    }
+
+    /**
+     * An image from Linear in a format a browser shows; null when it does not load or is no image.
+     *
+     * @return array{contents: string, mime: string}|null
+     */
+    public function download(string $url): ?array
+    {
+        $contents = app(IssueFetcher::class)->downloadUpload($url);
+
+        return $contents === null ? null : $this->rasterize($contents);
     }
 
     /**

@@ -1,9 +1,10 @@
 import { Tooltip, cn } from '@geocodio/console-ui';
-import { AppWindow, Bot, ChevronLeft, ChevronRight, Files, ScanSearch, Terminal, type LucideIcon } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { createPortal } from 'react-dom';
-import type { Panel, PanelProps } from '@/threads/panels';
+import { HEADER_BUTTON } from '@/components/threads/header/headerButton';
+import type { ChangeCount, Panel, PanelProps } from '@/threads/panels';
 import { NotesTray } from '@/threads/notes/NotesTray';
 import { useMultiplayer } from '@/threads/presence/threadPresence';
 import { FollowChip } from '@/threads/panels/preview/FollowChip';
@@ -12,20 +13,17 @@ import { REST_MILLISECONDS, warmsOnRest, warmThread } from '@/threads/dock/warmO
 import { isWithoutRepository } from '@/threads/workspaceRepository';
 import type { ThreadData } from '@/types/threads';
 
-const ICONS: Record<string, LucideIcon> = { preview: AppWindow, files: Files, terminal: Terminal, agents: Bot, review: ScanSearch };
-
 type TogglesProps = {
     thread: ThreadData;
+    /** The views with a tab, as `headerViews` picks them. */
     panels: Panel[];
     active: Panel | null;
-    diff: PanelProps['diff'];
-    /** The pull request button beside the views says much, so their names wait for a wider header. */
-    isTight?: boolean;
+    changes: ChangeCount | null;
     onSelect: (id: string | null) => void;
 };
 
-/** The header's view switcher: segmented buttons that open and close dock views; the open view renders through `ThreadDockPanel`. */
-export function ThreadDockToggles({ thread, panels, active, diff, isTight = false, onSelect }: TogglesProps) {
+/** The tabs of the views in the header; the open view renders through `ThreadDockPanel`. */
+export function ThreadDockToggles({ thread, panels, active, changes, onSelect }: TogglesProps) {
     const restTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const cancelRest = () => {
         if (restTimer.current !== null) {
@@ -44,36 +42,24 @@ export function ThreadDockToggles({ thread, panels, active, diff, isTight = fals
     }
 
     return (
-        <div role="group" aria-label="Views" className="hidden shrink-0 gap-0.5 rounded-[9px] bg-panel-2 p-0.5 lg:inline-flex" data-testid="thread-dock-toggles">
+        <div role="group" aria-label="Views" className="hidden shrink-0 gap-1 lg:inline-flex" data-testid="thread-dock-toggles">
             {panels.map((panel) => {
                 const isActive = panel.id === active?.id;
-                const Icon = ICONS[panel.id];
 
                 return (
                     <PaneWindowMenu key={panel.id} threadId={thread.id} pane={panel.id} label={panel.label} onOpened={() => { if (isActive) { onSelect(null); } }}>
                         <button
                             type="button"
                             aria-pressed={isActive}
-                            aria-label={panel.label}
-                            title={panel.label}
                             data-testid={`thread-dock-toggle-${panel.id}`}
                             onClick={() => onSelect(isActive ? null : panel.id)}
                             {...(warmsOnRest(panel.id, isWithoutRepository(thread)) && !isActive ? { onPointerEnter: startRest, onFocus: startRest, onPointerLeave: cancelRest, onBlur: cancelRest } : {})}
-                            className={cn(
-                                'inline-flex h-7 cursor-pointer items-center gap-1 whitespace-nowrap rounded-[7px] px-1 text-[13px] @min-[72rem]:gap-1.5 @min-[72rem]:px-2.5',
-                                !isTight && '@min-[62rem]:gap-1.5 @min-[62rem]:px-2',
-                                isActive ? 'bg-panel font-medium text-body shadow-[0_0_0_1px_var(--hair),0_1px_2px_rgb(0_0_0/0.1)]' : 'text-muted hover:text-body',
-                            )}
+                            className={cn(HEADER_BUTTON, 'gap-1 px-2.5 text-[13px] font-medium whitespace-nowrap')}
                         >
-                            {Icon !== undefined && <Icon size={13} aria-hidden />}
-                            {/* Where the header is narrow the icons stay and the words go, so the title keeps its room. */}
-                            <span className={cn('hidden @min-[72rem]:inline', !isTight && '@min-[62rem]:inline')}>{panel.label}</span>
+                            {panel.label}
                             {panel.badge !== undefined && (
-                                <span
-                                    className={cn('inline-grid h-[17px] min-w-[17px] place-items-center rounded-pill px-1.5 text-[11px] font-medium tabular-nums empty:hidden', isActive ? 'bg-(--accent-tint) text-accent-text' : 'bg-panel-2 text-muted')}
-                                    data-testid={`thread-dock-count-${panel.id}`}
-                                >
-                                    <panel.badge thread={thread} diff={diff} />
+                                <span className="font-normal tabular-nums empty:hidden" data-testid={`thread-dock-count-${panel.id}`}>
+                                    <panel.badge thread={thread} diff={changes} />
                                 </span>
                             )}
                         </button>

@@ -18,7 +18,7 @@ class ThreadPreviewRestoreController extends Controller
         abort_unless($access->canDrive($request->user(), $thread), 403);
 
         try {
-            $restore->begin($thread);
+            $restore->begin($thread, $request->user());
         } catch (ThreadActionRefused $refusal) {
             return response()->json(['message' => $refusal->getMessage()], 422);
         }

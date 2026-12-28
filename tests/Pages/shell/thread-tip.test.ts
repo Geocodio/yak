@@ -63,7 +63,8 @@ test('keyboard focus opens the tooltip of a sub-thread with its state on the boa
         Object.assign(rowOf(props, 'parent01').children[0], { name: 'Address API', title: LONG_TITLE, state: 'waiting', stateText: 'Asks Priya' });
     });
 
-    await page.getByTestId('thread-toggle-parent01').focus();
+    // The part waits for somebody else, so its family starts folded.
+    await page.getByTestId('thread-toggle-parent01').click();
     await page.keyboard.press('Tab');
 
     await expect(page.getByTestId('thread-row-child001').getByRole('link')).toBeFocused();

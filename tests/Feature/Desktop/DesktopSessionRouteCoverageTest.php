@@ -340,6 +340,7 @@ function desktopCoverageAllowed(): array
             'settings.notifications.devices.update',
             'settings.notifications.preferences',
             'settings.lists.update',
+            'settings.linear-ticket-list.update',
             // Who the person says they are in Linear. It opens no private team there and no thread here.
             'threads.linear-people.pick',
             'settings.thread-list.update',
