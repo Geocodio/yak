@@ -3,6 +3,7 @@
 namespace App\Jobs\Sandboxes;
 
 use App\Enums\TemplateCopyStatus;
+use App\Exceptions\BaseImageOutdated;
 use App\Models\ActionRun;
 use App\Models\SandboxTemplateCopy;
 use App\Services\Sandboxes\SandboxServers;
@@ -43,7 +44,8 @@ class CopyTemplateToServerJob implements ShouldBeUnique, ShouldQueue
     public function __construct(public readonly int $copyId, public readonly ?int $actionRunId = null)
     {
         $this->attemptsAtDispatch = (int) SandboxTemplateCopy::query()->whereKey($copyId)->value('attempts');
-        $this->onQueue('yak-deployments');
+        // Not yak-deployments: a copy can take ten minutes, and sandboxes and previews wake there.
+        $this->onQueue('yak-render');
     }
 
     /** A run of a person gets its own job, so it always ends; the job of a sync may still wait. */
@@ -208,6 +210,10 @@ class CopyTemplateToServerJob implements ShouldBeUnique, ShouldQueue
     private function sentence(string $server, Throwable $failure): string
     {
         $error = $failure->getMessage();
+
+        if ($failure instanceof BaseImageOutdated) {
+            return $failure->getMessage();
+        }
 
         if (preg_match('/no space left|out of space|not enough (disk )?space|disk quota exceeded/i', $error) === 1) {
             return "There is not enough disk space on {$server}.";

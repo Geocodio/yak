@@ -25,7 +25,7 @@ class TemplateCopies
 
     private const string BASE_NAME = 'yak-base';
 
-    private const string BASE_CONTAINER_PREFIX = self::BASE_NAME . '-v';
+    public const string BASE_CONTAINER_PREFIX = self::BASE_NAME . '-v';
 
     /** Exactly the names containerName() gives a copy; the group is the version. */
     private const string COPY_NAME = '/^(?:yak-tpl-[a-z0-9-]+-r\d+-v(?=\d+$)|yak-base-v(?=\d+(?:-[0-9a-f]{12})?$))([0-9a-f-]+)$/D';

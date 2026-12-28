@@ -338,6 +338,7 @@ test('each hour a container without a row is deleted, and nothing else', functio
 test('a listed container that has a row is left alone', function (): void {
     $repository = syncRepository();
     $copy = readyRepositoryCopy($repository);
+    $copy->update(['ready_at' => now()->subHour()]);
     fakeSyncIncus(fn (string $command) => str_starts_with($command, 'incus list ') ? Process::result("{$copy->container}\n") : null);
     Queue::fake();
     reachableServer('runner-1');
@@ -625,3 +626,12 @@ test('the templates are loaded once for all runners', function (): void {
 
     expect(collect(DB::getQueryLog())->filter(fn (array $query): bool => preg_match('/["`]sandbox_snapshot["`] is not null/', $query['query']) === 1))->toHaveCount(1);
 });
+
+test('copies whose jobs are lost give their slots back', function (int $minutesAgo, int $queued): void {
+    Queue::fake();
+    reachableServer('runner-1');
+    $lost = SandboxTemplateCopy::factory()->count(3)->create(['server' => 'runner-1', 'last_attempt_at' => now()->subMinutes($minutesAgo)]);
+
+    expect(app(TemplateCopies::class)->queuedCount())->toBe($queued)
+        ->and($lost)->toHaveCount(3);
+})->with(['waiting' => [19, 3], 'lost' => [21, 0]]);

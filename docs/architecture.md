@@ -68,7 +68,7 @@ A thread also has a runner state (`RunnerState`: none, starting, idle, busy, sto
 |---|---|---|---|
 | `yak-claude` | 4 | 3600 s | entry jobs, after-turn jobs, setup, review |
 | `default` | 3 | 30 s | CI results, PR creation, notifications, webhooks |
-| `yak-render` | 1 | 900 s | walkthrough renders |
+| `yak-render` | 1 | 900 s | walkthrough renders, template copies to runner servers |
 | `yak-deployments` | 2 | 900 s | branch deployments |
 | `yak-scripts` | 1 | 900 s | script steps of automations |
 | `yak-interactive` | 4 | 900 s | work a person waits on: preparing a message's turn, thread and repository actions, skill installs, Claude account checks |

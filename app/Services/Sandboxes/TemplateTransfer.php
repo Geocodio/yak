@@ -3,6 +3,7 @@
 namespace App\Services\Sandboxes;
 
 use App\DataTransferObjects\SandboxReference;
+use App\Exceptions\BaseImageOutdated;
 use App\Exceptions\SandboxCommandFailed;
 use App\Models\SandboxTemplateCopy;
 use Illuminate\Support\Facades\Process;
@@ -10,11 +11,13 @@ use Throwable;
 
 /**
  * Runs the Incus commands that put a template copy on a server and take it away. Every command is an
- * array. The longest job (delete, copy, snapshot, clean-up, delete of a revoked row) stays under the
+ * array. The longest job (check, delete, copy, snapshot, clean-up, delete of a revoked row) stays under the
  * 900 seconds its worker gives it.
  */
 class TemplateTransfer
 {
+    private const int CHECK_SECONDS = 15;
+
     private const int DELETE_SECONDS = 60;
 
     private const int COPY_SECONDS = 660;
@@ -37,6 +40,7 @@ class TemplateTransfer
     {
         $target = $this->target($copy);
 
+        $this->checkBaseImage($copy);
         $this->remove($target);
 
         try {
@@ -62,6 +66,23 @@ class TemplateTransfer
         $this->remove($this->target($copy));
 
         $copy->delete();
+    }
+
+    /**
+     * A deploy of the app alone moves the version in the settings and leaves the image. The playbook
+     * writes the real version into the image as a file.
+     */
+    private function checkBaseImage(SandboxTemplateCopy $copy): void
+    {
+        if (! str_starts_with($copy->container, TemplateCopies::BASE_CONTAINER_PREFIX)) {
+            return;
+        }
+
+        $image = explode('/', $copy->source)[0];
+
+        if (Process::timeout(self::CHECK_SECONDS)->run(['incus', 'file', 'pull', "{$image}/etc/yak/base-version-{$copy->version}", '-'])->failed()) {
+            throw new BaseImageOutdated;
+        }
     }
 
     private function target(SandboxTemplateCopy $copy): string

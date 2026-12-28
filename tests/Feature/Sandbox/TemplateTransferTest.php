@@ -250,7 +250,7 @@ test('a server that gives no answer is not contacted and no attempt counts', fun
         ->and($run->refresh()->message)->toBe('runner-1 gives no answer.');
 });
 
-test('a second job waits for the first and a delete waits for a copy', function (string $job): void {
+test('a second job waits for the first and a delete waits for a copy', function (string $job, string $queue): void {
     Process::fake();
     $copy = pendingTransferCopy(['status' => TemplateCopyStatus::Deleting]);
     $lock = CopyTemplateToServerJob::lock();
@@ -265,9 +265,13 @@ test('a second job waits for the first and a delete waits for a copy', function 
     $second->assertReleased(30);
     expect($handled)->toBeFalse()
         ->and($second->retryUntil() > now()->addSeconds(960))->toBeTrue()
-        ->and($second->queue)->toBe('yak-deployments')
+        ->and($second->queue)->toBe($queue)
         ->and($second->timeout)->toBe(900);
-})->with([CopyTemplateToServerJob::class, DeleteTemplateCopyJob::class]);
+})->with([
+    // Away from the queue where sandboxes and previews wake.
+    'copy' => [CopyTemplateToServerJob::class, 'yak-render'],
+    'delete' => [DeleteTemplateCopyJob::class, 'yak-deployments'],
+]);
 
 test('a job killed in the middle leaves the row copying and sync offers it again', function (): void {
     config()->set('yak.sandbox.base_version', 1);
@@ -288,7 +292,8 @@ test('a job killed in the middle leaves the row copying and sync offers it again
 
     $ran = fakeTransferIncus();
     runTransferCopyJob($copy);
-    expect($ran)->toHaveCount(3)
+    // The version check of the base image, the delete, the copy and the snapshot.
+    expect($ran)->toHaveCount(4)
         ->and($copy->refresh()->status)->toBe(TemplateCopyStatus::Ready);
 });
 
@@ -384,3 +389,27 @@ test('a delete offered twice queues one job', function (): void {
 
     Queue::assertPushed(DeleteTemplateCopyJob::class, 1);
 });
+
+test('a base image of another version than the settings name is not copied', function (int $exitCode, TemplateCopyStatus $status, ?string $error): void {
+    config()->set(['yak.sandbox.base_version' => 16, 'yak.sandbox.base_extras_hash' => 'abc123def456']);
+    $copy = SandboxTemplateCopy::factory()->create([
+        'repository_id' => null,
+        'source' => 'yak-base/ready',
+        'version' => '16-abc123def456',
+        'container' => TemplateCopies::containerName('yak-base', '16-abc123def456'),
+    ]);
+    $ran = fakeTransferIncus(fn (string $command) => str_starts_with($command, 'incus file pull ') ? Process::result(exitCode: $exitCode) : null);
+
+    runTransferCopyJob($copy);
+
+    $commands = collect($ran->getArrayCopy())->map(fn (array $entry): string => implode(' ', $entry[0]));
+
+    // The playbook writes this file into the image: yak_sandbox_base_marker in ansible/group_vars/yak.yml.
+    expect($commands->first())->toBe('incus file pull yak-base/etc/yak/base-version-16-abc123def456 -')
+        ->and($commands->contains(fn (string $command): bool => str_starts_with($command, 'incus copy ')))->toBe($status === TemplateCopyStatus::Ready)
+        ->and($copy->refresh()->status)->toBe($status)
+        ->and($copy->error)->toBe($error);
+})->with([
+    'current' => [0, TemplateCopyStatus::Ready, null],
+    'older' => [1, TemplateCopyStatus::Failed, 'The base image on the main server is not the version in the settings. Run the full playbook.'],
+]);
