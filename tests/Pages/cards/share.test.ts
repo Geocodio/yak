@@ -1,4 +1,4 @@
-import { expect, test } from '../support/yak.ts';
+import { expect, savedPage, test } from '../support/yak.ts';
 
 const secretPath = '/repo/.env';
 
@@ -204,13 +204,18 @@ test.describe('a thread that is shared with people', () => {
 });
 
 test.describe('a thread that does not open for the person', () => {
+    /** The page after a request, as the server sends it: a Yak page with status 403. */
+    const requestSent = (name: string) => {
+        const saved = savedPage(name);
+
+        return { status: 403, headers: { 'X-Inertia': 'true' }, json: { ...saved, props: { ...saved.props, request: 'pending' } } };
+    };
+
     test('says the thread is private, and the request is sent and waits', async ({ yak, page }) => {
         await yak.open('thread/cards/unavailable-private');
         await expect(page.getByRole('heading', { name: 'This thread is private' })).toBeVisible();
         await expect(page.getByText('Add rate limit headers')).toHaveCount(0);
-        yak.answer('POST', '/threads/thread01/access-request', () => {
-            yak.props.request = 'pending';
-        });
+        yak.answer('POST', '/threads/thread01/access-request', requestSent('thread/cards/unavailable-private'));
 
         await page.getByTestId('request-access').click();
 
@@ -226,14 +231,13 @@ test.describe('a thread that does not open for the person', () => {
         await page.getByTestId('request-access').click();
 
         await expect(page.getByTestId('request-access-failed')).toBeVisible();
-        yak.answer('POST', '/threads/thread01/access-request', () => {
-            yak.props.request = 'pending';
-        });
+        yak.answer('POST', '/threads/thread01/access-request', requestSent('thread/cards/unavailable-file'));
 
         await page.getByTestId('request-access').click();
 
         await expect(page.getByRole('heading', { name: 'Request sent' })).toBeVisible();
         await expect(page.getByText('This page opens the file when Priya says yes')).toBeVisible();
+        await expect(page.getByTestId('request-access-failed')).toHaveCount(0);
     });
 
     test('a file that downloads is loaded once when access is given', async ({ yak, page }) => {
