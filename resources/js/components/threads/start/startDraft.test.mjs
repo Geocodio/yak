@@ -102,6 +102,17 @@ test('a draft starts from the last picks once, keeps a field put back on the def
     assert.deepEqual(restoreStartDraft(withLastPicks(EMPTY_DRAFT, last), options), { repo: 'acme/site', mode: 'fix', repositories: [{ repo: 'acme/docs', role: 'context' }], claude_account_id: '', model: null, effort: null });
 });
 
+test('a draft of the earlier version keeps its own picks, without the account that came from the last thread', () => {
+    const last = { repo: 'acme/site', repositories: [] };
+    const basedOn = JSON.stringify(last);
+    const earlier = (claudeAccountId) => JSON.stringify({ ...last, claudeAccountId });
+    const own = { description: 'Half typed', repo: 'acme/docs', claudeAccountId: '2', model: 'opus' };
+
+    assert.deepEqual(withLastPicks(draft({ ...own, basedOn: earlier('2') }), last), draft({ description: 'Half typed', repo: 'acme/docs', basedOn }));
+    assert.deepEqual(withLastPicks(draft({ ...own, basedOn: earlier(null) }), last), draft({ ...own, basedOn }));
+    assert.equal(withLastPicks(draft({ ...own, basedOn: 'not json' }), last).repo, 'acme/site');
+});
+
 test('another repository drops the account picked by hand, and the same one keeps it', () => {
     const form = formOf({ claude_account_id: '2', repositories: [{ repo: 'acme/docs', role: 'context' }] });
 

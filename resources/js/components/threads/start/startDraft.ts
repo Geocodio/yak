@@ -64,12 +64,31 @@ export function isEmptyDraft(draft: StartDraft): boolean {
 }
 
 /**
+ * A draft that an earlier version stored names the account of the last thread among its last picks. Without it the picks
+ * compare with the ones of now, and an account that only came from there is no pick of the person.
+ */
+function withoutLastAccount(draft: StartDraft): StartDraft {
+    try {
+        const { claudeAccountId, ...picks } = JSON.parse(draft.basedOn ?? '{}') as { claudeAccountId?: string | null };
+        if (claudeAccountId === undefined) {
+            return draft;
+        }
+        const isFromLastThread = claudeAccountId !== null && draft.claudeAccountId === claudeAccountId;
+
+        return { ...draft, ...(isFromLastThread ? { claudeAccountId: null, model: null, effort: null } : {}), basedOn: JSON.stringify(picks) };
+    } catch {
+        return draft;
+    }
+}
+
+/**
  * The form starts from what the person picked when they last started a thread, so several threads in a row need no
  * setting up again. A draft already started from these same picks keeps its own, including a field put back on the
  * default; newer picks replace the repositories but keep the description. The account is not one of them: each thread
  * starts on the one its repository is set to.
  */
-export function withLastPicks(draft: StartDraft, lastPicks: { repo: string; repositories: StartRepository[] } | null): StartDraft {
+export function withLastPicks(stored: StartDraft, lastPicks: { repo: string; repositories: StartRepository[] } | null): StartDraft {
+    const draft = withoutLastAccount(stored);
     const basedOn = lastPicks === null ? null : JSON.stringify(lastPicks);
 
     return lastPicks === null || draft.basedOn === basedOn
