@@ -135,6 +135,14 @@ test('an account picked for one repository never reaches another through the dra
     assert.equal(draftOfForm(formOf({ claude_account_id: '1' }), { defaultRepo: 'acme/app', initialRepository: 'acme/site', saved }).claudeAccountId, '1');
 });
 
+test('a form opened for another repository keeps the stored account together with its model', () => {
+    const saved = draft({ repo: 'acme/site', claudeAccountId: '2', model: 'opus', effort: 'high' });
+    const form = formOf({ ...restoreStartDraft(saved, { ...options, initialRepository: 'acme/app' }), description: '' });
+
+    assert.deepEqual([form.claude_account_id, form.model, form.effort], ['', null, null]);
+    assert.deepEqual(draftOfForm(form, { defaultRepo: 'acme/app', initialRepository: 'acme/app', saved }), saved);
+});
+
 test('names the repositories that are set to run on another account', () => {
     const picker = {
         accounts: [{ id: 1 }, { id: 2 }],

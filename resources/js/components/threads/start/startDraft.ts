@@ -162,22 +162,24 @@ export function startPicks({ repo, repositories, claude_account_id, model, effor
 /**
  * The draft to store for what the form holds now. An extra repository Yak cannot reach is left out, so a reload never
  * brings it back without its block. While the form shows the repository it was opened for (a dialog opened from a
- * pull request), the repositories and account picked earlier stay stored, so closing that dialog does not lose them.
+ * pull request), the repositories, account and model picked earlier stay stored, so closing that dialog does not lose them.
  */
 export function draftOfForm(
     form: { description: string; repo: string; mode: StartMode; repositories: (StartRepository & { blocked?: string })[]; claude_account_id: string; model: string | null; effort: string | null },
     { defaultRepo, initialRepository, saved }: { defaultRepo: string | null; initialRepository?: string | null; saved: StartDraft },
 ): StartDraft {
     const isOnInitialRepository = initialRepository !== undefined && initialRepository !== null && initialRepository !== '' && form.repo === initialRepository;
+    // The account, model and effort in the form are for the repository it was opened for, not for the one of the draft.
+    const isAccountOfAnother = isOnInitialRepository && form.repo !== (saved.repo ?? defaultRepo);
 
     return {
         description: form.description,
         repo: isOnInitialRepository ? saved.repo : form.repo === '' || form.repo === defaultRepo ? null : form.repo,
         mode: form.mode === 'fix' ? null : form.mode,
         repositories: isOnInitialRepository ? saved.repositories : form.repositories.filter((extra) => extra.blocked === undefined).map((extra) => ({ repo: extra.repo, role: extra.role })),
-        claudeAccountId: isOnInitialRepository && form.repo !== (saved.repo ?? defaultRepo) ? saved.claudeAccountId : form.claude_account_id === '' ? null : form.claude_account_id,
-        model: form.model,
-        effort: form.effort,
+        claudeAccountId: isAccountOfAnother ? saved.claudeAccountId : form.claude_account_id === '' ? null : form.claude_account_id,
+        model: isAccountOfAnother ? saved.model : form.model,
+        effort: isAccountOfAnother ? saved.effort : form.effort,
         basedOn: saved.basedOn,
     };
 }
