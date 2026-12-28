@@ -184,7 +184,7 @@ test('the routes that need a repository row answer not found', function (string 
 
 test('saving a file is refused without a sandbox', function () {
     $this->actingAs($this->user)->putJson("{$this->path}/files/content", ['scope' => 'repo', 'path' => 'a.txt', 'content' => 'x', 'base_sha256' => str_repeat('a', 64)])
-        ->assertStatus(409)->assertJsonPath('state', 'destroyed')->assertJsonPath('canRestore', false);
+        ->assertStatus(409)->assertJsonPath('state', 'not_created')->assertJsonMissingPath('canRestore');
     expectNoSandbox($this->thread);
 });
 

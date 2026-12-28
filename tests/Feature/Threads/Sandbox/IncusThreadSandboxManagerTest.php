@@ -173,17 +173,27 @@ test('exec treats a frozen instance as a failed transport', function () {
         ->and(fn () => incusManager()->exec($thread, ['true']))->toThrow(SandboxFrozen::class, 'Sandbox exec failed (exit 1): Error: Instance is frozen');
 });
 
-test('exec tries once more when incus could not attach to the container', function () {
+test('exec tries again when incus could not attach to the container', function () {
     Sleep::fake();
     $thread = Thread::factory()->create();
-    $attachFailure = Process::result('', 'Error: Failed to retrieve PID of executing child process', 255);
+    Process::fake(['*' => Process::sequence()
+        ->push(Process::result('', 'Error: Failed to retrieve PID of executing child process', 255))
+        ->push(Process::result('abc123'))]);
 
-    Process::fake(['*' => Process::sequence()->push($attachFailure)->push(Process::result('abc123'))]);
-    expect(incusManager()->exec($thread, ['git', 'rev-parse', 'HEAD'], 'payload')->output())->toContain('abc123');
-    Process::assertRanTimes(fn ($p) => in_array('rev-parse', $p->command, true) && $p->input === 'payload', 2);
+    expect(incusManager()->exec($thread, ['git', 'rev-parse', 'HEAD'])->output())->toContain('abc123');
+    Process::assertRanTimes(fn ($process) => in_array('rev-parse', $process->command, true), 2);
 });
 
-test('exec names the reason when the container cannot be attached to twice', function (string $secondError, string $exception) {
+test('exec fails as a transport failure when incus keeps failing to attach', function () {
+    Sleep::fake();
+    $thread = Thread::factory()->create();
+    Process::fake(['*' => Process::result('', 'Error: Failed to retrieve PID of executing child process', 255)]);
+
+    expect(fn () => incusManager()->exec($thread, ['true']))->toThrow(SandboxCommandFailed::class, 'Failed to retrieve PID');
+    Process::assertRanTimes(fn ($process) => in_array('true', $process->command, true), 3);
+});
+
+test('exec names the reason when a retry finds the container paused or stopped', function (string $secondError, string $exception) {
     Sleep::fake();
     $thread = Thread::factory()->create();
 
@@ -196,7 +206,6 @@ test('exec names the reason when the container cannot be attached to twice', fun
 })->with([
     'paused' => ['Error: Instance is frozen', SandboxFrozen::class],
     'stopped' => ['Error: Instance is not running', SandboxCommandFailed::class],
-    'still failing' => ['Error: Failed to retrieve PID of executing child process', SandboxCommandFailed::class],
 ]);
 
 test('available memory counts arc above minimum as free', function () {

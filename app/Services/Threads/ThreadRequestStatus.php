@@ -36,7 +36,7 @@ final class ThreadRequestStatus
     private const array STOPPED_TASK_STATUSES = [TaskStatus::Failed, TaskStatus::Expired, TaskStatus::Cancelled];
 
     /** Only a turn moves such a task on, so without one it stands still. */
-    private const array TURN_TASK_STATUSES = [TaskStatus::Pending, TaskStatus::Running, TaskStatus::Retrying];
+    public const array TURN_TASK_STATUSES = [TaskStatus::Pending, TaskStatus::Running, TaskStatus::Retrying];
 
     private const array WORKING_TASK_STATUSES = [TaskStatus::Pending, TaskStatus::Running, TaskStatus::Retrying, TaskStatus::AwaitingCi];
 

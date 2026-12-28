@@ -23,6 +23,9 @@ const EXAMPLES: { icon: LucideIcon; text: string; mode: StartExample['mode'] }[]
 /** The composer keeps 550 pixels beside the narrowest panel of tickets, so a laptop has room for both. */
 const ROOM_FOR_TICKETS_PX = 900;
 
+/** An open ticket is at least 560 pixels wide. Below this width it leaves too little of the composer, so it covers it. */
+const ROOM_FOR_OPEN_TICKET_PX = 980;
+
 type Props = Omit<ComponentProps<typeof StartThreadPanel>, 'example' | 'startWork' | 'pickedTicket' | 'onTicketDrop'> & { testId: string; /** Greets somebody who is new here by name, in place of the usual headline. */ welcomeName?: string; myPullRequests: Fetched<OpenPullRequest[]>; linearTickets: LinearTicketsData | null; /** A pull request to take over with its request filled in, as from a review page. */ addressStart?: { work: PickedWork; text: string } };
 
 /**
@@ -48,7 +51,8 @@ export function StartScreen({ testId, myPullRequests, linearTickets, addressStar
     const [ticket, setTicket] = useState<LinearTicket | null>(null);
     const pickedTicket = ticket === null || linearTickets === null ? null : { ticket, repository: linearTickets.fetched.data?.repositoryByTeam[ticket.teamKey] ?? null, movesTickets: linearTickets.movesTickets };
     const screenRef = useRef<HTMLDivElement>(null);
-    const [hasRoomBeside, setHasRoomBeside] = useState(false);
+    const [room, setRoom] = useState<'none' | 'list' | 'ticket'>('none');
+    const hasRoomBeside = room !== 'none';
 
     // The width of the screen itself counts: the sidebar beside it opens, closes and resizes.
     useLayoutEffect(() => {
@@ -57,7 +61,7 @@ export function StartScreen({ testId, myPullRequests, linearTickets, addressStar
         if (screen === null) {
             return undefined;
         }
-        const measure = () => setHasRoomBeside(screen.clientWidth >= ROOM_FOR_TICKETS_PX);
+        const measure = () => setRoom(screen.clientWidth >= ROOM_FOR_OPEN_TICKET_PX ? 'ticket' : screen.clientWidth >= ROOM_FOR_TICKETS_PX ? 'list' : 'none');
         measure();
         const observer = new ResizeObserver(measure);
         observer.observe(screen);
@@ -74,11 +78,11 @@ export function StartScreen({ testId, myPullRequests, linearTickets, addressStar
     );
 
     const tickets = view === null && linearTickets !== null && (
-        <LinearTicketsPanel data={linearTickets} isDocked={hasRoomBeside} pickedIdentifier={ticket?.identifier ?? null} onPick={setTicket} />
+        <LinearTicketsPanel data={linearTickets} isDocked={hasRoomBeside} isCovering={room === 'list'} pickedIdentifier={ticket?.identifier ?? null} onPick={setTicket} />
     );
 
     return (
-        <div ref={screenRef} className="flex min-h-0 flex-1">
+        <div ref={screenRef} className="relative flex min-h-0 flex-1">
             <div className="relative min-h-0 min-w-0 flex-1 overflow-y-auto" data-testid={testId}>
                 <div className="relative flex min-h-full items-start justify-center overflow-hidden pb-8 pl-[max(16px,env(safe-area-inset-left))] pr-[max(16px,env(safe-area-inset-right))] lg:px-4 pt-[max(60px,calc(50svh-350px))]">
                     <ContourField anchorRef={composerRef} handleRef={handleRef} />

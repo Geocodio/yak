@@ -10,6 +10,7 @@ import { keepOutbox } from '@/threads/outbox/useOutbox';
 import type { SharedProps } from '@/types/shared';
 import * as Sentry from '@sentry/react';
 import { desktopBridge } from '@/lib/desktop';
+import { installPointerFocus } from '@/lib/pointerFocus';
 import { installKeyboardOffset } from '@/lib/useKeyboardOffset';
 import { initSentry } from '@/lib/sentry';
 import { installTabSleep } from '@/lib/tabSleep';
@@ -138,6 +139,7 @@ installPaneWindow();
 installThreadOpening();
 healStandaloneViewport();
 installKeyboardOffset();
+installPointerFocus();
 if (desktopBridge() !== null) {
     installTabSleep();
 }

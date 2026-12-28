@@ -34,6 +34,13 @@ class IncusThreadSandboxManager implements SandboxManager
 
     private const READY_POLL_MILLISECONDS = 200;
 
+    private const ATTACH_ATTEMPTS = 3;
+
+    private const ATTACH_RETRY_MILLISECONDS = 300;
+
+    /** Incus says this when its helper ended before it reported a process in the container: the command has, but for a tiny window, not started. */
+    private const ATTACH_FAILED = '/^Error: Failed to retrieve PID of executing child process/mi';
+
     private const SANDBOX_USER = '1001';
 
     private const POOL_CACHE_KEY = 'thread-sandbox:pool-used-percent';
@@ -228,29 +235,27 @@ class IncusThreadSandboxManager implements SandboxManager
         if ($stdin !== null) {
             $process = $process->input($stdin);
         }
-        $result = $process->run($argv);
 
-        if ($this->failedToAttach($result)) {
-            // The command never started, so a second try is safe. When a pause or stop got in between, Incus now names it.
-            Sleep::for(self::READY_POLL_MILLISECONDS)->milliseconds();
+        for ($attempt = 1; ; $attempt++) {
             $result = $process->run($argv);
+            $isAttachFailure = $result->failed() && preg_match(self::ATTACH_FAILED, $result->errorOutput()) === 1;
+
+            if (! $isAttachFailure || $attempt === self::ATTACH_ATTEMPTS) {
+                break;
+            }
+
+            Sleep::for(self::ATTACH_RETRY_MILLISECONDS)->milliseconds();
         }
 
         if ($result->failed() && preg_match('/^Error: .*frozen/mi', $result->errorOutput())) {
             throw SandboxFrozen::in('exec', $result);
         }
 
-        if ($this->failedToAttach($result) || ($result->failed() && preg_match('/^Error: .*(not found|not running|connection|websocket)/mi', $result->errorOutput()))) {
+        if ($isAttachFailure || ($result->failed() && preg_match('/^Error: .*(not found|not running|connection|websocket)/mi', $result->errorOutput()))) {
             throw SandboxCommandFailed::for('exec', $result);
         }
 
         return $result;
-    }
-
-    /** Incus found the container running but could not attach to it, for example because its state changed at that moment. */
-    private function failedToAttach(ProcessResult $result): bool
-    {
-        return $result->failed() && preg_match('/^Error: Failed to retrieve PID of executing child process/mi', $result->errorOutput()) === 1;
     }
 
     public function copyFrom(Thread $source, Thread $target): void

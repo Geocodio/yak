@@ -54,6 +54,8 @@ class ApiRequests
 
     public const ON_COMPUTER = 'This thread runs on your computer. Teleport it up to send requests.';
 
+    public const SANDBOX_NOT_CREATED = 'The sandbox is not created yet. Send the request when the preview is ready.';
+
     public const SANDBOX_REMOVED = 'Restoring starts with fresh data, so old ids may not work.';
 
     public function __construct(private ThreadEventPublisher $publisher, private SandboxCurl $curl, private ApiRequestCards $cards) {}
@@ -579,7 +581,11 @@ class ApiRequests
             throw new ApiRequestRefused(self::ON_COMPUTER);
         }
 
-        if (in_array($thread->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed], true)) {
+        if ($thread->sandbox_state === ThreadSandboxState::None) {
+            throw new ApiRequestRefused(self::SANDBOX_NOT_CREATED);
+        }
+
+        if (in_array($thread->sandbox_state, [ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed], true)) {
             throw new ApiRequestRefused(self::SANDBOX_REMOVED);
         }
     }

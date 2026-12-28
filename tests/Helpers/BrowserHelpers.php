@@ -38,6 +38,12 @@ function clickWhenReady(mixed $page, string $selector): mixed
     return $page->click($selector);
 }
 
+/** Opens a view that has no tab in the header of the thread, from the thread's menu. */
+function openFromThreadMenu(mixed $page, string $view): mixed
+{
+    return clickWhenReady($page, '[data-testid="thread-menu"]')->click("[data-testid=\"thread-menu-view-{$view}\"]");
+}
+
 /**
  * Waits until the text is somewhere on the page: the signal for an update that arrives over a live connection, whose
  * timing a fixed wait can only guess at.

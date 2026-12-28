@@ -48,12 +48,16 @@ class SandboxFileAvailability
                     return new SandboxUnavailable(SandboxUnavailable::CLOSED_DESTROYED);
                 }
 
-                $canRestore = $canDrive && (
-                    $thread->sandbox_state !== ThreadSandboxState::None
-                    || $thread->blocked_reason === ThreadBlockReason::RestoreFailed
-                );
+                if ($thread->sandbox_state === ThreadSandboxState::None && $thread->blocked_reason !== ThreadBlockReason::RestoreFailed) {
+                    return new SandboxUnavailable(
+                        SandboxUnavailable::DESTROYED,
+                        waitingForSlot: $thread->blocked_reason === ThreadBlockReason::WaitingForSandbox,
+                        isNotCreated: true,
+                        isAboutToBeCreated: $thread->isAboutToGetSandbox(),
+                    );
+                }
 
-                return new SandboxUnavailable(SandboxUnavailable::DESTROYED, canRestore: $canRestore);
+                return new SandboxUnavailable(SandboxUnavailable::DESTROYED, canRestore: $canDrive);
             case ThreadSandboxState::Starting:
                 return new SandboxUnavailable(SandboxUnavailable::WAKING, restoring: true);
             default:

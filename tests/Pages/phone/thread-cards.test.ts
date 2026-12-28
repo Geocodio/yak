@@ -90,7 +90,7 @@ test.describe('the cards and the composer on a phone', () => {
         await yak.open('thread/phone/stopped');
         await expect(page.getByTestId('mobile-tab-bar')).toBeHidden();
         await page.getByTestId('mobile-nav-toggle').click();
-        await expect(page.getByTestId('mobile-nav')).toContainText('New thread');
+        await expect(page.getByTestId('mobile-nav').getByRole('button', { name: 'New thread' })).toBeVisible();
         await expect(page.getByTestId('mobile-section-switcher')).toContainText('Operations');
         await expect(page.getByTestId('mobile-section-switcher')).toContainText('Settings');
         await page.getByTestId('mobile-section-operations').click();

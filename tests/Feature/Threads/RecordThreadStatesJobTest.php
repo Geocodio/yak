@@ -16,6 +16,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\ThreadStar;
+use App\Models\ThreadView;
 use App\Models\ThreadViewerState;
 use App\Models\User;
 use App\Models\YakTask;
@@ -155,7 +156,7 @@ it('pushes Ready to merge and Merged', function () {
         ->and($this->endpoint->requests())->toHaveCount(1);
 
     $this->endpoint->respondWith();
-    $repository->update(['pull_request_state' => 'merged']);
+    $repository->update(['pull_request_state' => 'merged', 'pull_request_closed_at' => now()]);
     $this->thread->update(['status' => ThreadStatus::Closed, 'closed_at' => now(), 'close_reason' => 'pr_merged']);
     recordStates($this->thread);
 
@@ -163,10 +164,74 @@ it('pushes Ready to merge and Merged', function () {
         ->and($this->endpoint->requests())->toHaveCount(2);
 });
 
+it('pushes Merged for a thread that stays open, and not again when it comes back to Merged', function (array $change) {
+    $repository = pullRequestFor($this->thread, ['ci_status' => 'passing']);
+    recordStates($this->thread);
+    $state = fn (): ThreadState => ThreadViewerState::query()->where('user_id', $this->owner->id)->sole()->state;
+
+    $this->travel(1)->minutes();
+    $this->endpoint->respondWith()->respondWith();
+    $repository->update(['pull_request_state' => 'merged', 'pull_request_closed_at' => now()]);
+    recordStates($this->thread);
+    expect($state())->toBe(ThreadState::Merged)
+        ->and($this->endpoint->requests())->toHaveCount(1);
+
+    $this->travel(1)->minutes();
+    $this->thread->update(['remaining_work' => 'the docs']);
+    recordStates($this->thread);
+    expect($state())->toBe(ThreadState::YourTurn);
+
+    $this->travel(1)->minutes();
+    $this->thread->update($change);
+    recordStates($this->thread);
+    expect($state())->toBe(ThreadState::Merged)
+        ->and($this->endpoint->requests())->toHaveCount(1);
+})->with([
+    'nothing is left to do' => fn () => ['remaining_work' => null],
+    'the thread closes' => fn () => ['status' => ThreadStatus::Closed, 'closed_at' => now(), 'close_reason' => 'pr_merged'],
+]);
+
+it('pushes Merged for a merge that another state hid at first, unless the person opened the thread since', function (bool $hasOpenedSince) {
+    $repository = pullRequestFor($this->thread, ['ci_status' => 'passing']);
+    recordStates($this->thread);
+    $state = fn (): ThreadState => ThreadViewerState::query()->where('user_id', $this->owner->id)->sole()->state;
+
+    $this->travel(1)->minutes();
+    $this->endpoint->respondWith();
+    ThreadView::markSeen($this->owner, $this->thread);
+    $this->travel(1)->minutes();
+    $this->thread->update(['remaining_work' => 'the docs']);
+    $repository->update(['pull_request_state' => 'merged', 'pull_request_closed_at' => now()]);
+    $this->travel(5)->seconds();
+    recordStates($this->thread);
+    expect($state())->toBe(ThreadState::YourTurn)
+        ->and($this->endpoint->requests())->toBeEmpty();
+
+    $this->travel(1)->minutes();
+    if ($hasOpenedSince) {
+        ThreadView::markSeen($this->owner, $this->thread);
+    }
+    $this->thread->update(['remaining_work' => null]);
+    recordStates($this->thread);
+    expect($state())->toBe(ThreadState::Merged)
+        ->and($this->endpoint->requests())->toHaveCount($hasOpenedSince ? 0 : 1);
+})->with(['not opened since' => false, 'opened since' => true]);
+
+it('stays quiet about a merge of last week that it reads as merged for the first time', function () {
+    pullRequestFor($this->thread, ['ci_status' => 'passing', 'pull_request_state' => 'merged', 'pull_request_closed_at' => now()->subWeek()]);
+    ThreadViewerState::query()->create(['thread_id' => $this->thread->id, 'user_id' => $this->owner->id, 'state' => ThreadState::YourTurn, 'is_dusty' => false, 'state_since' => now()->subWeeks(2)]);
+    $this->endpoint->respondWith();
+
+    recordStates($this->thread);
+
+    expect(ThreadViewerState::query()->where('user_id', $this->owner->id)->sole()->state)->toBe(ThreadState::Merged)
+        ->and($this->endpoint->requests())->toBeEmpty();
+});
+
 it('pushes Collecting dust once', function () {
     recordStates($this->thread);
     $this->thread->update(['last_activity_at' => now()->subDays(10)]);
-    $this->endpoint->respondWith();
+    $this->endpoint->respondWith()->respondWith();
 
     recordStates($this->thread);
     recordStates($this->thread);
@@ -269,17 +334,17 @@ it('re-checks only quiet open threads with a calm record', function () {
     $dusty = Thread::factory()->create(['last_activity_at' => $old]);
     $important = Thread::factory()->create(['last_activity_at' => $old]);
     $closed = Thread::factory()->closed()->create(['last_activity_at' => $old]);
+    $merged = Thread::factory()->create(['last_activity_at' => $old]);
 
-    foreach ([[$quiet, 'your_turn', false], [$recent, 'your_turn', false], [$prQuiet, 'working', false], [$dusty, 'your_turn', true], [$important, 'needs_you', false], [$closed, 'your_turn', false]] as [$thread, $state, $isDusty]) {
+    foreach ([[$quiet, 'your_turn', false], [$merged, 'merged', false], [$recent, 'your_turn', false], [$prQuiet, 'working', false], [$dusty, 'your_turn', true], [$important, 'needs_you', false], [$closed, 'your_turn', false]] as [$thread, $state, $isDusty]) {
         ThreadViewerState::query()->create(['thread_id' => $thread->id, 'user_id' => $this->owner->id, 'state' => $state, 'is_dusty' => $isDusty, 'state_since' => now()]);
     }
 
-    releaseStateLocks($quiet, $recent, $prQuiet, $dusty, $important, $closed);
+    releaseStateLocks($quiet, $merged, $recent, $prQuiet, $dusty, $important, $closed);
     Bus::fake([RecordThreadStatesJob::class]);
     $this->artisan(RecordThreadDust::class)->assertSuccessful();
 
-    Bus::assertDispatched(RecordThreadStatesJob::class, 1);
-    Bus::assertDispatched(RecordThreadStatesJob::class, fn (RecordThreadStatesJob $job) => $job->rootThreadId === $quiet->id);
+    expect(Bus::dispatched(RecordThreadStatesJob::class)->pluck('rootThreadId')->all())->toEqualCanonicalizing([$quiet->id, $merged->id]);
 });
 
 it('pushes when CI fails for good but not when it passes', function () {

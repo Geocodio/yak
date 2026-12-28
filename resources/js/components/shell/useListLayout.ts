@@ -1,8 +1,7 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
-import { drawWithTransition } from '@/components/shell/listMotion';
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { placesBefore, playListMotion, type ListPlaces } from '@/components/shell/listMotion';
 import { stateOfView } from '@/components/shell/savedViews';
-import { DEFAULT_COLLAPSED, arrivedRows, movesRows, readArrangement, toggleCollapsed, type ThreadArrangement } from '@/components/shell/threadStates';
+import { DEFAULT_COLLAPSED, readArrangement, toggleCollapsed, type ThreadArrangement } from '@/components/shell/threadStates';
 import { csrfToken } from '@/lib/csrfToken';
 import { update as updatePreferences } from '@/routes/settings/thread-list';
 import type { ThreadListData, ThreadListView } from '@/types/shell';
@@ -57,55 +56,34 @@ export function useListPreferences(data: ThreadListData | null, view: ThreadList
     };
 }
 
-/** Rows that just came onto the list and have not been drawn yet; see `useArrival`. */
-const arriving = new Set<string>();
-
-/** True once for a row a refresh just brought onto the list, so it draws its arrival; the next mount draws it plainly. */
-export function useArrival(id: string): [boolean, () => void] {
-    const [isArriving, setIsArriving] = useState(() => arriving.has(id));
-
-    useLayoutEffect(() => {
-        arriving.delete(id);
-    }, [id]);
-
-    return [isArriving, () => setIsArriving(false)];
-}
-
 /**
- * The list as drawn. A refresh that moves a row to another group slides it there with a view transition, each row
- * carrying its own `view-transition-name`; a refresh that adds a row opens its place the same way while the row fades
- * in. Without support, with reduced motion or in a hidden tab, the rows swap at once. `listGeneration` grows with each answer for a
- * newly picked tab or filter: that answer is a new list, not rows arriving.
+ * The list as drawn. A refresh that changes the place of a row, or brings or takes one, moves the whole list as one; see
+ * `playListMotion`. `listGeneration` grows with each answer for a newly picked tab or filter: that answer is a new list,
+ * not rows that move, so it shows at once.
  */
-export function useListMotion(data: ThreadListData | null, arrangement: ThreadArrangement, listGeneration = 0): ThreadListData | null {
+export function useListMotion(list: RefObject<HTMLElement | null>, data: ThreadListData | null, listGeneration = 0): ThreadListData | null {
     const [shown, setShown] = useState(data);
     const shownGeneration = useRef(listGeneration);
+    const before = useRef<ListPlaces | null>(null);
 
-    // The rows have read their arrival by now (child layout effects run first); a row drawn later, such as one in a
-    // group unfolded afterwards, shows plainly.
-    useLayoutEffect(() => {
-        arriving.clear();
-    }, [shown]);
-
-    // Before paint, so a refresh that moves nothing never shows the old rows for a frame.
+    // Before paint, so a refresh never shows the old rows for a frame.
     useLayoutEffect(() => {
         if (data === shown) {
             return;
         }
-        const isSameList = shownGeneration.current === listGeneration;
+        before.current = shown !== null && shownGeneration.current === listGeneration ? placesBefore(list.current) : null;
         shownGeneration.current = listGeneration;
-        const arrived = isSameList ? arrivedRows(shown, data) : [];
-        arriving.clear();
-        arrived.forEach((id) => arriving.add(id));
-        if (arrived.length > 0 || movesRows(shown, data, arrangement)) {
-            const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            drawWithTransition(document, prefersReducedMotion, () => flushSync(() => setShown(data)));
-        } else {
-            setShown(data);
-        }
+        setShown(data);
         // Only a new answer from the server is a change to draw.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [data]);
+
+    useLayoutEffect(() => {
+        if (before.current !== null && list.current !== null) {
+            playListMotion(list.current, before.current);
+        }
+        before.current = null;
+    }, [list, shown]);
 
     return data === null || shown === null ? data : shown;
 }

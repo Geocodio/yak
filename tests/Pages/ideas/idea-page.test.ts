@@ -218,7 +218,7 @@ test.describe('with room beside the conversation', () => {
         await expect(page.locator('[data-testid="shared-file-row"][data-file-name="NEWA.html"]')).toBeVisible();
         await expect(page.getByTestId('thread-dock')).toHaveCount(0);
         await expect(page.getByTestId('thread-sidebar')).toHaveAttribute('data-open', 'true');
-        await expect(page.getByTestId('thread-dock-toggle-files')).toBeVisible();
+        await expect(page.getByTestId('thread-dock-toggle-preview')).toBeVisible();
         for (const part of ['idea-back', 'idea-badge', 'idea-rest', 'idea-ticket', 'idea-build', 'idea-page-line', 'everything-so-far', 'idea-suggestions']) {
             await expect(page.getByTestId(part)).toHaveCount(0);
         }

@@ -70,7 +70,7 @@ export function ThreadHeaderMeta({ isPublicRepo = false, thread, diffTotals, req
                     <code className="truncate font-mono text-[12px]" data-testid="thread-header-branch">{thread.branch}</code>
                 </span>
             )}
-            {diffTotals !== null && !isReadOnly && (
+            {diffTotals !== null && diffTotals.additions + diffTotals.deletions > 0 && !isReadOnly && (
                 <button type="button" onClick={onOpenChanges} title="Review changes" aria-label={`Review changes, ${diffTotals.additions} lines added, ${diffTotals.deletions} removed`} className="inline-flex shrink-0 cursor-pointer gap-1.5 rounded-[5px] px-1.5 py-px font-mono text-[12px] font-medium tabular-nums hover:bg-panel-2" data-testid="thread-header-diff">
                     <span className="text-ok">+{formatCount(diffTotals.additions)}</span>
                     <span className="text-fail">−{formatCount(diffTotals.deletions)}</span>

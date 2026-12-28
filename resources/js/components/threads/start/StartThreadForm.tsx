@@ -137,8 +137,8 @@ export function StartThreadForm({
     /** An idea is for the person alone until they say otherwise, whatever their default is. */
     const [ideaVisibility, setIdeaVisibility] = useState<typeof defaultVisibility>('private');
     const isIdea = form.data.mode === 'idea';
-    /** A ticket of a private Linear team starts a thread for the person alone, unless they pick Team after they picked the ticket. */
-    const isPrivateForTicket = !isIdea && pickedTicket?.ticket.isTeamPrivate === true && pickedVisibility === null;
+    /** A ticket of a private Linear team, or of one that the list says nothing about, starts a thread for the person alone, unless they pick Team after they picked the ticket. */
+    const isPrivateForTicket = !isIdea && pickedTicket !== null && pickedTicket.ticket.isTeamPrivate !== false && pickedVisibility === null;
     const visibility = follows?.isPrivate === true ? 'private' : isIdea ? ideaVisibility : isPrivateForTicket ? 'private' : (pickedVisibility ?? startVisibility);
     const [isBlocked, setIsBlocked] = useState(false);
     /** Extra repositories restored from the draft are checked again: access can change while the draft waits. */
@@ -319,7 +319,7 @@ export function StartThreadForm({
         repositoryBeforeTicket.current ??= form.data.repo;
         // A ticket of a team that the person never worked for says nothing about its code, so they choose.
         const suggested = repos.find(({ slug }) => slug === pickedTicket.repository)?.slug ?? (repos.length === 1 ? repos[0].slug : '');
-        if (pickedTicket.ticket.isTeamPrivate) {
+        if (pickedTicket.ticket.isTeamPrivate !== false) {
             setPickedVisibility((picked) => (picked === 'team' ? null : picked));
         }
         form.clearErrors();

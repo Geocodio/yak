@@ -1,63 +1,26 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { drawWithTransition } from './listMotion.ts';
+import { partsThatSlide } from './listMotion.ts';
 
-const skipped = () => Promise.reject(new DOMException('Transition was aborted because of invalid state. Document hidden', 'InvalidStateError'));
+const slides = (before, after) => [...partsThatSlide(before, after)].sort();
 
-function fakeDocument(visibilityState, transition = () => ({ ready: Promise.resolve(), finished: Promise.resolve() })) {
-    const doc = {
-        visibilityState,
-        transitions: 0,
-        startViewTransition(update) {
-            doc.transitions++;
-            update();
-
-            return transition();
-        },
-    };
-
-    return doc;
-}
-
-test('a visible page slides the rows with a view transition', () => {
-    const doc = fakeDocument('visible');
-    let drawn = 0;
-    drawWithTransition(doc, false, () => drawn++);
-
-    assert.equal(doc.transitions, 1);
-    assert.equal(drawn, 1);
+test('everything that keeps its order slides, so no part crosses another', () => {
+    assert.deepEqual(slides(['title:working', 'row:a', 'row:b'], ['title:needs_you', 'row:new', 'title:working', 'row:a', 'row:b']), ['row:a', 'row:b', 'title:working']);
 });
 
-test('a hidden tab draws at once without a transition', () => {
-    const doc = fakeDocument('hidden');
-    let drawn = 0;
-    drawWithTransition(doc, false, () => drawn++);
+test('a row that changes its group fades, and every title and other row slides', () => {
+    const before = ['title:needs_you', 'row:x', 'title:working', 'row:a', 'row:b'];
 
-    assert.equal(doc.transitions, 0);
-    assert.equal(drawn, 1);
+    assert.deepEqual(slides(before, ['title:needs_you', 'row:x', 'row:a', 'title:working', 'row:b']), ['row:b', 'row:x', 'title:needs_you', 'title:working']);
+    // Two rows that pass one title still fade: the titles are what the eye holds on to.
+    assert.deepEqual(slides(before, ['title:needs_you', 'row:x', 'row:a', 'row:b', 'title:working']), ['row:x', 'title:needs_you', 'title:working']);
 });
 
-test('reduced motion or no support draws at once', () => {
-    const doc = fakeDocument('visible');
-    let drawn = 0;
-    drawWithTransition(doc, true, () => drawn++);
-    drawWithTransition({ visibilityState: 'visible' }, false, () => drawn++);
-
-    assert.equal(doc.transitions, 0);
-    assert.equal(drawn, 2);
+test('a part that comes or goes never slides', () => {
+    assert.deepEqual(slides(['title:working', 'row:a'], ['title:merged']), []);
+    assert.deepEqual(slides([], ['title:working', 'row:a']), []);
 });
 
-test('a transition skipped mid-way leaves no unhandled rejection', async () => {
-    const unhandled = [];
-    const onRejection = (reason) => unhandled.push(reason);
-    process.on('unhandledRejection', onRejection);
-
-    const doc = fakeDocument('visible', () => ({ ready: skipped(), finished: skipped() }));
-    let drawn = 0;
-    drawWithTransition(doc, false, () => drawn++);
-    await new Promise((resolve) => setImmediate(resolve));
-
-    process.off('unhandledRejection', onRejection);
-    assert.equal(drawn, 1);
-    assert.deepEqual(unhandled, []);
+test('a row that jumps inside its own group fades, and the fewest rows do', () => {
+    assert.deepEqual(slides(['title:today', 'row:a', 'row:b', 'row:c'], ['title:today', 'row:c', 'row:a', 'row:b']), ['row:a', 'row:b', 'title:today']);
 });

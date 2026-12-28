@@ -13,10 +13,10 @@ const TERRAIN = terrainRings();
 /** Where the band draws its centre: the svg sits 10px left of the band. */
 const MARK_X = TERRAIN_CENTER - 10;
 
-function Clock({ since }: { since: number }) {
+export function Clock({ since, className }: { since: number; className?: string }) {
     const now = useNow(100);
 
-    return <span className="tnum shrink-0 text-[14px] text-faint">{setupSeconds(Math.max(0, now - since))}</span>;
+    return <span className={cn('tnum shrink-0 text-[14px] text-faint', className)}>{setupSeconds(Math.max(0, now - since))}</span>;
 }
 
 /**

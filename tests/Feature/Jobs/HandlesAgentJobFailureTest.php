@@ -146,3 +146,28 @@ it('does not clobber a task that is already in a terminal state', function () {
         ->and($task->error_log)->toBeNull()
         ->and($task->completed_at->equalTo($originalCompletedAt))->toBeTrue();
 });
+
+it('still marks the task as failed when the error is longer than the error log holds', function () {
+    Repository::factory()->create(['slug' => 'acme/widgets']);
+    $task = YakTask::factory()->create(['repo' => 'acme/widgets', 'status' => TaskStatus::Running]);
+
+    // Three bytes per character, so the cut must count bytes and keep characters whole.
+    (new SetupYakJob($task))->failed(new RuntimeException('Data too long: ' . str_repeat('€', 30_000)));
+
+    $task->refresh();
+
+    expect($task->status)->toBe(TaskStatus::Failed)
+        ->and($task->error_log)->toStartWith('Data too long: €')
+        ->and(strlen((string) $task->error_log))->toBeLessThanOrEqual(65_535)
+        ->and(mb_check_encoding((string) $task->error_log, 'UTF-8'))->toBeTrue();
+});
+
+it('stores an agent report longer than 64 KB', function () {
+    $report = str_repeat('Checked the import. ', 4000);
+    $task = YakTask::factory()->create();
+
+    $task->update(['result_summary' => $report, 'pr_body_update' => $report]);
+
+    expect($task->refresh()->result_summary)->toBe($report)
+        ->and($task->pr_body_update)->toBe($report);
+});
