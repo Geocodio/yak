@@ -95,20 +95,34 @@ class ThreadRecovery
             return $this->startAfter($thread, $failedRun, $head, $user, 'Continue.', 'Continue.', queuesAdvance: true);
         }
 
+        $speaker = self::speakerOfResent($failedRun, $user);
+
         return $this->startAfter(
             $thread,
             $failedRun,
             $head,
             $user,
             "Continue. The last turn ended before you read its request, which was:\n\n{$failedRun->prompt}",
-            'Continue.',
+            $speaker->user === null ? TurnRequester::requestMessage($failedRun)?->text : 'Continue.',
             storeAttachments: function (ThreadTurnMessage $message) use ($failedRun): void {
                 TaskAttachment::query()->withoutGlobalScopes()
                     ->whereIn('thread_turn_message_id', ThreadTurnMessage::query()->where('task_run_id', $failedRun->id)->select('id'))
                     ->update(['thread_turn_message_id' => $message->id]);
             },
             queuesAdvance: true,
+            speaker: $speaker,
         );
+    }
+
+    /**
+     * Whoever presses Retry vouches for no text of others: a request from outside Yak, or one Yak wrote, keeps its
+     * speaker, and one that came through a channel keeps its source. Both decide whether connections are on.
+     */
+    private static function speakerOfResent(TaskRun $failedRun, User $user): TurnSpeaker
+    {
+        $original = TurnRequester::of($failedRun);
+
+        return $original->user === null ? $original : TurnSpeaker::person($user, $original->writtenAs);
     }
 
     /**
@@ -116,13 +130,13 @@ class ThreadRecovery
      *
      * @throws ThreadActionRefused
      */
-    private function startAfter(Thread $thread, TaskRun $lastRun, YakTask $head, User $user, string $prompt, string $shownText, ?string $intent = null, ?Closure $storeAttachments = null, bool $queuesAdvance = false): TaskRun
+    private function startAfter(Thread $thread, TaskRun $lastRun, YakTask $head, User $user, string $prompt, ?string $shownText, ?string $intent = null, ?Closure $storeAttachments = null, bool $queuesAdvance = false, ?TurnSpeaker $speaker = null): TaskRun
     {
         try {
             // The button goes on with what the stopped turn did, so it lifts no limit of an automation that a person's own request had not lifted.
             $keepsLimits = TurnRequester::keepsAutomationLimits($lastRun);
 
-            return $this->turns->start($head, $prompt, $user, null, shownText: $shownText, intent: $intent, storeAttachments: $storeAttachments, speaker: TurnSpeaker::person($user, $keepsLimits ? PendingSteeringMessage::AUTOMATION_SOURCE : null), queuesAdvance: $queuesAdvance);
+            return $this->turns->start($head, $prompt, $user, null, shownText: $shownText, intent: $intent, storeAttachments: $storeAttachments, speaker: $speaker ?? TurnSpeaker::person($user, $keepsLimits ? PendingSteeringMessage::AUTOMATION_SOURCE : null), queuesAdvance: $queuesAdvance);
         } catch (HeldStepWaits) {
             throw HoldAnswerers::refusal($thread, $user);
         } catch (ThreadBusy) {

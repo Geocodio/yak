@@ -20,6 +20,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadCiChecks;
 use App\Services\Threads\ThreadList;
+use App\Services\Threads\TurnOrigin;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -167,6 +168,22 @@ it('sends a request that Claude never read again, with its files', function () {
     expect($run->prompt)->toContain('Move the link to the right')
         ->and($attachment->refresh()->thread_turn_message_id)->toBe(ThreadTurnMessage::query()->where('uuid', $run->prompt_uuid)->value('id'));
 });
+
+it('keeps the speaker of an unread request that the person who presses Retry did not write', function (array $message, ?string $name, ?string $source, bool $isTheirs) {
+    $failed = failedLaterRequest(['turn_state' => TurnState::Failed, 'assistant_turns' => 0, 'last_result_event' => null]);
+    ThreadTurnMessage::query()->where('task_run_id', $failed->id)->update($message);
+
+    $run = pressRetryOnFailedRequest();
+
+    expect($run->prompt)->toContain('Move the link to the right')
+        ->and(ThreadTurnMessage::query()->where('uuid', $run->prompt_uuid)->sole())->toMatchArray(['author_user_id' => $isTheirs ? $this->user->id : null, 'author_name' => $isTheirs ? $this->user->name : $name, 'source' => $source, 'text' => $isTheirs ? 'Continue.' : 'Move the link to the right'])
+        ->and(TurnOrigin::for($this->thread)->isPerson())->toBe($source === 'thread');
+})->with([
+    'a reviewer without a Yak account' => [['author_user_id' => null, 'author_name' => 'drive-by', 'source' => 'github_review'], 'drive-by', 'github_review', false],
+    'text Yak wrote' => [['author_user_id' => null], null, null, false],
+    'a person through Slack' => [['source' => 'slack'], null, 'slack', true],
+    'a person in Yak' => [['source' => 'thread'], null, 'thread', true],
+]);
 
 it('records the walkthrough again when the recording failed', function () {
     failedLaterRequest(['last_result_event' => ['is_error' => false, 'result' => 'Visual capture: failed', 'walkthrough_checks_failed' => true]], 'record_walkthrough');
