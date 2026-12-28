@@ -38,7 +38,6 @@ use App\Services\Threads\Reviews\ReviewAddressFlow;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use App\YakPromptBuilder;
 use Closure;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -194,40 +193,24 @@ class ThreadRecovery
     private function giveBackWhatWentInFront(Thread $thread, YakTask $head, TaskRun $failedRun): void
     {
         DB::transaction(function () use ($thread, $head, $failedRun): void {
-            $prompt = (string) $failedRun->prompt;
-
-            if (str_starts_with($prompt, ThreadTurns::STANDING_INSTRUCTIONS_START)) {
-                $prompt = Str::after($prompt, ThreadTurns::STANDING_INSTRUCTIONS_END);
+            if (str_starts_with((string) $failedRun->prompt, ThreadTurns::STANDING_INSTRUCTIONS_START)) {
                 Thread::query()->whereKey($thread->id)->update(['standing_instructions_delivered_at' => null]);
             }
 
-            // Nobody can forge the line of a note set, so all in front of the first one came along with it.
-            $front = Str::before($prompt, ThreadNotes::SET_MARKER);
-
-            $comments = ThreadComment::query()->where('thread_id', $thread->id)->where(fn ($query) => $query->whereNull('delivered_task_run_id')->orWhere('delivered_task_run_id', $failedRun->id))->get();
-            $front = str_replace($comments->map(fn (ThreadComment $comment): string => app(ThreadComments::class)->block(new Collection([$comment])) . "\n\n")->all(), '', $front);
             ThreadComment::query()->where('delivered_task_run_id', $failedRun->id)->update(['delivered_task_run_id' => null]);
 
+            // Never read out of the prompt: it holds words of other people too, and these notes count as Yak's own.
+            foreach ($failedRun->yak_notes ?? [] as $text) {
+                PendingSteeringMessage::queueFor($head, $text, 'system');
+            }
+
+            $failedRun->update(['yak_notes' => null]);
             $promptId = ThreadTurnMessage::query()->where('task_run_id', $failedRun->id)->where('kind', TurnMessageKind::Prompt)->min('id');
 
-            foreach (ThreadTurnMessage::query()->where('task_run_id', $failedRun->id)->where('id', '<', $promptId)->whereNull('note_set')->orderBy('id')->get() as $row) {
-                if (! in_array($row->source, PendingSteeringMessage::YAK_SOURCES, true)) {
-                    $front = str_replace(SpeakerLine::wrap('request', $row->author_name, (string) $row->text) . "\n\n", '', $front);
-
-                    continue;
-                }
-
-                $front = str_replace('- ' . SpeakerLine::neutralise((string) $row->text) . "\n\n", '', $front);
+            foreach (ThreadTurnMessage::query()->where('task_run_id', $failedRun->id)->where('id', '<', $promptId)->whereIn('source', PendingSteeringMessage::YAK_SOURCES)->orderBy('id')->get() as $row) {
                 $queued = PendingSteeringMessage::queueFor($head, (string) $row->text, (string) $row->source);
                 TaskAttachment::query()->withoutGlobalScopes()->where('thread_turn_message_id', $row->id)->update(['thread_turn_message_id' => null, 'pending_steering_message_id' => $queued->id, 'context' => TaskAttachment::CONTEXT_STEERING]);
                 $row->delete();
-            }
-
-            // A `system` note leaves no row, so only the prompt still has its text. A Retry that was refused queued it before.
-            $systemNotes = Str::chopStart(trim($front), '- ');
-
-            if ($systemNotes !== '' && PendingSteeringMessage::yakNotesFor($head)->where('source', 'system')->where('text', $systemNotes)->isEmpty()) {
-                PendingSteeringMessage::queueFor($head, $systemNotes, 'system');
             }
         });
     }

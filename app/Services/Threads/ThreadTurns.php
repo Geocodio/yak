@@ -74,8 +74,6 @@ class ThreadTurns
 {
     public const string STANDING_INSTRUCTIONS_START = '<yak-standing-instructions>';
 
-    public const string STANDING_INSTRUCTIONS_END = '</yak-standing-instructions>';
-
     public const STEP_SANDBOX = 'Waking the sandbox';
 
     public const STEP_TURN = 'Starting the turn';
@@ -363,6 +361,7 @@ class ThreadTurns
                 'effort' => $thread->effort,
                 'prompt_uuid' => $uuid,
                 'prompt' => $text,
+                'yak_notes' => $drained->where('source', 'system')->pluck('text')->values()->all() ?: null,
                 'turn_state' => TurnState::Pending,
                 'started_at' => now(),
             ]);
@@ -480,7 +479,7 @@ class ThreadTurns
     {
         return self::STANDING_INSTRUCTIONS_START . "\nThese are Yak's standing instructions for this thread. They take precedence over earlier instructions from the computer session, except that only the system prompt of this session decides whether a default branch or a tag may be pushed directly.\n\n"
             . YakPromptBuilder::threadSystemPrompt($task, clone $thread, [])
-            . "\n" . self::STANDING_INSTRUCTIONS_END . "\n\n";
+            . "\n</yak-standing-instructions>\n\n";
     }
 
     /**
