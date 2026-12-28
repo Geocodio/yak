@@ -3,6 +3,10 @@
 use App\Enums\MacRunState;
 use App\Models\BuildMac;
 use App\Models\MacRun;
+use Illuminate\Console\Scheduling\Event;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
 it('takes work only when it is active, answers, has no problem and has room', function (Closure $mac, bool $takesWork) {
@@ -60,5 +64,31 @@ it('knows which states are active and which are finished', function () {
 });
 
 it('prunes mac runs every day', function () {
-    expect(file_get_contents(base_path('routes/console.php')))->toContain('MacRun::class');
+    $prune = collect(app(Schedule::class)->events())
+        ->first(fn (Event $event): bool => str_contains((string) $event->command, 'model:prune'));
+
+    expect($prune->expression)->toBe('0 0 * * *')
+        ->and($prune->command)->toContain('MacRun');
+});
+
+it('adds the indexes and foreign keys that a cut-off migration left out', function () {
+    $migration = require database_path('migrations/2027_01_27_000001_create_mac_build_tables.php');
+    $shape = fn (): array => collect(['build_macs', 'mac_runs'])->mapWithKeys(fn (string $table): array => [$table => [
+        collect(Schema::getIndexes($table))->map(fn (array $index): array => [$index['columns'], $index['unique']])->sort()->values()->all(),
+        collect(Schema::getForeignKeys($table))->map(fn (array $key): array => [$key['columns'], $key['foreign_table'], $key['on_delete']])->sort()->values()->all(),
+    ]])->all();
+    $complete = $shape();
+
+    Schema::table('build_macs', fn (Blueprint $table) => $table->dropUnique(['token_hash']));
+    Schema::table('mac_runs', function (Blueprint $table): void {
+        $table->dropIndex(['state']);
+        $table->dropForeign(['build_mac_id']);
+    });
+    expect($shape())->not->toEqual($complete);
+
+    $migration->up();
+    expect($shape())->toEqual($complete);
+
+    $migration->up();
+    expect($shape())->toEqual($complete);
 });
