@@ -139,6 +139,10 @@ class ThreadRecovery
             $speaker = TurnSpeaker::betweenThreads(null);
         }
 
+        // Who presses Retry on the request of somebody else must not put words into a turn with that person's accounts by
+        // a comment. Yak's own text in a sub-thread works for the author of its brief.
+        $worksFor = $speaker->user ?? ($thread->isChild() && $speaker->isNobody() ? ActiveRequester::ofSubThread($thread) : null);
+
         $prompt = ThreadTurnMessage::query()->where('task_run_id', $failedRun->id)->where('kind', TurnMessageKind::Prompt)->oldest('id')->first();
         $isConnectionReady = $prompt !== null && ConnectionReadyTurn::isFor($prompt);
         // The key of a connection card leads to the turn that asked for it, which decides whether connections are on. It
@@ -168,6 +172,7 @@ class ThreadRecovery
             speaker: $speaker,
             kind: $isRepositoryEvent ? TaskRunKind::RepositoryEvent : null,
             sendKey: $cardKey,
+            takesCommentsOnlyOf: $worksFor?->is($user) === true ? null : $worksFor,
         );
     }
 
@@ -176,13 +181,13 @@ class ThreadRecovery
      *
      * @throws ThreadActionRefused
      */
-    private function startAfter(Thread $thread, TaskRun $lastRun, YakTask $head, User $user, string $prompt, ?string $shownText, ?string $intent = null, ?Closure $storeAttachments = null, bool $queuesAdvance = false, ?TurnSpeaker $speaker = null, ?TaskRunKind $kind = null, ?string $sendKey = null): TaskRun
+    private function startAfter(Thread $thread, TaskRun $lastRun, YakTask $head, User $user, string $prompt, ?string $shownText, ?string $intent = null, ?Closure $storeAttachments = null, bool $queuesAdvance = false, ?TurnSpeaker $speaker = null, ?TaskRunKind $kind = null, ?string $sendKey = null, ?User $takesCommentsOnlyOf = null): TaskRun
     {
         try {
             // The button goes on with what the stopped turn did, so it lifts no limit of an automation that a person's own request had not lifted.
             $keepsLimits = TurnRequester::keepsAutomationLimits($lastRun);
 
-            return $this->turns->start($head, $prompt, $user, null, $kind, shownText: $shownText, intent: $intent, storeAttachments: $storeAttachments, sendKey: $sendKey, speaker: $speaker ?? TurnSpeaker::person($user, $keepsLimits ? PendingSteeringMessage::AUTOMATION_SOURCE : null), queuesAdvance: $queuesAdvance);
+            return $this->turns->start($head, $prompt, $user, null, $kind, shownText: $shownText, intent: $intent, storeAttachments: $storeAttachments, sendKey: $sendKey, speaker: $speaker ?? TurnSpeaker::person($user, $keepsLimits ? PendingSteeringMessage::AUTOMATION_SOURCE : null), queuesAdvance: $queuesAdvance, takesCommentsOnlyOf: $takesCommentsOnlyOf);
         } catch (HeldStepWaits) {
             throw HoldAnswerers::refusal($thread, $user);
         } catch (ThreadBusy) {

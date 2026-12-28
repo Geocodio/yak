@@ -177,9 +177,9 @@ class ThreadTurns
      * @throws ThreadNotOwnedByYak when a device owns the thread or a teleport is open
      * @throws ThreadActionRefused when the repo became public and the thread had private access
      */
-    public function start(YakTask $task, string $prompt, ?User $driver, ?string $model, ?TaskRunKind $kind = null, ?string $shownText = null, ?string $intent = null, ?Closure $storeAttachments = null, ?string $sendKey = null, bool $answersQuestion = false, ?string $effort = null, ?array $answeredQuestions = null, ?TurnSpeaker $speaker = null, ?array $noteSet = null, bool $queuesAdvance = false, ?string $answerUuid = null): TaskRun
+    public function start(YakTask $task, string $prompt, ?User $driver, ?string $model, ?TaskRunKind $kind = null, ?string $shownText = null, ?string $intent = null, ?Closure $storeAttachments = null, ?string $sendKey = null, bool $answersQuestion = false, ?string $effort = null, ?array $answeredQuestions = null, ?TurnSpeaker $speaker = null, ?array $noteSet = null, bool $queuesAdvance = false, ?string $answerUuid = null, ?User $takesCommentsOnlyOf = null): TaskRun
     {
-        return $this->begin($task, $prompt, $driver, $speaker ?? ($driver === null ? TurnSpeaker::nobody() : TurnSpeaker::person($driver)), $model, $kind, $shownText, $intent, $storeAttachments, $sendKey, $answersQuestion, $effort, $answeredQuestions, null, $noteSet, $queuesAdvance, $answerUuid);
+        return $this->begin($task, $prompt, $driver, $speaker ?? ($driver === null ? TurnSpeaker::nobody() : TurnSpeaker::person($driver)), $model, $kind, $shownText, $intent, $storeAttachments, $sendKey, $answersQuestion, $effort, $answeredQuestions, null, $noteSet, $queuesAdvance, $answerUuid, $takesCommentsOnlyOf);
     }
 
     /**
@@ -201,12 +201,12 @@ class ThreadTurns
      * @param  array<string, mixed>|null  $answeredQuestions
      * @param  array{notes: list<array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'shared_file', artifactId: string, fileName: string, version: int, selector: string, tag: string, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'app', path: string, selector: string, tag: string, quote: string, body: string, elementPath: ?string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'api_response', responseId: string, requestName: string, method: string, path: string, status: ?int, body: string}>}|null  $noteSet
      */
-    private function begin(YakTask $task, string $prompt, ?User $driver, TurnSpeaker $speaker, ?string $model, ?TaskRunKind $kind, ?string $shownText, ?string $intent, ?Closure $storeAttachments, ?string $sendKey, bool $answersQuestion, ?string $effort, ?array $answeredQuestions, ?int $requestId, ?array $noteSet = null, bool $queuesAdvance = false, ?string $answerUuid = null): TaskRun
+    private function begin(YakTask $task, string $prompt, ?User $driver, TurnSpeaker $speaker, ?string $model, ?TaskRunKind $kind, ?string $shownText, ?string $intent, ?Closure $storeAttachments, ?string $sendKey, bool $answersQuestion, ?string $effort, ?array $answeredQuestions, ?int $requestId, ?array $noteSet = null, bool $queuesAdvance = false, ?string $answerUuid = null, ?User $takesCommentsOnlyOf = null): TaskRun
     {
         /** @var array{0: Thread, 1: string, 2: int|null}|null $lostAnswer */
         $lostAnswer = null;
 
-        $begin = function () use ($task, $prompt, $driver, $speaker, $model, $kind, $shownText, $intent, $storeAttachments, $sendKey, $answersQuestion, $effort, $answeredQuestions, $requestId, $noteSet, $answerUuid, &$lostAnswer): array {
+        $begin = function () use ($task, $prompt, $driver, $speaker, $model, $kind, $shownText, $intent, $storeAttachments, $sendKey, $answersQuestion, $effort, $answeredQuestions, $requestId, $noteSet, $answerUuid, $takesCommentsOnlyOf, &$lostAnswer): array {
             $thread = Thread::query()->lockForUpdate()->findOrFail($task->thread_id);
             app(ThreadOwnership::class)->assertYakMayRunTurns($thread);
 
@@ -306,12 +306,9 @@ class ThreadTurns
 
             $comments = $isNarrowingOnly ? new Collection : $this->commentsFor($thread, $text, $prompt === '' ? (string) $request?->text : $prompt);
 
-            // Who starts a turn that works with the accounts of somebody else, as Retry can, must not put words into it by a comment. Those wait for the next turn.
-            // Yak's own text in a sub-thread works for the author of its brief.
-            $worksFor = $speaker->user ?? ($speaker->isNobody() && $thread->isChild() ? ActiveRequester::ofSubThread($thread) : null);
-
-            if ($driver !== null && $worksFor !== null && ! $worksFor->is($driver)) {
-                $comments = $comments->where('author_user_id', $worksFor->id)->values();
+            // The other comments wait for the next turn.
+            if ($takesCommentsOnlyOf !== null) {
+                $comments = $comments->where('author_user_id', $takesCommentsOnlyOf->id)->values();
             }
 
             if ($comments->isNotEmpty()) {
