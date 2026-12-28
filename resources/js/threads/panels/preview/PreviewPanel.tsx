@@ -22,7 +22,7 @@ import { PreviewToolbar } from './PreviewToolbar';
 import { SafariFallback } from './SafariFallback';
 import { SharedFileView } from './SharedFileView';
 import { VariantsView } from './VariantsView';
-import { showsVariantsFor, variantFiles } from '@/threads/decisions/decisionWords';
+import { isOfferedDesign, showsVariantsFor, variantFiles } from '@/threads/decisions/decisionWords';
 import { TargetSwitcher } from './TargetSwitcher';
 import { addressFor, isDesktopSafari, previewViewFor, rememberedPreviewView, rememberPreviewView, textPageLanguage, type DeviceWidth, type PreviewView } from './previewState';
 import { RequestsView } from './requests/RequestsView';
@@ -306,6 +306,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
                 <SharedFileView
                     key={selected.file.id}
                     file={selected.file}
+                    isDesign={isOfferedDesign(decisions ?? [], selected.file.name)}
                     notes={notes}
                     isLayerOn={isLayerOn}
                     picker={picker}

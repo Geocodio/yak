@@ -11,6 +11,7 @@ import { trayState } from '@/threads/notes/trayState';
 import type { ThreadNotesHandle } from '@/threads/notes/useThreadNotes';
 import { ReportSpot } from '@/threads/presence/ReportSpot';
 import { OutputStage } from '@/threads/output/OutputStage';
+import { DESIGN_WIDTH } from '@/threads/output/pageScale';
 import { LOAD_DOUBT_MS } from '@/threads/output/usePageLoad';
 import { useNoteModeKeys } from '@/threads/output/useNoteModeKeys';
 import { currentVersion, isVersionKept } from '@/threads/output/outputTargets';
@@ -27,6 +28,8 @@ import { SharedFileBar } from './SharedFileBar';
 
 type Props = {
     file: SharedFile;
+    /** The file was offered as a design, so it is laid out as on a desktop and scaled to the room it has. */
+    isDesign?: boolean;
     notes: ThreadNotesHandle;
     isLayerOn: boolean;
     picker: ReactNode;
@@ -39,7 +42,7 @@ type Props = {
 };
 
 /** One shared HTML or Markdown file in the dock: the bar, the framed file with its pins or a Markdown file's source, and the note mode hints. */
-export function SharedFileView({ file, notes, isLayerOn, picker, focusNoteNumber = null, focusToken = 0, thread, follow = null, idea = null }: Props) {
+export function SharedFileView({ file, isDesign = false, notes, isLayerOn, picker, focusNoteNumber = null, focusToken = 0, thread, follow = null, idea = null }: Props) {
     const [isNoteMode, setIsNoteModeOn] = useState(false);
     // Null follows the latest version, also when a new one arrives.
     const [pickedVersion, setPickedVersion] = useState<number | null>(idea?.version ?? null);
@@ -155,6 +158,7 @@ export function SharedFileView({ file, notes, isLayerOn, picker, focusNoteNumber
                     title={`${idea === null ? file.name : pageName(file)}, version ${version}`}
                     {...(idea === null || isEarlier ? {} : { loadCount, onReadyChange: markReady, onFrameLoad: checkLoad })}
                     target={{ kind: 'shared_file', artifactId: file.id, version }}
+                    pageWidth={isDesign ? DESIGN_WIDTH : null}
                     isNoteMode={isNoteMode}
                     notes={notes}
                     shownNotes={shownNotes}

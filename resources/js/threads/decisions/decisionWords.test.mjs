@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answeredLabel, askStatus, raisedByLabel, showsVariantsFor, variantsHead, choiceLabel, clashTitle, openDecisionOf, outcomeSentence, preferenceLabel, variantFiles, variantTitle, waitingDesign, isVariantShown, withdrawnLabel } from './decisionWords.ts';
+import { answeredLabel, askStatus, raisedByLabel, showsVariantsFor, variantsHead, choiceLabel, clashTitle, openDecisionOf, outcomeSentence, preferenceLabel, variantFiles, variantTitle, waitingDesign, isVariantShown, withdrawnLabel, isOfferedDesign } from './decisionWords.ts';
 
 const person = (firstName, id) => ({ id, name: `${firstName} Example`, firstName, initials: firstName[0], avatarUrl: null, colour: id });
 const priya = person('Priya', 1);
@@ -122,6 +122,14 @@ test('a file of a waiting choice has a letter and a title, any other file has no
     assert.deepEqual([waitingDesign([waiting], 'five.html')?.variant, waitingDesign([waiting], 'five.html')?.title], ['b', 'Five areas']);
     assert.equal(waitingDesign([waiting], 'report.html'), null);
     assert.equal(waitingDesign([{ ...waiting, state: 'settled' }], 'one.html'), null);
+});
+
+test('a file stays an offered design after the pick', () => {
+    const settled = decision({ kind: 'choice', state: 'settled', variants: { a: 'one.html', b: 'five.html' } });
+
+    assert.equal(isOfferedDesign([settled], 'five.html'), true);
+    assert.equal(isOfferedDesign([settled], 'report.html'), false);
+    assert.equal(isOfferedDesign([], 'one.html'), false);
 });
 
 test('a variant is on screen by itself or next to the other one, and only for its own decision', () => {

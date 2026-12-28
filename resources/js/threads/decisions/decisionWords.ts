@@ -125,6 +125,11 @@ export function waitingDesign(decisions: ThreadDecision[], fileName: string): { 
     return { decision, variant, title: variantTitle(decision, variant) };
 }
 
+/** Whether a file was offered as one of two designs, picked or not: a page made for a desktop screen. */
+export function isOfferedDesign(decisions: ThreadDecision[], fileName: string): boolean {
+    return decisions.some((decision) => decision.kind === 'choice' && (decision.variants?.a === fileName || decision.variants?.b === fileName));
+}
+
 /** Whether a view that shows `segment` of a decision has this variant on screen. */
 export function isVariantShown(shown: ShownVariants | null | undefined, decisionId: number, variant: VariantKey): boolean {
     return shown?.decisionId === decisionId && (shown.segment === 'both' || shown.segment === variant);

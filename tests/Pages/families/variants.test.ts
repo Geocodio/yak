@@ -44,6 +44,9 @@ test('lets one person compare two pages and pick one', async ({ yak, page }) => 
     yak.append('decision', { ...event, pick: 'b', state: 'settled', pickedBy: event.raisedBy, pickedAt: '2026-03-02T09:31:00+00:00' });
     await expect(page.getByTestId('decision-outcome')).toContainText('Picked B: Three short steps.');
 
+    // The picked design keeps its desktop layout.
+    await expect.poll(() => page.getByTestId('shared-file-view').getByTestId('output-frame').evaluate((frame: HTMLElement) => frame.offsetWidth)).toBe(1280);
+
     // After the pick the files are listed on their own again.
     await page.getByTestId('preview-target-picker').click();
     await expect(page.locator('[data-testid^="preview-target-file:"]')).toHaveCount(2);
