@@ -270,21 +270,21 @@ it('does not start a sandbox that holds a login copy of a repository that is pub
         ->and(DatasetClone::first()->destroyed_at)->toBeNull();
 });
 
-it('stops a container that still runs behind a stopped row and takes the withheld copy off before the start', function () {
-    $dataset = withReadyDataset($this->repository);
-    $dataset->update(['secret_names' => ['DATA_TOKEN']]);
-    $this->repository->update(['github_visibility' => GitHubVisibility::Private]);
-    $thread = stoppedThreadWithCopy($this->repository);
-    $this->repository->update(['github_visibility' => GitHubVisibility::Public]);
-    $sandboxes = new class extends FakeSandboxManager
+/** The first `incus info` answers with each status in turn; the last one stays, until a stop that works makes it STOPPED. */
+function sandboxBehindStoppedRow(array $statuses, bool $stopWorks = true): FakeSandboxManager
+{
+    $sandboxes = new class($statuses, $stopWorks) extends FakeSandboxManager
     {
-        public string $status = 'RUNNING';
-
         public ?bool $hadCopyAtStart = null;
+
+        /** @param list<string> $statuses */
+        public function __construct(public array $statuses, private bool $stopWorks) {}
 
         public function stop(Thread $thread, int $timeoutSeconds): void
         {
-            $this->status = 'STOPPED';
+            if ($this->stopWorks) {
+                $this->statuses = ['STOPPED'];
+            }
         }
 
         public function start(Thread $thread): void
@@ -295,11 +295,49 @@ it('stops a container that still runs behind a stopped row and takes the withhel
     };
     app()->instance(SandboxManager::class, $sandboxes);
     Process::swap(new ProcessFactory);
-    Process::fake(fn ($process) => str_starts_with(implode(' ', $process->command), 'incus info') ? Process::result("Status: {$sandboxes->status}\n") : Process::result());
+    Process::fake(function ($process) use ($sandboxes) {
+        if (! str_starts_with(implode(' ', $process->command), 'incus info')) {
+            return Process::result();
+        }
+
+        $status = count($sandboxes->statuses) > 1 ? array_shift($sandboxes->statuses) : $sandboxes->statuses[0];
+
+        return $status === 'UNREADABLE' ? Process::result(errorOutput: 'Error: timed out', exitCode: 1) : Process::result("Status: {$status}\n");
+    });
+
+    return $sandboxes;
+}
+
+function stoppedThreadWithWithheldCopy(Repository $repository): Thread
+{
+    withReadyDataset($repository)->update(['secret_names' => ['DATA_TOKEN']]);
+    $repository->update(['github_visibility' => GitHubVisibility::Private]);
+    $thread = stoppedThreadWithCopy($repository);
+    $repository->update(['github_visibility' => GitHubVisibility::Public]);
+
+    return $thread;
+}
+
+it('stops a container that is up behind a stopped row and takes the withheld copy off before the start', function (array $statuses) {
+    $thread = stoppedThreadWithWithheldCopy($this->repository);
+    $sandboxes = sandboxBehindStoppedRow($statuses);
 
     expect(app(ThreadSandbox::class)->ensureAwake($thread)->ready)->toBeTrue()
         ->and($sandboxes->hadCopyAtStart)->toBeFalse()
         ->and(datasetCommandCount('device remove yak-thread-88 data'))->toBe(1);
+})->with([
+    'running' => [['RUNNING']],
+    'frozen' => [['FROZEN']],
+    'second status lookup fails' => [['RUNNING', 'UNREADABLE']],
+]);
+
+it('does not start a sandbox whose withheld copy is still there after the stop', function () {
+    $thread = stoppedThreadWithWithheldCopy($this->repository);
+    $sandboxes = sandboxBehindStoppedRow(['RUNNING'], stopWorks: false);
+
+    expect(fn () => app(ThreadSandbox::class)->ensureAwake($thread))->toThrow(DatasetCommandFailed::class);
+    expect($sandboxes->hadCopyAtStart)->toBeNull()
+        ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
 });
 
 it('gives the data of a restart too, and records the sandbox as stopped when it must not start', function () {

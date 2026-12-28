@@ -262,6 +262,12 @@ class DatasetClones
         return $this->volumes->instanceStatus($container) === 'RUNNING';
     }
 
+    /** Whether the container is known to be stopped. False when its status cannot be read. */
+    public function isStopped(string $container): bool
+    {
+        return $this->volumes->instanceStatus($container) === 'STOPPED';
+    }
+
     /**
      * A sub-thread copied from its parent carries the `data` disk of the parent's volume. The disk leaves the
      * child's container before its first start, and the child gets a clone of the version the parent holds. When
