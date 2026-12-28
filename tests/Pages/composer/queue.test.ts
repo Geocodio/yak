@@ -79,6 +79,20 @@ for (const [why, reply] of [['the turn could not take it', undefined], ['the ser
     });
 }
 
+test('drops the failed send once a stop leaves no turn to send into', async ({ yak, page }) => {
+    await yak.open('thread/queue/waiting');
+    await page.getByTestId('queued-message-send-1').click();
+    await expect(page.getByTestId('queued-message-error-1')).toBeVisible();
+    yak.answer('POST', '/threads/thread01/stop', () => {
+        yak.props.composer.state = 'idle';
+    });
+
+    await page.getByTestId('thread-stop').click();
+
+    await expect(page.getByTestId('queued-message-error-1')).toHaveCount(0);
+    await expect(page.getByTestId('queued-message-1')).toBeVisible();
+});
+
 test('offers to send now only what a running turn can take', async ({ yak, page }) => {
     await yak.open('thread/queue/waiting', (props) => {
         props.queuedMessages[0] = waiting(1, 'please rename this', { source: 'github_review', sourceLabel: 'GitHub', canSteer: false, canSwitch: false });

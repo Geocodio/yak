@@ -173,7 +173,7 @@ export function QueuedMessages({ threadId, messages, arriving, viewer, queue, is
                                                 onRemove={message.canRemove ? () => remove(message) : undefined}
                                             />
                                         )}
-                                        {failedId === message.id && <li role="alert" className="pb-1.5 text-[12px] text-fail" data-testid={`queued-message-error-${message.id}`}>{STILL_QUEUED}</li>}
+                                        {failedId === message.id && canSend(message) && <li role="alert" className="pb-1.5 text-[12px] text-fail" data-testid={`queued-message-error-${message.id}`}>{STILL_QUEUED}</li>}
                                         {raisingId === message.id && <RaiseForm threadId={threadId} message={message} onClose={() => setRaisingId(null)} />}
                                     </Fragment>
                                 ))}

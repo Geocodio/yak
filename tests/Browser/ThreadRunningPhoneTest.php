@@ -10,7 +10,7 @@ beforeEach(function () {
     app()->singleton(BrokerStreams::class, FakeBrokerStreams::class);
 });
 
-it('opens a running thread from the list on a phone, reads the overview, answers the question and sends a message', function () {
+it('opens a running thread from the list on a phone, reads the overview, answers the question and sends a queued message now', function () {
     [$thread, , , $user] = threadWithRunningTurn();
     $thread->forceFill(['title' => 'Add team invites'])->save();
     questionLineFor($thread, [widthQuestion()]);
@@ -36,7 +36,12 @@ it('opens a running thread from the list on a phone, reads the overview, answers
     $page->fill('[data-testid="thread-composer-input"]', 'Also cover the empty state')
         ->click('[data-testid="thread-send"]');
 
-    $page->assertSee('Queued. Yak picks this up next.')
+    waitUntilPresent($page, '[data-testid^="queued-message-send-"]');
+    $page->assertSeeIn('[data-testid="thread-queued-messages"]', 'Also cover the empty state')
+        ->click('[data-testid^="queued-message-send-"]')
+        ->assertMissing('[data-testid="thread-queued-messages"]');
+
+    $page->assertSee('Sent. Yak reads it at its next step.')
         ->assertSeeIn('[data-testid="thread-conversation-scroller"]', 'Also cover the empty state')
         ->assertNoJavaScriptErrors();
 
