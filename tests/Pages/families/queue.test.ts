@@ -12,9 +12,7 @@ test('shows who Claude works for and the next requests by name, with the account
     await expect(page.getByTestId('thread-queue-working')).toContainText('Working for');
     await expect(page.getByTestId('thread-queue-working')).toContainText('Priya');
     await expect(page.getByTestId('thread-queue-working')).toContainText('Add the export');
-    await expect(page.getByTestId(`queued-message-${first}`)).toContainText('Next');
-    await expect(page.getByTestId(`queued-message-author-${first}`)).toContainText('Jonas');
-    await expect(page.getByTestId(`queued-message-author-${second}`)).toContainText('Sam');
+    await expect(page.getByTestId('thread-queued-messages')).toContainText(/Jonas.*Queued.*Sam.*Queued/);
     await expect(page.getByTestId('thread-queue-account')).toContainText("Runs on Priya's Claude account. Requests from everyone use it.");
     await expect(page.getByTestId(`queued-message-up-${first}`)).toHaveCount(0);
     await expect(page.getByTestId(`queued-message-up-${second}`)).toBeVisible();
@@ -72,10 +70,9 @@ test('shows a person alone neutral rows, no stored pause after a stop, and Resum
     await yak.open('thread/families/queue-solo');
 
     await expect(page.getByTestId('thread-queued-messages')).toContainText('Then the docs');
-    await expect(page.getByTestId('thread-queued-messages')).toContainText('Next');
+    await expect(page.getByTestId('thread-queued-messages')).toContainText('Queued');
     await expect(page.getByTestId('thread-queue-working')).toHaveCount(0);
     await expect(page.getByTestId('thread-queue-account')).toHaveCount(0);
-    await expect(page.locator('[data-testid^="queued-message-author-"]')).toHaveCount(0);
     await expect(page.locator('[data-testid^="queued-message-up-"]')).toHaveCount(0);
 });
 

@@ -37,7 +37,7 @@ export function composerCopy(notice: ThreadNotice | null, state: ThreadComposer[
         return { placeholder: 'Write a note for Yak…', hint: `Send a note and Yak tries again with it.${isOwnerless ? ' Your first message makes you the owner.' : ''}`, isDefaultHint: false };
     }
     if (state === 'working') {
-        return { ...DEFAULT, placeholder: 'Add a message. Yak reads it as soon as it can.' };
+        return { ...DEFAULT, placeholder: 'Add a message. Yak reads it after this turn.' };
     }
     return isIdea ? { ...DEFAULT, placeholder: 'Say anything about this idea' } : DEFAULT;
 }

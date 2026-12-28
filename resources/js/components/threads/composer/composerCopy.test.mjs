@@ -17,7 +17,7 @@ test('default copy', () => {
 });
 
 test('working', () => {
-    assert.deepEqual(composerCopy(null, 'working', 'none'), { ...DEFAULT, placeholder: 'Add a message. Yak reads it as soon as it can.' });
+    assert.deepEqual(composerCopy(null, 'working', 'none'), { ...DEFAULT, placeholder: 'Add a message. Yak reads it after this turn.' });
 });
 
 test('restoring', () => {

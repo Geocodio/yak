@@ -197,19 +197,23 @@ The composer sits under the conversation. It shows **Message Yak**. Press `Enter
 What a message does depends on the thread:
 
 - **No turn is running.** The message starts a new turn.
-- **A turn is running.** The composer reads **Add a message. Yak reads it as soon as it can.** Yak hands the message to the running turn, which steers Claude mid-work. If it cannot be delivered, Yak queues it and Claude reads it as a follow-up when the current work is done.
+- **A turn is running.** The composer reads **Add a message. Yak reads it after this turn.** and the button says **Queue**. The message waits as its own request, and runs when the current work is done. An answer to one of Yak's questions or held steps goes to the running turn at once.
 - **The sandbox is rebuilding, the account is busy or the usage limit is hit.** The message is saved and Claude reads it when the turn can start. The composer says when.
 
-Messages saved while Yak works, but not yet handed to a turn, are listed inside the composer, above the text box. They show only there, not in the conversation, until Yak takes one in. Each row can switch between **Queue** and **Steer** (steering is offered only while a turn runs), be edited in place with **Save** and **Cancel** (only the person who wrote it can change its text; pressing the up arrow in an empty text box edits the newest one), or be removed with **Remove from queue**. Messages that came from Slack, Linear or a GitHub review while a turn ran are listed too, marked "via Slack" and so on. Anyone who can drive the thread can switch or remove them, but their text cannot be edited here. An open thread page updates the list when a message is queued, changed, removed or taken in.
+Messages that wait show at the end of the conversation as plain text that slowly fades to grey and back. With reduced motion on, the text stays grey. Several from one person share one name, and after the first five the rest fold behind a **Show more** link. The bar above the text box says how many wait.
+
+Click a waiting message, or tap it on a phone, to send it into the running turn right away. The text turns solid, and the message becomes a normal one. If the turn cannot take it, the message stays queued and says so. This is offered only while a turn runs. A GitHub review or a set of notes always waits for its own turn.
+
+Point at a waiting message to edit, move or remove it; on a phone the same actions are behind the **…** button. Only the person who wrote a message can change its text, and pressing the up arrow in an empty text box edits the newest one. Messages that came from Slack, Linear or a GitHub review while a turn ran show too, marked "via Slack" and so on. Anyone who can drive the thread can send or remove them, but their text cannot be edited here. An open thread page updates when a message is queued, changed, removed or taken in.
 
 | Control | What it does |
 | --- | --- |
-| **Send** | Sends the message |
+| **Send** | Sends the message. While a turn runs the button says **Queue** and the message waits for the next turn |
 | **Stop** | Appears while a turn runs. Ends the turn now |
 | **Keep going** | Appears on the "Paused" card after the runaway guard. Starts a new turn with fresh limits |
 | `/clear` | Send `/clear` as the whole message to start a new thread continued from this one. It keeps the repository, branch, owner and visibility, and starts a fresh Claude session. This thread stays open and unchanged. You must **Stop** a running turn first. It is refused while a decision waits for an answer: answer or withdraw it first |
 
-While the thread is on a computer, a card with the way back stands in place of the composer (see [Teleport](teleport.md)). The composer is disabled, with a short reason, when the thread is closed, or when sending is paused until a problem is fixed.
+While the thread is on a computer, a card with the way back stands in place of the composer (see [Teleport](teleport.md)), and waiting messages stay in the conversation until the thread is back. The composer is disabled, with a short reason, when the thread is closed, or when sending is paused until a problem is fixed.
 
 ### When a turn ends
 
@@ -483,17 +487,17 @@ All of this needs realtime (Reverb) to be configured. Without it the thread work
 
 ## Asking Claude: steer and queue
 
-When several people work in one thread, Claude works for one person at a time. The person Claude works for steers: their messages go into the running turn. A message from anyone else, and every message from Slack, Linear or a GitHub review, waits as its own request with its sender's name on it. A message that answers one of Claude's questions counts only from the person Claude works for. When Claude works for a Slack, Linear or GitHub sender without a Yak account, the one Yak person in the thread steers and answers, until a second Yak person works in it.
+When several people work in one thread, Claude works for one person at a time. A message sent while a turn runs waits as its own request, and a click on it sends it into the running turn. A message from anyone else, and every message from Slack, Linear or a GitHub review, waits as its own request with its sender's name on it. A message that answers one of Claude's questions counts only from the person Claude works for. When Claude works for a Slack, Linear or GitHub sender without a Yak account, the one Yak person in the thread steers and answers, until a second Yak person works in it.
 
 - **One turn per request.** Yak starts each waiting request as its own turn, in order, after the 2 second settle time (`YAK_THREADS_WAITING_REQUEST_GRACE_SECONDS`). Requests are never merged.
 - **Agents finish first.** While a request waits, Claude's own agents keep the turn open until they are done.
-- **The queue above the composer.** The row **Working for** names the person and their request. Each waiting request shows **Next**, the sender's name and a **Move up** button. When the account belongs to someone other than a requester, a line says whose Claude account the thread runs on.
+- **The queue.** The row **Working for** above the composer names the person and their request. The waiting requests stand at the end of the conversation under the sender's name, each with a **Move up** button. When the account belongs to someone other than a requester, a line says whose Claude account the thread runs on.
 - **Handover.** When Claude starts the next request, the conversation says **Now working for** the person and how long the request waited. The person also gets a push notification.
 - **Pause and Resume.** After a stop or a failed turn, the queue pauses and shows **Paused by Priya** (or **Paused**), with **Resume** for anyone who can drive the thread. When a request waits and nothing runs or holds the queue, the row shows how many requests wait and **Resume** starts the next one. A block such as the usage limit pauses the queue too; the queue resumes by itself when the block clears, and the handover line says why. Review fixes are the exception: after a usage limit they wait for **Continue** (see [PR review](pr-review.md)). A restore that gives up waiting for a sandbox leaves the queue waiting, with **Resume** on the row. A wake from the terminal, the preview or `yak ssh` restarts a queue that is not stopped or paused, as long as the last turn completed: after a stop or a failed turn the waiting request stays waiting. A request sent directly after a stop runs on its own, and the paused queue stays paused. `/clear` carries waiting requests to the new thread.
-- **Reorder and remove.** Anyone who can drive the thread can move a request up or remove it. The conversation records who moved a request up, and who removed someone else's request. **Add to the current work** on a **Next** row turns it into a steer while a turn runs.
+- **Reorder and remove.** Anyone who can drive the thread can move a request up or remove it. The conversation records who moved a request up, and who removed someone else's request. A click on a waiting request adds it to the current work while a turn runs.
 - **Models.** Only the person Claude works for can switch the model of the running turn. A waiting request keeps the model it was sent with.
 
-A person working alone sees none of the names: the rows read **Next**, the conversation gets no extra lines, and no push is sent. A stop or a failed turn does not pause their queue: the waiting request runs after their next turn, or at once with **Resume**.
+A person working alone gets no extra lines in the conversation, and no push is sent. A stop or a failed turn does not pause their queue: the waiting request runs after their next turn, or at once with **Resume**.
 
 ## Comments
 
@@ -564,7 +568,7 @@ The normal answer to two requests is the queue: the second waits and runs after 
 - **Choices.** "Jonas's first" and "Priya's first" always. "Build both" only when the earlier request wrote a shared file. For code changes the card says: "For code changes, pick whose request goes first." Either of the first two runs the waiting request next. "Jonas's first" tells Claude it may undo Priya's earlier request. "Priya's first" tells Claude to do Jonas's request only as far as it keeps what Priya's request did, and to say what it left out. Claude is told not to raise the same clash again.
 - **Build both.** Claude writes two new shared files in one turn, named `.variant-a` and `.variant-b` (`board.html` gives `board.variant-a.html` and `board.variant-b.html`). A is the file as it is now, for the first request; B does the second. Preview shows the two side by side on the original file's target, each with its author. People can pin notes on either one and mark a preference. A preference shows as a named chip ("Priya prefers B") and never as a count. **Pick A**, **Pick B** or **Mix the two** (with a typed instruction) settles it. The conversation records the outcome in one line, both variant files stay as files of the thread, and the new version reads "asked by" both people.
 - **Raise one by hand.** Claude can miss a clash, so any person can raise a decision on a waiting request from the queue (**Raise a decision**, with a reason of 3 to 300 characters). The card is the same. A set of notes and a request from a channel that starts its own task cannot be held.
-- **The queue while a decision is open.** The queue is paused ("Paused: waiting for a decision"). Resume is not offered, and the held request cannot be removed or switched to "Add to the current work" until the decision is answered or withdrawn. The queue stays paused until the pick when Build both was chosen, so no other request changes the file under the comparison. A message sent to an idle thread still runs.
+- **The queue while a decision is open.** The queue is paused ("Paused: waiting for a decision"). Resume is not offered, and the held request cannot be removed or sent now until the decision is answered or withdrawn. The queue stays paused until the pick when Build both was chosen, so no other request changes the file under the comparison. A message sent to an idle thread still runs.
 - **Notifications.** Both requesters are told when a decision opens and when it settles, except the person who acted. The **Decisions** switch in the notification settings controls these pushes and is on by default. The recap for someone who was away lists open, settled and withdrawn decisions.
 - **Phone.** The conversation on the phone shows the card without buttons; decisions are answered on the web.
 - **Alone.** A thread with one person shows no card, no raise action and no variants of a clash, and stores nothing extra.

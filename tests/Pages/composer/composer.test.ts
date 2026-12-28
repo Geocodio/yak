@@ -317,29 +317,27 @@ test.describe('Stop', () => {
     });
 });
 
-test.describe('steer or queue while Yak works', () => {
-    test('steers by default, and sends a queued message for after the turn once Queue is picked', async ({ yak, page }) => {
+test.describe('a message while Yak works', () => {
+    test('queues, and shows in the thread before the server answers', async ({ yak, page }) => {
         await yak.open('thread/composer/running');
-        const input = page.getByTestId('thread-composer-input');
+        let answer = (): void => {};
+        const answered = new Promise<void>((resolve) => { answer = resolve; });
+        yak.answer('POST', messages, () => answered);
 
-        await expect(page.getByTestId('thread-send')).toHaveText('Steer');
-        await input.fill('Use the staging bucket');
-        await page.getByTestId('thread-send').click();
-        expect((await yak.waitForSent('POST', messages)).body).toMatchObject({ message: 'Use the staging bucket', delivery: 'steer' });
-
-        await page.getByTestId('composer-mode').click();
-        await page.getByTestId('composer-mode-queue').click();
         await expect(page.getByTestId('thread-send')).toHaveText('Queue');
-        await input.fill('Then update the docs');
+        await expect(page.getByTestId('composer-mode')).toHaveCount(0);
+        await page.getByTestId('thread-composer-input').fill('Then update the docs');
         await page.getByTestId('thread-send').click();
-        expect((await yak.waitForSent('POST', messages, 2)).body).toMatchObject({ message: 'Then update the docs', delivery: 'after_turn' });
+
+        await expect(page.getByTestId('thread-conversation-scroller').getByTestId('queued-message-arriving')).toContainText('Then update the docs');
+        expect((await yak.waitForSent('POST', messages)).body).toMatchObject({ message: 'Then update the docs', delivery: 'after_turn' });
+        answer();
     });
 
-    test('has no picker while Yak is idle', async ({ yak, page }) => {
+    test('says Send while Yak is idle', async ({ yak, page }) => {
         await yak.open('thread/composer/idle');
 
         await expect(page.getByTestId('thread-send')).toHaveText('Send');
-        await expect(page.getByTestId('composer-mode')).toHaveCount(0);
     });
 });
 

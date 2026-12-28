@@ -187,7 +187,7 @@ test.describe('on the short phone', () => {
         })).toBe(true);
     });
 
-    test('keeps a queued message, the field and Send on rows of their own inside the composer', async ({ yak, page }) => {
+    test('keeps a queued message in the thread, and the field and Send inside the composer', async ({ yak, page }) => {
         await yak.open('thread/phone/running');
         await expect(page.getByTestId('thread-queued-messages')).toBeVisible();
         await page.getByTestId('thread-composer-input').click();
