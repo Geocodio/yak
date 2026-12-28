@@ -25,8 +25,10 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Macs\MacAccess;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Ssh\SandboxSshAddress;
 use App\Services\Ssh\TerminalTokens;
+use App\Services\Threads\ThreadFactory;
 use App\Services\Threads\ThreadMessageSender;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -437,6 +439,167 @@ test('the migration of the shell users can run again', function () {
     (require database_path('migrations/2027_01_28_000001_create_thread_shell_users_table.php'))->up();
 
     expect(Schema::hasIndex('thread_shell_users', ['thread_id', 'user_id'], 'unique'))->toBeTrue();
+});
+
+const MAC_TOO_OLD = 'This thread is older than Mac builds, so it cannot use a Mac. Start a new thread for it.';
+
+test('a thread from before shells were recorded refuses, also as the root or the continued thread', function (Closure $make) {
+    [$thread, $old] = $make();
+    macTurn($thread);
+    DB::table('threads')->where('id', $old->id)->update(['records_shells' => false]);
+
+    expect(macRefusal($thread))->toBe(MAC_TOO_OLD);
+})->with([
+    'itself' => [function (): array {
+        $thread = macThread();
+
+        return [$thread, $thread];
+    }],
+    'root' => [function (): array {
+        $root = macThread();
+
+        return [subThread($root), $root];
+    }],
+    'continued thread' => [function (): array {
+        $first = macThread();
+
+        return [macThread(['continued_from_thread_id' => $first->id]), $first];
+    }],
+]);
+
+test('a thread that Yak creates now has its shells recorded, one inserted without the model does not', function () {
+    ['thread' => $thread] = separateThreadBeforeItsJob();
+    $id = DB::table('threads')->insertGetId(['name' => 'old', 'public_id' => 'oldthrd1', 'repo' => 'acme/widgets', 'title' => 'Old']);
+
+    expect((bool) DB::table('threads')->where('id', $thread->id)->value('records_shells'))->toBeTrue()
+        ->and((bool) DB::table('threads')->where('id', $id)->value('records_shells'))->toBeFalse();
+});
+
+test('a follow-up follows the thread it follows', function (Closure $make) {
+    [$thread, $refusal] = $make();
+    macTurn($thread);
+
+    expect(macRefusal($thread))->toBe($refusal);
+})->with([
+    'of a writer' => [fn (): array => [macThread(['follows_thread_id' => macThread()->id]), null]],
+    'of an automation' => [fn (): array => [macThread(['follows_thread_id' => automationThread()->id]), MAC_NOT_A_PERSON]],
+    'of a reader' => [function (): array {
+        $read = macThread();
+        macTurn($read, ['author_user_id' => test()->priya->id], ['turn_state' => TurnState::Completed]);
+
+        return [macThread(['follows_thread_id' => $read->id]), MAC_PRIYA_READS];
+    }],
+    'sub-thread that follows' => [function (): array {
+        $child = subThread(macThread());
+        $child->forceFill(['follows_thread_id' => automationThread()->id])->save();
+
+        return [$child, MAC_NOT_A_PERSON];
+    }],
+    'sub-thread of a follow-up' => [fn (): array => [subThread(macThread(['follows_thread_id' => automationThread()->id])), MAC_NOT_A_PERSON]],
+]);
+
+/** The thread as a move to another repository leaves it: closed, without tasks, continued by the thread that has them. */
+function movedThread(array $attributes = [], array $task = []): array
+{
+    Repository::query()->firstWhere('slug', 'acme/docs') ?? letOpen(Repository::factory()->create(['slug' => 'acme/docs', 'mac_builds_enabled' => true]), RepositoryPermission::Write, test()->jane);
+    $old = macThread($attributes, $task + ['started_by_user_id' => test()->jane->id]);
+    $moved = app(ThreadFactory::class)->moved($old, $old->tasks()->withoutGlobalScopes()->firstOrFail(), 'acme/docs');
+
+    return [$old->fresh(), $moved];
+}
+
+test('a thread that moved to another repository may use a Mac', function () {
+    [$old, $new] = movedThread();
+    macTurn($new);
+
+    expect($old->tasks()->withoutGlobalScopes()->count())->toBe(0)
+        ->and(macRefusal($new))->toBeNull();
+});
+
+test('a thread that moved twice may use a Mac', function () {
+    [, $new] = movedThread();
+    $third = app(ThreadFactory::class)->moved($new, $new->tasks()->withoutGlobalScopes()->firstOrFail(), 'acme/widgets');
+    macTurn($third);
+
+    expect(macRefusal($third))->toBeNull();
+});
+
+test('a moved thread is still judged by what is true of it', function (Closure $change, string $refusal) {
+    [$old, $new] = movedThread();
+    macTurn($new);
+    $change($old);
+
+    expect(macRefusal($new))->toBe($refusal);
+})->with([
+    'its creator' => [fn (Thread $old) => $old->forceFill(['created_by_user_id' => null])->save(), MAC_NOT_A_PERSON],
+    'its source' => [fn (Thread $old) => $old->forceFill(['source' => ThreadSource::Sentry])->save(), MAC_NOT_A_PERSON],
+    'its automation' => [fn (Thread $old) => $old->forceFill(['automation_run_id' => AutomationRun::factory()->create()->id])->save(), MAC_NOT_A_PERSON],
+    'its own link' => [fn (Thread $old) => $old->forceFill(['follows_thread_id' => automationThread()->id])->save(), MAC_NOT_A_PERSON],
+    'its people' => [fn (Thread $old) => usedShell($old, test()->priya), MAC_PRIYA_READS],
+    'its switch' => [fn () => Repository::query()->where('slug', 'acme/widgets')->update(['mac_builds_enabled' => false]), MAC_OFF],
+]);
+
+test('a moved thread keeps the link and the mode of the request that left it', function (Closure $task, string $refusal) {
+    [$old] = movedThread(task: $task());
+    $follower = macThread(['follows_thread_id' => $old->id]);
+    macTurn($follower);
+
+    expect(macRefusal($follower))->toBe($refusal);
+})->with([
+    'started from an automation' => [fn (): array => ['context' => json_encode([YakTask::STARTED_FROM_THREAD => automationThread()->id])], MAC_NOT_A_PERSON],
+    'a review' => [fn (): array => ['mode' => TaskMode::Review], MAC_NOT_A_PERSON],
+]);
+
+test('a thread without a task for another reason refuses', function () {
+    $from = macThread();
+    $from->tasks()->withoutGlobalScopes()->delete();
+    $thread = macThread(['continued_from_thread_id' => $from->id]);
+    macTurn($thread);
+
+    expect(macRefusal($thread))->toBe(MAC_NOT_A_PERSON);
+});
+
+test('a person whose permission on GitHub is unknown is refused', function () {
+    $thread = macThread();
+    macTurn($thread);
+    $this->mock(RepositoryPeople::class)->shouldReceive('permission')->andReturnNull();
+
+    expect(macRefusal($thread))->toBe('Jane Cooper needs write access to this repository on GitHub to use a Mac.');
+});
+
+test('a turn of Yak in a sub-thread works for the person of its brief', function () {
+    $sam = User::factory()->create();
+    $child = subThread(macThread());
+    $child->forceFill(['brief_by_user_id' => $sam->id])->save();
+    macTurn($child, ['author_user_id' => null, 'source' => 'ci']);
+
+    expect(app(MacAccess::class)->personFor($child->fresh())?->id)->toBe($sam->id);
+});
+
+test('a chain of threads that continue each other reads its people once', function () {
+    $queries = function (int $length): array {
+        $thread = macThread();
+
+        foreach (range(2, $length) as $ignored) {
+            macTurn($thread, run: ['turn_state' => TurnState::Completed]);
+            $thread = macThread(['continued_from_thread_id' => $thread->id]);
+        }
+
+        macTurn($thread);
+        $thread = $thread->fresh();
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        expect(app(MacAccess::class)->refusal($thread))->toBeNull();
+        DB::disableQueryLog();
+        $log = collect(DB::getQueryLog())->pluck('query');
+
+        return [
+            $log->filter(fn (string $query): bool => str_contains($query, 'WITH RECURSIVE family'))->count(),
+            $log->filter(fn (string $query): bool => str_contains($query, 'from "thread_turn_messages"'))->count(),
+        ];
+    };
+
+    expect($queries(10))->toBe($queries(3));
 });
 
 const MAC_OTHER_THREAD = 'Another thread wrote into this one, so it cannot use a Mac. Start a new thread for it.';

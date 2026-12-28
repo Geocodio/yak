@@ -35,6 +35,8 @@ class MacAccess
 
     private const string WRITTEN_INTO = 'Another thread wrote into this one, so it cannot use a Mac. Start a new thread for it.';
 
+    private const string TOO_OLD = 'This thread is older than Mac builds, so it cannot use a Mac. Start a new thread for it.';
+
     public function __construct(private readonly RepositoryPeople $people, private readonly ThreadRequesters $requesters) {}
 
     /** Why the thread may not use a Mac now, or null when it may. */
@@ -48,13 +50,23 @@ class MacAccess
             return $refusal ?? self::OFF;
         }
 
+        // Threads that continue each other are one family, so each family is read once.
         $threadIds = [];
+        $readFrom = [];
 
         foreach ($families as $member) {
-            array_push($threadIds, ...$this->requesters->familyIds($member));
+            if (! isset($threadIds[$member->id])) {
+                $readFrom[] = $member;
+                $threadIds += array_flip($this->requesters->familyIds($member));
+            }
         }
 
-        $threadIds = array_values(array_unique($threadIds));
+        $threadIds = array_keys($threadIds);
+
+        // Without a record from its first day, nobody can say who had a shell in the thread.
+        if (DB::table('threads')->whereIn('id', $threadIds)->where('records_shells', false)->exists()) {
+            return self::TOO_OLD;
+        }
 
         if ($this->holdsTextOfAnotherThread($threadIds)) {
             return self::WRITTEN_INTO;
@@ -69,7 +81,7 @@ class MacAccess
         // Whoever shaped the work, at any time, directs what runs, so each of them needs what the person needs.
         $authors = [$person];
 
-        foreach ($families as $member) {
+        foreach ($readFrom as $member) {
             array_push($authors, ...$this->requesters->everyoneWhoAskedIn($member)->pluck('user')->all());
         }
 
@@ -119,8 +131,8 @@ class MacAccess
     }
 
     /**
-     * The thread and its root, and the same for every thread they come from: the one they continue, and the one that
-     * started the root with `create_thread`. A loop among them refuses.
+     * The thread and its root, and the same for every thread they come from: the one they continue or follow, and the
+     * one that started the root with `create_thread`. A loop among them refuses.
      *
      * @param  array<int, Thread>  $families  gets every root on the way, whose families hold all who asked
      * @param  array<int, true>  $path  the threads that led here
@@ -151,7 +163,13 @@ class MacAccess
             }
         }
 
-        $sourceIds = array_filter([$thread->continued_from_thread_id, $root->continued_from_thread_id, $this->firstTask($root)?->startedFromThreadId()]);
+        $sourceIds = array_filter([
+            $thread->continued_from_thread_id,
+            $root->continued_from_thread_id,
+            $thread->follows_thread_id,
+            $root->follows_thread_id,
+            $this->firstTask($root)?->startedFromThreadId(),
+        ]);
 
         foreach (array_unique($sourceIds) as $sourceId) {
             $source = $this->find($sourceId);
@@ -228,9 +246,19 @@ class MacAccess
         return Thread::query()->withoutGlobalScopes()->find($threadId);
     }
 
+    /** The task that holds the thread's request. */
     private function firstTask(Thread $thread): ?YakTask
     {
-        return YakTask::query()->withoutGlobalScopes()->where('thread_id', $thread->id)->oldest('id')->first();
+        $task = YakTask::query()->withoutGlobalScopes()->where('thread_id', $thread->id)->oldest('id')->first();
+
+        if ($task !== null || $thread->close_reason !== 'moved') {
+            return $task;
+        }
+
+        // A move takes the tasks to the thread it makes to continue this one, the oldest of those that do.
+        $successor = Thread::query()->withoutGlobalScopes()->where('continued_from_thread_id', $thread->id)->where('id', '>', $thread->id)->oldest('id')->first();
+
+        return $successor === null ? null : $this->firstTask($successor);
     }
 
     private function repositoryOf(Thread $thread): ?Repository

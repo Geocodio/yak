@@ -10,6 +10,9 @@ return new class extends Migration
      * Who could open a shell in a thread's sandbox. A deleted person keeps their row with a null user, so their shell
      * still counts. Rows with a null user never collide in the unique index.
      *
+     * `threads.records_shells` says whether the thread has had its shells recorded all its life. It is false for every
+     * thread that exists already, and for one that the previous release creates during a deploy: the model sets it.
+     *
      * Every step is guarded on its own, so a rerun after a cut-off run creates what is missing.
      */
     public function up(): void
@@ -20,6 +23,12 @@ return new class extends Migration
                 $table->unsignedBigInteger('thread_id');
                 $table->unsignedBigInteger('user_id')->nullable();
                 $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasColumn('threads', 'records_shells')) {
+            Schema::table('threads', function (Blueprint $table): void {
+                $table->boolean('records_shells')->default(false);
             });
         }
 
@@ -42,6 +51,12 @@ return new class extends Migration
 
     public function down(): void
     {
+        if (Schema::hasColumn('threads', 'records_shells')) {
+            Schema::table('threads', function (Blueprint $table): void {
+                $table->dropColumn('records_shells');
+            });
+        }
+
         Schema::dropIfExists('thread_shell_users');
     }
 };

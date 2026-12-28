@@ -207,6 +207,8 @@ class Thread extends Model
         'builds_on_existing_branch' => false,
         'holds_text_of_another_thread' => false,
         'is_idea' => false,
+        // The column defaults to false, so a thread from before shells were recorded reads as unknown.
+        'records_shells' => true,
     ];
 
     /**
