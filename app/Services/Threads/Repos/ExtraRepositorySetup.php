@@ -24,7 +24,8 @@ use Illuminate\Support\Collection;
  */
 class ExtraRepositorySetup
 {
-    private const OUTPUT_LIMIT = 65536;
+    /** The most bytes a TEXT column holds: MariaDB refuses a longer value. */
+    private const TEXT_LIMIT = 65535;
 
     private const MIRROR_DIRECTORY = '/var/cache/yak/mirrors';
 
@@ -110,8 +111,9 @@ class ExtraRepositorySetup
 
         foreach ($repositories as $index => $repository) {
             $secrets = $this->secretsFor($repository);
-            $output = mb_strcut($this->scrub(trim($outputs[$index] ?? ''), $secrets), 0, self::OUTPUT_LIMIT);
-            $error = isset($errors[$index]) ? $this->scrub($errors[$index], $secrets) : null;
+            // The end of a log says why it failed. mb_scrub mends a character cut in half without growing the text.
+            $output = mb_scrub(substr($this->scrub(trim($outputs[$index] ?? ''), $secrets), -self::TEXT_LIMIT));
+            $error = isset($errors[$index]) ? mb_strcut($this->scrub($errors[$index], $secrets), 0, self::TEXT_LIMIT) : null;
             $status = $error === null ? RepositorySetupStatus::Ready : RepositorySetupStatus::Failed;
             $attributes = ['setup_error' => $error, 'setup_output' => $output];
 
