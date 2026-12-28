@@ -652,7 +652,8 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     };
     const renderQueued = (arriving: UnsentMessage[]) => (
         <QueuedMessages
-            key={thread.id}
+            // The sub-thread board is a sibling with the thread's own id as its key.
+            key={`queued-${thread.id}`}
             threadId={thread.id}
             messages={queuedMessages}
             arriving={arriving}

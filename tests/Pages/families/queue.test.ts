@@ -115,3 +115,20 @@ test('resumes again after a second stop in the same visit', async ({ yak, page }
         await expect(page.getByTestId('thread-queue-working')).toBeVisible();
     }
 });
+
+test('shows the sub-thread board once beside waiting messages', async ({ yak, page }) => {
+    const [waiting] = savedPage('thread/families/queue-solo').props.queuedMessages;
+    await yak.open('thread/families/board', (props) => {
+        props.board!.anchorSequence = null;
+        props.composer.state = 'working';
+        props.queuedMessages = [waiting];
+    });
+    await expect(page.getByTestId('thread-board')).toHaveCount(1);
+
+    await page.getByTestId('thread-composer-input').fill('Then the docs page');
+    await page.getByTestId('thread-send').click();
+    await yak.waitForSent('POST', '/threads/thread01/messages');
+    await expect(page.getByTestId('queued-message-arriving')).toHaveCount(0);
+    await expect(page.getByTestId('thread-queued-messages')).toHaveCount(1);
+    await expect(page.getByTestId('thread-board')).toHaveCount(1);
+});
