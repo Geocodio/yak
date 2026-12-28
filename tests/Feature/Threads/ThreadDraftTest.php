@@ -1,10 +1,13 @@
 <?php
 
 use App\Http\Resources\ThreadComposerData;
+use App\Models\PendingSteeringMessage;
 use App\Models\ThreadDraft;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadFactory;
+use Illuminate\Support\Str;
 
 require_once __DIR__ . '/../../Support/AppApiHelpers.php';
 
@@ -60,12 +63,30 @@ it('refuses a draft longer than a message may be', function () {
 
 it('clears the draft when the reply is sent, and leaves a teammate\'s draft alone', function () {
     $teammate = User::factory()->create();
-    ThreadDraft::factory()->create(['user_id' => $this->user->id, 'thread_id' => $this->thread->id]);
-    ThreadDraft::factory()->create(['user_id' => $teammate->id, 'thread_id' => $this->thread->id]);
+    ThreadDraft::factory()->create(['user_id' => $this->user->id, 'thread_id' => $this->thread->id, 'body' => 'hello']);
+    ThreadDraft::factory()->create(['user_id' => $teammate->id, 'thread_id' => $this->thread->id, 'body' => 'hello']);
 
     $this->actingAs($this->user)->postJson("{$this->path}/messages", ['message' => 'hello'])->assertOk();
 
     expect(ThreadDraft::query()->pluck('user_id')->all())->toBe([$teammate->id]);
+});
+
+it('keeps the next reply when it was typed while the message was still on its way', function () {
+    ThreadDraft::factory()->create(['user_id' => $this->user->id, 'thread_id' => $this->thread->id, 'body' => 'hello']);
+    ThreadTurnMessage::created(fn () => ThreadDraft::put($this->user, $this->thread, 'And one more thing'));
+    PendingSteeringMessage::created(fn () => ThreadDraft::put($this->user, $this->thread, 'And one more thing'));
+
+    $this->actingAs($this->user)->postJson("{$this->path}/messages", ['message' => 'hello'])->assertOk();
+
+    expect(ThreadDraft::bodyFor($this->user, $this->thread))->toBe('And one more thing');
+});
+
+it('keeps the next reply when it was saved before a repeated send arrived', function () {
+    ThreadDraft::factory()->create(['user_id' => $this->user->id, 'thread_id' => $this->thread->id, 'body' => 'And one more thing']);
+
+    $this->actingAs($this->user)->postJson("{$this->path}/messages", ['message' => 'hello', 'send_key' => (string) Str::uuid()])->assertOk();
+
+    expect(ThreadDraft::bodyFor($this->user, $this->thread))->toBe('And one more thing');
 });
 
 it('keeps the draft when a button\'s message is refused', function () {
