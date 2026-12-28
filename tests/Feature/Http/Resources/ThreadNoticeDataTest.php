@@ -250,6 +250,40 @@ it('lists the awake sandboxes for a thread waiting for a sandbox', function () {
         ->and($waiting['ownSlotsCap'])->toBeNull();
 });
 
+it('names the thread behind each awake sandbox, but only to a person who can open it', function () {
+    config(['yak.threads.awake_cap' => 2, 'yak.threads.person_awake_cap' => 5]);
+    [$owner, $viewer] = User::factory()->count(2)->create();
+    $awake = fn (array $attributes): Thread => Thread::factory()->create(['owner_user_id' => $owner->id, 'sandbox_state' => ThreadSandboxState::Running, 'title' => 'Speed up the search', ...$attributes]);
+    $team = $awake(['sandbox_container' => 'c-1']);
+    $awake(['sandbox_container' => 'c-2', 'visibility' => 'private']);
+    TaskRun::factory()->create(['thread_id' => $team->id, 'turn_state' => TurnState::Running, 'started_at' => now()->subSeconds(90)]);
+    $thread = Thread::factory()->create(['blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => now(), 'owner_user_id' => $owner->id]);
+
+    [$first, $second] = ThreadNoticeData::for($thread, $viewer)['waiting']['slots'];
+
+    expect($first)->toMatchArray(['threadId' => $team->public_id, 'title' => 'Speed up the search', 'isMine' => false, 'isOfOwner' => true])
+        ->and($first['runningSeconds'])->toBeGreaterThanOrEqual(90)
+        ->and($second)->toMatchArray(['threadId' => null, 'title' => null, 'runningSeconds' => null])
+        ->and(ThreadNoticeData::for($thread, $owner)['waiting']['slots'][1]['title'])->toBe('Speed up the search');
+});
+
+it('lists the threads that run on the account a thread waits for', function () {
+    $account = ClaudeAccount::factory()->system()->create(['max_concurrent_turns' => 2]);
+    $viewer = User::factory()->create();
+    $team = Thread::factory()->paused()->create(['title' => 'Speed up the search']);
+    $private = Thread::factory()->create(['visibility' => 'private', 'owner_user_id' => User::factory()->create()->id]);
+    foreach ([$team, $private] as $running) {
+        TaskRun::factory()->create(['thread_id' => $running->id, 'claude_account_id' => $account->id, 'account_slot_held_at' => now(), 'started_at' => now()->subMinute()]);
+    }
+    $thread = Thread::factory()->create(['blocked_reason' => ThreadBlockReason::WaitingForAccount, 'claude_account_id' => $account->id]);
+
+    $slots = ThreadNoticeData::for($thread, $viewer)['waiting']['slots'];
+
+    expect(array_column($slots, 'threadId'))->toBe([$team->public_id, null])
+        ->and($slots[0])->toMatchArray(['state' => 'running', 'idleMinutes' => null, 'title' => 'Speed up the search'])
+        ->and($slots[0]['runningSeconds'])->toBeGreaterThanOrEqual(60);
+});
+
 it('reports the awake cap, the idle grace and why a thread waits for a sandbox', function () {
     config(['yak.threads.awake_cap' => 1, 'yak.threads.person_awake_cap' => 5, 'yak.threads.eviction_grace_minutes' => 10]);
     Thread::factory()->paused()->create(['last_activity_at' => now()->subMinutes(3)]);
