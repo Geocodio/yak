@@ -305,6 +305,24 @@ test('the mark of one setup ends while another one keeps asking', function (): v
     expect(reviewThatAsks())->toBe('local');
 });
 
+test('a setup that two other setups hold back keeps no place free', function (): void {
+    refusedSetup();
+    config()->set('yak.sandbox.one_shot_places', 4);
+    $first = placementTask('local', TaskMode::Setup);
+    $first->forceFill(['repo' => 'first'])->saveQuietly();
+    expect(reviewThatAsks())->toBeNull();
+
+    $second = placementTask(null, TaskMode::Setup);
+    $second->forceFill(['repo' => 'second'])->saveQuietly();
+    expect(reviewThatAsks())->toBeNull();
+
+    $second->forceFill(['sandbox_host' => 'local'])->saveQuietly();
+    expect(reviewThatAsks())->toBe('local');
+
+    $second->delete();
+    expect(reviewThatAsks())->toBeNull();
+});
+
 test('a claimed setup without a place keeps its turn', function (): void {
     refusedSetup()->forceFill(['status' => TaskStatus::Running])->saveQuietly();
     config()->set('yak.sandbox.one_shot_places', 4);

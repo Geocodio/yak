@@ -6,6 +6,7 @@ use App\DataTransferObjects\SandboxReference;
 use App\Enums\SandboxServerState;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
+use App\Jobs\Middleware\LimitsConcurrentSetups;
 use App\Models\Repository;
 use App\Models\SandboxServer;
 use App\Models\YakTask;
@@ -45,7 +46,7 @@ class SandboxPlacement
         return $this->locked(function () use ($task, $repository): ?string {
             $server = $this->bestRunner($task, $repository);
 
-            if ($server === null && ! $this->isSetupWaiting() && $this->hasLocalPlace($task)) {
+            if ($server === null && $this->hasLocalReviewPlace($task)) {
                 $server = SandboxReference::LOCAL;
             }
 
@@ -55,6 +56,12 @@ class SandboxPlacement
 
             return $server;
         });
+    }
+
+    /** The same question without the lock. It takes no place, so the answer can be old a moment later. */
+    public function hasReviewPlace(YakTask $task, Repository $repository): bool
+    {
+        return $this->hasLocalReviewPlace($task) || $this->bestRunner($task, $repository) !== null;
     }
 
     /** A setup that gets no place keeps reviews off the main server, so the next free place is its own. */
@@ -142,12 +149,20 @@ class SandboxPlacement
         return array_filter($waiting, fn (int $until): bool => $until > now()->getTimestamp());
     }
 
-    /** A mark counts only while its task still waits, so a cancelled or failed setup blocks nobody. */
+    private function hasLocalReviewPlace(YakTask $task): bool
+    {
+        return ! $this->isSetupWaiting() && $this->hasLocalPlace($task);
+    }
+
+    /**
+     * A mark counts only while its task still waits, so a cancelled or failed setup blocks nobody. It does not
+     * count either while LimitsConcurrentSetups holds that setup back: it could not take the place it keeps free.
+     */
     private function isSetupWaiting(): bool
     {
         $waiting = $this->waitingSetups();
 
-        return $waiting !== [] && YakTask::query()
+        return $waiting !== [] && $this->setUpRepositoryCount() < LimitsConcurrentSetups::MAX_RUNNING && YakTask::query()
             ->withoutGlobalScopes()
             ->whereKey(array_keys($waiting))
             ->where(fn (Builder $query) => $query
@@ -156,6 +171,18 @@ class SandboxPlacement
                     ->where('status', TaskStatus::Running)
                     ->where(fn (Builder $host) => $host->whereNull('sandbox_host')->orWhere('sandbox_host', '!=', SandboxReference::LOCAL))))
             ->exists();
+    }
+
+    /** The repositories whose setup has its place. One that is only asking does not count yet. */
+    private function setUpRepositoryCount(): int
+    {
+        return YakTask::query()
+            ->withoutGlobalScopes()
+            ->where('mode', TaskMode::Setup)
+            ->where('status', TaskStatus::Running)
+            ->where('sandbox_host', SandboxReference::LOCAL)
+            ->distinct()
+            ->count('repo');
     }
 
     /** The task is Running already when it asks, so it does not count itself. */

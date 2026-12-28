@@ -24,7 +24,8 @@ trait ReturnsTaskToQueue
             ->whereKey($this->task->id)
             ->where('status', TaskStatus::Running)
             ->where('started_at', $this->task->started_at)
-            ->update(['status' => TaskStatus::Pending, 'sandbox_host' => null]) === 1;
+            // yak:reap-lost-pending finds a task whose job is lost only when it has no start.
+            ->update(['status' => TaskStatus::Pending, 'sandbox_host' => null, 'started_at' => null]) === 1;
 
         if (! $isReturned) {
             return false;

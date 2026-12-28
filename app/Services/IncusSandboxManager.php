@@ -432,7 +432,8 @@ class IncusSandboxManager implements SandboxShell
             return;
         }
 
-        $token = app(GitHubAppService::class)->getAgentInstallationToken($installationId, $repositoryNames);
+        // Root on a runner can read this file, and a runner is trusted less than the main server.
+        $token = app(GitHubAppService::class)->getAgentInstallationToken($installationId, $repositoryNames, isReadOnly: ! SandboxReference::parse($containerName)->isLocal());
 
         $this->run($containerName, 'mkdir -p /home/yak/.config/yak && umask 077 && cat > /home/yak/.config/yak/gh-token', timeout: 10, input: $token);
         $this->installGhWrapper($containerName);

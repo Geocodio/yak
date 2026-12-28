@@ -91,7 +91,7 @@ Queue depth, throughput and worker state show on the System page.
 
 ## PR reviews and setups
 
-Each PR review and repository setup keeps one `yak-claude-worker` until it ends. The main server runs at most 4 of them together (`YAK_ONE_SHOT_PLACES`). The others wait and start by themselves, and a setup that waits gets the next free place before any review. Deep reviews have a limit of their own per Claude account (2 by default, see [Claude accounts](claude-accounts.md#turn-limit-per-account)).
+Each PR review and repository setup keeps one `yak-claude-worker` until it ends. The main server runs at most 4 of them together (`YAK_ONE_SHOT_PLACES`). The others wait and start by themselves within about 30 seconds of a free place. Waiting reviews have no fixed order, but a setup that waits gets the next free place before any review. At most 2 repositories are set up at once, and reviews use the free places meanwhile. Deep reviews have a limit of their own per Claude account (2 by default, see [Claude accounts](claude-accounts.md#turn-limit-per-account)).
 
 With [runner servers](setup.md#add-a-sandbox-server), a PR review goes to the least loaded runner that has a current template of the repository and room for it, and to the main server when none has. Setups stay on the main server. **System > Servers** shows the reviews that run on each runner.
 

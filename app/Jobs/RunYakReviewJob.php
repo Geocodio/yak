@@ -34,6 +34,7 @@ use App\Jobs\Concerns\ReturnsTaskToQueue;
 use App\Jobs\Middleware\ClaimsTaskAtomically;
 use App\Jobs\Middleware\EnsureRepoReady;
 use App\Jobs\Middleware\PausesDuringDrain;
+use App\Jobs\Middleware\WaitsForReviewPlace;
 use App\Models\DailyCost;
 use App\Models\LinearOauthConnection;
 use App\Models\PrReview;
@@ -175,6 +176,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
     {
         return [
             new PausesDuringDrain,
+            new WaitsForReviewPlace,
             new ClaimsTaskAtomically,
             new EnsureRepoReady,
         ];
@@ -352,7 +354,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 prompt: $prompt,
                 systemPrompt: YakPromptBuilder::systemPrompt($this->task),
                 containerName: $containerName,
-                timeoutSeconds: $this->timeout - self::AGENT_SHUTDOWN_BUFFER_SECONDS,
+                timeoutSeconds: $this->agentSeconds($startedAt),
                 maxBudgetUsd: (float) config('yak.max_budget_per_task'),
                 maxTurns: (int) config('yak.max_turns'),
                 model: (string) config('yak.default_model'),
@@ -522,6 +524,12 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         return $account !== null && ! app(AccountConcurrency::class)->hasRoomForDeepReview($account);
     }
 
+    /** What is left of this job for an agent run: the start of the sandbox and an earlier run already used some of it. */
+    private function agentSeconds(int $startedAt): int
+    {
+        return max(60, $this->timeout - (time() - $startedAt) - self::AGENT_SHUTDOWN_BUFFER_SECONDS);
+    }
+
     /**
      * Runs the deep pass when the plan calls for it, with the time left in this job.
      *
@@ -554,7 +562,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             $metadata,
             $promptContext,
             $agent,
-            max(60, $this->timeout - (time() - $startedAt) - self::AGENT_SHUTDOWN_BUFFER_SECONDS),
+            $this->agentSeconds($startedAt),
             $readFileAtHead,
             $this->reReviewFooter(),
             $this->isLimited(),

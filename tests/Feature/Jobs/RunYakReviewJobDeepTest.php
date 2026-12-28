@@ -22,6 +22,10 @@ use App\Exceptions\SandboxNotCreated;
 use App\Exceptions\SandboxServerUnreachable;
 use App\Http\Resources\PrReviewPipelineData;
 use App\Jobs\AddReviewGraphicsJob;
+use App\Jobs\Middleware\ClaimsTaskAtomically;
+use App\Jobs\Middleware\EnsureRepoReady;
+use App\Jobs\Middleware\PausesDuringDrain;
+use App\Jobs\Middleware\WaitsForReviewPlace;
 use App\Jobs\RunYakReviewJob;
 use App\Jobs\SendNotificationJob;
 use App\Models\ClaudeAccount;
@@ -58,9 +62,11 @@ use App\Support\TaskPageUrl;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\Job as QueuedJob;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Pipeline\Pipeline;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -1905,11 +1911,69 @@ it('waits without a trace when no server has a place', function () {
     $task = $setup['task']->fresh();
     expect($task->status)->toBe(TaskStatus::Pending)
         ->and($task->sandbox_host)->toBeNull()
+        ->and($task->started_at)->toBeNull()
         ->and($setup['state']->servers)->toBe([])
         ->and($setup['state']->checkCreates)->toBe([])
         ->and(TaskRun::where('yak_task_id', $task->id)->count())->toBe(0)
         ->and(TaskLog::where('yak_task_id', $task->id)->count())->toBe(0);
     $job->assertReleased(30);
+});
+
+it('waits in the queue without a claim or a request while no server has a place', function () {
+    $setup = deepJobSetup();
+    app()->forgetInstance(GitHubAppService::class);
+    Http::preventStrayRequests();
+    config()->set('yak.sandbox.one_shot_places', 1);
+    $running = YakTask::factory()->running()->create(['mode' => TaskMode::Review, 'sandbox_host' => 'local']);
+    $before = $setup['task']->fresh()->getAttributes();
+    $try = function () use ($setup): array {
+        $job = new RunYakReviewJob($setup['task']->fresh());
+        $job->withFakeQueueInteractions();
+        // The check of the repository on GitHub has its own tests.
+        $middleware = array_filter($job->middleware(), fn (object $step): bool => ! $step instanceof EnsureRepoReady);
+        $isReached = false;
+        (new Pipeline(app()))->send($job)->through($middleware)->then(function () use (&$isReached): void {
+            $isReached = true;
+        });
+
+        return [$job, $isReached];
+    };
+
+    [$job, $isReached] = $try();
+    $job->assertReleased(30);
+    expect($isReached)->toBeFalse()
+        ->and($setup['task']->fresh()->getAttributes())->toBe($before)
+        ->and(array_map(get_class(...), (new RunYakReviewJob($setup['task']))->middleware()))
+        ->toBe([PausesDuringDrain::class, WaitsForReviewPlace::class, ClaimsTaskAtomically::class, EnsureRepoReady::class]);
+    Http::assertNothingSent();
+
+    $running->delete();
+    [$job, $isReached] = $try();
+    $job->assertNotReleased();
+    expect($isReached)->toBeTrue();
+});
+
+it('drops the job of a cancelled review also while no server has a place', function () {
+    $setup = deepJobSetup();
+    config()->set('yak.sandbox.one_shot_places', 0);
+    $setup['task']->forceFill(['status' => TaskStatus::Cancelled])->saveQuietly();
+    $isPassed = false;
+
+    (new WaitsForReviewPlace)->handle(new RunYakReviewJob($setup['task']->fresh()), function () use (&$isPassed): void {
+        $isPassed = true;
+    });
+
+    expect($isPassed)->toBeTrue();
+});
+
+it('gives the agent only the time that the start of the sandbox left', function () {
+    $setup = deepJobSetup(['deepEnabled' => false, 'onCreate' => function (): void {
+        sleep(2);
+    }]);
+
+    deepJobTry($setup);
+
+    expect($setup['agent']->calls[0]->timeoutSeconds)->toBeLessThanOrEqual(3418)->toBeGreaterThan(3300);
 });
 
 it('runs the review again elsewhere when its sandbox cannot be made on a runner', function (SandboxCommandFailed $failure, string $reason, bool $isPaused) {
