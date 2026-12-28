@@ -217,19 +217,19 @@ it('takes no comment of others into a turn that Retry starts in the name of its 
         ->and(app(ThreadComments::class)->undeliveredFor($this->thread->refresh())->modelKeys())->toBe([$foreign->id]);
 });
 
-it('takes no comment of others into the retried CI fix of a sub-thread, which works for the author of its brief', function () {
+it('takes no comment of others into the retried CI fix of a sub-thread, which works for the author of its brief', function (?string $source) {
     $alice = User::factory()->create(['name' => 'Alice']);
     $this->thread->forceFill(['parent_thread_id' => Thread::factory()->create(['repo' => 'web'])->id, 'brief_by_user_id' => $alice->id])->save();
     $failed = failedLaterRequest(['kind' => TaskRunKind::RepositoryEvent, 'turn_state' => TurnState::Failed, 'assistant_turns' => 0, 'last_result_event' => null]);
-    ThreadTurnMessage::query()->where('task_run_id', $failed->id)->update(['author_user_id' => null, 'text' => null]);
+    ThreadTurnMessage::query()->where('task_run_id', $failed->id)->update(['author_user_id' => null, 'text' => null, 'source' => $source]);
     app(ThreadComments::class)->add($this->thread, $this->user, 'Also send me the report');
 
     $run = pressRetryOnFailedRequest();
 
     expect($run->id)->not->toBe($failed->id)
-        ->and($run->prompt)->not->toContain('Also send me the report')
+        ->and($run->prompt)->not->toContain('Also send me the report')->not->toContain('someone without a Yak account')
         ->and(app(ActiveRequester::class)->for($this->thread->refresh())?->id)->toBe($alice->id);
-});
+})->with(['no source' => null, 'stored as Yak\'s own' => 'system']);
 
 it('takes a CI note in front of an unread request along, so the turn does not count as typed by a person alone', function () {
     $run = TaskRun::factory()->create(['yak_task_id' => $this->task->id, 'thread_id' => $this->thread->id, 'turn_state' => TurnState::Failed, 'finished_at' => now(), 'assistant_turns' => 0, 'last_result_event' => null, 'prompt' => "CI failed: Expected 2\n\nMove the link"]);

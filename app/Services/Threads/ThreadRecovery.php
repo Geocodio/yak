@@ -116,6 +116,8 @@ class ThreadRecovery
         // Whoever presses Retry vouches for no text of others, so the request stays that of its author: that decides whose
         // accounts the turn may use, and whether connections are on.
         $speaker = TurnRequester::of($failedRun);
+        // Text that Yak wrote has nobody, also when the turn stored where it came from.
+        $speaker = $speaker->user === null && in_array($speaker->source, PendingSteeringMessage::YAK_SOURCES, true) ? TurnSpeaker::nobody() : $speaker;
         $prompt = ThreadTurnMessage::query()->where('task_run_id', $failedRun->id)->where('kind', TurnMessageKind::Prompt)->oldest('id')->first();
 
         return $this->startAfter(
