@@ -1,8 +1,8 @@
 import { Link, router, usePoll } from '@inertiajs/react';
 import { Badge, Button, StackedTable, StackedTbody, StackedTd, StackedThead, StackedTr, Th, Tr } from '@geocodio/console-ui';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { formatWhen } from '@/lib/format';
-import { apply, dismiss, openPullRequest } from '@/routes/pr-reviews/suggestions';
+import { apply, applyPrompts, dismiss, openPullRequest } from '@/routes/pr-reviews/suggestions';
 import { show as showPrompt } from '@/routes/prompts';
 import type { ReviewTuning, ReviewTuningAppliedRow, ReviewTuningMetrics, ReviewTuningSuggestion } from '@/types/prReviews';
 
@@ -12,6 +12,11 @@ const VERDICT: Record<ReviewTuningAppliedRow['verdict'], { label: string; tone: 
     worse: { label: 'Worse', tone: 'fail' },
     measuring: { label: 'Measuring', tone: 'neutral' },
 };
+
+/** Shared by the links that sit beside buttons in a card. */
+const SECONDARY_LINK = 'inline-flex h-8 items-center rounded-control border border-hair-strong bg-panel px-3.5 text-[13px] font-medium text-body shadow-card hover:bg-panel-2';
+
+const isAnswerable = (suggestion: ReviewTuningSuggestion): boolean => suggestion.kind === 'prompt' && (suggestion.addsRepositoryRule || (suggestion.scope === 'global' && suggestion.canPrefillPrompt)) && suggestion.pullRequest?.status !== 'pending';
 
 const metrics = (value: ReviewTuningMetrics | null): string => (value === null ? '—' : `${value.downRate === null ? 'no thumbs' : `${value.downRate}% 👎`}, ${value.misses} ${value.misses === 1 ? 'miss' : 'misses'}`);
 
@@ -29,9 +34,28 @@ function DiffLines({ diff }: { diff: ReviewTuningSuggestion['diff'] }) {
     );
 }
 
-function SuggestionCard({ suggestion }: { suggestion: ReviewTuningSuggestion }) {
-    const answer = (route: typeof apply) => router.post(route.url(suggestion.id), {}, { preserveScroll: true });
-    const isOpeningPullRequest = suggestion.pullRequest?.status === 'pending';
+function PromptNote({ suggestion }: { suggestion: ReviewTuningSuggestion }) {
+    const isGlobal = suggestion.scope === 'global';
+    const note = suggestion.addsRepositoryRule
+        ? `Every repository shares the review prompts, so this goes in the .yak/AGENTS.md of ${suggestion.scope} instead.`
+        : !suggestion.canPrefillPrompt
+          ? 'The prompt changed since this suggestion was made, so make this edit by hand.'
+          : isGlobal
+            ? null
+            : 'Every repository shares this prompt, so a change in the editor affects all their reviews.';
+
+    return note === null ? null : <p className="m-0 text-[12px] text-muted">{note}</p>;
+}
+
+function SuggestionCard({ suggestion, isApplyingAll }: { suggestion: ReviewTuningSuggestion; isApplyingAll: boolean }) {
+    const [answering, setAnswering] = useState<'apply' | 'dismiss' | 'pull-request' | null>(null);
+    const answer = (route: typeof apply, name: NonNullable<typeof answering>) =>
+        router.post(route.url(suggestion.id), {}, { preserveScroll: true, onStart: () => setAnswering(name), onFinish: () => setAnswering(null) });
+    const isOpeningPullRequest = suggestion.pullRequest?.status === 'pending' || answering === 'pull-request';
+    const isBusy = isApplyingAll || isOpeningPullRequest || answering !== null;
+    const isPrompt = suggestion.kind === 'prompt';
+    const opensPullRequest = suggestion.addsRepositoryRule || suggestion.isLockedByFile;
+    const canApply = !isPrompt || (suggestion.scope === 'global' && suggestion.canPrefillPrompt);
 
     return (
         <li className="flex flex-col gap-2 rounded-card border border-hair bg-panel p-4" data-testid={`suggestion-${suggestion.id}`}>
@@ -53,21 +77,25 @@ function SuggestionCard({ suggestion }: { suggestion: ReviewTuningSuggestion }) 
             </ul>
             <DiffLines diff={suggestion.diff} />
             {suggestion.pullRequest?.status === 'failed' && <p className="m-0 text-[12px] text-fail">{suggestion.pullRequest.message ?? 'The pull request could not be opened.'}</p>}
+            {isPrompt && <PromptNote suggestion={suggestion} />}
             <div className="flex flex-wrap items-center gap-2">
-                {suggestion.kind === 'prompt' ? (
-                    <Link href={`${showPrompt.url(suggestion.promptSlug ?? '')}?suggestion=${suggestion.id}`} className="inline-flex h-8 items-center rounded-control bg-brand px-3 text-[13px] font-medium text-accent-ink hover:opacity-90" data-testid={`suggestion-apply-${suggestion.id}`}>
-                        {suggestion.canPrefillPrompt ? 'Open in the prompt editor' : 'Open the prompt editor'}
-                    </Link>
-                ) : suggestion.isLockedByFile ? (
-                    <Button variant="primary" pending={isOpeningPullRequest} pendingLabel="Opening the pull request…" onClick={() => answer(openPullRequest)} data-testid={`suggestion-open-pr-${suggestion.id}`}>
+                {opensPullRequest ? (
+                    <Button variant="primary" pending={isOpeningPullRequest} pendingLabel="Opening the pull request…" disabled={isBusy} onClick={() => answer(openPullRequest, 'pull-request')} data-testid={`suggestion-open-pr-${suggestion.id}`}>
                         Open as PR
                     </Button>
                 ) : (
-                    <Button variant="primary" onClick={() => answer(apply)} data-testid={`suggestion-apply-${suggestion.id}`}>
-                        Apply
-                    </Button>
+                    canApply && (
+                        <Button variant="primary" pending={answering === 'apply'} pendingLabel="Applying…" disabled={isBusy} onClick={() => answer(apply, 'apply')} data-testid={`suggestion-apply-${suggestion.id}`}>
+                            Apply
+                        </Button>
+                    )
                 )}
-                <Button variant="tertiary" onClick={() => answer(dismiss)} data-testid={`suggestion-dismiss-${suggestion.id}`}>
+                {isPrompt && !suggestion.addsRepositoryRule && (
+                    <Link href={`${showPrompt.url(suggestion.promptSlug ?? '')}?suggestion=${suggestion.id}`} className={SECONDARY_LINK} data-testid={`suggestion-edit-${suggestion.id}`}>
+                        {canApply ? 'Edit first' : 'Open the prompt editor'}
+                    </Link>
+                )}
+                <Button variant="tertiary" disabled={isBusy} onClick={() => answer(dismiss, 'dismiss')} data-testid={`suggestion-dismiss-${suggestion.id}`}>
                     Dismiss
                 </Button>
             </div>
@@ -78,6 +106,9 @@ function SuggestionCard({ suggestion }: { suggestion: ReviewTuningSuggestion }) 
 /** The weekly check's suggestions for an admin, and how the ones already applied did. */
 export function TuningSuggestions({ tuning }: { tuning: ReviewTuning }) {
     const hasPendingPullRequest = tuning.suggestions.some((suggestion) => suggestion.pullRequest?.status === 'pending');
+    const [isApplyingAll, setIsApplyingAll] = useState(false);
+    const promptIds = tuning.suggestions.filter(isAnswerable).map((suggestion) => suggestion.id);
+    const applyAll = () => router.post(applyPrompts.url(), { ids: promptIds }, { preserveScroll: true, onStart: () => setIsApplyingAll(true), onFinish: () => setIsApplyingAll(false) });
     const poll = usePoll(3000, { only: ['tuning'] }, { autoStart: false });
 
     useEffect(() => {
@@ -94,9 +125,16 @@ export function TuningSuggestions({ tuning }: { tuning: ReviewTuning }) {
     return (
         <div className="flex flex-col gap-6 px-4 py-4 sm:px-5" data-testid="tuning-suggestions">
             <section aria-labelledby="suggestions-heading">
-                <h2 id="suggestions-heading" className="mb-2 text-[14px] font-semibold">
-                    Suggestions
-                </h2>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <h2 id="suggestions-heading" className="m-0 text-[14px] font-semibold">
+                        Suggestions
+                    </h2>
+                    {(promptIds.length > 1 || isApplyingAll) && (
+                        <Button pending={isApplyingAll} pendingLabel="Applying…" onClick={applyAll} data-testid="suggestions-apply-all">
+                            Apply all {promptIds.length} prompt changes
+                        </Button>
+                    )}
+                </div>
                 {tuning.suggestions.length === 0 ? (
                     <p className="m-0 text-[13px] text-muted" data-testid="suggestions-empty">
                         Nothing to answer. Yak checks the reviews every Monday and suggests changes when it finds a pattern. Nothing changes until an admin applies a suggestion.
@@ -104,7 +142,7 @@ export function TuningSuggestions({ tuning }: { tuning: ReviewTuning }) {
                 ) : (
                     <ul className="m-0 flex list-none flex-col gap-3 p-0">
                         {tuning.suggestions.map((suggestion) => (
-                            <SuggestionCard key={suggestion.id} suggestion={suggestion} />
+                            <SuggestionCard key={suggestion.id} suggestion={suggestion} isApplyingAll={isApplyingAll} />
                         ))}
                     </ul>
                 )}
@@ -133,6 +171,11 @@ export function TuningSuggestions({ tuning }: { tuning: ReviewTuning }) {
                                     <StackedTd label="Suggestion">
                                         {row.title}
                                         <span className="block text-[11.5px] text-muted">{row.scope === 'global' ? 'Global' : row.scope}</span>
+                                        {row.pullRequestUrl !== null && (
+                                            <a href={row.pullRequestUrl} target="_blank" rel="noreferrer" className="text-[11.5px] text-accent-text hover:underline">
+                                                Open the pull request
+                                            </a>
+                                        )}
                                     </StackedTd>
                                     <StackedTd label="Applied" className="text-muted">
                                         {formatWhen(row.appliedAt)}

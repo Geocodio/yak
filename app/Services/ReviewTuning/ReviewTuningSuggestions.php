@@ -2,6 +2,8 @@
 
 namespace App\Services\ReviewTuning;
 
+use App\Actions\SavePrompt;
+use App\Facades\Telemetry;
 use App\Models\Prompt;
 use App\Models\Repository;
 use App\Models\ReviewTuningSuggestion;
@@ -14,6 +16,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Reads the suggestions the weekly check returns, keeps them, and makes the change a suggestion proposes when an
@@ -181,6 +184,55 @@ final class ReviewTuningSuggestions
     }
 
     /**
+     * The rule a prompt suggestion for one repository adds to that repository's `.yak/AGENTS.md`. Every repository shares
+     * the prompts, so the text the edits add becomes a rule there. Null when the suggestion is for every repository, or
+     * when the edits add no text that reads the same outside the prompt.
+     */
+    public function repositoryRule(ReviewTuningSuggestion $suggestion): ?string
+    {
+        if ($suggestion->kind !== 'prompt' || $suggestion->isGlobal()) {
+            return null;
+        }
+
+        $added = [];
+
+        foreach ((array) ($suggestion->change['edits'] ?? []) as $edit) {
+            $text = $this->addedText((string) $edit['find'], (string) $edit['replace']);
+            // One list item: lines and nested items of the prompt run on.
+            $added[] = mb_ucfirst(trim((string) preg_replace('/\s*\R\s*(?:[-*]\s+)?/u', ' ', $text), " \t-*;:,"));
+        }
+
+        $rule = implode(' ', array_filter($added, fn (string $text): bool => $text !== ''));
+
+        // A Blade variable or directive means nothing outside the prompt.
+        if ($rule === '' || preg_match('/\{\{|\{!!|@\w+\s*\(/', $rule) === 1) {
+            return null;
+        }
+
+        return '- **' . rtrim($suggestion->title, '.') . ".** {$rule}";
+    }
+
+    /**
+     * What an edit inserts, or its whole new text when it also takes something away.
+     */
+    private function addedText(string $find, string $replace): string
+    {
+        $old = mb_str_split($find);
+        $new = mb_str_split($replace);
+        $start = 0;
+
+        while ($start < count($old) && $start < count($new) && $old[$start] === $new[$start]) {
+            $start++;
+        }
+
+        $kept = mb_substr($find, $start);
+
+        return str_ends_with($replace, $kept) && count($new) >= count($old)
+            ? implode('', array_slice($new, $start, count($new) - count($old)))
+            : $replace;
+    }
+
+    /**
      * The suggestions that the signed-in person may read: the ones for every repository, and the ones for a repository they can open.
      *
      * @return Builder<ReviewTuningSuggestion>
@@ -220,8 +272,8 @@ final class ReviewTuningSuggestions
     }
 
     /**
-     * Makes the change of a `deep_review`, `tier` or unlocked `path_excludes` suggestion. A prompt is changed in the
-     * prompt editor, and filters the file sets in a pull request, which mark the suggestion applied themselves.
+     * Makes the change of a suggestion. A prompt suggestion for one repository and filters the file sets go in a pull
+     * request instead, which marks the suggestion applied itself.
      *
      * @throws \InvalidArgumentException when the suggestion is not one that applies here
      */
@@ -237,13 +289,48 @@ final class ReviewTuningSuggestions
             throw new \InvalidArgumentException("The repository {$suggestion->scope} no longer exists.");
         }
 
+        if ($suggestion->kind === 'prompt') {
+            $this->applyPrompt($suggestion, $by);
+
+            return;
+        }
+
         match ($suggestion->kind) {
             'deep_review', 'tier' => $this->settings->change((array) ($suggestion->change['values'] ?? []), $repository),
             'path_excludes' => $this->applyExcludes($suggestion, $repository),
-            default => throw new \InvalidArgumentException('Apply this suggestion in the prompt editor.'),
         };
 
         $this->markApplied($suggestion, $by);
+    }
+
+    private function applyPrompt(ReviewTuningSuggestion $suggestion, User $by): void
+    {
+        if (! $suggestion->isGlobal()) {
+            throw new \InvalidArgumentException('Every repository shares this prompt. Open this suggestion as a pull request for its repository.');
+        }
+
+        $slug = (string) ($suggestion->change['prompt'] ?? '');
+
+        DB::transaction(function () use ($suggestion, $by, $slug): void {
+            // The lock makes a second click or a save in the editor wait, so no edit is made twice or lost.
+            Prompt::query()->where('slug', $slug)->lockForUpdate()->first();
+
+            if ($suggestion->refresh()->state !== 'new') {
+                throw new \InvalidArgumentException('This suggestion was already answered.');
+            }
+
+            $content = $this->proposedPrompt($suggestion) ?? throw new \InvalidArgumentException('The prompt changed since this suggestion was made. Make the edit in the prompt editor.');
+
+            try {
+                app(SavePrompt::class)($slug, $content);
+            } catch (ValidationException $invalid) {
+                throw new \InvalidArgumentException("Not applied, the changed prompt is not valid: {$invalid->getMessage()}");
+            }
+
+            $this->markApplied($suggestion, $by);
+        });
+
+        Telemetry::feature('prompt.customized', ['slug' => $slug], source: 'dashboard');
     }
 
     private function applyExcludes(ReviewTuningSuggestion $suggestion, ?Repository $repository): void

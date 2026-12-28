@@ -70,6 +70,17 @@ class YakConfigFiles
     }
 
     /**
+     * The `.yak/AGENTS.md` of a repository with a rule for reviews added, first under a heading of its own.
+     */
+    public function withReviewRule(string $content, string $rule): string
+    {
+        $heading = '## Pull request reviews';
+        $added = preg_replace_callback('/^' . $heading . '[ \t]*\R+/m', fn (): string => "{$heading}\n\n{$rule}\n", $content, 1, $count);
+
+        return $count === 1 ? (string) $added : ltrim(rtrim($content) . "\n\n{$heading}\n\n{$rule}\n");
+    }
+
+    /**
      * @param  array<string, mixed>  $manifest
      * @return array<string, string>
      */

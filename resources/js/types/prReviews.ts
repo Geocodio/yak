@@ -177,6 +177,8 @@ export type ReviewTuningSuggestion = {
     diff: { label: string; before: string | null; after: string }[];
     promptSlug: string | null;
     canPrefillPrompt: boolean;
+    /** The change is a rule in the `.yak/AGENTS.md` of the scope's repository, made in a pull request. */
+    addsRepositoryRule: boolean;
     isLockedByFile: boolean;
     undoes: string | null;
     pullRequest: { status: 'pending' | 'done' | 'failed'; message: string | null; url: string | null } | null;
@@ -192,6 +194,7 @@ export type ReviewTuningAppliedRow = {
     state: string;
     before: ReviewTuningMetrics | null;
     after: ReviewTuningMetrics | null;
+    pullRequestUrl: string | null;
     verdict: 'helping' | 'worse' | 'measuring';
 };
 

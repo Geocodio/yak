@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\Repositories\OpenReviewRulePullRequestJob;
 use App\Models\Prompt;
 use App\Models\PrReview;
 use App\Models\PrReviewFinding;
@@ -14,6 +15,7 @@ use App\Services\PromptResolver;
 use App\Services\ReviewTuning\ReviewTuningMetrics;
 use App\Services\ReviewTuning\ReviewTuningSuggestions;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -117,15 +119,83 @@ it('adds the patterns to the path filters of a repository that sets none in a fi
     expect($this->repository->refresh()->pr_review_path_excludes)->toContain('clients/generated/**', 'vendor/**');
 });
 
-it('refuses to apply a suggestion that was answered, and says a prompt is changed in the editor', function () {
+it('refuses to apply a suggestion that was answered', function () {
     $dismissed = ReviewTuningSuggestion::factory()->create(['state' => 'dismissed']);
-    $prompt = ReviewTuningSuggestion::factory()->prompt()->create();
 
     $this->actingAs($this->admin)->post(route('pr-reviews.suggestions.apply', $dismissed))->assertSessionHas('error');
-    $this->post(route('pr-reviews.suggestions.apply', $prompt))->assertSessionHas('error', 'Apply this suggestion in the prompt editor.');
 
-    expect($dismissed->refresh()->state)->toBe('dismissed')->and($prompt->refresh()->state)->toBe('new');
+    expect($dismissed->refresh()->state)->toBe('dismissed');
 });
+
+/** A suggestion that adds text after the first line of the review prompt. */
+function promptSuggestion(string $added = ' Skip style nits.', string $scope = 'global'): ReviewTuningSuggestion
+{
+    $find = trim((string) strtok(app(PromptResolver::class)->fileContent('tasks-review'), "\n"));
+
+    return ReviewTuningSuggestion::factory()->prompt()->create(['scope' => $scope, 'change' => ['prompt' => 'tasks-review', 'edits' => [['find' => $find, 'replace' => $find . $added]]]]);
+}
+
+it('applies a prompt suggestion in one step, as a new version of the prompt', function () {
+    $suggestion = promptSuggestion();
+
+    $this->actingAs($this->admin)->post(route('pr-reviews.suggestions.apply', $suggestion))->assertSessionHas('success');
+    $this->post(route('pr-reviews.suggestions.apply', $suggestion))->assertSessionHas('error');
+
+    $prompt = Prompt::query()->where('slug', 'tasks-review')->sole();
+    expect($prompt->is_customized)->toBeTrue()
+        ->and(substr_count((string) $prompt->content, 'Skip style nits.'))->toBe(1)
+        ->and($prompt->versions()->count())->toBe(2)
+        ->and($prompt->versions()->get()->last()->content)->toBe(app(PromptResolver::class)->fileContent('tasks-review'))
+        ->and($suggestion->refresh()->state)->toBe('applied')
+        ->and($suggestion->applied_by_user_id)->toBe($this->admin->id);
+});
+
+it('leaves the prompt and the suggestion alone when the change does not fit, does not render or is for one repository', function (Closure $make, string $message) {
+    $suggestion = $make();
+
+    $this->actingAs($this->admin)->post(route('pr-reviews.suggestions.apply', $suggestion))->assertSessionHas('error', fn (string $error): bool => str_contains($error, $message));
+
+    expect($suggestion->refresh()->state)->toBe('new')
+        ->and(Prompt::query()->where('slug', 'tasks-review')->sole()->is_customized)->toBeFalse();
+})->with([
+    'text that is gone' => [fn () => ReviewTuningSuggestion::factory()->prompt()->create(['change' => ['prompt' => 'tasks-review', 'edits' => [['find' => 'text that is not there', 'replace' => 'x']]]]), 'The prompt changed'],
+    'a directive that is not allowed' => [fn () => promptSuggestion(' @php echo 1; @endphp'), 'not valid'],
+    'one repository' => [fn () => promptSuggestion(scope: 'acme/api'), 'pull request'],
+]);
+
+it('applies all prompt suggestions the page showed, and leaves what does not fit', function () {
+    Queue::fake();
+    $global = promptSuggestion();
+    $second = promptSuggestion(' Second rule.');
+    $forRepository = promptSuggestion(scope: 'acme/api');
+    $stale = ReviewTuningSuggestion::factory()->prompt()->create(['change' => ['prompt' => 'tasks-review', 'edits' => [['find' => 'text that is not there', 'replace' => 'x']]]]);
+    $tier = ReviewTuningSuggestion::factory()->create();
+    $notShown = promptSuggestion(' Not shown.');
+
+    $this->actingAs($this->admin)
+        ->post(route('pr-reviews.suggestions.apply-prompts'), ['ids' => [$global->id, $second->id, $forRepository->id, $stale->id, $tier->id]])
+        ->assertSessionHas('error', 'Applied 2 prompt changes. Adding 1 rule through pull requests. 1 could not be applied and is still open.');
+
+    expect(Prompt::query()->where('slug', 'tasks-review')->sole()->content)->toContain('Skip style nits.', 'Second rule.')->not->toContain('Not shown.')
+        ->and($global->refresh()->state)->toBe('applied')
+        ->and($second->refresh()->state)->toBe('applied')
+        ->and($stale->refresh()->state)->toBe('new')
+        ->and($tier->refresh()->state)->toBe('new')
+        ->and($notShown->refresh()->state)->toBe('new');
+    Queue::assertPushed(OpenReviewRulePullRequestJob::class, fn ($job): bool => $job->suggestionId === $forRepository->id);
+});
+
+it('turns the text a repository suggestion adds into one rule', function (string $find, string $replace, ?string $rule) {
+    $suggestion = ReviewTuningSuggestion::factory()->prompt()->create(['scope' => 'acme/api', 'title' => 'Skip nits', 'change' => ['prompt' => 'tasks-review', 'edits' => [['find' => $find, 'replace' => $replace]]]]);
+
+    expect(app(ReviewTuningSuggestions::class)->repositoryRule($suggestion))->toBe($rule);
+})->with([
+    'a list item' => ['    - Old nit.', "    - Old nit.\n    - A nit that\n      costs nothing.", '- **Skip nits.** A nit that costs nothing.'],
+    'words inside a sentence' => ['(do not raise them again):**', '(do not raise them again; the same cause is a repeat):**', '- **Skip nits.** The same cause is a repeat'],
+    'text that is replaced' => ['Be thorough.', 'Report only defects.', '- **Skip nits.** Report only defects.'],
+    'text that is only removed' => ['Be thorough. Nitpick.', '', null],
+    'a prompt variable' => ['Be thorough.', 'Be thorough. Read {{ $prBody }}.', null],
+]);
 
 it('dismisses a suggestion and changes nothing else', function () {
     $suggestion = ReviewTuningSuggestion::factory()->create();
@@ -143,6 +213,7 @@ it('lets only an admin apply, dismiss or open a pull request', function () {
     $this->actingAs($this->member)->post(route('pr-reviews.suggestions.apply', $suggestion))->assertForbidden();
     $this->post(route('pr-reviews.suggestions.dismiss', $suggestion))->assertForbidden();
     $this->post(route('pr-reviews.suggestions.open-pull-request', $suggestion))->assertForbidden();
+    $this->post(route('pr-reviews.suggestions.apply-prompts'), ['ids' => [$suggestion->id]])->assertForbidden();
 
     expect($suggestion->refresh()->state)->toBe('new')->and(app(DeepReviewSettings::class)->saved())->toBe([]);
 });

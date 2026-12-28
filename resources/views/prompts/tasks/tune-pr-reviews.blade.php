@@ -29,6 +29,8 @@ Each suggestion has a `kind`:
 
 `scope` is `global`, or the slug of one repository when the evidence comes from that repository only.
 
+Every repository shares the prompts. So a `prompt` suggestion with a repository as its `scope` does not change the prompt: the text that `replace` adds to `find` becomes a rule in the `.yak/AGENTS.md` of that repository. For such a suggestion only add text, and write it as full sentences that make sense without the prompt around them.
+
 Give each suggestion a `title` of at most 80 characters, a `why` of a few sentences that cites the evidence ids it rests on, and `evidence`, the list of those ids.
 
 If an applied suggestion has the verdict `worse`, you may suggest undoing it: write the inverse change and add `"reverts": <the suggestion id>`.

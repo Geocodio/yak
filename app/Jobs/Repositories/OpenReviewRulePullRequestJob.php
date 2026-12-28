@@ -1,0 +1,98 @@
+<?php
+
+namespace App\Jobs\Repositories;
+
+use App\Channels\GitHub\AppService;
+use App\Exceptions\RepositoryActionRefused;
+use App\Models\ActionRun;
+use App\Models\Repository;
+use App\Models\ReviewTuningSuggestion;
+use App\Models\User;
+use App\Services\ConfigPullRequests;
+use App\Services\RepositoryConfigParser;
+use App\Services\ReviewTuning\ReviewTuningSuggestions;
+use App\Services\YakConfigFiles;
+use Illuminate\Support\Facades\Cache;
+
+/**
+ * Opens the pull request that adds the rule of a review tuning suggestion for one repository to its `.yak/AGENTS.md`,
+ * which every review of that repository reads. While that pull request is open, the next rule is a commit on top of it.
+ */
+class OpenReviewRulePullRequestJob extends RepositoryActionJob
+{
+    public const BRANCH = 'yak/review-rules';
+
+    private const FILE = '.yak/AGENTS.md';
+
+    private const TITLE = 'Add rules for Yak reviews';
+
+    public function __construct(int $actionRunId, public readonly int $suggestionId, public readonly int $userId)
+    {
+        parent::__construct($actionRunId);
+    }
+
+    public static function kindFor(ReviewTuningSuggestion $suggestion): string
+    {
+        return "tune-rule:{$suggestion->id}";
+    }
+
+    protected function perform(ActionRun $run, Repository $repository): array
+    {
+        // Two rules for one repository share a branch, so the second waits and builds on the first.
+        return Cache::lock("review-rules-pull-request:{$repository->id}", $this->timeout)
+            ->block(60, fn (): array => $this->addRule($run, $repository));
+    }
+
+    /**
+     * @return array{number: int, url: string, created: bool}
+     */
+    private function addRule(ActionRun $run, Repository $repository): array
+    {
+        $suggestion = ReviewTuningSuggestion::query()->findOrFail($this->suggestionId);
+        $suggestions = app(ReviewTuningSuggestions::class);
+        $rule = $suggestions->repositoryRule($suggestion);
+        $installationId = (int) config('yak.channels.github.installation_id');
+
+        if ($suggestion->state !== 'new' || $rule === null) {
+            throw new RepositoryActionRefused('This suggestion was already answered.');
+        }
+
+        if ($installationId === 0) {
+            throw new RepositoryActionRefused('Connect the GitHub App first.');
+        }
+
+        $run->heartbeat('Writing ' . self::FILE . ' on a branch');
+        $github = app(AppService::class);
+        $slug = $repository->github_full_name;
+        $existing = $github->findOpenPullRequestForBranchOrFail($installationId, $slug, self::BRANCH);
+        // The file replaces the instructions saved in Yak, so a new file starts with them.
+        $current = $github->getFileContents($installationId, $slug, self::FILE, $existing === null ? $repository->default_branch : self::BRANCH)
+            ?? (string) $repository->agent_instructions;
+        $content = app(YakConfigFiles::class)->withReviewRule($current, $rule);
+
+        if (app(RepositoryConfigParser::class)->parse('AGENTS.md', $content)['errors'] !== []) {
+            throw new RepositoryActionRefused('With this rule, ' . self::FILE . ' is longer than Yak reads (10,000 characters). Shorten the file first.');
+        }
+
+        $reason = "{$rule}\n\n{$suggestion->why}";
+
+        if ($existing === null) {
+            $pullRequest = app(ConfigPullRequests::class)->open(
+                $repository,
+                self::BRANCH,
+                [self::FILE => $content],
+                self::TITLE,
+                "Yak's weekly check of its pull request reviews suggests these rules for reviews of this repository.\n\n{$reason}",
+                self::TITLE,
+            );
+        } else {
+            $github->createBranchWithFiles($installationId, $slug, self::BRANCH, self::BRANCH, [self::FILE => $content], self::TITLE);
+            $github->updatePullRequest($installationId, $slug, (int) $existing['number'], ['body' => trim(($existing['body'] ?? '') . "\n\n{$reason}")]);
+            $pullRequest = ['number' => (int) $existing['number'], 'url' => (string) $existing['html_url'], 'created' => false];
+        }
+
+        $suggestions->markApplied($suggestion, User::query()->findOrFail($this->userId));
+
+        return $pullRequest;
+    }
+}

@@ -3,6 +3,8 @@
 namespace App\Http\Resources;
 
 use App\Jobs\Repositories\OpenReviewExcludesPullRequestJob;
+use App\Jobs\Repositories\OpenReviewRulePullRequestJob;
+use App\Models\ActionRun;
 use App\Models\Repository;
 use App\Models\ReviewTuningSuggestion;
 use App\Services\DeepReview\DeepReviewSettings;
@@ -16,7 +18,8 @@ use Illuminate\Support\Collection;
  * `resources/js/types/prReviews.ts`.
  *
  * `diff` is the change as lines the card shows: for a prompt each edit's old and new text, for settings the value now and
- * the value after, for path filters the patterns that are added.
+ * the value after, for path filters the patterns that are added. A prompt
+ * suggestion with `addsRepositoryRule` goes to one repository's `.yak/AGENTS.md`, and its diff is that rule.
  *
  * @phpstan-import-type AreaMetrics from ReviewTuningMetrics
  *
@@ -30,6 +33,7 @@ use Illuminate\Support\Collection;
  *     diff: list<array{label: string, before: string|null, after: string}>,
  *     promptSlug: string|null,
  *     canPrefillPrompt: bool,
+ *     addsRepositoryRule: bool,
  *     isLockedByFile: bool,
  *     undoes: string|null,
  *     pullRequest: array{status: 'pending'|'done'|'failed', message: string|null, url: string|null}|null,
@@ -44,6 +48,7 @@ use Illuminate\Support\Collection;
  *     state: string,
  *     before: AreaMetrics|null,
  *     after: AreaMetrics|null,
+ *     pullRequestUrl: string|null,
  *     verdict: 'helping'|'worse'|'measuring',
  * }
  */
@@ -72,13 +77,14 @@ final class ReviewTuningData
      */
     private static function row(ReviewTuningSuggestion $suggestion, ?Repository $repository, ReviewTuningSuggestions $suggestions): array
     {
-        $run = null;
-        $isFileSet = false;
-
-        if ($suggestion->kind === 'path_excludes' && $repository !== null && $suggestions->isLockedByFile($repository)) {
-            $isFileSet = true;
-            $run = (ActionRunData::forKinds($repository, [OpenReviewExcludesPullRequestJob::kindFor($suggestion)], 10)[OpenReviewExcludesPullRequestJob::kindFor($suggestion)] ?? null);
-        }
+        $isFileSet = $suggestion->kind === 'path_excludes' && $repository !== null && $suggestions->isLockedByFile($repository);
+        $rule = $repository === null ? null : $suggestions->repositoryRule($suggestion);
+        $kind = match (true) {
+            $isFileSet => OpenReviewExcludesPullRequestJob::kindFor($suggestion),
+            $rule !== null => OpenReviewRulePullRequestJob::kindFor($suggestion),
+            default => null,
+        };
+        $run = $kind === null || $repository === null ? null : (ActionRunData::forKinds($repository, [$kind], 10)[$kind] ?? null);
 
         return [
             'id' => $suggestion->id,
@@ -87,9 +93,10 @@ final class ReviewTuningData
             'title' => $suggestion->title,
             'why' => $suggestion->why,
             'evidence' => $suggestion->evidence,
-            'diff' => self::diff($suggestion, $repository, $suggestions),
+            'diff' => $rule === null ? self::diff($suggestion, $repository, $suggestions) : [['label' => 'New rule in .yak/AGENTS.md', 'before' => null, 'after' => $rule]],
             'promptSlug' => $suggestion->kind === 'prompt' ? (string) ($suggestion->change['prompt'] ?? '') : null,
             'canPrefillPrompt' => $suggestion->kind === 'prompt' && $suggestions->proposedPrompt($suggestion) !== null,
+            'addsRepositoryRule' => $rule !== null,
             'isLockedByFile' => $isFileSet,
             'undoes' => $suggestion->reverts?->title,
             'pullRequest' => $run === null ? null : ['status' => $run['status'], 'message' => $run['message'], 'url' => is_string($run['result']['url'] ?? null) ? $run['result']['url'] : null],
@@ -143,9 +150,13 @@ final class ReviewTuningData
         $metrics = app(ReviewTuningMetrics::class);
         /** @var Collection<int, ReviewTuningSuggestion> $applied */
         $applied = app(ReviewTuningSuggestions::class)->visible()->whereIn('state', ['applied', 'reverted'])->with('appliedBy:id,name')->orderByDesc('applied_at')->limit(50)->get();
+        $kinds = $applied->flatMap(fn (ReviewTuningSuggestion $suggestion): array => [OpenReviewExcludesPullRequestJob::kindFor($suggestion), OpenReviewRulePullRequestJob::kindFor($suggestion)]);
+        $runs = ActionRun::query()->whereIn('kind', $kinds)->where('status', 'done')->get()->keyBy('kind');
         $rows = [];
 
         foreach ($applied as $suggestion) {
+            $run = $runs->get(OpenReviewRulePullRequestJob::kindFor($suggestion)) ?? $runs->get(OpenReviewExcludesPullRequestJob::kindFor($suggestion));
+            $url = $run->result['url'] ?? null;
             $outcome = $metrics->outcomeOf($suggestion, $metrics->repositoriesOf($suggestion));
 
             $rows[] = [
@@ -158,6 +169,7 @@ final class ReviewTuningData
                 'state' => $suggestion->state,
                 'before' => $outcome['before'] ?? null,
                 'after' => $outcome['after'] ?? null,
+                'pullRequestUrl' => is_string($url) ? $url : null,
                 'verdict' => $outcome['verdict'] ?? 'measuring',
             ];
         }
