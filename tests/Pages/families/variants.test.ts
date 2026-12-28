@@ -103,8 +103,12 @@ test('pins a note where the person clicked on a page that is scaled down', async
     const pane = compare(page).getByTestId('variants-pane-b');
     const heading = frameIn(page, 'b').locator('.cards article:nth-of-type(2) h3');
 
-    await compare(page).getByTestId('note-mode-toggle').click();
+    await page.keyboard.press('n');
+    await expect(compare(page).getByTestId('note-mode-toggle')).toHaveAttribute('aria-pressed', 'true');
     await heading.click();
+    // An n in the text of a note is only a letter.
+    await page.getByTestId('note-editor-body').pressSequentially('Not n');
+    await expect(compare(page).getByTestId('note-mode-toggle')).toHaveAttribute('aria-pressed', 'true');
     await page.getByTestId('note-editor-body').fill('Make this wider.');
     await page.getByTestId('note-editor-save').click();
     await expect(pane.getByTestId('note-pin')).toBeVisible();

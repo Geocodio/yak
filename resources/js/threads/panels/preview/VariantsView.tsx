@@ -108,24 +108,29 @@ export function VariantsView({ thread, decision, files, openVariant = 'a', openT
     }, []);
     useNoteModeKeys(handleKey);
 
-    // In the window the letters flip between the two, so a difference shows in the same place.
+    // In the window the letters flip between the two, so a difference shows in the same place. The app's own shortcuts are off while a dialog is open, so N is heard here too.
     useEffect(() => {
         if (!isWindow) {
             return;
         }
 
-        const flip = (event: KeyboardEvent): void => {
+        const onLetter = (event: KeyboardEvent): void => {
             const isWriting = event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]') !== null;
             const key = event.key.toLowerCase();
 
-            if (!isWriting && !event.metaKey && !event.ctrlKey && !event.altKey && (key === 'a' || key === 'b')) {
+            if (isWriting || event.metaKey || event.ctrlKey || event.altKey || event.repeat) {
+                return;
+            }
+            if (key === 'a' || key === 'b') {
                 setChosen(key);
+            } else if (key === 'n') {
+                handleKey('n');
             }
         };
-        window.addEventListener('keydown', flip);
+        window.addEventListener('keydown', onLetter);
 
-        return () => window.removeEventListener('keydown', flip);
-    }, [isWindow]);
+        return () => window.removeEventListener('keydown', onLetter);
+    }, [isWindow, handleKey]);
 
     const mine = shown.preferences.find((preference) => preference.person.id === myId)?.variant ?? null;
     const prefer = async (variant: VariantKey) => {
