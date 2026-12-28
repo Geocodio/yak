@@ -101,7 +101,7 @@ test('applies prompt suggestions one by one or all at once, and offers a reposit
 
     await expect(page.getByTestId('suggestion-14')).toContainText('.yak/AGENTS.md of acme/api');
     await expect(page.getByTestId('suggestion-apply-14')).toHaveCount(0);
-    await expect(page.getByTestId('suggestion-15')).toContainText('make this edit by hand');
+    await expect(page.getByTestId('suggestion-15')).toContainText('make it by hand');
     await expect(page.getByTestId('suggestion-apply-15')).toHaveCount(0);
     await expect(page.getByTestId('suggestion-edit-15')).toHaveText('Open the prompt editor');
 

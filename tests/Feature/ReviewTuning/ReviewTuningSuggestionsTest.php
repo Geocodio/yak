@@ -158,8 +158,11 @@ it('leaves the prompt and the suggestion alone when the change does not fit, doe
     expect($suggestion->refresh()->state)->toBe('new')
         ->and(Prompt::query()->where('slug', 'tasks-review')->sole()->is_customized)->toBeFalse();
 })->with([
-    'text that is gone' => [fn () => ReviewTuningSuggestion::factory()->prompt()->create(['change' => ['prompt' => 'tasks-review', 'edits' => [['find' => 'text that is not there', 'replace' => 'x']]]]), 'The prompt changed'],
-    'a directive that is not allowed' => [fn () => promptSuggestion(' @php echo 1; @endphp'), 'not valid'],
+    'text that is gone' => [fn () => ReviewTuningSuggestion::factory()->prompt()->create(['change' => ['prompt' => 'tasks-review', 'edits' => [['find' => 'text that is not there', 'replace' => 'x']]]]), 'does not fit'],
+    'a code block' => [fn () => promptSuggestion(' @php echo 1; @endphp'), 'does not fit'],
+    'an echo that runs code' => [fn () => promptSuggestion(" {{ config('app.key') }}"), 'does not fit'],
+    'a condition that runs code' => [fn () => promptSuggestion(" @if(config('app.key')) x @endif"), 'does not fit'],
+    'a PHP tag' => [fn () => promptSuggestion(' <?php echo 1; ?>'), 'does not fit'],
     'one repository' => [fn () => promptSuggestion(scope: 'acme/api'), 'pull request'],
 ]);
 
@@ -252,6 +255,19 @@ it('does not open a prompt suggestion for a member or for another prompt', funct
     $this->actingAs($this->member)->get(route('prompts.show', ['slug' => 'tasks-review', 'suggestion' => $suggestion->id]))->assertInertia(fn (Assert $page) => $page->where('suggestion', null));
     $this->actingAs($this->admin)->get(route('prompts.show', ['slug' => 'tasks-review-deep', 'suggestion' => $suggestion->id]))->assertInertia(fn (Assert $page) => $page->where('suggestion', null));
 });
+
+it('does not open the editor with an edit that adds code, or put code together from two edits', function (array $edits) {
+    $prompt = Prompt::query()->where('slug', 'tasks-review')->sole();
+    $prompt->update(['content' => 'Be thorough. Read {{ $prTitle }}. Braces: { a }.', 'is_customized' => true]);
+    $suggestion = ReviewTuningSuggestion::factory()->prompt()->create(['change' => ['prompt' => 'tasks-review', 'edits' => $edits]]);
+
+    $this->actingAs($this->admin)->get(route('prompts.show', ['slug' => 'tasks-review', 'suggestion' => $suggestion->id]))
+        ->assertInertia(fn (Assert $page) => $page->where('suggestion.content', null));
+})->with([
+    'an echo' => [[['find' => 'Be thorough.', 'replace' => "{!! config('app.key') !!}"]]],
+    'a changed echo' => [[['find' => '$prTitle', 'replace' => "config('app.key')"]]],
+    'two edits' => [[['find' => 'Braces: { a', 'replace' => 'Braces: {{ a()'], ['find' => 'a() }.', 'replace' => 'a() }}.']]],
+]);
 
 it('says when a prompt edit no longer finds its text', function () {
     $suggestion = ReviewTuningSuggestion::factory()->prompt()->create(['change' => ['prompt' => 'tasks-review', 'edits' => [['find' => 'text that is not there', 'replace' => 'x']]]]);

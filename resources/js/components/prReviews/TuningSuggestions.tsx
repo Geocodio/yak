@@ -39,7 +39,7 @@ function PromptNote({ suggestion }: { suggestion: ReviewTuningSuggestion }) {
     const note = suggestion.addsRepositoryRule
         ? `Every repository shares the review prompts, so this goes in the .yak/AGENTS.md of ${suggestion.scope} instead.`
         : !suggestion.canPrefillPrompt
-          ? 'The prompt changed since this suggestion was made, so make this edit by hand.'
+          ? 'This edit does not fit the prompt as it is now, so make it by hand.'
           : isGlobal
             ? null
             : 'Every repository shares this prompt, so a change in the editor affects all their reviews.';

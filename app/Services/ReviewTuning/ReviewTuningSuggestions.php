@@ -14,6 +14,7 @@ use App\Services\PromptResolver;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -157,8 +158,9 @@ final class ReviewTuningSuggestions
     }
 
     /**
-     * The text of the prompt with a suggestion's edits made, for the prompt editor to open with; null when an edit
-     * no longer finds its text, because the prompt changed since the suggestion was made.
+     * The text of the prompt with a suggestion's edits made; null when an edit no longer finds its text, because the
+     * prompt changed since, or when the edits change the code of the template. A model wrote the edits after reading
+     * feedback that anyone can write, so they may only change words: the editor's preview runs the template too.
      */
     public function proposedPrompt(ReviewTuningSuggestion $suggestion): ?string
     {
@@ -169,6 +171,7 @@ final class ReviewTuningSuggestions
         $slug = (string) ($suggestion->change['prompt'] ?? '');
         $stored = Prompt::query()->where('slug', $slug)->first();
         $text = $stored !== null && $stored->is_customized && trim((string) $stored->content) !== '' ? (string) $stored->content : app(PromptResolver::class)->fileContent($slug);
+        $before = $text;
 
         foreach ((array) ($suggestion->change['edits'] ?? []) as $edit) {
             $at = strpos($text, (string) $edit['find']);
@@ -180,7 +183,23 @@ final class ReviewTuningSuggestions
             $text = substr_replace($text, (string) $edit['replace'], $at, strlen((string) $edit['find']));
         }
 
-        return $text;
+        try {
+            return $this->templateCode($text) === $this->templateCode($before) ? $text : null;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * The PHP that Blade makes of a template, without the words around it.
+     *
+     * @return list<string>
+     */
+    private function templateCode(string $template): array
+    {
+        $tokens = array_filter(\PhpToken::tokenize(Blade::compileString($template)), fn (\PhpToken $token): bool => ! $token->is([T_INLINE_HTML, T_WHITESPACE]));
+
+        return array_values(array_map(fn (\PhpToken $token): string => trim($token->text), $tokens));
     }
 
     /**
@@ -319,7 +338,7 @@ final class ReviewTuningSuggestions
                 throw new \InvalidArgumentException('This suggestion was already answered.');
             }
 
-            $content = $this->proposedPrompt($suggestion) ?? throw new \InvalidArgumentException('The prompt changed since this suggestion was made. Make the edit in the prompt editor.');
+            $content = $this->proposedPrompt($suggestion) ?? throw new \InvalidArgumentException('This edit does not fit the prompt as it is now. Make it in the prompt editor.');
 
             try {
                 app(SavePrompt::class)($slug, $content);
