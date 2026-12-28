@@ -12,10 +12,12 @@ use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\CiFailure\CiFailureTaskCreator;
 use App\Services\CiFailure\KnownCiFixes;
 use App\Services\DefaultBranchCi;
+use App\Services\Threads\PullRequests\AskToFix;
 use App\Services\Threads\PullRequests\CiCheckDetails;
 use App\Services\Threads\PullRequests\RepositoryCiRetry;
 use App\YakPromptBuilder;
@@ -150,6 +152,21 @@ it('starts a turn when only some checks are covered, and tells it which ones to 
         ->and($note($row->ci_checks))->toContain('Security Audit: fixed in ' . FIX_URL)->not->toContain('Tests:')
         // A person who asks for the fix here although all of it is covered gets it.
         ->and($note(brokenRow()->ci_checks))->toBeNull();
+    Queue::assertPushed(RetryRepositoryCiJob::class);
+});
+
+it('keeps fixing here after a person asked for it, also when a later push is red again', function (): void {
+    fixTask(['status' => TaskStatus::Success, 'pr_url' => FIX_URL]);
+    $row = redResult(brokenRow());
+    expect($row->waiting_on_default_branch_at)->not->toBeNull();
+
+    app(AskToFix::class)->request($row->thread, $row->id, User::factory()->create());
+    $row = redResult($row->refresh());
+
+    expect($row->waiting_on_default_branch_at)->toBeNull()->and($row->ci_retry_count)->toBe(1)
+        // The page still names the other fix, and a check of the branch's own does not bring the wait back.
+        ->and(app(KnownCiFixes::class)->forRow($row)['Security Audit']->isAwaited)->toBeFalse()
+        ->and(app(KnownCiFixes::class)->promptNote('org/widgets', brokenRow(['Security Audit', 'Tests'])->ci_checks, $row->thread_id))->toBeNull();
     Queue::assertPushed(RetryRepositoryCiJob::class);
 });
 

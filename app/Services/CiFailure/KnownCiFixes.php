@@ -85,14 +85,14 @@ class KnownCiFixes
     }
 
     /**
-     * The fixes when they cover every failing check, else null.
+     * The fixes to wait for: those that cover every failing check, else null.
      *
      * @param  array<int, FailingCheck>  $checks
      * @return array<string, KnownCiFix>|null
      */
     public function coveringAll(string $repo, array $checks, ?int $threadId): ?array
     {
-        $fixes = $this->covering($repo, $checks, $threadId);
+        $fixes = $this->notDeclined($this->covering($repo, $checks, $threadId), $repo, $threadId);
 
         return $fixes !== [] && count($fixes) === count(self::failingNames($checks)) ? $fixes : null;
     }
@@ -118,9 +118,22 @@ class KnownCiFixes
      */
     public function promptNote(string $repo, array $checks, ?int $threadId, bool $isAskedFor = true): ?string
     {
-        $fixes = $this->covering($repo, $checks, $threadId);
+        $fixes = $this->notDeclined($this->covering($repo, $checks, $threadId), $repo, $threadId);
 
         return $isAskedFor && count($fixes) === count(self::failingNames($checks)) ? null : self::note($fixes);
+    }
+
+    /**
+     * Leaves out the fixes that a person did not want to wait for. Their choice holds for every later push.
+     *
+     * @param  array<string, KnownCiFix>  $fixes
+     * @return array<string, KnownCiFix>
+     */
+    private function notDeclined(array $fixes, string $repo, ?int $threadId): array
+    {
+        $declined = $fixes === [] || $threadId === null ? [] : ThreadRepository::query()->where('thread_id', $threadId)->where('repo', $repo)->first()->declined_fix_task_ids ?? [];
+
+        return array_filter($fixes, fn (KnownCiFix $fix): bool => ! in_array($fix->taskId, $declined, true));
     }
 
     /**

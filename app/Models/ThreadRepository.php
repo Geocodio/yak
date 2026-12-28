@@ -76,6 +76,7 @@ use Illuminate\Support\Str;
  * @property CarbonImmutable|null $waiting_on_default_branch_at set while a red branch waits for the default branch to pass the checks that fail on both
  * @property list<string>|null $default_branch_wait_checks
  * @property list<int>|null $awaited_fix_task_ids the tasks whose fixes the wait is for; it counts only while `waiting_on_default_branch_at` is set
+ * @property list<int>|null $declined_fix_task_ids the tasks whose fixes this branch does not wait for, because a person asked for the fix here
  * @property string|null $last_commit_sha
  * @property string|null $last_pushed_sha
  * @property string|null $merge_reason
@@ -156,6 +157,7 @@ class ThreadRepository extends Model
             'waiting_on_default_branch_at' => 'immutable_datetime',
             'default_branch_wait_checks' => 'array',
             'awaited_fix_task_ids' => 'array',
+            'declined_fix_task_ids' => 'array',
             'pull_request_closed_at' => 'datetime',
             'previous_pull_request_ended_at' => 'datetime',
             'pull_request_head_moved_at' => 'immutable_datetime',
