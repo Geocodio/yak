@@ -95,6 +95,7 @@ it('recognises a key, but not what also stands in ordinary text', function (stri
     'a key' => ['real-key-123456', ['real-key-123456']],
     'an app password of letters only' => ['abcdefghijklmnop', ['abcdefghijklmnop']],
     'an app password as it is shown' => ['abcd efgh ijkl mnop', ['abcd efgh ijkl mnop']],
+    'letters that are not English' => ['kodeÅ2024!', ['kodeÅ2024!']],
     'words with underscores' => ['correct_horse_battery', ['correct_horse_battery']],
     'a plain word' => ['assistant', []],
     'too short' => ['a1b2c3', []],

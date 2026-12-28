@@ -342,7 +342,7 @@ class SandboxSecrets
     {
         // JSON writes the lines of a private key as one, and a program that reads it shows them as they are.
         $unescaped = strtr($value, ['\\n' => "\n", '\\r' => '', '\\/' => '/']);
-        $lines = preg_split('/\R/', trim($value)) ?: [];
+        $lines = preg_split('/\r\n?|\n/', trim($value)) ?: [];
         $long = [];
 
         if (str_contains(trim($unescaped), "\n")) {
