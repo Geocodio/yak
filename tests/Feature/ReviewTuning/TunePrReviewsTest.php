@@ -293,7 +293,7 @@ describe('a prompt suggestion for one repository', function () {
         $this->run->delete();
 
         $this->actingAs($this->admin)->get(route('pr-reviews', ['tab' => 'suggestions']))->assertInertia(fn (Assert $page) => $page
-            ->where('tuning.suggestions.0.addsRepositoryRule', true)
+            ->where('tuning.suggestions.0.repositoryRule', 'add')
             ->where('tuning.suggestions.0.copiesInstructions', true)
             ->where('tuning.suggestions.0.diff', [['label' => 'New rule in .yak/AGENTS.md', 'before' => null, 'after' => '- **Skip nits.** Skip style nits.']]));
         $this->post(route('pr-reviews.suggestions.open-pull-request', $this->suggestion))->assertRedirect();
@@ -330,6 +330,41 @@ describe('a prompt suggestion for one repository', function () {
         Http::assertSent(fn (Request $request): bool => $request->method() === 'PATCH' && str_ends_with($request->url(), '/pulls/7') && str_starts_with($request['body'], 'First rule.') && str_contains($request['body'], 'Skip style nits.'));
         expect($this->run->refresh()->result['url'])->toBe('https://github.com/acme/api/pull/7');
     });
+
+    it('undoes a rule by taking it out of the file, and marks the first suggestion reverted', function (string $file, string $expected) {
+        $undo = ReviewTuningSuggestion::factory()->prompt()->create(['scope' => 'acme/api', 'title' => 'Undo it', 'reverts_suggestion_id' => $this->suggestion->id, 'change' => ['prompt' => 'tasks-review', 'edits' => [['find' => 'Be thorough. Skip style nits.', 'replace' => 'Be thorough.']]]]);
+        $this->suggestion->update(['state' => 'applied', 'pull_request_url' => 'https://github.com/acme/api/pull/3']);
+        $this->run->update(['kind' => OpenReviewRulePullRequestJob::kindFor($undo)]);
+        fakeGithubConfigPullRequestApi(overrides: ['api.github.com/repos/acme/api/contents/*' => Http::response($file)]);
+
+        (new OpenReviewRulePullRequestJob($this->run->id, $undo->id, $this->admin->id))->handle();
+
+        ($this->assertWritten)($expected);
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/pulls') && str_contains($request['body'], '**Removed:**'));
+        expect($undo->refresh()->state)->toBe('applied')->and($this->suggestion->refresh()->state)->toBe('reverted');
+    })->with([
+        'the only rule' => ["Use Pest.\n\n## Pull request reviews\n\n- **Skip nits.** Skip style nits.\n", "Use Pest.\n"],
+        'one of two rules' => ["## Pull request reviews\n\n- **Skip nits.** Skip style nits.\n- Other.\n\n## Tests\n", "## Pull request reviews\n\n- Other.\n\n## Tests\n"],
+        'the only rule before another section' => ["## Pull request reviews\n\n- **Skip nits.** Skip style nits.\n\n## Tests\n", "## Tests\n"],
+    ]);
+
+    it('settles an undo without a pull request when the rule is gone already', function () {
+        $undo = ReviewTuningSuggestion::factory()->prompt()->create(['scope' => 'acme/api', 'reverts_suggestion_id' => $this->suggestion->id]);
+        $this->suggestion->update(['state' => 'applied', 'pull_request_url' => 'https://github.com/acme/api/pull/3']);
+        fakeGithubConfigPullRequestApi(overrides: ['api.github.com/repos/acme/api/contents/*' => Http::response("Use Pest.\n")]);
+
+        (new OpenReviewRulePullRequestJob($this->run->id, $undo->id, $this->admin->id))->handle();
+
+        Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/pulls') && $request->method() === 'POST');
+        expect($undo->refresh()->state)->toBe('applied')->and($this->run->refresh()->status)->toBe('done');
+    });
+
+    it('offers the undo of a rule as a pull request, and an undo of a change to the prompt itself in the editor', function (?string $pullRequestUrl, ?string $repositoryRule) {
+        $this->suggestion->update(['state' => 'applied', 'pull_request_url' => $pullRequestUrl]);
+        ReviewTuningSuggestion::factory()->prompt()->create(['scope' => 'acme/api', 'reverts_suggestion_id' => $this->suggestion->id]);
+
+        $this->actingAs($this->admin)->get(route('pr-reviews', ['tab' => 'suggestions']))->assertInertia(fn (Assert $page) => $page->where('tuning.suggestions.0.repositoryRule', $repositoryRule));
+    })->with([['https://github.com/acme/api/pull/3', 'remove'], [null, null]]);
 
     it('does not write the rule again after a try that failed halfway', function () {
         fakeGithubConfigPullRequestApi(overrides: [

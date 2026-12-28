@@ -18,7 +18,8 @@ use Illuminate\Support\Collection;
  *
  * `diff` is the change as lines the card shows: for a prompt each edit's old and new text, for settings the value now and
  * the value after, for path filters the patterns that are added. A prompt
- * suggestion with `addsRepositoryRule` goes to one repository's `.yak/AGENTS.md`, and its diff is that rule.
+ * suggestion with a `repositoryRule` adds a rule to one repository's `.yak/AGENTS.md` or removes one, and its diff is
+ * that rule.
  *
  * @phpstan-import-type AreaMetrics from ReviewTuningMetrics
  *
@@ -29,10 +30,10 @@ use Illuminate\Support\Collection;
  *     title: string,
  *     why: string,
  *     evidence: list<string>,
- *     diff: list<array{label: string, before: string|null, after: string}>,
+ *     diff: list<array{label: string, before: string|null, after: string|null}>,
  *     promptSlug: string|null,
  *     canPrefillPrompt: bool,
- *     addsRepositoryRule: bool,
+ *     repositoryRule: 'add'|'remove'|null,
  *     copiesInstructions: bool,
  *     isLockedByFile: bool,
  *     undoes: string|null,
@@ -60,7 +61,7 @@ final class ReviewTuningData
     public static function forAdmin(): array
     {
         $suggestions = app(ReviewTuningSuggestions::class);
-        $new = $suggestions->visible()->new()->with('reverts:id,title')->orderByDesc('id')->get();
+        $new = $suggestions->visible()->new()->with('reverts')->orderByDesc('id')->get();
         $repositories = Repository::query()->whereIn('slug', $new->pluck('scope')->unique()->all())->get()->keyBy('slug');
 
         $rows = [];
@@ -79,9 +80,10 @@ final class ReviewTuningData
     {
         $isFileSet = $suggestion->kind === 'path_excludes' && $repository !== null && $suggestions->isLockedByFile($repository);
         $rule = $repository === null ? null : $suggestions->repositoryRule($suggestion);
+        $undoneRule = $repository === null ? null : $suggestions->undoneRule($suggestion);
         $kind = match (true) {
             $isFileSet => OpenReviewExcludesPullRequestJob::kindFor($suggestion),
-            $rule !== null => OpenReviewRulePullRequestJob::kindFor($suggestion),
+            $rule !== null || $undoneRule !== null => OpenReviewRulePullRequestJob::kindFor($suggestion),
             default => null,
         };
         $run = $kind === null || $repository === null ? null : (ActionRunData::forKinds($repository, [$kind], 10)[$kind] ?? null);
@@ -93,10 +95,14 @@ final class ReviewTuningData
             'title' => $suggestion->title,
             'why' => $suggestion->why,
             'evidence' => $suggestion->evidence,
-            'diff' => $rule === null ? self::diff($suggestion, $repository, $suggestions) : [['label' => 'New rule in .yak/AGENTS.md', 'before' => null, 'after' => $rule]],
+            'diff' => match (true) {
+                $rule !== null => [['label' => 'New rule in .yak/AGENTS.md', 'before' => null, 'after' => $rule]],
+                $undoneRule !== null => [['label' => 'Removed from .yak/AGENTS.md', 'before' => $undoneRule, 'after' => null]],
+                default => self::diff($suggestion, $repository, $suggestions),
+            },
             'promptSlug' => $suggestion->kind === 'prompt' ? (string) ($suggestion->change['prompt'] ?? '') : null,
             'canPrefillPrompt' => $suggestion->kind === 'prompt' && $suggestions->proposedPrompt($suggestion) !== null,
-            'addsRepositoryRule' => $rule !== null,
+            'repositoryRule' => $rule !== null ? 'add' : ($undoneRule !== null ? 'remove' : null),
             // The first rule creates the file, and the file replaces the instructions saved in Yak, so it starts with them.
             'copiesInstructions' => $rule !== null && $repository !== null && filled($repository->agent_instructions) && $repository->storedSettings()->snapshot->file('AGENTS.md') === null,
             'isLockedByFile' => $isFileSet,
@@ -106,7 +112,7 @@ final class ReviewTuningData
     }
 
     /**
-     * @return list<array{label: string, before: string|null, after: string}>
+     * @return list<array{label: string, before: string|null, after: string|null}>
      */
     private static function diff(ReviewTuningSuggestion $suggestion, ?Repository $repository, ReviewTuningSuggestions $suggestions): array
     {

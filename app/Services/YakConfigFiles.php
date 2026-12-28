@@ -84,6 +84,17 @@ class YakConfigFiles
     }
 
     /**
+     * The `.yak/AGENTS.md` of a repository without a rule for reviews, and without the heading when no rule is left.
+     */
+    public function withoutReviewRule(string $content, string $rule): string
+    {
+        $content = (string) preg_replace('/^' . preg_quote($rule, '/') . '[ \t]*(?:\R|\z)/m', '', $content);
+        $content = (string) preg_replace('/^## Pull request reviews[ \t]*(?:\R\s*)?(?=^#{1,2} |\z)/m', '', $content);
+
+        return ltrim(rtrim($content) . "\n");
+    }
+
+    /**
      * @param  array<string, mixed>  $manifest
      * @return array<string, string>
      */

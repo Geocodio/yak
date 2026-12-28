@@ -188,7 +188,7 @@ it('applies all prompt suggestions the page showed, and leaves what does not fit
 
     $this->actingAs($this->admin)
         ->post(route('pr-reviews.suggestions.apply-prompts'), ['ids' => [$global->id, $second->id, $forRepository->id, $stale->id, $tier->id]])
-        ->assertSessionHas('error', 'Applied 2 prompt changes. Adding 1 rule through pull requests. 1 could not be applied and is still open.');
+        ->assertSessionHas('error', 'Applied 2 prompt changes. Changing 1 rule through pull requests. 1 could not be applied and is still open.');
 
     expect(Prompt::query()->where('slug', 'tasks-review')->sole()->content)->toContain('Skip style nits.', 'Second rule.')->not->toContain('Not shown.')
         ->and($global->refresh()->state)->toBe('applied')

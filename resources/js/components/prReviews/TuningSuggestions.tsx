@@ -16,7 +16,7 @@ const VERDICT: Record<ReviewTuningAppliedRow['verdict'], { label: string; tone: 
 /** Shared by the links that sit beside buttons in a card. */
 const SECONDARY_LINK = 'inline-flex h-8 items-center rounded-control border border-hair-strong bg-panel px-3.5 text-[13px] font-medium text-body shadow-card hover:bg-panel-2';
 
-const isAnswerable = (suggestion: ReviewTuningSuggestion): boolean => suggestion.kind === 'prompt' && (suggestion.addsRepositoryRule || (suggestion.scope === 'global' && suggestion.canPrefillPrompt)) && suggestion.pullRequest?.status !== 'pending';
+const isAnswerable = (suggestion: ReviewTuningSuggestion): boolean => suggestion.kind === 'prompt' && (suggestion.repositoryRule !== null || (suggestion.scope === 'global' && suggestion.canPrefillPrompt)) && suggestion.pullRequest?.status !== 'pending';
 
 const metrics = (value: ReviewTuningMetrics | null): string => (value === null ? '—' : `${value.downRate === null ? 'no thumbs' : `${value.downRate}% 👎`}, ${value.misses} ${value.misses === 1 ? 'miss' : 'misses'}`);
 
@@ -27,7 +27,7 @@ function DiffLines({ diff }: { diff: ReviewTuningSuggestion['diff'] }) {
                 <div key={index} className="border-b border-hair last:border-b-0">
                     <div className="px-2 pt-1 font-sans text-[11px] text-faint">{line.label}</div>
                     {line.before !== null && <div className="whitespace-pre-wrap break-words bg-fail-soft px-2 py-0.5 text-fail">− {line.before}</div>}
-                    <div className="whitespace-pre-wrap break-words bg-ok-soft px-2 py-0.5 text-ok">+ {line.after}</div>
+                    {line.after !== null && <div className="whitespace-pre-wrap break-words bg-ok-soft px-2 py-0.5 text-ok">+ {line.after}</div>}
                 </div>
             ))}
         </div>
@@ -35,14 +35,17 @@ function DiffLines({ diff }: { diff: ReviewTuningSuggestion['diff'] }) {
 }
 
 function PromptNote({ suggestion }: { suggestion: ReviewTuningSuggestion }) {
-    const isGlobal = suggestion.scope === 'global';
-    const note = suggestion.addsRepositoryRule
-        ? `Every repository shares the review prompts, so this goes in the .yak/AGENTS.md of ${suggestion.scope} instead.`
-        : !suggestion.canPrefillPrompt
-          ? 'This edit does not fit the prompt as it is now, so make it by hand.'
-          : isGlobal
-            ? null
-            : 'Every repository shares this prompt, so a change in the editor affects all their reviews.';
+    let note: string | null = null;
+
+    if (suggestion.repositoryRule === 'remove') {
+        note = `This takes the rule out of the .yak/AGENTS.md of ${suggestion.scope}.`;
+    } else if (suggestion.repositoryRule === 'add') {
+        note = `Every repository shares the review prompts, so this goes in the .yak/AGENTS.md of ${suggestion.scope} instead.`;
+    } else if (!suggestion.canPrefillPrompt) {
+        note = 'This edit does not fit the prompt as it is now, so make it by hand.';
+    } else if (suggestion.scope !== 'global') {
+        note = 'Every repository shares this prompt, so a change in the editor affects all their reviews.';
+    }
 
     return note === null ? null : (
         <p className="m-0 text-[12px] text-muted">
@@ -59,7 +62,7 @@ function SuggestionCard({ suggestion, isApplyingAll }: { suggestion: ReviewTunin
     const isOpeningPullRequest = suggestion.pullRequest?.status === 'pending' || answering === 'pull-request';
     const isBusy = isApplyingAll || isOpeningPullRequest || answering !== null;
     const isPrompt = suggestion.kind === 'prompt';
-    const opensPullRequest = suggestion.addsRepositoryRule || suggestion.isLockedByFile;
+    const opensPullRequest = suggestion.repositoryRule !== null || suggestion.isLockedByFile;
     const canApply = !isPrompt || (suggestion.scope === 'global' && suggestion.canPrefillPrompt);
 
     return (
@@ -95,7 +98,7 @@ function SuggestionCard({ suggestion, isApplyingAll }: { suggestion: ReviewTunin
                         </Button>
                     )
                 )}
-                {isPrompt && !suggestion.addsRepositoryRule && (
+                {isPrompt && suggestion.repositoryRule === null && (
                     <Link href={`${showPrompt.url(suggestion.promptSlug ?? '')}?suggestion=${suggestion.id}`} className={SECONDARY_LINK} data-testid={`suggestion-edit-${suggestion.id}`}>
                         {canApply ? 'Edit first' : 'Open the prompt editor'}
                     </Link>

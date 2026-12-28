@@ -83,7 +83,7 @@ class ReviewTuningSuggestionController extends Controller
 
         $parts = array_filter([
             $applied > 0 ? "Applied {$applied} prompt " . Str::plural('change', $applied) . '.' : null,
-            $opening > 0 ? "Adding {$opening} " . Str::plural('rule', $opening) . ' through pull requests.' : null,
+            $opening > 0 ? "Changing {$opening} " . Str::plural('rule', $opening) . ' through pull requests.' : null,
             $left > 0 ? "{$left} could not be applied and " . ($left === 1 ? 'is' : 'are') . ' still open.' : null,
         ]);
 
@@ -116,7 +116,7 @@ class ReviewTuningSuggestionController extends Controller
             return false;
         }
 
-        if ($suggestions->repositoryRule($suggestion) !== null) {
+        if (($suggestions->repositoryRule($suggestion) ?? $suggestions->undoneRule($suggestion)) !== null) {
             ActionRuns::startAndDispatch($repository, OpenReviewRulePullRequestJob::kindFor($suggestion), $user, fn (ActionRun $run) => OpenReviewRulePullRequestJob::dispatch($run->id, $suggestion->id, $user->id));
 
             return true;

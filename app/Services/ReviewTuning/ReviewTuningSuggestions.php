@@ -205,11 +205,12 @@ final class ReviewTuningSuggestions
     /**
      * The rule a prompt suggestion for one repository adds to that repository's `.yak/AGENTS.md`. Every repository shares
      * the prompts, so the text the edits add becomes a rule there. Null when the suggestion is for every repository, when
-     * its prompt does not read that file, or when the edits add no text that reads the same outside the prompt.
+     * its prompt does not read that file, when it undoes another suggestion, or when the edits add no text that reads the
+     * same outside the prompt.
      */
     public function repositoryRule(ReviewTuningSuggestion $suggestion): ?string
     {
-        if ($suggestion->kind !== 'prompt' || $suggestion->isGlobal() || ! in_array($suggestion->change['prompt'] ?? null, ReviewTuningInput::PROMPTS_WITH_REPOSITORY_RULES, true)) {
+        if ($suggestion->kind !== 'prompt' || $suggestion->isGlobal() || $suggestion->reverts_suggestion_id !== null || ! in_array($suggestion->change['prompt'] ?? null, ReviewTuningInput::PROMPTS_WITH_REPOSITORY_RULES, true)) {
             return null;
         }
 
@@ -233,10 +234,25 @@ final class ReviewTuningSuggestions
     }
 
     /**
+     * The rule that a suggestion takes out of a repository's `.yak/AGENTS.md`, because it undoes the one that put it there.
+     */
+    public function undoneRule(ReviewTuningSuggestion $suggestion): ?string
+    {
+        $undone = $suggestion->kind === 'prompt' ? $suggestion->reverts : null;
+
+        // Without a pull request, the suggestion was applied to the prompt itself.
+        return $undone?->pull_request_url !== null && $undone->scope === $suggestion->scope ? $this->repositoryRule($undone) : null;
+    }
+
+    /**
      * What an edit inserts, or its whole new text when it also takes something away.
      */
     private function addedText(string $find, string $replace): string
     {
+        if (str_contains($find, $replace)) {
+            return '';
+        }
+
         if (str_ends_with($replace, $find)) {
             return mb_substr($replace, 0, mb_strlen($replace) - mb_strlen($find));
         }

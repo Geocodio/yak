@@ -174,11 +174,11 @@ export type ReviewTuningSuggestion = {
     why: string;
     /** The ids the suggestion rests on, such as `finding:40`. */
     evidence: string[];
-    diff: { label: string; before: string | null; after: string }[];
+    diff: { label: string; before: string | null; after: string | null }[];
     promptSlug: string | null;
     canPrefillPrompt: boolean;
-    /** The change is a rule in the `.yak/AGENTS.md` of the scope's repository, made in a pull request. */
-    addsRepositoryRule: boolean;
+    /** The change is a rule in the `.yak/AGENTS.md` of the scope's repository, added or removed in a pull request. */
+    repositoryRule: 'add' | 'remove' | null;
     /** The pull request also puts the agent instructions saved in Yak in the repository. */
     copiesInstructions: boolean;
     isLockedByFile: boolean;

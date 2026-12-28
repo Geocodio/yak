@@ -16,7 +16,8 @@ use Illuminate\Queue\Middleware\WithoutOverlapping;
 
 /**
  * Opens the pull request that adds the rule of a review tuning suggestion for one repository to its `.yak/AGENTS.md`,
- * which every review of that repository reads. While that pull request is open, the next rule is a commit on top of it.
+ * which every review of that repository reads, or takes out the rule that the suggestion undoes. While that pull request
+ * is open, the next change is a commit on top of it.
  */
 class OpenReviewRulePullRequestJob extends RepositoryActionJob
 {
@@ -24,7 +25,7 @@ class OpenReviewRulePullRequestJob extends RepositoryActionJob
 
     private const FILE = '.yak/AGENTS.md';
 
-    private const TITLE = 'Add rules for Yak reviews';
+    private const TITLE = 'Change the rules for Yak reviews';
 
     /** Each wait for another rule of the repository counts as a try. `handle()` catches what goes wrong, so nothing else is tried again. */
     public int $tries = 60;
@@ -58,7 +59,8 @@ class OpenReviewRulePullRequestJob extends RepositoryActionJob
     {
         $suggestion = ReviewTuningSuggestion::query()->findOrFail($this->suggestionId);
         $suggestions = app(ReviewTuningSuggestions::class);
-        $rule = $suggestions->repositoryRule($suggestion);
+        $undoneRule = $suggestions->undoneRule($suggestion);
+        $rule = $undoneRule ?? $suggestions->repositoryRule($suggestion);
         $installationId = (int) config('yak.channels.github.installation_id');
 
         if ($suggestion->state !== 'new' || $rule === null) {
@@ -77,16 +79,27 @@ class OpenReviewRulePullRequestJob extends RepositoryActionJob
         $file = $github->getFileContents($installationId, $slug, self::FILE, $existing === null ? $repository->default_branch : self::BRANCH);
         $current = $file ?? (string) $repository->agent_instructions;
         // A try that failed halfway may have written the rule already.
-        $content = str_contains($current, $rule) ? $current : app(YakConfigFiles::class)->withReviewRule($current, $rule);
+        $content = match (true) {
+            str_contains($current, $rule) === ($undoneRule === null) => $current,
+            $undoneRule === null => app(YakConfigFiles::class)->withReviewRule($current, $rule),
+            default => app(YakConfigFiles::class)->withoutReviewRule($current, $rule),
+        };
 
         if (app(RepositoryConfigParser::class)->parse('AGENTS.md', $content)['errors'] !== []) {
             throw new RepositoryActionRefused('With this rule, ' . self::FILE . ' is longer than Yak reads (10,000 characters). Shorten the file first.');
         }
 
-        $reason = "{$rule}\n\n{$suggestion->why}";
+        $reason = ($undoneRule === null ? $rule : "**Removed:**\n\n{$rule}") . "\n\n{$suggestion->why}";
 
-        if ($file === null && trim($current) !== '') {
+        if ($undoneRule === null && $file === null && trim($current) !== '') {
             $reason .= "\n\n**Also in this change:** " . self::FILE . ' is new and replaces the agent instructions saved in Yak for this repository, so it starts with a copy of them. Check that they may be read by everyone who can see this repository.';
+        }
+
+        if ($existing === null && $content === $current) {
+            // The file on the default branch reads as the suggestion wants already.
+            $suggestions->markApplied($suggestion, User::query()->findOrFail($this->userId));
+
+            return [];
         }
 
         if ($existing === null) {
@@ -95,7 +108,7 @@ class OpenReviewRulePullRequestJob extends RepositoryActionJob
                 self::BRANCH,
                 [self::FILE => $content],
                 self::TITLE,
-                "Yak's weekly check of its pull request reviews suggests these rules for reviews of this repository.\n\n{$reason}",
+                "Yak's weekly check of its pull request reviews suggests this change to the rules for reviews of this repository.\n\n{$reason}",
                 self::TITLE,
             );
         } else {
@@ -105,7 +118,7 @@ class OpenReviewRulePullRequestJob extends RepositoryActionJob
                 $github->createBranchWithFiles($installationId, $slug, self::BRANCH, self::BRANCH, [self::FILE => $content], self::TITLE);
             }
 
-            if (! str_contains($body, $rule)) {
+            if (! str_contains($body, $reason)) {
                 $github->updatePullRequest($installationId, $slug, (int) $existing['number'], ['body' => trim("{$body}\n\n{$reason}")]);
             }
 

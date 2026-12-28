@@ -11,7 +11,7 @@ const suggestions = [
         diff: [{ label: 'Large change threshold', before: '1000', after: '1500' }],
         promptSlug: null,
         canPrefillPrompt: false,
-        addsRepositoryRule: false,
+        repositoryRule: null,
         copiesInstructions: false,
         isLockedByFile: false,
         undoes: null,
@@ -27,7 +27,7 @@ const suggestions = [
         diff: [{ label: 'Prompt text', before: 'Be thorough.', after: 'Be thorough, and skip style nits.' }],
         promptSlug: 'tasks-review',
         canPrefillPrompt: true,
-        addsRepositoryRule: false,
+        repositoryRule: null,
         copiesInstructions: false,
         isLockedByFile: false,
         undoes: null,
@@ -43,7 +43,7 @@ const suggestions = [
         diff: [{ label: 'Skip paths', before: null, after: 'clients/generated/**' }],
         promptSlug: null,
         canPrefillPrompt: false,
-        addsRepositoryRule: false,
+        repositoryRule: null,
         copiesInstructions: false,
         isLockedByFile: true,
         undoes: null,
@@ -95,16 +95,19 @@ test('shows the suggestions with their evidence and diff, applies, dismisses and
 
 test('applies prompt suggestions one by one or all at once, and offers a repository its own rule', async ({ yak, page }) => {
     const prompt = suggestions[1];
-    const rule = { ...prompt, id: 14, scope: 'acme/api', addsRepositoryRule: true, copiesInstructions: true, diff: [{ label: 'New rule in .yak/AGENTS.md', before: null, after: '- **Skip nits.** Skip style nits.' }] };
+    const rule = { ...prompt, id: 14, scope: 'acme/api', repositoryRule: 'add', copiesInstructions: true, diff: [{ label: 'New rule in .yak/AGENTS.md', before: null, after: '- **Skip nits.** Skip style nits.' }] };
+    const undo = { ...rule, id: 16, repositoryRule: 'remove', copiesInstructions: false, undoes: 'Skip nits', diff: [{ label: 'Removed from .yak/AGENTS.md', before: rule.diff[0].after, after: null }] };
     const stale = { ...prompt, id: 15, canPrefillPrompt: false };
     await yak.open('pr-reviews/index', (props) => {
         props.filters.tab = 'suggestions';
-        props.tuning = { suggestions: [suggestions[0], prompt, rule, stale], applied: [] };
+        props.tuning = { suggestions: [suggestions[0], prompt, rule, stale, undo], applied: [] };
     });
 
     await expect(page.getByTestId('suggestion-14')).toContainText('.yak/AGENTS.md of acme/api');
     await expect(page.getByTestId('suggestion-14')).toContainText('copies them into it');
     await expect(page.getByTestId('suggestion-apply-14')).toHaveCount(0);
+    await expect(page.getByTestId('suggestion-16')).toContainText('takes the rule out');
+    await expect(page.getByTestId('suggestion-16').getByTestId('suggestion-diff')).not.toContainText('+ ');
     await expect(page.getByTestId('suggestion-15')).toContainText('make it by hand');
     await expect(page.getByTestId('suggestion-apply-15')).toHaveCount(0);
     await expect(page.getByTestId('suggestion-edit-15')).toHaveText('Open the prompt editor');
@@ -120,9 +123,9 @@ test('applies prompt suggestions one by one or all at once, and offers a reposit
     answerNow();
     await expect(page.getByTestId('suggestion-apply-12')).toHaveText('Apply');
 
-    await expect(page.getByTestId('suggestions-apply-all')).toHaveText('Apply all 2 prompt changes');
+    await expect(page.getByTestId('suggestions-apply-all')).toHaveText('Apply all 3 prompt changes');
     await page.getByTestId('suggestions-apply-all').click();
-    expect((await yak.waitForSent('POST', '/pr-reviews/suggestions/apply-prompts')).body).toEqual({ ids: [12, 14] });
+    expect((await yak.waitForSent('POST', '/pr-reviews/suggestions/apply-prompts')).body).toEqual({ ids: [12, 14, 16] });
     await page.getByTestId('suggestion-open-pr-14').click();
     await yak.waitForSent('POST', '/pr-reviews/suggestions/14/open-pull-request');
 });
