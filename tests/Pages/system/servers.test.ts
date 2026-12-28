@@ -42,6 +42,34 @@ test('one server shows its values, charts and log, without tabs, list or the wor
     expect(await page.locator('body').innerText()).not.toMatch(/runner/i);
 });
 
+test('the awake sandboxes card says who holds the slots and who is at their share', async ({ yak, page }) => {
+    await yak.open('system/servers-one', (props) => {
+        props.awakeSlots.perPersonCap = props.awakeSlots.people[0].awake;
+    });
+
+    await expect(page.getByTestId('awake-sandboxes-summary')).toContainText('3 of 10 slots in use, 7 free');
+    await expect(page.getByTestId('awake-sandboxes-at-share')).toContainText('Their next sandbox waits');
+    await expect(page.getByTestId('awake-sandboxes-cap')).toContainText('Admins only');
+});
+
+test('a tab keeps the time window', async ({ yak, page }) => {
+    yak.serve('system/server-copying');
+    await yak.open('system/servers');
+    await page.evaluate(() => window.history.replaceState(window.history.state, '', '?period=24h&filter=x'));
+
+    await page.getByTestId('server-tabs').getByRole('link', { name: /^runner-1\b/ }).click();
+
+    await expect(page).toHaveURL('/system/servers/runner-1?period=24h');
+});
+
+test('a full disk is named beside the failed copies in the list', async ({ yak, page }) => {
+    await yak.open('system/server-failed', (props) => {
+        Object.assign(props.servers[1], { problemCount: 2, problem: '1 template copy failed. The sandbox disk is over 90% full' });
+    });
+
+    await expect(card(page)).toContainText('The sandbox disk is over 90% full');
+});
+
 test('a member of an install with one server gets no line about adding one and no awake card', async ({ yak, page }) => {
     await yak.open('system/servers-one', (props) => {
         props.auth.user.isAdmin = false;

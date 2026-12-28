@@ -42,7 +42,7 @@ export function listLine(server: Server, now?: Date): string {
     }
 }
 
-/** The sentence on a server's card. `showProblem` is false where the page shows the failed copies themselves. */
+/** The sentence on a server's card. `showProblem` is false where the failed copies on the page are all there is. */
 export function cardMessage(server: Server, telemetryEnabled: boolean, showProblem: boolean, now?: Date): string | null {
     switch (server.state) {
         case 'preparing':

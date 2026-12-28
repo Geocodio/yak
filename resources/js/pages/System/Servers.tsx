@@ -85,7 +85,7 @@ export default function Servers({ telemetryBase, telemetryEnabled, mainService, 
                                 server={server}
                                 telemetryEnabled={telemetryEnabled}
                                 troubleUrl={docs.serverTrouble}
-                                showProblem={!copies?.some((copy) => copy.state === 'failed')}
+                                showProblem={server.problemCount > (copies ?? []).filter((copy) => copy.state === 'failed').length}
                             />
                         )}
                         {server?.templates && server.state !== 'never' && <Templates key={server.name} server={server} copies={copies} />}

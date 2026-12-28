@@ -143,11 +143,10 @@ class ServersData
                 ? ($row->unreachable_since ?? ($answeredAt !== null ? now()->setTimestamp($answeredAt) : null))?->toIso8601String()
                 : null,
             'templates' => ['ready' => $ready, 'total' => $copies->count()],
-            'problem' => match (true) {
-                $state !== 'problem' => null,
-                $failed > 0 => $failed === 1 ? '1 template copy failed' : "{$failed} template copies failed",
-                default => $this->diskProblem(),
-            },
+            'problem' => $state !== 'problem' ? null : implode('. ', array_filter([
+                $failed > 0 ? ($failed === 1 ? '1 template copy failed' : "{$failed} template copies failed") : null,
+                $isFull ? $this->diskProblem() : null,
+            ])),
             'problemCount' => $failed + (int) $isFull,
             // Yak starts no sandbox on a runner yet.
             'placesSandboxes' => false,
@@ -268,6 +267,11 @@ class ServersData
         }
 
         if ($run === null) {
+            return null;
+        }
+
+        // The sync tried again after this run, so the row holds a newer reason.
+        if ($copy->status === TemplateCopyStatus::Failed && $copy->last_attempt_at !== null && ($run->finished_at ?? $run->created_at) < $copy->last_attempt_at) {
             return null;
         }
 

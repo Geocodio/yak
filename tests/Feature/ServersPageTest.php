@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\RepositoryPermission;
 use App\Enums\TemplateCopyStatus;
 use App\Http\Resources\ServersData;
 use App\Jobs\Sandboxes\CopyTemplateToServerJob;
@@ -115,7 +116,7 @@ it('says preparing on a runner without any row', function (): void {
 it('shows a failed copy as a problem, first in the list, with its next try', function (): void {
     pageCopy(null, TemplateCopyStatus::Ready);
     $copy = pageCopy(pageRepository(), TemplateCopyStatus::Failed, ['error' => 'There is not enough disk space on runner-1.', 'attempts' => 3, 'last_attempt_at' => now()]);
-    ActionRun::factory()->create(['subject_type' => $copy->getMorphClass(), 'subject_id' => $copy->id, 'kind' => 'template-copy', 'status' => 'failed', 'message' => 'No space.']);
+    ActionRun::factory()->create(['subject_type' => $copy->getMorphClass(), 'subject_id' => $copy->id, 'kind' => 'template-copy', 'status' => 'failed', 'message' => 'No space.', 'finished_at' => now()]);
 
     runnerProps(fn (Assert $page) => $page
         ->where('servers.1.state', 'problem')
@@ -133,6 +134,53 @@ it('shows no failed run while the row waits', function (): void {
     ActionRun::factory()->create(['subject_type' => $copy->getMorphClass(), 'subject_id' => $copy->id, 'kind' => 'template-copy', 'status' => 'failed']);
 
     runnerProps(fn (Assert $page) => $page->where('copies.0.state', 'pending')->where('copies.0.retry', null));
+});
+
+it('shows no failed run that is older than the last try', function (): void {
+    $copy = pageCopy(null, TemplateCopyStatus::Failed, ['error' => 'There is not enough disk space on runner-1.', 'last_attempt_at' => now()]);
+    ActionRun::factory()->failed('The connection stopped.')->create(['subject_type' => $copy->getMorphClass(), 'subject_id' => $copy->id, 'kind' => 'template-copy', 'finished_at' => now()->subHour()]);
+
+    runnerProps(fn (Assert $page) => $page
+        ->where('copies.0.error', 'There is not enough disk space on runner-1.')
+        ->where('copies.0.retry', null));
+});
+
+it('shows a full disk of the main server as a problem', function (int $used, string $state, ?string $problem): void {
+    Cache::put('yak:sandbox-pool:main', ['usedBytes' => $used, 'totalBytes' => 100]);
+
+    $this->actingAs($this->admin)->get(route('servers.index'))->assertInertia(fn (Assert $page) => $page
+        ->where('servers.0.state', $state)
+        ->where('servers.0.problem', $problem)
+        ->where('servers.0.problemCount', $problem === null ? 0 : 1));
+})->with([
+    'at the limit' => [90, 'active', null],
+    'over it' => [95, 'problem', 'The sandbox disk is over 90% full'],
+]);
+
+it('names a failed copy and a full disk together', function (): void {
+    reachableServer('runner-1', ['pool_used' => 91]);
+    pageCopy(null, TemplateCopyStatus::Failed);
+
+    runnerProps(fn (Assert $page) => $page
+        ->where('servers.1.problem', '1 template copy failed. The sandbox disk is over 90% full')
+        ->where('servers.1.problemCount', 2));
+});
+
+it('hides a copy from an admin who cannot open its repository on GitHub', function (): void {
+    askGitHubWhoOpensRepositories();
+    $priya = User::factory()->admin()->withGitHub(102, 'priya')->create();
+    $jane = User::factory()->admin()->withGitHub(101, 'jane')->create();
+    $repository = pageRepository(['slug' => 'acme/secret', 'github_full_name' => 'acme/secret']);
+    letOpen($repository, RepositoryPermission::Write, $jane);
+    $copy = pageCopy($repository, TemplateCopyStatus::Failed);
+
+    runnerProps(fn (Assert $page) => $page->where('copies', [])->where('servers.1.templates', ['ready' => 0, 'total' => 1]), $priya);
+    $this->post(route('servers.copies.retry', ['runner-1', $copy]))->assertNotFound();
+    Queue::assertNotPushed(CopyTemplateToServerJob::class);
+
+    runnerProps(fn (Assert $page) => $page->where('copies.0.name', 'acme/secret'), $jane);
+    $this->post(route('servers.copies.retry', ['runner-1', $copy]))->assertRedirect()->assertSessionHasNoErrors();
+    Queue::assertPushed(CopyTemplateToServerJob::class, 1);
 });
 
 it('shows a full disk as a problem', function (): void {
