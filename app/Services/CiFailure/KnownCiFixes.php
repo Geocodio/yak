@@ -250,10 +250,13 @@ class KnownCiFixes
     {
         $tasks = $this->tasks($ids);
         $underWay = $this->underWayIds($tasks);
+        // A thread that pushes again after its merge takes the ended pull request off its task. The claim keeps the merge.
+        $mergedIds = $tasks->contains('pr_merged_at', null) ? CiFailureClaim::query()->whereIn('yak_task_id', $ids)->whereNotNull('fix_merge_sha')->pluck('yak_task_id')->all() : [];
+        $isMerged = fn (YakTask $task): bool => $task->pr_merged_at !== null || in_array($task->id, $mergedIds, true);
 
         return match (true) {
-            $tasks->count() < count($ids), $tasks->contains(fn (YakTask $task): bool => $task->pr_merged_at === null && ! in_array($task->id, $underWay, true)) => 'ended',
-            $tasks->every(fn (YakTask $task): bool => $task->pr_merged_at !== null) => 'merged',
+            $tasks->count() < count($ids), $tasks->contains(fn (YakTask $task): bool => ! $isMerged($task) && ! in_array($task->id, $underWay, true)) => 'ended',
+            $tasks->every($isMerged) => 'merged',
             default => 'under_way',
         };
     }

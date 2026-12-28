@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\RecordPullRequestOutcome;
 use App\DataTransferObjects\TaskStop;
 use App\Enums\StopKind;
 use App\Enums\TaskStatus;
@@ -135,6 +136,16 @@ it('waits without a turn for a fix that covers every failing check, and updates 
     app(DefaultBranchCi::class)->unparkReadyTasks($this->repository);
 
     expect($row->refresh()->waiting_on_default_branch_at)->toBeNull()->and($row->ci_status)->toBe('running')->and($updates())->toBe(1);
+});
+
+it('still counts a fix as merged after its thread pushed again', function (): void {
+    $fix = fixTask(['status' => TaskStatus::Success, 'pr_url' => FIX_URL]);
+    $row = redResult(brokenRow());
+    app(RecordPullRequestOutcome::class)->record(FIX_URL, merged: true, mergeCommitSha: 'merge-sha');
+    // What ThreadRepository::leavePullRequest() does to the task on the next push.
+    $fix->update(['pr_url' => null, 'pr_number' => null, 'pr_merged_at' => null]);
+
+    expect(app(KnownCiFixes::class)->awaitedState($row))->toBe('merged');
 });
 
 it('gives up a day after the merge when GitHub keeps refusing to update the branch', function (): void {
