@@ -38,7 +38,7 @@ class CiCheckDetails
                 'excerpt' => $state === 'failing' && isset($sections[$run['name']]) ? self::excerpt($sections[$run['name']]) : null,
                 'url' => $run['url'],
             ];
-            $checks[$run['name']] = $state === 'failing' ? [...$check, 'testClasses' => self::testClasses($sections[$run['name']] ?? '')] : $check;
+            $checks[$run['name']] = $state === 'failing' ? self::withTestClasses($check, $sections[$run['name']] ?? '') : $check;
         }
 
         foreach ($sections as $name => $section) {
@@ -46,7 +46,7 @@ class CiCheckDetails
                 continue;
             }
 
-            $checks[$name] = ['name' => $name, 'state' => 'failing', 'durationSeconds' => null, 'excerpt' => self::excerpt($section), 'url' => null, 'testClasses' => self::testClasses($section)];
+            $checks[$name] = self::withTestClasses(['name' => $name, 'state' => 'failing', 'durationSeconds' => null, 'excerpt' => self::excerpt($section), 'url' => null], $section);
         }
 
         return array_values($checks);
@@ -98,14 +98,20 @@ class CiCheckDetails
     }
 
     /**
-     * The test classes that the output of a check names. Empty when it names none.
+     * Adds the test classes that the output of a check names, an empty list when it names none. Without any output, such
+     * as a log that GitHub did not give, nobody knows what failed, and the key stays away.
      *
-     * @return list<string>
+     * @param  array{name: string, state: 'passing'|'failing'|'running', durationSeconds: ?int, excerpt: ?string, url: ?string}  $check
+     * @return array{name: string, state: 'passing'|'failing'|'running', durationSeconds: ?int, excerpt: ?string, url: ?string, testClasses?: list<string>}
      */
-    private static function testClasses(string $section): array
+    private static function withTestClasses(array $check, string $section): array
     {
+        if ($section === '') {
+            return $check;
+        }
+
         $tests = array_column(app(TestFailureParser::class)->parse($section), 'test');
 
-        return array_values(array_unique(array_map(CIBuildFailure::normalizeTestClass(...), $tests)));
+        return [...$check, 'testClasses' => array_values(array_unique(array_map(CIBuildFailure::normalizeTestClass(...), $tests)))];
     }
 }

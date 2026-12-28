@@ -67,7 +67,7 @@ class KnownCiFixes
         $fixes = [];
 
         foreach ($checks as $check) {
-            // A check without the key was stored before the test names were read, so nobody knows whether a test of the branch failed.
+            // Without the key the output of the check was never read, so nobody knows whether a test of the branch failed.
             if (! in_array($check['name'], $names, true) || ! isset($check['testClasses'])) {
                 continue;
             }

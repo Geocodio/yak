@@ -102,6 +102,14 @@ it('matches no fix for a check that was stored before its test names were read',
     expect(app(KnownCiFixes::class)->forRow($row))->toBe([]);
 });
 
+it('matches no fix for a job whose log could not be read', function (): void {
+    fixTask();
+    $checks = fn (string $log): array => CiCheckDetails::build([], "## Security Audit (https://github.com/acme/widgets/actions/runs/1/job/2){$log}");
+
+    expect(app(KnownCiFixes::class)->covering('org/widgets', $checks(''), null))->toBe([])
+        ->and(app(KnownCiFixes::class)->covering('org/widgets', $checks("\n\nFound 1 advisory"), null))->toHaveKey('Security Audit');
+});
+
 it('never lets the thread of a fix wait for another fix', function (): void {
     fixTask();
     $row = brokenRow();
