@@ -27,6 +27,9 @@ const PERIODS: { key: CostFilters['period']; label: string }[] = [
 
 const SOURCE_COLUMNS = ['slack', 'linear', 'sentry'];
 
+/** What people ask Yak in their own conversation has no task, so it is a source of its own. */
+const sourceLabel = (source: string): string => (source === 'ask' ? 'Ask Yak' : source);
+
 const PERIOD_TITLE: Record<CostFilters['period'], string> = {
     daily: 'Daily',
     weekly: 'Weekly',
@@ -34,6 +37,7 @@ const PERIOD_TITLE: Record<CostFilters['period'], string> = {
 };
 
 export default function Index({ summary, videoSummary, chart, breakdown, apiSpend, mergeRate, filters }: Props) {
+    const columns = [...SOURCE_COLUMNS, ...(breakdown.some((row) => row.sources.ask !== undefined) ? ['ask'] : [])];
     const navigate = (next: Partial<Pick<CostFilters, 'period' | 'repo' | 'source'>>) => {
         const merged = {
             period: filters.period,
@@ -78,7 +82,7 @@ export default function Index({ summary, videoSummary, chart, breakdown, apiSpen
                         <Menu
                             trigger={
                                 <span className="flex items-center gap-1.5 text-[12px]">
-                                    {filters.source || 'All sources'}
+                                    {sourceLabel(filters.source) || 'All sources'}
                                     <ChevronDown size={12} className="text-faint" />
                                 </span>
                             }
@@ -87,7 +91,7 @@ export default function Index({ summary, videoSummary, chart, breakdown, apiSpen
                                 { key: '__all__', label: 'All sources', checked: filters.source === '', onSelect: () => navigate({ source: '' }) },
                                 ...filters.sources.map((source) => ({
                                     key: source,
-                                    label: source,
+                                    label: sourceLabel(source),
                                     checked: source === filters.source,
                                     onSelect: () => navigate({ source }),
                                 })),
@@ -127,7 +131,7 @@ export default function Index({ summary, videoSummary, chart, breakdown, apiSpen
                         <StatTile
                             label="Claude Code (est. list price)"
                             value={`$${summary.claudeCode.amount.toFixed(2)}`}
-                            sub={`${summary.claudeCode.tasks} tasks`}
+                            sub={`${summary.claudeCode.tasks} tasks${summary.claudeCode.questions > 0 ? `, ${summary.claudeCode.questions} questions` : ''}`}
                             hint="What these tokens would cost at API list price. Covered by the subscription, so this is usually not money you were charged."
                         />
                         <StatTile
@@ -193,9 +197,9 @@ export default function Index({ summary, videoSummary, chart, breakdown, apiSpen
                                         <Tr>
                                             <Th className="pl-4">Date</Th>
                                             <Th className="md:text-right">Tasks</Th>
-                                            {SOURCE_COLUMNS.map((source) => (
+                                            {columns.map((source) => (
                                                 <Th key={source} className="md:text-right capitalize">
-                                                    {source}
+                                                    {sourceLabel(source)}
                                                 </Th>
                                             ))}
                                             <Th className="pr-4 md:text-right">Total</Th>
@@ -210,10 +214,10 @@ export default function Index({ summary, videoSummary, chart, breakdown, apiSpen
                                                 <StackedTd label="Tasks" className="tnum md:text-right text-muted">
                                                     {row.tasks}
                                                 </StackedTd>
-                                                {SOURCE_COLUMNS.map((source) => (
+                                                {columns.map((source) => (
                                                     <StackedTd
                                                         key={source}
-                                                        label={source.charAt(0).toUpperCase() + source.slice(1)}
+                                                        label={sourceLabel(source).charAt(0).toUpperCase() + sourceLabel(source).slice(1)}
                                                         className="tnum md:text-right text-muted"
                                                     >
                                                         {row.sources[source] !== undefined ? `$${row.sources[source].toFixed(2)}` : '—'}

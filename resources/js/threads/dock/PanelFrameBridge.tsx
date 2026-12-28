@@ -1,6 +1,7 @@
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { useEffect, useRef } from 'react';
 import { isTypingTarget, modifierShortcut } from '@/commandPalette/shortcuts';
+import type { SharedProps } from '@/types/shared';
 import { isPanelFrameUrl, leavePage, type FrameMessage } from './panelFrame';
 
 /** Tells the page that holds the frame something; same origin only. */
@@ -18,6 +19,7 @@ const OPEN_SURFACES = '[role="dialog"], [role="alertdialog"], [role="menu"], [ro
  * focus is in the frame.
  */
 export function PanelFrameBridge({ threadId, onBack }: { threadId: string; /** Goes back to the conversation; null while it shows. */ onBack: (() => void) | null }) {
+    const hasAsk = usePage<SharedProps>().props.hasAsk === true;
     const goBack = useRef(onBack);
     goBack.current = onBack;
     useEffect(() => {
@@ -54,7 +56,9 @@ export function PanelFrameBridge({ threadId, onBack }: { threadId: string; /** G
 
                 return;
             }
-            const isModifierShortcut = modifierShortcut(event) !== null;
+            const shortcut = modifierShortcut(event);
+            // While Ask Yak is off its key stays with the browser, as on the page around the frame.
+            const isModifierShortcut = shortcut !== null && (shortcut !== 'askYak' || hasAsk);
             const isPlainKey = !event.metaKey && !event.ctrlKey && !event.altKey && event.key.length === 1 && !isTypingTarget(event.target as HTMLElement | null);
             if (window.parent === window || (!isModifierShortcut && !isPlainKey)) {
                 return;
@@ -85,7 +89,7 @@ export function PanelFrameBridge({ threadId, onBack }: { threadId: string; /** G
             document.removeEventListener('click', onClick, true);
             document.removeEventListener('keydown', onKeyDown);
         };
-    }, []);
+    }, [hasAsk]);
 
     return null;
 }

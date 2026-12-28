@@ -2,6 +2,7 @@ import { router } from '@inertiajs/react';
 import { Button, Skeleton, cn } from '@geocodio/console-ui';
 import { Lock } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { isConversationOpen } from '@/commandPalette/ShortcutListener';
 import { usePullRequestFlow } from '@/components/threads/header/merge/PullRequestFlow';
 import { useElementWidth } from '@/lib/useElementWidth';
 import { resumeDeep as resumeDeepRoute } from '@/routes/threads/reviews';
@@ -12,7 +13,7 @@ import { ErrorLine, Sentence, StatusMark } from './ReviewParts';
 import { ReviewQuestion } from './ReviewQuestion';
 import { AssignReviewer } from './AssignReviewer';
 import { ReviewWaitTip } from './ReviewWaitTip';
-import { FailedChecks, KeepFixingButton, STATUS_DOT, STATUS_SURFACE, STATUS_TEXT, StatusButton, StatusIcon, statusWords } from './ReviewStatusParts';
+import { FailedChecks, FixAnywayButton, KeepFixingButton, STATUS_DOT, STATUS_SURFACE, STATUS_TEXT, StatusButton, StatusIcon, statusWords } from './ReviewStatusParts';
 import { CompareView, RoundView } from './ReviewViews';
 import { useReviewCodeActions } from './reviewFocus';
 import { focusOf, groupsOf, itemOf, itemView, nameOf, shownSteps, viewsOf, type Mark, type ReviewView } from './reviewTab';
@@ -139,6 +140,7 @@ function Hero({ threadId, view, canAct, canDrive, isQuestionShown, onSelect }: {
                 <div className="ml-auto flex flex-wrap items-center justify-end gap-1 empty:hidden @max-[640px]:[&>*]:flex-1 @max-[640px]:[&>*]:justify-center">
                     <QuietActions threadId={threadId} view={view} onRefusal={setRefusal} />
                     <KeepFixingButton threadId={threadId} view={view} variant="secondary" onRefusal={setRefusal} testId="review-status-keep-fixing" className="max-sm:h-11" />
+                    <FixAnywayButton view={view} testId="review-status-fix-anyway" className="max-sm:h-11" />
                     {!isQuestionShown && <StatusButton threadId={threadId} view={view} isPrimary={view.status.key !== 'reply'} onSelect={onSelect} onRefusal={setRefusal} testId="review-status-action" className="max-sm:h-11" />}
                 </div>
             )}
@@ -320,7 +322,7 @@ export function ReviewPanel(props: PanelProps) {
             return;
         }
         const onKey = (event: KeyboardEvent) => {
-            if ((event.key !== 'j' && event.key !== 'k') || event.metaKey || event.ctrlKey || event.altKey || (event.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"]') !== null) {
+            if ((event.key !== 'j' && event.key !== 'k') || event.metaKey || event.ctrlKey || event.altKey || (event.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"]') !== null || isConversationOpen()) {
                 return;
             }
             const at = selected === null ? -1 : keys.indexOf(selected);

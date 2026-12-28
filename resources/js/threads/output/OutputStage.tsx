@@ -12,6 +12,7 @@ import { pagePosition, type FrameAnchor, type FrameRect } from './frameMessages'
 import { liveLayer, useLiveSpot } from '@/threads/presence/useLiveLayer';
 import type { Spot } from '@/threads/presence/liveLayer';
 import type { ThreadData } from '@/types/threads';
+import type { PreviewPageState } from '@/threads/panels/preview/previewTroubleRules';
 import { LiveCursors } from './LiveCursors';
 import { useReportWriting } from './pageWriting';
 import { useOutputFrame } from './useOutputFrame';
@@ -85,8 +86,12 @@ type Props = {
     loadCount?: number;
     /** Told when the frame's notes script becomes ready, and when a new page loads in the frame. */
     onReadyChange?: (isReady: boolean) => void;
+    /** Told how many pages have started in the frame, so that each new one counts. */
+    onStartCountChange?: (count: number) => void;
     /** Told the page the frame is on, as its notes script reports it; null before the first report. */
     onLocationChange?: (path: string | null) => void;
+    /** Told when the framed page says that it is empty or that its app does not answer. */
+    onPageStateChange?: (state: PreviewPageState) => void;
     isNoteMode: boolean;
     notes: ThreadNotesHandle;
     /** The notes to pin on this version's elements; empty where no pins belong. */
@@ -117,7 +122,7 @@ function boxStyle(rect: FrameRect, scroll: { x: number; y: number }): React.CSSP
  * pointer, a pin at each noted element, and the editor for a new note. The frame keeps showing the version it had
  * while an editor is open, and comes back to the same scroll position when it switches to a newer one.
  */
-export function OutputStage({ src, title, target, sandbox = 'allow-scripts', referrerPolicy = 'same-origin', origin = null, onFrameLoad, loadCount = 0, onReadyChange, onLocationChange, isNoteMode, notes, shownNotes, focusNoteNumber = null, focusToken = 0, isLayerOn, onKey, onNoteSaved, keepScrollOnReload = true, thread, spot, followScrollY = null }: Props) {
+export function OutputStage({ src, title, target, sandbox = 'allow-scripts', referrerPolicy = 'same-origin', origin = null, onFrameLoad, loadCount = 0, onReadyChange, onStartCountChange, onLocationChange, onPageStateChange, isNoteMode, notes, shownNotes, focusNoteNumber = null, focusToken = 0, isLayerOn, onKey, onNoteSaved, keepScrollOnReload = true, thread, spot, followScrollY = null }: Props) {
     const version = target.kind === 'shared_file' ? target.version : 0;
     const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
     const [overlay, setOverlay] = useState<HTMLDivElement | null>(null);
@@ -157,7 +162,9 @@ export function OutputStage({ src, title, target, sandbox = 'allow-scripts', ref
     const { scrollTo, setMode, track, setPointerReports, onPointer } = output;
 
     useEffect(() => onReadyChange?.(output.isReady), [output.isReady, onReadyChange]);
+    useEffect(() => onStartCountChange?.(output.startCount), [output.startCount, onStartCountChange]);
     useEffect(() => onLocationChange?.(output.location), [output.location, onLocationChange]);
+    useEffect(() => onPageStateChange?.(output.pageState), [output.pageState, onPageStateChange]);
 
     // The frame reports my pointer only while somebody else is on this file and I let them see it.
     useEffect(() => setPointerReports(isSharingPointer), [isSharingPointer, setPointerReports]);
@@ -311,8 +318,8 @@ export function OutputStage({ src, title, target, sandbox = 'allow-scripts', ref
 
     return (
         <div className="relative min-h-0 flex-1 bg-white" data-testid="output-stage">
-            {/* The notes script reads the name before the page runs. */}
-            <iframe key={shown.loadCount} ref={setFrame} name={isIdea ? 'yak-idea-page' : undefined} src={shown.src} title={title} sandbox={sandbox} referrerPolicy={referrerPolicy} onLoad={onFrameLoad} className="absolute inset-0 size-full border-0 bg-white" data-testid="output-frame" />
+            {/* The notes script reads the name before the page runs, and the Mac app finds the running app's frame by it. */}
+            <iframe key={shown.loadCount} ref={setFrame} name={isIdea ? 'yak-idea-page' : target.kind === 'app' ? 'yak-preview' : undefined} src={shown.src} title={title} sandbox={sandbox} referrerPolicy={referrerPolicy} onLoad={onFrameLoad} className="absolute inset-0 size-full border-0 bg-white" data-testid="output-frame" />
             <div ref={setOverlay} className="pointer-events-none absolute inset-0 overflow-hidden" data-testid="output-overlay">
                 {isNoteMode && output.hover !== null && <div className="output-hover" style={boxStyle(output.hover, output.scroll)} data-testid="output-hover" />}
 

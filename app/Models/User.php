@@ -53,7 +53,7 @@ use Throwable;
  * @property string|null $writing_style_text
  * @property Carbon|null $writing_style_edited_at
  * @property string|null $last_merge_method `merge`, `squash` or `rebase`: the last method this person merged with
- * @property array{repo: string, repositories: list<array{repo: string, role: string}>, claudeAccountId: ?string}|null $last_thread_picks what this person picked in the new-thread form last time, where the next one starts
+ * @property array{repo: string, repositories: list<array{repo: string, role: string}>}|null $last_thread_picks what this person picked in the new-thread form last time, where the next one starts
  * @property string|null $linear_email the address this person said they use in Linear, when it is not the one they sign in with
  */
 #[Fillable(['name', 'email', 'password', 'slack_user_id', 'direct_messages_enabled', 'default_thread_visibility', 'github_id', 'github_login', 'github_linked_at', 'avatar_url'])]
@@ -123,7 +123,7 @@ class User extends Authenticatable
      */
     public function askMessages(): HasMany
     {
-        return $this->hasMany(AskMessage::class)->where('created_at', '>', now()->subDays((int) config('yak.ask.keep_days')));
+        return $this->hasMany(AskMessage::class)->chaperone()->where('created_at', '>', now()->subDays((int) config('yak.ask.keep_days')));
     }
 
     /**

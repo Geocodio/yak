@@ -19,7 +19,7 @@ export type SavedPage = { component: string; url: string; savedAt: string; props
 /** The props of a saved page: typed for a thread, so that a change which the app no longer knows fails the type check. */
 export type PropsOf<Name extends string> = Name extends `thread/${string}` ? SharedProps & ThreadPageData : SharedProps & Json;
 export type SentRequest = { method: string; path: string; query: Record<string, string>; body: Json };
-type Answer = { status?: number; json?: Json; body?: string; headers?: Record<string, string>; contentType?: string };
+type Answer = { status?: number; json?: Json; body?: string | Buffer; headers?: Record<string, string>; contentType?: string };
 type Answering = Answer | ((sent: SentRequest, headers: Record<string, string>) => Answer | void | Promise<Answer | void>);
 
 const publicFiles = new Map<string, Buffer | null>();
@@ -73,6 +73,8 @@ export class Yak {
     readonly sent: SentRequest[] = [];
     /** The videos that the page loaded. */
     readonly clips: string[] = [];
+    /** Set by a test whose page throws on purpose: errors that match do not fail it. */
+    expectedErrors: RegExp | null = null;
     private readonly pages = new Map<string, SavedPage>();
     private readonly customAnswers: Array<{ method: string; path: RegExp; answer: Answering }> = [];
     private current: SavedPage | null = null;
@@ -275,7 +277,7 @@ export const test = base.extend<{ live: LiveHub; yak: Yak; join: () => Promise<Y
         const yak = new Yak(page, live);
         const errors: Error[] = [];
         // WebKit reports a request that a new page cut off as an error of the old page.
-        page.on('pageerror', (error) => /due to access control checks/.test(error.message) || errors.push(error));
+        page.on('pageerror', (error) => /due to access control checks/.test(error.message) || yak.expectedErrors?.test(error.message) || errors.push(error));
         await provideRandomUuid(page);
         await page.route('**/*', (route) => yak.handle(route));
         await live.attach(page);

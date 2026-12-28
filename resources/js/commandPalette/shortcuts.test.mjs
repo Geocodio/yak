@@ -50,6 +50,8 @@ test('keycapsFor swaps mod per platform', () => {
 test('modifierShortcut', () => {
     const press = (key, held) => modifierShortcut({ key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...held });
     assert.equal(press('k', { metaKey: true }), 'openPalette');
+    assert.equal(press('j', { metaKey: true }), 'askYak');
+    assert.equal(press('J', { metaKey: true, shiftKey: true }), null);
     assert.equal(press('O', { ctrlKey: true, shiftKey: true }), 'newThread');
     assert.equal(press('o', { metaKey: true, shiftKey: true }), 'newThread');
     assert.equal(press('o', { metaKey: true }), null);
@@ -72,9 +74,12 @@ function sourceFiles(directory) {
     });
 }
 
-test('every shortcut except openPalette is bound by an action', () => {
+// `ShortcutListener` itself handles these two.
+const BOUND_BY_LISTENER = ['openPalette', 'askYak'];
+
+test('every other shortcut is bound by an action', () => {
     const sources = sourceFiles(fileURLToPath(new URL('..', import.meta.url))).filter((path) => !path.endsWith('commandPalette/shortcuts.ts')).map((path) => readFileSync(path, 'utf8'));
-    for (const id of Object.keys(SHORTCUTS).filter((key) => key !== 'openPalette')) {
+    for (const id of Object.keys(SHORTCUTS).filter((key) => !BOUND_BY_LISTENER.includes(key))) {
         assert.ok(
             sources.some((source) => new RegExp(`shortcut:\\s*['"]${id}['"]`).test(source)),
             `${id} has no action`,
@@ -84,6 +89,7 @@ test('every shortcut except openPalette is bound by an action', () => {
 
 /** Listeners that read keys no shortcut can carry: Escape to dismiss, the scroll keys a reader uses, and the keys that move the focus. */
 const KEYDOWN_LISTENER_ALLOWLIST = [
+    'ask/AskConversation.tsx',
     'commandPalette/ShortcutListener.tsx',
     'components/automations/board/Inspector.tsx',
     'components/settings/FontPicker.tsx',

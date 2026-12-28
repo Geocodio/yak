@@ -51,7 +51,7 @@ class OpenReviewExcludesPullRequestJob extends RepositoryActionJob
             true,
         );
 
-        $suggestions->markApplied($suggestion, User::query()->findOrFail($this->userId));
+        $suggestions->markApplied($suggestion, User::query()->findOrFail($this->userId), $pullRequest['url']);
 
         return ['number' => $pullRequest['number'], 'url' => $pullRequest['url'], 'created' => $pullRequest['created']];
     }

@@ -11,7 +11,7 @@ There are two kinds of account owner.
 | | Your account | Yak account |
 |---|---|---|
 | Who can add it | Anyone who signs in to Yak | Yak admins only |
-| Who can use it | Only you. An admin can route team work to their own account (see [Routing](#routing)) | Everyone, when they pick it on the new thread page |
+| Who can use it | Only you. An admin can route team work to their own account or make it the fallback (see [Routing](#routing)) | Everyone, when they pick it on the new thread page |
 | Who replaces or removes it | You | Yak admins |
 | Used for | Threads you start | Team work without another route, people with no account of their own, and the [fallback](#fallback-account) |
 
@@ -54,7 +54,7 @@ Before saving, Yak checks the secret with a one-word test message on Haiku ("Sen
 
 When a thread starts, Yak uses the first of these that applies:
 
-1. The account you pick under **Runs on** on the new thread page. It must be yours or a Yak account.
+1. The account you pick under **Runs on** on the new thread page. It must be yours or a Yak account. The pick is for that one thread.
 2. The account you set for that repository under "Your Claude account for this repo" on the repository's page.
 3. Your default account.
 4. A shared account: the one this repository has its own Observations route to, else the default Yak account.
@@ -64,6 +64,8 @@ Yak skips any account that is not usable (invalid, expired) and never uses anoth
 The account is fixed for the life of the thread. Every turn runs on it, including turns sent by other people. This keeps Claude's prompt cache warm and means a teammate cannot spend your plan on a thread you did not start. To continue on a different account, start a new thread.
 
 If no account resolves at all, the task fails with "No Claude account is available. Ask an admin to add a Yak system account."
+
+**Runs on** shows the account of the repository you select, and switches when you select another one. A thread with several repositories uses the account of the primary one. When a repository in the thread is set to another account, the form says so and offers that account. You can still start the thread.
 
 ### Model
 
@@ -118,18 +120,20 @@ Stopped reviews do not run again by themselves, except when the fallback account
 
 ### Fallback account
 
-Under **Fallback for team work** on Settings > Claude accounts, an admin can choose a shared account that takes team work while another account waits for its usage limit. It is **Off** until you choose one. You need at least two shared accounts.
+Under **Fallback for team work** on Settings > Claude accounts, an admin can choose an account that takes team work while another account waits for its usage limit: a shared one, or one of their own. It is **Off** until you choose one. There is one fallback for all repositories, so choose an account that may run the work of each of them.
+
+Your own account as the fallback takes only reviews, observations and setup. New threads of people without their own account, automations of the team and threads from channels wait for the reset instead. Other people see it as, for example, "Jane's account", and whether it can take work, but not its name or usage.
 
 When an account that runs team work reaches its limit, the fallback covers it until the reset. That is every shared account, and every account that team work is routed to. Yak then:
 
 - runs reviews, observations and setup of that account on the fallback,
-- starts new threads that Yak opens by itself (also those of an automation set to a shared account), and new threads of people without their own account, on the fallback,
+- starts new threads that Yak opens by itself on the fallback, and on a shared fallback also those of an automation set to a shared account and new threads of people without their own account,
 - runs the reviews that stopped on that account again,
 - moves the threads that Yak opened and that still wait for their first turn (for the account, a sandbox or their repository) to the fallback.
 
 Every thread that already ran a turn waits for the reset. Its Claude conversation cannot safely continue on another account: Claude Code can refuse it with a 403 error when the account belongs to another organization, and Yak cannot tell which organization a token belongs to. Its notice says that a new thread can start on the fallback now.
 
-A thread on a person's own account never moves, and neither does a thread on a shared account that the person picked. Yak never uses a person's own account as the fallback. The fallback has no fallback of its own, and it takes nothing over while it is at its own limit.
+A thread on a person's own account never moves, and neither does a thread on a shared account that the person picked. The fallback has no fallback of its own, and it takes nothing over while it is at its own limit.
 
 **Stop using** in the banner sends the work back to wait, until that limit resets. **Use <fallback> until the reset** starts it again.
 

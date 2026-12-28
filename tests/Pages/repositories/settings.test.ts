@@ -22,6 +22,14 @@ test.describe('the .yak files', () => {
         await expect(page.getByText('Open a config PR')).toBeVisible();
     });
 
+    test('still offers the config pull request when the only file holds agent instructions', async ({ yak, page }) => {
+        await yak.open(general, (props) => {
+            props.yakConfig.data.files = [{ name: 'AGENTS.md', valid: true, error: null, validCommitSha: 'abc1234', errorCommitSha: null, errorCommitUrl: null, errorPullRequest: null, blobUrl: null, editUrl: null }];
+        });
+
+        await expect(page.getByTestId('yak-config-migrate')).toBeVisible();
+    });
+
     test('shows a running setup instead of offering a second one', async ({ yak, page }) => {
         await yak.open(general, (props) => {
             props.yakConfig.data.setupStatus = 'running';

@@ -89,6 +89,12 @@
                 "brokenDefaultAccountId": null,
                 "effort": null,
                 "model": "sonnet"
+            },
+            "workspace": {
+                "accountId": "<volatile:int>",
+                "brokenDefaultAccountId": null,
+                "effort": null,
+                "model": "sonnet"
             }
         },
         "models": [

@@ -18,7 +18,7 @@ function Row({ label, keys, testId }: { label: string; keys: string[]; testId?: 
 }
 
 /** Lists every entry of `SHORTCUTS`, then the palette-only keys. Opens on the `yak:open-shortcuts` window event. */
-export function KeyboardShortcutsDialog() {
+export function KeyboardShortcutsDialog({ hasAsk }: { hasAsk: boolean }) {
     const [open, setOpen] = useState(false);
 
     useEffect(() => {
@@ -35,7 +35,7 @@ export function KeyboardShortcutsDialog() {
                 <section key={group} className="mb-4 break-inside-avoid">
                     <h3 className="mb-0.5 text-[12px] font-semibold text-muted">{group}</h3>
                     {shortcutIds
-                        .filter((id) => SHORTCUTS[id].group === group)
+                        .filter((id) => SHORTCUTS[id].group === group && (id !== 'askYak' || hasAsk))
                         .map((id) => (
                             <Row key={id} testId={`shortcut-${id}`} label={SHORTCUTS[id].label} keys={keycapsFor(id, isMac)} />
                         ))}
@@ -44,7 +44,7 @@ export function KeyboardShortcutsDialog() {
             ))}
             <section className="break-inside-avoid">
                 <h3 className="mb-0.5 text-[12px] font-semibold text-muted">In the palette</h3>
-                {PALETTE_KEYS.map((entry) => (
+                {[...PALETTE_KEYS, ...(hasAsk ? [{ keys: [isMac ? '⌘' : 'Ctrl', 'Enter'], label: 'Ask and open the conversation' }] : [])].map((entry) => (
                     <Row key={entry.label} testId={`palette-key-${entry.keys.join('-').toLowerCase()}`} label={entry.label} keys={entry.keys} />
                 ))}
             </section>

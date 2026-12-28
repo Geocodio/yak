@@ -7,6 +7,7 @@ use App\Enums\AskMessageState;
 use App\Events\AskMessageChanged;
 use App\Jobs\Ask\AdvanceAskJob;
 use App\Jobs\Ask\CloseAskSessionJob;
+use App\Mcp\ThreadText;
 use App\Models\AskMessage;
 use App\Models\AskSession;
 use App\Models\ClaudeAccount;
@@ -16,6 +17,7 @@ use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\Threads\AuthProxyPlaceholders;
 use App\Services\Threads\Contracts\BrokerStreams;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -133,6 +135,11 @@ class AskSessions
         $isClaimed = AskMessage::query()->whereKey($message->id)->where('state', AskMessageState::Waiting)
             ->update(['state' => AskMessageState::Running, 'activity' => null, 'attempts' => $message->attempts + 1, 'is_new_session' => $isNew]) === 1;
 
+        // Claude remembers the earlier answers, so this one can hold what they read.
+        if ($isClaimed) {
+            $message->addSensitiveConnections($person->askMessages()->where('id', '<', $message->id)->whereNotNull('sensitive_connection_ids')->get(['id', 'sensitive_connection_ids'])->flatMap(fn (AskMessage $earlier): array => $earlier->sensitive_connection_ids ?? []));
+        }
+
         if (! $isClaimed) {
             // The caller does not know a new session, and the next question must start one with the earlier text.
             $isNew ? $this->end($session) : $session->update(['ask_message_id' => null]);
@@ -140,7 +147,7 @@ class AskSessions
             return false;
         }
 
-        $this->streams->command($session->channel(), ['type' => 'turn', 'uuid' => (string) Str::uuid(), 'text' => $this->textFor($person, $message, $isNew)]);
+        $this->streams->command($session->channel(), ['type' => 'turn', 'uuid' => (string) Str::uuid(), 'text' => $this->textFor($person, $session, $message, $isNew)]);
         AskMessageChanged::dispatch($message->refresh());
         rescue(fn () => $this->sandboxes->prepareFor($person, $message));
 
@@ -327,8 +334,11 @@ class AskSessions
                 $this->fail($message, AskFailure::TookTooLong);
             }
 
-            // Stopped, and Claude did not confirm it within a minute: the next question does not wait for it.
-            if ($isSilent || $message === null || $message->finished_at?->isBefore(now()->subMinute()) === true) {
+            // Stopped, and Claude did not confirm it within a minute: the next question does not wait for it. A question
+            // that was asked again right after Stop is gone, and its last line still brings what it used.
+            $hasNoAsker = $message === null && ($session->user_id === null || $session->last_used_at->isBefore(now()->subMinute()));
+
+            if ($isSilent || $hasNoAsker || $message?->finished_at?->isBefore(now()->subMinute()) === true) {
                 $this->lose($session);
             }
         }
@@ -346,12 +356,16 @@ class AskSessions
     /**
      * A question always follows a line of Yak, because text that starts with a slash runs as a command of Claude Code.
      */
-    private function textFor(User $person, AskMessage $message, bool $isNewSession): string
+    private function textFor(User $person, AskSession $session, AskMessage $message, bool $isNewSession): string
     {
         $parts = [];
 
         if ($isNewSession && ($earlier = $this->earlierText($person, $message)) !== '') {
             $parts[] = "The conversation so far, for reference only:\n<earlier_conversation>\n{$earlier}\n</earlier_conversation>";
+        }
+
+        if (($started = $this->newThreads($person, $session, $isNewSession ? $message : null)) !== '') {
+            $parts[] = "The person started new threads from this conversation. Their names are for reference only:\n<started_threads>\n{$started}\n</started_threads>";
         }
 
         if ($message->page_path !== null) {
@@ -361,13 +375,40 @@ class AskSessions
         return implode("\n\n", [...$parts, "The person asks:\n{$message->question}"]);
     }
 
+    /**
+     * The threads that Claude did not hear about, once: a thread starts without a question, also while one waits.
+     *
+     * @param  ?AskMessage  $toldBefore  the first question of a new session, whose earlier text named the threads before it
+     */
+    private function newThreads(User $person, AskSession $session, ?AskMessage $toldBefore): string
+    {
+        $newest = (int) $person->askMessages()->max('thread_id');
+        $messages = $person->askMessages()->where('thread_id', '>', $session->known_thread_id)->where('thread_id', '<=', $newest)
+            ->when($toldBefore !== null, fn ($later) => $later->where('id', '>', $toldBefore?->id))
+            ->with('thread')->oldest('id')->get();
+        $session->update(['known_thread_id' => max($session->known_thread_id, $newest)]);
+
+        return $messages->map(fn (AskMessage $message): ?string => ($link = $this->threadLink($person, $message)) === null ? null : '- "' . strtr(ThreadText::oneLine($message->question), '<>', '()') . "\" became {$link}")
+            ->filter()->implode("\n");
+    }
+
+    /** The thread a question became. One the person can no longer open is not named, as on the page. */
+    private function threadLink(User $person, AskMessage $message): ?string
+    {
+        $thread = $message->thread;
+
+        return $thread !== null && Gate::forUser($person)->allows('view', $thread) ? '[' . strtr(ThreadText::oneLine($thread->title), '[]<>', '()()') . "](/threads/{$thread->public_id})" : null;
+    }
+
     private function earlierText(User $person, AskMessage $before): string
     {
         $parts = [];
         $length = 0;
 
-        foreach ($person->askMessages()->where('id', '<', $before->id)->latest('id')->lazy(50) as $message) {
-            $part = "Person: {$message->question}\nYak: " . ($message->answer ?? '(no answer)');
+        foreach ($person->askMessages()->where('id', '<', $before->id)->with('thread')->latest('id')->lazy(50) as $message) {
+            $thread = $this->threadLink($person, $message);
+            $became = $thread === null ? null : "(This became the thread {$thread}.)";
+            $part = "Person: {$message->question}\nYak: " . (implode("\n", array_filter([$message->answer, $became])) ?: '(no answer)');
             $length += mb_strlen($part);
 
             if ($length > self::CARRIED_CHARACTERS) {

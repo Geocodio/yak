@@ -221,9 +221,21 @@ class ConnectionSensitivity
     }
 
     /**
+     * Gives a new private thread the rules of sensitive connections whose data its first message holds.
+     *
+     * @param  Collection<int, Connection>  $connections
+     */
+    public function recordUses(Thread $thread, Collection $connections, User $person): void
+    {
+        $connections->each(fn (Connection $connection) => ThreadConnectionUse::query()->firstOrCreate(['root_thread_id' => $thread->root_thread_id ?? $thread->id, 'connection_id' => $connection->id], ['first_used_by_user_id' => $person->id]));
+    }
+
+    /**
+     * The sensitive connections that the family of the thread read.
+     *
      * @return Collection<int, Connection>
      */
-    private function sensitiveUsesOf(Thread $source): Collection
+    public function sensitiveUsesOf(Thread $source): Collection
     {
         return Connection::withTrashed()->where('is_sensitive', true)
             ->whereIn('id', ThreadConnectionUse::query()->where('root_thread_id', $source->root_thread_id ?? $source->id)->select('connection_id'))->get();

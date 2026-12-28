@@ -13,7 +13,7 @@ import type { SharedProps } from '@/types/shared';
 import { FollowChip } from './FollowChip';
 import { AppSwitcher } from './AppSwitcher';
 import { AppNotesUnavailable } from './AppNotesUnavailable';
-import { AppPreviewView } from './AppPreviewView';
+import { AppPreviewView, type FramedPage } from './AppPreviewView';
 import { PreviewFrame } from './PreviewFrame';
 import { TextPageView } from './TextPageView';
 import { TextViewSwitch } from './TextViewSwitch';
@@ -27,6 +27,8 @@ import { TargetSwitcher } from './TargetSwitcher';
 import { addressFor, isDesktopSafari, previewViewFor, rememberedPreviewView, rememberPreviewView, textPageLanguage, type DeviceWidth, type PreviewView } from './previewState';
 import { RequestsView } from './requests/RequestsView';
 import { ViewSwitch } from './ViewSwitch';
+import { PreviewTrouble } from './PreviewTrouble';
+import { usePreviewTrouble } from './usePreviewTrouble';
 import { usePreviewStatus } from './usePreviewStatus';
 import type { ThreadPreviewApp, ThreadPreviewState } from '@/types/threads';
 
@@ -244,9 +246,12 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     const frameKey = `${address?.split('#')[0]}|${reloadKey}`;
     const isFrameLoading = isReady && address !== null && !useFallback && textLanguage === null && loadedFrame !== frameKey;
     const markFrameLoaded = () => setLoadedFrame(frameKey);
+    const [framedPage, setFramedPage] = useState<FramedPage>({ isReady: false, startCount: 0, state: null, location: null });
+    const isNotesOnApp = appNotes !== null && notes !== undefined && selected.kind === 'app' && textLanguage === null;
+    const isFrameShown = isReady && address !== null && !useFallback && selected.kind !== 'file' && !isEmpty && !isRequestsShown;
+    const { trouble, dismiss } = usePreviewTrouble({ isShown: isFrameShown, frameKey, isLoading: isFrameLoading, isPageReady: isNotesOnApp && framedPage.isReady, startCount: framedPage.startCount, page: isNotesOnApp ? framedPage.state : null });
     // On an idea, an own app that cannot open only stands in for the empty picture.
     const rowTargets = targets.filter((entry) => entry.kind !== 'app' || isOpenable(entry.state ?? ''));
-    const isNotesOnApp = appNotes !== null && notes !== undefined && selected.kind === 'app' && textLanguage === null;
     const toolbarFor = (switches: { noteToggle?: ReactNode; pointerToggle?: ReactNode }) => (
         <PreviewToolbar
             picker={picker}
@@ -268,7 +273,8 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
             {...switches}
         />
     );
-    const livePill = isLiveShown ? (
+    const troubleCard = trouble === null || address === null ? null : <PreviewTrouble trouble={trouble} threadId={target.threadId} canDrive={canDrive} address={address} path={framedPage.location ?? path} onReload={() => setReloadKey((key) => key + 1)} onDismiss={dismiss} />;
+    const livePill = isLiveShown && trouble === null ? (
         <span
             className="pointer-events-none absolute bottom-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-pill border border-hair bg-panel px-3 py-1 text-[12px] text-body shadow-sm"
             role="status"
@@ -349,6 +355,8 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
                     focusToken={previewRequest?.id ?? 0}
                     renderToolbar={toolbarFor}
                     overlay={livePill}
+                    trouble={troubleCard}
+                    onPageChange={setFramedPage}
                     onFrameLoaded={markFrameLoaded}
                 />
             ) : (
@@ -365,6 +373,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
                                 ) : (
                                     <TextPageView src={address} language={textLanguage} device={device} reloadKey={reloadKey} title={`Preview of ${target.title}`} isRaw={isTextRaw} />
                                 )}
+                                {troubleCard}
                                 {livePill}
                             </div>
                         )

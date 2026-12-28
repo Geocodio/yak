@@ -33,8 +33,6 @@ use Illuminate\Support\Str;
  */
 final class ThreadLogRowData
 {
-    private const array STATUS_KEYS_BY_PRIORITY = ['closed', 'waiting_for_co_owner', 'needs_you', 'stopped', 'working'];
-
     /**
      * @param  Collection<int, Thread>  $threads
      * @return list<LogRow>
@@ -48,13 +46,7 @@ final class ThreadLogRowData
         $ids = array_values($threads->map(fn (Thread $thread): int => $thread->id)->all());
         (new EloquentCollection($threads->all()))->loadMissing('creator:id,name,avatar_url');
 
-        $statusKeys = [];
-        foreach (self::STATUS_KEYS_BY_PRIORITY as $key) {
-            $matching = ThreadRequestStatus::scope(Thread::query()->withoutVisibilityScope()->whereIn('threads.id', $ids), [$key])->pluck('threads.id');
-            foreach ($matching as $id) {
-                $statusKeys[(int) $id] ??= $key;
-            }
-        }
+        $statusKeys = ThreadRequestStatus::keysOf($ids);
 
         $tasks = DB::table('tasks')->whereIn('thread_id', $ids)->orderBy('id')->get(['id', 'thread_id', 'status', 'parent_task_id'])->groupBy('thread_id');
         $firstAskedByThread = self::firstAskedNames($ids);
@@ -62,7 +54,7 @@ final class ThreadLogRowData
 
         return array_values($threads->map(function (Thread $thread) use ($statusKeys, $tasks, $firstAskedByThread, $costs): array {
             $lastActivityAt = $thread->last_activity_at ?? $thread->created_at ?? now();
-            $status = ThreadRequestStatus::describe($statusKeys[$thread->id] ?? 'done');
+            $status = ThreadRequestStatus::describe($statusKeys[$thread->id]);
             $threadTasks = $tasks->get($thread->id, collect());
             $followUpCount = $threadTasks->whereNotNull('parent_task_id')->count();
             $pullRequest = $thread->getAttribute('pull_request_url') === null ? null : [

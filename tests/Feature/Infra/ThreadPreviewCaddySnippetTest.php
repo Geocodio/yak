@@ -62,7 +62,7 @@ it('adds the notes script only to HTML pages that are not downloads', function (
     expect($this->snippet)
         ->toContain('header Content-Type text/html*')
         ->toContain('header !Content-Disposition')
-        ->toContain('"</head>" "<script src=\\"/_yak/notes.js\\" nonce=\\"yaknotes\\" data-yak-parent=\\"https://{{ yak_domain }}\\" defer></script></head>"')
+        ->toContain('"</head>" "<script src=\\"/_yak/notes.js?v=2\\" nonce=\\"yaknotes\\" data-yak-parent=\\"https://{{ yak_domain }}\\"></script></head>"')
         ->and($replace)->toBeGreaterThan(strpos($this->snippet, 'forward_auth'))
         ->and($replace)->toBeLessThan(strpos($this->snippet, 'reverse_proxy {http.request'));
 });
@@ -79,6 +79,7 @@ it('serves the notes script from Yak', function () {
 
     expect($handle)->not->toBeFalse()
         ->and(substr($this->snippet, $handle, 200))->toContain('rewrite * /yak-notes.js', 'reverse_proxy localhost:8080')
+        ->and(substr($this->snippet, $handle, 600))->toContain('header_down Cache-Control no-cache')
         ->and($handle)->toBeLessThan(strpos($this->snippet, "        handle {\n"));
 });
 
@@ -125,4 +126,20 @@ it('lets only the dashboard read preview responses, with its preview cookie', fu
         ->and($matcher)->toBeLessThan(strpos($this->snippet, 'reverse_proxy {http.request.header.X-Upstream-Host}'))
         ->and($block)->toContain('Access-Control-Allow-Origin https://{{ yak_domain }}', 'Access-Control-Allow-Credentials true', 'defer')
         ->and($this->snippet)->not->toContain('Access-Control-Allow-Origin *');
+});
+
+it('answers a page load with a page that retries when the app does not answer', function () {
+    $errors = substr($this->snippet, strpos($this->snippet, 'handle_errors 502 503 504 {'));
+
+    expect($errors)
+        ->toContain('handle @threadPreview {')
+        ->toContain('header X-Yak-Preview unreachable')
+        ->toContain('@page header_regexp Sec-Fetch-Dest ^(document|iframe)$')
+        ->toContain('frame-ancestors https://{{ yak_domain }}')
+        ->toContain("parent.postMessage({ type: 'yak.preview.unreachable', on: on }, 'https://{{ yak_domain }}');");
+});
+
+it('keeps the directive after the included snippet on a line of its own', function () {
+    // Ansible renders with trim_blocks and strips the last line break of an included file.
+    expect($this->caddyfile)->toContain("{% include 'thread-preview.caddy.j2' %}\n\n    @preview host");
 });

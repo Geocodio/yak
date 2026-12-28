@@ -54,6 +54,38 @@ test('create clones the template and leaves it stopped', function () {
         ->and($thread->fresh()->sandbox_host)->toBe('local');
 });
 
+test('create replaces the container that a start cut off half way left behind', function () {
+    Process::fake([
+        '*copy*' => Process::sequence()
+            ->push(Process::result('', 'Error: Instance "yak-warm-acme" already exists', 1))
+            ->push(Process::result()),
+        '*' => Process::result(),
+    ]);
+    Repository::factory()->create(['slug' => 'widgets', 'sandbox_snapshot' => 'yak-tpl-widgets/v3']);
+    $thread = Thread::factory()->create(['repo' => 'widgets', 'sandbox_container' => 'yak-warm-acme']);
+
+    incusManager()->create($thread);
+
+    Process::assertRan(fn ($p) => implode(' ', $p->command) === 'incus delete yak-warm-acme --force');
+    Process::assertRanTimes(fn ($p) => implode(' ', $p->command) === 'incus copy yak-tpl-widgets/v3 yak-warm-acme', 2);
+});
+
+test('create never deletes a container that may hold work', function (Thread $thread) {
+    Process::fake(['*' => Process::result('', 'Error: Instance "yak-thread-acme" already exists', 1)]);
+    Repository::factory()->create(['slug' => 'widgets', 'sandbox_snapshot' => 'yak-tpl-widgets/v3']);
+
+    expect(fn () => incusManager()->create($thread))->toThrow(SandboxCommandFailed::class, 'already exists');
+
+    Process::assertNotRan(fn ($p) => str_contains(implode(' ', $p->command), 'incus delete'));
+})->with([
+    'a sandbox that ran before' => fn () => Thread::factory()->create(['repo' => 'widgets', 'sandbox_container' => 'yak-thread-acme', 'sandbox_state' => ThreadSandboxState::Destroyed]),
+    'the sandbox of another thread' => function () {
+        Thread::factory()->create(['sandbox_container' => 'yak-thread-acme', 'sandbox_state' => ThreadSandboxState::Running]);
+
+        return Thread::factory()->create(['repo' => 'widgets', 'sandbox_container' => 'yak-thread-acme']);
+    },
+]);
+
 test('pause and resume use incus pause and resume', function () {
     Process::fake();
     $thread = Thread::factory()->create();
@@ -192,6 +224,21 @@ test('exec fails as a transport failure when incus keeps failing to attach', fun
     expect(fn () => incusManager()->exec($thread, ['true']))->toThrow(SandboxCommandFailed::class, 'Failed to retrieve PID');
     Process::assertRanTimes(fn ($process) => in_array('true', $process->command, true), 3);
 });
+
+test('exec names the reason when a retry finds the container paused or stopped', function (string $secondError, string $exception) {
+    Sleep::fake();
+    $thread = Thread::factory()->create();
+
+    Process::fake(['*' => Process::sequence()
+        ->push(Process::result('', 'Error: Failed to retrieve PID of executing child process', 255))
+        ->push(Process::result('', $secondError, 1))]);
+
+    expect(fn () => incusManager()->exec($thread, ['true']))->toThrow(fn (SandboxCommandFailed $thrown) => expect($thrown::class)->toBe($exception)
+        ->and($thrown->getMessage())->toContain($secondError));
+})->with([
+    'paused' => ['Error: Instance is frozen', SandboxFrozen::class],
+    'stopped' => ['Error: Instance is not running', SandboxCommandFailed::class],
+]);
 
 test('available memory counts arc above minimum as free', function () {
     $meminfo = "MemTotal: 100 kB\nMemAvailable:   2048 kB\n";

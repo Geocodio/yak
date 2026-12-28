@@ -2,10 +2,12 @@ import { Link, usePage } from '@inertiajs/react';
 import { BrandMarkIcon, Menu, Tooltip, cn } from '@geocodio/console-ui';
 import { BookOpen, Eye, Layers, Lightbulb, PanelLeftOpen, LayoutList, LogOut, Settings as SettingsIcon, Gauge, Smartphone, Sparkles, Zap } from 'lucide-react';
 import type { ComponentType } from 'react';
+import { YakButton } from '@/ask/YakButton';
 import type { RailPage, RailSection } from '@/components/shell/sections';
 import { isChangelogUnread } from '@/lib/changelogSeen';
 import { YAK_MARK } from '@/lib/brand';
 import { phoneApp } from '@/lib/phoneApp';
+import { useMediaQuery } from '@/lib/useMediaQuery';
 import { changelog, home, ideas, observations } from '@/routes';
 import { index as automationsIndex } from '@/routes/automations';
 import { logOut } from '@/threads/outbox/useOutbox';
@@ -69,13 +71,17 @@ export function IconRail({ active, railPage = null, onSelect, onShowThreads }: {
     const badge = useBadgeCount(props);
     const user = props.auth.user;
     const app = phoneApp();
+    // Below `lg` the yak sits in the bar at the bottom or in the header of a thread.
+    const isWide = useMediaQuery('(min-width: 56.25rem)');
     const isChangelog = url.split(/[?#]/)[0] === changelog.url();
 
     return (
         <div className="flex w-[52px] shrink-0 flex-col items-center gap-2 border-r border-hair py-3" data-testid="icon-rail">
-            <Link href={home.url()} aria-label="Yak home" className="mb-2 flex h-8 w-8 items-center justify-center" data-testid="app-brand">
-                <BrandMarkIcon mark={YAK_MARK} size={22} />
-            </Link>
+            {props.hasAsk ? isWide && <YakButton place="rail" /> : (
+                <Link href={home.url()} aria-label="Yak home" className="mb-2 flex h-8 w-8 items-center justify-center" data-testid="app-brand">
+                    <BrandMarkIcon mark={YAK_MARK} size={22} />
+                </Link>
+            )}
             {onShowThreads ? (
                 <Tooltip label="Show threads" side="right">
                     <button
