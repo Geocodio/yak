@@ -105,9 +105,17 @@ export function restoreStartDraft(
     };
 }
 
-/** The form on another primary repository. An account picked by hand was for the earlier one, so the new one's own takes over. */
-export function onRepository<Form extends { repo: string; repositories: StartRepository[]; claude_account_id: string }>(form: Form, repo: string): Form {
-    return form.repo === repo ? form : { ...form, repo, repositories: form.repositories.filter((extra) => extra.repo !== repo), claude_account_id: '' };
+/**
+ * The form on another primary repository. An account picked by hand was for the earlier one, so the new one's own takes
+ * over, and the model and effort picked for that account go with it.
+ */
+export function onRepository<Form extends { repo: string; repositories: StartRepository[]; claude_account_id: string; model: string | null; effort: string | null }>(form: Form, repo: string): Form {
+    if (form.repo === repo) {
+        return form;
+    }
+    const moved = { ...form, repo, repositories: form.repositories.filter((extra) => extra.repo !== repo) };
+
+    return form.claude_account_id === '' ? moved : { ...moved, claude_account_id: '', model: null, effort: null };
 }
 
 type Picker = NewThreadPageData['picker'];

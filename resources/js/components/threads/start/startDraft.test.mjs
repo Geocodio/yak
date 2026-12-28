@@ -109,6 +109,13 @@ test('another repository drops the account picked by hand, and the same one keep
     assert.equal(onRepository(form, 'acme/site'), form);
 });
 
+test('another repository drops a model only together with the account it was picked for', () => {
+    const picked = { model: 'opus', effort: 'high' };
+
+    assert.deepEqual(onRepository(formOf({ claude_account_id: '2', ...picked }), 'acme/docs'), formOf({ repo: 'acme/docs' }));
+    assert.deepEqual(onRepository(formOf(picked), 'acme/docs'), formOf({ repo: 'acme/docs', ...picked }));
+});
+
 test('an account picked for one repository never reaches another through the draft', () => {
     const saved = draft({ repo: 'acme/site', claudeAccountId: '2' });
 
