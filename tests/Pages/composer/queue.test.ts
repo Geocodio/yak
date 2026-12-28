@@ -58,12 +58,15 @@ test('sends two waiting messages clicked right after each other', async ({ yak, 
     await yak.open('thread/queue/waiting', (props) => {
         props.queuedMessages.push(waiting(2, 'then the changelog'));
     });
+    yak.answer('PATCH', '/threads/thread01/queued-messages/*', () => new Promise<void>(() => {}));
 
     await page.getByTestId('queued-message-send-1').click();
-    await page.getByTestId('queued-message-send-2').click();
-
     await yak.waitForSent('PATCH', '/threads/thread01/queued-messages/1');
+    await page.getByTestId('queued-message-send-2').click();
     await yak.waitForSent('PATCH', '/threads/thread01/queued-messages/2');
+
+    await expect(page.getByTestId('queued-message-2')).toHaveAttribute('data-state', 'sending');
+    await expect(page.getByTestId('queued-message-1')).toHaveAttribute('data-state', 'sending');
 });
 
 for (const [why, reply] of [['the turn could not take it', undefined], ['the server fails', { status: 500, json: {} }]] as const) {
