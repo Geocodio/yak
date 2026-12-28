@@ -149,10 +149,10 @@ class TimeoutAwaitingCiCommand extends Command
 
         foreach ($expired as $task) {
             $checks = (array) $task->default_branch_wait_checks;
-
             $isForFix = filled($task->awaited_fix_task_ids);
 
-            $task->update(['status' => TaskStatus::Failed, 'completed_at' => now()]);
+            // The wait ends with the stop. A retry that waits for CI again would otherwise count as overdue at once.
+            $task->update(['status' => TaskStatus::Failed, 'completed_at' => now(), 'waiting_on_default_branch_at' => null, 'default_branch_wait_checks' => null]);
 
             TaskLogger::warning($task, $isForFix ? 'Task failed -- the fix in another thread did not merge in time' : 'Task failed -- the default branch kept failing the same checks', ['checks' => $checks]);
 
