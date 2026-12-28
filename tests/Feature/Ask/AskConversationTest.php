@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 
 require_once __DIR__ . '/../../Support/AskHelpers.php';
 
@@ -42,6 +43,19 @@ describe('one question', function (): void {
         Queue::assertPushed(AdvanceAskJob::class, 1);
     });
 
+    test('a question that the page sends twice is asked once, and the same words later are a new question', function (): void {
+        $this->actingAs($this->person);
+        $body = ['question' => 'What is open?', 'send_key' => (string) Str::uuid()];
+        $first = $this->postJson('/ask/messages', $body)->assertCreated()->json('message.id');
+
+        $this->postJson('/ask/messages', $body)->assertCreated()->assertJsonPath('message.id', $first);
+        $this->postJson('/ask/messages', [...$body, 'send_key' => (string) Str::uuid()])->assertCreated();
+        $this->actingAs(User::factory()->create())->postJson('/ask/messages', $body)->assertCreated();
+
+        expect($this->person->askMessages()->count())->toBe(2)->and(AskMessage::query()->count())->toBe(3);
+        $this->postJson('/ask/messages', ['question' => 'A', 'send_key' => 'x'])->assertUnprocessable();
+    });
+
     test('Claude starts without tools of its own, as its own user, and holds a placeholder and no secret', function (): void {
         askYak($this->person);
         $session = askSessionOf($this->person);
@@ -50,7 +64,7 @@ describe('one question', function (): void {
         expect($start['uid'])->toBe(20000 + $session->id)
             ->and($start['container'])->toStartWith('yak-ask-room-')
             ->and($start['start']['conversation'])->toBeTrue()
-            ->and(array_column($start['start']['yakTools'], 'name'))->toBe(['find_threads', 'read_thread', 'run_in_repository'])
+            ->and(array_column($start['start']['yakTools'], 'name'))->toBe(['find_threads', 'read_thread', 'run_in_repository', 'show_picture'])
             ->and($start['start']['model'])->toContain('sonnet')
             ->and($start['start']['placeholder'])->toStartWith('yakph-')
             ->and(json_encode($start))->not->toContain('sk-ant-');
@@ -458,6 +472,27 @@ test('a deleted person leaves no question, and the sweep ends what still runs', 
     Queue::assertPushed(CloseAskSessionJob::class, fn (CloseAskSessionJob $job): bool => $job->sessionId === $session->id);
 });
 
+test('a question that is asked again right after Stop still counts what it used', function (): void {
+    $message = askYak($this->person);
+    $session = askSessionOf($this->person);
+    app(AskConversation::class)->stop($message);
+    app(AskConversation::class)->ask($this->person, $message->question, insteadOf: $message->id);
+    $this->travel(20)->seconds();
+    $this->artisan('yak:ask-sweep')->assertSuccessful();
+
+    askClaudeSays($session, askClaudeAnswers('Half', 0.03));
+    expect(TaskRun::query()->where('kind', TaskRunKind::Ask)->sole()->recorded_cost_usd)->toEqual(0.03);
+
+    // Without its last line the next question does not wait for longer than a minute.
+    askNext($this->person);
+    $again = $this->person->askMessages()->sole();
+    app(AskConversation::class)->stop($again);
+    app(AskConversation::class)->ask($this->person, 'Again?', insteadOf: $again->id);
+    $this->travel(61)->seconds();
+    $this->artisan('yak:ask-sweep')->assertSuccessful();
+    expect($session->refresh()->ended_at)->not->toBeNull();
+});
+
 test('an ended session leaves no text in Redis and no process in the room', function (): void {
     askYak($this->person);
     $session = askSessionOf($this->person);
@@ -475,7 +510,7 @@ describe('seven days', function (): void {
         $this->travel(7)->days();
         $this->travel(1)->minutes();
 
-        $this->actingAs($this->person)->getJson('/ask/messages')->assertOk()->assertExactJson(['messages' => []]);
+        $this->actingAs($this->person)->getJson('/ask/messages')->assertOk()->assertJsonPath('messages', []);
         $this->artisan('yak:ask-sweep')->assertSuccessful();
 
         expect(AskMessage::query()->count())->toBe(0)

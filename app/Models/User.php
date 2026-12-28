@@ -123,7 +123,7 @@ class User extends Authenticatable
      */
     public function askMessages(): HasMany
     {
-        return $this->hasMany(AskMessage::class)->where('created_at', '>', now()->subDays((int) config('yak.ask.keep_days')));
+        return $this->hasMany(AskMessage::class)->chaperone()->where('created_at', '>', now()->subDays((int) config('yak.ask.keep_days')));
     }
 
     /**

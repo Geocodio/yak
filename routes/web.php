@@ -28,6 +28,8 @@ use App\Http\Controllers\Api\Cli\ThreadLookupController;
 use App\Http\Controllers\AppEmbed\SessionController as AppEmbedSessionController;
 use App\Http\Controllers\ArtifactController;
 use App\Http\Controllers\AskController;
+use App\Http\Controllers\AskPictureController;
+use App\Http\Controllers\AskThreadController;
 use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\Auth\LinearOAuthController;
 use App\Http\Controllers\Automations\AutomationController;
@@ -442,6 +444,9 @@ Route::middleware(['auth'])->group(function () {
     Route::middleware(EnsureAskIsOn::class)->prefix('ask')->name('ask.')->group(function (): void {
         Route::get('messages', [AskController::class, 'index'])->name('index');
         Route::post('messages', [AskController::class, 'store'])->middleware('throttle:30,1')->name('store');
+        Route::get('pictures/{picture}', AskPictureController::class)->whereNumber('picture')->name('pictures.show');
+        Route::post('seen', [AskController::class, 'seen'])->name('seen');
+        Route::post('threads', AskThreadController::class)->middleware('throttle:30,1')->name('threads.store');
         Route::post('messages/{message}/stop', [AskController::class, 'stop'])->whereNumber('message')->name('stop');
     });
     Route::get('pr-reviews', PrReviewFeedbackController::class)->name('pr-reviews');

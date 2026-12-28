@@ -35,9 +35,20 @@ test('nobody else reaches the conversation by its address', function (User $othe
     $other->save();
     $this->actingAs($other);
 
-    $this->getJson('/ask/messages')->assertOk()->assertExactJson(['messages' => []]);
+    $this->getJson('/ask/messages')->assertOk()->assertJsonPath('messages', [])->assertDontSee('zanzibar');
     $this->postJson("/ask/messages/{$this->message->id}/stop")->assertNotFound();
 })->with('others');
+
+test('a page of somebody who was logged in before reads and sends nothing here', function (): void {
+    $other = User::factory()->create();
+    $this->actingAs($other);
+
+    $this->getJson('/ask/messages', ['X-Ask-Person' => (string) $this->person->id])->assertConflict();
+    $this->postJson('/ask/messages', ['question' => 'zanzibar'], ['X-Ask-Person' => (string) $this->person->id])->assertConflict();
+    $this->postJson('/ask/threads', [], ['X-Ask-Person' => (string) $this->person->id])->assertConflict();
+    expect($other->askMessages()->count())->toBe(0);
+    $this->getJson('/ask/messages', ['X-Ask-Person' => (string) $other->id])->assertOk();
+});
 
 test('nobody else hears its live updates', function (User $other): void {
     $other->save();

@@ -1,6 +1,7 @@
 /** The only list of hotkeys. Components bind a key through `PaletteAction.shortcut`, never directly. */
 export const SHORTCUTS = {
     openPalette: { keys: ['mod', 'K'], label: 'Open the command palette', group: 'General' },
+    askYak: { keys: ['mod', 'J'], label: 'Your conversation with Yak', group: 'General' },
     showShortcuts: { keys: ['?'], label: 'Keyboard shortcuts', group: 'General' },
     newThread: { keys: ['mod', 'shift', 'O'], label: 'New thread', group: 'General' },
     toggleSidebar: { keys: ['['], label: 'Toggle the sidebar', group: 'General' },
@@ -85,13 +86,16 @@ export function createSequenceMatcher(timeoutMilliseconds: number): (key: string
 }
 
 /** The `mod` shortcut a keydown stands for. These work while the user types too. */
-export function modifierShortcut(event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>): 'openPalette' | 'newThread' | null {
+export function modifierShortcut(event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>): 'openPalette' | 'newThread' | 'askYak' | null {
     if ((!event.metaKey && !event.ctrlKey) || event.altKey) {
         return null;
     }
     const pressed = event.key.toUpperCase();
     if (pressed === SHORTCUTS.openPalette.keys[1]) {
         return 'openPalette';
+    }
+    if (pressed === SHORTCUTS.askYak.keys[1] && !event.shiftKey) {
+        return 'askYak';
     }
 
     return event.shiftKey && pressed === SHORTCUTS.newThread.keys[2] ? 'newThread' : null;

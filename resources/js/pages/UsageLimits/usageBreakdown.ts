@@ -10,6 +10,7 @@ export const GROUPS: { key: UsageGroup; label: string; color: string; item: stri
     { key: 'fast', label: 'Fast reviews', color: 'color-mix(in oklab, var(--brand) 45%, var(--panel))', item: 'Pull request' },
     { key: 'thread', label: 'Thread work', color: 'var(--accent)', item: 'Thread' },
     { key: 'setup', label: 'Setup', color: 'var(--text-3)', item: 'Repository setup' },
+    { key: 'ask', label: 'Ask Yak', color: 'var(--ask)', item: 'Only yours are listed' },
 ];
 
 export const periodLabel = (days: number): string => (days % 7 === 0 && days > 14 ? `${days / 7} weeks` : `${days} days`);
@@ -20,7 +21,7 @@ export type BreakdownRow = { key: UsageGroup; label: string; color: string; runs
 
 export type Breakdown = { total: number; runs: number; rows: BreakdownRow[] };
 
-/** The four kinds of work of one account over one period, each with its share of the total. */
+/** The kinds of work of one account over one period, each with its share of the total. */
 export function breakdownFor(periods: UsagePeriod[], accountId: number, days: number): Breakdown {
     const period = periods.find((entry) => entry.accountId === accountId && entry.days === days);
     const total = GROUPS.reduce((sum, group) => sum + (period?.groups[group.key].costUsd ?? 0), 0);
@@ -29,7 +30,7 @@ export function breakdownFor(periods: UsagePeriod[], accountId: number, days: nu
         const { runs, costUsd } = period?.groups[group.key] ?? { runs: 0, costUsd: 0 };
 
         return { key: group.key, label: group.label, color: group.color, runs, costUsd, perRun: runs > 0 ? costUsd / runs : null, percent: total > 0 ? Math.round((costUsd / total) * 100) : 0 };
-    });
+    }).filter((row) => row.key !== 'ask' || row.runs > 0); // Nobody asks while Ask Yak is off.
 
     return { total, runs: rows.reduce((sum, row) => sum + row.runs, 0), rows };
 }

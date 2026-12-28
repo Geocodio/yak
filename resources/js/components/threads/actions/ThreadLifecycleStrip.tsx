@@ -5,6 +5,7 @@ import { JobFailure } from '@/components/async/JobFailure';
 import { PendingAction } from '@/components/async/PendingAction';
 import { refreshThreadList } from '@/lib/threadStar';
 import { closeThread, deleteThread, giveBackClosingThread, releaseThreadRow } from '@/lib/threadLifecycle';
+import { holdChannel } from '@/components/async/useLiveProps';
 import { getEcho } from '@/threads/realtime/echo';
 import { pollWhileVisible } from '@/threads/realtime/pollWhileVisible';
 import { WAITING_POLL_MS } from '@/components/async/asyncState';
@@ -91,11 +92,12 @@ function useDeleteWatcher(isPending: boolean): void {
 
         const channel = `user.${userId}`;
         const subscription = echo.private(channel).listen('.remote.changed', reload);
+        const release = holdChannel(channel);
 
         return () => {
             stopPolling();
-            subscription.stopListening('.remote.changed');
-            echo.leave(channel);
+            subscription.stopListening('.remote.changed', reload);
+            release();
         };
     }, [isPending, userId]);
 }

@@ -35,6 +35,13 @@ test('it returns an error result when is_error is true', async () => {
   assert.deepEqual(await pending, { content: [{ type: 'text', text: 'no such thread' }], isError: true });
 });
 
+test('it hands Claude the image of a tool result to look at', async () => {
+  const { yak, byName } = setup();
+  const pending = byName('list_threads').handler({});
+  yak.resolveToolResult({ call_id: 'call-1', is_error: false, content: 'the page', image: { data: 'AAAA', mimeType: 'image/webp' } });
+  assert.deepEqual(await pending, { content: [{ type: 'text', text: 'the page' }, { type: 'image', data: 'AAAA', mimeType: 'image/webp' }] });
+});
+
 test('it times out after timeoutMs with an error result and forgets the call', async (context) => {
   context.mock.timers.enable({ apis: ['setTimeout'] });
   const { yak, byName } = setup({ timeoutMs: 50 });

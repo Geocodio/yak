@@ -2,6 +2,8 @@ import { Link, usePage } from '@inertiajs/react';
 import { cn } from '@geocodio/console-ui';
 import { Menu as MenuIcon, MessagesSquare, ScanSearch, SquarePen, type LucideIcon } from 'lucide-react';
 import type { MouseEvent } from 'react';
+import { YakButton } from '@/ask/YakButton';
+import { useMediaQuery } from '@/lib/useMediaQuery';
 import { isThreadsSectionUrl, threadIdOfUrl } from '@/components/shell/threadUrl';
 import { isActive, openMobileNav, openNewThread } from '@/components/Sidebar';
 import { useBadgeCount } from '@/components/shell/useThreadList';
@@ -43,6 +45,7 @@ function SlotContent({ icon: Icon, label, isActive: isCurrent, badge = null }: {
 export function MobileTabBar() {
     const { props, url } = usePage<SharedProps>();
     const badge = useBadgeCount(props);
+    const isWide = useMediaQuery('(min-width: 56.25rem)');
 
     if (threadIdOfUrl(url) !== null) {
         return null;
@@ -62,13 +65,14 @@ export function MobileTabBar() {
 
     return (
         <nav aria-label="Main" className="ui-tab-bar relative z-10 shrink-0 border-t border-hair bg-panel pb-[env(safe-area-inset-bottom)] lg:hidden" data-testid="mobile-tab-bar">
-            <div className="mx-auto grid max-w-[560px] grid-cols-4 px-1">
+            <div className={cn('mx-auto grid max-w-[560px] px-1', props.hasAsk ? 'grid-cols-5' : 'grid-cols-4')}>
                 <Link href={home.url()} {...link(isThreads)} data-testid="mobile-tab-tasks">
                     <SlotContent icon={MessagesSquare} label="Threads" isActive={isThreads} badge={badge} />
                 </Link>
                 <button type="button" onClick={() => openNewThread()} className={tone(false)} data-testid="tab-new-task">
                     <SlotContent icon={SquarePen} label="New thread" isActive={false} />
                 </button>
+                {props.hasAsk && !isWide && <YakButton place="bar" />}
                 <Link href={prReviews.url()} {...link(isReviews)} data-testid="mobile-tab-reviews">
                     <SlotContent icon={ScanSearch} label="Reviews" isActive={isReviews} />
                 </Link>

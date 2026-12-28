@@ -69,6 +69,7 @@ export default defineConfig({
             { slug: 'pr-review' },
             { slug: 'video-walkthroughs' },
             { slug: 'dashboard' },
+            { slug: 'ask-yak' },
             { slug: 'automations' },
           ],
         },
