@@ -43,9 +43,6 @@ class DefaultBranchCi
 
     private const array PASSING_CONCLUSIONS = ['success', 'skipped', 'neutral'];
 
-    /** Enough lines of a job log to hold every failed test of a run. */
-    private const int LOG_LINES = 5000;
-
     /** Time for the logs of all failed jobs together. A webhook job asks, and it must still have time to act on the answer. */
     private const int SECONDS_FOR_LOGS = 6;
 
@@ -539,7 +536,7 @@ class DefaultBranchCi
     private function failingTests(Repository $repository, int $jobId, CarbonInterface $logsEndAt): ?array
     {
         $secondsLeft = (int) now()->diffInSeconds($logsEndAt);
-        $log = $secondsLeft < 1 ? null : $this->gitHub->getJobLogExcerpt((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $jobId, self::LOG_LINES, timeoutSeconds: min(5, $secondsLeft));
+        $log = $secondsLeft < 1 ? null : $this->gitHub->getJobLogExcerpt((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $jobId, GitHubAppService::FULL_LOG_LINES, timeoutSeconds: min(5, $secondsLeft));
 
         if ($log === null) {
             return null;
