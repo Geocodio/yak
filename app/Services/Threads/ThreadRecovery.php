@@ -17,6 +17,7 @@ use App\Models\ReviewAddressRound;
 use App\Models\TaskAttachment;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
@@ -27,6 +28,7 @@ use App\Services\Stacks\SubThreadState;
 use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\Preview\ThreadPreviewRestore;
+use App\Services\Threads\PullRequests\ConflictFixes;
 use App\Services\Threads\PullRequests\OpenPullRequest;
 use App\Services\Threads\Reviews\ReviewAddressFlow;
 use App\Services\Walkthroughs\WalkthroughTurn;
@@ -128,8 +130,11 @@ class ThreadRecovery
             'Continue. The last turn ended before you ' . ($wasRead ? 'finished' : 'read') . " its request, which was:\n\n" . SpeakerLine::quoted((string) $failedRun->prompt),
             $speaker->user?->is($user) === true ? 'Continue.' : $prompt?->text,
             $intent,
-            function (ThreadTurnMessage $message) use ($failedRun, $movePlan, $prompt): void {
+            function (ThreadTurnMessage $message) use ($thread, $failedRun, $movePlan, $prompt): void {
                 $movePlan($message);
+                // The page and the end of the turn find a conflict fix by the turn that its row names.
+                ThreadRepository::query()->where('thread_id', $thread->id)->where('conflict_fix_run_id', $failedRun->id)->get()
+                    ->each(fn (ThreadRepository $row) => app(ConflictFixes::class)->started($row, $thread, TaskRun::query()->findOrFail($message->task_run_id)));
                 TaskAttachment::query()->withoutGlobalScopes()
                     ->whereIn('thread_turn_message_id', ThreadTurnMessage::query()->where('task_run_id', $failedRun->id)->select('id'))
                     ->update(['thread_turn_message_id' => $message->id]);

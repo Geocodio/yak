@@ -25,6 +25,7 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\ActiveRequester;
+use App\Services\Threads\PullRequests\ConflictFixes;
 use App\Services\Threads\PullRequests\RepositoryCiRetry;
 use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
 use App\Services\Threads\Reviews\ReviewAddressFlow;
@@ -256,6 +257,17 @@ it('still says that CI fails when the retry of a CI fix changes nothing', functi
         ->and($run->prompt)->toContain('Expected 2, got 3');
     Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job): bool => str_starts_with($job->message, 'CI is still failing on '));
 })->with(['before Claude read it' => 0, 'after Claude started' => 3]);
+
+it('shows the retry of a merge conflict fix as that fix', function () {
+    $row = ThreadRepository::factory()->for($this->thread)->changes()->withPullRequest(214)->create(['repo' => 'web']);
+    $failed = failedLaterRequest(['kind' => TaskRunKind::RepositoryEvent, 'turn_state' => TurnState::Failed, 'last_result_event' => null, 'prompt' => RepositoryTurnPrompts::mergeConflicts($row, 'main')]);
+    $row->forceFill(['conflict_fix_run_id' => $failed->id, 'conflict_fix_state' => null])->save();
+
+    $run = pressRetryOnFailedRequest();
+
+    expect($row->refresh()->conflict_fix_run_id)->toBe($run->id)
+        ->and(ConflictFixes::progressOf($row))->toBe('fixing');
+});
 
 it('takes the plan of a failed address turn along, so its finished fixes still get their replies', function (int $assistantTurns) {
     $failed = failedLaterRequest(['turn_state' => TurnState::Failed, 'assistant_turns' => $assistantTurns, 'last_result_event' => null], ReviewAddressFlow::INTENT_ADDRESS);
