@@ -17,8 +17,10 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Macs\MacAccess;
 use App\Services\Macs\MacLine;
+use App\Services\Macs\MacRunFiles;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
@@ -35,6 +37,8 @@ beforeEach(function (): void {
     $this->freezeSecond();
     Storage::fake('artifacts');
     $this->repository = Repository::factory()->create(['slug' => 'acme/widgets', 'mac_builds_enabled' => true]);
+    // The sweep ran a moment ago, so it trusts that a quiet Mac is silent.
+    Cache::put('mac-line:swept-at', now()->getTimestamp());
 });
 
 function line(): MacLine
@@ -456,6 +460,81 @@ test('a report takes as many queries with many waiting runs as with one', functi
     expect($count(5))->toBe($count(1));
 });
 
+test('a report loads only the columns of threads and turns that it reads', function () {
+    $mac = BuildMac::factory()->create();
+    lineRun(attributes: ['task_run_id' => TaskRun::factory()->create(['turn_state' => TurnState::Running])->id]);
+
+    $run = macReport($mac)['run'];
+
+    expect(array_keys($run->thread->getAttributes()))->toEqualCanonicalizing(['id', 'public_id', 'root_thread_id', 'status', 'repo'])
+        ->and(array_keys($run->taskRun->getAttributes()))->toEqualCanonicalizing(['id', 'turn_state']);
+});
+
+test('the VMs of a repository without Mac builds go, after the stop of a run in them', function (Closure $off) {
+    $mac = BuildMac::factory()->create(['slots' => 2]);
+    $idle = Thread::factory()->create();
+    lineFinished($idle, 1);
+    $busy = Thread::factory()->create();
+    $run = lineActive($mac, $busy);
+    $off();
+
+    $orders = macReport($mac, [$idle, $busy], [$run->id => 'running']);
+
+    expect($orders)->toMatchArray(['stopRuns' => [$run->id], 'deleteVms' => [$idle->public_id]]);
+    line()->finish($run, MacRunState::Stopped, null, null);
+    expect(macReport($mac, [$busy])['deleteVms'])->toBe([$busy->public_id]);
+})->with([
+    'switch off' => [fn () => Repository::query()->update(['mac_builds_enabled' => false])],
+    'repository gone' => [fn () => Repository::query()->delete()],
+]);
+
+// Eviction with several Macs
+
+test('a full Mac evicts nothing while another has room, and still runs a younger run in its own VM', function () {
+    [$full, $free] = BuildMac::factory()->count(2)->create()->all();
+    $warm = Thread::factory()->create();
+    lineFinished($warm, 1);
+    $free->update(['vms' => []]);
+    $older = lineRun();
+    $younger = lineRun($warm);
+
+    $orders = macReport($full, [$warm]);
+
+    expect($orders['deleteVms'])->toBe([])
+        ->and($orders['run']?->id)->toBe($younger->id)
+        ->and(macReport($free)['run']?->id)->toBe($older->id);
+});
+
+test('a full Mac evicts when no other has room', function (Closure $other) {
+    $full = BuildMac::factory()->create();
+    $other();
+    $warm = Thread::factory()->create();
+    lineFinished($warm, 1);
+    lineRun();
+
+    expect(macReport($full, [$warm])['deleteVms'])->toBe([$warm->public_id]);
+})->with([
+    'none' => [fn () => null],
+    'silent' => [fn () => BuildMac::factory()->silent()->create()],
+    'paused' => [fn () => BuildMac::factory()->paused()->create()],
+    'a full disk' => [fn () => BuildMac::factory()->create(['free_disk_bytes' => 0])],
+    'its slot holds a VM' => [fn () => BuildMac::factory()->create(['vms' => ['abc']])],
+    'its slot holds a claimed run' => [fn () => lineActive(BuildMac::factory()->create())],
+]);
+
+test('a full Mac evicts once the Mac with room stops reporting', function () {
+    [$full] = BuildMac::factory()->count(2)->create()->all();
+    $warm = Thread::factory()->create();
+    lineFinished($warm, 1);
+    $run = lineRun();
+    expect(macReport($full, [$warm])['deleteVms'])->toBe([]);
+
+    $this->travel(BuildMac::SILENT_SECONDS + 1)->seconds();
+
+    expect(macReport($full, [$warm])['deleteVms'])->toBe([$warm->public_id])
+        ->and(macReport($full)['run']?->id)->toBe($run->id);
+});
+
 // Stop and finish
 
 test('stop ends a waiting run, asks an active one and leaves a finished one', function () {
@@ -547,6 +626,48 @@ test('the sweep fails waiting runs that no Mac can serve', function (array $macs
     'full disk with a VM' => [[['free_disk_bytes' => 0, 'vms' => ['abc']]], null],
     'all slots busy' => [[[]], null],
 ]);
+
+test('the sweep ends a run as stopped when its stop is not confirmed for two minutes', function (int $seconds, MacRunState $state) {
+    $run = lineActive(BuildMac::factory()->create());
+    $run->update(['stop_requested_at' => now()->subSeconds($seconds)]);
+
+    line()->sweep();
+
+    expect($run->fresh())->state->toBe($state)->error->toBeNull();
+})->with([[119, MacRunState::Running], [121, MacRunState::Stopped]]);
+
+test('a Mac with an active run can still serve, so a waiting run keeps waiting', function (array $mac) {
+    allowMac();
+    lineActive(BuildMac::factory()->create($mac));
+    $waiting = lineRun();
+
+    line()->sweep();
+
+    expect($waiting->fresh()->state)->toBe(MacRunState::Waiting)
+        ->and(line()->queue(Thread::factory()->create(), 'make', ['.'], archive())->state)->toBe(MacRunState::Waiting);
+})->with(['with a problem' => [['problem' => 'No licence']], 'with a full disk' => [['free_disk_bytes' => 0]]]);
+
+test('a sweep after a pause does not take quiet Macs for silent ones', function (?int $sweptSecondsAgo, bool $trusts) {
+    $sweptSecondsAgo === null ? Cache::forget('mac-line:swept-at') : Cache::put('mac-line:swept-at', now()->subSeconds($sweptSecondsAgo)->getTimestamp());
+    $mac = BuildMac::factory()->silent()->create();
+    $active = lineActive($mac);
+    $waiting = lineRun();
+    $late = lineActive($mac, state: MacRunState::Starting);
+    $late->update(['claimed_at' => now()->subHour()]);
+    $abandoned = lineRun(Thread::factory()->closed()->create());
+
+    line()->sweep();
+
+    expect($active->fresh()->error)->toBe($trusts ? MAC_SILENT : null)
+        ->and($waiting->fresh()->error)->toBe($trusts ? MAC_NONE_ANSWERS : null)
+        ->and($late->fresh()->error)->toBe($trusts ? MAC_SILENT : MAC_TOO_LONG)
+        ->and($abandoned->fresh()->state)->toBe(MacRunState::Stopped);
+
+    $this->travel(30)->seconds();
+    line()->sweep();
+
+    expect($active->fresh()->error)->toBe(MAC_SILENT)->and($waiting->fresh()->error)->toBe(MAC_NONE_ANSWERS);
+})->with([[null, false], [61, false], [60, true], [30, true]]);
 
 test('the sweep is scheduled every thirty seconds', function () {
     $event = collect(app(Schedule::class)->events())->first(fn (Event $event): bool => str_contains((string) $event->command, 'yak:mac-runs'));
@@ -776,7 +897,8 @@ test('queue refuses with a sentence and leaves no row or file', function (Closur
 
     expect(refusedWith(fn () => line()->queue($thread, 'make', ['.'], $archive, $minutes)))->toBe($sentence)
         ->and(MacRun::count())->toBe($rows)
-        ->and(Storage::disk('artifacts')->allFiles())->toBe([]);
+        ->and(Storage::disk('artifacts')->allFiles())->toBe([])
+        ->and(File::exists($archive))->toBeFalse();
 })->with([
     'access' => [fn () => allowMac(refusal: 'No.'), 'No.'],
     'no Mac answers' => [fn (BuildMac $mac) => $mac->update(['state' => 'paused']), 'No Mac answers right now. Finish without one and tell the person.'],
@@ -789,6 +911,19 @@ test('queue refuses with a sentence and leaves no row or file', function (Closur
     }, 'The files are larger than 1 GB.'],
     'no minutes' => [fn () => null, 'A Mac run takes 1 to 120 minutes.', 0],
     'too many minutes' => [fn () => null, 'A Mac run takes 1 to 120 minutes.', 121],
+]);
+
+test('queue refuses a command or paths past their limits', function (string $command, array $paths, ?string $sentence) {
+    allowMac();
+    BuildMac::factory()->create();
+
+    expect(refusedWith(fn () => line()->queue(Thread::factory()->create(), $command, $paths, archive())))->toBe($sentence);
+})->with([
+    'a command of 16 KB' => [str_repeat('a', 16 * 1024), ['.'], null],
+    'a longer command' => [str_repeat('a', 16 * 1024 + 1), ['.'], 'The command is longer than 16 KB. Put it in a script in the repository.'],
+    '50 paths of 255 characters' => ['make', array_fill(0, 50, str_repeat('é', 255)), null],
+    '51 paths' => ['make', array_fill(0, 51, 'a'), 'A Mac run takes at most 50 paths of 255 characters.'],
+    'a path of 256 characters' => ['make', [str_repeat('a', 256)], 'A Mac run takes at most 50 paths of 255 characters.'],
 ]);
 
 test('a move that fails leaves no row', function () {
@@ -836,6 +971,24 @@ test('the sweep drops files that a queue left behind an hour ago', function () {
 
     expect(Storage::disk('artifacts')->allFiles())->toBe(['mac-incoming/new']);
 });
+
+test('staged files are new, whatever time the archive had', function () {
+    $archive = archive();
+    touch($archive, time() - 7200);
+
+    $staged = app(MacRunFiles::class)->stage($archive);
+    clearstatcache();
+
+    expect(filemtime($staged))->toBeGreaterThan(time() - 60);
+});
+
+test('the sweep passes over a staged file that vanishes while it looks', function () {
+    $disk = Mockery::mock(Storage::disk('artifacts'));
+    $disk->shouldReceive('files')->andReturn(['mac-incoming/gone']);
+    Storage::set('artifacts', $disk);
+
+    line()->sweep();
+})->throwsNoExceptions();
 
 test('a place in line counts the waiting runs before it', function () {
     lineActive(BuildMac::factory()->create());

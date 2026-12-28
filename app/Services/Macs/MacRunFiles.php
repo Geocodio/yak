@@ -47,6 +47,9 @@ class MacRunFiles
             throw new RuntimeException('Could not store the files of a Mac run.');
         }
 
+        // A move keeps the old time, and the sweep goes by the time.
+        touch($staged);
+
         return $staged;
     }
 
@@ -70,7 +73,10 @@ class MacRunFiles
         $disk = Storage::disk('artifacts');
 
         foreach ($disk->files(self::INCOMING) as $file) {
-            if ($disk->lastModified($file) < now()->subHour()->getTimestamp()) {
+            // False for a file that a queue took since the listing.
+            $modified = @filemtime($disk->path($file));
+
+            if ($modified !== false && $modified < now()->subHour()->getTimestamp()) {
                 $disk->delete($file);
             }
         }
@@ -178,7 +184,7 @@ class MacRunFiles
                 $newTotal = $total + $size - $skip;
 
                 if ($newTotal > $maxBytes) {
-                    $this->refuse(413, 'payload_too_large', 'The results are too large.');
+                    $this->refuse(413, 'results_too_large', 'The results are too large.');
                 }
 
                 // Committed only after the write: a failed write leaves the count as it was.
@@ -238,7 +244,10 @@ class MacRunFiles
         fclose($old);
         fclose($new);
 
-        if (! File::move($path, $replaced) || ! File::move("{$path}.new", $path)) {
+        // A second name for the old log, so that `log.txt` is there the whole time. An earlier attempt may have left one.
+        File::delete($replaced);
+
+        if (! link($path, $replaced) || ! File::move("{$path}.new", $path)) {
             throw new RuntimeException('Could not write the log of a Mac run.');
         }
 

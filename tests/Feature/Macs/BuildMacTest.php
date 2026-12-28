@@ -32,10 +32,13 @@ it('has disk for a new VM from 60 GB free', function () {
 it('can serve when it takes work and has disk for a VM or holds one', function () {
     $full = ['free_disk_bytes' => 0];
 
-    expect(BuildMac::factory()->create()->canServe())->toBeTrue()
-        ->and(BuildMac::factory()->create($full + ['vms' => ['abc']])->canServe())->toBeTrue()
-        ->and(BuildMac::factory()->create($full)->canServe())->toBeFalse()
-        ->and(BuildMac::factory()->paused()->create(['vms' => ['abc']])->canServe())->toBeFalse();
+    expect(BuildMac::factory()->create()->canServe(false))->toBeTrue()
+        ->and(BuildMac::factory()->create($full + ['vms' => ['abc']])->canServe(false))->toBeTrue()
+        ->and(BuildMac::factory()->create($full)->canServe(false))->toBeFalse()
+        ->and(BuildMac::factory()->paused()->create(['vms' => ['abc']])->canServe(false))->toBeFalse()
+        ->and(BuildMac::factory()->create($full + ['problem' => 'No licence'])->canServe(true))->toBeTrue()
+        ->and(BuildMac::factory()->paused()->create()->canServe(true))->toBeFalse()
+        ->and(BuildMac::factory()->silent()->create()->canServe(true))->toBeFalse();
 });
 
 it('lists the threads whose VM it holds and hides its token', function () {

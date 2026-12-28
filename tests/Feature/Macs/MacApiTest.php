@@ -270,6 +270,24 @@ it('keeps both ends of a log of 11 MB', function (): void {
         ->and($run->refresh()->log_bytes)->toBe(11 * MEGABYTE + 7);
 });
 
+it('never leaves a log without its file while it cuts it', function (): void {
+    $run = apiRun();
+    foreach (range(0, 9) as $index) {
+        sendPart($run, 'log', $index * MEGABYTE, str_repeat('a', MEGABYTE))->assertOk();
+    }
+    $path = app(MacRunFiles::class)->folder($run) . '/log.txt';
+    File::partialMock()->shouldReceive('move')->andReturnUsing(function (string $from, string $to) use ($path): bool {
+        $moved = rename($from, $to);
+        expect(file_exists($path))->toBeTrue();
+
+        return $moved;
+    });
+
+    sendPart($run, 'log', 10 * MEGABYTE, 'the end')->assertOk();
+
+    expect(File::glob("{$path}.*"))->toBe([]);
+});
+
 it('refuses a part over its limit and stores nothing', function (string $kind, int $limit): void {
     $run = apiRun();
 
@@ -283,7 +301,7 @@ it('refuses results over 500 MB in total and leaves the file as it was', functio
     $run = apiRun(attributes: ['results_bytes' => 500 * MEGABYTE - 4]);
     Storage::disk('artifacts')->put($run->folder() . '/results.tar.gz', 'untouched');
 
-    sendPart($run, 'results', 500 * MEGABYTE - 4, 'hello')->assertStatus(413)->assertJsonPath('error', 'payload_too_large');
+    sendPart($run, 'results', 500 * MEGABYTE - 4, 'hello')->assertStatus(413)->assertJsonPath('error', 'results_too_large');
 
     expect(storedFile($run, 'results.tar.gz'))->toBe('untouched')
         ->and($run->refresh()->results_bytes)->toBe(500 * MEGABYTE - 4);

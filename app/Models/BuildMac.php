@@ -94,9 +94,16 @@ class BuildMac extends Model
         return $this->free_disk_bytes >= self::MIN_FREE_DISK_BYTES;
     }
 
-    /** Whether some run can run here: in a new VM, or in one that is already there. */
-    public function canServe(): bool
+    /**
+     * Whether some run can run here, now or later: in a new VM, or in one that is already there. A Mac that works on a
+     * run can, whatever else it reports, because that run ends by its time limit.
+     */
+    public function canServe(bool $hasActiveRun): bool
     {
+        if ($hasActiveRun) {
+            return $this->state === BuildMacState::Active && $this->answers();
+        }
+
         return $this->takesWork() && ($this->hasDiskForVm() || $this->vmThreadIds() !== []);
     }
 

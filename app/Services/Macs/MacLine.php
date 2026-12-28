@@ -32,6 +32,12 @@ class MacLine
 
     public const int MAX_MINUTES = 120;
 
+    public const int MAX_COMMAND_BYTES = 16 * 1024;
+
+    public const int MAX_PATHS = 50;
+
+    public const int MAX_PATH_CHARACTERS = 255;
+
     /** A VM without a run for this long is deleted. */
     private const int IDLE_MINUTES = 20;
 
@@ -40,6 +46,14 @@ class MacLine
 
     /** How long past its own limit a running run may take to report its end. */
     private const int GRACE_MINUTES = 5;
+
+    /** A run whose stop the Mac has not confirmed for this long is stopped without it. */
+    private const int STOP_MINUTES = 2;
+
+    /** After a pause of the sweep longer than this, Yak may have missed the reports, so no Mac counts as silent. */
+    private const int SWEEP_GAP_SECONDS = 60;
+
+    private const string SWEPT_AT = 'mac-line:swept-at';
 
     public function __construct(
         private readonly MacAccess $access,
@@ -50,21 +64,23 @@ class MacLine
     /**
      * Queues a command of the thread, and takes the archive over.
      *
-     * @param  list<string>  $paths
-     *
      * It must not be called inside a database transaction: the line's lock ends before an outer commit does.
+     *
+     * @param  list<string>  $paths
      *
      * @throws MacRunRefused
      */
     public function queue(Thread $thread, string $command, array $paths, string $archivePath, int $minutes = 60): MacRun
     {
         // Hashing and moving a large archive happen before the lock: they must not hold up the reports.
-        $bytes = (int) filesize($archivePath);
-        $isTooLarge = $bytes > self::MAX_FILES_BYTES;
-        $sha256 = $isTooLarge ? '' : (string) hash_file('sha256', $archivePath);
-        $staged = $isTooLarge ? null : $this->files->stage($archivePath);
+        $staged = null;
 
         try {
+            $bytes = (int) filesize($archivePath);
+            $isTooLarge = $bytes > self::MAX_FILES_BYTES;
+            $sha256 = $isTooLarge ? '' : (string) hash_file('sha256', $archivePath);
+            $staged = $isTooLarge ? null : $this->files->stage($archivePath);
+
             return $this->locked(function () use ($thread, $command, $paths, $staged, $minutes, $bytes, $sha256): MacRun {
                 $refusal = $this->access->refusal($thread);
 
@@ -78,7 +94,7 @@ class MacLine
                     throw new MacRunRefused('No Mac answers right now. Finish without one and tell the person.');
                 }
 
-                if (! $macs->contains(fn (BuildMac $mac): bool => $mac->canServe())) {
+                if (! $this->anyCanServe($macs, MacRun::query()->whereIn('state', MacRunState::ACTIVE)->pluck('build_mac_id')->all())) {
                     throw new MacRunRefused('No Mac can take work right now. Finish without one and tell the person.');
                 }
 
@@ -92,6 +108,14 @@ class MacLine
 
                 if ($minutes < 1 || $minutes > self::MAX_MINUTES) {
                     throw new MacRunRefused('A Mac run takes 1 to 120 minutes.');
+                }
+
+                if (strlen($command) > self::MAX_COMMAND_BYTES) {
+                    throw new MacRunRefused('The command is longer than 16 KB. Put it in a script in the repository.');
+                }
+
+                if (count($paths) > self::MAX_PATHS || array_any($paths, fn (string $path): bool => mb_strlen($path) > self::MAX_PATH_CHARACTERS)) {
+                    throw new MacRunRefused('A Mac run takes at most 50 paths of 255 characters.');
                 }
 
                 $run = MacRun::query()->create([
@@ -115,6 +139,9 @@ class MacLine
                 return $run;
             });
         } finally {
+            // Gone already unless the files were never staged.
+            $this->files->discard($archivePath);
+
             if ($staged !== null) {
                 $this->files->discard($staged);
             }
@@ -152,7 +179,8 @@ class MacLine
                 }
             }
 
-            $this->settle($unfinished);
+            $enabled = $this->enabledRepositories();
+            $this->settle($unfinished, $enabled);
 
             $mine = $unfinished->filter(fn (MacRun $run): bool => $run->state->isActive() && $run->build_mac_id === $mac->id);
             $stopRuns = array_values(array_diff(
@@ -164,7 +192,7 @@ class MacLine
             $macs = BuildMac::query()->get();
             $threads = Thread::query()->withoutGlobalScopes()
                 ->whereIn('public_id', $macs->flatMap(fn (BuildMac $each): array => $each->vmThreadIds())->all())
-                ->get(['id', 'public_id', 'root_thread_id', 'status'])
+                ->get(['id', 'public_id', 'root_thread_id', 'status', 'repo'])
                 ->keyBy('public_id');
             $lastFinished = MacRun::query()->toBase()
                 ->whereIn('thread_id', $threads->pluck('id'))
@@ -174,7 +202,7 @@ class MacLine
                 ->pluck('finished_at', 'thread_id')
                 ->all();
 
-            $deleteVms = $this->idleVmsToDelete($mac, $unfinished, $threads, $lastFinished);
+            $deleteVms = $this->idleVmsToDelete($mac, $unfinished, $threads, $lastFinished, $enabled);
             $run = $mac->takesWork() ? $this->claim($mac, $macs, $unfinished, $threads, $lastFinished, $deleteVms) : null;
 
             return ['run' => $run, 'stopRuns' => $stopRuns, 'deleteVms' => $deleteVms];
@@ -208,24 +236,31 @@ class MacLine
     /** Ends the runs that no Mac will end. */
     public function sweep(): void
     {
-        $this->files->discardAbandoned();
-
         $this->locked(function (): void {
+            $sweptAt = Cache::get(self::SWEPT_AT);
+            Cache::forever(self::SWEPT_AT, now()->getTimestamp());
+            $trustsSilence = $sweptAt !== null && $sweptAt >= now()->subSeconds(self::SWEEP_GAP_SECONDS)->getTimestamp();
+
             $unfinished = $this->unfinishedRuns();
-            $this->settle($unfinished);
+            $this->settle($unfinished, $this->enabledRepositories());
             $macs = BuildMac::query()->get()->keyBy('id');
 
             foreach ($unfinished->filter(fn (MacRun $run): bool => $run->state->isActive()) as $run) {
-                if ($macs->get($run->build_mac_id)?->answers() !== true) {
+                $mac = $macs->get($run->build_mac_id);
+
+                if ($run->stop_requested_at?->lt(now()->subMinutes(self::STOP_MINUTES)) === true) {
+                    $this->end($run, MacRunState::Stopped);
+                } elseif ($mac === null || ($trustsSilence && ! $mac->answers())) {
                     $this->end($run, MacRunState::Failed, null, 'The Mac stopped answering.');
                 } elseif ($this->isPastItsLimit($run)) {
                     $this->end($run, MacRunState::Failed, null, 'The run took longer than its limit.');
                 }
             }
 
+            $busyMacIds = $unfinished->filter(fn (MacRun $run): bool => $run->state->isActive())->pluck('build_mac_id')->all();
             $error = match (true) {
-                ! $this->anyAnswers($macs) => 'No Mac answers.',
-                ! $macs->contains(fn (BuildMac $mac): bool => $mac->canServe()) => 'No Mac can take work right now.',
+                ! $this->anyAnswers($macs) => $trustsSilence ? 'No Mac answers.' : null,
+                ! $this->anyCanServe($macs, $busyMacIds) => 'No Mac can take work right now.',
                 default => null,
             };
 
@@ -235,6 +270,8 @@ class MacLine
                 }
             }
         });
+
+        $this->files->discardAbandoned();
     }
 
     /**
@@ -251,18 +288,24 @@ class MacLine
     /** @return Collection<int, MacRun> oldest first */
     private function unfinishedRuns(): Collection
     {
-        return MacRun::query()->whereIn('state', MacRunState::UNFINISHED)->with(['thread', 'taskRun'])->orderBy('id')->get();
+        // Every report reads these under the lock, so the long text columns of threads and turns stay out.
+        return MacRun::query()->whereIn('state', MacRunState::UNFINISHED)->with(['thread:id,public_id,root_thread_id,status,repo', 'taskRun:id,turn_state'])->orderBy('id')->get();
+    }
+
+    /** @return \Illuminate\Support\Collection<string, int> the slugs of the repositories with Mac builds on, as keys */
+    private function enabledRepositories(): \Illuminate\Support\Collection
+    {
+        return Repository::query()->withoutVisibilityScope()->where('mac_builds_enabled', true)->pluck('slug')->flip();
     }
 
     /**
      * Ends or stops the runs that nobody waits for.
      *
      * @param  Collection<int, MacRun>  $unfinished
+     * @param  \Illuminate\Support\Collection<string, int>  $enabled
      */
-    private function settle(Collection $unfinished): void
+    private function settle(Collection $unfinished, \Illuminate\Support\Collection $enabled): void
     {
-        $enabled = Repository::query()->withoutVisibilityScope()->where('mac_builds_enabled', true)->pluck('slug')->flip();
-
         foreach ($unfinished as $run) {
             $thread = $run->thread;
             $isAbandoned = $thread === null
@@ -288,14 +331,15 @@ class MacLine
      * @param  Collection<int, MacRun>  $unfinished
      * @param  \Illuminate\Support\Collection<string, Thread>  $threads  by public id
      * @param  array<int|string, mixed>  $lastFinished  by thread id
+     * @param  \Illuminate\Support\Collection<string, int>  $enabled
      * @return list<string>
      */
-    private function idleVmsToDelete(BuildMac $mac, Collection $unfinished, \Illuminate\Support\Collection $threads, array $lastFinished): array
+    private function idleVmsToDelete(BuildMac $mac, Collection $unfinished, \Illuminate\Support\Collection $threads, array $lastFinished, \Illuminate\Support\Collection $enabled): array
     {
         $waiting = $unfinished->where('state', MacRunState::Waiting);
         $idleSince = now()->subMinutes(self::IDLE_MINUTES)->toDateTimeString();
 
-        return array_values(array_filter($mac->vmThreadIds(), function (string $vm) use ($mac, $unfinished, $waiting, $threads, $lastFinished, $idleSince): bool {
+        return array_values(array_filter($mac->vmThreadIds(), function (string $vm) use ($mac, $unfinished, $waiting, $threads, $lastFinished, $idleSince, $enabled): bool {
             $thread = $threads->get($vm);
 
             if ($thread === null) {
@@ -309,7 +353,7 @@ class MacLine
                 return $active->build_mac_id !== $mac->id;
             }
 
-            if ($thread->status === ThreadStatus::Closed) {
+            if ($thread->status === ThreadStatus::Closed || ! $enabled->has($thread->repo)) {
                 return true;
             }
 
@@ -339,8 +383,7 @@ class MacLine
         $active = $unfinished->filter(fn (MacRun $run): bool => $run->state->isActive());
         $busyFamilies = $active->pluck('family_thread_id')->flip();
         $vms = $mac->vmThreadIds();
-        // A claimed run takes its slot before the Mac reports the VM.
-        $taken = array_unique([...$vms, ...$active->where('build_mac_id', $mac->id)->map(fn (MacRun $run): ?string => $run->thread?->public_id)->filter()->all()]);
+        $taken = $this->takenSlots($mac, $active);
 
         foreach ($unfinished->where('state', MacRunState::Waiting) as $run) {
             $thread = $run->thread;
@@ -349,7 +392,12 @@ class MacLine
                 continue;
             }
 
-            if (! in_array($thread->public_id, $vms, true) && (count($taken) >= $mac->slots || ! $mac->hasDiskForVm())) {
+            if (! in_array($thread->public_id, $vms, true) && ($taken >= $mac->slots || ! $mac->hasDiskForVm())) {
+                // Another Mac takes the run without deleting anything, so a younger run may still use this one.
+                if ($this->anotherHasRoom($mac, $macs, $active)) {
+                    continue;
+                }
+
                 // A VM that this answer deletes already makes room, which the next report shows.
                 if ($deleteVms !== []) {
                     return null;
@@ -378,6 +426,29 @@ class MacLine
         }
 
         return null;
+    }
+
+    /**
+     * The slots of the Mac that are not free. A claimed run takes its slot before the Mac reports the VM.
+     *
+     * @param  Collection<int, MacRun>  $active
+     */
+    private function takenSlots(BuildMac $mac, Collection $active): int
+    {
+        $claimed = $active->where('build_mac_id', $mac->id)->map(fn (MacRun $run): ?string => $run->thread?->public_id)->filter();
+
+        return count(array_unique([...$mac->vmThreadIds(), ...$claimed->all()]));
+    }
+
+    /**
+     * Whether another Mac can start a new VM now.
+     *
+     * @param  Collection<int, BuildMac>  $macs
+     * @param  Collection<int, MacRun>  $active
+     */
+    private function anotherHasRoom(BuildMac $mac, Collection $macs, Collection $active): bool
+    {
+        return $macs->contains(fn (BuildMac $each): bool => $each->id !== $mac->id && $each->takesWork() && $each->hasDiskForVm() && $this->takenSlots($each, $active) < $each->slots);
     }
 
     /**
@@ -419,6 +490,15 @@ class MacLine
     private function anyAnswers(Collection $macs): bool
     {
         return $macs->contains(fn (BuildMac $mac): bool => $mac->state === BuildMacState::Active && $mac->answers());
+    }
+
+    /**
+     * @param  Collection<int, BuildMac>  $macs
+     * @param  array<mixed>  $busyMacIds  the Macs with an active run
+     */
+    private function anyCanServe(Collection $macs, array $busyMacIds): bool
+    {
+        return $macs->contains(fn (BuildMac $mac): bool => $mac->canServe(in_array($mac->id, $busyMacIds, true)));
     }
 
     private function isPastItsLimit(MacRun $run): bool
