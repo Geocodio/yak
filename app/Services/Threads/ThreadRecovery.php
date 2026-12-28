@@ -140,8 +140,10 @@ class ThreadRecovery
         }
 
         $prompt = ThreadTurnMessage::query()->where('task_run_id', $failedRun->id)->where('kind', TurnMessageKind::Prompt)->oldest('id')->first();
-        // The key of a connection card leads to the turn that asked for it, which decides whether connections are on.
         $isConnectionReady = $prompt !== null && ConnectionReadyTurn::isFor($prompt);
+        // The key of a connection card leads to the turn that asked for it, which decides whether connections are on. It
+        // goes along only when all the text of the failed turn, the latest one here, came from people.
+        $cardKey = $isConnectionReady && TurnOrigin::for($thread)->isPerson() ? $prompt->send_key : null;
 
         return $this->startAfter(
             $thread,
@@ -165,7 +167,7 @@ class ThreadRecovery
             queuesAdvance: true,
             speaker: $speaker,
             kind: $isRepositoryEvent ? TaskRunKind::RepositoryEvent : null,
-            sendKey: $isConnectionReady ? $prompt->send_key : null,
+            sendKey: $cardKey,
         );
     }
 
