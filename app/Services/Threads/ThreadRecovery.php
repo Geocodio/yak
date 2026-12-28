@@ -120,6 +120,13 @@ class ThreadRecovery
         $speaker = TurnRequester::of($failedRun);
         // Text that Yak wrote has nobody, also when the turn stored where it came from.
         $speaker = $speaker->user === null && in_array($speaker->source, PendingSteeringMessage::YAK_SOURCES, true) ? TurnSpeaker::nobody() : $speaker;
+
+        // Yak's own text in a sub-thread works for the author of its brief, unless somebody else wrote into the failed
+        // turn: Claude still knows their words, so the new turn has nobody's accounts either.
+        if ($thread->isChild() && $speaker->isNobody() && app(ActiveRequester::class)->ofLastTurn($thread, $failedRun) === null) {
+            $speaker = TurnSpeaker::betweenThreads(null);
+        }
+
         $prompt = ThreadTurnMessage::query()->where('task_run_id', $failedRun->id)->where('kind', TurnMessageKind::Prompt)->oldest('id')->first();
 
         return $this->startAfter(

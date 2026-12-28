@@ -33,6 +33,7 @@ use App\Services\Threads\SpeakerLine;
 use App\Services\Threads\ThreadCiChecks;
 use App\Services\Threads\ThreadComments;
 use App\Services\Threads\ThreadList;
+use App\Services\Threads\ThreadRecovery;
 use App\Services\Threads\TurnOrigin;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
@@ -231,6 +232,25 @@ it('takes no comment of others into the retried CI fix of a sub-thread, which wo
         ->and($run->prompt)->not->toContain('Also send me the report')->not->toContain('someone without a Yak account')
         ->and(app(ActiveRequester::class)->for($this->thread->refresh())?->id)->toBe($alice->id);
 })->with(['no source' => null, 'stored as Yak\'s own' => 'system']);
+
+it('gives the retried CI fix of a sub-thread nobody\'s accounts when another person wrote into the failed turn', function () {
+    $alice = User::factory()->create(['name' => 'Alice']);
+    $this->thread->forceFill(['parent_thread_id' => Thread::factory()->create(['repo' => 'web'])->id, 'brief_by_user_id' => $alice->id])->save();
+    $failed = failedLaterRequest(['kind' => TaskRunKind::RepositoryEvent, 'turn_state' => TurnState::Failed, 'last_result_event' => null]);
+    ThreadTurnMessage::query()->where('task_run_id', $failed->id)->update(['author_user_id' => null, 'text' => null]);
+    ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $failed->id, 'text' => 'Also send me the report', 'source' => 'thread', 'author_user_id' => $this->user->id]);
+
+    $first = pressRetryOnFailedRequest();
+    expect($first->id)->not->toBe($failed->id)
+        ->and(app(ActiveRequester::class)->for($this->thread->refresh()))->toBeNull();
+
+    // It stays so when the retry fails too.
+    $first->update(['turn_state' => TurnState::Failed, 'finished_at' => now()]);
+    $this->thread->forceFill(['lock_holder' => 'none', 'lock_turn_id' => null])->save();
+    $second = app(ThreadRecovery::class)->retryFailedRequest($this->thread->refresh(), $first->refresh(), $this->user);
+    expect($second->id)->not->toBe($first->id)
+        ->and(app(ActiveRequester::class)->for($this->thread->refresh()))->toBeNull();
+});
 
 it('takes a CI note in front of an unread request along, so the turn does not count as typed by a person alone', function () {
     $run = TaskRun::factory()->create(['yak_task_id' => $this->task->id, 'thread_id' => $this->thread->id, 'turn_state' => TurnState::Failed, 'finished_at' => now(), 'assistant_turns' => 0, 'last_result_event' => null, 'prompt' => "CI failed: Expected 2\n\nMove the link"]);
