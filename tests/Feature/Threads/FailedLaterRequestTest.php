@@ -5,8 +5,6 @@ use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadStatus;
 use App\Enums\ThreadVisibility;
-use App\Enums\TurnMessageKind;
-use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Http\Resources\ThreadCardsData;
 use App\Jobs\SendNotificationJob;
@@ -39,7 +37,6 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Support\Str;
 
 require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
 
@@ -70,7 +67,7 @@ function failedLaterRequest(array $attributes = [], ?string $intent = null): Tas
         'last_result_event' => ['type' => 'result', 'is_error' => true, 'result' => 'API Error: 529 Overloaded'],
         ...$attributes,
     ]);
-    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => TurnMessageKind::Prompt, 'state' => TurnMessageState::Completed, 'text' => 'Move the link to the right', 'intent' => $intent, 'author_user_id' => test()->user->id]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'text' => 'Move the link to the right', 'intent' => $intent, 'author_user_id' => test()->user->id]);
 
     return $run;
 }
@@ -254,9 +251,9 @@ it('gives the retried CI fix of a sub-thread nobody\'s accounts when another per
 
 it('takes a CI note in front of an unread request along, so the turn does not count as typed by a person alone', function () {
     $run = TaskRun::factory()->create(['yak_task_id' => $this->task->id, 'thread_id' => $this->thread->id, 'turn_state' => TurnState::Failed, 'finished_at' => now(), 'assistant_turns' => 0, 'last_result_event' => null, 'prompt' => "CI failed: Expected 2\n\nMove the link"]);
-    $note = ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => TurnMessageKind::Steer, 'state' => TurnMessageState::Completed, 'text' => 'CI failed: Expected 2', 'source' => 'ci']);
+    $note = ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $run->id, 'text' => 'CI failed: Expected 2', 'source' => 'ci']);
     $attachment = TaskAttachment::factory()->create(['yak_task_id' => $this->task->id, 'thread_turn_message_id' => $note->id]);
-    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => TurnMessageKind::Prompt, 'state' => TurnMessageState::Completed, 'text' => 'Move the link', 'source' => 'thread', 'author_user_id' => $this->user->id, 'author_name' => $this->user->name]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'text' => 'Move the link', 'source' => 'thread', 'author_user_id' => $this->user->id, 'author_name' => $this->user->name]);
 
     $retried = pressRetryOnFailedRequest();
 
@@ -314,7 +311,7 @@ it('records the walkthrough again when the recording failed', function () {
 it('records and opens the pull request again only for a person who may publish the thread', function (bool $isOwner) {
     $owner = $isOwner ? $this->user : User::factory()->create(['name' => 'Jane Cooper']);
     $this->thread->forceFill(['visibility' => ThreadVisibility::Private, 'created_by_user_id' => $owner->id, 'owner_user_id' => $owner->id])->save();
-    ThreadShare::query()->create(['thread_id' => $this->thread->id, 'user_id' => $this->user->id]);
+    ThreadShare::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->user->id]);
     $failed = failedLaterRequest([], 'record_walkthrough_and_open_pr');
 
     $run = pressRetryOnFailedRequest();
