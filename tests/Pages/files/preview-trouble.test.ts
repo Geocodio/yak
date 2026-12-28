@@ -11,7 +11,7 @@ const notesTag = '<script src="/yak-notes.js" data-yak-parent="http://yak.test">
 /** An app whose own script is gone, as after a build that replaced it. */
 const emptyApp = `<html><head>${notesTag}</head><body><div id="app"></div><script src="/assets/app.js"></script></body></html>`;
 
-/** The Mac app's side of the bridge; `__fail` reports a frame that did not load. */
+/** The Mac app's side of the bridge; `__fail` reports a frame that did not load, and `__loaded` one that did. */
 const fakeBridge = () => {
     Object.assign(globalThis, {
         yakDesktop: {
@@ -21,6 +21,11 @@ const fakeBridge = () => {
             onUpdateReady: () => () => {},
             onPreviewFrameFailed: (callback: unknown) => {
                 Object.assign(globalThis, { __fail: callback });
+
+                return () => {};
+            },
+            onPreviewFrameLoaded: (callback: unknown) => {
+                Object.assign(globalThis, { __loaded: callback });
 
                 return () => {};
             },
@@ -247,4 +252,18 @@ test.describe('in the Mac app', () => {
         await expect(trouble(page)).toContainText('The preview could not load');
         await expect(page.getByTestId('preview-trouble-error')).toHaveText('ERR_CONNECTION_RESET');
     });
+});
+
+test('in the Mac app without notes, the card leaves when the app says that a page loaded', async ({ yak, page }) => {
+    await page.addInitScript(fakeBridge);
+    serveFrames(yak);
+    await yak.open('thread/files/preview', (props) => void delete (props as { appNotes?: unknown }).appNotes, previewTab);
+    await expect(page.getByTestId('preview-frame')).toBeVisible();
+    await expect(page.getByTestId('preview-loading')).toHaveCount(0);
+    await fail(page, { url: 'https://accounts.example.com/login', code: -27, reason: 'ERR_BLOCKED_BY_RESPONSE' });
+    await expect(trouble(page)).toBeVisible();
+
+    await page.evaluate(() => (globalThis as unknown as { __loaded: () => void }).__loaded());
+
+    await expect(trouble(page)).toHaveCount(0);
 });

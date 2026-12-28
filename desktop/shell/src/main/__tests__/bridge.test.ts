@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acceptTabStatus, isBridgeSender, isTrustedSender, previewFrameFailure, parseTabStatus, withTabStatuses, type BridgeSender } from '../bridge';
+import { acceptTabStatus, isBridgeSender, isPreviewFrame, isTrustedSender, previewFrameFailure, parseTabStatus, withTabStatuses, type BridgeSender } from '../bridge';
 
 const ORIGIN = 'https://yak.example.com';
 const sender = (overrides: Partial<BridgeSender> = {}): BridgeSender => ({
@@ -67,5 +67,12 @@ describe('previewFrameFailure', () => {
         expect(previewFrameFailure({ ...preview, isDirectChild: false }, 'https://a.test/', -27, 'ERR_BLOCKED_BY_RESPONSE')).toBeNull();
         expect(previewFrameFailure({ ...preview, name: '' }, 'https://a.test/', -27, 'ERR_BLOCKED_BY_RESPONSE')).toBeNull();
         expect(previewFrameFailure(null, 'https://a.test/', -27, 'ERR_BLOCKED_BY_RESPONSE')).toBeNull();
+    });
+
+    it('onlyThePagesOwnPreviewFrameCountsAsOneThatLoaded', () => {
+        expect(isPreviewFrame(preview)).toBe(true);
+        expect(isPreviewFrame({ ...preview, isDirectChild: false })).toBe(false);
+        expect(isPreviewFrame({ ...preview, name: '' })).toBe(false);
+        expect(isPreviewFrame(null)).toBe(false);
     });
 });

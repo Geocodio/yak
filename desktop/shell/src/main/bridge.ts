@@ -45,11 +45,18 @@ const PREVIEW_FRAME_NAMES: readonly string[] = ['yak-preview', 'yak-idea-page'];
 /** A navigation that another one replaced. */
 const ERR_ABORTED = -3;
 
+type FramePlace = { name: string; isDirectChild: boolean } | null;
+
+/** Whether a frame is the page's own Preview frame, not one inside the app or any other. */
+export function isPreviewFrame(frame: FramePlace): frame is NonNullable<FramePlace> {
+    return frame !== null && frame.isDirectChild && PREVIEW_FRAME_NAMES.includes(frame.name);
+}
+
 /**
  * What to tell the page about a frame that did not load, or null when it is not the page's own Preview frame. Chromium
  * shows such a frame as a white page and fires its load event, so the page cannot see the failure itself.
  */
-export function previewFrameFailure(frame: { name: string; isDirectChild: boolean } | null, url: string, code: number, reason: string): FrameFailure | null {
-    if (frame === null || !frame.isDirectChild || !PREVIEW_FRAME_NAMES.includes(frame.name) || code === ERR_ABORTED) return null;
+export function previewFrameFailure(frame: FramePlace, url: string, code: number, reason: string): FrameFailure | null {
+    if (!isPreviewFrame(frame) || code === ERR_ABORTED) return null;
     return { url, code, reason };
 }

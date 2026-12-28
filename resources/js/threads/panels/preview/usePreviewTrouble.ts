@@ -24,8 +24,10 @@ export function usePreviewTrouble({ isShown, frameKey, isLoading, isPageReady, s
 
     useEffect(() => (isShown ? desktopBridge()?.onPreviewFrameFailed?.((failure) => setFailed({ frameKey, failure })) : undefined), [isShown, frameKey]);
 
-    // A page that starts in the frame after all, as after going back, ends the failure.
+    // A page that starts in the frame after all, as after going back, ends the failure. The notes script counts the
+    // starts, and the Mac app also sees them on a page without the script.
     useEffect(() => setFailed(null), [startCount]);
+    useEffect(() => (isShown ? desktopBridge()?.onPreviewFrameLoaded?.(() => setFailed(null)) : undefined), [isShown]);
 
     const isWaiting = isShown && isLoading && !isPageReady;
 

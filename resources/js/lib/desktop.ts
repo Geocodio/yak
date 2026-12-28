@@ -11,6 +11,8 @@ export type YakDesktopBridge = {
     onUpdateReady(callback: (version: string) => void): () => void;
     /** Calls back when the Preview panel's frame did not load; returns the unsubscribe. Absent in older versions of the Mac app. */
     onPreviewFrameFailed?(callback: (failure: { url: string; code: number; reason: string }) => void): () => void;
+    /** Calls back each time a page did load in that frame, also after going back; returns the unsubscribe. Absent in older versions of the Mac app. */
+    onPreviewFrameLoaded?(callback: () => void): () => void;
 };
 
 export function desktopBridge(): YakDesktopBridge | null {
