@@ -76,7 +76,7 @@ free -g
 
 The task stays queued while every place is taken. The main server runs at most 4 reviews and setups together (`YAK_ONE_SHOT_PLACES`), and a waiting setup goes before any review. A crashed worker holds its place for 15 to 20 minutes, until `yak:reap-orphaned-tasks` cleans it up.
 
-A review goes to a runner only when the runner answers, is not paused, has a current template copy of the repository, and has enough free memory and disk. **System > Servers** shows the state of each runner, its values and its template copies. A deep review can also wait for its Claude account: each account runs 2 at once unless you change it.
+A review goes to a runner only when the runner answers, is not paused, did not already fail this review, has a current template copy of the repository, and has enough free memory and disk. **System > Servers** shows the state of each runner, its values and its template copies. A review that still has no place after a day fails and says so; run it again. A deep review can also wait for its Claude account: each account runs 2 at once unless you change it.
 
 ## "Token problem"
 

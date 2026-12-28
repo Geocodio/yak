@@ -14,7 +14,8 @@ trait ReturnsTaskToQueue
 {
     /**
      * Call it after the sandbox is destroyed: without a host the task holds no place on a server.
-     * False when the task no longer runs, such as after a person cancelled it. Then nothing changes.
+     * False when this claim of the task is over, such as after a person cancelled it, or when a newer try runs it.
+     * Then nothing changes.
      */
     private function returnToQueue(int $delaySeconds): bool
     {
@@ -22,6 +23,7 @@ trait ReturnsTaskToQueue
         $isReturned = YakTask::query()
             ->whereKey($this->task->id)
             ->where('status', TaskStatus::Running)
+            ->where('started_at', $this->task->started_at)
             ->update(['status' => TaskStatus::Pending, 'sandbox_host' => null]) === 1;
 
         if (! $isReturned) {

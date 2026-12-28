@@ -50,15 +50,21 @@ use App\Services\ReviewGraphics\ReviewBodyComposer;
 use App\Services\ReviewGraphics\ReviewBodyParts;
 use App\Services\ReviewGraphics\ReviewItem;
 use App\Services\ReviewOutputParser;
+use App\Services\Sandboxes\RunnerFault;
+use App\Services\Sandboxes\SandboxPlacement;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Sandboxes\TemplateCopies;
 use App\Support\TaskPageUrl;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Queue\Job as QueuedJob;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Sleep;
 use Laravel\Ai\Ai;
 use Symfony\Component\Process\Exception\ProcessTimedOutException as SymfonyProcessTimedOutException;
 use Symfony\Component\Process\Process as SymfonyProcess;
@@ -1981,6 +1987,8 @@ it('ends on the main server after both runners are lost, and records each lost r
 });
 
 it('throws an answer away when the server is gone before the first review is posted', function (bool $isError) {
+    Sleep::fake();
+    Sleep::syncWithCarbon();
     $setup = deepJobSetup(['deepEnabled' => false, 'queueDeep' => false]);
     $readings = deepJobRunners($setup, 'runner-1');
     Queue::fake([AddReviewGraphicsJob::class, SendNotificationJob::class]);
@@ -2095,6 +2103,8 @@ function deepJobTryWithDeepAgent(array $setup, Closure $deepAgent): RunYakReview
 }
 
 it('throws the deep answer away when the server is gone before it is posted', function () {
+    Sleep::fake();
+    Sleep::syncWithCarbon();
     $setup = deepJobSetup();
     $readings = deepJobRunners($setup, 'runner-1');
 
@@ -2148,4 +2158,175 @@ it('runs a review again whose lost runner also hangs when its sandbox is removed
     deepJobTry($setup)->assertReleased(5);
 
     expect($setup['task']->fresh()->status)->toBe(TaskStatus::Pending);
+});
+
+it('tries each runner once, also when the losses are more than an hour apart', function () {
+    $setup = deepJobSetup(['queueDeep' => false, 'deepEnabled' => false]);
+    deepJobRunners($setup, 'runner-1', 'runner-2', 'runner-3');
+    $setup['agent'] = (new FakeAgentRunner)
+        ->queueException(SandboxServerUnreachable::named('runner-1'))
+        ->queueException(SandboxServerUnreachable::named('runner-2'))
+        ->queueException(SandboxServerUnreachable::named('runner-3'))
+        ->queueResult(deepJobAgentResult('s-fast'));
+
+    foreach (range(1, 4) as $try) {
+        deepJobTry($setup);
+        $this->travel(50)->minutes();
+    }
+
+    expect($setup['state']->servers)->toBe(['runner-1', 'runner-2', 'runner-3', 'local'])
+        ->and($setup['task']->fresh()->status)->toBe(TaskStatus::Success);
+});
+
+it('waits for the full main server after its only runner is lost', function () {
+    $setup = deepJobSetup(['deepEnabled' => false, 'queueDeep' => false]);
+    $setup['agent'] = (new FakeAgentRunner)->queueException(SandboxServerUnreachable::named('runner-1'))->queueResult(deepJobAgentResult('s-fast'));
+    deepJobRunners($setup, 'runner-1');
+    config()->set('yak.sandbox.one_shot_places', 1);
+    $other = YakTask::factory()->running()->create(['mode' => TaskMode::Review, 'sandbox_host' => 'local']);
+
+    deepJobTry($setup)->assertReleased(5);
+    $this->travel(2)->hours();
+    deepJobTry($setup)->assertReleased(30);
+    $other->update(['status' => TaskStatus::Success]);
+    deepJobTry($setup);
+
+    expect($setup['state']->servers)->toBe(['runner-1', 'local'])
+        ->and($setup['task']->fresh()->status)->toBe(TaskStatus::Success);
+});
+
+it('waits out a short gap after the answer and posts the review with one agent run each', function (int $gapSeconds) {
+    $this->freezeSecond();
+    Sleep::fake();
+    Sleep::syncWithCarbon();
+    $setup = deepJobSetup();
+    $readings = deepJobRunners($setup, 'runner-1');
+    $reading = $readings['runner-1'];
+    $backAt = null;
+    // The server goes silent as each agent answers.
+    $goSilent = function (AgentRunResult $result) use ($readings, &$backAt, $gapSeconds): AgentRunResult {
+        $readings->offsetUnset('runner-1');
+        $backAt = now()->addSeconds($gapSeconds);
+
+        return $result;
+    };
+    Sleep::whenFakingSleep(function () use (&$backAt, $readings, $reading): void {
+        if (now() >= $backAt) {
+            $readings['runner-1'] = $reading;
+        }
+    });
+    $agent = mock(AgentRunner::class);
+    $agent->shouldReceive('run')->twice()->andReturnUsing(fn (AgentRunRequest $request): AgentRunResult => $goSilent(
+        $request->agents === [] ? deepJobAgentResult('s-fast') : deepJobAgentResult('s-deep', summary: deepJobResultJson()),
+    ));
+    $setup['agent'] = $agent;
+
+    deepJobTry($setup)->assertNotReleased();
+
+    expect($setup['state']->servers)->toBe(['runner-1'])
+        ->and($setup['state']->reviews)->toHaveCount(2)
+        ->and($setup['task']->fresh()->status)->toBe(TaskStatus::Success);
+})->with(['one failed read' => [1], 'a gap of 100 seconds' => [100]]);
+
+it('ends a review that waited too long for a place, and tells it once', function () {
+    $setup = deepJobSetup(['queueDeep' => false]);
+    Queue::fake([SendNotificationJob::class]);
+    $setup['task']->update(['source' => 'slack', 'slack_channel' => 'C1', 'slack_thread_ts' => '1.1']);
+
+    (new RunYakReviewJob($setup['task']->fresh()))->failed(new RuntimeException('App\Jobs\RunYakReviewJob has been attempted too many times.'));
+    (new RunYakReviewJob($setup['task']->fresh()))->failed(new RuntimeException('again'));
+
+    expect($setup['task']->fresh()->status)->toBe(TaskStatus::Failed)
+        ->and($setup['task']->fresh()->error_log)->toBe('The review waited too long for its turn and was stopped. Run it again.')
+        ->and(TaskLog::where('yak_task_id', $setup['task']->id)->where('message', 'Review failed')->count())->toBe(1);
+    Queue::assertPushedTimes(SendNotificationJob::class, 1);
+});
+
+it('leaves a task alone when a failed copy of the job is not the one it waits for', function (TaskStatus $status, string $uuid) {
+    $setup = deepJobSetup(['queueDeep' => false]);
+    $setup['task']->update(['status' => $status, 'queue_job_uuid' => 'newer-job']);
+    $queued = mock(QueuedJob::class)->shouldIgnoreMissing();
+    $queued->shouldReceive('uuid')->andReturn($uuid);
+
+    (new RunYakReviewJob($setup['task']->fresh()))->setJob($queued)->failed(new RuntimeException('retry window over'));
+
+    expect($setup['task']->fresh()->status)->toBe($status);
+})->with([
+    'another copy runs it' => [TaskStatus::Running, 'newer-job'],
+    'a newer job waits' => [TaskStatus::Pending, 'older-job'],
+]);
+
+it('never puts the newer run of a task back in the queue', function () {
+    $setup = deepJobSetup(['deepEnabled' => false, 'queueDeep' => false]);
+    $agent = mock(AgentRunner::class);
+    $agent->shouldReceive('run')->once()->andReturnUsing(function () use ($setup): never {
+        YakTask::whereKey($setup['task']->id)->update(['started_at' => now()->addMinutes(10), 'sandbox_host' => 'runner-9']);
+
+        throw new AccountSlotUnavailable('busy');
+    });
+    $setup['agent'] = $agent;
+
+    deepJobTry($setup)->assertNotReleased();
+
+    expect($setup['task']->fresh()->status)->toBe(TaskStatus::Running)
+        ->and($setup['task']->fresh()->sandbox_host)->toBe('runner-9');
+});
+
+it('goes back to the queue when the choice of a server fails', function () {
+    Exceptions::fake();
+    $setup = deepJobSetup();
+    $this->mock(SandboxPlacement::class)->shouldReceive('placeReview')->andThrow(new RuntimeException('Redis went away'));
+
+    deepJobTry($setup)->assertReleased(30);
+
+    expect($setup['task']->fresh()->status)->toBe(TaskStatus::Pending);
+    Exceptions::assertReported(fn (RuntimeException $exception): bool => $exception->getMessage() === 'Redis went away');
+});
+
+it('goes back to the queue also when the lost server cannot be marked', function () {
+    Exceptions::fake();
+    $setup = deepJobSetup();
+    $placement = $this->mock(SandboxPlacement::class);
+    $placement->shouldReceive('placeReview')->andReturn('runner-1');
+    $placement->shouldReceive('avoid')->andThrow(new RuntimeException('Redis went away'));
+    $setup['agent'] = (new FakeAgentRunner)->queueException(SandboxServerUnreachable::named('runner-1'));
+
+    deepJobTry($setup)->assertReleased(5);
+
+    expect($setup['task']->fresh()->status)->toBe(TaskStatus::Pending);
+});
+
+it('keeps the word of the person who resumed a held deep review for its next try', function (Closure $failure) {
+    $setup = deepJobSetup(['deepAgent' => new AccountSlotUnavailable('busy')]);
+    deepJobRunners($setup, 'runner-1');
+    deepJobTry($setup);
+    $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
+    $review->update(['deep_review' => [...$review->deep_review, 'usage_override' => true]]);
+    deepJobAccountAt(0.99, CarbonImmutable::now()->addHours(2));
+
+    $setup['agent'] = (new FakeAgentRunner)->queueException($failure())->queueResult(deepJobAgentResult('s-deep', summary: deepJobResultJson()));
+    deepJobTry($setup);
+    expect($review->fresh()->deep_review)->toMatchArray(['status' => 'pending', 'usage_override' => true]);
+
+    deepJobTry($setup);
+    expect($review->fresh()->deep_review['status'])->toBe('done');
+})->with([
+    'a lost runner' => [fn () => SandboxServerUnreachable::named('runner-1')],
+    'a busy account' => [fn () => new AccountSlotUnavailable('busy')],
+]);
+
+it('logs only the class of an error on a runner', function () {
+    $log = Log::spy();
+    $log->shouldReceive('channel')->andReturnSelf();
+    $exception = null;
+
+    try {
+        deepJobIncusTimeout();
+    } catch (ProcessTimedOutException $exception) {
+    }
+
+    $fault = RunnerFault::from($exception, 'runner-1', false);
+
+    expect($fault?->getPrevious())->toBeNull();
+    $log->shouldHaveReceived('warning')->with('An error on a sandbox server stopped a review', ['server' => 'runner-1', 'exception' => ProcessTimedOutException::class]);
 });

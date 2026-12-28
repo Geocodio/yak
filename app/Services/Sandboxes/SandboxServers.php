@@ -10,6 +10,7 @@ use App\Models\SandboxServer;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Sleep;
 use Throwable;
 
 /**
@@ -23,6 +24,8 @@ class SandboxServers
     private const int REDIS_ERROR_LOG_SECONDS = 60;
 
     private const int PAUSE_MINUTES = 5;
+
+    private const int ANSWER_POLL_SECONDS = 5;
 
     /** A runner decides what its reading holds, so a longer one is not read and not used. */
     private const int READING_MAX_BYTES = 4096;
@@ -153,6 +156,24 @@ class SandboxServers
     {
         if (! $this->isReachable($server)) {
             throw SandboxServerUnreachable::named($server);
+        }
+    }
+
+    /**
+     * Waits out a short gap in the readings, so finished work is not lost to it. The main server always answers.
+     *
+     * @throws SandboxServerUnreachable when the server stays silent for the time after which it counts as lost
+     */
+    public function waitForAnswer(string $server): void
+    {
+        $lostAt = now()->addSeconds((int) config('yak.sandbox.server_lost_seconds'));
+
+        while (! $this->isReachable($server)) {
+            if (now() >= $lostAt) {
+                throw SandboxServerUnreachable::named($server);
+            }
+
+            Sleep::for(self::ANSWER_POLL_SECONDS)->seconds();
         }
     }
 

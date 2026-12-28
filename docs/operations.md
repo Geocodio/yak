@@ -95,7 +95,7 @@ Each PR review and repository setup keeps one `yak-claude-worker` until it ends.
 
 With [runner servers](setup.md#add-a-sandbox-server), a PR review goes to the least loaded runner that has a current template of the repository and room for it, and to the main server when none has. Setups stay on the main server. **System > Servers** shows the reviews that run on each runner.
 
-- **A runner is lost.** When it gives no answer for 120 seconds (`YAK_SANDBOX_SERVER_LOST_SECONDS`), the review starts again on another server. A shorter gap changes nothing. A review that is already posted is not posted again.
+- **A runner is lost.** When it gives no answer for 120 seconds (`YAK_SANDBOX_SERVER_LOST_SECONDS`), the review starts again on another server. The same happens when its sandbox cannot be made or used there. A shorter gap changes nothing. A review that is already posted is not posted again. A review tries each runner at most once, and then waits for the main server. The Claude usage of a run that was cut off is spent, but the daily cost does not count it.
 - **Incus on a runner does not respond.** An Incus command that reaches its time limit, or a sandbox that Incus could not make, pauses the runner for 5 minutes. It gets no new reviews and no template copies, and the Servers page and Health say so.
 - **A worker crashes.** Its review or setup holds its place until `yak:reap-orphaned-tasks` cleans it up, after 15 to 20 minutes.
 - **Take a runner out of use.** Remove it from the inventory and run the full playbook (see [Change or remove a runner](setup.md#change-or-remove-a-runner)). A review that still runs there ends first, or starts again on another server when the runner stops answering.

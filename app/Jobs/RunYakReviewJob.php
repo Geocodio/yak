@@ -197,6 +197,16 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
      */
     public function failed(\Throwable $exception): void
     {
+        // A newer job took over the task, for example when a person resumed a held deep review.
+        if (isset($this->job, $this->task->queue_job_uuid) && $this->job->uuid() !== $this->task->queue_job_uuid) {
+            return;
+        }
+
+        // The claim succeeds only for a task that waits: one that runs can belong to another copy of this job.
+        if ($this->claimTask()) {
+            $this->handleError('The review waited too long for its turn and was stopped. Run it again.');
+        }
+
         app(ReviewCheck::class)->failed($this->task);
         $this->failUnfinishedDeepReview();
         rescue(fn () => app(ReviewLoop::class)->reviewEnded($this->task->refresh()));
@@ -275,7 +285,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        $server = app(SandboxPlacement::class)->placeReview($this->task, $repository);
+        $server = rescue(fn (): ?string => app(SandboxPlacement::class)->placeReview($this->task, $repository));
 
         if ($server === null) {
             $this->returnToQueue(30);
@@ -365,7 +375,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             }
 
             // The review reads files from the sandbox for its comments, so it is not posted without the server.
-            app(SandboxServers::class)->assertReachable($server);
+            app(SandboxServers::class)->waitForAnswer($server);
 
             if ($result->isError) {
                 $this->handleError($result->resultSummary ?: 'Agent returned an error', $result->stop());
@@ -472,14 +482,15 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
 
     private function runOnAnotherServer(string $server, SandboxCommandFailed $fault): void
     {
-        app(SandboxPlacement::class)->avoid($this->task, $server);
-
+        // First of all, so that no error below leaves the task Running without a worker.
         if (! $this->returnToQueue(5)) {
             return;
         }
 
+        rescue(fn () => app(SandboxPlacement::class)->avoid($this->task, $server));
+
         if ($fault instanceof SandboxNotCreated && $fault->isServerFault) {
-            app(SandboxServers::class)->pause($server);
+            rescue(fn () => app(SandboxServers::class)->pause($server));
         }
 
         $reason = match (true) {

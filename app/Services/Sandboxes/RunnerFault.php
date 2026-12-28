@@ -8,6 +8,7 @@ use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\SandboxServerUnreachable;
 use Illuminate\Process\Exceptions\ProcessFailedException;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -30,12 +31,16 @@ class RunnerFault
             return $exception;
         }
 
-        // Its message holds the command, which can carry a token.
-        if ($exception instanceof ProcessTimedOutException || $exception instanceof ProcessFailedException) {
-            return new SandboxCommandFailed("A command on {$server} did not finish.");
+        $isCommand = $exception instanceof ProcessTimedOutException || $exception instanceof ProcessFailedException;
+
+        if ($hasAgentAnswered && ! $isCommand) {
+            return null;
         }
 
-        return $hasAgentAnswered ? null : new SandboxCommandFailed($exception->getMessage());
+        // Only the class, and never as the previous exception: the message of a command holds its command line.
+        Log::channel('yak')->warning('An error on a sandbox server stopped a review', ['server' => $server, 'exception' => $exception::class]);
+
+        return new SandboxCommandFailed($isCommand ? "A command on {$server} did not finish." : $exception->getMessage());
     }
 
     /** The category of the run record, or null for the general one. */

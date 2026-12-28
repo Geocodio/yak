@@ -80,6 +80,8 @@ class DeepReviewRunner
             return;
         }
 
+        // A person let this deep review past the usage cap; that also holds for its next try.
+        $waitingAgain = ['status' => 'pending', ...(($review->deep_review['usage_override'] ?? null) === true ? ['usage_override' => true] : [])];
         $this->holdNearUsageLimit($task, $review);
 
         $recorder = RunRecorder::start($task, TaskRunKind::ReviewDeep, RunYakReviewJob::class, null);
@@ -125,7 +127,7 @@ class DeepReviewRunner
 
             TaskMetricsAccumulator::record($task, $result, keepSession: true);
             DailyCost::accumulate($result->costUsd);
-            app(SandboxServers::class)->assertReachable($server);
+            app(SandboxServers::class)->waitForAnswer($server);
 
             if ($result->isError) {
                 if (TaskStop::isAccountStop($result->stop())) {
@@ -151,7 +153,7 @@ class DeepReviewRunner
             $recorder->mark('post_agent');
             rescue(fn () => app(ReviewAddressFlow::class)->deepReviewFinished((string) $review->pr_url));
         } catch (AccountSlotUnavailable $exception) {
-            $this->setPlanState($review, ['status' => 'pending']);
+            $this->setPlanState($review, $waitingAgain);
             $progress?->discard();
             $recorder->failed($exception, 'account_slot_unavailable');
 
@@ -161,7 +163,7 @@ class DeepReviewRunner
             $fault = $isPosted || $task->fresh()?->status !== TaskStatus::Running ? null : RunnerFault::from($exception, $server, $hasAgentAnswered);
 
             if ($fault !== null) {
-                $this->setPlanState($review, ['status' => 'pending']);
+                $this->setPlanState($review, $waitingAgain);
                 $progress?->discard();
                 $recorder->failed($fault, RunnerFault::category($fault));
 

@@ -30,7 +30,8 @@ class SandboxPlacement
     /** The number of queue workers, so a runner without a limit still gets a share of a burst. */
     private const int WORKERS = 8;
 
-    private const int AVOID_MINUTES = 60;
+    /** Longer than the day a review job may wait and retry, so a review tries each runner at most once. */
+    private const int AVOID_HOURS = 25;
 
     public function __construct(
         private readonly SandboxServers $servers,
@@ -79,10 +80,10 @@ class SandboxPlacement
         }) ?? false;
     }
 
-    /** For one hour, this task does not go to this server again. */
+    /** This task does not go to this server again. */
     public function avoid(YakTask $task, string $server): void
     {
-        Cache::put($this->avoidKey($task, $server), true, now()->addMinutes(self::AVOID_MINUTES));
+        Cache::put($this->avoidKey($task, $server), true, now()->addHours(self::AVOID_HOURS));
     }
 
     /** The reviews and setups that run on the server. A task without a host has no place yet. */

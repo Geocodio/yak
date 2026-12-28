@@ -188,7 +188,7 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
         }
 
         // Asked before the old template goes: the repository keeps it while the setup waits.
-        if (! app(SandboxPlacement::class)->placeSetup($this->task)) {
+        if (! rescue(fn (): bool => app(SandboxPlacement::class)->placeSetup($this->task), false)) {
             $this->returnToQueue(30);
 
             return;

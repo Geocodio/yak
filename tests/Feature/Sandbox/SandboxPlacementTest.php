@@ -117,7 +117,7 @@ test('a runner that may not take the review is passed over', function (Closure $
     'full disk' => [fn () => test()->readings['runner-1'] = placementReading(poolUsed: 90)],
 ]);
 
-test('a pause and an avoided server end by themselves', function (): void {
+test('a pause ends by itself, and an avoided server stays avoided for as long as a review may wait', function (): void {
     placementRunner('runner-1');
     $task = placementTask();
     app(SandboxServers::class)->pause('runner-1');
@@ -129,9 +129,9 @@ test('a pause and an avoided server end by themselves', function (): void {
         ->and(placeReview($task))->toBe('local')
         ->and(placeReview())->toBe('runner-1');
 
-    $this->travel(55)->minutes();
+    $this->travel(24)->hours();
     test()->readings['runner-1'] = placementReading();
-    expect(placeReview($task))->toBe('runner-1');
+    expect(placeReview($task))->toBe('local');
 });
 
 test('the main server is never paused', function (): void {

@@ -20,6 +20,7 @@ use App\Models\TaskRun;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
+use App\Services\Sandboxes\SandboxPlacement;
 use App\Services\TaskLogger;
 use App\Services\Threads\SetupScriptHash;
 use App\YakPromptBuilder;
@@ -1197,5 +1198,18 @@ test('a setup that waits for the Claude account gives its place back after its s
     expect($sandbox->hostWhenDestroyed)->toBe('local')
         ->and($task->fresh()->status)->toBe(TaskStatus::Pending)
         ->and($task->fresh()->sandbox_host)->toBeNull();
+    $job->assertReleased(30);
+});
+
+test('a setup goes back to the queue when the choice of its place fails', function () {
+    $this->app->instance(IncusSandboxManager::class, new FakeSandboxManager);
+    $this->mock(SandboxPlacement::class)->shouldReceive('placeSetup')->andThrow(new RuntimeException('Redis went away'));
+    Repository::factory()->create(['slug' => 'unlucky-repo']);
+    $task = YakTask::factory()->pending()->create(['repo' => 'unlucky-repo', 'mode' => TaskMode::Setup]);
+    $job = (new SetupYakJob($task))->withFakeQueueInteractions();
+
+    $job->handle(new FakeAgentRunner);
+
+    expect($task->fresh()->status)->toBe(TaskStatus::Pending);
     $job->assertReleased(30);
 });
