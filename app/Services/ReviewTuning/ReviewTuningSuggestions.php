@@ -236,6 +236,10 @@ final class ReviewTuningSuggestions
      */
     private function addedText(string $find, string $replace): string
     {
+        if (str_ends_with($replace, $find)) {
+            return mb_substr($replace, 0, mb_strlen($replace) - mb_strlen($find));
+        }
+
         $old = mb_str_split($find);
         $new = mb_str_split($replace);
         $start = 0;
