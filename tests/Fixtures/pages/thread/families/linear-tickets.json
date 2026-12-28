@@ -110,7 +110,8 @@
         },
         "nav": {
             "activeTaskCount": 1,
-            "needsYouCount": 0
+            "needsYouCount": 0,
+            "hasLinearTickets": true
         },
         "operationsPanel": null,
         "setup": {
