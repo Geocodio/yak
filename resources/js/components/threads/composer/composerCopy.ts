@@ -4,6 +4,8 @@ import type { TeleportData, ThreadComposer, ThreadNotice } from '@/types/threads
 export const TELEPORT_WAITING_HINT = 'Yak keeps working until you run the command on your computer.';
 
 export const DEFAULT_HINT = 'Enter to send, Shift+Enter for a new line';
+/** Shown while a turn runs: the message waits for the next one. */
+export const QUEUE_PLACEHOLDER = 'Add a message. Yak reads it after this turn.';
 const DEFAULT = { placeholder: 'Message Yak', hint: DEFAULT_HINT, isDefaultHint: true };
 
 const savedFor = (when: string) => ({
@@ -37,7 +39,7 @@ export function composerCopy(notice: ThreadNotice | null, state: ThreadComposer[
         return { placeholder: 'Write a note for Yak…', hint: `Send a note and Yak tries again with it.${isOwnerless ? ' Your first message makes you the owner.' : ''}`, isDefaultHint: false };
     }
     if (state === 'working') {
-        return { ...DEFAULT, placeholder: 'Add a message. Yak reads it after this turn.' };
+        return { ...DEFAULT, placeholder: QUEUE_PLACEHOLDER };
     }
     return isIdea ? { ...DEFAULT, placeholder: 'Say anything about this idea' } : DEFAULT;
 }
