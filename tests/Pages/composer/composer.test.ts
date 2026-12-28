@@ -350,6 +350,18 @@ test.describe('a message while Yak works', () => {
         await expect(page.getByTestId('queued-message-arriving')).toHaveCount(0);
     });
 
+    test('reaches the running turn at once when Yak waits for an answer', async ({ yak, page }) => {
+        await yak.open('thread/questions/live');
+
+        await page.getByTestId('thread-composer-input').fill('Use the laptop width');
+        await page.getByTestId('thread-composer-input').press('Enter');
+
+        const sent = await yak.waitForSent('POST', messages);
+        expect(sent.body).toMatchObject({ message: 'Use the laptop width' });
+        expect(sent.body.delivery).toBeUndefined();
+        await expect(page.getByTestId('thread-queued-messages')).toHaveCount(0);
+    });
+
     test('says Send while Yak is idle', async ({ yak, page }) => {
         await yak.open('thread/composer/idle');
 
