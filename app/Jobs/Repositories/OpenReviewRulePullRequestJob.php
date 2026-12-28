@@ -13,6 +13,7 @@ use App\Services\RepositoryConfigParser;
 use App\Services\ReviewTuning\ReviewTuningSuggestions;
 use App\Services\YakConfigFiles;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
+use Illuminate\Support\Str;
 
 /**
  * Opens the pull request that adds the rule of a review tuning suggestion for one repository to its `.yak/AGENTS.md`,
@@ -84,6 +85,11 @@ class OpenReviewRulePullRequestJob extends RepositoryActionJob
             $undoneRule === null => app(YakConfigFiles::class)->withReviewRule($current, $rule),
             default => app(YakConfigFiles::class)->withoutReviewRule($current, $rule),
         };
+
+        // Someone changed the text after the rule's bold title, so the rule still applies and Yak cannot tell where it ends.
+        if ($undoneRule !== null && str_contains($content, Str::before($rule, '.** ') . '.**')) {
+            throw new RepositoryActionRefused('Someone edited this rule in ' . self::FILE . '. Remove it there by hand, then try again.');
+        }
 
         if (app(RepositoryConfigParser::class)->parse('AGENTS.md', $content)['errors'] !== []) {
             throw new RepositoryActionRefused('With this rule, ' . self::FILE . ' is longer than Yak reads (10,000 characters). Shorten the file first.');

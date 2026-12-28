@@ -348,6 +348,22 @@ describe('a prompt suggestion for one repository', function () {
         'the only rule before another section' => ["## Pull request reviews\n\n- **Skip nits.** Skip style nits.\n\n## Tests\n", "## Tests\n"],
     ]);
 
+    it('refuses to undo a rule that someone edited in the file', function (string $line) {
+        $undo = ReviewTuningSuggestion::factory()->prompt()->create(['scope' => 'acme/api', 'reverts_suggestion_id' => $this->suggestion->id]);
+        $this->suggestion->update(['state' => 'applied', 'pull_request_url' => 'https://github.com/acme/api/pull/3']);
+        fakeGithubConfigPullRequestApi(overrides: ['api.github.com/repos/acme/api/contents/*' => Http::response("## Pull request reviews\n\n{$line}\n")]);
+
+        (new OpenReviewRulePullRequestJob($this->run->id, $undo->id, $this->admin->id))->handle();
+
+        Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/git/blobs'));
+        expect($this->run->refresh()->message)->toContain('Someone edited this rule')
+            ->and($undo->refresh()->state)->toBe('new')
+            ->and($this->suggestion->refresh()->state)->toBe('applied');
+    })->with([
+        'text added at the end' => ['- **Skip nits.** Skip style nits. Always.'],
+        'text changed' => ['- **Skip nits.** Skip all nits.'],
+    ]);
+
     it('settles an undo without a pull request when the rule is gone already', function () {
         $undo = ReviewTuningSuggestion::factory()->prompt()->create(['scope' => 'acme/api', 'reverts_suggestion_id' => $this->suggestion->id]);
         $this->suggestion->update(['state' => 'applied', 'pull_request_url' => 'https://github.com/acme/api/pull/3']);
