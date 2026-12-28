@@ -10,7 +10,10 @@ export const SETTINGS_COLUMN = 'mx-auto w-full max-w-[1200px] px-4 sm:px-8';
 /** The card around a table on a wide screen, where a table wider than the column scrolls inside it. A phone stacks the rows instead. */
 export const TABLE_CARD = 'md:overflow-x-auto md:rounded-card md:border md:border-hair md:bg-panel md:shadow-card';
 
-/** Pages of fields and short lists: their content stops at a width that reads well, from the same left edge as the title. */
+/** The width where fields and short lists stop, so they read well. */
+export const FORM_WIDTH = 'max-w-[720px]';
+
+/** Pages of fields and short lists: their content stops at {@link FORM_WIDTH}, from the same left edge as the title. */
 const FORM_PAGES: SettingsSlug[] = ['profile', 'look', 'devices', 'notifications', 'ssh-keys', 'agents-md', 'limits', 'pr-review', 'automations'];
 
 function pageOf(slug: SettingsSlug) {
@@ -86,7 +89,7 @@ export function SettingsLayout({ slug, action, children }: { slug: SettingsSlug;
                             {action ? <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{action}</div> : null}
                         </div>
                     )}
-                    {FORM_PAGES.includes(slug) ? <div className="max-w-[720px]">{children}</div> : children}
+                    {FORM_PAGES.includes(slug) ? <div className={FORM_WIDTH}>{children}</div> : children}
                 </div>
             </div>
         </>

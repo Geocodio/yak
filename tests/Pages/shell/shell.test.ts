@@ -183,6 +183,14 @@ test.describe('on a wide screen', () => {
         });
     }
 
+    test('the Linear page is as wide as the other forms', async ({ yak, page }) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await yak.open('settings/linear');
+
+        await expect(page.getByTestId('linear-settings')).toBeVisible();
+        expect((await page.getByTestId('linear-settings').boundingBox())?.width).toBe(720);
+    });
+
     test('the settings pages sit inside the shell with a Settings breadcrumb', async ({ yak, page }) => {
         await yak.open('shell/claude-accounts');
 
