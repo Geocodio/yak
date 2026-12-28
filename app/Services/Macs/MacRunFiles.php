@@ -95,7 +95,18 @@ class MacRunFiles
             $this->refuseEnded();
         }
 
-        return $this->folder($run) . '/' . self::ARCHIVE;
+        $path = $this->folder($run) . '/' . self::ARCHIVE;
+
+        if (! File::exists($path)) {
+            // A run that ended since it was read has had its archive removed.
+            if ($run->fresh()?->state->isActive() !== true) {
+                $this->refuseEnded();
+            }
+
+            abort(404);
+        }
+
+        return $path;
     }
 
     /**
@@ -171,7 +182,6 @@ class MacRunFiles
                 }
 
                 // Committed only after the write: a failed write leaves the count as it was.
-                // shortcut: a commit that fails after a cut log is replaced repeats that part in the log's end; name the file by its count if that matters.
                 $current->update([$counter => $newTotal]);
                 File::ensureDirectoryExists($this->folder($current));
                 $write($current, $part, $skip, $size - $skip, $total);
@@ -190,7 +200,7 @@ class MacRunFiles
     }
 
     /**
-     * Appends to the log while it is whole. Once it is longer, a new file with both ends replaces it in one step.
+     * Appends to the log while it is whole. Once it is longer, a new file with both ends replaces it.
      *
      * @param  resource  $part
      */
@@ -198,6 +208,12 @@ class MacRunFiles
     {
         $path = $this->folder($run) . '/' . self::LOG;
         $whole = 2 * self::LOG_END_BYTES;
+        // The log that a cut replaces stays until the new count is committed. If it is still here, start from it again.
+        $replaced = "{$path}.at-{$total}";
+
+        if (File::exists($replaced) && ! File::move($replaced, $path)) {
+            throw new RuntimeException('Could not write the log of a Mac run.');
+        }
 
         if ($total + $length <= $whole) {
             $this->writeAt($path, $total, $part, $skip, $length);
@@ -222,9 +238,11 @@ class MacRunFiles
         fclose($old);
         fclose($new);
 
-        if (! File::move("{$path}.new", $path)) {
+        if (! File::move($path, $replaced) || ! File::move("{$path}.new", $path)) {
             throw new RuntimeException('Could not write the log of a Mac run.');
         }
+
+        DB::afterCommit(fn () => File::delete($replaced));
     }
 
     /**

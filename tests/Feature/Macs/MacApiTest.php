@@ -8,6 +8,7 @@ use App\Models\Thread;
 use App\Services\Macs\MacRunFiles;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
@@ -334,6 +335,8 @@ it('refuses an outcome that is not valid', function (array $data, string $field)
     'a state of the line' => [['state' => 'waiting'], 'state'],
     'an exit code in words' => [['state' => 'failed', 'exit_code' => 'one'], 'exit_code'],
     'a long error' => [['state' => 'failed', 'error' => str_repeat('a', 2001)], 'error'],
+    'an exit code above 32 bits' => [['state' => 'failed', 'exit_code' => 2147483648], 'exit_code'],
+    'an exit code below 32 bits' => [['state' => 'failed', 'exit_code' => -2147483649], 'exit_code'],
 ]);
 
 it('answers 503 without a report to the error tracker while the line is busy', function (string $call): void {
@@ -348,3 +351,107 @@ it('answers 503 without a report to the error tracker while the line is busy', f
 
     Exceptions::assertNothingReported();
 })->with(['report', 'runs/{run}/finish']);
+
+it('accepts the lowest and highest exit code', function (int $exitCode): void {
+    $run = apiRun();
+
+    asMacJson("runs/{$run->id}/finish", ['state' => 'failed', 'exit_code' => $exitCode])->assertNoContent();
+
+    expect($run->refresh()->exit_code)->toBe($exitCode);
+})->with([-2147483648, 2147483647]);
+
+it('takes a part only as raw bytes', function (string $kind, string $type): void {
+    $run = apiRun();
+
+    asMac('POST', "runs/{$run->id}/{$kind}?offset=0", 'hello', ['CONTENT_TYPE' => $type])
+        ->assertStatus(415)
+        ->assertJsonPath('error', 'unsupported_media_type');
+
+    expect($run->refresh()->{"{$kind}_bytes"})->toBe(0)
+        ->and(Storage::disk('artifacts')->allFiles())->toBe([]);
+})->with(['log', 'results'])->with(['multipart/form-data; boundary=x', 'application/json', 'application/x-www-form-urlencoded', '']);
+
+it('knows no archive that is not on the disk', function (): void {
+    $run = apiRun();
+
+    asMac('GET', "runs/{$run->id}/files")->assertNotFound()->assertJsonPath('error', 'not_found');
+});
+
+it('tells the Mac to drop a run whose archive went away as it ended', function (): void {
+    $run = apiRun();
+    MacRun::query()->whereKey($run->id)->update(['state' => MacRunState::Stopped]);
+
+    try {
+        app(MacRunFiles::class)->archivePath($run);
+        $this->fail('The archive path was given.');
+    } catch (HttpResponseException $exception) {
+        expect($exception->getResponse()->getStatusCode())->toBe(409)
+            ->and($exception->getResponse()->getContent())->toContain('run_ended');
+    }
+});
+
+/** @return string bytes in which every position is different from its neighbours, so a shifted copy shows */
+function numberedBytes(int $length): string
+{
+    return substr(implode(',', range(1, intdiv($length, 6) + 200_000)), 0, $length);
+}
+
+function cutLog(string $sent): string
+{
+    return substr($sent, 0, 5 * MEGABYTE) . LOG_CUT . substr($sent, -5 * MEGABYTE);
+}
+
+/** Sends the bytes of `$sent` from `$from` to `$to` as one part. */
+function sendLogRange(MacRun $run, string $sent, int $from, int $to): TestResponse
+{
+    return sendPart($run, 'log', $from, substr($sent, $from, $to - $from))->assertOk()->assertExactJson(['bytes' => $to]);
+}
+
+/** A run whose log holds the first `$bytes` bytes of `$sent`. */
+function runWithLog(string $sent, int $bytes): MacRun
+{
+    $run = apiRun();
+
+    for ($from = 0; $from < $bytes; $from += MEGABYTE) {
+        sendLogRange($run, $sent, $from, min($from + MEGABYTE, $bytes));
+    }
+
+    return $run;
+}
+
+it('cuts a log of parts that do not line up', function (): void {
+    $sent = numberedBytes(12 * MEGABYTE);
+    $run = runWithLog($sent, 9 * MEGABYTE + 700_000);
+    $straddled = 9 * MEGABYTE + 1_400_000;
+
+    sendLogRange($run, $sent, 9 * MEGABYTE + 700_000, $straddled);
+    expect(storedFile($run, 'log.txt') === cutLog(substr($sent, 0, $straddled)))->toBeTrue();
+
+    sendLogRange($run, $sent, $straddled - 1000, $straddled + 500_000);
+    expect(storedFile($run, 'log.txt') === cutLog(substr($sent, 0, $straddled + 500_000)))->toBeTrue()
+        ->and(Storage::disk('artifacts')->allFiles())->toHaveCount(1);
+});
+
+it('starts again from the counted log when the count of a cut was not committed', function (int $counted, int $lost, int $retried): void {
+    $sent = numberedBytes(12 * MEGABYTE);
+    $run = runWithLog($sent, $counted);
+
+    try {
+        DB::transaction(function () use ($run, $sent, $counted, $lost): void {
+            sendLogRange($run, $sent, $counted, $counted + $lost);
+
+            throw new RuntimeException('The commit fails.');
+        });
+    } catch (RuntimeException) {
+    }
+
+    expect($run->refresh()->log_bytes)->toBe($counted);
+    sendLogRange($run, $sent, $counted, $counted + $retried);
+
+    $whole = substr($sent, 0, $counted + $retried);
+    expect(storedFile($run, 'log.txt') === (strlen($whole) > 10 * MEGABYTE ? cutLog($whole) : $whole))->toBeTrue();
+})->with([
+    'the first cut, sent again' => [10 * MEGABYTE - 1000, 500_000, 500_000],
+    'the first cut, then a part that does not cut' => [10 * MEGABYTE - 1000, 500_000, 800],
+    'a later cut, then a longer part' => [10 * MEGABYTE + 500_000, 300_000, 700_000],
+]);

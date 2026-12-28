@@ -29,6 +29,7 @@ class MacRunController extends Controller
     public function log(Request $request, string $run): JsonResponse
     {
         $run = $this->runOf($request, $run);
+        $this->requireRawBytes($request);
 
         return response()->json(['bytes' => $this->files->appendLog($run, $this->offset($request), $request->getContent(true))]);
     }
@@ -36,6 +37,7 @@ class MacRunController extends Controller
     public function results(Request $request, string $run): JsonResponse
     {
         $run = $this->runOf($request, $run);
+        $this->requireRawBytes($request);
 
         return response()->json(['bytes' => $this->files->appendResults($run, $this->offset($request), $request->getContent(true))]);
     }
@@ -46,7 +48,7 @@ class MacRunController extends Controller
 
         $outcome = $request->validate([
             'state' => ['required', Rule::enum(MacRunState::class)->only([MacRunState::Passed, MacRunState::Failed, MacRunState::Stopped])],
-            'exit_code' => ['nullable', 'integer'],
+            'exit_code' => ['nullable', 'integer', 'between:-2147483648,2147483647'],
             'error' => ['nullable', 'string', 'max:2000'],
         ]);
 
@@ -63,6 +65,12 @@ class MacRunController extends Controller
     private function runOf(Request $request, string $id): MacRun
     {
         return MacRun::query()->where('build_mac_id', AuthenticateBuildMac::mac($request)->id)->findOrFail($id);
+    }
+
+    /** PHP takes a multipart body apart and leaves nothing to store, so only raw bytes are taken. */
+    private function requireRawBytes(Request $request): void
+    {
+        abort_unless($request->header('Content-Type') === 'application/octet-stream', 415);
     }
 
     /** From the query alone: the body is the bytes of the part. */
