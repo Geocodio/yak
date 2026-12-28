@@ -9,7 +9,7 @@ function dialogData(props: Record<string, unknown>): void {
 const version = { commit: '1a2b3c4d', url: 'https://github.com/Geocodio/yak/commit/1a2b3c4d5e6f', deployedAt: '2026-03-02T07:30:00Z' };
 
 /** An element that a page of Settings shows once its deferred props are there. */
-const LOADED = { 'add-computer': 'add-computer', 'routing-heading': 'routing' } as const;
+const LOADED = { 'add-computer': 'add-computer', 'routing-heading': 'routing', 'awake-heading': 'routing' } as const;
 
 /** Serves a saved page whose deferred props wait until the test releases them. */
 function holdDeferred(yak: Yak, name: string, deferred: readonly string[]): { path: string; isAsked: () => boolean; release: () => void } {
@@ -129,6 +129,8 @@ test.describe('on a wide screen', () => {
     for (const [query, name, sectionId, deferred] of [
         ['add a computer', 'settings/devices', 'add-computer', ['devices']],
         ['routing', 'settings/claude-accounts-routing', 'routing-heading', ['accounts', 'yakAccounts', 'routing']],
+        // This section is there from the start, and the deferred sections push it down.
+        ['awake share', 'settings/claude-accounts-routing', 'awake-heading', ['accounts', 'yakAccounts', 'routing']],
     ] as const) {
         for (const way of ['the settings search', 'its own address'] as const) {
             test(`${way} scrolls to ${sectionId} once its page has loaded`, async ({ yak, page }) => {
@@ -152,6 +154,23 @@ test.describe('on a wide screen', () => {
             });
         }
     }
+
+    test('a section that loads late does not move the page of somebody who scrolls', async ({ yak, page }) => {
+        await page.setViewportSize({ width: 1280, height: 500 });
+        const hold = holdDeferred(yak, 'settings/claude-accounts-routing', ['accounts', 'yakAccounts', 'routing']);
+        await yak.open('settings/people', undefined, `${hold.path}#routing-heading`);
+        await expect.poll(hold.isAsked).toBe(true);
+
+        await page.getByTestId('settings-title').hover();
+        // The browser delivers a wheel turn after the call returns.
+        const turned = page.evaluate(() => new Promise<void>((resolve) => window.addEventListener('wheel', () => resolve(), { once: true })));
+        await page.mouse.wheel(0, 10);
+        await turned;
+        hold.release();
+
+        await expect(page.getByTestId('routing')).toBeVisible();
+        await expect(page.locator('#routing-heading')).not.toBeInViewport();
+    });
 
     test('the settings search ends when you pick the page that is open', async ({ yak, page }) => {
         await yak.open('settings/profile');

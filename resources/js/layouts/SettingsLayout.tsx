@@ -3,6 +3,7 @@ import { usePage } from '@inertiajs/react';
 import { useEffect, type ReactNode } from 'react';
 import { SETTINGS_SECTIONS, type SettingsSlug } from '@/components/shell/settingsSections';
 import { useEmbed } from '@/embed/useEmbed';
+import { decodeFragment } from '@/lib/initialFragment';
 
 /** The one column of every Settings page. */
 export const SETTINGS_COLUMN = 'mx-auto w-full max-w-[1200px] px-4 sm:px-8';
@@ -33,29 +34,23 @@ export function settingsCrumbs(slug: SettingsSlug, ...below: string[]): string[]
 const TAKES_OVER = ['wheel', 'touchmove', 'pointerdown', 'keydown'];
 
 /**
- * Scrolls to the section that the address names when it renders after the page, such as one that waits for a deferred
- * prop. Inertia scrolls to a section that is there from the start. It stops when the person starts to use the page.
+ * Keeps the section that the address names in view while the page loads. A section can render after the page, such as
+ * one that waits for a deferred prop, and content that loads above it pushes it down. It stops when the person starts to
+ * use the page.
  */
-function useLateSectionScroll(): void {
+function useSectionScroll(): void {
     // Renders again on every visit. Its own `url` has no fragment when the page is opened directly, so the browser's address counts.
     usePage();
     const { pathname, hash } = window.location;
 
     useEffect(() => {
-        const id = decodeURIComponent(hash.slice(1));
+        const id = decodeFragment(hash.slice(1));
 
-        if (id === '' || document.getElementById(id) !== null) {
+        if (id === '') {
             return;
         }
 
-        const observer = new MutationObserver(() => {
-            const section = document.getElementById(id);
-
-            if (section !== null) {
-                stop();
-                section.scrollIntoView();
-            }
-        });
+        const observer = new MutationObserver(() => document.getElementById(id)?.scrollIntoView());
         const stop = () => {
             observer.disconnect();
             TAKES_OVER.forEach((type) => window.removeEventListener(type, stop));
@@ -74,7 +69,7 @@ function useLateSectionScroll(): void {
 export function SettingsLayout({ slug, action, children }: { slug: SettingsSlug; action?: ReactNode; children: ReactNode }) {
     const isEmbed = useEmbed() !== null;
     const { label, description } = pageOf(slug);
-    useLateSectionScroll();
+    useSectionScroll();
 
     return (
         <>
