@@ -87,7 +87,7 @@ test('every other shortcut is bound by an action', () => {
     }
 });
 
-/** Listeners that read keys no shortcut can carry: Escape to dismiss, the scroll keys a reader uses, and the keys that move the focus. */
+/** Listeners that read keys no shortcut can carry: Escape to dismiss, the scroll keys a reader uses, the keys that move the focus, and keys inside a dialog, where shortcuts are off. */
 const KEYDOWN_LISTENER_ALLOWLIST = [
     'ask/AskConversation.tsx',
     'commandPalette/ShortcutListener.tsx',
@@ -103,6 +103,7 @@ const KEYDOWN_LISTENER_ALLOWLIST = [
     'threads/notes/NotesTray.tsx',
     'threads/output/useNoteModeKeys.ts',
     'threads/panels/changes/DiffViewer.tsx',
+    'threads/panels/preview/VariantsView.tsx',
     'threads/panels/review/ReviewPanel.tsx',
 ];
 
