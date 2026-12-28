@@ -626,13 +626,15 @@ class YakPromptBuilder
      */
     public static function retryPrompt(YakTask $task, ?string $failureOutput): string
     {
+        $fixedElsewhere = app(KnownCiFixes::class)->promptNote($task->repo, CiCheckDetails::build([], $failureOutput), $task->thread_id);
+
+        // The note goes after the template, so a template that a person changed gets it too.
         return Prompts::render('tasks-retry', [
             'taskDescription' => self::originalTask($task),
             'previousSummary' => (string) ($task->result_summary ?? ''),
             'failureOutput' => $failureOutput,
-            'fixedElsewhere' => app(KnownCiFixes::class)->promptNote($task->repo, CiCheckDetails::build([], $failureOutput), $task->thread_id),
             'otherRepositories' => self::otherRepositories($task),
-        ]) . self::answeredRoundsSection($task, includesAwaitingResume: true);
+        ]) . ($fixedElsewhere === null ? '' : "\n\n## Checks that another thread fixes\n\n{$fixedElsewhere}") . self::answeredRoundsSection($task, includesAwaitingResume: true);
     }
 
     /**
