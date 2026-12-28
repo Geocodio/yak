@@ -118,8 +118,10 @@ it('waits without a turn for a fix that covers every failing check, and updates 
     Queue::assertNotPushed(RetryRepositoryCiJob::class);
 
     // The default branch still shows its old pass, which says nothing while the fix is open.
+    $this->behindBy = 1;
+    $updates = fn (): int => Http::recorded(fn (Request $request): bool => str_contains($request->url(), 'update-branch'))->count();
     app(DefaultBranchCi::class)->unparkReadyTasks($this->repository);
-    expect($row->refresh()->waiting_on_default_branch_at)->not->toBeNull();
+    expect($row->refresh()->waiting_on_default_branch_at)->not->toBeNull()->and($updates())->toBe(0);
 
     $this->travel(3)->days();
     app(RepositoryCiRetry::class)->endOverdueDefaultBranchWaits();
@@ -128,11 +130,9 @@ it('waits without a turn for a fix that covers every failing check, and updates 
     $fix->update(['pr_merged_at' => now()]);
     expect(app(KnownCiFixes::class)->forRow($row)['Security Audit']->state)->toBe('merged');
 
-    $this->behindBy = 1;
     app(DefaultBranchCi::class)->unparkReadyTasks($this->repository);
 
-    expect($row->refresh()->waiting_on_default_branch_at)->toBeNull()->and($row->ci_status)->toBe('running')
-        ->and(Http::recorded(fn (Request $request): bool => str_contains($request->url(), 'update-branch')))->toHaveCount(1);
+    expect($row->refresh()->waiting_on_default_branch_at)->toBeNull()->and($row->ci_status)->toBe('running')->and($updates())->toBe(1);
 });
 
 it('gives up a day after the merge when GitHub keeps refusing to update the branch', function (): void {
