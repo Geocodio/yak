@@ -33,6 +33,7 @@ use Illuminate\Support\Facades\ParallelTesting;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Illuminate\Support\Testing\Fakes\QueueFake;
 use Illuminate\Testing\TestResponse;
@@ -41,7 +42,10 @@ use PHPUnit\Framework\Assert;
 use Symfony\Component\Yaml\Yaml;
 use Tests\Support\FakeSessionFileSync;
 use Tests\Support\OpenRepositoryPeople;
+use Tests\Support\StrictHttpFactory;
 use Tests\TestCase;
+
+require_once __DIR__ . '/Helpers/HarnessHelpers.php';
 
 /*
 |--------------------------------------------------------------------------
@@ -60,6 +64,11 @@ pest()->extend(TestCase::class)
         // Thread tests never reach Incus or the pipe broker. Tests that need
         // the real Redis streams construct RedisBrokerStreams themselves.
         app()->singleton(SandboxManager::class, FakeSandboxManager::class);
+
+        // tests/Harness/diagnose.php runs the tests again at moments where dates go wrong.
+        if (getenv('YAK_TEST_NOW') !== false) {
+            freezeTestClock();
+        }
 
         // Most tests are not about who may open a repository on GitHub; askGitHubWhoOpensRepositories() brings the rule back.
         app()->bind(RepositoryPeople::class, OpenRepositoryPeople::class);
@@ -113,6 +122,20 @@ pest()->extend(TestCase::class)
         config(['yak.co_owner_gate.default_mode' => 'off']);
     })
     ->in('Contract', 'E2e');
+
+// Rewritten areas start each test at one moment, never sleep and never reach the network. See tests/README.md.
+pest()
+    ->beforeEach(function (): void {
+        freezeTestClock();
+        Http::swap(new StrictHttpFactory);
+        Sleep::fake(syncWithCarbon: true);
+    })
+    ->afterEach(function (): void {
+        $http = Http::getFacadeRoot();
+        expect($http instanceof StrictHttpFactory ? $http->unanswered->getArrayCopy() : ['the HTTP client was swapped'])
+            ->toBe([], 'The code sent requests that have no fake answer. Add them to Http::fake().');
+    })
+    ->in(...rewrittenTestFolders('Feature'));
 
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
@@ -179,7 +202,7 @@ function runPushedJobs(string $jobClass): void
 
 function useGitHubAppKey(): void
 {
-    openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]), $privateKey);
+    $privateKey = testRsaKey();
     config()->set('yak.channels.github.app_id', '999');
     config()->set('yak.channels.github.private_key', $privateKey);
 }
@@ -298,8 +321,7 @@ function fakeUnreachableYakRead(array $slugs): void
  */
 function fakeGithubConfigPullRequestApi(int $pullRequestStatus = 201, array $overrides = []): void
 {
-    $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-    openssl_pkey_export($keyPair, $privateKey);
+    $privateKey = testRsaKey();
     config()->set('yak.channels.github.app_id', '12345');
     config()->set('yak.channels.github.private_key', $privateKey);
     config()->set('yak.channels.github.installation_id', 99999);
@@ -351,8 +373,7 @@ function bindConfigSnapshot(ConfigSnapshot $snapshot): void
  */
 function configureFakeGitHubApp(): void
 {
-    $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-    openssl_pkey_export($keyPair, $privateKey);
+    $privateKey = testRsaKey();
     config()->set('yak.channels.github.app_id', '12345');
     config()->set('yak.channels.github.private_key', $privateKey);
     config()->set('yak.channels.github.installation_id', 99999);

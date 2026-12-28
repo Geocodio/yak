@@ -26,8 +26,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
 
 it('runs a thread with a primary, a changes and a context repo from push to close', function () {
-    $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-    openssl_pkey_export($keyPair, $privateKey);
+    $privateKey = testRsaKey();
     config()->set('yak.channels.github.app_id', '12345');
     config()->set('yak.channels.github.private_key', $privateKey);
     config()->set('yak.channels.github.installation_id', 1);
