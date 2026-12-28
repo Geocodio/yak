@@ -54,6 +54,13 @@ class FallbackAccounts
             return;
         }
 
+        // Only an admin may put their own account to work for the team.
+        if ($fallback->owner?->isAdmin() === false) {
+            $this->choose(null);
+
+            return;
+        }
+
         foreach (ClaudeAccount::query()->whereKeyNot($fallback->id)->get() as $account) {
             if (! $account->covered_until?->isFuture() && $this->canTake($account, $fallback) && $this->covers->start($account, $fallback)) {
                 $account->refresh();

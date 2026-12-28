@@ -326,3 +326,14 @@ it('shows other people whose account the fallback is and whether it can take wor
     app()->call([new WarnWeeklyUsageJob($this->main->id, CarbonImmutable::parse('2026-12-19 09:30:00')->getTimestamp()), 'handle']);
     Mail::assertSent(AccountProblemMail::class, fn (AccountProblemMail $mail): bool => str_contains(html_entity_decode($mail->render(), ENT_QUOTES), 'moves to "Jane\'s account"'));
 });
+
+it('stops using an own fallback account once its owner is no admin any more', function (): void {
+    $own = coverWithOwnAccount();
+
+    $this->actingAs(User::factory()->admin()->create())
+        ->patch(route('settings.people.update', $this->admin), ['role' => 'member'])
+        ->assertSessionHasNoErrors();
+
+    expect($own->fresh()->is_fallback)->toBeFalse()
+        ->and($this->main->fresh())->covered_by_account_id->toBeNull()->covered_until->toBeNull();
+});
