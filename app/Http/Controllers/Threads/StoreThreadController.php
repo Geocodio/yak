@@ -113,8 +113,9 @@ class StoreThreadController extends Controller
     }
 
     /**
-     * The next new-thread form starts where this one ended: the same repositories, account and visibility. A follow-up of
-     * a private thread had no visibility choice, and the team of a Linear ticket can make it, so those leave the visibility alone.
+     * The next new-thread form starts where this one ended: the same repositories and visibility. The account
+     * follows the repository, so it is not kept. A follow-up of a private thread had no visibility choice, and the team
+     * of a Linear ticket can make it, so those leave the visibility alone.
      *
      * @param  array<string, mixed>  $validated
      */
@@ -126,7 +127,6 @@ class StoreThreadController extends Controller
             'last_thread_picks' => [
                 'repo' => $validated['repo'],
                 'repositories' => array_values(array_map(fn (array $extra): array => ['repo' => $extra['repo'], 'role' => $extra['role']], $validated['repositories'] ?? [])),
-                'claudeAccountId' => isset($validated['claude_account_id']) ? (string) $validated['claude_account_id'] : null,
             ],
             'default_thread_visibility' => $visibility ?? $starter->default_thread_visibility,
         ])->save();

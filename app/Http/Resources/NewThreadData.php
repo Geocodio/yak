@@ -20,7 +20,7 @@ final class NewThreadData
      *     picker: array<string, mixed>,
      *     defaultRepo: ?string,
      *     defaultVisibility: 'team'|'private',
-     *     lastPicks: array{repo: string, repositories: list<array{repo: string, role: string}>, claudeAccountId: ?string}|null,
+     *     lastPicks: array{repo: string, repositories: list<array{repo: string, role: string}>}|null,
      * }
      */
     public static function for(?User $user): array
@@ -36,12 +36,15 @@ final class NewThreadData
             $repos[] = ['slug' => $repository->slug, 'fullName' => $repository->github_full_name ?: $repository->slug, 'name' => $repository->name, 'setupStatus' => $progress['status'], 'setupStep' => $progress['step'], 'setupFailure' => $progress['failure'], 'isPublic' => $repository->isPublicOnGitHub(), 'isVisibilityUnknown' => $repository->isVisibilityUnknown()];
         }
 
+        $lastPicks = $user?->last_thread_picks;
+
         return [
             'repos' => $repos,
             'picker' => AccountPickerData::forUser($user),
             'defaultRepo' => $defaultRepo?->slug,
             'defaultVisibility' => ($user->default_thread_visibility ?? ThreadVisibility::Team)->value,
-            'lastPicks' => $user?->last_thread_picks,
+            // Releases before this one stored the account too; the routing of the repository picks it for each thread.
+            'lastPicks' => $lastPicks === null ? null : ['repo' => $lastPicks['repo'], 'repositories' => $lastPicks['repositories']],
         ];
     }
 }

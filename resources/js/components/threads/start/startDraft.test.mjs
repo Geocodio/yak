@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EMPTY_DRAFT, draftOfForm, isEmptyDraft, parseStartDraft, restoreStartDraft, withLastPicks } from './startDraft.ts';
+import { EMPTY_DRAFT, accountMismatches, draftOfForm, isEmptyDraft, onRepository, parseStartDraft, restoreStartDraft, withLastPicks } from './startDraft.ts';
 
 const options = { repos: ['acme/app', 'acme/site', 'acme/docs'], accountIds: ['1', '2'], defaultRepo: 'acme/app', noRepository: 'workspace' };
 const draft = (fields) => ({ ...EMPTY_DRAFT, ...fields });
@@ -88,18 +88,45 @@ test('a form on the repository it was opened for keeps the repositories picked e
 });
 
 test('a draft starts from the last picks once, keeps a field put back on the default, and takes newer picks', () => {
-    const last = { repo: 'acme/site', repositories: [{ repo: 'acme/docs', role: 'context' }], claudeAccountId: '2' };
+    const last = { repo: 'acme/site', repositories: [{ repo: 'acme/docs', role: 'context' }] };
     const basedOn = JSON.stringify(last);
 
     assert.deepEqual(withLastPicks(EMPTY_DRAFT, last), draft({ ...last, basedOn }));
     assert.deepEqual(withLastPicks(draft({ description: 'Next', basedOn }), last), draft({ description: 'Next', basedOn }));
-    const newer = { repo: 'acme/docs', repositories: [], claudeAccountId: null };
-    assert.deepEqual(withLastPicks(draft({ description: 'Next', repo: 'acme/site', model: 'opus', basedOn }), newer), draft({ description: 'Next', ...newer, basedOn: JSON.stringify(newer) }));
+    const newer = { repo: 'acme/docs', repositories: [] };
+    assert.deepEqual(withLastPicks(draft({ description: 'Next', repo: 'acme/site', claudeAccountId: '2', model: 'opus', basedOn }), newer), draft({ description: 'Next', ...newer, basedOn: JSON.stringify(newer) }));
     // Opening and closing the form stores the picks with their stamp, so it does not count as a draft of its own later.
-    const stored = parseStartDraft(JSON.stringify(draftOfForm({ description: '', repo: 'acme/site', mode: 'fix', repositories: last.repositories, claude_account_id: '2', model: null, effort: null }, { defaultRepo: 'acme/app', saved: withLastPicks(EMPTY_DRAFT, last) })));
+    const stored = parseStartDraft(JSON.stringify(draftOfForm({ description: '', repo: 'acme/site', mode: 'fix', repositories: last.repositories, claude_account_id: '', model: null, effort: null }, { defaultRepo: 'acme/app', saved: withLastPicks(EMPTY_DRAFT, last) })));
     assert.equal(stored.basedOn, basedOn);
     assert.deepEqual(withLastPicks(EMPTY_DRAFT, null), EMPTY_DRAFT);
-    assert.deepEqual(restoreStartDraft(withLastPicks(EMPTY_DRAFT, last), options), { repo: 'acme/site', mode: 'fix', repositories: [{ repo: 'acme/docs', role: 'context' }], claude_account_id: '2', model: null, effort: null });
+    assert.deepEqual(restoreStartDraft(withLastPicks(EMPTY_DRAFT, last), options), { repo: 'acme/site', mode: 'fix', repositories: [{ repo: 'acme/docs', role: 'context' }], claude_account_id: '', model: null, effort: null });
+});
+
+test('another repository drops the account picked by hand, and the same one keeps it', () => {
+    const form = formOf({ claude_account_id: '2', repositories: [{ repo: 'acme/docs', role: 'context' }] });
+
+    assert.deepEqual(onRepository(form, 'acme/docs'), { ...form, repo: 'acme/docs', repositories: [], claude_account_id: '' });
+    assert.equal(onRepository(form, 'acme/site'), form);
+});
+
+test('an account picked for one repository never reaches another through the draft', () => {
+    const saved = draft({ repo: 'acme/site', claudeAccountId: '2' });
+
+    assert.equal(restoreStartDraft(saved, { ...options, initialRepository: 'acme/app' }).claude_account_id, '');
+    assert.equal(draftOfForm(formOf({ repo: 'acme/app', claude_account_id: '1' }), { defaultRepo: 'acme/app', initialRepository: 'acme/app', saved }).claudeAccountId, '2');
+    assert.equal(draftOfForm(formOf({ claude_account_id: '1' }), { defaultRepo: 'acme/app', initialRepository: 'acme/site', saved }).claudeAccountId, '1');
+});
+
+test('names the repositories that are set to run on another account', () => {
+    const picker = {
+        accounts: [{ id: 1 }, { id: 2 }],
+        defaultsByRepo: { 'acme/app': { accountId: 1, brokenDefaultAccountId: null }, 'acme/site': { accountId: 2, brokenDefaultAccountId: null }, 'acme/docs': { accountId: 2, brokenDefaultAccountId: 9 } },
+    };
+    const found = (repos, used) => accountMismatches(picker, repos, used).map(({ account, repos: set }) => [account.id, set]);
+
+    assert.deepEqual(found(['acme/app', 'acme/site'], 1), [[2, ['acme/site']]]);
+    assert.deepEqual(found(['acme/app'], 1), []);
+    assert.deepEqual(found(['acme/docs', 'acme/unknown', ''], 1), []);
 });
 
 test('an idea is kept, with the repository picked for another mode', () => {

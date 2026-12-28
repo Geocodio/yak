@@ -261,6 +261,55 @@ test('falls back to the shared account when the person has none of their own', a
     await yak.waitForSent('POST', '/threads');
 });
 
+test.describe('the account follows the repository', () => {
+    const SPARE = 2;
+    const openRouted = (yak: any) => yak.open('new-thread/ready', (props: any) => {
+        props.picker.defaultsByRepo['acme/site'].accountId = SPARE;
+    });
+    const account = (page: any) => page.getByRole('button', { name: 'Claude account' });
+    const pickRepository = async (page: any, name: string) => {
+        await page.getByTestId('start-thread-repo').click();
+        await page.getByTestId('repo-option').filter({ hasText: name }).click();
+    };
+
+    test('another repository switches it, also after a pick by hand', async ({ yak, page }) => {
+        await openRouted(yak);
+        yak.answer('POST', '/threads', () => {});
+        await expect(account(page)).toContainText('Main');
+
+        await pickRepository(page, 'site');
+        await expect(account(page)).toContainText('Spare');
+
+        await account(page).click();
+        await page.getByRole('menuitemcheckbox', { name: 'Main', exact: true }).click();
+        await expect(page.getByTestId('start-account-mismatch')).toContainText('acme/site is set to run on Spare.');
+        await page.getByRole('button', { name: 'Use Spare' }).click();
+        await expect(account(page)).toContainText('Spare');
+        await expect(page.getByTestId('start-account-mismatch')).toHaveCount(0);
+
+        await account(page).click();
+        await page.getByRole('menuitemcheckbox', { name: 'Main', exact: true }).click();
+        await pickRepository(page, 'api');
+        await pickRepository(page, 'site');
+        await expect(account(page)).toContainText('Spare');
+
+        await description(page).fill('Fix the footer');
+        await page.getByTestId('start-thread-submit').click();
+        expect((await yak.waitForSent('POST', '/threads')).body).toMatchObject({ repo: 'acme/site', claude_account_id: null });
+    });
+
+    test('a second repository on another account gets a warning, and the thread can start', async ({ yak, page }) => {
+        await openRouted(yak);
+        yak.answer('GET', '/threads/new/repository-access', { json: { allowed: true, reason: null, state: 'ready' } });
+        await page.evaluate(() => localStorage.setItem('yak.newThreadDraft', JSON.stringify({ description: 'Fix the footer', repositories: [{ repo: 'acme/site', role: 'changes' }] })));
+        await page.reload();
+
+        await expect(account(page)).toContainText('Main');
+        await expect(page.getByTestId('start-account-mismatch')).toContainText('acme/site is set to run on Spare.');
+        await expect(page.getByTestId('start-thread-submit')).toBeEnabled();
+    });
+});
+
 test('names the broken repo default and the account the task runs on', async ({ yak, page }) => {
     await yak.open('new-thread/broken-default');
 

@@ -1,4 +1,4 @@
-import type { StartRepository, StartRepositoryRole } from '@/types/threads';
+import type { NewThreadPageData, StartRepository, StartRepositoryRole } from '@/types/threads';
 
 /** What the thread is for. An idea runs without a repository; the repositories picked for another mode stay in the draft. */
 export type StartMode = 'fix' | 'research' | 'idea';
@@ -66,14 +66,15 @@ export function isEmptyDraft(draft: StartDraft): boolean {
 /**
  * The form starts from what the person picked when they last started a thread, so several threads in a row need no
  * setting up again. A draft already started from these same picks keeps its own, including a field put back on the
- * default; newer picks replace the repositories and account but keep the description.
+ * default; newer picks replace the repositories but keep the description. The account is not one of them: each thread
+ * starts on the one its repository is set to.
  */
-export function withLastPicks(draft: StartDraft, lastPicks: { repo: string; repositories: StartRepository[]; claudeAccountId: string | null } | null): StartDraft {
+export function withLastPicks(draft: StartDraft, lastPicks: { repo: string; repositories: StartRepository[] } | null): StartDraft {
     const basedOn = lastPicks === null ? null : JSON.stringify(lastPicks);
 
     return lastPicks === null || draft.basedOn === basedOn
         ? draft
-        : { ...draft, repo: lastPicks.repo, repositories: lastPicks.repositories, claudeAccountId: lastPicks.claudeAccountId, model: null, effort: null, basedOn };
+        : { ...draft, repo: lastPicks.repo, repositories: lastPicks.repositories, claudeAccountId: null, model: null, effort: null, basedOn };
 }
 
 /**
@@ -87,9 +88,10 @@ export function restoreStartDraft(
     const isKnown = (slug: string | null): slug is string => slug !== null && repos.includes(slug);
     const storedRepo = isKnown(draft.repo) || draft.repo === noRepository ? draft.repo : null;
     const repo = initialRepository || storedRepo || defaultRepo || '';
-    const isAccountKnown = draft.claudeAccountId !== null && accountIds.includes(draft.claudeAccountId);
-    // Extras only make sense next to the primary repository they were picked with.
-    const repositories = repo === storedRepo || (draft.repo === null && repo === defaultRepo) ? draft.repositories.filter((extra) => isKnown(extra.repo) && extra.repo !== repo) : [];
+    // Extras and an account only make sense with the primary repository they were picked for.
+    const isSameRepository = repo === storedRepo || (draft.repo === null && repo === (defaultRepo ?? ''));
+    const isAccountKnown = isSameRepository && draft.claudeAccountId !== null && accountIds.includes(draft.claudeAccountId);
+    const repositories = isSameRepository ? draft.repositories.filter((extra) => isKnown(extra.repo) && extra.repo !== repo) : [];
 
     return {
         repo,
@@ -103,6 +105,28 @@ export function restoreStartDraft(
     };
 }
 
+/** The form on another primary repository. An account picked by hand was for the earlier one, so the new one's own takes over. */
+export function onRepository<Form extends { repo: string; repositories: StartRepository[]; claude_account_id: string }>(form: Form, repo: string): Form {
+    return form.repo === repo ? form : { ...form, repo, repositories: form.repositories.filter((extra) => extra.repo !== repo), claude_account_id: '' };
+}
+
+type Picker = NewThreadPageData['picker'];
+
+export type AccountMismatch = { account: Picker['accounts'][number]; repos: string[] };
+
+/**
+ * The repositories of the thread that are set to run on another account than the one it uses, by account. One whose
+ * account needs a new secret is left out: it has a note of its own.
+ */
+export function accountMismatches({ accounts, defaultsByRepo }: Pick<Picker, 'accounts' | 'defaultsByRepo'>, repos: string[], usedAccountId: number | undefined): AccountMismatch[] {
+    const own = (repo: string) => (defaultsByRepo[repo]?.brokenDefaultAccountId === null ? defaultsByRepo[repo].accountId : null);
+
+    return accounts
+        .filter((account) => account.id !== usedAccountId)
+        .map((account) => ({ account, repos: repos.filter((repo) => own(repo) === account.id) }))
+        .filter((mismatch) => mismatch.repos.length > 0);
+}
+
 /** The repositories, account and model of a form as one text, to tell whether the person changed any since it started. */
 export function startPicks({ repo, repositories, claude_account_id, model, effort }: { repo: string; repositories: StartRepository[]; claude_account_id: string; model: string | null; effort: string | null }): string {
     return JSON.stringify([repo, repositories.map((extra) => [extra.repo, extra.role]), claude_account_id, model, effort]);
@@ -111,7 +135,7 @@ export function startPicks({ repo, repositories, claude_account_id, model, effor
 /**
  * The draft to store for what the form holds now. An extra repository Yak cannot reach is left out, so a reload never
  * brings it back without its block. While the form shows the repository it was opened for (a dialog opened from a
- * pull request), the repositories picked earlier stay stored, so closing that dialog does not lose them.
+ * pull request), the repositories and account picked earlier stay stored, so closing that dialog does not lose them.
  */
 export function draftOfForm(
     form: { description: string; repo: string; mode: StartMode; repositories: (StartRepository & { blocked?: string })[]; claude_account_id: string; model: string | null; effort: string | null },
@@ -124,7 +148,7 @@ export function draftOfForm(
         repo: isOnInitialRepository ? saved.repo : form.repo === '' || form.repo === defaultRepo ? null : form.repo,
         mode: form.mode === 'fix' ? null : form.mode,
         repositories: isOnInitialRepository ? saved.repositories : form.repositories.filter((extra) => extra.blocked === undefined).map((extra) => ({ repo: extra.repo, role: extra.role })),
-        claudeAccountId: form.claude_account_id === '' ? null : form.claude_account_id,
+        claudeAccountId: isOnInitialRepository && form.repo !== (saved.repo ?? defaultRepo) ? saved.claudeAccountId : form.claude_account_id === '' ? null : form.claude_account_id,
         model: form.model,
         effort: form.effort,
         basedOn: saved.basedOn,
