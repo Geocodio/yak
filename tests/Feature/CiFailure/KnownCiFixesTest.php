@@ -40,7 +40,7 @@ beforeEach(function (): void {
     // The default branch passed its last run, from before the advisory came out.
     Http::fake([
         '*commits/yak/fix/check-runs*' => Http::response(['check_runs' => [['id' => 1, 'name' => 'Security Audit', 'conclusion' => 'failure', 'html_url' => 'https://github.com/acme/widgets/actions/runs/1/job/2', 'output' => ['summary' => str_repeat('Checking a package. ', 50) . 'lodash is vulnerable']]]]),
-        '*commits/main/check-runs*' => Http::response(['check_runs' => [['id' => 2, 'name' => 'Security Audit', 'conclusion' => 'success']]]),
+        '*commits/main/check-runs*' => fn () => Http::response(['check_runs' => [['id' => 2, 'name' => 'Security Audit', 'conclusion' => $this->onDefaultBranch ?? 'success']]]),
         '*compare/main...*' => fn () => Http::response(['behind_by' => $this->behindBy ?? 0]),
         '*branches/main' => Http::response(['commit' => ['sha' => 'default-sha-1']]),
         '*pulls/7/update-branch' => Http::response([], 202),
@@ -127,6 +127,8 @@ it('waits without a turn for a fix that covers every failing check, and updates 
     app(RepositoryCiRetry::class)->endOverdueDefaultBranchWaits();
     expect($row->refresh()->waiting_on_default_branch_at)->not->toBeNull();
 
+    // The default branch has the fix, but its own run of the check has not passed yet.
+    $this->onDefaultBranch = 'failure';
     $fix->update(['pr_merged_at' => now()]);
     expect(app(KnownCiFixes::class)->forRow($row)['Security Audit']->state)->toBe('merged');
 
