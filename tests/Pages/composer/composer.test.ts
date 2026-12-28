@@ -334,6 +334,22 @@ test.describe('a message while Yak works', () => {
         answer();
     });
 
+    test('stays in a row of its own while a failed send is tried again', async ({ yak, page }) => {
+        await yak.open('thread/composer/running');
+        yak.expectedErrors = /503/;
+        yak.answer('POST', messages, { status: 503, json: {} });
+        await page.getByTestId('thread-composer-input').fill('Then update the docs');
+        await page.getByTestId('thread-send').click();
+        await expect(page.getByTestId('thread-message-unsent')).toHaveAttribute('data-status', 'waiting');
+
+        yak.answer('POST', messages, () => new Promise<void>(() => {}));
+        await page.clock.runFor(4000);
+        await yak.waitForSent('POST', messages, 2);
+
+        await expect(page.getByTestId('thread-message-unsent')).toHaveAttribute('data-status', 'sending');
+        await expect(page.getByTestId('queued-message-arriving')).toHaveCount(0);
+    });
+
     test('says Send while Yak is idle', async ({ yak, page }) => {
         await yak.open('thread/composer/idle');
 

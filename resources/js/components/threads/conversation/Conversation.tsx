@@ -255,8 +255,8 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
     const webUnsent = visibleOutbox(useUnsentMessages(threadId), serverMessages);
     const embedUnsent = useEmbedUnsent(threadId, serverMessages);
     const unsent = embed === null ? webUnsent : embedUnsent;
-    // A message for after the turn joins the queue at once; one in trouble says so in a row of its own.
-    const arriving = renderQueued === undefined ? [] : unsent.filter((message) => message.delivery === 'after_turn' && (message.status === 'queued' || message.status === 'sending'));
+    // A message for after the turn joins the queue at once; one in trouble says so in a row of its own, and stays there while it is sent again.
+    const arriving = renderQueued === undefined ? [] : unsent.filter((message) => message.delivery === 'after_turn' && message.isRetry !== true && (message.status === 'queued' || message.status === 'sending'));
     const latestKey = `${latestEntryKey(entries)}:${unsent.length}`;
     // Once text has streamed in a running turn the follow keeps its ease through the gaps between blocks, so a block ending never snaps the view.
     const isStreamingNow = entries.some((entry) => entry.type === 'event' && entry.item.streaming === true);
