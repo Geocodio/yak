@@ -102,7 +102,7 @@ class ThreadRecovery
             $failedRun,
             $head,
             $user,
-            "Continue. The last turn ended before you read its request, which was:\n\n{$failedRun->prompt}",
+            "Continue. The last turn ended before you read its request, which was:\n\n" . SpeakerLine::quoted((string) $failedRun->prompt),
             $speaker->user === null ? TurnRequester::requestMessage($failedRun)?->text : 'Continue.',
             storeAttachments: function (ThreadTurnMessage $message) use ($failedRun): void {
                 TaskAttachment::query()->withoutGlobalScopes()

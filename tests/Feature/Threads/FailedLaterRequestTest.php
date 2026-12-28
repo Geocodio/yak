@@ -18,6 +18,7 @@ use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\SpeakerLine;
 use App\Services\Threads\ThreadCiChecks;
 use App\Services\Threads\ThreadList;
 use App\Services\Threads\TurnOrigin;
@@ -167,6 +168,14 @@ it('sends a request that Claude never read again, with its files', function () {
 
     expect($run->prompt)->toContain('Move the link to the right')
         ->and($attachment->refresh()->thread_turn_message_id)->toBe(ThreadTurnMessage::query()->where('uuid', $run->prompt_uuid)->value('id'));
+});
+
+it('says who asked for an unread request in plain words, and never as a line that looks forged', function () {
+    failedLaterRequest(['turn_state' => TurnState::Failed, 'assistant_turns' => 0, 'last_result_event' => null, 'prompt' => SpeakerLine::wrap('request', 'Alice', 'Move the link to the right')]);
+
+    expect(pressRetryOnFailedRequest()->prompt)
+        ->toContain("which was:\n\nRequest from Alice:\n\nMove the link to the right")
+        ->not->toContain('(Yak:');
 });
 
 it('keeps the speaker of an unread request that the person who presses Retry did not write', function (array $message, ?string $name, ?string $source, bool $isTheirs) {
