@@ -539,10 +539,12 @@ class ThreadList
             // Of the result only whether it is an error: the rest holds the whole reply.
             ->each(fn (TaskRun $run) => $run->setAttribute('last_result_event', ['is_error' => in_array((string) $run->getAttribute('is_error_result'), ['true', '1'], true), 'walkthrough_checks_failed' => in_array((string) $run->getAttribute('checks_failed_result'), ['true', '1'], true)]))
             ->keyBy('id');
-        $failedRunIds = $runs->filter(fn (TaskRun $run): bool => $run->endedInError())->keys()->all();
+        // A closed thread never shows why its last request failed.
+        $openRunIds = $threads->filter(fn (Thread $thread): bool => $thread->isOpen())->map(fn (Thread $thread): mixed => $thread->getAttribute('latest_run_id'))->all();
+        $failedRunIds = $runs->filter(fn (TaskRun $run): bool => $run->endedInError() && in_array($run->id, $openRunIds))->keys()->all();
 
         if ($failedRunIds !== []) {
-            TaskRun::query()->whereIn('id', $failedRunIds)->get()->each(fn (TaskRun $run) => $runs->get($run->id)?->setAttribute('failure_summary', TaskStopSummary::forRun($run)['summary']));
+            TaskRun::query()->whereIn('id', $failedRunIds)->get(['id', 'turn_state', 'assistant_turns', 'agent_started_at', 'finished_at', 'recorded_cost_usd', 'error_message', 'runner_failure', 'last_result_event'])->each(fn (TaskRun $run) => $runs->get($run->id)?->setAttribute('failure_summary', TaskStopSummary::forRun($run)['summary']));
         }
 
         // Agents run on after Claude's reply: a thread with one still working shows as running.

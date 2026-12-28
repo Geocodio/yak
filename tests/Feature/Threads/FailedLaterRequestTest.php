@@ -3,6 +3,7 @@
 use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
+use App\Enums\ThreadStatus;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
@@ -19,6 +20,8 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadCiChecks;
 use App\Services\Threads\ThreadList;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -116,6 +119,25 @@ it('names the reason in the thread list', function () {
     failedLaterRequest(['turn_state' => TurnState::Failed, 'runner_failure' => ['category' => 'proxy_rejected', 'summary' => 'Claude refused the credentials.', 'detail' => 'refused twice']]);
 
     expect(ThreadList::rowFor($this->user, $this->thread))->toMatchArray(['needsYouLabel' => 'Failed', 'needsYouDetail' => 'Claude refused the credentials.']);
+});
+
+it('reads the reason for the thread list without the prompt, and not for a closed thread', function () {
+    failedLaterRequest();
+    $reads = [];
+    DB::listen(function (QueryExecuted $query) use (&$reads): void {
+        if (str_contains($query->sql, 'runner_failure')) {
+            $reads[] = $query->sql;
+        }
+    });
+
+    expect(ThreadList::rowFor($this->user, $this->thread)['needsYouDetail'])->toBe('Yak ran into a problem on its side and stopped before finishing.')
+        ->and($reads)->toHaveCount(1)
+        ->and($reads[0])->not->toContain('prompt');
+
+    $this->thread->forceFill(['status' => ThreadStatus::Closed])->save();
+    ThreadList::rowFor($this->user, $this->thread->refresh());
+
+    expect($reads)->toHaveCount(1);
 });
 
 it('goes on in the same conversation on Retry and keeps the finished task', function () {
