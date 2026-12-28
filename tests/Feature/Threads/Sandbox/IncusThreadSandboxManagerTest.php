@@ -77,6 +77,32 @@ test('resume surfaces other failures', function () {
     incusManager()->resume(Thread::factory()->create());
 })->throws(SandboxCommandFailed::class);
 
+test('start finishes the setup of a container that an earlier failed start left running', function () {
+    Process::fake([
+        "'incus' 'start' *" => Process::sequence()
+            ->push(Process::result())
+            ->push(Process::result('', 'Error: The instance is already running', 1)),
+        '*ssh-keygen*' => Process::sequence()
+            ->push(Process::result('', 'Error: Failed to retrieve PID of executing child process', 1))
+            ->push(Process::result()),
+        '*' => Process::result(),
+    ]);
+    $thread = Thread::factory()->create();
+
+    expect(fn () => incusManager()->start($thread))->toThrow(SandboxCommandFailed::class, 'Sandbox host key failed');
+    Process::assertNotRan(fn ($p) => is_array($p->command) && in_array('cat > ~/.yak-thread.env', $p->command, true));
+
+    incusManager()->start($thread);
+
+    Process::assertRan(fn ($p) => is_array($p->command) && in_array('cat > ~/.yak-thread.env', $p->command, true));
+});
+
+test('start surfaces other failures', function () {
+    Process::fake(['*' => Process::result('', 'Error: Failed to run: forkstart', 1)]);
+
+    incusManager()->start(Thread::factory()->create());
+})->throws(SandboxCommandFailed::class, 'Sandbox start failed');
+
 test('start waits until the container answers an exec', function () {
     Sleep::fake();
     Process::fake([
