@@ -295,6 +295,9 @@ it('sends only chosen parts of the journal lines', function () use ($render) {
         $record('secret-coredump', ['_SYSTEMD_UNIT' => 'systemd-coredump@1.service', 'COREDUMP_UNIT' => 'yak-broker.service']),
         $record('yak-broker.service: Failed with result exit-code.', ['_PID' => '1', '_SYSTEMD_UNIT' => 'init.scope', 'UNIT' => 'yak-broker.service']),
         $record('Daemon started', ['_SYSTEMD_UNIT' => 'incus.service']),
+        // dnsmasq writes one such line per sandbox or template copy, over and over. A warning stays.
+        $record('read /var/lib/incus/networks/yak-sandbox/dnsmasq.hosts/thread-1.eth0', ['_SYSTEMD_UNIT' => 'incus.service']),
+        $record('read /var/lib/incus/networks/yak-sandbox/dnsmasq.hosts failed', ['_SYSTEMD_UNIT' => 'incus.service', 'PRIORITY' => '4']),
         // Template names hold the slug of a repository, which only admins may see: a copy, its
         // source on the main server, a cut name with a hash and a name cut short.
         $record('Copy yak-tpl-secret-repo-r7-v3 of yak-tpl-secret-repo/ready-v3, yak-tpl-secret-organisation-secret-na-1a2b3c4d-r12-v4 and yak-tpl-secret-', ['_SYSTEMD_UNIT' => 'incus.service']),
@@ -346,6 +349,7 @@ it('sends only chosen parts of the journal lines', function () use ($render) {
             ['audit: apparmor="DENIED" profile="incus-yak-tpl-r7-v3_</var/lib/incus>" comm="yak-tpl-"', 'WARN', $unit('kernel')],
             ['kill failed', 'WARN', $unit('yak-broker.service')],
             ['nested', 'INFO', $unit('yak-broker.service')],
+            ['read /var/lib/incus/networks/yak-sandbox/dnsmasq.hosts failed', 'WARN', $unit('incus.service')],
             ['start refused: credential_exposure', 'WARN', $unit('yak-broker.service')],
             ['start runner failed: exit status 1', 'ERROR', $unit('yak-broker.service')],
             ['yak-broker.service: Failed with result exit-code.', 'INFO', $unit('yak-broker.service')],

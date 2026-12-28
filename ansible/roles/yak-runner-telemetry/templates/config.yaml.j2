@@ -51,6 +51,9 @@ receivers:
       # Also a message that journalctl gives as bytes, which no replacement would see.
       - type: filter
         expr: type(body.MESSAGE) != "string"
+      # dnsmasq of Incus says at every change which host files it read, which fills the log.
+      - type: filter
+        expr: 'body.PRIORITY in ["5", "6", "7"] and body.MESSAGE startsWith "read /var/lib/incus/networks/"'
       - &severity
         type: severity_parser
         parse_from: body.PRIORITY

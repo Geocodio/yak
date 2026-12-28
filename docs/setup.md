@@ -547,7 +547,7 @@ A runner that fails is left out of the rest of the run; the main server and the 
   incus network delete yak-sandbox
   ```
 
-- Remove: delete the runner from the inventory and its password from the vault, then run the full playbook. The main server stops trusting it and closes its ports to it. The runner itself is not cleaned up. It still holds copies of the templates of your repositories, private ones included, with their checked-out code, so wipe it before you give it up or use it for something else.
+- Remove: delete the runner from the inventory and its password from the vault, then run the full playbook. The main server stops trusting it and closes its ports to it. The runner itself is not cleaned up. It still holds copies of the templates of your repositories, private ones included, with their checked-out code, so wipe it before you give it up or use it for something else. The copies also hold the values of `agent_extra_env`, the MCP config and the Docker registry login, so replace those tokens if you do not trust the machine any more.
 - Then delete the keys that the removed runner left in Redis. This is good practice, and a must if the runner filled Redis: its keys stay and Redis keeps refusing writes. On the main server, with the name of the runner in the last line:
 
   ```bash
