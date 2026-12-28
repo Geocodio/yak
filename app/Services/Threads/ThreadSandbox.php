@@ -566,6 +566,13 @@ class ThreadSandbox
     private function startContainer(Thread $thread, bool $withNewerData): void
     {
         $this->prepareData($thread, $withNewerData);
+
+        // The row can say stopped while the container runs, and a running one keeps its copy: stop it, so a forbidden copy can leave.
+        if ($this->datasetClones->reasonsCopyMayNotStay($thread) !== [] && $this->datasetClones->isRunning($this->containerOf($thread))) {
+            $this->sandboxes->stop($thread, (int) config('yak.threads.stop_timeout_seconds'));
+            $this->prepareData($thread, $withNewerData);
+        }
+
         Cache::forget($this->dataStuckKey($thread));
         $this->sandboxes->start($thread);
         $this->datasetClones->settleStarted($thread, $this->containerOf($thread));

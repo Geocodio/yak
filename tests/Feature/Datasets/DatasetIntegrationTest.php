@@ -21,6 +21,7 @@ use App\Services\Datasets\DatasetUpdates;
 use App\Services\DeploymentContainerManager;
 use App\Services\PreviewManifestResolver;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\SandboxRestorer;
 use App\Services\Threads\ThreadSandbox;
 use Illuminate\Process\Factory as ProcessFactory;
@@ -267,6 +268,38 @@ it('does not start a sandbox that holds a login copy of a repository that is pub
     expect(fn () => app(ThreadSandbox::class)->ensureAwake($thread))->toThrow(DatasetCommandFailed::class);
     expect(array_column(app(SandboxManager::class)->calls, 'operation'))->not->toContain('start')
         ->and(DatasetClone::first()->destroyed_at)->toBeNull();
+});
+
+it('stops a container that still runs behind a stopped row and takes the withheld copy off before the start', function () {
+    $dataset = withReadyDataset($this->repository);
+    $dataset->update(['secret_names' => ['DATA_TOKEN']]);
+    $this->repository->update(['github_visibility' => GitHubVisibility::Private]);
+    $thread = stoppedThreadWithCopy($this->repository);
+    $this->repository->update(['github_visibility' => GitHubVisibility::Public]);
+    $sandboxes = new class extends FakeSandboxManager
+    {
+        public string $status = 'RUNNING';
+
+        public ?bool $hadCopyAtStart = null;
+
+        public function stop(Thread $thread, int $timeoutSeconds): void
+        {
+            $this->status = 'STOPPED';
+        }
+
+        public function start(Thread $thread): void
+        {
+            $this->hadCopyAtStart = DatasetClone::first()->destroyed_at === null;
+            parent::start($thread);
+        }
+    };
+    app()->instance(SandboxManager::class, $sandboxes);
+    Process::swap(new ProcessFactory);
+    Process::fake(fn ($process) => str_starts_with(implode(' ', $process->command), 'incus info') ? Process::result("Status: {$sandboxes->status}\n") : Process::result());
+
+    expect(app(ThreadSandbox::class)->ensureAwake($thread)->ready)->toBeTrue()
+        ->and($sandboxes->hadCopyAtStart)->toBeFalse()
+        ->and(datasetCommandCount('device remove yak-thread-88 data'))->toBe(1);
 });
 
 it('gives the data of a restart too, and records the sandbox as stopped when it must not start', function () {
