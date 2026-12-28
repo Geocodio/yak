@@ -9,8 +9,10 @@ use App\Enums\TurnState;
 use App\Models\AutomationRun;
 use App\Models\Repository;
 use App\Models\TaskRun;
+use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadAgent;
+use App\Models\ThreadFileEdit;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
@@ -204,7 +206,7 @@ test('the switch must be on where the starting thread works', function () {
     $thread = separateThread(macThread(['repo' => 'acme/docs']));
     macTurn($thread);
 
-    expect(macRefusal($thread))->toBe(MAC_NOT_A_PERSON);
+    expect(macRefusal($thread))->toBe(MAC_OFF);
 });
 
 test('a starting thread that is gone, or a loop, refuses', function () {
@@ -242,4 +244,88 @@ test('the answer does not depend on who is signed in', function () {
         ->and(app(MacAccess::class)->refusal($followUp))->toBeNull()
         ->and(app(MacAccess::class)->refusal($automated))->toBe(MAC_NOT_A_PERSON)
         ->and(app(MacAccess::class)->personFor($automated))->toBeNull();
+});
+
+const MAC_PRIYA_READS = 'Priya Shah needs write access to this repository on GitHub to use a Mac.';
+
+test('a reader who saved a file in the thread refuses, also without a turn of theirs', function () {
+    $thread = macThread();
+    macTurn($thread);
+    ThreadFileEdit::factory()->create(['thread_id' => $thread->id, 'user_id' => $this->priya->id]);
+
+    expect(macRefusal($thread))->toBe(MAC_PRIYA_READS);
+});
+
+test('a reader who teleported the thread refuses', function () {
+    $thread = macThread();
+    macTurn($thread);
+    Teleport::factory()->create(['thread_id' => $thread->id, 'user_id' => $this->priya->id]);
+
+    expect(macRefusal($thread))->toBe(MAC_PRIYA_READS);
+});
+
+test('a thread made in a turn that a reader steered refuses', function (Closure $make) {
+    $parent = macThread();
+    macSteer(macTurn($parent), ['author_user_id' => $this->priya->id]);
+    $made = $make($parent);
+    macTurn($made);
+
+    expect(macRefusal($made))->toBe(MAC_PRIYA_READS);
+})->with([
+    'sub-thread' => [fn (Thread $parent): Thread => subThread($parent)],
+    'separate thread' => [fn (Thread $parent): Thread => separateThread($parent)],
+]);
+
+test('a turn of Yak after an earlier turn of a reader or an outsider refuses', function (Closure $prompt, string $refusal) {
+    $thread = macThread();
+    macTurn($thread, $prompt(), ['turn_state' => TurnState::Completed]);
+    macTurn($thread, ['author_user_id' => null, 'source' => 'ci']);
+
+    expect(macRefusal($thread))->toBe($refusal);
+})->with([
+    'reader' => [fn (): array => ['author_user_id' => test()->priya->id], MAC_PRIYA_READS],
+    'outsider' => [fn (): array => ['author_user_id' => null, 'author_name' => 'Sam', 'source' => 'slack'], MAC_NOBODY],
+]);
+
+test('a thread that two writers worked in stays allowed', function () {
+    $sam = User::factory()->withGitHub(104, 'sam')->create();
+    letOpen($this->repository, RepositoryPermission::Write, $sam);
+    $thread = macThread();
+    macSteer(macTurn($thread), ['author_user_id' => $sam->id]);
+    ThreadFileEdit::factory()->create(['thread_id' => $thread->id, 'user_id' => $sam->id]);
+
+    expect(macRefusal($thread))->toBeNull();
+});
+
+test('a CI turn of Yak in a thread of writers stays allowed', function () {
+    $thread = macThread();
+    macTurn($thread, run: ['turn_state' => TurnState::Completed]);
+    macTurn($thread, ['author_user_id' => null, 'source' => 'ci']);
+
+    expect(macRefusal($thread))->toBeNull();
+});
+
+test('a thread that continues another one follows it', function () {
+    $good = macThread(['continued_from_thread_id' => macThread()->id]);
+    macTurn($good);
+    $automated = macThread(['continued_from_thread_id' => automationThread()->id]);
+    macTurn($automated);
+    $child = subThread(macThread(['continued_from_thread_id' => automationThread()->id]));
+    macTurn($child);
+
+    expect(macRefusal($good))->toBeNull()
+        ->and(macRefusal($automated))->toBe(MAC_NOT_A_PERSON)
+        ->and(macRefusal($child))->toBe(MAC_NOT_A_PERSON);
+});
+
+test('a thread reached twice is no loop, and a loop refuses', function () {
+    $first = macThread();
+    $twice = separateThread($first, ['continued_from_thread_id' => $first->id]);
+    macTurn($twice);
+    $loop = macThread(['continued_from_thread_id' => macThread()->id]);
+    Thread::query()->whereKey($loop->continued_from_thread_id)->update(['continued_from_thread_id' => $loop->id]);
+    macTurn($loop);
+
+    expect(macRefusal($twice))->toBeNull()
+        ->and(macRefusal($loop))->toBe(MAC_NOT_A_PERSON);
 });

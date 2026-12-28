@@ -4,16 +4,14 @@ namespace App\Services\Macs;
 
 use App\Enums\TaskMode;
 use App\Enums\ThreadSource;
-use App\Enums\TurnMessageKind;
-use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
-use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\ActiveRequester;
+use App\Services\Threads\ThreadRequesters;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnRequester;
 
@@ -29,30 +27,33 @@ class MacAccess
 
     private const string NOBODY = 'Yak cannot tell which person this turn works for, so it cannot use a Mac.';
 
-    public function __construct(private readonly RepositoryPeople $people) {}
+    public function __construct(private readonly RepositoryPeople $people, private readonly ThreadRequesters $requesters) {}
 
     /** Why the thread may not use a Mac now, or null when it may. */
     public function refusal(Thread $thread): ?string
     {
+        $families = [$thread->id => $thread];
+        $refusal = $this->chainRefusal($thread, $families);
         $repository = $this->repositoryOf($thread);
 
-        if ($repository === null || ! $repository->mac_builds_enabled) {
-            return self::OFF;
+        if ($refusal !== null || $repository === null) {
+            return $refusal ?? self::OFF;
         }
 
-        if (! $this->isStartedByPeople($thread)) {
-            return self::NOT_STARTED_BY_A_PERSON;
-        }
-
-        $turn = $this->activeTurn($thread);
         $person = $this->personFor($thread);
 
-        if ($turn === null || $person === null) {
+        if ($person === null) {
             return self::NOBODY;
         }
 
-        // Whoever wrote into the turn directs what runs, so each of them needs what the person needs.
-        foreach ([$person, ...$this->authorsSteeredInto($turn)] as $author) {
+        // Whoever shaped the work, at any time, directs what runs, so each of them needs what the person needs.
+        $authors = [$person];
+
+        foreach ($families as $member) {
+            array_push($authors, ...$this->requesters->everyoneWhoAskedIn($member)->pluck('user')->all());
+        }
+
+        foreach ($authors as $author) {
             if ($author === null) {
                 return self::NOBODY;
             }
@@ -93,51 +94,52 @@ class MacAccess
     }
 
     /**
-     * Who steered the turn, apart from the reports of Yak and of sub-threads. Null stands for a writer without a Yak
-     * account.
+     * The thread and its root, and the same for every thread they come from: the one they continue, and the one that
+     * started the root with `create_thread`. A loop among them refuses.
      *
-     * @return list<User|null>
+     * @param  array<int, Thread>  $families  gets every root on the way, whose families hold all who asked
+     * @param  array<int, true>  $path  the threads that led here
+     * @param  array<int, true>  $passed  the threads checked before, which a second way in need not walk again
      */
-    private function authorsSteeredInto(TaskRun $turn): array
+    private function chainRefusal(Thread $thread, array &$families, array $path = [], array &$passed = []): ?string
     {
-        return array_values(ThreadTurnMessage::query()
-            ->where('task_run_id', $turn->id)
-            ->where('kind', TurnMessageKind::Steer)
-            ->get(['author_user_id', 'source'])
-            ->reject(fn (ThreadTurnMessage $message): bool => $message->author_user_id === null
-                && in_array($message->source, [...PendingSteeringMessage::YAK_SOURCES, PendingSteeringMessage::STACK_SOURCE], true))
-            ->unique('author_user_id')
-            ->map(fn (ThreadTurnMessage $message): ?User => User::query()->find($message->author_user_id))
-            ->all());
-    }
+        if (isset($passed[$thread->id])) {
+            return null;
+        }
 
-    /**
-     * The thread, its root, the thread that started that root with `create_thread`, and so on to the first one.
-     */
-    private function isStartedByPeople(Thread $thread): bool
-    {
-        $seen = [];
+        $root = $thread->root_thread_id === null ? $thread : $this->find($thread->root_thread_id);
 
-        while (true) {
-            $root = $thread->root_thread_id === null ? $thread : $this->find($thread->root_thread_id);
+        if (isset($path[$thread->id]) || $root === null) {
+            return self::NOT_STARTED_BY_A_PERSON;
+        }
 
-            if ($root === null || isset($seen[$root->id]) || ! $this->isStartedByPerson($thread) || ! $this->isStartedByPerson($root)) {
-                return false;
+        $path[$thread->id] = true;
+        $families[$root->id] = $root;
+
+        foreach ([$thread, $root] as $member) {
+            if ($this->repositoryOf($member)?->mac_builds_enabled !== true) {
+                return self::OFF;
             }
 
-            $seen[$root->id] = true;
-            $startedFromId = $this->firstTask($root)?->startedFromThreadId();
-
-            if ($startedFromId === null) {
-                return true;
-            }
-
-            $thread = $this->find($startedFromId);
-
-            if ($thread === null) {
-                return false;
+            if (! $this->isStartedByPerson($member)) {
+                return self::NOT_STARTED_BY_A_PERSON;
             }
         }
+
+        $sourceIds = array_filter([$thread->continued_from_thread_id, $root->continued_from_thread_id, $this->firstTask($root)?->startedFromThreadId()]);
+
+        foreach (array_unique($sourceIds) as $sourceId) {
+            $source = $this->find($sourceId);
+            $refusal = $source === null ? self::NOT_STARTED_BY_A_PERSON : $this->chainRefusal($source, $families, $path, $passed);
+
+            if ($refusal !== null) {
+                return $refusal;
+            }
+        }
+
+        $passed[$thread->id] = true;
+
+        return null;
     }
 
     private function isStartedByPerson(Thread $thread): bool
@@ -148,8 +150,7 @@ class MacAccess
             && ! in_array($thread->source, [ThreadSource::Sentry, ThreadSource::Automation, ThreadSource::RepositoryResearch, ThreadSource::PreviewRepair], true)
             && ! $thread->isOfAutomation()
             && $task !== null
-            && ! in_array($task->mode, [TaskMode::Review, TaskMode::Setup], true)
-            && $this->repositoryOf($thread)?->mac_builds_enabled === true;
+            && ! in_array($task->mode, [TaskMode::Review, TaskMode::Setup], true);
     }
 
     private function find(int $threadId): ?Thread
