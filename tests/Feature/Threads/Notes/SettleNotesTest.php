@@ -9,10 +9,13 @@ use App\Models\Thread;
 use App\Models\ThreadNote;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Threads\Notes\ThreadNotes;
+use App\Services\Threads\ThreadComments;
 use App\Services\Threads\ThreadDriver;
 use App\Services\Threads\ThreadRecovery;
 use App\Services\Threads\ThreadTurns;
+use App\Services\Threads\TurnFinisher;
 use Illuminate\Support\Facades\DB;
 
 require_once __DIR__ . '/NoteTestHelpers.php';
@@ -125,6 +128,41 @@ it('takes a CI note in front of an unread note set along on Retry, once', functi
         ->and($attachment->refresh()->thread_turn_message_id)->toBe($note->id)
         ->and(PendingSteeringMessage::query()->count())->toBe(0);
 });
+
+it('takes comments and notes of Yak in front of an unread note set along on Retry, once', function (TurnState $end) {
+    [$thread, $priya] = notesWorldWithRunner();
+    $jonas = User::factory()->create(['name' => 'Jonas Lund']);
+    $thread->forceFill(['standing_instructions_delivered_at' => null])->save();
+    YakTask::query()->where('thread_id', $thread->id)->update(['source' => YakTask::SOURCE_TELEPORT]);
+    app(ThreadComments::class)->add($thread, $jonas, "Keep the old label:\n\n- in the header");
+    $head = $thread->headTask();
+    PendingSteeringMessage::queueFor($head, 'The person edited app.css.', 'system');
+    PendingSteeringMessage::queueFor($head, 'CI failed: Expected 2', 'ci');
+    PendingSteeringMessage::queueFor($head, 'Setup finished.', 'system');
+    postNote($thread, $priya, notePayload('Rename this.', 40, ['const x = 1;']))->assertCreated();
+    sendNotes($thread->refresh(), $priya)->assertOk();
+    $run = ThreadTurns::activeTurn($thread);
+    startRecapTurn($thread, $run);
+    pushRecapLine($thread, resultEvent('API Error: 529 Overloaded', ['is_error' => true]));
+
+    if ($end === TurnState::Completed) {
+        pushRecapLine($thread, ['type' => 'command_lifecycle', 'command_uuid' => $run->prompt_uuid, 'state' => 'completed']);
+        $this->travel((int) config('yak.threads.turn_grace_seconds') + 1)->seconds();
+        app(ThreadDriver::class)->tick();
+    } else {
+        $events = [];
+        app(TurnFinisher::class)->finish($thread->refresh(), $run->refresh(), $end, $events);
+        $thread->fresh()->forceFill(['lock_holder' => 'none', 'lock_turn_id' => null])->save();
+    }
+
+    $prompt = app(ThreadRecovery::class)->retryFailedRequest($thread->refresh(), $run->refresh(), $priya)->prompt;
+
+    foreach (['<yak-standing-instructions>', "[Yak: comment from Jonas Lund]\n\nKeep the old label:\n\n- in the header", '- The person edited app.css.', '- CI failed: Expected 2', '- Setup finished.', ThreadNotes::SET_MARKER . 'Priya Nair]'] as $part) {
+        expect(substr_count($prompt, $part))->toBe(1, $part);
+    }
+
+    expect(PendingSteeringMessage::query()->count())->toBe(0);
+})->with([TurnState::Completed, TurnState::Failed]);
 
 it('puts the notes of a withdrawn waiting set back to ready', function () {
     [$thread, $priya] = notesWorldWithRunner();
