@@ -9,6 +9,7 @@ use App\Enums\RunnerState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
 use App\Exceptions\DatasetCommandFailed;
+use App\Exceptions\SandboxCommandFailed;
 use App\Models\Repository;
 use App\Models\SandboxEviction;
 use App\Models\Thread;
@@ -567,7 +568,21 @@ class ThreadSandbox
     {
         $this->prepareData($thread, $withNewerData);
         Cache::forget($this->dataStuckKey($thread));
-        $this->sandboxes->start($thread);
+
+        try {
+            $this->sandboxes->start($thread);
+        } catch (SandboxCommandFailed $failure) {
+            if (! str_contains(strtolower($failure->getMessage()), 'already running')) {
+                throw $failure;
+            }
+
+            // An earlier start ended after Incus started the container but before the row said so. The data step skips a
+            // running container, so it stops and goes through the whole start again.
+            $this->sandboxes->stop($thread, (int) config('yak.threads.stop_timeout_seconds'));
+            $this->prepareData($thread, $withNewerData);
+            $this->sandboxes->start($thread);
+        }
+
         $this->datasetClones->settleStarted($thread, $this->containerOf($thread));
     }
 
