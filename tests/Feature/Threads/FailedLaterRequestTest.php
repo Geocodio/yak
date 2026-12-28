@@ -187,21 +187,35 @@ it('says who asked for an unread request in plain words, and never as a line tha
         ->not->toContain('(Yak:');
 });
 
-it('keeps the speaker of an unread request that the person who presses Retry did not write', function (array $message, ?string $name, ?string $source, bool $isTheirs) {
+it('keeps the speaker of an unread request that Retry sends again', function (array $message, bool $isFromPerson) {
     $failed = failedLaterRequest(['turn_state' => TurnState::Failed, 'assistant_turns' => 0, 'last_result_event' => null]);
+    $message = isset($message['author_name']) || array_key_exists('author_user_id', $message) ? $message : [...$message, 'author_user_id' => User::factory()->create(['name' => 'Alice'])->id, 'author_name' => 'Alice'];
     ThreadTurnMessage::query()->where('task_run_id', $failed->id)->update($message);
 
     $run = pressRetryOnFailedRequest();
 
     expect($run->prompt)->toContain('Move the link to the right')
-        ->and(ThreadTurnMessage::query()->where('uuid', $run->prompt_uuid)->sole())->toMatchArray(['author_user_id' => $isTheirs ? $this->user->id : null, 'author_name' => $isTheirs ? $this->user->name : $name, 'source' => $source, 'text' => $isTheirs ? 'Continue.' : 'Move the link to the right'])
-        ->and(TurnOrigin::for($this->thread)->isPerson())->toBe($source === 'thread');
+        ->and(ThreadTurnMessage::query()->where('uuid', $run->prompt_uuid)->sole())->toMatchArray(['text' => 'Move the link to the right', 'author_name' => null, 'source' => null, ...$message])
+        ->and(TurnOrigin::for($this->thread)->isPerson())->toBe($isFromPerson);
 })->with([
-    'a reviewer without a Yak account' => [['author_user_id' => null, 'author_name' => 'drive-by', 'source' => 'github_review'], 'drive-by', 'github_review', false],
-    'text Yak wrote' => [['author_user_id' => null], null, null, false],
-    'a person through Slack' => [['source' => 'slack'], null, 'slack', true],
-    'a person in Yak' => [['source' => 'thread'], null, 'thread', true],
+    'a reviewer without a Yak account' => [['author_user_id' => null, 'author_name' => 'drive-by', 'source' => 'github_review'], false],
+    'text Yak wrote' => [['author_user_id' => null], false],
+    'another person through Slack' => [['source' => 'slack'], false],
+    'another person in Yak' => [['source' => 'thread'], true],
 ]);
+
+it('takes a CI note in front of an unread request along, so the turn does not count as typed by a person alone', function () {
+    $run = TaskRun::factory()->create(['yak_task_id' => $this->task->id, 'thread_id' => $this->thread->id, 'turn_state' => TurnState::Failed, 'finished_at' => now(), 'assistant_turns' => 0, 'last_result_event' => null, 'prompt' => "CI failed: Expected 2\n\nMove the link"]);
+    $note = ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => TurnMessageKind::Steer, 'state' => TurnMessageState::Completed, 'text' => 'CI failed: Expected 2', 'source' => 'ci']);
+    $attachment = TaskAttachment::factory()->create(['yak_task_id' => $this->task->id, 'thread_turn_message_id' => $note->id]);
+    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => TurnMessageKind::Prompt, 'state' => TurnMessageState::Completed, 'text' => 'Move the link', 'source' => 'thread', 'author_user_id' => $this->user->id, 'author_name' => $this->user->name]);
+
+    $retried = pressRetryOnFailedRequest();
+
+    expect($note->refresh()->task_run_id)->toBe($retried->id)
+        ->and($attachment->refresh()->thread_turn_message_id)->toBe(ThreadTurnMessage::query()->where('uuid', $retried->prompt_uuid)->value('id'))
+        ->and(TurnOrigin::for($this->thread)->isPerson())->toBeFalse();
+});
 
 it('still says that CI fails when the retry of a CI fix changes nothing', function (int $assistantTurns) {
     $row = ThreadRepository::factory()->for($this->thread)->changes()->withPullRequest(214)->create(['repo' => 'web', 'ci_status' => 'failing']);

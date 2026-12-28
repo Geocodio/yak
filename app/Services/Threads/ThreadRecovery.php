@@ -113,7 +113,10 @@ class ThreadRecovery
             return $this->startAfter($thread, $failedRun, $head, $user, 'Continue.', 'Continue.', $intent, $movePlan, queuesAdvance: true);
         }
 
-        $speaker = self::speakerOfResent($failedRun, $user);
+        // Whoever presses Retry vouches for no text of others, so the request stays that of its author: that decides whose
+        // accounts the turn may use, and whether connections are on.
+        $speaker = TurnRequester::of($failedRun);
+        $prompt = ThreadTurnMessage::query()->where('task_run_id', $failedRun->id)->where('kind', TurnMessageKind::Prompt)->oldest('id')->first();
 
         return $this->startAfter(
             $thread,
@@ -121,29 +124,20 @@ class ThreadRecovery
             $head,
             $user,
             'Continue. The last turn ended before you ' . ($wasRead ? 'finished' : 'read') . " its request, which was:\n\n" . SpeakerLine::quoted((string) $failedRun->prompt),
-            $speaker->user === null ? TurnRequester::requestMessage($failedRun)?->text : 'Continue.',
+            $speaker->user?->is($user) === true ? 'Continue.' : $prompt?->text,
             $intent,
-            function (ThreadTurnMessage $message) use ($failedRun, $movePlan): void {
+            function (ThreadTurnMessage $message) use ($failedRun, $movePlan, $prompt): void {
                 $movePlan($message);
                 TaskAttachment::query()->withoutGlobalScopes()
                     ->whereIn('thread_turn_message_id', ThreadTurnMessage::query()->where('task_run_id', $failedRun->id)->select('id'))
                     ->update(['thread_turn_message_id' => $message->id]);
+                // What Yak put in front of the request, such as a note of CI, is in the text too, so its source goes along.
+                ThreadTurnMessage::query()->where('task_run_id', $failedRun->id)->where('id', '<', $prompt?->id)->update(['task_run_id' => $message->task_run_id]);
             },
             queuesAdvance: true,
             speaker: $speaker,
             kind: $isRepositoryEvent ? TaskRunKind::RepositoryEvent : null,
         );
-    }
-
-    /**
-     * Whoever presses Retry vouches for no text of others: a request from outside Yak, or one Yak wrote, keeps its
-     * speaker, and one that came through a channel keeps its source. Both decide whether connections are on.
-     */
-    private static function speakerOfResent(TaskRun $failedRun, User $user): TurnSpeaker
-    {
-        $original = TurnRequester::of($failedRun);
-
-        return $original->user === null ? $original : TurnSpeaker::person($user, $original->writtenAs);
     }
 
     /**
