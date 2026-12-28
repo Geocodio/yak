@@ -4,9 +4,12 @@ namespace App\Services\Macs;
 
 use App\Enums\TaskMode;
 use App\Enums\ThreadSource;
+use App\Enums\TurnMessageKind;
+use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Repositories\RepositoryPeople;
@@ -14,6 +17,8 @@ use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\ThreadRequesters;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnRequester;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Which threads may use a Mac. A Mac runs what the thread asks for, so every doubt refuses. Every query leaves the
@@ -27,6 +32,8 @@ class MacAccess
 
     private const string NOBODY = 'Yak cannot tell which person this turn works for, so it cannot use a Mac.';
 
+    private const string WRITTEN_INTO = 'Another thread wrote into this one, so it cannot use a Mac. Start a new thread for it.';
+
     public function __construct(private readonly RepositoryPeople $people, private readonly ThreadRequesters $requesters) {}
 
     /** Why the thread may not use a Mac now, or null when it may. */
@@ -38,6 +45,16 @@ class MacAccess
 
         if ($refusal !== null || $repository === null) {
             return $refusal ?? self::OFF;
+        }
+
+        $threadIds = [];
+
+        foreach ($families as $member) {
+            array_push($threadIds, ...$this->requesters->familyIds($member));
+        }
+
+        if ($this->holdsTextOfAnotherThread(array_values(array_unique($threadIds)))) {
+            return self::WRITTEN_INTO;
         }
 
         $person = $this->personFor($thread);
@@ -140,6 +157,40 @@ class MacAccess
         $passed[$thread->id] = true;
 
         return null;
+    }
+
+    /**
+     * Whether Claude wrote into one of these threads from a thread that the chain does not follow. The request that
+     * opened a thread made with `create_thread` is the exception: the chain checks the thread it came from.
+     *
+     * @param  list<int>  $threadIds
+     */
+    private function holdsTextOfAnotherThread(array $threadIds): bool
+    {
+        $tasks = YakTask::query()->withoutGlobalScopes()->whereIn('thread_id', $threadIds)->oldest('id')->get(['id', 'thread_id', 'context', 'clarification_rounds']);
+
+        // An answer can reach Claude without a message of its own, and a folded message is left only in its send key.
+        if ($tasks->contains(fn (YakTask $task): bool => collect($task->clarificationRounds())->contains('answered_via', PendingSteeringMessage::AGENT_SOURCE))
+            || DB::table('drained_send_keys')->whereIn('root_task_id', $tasks->pluck('id'))->where('source', PendingSteeringMessage::AGENT_SOURCE)->exists()) {
+            return true;
+        }
+
+        $openingIds = $tasks->unique('thread_id')
+            ->filter(fn (YakTask $task): bool => $task->startedFromThreadId() !== null)
+            ->map(fn (YakTask $task): ?int => ThreadTurnMessage::query()
+                ->where('kind', TurnMessageKind::Prompt)
+                ->whereHas('taskRun', fn (Builder $run) => $run->withoutGlobalScopes()->where('yak_task_id', $task->id))
+                ->oldest('id')
+                ->value('id'))
+            ->filter()
+            ->all();
+
+        return ThreadTurnMessage::query()
+            ->whereIn('kind', [TurnMessageKind::Prompt, TurnMessageKind::Steer])
+            ->where('source', PendingSteeringMessage::AGENT_SOURCE)
+            ->whereKeyNot($openingIds)
+            ->whereHas('taskRun', fn (Builder $run) => $run->withoutGlobalScopes()->whereIn('thread_id', $threadIds))
+            ->exists();
     }
 
     private function isStartedByPerson(Thread $thread): bool

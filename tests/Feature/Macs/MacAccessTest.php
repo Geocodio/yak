@@ -17,6 +17,8 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Macs\MacAccess;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 const MAC_OFF = 'Mac builds are off for this repository. A Yak admin can turn them on.';
 const MAC_NOT_A_PERSON = 'Only a thread that a person started can use a Mac.';
@@ -328,4 +330,69 @@ test('a thread reached twice is no loop, and a loop refuses', function () {
 
     expect(macRefusal($twice))->toBeNull()
         ->and(macRefusal($loop))->toBe(MAC_NOT_A_PERSON);
+});
+
+const MAC_OTHER_THREAD = 'Another thread wrote into this one, so it cannot use a Mac. Start a new thread for it.';
+
+test('a message that Claude wrote in another thread and steered in refuses', function () {
+    $thread = macThread();
+    macSteer(macTurn($thread), ['author_user_id' => $this->jane->id, 'source' => 'agent']);
+
+    expect(macRefusal($thread))->toBe(MAC_OTHER_THREAD);
+});
+
+test('such a message in the thread it was started from refuses too', function () {
+    $first = macThread();
+    macSteer(macTurn($first, run: ['turn_state' => TurnState::Completed]), ['author_user_id' => $this->jane->id, 'source' => 'agent']);
+    $thread = separateThread($first);
+    macTurn($thread, ['source' => 'agent']);
+
+    expect(macRefusal($thread))->toBe(MAC_OTHER_THREAD);
+});
+
+test('a message of another thread that opened a later turn refuses', function () {
+    $thread = macThread();
+    macTurn($thread, run: ['turn_state' => TurnState::Completed]);
+    macTurn($thread, ['source' => 'agent']);
+
+    expect(macRefusal($thread))->toBe(MAC_OTHER_THREAD);
+});
+
+test('the opening request of a separate thread is allowed, a second message of Claude is not', function () {
+    $thread = separateThread(macThread());
+    $turn = macTurn($thread, ['source' => 'agent']);
+
+    expect(macRefusal($thread))->toBeNull();
+
+    macSteer($turn, ['author_user_id' => $this->jane->id, 'source' => 'agent']);
+
+    expect(macRefusal($thread))->toBe(MAC_OTHER_THREAD);
+});
+
+test('messages of a person and between the threads of a stack do not refuse', function () {
+    $parent = macThread();
+    macSteer(macTurn($parent), ['author_user_id' => $this->jane->id, 'source' => 'thread']);
+    macSteer(TaskRun::query()->where('thread_id', $parent->id)->firstOrFail(), ['author_user_id' => null, 'source' => 'stack']);
+    $child = subThread($parent);
+    macTurn($child, ['source' => 'stack']);
+
+    expect(macRefusal($parent))->toBeNull()
+        ->and(macRefusal($child))->toBeNull();
+});
+
+test('a message of another thread that was folded into a description refuses', function () {
+    $thread = macThread();
+    macTurn($thread);
+    DB::table('drained_send_keys')->insert(['root_task_id' => $thread->tasks()->value('id'), 'send_key' => 'key', 'author_user_id' => $this->jane->id, 'author_name' => 'Jane Cooper', 'source' => 'agent', 'message_uuid' => (string) Str::uuid(), 'created_at' => now()]);
+
+    expect(macRefusal($thread))->toBe(MAC_OTHER_THREAD);
+});
+
+test('an answer of another thread that is only on the task refuses', function () {
+    $thread = macThread();
+    macTurn($thread);
+    $task = $thread->tasks()->firstOrFail();
+    $task->update(['clarification_rounds' => [['questions' => [], 'summary' => 'Which one?', 'asked_at' => now()->toIso8601String(), 'answers' => [], 'note' => 'The second', 'answered_by' => 'Jane Cooper', 'answered_by_user_id' => $this->jane->id, 'answered_via' => 'agent', 'answered_at' => now()->toIso8601String(), 'consumed_at' => null]]]);
+
+    expect(macRefusal($thread))->toBe(MAC_OTHER_THREAD);
 });
