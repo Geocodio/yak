@@ -105,9 +105,11 @@ function desktopCoverageAllowed(): array
             'usage.cover.store',
             'usage.cover.destroy',
         ],
-        'Asks or stops a question in the person\'s own Ask Yak conversation, whose tools only read or run in a sandbox without network; issues no credential' => [
+        'Asks or stops a question, marks answers as seen or starts a normal thread in the person\'s own Ask Yak conversation, whose tools only read or run in a sandbox without network; issues no credential' => [
             'ask.store',
             'ask.stop',
+            'ask.seen',
+            'ask.threads.store',
         ],
         'Work inside a thread as the person; issues no credential that outlives the Mac' => [
             'pr-reviews.for-pr.rerun',
@@ -308,6 +310,7 @@ function desktopCoverageAllowed(): array
             'marketplaces.store',
             'prompts.preview',
             'prompts.update',
+            'settings.claude-accounts.conversation.update',
             'settings.claude-accounts.fallback.update',
             'settings.claude-accounts.rotate',
             'settings.claude-accounts.routes.update',

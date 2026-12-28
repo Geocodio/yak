@@ -7,15 +7,15 @@ import { reportAuthIfExpired } from '../embed/bridge.ts';
  */
 export async function fetchJsonWithRetry<T>(
     url: string,
-    options: { signal?: AbortSignal; retryDelaysMs?: number[]; fetcher?: typeof fetch; wait?: (milliseconds: number) => Promise<void> } = {},
+    options: { signal?: AbortSignal; headers?: Record<string, string>; retryDelaysMs?: number[]; fetcher?: typeof fetch; wait?: (milliseconds: number) => Promise<void> } = {},
 ): Promise<T> {
-    const { signal, retryDelaysMs = [500, 1500], fetcher = fetch, wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)) } = options;
+    const { signal, headers, retryDelaysMs = [500, 1500], fetcher = fetch, wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)) } = options;
 
     for (let attempt = 0; ; attempt++) {
         let response: Response | null = null;
 
         try {
-            response = await fetcher(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal });
+            response = await fetcher(url, { headers: { Accept: 'application/json', ...headers }, credentials: 'same-origin', signal });
         } catch (failure) {
             if (signal?.aborted || attempt >= retryDelaysMs.length) {
                 throw failure;

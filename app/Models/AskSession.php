@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property array{0: int, 1: int}|null $finished_line Generation and sequence of the last result line that was saved.
  * @property CarbonImmutable $last_used_at
  * @property CarbonImmutable|null $opened_at Null while the session is being made.
+ * @property int $known_thread_id The newest thread of the conversation that Claude heard about.
  * @property CarbonImmutable|null $ended_at
  * @property CarbonImmutable $created_at
  * @property-read ClaudeAccount|null $claudeAccount
@@ -29,6 +30,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class AskSession extends Model
 {
     private const string CHANNEL_PREFIX = 'asks:';
+
+    protected $attributes = ['known_thread_id' => 0];
 
     protected $guarded = ['id'];
 

@@ -16,6 +16,7 @@ use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\SandboxCapacity;
 use App\Support\SecretRedactor;
+use Closure;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Database\Eloquent\Collection;
@@ -73,22 +74,7 @@ class AskSandboxes
      */
     public function run(User $person, Repository $repository, string $command, int $timeoutSeconds): ?array
     {
-        $sandbox = $this->sandboxFor($person, $repository);
-
-        if ($sandbox === null) {
-            return null;
-        }
-
-        // One command at a time, and nothing puts the sandbox to sleep or deletes it meanwhile.
-        return $this->lockOf($sandbox, $timeoutSeconds + 60)->block(self::LONGEST_COMMAND_SECONDS, function () use ($sandbox, $command, $timeoutSeconds): ?array {
-            $sandbox = $sandbox->fresh();
-
-            if ($sandbox === null) {
-                return null;
-            }
-
-            $this->wake($sandbox);
-
+        return $this->inside($person, $repository, $timeoutSeconds, function (AskSandbox $sandbox) use ($command, $timeoutSeconds): array {
             try {
                 $result = $this->execute($sandbox->container, $command, $timeoutSeconds);
             } catch (ProcessTimedOutException) {
@@ -107,6 +93,54 @@ class AskSandboxes
             };
 
             return ['output' => trim($this->cut(SecretRedactor::redact(mb_scrub($output))) . "\n" . $status), 'isError' => $result->failed()];
+        });
+    }
+
+    /**
+     * Reads a file in the person's sandbox of the repository, as the user that commands run as. Null when no place is
+     * free now, and an empty text when there is no such file.
+     */
+    public function read(User $person, Repository $repository, string $path, int $maxBytes): ?string
+    {
+        return $this->inside($person, $repository, 30, function (AskSandbox $sandbox) use ($path, $maxBytes): string {
+            $result = Process::timeout(60)->run([
+                'incus', 'exec', $sandbox->container, '--cwd', IncusSandboxManager::workspacePath(), '--',
+                'setpriv', '--reuid=1001', '--regid=1001', '--init-groups', '--',
+                'timeout', '--kill-after=5', '30', 'head', '-c', (string) $maxBytes, '--', $path,
+            ]);
+            $sandbox->update(['last_used_at' => now()]);
+
+            return $result->successful() ? $result->output() : '';
+        });
+    }
+
+    /**
+     * Works in the person's sandbox while it is awake. Null when no place is free now.
+     *
+     * @template Result
+     *
+     * @param  Closure(AskSandbox): Result  $work
+     * @return Result|null
+     */
+    private function inside(User $person, Repository $repository, int $seconds, Closure $work): mixed
+    {
+        $sandbox = $this->sandboxFor($person, $repository);
+
+        if ($sandbox === null) {
+            return null;
+        }
+
+        // One command at a time, and nothing puts the sandbox to sleep or deletes it meanwhile.
+        return $this->lockOf($sandbox, $seconds + 60)->block(self::LONGEST_COMMAND_SECONDS, function () use ($sandbox, $work): mixed {
+            $sandbox = $sandbox->fresh();
+
+            if ($sandbox === null) {
+                return null;
+            }
+
+            $this->wake($sandbox);
+
+            return $work($sandbox);
         });
     }
 
