@@ -47,9 +47,11 @@ class OpenReviewRulePullRequestJob extends RepositoryActionJob
      */
     public function middleware(): array
     {
-        $repositoryId = ActionRun::query()->whereKey($this->actionRunId)->value('subject_id');
+        $run = ActionRun::query()->find($this->actionRunId);
+        // A run that waits is not a run that stopped.
+        $run?->heartbeat();
 
-        return [(new WithoutOverlapping("review-rules:{$repositoryId}"))->releaseAfter(3)->expireAfter($this->timeout)];
+        return [(new WithoutOverlapping("review-rules:{$run?->subject_id}"))->releaseAfter(3)->expireAfter($this->timeout)];
     }
 
     protected function perform(ActionRun $run, Repository $repository): array
