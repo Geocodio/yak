@@ -8,7 +8,7 @@ export type ReviewStatus = {
     key: ReviewStatusKey;
     /** idle: nothing to do now. work: Yak works. you: a person's turn. good: it can merge. */
     tone: 'idle' | 'work' | 'you' | 'good';
-    counts: { done: number; total: number; questions: number; stuck: number; replies: number; toFix: number; newCommits: number; round: number; /** How many of the total had a fix before that did not work. */ retries: number };
+    counts: { done: number; total: number; questions: number; stuck: number; replies: number; toFix: number; newCommits: number; round: number; /** How many of the total had a fix before that did not work. */ retries: number; /** How many are a fix that a person wants reverted or made another way. */ asked: number };
     at: string | null;
     reason: string | null;
     /** What stands before the merge, the one to act on first. Each failed check is one, with its page on GitHub as `url`, and the `fix` that Yak makes for it in another thread. */
@@ -101,14 +101,15 @@ function notFixed(status: ReviewStatus): string {
 }
 
 /** Why Yak fixes after a later review: what is new, and what gets another try. */
-function fixingWhy({ counts: { total, retries, round } }: ReviewStatus): string | null {
-    const fresh = plural(total - retries, 'new problem');
+function fixingWhy({ counts: { total, retries, asked, round } }: ReviewStatus): string | null {
+    const added = total - retries - asked;
+    const fresh = plural(added, 'new problem');
 
     if (retries === 0) {
-        return round > 1 && total > 0 ? fresh : null;
+        return round > 1 && added > 0 ? fresh : null;
     }
 
-    return retries < total ? `${fresh}, and another way for ${retries}` : 'trying another way, because the last fix did not work';
+    return added > 0 ? `${fresh}, and another way for ${retries}` : 'trying another way, because the last fix did not work';
 }
 
 function title(status: ReviewStatus): string {

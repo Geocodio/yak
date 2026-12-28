@@ -38,13 +38,14 @@ use Illuminate\Support\Str;
  * `stop` is filled when the loop gave up on open items: `reason` is `returned` (only findings are left that two fixes did not solve),
  * `rounds`, `no_push` or `failed`, `count` says how many items it is about and `rounds` how often Yak tried since a person
  * last let it go on. `counts.round` is the number of the last review, over the whole life of the pull request, and
- * `counts.retries` says how many of the `total` items had a fix before that did not work.
+ * `counts.retries` says how many of the `total` items had a fix before that did not work, `counts.asked` how many are a
+ * fix that a person wants reverted or made another way.
  *
  * @phpstan-import-type ReviewRow from ThreadReviews
  * @phpstan-import-type ReviewItem from ReviewAddressItems
  * @phpstan-import-type KnownCiFixShape from KnownCiFixData
  *
- * @phpstan-type ReviewStatusCounts array{done: int, total: int, questions: int, stuck: int, replies: int, toFix: int, newCommits: int, round: int, retries: int}
+ * @phpstan-type ReviewStatusCounts array{done: int, total: int, questions: int, stuck: int, replies: int, toFix: int, newCommits: int, round: int, retries: int, asked: int}
  * @phpstan-type ReviewBlocker array{kind: 'checks'|'conflict'|'draft'|'teammate'|'approval'|'behind'|'github'|'findings'|'checks_running', name: ?string, url?: string, fix?: KnownCiFixShape}
  * @phpstan-type ReviewPeople array{approvedBy: list<string>, isAsked: bool, askedAt: ?string, approvalsNeeded: ?int, canAssign: bool, replyTo: list<string>, isDecline: bool}
  * @phpstan-type ReviewStop array{reason: string, count: int, rounds: int}
@@ -445,7 +446,8 @@ final class ReviewStatusData
             'toFix' => count($items),
             'newCommits' => $review !== null && $review['isBehindHead'] ? 1 : 0,
             'round' => $review['round'] ?? 0,
-            'retries' => self::retries($url, array_values($own->pluck('item_key')->all()), $own->first()?->task_run_id),
+            'retries' => self::retries($url, array_values($own->reject(fn (ReviewAddressItem $item): bool => $item->isChangeOfFix())->pluck('item_key')->all()), $own->first()?->task_run_id),
+            'asked' => $own->filter(fn (ReviewAddressItem $item): bool => $item->isChangeOfFix())->count(),
         ];
     }
 
@@ -469,7 +471,9 @@ final class ReviewStatusData
         // With nothing for a fix turn, the open items wait for a person or for the review of the commits a person's turn makes.
         $keys = $loop->nextFixKeys($thread, $row, $items) ?: array_column($items, 'key');
 
-        return $keys === [] ? $counts : [...$counts, 'done' => 0, 'total' => count($keys), 'retries' => self::retries($url, $keys)];
+        $asked = $loop->pressedItems($thread, $url)->filter(fn (ReviewAddressItem $item): bool => $item->isChangeOfFix())->pluck('item_key')->all();
+
+        return $keys === [] ? $counts : [...$counts, 'done' => 0, 'total' => count($keys), 'retries' => self::retries($url, array_values(array_diff($keys, $asked))), 'asked' => count($asked)];
     }
 
     /**

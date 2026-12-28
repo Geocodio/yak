@@ -728,7 +728,8 @@
                             "toFix": 1,
                             "newCommits": 0,
                             "round": 3,
-                            "retries": 1
+                            "retries": 1,
+                            "asked": 0
                         },
                         "at": null,
                         "reason": null,
@@ -1283,7 +1284,8 @@
                             "toFix": 1,
                             "newCommits": 0,
                             "round": 3,
-                            "retries": 1
+                            "retries": 1,
+                            "asked": 0
                         },
                         "at": null,
                         "reason": null,

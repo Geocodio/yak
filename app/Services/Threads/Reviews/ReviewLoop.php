@@ -835,11 +835,11 @@ class ReviewLoop
     }
 
     /**
-     * What people pressed Fix it on: rows that wait for the next fix turn.
+     * What people pressed: rows that wait for the next fix turn.
      *
      * @return Collection<int, ReviewAddressItem>
      */
-    private function pressedItems(Thread $thread, string $url): Collection
+    public function pressedItems(Thread $thread, string $url): Collection
     {
         return ReviewAddressItem::query()->where('thread_id', $thread->id)->where('pr_url', $url)->whereNull('task_run_id')->whereNotNull('request')->where('status', 'queued')->get();
     }

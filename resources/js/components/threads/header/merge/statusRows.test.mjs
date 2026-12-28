@@ -40,7 +40,7 @@ test('a CI answer without a per-check list shows that answer', () => {
 });
 
 test('the review names what it still needs from Yak or from a person', () => {
-    const status = (key, tone, counts = {}, hasOpenQuestion = false) => ({ key, tone, counts: { done: 0, total: 3, questions: 0, stuck: 0, replies: 0, toFix: 0, newCommits: 0, round: 1, retries: 0, ...counts }, at: null, reason: null, blockers: [], hasOpenQuestion });
+    const status = (key, tone, counts = {}, hasOpenQuestion = false) => ({ key, tone, counts: { done: 0, total: 3, questions: 0, stuck: 0, replies: 0, toFix: 0, newCommits: 0, round: 1, retries: 0, asked: 0, ...counts }, at: null, reason: null, blockers: [], hasOpenQuestion });
     const review = (reviewStatus) => statusLines(row({ reviewStatus })).find(({ key }) => key === 'yak-review');
 
     assert.deepEqual(review(status('fixing', 'work', { done: 1 })), { key: 'yak-review', tone: 'running', label: 'Fixing 2 of 3', note: 'Round 1' });

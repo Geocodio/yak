@@ -711,7 +711,8 @@
                             "toFix": 0,
                             "newCommits": 0,
                             "round": 0,
-                            "retries": 0
+                            "retries": 0,
+                            "asked": 0
                         },
                         "at": "2026-03-02T11:30:00+00:00",
                         "reason": null,
@@ -800,7 +801,8 @@
                             "toFix": 0,
                             "newCommits": 0,
                             "round": 0,
-                            "retries": 0
+                            "retries": 0,
+                            "asked": 0
                         },
                         "at": "2026-03-02T11:30:00+00:00",
                         "reason": null,

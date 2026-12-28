@@ -701,3 +701,17 @@ it('counts no failed fix when a person changes a fix before a review refused it'
     'another option after a review refused the fix' => ['option:Stream it', 'fixed', 'Still loads every row.', 3],
     'a change that was not made' => ['option:Stream it', 'skipped', null, 2],
 ]);
+
+it('does not call a fix that a person wants changed one that did not work', function (string $request): void {
+    $this->finding->update(['resolution_status' => 'fixed']);
+    $item = fn (array $attributes) => ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$this->finding->id}", 'sha' => 'c0ffee1', ...$attributes]);
+    $item(['status' => 'fixed', 'task_run_id' => TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'completed'])->id]);
+    $press = $item(['status' => 'queued', 'request' => $request, 'task_run_id' => null]);
+    $counts = ['total' => 1, 'retries' => 0, 'asked' => 1];
+
+    expect(ReviewStatusData::for(($this->row)()))->toMatchArray(['key' => 'fixing'])->counts->toMatchArray($counts);
+
+    $press->update(['task_run_id' => TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'running'])->id]);
+
+    expect(ReviewStatusData::for(($this->row)())['counts'])->toMatchArray($counts);
+})->with(['revert', 'option:Stream it']);

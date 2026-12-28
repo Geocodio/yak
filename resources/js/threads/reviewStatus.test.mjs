@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chipText, failedChecks, fixesOf, reviewStatusText } from './reviewStatus.ts';
 
-const counts = { done: 0, total: 0, questions: 0, stuck: 0, replies: 0, toFix: 0, newCommits: 0, round: 0, retries: 0 };
+const counts = { done: 0, total: 0, questions: 0, stuck: 0, replies: 0, toFix: 0, newCommits: 0, round: 0, retries: 0, asked: 0 };
 const people = { approvedBy: [], isAsked: false, askedAt: null, approvalsNeeded: null, canAssign: false, replyTo: [], isDecline: false };
 const full = (status) => ({ tone: 'idle', at: null, reason: null, blockers: [], hasOpenQuestion: false, stop: null, ...status, counts: { ...counts, ...status.counts }, people: { ...people, ...status.people } });
 const words = (status) => Object.values(reviewStatusText(full(status), () => '14:00'));
@@ -18,6 +18,9 @@ test('a later round says what is new and what gets another try', () => {
     assert.equal(why({ total: 5, round: 3 }), 'Round 3 · 5 new problems');
     assert.equal(why({ total: 1, round: 4, retries: 1 }), 'Round 4 · trying another way, because the last fix did not work');
     assert.equal(why({ total: 4, round: 3, retries: 1 }), 'Round 3 · 3 new problems, and another way for 1');
+    assert.equal(why({ total: 1, round: 3, asked: 1 }), 'Round 3');
+    assert.equal(why({ total: 3, round: 3, asked: 1 }), 'Round 3 · 2 new problems');
+    assert.equal(why({ total: 2, round: 3, retries: 1, asked: 1 }), 'Round 3 · trying another way, because the last fix did not work');
 });
 
 test('an open question shows while Yak works', () => {

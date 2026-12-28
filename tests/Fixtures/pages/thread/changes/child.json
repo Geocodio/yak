@@ -695,7 +695,8 @@
                             "toFix": 0,
                             "newCommits": 0,
                             "round": 0,
-                            "retries": 0
+                            "retries": 0,
+                            "asked": 0
                         },
                         "at": null,
                         "reason": null,
@@ -755,7 +756,8 @@
                             "toFix": 0,
                             "newCommits": 0,
                             "round": 0,
-                            "retries": 0
+                            "retries": 0,
+                            "asked": 0
                         },
                         "at": null,
                         "reason": null,

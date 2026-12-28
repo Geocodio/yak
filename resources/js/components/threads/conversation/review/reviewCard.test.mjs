@@ -5,7 +5,7 @@ import { cardChecks, cardEventOf, cardTitle, clipFor, firstMoment, needsMp4, nex
 const url = 'https://github.com/acme/app/pull/214';
 const event = (key, at, extra = {}) => ({ key, kind: 'review_posted', at, pullRequest: { number: 214, url, repo: 'acme/app' }, findings: [], totalFindings: 0, ...extra });
 const review = (key) => ({ pullRequest: { number: 214, url, repo: 'acme/app' }, status: { key, blockers: [] } });
-const status = (key, blockers = []) => ({ key, tone: 'good', counts: { done: 0, total: 0, questions: 0, stuck: 0, replies: 0, toFix: 0, newCommits: 0, round: 0, retries: 0 }, at: null, reason: null, blockers, hasOpenQuestion: false });
+const status = (key, blockers = []) => ({ key, tone: 'good', counts: { done: 0, total: 0, questions: 0, stuck: 0, replies: 0, toFix: 0, newCommits: 0, round: 0, retries: 0, asked: 0 }, at: null, reason: null, blockers, hasOpenQuestion: false });
 
 const first = event('r1', '2026-12-19T10:00:00Z');
 const second = event('r2', '2026-12-19T11:00:00Z');
