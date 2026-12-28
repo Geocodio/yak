@@ -5,11 +5,13 @@ namespace App\Services\Threads;
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\DataTransferObjects\TaskStop;
 use App\Enums\TaskStatus;
+use App\Http\Resources\KnownCiFixData;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\CiFailure\KnownCiFixes;
 use App\Services\DefaultBranchCi;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Remote\RemoteRead;
@@ -25,6 +27,8 @@ use Throwable;
  * with its result, whether a failure also happens on the default branch, and
  * Claude's diagnosis of the failure. Null when the thread has nothing to show.
  *
+ * @phpstan-import-type KnownCiFixShape from KnownCiFixData
+ *
  * @phpstan-type CiCheck array{name: string, status: 'failed'|'running'|'passed'|'skipped', url: ?string, startedAt: ?string, durationSeconds: ?int, title: ?string, alsoFailsOnDefaultBranch: ?bool}
  * @phpstan-type CiChecks array{
  *     state: 'running'|'failed',
@@ -34,6 +38,7 @@ use Throwable;
  *     checks: list<CiCheck>,
  *     sharedWithDefaultBranch: bool,
  *     defaultBranchWait: ?array{since: string, limitHours: int},
+ *     fix: ?KnownCiFixShape,
  *     diagnosis: ?array{why: string, next: string},
  *     canRerun: bool,
  * }
@@ -225,6 +230,7 @@ final class ThreadCiChecks
             'checks' => $checks,
             'sharedWithDefaultBranch' => $state === 'failed' && $failing !== [] && collect($failing)->every(fn (array $check): bool => $check['alsoFailsOnDefaultBranch'] === true),
             'defaultBranchWait' => $waitingSince !== null ? ['since' => $waitingSince->toIso8601String(), 'limitHours' => DefaultBranchCi::WAIT_LIMIT_HOURS] : null,
+            'fix' => $state === 'failed' ? self::fix($task) : null,
             'diagnosis' => $state === 'failed' ? $task->ci_diagnosis : null,
             'canRerun' => $state === 'failed' && app(ThreadAccess::class)->canDrive($viewer, $thread),
         ];
@@ -235,8 +241,25 @@ final class ThreadCiChecks
      */
     private static function waitingSince(YakTask $task): ?CarbonInterface
     {
-        return $task->waiting_on_default_branch_at
-            ?? ThreadRepository::query()->where('thread_id', $task->thread_id)->where('repo', $task->repo)->whereNotNull('waiting_on_default_branch_at')->first()?->waiting_on_default_branch_at;
+        $holder = $task->waiting_on_default_branch_at !== null
+            ? $task
+            : ThreadRepository::query()->where('thread_id', $task->thread_id)->where('repo', $task->repo)->whereNotNull('waiting_on_default_branch_at')->first();
+
+        // A wait for a fix in another thread says nothing about the default branch.
+        return filled($holder?->awaited_fix_task_ids) ? null : $holder?->waiting_on_default_branch_at;
+    }
+
+    /**
+     * The fix in another thread that covers every failing check, or null.
+     *
+     * @return KnownCiFixShape|null
+     */
+    private static function fix(YakTask $task): ?array
+    {
+        $row = ThreadRepository::query()->where('thread_id', $task->thread_id)->where('repo', $task->repo)->first();
+        $fixes = $row === null ? [] : app(KnownCiFixes::class)->forRow($row);
+
+        return $fixes === [] || count($fixes) < count(KnownCiFixes::failingNames($row->ci_checks ?? [])) ? null : KnownCiFixData::from(array_first($fixes));
     }
 
     /**

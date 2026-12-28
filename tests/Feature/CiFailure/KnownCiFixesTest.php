@@ -1,0 +1,167 @@
+<?php
+
+use App\Enums\TaskStatus;
+use App\Jobs\ProcessCIResultJob;
+use App\Jobs\RetryYakJob;
+use App\Jobs\Threads\RetryRepositoryCiJob;
+use App\Models\CiFailureClaim;
+use App\Models\FlakyTestClaim;
+use App\Models\GitHubInstallationToken;
+use App\Models\Repository;
+use App\Models\Thread;
+use App\Models\ThreadRepository;
+use App\Models\YakTask;
+use App\Services\CiFailure\CiFailureTaskCreator;
+use App\Services\CiFailure\KnownCiFixes;
+use App\Services\DefaultBranchCi;
+use App\Services\Threads\PullRequests\CiCheckDetails;
+use App\Services\Threads\PullRequests\RepositoryCiRetry;
+use App\YakPromptBuilder;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+
+const FIX_URL = 'https://github.com/acme/widgets/pull/3305';
+const AUDIT_OUTPUT = "## Security Audit (https://github.com/acme/widgets/actions/runs/1/job/2)\n\nFound 1 advisory";
+
+beforeEach(function (): void {
+    Queue::fake();
+    config()->set('yak.channels.github.installation_id', 99999);
+    config()->set('yak.max_attempts', 2);
+    GitHubInstallationToken::factory()->create(['installation_id' => 99999, 'token' => 'ghs_test_token', 'expires_at' => now()->addWeek()]);
+    $this->repository = Repository::factory()->create(['slug' => 'org/widgets', 'github_full_name' => 'acme/widgets', 'default_branch' => 'main', 'ci_system' => 'github_actions']);
+    // The default branch passed its last run, from before the advisory came out.
+    Http::fake([
+        '*commits/yak/fix/check-runs*' => Http::response(['check_runs' => [['id' => 1, 'name' => 'Security Audit', 'conclusion' => 'failure']]]),
+        '*commits/main/check-runs*' => Http::response(['check_runs' => [['id' => 2, 'name' => 'Security Audit', 'conclusion' => 'success']]]),
+        '*compare/main...*' => fn () => Http::response(['behind_by' => $this->behindBy ?? 0]),
+        '*branches/main' => Http::response(['commit' => ['sha' => 'default-sha-1']]),
+        '*pulls/7/update-branch' => Http::response([], 202),
+    ]);
+});
+
+/** @param  array<string, mixed>  $task */
+function fixTask(array $task = [], array $claim = []): YakTask
+{
+    $fix = YakTask::factory()->running()->create(['repo' => 'org/widgets', 'source' => CiFailureTaskCreator::SOURCE, 'thread_id' => Thread::factory(), ...$task]);
+    CiFailureClaim::factory()->create(['repo' => 'org/widgets', 'job_name' => 'Security Audit', 'yak_task_id' => $fix->id, ...$claim]);
+
+    return $fix;
+}
+
+function brokenRow(array $checks = ['Security Audit']): ThreadRepository
+{
+    return ThreadRepository::factory()->for(Thread::factory())->changes()->withPullRequest(7)->create([
+        'repo' => 'org/widgets', 'branch' => 'yak/fix', 'pull_request_state' => 'open', 'last_pushed_sha' => 'yak/fix', 'ci_status' => 'failing',
+        'ci_checks' => array_map(fn (string $name): array => ['name' => $name, 'state' => 'failing'], $checks),
+    ]);
+}
+
+function redResult(ThreadRepository $row): ThreadRepository
+{
+    app(RepositoryCiRetry::class)->handleResult($row, false, AUDIT_OUTPUT, 'yak/fix');
+
+    return $row->refresh();
+}
+
+it('finds the fix that works or has an open pull request, and none that ended', function (array $task, ?string $state): void {
+    fixTask($task);
+
+    expect((app(KnownCiFixes::class)->forRow(brokenRow())['Security Audit'] ?? null)?->state)->toBe($state);
+})->with([
+    'at work' => [[], 'working'],
+    'open pull request' => [['status' => TaskStatus::Success, 'pr_url' => FIX_URL], 'open'],
+    'merged' => [['status' => TaskStatus::Success, 'pr_url' => FIX_URL, 'pr_merged_at' => now()], null],
+    'closed unmerged' => [['status' => TaskStatus::Success, 'pr_url' => FIX_URL, 'pr_closed_at' => now()], null],
+    'failed' => [['status' => TaskStatus::Failed], null],
+]);
+
+it('matches a test job by its test classes, and only when every failing class is being fixed', function (): void {
+    $output = fn (string ...$classes): string => "## Tests (https://github.com/acme/widgets/actions/runs/1/job/3)\n\n" . implode("\n", array_map(fn (string $class): string => "   FAILED  {$class} > it works", $classes));
+    $flaky = YakTask::factory()->running()->create(['repo' => 'org/widgets', 'source' => 'flaky-test', 'thread_id' => Thread::factory()]);
+    FlakyTestClaim::factory()->create(['repo' => 'org/widgets', 'test_class' => 'Tests\Feature\ReportTest', 'yak_task_id' => $flaky->id]);
+    $covering = fn (string $text): array => array_keys(app(KnownCiFixes::class)->covering('org/widgets', CiCheckDetails::build([], $text), null));
+
+    expect($covering($output('Tests\Feature\ReportTest')))->toBe(['Tests'])
+        ->and($covering($output('Tests\Feature\ReportTest', 'Tests\Feature\OtherTest')))->toBe([]);
+});
+
+it('never lets the thread of a fix wait for another fix', function (): void {
+    fixTask();
+    $row = brokenRow();
+    YakTask::factory()->create(['repo' => 'org/widgets', 'source' => CiFailureTaskCreator::SOURCE, 'thread_id' => $row->thread_id]);
+
+    expect(app(KnownCiFixes::class)->forRow($row))->toBe([]);
+});
+
+it('waits without a turn for a fix that covers every failing check, and updates the branch once the fix merges', function (): void {
+    $fix = fixTask(['status' => TaskStatus::Success, 'pr_url' => FIX_URL, 'pr_number' => 3305]);
+    $row = redResult(brokenRow());
+
+    expect($row->awaited_fix_task_ids)->toBe([$fix->id])->and($row->ci_status)->toBe('failing')->and($row->ci_retry_count)->toBe(0);
+    Queue::assertNotPushed(RetryRepositoryCiJob::class);
+
+    // The default branch still shows its old pass, which says nothing while the fix is open.
+    app(DefaultBranchCi::class)->unparkReadyTasks($this->repository);
+    expect($row->refresh()->waiting_on_default_branch_at)->not->toBeNull();
+
+    $this->travel(3)->days();
+    app(RepositoryCiRetry::class)->endOverdueDefaultBranchWaits();
+    expect($row->refresh()->waiting_on_default_branch_at)->not->toBeNull();
+
+    $fix->update(['pr_merged_at' => now()]);
+    expect(app(KnownCiFixes::class)->forRow($row)['Security Audit']->state)->toBe('merged');
+
+    $this->behindBy = 1;
+    app(DefaultBranchCi::class)->unparkReadyTasks($this->repository);
+
+    expect($row->refresh()->waiting_on_default_branch_at)->toBeNull()->and($row->ci_status)->toBe('running')
+        ->and(Http::recorded(fn (Request $request): bool => str_contains($request->url(), 'update-branch')))->toHaveCount(1);
+});
+
+it('fixes the failure here when the awaited fix ends without a merge', function (): void {
+    $fix = fixTask(['status' => TaskStatus::Success, 'pr_url' => FIX_URL]);
+    $row = redResult(brokenRow());
+    $fix->update(['pr_closed_at' => now()]);
+
+    app(DefaultBranchCi::class)->unparkReadyTasks($this->repository);
+
+    expect($row->refresh()->waiting_on_default_branch_at)->toBeNull();
+    Queue::assertPushed(RetryRepositoryCiJob::class, fn (RetryRepositoryCiJob $job): bool => str_contains((string) $job->output, 'ended without a merge') && str_contains((string) $job->output, '## Security Audit'));
+});
+
+it('starts a turn when only some checks are covered, and tells it which ones to leave alone', function (): void {
+    fixTask(['status' => TaskStatus::Success, 'pr_url' => FIX_URL]);
+    $row = redResult(brokenRow(['Security Audit', 'Tests']));
+    $note = fn (array $checks): ?string => app(KnownCiFixes::class)->promptNote('org/widgets', $checks, $row->thread_id);
+
+    expect($row->waiting_on_default_branch_at)->toBeNull()
+        ->and($note($row->ci_checks))->toContain('Security Audit: fixed in ' . FIX_URL)->not->toContain('Tests:')
+        // A person who asks for the fix here although all of it is covered gets it.
+        ->and($note(brokenRow()->ci_checks))->toBeNull();
+    Queue::assertPushed(RetryRepositoryCiJob::class);
+});
+
+it('parks the run of a task on the fix, and looks at the failure again when the fix ends', function (): void {
+    $fix = fixTask();
+    $task = YakTask::factory()->awaitingCi()->create(['repo' => 'org/widgets', 'branch_name' => 'yak/fix', 'source' => 'manual', 'attempts' => 1, 'thread_id' => Thread::factory()]);
+
+    (new ProcessCIResultJob($task, false, AUDIT_OUTPUT))->handle();
+
+    expect($task->refresh()->awaited_fix_task_ids)->toBe([$fix->id])->and($task->status)->toBe(TaskStatus::AwaitingCi)->and($task->attempts)->toBe(1);
+    Queue::assertNotPushed(RetryYakJob::class);
+
+    $fix->update(['status' => TaskStatus::Failed]);
+    app(DefaultBranchCi::class)->unparkReadyTasks($this->repository);
+
+    expect($task->refresh()->waiting_on_default_branch_at)->toBeNull();
+    Queue::assertPushed(ProcessCIResultJob::class, fn (ProcessCIResultJob $job): bool => ! $job->passed);
+});
+
+it('names the covered checks in the retry prompt of a task', function (): void {
+    fixTask(['status' => TaskStatus::Success, 'pr_url' => FIX_URL]);
+    $task = YakTask::factory()->create(['repo' => 'org/widgets', 'thread_id' => Thread::factory()]);
+
+    expect(YakPromptBuilder::retryPrompt($task, AUDIT_OUTPUT . "\n\n---\n\n## Lint (https://github.com/acme/widgets/actions/runs/1/job/4)\n\nFailed"))->toContain('Yak already fixes these failing checks')->toContain(FIX_URL)
+        ->and(YakPromptBuilder::retryPrompt($task, AUDIT_OUTPUT))->not->toContain('Yak already fixes');
+});

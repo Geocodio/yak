@@ -133,10 +133,10 @@ class PromptDefinitions
             'tasks-retry' => [
                 'view' => 'prompts.tasks.retry',
                 'label' => 'Retry',
-                'description' => "Sent when a task is re-run after its CI checks failed. Gives Claude the original task description, the previous attempt's summary, and the CI failure output so it can diagnose and fix the regression on the same branch.",
+                'description' => "Sent when a task is re-run after its CI checks failed. Gives Claude the original task description, the previous attempt's summary, and the CI failure output so it can diagnose and fix the regression on the same branch. Names the failing checks that Yak already fixes in another thread, so it leaves those alone.",
                 'category' => 'advanced',
                 'type' => 'task',
-                'variables' => ['taskDescription', 'previousSummary', 'failureOutput'],
+                'variables' => ['taskDescription', 'previousSummary', 'failureOutput', 'fixedElsewhere'],
             ],
             'tasks-clarification-answers' => [
                 'view' => 'prompts.tasks.clarification-answers',

@@ -9,6 +9,7 @@ use App\Enums\TurnState;
 use App\Http\Resources\ReviewStatusData;
 use App\Http\Resources\ThreadReviewsData;
 use App\Jobs\Threads\UpdateReviewCheckJob;
+use App\Models\CiFailureClaim;
 use App\Models\ClaudeAccount;
 use App\Models\PrReview;
 use App\Models\PrReviewFinding;
@@ -269,6 +270,29 @@ it('names each failed check with its page on GitHub, and leaves out the checks t
         ['kind' => 'checks', 'name' => 'tests', 'url' => 'https://github.com/acme/app/actions/runs/1/job/2'],
         ['kind' => 'checks', 'name' => 'phpstan', 'url' => "{$this->url}/checks"],
     ]);
+});
+
+it('names the fix of a failed check in another thread, and links its thread only for a viewer who can open it', function (): void {
+    $fix = YakTask::factory()->running()->create(['repo' => 'acme/app', 'source' => 'ci-failure', 'thread_id' => Thread::factory()->create(['repo' => 'acme/app'])]);
+    CiFailureClaim::factory()->create(['repo' => 'acme/app', 'job_name' => 'audit', 'yak_task_id' => $fix->id]);
+    ($this->row)()->update(['ci_status' => 'failing', 'ci_checks' => [['name' => 'audit', 'state' => 'failing']]]);
+    $this->actingAs($this->jane);
+    $fixShown = fn (): ?array => ($this->status)()['blockers'][0]['fix'] ?? null;
+
+    expect($fixShown())->toMatchArray(['state' => 'working', 'number' => null, 'isAwaited' => false])
+        ->and($fixShown()['url'])->toContain($fix->thread->public_id);
+
+    $fix->thread->update(['visibility' => 'private', 'owner_user_id' => User::factory()->create()->id]);
+    expect($fixShown())->toMatchArray(['state' => 'working', 'url' => null]);
+
+    $fix->update(['pr_url' => 'https://github.com/acme/app/pull/9', 'pr_number' => 9]);
+    expect($fixShown())->toMatchArray(['state' => 'open', 'number' => 9, 'url' => 'https://github.com/acme/app/pull/9'])
+        ->and(($this->status)()['tone'])->toBe('you');
+
+    ($this->row)()->forceFill(['waiting_on_default_branch_at' => now(), 'awaited_fix_task_ids' => [$fix->id]])->save();
+    $fix->update(['pr_merged_at' => now()]);
+    expect($fixShown())->toMatchArray(['state' => 'merged', 'isAwaited' => true])
+        ->and(($this->status)()['tone'])->toBe('work');
 });
 
 it('stays reviewed while CI runs, and names CI after what a person must fix', function (): void {

@@ -1,0 +1,269 @@
+<?php
+
+namespace App\Services\CiFailure;
+
+use App\DataTransferObjects\KnownCiFix;
+use App\Models\CiFailureClaim;
+use App\Models\FlakyTestClaim;
+use App\Models\ThreadRepository;
+use App\Models\YakTask;
+use App\Support\ReviewWording;
+use App\Support\UntrustedFence;
+use Illuminate\Support\Collection;
+
+/**
+ * Answers "does Yak already fix this failing check in another thread?" from the claims that the CI failure and flaky
+ * test automations keep. Reads stored data only. A job without test names matches by its name, so a branch that fails
+ * the same job for a reason of its own matches too; it shows once the branch has the fix and still fails.
+ *
+ * @phpstan-type FailingCheck array{name: string, state: string, testClasses?: list<string>}
+ */
+class KnownCiFixes
+{
+    /** The threads that make such fixes. They never wait for each other. */
+    private const array FIX_SOURCES = [CiFailureTaskCreator::SOURCE, 'flaky-test'];
+
+    /** Older claims are not read. A fix that takes longer than this no longer counts as under way. */
+    private const int CLAIM_DAYS = 30;
+
+    /**
+     * The fix of each failing check of a thread's branch, by check name. A check that nobody fixes is not in it.
+     *
+     * @return array<string, KnownCiFix>
+     */
+    public function forRow(ThreadRepository $row): array
+    {
+        if ($row->ci_status !== 'failing') {
+            return [];
+        }
+
+        $names = self::failingNames($row->ci_checks ?? []);
+        $awaited = $names === [] ? [] : $this->awaitedIds($row);
+
+        if ($awaited !== [] && $this->stateOf($awaited) === 'merged') {
+            $task = $this->tasks($awaited)->firstOrFail();
+
+            return array_fill_keys($names, KnownCiFix::of($task, 'merged', isAwaited: true));
+        }
+
+        return $this->covering($row->repo, $row->ci_checks ?? [], $row->thread_id, $awaited);
+    }
+
+    /**
+     * @param  array<int, FailingCheck>  $checks
+     * @param  list<int>  $awaited  the tasks of the fixes that the branch waits for
+     * @return array<string, KnownCiFix>
+     */
+    public function covering(string $repo, array $checks, ?int $threadId, array $awaited = []): array
+    {
+        $names = self::failingNames($checks);
+
+        if ($names === [] || ($threadId !== null && YakTask::query()->withoutGlobalScopes()->where('thread_id', $threadId)->whereIn('source', self::FIX_SOURCES)->exists())) {
+            return [];
+        }
+
+        [$byJob, $byTestClass] = $this->fixesUnderWay($repo);
+        $fixes = [];
+
+        foreach ($checks as $check) {
+            if (! in_array($check['name'], $names, true)) {
+                continue;
+            }
+
+            $classes = $check['testClasses'] ?? [];
+            // One test that nobody fixes keeps the whole job red.
+            $isCovered = $classes === [] ? isset($byJob[$check['name']]) : array_all($classes, fn (string $class): bool => isset($byTestClass[$class]));
+
+            if ($isCovered) {
+                $task = $classes === [] ? $byJob[$check['name']] : $byTestClass[$classes[0]];
+                $fixes[$check['name']] = KnownCiFix::of($task, $task->prIsOpen() ? 'open' : 'working', in_array($task->id, $awaited, true));
+            }
+        }
+
+        return $fixes;
+    }
+
+    /**
+     * The fixes when they cover every failing check, else null.
+     *
+     * @param  array<int, FailingCheck>  $checks
+     * @return array<string, KnownCiFix>|null
+     */
+    public function coveringAll(string $repo, array $checks, ?int $threadId): ?array
+    {
+        $fixes = $this->covering($repo, $checks, $threadId);
+
+        return $fixes !== [] && count($fixes) === count(self::failingNames($checks)) ? $fixes : null;
+    }
+
+    /**
+     * Where the fixes stand that a branch waits for: `ended` when one of them stopped without a merge, `merged` when all
+     * of them merged. Null when the branch waits for no fix.
+     *
+     * @return 'under_way'|'merged'|'ended'|null
+     */
+    public function awaitedState(YakTask|ThreadRepository $holder): ?string
+    {
+        $ids = $holder->waiting_on_default_branch_at === null ? [] : ($holder->awaited_fix_task_ids ?? []);
+
+        return $ids === [] ? null : $this->stateOf($ids);
+    }
+
+    /**
+     * What a turn that fixes the other checks has to know. Null when every check is covered too, because then a person
+     * asked for the fix here although they saw the other one, unless the turn started for another reason.
+     *
+     * @param  array<int, FailingCheck>  $checks
+     */
+    public function promptNote(string $repo, array $checks, ?int $threadId, bool $isAskedFor = true): ?string
+    {
+        $fixes = $this->covering($repo, $checks, $threadId);
+
+        return $isAskedFor && count($fixes) === count(self::failingNames($checks)) ? null : self::note($fixes);
+    }
+
+    /**
+     * @param  array<string, KnownCiFix>  $fixes
+     * @return list<int>
+     */
+    public static function taskIds(array $fixes): array
+    {
+        return array_values(array_unique(array_map(fn (KnownCiFix $fix): int => $fix->taskId, $fixes)));
+    }
+
+    /**
+     * Why Yak does not fix the checks here, for a message to a person.
+     *
+     * @param  array<string, KnownCiFix>  $fixes
+     */
+    public static function waitSentence(array $fixes): string
+    {
+        $where = implode(' and ', array_unique(array_map(fn (KnownCiFix $fix): string => $fix->name(), $fixes)));
+
+        return implode(', ', array_keys($fixes)) . " is already being fixed in {$where}, so I'm not fixing it here. I'll update the branch once the fix merges.";
+    }
+
+    /**
+     * @param  array<string, KnownCiFix>  $fixes
+     */
+    private static function note(array $fixes): ?string
+    {
+        if ($fixes === []) {
+            return null;
+        }
+
+        $lines = [];
+
+        foreach ($fixes as $name => $fix) {
+            $lines[] = '- ' . UntrustedFence::inline((string) $name) . ': ' . ($fix->pullRequestUrl === null ? 'another Yak thread works on it' : "fixed in {$fix->pullRequestUrl}, which is still open");
+        }
+
+        return "Yak already fixes these failing checks somewhere else:\n" . implode("\n", $lines)
+            . "\n\nLeave them alone: do not fix, work around or silence them on this branch, and do not ask a person how to handle them."
+            . ' Say in your final message where they are fixed. Fix only the other failing checks.';
+    }
+
+    /**
+     * @param  array<int, FailingCheck>  $checks
+     * @return list<string>
+     */
+    public static function failingNames(array $checks): array
+    {
+        return array_values(array_unique(array_column(
+            array_filter($checks, fn (array $check): bool => $check['state'] === 'failing' && $check['name'] !== ReviewWording::CHECK_NAME),
+            'name',
+        )));
+    }
+
+    /**
+     * The tasks that fix something now, by the job and by the test class they claimed. The newest claim wins.
+     *
+     * @return array{0: array<string, YakTask>, 1: array<string, YakTask>}
+     */
+    private function fixesUnderWay(string $repo): array
+    {
+        $claims = CiFailureClaim::query()->where('repo', $repo)
+            ->whereNotNull('yak_task_id')->where('created_at', '>=', now()->subDays(self::CLAIM_DAYS))->orderBy('id')->get();
+        $flakyClaims = FlakyTestClaim::query()->where('repo', $repo)
+            ->whereNotNull('yak_task_id')->whereNull('settled_at')->where('created_at', '>=', now()->subDays(self::CLAIM_DAYS))->orderBy('id')->get();
+
+        $tasks = $this->tasks([...$claims->pluck('yak_task_id'), ...$flakyClaims->pluck('yak_task_id')])->keyBy('id');
+        // shortcut: a claim that points at a pull request without a task of Yak's is left out, because nothing stored says whether it is still open.
+        $covering = YakTask::query()->withoutGlobalScopes()->whereIn('pr_url', $claims->pluck('skipped_pr_url')->filter()->unique())->orderBy('id')->get()->keyBy('pr_url');
+        $byJob = [];
+        $byTestClass = [];
+
+        foreach ($claims as $claim) {
+            $task = $covering->get($claim->skipped_pr_url ?? '') ?? $tasks->get($claim->yak_task_id);
+
+            if ($task === null || ! self::isUnderWay($task)) {
+                continue;
+            }
+
+            if ($claim->test_class !== null) {
+                $byTestClass[$claim->test_class] = $task;
+            } elseif ($claim->job_name !== null) {
+                $byJob[$claim->job_name] = $task;
+            }
+        }
+
+        foreach ($flakyClaims as $claim) {
+            $task = $tasks->get($claim->yak_task_id);
+
+            if ($task !== null && self::isUnderWay($task)) {
+                $byTestClass[$claim->test_class] ??= $task;
+            }
+        }
+
+        return [$byJob, $byTestClass];
+    }
+
+    /**
+     * @param  list<int>  $ids
+     * @return 'under_way'|'merged'|'ended'
+     */
+    private function stateOf(array $ids): string
+    {
+        $tasks = $this->tasks($ids);
+
+        return match (true) {
+            $tasks->count() < count($ids), $tasks->contains(fn (YakTask $task): bool => $task->pr_merged_at === null && ! self::isUnderWay($task)) => 'ended',
+            $tasks->every(fn (YakTask $task): bool => $task->pr_merged_at !== null) => 'merged',
+            default => 'under_way',
+        };
+    }
+
+    private static function isUnderWay(YakTask $task): bool
+    {
+        return $task->prIsOpen() || ($task->pr_url === null && CiFailureClaim::isWorking($task));
+    }
+
+    /**
+     * The fixes the branch waits for: on the row for a later push, on the head task while its run waits for CI.
+     *
+     * @return list<int>
+     */
+    private function awaitedIds(ThreadRepository $row): array
+    {
+        $task = $row->isPrimary() ? YakTask::query()->withoutGlobalScopes()->where('thread_id', $row->thread_id)->latest('id')->first() : null;
+
+        foreach ([$row, $task] as $holder) {
+            if ($holder?->waiting_on_default_branch_at !== null && filled($holder->awaited_fix_task_ids)) {
+                return $holder->awaited_fix_task_ids;
+            }
+        }
+
+        return [];
+    }
+
+    /**
+     * Tasks whoever may see them: a check is covered also when the viewer cannot open the thread of its fix.
+     *
+     * @param  array<int, int|null>  $ids
+     * @return Collection<int, YakTask>
+     */
+    private function tasks(array $ids): Collection
+    {
+        return YakTask::query()->withoutGlobalScopes()->whereIn('id', array_unique($ids))->get();
+    }
+}

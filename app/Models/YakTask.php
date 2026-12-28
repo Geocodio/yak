@@ -90,6 +90,7 @@ use Illuminate\Support\Str;
  * @property CarbonImmutable|null $waiting_on_default_branch_at set while the task waits for the default branch to pass the checks that fail on both
  * @property CarbonImmutable|null $senders_recorded_at set on a flushed follow-up whose folded senders were recorded in drained_send_keys
  * @property list<string>|null $default_branch_wait_checks
+ * @property list<int>|null $awaited_fix_task_ids the tasks whose fixes the wait is for; it counts only while `waiting_on_default_branch_at` is set
  * @property string|null $default_branch_synced_sha the default branch head the branch was last updated from
  * @property string|null $slack_follow_up_user_id
  * @property CarbonImmutable|null $clarification_reminder_at
@@ -170,6 +171,7 @@ class YakTask extends Model
             'waiting_on_default_branch_at' => 'datetime',
             'senders_recorded_at' => 'datetime',
             'default_branch_wait_checks' => 'array',
+            'awaited_fix_task_ids' => 'array',
             'cost_usd' => 'decimal:4',
             'started_at' => 'datetime',
             'dispatched_at' => 'datetime',

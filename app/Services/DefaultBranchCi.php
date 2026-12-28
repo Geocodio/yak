@@ -12,7 +12,9 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
+use App\Services\CiFailure\KnownCiFixes;
 use App\Services\Teleport\ThreadOwnership;
+use App\Services\Threads\PullRequests\RepositoryCiRetry;
 use App\Services\Threads\ThreadTurns;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Client\Response;
@@ -37,6 +39,8 @@ class DefaultBranchCi
 
     private const string NOT_REPEATED_OUTPUT = 'CI failed on the branch. The same checks pass on the default branch, the branch is up to date with it, and the failed jobs could not run again.';
 
+    private const string FIX_ENDED_OUTPUT = 'CI failed on the branch. Yak waited for a fix of the same checks in another thread, and that fix ended without a merge.';
+
     private const array PASSING_CONCLUSIONS = ['success', 'skipped', 'neutral'];
 
     /** Enough lines of a job log to hold every failed test of a run. */
@@ -45,7 +49,7 @@ class DefaultBranchCi
     /** Time for the logs of all failed jobs together. A webhook job asks, and it must still have time to act on the answer. */
     private const int SECONDS_FOR_LOGS = 6;
 
-    public function __construct(private readonly GitHubAppService $gitHub, private readonly TestFailureParser $testFailureParser) {}
+    public function __construct(private readonly GitHubAppService $gitHub, private readonly TestFailureParser $testFailureParser, private readonly KnownCiFixes $knownFixes) {}
 
     /**
      * The names of the checks failing and passing on a ref (a branch name or commit sha). Checks that
@@ -365,7 +369,8 @@ class DefaultBranchCi
     }
 
     /**
-     * Updates every task and thread branch that waits on the repository and whose checks now pass on the default branch.
+     * Updates every task and thread branch that waits on the repository and whose checks now pass on the default branch,
+     * or whose awaited fix merged. A fix that ended without a merge sends the failure back to the branch that waited.
      * One whose update hits a merge conflict stops waiting and goes through the normal retry.
      */
     public function unparkReadyTasks(Repository $repository): void
@@ -391,7 +396,11 @@ class DefaultBranchCi
             return;
         }
 
-        $isReady = fn (YakTask|ThreadRepository $holder): bool => filled($holder->default_branch_wait_checks) && array_diff($holder->default_branch_wait_checks, $passing) === [];
+        $isReady = fn (YakTask|ThreadRepository $holder): bool => match ($this->knownFixes->awaitedState($holder)) {
+            'under_way' => false,
+            'merged', 'ended' => true,
+            null => filled($holder->default_branch_wait_checks) && array_diff($holder->default_branch_wait_checks, $passing) === [],
+        };
 
         foreach ($waiting->filter($isReady) as $row) {
             try {
@@ -418,6 +427,14 @@ class DefaultBranchCi
     private function updateParkedTask(YakTask $task, Repository $repository): void
     {
         if ($task->status !== TaskStatus::AwaitingCi || $task->waiting_on_default_branch_at === null || $this->isBeingWorkedOn($task->thread)) {
+            return;
+        }
+
+        if ($this->knownFixes->awaitedState($task) === 'ended') {
+            $task->update(['waiting_on_default_branch_at' => null, 'default_branch_wait_checks' => null]);
+            TaskLogger::info($task, 'The awaited fix ended without a merge -- looking at the failure here');
+            ProcessCIResultJob::dispatch($task, passed: false, output: $this->failingSections((array) $task->thread?->primaryRepository?->ci_checks));
+
             return;
         }
 
@@ -455,6 +472,12 @@ class DefaultBranchCi
             return;
         }
 
+        if ($this->knownFixes->awaitedState($row) === 'ended') {
+            app(RepositoryCiRetry::class)->handleResult($row, false, $this->failingSections($row->ci_checks ?? []), $row->last_commit_sha);
+
+            return;
+        }
+
         $isBehind = $this->isBranchBehind($repository, $branch);
         $isPullRequest = $row->pull_request_number !== null;
         $response = $isBehind ? $this->mergeDefaultBranch((int) config('yak.channels.github.installation_id'), $repository, $branch, $row->pull_request_number) : null;
@@ -465,6 +488,21 @@ class DefaultBranchCi
             $row->forceFill(['waiting_on_default_branch_at' => null, 'default_branch_wait_checks' => null])->save();
             RetryRepositoryCiJob::dispatch($row->id, $isBehind ? self::CONFLICT_OUTPUT : self::NOT_REPEATED_OUTPUT, $isBehind ? $repository->default_branch : null);
         }
+    }
+
+    /**
+     * The failure as CI reported it, under the headings that name each check.
+     *
+     * @param  array<int, array{name: string, state: string, excerpt?: ?string, url?: ?string}>  $checks
+     */
+    private function failingSections(array $checks): string
+    {
+        $sections = array_map(
+            fn (array $check): string => "## {$check['name']} (" . ($check['url'] ?? '') . ")\n\n" . ($check['excerpt'] ?? ''),
+            array_filter($checks, fn (array $check): bool => $check['state'] === 'failing'),
+        );
+
+        return implode("\n\n---\n\n", [self::FIX_ENDED_OUTPUT, ...$sections]);
     }
 
     private function isBranchBehind(Repository $repository, string $branch): bool

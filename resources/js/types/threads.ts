@@ -5,6 +5,7 @@ import type { ActionRun, Fetched } from '@/types/async';
 import type { CoOwnerData, EarlyWarningData } from '@/types/coOwner';
 import type { IdeaRest } from '@/types/ideas';
 import type { PersonRef } from '@/types/people';
+import type { KnownCiFix } from '@/threads/reviewStatus';
 import type { ThreadAccessRequests } from '@/types/thread-share';
 import type { ThreadAgentsData } from '@/types/thread-agents';
 import type {
@@ -360,6 +361,8 @@ export type ThreadCiChecks = {
     sharedWithDefaultBranch: boolean;
     /** Set while Yak waits for the default branch to pass the shared failures before it updates the branch. */
     defaultBranchWait: { since: string; limitHours: number } | null;
+    /** The fix in another thread that covers every failing check. */
+    fix: KnownCiFix | null;
     diagnosis: { why: string; next: string } | null;
     canRerun: boolean;
 };

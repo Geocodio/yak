@@ -19,7 +19,7 @@ final class RepositoryTurnPrompts
 
     private const HAS_CONFLICTS = 'This pull request has merge conflicts.';
 
-    public static function ciFailure(ThreadRepository $row, ?string $output, ?string $conflictingDefaultBranch = null): string
+    public static function ciFailure(ThreadRepository $row, ?string $output, ?string $conflictingDefaultBranch = null, ?string $fixedElsewhere = null): string
     {
         $prompt = self::header($row) . "\n\n" . self::CI_FAILED . " Fix the failure in {$row->sandbox_path} only and commit it. Yak pushes the branch.";
 
@@ -27,6 +27,10 @@ final class RepositoryTurnPrompts
             $prompt .= "\n\nThe branch is behind {$conflictingDefaultBranch}, and the failing checks pass there, so the failure may come from the stale base."
                 . " Yak could not merge {$conflictingDefaultBranch} in because it conflicts. First fetch and merge origin/{$conflictingDefaultBranch}, resolve the conflicts and commit the merge;"
                 . ' then fix only what still fails.';
+        }
+
+        if ($fixedElsewhere !== null) {
+            $prompt .= "\n\n{$fixedElsewhere}";
         }
 
         if ($output !== null && trim($output) !== '') {

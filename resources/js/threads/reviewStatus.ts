@@ -1,5 +1,8 @@
 export type ReviewStatusKey = 'merged' | 'closed' | 'off' | 'skipped' | 'reviewing' | 'resolving' | 'fixing' | 'checking' | 'deep_waiting' | 'paused' | 'failed' | 'needs_you' | 'reply' | 'blocked' | 'unreviewed_commits' | 'not_reviewed' | 'ready' | 'reviewed';
 
+/** A fix that Yak makes in another thread for a failed check. Mirrors `KnownCiFixData`. `url` is null when the viewer may not open that thread. */
+export type KnownCiFix = { state: 'working' | 'open' | 'merged'; number: number | null; url: string | null; /** Yak updates this branch once the fix merges. */ isAwaited: boolean };
+
 /** Where the review of one pull request stands. Mirrors `ReviewStatusData`, which decides it; this file only words it. */
 export type ReviewStatus = {
     key: ReviewStatusKey;
@@ -8,8 +11,8 @@ export type ReviewStatus = {
     counts: { done: number; total: number; questions: number; stuck: number; replies: number; toFix: number; newCommits: number; round: number };
     at: string | null;
     reason: string | null;
-    /** What stands before the merge, the one to act on first. Each failed check is one, with its page on GitHub as `url`. */
-    blockers: { kind: 'checks' | 'conflict' | 'draft' | 'teammate' | 'approval' | 'behind' | 'github' | 'findings' | 'checks_running'; name: string | null; url?: string }[];
+    /** What stands before the merge, the one to act on first. Each failed check is one, with its page on GitHub as `url`, and the `fix` that Yak makes for it in another thread. */
+    blockers: { kind: 'checks' | 'conflict' | 'draft' | 'teammate' | 'approval' | 'behind' | 'github' | 'findings' | 'checks_running'; name: string | null; url?: string; fix?: KnownCiFix }[];
     /** Filled once Yak is done; names are first names of people who use Yak. */
     people: { approvedBy: string[]; isAsked: boolean; askedAt: string | null; approvalsNeeded: number | null; canAssign: boolean; replyTo: string[]; isDecline: boolean };
     hasOpenQuestion: boolean;
@@ -36,10 +39,31 @@ export function failedChecks({ blockers }: Pick<ReviewStatus, 'blockers'>): { sh
     return { shown: failed.slice(0, 3), more: Math.max(0, failed.length - 3) };
 }
 
+/** The fixes of every failed check, each once; null when nobody fixes one of them. */
+export function fixesOf({ blockers }: Pick<ReviewStatus, 'blockers'>): KnownCiFix[] | null {
+    const checks = blockers.filter(({ kind }) => kind === 'checks');
+    const fixes = checks.flatMap(({ fix }) => fix ?? []);
+
+    return checks[0] !== blockers[0] || fixes.length === 0 || fixes.length < checks.length ? null : fixes.filter((fix, index) => fixes.findIndex(({ number, url }) => number === fix.number && url === fix.url) === index);
+}
+
+/** The title when Yak fixes every failed check in another thread. */
+export function fixedElsewhereTitle(fixes: KnownCiFix[]): string {
+    if (fixes.every(({ state }) => state === 'merged')) {
+        return 'Updating this branch';
+    }
+
+    const numbers = fixes.flatMap(({ number }) => (number === null ? [] : [`#${number}`]));
+
+    return numbers.length === fixes.length ? `Already fixed in ${namesOf(numbers)}` : fixes.length === 1 ? 'Yak is fixing this in another thread' : 'Yak is fixing these in other threads';
+}
+
 /** What stands between a person and the merge when Yak is done. */
 function blockedTitle(status: ReviewStatus): string {
+    const fixes = fixesOf(status);
+
     switch (status.blockers[0]?.kind) {
-        case 'checks': return 'Checks failed';
+        case 'checks': return fixes === null ? 'Checks failed' : fixedElsewhereTitle(fixes);
         case 'conflict': return 'Merge conflict';
         case 'draft': return 'Still a draft';
         case 'teammate': return `Waiting for ${namesOf(waitingFor(status))} to review`;
@@ -170,6 +194,10 @@ function detail(status: ReviewStatus, time: (iso: string) => string): string | n
 export function chipText(status: ReviewStatus): string {
     if (status.key === 'reviewed' && status.blockers[0]?.kind === 'teammate') {
         return `Waiting for ${namesOf(waitingFor(status))}`;
+    }
+
+    if (status.key === 'reviewed' && status.tone === 'you' && status.blockers[0]?.kind === 'checks') {
+        return 'Checks failed';
     }
 
     return status.key === 'reply' && status.counts.replies === 1 && status.people.replyTo.length === 1 ? `Check a reply to ${status.people.replyTo[0]}` : title(status);

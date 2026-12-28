@@ -7,6 +7,7 @@ use App\Models\ReviewAddressItem;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Services\CiFailure\KnownCiFixes;
 use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\Reviews\ReviewQuestionCards;
 use App\Services\Threads\ThreadAccess;
@@ -26,7 +27,7 @@ use Illuminate\Support\Str;
  * `tone` is `idle` (nothing to do now), `work` (Yak), `you` (a person's turn) or `good`. `ready` means that GitHub lets the
  * pull request merge. `reviewed` means that Yak is done and something else stands before the merge: `blockers` says what,
  * the one to act on first. A blocker's `kind` is `checks` (one for each failed check, with its `name` and its page on
- * GitHub as `url`, or a single one without a name when nobody knows which failed), `conflict`, `draft`, `teammate` (`name` still has to review),
+ * GitHub as `url`, and the `fix` that Yak makes for it in another thread, or a single one without a name when nobody knows which failed), `conflict`, `draft`, `teammate` (`name` still has to review),
  * `approval` (GitHub wants one and nobody is asked), `behind`, `github` (a rule of GitHub's that Yak does not know),
  * `findings` (open ones that no thread of Yak's works on) or `checks_running`.
  *
@@ -38,9 +39,10 @@ use Illuminate\Support\Str;
  * last let it go on. `counts.round` is the number of the last review, over the whole life of the pull request.
  *
  * @phpstan-import-type ReviewRow from ThreadReviews
+ * @phpstan-import-type KnownCiFixShape from KnownCiFixData
  *
  * @phpstan-type ReviewStatusCounts array{done: int, total: int, questions: int, stuck: int, replies: int, toFix: int, newCommits: int, round: int}
- * @phpstan-type ReviewBlocker array{kind: 'checks'|'conflict'|'draft'|'teammate'|'approval'|'behind'|'github'|'findings'|'checks_running', name: ?string, url?: string}
+ * @phpstan-type ReviewBlocker array{kind: 'checks'|'conflict'|'draft'|'teammate'|'approval'|'behind'|'github'|'findings'|'checks_running', name: ?string, url?: string, fix?: KnownCiFixShape}
  * @phpstan-type ReviewPeople array{approvedBy: list<string>, isAsked: bool, askedAt: ?string, approvalsNeeded: ?int, canAssign: bool, replyTo: list<string>, isDecline: bool}
  * @phpstan-type ReviewStop array{reason: string, count: int, rounds: int}
  * @phpstan-type ReviewStatus array{key: string, tone: 'idle'|'work'|'you'|'good', counts: ReviewStatusCounts, at: ?string, reason: ?string, blockers: list<ReviewBlocker>, people: ReviewPeople, hasOpenQuestion: bool, stop: ?ReviewStop}
@@ -292,11 +294,14 @@ final class ReviewStatusData
     private static function failedChecks(ThreadRepository $row): array
     {
         $blockers = [];
+        $fixes = array_map(KnownCiFixData::from(...), app(KnownCiFixes::class)->forRow($row));
 
         foreach ($row->ci_checks ?? [] as $check) {
             // Yak's own review has a status of its own.
             if ($check['state'] === 'failing' && $check['name'] !== ReviewWording::CHECK_NAME) {
-                $blockers[] = ['kind' => 'checks', 'name' => $check['name'], 'url' => $check['url'] ?? "{$row->pull_request_url}/checks"];
+                $blocker = ['kind' => 'checks', 'name' => $check['name'], 'url' => $check['url'] ?? "{$row->pull_request_url}/checks"];
+                $fix = $fixes[$check['name']] ?? null;
+                $blockers[] = $fix === null ? $blocker : [...$blocker, 'fix' => $fix];
             }
         }
 
@@ -397,7 +402,12 @@ final class ReviewStatusData
      */
     private static function make(string $key, array $counts, ?string $at = null, ?string $reason = null, array $blockers = [], bool $hasOpenQuestion = false, array $people = self::NO_PEOPLE): array
     {
-        $tone = $key === 'reviewed' && in_array($blockers[0]['kind'] ?? null, self::BLOCKERS_FOR_YOU, true) ? 'you' : self::TONES[$key];
+        $tone = match (true) {
+            $key !== 'reviewed' || ! in_array($blockers[0]['kind'] ?? null, self::BLOCKERS_FOR_YOU, true) => self::TONES[$key],
+            // Yak updates the branch with the merged fix by itself.
+            ($blockers[0]['fix']['state'] ?? null) === 'merged' => 'work',
+            default => 'you',
+        };
 
         return ['key' => $key, 'tone' => $tone, 'counts' => $counts, 'at' => $at, 'reason' => $reason, 'blockers' => $blockers, 'people' => $people, 'hasOpenQuestion' => $hasOpenQuestion, 'stop' => null];
     }
