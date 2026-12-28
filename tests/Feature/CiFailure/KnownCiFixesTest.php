@@ -94,6 +94,15 @@ it('never lets the thread of a fix wait for another fix', function (): void {
     expect(app(KnownCiFixes::class)->forRow($row))->toBe([]);
 });
 
+it('never lets a thread wait for its own pull request, which another job found to cover the check', function (): void {
+    $row = brokenRow();
+    YakTask::factory()->create(['repo' => 'org/widgets', 'source' => 'manual', 'status' => TaskStatus::Success, 'pr_url' => FIX_URL, 'thread_id' => $row->thread_id]);
+    fixTask(['status' => TaskStatus::Success], ['skipped_pr_url' => FIX_URL]);
+
+    expect(app(KnownCiFixes::class)->forRow($row))->toBe([])
+        ->and(app(KnownCiFixes::class)->forRow(brokenRow()))->toHaveKey('Security Audit');
+});
+
 it('waits without a turn for a fix that covers every failing check, and updates the branch once the fix merges', function (): void {
     $fix = fixTask(['status' => TaskStatus::Success, 'pr_url' => FIX_URL, 'pr_number' => 3305]);
     $row = redResult(brokenRow());

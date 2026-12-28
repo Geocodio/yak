@@ -62,7 +62,7 @@ class KnownCiFixes
             return [];
         }
 
-        [$byJob, $byTestClass] = $this->fixesUnderWay($repo);
+        [$byJob, $byTestClass] = $this->fixesUnderWay($repo, $threadId);
         $fixes = [];
 
         foreach ($checks as $check) {
@@ -177,10 +177,11 @@ class KnownCiFixes
 
     /**
      * The tasks that fix something now, by the job and by the test class they claimed. The newest claim wins.
+     * A pull request of the asking thread can cover a claim too, and that thread cannot wait for itself.
      *
      * @return array{0: array<string, YakTask>, 1: array<string, YakTask>}
      */
-    private function fixesUnderWay(string $repo): array
+    private function fixesUnderWay(string $repo, ?int $threadId): array
     {
         $claims = CiFailureClaim::query()->where('repo', $repo)
             ->whereNotNull('yak_task_id')->where('created_at', '>=', now()->subDays(self::CLAIM_DAYS))->orderBy('id')->get();
@@ -196,7 +197,7 @@ class KnownCiFixes
         foreach ($claims as $claim) {
             $task = $covering->get($claim->skipped_pr_url ?? '') ?? $tasks->get($claim->yak_task_id);
 
-            if ($task === null || ! self::isUnderWay($task)) {
+            if ($task === null || ($threadId !== null && $task->thread_id === $threadId) || ! self::isUnderWay($task)) {
                 continue;
             }
 
