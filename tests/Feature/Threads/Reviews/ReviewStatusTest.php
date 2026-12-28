@@ -276,7 +276,7 @@ it('names each failed check with its page on GitHub, and leaves out the checks t
 it('names the fix of a failed check in another thread, and links its thread only for a viewer who can open it', function (): void {
     $fix = YakTask::factory()->running()->create(['repo' => 'acme/app', 'source' => 'ci-failure', 'thread_id' => Thread::factory()->create(['repo' => 'acme/app'])]);
     CiFailureClaim::factory()->create(['repo' => 'acme/app', 'job_name' => 'audit', 'yak_task_id' => $fix->id]);
-    ($this->row)()->update(['ci_status' => 'failing', 'ci_checks' => [['name' => 'audit', 'state' => 'failing']]]);
+    ($this->row)()->update(['ci_status' => 'failing', 'ci_checks' => [['name' => 'audit', 'state' => 'failing', 'testClasses' => []]]]);
     $this->actingAs($this->jane);
     $fixShown = fn (): ?array => ($this->status)()['blockers'][0]['fix'] ?? null;
 

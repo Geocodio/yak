@@ -38,8 +38,7 @@ class CiCheckDetails
                 'excerpt' => $state === 'failing' && isset($sections[$run['name']]) ? self::excerpt($sections[$run['name']]) : null,
                 'url' => $run['url'],
             ];
-            $testClasses = $state === 'failing' ? self::testClasses($sections[$run['name']] ?? '') : [];
-            $checks[$run['name']] = $testClasses === [] ? $check : [...$check, 'testClasses' => $testClasses];
+            $checks[$run['name']] = $state === 'failing' ? [...$check, 'testClasses' => self::testClasses($sections[$run['name']] ?? '')] : $check;
         }
 
         foreach ($sections as $name => $section) {
@@ -47,9 +46,7 @@ class CiCheckDetails
                 continue;
             }
 
-            $check = ['name' => $name, 'state' => 'failing', 'durationSeconds' => null, 'excerpt' => self::excerpt($section), 'url' => null];
-            $testClasses = self::testClasses($section);
-            $checks[$name] = $testClasses === [] ? $check : [...$check, 'testClasses' => $testClasses];
+            $checks[$name] = ['name' => $name, 'state' => 'failing', 'durationSeconds' => null, 'excerpt' => self::excerpt($section), 'url' => null, 'testClasses' => self::testClasses($section)];
         }
 
         return array_values($checks);
@@ -100,7 +97,7 @@ class CiCheckDetails
     }
 
     /**
-     * The test classes that the output of a check names.
+     * The test classes that the output of a check names. Empty when it names none.
      *
      * @return list<string>
      */

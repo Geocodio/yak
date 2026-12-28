@@ -61,7 +61,7 @@ function brokenRow(array $checks = ['Security Audit']): ThreadRepository
 {
     return ThreadRepository::factory()->for(Thread::factory())->changes()->withPullRequest(7)->create([
         'repo' => 'org/widgets', 'branch' => 'yak/fix', 'pull_request_state' => 'open', 'last_pushed_sha' => 'yak/fix', 'ci_status' => 'failing',
-        'ci_checks' => array_map(fn (string $name): array => ['name' => $name, 'state' => 'failing'], $checks),
+        'ci_checks' => array_map(fn (string $name): array => ['name' => $name, 'state' => 'failing', 'testClasses' => []], $checks),
     ]);
 }
 
@@ -92,6 +92,14 @@ it('matches a test job by its test classes, and only when every failing class is
 
     expect($covering($output('Tests\Feature\ReportTest')))->toBe(['Tests'])
         ->and($covering($output('Tests\Feature\ReportTest', 'Tests\Feature\OtherTest')))->toBe([]);
+});
+
+it('matches no fix for a check that was stored before its test names were read', function (): void {
+    fixTask();
+    $row = brokenRow();
+    $row->update(['ci_checks' => [['name' => 'Security Audit', 'state' => 'failing']]]);
+
+    expect(app(KnownCiFixes::class)->forRow($row))->toBe([]);
 });
 
 it('never lets the thread of a fix wait for another fix', function (): void {

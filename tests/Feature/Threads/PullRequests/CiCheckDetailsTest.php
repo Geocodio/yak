@@ -28,7 +28,7 @@ it('marks the failing check with a clipped excerpt and keeps passing checks', fu
 it('names failing checks from the output alone when check runs are unavailable', function () {
     $checks = CiCheckDetails::build([], "## tests (https://x/1)\n\nboom");
 
-    expect($checks)->toBe([['name' => 'tests', 'state' => 'failing', 'durationSeconds' => null, 'excerpt' => 'boom', 'url' => null]]);
+    expect($checks)->toBe([['name' => 'tests', 'state' => 'failing', 'durationSeconds' => null, 'excerpt' => 'boom', 'url' => null, 'testClasses' => []]]);
 });
 
 it('collects check runs through the GitHub app service', function () {

@@ -67,11 +67,12 @@ class KnownCiFixes
         $fixes = [];
 
         foreach ($checks as $check) {
-            if (! in_array($check['name'], $names, true)) {
+            // A check without the key was stored before the test names were read, so nobody knows whether a test of the branch failed.
+            if (! in_array($check['name'], $names, true) || ! isset($check['testClasses'])) {
                 continue;
             }
 
-            $classes = $check['testClasses'] ?? [];
+            $classes = $check['testClasses'];
             // One test that nobody fixes keeps the whole job red.
             $isCovered = $classes === [] ? isset($byJob[$check['name']]) : array_all($classes, fn (string $class): bool => isset($byTestClass[$class]));
 
