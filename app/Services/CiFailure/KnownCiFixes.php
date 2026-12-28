@@ -140,7 +140,9 @@ class KnownCiFixes
      */
     private static function mergedAt(YakTask $task, YakTask|ThreadRepository $holder): ?CarbonInterface
     {
-        return $task->pr_merged_at ?? ($task->previous_pr_merged_at?->gte($holder->waiting_on_default_branch_at) === true ? $task->previous_pr_merged_at : null);
+        $waitsSince = $holder->waiting_on_default_branch_at;
+
+        return $task->pr_merged_at ?? ($waitsSince !== null && $task->previous_pr_merged_at?->gte($waitsSince) === true ? $task->previous_pr_merged_at : null);
     }
 
     /**

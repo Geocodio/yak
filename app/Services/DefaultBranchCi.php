@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\DataTransferObjects\CIBuildFailure;
 use App\Enums\TaskStatus;
+use App\Jobs\HandleEndedFixJob;
 use App\Jobs\ProcessCIResultJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
 use App\Models\CiJobFailure;
@@ -423,14 +424,12 @@ class DefaultBranchCi
      */
     private function updateParkedTask(YakTask $task, Repository $repository): void
     {
-        if ($task->status !== TaskStatus::AwaitingCi || $task->waiting_on_default_branch_at === null || $this->isBeingWorkedOn($task->thread)) {
+        if (! $this->mayTouchBranch($task)) {
             return;
         }
 
         if ($this->knownFixes->awaitedState($task) === 'ended') {
-            $task->update(['waiting_on_default_branch_at' => null, 'default_branch_wait_checks' => null]);
-            TaskLogger::info($task, 'The awaited fix ended without a merge -- looking at the failure here');
-            ProcessCIResultJob::dispatch($task, passed: false, output: $this->endedFixOutput($repository, (string) $task->branch_name, (array) $task->thread?->primaryRepository?->ci_checks));
+            HandleEndedFixJob::dispatch($task);
 
             return;
         }
@@ -457,20 +456,18 @@ class DefaultBranchCi
 
     /**
      * Updates the branch of a thread repo that waits, or checks it again when it has everything already: the default
-     * branch can pass on the same commit after a re-run. When neither works the failure goes back to the agent. The
-     * branch of a closed thread, or of one on a person's computer, is not Yak's to touch, and a running turn goes first.
+     * branch can pass on the same commit after a re-run. When neither works the failure goes back to the agent.
      */
     private function updateWaitingThreadBranch(ThreadRepository $row, Repository $repository): void
     {
-        $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
-        $branch = (string) (filled($row->branch) ? $row->branch : $thread?->branch);
-
-        if ($row->waiting_on_default_branch_at === null || $row->hasEnded() || $branch === '' || $thread?->isOpen() !== true || ! app(ThreadOwnership::class)->yakMayRunTurns($thread) || $this->isBeingWorkedOn($thread)) {
+        if (! $this->mayTouchBranch($row)) {
             return;
         }
 
+        $branch = $this->branchOf($row);
+
         if ($this->knownFixes->awaitedState($row) === 'ended') {
-            app(RepositoryCiRetry::class)->handleResult($row, false, $this->endedFixOutput($repository, $branch, $row->ci_checks ?? []), $row->last_commit_sha);
+            HandleEndedFixJob::dispatch($row);
 
             return;
         }
@@ -485,6 +482,74 @@ class DefaultBranchCi
             $row->forceFill(['waiting_on_default_branch_at' => null, 'default_branch_wait_checks' => null])->save();
             RetryRepositoryCiJob::dispatch($row->id, $isBehind ? self::CONFLICT_OUTPUT : self::NOT_REPEATED_OUTPUT, $isBehind ? $repository->default_branch : null);
         }
+    }
+
+    /**
+     * Looks at the failure here, because the fix that the branch waited for ended without a merge. The wait ends only
+     * once GitHub gave the output, so an error leaves the branch waiting for the next look.
+     */
+    public function handleEndedFix(YakTask|ThreadRepository $holder): void
+    {
+        $repository = Repository::query()->where('slug', $holder->repo)->first();
+
+        if ($repository === null || ! $this->isFixEnded($holder)) {
+            return;
+        }
+
+        $checks = $holder instanceof YakTask ? $holder->thread?->primaryRepository?->ci_checks : $holder->ci_checks;
+        $output = $this->endedFixOutput($repository, $this->branchOf($holder), $checks ?? []);
+        $holder->refresh();
+
+        // A push or a turn can start while GitHub answers.
+        if (! $this->isFixEnded($holder)) {
+            return;
+        }
+
+        if ($holder instanceof ThreadRepository) {
+            app(RepositoryCiRetry::class)->handleResult($holder, false, $output, $holder->last_commit_sha);
+
+            return;
+        }
+
+        $holder->update(['waiting_on_default_branch_at' => null, 'default_branch_wait_checks' => null]);
+        TaskLogger::info($holder, 'The awaited fix ended without a merge -- looking at the failure here');
+        ProcessCIResultJob::dispatch($holder, passed: false, output: $output);
+    }
+
+    /**
+     * @phpstan-impure the answer changes while GitHub is read
+     */
+    private function isFixEnded(YakTask|ThreadRepository $holder): bool
+    {
+        return $this->mayTouchBranch($holder) && $this->knownFixes->awaitedState($holder) === 'ended';
+    }
+
+    /**
+     * Whether the branch still waits and Yak may change it now. The branch of a closed thread, or of one on a person's
+     * computer, is not Yak's to touch, and a running turn goes first.
+     */
+    private function mayTouchBranch(YakTask|ThreadRepository $holder): bool
+    {
+        if ($holder->waiting_on_default_branch_at === null) {
+            return false;
+        }
+
+        if ($holder instanceof YakTask) {
+            return $holder->status === TaskStatus::AwaitingCi && ! $this->isBeingWorkedOn($holder->thread);
+        }
+
+        $thread = Thread::query()->withoutGlobalScopes()->find($holder->thread_id);
+
+        return ! $holder->hasEnded() && $this->branchOf($holder) !== '' && $thread?->isOpen() === true && app(ThreadOwnership::class)->yakMayRunTurns($thread) && ! $this->isBeingWorkedOn($thread);
+    }
+
+    private function branchOf(YakTask|ThreadRepository $holder): string
+    {
+        if ($holder instanceof YakTask) {
+            return (string) $holder->branch_name;
+        }
+
+        return (string) (filled($holder->branch) ? $holder->branch : Thread::query()->withoutGlobalScopes()->find($holder->thread_id)?->branch);
     }
 
     /**

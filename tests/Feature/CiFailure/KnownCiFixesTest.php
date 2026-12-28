@@ -4,6 +4,7 @@ use App\Actions\RecordPullRequestOutcome;
 use App\DataTransferObjects\TaskStop;
 use App\Enums\StopKind;
 use App\Enums\TaskStatus;
+use App\Jobs\HandleEndedFixJob;
 use App\Jobs\ProcessCIResultJob;
 use App\Jobs\RetryYakJob;
 use App\Jobs\SendNotificationJob;
@@ -24,6 +25,7 @@ use App\Services\Threads\PullRequests\AskToFix;
 use App\Services\Threads\PullRequests\CiCheckDetails;
 use App\Services\Threads\PullRequests\RepositoryCiRetry;
 use App\YakPromptBuilder;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -40,13 +42,21 @@ beforeEach(function (): void {
     $this->repository = Repository::factory()->create(['slug' => 'org/widgets', 'github_full_name' => 'acme/widgets', 'default_branch' => 'main', 'ci_system' => 'github_actions']);
     // The default branch passed its last run, from before the advisory came out.
     Http::fake([
-        '*commits/yak/fix/check-runs*' => Http::response(['check_runs' => [['id' => 1, 'name' => 'Security Audit', 'conclusion' => 'failure', 'html_url' => 'https://github.com/acme/widgets/actions/runs/1/job/2', 'output' => ['summary' => str_repeat('Checking a package. ', 50) . 'lodash is vulnerable']]]]),
+        '*commits/yak/fix/check-runs*' => fn () => ($this->onBranch ?? null)?->__invoke() ?? Http::response(['check_runs' => [['id' => 1, 'name' => 'Security Audit', 'conclusion' => 'failure', 'html_url' => 'https://github.com/acme/widgets/actions/runs/1/job/2', 'output' => ['summary' => str_repeat('Checking a package. ', 50) . 'lodash is vulnerable']]]]),
         '*commits/main/check-runs*' => fn () => Http::response(['check_runs' => [['id' => 2, 'name' => 'Security Audit', 'conclusion' => $this->onDefaultBranch ?? 'success']]]),
         '*compare/main...*' => fn () => Http::response(['behind_by' => $this->behindBy ?? 0]),
         '*branches/main' => Http::response(['commit' => ['sha' => 'default-sha-1']]),
         '*pulls/7/update-branch' => Http::response([], 202),
     ]);
 });
+
+/** Runs the job that a look at the waits queued for a branch whose fix ended. */
+function runEndedFixJob(): void
+{
+    app(DefaultBranchCi::class)->unparkReadyTasks(test()->repository);
+    $job = unserialize(serialize(Queue::pushed(HandleEndedFixJob::class)->sole()));
+    app()->call($job->handle(...));
+}
 
 /** @param  array<string, mixed>  $task */
 function fixTask(array $task = [], array $claim = []): YakTask
@@ -198,10 +208,41 @@ it('fixes the failure here when the awaited fix ends without a merge', function 
     $row = redResult(brokenRow());
     $fix->update(['pr_closed_at' => now()]);
 
-    app(DefaultBranchCi::class)->unparkReadyTasks($this->repository);
+    runEndedFixJob();
 
     expect($row->refresh()->waiting_on_default_branch_at)->toBeNull();
     Queue::assertPushed(RetryRepositoryCiJob::class, fn (RetryRepositoryCiJob $job): bool => str_contains((string) $job->output, 'ended without a merge') && str_contains((string) $job->output, '## Security Audit') && str_contains((string) $job->output, 'lodash is vulnerable'));
+});
+
+it('hands the stored checks back when GitHub has no output, and keeps waiting when GitHub does not answer', function (Closure $onBranch, bool $isHandedBack): void {
+    $fix = fixTask(['status' => TaskStatus::Success, 'pr_url' => FIX_URL]);
+    $row = brokenRow();
+    $row->update(['ci_checks' => [['name' => 'Security Audit', 'state' => 'failing', 'excerpt' => 'Found 1 advisory', 'url' => 'https://github.com/acme/widgets/actions/runs/1/job/2', 'testClasses' => []]]]);
+    redResult($row);
+    $fix->update(['pr_closed_at' => now()]);
+    $this->onBranch = $onBranch;
+
+    runEndedFixJob();
+
+    expect($row->refresh()->waiting_on_default_branch_at === null)->toBe($isHandedBack);
+    $isHandedBack
+        ? Queue::assertPushed(RetryRepositoryCiJob::class, fn (RetryRepositoryCiJob $job): bool => str_contains((string) $job->output, "## Security Audit (https://github.com/acme/widgets/actions/runs/1/job/2)\n\nFound 1 advisory"))
+        : Queue::assertNotPushed(RetryRepositoryCiJob::class);
+})->with([
+    'no output' => [fn () => fn () => Http::response([], 500), true],
+    'no answer' => [fn () => fn () => throw new ConnectionException('timed out'), false],
+]);
+
+it('keeps a parked task waiting when GitHub does not answer after its fix ended', function (): void {
+    $fix = fixTask();
+    $task = YakTask::factory()->awaitingCi()->create(['repo' => 'org/widgets', 'branch_name' => 'yak/fix', 'source' => 'manual', 'thread_id' => Thread::factory(), 'waiting_on_default_branch_at' => now(), 'awaited_fix_task_ids' => [$fix->id]]);
+    $fix->update(['status' => TaskStatus::Failed]);
+    $this->onBranch = fn () => throw new ConnectionException('timed out');
+
+    runEndedFixJob();
+
+    expect($task->refresh()->waiting_on_default_branch_at)->not->toBeNull();
+    Queue::assertNotPushed(ProcessCIResultJob::class);
 });
 
 it('starts a turn when only some checks are covered, and tells it which ones to leave alone', function (): void {
@@ -253,7 +294,7 @@ it('parks the run of a task on the fix, and looks at the failure again when the 
     Queue::assertNotPushed(RetryYakJob::class);
 
     $fix->update(['status' => TaskStatus::Failed]);
-    app(DefaultBranchCi::class)->unparkReadyTasks($this->repository);
+    runEndedFixJob();
 
     expect($task->refresh()->waiting_on_default_branch_at)->toBeNull();
     Queue::assertPushed(ProcessCIResultJob::class, fn (ProcessCIResultJob $job): bool => ! $job->passed && str_contains((string) $job->output, 'lodash is vulnerable'));
