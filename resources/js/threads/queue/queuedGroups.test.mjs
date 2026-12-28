@@ -27,13 +27,13 @@ test('the newest message that the person may edit is the one the up arrow opens'
     assert.equal(latestEditable([]), undefined);
 });
 
-test('the newest messages stay in view after the first five, and an edit opens the fold', () => {
+test('the newest messages stay in view after the first five, and one that is open opens the fold', () => {
     const rows = (count) => Array.from({ length: count }, (_, index) => row(index + 1));
     const shown = (...args) => Object.values(foldQueued(...args)).map((messages) => messages.map(({ id }) => id));
 
-    assert.deepEqual(shown(rows(6), 1, null), [[1, 2, 3, 4, 5, 6], [], []]);
-    assert.deepEqual(shown(rows(8), 1, null), [[1, 2, 3, 4, 5], [6, 7], [8]]);
-    assert.deepEqual(shown(rows(8), 2, null), [[1, 2, 3, 4, 5], [6], [7, 8]]);
-    assert.deepEqual(shown(rows(8), 1, 6), [[1, 2, 3, 4, 5, 6, 7, 8], [], []]);
-    assert.deepEqual(shown(rows(8), 1, 8), [[1, 2, 3, 4, 5], [6, 7], [8]]);
+    assert.deepEqual(shown(rows(6), 1, [null]), [[1, 2, 3, 4, 5, 6], [], []]);
+    assert.deepEqual(shown(rows(8), 1, [null]), [[1, 2, 3, 4, 5], [6, 7], [8]]);
+    assert.deepEqual(shown(rows(8), 2, [null]), [[1, 2, 3, 4, 5], [6], [7, 8]]);
+    assert.deepEqual(shown(rows(8), 1, [null, 6]), [[1, 2, 3, 4, 5, 6, 7, 8], [], []]);
+    assert.deepEqual(shown(rows(8), 1, [8]), [[1, 2, 3, 4, 5], [6, 7], [8]]);
 });

@@ -35,13 +35,13 @@ export function groupQueued(messages: ThreadQueuedMessage[]): QueuedGroup[] {
 
 /**
  * The waiting messages in view, and the ones that fold between them. The newest `newestCount` always show, so a message
- * that someone just sent never disappears. A message that is open for editing opens the fold.
+ * that someone just sent never disappears. A message with something open or to say, `openIds`, opens the fold.
  */
-export function foldQueued(messages: ThreadQueuedMessage[], newestCount: number, editingId: number | null): { first: ThreadQueuedMessage[]; folded: ThreadQueuedMessage[]; newest: ThreadQueuedMessage[] } {
+export function foldQueued(messages: ThreadQueuedMessage[], newestCount: number, openIds: (number | null)[]): { first: ThreadQueuedMessage[]; folded: ThreadQueuedMessage[]; newest: ThreadQueuedMessage[] } {
     const newestStart = Math.max(VISIBLE_QUEUED, messages.length - newestCount);
     const folded = messages.slice(VISIBLE_QUEUED, newestStart);
 
-    return folded.length === 0 || folded.some((message) => message.id === editingId)
+    return folded.length === 0 || folded.some((message) => openIds.includes(message.id))
         ? { first: messages, folded: [], newest: [] }
         : { first: messages.slice(0, VISIBLE_QUEUED), folded, newest: messages.slice(newestStart) };
 }

@@ -112,7 +112,7 @@ export function QueuedMessages({ threadId, messages, arriving, viewer, queue, is
         author: messages.find((row) => row.author?.name === viewer.name)?.author ?? null,
     }));
     const rows = [...messages, ...arrivingRows];
-    const { first: head, folded, newest } = foldQueued(rows, showsAll ? rows.length : Math.max(1, arriving.length), editingId);
+    const { first: head, folded, newest } = foldQueued(rows, showsAll ? rows.length : Math.max(1, arriving.length), [editingId, raisingId, failedId]);
     const waitingCount = messages.filter((message) => message.mode === 'queue').length;
     const isShared = messages.some((message) => message.author !== null) || queue?.pause?.by != null;
     const pause = queue?.pause ?? null;

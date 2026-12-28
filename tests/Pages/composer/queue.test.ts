@@ -168,6 +168,33 @@ test('keeps an open edit and the focus when a newer message regroups the list', 
     await expect(page.getByTestId('thread-composer-input')).toBeFocused();
 });
 
+test('keeps an open decision form and a failed send in view when a newer message arrives', async ({ yak, page }) => {
+    await yak.open('thread/families/queue-working', (props) => {
+        const [row] = props.queuedMessages;
+        props.queuedMessages = [1, 2, 3, 4, 5, 6, 7].map((id) => ({ ...row, id, text: `note ${id}`, position: id, canSteer: true, canSwitch: true, canRaise: true }));
+    });
+    const arrive = async (id: number): Promise<void> => {
+        yak.answer('POST', '/threads/thread01/messages', () => {
+            yak.props.queuedMessages.push({ ...yak.props.queuedMessages[0], id, text: `note ${id}`, position: id });
+        });
+        await page.getByTestId('thread-composer-input').fill(`note ${id}`);
+        await page.getByTestId('thread-composer-input').press('Enter');
+        await expect(page.getByTestId(`queued-message-${id}`)).toBeVisible();
+    };
+    await page.getByTestId('queued-message-7').hover();
+    await page.getByTestId('queued-message-raise-7').click();
+    await page.getByTestId('raise-decision-reason').fill('These two cannot both be done.');
+    await arrive(8);
+    await expect(page.getByTestId('raise-decision-reason')).toHaveValue('These two cannot both be done.');
+
+    await page.getByTestId('raise-decision-cancel').click();
+    await expect(page.getByTestId('queued-message-7')).toHaveCount(0);
+    await page.getByTestId('queued-message-send-8').click();
+    await expect(page.getByTestId('queued-message-error-8')).toBeVisible();
+    await arrive(9);
+    await expect(page.getByTestId('queued-message-error-8')).toBeVisible();
+});
+
 test('opens the fold when Up edits a message behind it', async ({ yak, page }) => {
     await yak.open('thread/queue/waiting', (props) => {
         sevenWaiting(props);
