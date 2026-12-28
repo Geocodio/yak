@@ -251,7 +251,6 @@ test('a room of an earlier version goes when its last session ended', function (
 });
 
 test('the sweep keeps a room that is still being made', function (): void {
-    config(['yak.ask.enabled' => false]);
     $swept = null;
     $made = false;
     askHost([

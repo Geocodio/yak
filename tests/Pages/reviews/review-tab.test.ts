@@ -247,7 +247,7 @@ test.describe('the items', () => {
     });
 
     test('j and k leave the list alone while the conversation with Yak covers it', async ({ yak, page }) => {
-        await yak.open('thread/reviews/state-stuck', (props) => { props.hasAsk = true; });
+        await yak.open('thread/reviews/state-stuck');
         await openTab(page);
         await page.locator('body').press('k');
         await expect(page.getByTestId('review-item-finding:3')).toHaveAttribute('aria-current', 'true');

@@ -45,7 +45,7 @@ test.describe('on a wide screen', () => {
         for (const section of ['threads', 'operations', 'insights', 'settings']) {
             await expect(page.getByTestId(`rail-${section}`)).toBeVisible();
         }
-        await expect(page.getByTestId('app-brand')).toBeVisible();
+        await expect(page.getByTestId('ask-yak')).toBeVisible();
         await expect(page.getByTestId('mobile-nav-trigger')).toBeHidden();
 
         // The drawer of the open page shows the running previews that the server counted.

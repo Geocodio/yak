@@ -238,7 +238,7 @@ test.describe('sending', () => {
         const reloaded = page.waitForEvent('load');
         as(priya)(yak.serve('home/start').props as Parameters<ReturnType<typeof as>>[0]);
         as(priya)(yak.serve('thread/composer/waiting').props as Parameters<ReturnType<typeof as>>[0]);
-        await page.getByTestId('app-brand').click();
+        await page.getByTestId('thread-view-close').click();
         await reloaded;
         await expect.poll(() => keptIn(page)).toEqual([]);
 

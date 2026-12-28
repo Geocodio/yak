@@ -197,7 +197,7 @@ use App\Http\Controllers\WalkthroughController;
 use App\Http\Controllers\YakUpdateController;
 use App\Http\Middleware\BindDeviceToolCaller;
 use App\Http\Middleware\ClientProtocol;
-use App\Http\Middleware\EnsureAskIsOn;
+use App\Http\Middleware\EnsureAskPerson;
 use App\Mcp\Servers\YakServer;
 use App\Models\User;
 use App\Services\E2e\E2eMode;
@@ -440,7 +440,7 @@ Route::middleware(['auth'])->group(function () {
         ->where('version', '[0-9]+');
     Route::get('palette/search', PaletteSearchController::class)->name('palette.search');
 
-    Route::middleware(EnsureAskIsOn::class)->prefix('ask')->name('ask.')->group(function (): void {
+    Route::middleware(EnsureAskPerson::class)->prefix('ask')->name('ask.')->group(function (): void {
         Route::get('messages', [AskController::class, 'index'])->name('index');
         Route::post('messages', [AskController::class, 'store'])->middleware('throttle:30,1')->name('store');
         Route::get('pictures/{picture}', AskPictureController::class)->whereNumber('picture')->name('pictures.show');

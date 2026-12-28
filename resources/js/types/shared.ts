@@ -43,7 +43,7 @@ export type SharedProps = {
     repositoryAccess: RepositoryAccess | null;
     /** Null when an admin hides it and on an install without a built image. */
     version: { commit: string; url: string; deployedAt: string | null } | null;
-    /** Present, and true, only while Ask Yak is on. */
+    /** Present, and true, only for a signed-in person outside an embed. */
     hasAsk?: true;
     /** Present, and true, only when the newest changelog entry is newer than this person's last visit. */
     changelogUnread?: true;
