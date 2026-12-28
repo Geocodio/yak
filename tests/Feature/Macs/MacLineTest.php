@@ -270,6 +270,29 @@ test('the run of a sub-thread waits while its parent runs', function () {
         ->and($run->fresh()->state)->toBe(MacRunState::Waiting);
 });
 
+test('a VM of a sibling on a Mac that takes no work does not hold the family', function (array $fault) {
+    [$parent, $child] = family();
+    BuildMac::factory()->create($fault + ['vms' => [$parent->public_id]]);
+    $run = lineRun($child);
+
+    expect(macReport(BuildMac::factory()->create())['run']?->id)->toBe($run->id);
+})->with([
+    'with a problem' => [['problem' => 'No licence']],
+    'not active' => [['state' => 'paused']],
+]);
+
+test('an active run on a Mac that takes no work still holds the family', function (array $fault) {
+    [$parent, $child] = family();
+    $faulty = BuildMac::factory()->create($fault);
+    lineActive($faulty, $parent);
+    lineRun($child);
+
+    expect(macReport(BuildMac::factory()->create())['run'])->toBeNull();
+})->with([
+    'with a problem' => [['problem' => 'No licence']],
+    'not active' => [['state' => 'paused']],
+]);
+
 test('a next run goes to the Mac that holds the VM of the thread, and to another when that one is silent', function () {
     $thread = Thread::factory()->create();
     $holder = BuildMac::factory()->create(['vms' => [$thread->public_id]]);
@@ -316,6 +339,18 @@ test('for a new VM without disk an idle VM goes, and the run is claimed once dis
 
     expect(macReport($mac, [$idle], changes: $full))->toMatchArray(['run' => null, 'deleteVms' => [$idle->public_id]])
         ->and(macReport($mac)['run']?->id)->toBe($run->id);
+});
+
+test('an answer that already deletes a VM orders nothing more for a waiting run', function () {
+    $mac = BuildMac::factory()->create(['slots' => 2]);
+    $closed = Thread::factory()->closed()->create();
+    $warm = Thread::factory()->create();
+    lineFinished($closed, 1);
+    lineFinished($warm, 10);
+    $run = lineRun();
+
+    expect(macReport($mac, [$closed, $warm]))->toMatchArray(['run' => null, 'deleteVms' => [$closed->public_id]])
+        ->and(macReport($mac, [$warm])['run']?->id)->toBe($run->id);
 });
 
 test('a run that the Mac just claimed takes its slot before the VM shows', function () {
@@ -664,6 +699,42 @@ test('a move that fails leaves no row', function () {
 
     expect(fn () => line()->queue(Thread::factory()->create(), 'make', ['.'], $archive))->toThrow(RuntimeException::class)
         ->and(MacRun::count())->toBe(0);
+});
+
+test('the files are on the artifacts disk before the line is locked, and go with a refusal', function (Closure $refuse) {
+    BuildMac::factory()->create();
+    $archive = archive();
+    test()->mock(MacAccess::class)->shouldReceive('refusal')->andReturnUsing(function () use ($archive, $refuse): string {
+        expect(File::exists($archive))->toBeFalse()
+            ->and(Storage::disk('artifacts')->allFiles())->toHaveCount(1);
+
+        return $refuse();
+    });
+
+    expect(fn () => line()->queue(Thread::factory()->create(), 'make', ['.'], $archive))->toThrow(RuntimeException::class, 'No.')
+        ->and(Storage::disk('artifacts')->allFiles())->toBe([]);
+})->with([
+    'refused' => [fn () => 'No.'],
+    'an error' => [fn () => throw new RuntimeException('No.')],
+]);
+
+test('a rename that fails leaves no row', function () {
+    allowMac();
+    BuildMac::factory()->create();
+    File::partialMock()->shouldReceive('move')->andReturn(true, false);
+
+    expect(fn () => line()->queue(Thread::factory()->create(), 'make', ['.'], archive()))->toThrow(RuntimeException::class)
+        ->and(MacRun::count())->toBe(0);
+});
+
+test('the sweep drops files that a queue left behind an hour ago', function () {
+    Storage::disk('artifacts')->put('mac-incoming/old', 'files');
+    Storage::disk('artifacts')->put('mac-incoming/new', 'files');
+    touch(Storage::disk('artifacts')->path('mac-incoming/old'), now()->subMinutes(61)->getTimestamp());
+
+    line()->sweep();
+
+    expect(Storage::disk('artifacts')->allFiles())->toBe(['mac-incoming/new']);
 });
 
 test('a place in line counts the waiting runs before it', function () {

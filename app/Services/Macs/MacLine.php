@@ -56,59 +56,67 @@ class MacLine
      */
     public function queue(Thread $thread, string $command, array $paths, string $archivePath, int $minutes = 60): MacRun
     {
-        // Read before the lock: hashing a large archive must not hold up the reports.
+        // Hashing and moving a large archive happen before the lock: they must not hold up the reports.
         $bytes = (int) filesize($archivePath);
-        $sha256 = $bytes > self::MAX_FILES_BYTES ? '' : (string) hash_file('sha256', $archivePath);
+        $isTooLarge = $bytes > self::MAX_FILES_BYTES;
+        $sha256 = $isTooLarge ? '' : (string) hash_file('sha256', $archivePath);
+        $staged = $isTooLarge ? null : $this->files->stage($archivePath);
 
-        return $this->locked(function () use ($thread, $command, $paths, $archivePath, $minutes, $bytes, $sha256): MacRun {
-            $refusal = $this->access->refusal($thread);
+        try {
+            return $this->locked(function () use ($thread, $command, $paths, $staged, $minutes, $bytes, $sha256): MacRun {
+                $refusal = $this->access->refusal($thread);
 
-            if ($refusal !== null) {
-                throw new MacRunRefused($refusal);
+                if ($refusal !== null) {
+                    throw new MacRunRefused($refusal);
+                }
+
+                $macs = BuildMac::query()->get();
+
+                if (! $this->anyAnswers($macs)) {
+                    throw new MacRunRefused('No Mac answers right now. Finish without one and tell the person.');
+                }
+
+                if (! $macs->contains(fn (BuildMac $mac): bool => $mac->canServe())) {
+                    throw new MacRunRefused('No Mac can take work right now. Finish without one and tell the person.');
+                }
+
+                if (MacRun::query()->where('thread_id', $thread->id)->whereIn('state', MacRunState::UNFINISHED)->exists()) {
+                    throw new MacRunRefused('This thread already has a Mac run. Wait for it with mac_wait.');
+                }
+
+                if ($bytes > self::MAX_FILES_BYTES) {
+                    throw new MacRunRefused('The files are larger than 1 GB.');
+                }
+
+                if ($minutes < 1 || $minutes > self::MAX_MINUTES) {
+                    throw new MacRunRefused('A Mac run takes 1 to 120 minutes.');
+                }
+
+                $run = MacRun::query()->create([
+                    'thread_id' => $thread->id,
+                    'family_thread_id' => $this->familyOf($thread),
+                    'task_run_id' => TaskRun::query()->withoutGlobalScopes()->where('thread_id', $thread->id)->whereIn('turn_state', ThreadTurns::ACTIVE_STATES)->latest('id')->value('id'),
+                    'user_id' => $this->access->personFor($thread)?->id,
+                    'command' => $command,
+                    'setup' => $this->setupOf($thread),
+                    'paths' => $paths,
+                    'minutes' => $minutes,
+                    'files_bytes' => $bytes,
+                    'files_sha256' => $sha256,
+                ]);
+
+                // Thrown inside the transaction, so that no row stays.
+                if (! $this->files->store($run, (string) $staged)) {
+                    throw new RuntimeException("Could not store the files of Mac run {$run->id}.");
+                }
+
+                return $run;
+            });
+        } finally {
+            if ($staged !== null) {
+                $this->files->discard($staged);
             }
-
-            $macs = BuildMac::query()->get();
-
-            if (! $this->anyAnswers($macs)) {
-                throw new MacRunRefused('No Mac answers right now. Finish without one and tell the person.');
-            }
-
-            if (! $macs->contains(fn (BuildMac $mac): bool => $mac->canServe())) {
-                throw new MacRunRefused('No Mac can take work right now. Finish without one and tell the person.');
-            }
-
-            if (MacRun::query()->where('thread_id', $thread->id)->whereIn('state', MacRunState::UNFINISHED)->exists()) {
-                throw new MacRunRefused('This thread already has a Mac run. Wait for it with mac_wait.');
-            }
-
-            if ($bytes > self::MAX_FILES_BYTES) {
-                throw new MacRunRefused('The files are larger than 1 GB.');
-            }
-
-            if ($minutes < 1 || $minutes > self::MAX_MINUTES) {
-                throw new MacRunRefused('A Mac run takes 1 to 120 minutes.');
-            }
-
-            $run = MacRun::query()->create([
-                'thread_id' => $thread->id,
-                'family_thread_id' => $this->familyOf($thread),
-                'task_run_id' => TaskRun::query()->withoutGlobalScopes()->where('thread_id', $thread->id)->whereIn('turn_state', ThreadTurns::ACTIVE_STATES)->latest('id')->value('id'),
-                'user_id' => $this->access->personFor($thread)?->id,
-                'command' => $command,
-                'setup' => $this->setupOf($thread),
-                'paths' => $paths,
-                'minutes' => $minutes,
-                'files_bytes' => $bytes,
-                'files_sha256' => $sha256,
-            ]);
-
-            // Thrown inside the transaction, so that no row stays.
-            if (! $this->files->store($run, $archivePath)) {
-                throw new RuntimeException("Could not store the files of Mac run {$run->id}.");
-            }
-
-            return $run;
-        });
+        }
     }
 
     /** The place of a waiting run in the line: 1 is next. */
@@ -198,6 +206,8 @@ class MacLine
     /** Ends the runs that no Mac will end. */
     public function sweep(): void
     {
+        $this->files->discardAbandoned();
+
         $this->locked(function (): void {
             $unfinished = $this->unfinishedRuns();
             $this->settle($unfinished);
@@ -335,6 +345,11 @@ class MacLine
             }
 
             if (! in_array($thread->public_id, $vms, true) && (count($taken) >= $mac->slots || ! $mac->hasDiskForVm())) {
+                // A VM that this answer deletes already makes room, which the next report shows.
+                if ($deleteVms !== []) {
+                    return null;
+                }
+
                 $idle = collect($vms)
                     ->reject(fn (string $vm): bool => $active->contains(fn (MacRun $other): bool => $other->thread?->public_id === $vm))
                     ->sortBy(fn (string $vm): string => (string) ($lastFinished[$threads->get($vm)->id ?? 0] ?? ''));
@@ -343,7 +358,7 @@ class MacLine
                     continue;
                 }
 
-                $deleteVms = array_values(array_unique([...$deleteVms, $idle->first()]));
+                $deleteVms = [$idle->first()];
 
                 return null;
             }
@@ -380,7 +395,7 @@ class MacLine
 
                 $other = $threads->get($vm);
 
-                if ($other !== null && $this->familyOf($other) === $run->family_thread_id && $each->answers()) {
+                if ($other !== null && $this->familyOf($other) === $run->family_thread_id && $each->takesWork()) {
                     return true;
                 }
             }
