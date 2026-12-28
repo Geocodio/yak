@@ -9,6 +9,7 @@ use App\DataTransferObjects\TemplateSnapshotRef;
 use App\Enums\DeploymentStatus;
 use App\Enums\TaskStatus;
 use App\Exceptions\SandboxCommandFailed;
+use App\Exceptions\SandboxNotCreated;
 use App\Jobs\Deployments\RebuildRepositoryDeploymentsJob;
 use App\Models\BranchDeployment;
 use App\Models\Repository;
@@ -73,6 +74,9 @@ class IncusSandboxManager implements SandboxShell
     /** Ceiling for cheap metadata reads — `list`, `info`, `config`, `file push`. */
     private const QUERY_TIMEOUT = 30;
 
+    /** Another server decides how much Incus writes back. */
+    private const ERROR_MAX_LENGTH = 10_000;
+
     /**
      * Create a sandbox container for a task, cloned from the repo's snapshot.
      *
@@ -107,28 +111,37 @@ class IncusSandboxManager implements SandboxShell
         $server = SandboxReference::parse($containerName)->server;
         app(SandboxServers::class)->assertReachable($server);
 
-        // Self-heal: reclaim any stale container left behind by a prior
-        // attempt. Without this, a retry after a worker hard-kill hits
-        // `incus copy` with an "already exists" error.
-        if ($this->containerExists($containerName)) {
-            Log::channel('yak')->warning('Reclaiming stale sandbox before create', [
+        try {
+            // Self-heal: reclaim any stale container left behind by a prior
+            // attempt. Without this, a retry after a worker hard-kill hits
+            // `incus copy` with an "already exists" error.
+            if ($this->containerExists($containerName)) {
+                Log::channel('yak')->warning('Reclaiming stale sandbox before create', [
+                    'container' => $containerName,
+                    ...$logContext,
+                ]);
+                $this->destroy($containerName);
+            }
+
+            $source = $server === SandboxReference::LOCAL ? $this->resolveSource($repository) : $this->copySource($repository, $server, $isLimited);
+
+            Log::channel('yak')->info('Creating sandbox container', [
                 'container' => $containerName,
+                'source' => $source,
                 ...$logContext,
             ]);
-            $this->destroy($containerName);
-        }
 
-        $source = $server === SandboxReference::LOCAL ? $this->resolveSource($repository) : $this->copySource($repository, $server);
+            // Clone from snapshot (instant with ZFS CoW)
+            try {
+                $this->exec("incus copy {$source} {$containerName}");
+            } catch (Throwable $exception) {
+                // A server that hangs gets no second command; the sweep removes the half copy later.
+                if ($server !== SandboxReference::LOCAL && ! $exception instanceof ProcessTimedOutException) {
+                    rescue(fn () => $this->destroy($containerName));
+                }
 
-        Log::channel('yak')->info('Creating sandbox container', [
-            'container' => $containerName,
-            'source' => $source,
-            ...$logContext,
-        ]);
-
-        // Clone from snapshot (instant with ZFS CoW)
-        try {
-            $this->exec("incus copy {$source} {$containerName}");
+                throw $exception;
+            }
         } catch (Throwable $exception) {
             throw $this->creationFailure($server, $containerName, $exception);
         }
@@ -138,8 +151,8 @@ class IncusSandboxManager implements SandboxShell
         try {
             // The copy can be revoked while Incus clones it, for example when the repository becomes public,
             // so ask again before anything starts or gets a secret.
-            if ($server !== SandboxReference::LOCAL && $this->copySource($repository, $server) !== $source) {
-                throw new SandboxCommandFailed("The template copy on {$server} changed during the clone.");
+            if ($server !== SandboxReference::LOCAL && $this->copySource($repository, $server, $isLimited) !== $source) {
+                throw new SandboxNotCreated("The template copy on {$server} changed during the clone.", isServerFault: false);
             }
 
             // Apply resource limits
@@ -190,7 +203,10 @@ class IncusSandboxManager implements SandboxShell
 
             $this->installGlobalGitIgnore($containerName);
         } catch (Throwable $exception) {
-            $this->destroy($containerName);
+            // Guarded on another server, where a delete that hangs would replace the real error.
+            $server === SandboxReference::LOCAL
+                ? $this->destroy($containerName)
+                : rescue(fn () => $this->destroy($containerName));
 
             throw $this->creationFailure($server, $containerName, $exception);
         }
@@ -201,24 +217,36 @@ class IncusSandboxManager implements SandboxShell
         ]);
     }
 
-    /** @throws SandboxCommandFailed */
-    private function copySource(Repository $repository, string $server): string
+    /** @throws SandboxNotCreated */
+    private function copySource(Repository $repository, string $server, bool $isLimited): string
     {
+        // The caller decided from a model that can be stale, and the shared variables never follow a public repo.
+        if (! $isLimited && Repository::query()->withoutVisibilityScope()->find($repository->id)?->isPublicOnGitHub()) {
+            throw new SandboxNotCreated("{$repository->slug} is public now, so it gets no sandbox with private access.", isServerFault: false);
+        }
+
         // Resolved here, because TemplateCopies takes this manager in its constructor.
         return app(TemplateCopies::class)->sourceFor($repository, $server)
-            ?? throw new SandboxCommandFailed("No template copy of {$repository->slug} is ready on {$server}.");
+            ?? throw new SandboxNotCreated("No template copy of {$repository->slug} is ready on {$server}.", isServerFault: false);
     }
 
     /** A person can read the message, so what Incus wrote on another server stays in the log and the previous exception. */
     private function creationFailure(string $server, string $containerName, Throwable $exception): Throwable
     {
-        if ($server === SandboxReference::LOCAL) {
+        if ($server === SandboxReference::LOCAL || ($exception instanceof SandboxNotCreated && ! $exception->isServerFault)) {
             return $exception;
         }
 
-        Log::channel('yak')->warning('Could not make a sandbox', ['container' => $containerName, 'error' => $exception->getMessage()]);
+        Log::channel('yak')->warning('Could not make a sandbox', [
+            'container' => $containerName,
+            'error' => mb_substr($exception->getMessage(), 0, self::ERROR_MAX_LENGTH),
+        ]);
 
-        return new SandboxCommandFailed("The sandbox could not be made on {$server}.", previous: $exception);
+        return new SandboxNotCreated(
+            "The sandbox could not be made on {$server}.",
+            isTimeout: $exception instanceof ProcessTimedOutException || ($exception instanceof SandboxNotCreated && $exception->isTimeout),
+            previous: $exception,
+        );
     }
 
     /**
@@ -822,7 +850,7 @@ SH;
     /**
      * Delete leftover task and deployment sandbox containers.
      *
-     * Covers five cases:
+     * Covers these cases:
      *  - stopped or running task-N containers whose YakTask is over, is
      *    gone, or names another server (a worker was killed, or the task
      *    moved on while its server did not answer)
@@ -1007,7 +1035,8 @@ SH;
     /**
      * True when the YakTask of a task-N container on a server is gone, is
      * over, or names another server. A stopped container of a live task on its
-     * own server is one that is still being made. Any other name is false.
+     * own server may still be in use (being made, or stopped for a template).
+     * Any other name is false.
      */
     private function isOrphaned(string $containerName, string $server): bool
     {
@@ -1141,12 +1170,36 @@ SH;
                 continue;
             }
 
-            $this->exec(sprintf(
+            $this->setVariable($containerName, $name, $value);
+        }
+    }
+
+    /**
+     * Not through exec(): the command holds the value, so no error of it may carry the command, the
+     * output or the exception that has them.
+     *
+     * @throws SandboxNotCreated
+     */
+    private function setVariable(string $containerName, string $name, #[\SensitiveParameter] string $value): void
+    {
+        $isTimeout = false;
+
+        try {
+            $isSet = Process::timeout(self::EXEC_TIMEOUT)->run(sprintf(
                 'incus config set %s %s=%s',
                 escapeshellarg($containerName),
                 escapeshellarg("environment.{$name}"),
                 escapeshellarg($value),
-            ));
+            ))->successful();
+        } catch (Throwable $exception) {
+            $isSet = false;
+            $isTimeout = $exception instanceof ProcessTimedOutException;
+        }
+
+        if (! $isSet) {
+            $reason = $isTimeout ? 'reached its time limit' : 'failed';
+
+            throw new SandboxNotCreated("Setting the variable {$name} on {$containerName} {$reason}.", isTimeout: $isTimeout);
         }
     }
 
@@ -1315,7 +1368,7 @@ SH;
             ]), timeout: 120, asRoot: true);
 
             if ($result->failed()) {
-                throw new RuntimeException(trim($result->errorOutput()));
+                throw new RuntimeException(mb_substr(trim($result->errorOutput()), 0, self::ERROR_MAX_LENGTH));
             }
 
             return true;
@@ -1479,7 +1532,9 @@ SH;
         $result = Process::timeout($timeout ?? self::EXEC_TIMEOUT)->run($command);
 
         if ($result->exitCode() !== 0) {
-            throw new RuntimeException("Incus command failed: {$command}\n{$result->errorOutput()}");
+            $error = mb_substr($result->errorOutput(), 0, self::ERROR_MAX_LENGTH);
+
+            throw new RuntimeException("Incus command failed: {$command}\n{$error}");
         }
     }
 
