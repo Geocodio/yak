@@ -277,7 +277,8 @@ it('starts repository setup and marks the head task to continue', function () {
 
 function appActionReviewTask(User $user): YakTask
 {
-    $privateKey = testRsaKey();
+    $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+    openssl_pkey_export($key, $privateKey);
     config()->set('yak.channels.github.app_id', '999');
     config()->set('yak.channels.github.private_key', $privateKey);
     config()->set('yak.channels.github.installation_id', 12345);
@@ -484,7 +485,8 @@ describe('the installed app keeps its task routes for a task whose thread is ope
     });
 
     it('re-runs a review', function () {
-        $privateKey = testRsaKey();
+        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        openssl_pkey_export($key, $privateKey);
         config()->set('yak.channels.github.app_id', '999');
         config()->set('yak.channels.github.private_key', $privateKey);
         config()->set('yak.channels.github.installation_id', 12345);

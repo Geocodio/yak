@@ -459,7 +459,7 @@ class WholeJobWorld
         app()->instance(SandboxManager::class, $this->sandboxes);
         app()->instance(BrokerStreams::class, $this->streams);
         app()->instance(ThreadEventWindow::class, new InMemoryThreadEventWindow);
-        $key = testRsaKey();
+        openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]), $key);
 
         config()->set([
             'queue.default' => 'database',

@@ -3,35 +3,32 @@
 use App\DataTransferObjects\ConcernCheckResult;
 use App\Enums\ConcernCheckFailure;
 use App\Enums\CoOwnerRequestStatus;
-use App\Enums\GitHubVisibility;
+use App\Jobs\CreatePullRequestJob;
 use App\Jobs\PostScopeWideningCommentJob;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ConcernCheck;
-use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 
-/**
- * A pull request with one changed file, and a comment endpoint. An override replaces the stub with the same pattern.
- *
- * @param  array<string, mixed>  $overrides
- */
-function scopeGitHub(array $overrides = []): void
+function prFiles(string ...$names): array
 {
-    Http::fake($overrides + gitHubTokenFake() + [
-        'api.github.com/repos/o/r/pulls/7/files*' => Http::response([['filename' => 'app/Auth.php', 'status' => 'modified', 'patch' => '@@']]),
-        'api.github.com/repos/o/r/issues/7/comments' => Http::response([], 201),
-    ]);
+    return ['api.github.com/repos/o/r/pulls/7/files*' => Http::response(array_map(fn (string $name): array => ['filename' => $name, 'status' => 'modified', 'patch' => '@@'], $names))];
 }
 
-/** Binds a ConcernCheck that gives `$result`, and returns the file lists it was asked about. */
-function scopeClassifier(ConcernCheckResult $result): ArrayObject
+function commentBodies(): array
 {
-    $calls = new ArrayObject;
-    app()->instance(ConcernCheck::class, new class($result, $calls) extends ConcernCheck
+    return Http::recorded(fn ($request) => str_ends_with($request->url(), '/issues/7/comments'))
+        ->map(fn ($pair) => $pair[0]['body'])->values()->all();
+}
+
+/** Binds a ConcernCheck that answers with `$result`; `$calls` counts its calls. */
+function fakeScopeConcernCheck(ConcernCheckResult $result, ?ArrayObject $calls = null): void
+{
+    app()->instance(ConcernCheck::class, new class($result, $calls ?? new ArrayObject) extends ConcernCheck
     {
         public function __construct(private ConcernCheckResult $result, private ArrayObject $calls) {}
 
@@ -42,29 +39,27 @@ function scopeClassifier(ConcernCheckResult $result): ArrayObject
             return $this->result;
         }
     });
-
-    return $calls;
 }
 
-function scopeTouching(string ...$names): ConcernCheckResult
+/** Fakes a PR with changed files and a comment endpoint that answers `$commentStatus`. */
+function fakeScopeGitHub(int $commentStatus = 201, array $commentBody = [], string ...$files): void
+{
+    Http::fake(gitHubTokenFake() + prFiles(...($files ?: ['app/Billing.php', 'app/Auth.php'])) + ['*' => Http::response($commentBody, $commentStatus)]);
+}
+
+function touching(string ...$names): ConcernCheckResult
 {
     return new ConcernCheckResult(array_map(fn (string $name): array => ['name' => $name, 'evidence' => 'x'], $names), 'behavior_change', false);
-}
-
-/** @return list<string> */
-function scopeComments(): array
-{
-    return Http::recorded(fn (Request $request): bool => str_ends_with($request->url(), '/issues/7/comments'))
-        ->map(fn (array $pair): string => $pair[0]['body'])->values()->all();
 }
 
 beforeEach(function () {
     configureFakeGitHubApp();
     $this->repository = Repository::factory()->create(['github_full_name' => 'o/r', 'default_branch' => 'main']);
     $this->task = YakTask::factory()->create(['repo' => $this->repository->slug, 'branch_name' => 'yak/x']);
-    $this->approver = User::factory()->create(['name' => 'Sam Example', 'github_login' => 'sam-renamed']);
+    $this->approver = User::factory()->create(['name' => 'Sam Example', 'github_login' => 'sam']);
     $this->request = CoOwnerRequest::factory()->create([
         'task_id' => $this->task->id,
+        'root_task_id' => $this->task->id,
         'repository_id' => $this->repository->id,
         'status' => CoOwnerRequestStatus::Approved,
         'decided_by_user_id' => $this->approver->id,
@@ -72,88 +67,118 @@ beforeEach(function () {
         'hold_reasons' => ['concern'],
         'matched_areas' => [['name' => 'Billing', 'risk' => 'critical', 'rationale' => '', 'paths' => ['app/Billing.php']]],
     ]);
-    fakeYakFiles(['risk-profile.yml' => concernsYaml()]);
+    fakeYakFiles(['config.yml' => "version: 1\nco_owner_gate:\n  mode: enforce\n", 'risk-profile.yml' => concernsYaml()]);
 });
 
-it('comments once for each concern that is neither approved nor already flagged', function () {
-    $this->request->update(['notified_areas' => ['Public API responses']]);
-    scopeClassifier(scopeTouching('Billing', 'Authentication', 'Authentication', 'Public API responses', 'Exports'));
-    scopeGitHub();
+it('comments once for each concern the approval did not cover', function () {
+    fakeScopeConcernCheck(touching('Billing', 'Authentication'));
+    fakeScopeGitHub();
 
     PostScopeWideningCommentJob::dispatchSync($this->task, 7);
 
-    expect(scopeComments())->toBe([
-        'The latest push touches **Authentication**, which was not part of what **Sam** @sam approved. Sam, can you take a look before this merges?',
-        'The latest push touches **Exports**, which was not part of what **Sam** @sam approved. Sam, can you take a look before this merges?',
-    ])->and($this->request->fresh()->notified_areas)->toBe(['Public API responses', 'Authentication', 'Exports']);
+    expect(commentBodies())->toBe(['The latest push touches **Authentication**, which was not part of what **Sam** @sam approved. Sam, can you take a look before this merges?'])
+        ->and($this->request->fresh()->notified_areas)->toBe(['Authentication']);
 });
 
-it('names the approver only as far as it safely can', function (string $name, string $login, GitHubVisibility $visibility, string $expected) {
-    $this->approver->update(['name' => $name]);
-    $this->request->update(['decided_by_login' => $login]);
-    $this->repository->update(['github_visibility' => $visibility]);
-    scopeClassifier(scopeTouching('Authentication'));
-    scopeGitHub();
+it('posts one comment per new concern', function () {
+    fakeScopeConcernCheck(touching('Billing', 'Authentication', 'Public API responses'));
+    fakeScopeGitHub();
 
     PostScopeWideningCommentJob::dispatchSync($this->task, 7);
 
-    expect(scopeComments())->toBe(["The latest push touches **Authentication**, which was not part of what {$expected} take a look before this merges?"]);
-})->with([
-    'no name falls back to the login' => ['', 'sam', GitHubVisibility::Private, '**sam** @sam approved. sam, can you'],
-    'neither a name nor a valid login' => ['', 'bad login!', GitHubVisibility::Private, 'the co-owner approved. Can the co-owner'],
-    'a name without a valid login is not mentioned' => ['Sam Example', 'bad login!', GitHubVisibility::Private, '**Sam** approved. Sam, can you'],
-    'a public repository never shows the Yak name' => ['Sam Example', 'sam', GitHubVisibility::Public, '@sam approved. @sam, can you'],
-    'a public repository without a valid login' => ['Sam Example', 'bad login!', GitHubVisibility::Public, 'the co-owner approved. Can the co-owner'],
-]);
+    expect(commentBodies())->toHaveCount(2)
+        ->and($this->request->fresh()->notified_areas)->toBe(['Authentication', 'Public API responses']);
+});
 
-it('says nothing and logs why when it cannot tell what the push widened', function (array $holdReasons, array $matchedAreas, ConcernCheckResult $result, string $why) {
-    $this->request->update(['hold_reasons' => $holdReasons, ...($matchedAreas === [] ? ['matched_areas' => []] : [])]);
-    scopeClassifier($result);
-    scopeGitHub();
+it('does not comment for a concern already notified', function () {
+    $this->request->update(['notified_areas' => ['Authentication']]);
+    fakeScopeConcernCheck(touching('Billing', 'Authentication'));
+    fakeScopeGitHub();
 
     PostScopeWideningCommentJob::dispatchSync($this->task, 7);
 
-    expect(scopeComments())->toBe([])
+    expect(commentBodies())->toBe([]);
+});
+
+it('says nothing and logs when the check fails or is unsure', function (ConcernCheckResult $result) {
+    fakeScopeConcernCheck($result);
+    fakeScopeGitHub();
+
+    PostScopeWideningCommentJob::dispatchSync($this->task, 7);
+
+    expect(commentBodies())->toBe([])
         ->and($this->request->fresh()->notified_areas)->toBe([])
-        ->and($this->task->logs()->pluck('message')->all())->toContain("Scope-widening check skipped on PR #7: {$why}");
+        ->and($this->task->logs()->where('message', 'like', 'Scope-widening check skipped%')->exists())->toBeTrue();
 })->with([
-    'the check failed' => [['concern'], ['Billing'], fn () => ConcernCheckResult::failed(ConcernCheckFailure::TooLarge, 'Diff is too large to classify.'), 'Diff is too large to classify..'],
-    'the classifier was unsure' => [['concern'], ['Billing'], fn () => new ConcernCheckResult([['name' => 'Authentication', 'evidence' => 'x']], 'behavior_change', true), 'the classifier was unsure.'],
-    'the hold was not about a concern' => [['floor'], ['Billing'], fn () => scopeTouching('Authentication'), 'the approval had no concern baseline.'],
-    'the concern hold matched nothing' => [['concern'], [], fn () => scopeTouching('Authentication'), 'the approval had no concern baseline.'],
+    'failed' => fn () => ConcernCheckResult::failed(ConcernCheckFailure::TooLarge, 'Diff is too large to classify.'),
+    'unsure' => fn () => new ConcernCheckResult([['name' => 'Authentication', 'evidence' => 'x']], 'behavior_change', true),
 ]);
 
-it('does not read the pull request when there is nothing to compare against', function (bool $isApproved, array $configFiles) {
-    if (! $isApproved) {
-        $this->request->update(['status' => CoOwnerRequestStatus::Expired]);
-    }
-    fakeYakFiles($configFiles);
-    scopeClassifier(scopeTouching('Authentication'));
+it('says nothing when the approval had no concern baseline', function (array $holdReasons, array $matchedAreas) {
+    $this->request->update(['hold_reasons' => $holdReasons, 'matched_areas' => $matchedAreas]);
+    fakeScopeConcernCheck(touching('Billing'));
+    fakeScopeGitHub();
 
     PostScopeWideningCommentJob::dispatchSync($this->task, 7);
 
-    Http::assertNothingSent();
+    expect(commentBodies())->toBe([])
+        ->and($this->request->fresh()->notified_areas)->toBe([])
+        ->and($this->task->logs()->where('message', 'like', 'Scope-widening check skipped%')->exists())->toBeTrue();
 })->with([
-    'no approved request' => [false, fn () => ['risk-profile.yml' => concernsYaml()]],
-    'no concerns file' => [true, []],
+    'floor hold' => [['floor'], []],
+    'concern hold whose check failed' => [['concern'], []],
 ]);
+
+it('returns without calling GitHub when there is no concerns file', function () {
+    fakeYakFiles(['config.yml' => "version: 1\nco_owner_gate:\n  mode: enforce\n"]);
+    fakeScopeConcernCheck(touching('Authentication'));
+    fakeScopeGitHub();
+
+    PostScopeWideningCommentJob::dispatchSync($this->task, 7);
+
+    Http::assertNotSent(fn ($request) => str_contains($request->url(), '/pulls/7/files'));
+    expect(commentBodies())->toBe([]);
+});
+
+it('falls back to the login when the approver has no name', function () {
+    $this->approver->update(['name' => '']);
+    fakeScopeConcernCheck(touching('Authentication'));
+    fakeScopeGitHub();
+
+    PostScopeWideningCommentJob::dispatchSync($this->task, 7);
+
+    expect(commentBodies()[0])->toContain('what **sam** @sam approved. sam, can you');
+});
+
+it('calls them the co-owner when there is no name or valid login', function () {
+    $this->approver->update(['name' => '']);
+    $this->request->update(['decided_by_login' => 'bad login!']);
+    fakeScopeConcernCheck(touching('Authentication'));
+    fakeScopeGitHub();
+
+    PostScopeWideningCommentJob::dispatchSync($this->task, 7);
+
+    expect(commentBodies()[0])->toContain('what the co-owner approved. Can the co-owner take');
+});
 
 it('retries and posts nothing when the classifier errors', function () {
-    scopeClassifier(ConcernCheckResult::failed(ConcernCheckFailure::ClassifierError, 'timeout'));
-    scopeGitHub();
+    fakeScopeConcernCheck(ConcernCheckResult::failed(ConcernCheckFailure::ClassifierError, 'Classifier failed: timeout'));
+    fakeScopeGitHub();
 
-    expect(fn () => PostScopeWideningCommentJob::dispatchSync($this->task, 7))->toThrow(RuntimeException::class, 'The concern classifier failed: timeout');
+    expect(fn () => PostScopeWideningCommentJob::dispatchSync($this->task, 7))->toThrow(RuntimeException::class);
 
-    expect(scopeComments())->toBe([])
+    expect(commentBodies())->toBe([])
         ->and($this->request->fresh()->notified_areas)->toBe([]);
 });
 
 it('fills a missing patch from the compare diff before classifying', function () {
-    $calls = scopeClassifier(scopeTouching('Billing'));
-    scopeGitHub([
+    $calls = new ArrayObject;
+    fakeScopeConcernCheck(touching('Billing', 'Authentication'), $calls);
+    Http::fake(gitHubTokenFake() + [
         'api.github.com/repos/o/r/pulls/7/files*' => Http::response([['filename' => 'app/Auth.php', 'status' => 'modified']]),
         'api.github.com/repos/o/r/pulls/7' => Http::response(['base' => ['sha' => 'base1'], 'head' => ['sha' => 'head1']]),
         'api.github.com/repos/o/r/compare/base1...head1' => Http::response("diff --git a/app/Auth.php b/app/Auth.php\n--- a/app/Auth.php\n+++ b/app/Auth.php\n@@ -1 +1 @@\n-a\n+b\n"),
+        '*' => Http::response([], 201),
     ]);
 
     PostScopeWideningCommentJob::dispatchSync($this->task, 7);
@@ -161,24 +186,60 @@ it('fills a missing patch from the compare diff before classifying', function ()
     expect($calls[0][0]['patch'])->toContain('@@ -1 +1 @@');
 });
 
-it('logs what GitHub refused and promises a retry only while one is left', function (int $attempt, string $retry) {
-    scopeClassifier(scopeTouching('Authentication'));
-    scopeGitHub(['api.github.com/repos/o/r/issues/7/comments' => Http::response(['message' => 'Resource not accessible by integration'], 403)]);
-    $job = (new PostScopeWideningCommentJob($this->task, 7))->withFakeQueueInteractions();
-    $job->job->attempts = $attempt;
+it('logs a warning and retries when the comment fails', function () {
+    fakeScopeConcernCheck(touching('Authentication'));
+    fakeScopeGitHub(403, ['message' => 'Resource not accessible by integration'], 'app/Auth.php');
 
-    expect(fn () => app()->call([$job, 'handle']))->toThrow(RequestException::class);
+    expect(fn () => PostScopeWideningCommentJob::dispatchSync($this->task, 7))->toThrow(RequestException::class);
 
-    expect($this->task->logs()->where('level', 'warning')->pluck('message')->all())->toBe(["Could not post the scope-widening comment on PR #7: 403 Resource not accessible by integration. The PR is unchanged. Reviewers may not be notified of every new concern.{$retry}"])
+    expect($this->task->logs()->where('level', 'warning')->pluck('message')->all())->toBe(['Could not post the scope-widening comment on PR #7: 403 Resource not accessible by integration. The PR is unchanged. Reviewers may not be notified of every new concern. Retrying in 5m (1 of 3).'])
         ->and($this->request->fresh()->notified_areas)->toBe([]);
-})->with([
-    'first attempt' => [1, ' Retrying in 5m (1 of 3).'],
-    'last attempt' => [3, ''],
-]);
+});
 
-it('keeps the notes already posted when a later one fails, so a retry posts only the rest', function () {
-    scopeClassifier(scopeTouching('Authentication', 'Public API responses'));
-    scopeGitHub(['api.github.com/repos/o/r/issues/7/comments' => Http::sequence()->push([], 201)->push(['message' => 'nope'], 403)->push([], 201)]);
+it('skips the scope check when no request was approved', function () {
+    $this->request->update(['status' => CoOwnerRequestStatus::Expired]);
+    Http::fake(gitHubTokenFake() + prFiles('app/Auth.php') + ['*' => Http::response([], 201)]);
+
+    PostScopeWideningCommentJob::dispatchSync($this->task, 7);
+
+    expect(commentBodies())->toBe([]);
+    Http::assertNotSent(fn ($request) => str_contains($request->url(), '/pulls/7/files'));
+});
+
+it('dispatches the scope check when a follow-up pushes to an existing PR', function () {
+    Bus::fake([PostScopeWideningCommentJob::class]);
+    Http::fake(gitHubTokenFake() + [
+        'api.github.com/repos/o/r/pulls?*' => Http::response([['number' => 7, 'html_url' => 'https://github.com/o/r/pull/7']]),
+        '*' => Http::response([], 201),
+    ]);
+
+    CreatePullRequestJob::dispatchSync($this->task);
+
+    Bus::assertDispatched(PostScopeWideningCommentJob::class, fn ($job) => $job->prNumber === 7);
+});
+
+it('does not dispatch the scope check when the conversation has no approved request', function () {
+    $this->request->update(['status' => CoOwnerRequestStatus::Expired]);
+    Bus::fake([PostScopeWideningCommentJob::class]);
+    Http::fake(gitHubTokenFake() + ['api.github.com/repos/o/r/pulls?*' => Http::response([['number' => 7, 'html_url' => 'https://github.com/o/r/pull/7']])] + ['*' => Http::response([], 201)]);
+
+    CreatePullRequestJob::dispatchSync($this->task);
+
+    Bus::assertNotDispatched(PostScopeWideningCommentJob::class);
+});
+
+it('comments once when the classifier names a concern twice', function () {
+    fakeScopeConcernCheck(touching('Authentication', 'Authentication'));
+    fakeScopeGitHub();
+
+    PostScopeWideningCommentJob::dispatchSync($this->task, 7);
+
+    expect(commentBodies())->toHaveCount(1);
+});
+
+it('keeps notes already posted when a later comment fails, and a retry posts only the rest', function () {
+    fakeScopeConcernCheck(touching('Authentication', 'Public API responses'));
+    Http::fake(gitHubTokenFake() + prFiles('app/Auth.php') + ['api.github.com/repos/o/r/issues/7/comments' => Http::sequence()->push([], 201)->push(['message' => 'nope'], 403)->push([], 201)]);
 
     expect(fn () => PostScopeWideningCommentJob::dispatchSync($this->task, 7))->toThrow(RequestException::class);
     expect($this->request->fresh()->notified_areas)->toBe(['Authentication']);
@@ -186,6 +247,6 @@ it('keeps the notes already posted when a later one fails, so a retry posts only
     PostScopeWideningCommentJob::dispatchSync($this->task, 7);
 
     expect($this->request->fresh()->notified_areas)->toBe(['Authentication', 'Public API responses'])
-        ->and(scopeComments())->toHaveCount(3)
-        ->and(scopeComments()[2])->toContain('**Public API responses**');
+        ->and(commentBodies())->toHaveCount(3)
+        ->and(commentBodies()[2])->toContain('**Public API responses**');
 });

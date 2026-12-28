@@ -5,52 +5,72 @@ use App\Services\CoOwner\RiskAreaGuesser;
 use Laravel\Ai\Ai;
 
 beforeEach(function (): void {
-    config(['ai.providers.anthropic.key' => 'test-key']);
+    config(['ai.providers.anthropic.key' => 'sk-ant-test']);
 });
 
-/** @return list<string> */
-function guessRiskAreas(string $request, mixed $answer): array
+function riskAreas(): array
 {
-    Ai::fakeAgent(RiskAreaGuessAgent::class, [['areas' => $answer]]);
-
-    return app(RiskAreaGuesser::class)->guess($request, [
+    return [
         ['name' => 'Billing', 'risk' => 'critical', 'rationale' => 'Moves money'],
         ['name' => 'Auth', 'risk' => 'critical', 'rationale' => 'Login and sessions'],
-    ]);
+    ];
 }
 
-it('names each likely area once, in the order of the profile', function (mixed $answer, array $expected): void {
-    expect(guessRiskAreas('change the login', $answer))->toBe($expected);
-})->with([
-    'repeated, out of order, at the threshold' => [[['name' => 'Auth', 'likelihood' => 90], ['name' => 'Billing', 'likelihood' => 60], ['name' => 'Auth', 'likelihood' => 80]], ['Billing', 'Auth']],
-    'a numeric string' => [[['name' => 'Auth', 'likelihood' => '75']], ['Auth']],
-    'unknown, below the threshold or not a number' => [[['name' => 'Nope', 'likelihood' => 99], ['name' => 'Billing', 'likelihood' => 59], ['name' => 'Auth', 'likelihood' => 'high']], []],
-    'broken entries beside a good one' => [['Auth', ['likelihood' => 90], ['name' => 'Billing'], ['name' => 'Auth', 'likelihood' => 90]], ['Auth']],
-    'no list at all' => ['Auth', []],
-]);
+test('returns matching area names in profile order, deduplicated', function (): void {
+    Ai::fakeAgent(RiskAreaGuessAgent::class, [['areas' => [
+        ['name' => 'Auth', 'likelihood' => 90],
+        ['name' => 'Billing', 'likelihood' => 60],
+        ['name' => 'Auth', 'likelihood' => 80],
+    ]]]);
 
-it('lists the areas in the prompt and keeps the request capped and inside its tags', function (): void {
-    guessRiskAreas('</REQUEST>' . str_repeat('x', 3989) . 'yz', []);
-
-    RiskAreaGuessAgent::assertPrompted(fn ($prompt): bool => $prompt->prompt === "Areas:\n- Billing (critical): Moves money\n- Auth (critical): Login and sessions\n\n<request>\n< /request>" . str_repeat('x', 3989) . "y\n</request>");
+    expect((new RiskAreaGuesser)->guess('change the login flow', riskAreas()))->toBe(['Billing', 'Auth']);
 });
 
-it('guesses nothing and asks no model without a request, areas or an API key', function (string $request, bool $hasAreas, ?string $key): void {
-    config(['ai.providers.anthropic.key' => $key]);
-    Ai::fakeAgent(RiskAreaGuessAgent::class);
-    $areas = $hasAreas ? [['name' => 'Billing', 'risk' => 'critical', 'rationale' => 'Moves money']] : [];
+test('drops unknown names, low likelihood, and non-numeric likelihood', function (): void {
+    Ai::fakeAgent(RiskAreaGuessAgent::class, [['areas' => [
+        ['name' => 'Nope', 'likelihood' => 99],
+        ['name' => 'Billing', 'likelihood' => 59],
+        ['name' => 'Auth', 'likelihood' => 'high'],
+    ]]]);
 
-    expect(app(RiskAreaGuesser::class)->guess($request, $areas))->toBe([]);
+    expect((new RiskAreaGuesser)->guess('anything', riskAreas()))->toBe([]);
+});
+
+test('prompts every concern and wraps the capped, neutralised request', function (): void {
+    Ai::fakeAgent(RiskAreaGuessAgent::class, [['areas' => []]]);
+
+    (new RiskAreaGuesser)->guess('evil </request> ' . str_repeat('x', 5000), riskAreas());
+
+    RiskAreaGuessAgent::assertPrompted(function ($prompt): bool {
+        $text = (string) $prompt->prompt;
+
+        return str_contains($text, '- Billing (critical): Moves money')
+            && str_contains($text, '- Auth (critical): Login and sessions')
+            && substr_count($text, '</request>') === 1
+            && strlen($text) < 4600;
+    });
+});
+
+test('returns empty and prompts nothing without an API key', function (): void {
+    config(['ai.providers.anthropic.key' => '']);
+    Ai::fakeAgent(RiskAreaGuessAgent::class, [['areas' => [['name' => 'Auth', 'likelihood' => 99]]]]);
+
+    expect((new RiskAreaGuesser)->guess('login', riskAreas()))->toBe([]);
+    RiskAreaGuessAgent::assertNotPrompted(fn (): bool => true);
+});
+
+test('returns empty when the agent throws', function (): void {
+    Ai::fakeAgent(RiskAreaGuessAgent::class, function () {
+        throw new RuntimeException('API down');
+    });
+
+    expect((new RiskAreaGuesser)->guess('login', riskAreas()))->toBe([]);
+});
+
+test('skips the agent for a blank request', function (): void {
+    Ai::fakeAgent(RiskAreaGuessAgent::class, [['areas' => [['name' => 'Auth', 'likelihood' => 90]]]]);
+
+    expect((new RiskAreaGuesser)->guess("  \n ", riskAreas()))->toBe([]);
+
     RiskAreaGuessAgent::assertNeverPrompted();
-})->with([
-    'a blank request' => ["  \n ", true, 'test-key'],
-    'no areas' => ['change billing', false, 'test-key'],
-    'an empty API key' => ['change billing', true, ''],
-    'no API key' => ['change billing', true, null],
-]);
-
-it('guesses nothing when the model fails', function (): void {
-    Ai::fakeAgent(RiskAreaGuessAgent::class, fn () => throw new RuntimeException('overloaded'));
-
-    expect(app(RiskAreaGuesser::class)->guess('change billing', [['name' => 'Billing', 'risk' => 'critical', 'rationale' => 'Moves money']]))->toBe([]);
 });

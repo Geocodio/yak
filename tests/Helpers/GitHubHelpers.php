@@ -6,18 +6,6 @@ use Illuminate\Support\Facades\Http;
 
 const TEST_GITHUB_PERSON_ID = 1001;
 
-/** A private key to sign GitHub App requests with. A new one takes about 150 ms, so all tests of a process share it. */
-function testRsaKey(): string
-{
-    static $privateKey = null;
-
-    if ($privateKey === null) {
-        openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]), $privateKey);
-    }
-
-    return $privateKey;
-}
-
 /** A Yak user linked to the GitHub account that webhook fixtures name as the person. */
 function linkGitHubPerson(int $githubId = TEST_GITHUB_PERSON_ID, string $login = 'test-person'): User
 {

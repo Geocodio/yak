@@ -37,7 +37,7 @@ it('is not configured', function (Closure $break, string $reason) {
     'missing bundle id' => [fn () => config(['yak.apns.bundle_id' => '']), 'incomplete'],
     'missing file' => [fn (string $path) => unlink($path), 'unreadable'],
     'a file with an RSA key' => [function (string $path) {
-        $pem = testRsaKey();
+        openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]), $pem);
         file_put_contents($path, $pem);
     }, 'not an EC P-256 key'],
     'a file with a different curve' => [function (string $path) {
@@ -76,7 +76,7 @@ it('refuses to hand out a key when not configured', function () {
 it('reports a broken key at most once an hour', function () {
     Exceptions::fake();
     $path = fakeApns();
-    $pem = testRsaKey();
+    openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]), $pem);
     file_put_contents($path, $pem);
 
     app(ApnsConfig::class)->isConfigured();

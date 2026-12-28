@@ -121,7 +121,8 @@ it('places repos with null pushed_at at the end', function () {
 it('throws when GitHub returns a non-2xx for installation token mint', function () {
     GitHubInstallationToken::query()->delete();
 
-    $privateKey = testRsaKey();
+    $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+    openssl_pkey_export($keyPair, $privateKey);
     config()->set('yak.channels.github.app_id', '999');
     config()->set('yak.channels.github.private_key', $privateKey);
 
@@ -135,7 +136,8 @@ it('throws when GitHub returns a non-2xx for installation token mint', function 
 it('throws when GitHub returns a 2xx with an empty token body', function () {
     GitHubInstallationToken::query()->delete();
 
-    $privateKey = testRsaKey();
+    $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+    openssl_pkey_export($keyPair, $privateKey);
     config()->set('yak.channels.github.app_id', '999');
     config()->set('yak.channels.github.private_key', $privateKey);
 
@@ -149,7 +151,8 @@ it('throws when GitHub returns a 2xx with an empty token body', function () {
 })->throws(RuntimeException::class, 'empty installation token');
 
 it('mints an agent token that writes issues and pull requests and only reads contents', function (array $granted, array $requested) {
-    $privateKey = testRsaKey();
+    $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+    openssl_pkey_export($keyPair, $privateKey);
     config()->set('yak.channels.github.app_id', '999');
     config()->set('yak.channels.github.private_key', $privateKey);
 
@@ -185,7 +188,8 @@ it('mints an agent token that writes issues and pull requests and only reads con
 
 function fakeAppBotLoginKey(): void
 {
-    $privateKey = testRsaKey();
+    $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+    openssl_pkey_export($keyPair, $privateKey);
     config()->set('yak.channels.github.app_id', '999');
     config()->set('yak.channels.github.private_key', $privateKey);
     config()->set('yak.channels.github.app_bot_login', 'yak-bot[bot]');

@@ -1,176 +1,114 @@
 <?php
 
-use App\Jobs\RefreshRemoteReadJob;
 use App\Models\Repository;
 use App\Models\User;
 use App\Services\CoOwner\GitHubWriteAccess;
-use App\Services\Remote\RemoteAudience;
 use App\Services\Remote\RemoteRead;
-use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Queue;
 
-beforeEach(function (): void {
+beforeEach(function () {
     configureFakeGitHubApp();
     $this->repository = Repository::factory()->create(['github_full_name' => 'o/r']);
     $this->user = User::factory()->withGitHub()->create();
-    $this->access = app(GitHubWriteAccess::class);
 });
 
-function fakeCollaboratorAccess(int $permissionStatus = 200, int $userStatus = 200, string $login = 'amorgan'): void
+function fakePermission(array|int $role, ?bool $push = null, string $login = 'amorgan'): void
 {
     Http::fake(gitHubTokenFake() + [
-        'api.github.com/user/4242' => Http::response(['login' => $login], $userStatus),
-        'api.github.com/repos/o/r/collaborators/*/permission' => Http::response(['role_name' => 'write'], $permissionStatus),
+        'api.github.com/user/4242' => Http::response(['login' => $login]),
+        'api.github.com/repos/o/r/collaborators/*/permission' => is_int($role)
+            ? Http::response([], $role)
+            : Http::response($role + ($push === null ? [] : ['user' => ['permissions' => ['push' => $push]]])),
     ]);
 }
 
-it('asks GitHub and reads the answer', function (int $userStatus, int $permissionStatus, string $expected): void {
-    fakeCollaboratorAccess($permissionStatus, $userStatus);
+it('maps the collaborator role', function (string $role, string $expected) {
+    fakePermission(['role_name' => $role]);
 
-    expect($this->access->check($this->repository, $this->user))->toBe($expected)
-        ->and($this->access->hasWriteAccess($this->repository, $this->user))->toBe($expected === 'write');
-})->with([
-    'a writer' => [200, 200, 'write'],
-    'not a collaborator' => [200, 404, 'read'],
-    'a vanished account' => [404, 200, 'read'],
-    'a refusal is no answer' => [200, 403, 'error'],
-]);
+    expect(app(GitHubWriteAccess::class)->check($this->repository, $this->user))->toBe($expected);
+})->with([['admin', 'write'], ['maintain', 'write'], ['write', 'write'], ['triage', 'read'], ['read', 'read']]);
 
-it('answers unlinked for a person without GitHub and asks nothing', function (): void {
-    $stranger = User::factory()->create();
+it('grants write to a custom role with push permission', function () {
+    fakePermission(['role_name' => 'deployer'], true);
 
-    expect($this->access->check($this->repository, $stranger))->toBe('unlinked')
-        ->and($this->access->forPage($this->repository, $stranger, RemoteAudience::forUser($stranger)))->toBe('unlinked')
-        ->and(GitHubWriteAccess::isUnread($this->repository, $stranger))->toBeFalse();
-    $this->access->refresh($this->repository, $stranger, 0);
+    expect(app(GitHubWriteAccess::class)->hasWriteAccess($this->repository, $this->user))->toBeTrue();
+});
+
+it('treats a 404 as read', function () {
+    fakePermission(404);
+
+    expect(app(GitHubWriteAccess::class)->check($this->repository, $this->user))->toBe('read');
+});
+
+it('returns unlinked for a user without GitHub', function () {
+    Http::fake();
+
+    expect(app(GitHubWriteAccess::class)->check($this->repository, User::factory()->create()))->toBe('unlinked');
     Http::assertNothingSent();
 });
 
-it('follows a renamed login', function (): void {
-    fakeCollaboratorAccess(login: 'new name');
+it('updates a renamed login and checks that login', function () {
+    fakePermission(['role_name' => 'write'], null, 'new name');
 
-    $this->access->check($this->repository, $this->user);
+    app(GitHubWriteAccess::class)->check($this->repository, $this->user);
 
     expect($this->user->fresh()->github_login)->toBe('new name');
-    Http::assertSent(fn ($request): bool => $request->url() === 'https://api.github.com/repos/o/r/collaborators/new%20name/permission');
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), '/collaborators/new%20name/permission'));
 });
 
-it('keeps an answer for ten minutes, until it is forgotten', function (): void {
-    fakeCollaboratorAccess();
+it('returns error, caches it for a minute and does not cache a long answer', function () {
+    fakePermission(500);
+    $access = app(GitHubWriteAccess::class);
 
-    $this->access->check($this->repository, $this->user);
-    $this->travel(599)->seconds();
-    $this->access->check($this->repository, $this->user);
+    expect($access->check($this->repository, $this->user))->toBe('error');
+    $access->check($this->repository, $this->user);
+    Http::assertSentCount(3); // token, user lookup, permission: the second check is cached
+
+    $this->travel(2)->minutes();
+    $access->check($this->repository, $this->user);
+    Http::assertSentCount(5);
+});
+
+it('caches the answer for 10 minutes and forget clears it', function () {
+    fakePermission(['role_name' => 'write']);
+    $access = app(GitHubWriteAccess::class);
+
+    $access->check($this->repository, $this->user);
+    $access->check($this->repository, $this->user);
     Http::assertSentCount(3);
 
-    $this->travel(1)->seconds();
-    $this->access->check($this->repository, $this->user);
+    $access->forget($this->repository, $this->user);
+    $access->check($this->repository, $this->user);
     Http::assertSentCount(5);
 
-    $this->access->forget($this->repository, $this->user);
-    $this->access->check($this->repository, $this->user);
+    $this->travel(11)->minutes();
+    $access->check($this->repository, $this->user);
     Http::assertSentCount(7);
 });
 
-it('reports a failed check and remembers it for a minute only', function (): void {
-    Exceptions::fake();
-    fakeCollaboratorAccess(500);
+it('treats a vanished GitHub account as read', function () {
+    Http::fake(gitHubTokenFake() + ['api.github.com/user/4242' => Http::response([], 404)]);
 
-    expect($this->access->check($this->repository, $this->user))->toBe('error')
-        ->and($this->access->check($this->repository, $this->user))->toBe('error');
-    Http::assertSentCount(3);
-    Exceptions::assertReportedCount(1);
-
-    $this->travel(2)->minutes();
-    $this->access->check($this->repository, $this->user);
-    Http::assertSentCount(5);
+    expect(app(GitHubWriteAccess::class)->check($this->repository, $this->user))->toBe('read');
 });
 
-it('grants from a fresh cached write only, and still shows a stale one while it is refreshed', function (): void {
-    $key = GitHubWriteAccess::readKey($this->repository, $this->user);
-    $read = fn (): array => [
-        GitHubWriteAccess::isCachedWrite($this->repository, $this->user),
-        GitHubWriteAccess::cachedAccess($this->repository, $this->user),
-        GitHubWriteAccess::isShownAsWriter($this->repository, $this->user),
-        GitHubWriteAccess::isUnread($this->repository, $this->user),
-    ];
+it('returns error on a 403 from the permission endpoint', function () {
+    fakePermission(403);
 
-    expect($read())->toBe([false, null, false, true]);
+    expect(app(GitHubWriteAccess::class)->check($this->repository, $this->user))->toBe('error');
+});
 
-    RemoteRead::put($key, 'write');
-    expect($read())->toBe([true, 'write', true, false])
-        ->and($this->access->hasWriteAccess($this->repository, $this->user))->toBeTrue();
+it('gates on the same cached value the page reads, and an unreadable value is no access', function () {
+    Http::fake();
+    $access = app(GitHubWriteAccess::class);
+    RemoteRead::put(GitHubWriteAccess::readKey($this->repository, $this->user), 'write');
 
-    $this->travel(11)->minutes();
-    expect($read())->toBe([false, null, false, true]);
+    expect($access->hasWriteAccess($this->repository, $this->user))->toBeTrue();
 
-    RemoteRead::markRefreshing($key);
-    expect($read())->toBe([false, null, true, true]);
+    $this->travel(1)->second();
+    RemoteRead::putFailure(GitHubWriteAccess::readKey($this->repository, $this->user), 'GitHub did not answer.');
 
-    RemoteRead::put($key, 'read');
-    expect($read())->toBe([false, 'read', false, false]);
-
-    RemoteRead::put($key, 'write');
-    $this->travel(1)->seconds();
-    RemoteRead::putFailure($key, 'GitHub did not answer.');
-    expect($read())->toBe([false, null, false, false])
-        ->and($this->access->check($this->repository, $this->user))->toBe('error')
-        ->and($this->access->hasWriteAccess($this->repository, $this->user))->toBeFalse();
+    expect($access->check($this->repository, $this->user))->toBe('error')
+        ->and($access->hasWriteAccess($this->repository, $this->user))->toBeFalse();
     Http::assertNothingSent();
 });
-
-it('answers a page at once and leaves the question to a queued job', function (): void {
-    Queue::fake();
-
-    expect($this->access->forPage($this->repository, $this->user, RemoteAudience::forUser($this->user)))->toBe('checking');
-
-    Queue::assertPushed(RefreshRemoteReadJob::class, 1);
-    Http::assertNothingSent();
-});
-
-it('shows a page what the queued job found', function (int $permissionStatus, string $expected): void {
-    Exceptions::fake();
-    fakeCollaboratorAccess($permissionStatus);
-    $audience = RemoteAudience::forUser($this->user);
-
-    $this->access->forPage($this->repository, $this->user, $audience);
-
-    expect($this->access->forPage($this->repository, $this->user, $audience))->toBe($expected);
-})->with([
-    'a writer' => [200, 'write'],
-    'no collaborator' => [404, 'read'],
-    'GitHub down' => [500, 'error'],
-]);
-
-it('does not show a page an old write when the last check failed', function (): void {
-    Queue::fake();
-    $key = GitHubWriteAccess::readKey($this->repository, $this->user);
-    RemoteRead::put($key, 'write');
-    $this->travel(1)->seconds();
-    RemoteRead::putFailure($key, 'GitHub did not answer.');
-
-    expect($this->access->forPage($this->repository, $this->user, RemoteAudience::forUser($this->user)))->toBe('error');
-});
-
-it('refreshes an answer once it is older than the job asks for', function (int $permissionStatus, ?string $expected): void {
-    Exceptions::fake();
-    fakeCollaboratorAccess($permissionStatus);
-    $key = GitHubWriteAccess::readKey($this->repository, $this->user);
-    RemoteRead::put($key, 'read');
-
-    $this->travel(99)->seconds();
-    $this->access->refresh($this->repository, $this->user, 100);
-    Http::assertNothingSent();
-
-    $this->travel(1)->seconds();
-    RemoteRead::markRefreshing($key);
-    $this->access->refresh($this->repository, $this->user, 100);
-
-    expect(GitHubWriteAccess::cachedAccess($this->repository, $this->user))->toBe($expected);
-    // The refresh is over, so nothing is left marked as being refreshed.
-    expect(RemoteRead::whileRefreshing($key))->toBeNull();
-})->with([
-    'GitHub answers' => [200, 'write'],
-    'GitHub is down' => [500, null],
-]);

@@ -52,7 +52,7 @@ require_once __DIR__ . '/../../../Support/ThreadTurnsHelpers.php';
 beforeEach(function () {
     Queue::fake();
     app()->instance(SessionFileSync::class, new FakeSessionFileSync);
-    $privateKey = testRsaKey();
+    openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]), $privateKey);
     config()->set('yak.channels.github', ['app_id' => '999', 'private_key' => $privateKey, 'installation_id' => 42] + (array) config('yak.channels.github'));
     $minted = (object) ['count' => 0];
     Http::fake([

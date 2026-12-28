@@ -323,7 +323,7 @@ it('starts the queued messages of a repo when its visibility becomes known as no
 });
 
 it('takes the push right back from a stopped thread: the token file goes and the token ends at GitHub', function (): void {
-    $privateKey = testRsaKey();
+    openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]), $privateKey);
     config()->set('yak.channels.github', ['app_id' => '999', 'private_key' => $privateKey, 'installation_id' => 42] + (array) config('yak.channels.github'));
     $world = (object) ['file' => null, 'removed' => 0, 'revoked' => [], 'minted' => 0];
     Http::fake(function (Request $request) use ($world) {
@@ -457,7 +457,7 @@ it('copies no sandbox from a parent that lost its private access', function (): 
 });
 
 it('takes the gh token back too and mints no new one while access is lost', function (): void {
-    $privateKey = testRsaKey();
+    openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]), $privateKey);
     config()->set('yak.channels.github', ['app_id' => '999', 'private_key' => $privateKey, 'installation_id' => 42] + (array) config('yak.channels.github'));
     $world = (object) ['files' => [], 'revoked' => [], 'minted' => 0, 'ghMinted' => 0];
     Http::fake(function (Request $request) use ($world) {
@@ -592,7 +592,7 @@ it('leaves a model loaded without the flag column alone when it is saved', funct
  */
 function publicRepoTokenWorld(): object
 {
-    $privateKey = testRsaKey();
+    openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]), $privateKey);
     config()->set('yak.channels.github', ['app_id' => '999', 'private_key' => $privateKey, 'installation_id' => 42] + (array) config('yak.channels.github'));
     $world = (object) ['files' => [], 'revoked' => [], 'revokeAttempts' => [], 'minted' => 0, 'failMint' => false, 'failRevokeOf' => null, 'stuck' => false];
     Http::fake(function (Request $request) use ($world) {

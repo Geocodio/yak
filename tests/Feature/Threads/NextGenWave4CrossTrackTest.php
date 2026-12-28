@@ -45,7 +45,8 @@ require_once __DIR__ . '/../../Support/FinishTurnHelpers.php';
  * a turn, the after-turn publish, per-repo CI retry and the close, with only GitHub, git and the sandbox faked.
  */
 it('carries a three repo thread from start to close with one retry on the changes repo', function () {
-    $privateKey = testRsaKey();
+    $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+    openssl_pkey_export($keyPair, $privateKey);
     config()->set('yak.channels.github', [
         'app_id' => '999', 'private_key' => $privateKey, 'webhook_secret' => 'secret',
         'app_bot_login' => 'yak-bot[bot]', 'installation_id' => 42,

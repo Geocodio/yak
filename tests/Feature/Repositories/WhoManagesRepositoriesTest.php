@@ -163,7 +163,8 @@ it('lets an admin past the gate of an existing repository and tells a member the
 });
 
 it('finds the exact repository however many others share its name', function () {
-    $privateKey = testRsaKey();
+    $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+    openssl_pkey_export($keyPair, $privateKey);
     config()->set('yak.channels.github.app_id', '999');
     config()->set('yak.channels.github.private_key', $privateKey);
     config()->set('yak.channels.github.installation_id', 42);

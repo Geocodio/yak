@@ -6,7 +6,8 @@ use App\Services\HealthCheck\HealthStatus;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
-    $privateKey = testRsaKey();
+    $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+    openssl_pkey_export($keyPair, $privateKey);
 
     config([
         'yak.channels.github.app_id' => '12345',
