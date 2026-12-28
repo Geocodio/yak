@@ -68,7 +68,8 @@ class OpenReviewRulePullRequestJob extends RepositoryActionJob
         // The file replaces the instructions saved in Yak, so a new file starts with them.
         $current = $github->getFileContents($installationId, $slug, self::FILE, $existing === null ? $repository->default_branch : self::BRANCH)
             ?? (string) $repository->agent_instructions;
-        $content = app(YakConfigFiles::class)->withReviewRule($current, $rule);
+        // A try that failed halfway may have written the rule already.
+        $content = str_contains($current, $rule) ? $current : app(YakConfigFiles::class)->withReviewRule($current, $rule);
 
         if (app(RepositoryConfigParser::class)->parse('AGENTS.md', $content)['errors'] !== []) {
             throw new RepositoryActionRefused('With this rule, ' . self::FILE . ' is longer than Yak reads (10,000 characters). Shorten the file first.');
@@ -86,8 +87,16 @@ class OpenReviewRulePullRequestJob extends RepositoryActionJob
                 self::TITLE,
             );
         } else {
-            $github->createBranchWithFiles($installationId, $slug, self::BRANCH, self::BRANCH, [self::FILE => $content], self::TITLE);
-            $github->updatePullRequest($installationId, $slug, (int) $existing['number'], ['body' => trim(($existing['body'] ?? '') . "\n\n{$reason}")]);
+            $body = (string) ($existing['body'] ?? '');
+
+            if ($content !== $current) {
+                $github->createBranchWithFiles($installationId, $slug, self::BRANCH, self::BRANCH, [self::FILE => $content], self::TITLE);
+            }
+
+            if (! str_contains($body, $rule)) {
+                $github->updatePullRequest($installationId, $slug, (int) $existing['number'], ['body' => trim("{$body}\n\n{$reason}")]);
+            }
+
             $pullRequest = ['number' => (int) $existing['number'], 'url' => (string) $existing['html_url'], 'created' => false];
         }
 

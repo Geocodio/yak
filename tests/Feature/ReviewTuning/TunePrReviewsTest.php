@@ -326,6 +326,20 @@ describe('a prompt suggestion for one repository', function () {
         expect($this->run->refresh()->result['url'])->toBe('https://github.com/acme/api/pull/7');
     });
 
+    it('does not write the rule again after a try that failed halfway', function () {
+        fakeGithubConfigPullRequestApi(overrides: [
+            'api.github.com/repos/acme/api/pulls?*' => Http::response([['number' => 7, 'html_url' => 'https://github.com/acme/api/pull/7', 'body' => 'First rule.']]),
+            'api.github.com/repos/acme/api/pulls/7' => Http::response(['number' => 7]),
+            'api.github.com/repos/acme/api/contents/*' => Http::response("## Pull request reviews\n\n- **Skip nits.** Skip style nits.\n"),
+        ]);
+
+        ($this->openPullRequest)();
+
+        Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/git/blobs'));
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'PATCH' && str_contains($request['body'], 'Skip style nits.'));
+        expect($this->suggestion->refresh()->state)->toBe('applied');
+    });
+
     it('writes nothing and keeps the suggestion when the file cannot be read or gets too long', function (Closure $file, string $message) {
         fakeGithubConfigPullRequestApi(overrides: ['api.github.com/repos/acme/api/contents/*' => $file()]);
 
