@@ -218,6 +218,33 @@ test.describe('a thread that does not open for the person', () => {
         await expect(page.getByRole('heading', { name: 'Request sent' })).toBeVisible();
     });
 
+    test('a file in a private thread asks for the thread, says when the request fails, and then waits', async ({ yak, page }) => {
+        await yak.open('thread/cards/unavailable-file');
+        await expect(page.getByRole('heading', { name: 'This file is in a private thread' })).toBeVisible();
+        yak.answer('POST', '/threads/thread01/access-request', { status: 500, body: 'error' });
+
+        await page.getByTestId('request-access').click();
+
+        await expect(page.getByTestId('request-access-failed')).toBeVisible();
+        yak.answer('POST', '/threads/thread01/access-request', () => {
+            yak.props.request = 'pending';
+        });
+
+        await page.getByTestId('request-access').click();
+
+        await expect(page.getByRole('heading', { name: 'Request sent' })).toBeVisible();
+        await expect(page.getByText('This page opens the file when Priya says yes')).toBeVisible();
+    });
+
+    test('says when any other page does not exist', async ({ yak, page }) => {
+        await yak.open('thread/cards/unavailable-missing', (props) => {
+            Object.assign(props, { subject: 'page' });
+        });
+
+        await expect(page.getByRole('heading', { name: 'Yak cannot find this page' })).toBeVisible();
+        await expect(page.getByTestId('request-access')).toHaveCount(0);
+    });
+
     test('says when a thread does not exist', async ({ yak, page }) => {
         await yak.open('thread/cards/unavailable-missing');
 

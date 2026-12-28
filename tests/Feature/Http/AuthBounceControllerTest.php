@@ -146,7 +146,7 @@ it('answers 404 for a deployment of a private thread to a signed-in stranger, li
     $missing = $this->actingAs($world->{$stranger})->get(bounceUrl('https://ghost.test/'));
 
     expect($hidden->getStatusCode())->toBe(404)
-        ->and(str_replace($host, 'HOST', (string) $hidden->getContent()))->toBe(str_replace('ghost.test', 'HOST', (string) $missing->getContent()));
+        ->and(str_replace($host, 'HOST', withoutPageAddress($hidden->getContent())))->toBe(str_replace('ghost.test', 'HOST', withoutPageAddress($missing->getContent())));
 
     $this->actingAs($world->owner)->get(bounceUrl("https://{$host}/"))
         ->assertRedirectContains("https://{$host}/_yak/auth?ticket=");

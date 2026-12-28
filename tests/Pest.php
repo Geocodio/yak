@@ -749,3 +749,11 @@ function reachableServer(string $server, array $reading = []): void
         ...$reading,
     ]);
 }
+
+/**
+ * The body of an answer without the address that a Yak page repeats, to compare the answers of two addresses.
+ */
+function withoutPageAddress(string|false $body): string
+{
+    return (string) preg_replace('/"url":"(?:[^"\\\\]|\\\\.)*","version"/', '"url":"","version"', (string) $body);
+}
