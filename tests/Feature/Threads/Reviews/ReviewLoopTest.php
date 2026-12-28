@@ -29,6 +29,7 @@ use App\Models\YakTask;
 use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\Reviews\ReviewLoopActions;
 use App\Services\Threads\ThreadBusy;
+use App\Services\Threads\ThreadReviews;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use Illuminate\Support\Facades\Bus;
@@ -670,3 +671,19 @@ it('counts the open findings during a turn of a person, not the plan of the last
     expect($status['key'])->toBe('fixing')
         ->and($status['counts'])->toMatchArray(['done' => 0, 'total' => 1, 'retries' => $isReturned ? 1 : 0]);
 })->with(['a new finding' => [false], 'one that two fixes did not solve' => [true]]);
+
+it('settles the earlier copies of a finding with it when a person presses Don\'t fix', function (): void {
+    $later = addressFinding($this->review, 'must_fix', ['repeats_finding_id' => $this->finding->id]);
+    foreach ([$this->finding, $later] as $finding) {
+        ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$finding->id}", 'status' => 'fixed', 'created_at' => now()->subHour(), 'task_run_id' => TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'completed'])->id]);
+    }
+    ($this->loop)()->advance($this->url);
+    expect(($this->row)()->review_stopped_for)->toBe('returned');
+
+    $this->actingAs($this->jane)->post(route('threads.review-items', $this->thread), ['repo' => 'acme/app', 'number' => 214, 'key' => "finding:{$later->id}", 'action' => 'dismiss'])->assertSessionHasNoErrors();
+
+    expect(($this->loop)()->itemsToFix(($this->row)()))->toBe([])
+        ->and(($this->loop)()->advance($this->url))->toBeNull()
+        ->and(($this->row)()->review_stopped_for)->toBeNull()
+        ->and(ReviewStatusData::hasUnsettledFindings(($this->row)(), app(ThreadReviews::class)->rowFor($this->thread, 214, 'acme/app')))->toBeFalse();
+});

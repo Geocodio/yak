@@ -772,7 +772,9 @@ class ReviewLoop
         }
 
         $asked = ReviewQuestionCards::waitingItemKeys($thread->id);
-        $repeats = $asked === [] ? [] : PrReviewFinding::repeatsOf($url);
+        $repeats = $asked === [] && $left === [] ? [] : PrReviewFinding::repeatsOf($url);
+        // What settles a finding also settles the earlier ones that raised the same problem.
+        array_push($left, ...array_merge(...array_map(fn (string $key): array => self::earlierKeys($key, $repeats), $left)));
 
         // A finding that raises an asked one again waits for the same answer.
         $open = array_values(array_filter($items, fn (array $item): bool => ! in_array($item['key'], [...$left, ...$asked], true)

@@ -330,8 +330,11 @@ final class ReviewStatusData
         $settled = self::latestItems((string) $row->pull_request_url)
             ->filter(fn (ReviewAddressItem $item): bool => $item->taken_off_by_user_id !== null || in_array($item->status, array_diff(self::SETTLED, ['fixed']), true))
             ->pluck('item_key');
+        $repeats = $settled->isEmpty() ? [] : PrReviewFinding::repeatsOf((string) $row->pull_request_url);
+        // What settles a finding also settles the earlier ones that raised the same problem.
+        $earlier = $settled->filter(fn (string $key): bool => str_starts_with($key, 'finding:'))->flatMap(fn (string $key): array => array_map(fn (int $id): string => "finding:{$id}", PrReviewFinding::earlierIds((int) Str::after($key, 'finding:'), $repeats)));
 
-        return $open->diff($settled)->isNotEmpty();
+        return $open->diff($settled)->diff($earlier)->isNotEmpty();
     }
 
     /**
