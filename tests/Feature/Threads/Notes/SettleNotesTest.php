@@ -3,9 +3,11 @@
 use App\Enums\NoteState;
 use App\Enums\TurnState;
 use App\Models\PendingSteeringMessage;
+use App\Models\TaskAttachment;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadNote;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\Threads\Notes\ThreadNotes;
 use App\Services\Threads\ThreadDriver;
@@ -103,6 +105,25 @@ it('gives the open notes back when Claude ends the turn on an API error, so Retr
     $retried = app(ThreadRecovery::class)->retryFailedRequest($thread->refresh(), $run, $priya);
 
     expect($retried->prompt)->toContain(ThreadNotes::SET_MARKER . 'Priya Nair]')->toContain('Rename this.');
+});
+
+it('takes a CI note in front of an unread note set along on Retry, once', function () {
+    [$thread, $priya] = notesWorldWithRunner();
+    PendingSteeringMessage::queueFor($thread->headTask(), 'CI failed: Expected 2', 'ci');
+    postNote($thread, $priya, notePayload('Rename this.', 40, ['const x = 1;']))->assertCreated();
+    sendNotes($thread, $priya)->assertOk();
+    $run = ThreadTurns::activeTurn($thread);
+    $attachment = TaskAttachment::factory()->create(['yak_task_id' => $run->yak_task_id, 'thread_turn_message_id' => ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('source', 'ci')->value('id')]);
+    finishRecapTurn($thread, $run, 'Could not.', TurnState::Failed);
+
+    $retried = app(ThreadRecovery::class)->retryFailedRequest($thread->refresh(), $run->refresh(), $priya);
+    $note = ThreadTurnMessage::query()->where('source', 'ci')->sole();
+
+    expect($retried->id)->not->toBe($run->id)
+        ->and($retried->prompt)->toContain('CI failed: Expected 2')->toContain(ThreadNotes::SET_MARKER . 'Priya Nair]')
+        ->and($note->task_run_id)->toBe($retried->id)
+        ->and($attachment->refresh()->thread_turn_message_id)->toBe($note->id)
+        ->and(PendingSteeringMessage::query()->count())->toBe(0);
 });
 
 it('puts the notes of a withdrawn waiting set back to ready', function () {

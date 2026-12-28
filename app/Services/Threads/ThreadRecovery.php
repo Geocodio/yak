@@ -36,6 +36,7 @@ use App\Services\Threads\Reviews\ReviewAddressFlow;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use App\YakPromptBuilder;
 use Closure;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -106,6 +107,10 @@ class ThreadRecovery
 
         // The failed turn gave its notes back, so they go out as a set again: only then does Claude report on each of them.
         if ($noteIds !== []) {
+            if ((int) $failedRun->getAttribute('assistant_turns') === 0) {
+                $this->queueNotesOfYakAgain($head, $failedRun);
+            }
+
             $this->notes->send($thread, $user, (string) Str::uuid(), $noteIds);
 
             return TaskRun::query()->where('thread_id', $thread->id)->latest('id')->firstOrFail();
@@ -174,6 +179,23 @@ class ThreadRecovery
             sendKey: $cardKey,
             takesCommentsOnlyOf: $worksFor?->is($user) === true ? null : $worksFor,
         );
+    }
+
+    /**
+     * Moves the notes of Yak that a turn took along in front of its request, such as a CI result, back to the queue, with
+     * their files. The next turn takes them along again.
+     */
+    private function queueNotesOfYakAgain(YakTask $head, TaskRun $failedRun): void
+    {
+        DB::transaction(function () use ($head, $failedRun): void {
+            $promptId = ThreadTurnMessage::query()->where('task_run_id', $failedRun->id)->where('kind', TurnMessageKind::Prompt)->min('id');
+
+            foreach (ThreadTurnMessage::query()->where('task_run_id', $failedRun->id)->where('id', '<', $promptId)->whereIn('source', PendingSteeringMessage::YAK_SOURCES)->orderBy('id')->get() as $row) {
+                $queued = PendingSteeringMessage::queueFor($head, (string) $row->text, (string) $row->source);
+                TaskAttachment::query()->withoutGlobalScopes()->where('thread_turn_message_id', $row->id)->update(['thread_turn_message_id' => null, 'pending_steering_message_id' => $queued->id, 'context' => TaskAttachment::CONTEXT_STEERING]);
+                $row->delete();
+            }
+        });
     }
 
     /**
