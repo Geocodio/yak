@@ -1,7 +1,7 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { PanelLeftClose, Search } from 'lucide-react';
 import { Button, IconButton, TextInput, cn, searchSettingsNav, settingsSearchHitHref, type SettingsNavItem, type SettingsNavRow } from '@geocodio/console-ui';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { RAIL_PAGE_ITEMS } from '@/components/shell/sections';
 import { settingsSectionsFor, type SettingsSlug } from '@/components/shell/settingsSections';
 import { isActive } from '@/components/Sidebar';
@@ -63,11 +63,24 @@ export function SettingsPanel({ touch = false, onNavigate, onCollapse }: { touch
         search.current?.focus();
     };
 
+    /** The address stays the same when somebody picks the page they are on, so the pick itself ends the search. */
+    const leave = () => {
+        setQuery('');
+        onNavigate?.();
+    };
+
+    /** A click that opens a new tab leaves the results in place. */
+    const leaveOnClick = (event: MouseEvent) => {
+        if (!event.metaKey && !event.ctrlKey && !event.shiftKey) {
+            leave();
+        }
+    };
+
     const pageLink = (item: SettingsNavItem) => {
         const active = isActive(url, item.href);
 
         return (
-            <Link key={item.slug} href={item.href} onClick={onNavigate} aria-current={active ? 'page' : undefined} className={rowClass(touch, active)} data-testid={`settings-nav-${item.slug}`}>
+            <Link key={item.slug} href={item.href} onClick={leaveOnClick} aria-current={active ? 'page' : undefined} className={rowClass(touch, active)} data-testid={`settings-nav-${item.slug}`}>
                 {item.icon}
                 <span className="flex-1">{item.label}</span>
                 {item.slug === 'pr-reviews' && suggestions > 0 ? (
@@ -84,7 +97,7 @@ export function SettingsPanel({ touch = false, onNavigate, onCollapse }: { touch
         <Link
             key={row.id}
             href={`${item.href}#${row.id}`}
-            onClick={onNavigate}
+            onClick={leaveOnClick}
             className={cn('flex shrink-0 items-center rounded-control text-muted hover:bg-panel-2 hover:text-body', touch ? 'h-11 pl-[34px] text-[14px]' : 'h-7 pl-[31px] text-[12.5px]')}
             data-testid={`settings-search-row-${row.id}`}
         >
@@ -116,7 +129,7 @@ export function SettingsPanel({ touch = false, onNavigate, onCollapse }: { touch
                         if (event.key === 'Enter' && hits[0]) {
                             event.preventDefault();
                             router.visit(settingsSearchHitHref(hits[0]));
-                            onNavigate?.();
+                            leave();
                         }
                         // In the phone's drawer the first Escape clears the search, and the next one closes the drawer.
                         if (event.key === 'Escape' && query !== '') {

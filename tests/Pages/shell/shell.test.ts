@@ -99,6 +99,21 @@ test.describe('on a wide screen', () => {
         await expect(search).toHaveValue('');
     });
 
+    test('the settings search ends when you pick the page that is open', async ({ yak, page }) => {
+        await yak.open('settings/profile');
+        const search = page.getByTestId('settings-search');
+
+        await search.fill('profile');
+        await search.press('Enter');
+        await expect(search).toHaveValue('');
+        await expect(page.getByTestId('settings-nav-people')).toBeVisible();
+
+        await search.fill('profile');
+        await page.getByTestId('settings-nav-profile').click();
+        await expect(search).toHaveValue('');
+        await expect(page.getByTestId('settings-nav-people')).toBeVisible();
+    });
+
     test('the settings search leaves out what only admins can open', async ({ yak, page }) => {
         await yak.open('settings/profile', (props) => {
             (props.auth as { user: { isAdmin: boolean } }).user.isAdmin = false;
