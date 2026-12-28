@@ -26,6 +26,7 @@ use App\Models\YakTask;
 use App\Services\Threads\PullRequests\PullRequestFacts;
 use App\Services\Threads\Reviews\ReviewLoop;
 use App\Support\ReviewWording;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -293,6 +294,22 @@ it('names the fix of a failed check in another thread, and links its thread only
     $fix->update(['pr_merged_at' => now()]);
     expect($fixShown())->toMatchArray(['state' => 'merged', 'isAwaited' => true])
         ->and(($this->status)()['tone'])->toBe('work');
+});
+
+it('reads the link of one fix once, however many checks it covers', function (): void {
+    $fix = YakTask::factory()->running()->create(['repo' => 'acme/app', 'source' => 'ci-failure', 'thread_id' => Thread::factory()->create(['repo' => 'acme/app'])]);
+    CiFailureClaim::factory()->count(5)->sequence(fn ($sequence): array => ['job_name' => "shard {$sequence->index}"])->create(['repo' => 'acme/app', 'yak_task_id' => $fix->id]);
+    $this->actingAs($this->jane);
+    $queries = function (int $shards): int {
+        ($this->row)()->update(['ci_status' => 'failing', 'ci_checks' => array_map(fn (int $shard): array => ['name' => "shard {$shard}", 'state' => 'failing', 'testClasses' => []], range(0, $shards - 1))]);
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        expect(array_filter(array_column(($this->status)()['blockers'], 'fix')))->toHaveCount($shards);
+
+        return count(DB::getQueryLog());
+    };
+
+    expect($queries(5))->toBe($queries(1));
 });
 
 it('stays reviewed while CI runs, and names CI after what a person must fix', function (): void {

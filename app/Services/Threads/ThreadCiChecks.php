@@ -259,7 +259,7 @@ final class ThreadCiChecks
         $row = ThreadRepository::query()->where('thread_id', $task->thread_id)->where('repo', $task->repo)->first();
         $fixes = $row === null ? [] : app(KnownCiFixes::class)->forRow($row);
 
-        return $fixes === [] || count($fixes) < count(KnownCiFixes::failingNames($row->ci_checks ?? [])) ? null : KnownCiFixData::from(array_first($fixes));
+        return $fixes === [] || count($fixes) < count(KnownCiFixes::failingNames($row->ci_checks ?? [])) ? null : array_first(KnownCiFixData::all($fixes));
     }
 
     /**

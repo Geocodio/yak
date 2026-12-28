@@ -15,15 +15,21 @@ use App\Support\TaskPageUrl;
 final class KnownCiFixData
 {
     /**
-     * @return KnownCiFixShape
+     * The fixes by the same keys. The thread links are read once for all of them.
+     *
+     * @param  array<string, KnownCiFix>  $fixes
+     * @return array<string, KnownCiFixShape>
      */
-    public static function from(KnownCiFix $fix): array
+    public static function all(array $fixes): array
     {
-        return [
+        $taskIds = array_values(array_unique(array_map(fn (KnownCiFix $fix): int => $fix->taskId, array_filter($fixes, fn (KnownCiFix $fix): bool => $fix->pullRequestUrl === null))));
+        $threadUrls = $taskIds === [] ? [] : TaskPageUrl::forVisibleTaskIds($taskIds);
+
+        return array_map(fn (KnownCiFix $fix): array => [
             'state' => $fix->state,
             'number' => $fix->pullRequestNumber,
-            'url' => $fix->pullRequestUrl ?? TaskPageUrl::forVisibleTaskIds([$fix->taskId])[$fix->taskId],
+            'url' => $fix->pullRequestUrl ?? $threadUrls[$fix->taskId],
             'isAwaited' => $fix->isAwaited,
-        ];
+        ], $fixes);
     }
 }

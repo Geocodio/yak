@@ -294,7 +294,7 @@ final class ReviewStatusData
     private static function failedChecks(ThreadRepository $row): array
     {
         $blockers = [];
-        $fixes = array_map(KnownCiFixData::from(...), app(KnownCiFixes::class)->forRow($row));
+        $fixes = KnownCiFixData::all(app(KnownCiFixes::class)->forRow($row));
 
         foreach ($row->ci_checks ?? [] as $check) {
             // Yak's own review has a status of its own.
