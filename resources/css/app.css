@@ -248,7 +248,7 @@
     }
 }
 
-/* Text that Yak has not read fades to grey and back. One animation on the list, so every message in it stays in step. */
+/* Text that Yak has not read fades to the grey of secondary text, which stays readable, and back. One animation on the list, so every message in it stays in step. */
 .queued-fade {
     color: var(--text-2);
 }
@@ -266,7 +266,7 @@
     }
 
     50% {
-        color: color-mix(in srgb, var(--text-3) 85%, var(--panel));
+        color: var(--text-2);
     }
 }
 
