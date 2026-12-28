@@ -276,3 +276,20 @@ test.describe('the fallback Claude account', () => {
         await expect(page.getByTestId('account-secret')).toBeVisible();
     });
 });
+
+test('an arrow key takes the focus to the next effort before the account is saved', async ({ yak, page }) => {
+    await yak.open('settings/claude-accounts');
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    yak.answer('PATCH', /^\/settings\/claude-accounts\/\d+$/, async () => held);
+    await page.getByTestId(/^account-row-model-\d+$/).first().click();
+    const checked = page.getByRole('radio', { checked: true });
+    await checked.focus();
+    const start = await checked.getAttribute('data-testid');
+    await page.keyboard.press('ArrowRight');
+
+    await yak.waitForSent('PATCH', /^\/settings\/claude-accounts\/\d+$/);
+    await expect(checked).toHaveAttribute('data-testid', start!);
+    await expect(page.locator(`[data-testid="${start}"] + [role="radio"]`)).toBeFocused();
+    release();
+});
