@@ -102,7 +102,8 @@ it('takes no key that Claude can see to a public sub-thread that does not know i
     $child = publicTextChild($this->parent);
     expect(fn () => app(StackMessenger::class)->send($this->parent, $child, 'The password is hunter222!'))->toThrow(StackRuleViolation::class, 'a key that a person shared');
 
-    // A sub-thread that knows the key hides it and checks its pushes for it.
+    // A sub-thread that knows the key hides it and checks its pushes for it, so the brief may name it.
+    expect(publicTextChild($this->parent, 'acme/website', 'Sign in with hunter222!')->brief)->toContain('hunter222!');
     expect(app(ThreadSecrets::class)->bringsUnknownKey('hunter222!', $this->parent, publicTextChild($this->parent, 'acme/website')))->toBeFalse();
     $key->update(['is_for_public_repos' => true]);
     expect(app(ThreadSecrets::class)->bringsUnknownKey('hunter222!', $this->parent, $child))->toBeFalse();
