@@ -99,7 +99,8 @@ class ReviewAddressItem extends Model
 
     /**
      * The pushed fixes of each finding, the oldest first and one per turn, also the fixes of an earlier finding that it
-     * raises again.
+     * raises again. A fix that a person had reverted or made another way before a review refused it did not fail, so it is
+     * left out.
      *
      * @param  list<string>  $keys
      * @return array<string, Collection<int, ReviewAddressItem>> by item key
@@ -111,7 +112,14 @@ class ReviewAddressItem extends Model
         }
 
         $repeats = PrReviewFinding::repeatsOf($prUrl);
-        $fixed = self::query()->where('pr_url', $prUrl)->where('kind', self::KIND_FINDING)->where('status', 'fixed')->orderBy('id')->get()->toBase();
+        $rows = self::query()->where('pr_url', $prUrl)->where('kind', self::KIND_FINDING)
+            ->where(fn (Builder $query) => $query->where('status', 'fixed')->orWhere(fn (Builder $reverted) => $reverted->where('request', 'revert')->where('status', 'wont_fix')))
+            ->orderBy('id')->get()->toBase();
+        $fixed = $rows->filter(function (self $item) use ($rows): bool {
+            $next = $rows->first(fn (self $later): bool => $later->item_key === $item->item_key && $later->id > $item->id);
+
+            return $item->status === 'fixed' && ($item->review_answer !== null || $next?->isChangeOfFix() !== true);
+        });
         $fixes = [];
 
         foreach (array_filter($keys, fn (string $key): bool => str_starts_with($key, 'finding:')) as $key) {
@@ -128,6 +136,12 @@ class ReviewAddressItem extends Model
     public function scopeLastWordLast(Builder $query): void
     {
         $query->orderByRaw("case when status = 'queued' and request is null then 0 else 1 end")->orderBy('id');
+    }
+
+    /** Whether a person asked to revert a fix, or to make it with another option, which says nothing about a fix that failed. */
+    public function isChangeOfFix(): bool
+    {
+        return $this->request === 'revert' || str_starts_with((string) $this->request, 'option:');
     }
 
     public function isFromTeammate(): bool

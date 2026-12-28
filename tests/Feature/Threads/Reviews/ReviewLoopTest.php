@@ -687,3 +687,17 @@ it('settles the earlier copies of a finding with it when a person presses Don\'t
         ->and(($this->row)()->review_stopped_for)->toBeNull()
         ->and(ReviewStatusData::hasUnsettledFindings(($this->row)(), app(ThreadReviews::class)->rowFor($this->thread, 214, 'acme/app')))->toBeFalse();
 });
+
+it('counts no failed fix when a person changes a fix before a review refused it', function (string $request, string $status, ?string $answer, int $failed): void {
+    $item = fn (array $attributes) => ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$this->finding->id}", 'created_at' => now()->subHour(), 'task_run_id' => TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'completed'])->id, ...$attributes]);
+    $item(['status' => 'fixed', 'review_answer' => $answer]);
+    $item(['status' => $status, 'request' => $request]);
+    $item(['status' => 'fixed', 'request' => 'fix']);
+
+    expect(ReviewAddressItem::fixesOf($this->url, ["finding:{$this->finding->id}"])["finding:{$this->finding->id}"])->toHaveCount($failed);
+})->with([
+    'another option' => ['option:Stream it', 'fixed', null, 2],
+    'a revert' => ['revert', 'wont_fix', null, 1],
+    'another option after a review refused the fix' => ['option:Stream it', 'fixed', 'Still loads every row.', 3],
+    'a change that was not made' => ['option:Stream it', 'skipped', null, 2],
+]);
