@@ -64,6 +64,12 @@ final class ThreadCiChecks
         }
 
         [$task, $repository, $installationId] = $context;
+
+        // The stop card of a later request that failed says what happened last, whatever the checks of the finished work say.
+        if (ThreadRequestStatus::failedLaterRun($thread, $task) !== null) {
+            return null;
+        }
+
         $slug = $repository->github_full_name;
         $branch = (string) $task->branch_name;
         $defaultBranch = $repository->default_branch;

@@ -1,0 +1,140 @@
+<?php
+
+use App\Enums\TaskStatus;
+use App\Enums\ThreadBlockReason;
+use App\Enums\TurnMessageKind;
+use App\Enums\TurnMessageState;
+use App\Enums\TurnState;
+use App\Http\Resources\ThreadCardsData;
+use App\Jobs\Threads\RunThreadTaskActionJob;
+use App\Models\ActionRun;
+use App\Models\ClaudeAccount;
+use App\Models\Repository;
+use App\Models\TaskAttachment;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\ThreadTurnMessage;
+use App\Models\User;
+use App\Models\YakTask;
+use App\Services\Threads\ThreadCiChecks;
+use App\Services\Threads\ThreadList;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+
+require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
+
+beforeEach(function () {
+    $this->withoutVite();
+    Queue::fake();
+    Http::preventStrayRequests();
+    Repository::factory()->create(['slug' => 'web', 'is_active' => true]);
+    $this->user = User::factory()->create();
+    $this->thread = Thread::factory()->create(['repo' => 'web', 'claude_account_id' => ClaudeAccount::factory(), 'created_by_user_id' => $this->user->id, 'owner_user_id' => $this->user->id]);
+    $this->task = YakTask::factory()->success()->create(['thread_id' => $this->thread->id, 'repo' => 'web', 'started_by_user_id' => $this->user->id]);
+});
+
+/**
+ * A request that failed after the task was done, with the message that started it.
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function failedLaterRequest(array $attributes = [], ?string $intent = null): TaskRun
+{
+    $run = TaskRun::factory()->create([
+        'yak_task_id' => test()->task->id,
+        'thread_id' => test()->thread->id,
+        'turn_state' => TurnState::Completed,
+        'finished_at' => now(),
+        'assistant_turns' => 3,
+        'prompt' => 'Move the link to the right',
+        'last_result_event' => ['type' => 'result', 'is_error' => true, 'result' => 'API Error: 529 Overloaded'],
+        ...$attributes,
+    ]);
+    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => TurnMessageKind::Prompt, 'state' => TurnMessageState::Completed, 'text' => 'Move the link to the right', 'intent' => $intent, 'author_user_id' => test()->user->id]);
+
+    return $run;
+}
+
+/** Presses Retry and runs its job. */
+function pressRetryOnFailedRequest(): ?TaskRun
+{
+    fakeTurnCollaborators();
+    test()->actingAs(test()->user)->post(route('threads.retry', test()->thread))->assertRedirect();
+    runPushedJobs(RunThreadTaskActionJob::class);
+
+    return TaskRun::query()->where('thread_id', test()->thread->id)->latest('id')->first();
+}
+
+it('says why the last request failed on the card, with Retry', function (array $attributes, string $summary, ?string $detail) {
+    failedLaterRequest($attributes);
+
+    $cards = ThreadCardsData::for($this->thread->refresh(), $this->user);
+
+    expect($cards['card'])->toBe('stopped')
+        ->and($cards['stopped'])->toMatchArray(['summary' => $summary, 'detail' => $detail])
+        ->and($cards['actions']['canRetry'])->toBeTrue()
+        ->and(ThreadCiChecks::for($this->thread, $this->user))->toBeNull();
+})->with([
+    'an API error' => [[], 'Yak ran into a problem on its side and stopped before finishing.', 'API Error: 529 Overloaded'],
+    'a runner failure in plain words, over the raw API error' => [['turn_state' => TurnState::Failed, 'runner_failure' => ['category' => 'proxy_rejected', 'summary' => 'Claude refused the credentials.', 'detail' => 'refused twice']], 'Claude refused the credentials.', 'refused twice'],
+    'no result at all' => [['turn_state' => TurnState::Failed, 'last_result_event' => null], 'Yak ran into a problem on its side and stopped before finishing.', 'Claude Code stopped without sending a result, and the runner reported no error.'],
+    'a turn that broke off after a reply' => [['turn_state' => TurnState::Failed, 'last_result_event' => ['type' => 'result', 'is_error' => false, 'result' => 'All done']], 'Yak ran into a problem on its side and stopped before finishing.', 'The turn ended before Claude finished.'],
+    'walkthrough checks' => [['last_result_event' => ['type' => 'result', 'is_error' => false, 'result' => 'Visual capture: failed', 'walkthrough_checks_failed' => true]], 'The walkthrough checks still fail, so Yak did not record a video.', null],
+]);
+
+it('shows no card while a newer turn works, on a blocked thread or after a request that went well', function (Closure $change) {
+    $run = failedLaterRequest();
+    $change($this->thread, $run);
+
+    $cards = ThreadCardsData::for($this->thread->refresh(), $this->user);
+
+    expect($cards['stopped'])->toBeNull()->and($cards['actions']['canRetry'])->toBeFalse();
+})->with([
+    'newer turn' => [fn (Thread $thread) => TaskRun::factory()->create(['thread_id' => $thread->id, 'turn_state' => TurnState::Running])],
+    'blocked' => [fn (Thread $thread) => $thread->forceFill(['blocked_reason' => ThreadBlockReason::UsageLimit])->save()],
+    'went well' => [fn (Thread $thread, TaskRun $run) => $run->update(['last_result_event' => ['is_error' => false, 'result' => 'Done']])],
+]);
+
+it('names the reason in the thread list', function () {
+    failedLaterRequest(['turn_state' => TurnState::Failed, 'runner_failure' => ['category' => 'proxy_rejected', 'summary' => 'Claude refused the credentials.', 'detail' => 'refused twice']]);
+
+    expect(ThreadList::rowFor($this->user, $this->thread))->toMatchArray(['needsYouLabel' => 'Failed', 'needsYouDetail' => 'Claude refused the credentials.']);
+});
+
+it('goes on in the same conversation on Retry and keeps the finished task', function () {
+    $failed = failedLaterRequest();
+
+    $run = pressRetryOnFailedRequest();
+
+    expect($run->id)->not->toBe($failed->id)
+        ->and($run->prompt)->toEndWith("\n\nContinue.")
+        ->and($run->driver_user_id)->toBe($this->user->id)
+        ->and($this->task->refresh()->status)->toBe(TaskStatus::Success)
+        ->and(ActionRun::query()->where('kind', 'task.retry')->sole()->status)->toBe('done');
+});
+
+it('sends a request that Claude never read again, with its files', function () {
+    $failed = failedLaterRequest(['turn_state' => TurnState::Failed, 'assistant_turns' => 0, 'last_result_event' => null]);
+    $attachment = TaskAttachment::factory()->create(['yak_task_id' => $this->task->id, 'thread_turn_message_id' => ThreadTurnMessage::query()->where('task_run_id', $failed->id)->value('id')]);
+
+    $run = pressRetryOnFailedRequest();
+
+    expect($run->prompt)->toContain('Move the link to the right')
+        ->and($attachment->refresh()->thread_turn_message_id)->toBe(ThreadTurnMessage::query()->where('uuid', $run->prompt_uuid)->value('id'));
+});
+
+it('records the walkthrough again when the recording failed', function () {
+    failedLaterRequest(['last_result_event' => ['is_error' => false, 'result' => 'Visual capture: failed', 'walkthrough_checks_failed' => true]], 'record_walkthrough');
+
+    $run = pressRetryOnFailedRequest();
+
+    expect(ThreadTurnMessage::query()->where('uuid', $run->prompt_uuid)->sole())->toMatchArray(['intent' => 'record_walkthrough', 'text' => 'Record a walkthrough']);
+});
+
+it('still refuses Retry on a thread where nothing failed', function () {
+    $done = failedLaterRequest(['last_result_event' => ['is_error' => false, 'result' => 'Done']]);
+
+    expect(pressRetryOnFailedRequest()->id)->toBe($done->id)
+        ->and(ActionRun::query()->where('kind', 'task.retry')->sole())->toMatchArray(['status' => 'failed', 'message' => 'This task cannot be retried right now.']);
+});

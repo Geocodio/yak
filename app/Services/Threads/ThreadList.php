@@ -43,6 +43,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\DeployDrain;
 use App\Services\Stacks\SubThreadState;
+use App\Services\Tasks\TaskStopSummary;
 use App\Services\Threads\ExistingWork\OpenWorkList;
 use App\Services\Threads\PullRequests\ConflictFixes;
 use App\Services\Threads\Reviews\ReviewWork;
@@ -538,6 +539,12 @@ class ThreadList
             // Of the result only whether it is an error: the rest holds the whole reply.
             ->each(fn (TaskRun $run) => $run->setAttribute('last_result_event', ['is_error' => in_array((string) $run->getAttribute('is_error_result'), ['true', '1'], true), 'walkthrough_checks_failed' => in_array((string) $run->getAttribute('checks_failed_result'), ['true', '1'], true)]))
             ->keyBy('id');
+        $failedRunIds = $runs->filter(fn (TaskRun $run): bool => $run->endedInError())->keys()->all();
+
+        if ($failedRunIds !== []) {
+            TaskRun::query()->whereIn('id', $failedRunIds)->get()->each(fn (TaskRun $run) => $runs->get($run->id)?->setAttribute('failure_summary', TaskStopSummary::forRun($run)['summary']));
+        }
+
         // Agents run on after Claude's reply: a thread with one still working shows as running.
         $withAgents = ! ThreadAgent::isEnabled() ? collect() : ThreadAgent::query()->running()->whereIn('thread_id', $threads->pluck('id')->all())->distinct()->pluck('thread_id')->flip();
         $threads->each(fn (Thread $thread) => $thread->setAttribute('has_running_agents', $withAgents->has($thread->id)));
@@ -1507,7 +1514,11 @@ class ThreadList
     private static function needsYouDetail(Thread $thread, ?string $label, ?array $wait, ?TaskRun $run): ?string
     {
         return match (true) {
-            $label === self::FAILED_LABEL => WalkthroughTurn::hasFailedChecks($run) ? WalkthroughTurn::CHECKS_FAILED_DETAIL : Str::limit((string) $thread->tasks->last()?->error_log, 200),
+            $label === self::FAILED_LABEL => match (true) {
+                WalkthroughTurn::hasFailedChecks($run) => WalkthroughTurn::CHECKS_FAILED_DETAIL,
+                $thread->tasks->last()?->status === TaskStatus::Failed => Str::limit((string) $thread->tasks->last()->error_log, 200),
+                default => Str::limit((string) $run?->getAttribute('failure_summary'), 200),
+            },
             $label === self::BLOCKED_LABEL => match ($thread->blocked_reason) {
                 ThreadBlockReason::UsageLimit => 'Usage limit reached',
                 ThreadBlockReason::CredentialExposure => 'A credential was exposed',

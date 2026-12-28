@@ -5,7 +5,10 @@ namespace App\Services\Tasks;
 use App\DataTransferObjects\TaskStop;
 use App\Enums\StopKind;
 use App\Enums\TaskStatus;
+use App\Models\TaskRun;
 use App\Models\YakTask;
+use App\Services\Threads\TurnResult;
+use App\Services\Walkthroughs\WalkthroughTurn;
 use Illuminate\Support\Str;
 
 /**
@@ -40,6 +43,39 @@ final class TaskStopSummary
             'isRestartedForUpdate' => $isRestartedForUpdate,
             'stoppedAt' => $task->completed_at?->toIso8601String(),
         ];
+    }
+
+    /**
+     * Why a request failed that came after the task was done: the task keeps its success, so only the run says it.
+     *
+     * @return array{kind: string, summary: string, detail: string|null, nextStep: string, isWaitingForSetup: bool, isSandboxOutOfMemory: bool, isRestartedForUpdate: bool, stoppedAt: string|null}
+     */
+    public static function forRun(TaskRun $run): array
+    {
+        $stop = self::stopOfRun($run);
+
+        return [
+            'kind' => $stop->kind->value,
+            'summary' => $stop->summary,
+            'detail' => $stop->detail === '' ? null : Str::limit($stop->detail, 2000),
+            'nextStep' => 'Press Retry and Yak goes on from here, or send a message.',
+            'isWaitingForSetup' => false,
+            'isSandboxOutOfMemory' => TaskStop::isSandboxOutOfMemoryStop($stop->summary),
+            'isRestartedForUpdate' => false,
+            'stoppedAt' => $run->finished_at?->toIso8601String(),
+        ];
+    }
+
+    private static function stopOfRun(TaskRun $run): TaskStop
+    {
+        if (WalkthroughTurn::hasFailedChecks($run)) {
+            return new TaskStop(StopKind::YakStopped, 'The walkthrough checks still fail, so Yak did not record a video.', '');
+        }
+
+        $result = TurnResult::toAgentRunResult($run);
+
+        // A turn that broke off after a reply holds that reply as its result, which is no reason.
+        return $result->isError ? $result->stop() : TaskStop::yakSideProblem($run->error_message ?? 'The turn ended before Claude finished.');
     }
 
     private static function nextStep(StopKind $kind, ?string $source, bool $isSandboxOutOfMemory, bool $isRestartedForUpdate): string

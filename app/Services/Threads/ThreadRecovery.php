@@ -10,9 +10,12 @@ use App\Enums\TurnState;
 use App\Exceptions\ThreadActionRefused;
 use App\Jobs\RetryThreadRestoreJob;
 use App\Models\PendingSteeringMessage;
+use App\Models\TaskAttachment;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Stacks\StackActions;
 use App\Services\Stacks\StackListing;
@@ -20,9 +23,13 @@ use App\Services\Stacks\SubThreadState;
 use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\Preview\ThreadPreviewRestore;
+use App\Services\Threads\PullRequests\OpenPullRequest;
+use App\Services\Walkthroughs\WalkthroughTurn;
+use App\YakPromptBuilder;
+use Closure;
 
 /**
- * Getting a thread going again: continue after a guard stop and retry a failed restore.
+ * Getting a thread going again: continue after a guard stop, retry a request that failed and retry a failed restore.
  * Shared by the web controllers and the app API.
  */
 class ThreadRecovery
@@ -62,11 +69,60 @@ class ThreadRecovery
             throw ThreadActionRefused::because(ThreadActionRefused::NOTHING_TO_CONTINUE, 'There is nothing to continue.');
         }
 
+        return $this->startAfter($thread, $lastRun, $head, $user, 'Continue.', 'Continue.');
+    }
+
+    /**
+     * Starts a turn that goes on after a request that failed once the work was done. A recording is recorded again. A
+     * request Claude never read goes along with its files, because the session does not hold it.
+     *
+     * @throws ThreadActionRefused
+     */
+    public function retryFailedRequest(Thread $thread, TaskRun $failedRun, User $user): TaskRun
+    {
+        $head = $thread->headTask() ?? throw ThreadActionRefused::because(ThreadActionRefused::NOTHING_TO_CONTINUE, 'There is nothing to continue.');
+        $recordingIntent = app(WalkthroughTurn::class)->recordingIntent($failedRun);
+
+        if ($recordingIntent === 'record_walkthrough_and_open_pr') {
+            app(OpenPullRequest::class)->assertMayPublish($thread, $user);
+        }
+
+        if ($recordingIntent !== null) {
+            return $this->startAfter($thread, $failedRun, $head, $user, YakPromptBuilder::recordWalkthroughPrompt(skipsFilming: $thread->walkthrough_filming_skipped_at !== null), 'Record a walkthrough', $recordingIntent, queuesAdvance: true);
+        }
+
+        if ((int) $failedRun->getAttribute('assistant_turns') > 0) {
+            return $this->startAfter($thread, $failedRun, $head, $user, 'Continue.', 'Continue.', queuesAdvance: true);
+        }
+
+        return $this->startAfter(
+            $thread,
+            $failedRun,
+            $head,
+            $user,
+            "Continue. The last turn ended before you read its request, which was:\n\n{$failedRun->prompt}",
+            'Continue.',
+            storeAttachments: function (ThreadTurnMessage $message) use ($failedRun): void {
+                TaskAttachment::query()->withoutGlobalScopes()
+                    ->whereIn('thread_turn_message_id', ThreadTurnMessage::query()->where('task_run_id', $failedRun->id)->select('id'))
+                    ->update(['thread_turn_message_id' => $message->id]);
+            },
+            queuesAdvance: true,
+        );
+    }
+
+    /**
+     * @param  (Closure(ThreadTurnMessage): void)|null  $storeAttachments
+     *
+     * @throws ThreadActionRefused
+     */
+    private function startAfter(Thread $thread, TaskRun $lastRun, YakTask $head, User $user, string $prompt, string $shownText, ?string $intent = null, ?Closure $storeAttachments = null, bool $queuesAdvance = false): TaskRun
+    {
         try {
             // The button goes on with what the stopped turn did, so it lifts no limit of an automation that a person's own request had not lifted.
             $keepsLimits = TurnRequester::keepsAutomationLimits($lastRun);
 
-            return $this->turns->start($head, 'Continue.', $user, null, shownText: 'Continue.', speaker: TurnSpeaker::person($user, $keepsLimits ? PendingSteeringMessage::AUTOMATION_SOURCE : null));
+            return $this->turns->start($head, $prompt, $user, null, shownText: $shownText, intent: $intent, storeAttachments: $storeAttachments, speaker: TurnSpeaker::person($user, $keepsLimits ? PendingSteeringMessage::AUTOMATION_SOURCE : null), queuesAdvance: $queuesAdvance);
         } catch (HeldStepWaits) {
             throw HoldAnswerers::refusal($thread, $user);
         } catch (ThreadBusy) {

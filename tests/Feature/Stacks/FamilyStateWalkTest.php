@@ -156,10 +156,10 @@ it('a family says the same in every place after each step', function () {
     expectEverywhere($parent, $website, $jane, 'working', 'Working', 'working');
     expectEverywhere($parent, $website, $priya, 'working', 'Working', 'working');
 
-    // The turn fails, and a person starts it again. The other sub-thread fails in its first turn, so its page has the stop card.
+    // The turn fails, and a person starts it again. The other sub-thread fails in its first turn. Both pages have the stop card.
     endWalkingTurn($website, TurnState::Failed);
     $expectNewKey();
-    expectEverywhere($parent, $website, $jane, 'failed', 'Failed', 'stopped');
+    expectEverywhere($parent, $website, $jane, 'failed', 'Failed', 'stopped', hasStopCard: true);
     expect(collect(ThreadList::rowFor($jane, $parent->fresh())['children'])->firstWhere('name', 'Website')['isFailed'])->toBeTrue();
     endWalkingTurn($docs, TurnState::Failed);
     $expectNewKey();
