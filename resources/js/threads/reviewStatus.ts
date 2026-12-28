@@ -81,7 +81,7 @@ function stopWords({ stop, counts }: ReviewStatus): { title: string; detail: str
     const didNotWork = (count: number): string => `${plural(count, 'fix', 'fixes')} did not work`;
 
     switch (stop?.reason) {
-        case 'returned': return { title: `${plural(stop.count, 'fix needs', 'fixes need')} your call`, detail: counts.newCommits > 0 ? null : 'Everything else is fixed and checked' };
+        case 'returned': return { title: `${plural(stop.count, 'fix needs', 'fixes need')} your call`, detail: counts.newCommits > 0 || counts.stuck > stop.count ? null : 'Everything else is fixed and checked' };
         case 'rounds': return { title: left, detail: `Stopped after ${plural(stop.rounds, 'round')}` };
         case 'no_push': return { title: `${plural(stop.count, 'fix is', 'fixes are')} not on GitHub`, detail: `Yak could not push ${stop.count === 1 ? 'it' : 'them'}` };
         case 'failed': return { title: 'Yak stopped while fixing', detail: left };

@@ -48,6 +48,7 @@ test('a stop with open items says what happened to them', () => {
 
     assert.deepEqual(stopped('returned', 2), ['2 fixes need your call', 'Everything else is fixed and checked']);
     assert.deepEqual(words({ key: 'needs_you', stop: { reason: 'returned', count: 1, rounds: 2 }, counts: { stuck: 1, newCommits: 1 } }), ['1 fix needs your call', null]);
+    assert.deepEqual(words({ key: 'needs_you', stop: { reason: 'returned', count: 1, rounds: 2 }, counts: { stuck: 2 } }), ['1 fix needs your call', null]);
     assert.deepEqual(stopped('rounds', 2, 3), ['2 not fixed', 'Stopped after 3 rounds']);
     assert.deepEqual(stopped('no_push', 2), ['2 fixes are not on GitHub', 'Yak could not push them']);
     assert.deepEqual(stopped('no_push', 1), ['1 fix is not on GitHub', 'Yak could not push it']);
