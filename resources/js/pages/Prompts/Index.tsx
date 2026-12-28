@@ -209,7 +209,7 @@ export default function Index({ prompts: groups, prompt, fixtures, fixtureIndex:
                 <div className="flex min-w-0 flex-1 flex-col">
                     {suggestion !== null && (
                         <div className="border-b border-hair bg-accent-soft px-4 py-2 text-[12.5px]" data-testid="prompt-suggestion">
-                            <strong className="font-semibold">Suggested change: {suggestion.title}.</strong> {suggestion.content === null ? 'The prompt changed since the suggestion was made, so apply the edit by hand.' : 'The editor holds the prompt with the change made. Check it, then save.'}
+                            <strong className="font-semibold">Suggested change: {suggestion.title}.</strong> {suggestion.content === null ? 'The edit does not fit the prompt as it is now, so make it by hand.' : 'The editor holds the prompt with the change made. Check it, then save.'}
                             <span className="mt-0.5 block text-muted">{suggestion.why}</span>
                         </div>
                     )}
