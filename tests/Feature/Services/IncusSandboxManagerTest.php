@@ -996,9 +996,9 @@ it('destroys a sandbox on the server that holds it', function () {
 it('cleanupStale deletes stopped and orphaned task containers of a reachable runner by their joined name', function () {
     reachableServer('runner-1');
     config()->set('yak.sandbox.servers', 'runner-1,runner-2');
-    YakTask::factory()->create(['id' => 8, 'status' => TaskStatus::Running]);
-    YakTask::factory()->create(['id' => 7, 'status' => TaskStatus::Failed]);
-    YakTask::factory()->create(['id' => 6, 'status' => TaskStatus::Cancelled]);
+    YakTask::factory()->create(['id' => 8, 'status' => TaskStatus::Running, 'sandbox_host' => 'runner-1']);
+    YakTask::factory()->create(['id' => 7, 'status' => TaskStatus::Failed, 'sandbox_host' => 'runner-1']);
+    YakTask::factory()->create(['id' => 6, 'status' => TaskStatus::Cancelled, 'sandbox_host' => 'runner-1']);
     Process::fake([
         'incus list --format csv -c n,s 2>/dev/null' => Process::result(''),
         "'incus' 'list' 'runner-1:' *" => Process::result("task-9,STOPPED\ntask-8,RUNNING\ntask-7,RUNNING\ntask-6,RUNNING\ndeploy-1,STOPPED\nyak-thread-3,STOPPED\n"),
@@ -1065,6 +1065,38 @@ it('cleanupStale leaves a server whose delete times out and goes on with the nex
     Process::assertRan(['incus', 'delete', 'runner-2:task-9', '--force']);
     Exceptions::assertReportedCount(1);
 });
+
+it('cleanupStale deletes the sandbox of a task that moved to another server and keeps the current one', function (?string $current, string|array $leftover, string|array $kept) {
+    reachableServer('runner-1');
+    config()->set('yak.sandbox.servers', 'runner-1');
+    YakTask::factory()->create(['id' => 8, 'status' => TaskStatus::Running, 'sandbox_host' => $current]);
+    Process::fake([
+        'incus list --format csv -c n,s 2>/dev/null' => Process::result("task-8,RUNNING\n"),
+        "'incus' 'list' 'runner-1:' *" => Process::result("task-8,RUNNING\n"),
+        '*' => Process::result(),
+    ]);
+
+    expect(app(IncusSandboxManager::class)->cleanupStale())->toBe(1);
+    Process::assertRan($leftover);
+    Process::assertNotRan($kept);
+})->with([
+    'moved to the main server' => ['local', ['incus', 'delete', 'runner-1:task-8', '--force'], 'incus delete task-8 --force'],
+    'an empty server is the main server' => [null, ['incus', 'delete', 'runner-1:task-8', '--force'], 'incus delete task-8 --force'],
+    'moved to a runner' => ['runner-1', 'incus delete task-8 --force', ['incus', 'delete', 'runner-1:task-8', '--force']],
+]);
+
+it('cleanupStale keeps a stopped sandbox that a task still makes on that server', function (string $server) {
+    reachableServer('runner-1');
+    config()->set('yak.sandbox.servers', 'runner-1');
+    YakTask::factory()->create(['id' => 8, 'status' => TaskStatus::Running, 'sandbox_host' => $server]);
+    Process::fake([
+        'incus list --format csv -c n,s 2>/dev/null' => Process::result($server === 'local' ? "task-8,STOPPED\n" : ''),
+        "'incus' 'list' 'runner-1:' *" => Process::result($server === 'runner-1' ? "task-8,STOPPED\n" : ''),
+        '*' => Process::result(),
+    ]);
+
+    expect(app(IncusSandboxManager::class)->cleanupStale())->toBe(0);
+})->with(['local', 'runner-1']);
 
 /** @return array{YakTask, Repository} a task and a repository with a template that runner-1 holds */
 function taskWithCopyOnRunner(): array

@@ -823,10 +823,9 @@ SH;
      * Delete leftover task and deployment sandbox containers.
      *
      * Covers five cases:
-     *  - STOPPED task-* containers (normal leftovers from completed jobs)
-     *  - RUNNING task-* containers whose YakTask is in a terminal state
-     *    (orphans from worker hard-kills on timeout — the `finally` block
-     *    never got a chance to destroy the container)
+     *  - stopped or running task-N containers whose YakTask is over, is
+     *    gone, or names another server (a worker was killed, or the task
+     *    moved on while its server did not answer)
      *  - deploy-* containers with no matching branch_deployments row
      *    (the row was deleted but DestroyDeploymentJob never ran or
      *    failed mid-way)
@@ -851,14 +850,7 @@ SH;
             $status = trim($parts[1] ?? '');
 
             if (str_starts_with($name, 'task-')) {
-                if ($status === 'STOPPED') {
-                    Process::timeout(self::DELETE_TIMEOUT)->run("incus delete {$name} --force");
-                    $deleted++;
-
-                    continue;
-                }
-
-                if ($status === 'RUNNING' && $this->isOrphaned($name)) {
+                if (($status === 'STOPPED' || $status === 'RUNNING') && $this->isOrphaned($name, SandboxReference::LOCAL)) {
                     Log::channel('yak')->warning('Cleaning up orphaned sandbox', [
                         'container' => $name,
                     ]);
@@ -899,7 +891,7 @@ SH;
     }
 
     /**
-     * Deletes the stopped and the orphaned task-* containers of a runner server. A runner is less
+     * Deletes the orphaned task-* containers of a runner server. A runner is less
      * trusted than the main server: only exact task names pass, and no shell runs. A failed listing
      * or delete does not end the pass of the other servers.
      */
@@ -924,7 +916,7 @@ SH;
             $name = $fields[0];
             $status = $fields[1] ?? '';
 
-            if (preg_match('/^task-\d+$/D', $name) !== 1 || ! ($status === 'STOPPED' || ($status === 'RUNNING' && $this->isOrphaned($name)))) {
+            if (! ($status === 'STOPPED' || $status === 'RUNNING') || ! $this->isOrphaned($name, $server)) {
                 continue;
             }
 
@@ -1013,18 +1005,19 @@ SH;
     }
 
     /**
-     * True when a task-* container's YakTask no longer exists or has
-     * reached a state where no sandbox should legitimately be running.
+     * True when the YakTask of a task-N container on a server is gone, is
+     * over, or names another server. A stopped container of a live task on its
+     * own server is one that is still being made. Any other name is false.
      */
-    private function isOrphaned(string $containerName): bool
+    private function isOrphaned(string $containerName, string $server): bool
     {
-        if (! preg_match('/^task-(\d+)$/', $containerName, $matches)) {
+        if (! preg_match('/^task-(\d+)$/D', $containerName, $matches)) {
             return false;
         }
 
-        $task = YakTask::find((int) $matches[1]);
+        $task = YakTask::query()->withoutGlobalScopes()->find((int) $matches[1]);
 
-        if ($task === null) {
+        if ($task === null || ($task->sandbox_host ?: SandboxReference::LOCAL) !== $server) {
             return true;
         }
 
