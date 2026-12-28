@@ -623,5 +623,5 @@ test('the templates are loaded once for all runners', function (): void {
 
     app(TemplateCopyQueue::class)->copiesEverywhere();
 
-    expect(collect(DB::getQueryLog())->filter(fn (array $query): bool => str_contains($query['query'], '"sandbox_snapshot" is not null')))->toHaveCount(1);
+    expect(collect(DB::getQueryLog())->filter(fn (array $query): bool => preg_match('/["`]sandbox_snapshot["`] is not null/', $query['query']) === 1))->toHaveCount(1);
 });
