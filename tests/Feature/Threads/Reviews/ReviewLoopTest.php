@@ -626,14 +626,21 @@ it('starts no fix for a nit beside a finding that two fixes did not solve', func
     expect(($this->loop)()->nextStep(($this->row)()))->toMatchArray(['step' => 'stop', 'reason' => 'returned']);
 });
 
-it('reviews the fix that a person asked for in the thread, and stops again when nothing was pushed', function (bool $hasPushed, string $step): void {
+it('reviews the fix that a person asked for in the thread after the quiet period, and stops again when nothing was pushed', function (bool $hasPushed, int $quietMinutes, array $step, string $status): void {
     returnedFinding($this);
-    ($this->row)()->update(['review_stopped_for' => 'returned', 'review_rounds' => 2, 'review_fix_base_sha' => str_repeat('c', 40), ...($hasPushed ? ['pull_request_head_sha' => str_repeat('b', 40)] : [])]);
+    $this->travelTo(now()->addHour());
+    TaskRun::query()->where('thread_id', $this->thread->id)->update(['finished_at' => now()->subMinutes($quietMinutes)]);
+    ($this->row)()->forceFill(['review_stopped_for' => 'returned', 'review_rounds' => 2, 'review_fix_base_sha' => str_repeat('c', 40), ...($hasPushed ? ['pull_request_head_sha' => str_repeat('b', 40), 'pull_request_head_moved_at' => now()->subMinutes($quietMinutes)] : [])])->saveQuietly();
 
     ($this->loop)()->personActed($this->url);
 
-    expect(($this->loop)()->nextStep(($this->row)())['step'])->toBe($step);
-})->with([[true, 'review'], [false, 'stop']]);
+    expect(($this->loop)()->nextStep(($this->row)()))->toMatchArray($step)
+        ->and(ReviewStatusData::for(($this->row)())['key'])->toBe($status);
+})->with([
+    'pushed a moment ago' => [true, 2, ['step' => 'wait', 'reason' => 'quiet'], 'unreviewed_commits'],
+    'pushed and quiet since' => [true, 10, ['step' => 'review'], 'reviewing'],
+    'nothing pushed' => [false, 2, ['step' => 'stop', 'reason' => 'returned'], 'needs_you'],
+]);
 
 it('counts what the next turn takes until that turn has started, not what the last one did', function (): void {
     returnedFinding($this);

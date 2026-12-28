@@ -273,7 +273,7 @@ class ReviewLoop
 
             // Commits since that review can hold the fix a person asked for in the thread, so they are reviewed first too.
             if (! $pressed && $this->fixableItems($row, $items) === []) {
-                return $review['isBehindHead'] && ! $this->isHeadSkipped($row) ? self::step('review') : self::step('stop', 'returned');
+                return $review['isBehindHead'] && ! $this->isHeadSkipped($row) ? $this->afterReviewTask($thread, $row, $url) : self::step('stop', 'returned');
             }
 
             if (! $pressed && (int) $row->review_rounds >= self::MAX_ROUNDS) {

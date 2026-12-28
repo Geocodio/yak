@@ -200,6 +200,8 @@ final class ReviewStatusData
         $key = match (true) {
             $counts['questions'] > 0 || $counts['stuck'] > 0 => 'needs_you',
             $counts['replies'] > 0 => 'reply',
+            // Open findings that wait for a person can be fixed by the commits this review waits to read.
+            $reviewAt !== null => 'unreviewed_commits',
             $counts['toFix'] > 0 => 'blocked',
             $review['reviewedSha'] === null => 'not_reviewed',
             $review['isBehindHead'] => 'unreviewed_commits',
