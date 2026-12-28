@@ -14,6 +14,7 @@ test('an open pull request says what it waits for', () => {
     assert.deepEqual(pullRequestWords(link('open'), { review: review('ready', 'good') }), { text: 'Ready to merge', tone: 'ok' });
     assert.deepEqual(pullRequestWords(link('open'), { review: review('reviewing', 'work') }), { text: 'Reviewing', tone: 'info', isWorking: true });
     assert.deepEqual(pullRequestWords(link('open'), { review: review('reviewed', 'you', { blockers: [{ kind: 'conflict', name: null }] }) }), { text: 'Merge conflict', tone: 'fail' });
+    assert.deepEqual(pullRequestWords(link('open', 'failing'), { review: review('reviewed', 'work', { blockers: [{ kind: 'checks', name: 'Audit', url: 'https://x', fix: { state: 'merged', number: 9, url: 'https://y', isAwaited: true } }] }) }), { text: 'Updating this branch', tone: 'info', isWorking: true });
     assert.deepEqual(pullRequestWords(link('open'), { review: review('needs_you', 'you', { counts: { ...review('ready', 'good').counts, questions: 2 } }) }), { text: '2 questions for you', tone: 'accent' });
     assert.deepEqual(pullRequestWords(link('open'), { isMerging: true, review: review('ready', 'good') }), { text: 'Merging', tone: 'info', isWorking: true });
     assert.deepEqual(pullRequestWords(link('draft')), { text: 'Draft', tone: 'muted' });

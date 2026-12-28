@@ -11,7 +11,8 @@ const QUIET_REVIEWS: ReviewStatus['key'][] = ['off', 'skipped', 'not_reviewed', 
 
 function reviewWords(status: ReviewStatus): PullRequestWords {
     const text = chipText(status);
-    const isBroken = status.key === 'failed' || (status.key === 'reviewed' && ['checks', 'conflict'].includes(status.blockers[0]?.kind));
+    // Yak works on a failed check by itself when it updates the branch with a merged fix.
+    const isBroken = status.key === 'failed' || (status.key === 'reviewed' && status.tone !== 'work' && ['checks', 'conflict'].includes(status.blockers[0]?.kind));
 
     if (isBroken) {
         return { text, tone: 'fail' };
