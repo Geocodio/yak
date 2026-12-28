@@ -8,7 +8,7 @@ import { order as orderQueue, resume as resumeQueue } from '@/routes/threads/que
 import { destroy as destroyQueued, update as updateQueued } from '@/routes/threads/queued-messages';
 import { raiseDecision, refusalOf } from '@/threads/decisions/decisionsApi';
 import type { UnsentMessage } from '@/threads/outbox/outbox';
-import { groupQueued, VISIBLE_QUEUED } from '@/threads/queue/queuedGroups';
+import { groupQueued, isWrittenByYak, speakerOf, VISIBLE_QUEUED } from '@/threads/queue/queuedGroups';
 import { pauseLine, previewLine, requestsWaiting } from '@/threads/queue/queueLabels';
 import type { ThreadQueue, ThreadQueuedMessage } from '@/types/threads';
 
@@ -134,19 +134,19 @@ export function QueuedMessages({ threadId, messages, arriving, viewer, queue, is
             )}
             {groupQueued(isFolded ? rows.slice(0, VISIBLE_QUEUED) : rows).map((group) => {
                 const [first] = group.messages;
-                const name = first.author?.name ?? first.authorName ?? 'Yak';
+                const { name, person } = speakerOf(first);
                 const count = group.messages.length;
                 const label = first.mode === 'steer'
                     ? 'Yak reads it at its next step'
                     : [
                         `${count === 1 ? 'Queued' : `${count} queued`}${first.sourceLabel === null ? '' : ` via ${first.sourceLabel}`}`,
-                        isOnComputer ? 'waits until the thread is back' : group.messages.some(canSend) ? (isTouch ? 'tap to send now' : 'click to send now') : first.source === 'github_review' ? 'gets its own turn' : null,
+                        isOnComputer ? 'waits until the thread is back' : group.messages.some(canSend) ? (isTouch ? 'tap to send now' : 'click to send now') : isWrittenByYak(first) ? 'starts after the current work' : first.source === 'github_review' ? 'gets its own turn' : null,
                     ].filter((part) => part !== null).join(' · ');
 
                 return (
                     <div key={group.key} className="flex gap-3">
                         <span className="mt-0.5 shrink-0 opacity-70">
-                            <PersonAvatar name={name} avatarUrl={first.author?.avatarUrl ?? null} size={24} colour={first.author?.colour ?? null} initials={first.author?.initials} />
+                            <PersonAvatar name={name} avatarUrl={person?.avatarUrl ?? null} size={24} colour={person?.colour ?? null} initials={person?.initials} />
                         </span>
                         <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-baseline gap-x-2 text-[12px]">

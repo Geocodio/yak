@@ -104,6 +104,16 @@ test('offers to send now only what a running turn can take', async ({ yak, page 
     await expect(page.locator('[data-testid^="queued-message-send-"]')).toHaveCount(0);
 });
 
+test('shows a report from sub-threads as text of Yak, not of the person it runs for', async ({ yak, page }) => {
+    await yak.open('thread/queue/waiting', (props) => {
+        props.queuedMessages = [waiting(1, 'Results from sub-threads', { source: 'stack', canSteer: false, canSwitch: false, canRemove: false, canEditText: false })];
+    });
+
+    await expect(page.getByTestId('thread-queued-messages')).toContainText('Queued · starts after the current work');
+    await expect(page.getByTestId('thread-queued-messages')).toContainText('Yak');
+    await expect(page.getByTestId('thread-queued-messages')).not.toContainText('Jane Cooper');
+});
+
 test('folds what comes after the first five', async ({ yak, page }) => {
     await yak.open('thread/queue/waiting', (props) => {
         for (const id of [2, 3, 4, 5, 6, 7]) {
