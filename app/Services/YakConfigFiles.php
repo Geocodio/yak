@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\DataTransferObjects\ConfigSnapshot;
 use App\Models\Repository;
 use Symfony\Component\Yaml\Yaml;
 
@@ -16,9 +17,11 @@ class YakConfigFiles
     ) {}
 
     /**
+     * An `AGENTS.md` that the repository already has stays as it is.
+     *
      * @return array{files: array<string, string>, checksLostAppPin: list<string>}
      */
-    public function forMigration(Repository $repository): array
+    public function forMigration(Repository $repository, ConfigSnapshot $snapshot): array
     {
         $policy = $repository->reviewPolicy();
         $checks = array_merge($policy['required_checks'], $policy['required_statuses']);
@@ -43,7 +46,7 @@ class YakConfigFiles
         }
 
         $instructions = trim((string) $repository->agent_instructions);
-        if ($instructions !== '') {
+        if ($instructions !== '' && $snapshot->file('AGENTS.md') === null) {
             $this->assertValid('AGENTS.md', $instructions);
             $files['.yak/AGENTS.md'] = $instructions . "\n";
         }

@@ -41,6 +41,16 @@ it('refuses to migrate a repository that already has .yak/ files', function () {
     app(OpenConfigMigrationPullRequest::class)->handle($repository);
 })->throws(RuntimeException::class, 'api already has .yak/ files');
 
+it('migrates a repository that has only agent instructions, and leaves that file alone', function () {
+    fakeGithubConfigPullRequestApi();
+    $repository = Repository::factory()->create(['slug' => 'api', 'github_full_name' => 'acme/api', 'default_branch' => 'main', 'agent_instructions' => 'Old text.']);
+    fakeYakFiles(['AGENTS.md' => "- A review rule.\n"]);
+
+    app(OpenConfigMigrationPullRequest::class)->handle($repository);
+
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/git/trees') && array_column($request['tree'], 'path') === ['.yak/config.yml']);
+});
+
 it('answers at once and queues the migration without calling GitHub', function () {
     Queue::fake();
     Http::preventStrayRequests();
