@@ -13,6 +13,7 @@ use App\Exceptions\ThreadActionRefused;
 use App\GitOperations;
 use App\Models\ClaudeAccount;
 use App\Models\Repository;
+use App\Models\Scopes\VisibleTaskRunScope;
 use App\Models\TaskLog;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -396,7 +397,7 @@ final class ThreadNoticeData
 
         $capacity = app(SandboxCapacity::class);
         $awake = $capacity->awakeSlots();
-        $startedAt = TaskRun::query()->whereIn('thread_id', $awake->pluck('id'))->where('turn_state', TurnState::Running)->pluck('started_at', 'thread_id');
+        $startedAt = TaskRun::query()->withoutGlobalScope(VisibleTaskRunScope::class)->whereIn('thread_id', $awake->pluck('id'))->where('turn_state', TurnState::Running)->pluck('started_at', 'thread_id');
         $slots = [];
 
         foreach ($awake as $slot) {
@@ -425,7 +426,7 @@ final class ThreadNoticeData
      */
     private static function accountSlots(ClaudeAccount $account, Thread $thread, ?User $viewer): array
     {
-        $startedAt = TaskRun::query()->where('claude_account_id', $account->id)->whereNotNull('account_slot_held_at')->whereNotNull('thread_id')->pluck('started_at', 'thread_id');
+        $startedAt = TaskRun::query()->withoutGlobalScope(VisibleTaskRunScope::class)->where('claude_account_id', $account->id)->whereNotNull('account_slot_held_at')->whereNotNull('thread_id')->pluck('started_at', 'thread_id');
 
         $slots = [];
 

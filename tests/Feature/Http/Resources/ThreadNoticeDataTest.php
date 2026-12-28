@@ -256,18 +256,23 @@ it('names the thread behind each awake sandbox, but only to a person who can ope
     $awake = fn (array $attributes): Thread => Thread::factory()->create(['owner_user_id' => $owner->id, 'sandbox_state' => ThreadSandboxState::Running, 'title' => 'Speed up the search', ...$attributes]);
     $team = $awake(['sandbox_container' => 'c-1']);
     $awake(['sandbox_container' => 'c-2', 'visibility' => 'private']);
-    TaskRun::factory()->create(['thread_id' => $team->id, 'turn_state' => TurnState::Running, 'started_at' => now()->subSeconds(90)]);
+    foreach (Thread::query()->get() as $running) {
+        TaskRun::factory()->create(['thread_id' => $running->id, 'turn_state' => TurnState::Running, 'started_at' => now()->subSeconds(90)]);
+    }
     $thread = Thread::factory()->create(['blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => now(), 'owner_user_id' => $owner->id]);
+
+    $this->actingAs($viewer);
 
     [$first, $second] = ThreadNoticeData::for($thread, $viewer)['waiting']['slots'];
 
     expect($first)->toMatchArray(['threadId' => $team->public_id, 'title' => 'Speed up the search', 'isMine' => false, 'isOfOwner' => true])
         ->and($first['runningSeconds'])->toBeGreaterThanOrEqual(90)
-        ->and($second)->toMatchArray(['threadId' => null, 'title' => null, 'runningSeconds' => null])
+        ->and($second)->toMatchArray(['threadId' => null, 'title' => null])
+        ->and($second['runningSeconds'])->toBeGreaterThanOrEqual(90)
         ->and(ThreadNoticeData::for($thread, $owner)['waiting']['slots'][1]['title'])->toBe('Speed up the search');
 });
 
-it('lists the threads that run on the account a thread waits for', function () {
+it('counts the private threads of other people for the account a thread waits for', function () {
     $account = ClaudeAccount::factory()->system()->create(['max_concurrent_turns' => 2]);
     $viewer = User::factory()->create();
     $team = Thread::factory()->paused()->create(['title' => 'Speed up the search']);
@@ -275,11 +280,21 @@ it('lists the threads that run on the account a thread waits for', function () {
     foreach ([$team, $private] as $running) {
         TaskRun::factory()->create(['thread_id' => $running->id, 'claude_account_id' => $account->id, 'account_slot_held_at' => now(), 'started_at' => now()->subMinute()]);
     }
-    $thread = Thread::factory()->create(['blocked_reason' => ThreadBlockReason::WaitingForAccount, 'claude_account_id' => $account->id]);
+    $wait = function (array $attributes) use ($account): Thread {
+        $waiting = Thread::factory()->create(['blocked_reason' => ThreadBlockReason::WaitingForAccount, 'claude_account_id' => $account->id, ...$attributes]);
+        TaskRun::factory()->create(['thread_id' => $waiting->id, 'claude_account_id' => $account->id, 'turn_state' => TurnState::WaitingForAccount]);
 
-    $slots = ThreadNoticeData::for($thread, $viewer)['waiting']['slots'];
+        return $waiting;
+    };
+    $wait(['visibility' => 'private', 'owner_user_id' => $private->owner_user_id]);
+    $thread = $wait([]);
+    $this->actingAs($viewer);
 
-    expect(array_column($slots, 'threadId'))->toBe([$team->public_id, null])
+    $waiting = ThreadNoticeData::for($thread, $viewer)['waiting'];
+    $slots = $waiting['slots'];
+
+    expect($waiting)->toMatchArray(['position' => 2, 'turnsRunning' => 2])
+        ->and(array_column($slots, 'threadId'))->toBe([$team->public_id, null])
         ->and($slots[0])->toMatchArray(['state' => 'running', 'idleMinutes' => null, 'title' => 'Speed up the search'])
         ->and($slots[0]['runningSeconds'])->toBeGreaterThanOrEqual(60);
 });
