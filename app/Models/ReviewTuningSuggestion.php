@@ -29,6 +29,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $reverts_suggestion_id
  * @property int|null $applied_by_user_id
  * @property CarbonImmutable|null $applied_at
+ * @property string|null $pull_request_url the pull request that made the change, for a change in a file of the repository
  * @property int|null $dismissed_by_user_id
  * @property CarbonImmutable|null $dismissed_at
  * @property CarbonImmutable|null $reverted_at

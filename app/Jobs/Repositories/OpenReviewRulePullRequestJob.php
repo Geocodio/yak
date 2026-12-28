@@ -108,7 +108,7 @@ class OpenReviewRulePullRequestJob extends RepositoryActionJob
             $pullRequest = ['number' => (int) $existing['number'], 'url' => (string) $existing['html_url'], 'created' => false];
         }
 
-        $suggestions->markApplied($suggestion, User::query()->findOrFail($this->userId));
+        $suggestions->markApplied($suggestion, User::query()->findOrFail($this->userId), $pullRequest['url']);
 
         return $pullRequest;
     }

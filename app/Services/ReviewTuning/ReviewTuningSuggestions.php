@@ -373,13 +373,13 @@ final class ReviewTuningSuggestions
      * Records that an admin applied the suggestion, with how its area did over the four weeks before, and settles the
      * suggestion it undoes.
      */
-    public function markApplied(ReviewTuningSuggestion $suggestion, User $by): void
+    public function markApplied(ReviewTuningSuggestion $suggestion, User $by, ?string $pullRequestUrl = null): void
     {
         $now = CarbonImmutable::now();
         $baseline = $this->metrics->forArea($this->metrics->repositoriesOf($suggestion), $now->subWeeks(ReviewTuningMetrics::WEEKS), $now);
 
-        DB::transaction(function () use ($suggestion, $by, $now, $baseline): void {
-            $suggestion->update(['state' => 'applied', 'applied_by_user_id' => $by->id, 'applied_at' => $now, 'baseline' => $baseline]);
+        DB::transaction(function () use ($suggestion, $by, $pullRequestUrl, $now, $baseline): void {
+            $suggestion->update(['state' => 'applied', 'applied_by_user_id' => $by->id, 'applied_at' => $now, 'pull_request_url' => $pullRequestUrl, 'baseline' => $baseline]);
 
             if ($suggestion->reverts_suggestion_id !== null) {
                 ReviewTuningSuggestion::query()->whereKey($suggestion->reverts_suggestion_id)->update(['state' => 'reverted', 'reverted_at' => $now]);

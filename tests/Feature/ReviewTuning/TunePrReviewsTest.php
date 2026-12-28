@@ -308,6 +308,8 @@ describe('a prompt suggestion for one repository', function () {
 
         ($this->assertWritten)("Use Pest.\n\n## Pull request reviews\n\n- **Skip nits.** Skip style nits.\n");
         expect($this->run->refresh()->status)->toBe('done')->and($this->suggestion->refresh()->state)->toBe('applied');
+        // The daily prune deletes finished runs after a month.
+        $this->run->delete();
         $this->actingAs($this->admin)->get(route('pr-reviews', ['tab' => 'suggestions']))->assertInertia(fn (Assert $page) => $page->where('tuning.applied.0.pullRequestUrl', 'https://github.com/acme/api/pull/12'));
     });
 

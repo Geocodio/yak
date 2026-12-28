@@ -4,7 +4,6 @@ namespace App\Http\Resources;
 
 use App\Jobs\Repositories\OpenReviewExcludesPullRequestJob;
 use App\Jobs\Repositories\OpenReviewRulePullRequestJob;
-use App\Models\ActionRun;
 use App\Models\Repository;
 use App\Models\ReviewTuningSuggestion;
 use App\Services\DeepReview\DeepReviewSettings;
@@ -150,13 +149,9 @@ final class ReviewTuningData
         $metrics = app(ReviewTuningMetrics::class);
         /** @var Collection<int, ReviewTuningSuggestion> $applied */
         $applied = app(ReviewTuningSuggestions::class)->visible()->whereIn('state', ['applied', 'reverted'])->with('appliedBy:id,name')->orderByDesc('applied_at')->limit(50)->get();
-        $kinds = $applied->flatMap(fn (ReviewTuningSuggestion $suggestion): array => [OpenReviewExcludesPullRequestJob::kindFor($suggestion), OpenReviewRulePullRequestJob::kindFor($suggestion)]);
-        $runs = ActionRun::query()->whereIn('kind', $kinds)->where('status', 'done')->get()->keyBy('kind');
         $rows = [];
 
         foreach ($applied as $suggestion) {
-            $run = $runs->get(OpenReviewRulePullRequestJob::kindFor($suggestion)) ?? $runs->get(OpenReviewExcludesPullRequestJob::kindFor($suggestion));
-            $url = $run->result['url'] ?? null;
             $outcome = $metrics->outcomeOf($suggestion, $metrics->repositoriesOf($suggestion));
 
             $rows[] = [
@@ -169,7 +164,7 @@ final class ReviewTuningData
                 'state' => $suggestion->state,
                 'before' => $outcome['before'] ?? null,
                 'after' => $outcome['after'] ?? null,
-                'pullRequestUrl' => is_string($url) ? $url : null,
+                'pullRequestUrl' => $suggestion->pull_request_url,
                 'verdict' => $outcome['verdict'] ?? 'measuring',
             ];
         }
