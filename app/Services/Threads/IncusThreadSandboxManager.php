@@ -85,10 +85,32 @@ class IncusThreadSandboxManager implements SandboxManager
             throw new RuntimeException("{$repository->slug} has no sandbox template yet. The thread waits for the repository's setup.");
         }
 
-        $this->mustRun('create', ['incus', 'copy', $source, $container]);
+        $copy = ['incus', 'copy', $source, $container];
+        $result = Process::timeout(self::COMMAND_TIMEOUT)->run($copy);
+
+        if ($result->failed()) {
+            if (! str_contains(strtolower($result->errorOutput()), 'already exists') || ! $this->isUnusedLeftover($thread)) {
+                throw SandboxCommandFailed::for('create', $result);
+            }
+
+            Log::warning('Replacing the container that a start cut off half way left behind', ['thread' => $thread->id, 'container' => $container]);
+            $this->destroy($thread);
+            $this->mustRun('create', $copy);
+        }
+
         $this->applyLimits($container);
 
         $this->recordContainer($thread, SandboxReference::of($thread)->container);
+    }
+
+    /**
+     * A worker killed during the first start, as by a deploy, leaves its container behind while the thread still has no
+     * sandbox. No turn ran in it, so it holds no work. In any other state it may, so it is never deleted then.
+     */
+    private function isUnusedLeftover(Thread $thread): bool
+    {
+        return $thread->sandbox_state === ThreadSandboxState::None
+            && ! Thread::query()->withoutGlobalScopes()->where('sandbox_container', SandboxReference::of($thread)->container)->whereKeyNot($thread->id)->exists();
     }
 
     private function applyLimits(string $container): void
