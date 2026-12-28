@@ -49,3 +49,9 @@ it('stores check details on the thread repository row with a ci result', functio
     $stored = $row->refresh()->ci_checks;
     expect($stored)->toHaveCount(2)->and($stored[1]['state'])->toBe('failing')->and($stored[1]['excerpt'])->toBe('boom')->and($stored[0]['state'])->toBe('passing');
 });
+
+it('keeps jobs apart whose names differ only in the brackets', function () {
+    $output = "## Test (Feature) (https://x/1)\n\nfeature boom\n\n---\n\n## Test (Browser) (https://x/2)\n\nbrowser boom";
+
+    expect(array_column(CiCheckDetails::build([], $output), 'excerpt', 'name'))->toBe(['Test (Feature)' => 'feature boom', 'Test (Browser)' => 'browser boom']);
+});

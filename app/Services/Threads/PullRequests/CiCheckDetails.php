@@ -81,11 +81,12 @@ class CiCheckDetails
         $sections = [];
 
         foreach (preg_split('/\n\n---\n\n/', $failureOutput) ?: [] as $section) {
-            if (! preg_match('/^## (.+?) \(\S*\)\s*\n?(.*)$/s', trim($section), $match)) {
+            // The name can end in brackets of its own, such as "Test (Browser)".
+            if (! preg_match('/^## ([^\n]+) \((?:https?:\/\/\S*)?\)[ \t]*(?:\n(.*))?$/s', trim($section), $match)) {
                 continue;
             }
 
-            $sections[$match[1]] = trim($match[2]);
+            $sections[$match[1]] = trim($match[2] ?? '');
         }
 
         return $sections;
