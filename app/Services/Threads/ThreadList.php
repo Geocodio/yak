@@ -47,6 +47,7 @@ use App\Services\Threads\ExistingWork\OpenWorkList;
 use App\Services\Threads\PullRequests\ConflictFixes;
 use App\Services\Threads\Reviews\ReviewWork;
 use App\Services\Walkthroughs\WalkthroughTurn;
+use App\Support\Markdown;
 use App\Support\ThreadListOptions;
 use Carbon\CarbonInterface;
 use Closure;
@@ -99,6 +100,8 @@ class ThreadList
     /** The label of a thread whose latest task failed; a new task in the thread clears it. */
     private const FAILED_LABEL = 'Failed';
 
+    private const BLOCKED_LABEL = 'Blocked';
+
     /** shortcut: the group looks at the newest threads only, so an older question can be missing; ask for the asking ones first once a team has this many. */
     private const NEEDS_OWNER_LIMIT = 100;
 
@@ -107,7 +110,7 @@ class ThreadList
     private const REVIEW_COLUMNS = 'id,thread_id,repo,role,pull_request_state,pull_request_number,pull_request_url,pull_request_is_draft,pull_request_reviews,pull_request_mergeable_state,pull_request_opened_at,pull_request_head_sha,ci_status,ci_finished_at,merge_position,additions,deletions,changed_files,conflict_fix_state,conflict_fix_run_id';
 
     /** The columns a row needs for its pull request numbers, without the review data. */
-    private const ROW_COLUMNS = self::REVIEW_COLUMNS . ',pull_request_requested_reviewers,pull_request_reviewed_marks,base_has_required_checks';
+    private const ROW_COLUMNS = self::REVIEW_COLUMNS . ',pull_request_requested_reviewers,pull_request_reviewed_marks,base_has_required_checks,last_pushed_sha,pull_request_closed_at';
 
     /**
      * @param  list<string>  $sources
@@ -302,7 +305,7 @@ class ThreadList
 
     /**
      * The rows of the threads that nobody owns and that wait for a person: they ask something, failed, have a pull
-     * request to review or are finished. All but the ones that ask something leave once they are quiet.
+     * request to review, or are finished or merged. All but the ones that ask something leave once they are quiet.
      * Failures of one title keep a row each, as a claim is for one thread.
      *
      * @param  list<array<string, mixed>>  $rows  one per root
@@ -318,12 +321,13 @@ class ThreadList
             $isAsking = $row['needsYouReason'] !== null && $row['needsYouReason'] !== NeedsYouReason::Blocked->value;
             $isQuiet = $dustAfterDays > 0 && ($row['idleDays'] ?? 0) >= $dustAfterDays;
             $hasStarted = $roots[$index]?->getAttribute('latest_run_id') !== null;
+            $state = ThreadState::from($row['viewerState']);
 
-            if ($isAsking || ($hasStarted && ! $isQuiet && ThreadState::from($row['viewerState'])->isImportant())) {
+            if ($isAsking || ($hasStarted && ! $isQuiet && ($state->isImportant() || $state === ThreadState::Merged))) {
                 $waiting[] = [...$row, 'hasNoOwner' => true, 'stateLine' => match (true) {
                     $row['needsYouReason'] === NeedsYouReason::Question->value => 'Asks a question',
                     str_ends_with((string) $row['needsYouLabel'], self::TOKEN_LABEL) => 'Blocked',
-                    $row['viewerState'] === ThreadState::ReviewForYou->value => 'To review',
+                    $state === ThreadState::ReviewForYou => 'To review',
                     default => $row['stateLine'] ?? 'Finished',
                 }];
             }
@@ -386,7 +390,7 @@ class ThreadList
             ->with([
                 'creator:id,name,avatar_url',
                 'children.creator:id,name,avatar_url',
-                'tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'mode', 'started_by_user_id', 'completed_at', DB::raw('SUBSTR(error_log, 1, 300) AS error_log')])->orderBy('id'),
+                'tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'mode', 'started_by_user_id', 'dispatched_at', 'completed_at', DB::raw('SUBSTR(error_log, 1, 300) AS error_log')])->orderBy('id'),
                 'children' => function (Relation $relation) use ($user, $status, $withReviewData): void {
                     self::scopeChildren($relation, $user, $status);
 
@@ -580,7 +584,7 @@ class ThreadList
         }
 
         $all = $roots->concat($roots->flatMap(fn (Thread $root) => $root->children));
-        (new EloquentCollection($all->all()))->loadMissing('ownerDevice.user:id,name');
+        (new EloquentCollection($all->all()))->loadMissing(['ownerDevice.user:id,name', 'owner:id,name']);
         $runs = self::runsFor($all);
         $seen = ThreadView::query()
             ->where('user_id', $user->id)
@@ -648,16 +652,22 @@ class ThreadList
                     $needyChildren[0]['needsYouLabel'] === SubThreadState::COULD_NOT_START => SubThreadState::COULD_NOT_START . ': ' . $needyChildren[0]['name'],
                     default => $needyChildren[0]['name'] . ': ' . ($needyChildren[0]['state'] === 'needs_you' ? $needyChildren[0]['stateText'] : $needyChildren[0]['needsYouLabel']),
                 };
+                $row['needsYouDetail'] = $count === 1 ? $needyChildren[0]['needsYouDetail'] : null;
             }
 
-            $row['isUnread'] = $row['isUnread'] || in_array(true, array_column($children, 'isUnread'), true);
-            $row = self::withViewerState($row, $root, $user, isset($ownedIds[$root->id]) || (! $root->isChild() && $root->owner_user_id === $user->id), $waits, $reviewWork, array_map(fn (array $child): ThreadState => ThreadState::from($child['viewerState']), $children), $now);
-
             $snoozedUntil = $root->isOpen() ? $snoozes->get($root->id) : null;
+            $isBackFromSnooze = $snoozedUntil !== null && ! $snoozedUntil->greaterThan($now) && ! $seen->get($root->id)?->greaterThanOrEqualTo($snoozedUntil);
+
+            $row['isUnread'] = $row['isUnread'] || in_array(true, array_column($children, 'isUnread'), true);
+            // An idle sub-thread that is not the viewer's waits for no answer, so for its main thread it counts as closed.
+            $childStates = array_values($root->children->values()->map(fn (Thread $child, int $index): ThreadState => $children[$index]['viewerState'] === ThreadState::WaitingOnOthers->value && $waits[$child->id] === null
+                ? ThreadState::Closed
+                : ThreadState::from($children[$index]['viewerState']))->all());
+            $row = self::withViewerState($row, $root, $user, isset($ownedIds[$root->id]) || (! $root->isChild() && $root->owner_user_id === $user->id), $waits, $reviewWork, $childStates, $now, $isBackFromSnooze);
 
             if ($snoozedUntil?->greaterThan($now)) {
                 $row['snoozedUntil'] = $snoozedUntil->toIso8601String();
-            } elseif ($snoozedUntil !== null && ! $seen->get($root->id)?->greaterThanOrEqualTo($snoozedUntil)) {
+            } elseif ($isBackFromSnooze) {
                 $row['isUnread'] = true;
                 $row['stateLine'] = $row['needsYouReason'] === null ? 'Back from snooze' : $row['stateLine'];
             }
@@ -743,7 +753,7 @@ class ThreadList
             ->with([
                 'creator:id,name,avatar_url',
                 'children.creator:id,name,avatar_url',
-                'tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'mode', 'started_by_user_id', 'completed_at'])->orderBy('id'),
+                'tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'mode', 'started_by_user_id', 'dispatched_at', 'completed_at'])->orderBy('id'),
                 'children' => fn (Relation $relation) => self::scopeChildren($relation, $user, $status),
                 'children.tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'started_by_user_id', 'completed_at'])->orderBy('id'),
                 'repositories:' . self::ROW_COLUMNS,
@@ -756,7 +766,7 @@ class ThreadList
      * What only the row of a sub-thread says: its short name and its state in the words of the plan board.
      *
      * @param  SubThread  $subThread
-     * @return array{name: string, stackState: string, state: string, stateText: string, takenOver: bool, needsYouReason?: null, needsYouLabel?: null}
+     * @return array{name: string, stackState: string, state: string, stateText: string, takenOver: bool, needsYouReason?: null, needsYouLabel?: null, needsYouDetail?: null}
      */
     private static function subThreadKeys(Thread $child, array $subThread): array
     {
@@ -768,7 +778,7 @@ class ThreadList
             'takenOver' => $child->taken_over_at !== null,
         ];
 
-        return in_array($subThread['state'], SubThreadState::OVER_STATES, true) ? [...$keys, 'needsYouReason' => null, 'needsYouLabel' => null] : $keys;
+        return in_array($subThread['state'], SubThreadState::OVER_STATES, true) ? [...$keys, 'needsYouReason' => null, 'needsYouLabel' => null, 'needsYouDetail' => null] : $keys;
     }
 
     /**
@@ -864,7 +874,7 @@ class ThreadList
      */
     private static function withoutListKeys(array $row): array
     {
-        unset($row['repoWork'], $row['hasNoOwner']);
+        unset($row['repoWork'], $row['hasNoOwner'], $row['newReplyAt'], $row['lastTurnState']);
 
         if (isset($row['children']) && is_array($row['children'])) {
             $row['children'] = array_map(self::withoutListKeys(...), $row['children']);
@@ -1217,14 +1227,14 @@ class ThreadList
             'title' => Str::limit($thread->title, 120),
             'repo' => self::repoLabel($thread),
             'workType' => self::workType($thread),
-            'step' => $thread->current_step,
+            'step' => $thread->current_step ?? ($status === ThreadListStatus::Running->value ? collect($thread->steps)->firstWhere('state', 'active')['title'] ?? null : null),
             'status' => $status,
             'repoWork' => self::repoWork($thread, $status, $children),
             'hasNoOwner' => $thread->owner_user_id === null && $thread->created_by_user_id === null,
             'isQueued' => $thread->isOpen() && self::isQueued($thread),
             'needsYouReason' => $reason?->value,
             'needsYouLabel' => $label,
-            'needsYouDetail' => $label === self::FAILED_LABEL ? (WalkthroughTurn::hasFailedChecks($run) ? WalkthroughTurn::CHECKS_FAILED_DETAIL : Str::limit((string) $thread->tasks->last()?->error_log, 200)) : null,
+            'needsYouDetail' => self::needsYouDetail($thread, $label, $wait, $run),
             'isFailed' => $thread->isOpen() && self::hasFailed($thread, $run),
             'isPausedForUpdate' => $status === ThreadListStatus::Running->value && DeployDrain::holdsEverything(),
             'failureCount' => 1,
@@ -1236,6 +1246,8 @@ class ThreadList
             'isStarred' => $isStarred,
             'canDelete' => $canDelete,
             'isUnread' => $isUnread,
+            'newReplyAt' => $isUnread && $run !== null ? ($run->finished_at ?? $run->updated_at) : null,
+            'lastTurnState' => $run?->turn_state,
             'ownerInitials' => $thread->created_by_user_id !== null && $thread->created_by_user_id !== $viewer->id
                 ? $thread->creator?->initials()
                 : null,
@@ -1261,7 +1273,7 @@ class ThreadList
      * @param  list<ThreadState>  $childStates
      * @return array<string, mixed>
      */
-    private static function withViewerState(array $row, Thread $thread, User $viewer, bool $isOwner, array $waits, array $reviewWork, array $childStates, CarbonInterface $now): array
+    private static function withViewerState(array $row, Thread $thread, User $viewer, bool $isOwner, array $waits, array $reviewWork, array $childStates, CarbonInterface $now, bool $isBackFromSnooze = false): array
     {
         $login = $viewer->github_login === null ? null : strtolower($viewer->github_login);
         $wait = $waits[$thread->id] ?? null;
@@ -1281,6 +1293,9 @@ class ThreadList
         }
 
         $family = collect([$thread])->concat($thread->parent_thread_id === null && $thread->relationLoaded('children') ? $thread->children : []);
+        $familyRows = [$row, ...($row['children'] ?? [])];
+        $newReplyAt = collect($familyRows)->max('newReplyAt');
+        $lastMergedAt = $pullRequestRows->where('pull_request_state', 'merged')->max('pull_request_closed_at');
         // Only the owner may publish the held work of a private family.
         $isAskedToPublish = $thread->owner_user_id === $viewer->id
             && $family->contains(fn (Thread $member): bool => $member->unpushed_commits_error === ThreadPublishGuard::HELD_MESSAGE && $member->publish_acknowledged_at === null)
@@ -1294,6 +1309,10 @@ class ThreadList
         $computer = $thread->owner_side === ThreadOwnerSide::Device ? $thread->ownerDevice : null;
         $isOnOwnComputer = $computer !== null && $computer->user_id === $viewer->id;
 
+        // The first job of a thread makes the sandbox and the branch ready, and only then writes the first turn.
+        $head = $thread->tasks->last();
+        $isBeforeFirstTurn = $row['lastTurnState'] === null && $thread->blocked_reason === null && $head?->dispatched_at !== null && in_array($head->status, ThreadRequestStatus::TURN_TASK_STATUSES, true);
+
         $decision = ThreadStateRule::decide([
             'isOpen' => $thread->isOpen(),
             'closedAt' => $thread->closed_at,
@@ -1301,12 +1320,29 @@ class ThreadList
             'needsYouLabel' => $row['needsYouReason'] === null ? null : (is_string($row['needsYouLabel']) ? $row['needsYouLabel'] : 'Needs you'),
             'isWorking' => $isUnderWay && (in_array($row['status'], [ThreadListStatus::Running->value, ThreadListStatus::WaitingForRepository->value], true)
                 || $boardState === 'working'
-                || ($boardState === 'starting' && $thread->start_requested_at !== null)),
+                || ($boardState === 'starting' && $thread->start_requested_at !== null)
+                || $isBeforeFirstTurn),
             'isQueued' => $isUnderWay && (($row['isQueued'] ?? false) || ($boardState === 'waiting' && $row['stackState'] === 'queued' && $thread->blocked_reason === null)),
             // The work is pushed, and its pull request opens only after the checks.
             'isAwaitingChecks' => $boardState === 'checks' && $pullRequests === [],
             // Neither card gives the row a line. A paused queue waits for a decision, or for somebody to resume it.
             'hasOpenCard' => $isAskedToPublish || $family->contains(fn (Thread $member): bool => $member->queue_paused_reason !== null),
+            // What failed, is blocked or is on a computer is unfinished for everybody, not only for the person who has to act.
+            // A sub-thread that is blocked is `failed` on the board.
+            'hasUnfinishedWork' => ($boardState === null && ($row['isFailed'] || $row['status'] === ThreadListStatus::Blocked->value))
+                || in_array('failed', array_column($familyRows, 'state'), true)
+                || in_array(TurnState::StoppedByGuard, array_column($familyRows, 'lastTurnState'), true)
+                || $family->contains(fn (Thread $member): bool => $member->unpushed_commits_error !== null || $member->owner_side === ThreadOwnerSide::Device)
+                || $pullRequestRows->contains(fn (ThreadRepository $repository): bool => $repository->hasPushWithoutPullRequest()),
+            // Who merged knew every reply before the merge. A snooze that ended reminds the viewer until they open the thread.
+            'hasNewReply' => $isBackFromSnooze || ($newReplyAt !== null && ($lastMergedAt === null || $newReplyAt->greaterThan($lastMergedAt))),
+            'remainingWork' => $thread->remaining_work,
+            'unfinishedLine' => match (true) {
+                $row['lastTurnState'] === TurnState::Interrupted => 'Stopped',
+                $row['lastTurnState'] === TurnState::StoppedByGuard => 'Paused after a long run',
+                $thread->unpushed_commits_error !== null => 'Not on GitHub yet',
+                default => null,
+            },
             'isRecordingWalkthrough' => $thread->getAttribute('is_recording_walkthrough') === true,
             'isFixingConflicts' => $pullRequestRows->contains(fn (ThreadRepository $repository): bool => ConflictFixes::isActive($repository)),
             // Only its owner reads the name of a computer.
@@ -1317,7 +1353,8 @@ class ThreadList
             },
             'isOnOwnComputer' => $isOnOwnComputer,
             'isOwner' => $isOwner,
-            'ownerName' => $thread->creator?->name,
+            // A thread that nobody started has an owner once somebody claimed it. A sub-thread only copies that owner.
+            'ownerName' => ($thread->creator ?? ($thread->isChild() ? null : $thread->owner))?->name,
             'waitForOthersText' => $wait !== null && ! $wait['isForViewer'] ? $wait['text'] : null,
             'lastActivityAt' => $lastActivityAt,
             'dustAfterDays' => (int) ($viewer->dust_after_days ?? 7),
@@ -1455,11 +1492,32 @@ class ThreadList
             return [NeedsYouReason::Blocked, match (true) {
                 $isTokenProblem => self::TOKEN_LABEL,
                 $couldNotStart => SubThreadState::COULD_NOT_START,
-                default => 'Blocked',
+                default => self::BLOCKED_LABEL,
             }];
         }
 
         return $ownWait;
+    }
+
+    /**
+     * What the label leaves out, in one line of plain text: the error, the words of the question, or what blocks the thread.
+     *
+     * @param  ?Wait  $wait
+     */
+    private static function needsYouDetail(Thread $thread, ?string $label, ?array $wait, ?TaskRun $run): ?string
+    {
+        return match (true) {
+            $label === self::FAILED_LABEL => WalkthroughTurn::hasFailedChecks($run) ? WalkthroughTurn::CHECKS_FAILED_DETAIL : Str::limit((string) $thread->tasks->last()?->error_log, 200),
+            $label === self::BLOCKED_LABEL => match ($thread->blocked_reason) {
+                ThreadBlockReason::UsageLimit => 'Usage limit reached',
+                ThreadBlockReason::CredentialExposure => 'A credential was exposed',
+                ThreadBlockReason::RestoreFailed => 'Rebuilding the sandbox stopped',
+                ThreadBlockReason::RepositoryBecamePublic => 'The repository is public now',
+                default => null,
+            },
+            $label !== null && $label === ($wait['label'] ?? null) => Markdown::toPlainText($wait['questionText'], 200) ?: null,
+            default => null,
+        };
     }
 
     /** Whether the thread waits for a free sandbox or for its turn on an account. */

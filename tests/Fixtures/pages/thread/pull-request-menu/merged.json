@@ -72,10 +72,10 @@
                     "lastActivityAt": null,
                     "group": "today",
                     "children": [],
-                    "viewerState": "your_turn",
+                    "viewerState": "merged",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": null,
+                    "stateLine": "Merged",
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
@@ -143,7 +143,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -224,7 +224,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "consectetur-eius-qui-dignissimos",
+            "name": "quibusdam-itaque-ut-quia",
             "title": "Move invoices to cursor pagination",
             "repo": "acme/api",
             "kind": "general",
@@ -390,7 +390,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -462,7 +462,7 @@
                 "sonnet": 1000000,
                 "haiku": 1000000,
                 "claude-fable-5-2": 1000000,
-                "claude-opus-5-5": 1000000,
+                "claude-opus-5-6": 1000000,
                 "claude-sonnet-5-5": 1000000,
                 "claude-haiku-5-5": 1000000
             },
@@ -474,10 +474,10 @@
         "notice": null,
         "modelLabels": {
             "claude-fable-5-2": "Fable 5.2",
-            "claude-opus-5-5": "Opus 5.5",
+            "claude-opus-5-6": "Opus 5.6",
             "claude-sonnet-5-5": "Sonnet 5.5",
             "claude-haiku-5-5": "Haiku 5.5",
-            "opus": "Opus 5.5",
+            "opus": "Opus 5.6",
             "fable": "Fable 5.2",
             "sonnet": "Sonnet 5.5",
             "haiku": "Haiku 5.5"
@@ -810,7 +810,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6c31e95d00e5ceaac22bd6a2c76eb2fa",
+    "version": "a1635e2ef4e15b4e84634d152ab67b76",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -842,7 +842,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "5c936c6af20e"
+                        "showKey": "b0e0754be6a2"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -856,7 +856,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "8a9f791d095c"
+                        "showKey": "23d186ab7ed1"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -870,7 +870,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "428682e1a88a"
+                        "showKey": "0831dd2023c8"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 }
@@ -936,7 +936,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",

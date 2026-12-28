@@ -11,9 +11,11 @@ function withoutOwner(props: { threadList: Json }): void {
         list.needsYou = list.needsYou.filter((candidate: Json) => candidate !== row);
         list.threads = list.threads.filter((candidate: Json) => candidate !== row);
 
-        return { ...row, viewerState: 'needs_you', stateLine, starter: { key: 'yak', name: 'Yak', avatarUrl: null } };
+        return { ...row, viewerState: stateLine === 'Finished' ? 'your_turn' : 'needs_you', stateLine, starter: { key: 'yak', name: 'Yak', avatarUrl: null } };
     };
-    list.needsOwner = [take('slack001', 'Asks a question'), take('linear01', 'Finished')];
+    list.needsOwner = [{ ...take('slack001', 'Asks a question'), needsYouDetail: 'Which page is slow?' }, take('linear01', 'Finished')];
+    // The group starts folded; this person opened it.
+    list.collapsedGroups = ['state:merged', 'open:no_owner'];
 }
 
 test('a thread without an owner is claimed from the sidebar, and the row says that it works', async ({ yak, page }) => {
@@ -26,21 +28,39 @@ test('a thread without an owner is claimed from the sidebar, and the row says th
         list.needsYou = [{ ...list.needsOwner[0], stateLine: 'Asked you a question' }, ...list.needsYou];
         list.needsOwner = list.needsOwner.slice(1);
     });
-    const group = page.getByTestId('thread-group-needs-owner');
+    const group = page.getByTestId('thread-group-no-owner');
 
     await expect(group.getByTestId('thread-group-count')).toHaveText('2');
-    await expect(group.getByTestId('thread-state-line-slack001')).toHaveText('Question');
-    await expect(group.getByRole('img', { name: 'Needs an owner' })).toHaveCount(2);
+    await expect(group.getByTestId('thread-state-line-slack001')).toHaveText('Which page is slow?');
+    await expect(group.getByTestId('thread-state-line-linear01')).toHaveText(/^Finished \d+ hours ago$/);
+    await expect(group.getByRole('img', { name: 'Without an owner' })).toHaveCount(2);
     await group.getByTestId('thread-title-slack001').hover();
-    await expect(page.getByTestId('thread-tip-state')).toHaveText('Needs an owner · Asks a question');
+    await expect(page.getByTestId('thread-tip-state')).toHaveText('Without an owner · Asks a question');
     await group.getByRole('button', { name: 'Claim Slack request' }).click();
     await expect(page.getByTestId('thread-claim-slack001')).toBeDisabled();
     answer();
 
-    await expect(page.getByTestId('thread-group-needs-you').getByTestId('thread-state-line-slack001')).toHaveText('Question');
+    await expect(page.getByTestId('thread-group-needs-you').getByTestId('thread-state-line-slack001')).toHaveText('Which page is slow?');
     await expect(group.getByTestId('thread-group-count')).toHaveText('1');
     await expect(page.getByTestId('thread-claim-slack001')).toHaveCount(0);
 });
+
+for (const details of [['status', 'pull_request', 'starter'], []]) {
+    test(`the row of a merged thread without an owner holds its Claim button, ${details.length > 0 ? 'and says that it is merged' : 'also when the person hides the status'}`, async ({ yak, page }) => {
+        await yak.open('threads/new', (props: Json) => {
+            withoutOwner(props);
+            props.threadList.arrangement = { details };
+            Object.assign(props.threadList.needsOwner[1], { viewerState: 'merged', stateLine: 'Merged' });
+        });
+        const row = page.getByTestId('thread-group-no-owner').locator('[data-thread-row="linear01"]');
+        const claim = row.getByTestId('thread-claim-linear01');
+
+        await expect(claim).toBeVisible();
+        await expect(row.getByTestId('thread-state-line-linear01')).toHaveText(details.length > 0 ? ['Merged'] : []);
+        const [outer, inner] = [(await row.boundingBox())!, (await claim.boundingBox())!];
+        expect(inner.y + inner.height).toBeLessThanOrEqual(outer.y + outer.height);
+    });
+}
 
 test('a claim that fails keeps the row and offers another try', async ({ yak, page }) => {
     let tries = 0;
@@ -50,7 +70,7 @@ test('a claim that fails keeps the row and offers another try', async ({ yak, pa
 
         return tries === 1 ? { status: 500, body: 'Server error' } : undefined;
     });
-    const row = page.getByTestId('thread-group-needs-owner').locator('[data-thread-row="slack001"]');
+    const row = page.getByTestId('thread-group-no-owner').locator('[data-thread-row="slack001"]');
 
     await page.getByTestId('thread-claim-slack001').click();
     await expect(row.getByRole('alert')).toHaveText('Could not claim');

@@ -72,6 +72,9 @@ export type ThreadData = {
 export type ThreadPreviewState =
     | 'ready'
     | 'sandbox_asleep'
+    | 'not_created'
+    | 'not_started'
+    | 'create_failed'
     | 'waking_sandbox'
     | 'starting_dev_server'
     | 'failing'

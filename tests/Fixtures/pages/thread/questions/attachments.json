@@ -33,7 +33,7 @@
                     "isQueued": false,
                     "needsYouReason": "question",
                     "needsYouLabel": "Asked you a question",
-                    "needsYouDetail": null,
+                    "needsYouDetail": "Which flow?",
                     "isFailed": false,
                     "isPausedForUpdate": false,
                     "failureCount": 1,
@@ -119,8 +119,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -132,7 +132,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -306,7 +306,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "non quibusdam",
+            "accountName": "Genesis's account",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -334,11 +334,11 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01M9ZKAC9672TDG1R5RZKX3XCD",
+                "id": "01MAWJ0NNFFARQ6PS5YWMYC33K",
                 "name": "flow.png",
                 "kind": "image",
                 "sizeBytes": 2048,
-                "url": "/files/01M9ZKAC9672TDG1R5RZKX3XCD",
+                "url": "/files/01MAWJ0NNFFARQ6PS5YWMYC33K",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -349,11 +349,11 @@
                 "versions": []
             },
             {
-                "id": "01M9ZKAC9672TDG1R5RZKX3XCE",
+                "id": "01MAWJ0NNGEYAVVEB0ERRE7S7Z",
                 "name": "b.html",
                 "kind": "report",
                 "sizeBytes": 2048,
-                "url": "/files/01M9ZKAC9672TDG1R5RZKX3XCE",
+                "url": "/files/01MAWJ0NNGEYAVVEB0ERRE7S7Z",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -364,11 +364,11 @@
                 "versions": []
             },
             {
-                "id": "01M9ZKAC9672TDG1R5RZKX3XCF",
+                "id": "01MAWJ0NNGEYAVVEB0ERRE7S80",
                 "name": "c.png",
                 "kind": "image",
                 "sizeBytes": 2048,
-                "url": "/files/01M9ZKAC9672TDG1R5RZKX3XCF",
+                "url": "/files/01MAWJ0NNGEYAVVEB0ERRE7S80",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -388,7 +388,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -449,7 +449,7 @@
                     "older": []
                 }
             ],
-            "accountName": "non quibusdam",
+            "accountName": "Genesis's account",
             "nextAttachmentNumber": 1,
             "context": null,
             "autoCompact": null,
@@ -460,7 +460,7 @@
                 "sonnet": 1000000,
                 "haiku": 1000000,
                 "claude-fable-5-2": 1000000,
-                "claude-opus-5-5": 1000000,
+                "claude-opus-5-6": 1000000,
                 "claude-sonnet-5-5": 1000000,
                 "claude-haiku-5-5": 1000000
             },
@@ -479,17 +479,17 @@
         "notice": null,
         "modelLabels": {
             "claude-fable-5-2": "Fable 5.2",
-            "claude-opus-5-5": "Opus 5.5",
+            "claude-opus-5-6": "Opus 5.6",
             "claude-sonnet-5-5": "Sonnet 5.5",
             "claude-haiku-5-5": "Haiku 5.5",
-            "opus": "Opus 5.5",
+            "opus": "Opus 5.6",
             "fable": "Fable 5.2",
             "sonnet": "Sonnet 5.5",
             "haiku": "Haiku 5.5"
         },
         "stackParent": null,
         "question": {
-            "taskId": "6kt88cm6",
+            "taskId": "6pegd1sv",
             "expiresAt": null,
             "questions": [
                 {
@@ -499,12 +499,12 @@
                     "multiSelect": false,
                     "context": [
                         {
-                            "id": "01M9ZKAC9672TDG1R5RZKX3XCD",
+                            "id": "01MAWJ0NNFFARQ6PS5YWMYC33K",
                             "name": "flow.png",
                             "alt": "Flow today",
                             "kind": "image",
-                            "url": "/files/01M9ZKAC9672TDG1R5RZKX3XCD",
-                            "rawUrl": "/files/01M9ZKAC9672TDG1R5RZKX3XCD/raw"
+                            "url": "/files/01MAWJ0NNFFARQ6PS5YWMYC33K",
+                            "rawUrl": "/files/01MAWJ0NNFFARQ6PS5YWMYC33K/raw"
                         }
                     ],
                     "options": [
@@ -519,12 +519,12 @@
                             "description": "A mockup",
                             "attachments": [
                                 {
-                                    "id": "01M9ZKAC9672TDG1R5RZKX3XCE",
+                                    "id": "01MAWJ0NNGEYAVVEB0ERRE7S7Z",
                                     "name": "b.html",
                                     "alt": "Bravo mockup",
                                     "kind": "report",
-                                    "url": "/files/01M9ZKAC9672TDG1R5RZKX3XCE",
-                                    "rawUrl": "/files/01M9ZKAC9672TDG1R5RZKX3XCE/raw"
+                                    "url": "/files/01MAWJ0NNGEYAVVEB0ERRE7S7Z",
+                                    "rawUrl": "/files/01MAWJ0NNGEYAVVEB0ERRE7S7Z/raw"
                                 }
                             ],
                             "previewHtml": null
@@ -534,12 +534,12 @@
                             "description": "A chart",
                             "attachments": [
                                 {
-                                    "id": "01M9ZKAC9672TDG1R5RZKX3XCF",
+                                    "id": "01MAWJ0NNGEYAVVEB0ERRE7S80",
                                     "name": "c.png",
                                     "alt": "Charlie chart",
                                     "kind": "image",
-                                    "url": "/files/01M9ZKAC9672TDG1R5RZKX3XCF",
-                                    "rawUrl": "/files/01M9ZKAC9672TDG1R5RZKX3XCF/raw"
+                                    "url": "/files/01MAWJ0NNGEYAVVEB0ERRE7S80",
+                                    "rawUrl": "/files/01MAWJ0NNGEYAVVEB0ERRE7S80/raw"
                                 }
                             ],
                             "previewHtml": null
@@ -707,7 +707,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "54ddffe2080a2296f9b338eae6150fe9",
+    "version": "a1635e2ef4e15b4e84634d152ab67b76",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -739,7 +739,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "013ff8a92b1b"
+                        "showKey": "176ea17cdb34"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -772,7 +772,7 @@
             "pullRequest": null,
             "deployment": null,
             "account": {
-                "name": "non quibusdam",
+                "name": "Genesis's account",
                 "kind": "setup_token",
                 "isYours": false,
                 "ownerName": null,
@@ -809,7 +809,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -870,7 +870,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "non quibusdam",
+            "parentAccountName": "Genesis's account",
             "usage": {
                 "turnCount": 1,
                 "costUsd": 0,

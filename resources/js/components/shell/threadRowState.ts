@@ -1,9 +1,10 @@
 import { isPullRequestLive } from '../../lib/pullRequests.ts';
 import { hasFindingsOpen, reviewWorkOf, stateWord, type BoardTone } from '../threads/board/boardWords.ts';
 import { STATE_LABELS, stateOf } from './threadStates.ts';
+import type { BoardRowState } from '@/types/redesign';
 import type { ThreadListRow } from '@/types/shell';
 
-const plural = (count: number, one: string): string => `${count} ${one}${count === 1 ? '' : 's'}`;
+export const plural = (count: number, one: string): string => `${count} ${one}${count === 1 ? '' : 's'}`;
 
 /**
  * What the family of a main thread does now, in one short sentence with its colour; null when the repository says more.
@@ -63,6 +64,14 @@ export function familyState(row: Pick<ThreadListRow, 'status' | 'children' | 'pu
     return null;
 }
 
+/** The states of a part that does nothing now and asks for nothing. */
+const RESTING: BoardRowState[] = ['planned', 'waiting', 'merged', 'done', 'closed', 'stopped'];
+
+/** Whether every part of the family rests, so that the main row says enough about all of them. */
+export function familyRests(children: Pick<ThreadListRow, 'state' | 'stateText'>[]): boolean {
+    return children.every((child) => RESTING.includes(child.state ?? 'waiting') && !hasFindingsOpen(child));
+}
+
 /** What the tooltip says after the name of the state; null when the name says it all. */
 export function stateDetail(row: ThreadListRow): string | null {
     const detail =
@@ -71,6 +80,7 @@ export function stateDetail(row: ThreadListRow): string | null {
         (row.isPausedForUpdate ? 'Paused for update' : null) ||
         (row.status === 'waiting_for_repository' ? 'Waiting for repository setup' : null) ||
         (row.isQueued === true ? 'Waits for a free place' : null) ||
+        (stateOf(row) === 'working' ? row.step : null) ||
         familyState(row)?.text;
 
     // A teammate's failure asks nothing of the viewer, so the line of the state does not name it.

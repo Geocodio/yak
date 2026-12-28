@@ -83,7 +83,7 @@ it('refuses the 201st request with the sentence of the design', function () {
     expect(ThreadApiRequest::count())->toBe(200);
 });
 
-it('refuses a closed thread, a thread on a computer and a removed sandbox', function (Closure $make, string $sentence) {
+it('refuses a closed thread, a thread on a computer and a sandbox that is not there', function (Closure $make, string $sentence) {
     wakerAnswers(PreviewWakeOutcome::waking());
 
     expect(fn () => $this->requests->send($make(), apiInput(), $this->person, '00000000-0000-4000-8000-000000000102'))->toThrow(ApiRequestRefused::class, $sentence);
@@ -91,6 +91,7 @@ it('refuses a closed thread, a thread on a computer and a removed sandbox', func
 })->with([
     'closed' => [fn () => Thread::factory()->closed()->create(), 'This thread is closed. You can read the responses, but not send.'],
     'on a computer' => [fn () => Thread::factory()->ownedByDevice()->create(), 'This thread runs on your computer. Teleport it up to send requests.'],
+    'sandbox not created yet' => [fn () => Thread::factory()->create(['sandbox_state' => 'none']), 'The sandbox is not created yet. Send the request when the preview is ready.'],
     'sandbox removed' => [fn () => Thread::factory()->destroyed()->create(), 'Restoring starts with fresh data, so old ids may not work.'],
 ]);
 

@@ -3,6 +3,6 @@ title: Your Linear tickets on the start screen
 kind: feature
 icon: list-checks
 ---
-- The start screen lists the Linear tickets of this cycle that are assigned to you, with the thread that works on each one.
-- Select Start on a ticket, add a note if you like, and Yak reads the ticket, its comments and its images.
-- The Unassigned tab shows the tickets in your teams that nobody has yet, so you can pick one up.
+- The start screen lists your Linear tickets of this cycle, with your threads and the tickets that are ready to start on top.
+- Select a ticket to read it as in Linear, with its images, properties and sub-issues, then select Start and Yak takes it from there.
+- Open the menu at the top of the list to filter, group and sort the tickets and to choose what each row shows.

@@ -173,6 +173,26 @@ test('exec treats a frozen instance as a failed transport', function () {
         ->and(fn () => incusManager()->exec($thread, ['true']))->toThrow(SandboxFrozen::class, 'Sandbox exec failed (exit 1): Error: Instance is frozen');
 });
 
+test('exec tries again when incus could not attach to the container', function () {
+    Sleep::fake();
+    $thread = Thread::factory()->create();
+    Process::fake(['*' => Process::sequence()
+        ->push(Process::result('', 'Error: Failed to retrieve PID of executing child process', 255))
+        ->push(Process::result('abc123'))]);
+
+    expect(incusManager()->exec($thread, ['git', 'rev-parse', 'HEAD'])->output())->toContain('abc123');
+    Process::assertRanTimes(fn ($process) => in_array('rev-parse', $process->command, true), 2);
+});
+
+test('exec fails as a transport failure when incus keeps failing to attach', function () {
+    Sleep::fake();
+    $thread = Thread::factory()->create();
+    Process::fake(['*' => Process::result('', 'Error: Failed to retrieve PID of executing child process', 255)]);
+
+    expect(fn () => incusManager()->exec($thread, ['true']))->toThrow(SandboxCommandFailed::class, 'Failed to retrieve PID');
+    Process::assertRanTimes(fn ($process) => in_array('true', $process->command, true), 3);
+});
+
 test('available memory counts arc above minimum as free', function () {
     $meminfo = "MemTotal: 100 kB\nMemAvailable:   2048 kB\n";
     $arc = "size 4 5000\nc_min 4 3000\n";

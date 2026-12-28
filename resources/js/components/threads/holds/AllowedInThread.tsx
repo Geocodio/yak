@@ -9,6 +9,7 @@ import type { StepHold, ThreadAllowance } from '@/types/threads';
 import type { SharedSecret } from '@/types/threadSecrets';
 import { Timestamp } from '../conversation/Timestamp';
 import { PersonAvatar } from '../environment/PersonAvatar';
+import { countedLabel } from '../header/countedLabel';
 import { EASE_OUT_QUART, isMotionReduced } from './HeldStepCard';
 import { scopeLabel } from './holdReply';
 
@@ -27,13 +28,7 @@ export function useAllowedInThread(): { threadId: string; allowances: ThreadAllo
 export function allowedMenuItem(count: number, onSelect: () => void): MenuItemSpec {
     return {
         key: 'allowed',
-        // Menu types labels as strings but renders whatever it is given.
-        label: (
-            <span className="flex min-w-0 items-center gap-3">
-                <span className="min-w-0 flex-1 truncate">{TITLE}</span>
-                {count > 0 && <span className="text-[12px] text-muted tabular-nums" data-testid="thread-menu-allowed-count">{count}</span>}
-            </span>
-        ) as unknown as string,
+        label: countedLabel(TITLE, count > 0 ? count : null, 'thread-menu-allowed-count'),
         icon: <ShieldCheck size={14} />,
         onSelect,
         testId: 'thread-menu-allowed',

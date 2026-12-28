@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\Jobs\RecordThreadStatesJob;
 use App\Models\Thread;
 
 /**
@@ -36,5 +37,7 @@ class ThreadSteps
 
         $thread->forceFill(['steps' => $clean === [] ? null : $clean])->saveQuietly();
         ThreadPageRevision::bump($thread->id);
+        // The row of the thread names the step it is at.
+        RecordThreadStatesJob::dispatchFor($thread->id);
     }
 }

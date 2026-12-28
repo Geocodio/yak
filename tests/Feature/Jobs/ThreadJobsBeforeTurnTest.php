@@ -11,8 +11,10 @@ use App\Jobs\ResearchYakJob;
 use App\Jobs\RetryYakJob;
 use App\Jobs\RunFollowUpJob;
 use App\Models\TaskRun;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\FollowUpTaskFactory;
+use App\Services\Settings\AgentsMd;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
 
@@ -214,4 +216,39 @@ it('a retry on a pull request Yak did not open fails the task', function () {
 
     expect($context['task']->refresh()->status)->toBe(TaskStatus::Failed)
         ->and($context['sent'])->toBe([]);
+});
+
+it('starts a retry whose CI output is larger than 64 KB', function () {
+    Queue::fake();
+    $context = retryingRunYak(['branch_name' => 'yak/ISSUE-1']);
+    $output = str_repeat('x', 70_000);
+
+    (new RetryYakJob($context['task'], $output))->handle();
+
+    expect(TaskRun::query()->where('yak_task_id', $context['task']->id)->sole()->getAttribute('prompt'))->toContain($output)
+        ->and($context['task']->refresh()->error_log)->toBeNull();
+});
+
+it('starts a turn whose standing rules are larger than 64 KB', function () {
+    Queue::fake();
+    $context = retryingRunYak(['branch_name' => 'yak/ISSUE-1']);
+    $rules = str_repeat('🐃', AgentsMd::MAX_LENGTH);
+    app(AgentsMd::class)->saveTeam($rules, User::factory()->create());
+
+    (new RetryYakJob($context['task'], 'CI failed'))->handle();
+
+    expect($context['thread']->refresh()->append_system_prompt)->toContain($rules)
+        ->and($context['task']->refresh()->error_log)->toBeNull();
+});
+
+it('fails a retry whose error is larger than 64 KB', function () {
+    Queue::fake();
+    $context = retryingRunYak(['branch_name' => 'yak/ISSUE-1', 'pr_opened_at' => now()]);
+    $error = str_repeat('x', 70_000);
+    $context['shell']->failCommand("git fetch origin 'yak/ISSUE-1'", $error, 128);
+
+    (new RetryYakJob($context['task']))->handle();
+
+    expect($context['task']->refresh()->status)->toBe(TaskStatus::Failed)
+        ->and($context['task']->error_log)->toContain($error);
 });

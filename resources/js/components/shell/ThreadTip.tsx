@@ -4,7 +4,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { RichTooltip, TipTitle } from '@/components/RichTooltip';
 import { stateDetail, subThreadSummary } from '@/components/shell/threadRowState';
 import { ThreadStateIcon } from '@/components/shell/ThreadStateIcon';
-import { NEEDS_OWNER_LABEL, STATE_LABELS, STATE_LINE_TONE, stateOf } from '@/components/shell/threadStates';
+import { NO_OWNER_LABEL, STATE_LABELS, STATE_LINE_TONE, stateOf } from '@/components/shell/threadStates';
 import { stateWord, toneOf } from '@/components/threads/board/boardWords';
 import { pullRequestLook } from '@/components/threads/board/PullRequestNumber';
 import { StateIcon, TONE_TEXT } from '@/components/threads/board/StateIcon';
@@ -49,7 +49,7 @@ function StateLine({ row, isClaimable }: { row: ThreadListRow; isClaimable: bool
             : {
                   icon: <ThreadStateIcon state={state} isFailed={row.isFailed} isQueued={row.isQueued === true} />,
                   tone: state === 'needs_you' && row.isFailed ? 'text-fail' : STATE_LINE_TONE[state],
-                  label: isClaimable ? NEEDS_OWNER_LABEL : STATE_LABELS[state],
+                  label: isClaimable ? NO_OWNER_LABEL : STATE_LABELS[state],
                   detail: stateDetail(row),
               };
 

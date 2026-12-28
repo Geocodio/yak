@@ -19,7 +19,9 @@ use App\Models\PrReviewFinding;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\ThreadSnooze;
 use App\Models\ThreadTurnMessage;
+use App\Models\ThreadView;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\Reviews\ReviewAddressFlow;
@@ -170,6 +172,23 @@ it('shows a fix turn that runs in a sub-thread on the row of its main thread', f
         ->and($row['children'][0])->toMatchArray(['viewerState' => 'working', 'state' => 'working']);
 });
 
+it('is at work from the start, while the first turn of a new thread is made ready', function (TaskStatus $status) {
+    $owner = User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $owner->id]);
+    YakTask::factory()->create(['thread_id' => $thread->id, 'status' => $status, 'dispatched_at' => now()]);
+
+    expect(rowOf($owner, $thread))->toMatchArray(['viewerState' => 'working', 'stateLine' => null]);
+})->with([TaskStatus::Pending, TaskStatus::Running]);
+
+it('is the turn of the owner when nothing starts the first turn', function () {
+    $owner = User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $owner->id]);
+    // GitHub did not find the branch to start on, so no job was sent.
+    YakTask::factory()->create(['thread_id' => $thread->id, 'status' => TaskStatus::Pending, 'dispatched_at' => null]);
+
+    expect(rowOf($owner, $thread)['viewerState'])->toBe('your_turn');
+});
+
 it('is not the turn of the owner while a sub-thread goes on by itself', function (array $child, ?TaskStatus $task, string $state) {
     $owner = User::factory()->create();
     $main = Thread::factory()->create(['created_by_user_id' => $owner->id]);
@@ -308,6 +327,18 @@ it('shows another person\'s thread as waiting on them', function () {
     expect($row)->toMatchArray(['viewerState' => 'waiting_on_others', 'stateLine' => 'Waiting on Sam Lee']);
 });
 
+it('names who claimed a thread that nobody started, but never tells them that a sub-thread waits on them', function () {
+    $owner = User::factory()->create(['name' => 'Sam Lee']);
+    $viewer = User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => null, 'owner_user_id' => $owner->id]);
+    Thread::factory()->child($thread)->create(['created_by_user_id' => null]);
+
+    $row = collect(ThreadList::for($viewer, ThreadListFilter::Everyone)['threads'])->firstWhere('id', $thread->public_id);
+
+    expect($row['stateLine'])->toBe('Waiting on Sam Lee')
+        ->and(rowOf($owner, $thread)['children'][0]['stateLine'])->toBeNull();
+});
+
 it('fades a quiet thread after the viewer\'s dust setting', function () {
     $owner = User::factory()->create(['dust_after_days' => 3]);
     $thread = Thread::factory()->create(['created_by_user_id' => $owner->id, 'last_activity_at' => now()->subDays(5)]);
@@ -331,6 +362,92 @@ it('keeps a merged thread in the Merged group for a day', function () {
         ->and($merged[0])->toMatchArray(['viewerState' => 'merged', 'stateLine' => 'Merged'])
         ->and($old->public_id)->not->toBeIn(array_column($merged, 'id'));
 });
+
+/** A turn that ended, in the first task of the thread. */
+function finishedTurn(Thread $thread, DateTimeInterface $finishedAt): TaskRun
+{
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'status' => TaskStatus::Success]);
+
+    return TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Completed, 'finished_at' => $finishedAt]);
+}
+
+it('calls an open thread merged once its pull requests are and the viewer has nothing left in it', function (Closure $arrange) {
+    $owner = User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $owner->id]);
+    openPullRequest($thread, ['pull_request_state' => 'merged', 'pull_request_closed_at' => now()->subHours(2), 'last_pushed_sha' => 'abc123']);
+    $arrange($thread, $owner);
+
+    expect(rowOf($owner, $thread))->toMatchArray(['viewerState' => 'merged', 'stateLine' => 'Merged', 'needsYouReason' => null]);
+})->with([
+    'no reply since' => [fn () => null],
+    'the last reply came before the merge and was never opened' => [fn (Thread $thread) => finishedTurn($thread, now()->subHours(3))],
+    'the reply after the merge was read' => [function (Thread $thread, User $owner): void {
+        finishedTurn($thread, now()->subHour());
+        ThreadView::query()->create(['thread_id' => $thread->id, 'user_id' => $owner->id, 'last_seen_at' => now()]);
+    }],
+    'a repository that is only read' => [fn (Thread $thread) => ThreadRepository::factory()->context()->create(['thread_id' => $thread->id, 'repo' => 'acme/docs', 'last_pushed_sha' => 'def456'])],
+    'the last reply of a sub-thread came before the merge' => [fn (Thread $thread, User $owner) => finishedTurn(Thread::factory()->child($thread)->create(['created_by_user_id' => $owner->id]), now()->subHours(3))],
+    'a sub-thread that a teammate asked for is idle' => [fn (Thread $thread) => finishedTurn(Thread::factory()->child($thread)->create(['created_by_user_id' => User::factory()->create()->id]), now()->subHours(3))],
+    'the snooze ended and the thread was opened since' => [function (Thread $thread, User $owner): void {
+        ThreadSnooze::factory()->create(['user_id' => $owner->id, 'thread_id' => $thread->id, 'snoozed_until' => now()->subHour()]);
+        ThreadView::query()->create(['thread_id' => $thread->id, 'user_id' => $owner->id, 'last_seen_at' => now()]);
+    }],
+]);
+
+it('keeps an open thread out of Merged while something is left in it', function (Closure $leave, ?string $line) {
+    $owner = User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $owner->id]);
+    openPullRequest($thread, ['pull_request_state' => 'merged', 'pull_request_closed_at' => now()->subHours(2)]);
+    $leave($thread);
+
+    expect(rowOf($owner, $thread))->toMatchArray(['viewerState' => 'your_turn', 'stateLine' => $line]);
+})->with([
+    'work that Yak named' => [fn (Thread $thread) => $thread->update(['remaining_work' => 'the settings page']), 'Still to do: the settings page'],
+    'a push without a pull request' => [fn (Thread $thread) => ThreadRepository::factory()->changes()->create(['thread_id' => $thread->id, 'repo' => 'acme/docs', 'last_pushed_sha' => 'def456']), null],
+    'commits that are not pushed' => [fn (Thread $thread) => $thread->update(['unpushed_commits_error' => 'GitHub refused the push.']), 'Not on GitHub yet'],
+    'a turn that Yak paused, also once it was read' => [function (Thread $thread): void {
+        finishedTurn($thread, now()->subHour())->update(['turn_state' => TurnState::StoppedByGuard]);
+        ThreadView::query()->create(['thread_id' => $thread->id, 'user_id' => $thread->created_by_user_id, 'last_seen_at' => now()]);
+    }, 'Paused after a long run'],
+    'a reply after the merge that nobody read' => [fn (Thread $thread) => finishedTurn($thread, now()->subHour()), null],
+    'a reply of a sub-thread after the merge that nobody read' => [fn (Thread $thread) => finishedTurn(Thread::factory()->child($thread)->create(['created_by_user_id' => $thread->created_by_user_id]), now()->subHour()), null],
+    'a sub-thread that Yak paused, also once it was read' => [function (Thread $thread): void {
+        $child = Thread::factory()->child($thread)->create(['created_by_user_id' => $thread->created_by_user_id]);
+        finishedTurn($child, now()->subHour())->update(['turn_state' => TurnState::StoppedByGuard]);
+        ThreadView::query()->create(['thread_id' => $child->id, 'user_id' => $thread->created_by_user_id, 'last_seen_at' => now()]);
+    }, null],
+    'a sub-thread that failed' => [fn (Thread $thread) => YakTask::factory()->create(['thread_id' => Thread::factory()->child($thread)->create(['created_by_user_id' => $thread->created_by_user_id])->id, 'status' => TaskStatus::Failed]), null],
+    'a sub-thread on the computer of the owner' => [fn (Thread $thread) => Thread::factory()->child($thread)->ownedByDevice(Device::factory()->create(['user_id' => $thread->created_by_user_id])->id)->create(['created_by_user_id' => $thread->created_by_user_id]), null],
+    'a snooze that ended and that nobody noticed' => [fn (Thread $thread) => ThreadSnooze::factory()->create(['user_id' => $thread->created_by_user_id, 'thread_id' => $thread->id, 'snoozed_until' => now()->subHour()]), 'Back from snooze'],
+    'a sub-thread with a push without a pull request' => [function (Thread $thread): void {
+        $child = Thread::factory()->create(['parent_thread_id' => $thread->id, 'root_thread_id' => $thread->id, 'created_by_user_id' => $thread->created_by_user_id]);
+        ThreadRepository::factory()->create(['thread_id' => $child->id, 'last_pushed_sha' => 'def456']);
+    }, null],
+]);
+
+it('counts only the sub-threads that ask somebody else something as waiting, once the thread is merged', function () {
+    [$owner, $teammate] = User::factory()->count(2)->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $owner->id]);
+    openPullRequest($thread, ['pull_request_state' => 'merged', 'pull_request_closed_at' => now()->subHours(2)]);
+    Thread::factory()->child($thread)->create(['created_by_user_id' => $teammate->id]);
+    Thread::factory()->child($thread)->create(['created_by_user_id' => $teammate->id, 'open_questions' => [['id' => 'form', 'userId' => $teammate->id, 'runId' => null, 'questions' => [['text' => 'Which form?']]]]]);
+
+    expect(rowOf($owner, $thread))->toMatchArray(['viewerState' => 'waiting_on_others', 'stateLine' => '1 of 2 sub-threads · waiting on others']);
+});
+
+it('tells a teammate that a merged thread waits on its owner while something in it failed or is blocked', function (Closure $stop) {
+    $owner = User::factory()->create(['name' => 'Sam Lee']);
+    $thread = Thread::factory()->create(['created_by_user_id' => $owner->id]);
+    openPullRequest($thread, ['pull_request_state' => 'merged', 'pull_request_closed_at' => now()->subHours(2)]);
+    $stop($thread);
+
+    expect(rowOf($owner, $thread)['viewerState'])->toBe('needs_you')
+        ->and(ThreadList::rowFor(User::factory()->create(), $thread))->toMatchArray(['viewerState' => 'waiting_on_others', 'stateLine' => 'Waiting on Sam Lee']);
+})->with([
+    'its last request failed' => [fn (Thread $thread) => finishedTurn($thread, now()->subHour())->update(['turn_state' => TurnState::Failed])],
+    'it is blocked' => [fn (Thread $thread) => $thread->update(['blocked_reason' => ThreadBlockReason::UsageLimit])],
+    'a sub-thread failed' => [fn (Thread $thread) => YakTask::factory()->create(['thread_id' => Thread::factory()->child($thread)->create(['created_by_user_id' => $thread->created_by_user_id, 'failure_retries' => 2])->id, 'status' => TaskStatus::Failed])],
+]);
 
 it('sends the viewer\'s grouping and collapsed groups with the list', function () {
     $owner = User::factory()->create(['thread_list_grouping' => 'date', 'thread_list_collapsed' => ['state:merged']]);
@@ -357,6 +474,17 @@ it('builds the merged list and unthreaded pull requests only for the sidebar', f
     expect(ThreadList::for($owner))->not->toHaveKeys(['merged', 'unthreadedPullRequests'])
         ->and(ThreadList::for($owner, withSidebarExtras: true))->toHaveKeys(['merged', 'unthreadedPullRequests']);
 });
+
+it('says how the last turn ended when it did not finish', function (TurnState $turnState, string $line) {
+    $owner = User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $owner->id]);
+    finishedTurn($thread, now()->subHour())->update(['turn_state' => $turnState]);
+
+    expect(rowOf($owner, $thread))->toMatchArray(['viewerState' => 'your_turn', 'stateLine' => $line]);
+})->with([
+    'a person stopped it' => [TurnState::Interrupted, 'Stopped'],
+    'it ran too long' => [TurnState::StoppedByGuard, 'Paused after a long run'],
+]);
 
 it('shows a recording whose checks still failed as failed, and a recording that hit an error as quiet', function () {
     $owner = User::factory()->create(['github_login' => 'alex']);

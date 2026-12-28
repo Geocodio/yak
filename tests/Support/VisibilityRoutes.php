@@ -308,7 +308,7 @@ class VisibilityRoutes
             // Names the threads that work on a pull request; ExistingWorkListTest covers what a private one gives away.
             'threads.existing-work', 'threads.my-pull-requests',
             // The viewer's own Linear tickets; LinearTicketsTest covers that a private thread leaves no trace on them.
-            'threads.linear-tickets', 'threads.linear-tickets.show', 'threads.linear-people', 'threads.linear-people.pick',
+            'threads.linear-tickets', 'threads.linear-tickets.show', 'threads.linear-tickets.image', 'threads.linear-people', 'threads.linear-people.pick',
             // Device-token protocol for the app: phones, no web session; instance is public discovery, me reads the device owner only.
             'app.instance', 'app.device.code', 'app.device.token', 'app.device.pair', 'app.me', 'app.device.destroy', 'app.action-runs.show',
             // A queued action's run: the person who started it or anyone who may view its thread; ActionRunTest covers a stranger.
@@ -334,6 +334,7 @@ class VisibilityRoutes
             'settings.writing-style.update',
             // The viewer's own sidebar grouping preference; no thread data.
             'settings.lists.update',
+            'settings.linear-ticket-list.update',
             'settings.thread-list.update',
             // The viewer's own look; no thread data.
             'settings.look', 'settings.look.update', 'settings.look.reset',

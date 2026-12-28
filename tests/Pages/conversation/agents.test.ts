@@ -1,7 +1,8 @@
 import type { Page } from 'playwright/test';
+import { openFromMenu } from '../shell/helpers.ts';
 import { expect, test, type Yak } from '../support/yak.ts';
 
-const openPanel = (page: Page) => page.getByTestId('thread-dock-toggle-agents').click();
+const openPanel = (page: Page) => openFromMenu(page, 'agents');
 /** The server adds an entry the agent wrote, as the live feed carries it. */
 const writes = (yak: Yak, id: string, entry: object) => yak.append('entry', { agentId: id, ...entry });
 const runsCommand = (id: string, command: string) => ({ role: 'assistant', messageId: `m-${id}`, blocks: [{ type: 'tool_use', id, name: 'Bash', input: { command } }] });
