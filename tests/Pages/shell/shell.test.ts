@@ -1,4 +1,4 @@
-import { expect, savedPage, test } from '../support/yak.ts';
+import { expect, savedPage, test, type Yak } from '../support/yak.ts';
 
 /** The server answers a request for the new-thread dialog's data with what the start screen holds. */
 function dialogData(props: Record<string, unknown>): void {
@@ -7,6 +7,30 @@ function dialogData(props: Record<string, unknown>): void {
 }
 
 const version = { commit: '1a2b3c4d', url: 'https://github.com/Geocodio/yak/commit/1a2b3c4d5e6f', deployedAt: '2026-03-02T07:30:00Z' };
+
+/** An element that a page of Settings shows once its deferred props are there. */
+const LOADED = { 'add-computer': 'add-computer', 'routing-heading': 'routing' } as const;
+
+/** Serves a saved page whose deferred props wait until the test releases them. */
+function holdDeferred(yak: Yak, name: string, deferred: readonly string[]): { path: string; isAsked: () => boolean; release: () => void } {
+    const saved = yak.serve(name);
+    const path = new URL(saved.url, 'http://yak.test').pathname;
+    const data = Object.fromEntries(deferred.map((prop) => [prop, saved.props[prop]]));
+    deferred.forEach((prop) => delete saved.props[prop]);
+    saved.deferredProps = { default: [...deferred] };
+    let isAsked = false;
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    yak.answer('GET', path, async (_sent, headers) => {
+        if (headers['x-inertia-partial-data'] !== undefined) {
+            isAsked = true;
+            await released;
+            Object.assign(saved.props, data);
+        }
+    });
+
+    return { path, isAsked: () => isAsked, release: () => release() };
+}
 
 test.describe('on a wide screen', () => {
     test('the version stays at the bottom of every drawer and links to its commit', async ({ yak, page }) => {
@@ -106,32 +130,27 @@ test.describe('on a wide screen', () => {
         ['add a computer', 'settings/devices', 'add-computer', ['devices']],
         ['routing', 'settings/claude-accounts-routing', 'routing-heading', ['accounts', 'yakAccounts', 'routing']],
     ] as const) {
-        test(`the settings search scrolls to ${sectionId}, which renders after its page`, async ({ yak, page }) => {
-            await page.setViewportSize({ width: 1280, height: 500 });
-            const saved = yak.serve(name);
-            const data = Object.fromEntries(deferred.map((prop) => [prop, saved.props[prop]]));
-            deferred.forEach((prop) => delete saved.props[prop]);
-            saved.deferredProps = { default: [...deferred] };
-            const path = new URL(saved.url, 'http://yak.test').pathname;
-            const section = page.locator(`#${sectionId}`);
-            let release = () => {};
-            const released = new Promise<void>((resolve) => (release = resolve));
-            yak.answer('GET', path, async (_sent, headers) => {
-                if (headers['x-inertia-partial-data'] !== undefined) {
-                    await released;
-                    Object.assign(saved.props, data);
+        for (const way of ['the settings search', 'its own address'] as const) {
+            test(`${way} scrolls to ${sectionId} once its page has loaded`, async ({ yak, page }) => {
+                await page.setViewportSize({ width: 1280, height: 500 });
+                const hold = holdDeferred(yak, name, deferred);
+                const address = `${hold.path}#${sectionId}`;
+
+                if (way === 'its own address') {
+                    await yak.open('settings/people', undefined, address);
+                } else {
+                    await yak.open('settings/people');
+                    await page.getByTestId('settings-search').fill(query);
+                    await page.getByTestId(`settings-search-row-${sectionId}`).click();
                 }
+                await expect(page).toHaveURL(new RegExp(`${address}$`));
+                await expect.poll(hold.isAsked).toBe(true);
+                hold.release();
+
+                await expect(page.getByTestId(LOADED[sectionId])).toBeVisible();
+                await expect(page.locator(`#${sectionId}`)).toBeInViewport();
             });
-            await yak.open('settings/people');
-
-            await page.getByTestId('settings-search').fill(query);
-            await page.getByTestId(`settings-search-row-${sectionId}`).click();
-            await expect(page).toHaveURL(new RegExp(`${path}#${sectionId}$`));
-            await expect(section).toHaveCount(0);
-            release();
-
-            await expect(section).toBeInViewport();
-        });
+        }
     }
 
     test('the settings search ends when you pick the page that is open', async ({ yak, page }) => {

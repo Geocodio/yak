@@ -37,10 +37,12 @@ const TAKES_OVER = ['wheel', 'touchmove', 'pointerdown', 'keydown'];
  * prop. Inertia scrolls to a section that is there from the start. It stops when the person starts to use the page.
  */
 function useLateSectionScroll(): void {
-    const { url } = usePage();
+    // Renders again on every visit. Its own `url` has no fragment when the page is opened directly, so the browser's address counts.
+    usePage();
+    const { pathname, hash } = window.location;
 
     useEffect(() => {
-        const id = decodeURIComponent(url.split('#')[1] ?? '');
+        const id = decodeURIComponent(hash.slice(1));
 
         if (id === '' || document.getElementById(id) !== null) {
             return;
@@ -62,7 +64,7 @@ function useLateSectionScroll(): void {
         observer.observe(document.body, { childList: true, subtree: true });
 
         return stop;
-    }, [url]);
+    }, [pathname, hash]);
 }
 
 /**
