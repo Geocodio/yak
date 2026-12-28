@@ -177,7 +177,7 @@ export default function Log({ rows, counts, filters, facets, arrangement }: Prop
                     <SearchField key={filters.search} value={filters.search} onSubmit={(search) => navigate({ search })} />
                 </div>
 
-                <div className={TABLE_CARD}>
+                <div className={TABLE_CARD} data-testid="thread-log-card">
                     {rows.data.length > 0 ? (
                         <InfiniteScroll
                             ref={scrollRef}

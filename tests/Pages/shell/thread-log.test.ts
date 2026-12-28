@@ -86,7 +86,7 @@ test('fits the table inside its container with a long title', async ({ yak, page
     await yak.open('threads/log');
 
     await expect(page.getByTestId('thread-log-table')).toBeVisible();
-    await expect.poll(() => page.getByTestId('settings-scroll').evaluate((box) => box.scrollWidth <= box.clientWidth)).toBe(true);
+    await expect.poll(() => page.getByTestId('thread-log-card').evaluate((box) => box.scrollWidth <= box.clientWidth)).toBe(true);
 });
 
 test.describe('on a phone', () => {
