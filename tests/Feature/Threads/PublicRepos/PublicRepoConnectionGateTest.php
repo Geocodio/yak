@@ -38,6 +38,7 @@ use App\Services\Threads\RunnerDelivery;
 use App\Services\Threads\RunnerRecovery;
 use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadFactory;
+use App\Services\Threads\ThreadRecovery;
 use App\Services\Threads\ThreadRequesters;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnOrigin;
@@ -393,6 +394,19 @@ it('gives the turn that follows a connection card the origin of the turn that as
     'a person, before a turn of Claude' => ['thread', 'agent', true],
     'Claude, before a turn of a person' => ['agent', 'thread', false],
 ]);
+
+it('keeps the origin of a turn that follows a connection card when Retry sends it again', function (string $cardKey, string $askedBy, bool $isOpen): void {
+    [$thread, $request] = publicGateQueuedStackText($cardKey, $askedBy);
+    app(ThreadTurns::class)->startRequest($thread->headTask(), $request->id);
+    $failed = $thread->runs()->latest('id')->first();
+    $failed->update(['turn_state' => TurnState::Failed, 'finished_at' => now(), 'assistant_turns' => 0]);
+    $thread->fresh()->forceFill(['lock_holder' => 'none', 'lock_turn_id' => null])->save();
+
+    $run = app(ThreadRecovery::class)->retryFailedRequest($thread->fresh(), $failed->refresh(), $this->dana);
+
+    expect($run->id)->not->toBe($failed->id)
+        ->and(app(PublicRepoConnectionGate::class)->offReason($thread->fresh())['reason'] ?? null)->toBe($isOpen ? null : ConnectionsOffReason::TurnNotFromPerson);
+})->with(['connection-ready-', 'github-link-'])->with(['a person' => ['thread', true], 'Claude in their name' => ['agent', false]]);
 
 it('follows a chain of connection cards back to the first turn with a message of its own', function (string $firstSource, bool $isOpen): void {
     $thread = publicGateThread();

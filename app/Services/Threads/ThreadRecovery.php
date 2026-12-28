@@ -21,6 +21,7 @@ use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Connections\ConnectionReadyTurn;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Stacks\StackActions;
 use App\Services\Stacks\StackListing;
@@ -128,6 +129,8 @@ class ThreadRecovery
         }
 
         $prompt = ThreadTurnMessage::query()->where('task_run_id', $failedRun->id)->where('kind', TurnMessageKind::Prompt)->oldest('id')->first();
+        // The key of a connection card leads to the turn that asked for it, which decides whether connections are on.
+        $isConnectionReady = $prompt !== null && ConnectionReadyTurn::isFor($prompt);
 
         return $this->startAfter(
             $thread,
@@ -135,7 +138,7 @@ class ThreadRecovery
             $head,
             $user,
             'Continue. The last turn ended before you ' . ($wasRead ? 'finished' : 'read') . " its request, which was:\n\n" . SpeakerLine::quoted((string) $failedRun->prompt),
-            $speaker->user?->is($user) === true ? 'Continue.' : $prompt?->text,
+            $speaker->user?->is($user) === true && ! $isConnectionReady ? 'Continue.' : $prompt?->text,
             $intent,
             function (ThreadTurnMessage $message) use ($thread, $failedRun, $movePlan, $prompt): void {
                 $movePlan($message);
@@ -151,6 +154,7 @@ class ThreadRecovery
             queuesAdvance: true,
             speaker: $speaker,
             kind: $isRepositoryEvent ? TaskRunKind::RepositoryEvent : null,
+            sendKey: $isConnectionReady ? $prompt->send_key : null,
         );
     }
 
@@ -159,13 +163,13 @@ class ThreadRecovery
      *
      * @throws ThreadActionRefused
      */
-    private function startAfter(Thread $thread, TaskRun $lastRun, YakTask $head, User $user, string $prompt, ?string $shownText, ?string $intent = null, ?Closure $storeAttachments = null, bool $queuesAdvance = false, ?TurnSpeaker $speaker = null, ?TaskRunKind $kind = null): TaskRun
+    private function startAfter(Thread $thread, TaskRun $lastRun, YakTask $head, User $user, string $prompt, ?string $shownText, ?string $intent = null, ?Closure $storeAttachments = null, bool $queuesAdvance = false, ?TurnSpeaker $speaker = null, ?TaskRunKind $kind = null, ?string $sendKey = null): TaskRun
     {
         try {
             // The button goes on with what the stopped turn did, so it lifts no limit of an automation that a person's own request had not lifted.
             $keepsLimits = TurnRequester::keepsAutomationLimits($lastRun);
 
-            return $this->turns->start($head, $prompt, $user, null, $kind, shownText: $shownText, intent: $intent, storeAttachments: $storeAttachments, speaker: $speaker ?? TurnSpeaker::person($user, $keepsLimits ? PendingSteeringMessage::AUTOMATION_SOURCE : null), queuesAdvance: $queuesAdvance);
+            return $this->turns->start($head, $prompt, $user, null, $kind, shownText: $shownText, intent: $intent, storeAttachments: $storeAttachments, sendKey: $sendKey, speaker: $speaker ?? TurnSpeaker::person($user, $keepsLimits ? PendingSteeringMessage::AUTOMATION_SOURCE : null), queuesAdvance: $queuesAdvance);
         } catch (HeldStepWaits) {
             throw HoldAnswerers::refusal($thread, $user);
         } catch (ThreadBusy) {
