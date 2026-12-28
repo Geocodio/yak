@@ -25,7 +25,8 @@ A turn travels through these parts: a queue worker in the container starts it, t
 | Redis | Queues, broker streams, queue metrics, telemetry buffers. Append-only file, `noeviction`, `maxmemory` 1gb (`redis_maxmemory`), password required. | Container `yak-redis`, `127.0.0.1:6379` | Docker restart policy | `docker logs yak-redis`. Data in `/var/lib/yak/redis` (mode 0700). |
 | Reverb | Websocket server for live thread updates. Caddy routes `/app/*` and `/apps/*` to it. With an empty `REVERB_APP_KEY` the thread page polls over HTTP instead. | Container `yak`, `127.0.0.1:8080` inside the container | Program `reverb` | `/home/yak/logs/reverb.log`, `reverb-error.log` |
 | MariaDB | Application database. | Container `yak-mariadb`, data in `/home/yak/mariadb-data` | Docker restart policy | `docker logs yak-mariadb` |
-| telemetryd | Keeps metrics, traces and logs for the System page. Reachable only on the Docker network `yak`, port 4319, with the ingest and query tokens. Disk budget `telemetryd_disk_budget` (10GiB). | Container `yak-telemetryd` | Docker restart policy | `docker logs yak-telemetryd` |
+| telemetryd | Keeps metrics, traces and logs for the System page. Reachable on the Docker network `yak`, port 4319, with the ingest and query tokens. With runner servers it also listens on `127.0.0.1:4319` and, through the link, takes their data. Disk budget `telemetryd_disk_budget` (10GiB). | Container `yak-telemetryd` | Docker restart policy | `docker logs yak-telemetryd` |
+| Collector | On a runner server only: sends its host metrics and chosen service logs to telemetryd. See [Runner metrics and logs](#runner-metrics-and-logs). | Runner server | `systemd` unit `otelcol-contrib`, config `/etc/otelcol-contrib/yak.yaml` | `journalctl -u otelcol-contrib` |
 | Caddy | TLS and reverse proxy to the container. Wildcard preview routing when DNS-01 is set up. | Host | `systemd` unit `caddy` | `/var/log/caddy/access.log`, `preview-access.log` |
 | Incus and the sandbox network | One system container per thread (`yak-thread-<id>`) on the bridge `yak-sandbox` (`10.100.0.1/24`). The ACL `yak-sandbox-acl` lets a sandbox reach the bridge host only on the auth proxy port plus DNS and DHCP, and drops the host's own public addresses and the private ranges. The rest of the internet is open. The Yak container sits on its own Docker network `yak-app` (`172.30.0.0/29`, container at `.2`) so the auth proxy sees a fixed source address. | Host | `incus` | `incus list`, `incus info <name> --show-log` |
 | SSH jump host | `sshd` on port 2222 for `ssh -J`. It only forwards TCP to sandbox addresses. Which key may reach which sandbox is decided by `yak-ssh-lookup`, an `AuthorizedKeysCommand` that asks the app. | Host, port 2222 | Unit `yak-jump-sshd`, users `yak-jump` and `yak-ssh-lookup`, config in `/etc/ssh/yak-jump` | `journalctl -u yak-jump-sshd` |
@@ -46,6 +47,23 @@ The broker, wake proxy and terminal bridge are Go binaries built from `broker/` 
 | `YAK_BROKER_PROXY_ADDR` | `10.100.0.1:8787` | Auth proxy listen address. Empty on a runner server. |
 | `YAK_BROKER_PROXY_HOST_CIDRS` | `172.16.0.0/12` | Source ranges the proxy treats as the Yak container. |
 
+## Runner metrics and logs
+
+**System > Servers** shows each server, its log and its template copies. With runner servers, Health has the line "Sandbox servers".
+
+Each runner server runs the OpenTelemetry Collector (`yak_otelcol_version` in `ansible/group_vars/yak.yml`, with the checksum of its package; change both together). It sends to telemetryd over the link, under the name of the runner and the service `yak-runner`:
+
+- CPU, load, memory, the network of physical devices and the root filesystem, every 15 seconds.
+- From the journal, at priority info and above, `incus`, `wg-quick@wg-yak` and `yak-broker`, and at priority warning and above the kernel. Only the message of a line is sent, with the repository slug cut out of template names (`yak-tpl-<slug>-r7-v3` leaves as `yak-tpl-r7-v3`). Of a broker line only its `msg`, `reason` and `error` (no `error` for a failed kill, which holds output from the sandbox), with its level. The output of runner processes, anything else the broker prints (such as a panic) and the kernel's `[UFW ...]` lines stay on the runner. Nothing of `ssh` is sent.
+
+While the main server is away, the collector keeps up to 200 MB on disk in `/var/lib/otelcol-contrib` and sends it later. It may use 300 MB of memory and half a CPU core.
+
+Runners write with a token of their own, derived from `telemetryd_ingest_token` and kept in `/etc/otelcol-contrib/token`. It can write and cannot read. The app's token never goes to a runner. A runner's metrics and logs are what that runner says about itself. telemetryd does not tie a token to a name, so somebody with root on a runner can write under another name, though they cannot read. Do not use this data as proof after a break-in. After a runner was taken over, remove it from the inventory, change `telemetryd_ingest_token` in the vault, which also changes the runners' token, and run the whole playbook.
+
+While there are runners, the main server publishes telemetryd on `127.0.0.1:4319`, `yak-telemetry-link.socket` offers it on `10.90.0.1:4319`, and UFW lets only the link addresses of the runners in. All of that goes when the last runner leaves.
+
+The collectors are set up in the last play of the playbook, so one that fails does not affect sandboxes. To run only this part: `--tags yak-runner-telemetry`.
+
 ## Queues and Workers
 
 All queues use Redis. The workers run inside the container under cbox-init, the process manager of the [cbox base image](https://github.com/cboxdk/php-baseimages), defined per container role in `docker/cbox-init/` (`web.yaml`, `worker.yaml`, and `all.yaml` for both in one container).
@@ -55,7 +73,7 @@ All queues use Redis. The workers run inside the container under cbox-init, the 
 | `yak-claude`, `yak-one-shots` | `yak-claude-worker` | 4 | 3600s | 3 | Turn starts, finishers after a turn; setup and PR review runs on `yak-one-shots`. |
 | `yak-claude` | `yak-thread-worker` | 2 | 3600s | 3 | Thread work only, so reviews and setup never take every worker a thread needs. |
 | `default` | `default-worker` | 3 | 30s | 3 | Webhooks, PR creation, CI results, notifications, follow-up batches. |
-| `yak-render` | `yak-render-worker` | 1 | 900s | 2 | Walkthrough video renders. |
+| `yak-render` | `yak-render-worker` | 1 | 900s | 2 | Walkthrough video renders, and copies of sandbox templates to runner servers. |
 | `yak-deployments` | `yak-deployments-worker` | 2 | 900s | 3 | Branch deployments: build, wake, rebuild, destroy. |
 | `yak-scripts` | `yak-scripts-worker` | 1 | 900s | 1 | Script steps of automations: a sandbox, the script, its removal. The stop window lets a running script finish. |
 | `yak-interactive` | `yak-interactive-worker` | 4 | 900s | 1 | Work a person waits on: preparing a message's turn, thread and repository actions (close, delete, open PR, arm approvals), skill installs, Claude account checks. |

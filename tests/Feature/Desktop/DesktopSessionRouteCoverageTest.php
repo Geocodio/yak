@@ -271,6 +271,7 @@ function desktopCoverageAllowed(): array
             'repos.sentry-alerts.retry',
             'repos.bulk-store',
             'repos.store',
+            'servers.copies.retry',
             'repos.toggle-active',
             'repository-access.check',
             'repos.update',

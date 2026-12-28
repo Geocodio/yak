@@ -5,7 +5,9 @@ namespace App\Services\Sandboxes;
 use App\DataTransferObjects\HostReading;
 use App\DataTransferObjects\SandboxReference;
 use App\Exceptions\SandboxServerUnreachable;
+use App\Models\CapacitySample;
 use App\Models\SandboxServer;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redis;
 use Throwable;
@@ -34,17 +36,12 @@ class SandboxServers
     private int $redisErrorLoggedAt = 0;
 
     /**
-     * The main server first, then the configured runners, then runners that only have a row.
-     * The thread driver asks every second, so the answer is kept for the reading's lifetime.
+     * The runners that YAK_SANDBOX_SERVERS names now.
      *
      * @return list<string>
      */
-    public function names(): array
+    public function configured(): array
     {
-        if ($this->names !== null && now()->getTimestamp() < $this->namesExpireAt) {
-            return $this->names;
-        }
-
         $configured = [];
 
         foreach (explode(',', (string) config('yak.sandbox.servers', '')) as $candidate) {
@@ -62,6 +59,23 @@ class SandboxServers
 
             $configured[] = $name;
         }
+
+        return $configured;
+    }
+
+    /**
+     * The main server first, then the configured runners, then runners that only have a row.
+     * The thread driver asks every second, so the answer is kept for the reading's lifetime.
+     *
+     * @return list<string>
+     */
+    public function names(): array
+    {
+        if ($this->names !== null && now()->getTimestamp() < $this->namesExpireAt) {
+            return $this->names;
+        }
+
+        $configured = $this->configured();
 
         $this->namesExpireAt = now()->getTimestamp() + $this->readingSeconds();
 
@@ -105,6 +119,26 @@ class SandboxServers
         }
 
         return $reading;
+    }
+
+    /** Where the sync keeps the time of the last answer. */
+    public static function answeredKey(string $server): string
+    {
+        return "sandbox-server-answered:{$server}";
+    }
+
+    /** Null when the cache holds none, or fails. */
+    public function answeredAt(string $server): ?int
+    {
+        $answeredAt = rescue(fn (): mixed => Cache::get(self::answeredKey($server)));
+
+        return is_int($answeredAt) ? $answeredAt : null;
+    }
+
+    /** The sync stamps `unreachable_since` also on a server that never answered, so that says nothing. */
+    public function hasEverAnswered(string $server): bool
+    {
+        return $this->answeredAt($server) !== null || CapacitySample::query()->where('server', $server)->exists();
     }
 
     public function isReachable(string $server): bool

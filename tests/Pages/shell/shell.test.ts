@@ -54,8 +54,8 @@ test.describe('on a wide screen', () => {
 
         const drawers = {
             operations: ['Repositories', 'Deployments', 'PR reviews'],
-            insights: ['Analytics', 'Costs', 'Health'],
-            settings: ['Prompts', 'Skills', 'Connections', 'System', 'Account', 'Agent', 'Workspace'],
+            insights: ['Analytics', 'Costs', 'Health', 'System'],
+            settings: ['Prompts', 'Skills', 'Connections', 'Account', 'Agent', 'Workspace'],
         };
         for (const [section, labels] of Object.entries(drawers)) {
             await page.getByTestId(`rail-${section}`).click();
@@ -66,6 +66,7 @@ test.describe('on a wide screen', () => {
             }
         }
         await expect(page.getByTestId('section-panel-settings').locator('a[href="/channels"]')).toBeVisible();
+        await expect(page.getByTestId('section-panel-settings').getByText('System', { exact: true })).toHaveCount(0);
         await expect(page.getByText('Your profile, prompts')).toHaveCount(0);
 
         await page.getByTestId('rail-threads').click();

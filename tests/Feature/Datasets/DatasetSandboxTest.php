@@ -522,7 +522,7 @@ it('proves the credentials are gone by the exit status of git config', function 
     file_put_contents($home . '/.config/yak/gh-token', 'token');
     $setup === 'helper' && shell_exec('HOME=' . escapeshellarg($home) . ' git config --global credential.https://github.com.helper foo');
     $setup === 'broken' && file_put_contents($home . '/.gitconfig', "[broken\n");
-    $script = str_replace('/home/yak', $home, (new ReflectionClassConstant(DatasetSandbox::class, 'CLEAR_CREDENTIALS'))->getValue());
+    $script = str_replace('/home/yak', $home, IncusSandboxManager::CLEAR_CREDENTIALS);
 
     $result = Process::env(['HOME' => $home, 'GIT_CONFIG_NOSYSTEM' => '1'])->run(['sh', '-c', $script]);
 

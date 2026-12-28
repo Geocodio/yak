@@ -5,15 +5,11 @@ use App\Models\Thread;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 
-it('opens the system section on the package system page', function () {
+it('leads the old system pages to the servers page', function (string $path) {
     $this->actingAs(User::factory()->create())
-        ->get(route('system'))
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('System/Index')
-            ->where('telemetryBase', '/telemetry-ui')
-            ->where('path', 'p/system'));
-});
+        ->get($path)
+        ->assertRedirect(route('servers.index'));
+})->with(['/system', '/system/p/system', '/system/p/hosts', '/system/p/servers']);
 
 it('serves the package pages under the system section', function (string $path) {
     $this->actingAs(User::factory()->create())
@@ -29,7 +25,7 @@ it('refuses paths the package does not serve', function () {
 });
 
 it('redirects guests away from the system section', function () {
-    $this->get(route('system'))->assertRedirect(route('login'));
+    $this->get(route('servers.index'))->assertRedirect(route('login'));
 });
 
 it('lets signed-in users read the telemetry api', function () {
@@ -42,14 +38,14 @@ it('blocks guests from the telemetry api', function () {
     $this->get('/telemetry-ui/api/v2/bootstrap')->assertForbidden();
 });
 
-it('adds the app disk and sandbox pool panels to the package system page', function () {
-    $panels = $this->actingAs(User::factory()->create())
-        ->getJson('/telemetry-ui/api/v2/pages/system')
-        ->assertOk()
-        ->json('panels.*.id');
+it('replaces the package system and hosts pages with the servers page', function () {
+    $this->actingAs(User::factory()->create());
 
-    expect($panels)->toContain('yak-app-disk', 'yak-sandbox-pool')
-        ->not->toContain('yak-cpu-utilization', 'yak-memory-utilization');
+    $this->getJson('/telemetry-ui/api/v2/pages/system')->assertNotFound();
+    $this->getJson('/telemetry-ui/api/v2/pages/hosts')->assertNotFound();
+
+    expect($this->getJson('/telemetry-ui/api/v2/pages/servers')->assertOk()->json('panels.*.id'))
+        ->toContain('system-memory', 'system-filesystem', 'system-network', 'main-server-log', 'yak-app-disk');
 });
 
 it('refuses ids that could steer the package api elsewhere', function (string $path) {
@@ -73,7 +69,7 @@ it('gives admins the awake slots as counts only and members null', function () {
     Thread::factory()->create(['owner_user_id' => $admin->id, 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'yak-thread-b']);
     Thread::factory()->create(['owner_user_id' => null, 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'yak-thread-c']);
 
-    $response = $this->actingAs($admin)->get(route('system'));
+    $response = $this->actingAs($admin)->get(route('servers.index'));
 
     $response->assertInertia(fn (Assert $page) => $page
         ->where('awakeSlots.total', 8)
@@ -84,6 +80,6 @@ it('gives admins the awake slots as counts only and members null', function () {
         ->where('awakeSlots.people.0.awake', 2));
     expect($response->getContent())->not->toContain('Secret pricing plan');
 
-    $this->actingAs(User::factory()->create())->get(route('system'))
+    $this->actingAs(User::factory()->create())->get(route('servers.index'))
         ->assertInertia(fn (Assert $page) => $page->where('awakeSlots', null));
 });
