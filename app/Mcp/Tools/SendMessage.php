@@ -79,7 +79,7 @@ class SendMessage extends YakTool
             'effort' => ['nullable', Rule::enum(EffortLevel::class)],
         ])->validate();
 
-        ThreadTarget::carryFromCaller($caller, $target);
+        ThreadTarget::carryFromCaller($caller, $target, $text);
 
         $result = app(ThreadMessageSender::class)->send($target, $person, new ThreadMessageInput($text, $model, null, null, MessageDelivery::Steer, null, effort: $effort, source: $caller->messageSource()));
         ToolAttribution::record($caller, $target, 'message.sent');

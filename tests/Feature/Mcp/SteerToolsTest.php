@@ -27,6 +27,7 @@ use App\Models\ThreadDecision;
 use App\Models\ThreadDraft;
 use App\Models\ThreadEvent;
 use App\Models\ThreadPlan;
+use App\Models\ThreadSecret;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
@@ -112,6 +113,27 @@ it('answers the questions a thread waits on and records the action', function ()
         ->and($round['answers'])->toHaveKey('scope')
         ->and(actionVia($this->target))->toBe(['source' => 'thread', 'threadId' => $this->caller->id]);
 });
+
+it('takes no key that Claude can see to a thread that does not know it', function (string $tool, array $arguments, bool $isKnown) {
+    YakTask::factory()->withClarificationQuestions()->create(['thread_id' => $this->target->id]);
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->caller->id, 'value' => 'hunter222!']);
+
+    if ($isKnown) {
+        ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->target->id, 'value' => 'hunter222!']);
+    }
+
+    [$error, $text] = steer($tool, ['thread' => $this->target->public_id, 'to' => $this->target->public_id, ...$arguments], $this->ana, $this->caller);
+
+    expect($error)->toBe(! $isKnown, $text);
+
+    if (! $isKnown) {
+        expect($text)->toContain('a key that a person shared')->not->toContain('hunter222!');
+    }
+})->with([
+    'a message' => [SendMessage::class, ['text' => 'Sign in with hunter222!']],
+    'the note of an answer' => [AnswerQuestion::class, ['answers' => ['scope' => ['choices' => ['Small']]], 'note' => 'Use hunter222!']],
+    'an answer of its own words' => [AnswerQuestion::class, ['answers' => ['scope' => ['choices' => [], 'other' => 'Use hunter222!']]]],
+])->with(['unknown there' => [false], 'known there' => [true]]);
 
 it('refuses answers that match no question, and questions already answered', function () {
     YakTask::factory()->withClarificationQuestions()->create(['thread_id' => $this->target->id]);

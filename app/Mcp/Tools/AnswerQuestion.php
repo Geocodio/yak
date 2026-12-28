@@ -63,7 +63,7 @@ class AnswerQuestion extends YakTool
 
         $note = is_string($note) && trim($note) !== '' ? mb_substr(trim($note), 0, 2000) : null;
 
-        ThreadTarget::carryFromCaller($caller, $target);
+        ThreadTarget::carryFromCaller($caller, $target, implode("\n", [...array_column($answers, 'other'), (string) $note]));
 
         $via = $caller->source === ToolSource::Device ? 'mcp' : PendingSteeringMessage::AGENT_SOURCE;
 
