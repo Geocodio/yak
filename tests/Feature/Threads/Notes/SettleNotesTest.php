@@ -8,6 +8,7 @@ use App\Models\Thread;
 use App\Models\ThreadNote;
 use App\Models\User;
 use App\Services\Threads\Notes\ThreadNotes;
+use App\Services\Threads\ThreadDriver;
 use App\Services\Threads\ThreadRecovery;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\DB;
@@ -85,6 +86,23 @@ it('sends the open notes of a failed turn as a set again on Retry, and no other 
     reportNote($thread->refresh(), ['note' => 2, 'outcome' => 'done', 'summary' => 'Renamed.']);
 
     expect(noteByNumber($thread, 2)->state)->toBe(NoteState::Done);
+});
+
+it('gives the open notes back when Claude ends the turn on an API error, so Retry sends them as a set', function () {
+    [$thread, $priya, $run] = runningSetWithOneReport();
+    startRecapTurn($thread, $run);
+    pushRecapLine($thread, resultEvent('API Error: 529 Overloaded', ['is_error' => true]));
+    pushRecapLine($thread, ['type' => 'command_lifecycle', 'command_uuid' => $run->prompt_uuid, 'state' => 'completed']);
+    $this->travel((int) config('yak.threads.turn_grace_seconds') + 1)->seconds();
+    app(ThreadDriver::class)->tick();
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Completed)
+        ->and(noteByNumber($thread, 1)->state)->toBe(NoteState::Done)
+        ->and(noteByNumber($thread, 2)->state)->toBe(NoteState::Ready);
+
+    $retried = app(ThreadRecovery::class)->retryFailedRequest($thread->refresh(), $run, $priya);
+
+    expect($retried->prompt)->toContain(ThreadNotes::SET_MARKER . 'Priya Nair]')->toContain('Rename this.');
 });
 
 it('puts the notes of a withdrawn waiting set back to ready', function () {

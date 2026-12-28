@@ -395,8 +395,8 @@ class ThreadNotes
 
     /**
      * Settles the notes of the set a turn read when the turn ends. A completed turn answers every note Claude did not
-     * report on (done, with no outcome), any other end gives them back so a person can send them again. A turn that
-     * read no note set costs no query.
+     * report on (done, with no outcome). Any other end, also one on an error of the API, gives them back so a person can
+     * send them again. A turn that read no note set costs no query.
      */
     public function settleAtTurnEnd(TaskRun $run, TurnState $to): void
     {
@@ -411,7 +411,7 @@ class ThreadNotes
             return;
         }
 
-        if ($to === TurnState::Completed) {
+        if ($to === TurnState::Completed && ! $run->endedInError()) {
             $sent->update(['state' => NoteState::Done, 'answered_at' => now()]);
         } else {
             $sent->update(['state' => NoteState::Ready, 'send_key' => null, 'sent_at' => null]);
