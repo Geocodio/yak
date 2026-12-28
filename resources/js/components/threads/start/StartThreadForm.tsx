@@ -15,14 +15,14 @@ import { PublicRepoStrip } from '@/components/repositories/PublicRepoStrip';
 import { RunsOnStrip } from './RunsOnStrip';
 import { AtRepositoryMenu, filterRepositories, findAtMention, findRepositoryMentions } from './AtRepositoryMenu';
 import { StartErrorBanner } from './StartErrorBanner';
-import { BrokenDefaultNote, NoOwnAccountNote, resolveAccountNote } from './accountNotes';
+import { AccountMismatchNote, BrokenDefaultNote, NoOwnAccountNote, resolveAccountNote } from './accountNotes';
 import { ExistingThreadPanel } from './ExistingThreadPanel';
 import { MAX_REPOSITORIES, NO_REPOSITORY, RepositoryPicker, checkRepositoryAccess, type PickerRepository } from './RepositoryPicker';
-import { repositoryMix } from './repositoryMix';
+import { leadingRepo, repositoryMix } from './repositoryMix';
 import { WorkPicker } from './WorkPicker';
 import { useWarmSandbox } from './useWarmSandbox';
 import { VisibilitySwitch } from './VisibilitySwitch';
-import { EMPTY_DRAFT, draftOfForm, startPicks, withLastPicks, readStartDraft, restoreStartDraft, saveStartDraft, type StartDraft, type StartMode } from './startDraft';
+import { EMPTY_DRAFT, accountMismatches, draftOfForm, onRepository, startPicks, withLastPicks, readStartDraft, restoreStartDraft, saveStartDraft, type StartDraft, type StartMode } from './startDraft';
 import { WORK_TYPES } from '@/components/threads/threadMarks';
 import { CONTOUR } from '@/lib/contour';
 import { readRemote } from '@/lib/readRemote';
@@ -109,7 +109,7 @@ export function StartThreadForm({
     const [firstInitialRepository] = useState(latestInitialRepository);
     /** A second press of "New thread" names another repository or none, and leaves the form as it is. The one of an idea is found in the data, which can arrive later. */
     const initialRepository = isFromIdea ? latestInitialRepository : firstInitialRepository;
-    const [savedDraft, setSavedDraft] = useState(() => (isFromIdea ? { ...EMPTY_DRAFT, claudeAccountId: lastPicks?.claudeAccountId ?? null } : withLastPicks(readStartDraft(), lastPicks)));
+    const [savedDraft, setSavedDraft] = useState(() => (isFromIdea ? EMPTY_DRAFT : withLastPicks(readStartDraft(), lastPicks)));
     const startOf = (draft: StartDraft) =>
         restoreStartDraft(draft, {
             repos: repos.map((repo) => repo.slug),
@@ -176,7 +176,7 @@ export function StartThreadForm({
      */
     const isWaiting = findingNumber !== null || form.processing;
     const hasPickedWork = pickedWork !== null;
-    const freshDraft = isFromIdea ? { ...savedDraft, claudeAccountId: lastPicks?.claudeAccountId ?? null } : withLastPicks(savedDraft, lastPicks);
+    const freshDraft = isFromIdea ? savedDraft : withLastPicks(savedDraft, lastPicks);
     const freshPicks = startPicks(startOf(freshDraft));
     useEffect(() => {
         const hasNewLastPicks = freshDraft.basedOn !== savedDraft.basedOn;
@@ -224,7 +224,10 @@ export function StartThreadForm({
 
     const noAccounts = picker.accounts.every((account) => account.usable === false);
     const noRepos = repos.length === 0;
-    const defaults = picker.defaultsByRepo[activeRepo] ?? picker.defaultsByRepo[repos[0]?.slug ?? ''];
+    const isPublicByRepo = new Map(repos.map((repo) => [repo.slug, repo.isPublic]));
+    const extras = isIdea ? [] : form.data.repositories;
+    const chosenRepos = [activeRepo, ...extras.map((extra) => extra.repo)].filter((repo) => isPublicByRepo.has(repo)).map((repo) => ({ repo, isPublic: isPublicByRepo.get(repo) === true }));
+    const defaults = picker.defaultsByRepo[leadingRepo(activeRepo, chosenRepos)] ?? picker.defaultsByRepo[NO_REPOSITORY];
     const accountNote = resolveAccountNote(picker.accounts, defaults?.brokenDefaultAccountId ?? null);
     const defaultAccount = picker.accounts.find((account) => account.id === defaults?.accountId);
     const chosenAccount = picker.accounts.find((account) => String(account.id) === form.data.claude_account_id);
@@ -238,10 +241,9 @@ export function StartThreadForm({
     // Text that is read again can hold a newer edit or comment, so the start waits for it.
     const hasTicketText = ticketAnswer?.data != null && ticketAnswer.state !== 'refreshing';
     const existingThread = work !== null && !isStartingAnyway ? work.thread : null;
-    const isPublicByRepo = new Map(repos.map((repo) => [repo.slug, repo.isPublic]));
     const badgedSlugs = repos.filter((repo) => repo.isPublic && !repo.isVisibilityUnknown).map((repo) => repo.slug);
-    const extras = isIdea ? [] : form.data.repositories;
-    const mix = repositoryMix([activeRepo, ...extras.map((extra) => extra.repo)].filter((repo) => isPublicByRepo.has(repo)).map((repo) => ({ repo, isPublic: isPublicByRepo.get(repo) === true })));
+    const mix = repositoryMix(chosenRepos);
+    const mismatches = accountMismatches(picker, [activeRepo, ...extras.map((extra) => extra.repo)].filter((slug) => slug !== NO_REPOSITORY), (chosenAccount ?? defaultAccount)?.id);
     const hasSeveralPublic = mix.kind === 'several_public';
     const hasUsableRepository = existingThread === null && findingNumber === null && !noRepos && form.data.repo !== '' && !isBlocked && !isCheckingRestored && !hasSeveralPublic;
     const characters = [...form.data.description].length;
@@ -294,7 +296,7 @@ export function StartThreadForm({
         setPickedWork(next);
         form.clearErrors();
         if (next !== null) {
-            form.setData((data) => ({ ...data, repo: next.repo, repositories: data.repositories.filter((extra) => extra.repo !== next.repo) }));
+            form.setData((data) => onRepository(data, next.repo));
         }
     };
 
@@ -323,7 +325,7 @@ export function StartThreadForm({
             setPickedVisibility((picked) => (picked === 'team' ? null : picked));
         }
         form.clearErrors();
-        form.setData((data) => ({ ...data, repo: suggested, mode: data.mode === 'idea' ? 'fix' : data.mode, repositories: data.repositories.filter((extra) => extra.repo !== suggested) }));
+        form.setData((data) => ({ ...onRepository(data, suggested), mode: data.mode === 'idea' ? 'fix' : data.mode }));
         textareaRef.current?.focus();
         field?.wave();
         // Only another ticket is a new pick.
@@ -334,7 +336,7 @@ export function StartThreadForm({
         const before = repositoryBeforeTicket.current;
         repositoryBeforeTicket.current = null;
         form.clearErrors();
-        form.setData((data) => (data.repo === '' && before !== null ? { ...data, repo: before } : data));
+        form.setData((data) => (data.repo === '' && before !== null ? onRepository(data, before) : data));
         onTicketDrop?.();
         textareaRef.current?.focus();
     };
@@ -419,7 +421,7 @@ export function StartThreadForm({
         if (isAttached || isAddingExtra) {
             form.setData('description', next);
         } else {
-            form.setData((data) => ({ ...data, repo: slug, description: next, repositories: data.repositories.filter((extra) => extra.repo !== slug) }));
+            form.setData((data) => ({ ...onRepository(data, slug), description: next }));
         }
         if (isAddingExtra && form.data.repositories.length + 1 < MAX_REPOSITORIES) {
             void checkRepositoryAccess(slug)
@@ -610,6 +612,9 @@ export function StartThreadForm({
                         ) : undefined
                     }
                 />
+                {mismatches.map(({ account, repos: set }) => (
+                    <AccountMismatchNote key={account.id} accountName={account.name} repos={set} disabled={form.processing} onUse={() => form.setData('claude_account_id', account.id === defaultAccount?.id ? '' : String(account.id))} />
+                ))}
                 {!noRepos && !isIdea && (
                     <div className="border-t border-hair px-3 py-2">
                         <RepositoryPicker
@@ -618,7 +623,7 @@ export function StartThreadForm({
                             available={repos.map((repo) => repo.slug)}
                             onBlockedChange={setIsBlocked}
                             docsUrl={docs.baseUrl}
-                            onPrimaryChange={(slug) => form.setData((data) => ({ ...data, repo: slug, repositories: data.repositories.filter((extra) => extra.repo !== slug) }))}
+                            onPrimaryChange={(slug) => form.setData((data) => onRepository(data, slug))}
                             isResearch={isResearch}
                             disabled={form.processing}
                             onChange={(next) => form.setData('repositories', next)}

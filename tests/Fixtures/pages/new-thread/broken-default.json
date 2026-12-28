@@ -198,6 +198,12 @@
                     "brokenDefaultAccountId": 1,
                     "model": "sonnet",
                     "effort": null
+                },
+                "workspace": {
+                    "accountId": 2,
+                    "brokenDefaultAccountId": null,
+                    "model": "sonnet",
+                    "effort": null
                 }
             },
             "models": [

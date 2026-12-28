@@ -43,7 +43,7 @@ class AccountNotifier
 
     public function weeklyUsage(ClaudeAccount $account, CarbonImmutable $resetsAt, ?ClaudeAccount $fallback): void
     {
-        $next = $fallback === null ? 'work on it stops until then' : "new team work moves to \"{$fallback->name}\"";
+        $next = $fallback === null ? 'work on it stops until then' : "new team work moves to \"{$fallback->nameFor($account->owner)}\"";
         $when = "It resets {$resetsAt->format('D, M j, g:i A T')}. When it reaches the limit, {$next}.";
 
         app(PersonMessages::class)->send($this->owners($account), "Claude account \"{$account->name}\" has used 90% of its weekly limit. {$when} {$this->link()}", new AccountProblemMail("Claude account \"{$account->name}\" has used 90% of its weekly limit", 'Usage warning', $when), 'Claude account');

@@ -6,13 +6,16 @@ use App\Enums\TaskMode;
 use App\Enums\TaskRunKind;
 use App\Enums\ThreadBlockReason;
 use App\Enums\TurnState;
+use App\Http\Resources\ClaudeAccountRoutesData;
 use App\Http\Resources\ThreadNoticeData;
+use App\Http\Resources\UsageLimitsData;
 use App\Jobs\ContinueOnFallbackAccountJob;
 use App\Jobs\Repositories\RerunPullRequestReviewJob;
 use App\Jobs\WarnWeeklyUsageJob;
 use App\Mail\AccountProblemMail;
 use App\Models\ClaudeAccount;
 use App\Models\ClaudeAccountRoute;
+use App\Models\ClaudeAccountUsageSample;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -22,6 +25,7 @@ use App\Models\YakTask;
 use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\ClaudeAccounts\FallbackAccounts;
+use App\Services\ClaudeAccounts\UsageHistory;
 use App\Services\ClaudeAccounts\UsageReadings;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadTurns;
@@ -251,4 +255,99 @@ it('starts a turn on the account it moved to, also when the account was read bef
     $fakes['concurrency']->shouldReceive('acquire')->once()->withArgs(fn (ClaudeAccount $account): bool => $account->is($this->backup))->andReturnTrue();
 
     (new ReflectionMethod(ThreadTurns::class, 'advance'))->invoke(app(ThreadTurns::class), $thread, $turn, $this->main);
+});
+
+/** Makes an admin's own account the fallback instead of the shared one, and has the main account reach its limit. */
+function coverWithOwnAccount(): ClaudeAccount
+{
+    test()->admin = User::factory()->admin()->create(['name' => 'Jane Cooper']);
+    $own = ClaudeAccount::factory()->create(['owner_user_id' => test()->admin->id, 'name' => 'Work', 'validated_at' => now()]);
+    test()->actingAs(test()->admin)->put(route('settings.claude-accounts.fallback.update'), ['account_id' => $own->id])->assertSessionHasNoErrors();
+    (test()->limit)(test()->main);
+
+    return $own->fresh();
+}
+
+it('lets an admin make their own account the fallback, for team work but never for threads of other people', function (): void {
+    $own = coverWithOwnAccount();
+    $resolver = app(ClaudeAccountResolver::class);
+    $person = User::factory()->create();
+
+    expect($this->backup->fresh()->is_fallback)->toBeFalse()
+        ->and($resolver->routedAccountFor('acme/app', ClaudeAccountWork::Reviews)->standIn()->id)->toBe($own->id)
+        ->and($resolver->routedAccountFor('acme/app', ClaudeAccountWork::Setup)->standIn()->id)->toBe($own->id)
+        ->and($resolver->forObservation('acme/app')->account->id)->toBe($own->id)
+        ->and($resolver->forNewThread($person, 'acme/app', null, null)->account->id)->toBe($this->main->id)
+        ->and($resolver->forNewThread(null, 'acme/app', null, null)->account->id)->toBe($this->main->id)
+        ->and($resolver->forConversation($person)->id)->toBe($this->main->id);
+});
+
+it('starts the cover of an own fallback account again when an admin asks for it', function (): void {
+    $own = coverWithOwnAccount();
+    app(CoverSharedAccount::class)->stop($this->main->fresh());
+
+    $this->post(route('settings.claude-accounts.stand-in.store', $this->main))->assertRedirect();
+
+    expect($this->main->fresh()->covered_by_account_id)->toBe($own->id);
+});
+
+it('moves only the observations that wait to an own fallback account', function (): void {
+    $own = coverWithOwnAccount();
+    $waiting = function (string $source): Thread {
+        $thread = Thread::factory()->create(['claude_account_id' => $this->main->id, 'blocked_reason' => ThreadBlockReason::UsageLimit, 'blocked_at' => now(), 'created_by_user_id' => null]);
+        YakTask::factory()->create(['thread_id' => $thread->id, 'source' => $source]);
+
+        return $thread;
+    };
+    [$observation, $fromChannel] = [$waiting('sentry'), $waiting('slack')];
+    $this->mock(QueuedMessageRunner::class)->shouldReceive('startNext')->once();
+
+    app()->call([new ContinueOnFallbackAccountJob($this->main->id), 'handle']);
+
+    expect($observation->fresh()->claude_account_id)->toBe($own->id)
+        ->and($fromChannel->fresh()->claude_account_id)->toBe($this->main->id);
+});
+
+it('shows other people whose account the fallback is and whether it can take work, never its name or usage', function (): void {
+    Mail::fake();
+    $own = coverWithOwnAccount();
+    $own->update(['status' => 'expired']);
+    ClaudeAccountUsageSample::factory()->create(['claude_account_id' => $own->id, 'utilisation' => 0.42]);
+    $other = User::factory()->admin()->create();
+    $seenBy = fn (User $user): array => collect(ClaudeAccountRoutesData::for($user)['accounts'])->firstWhere('id', $own->id);
+    $ran = Thread::factory()->create(['claude_account_id' => $this->main->id, 'blocked_reason' => ThreadBlockReason::UsageLimit, 'blocked_at' => now()]);
+
+    expect($seenBy($other))->toMatchArray(['name' => "Jane's account", 'usable' => false, 'weekly' => null, 'isMine' => false])
+        ->and($seenBy($this->admin)['name'])->toBe('Work')
+        ->and($seenBy($this->admin)['weekly']['percent'])->toBe(42)
+        ->and(json_encode(UsageLimitsData::for($other, app(UsageHistory::class))))->not->toContain('Work');
+
+    $own->update(['status' => 'active']);
+    expect(ThreadNoticeData::for($ran, $other)['body'])->not->toContain('A new thread can start now')
+        ->and(ThreadNoticeData::for($ran, $this->admin)['body'])->toContain('A new thread can start now on Work.');
+
+    app()->call([new WarnWeeklyUsageJob($this->main->id, CarbonImmutable::parse('2026-12-19 09:30:00')->getTimestamp()), 'handle']);
+    Mail::assertSent(AccountProblemMail::class, fn (AccountProblemMail $mail): bool => str_contains(html_entity_decode($mail->render(), ENT_QUOTES), 'moves to "Jane\'s account"'));
+});
+
+it('stops using an own fallback account once its owner is no admin any more', function (): void {
+    $own = coverWithOwnAccount();
+
+    $this->actingAs(User::factory()->admin()->create())
+        ->patch(route('settings.people.update', $this->admin), ['role' => 'member'])
+        ->assertSessionHasNoErrors();
+
+    expect($own->fresh()->is_fallback)->toBeFalse()
+        ->and($this->main->fresh())->covered_by_account_id->toBeNull()->covered_until->toBeNull();
+});
+
+it('lists an own fallback account for another admin before it covers anything', function (): void {
+    $own = ClaudeAccount::factory()->create(['owner_user_id' => User::factory()->admin(), 'name' => 'Work', 'validated_at' => now()]);
+    $seen = fn (): array => array_column(ClaudeAccountRoutesData::for(User::factory()->admin()->create())['accounts'], 'id');
+
+    expect($seen())->not->toContain($own->id);
+
+    app(FallbackAccounts::class)->choose($own);
+
+    expect($seen())->toContain($own->id);
 });
