@@ -410,6 +410,8 @@ it('keeps the origin of a turn that follows a connection card when Retry sends i
     $run = app(ThreadRecovery::class)->retryFailedRequest($thread->fresh(), $failed->refresh(), $this->dana);
 
     expect($run->id)->not->toBe($failed->id)
+        // The page shows no message for it: nobody typed one.
+        ->and(ThreadTurnMessage::query()->where('uuid', $run->prompt_uuid)->value('text'))->toBe('')
         ->and(app(PublicRepoConnectionGate::class)->offReason($thread->fresh())['reason'] ?? null)->toBe($isOpen ? null : ConnectionsOffReason::TurnNotFromPerson);
 })->with(['connection-ready-', 'github-link-'])->with([
     'a person' => ['thread', false, true],
