@@ -257,6 +257,12 @@ class ThreadRepository extends Model
         return $this->hasEnded() && in_array($this->pull_request_head_sha ?? $this->last_pushed_sha, [null, $commitSha], true);
     }
 
+    /** Whether GitHub has commits of the thread that no pull request holds yet. */
+    public function hasPushWithoutPullRequest(): bool
+    {
+        return $this->isChangesRepo() && $this->last_pushed_sha !== null && $this->pull_request_state === null && $this->pull_request_url === null;
+    }
+
     /**
      * Takes the ended pull request off the row and off the task, because a later commit never reaches it. Everything that
      * opens a pull request, or keeps the thread open for one, then sees work without one. The task keeps the time it

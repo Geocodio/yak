@@ -7,7 +7,7 @@ import {
     Tooltip,
     cn,
 } from "@geocodio/console-ui";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { ArrowLeft, PanelLeftClose, Plus, Search } from "lucide-react";
 import { shortcutLabel } from "@/commandPalette/shortcuts";
 import { isMacPlatform } from "@/commandPalette/platform";
@@ -16,14 +16,14 @@ import { isSameState, stateOfView } from "@/components/shell/savedViews";
 import { NO_FILTERS, narrowList } from "@/components/shell/threadFilters";
 import { ThreadGroup } from "@/components/shell/ThreadGroup";
 import { repoNamer } from "@/components/shell/repoNames";
-import { isFolded, legacyGroups, listGroups } from "@/components/shell/threadStates";
+import { calmCount, isFolded, legacyGroups, listGroups } from "@/components/shell/threadStates";
 import { filterNames, threadViewSections } from "@/components/shell/threadViewSections";
 import { useListMotion, useListPreferences } from "@/components/shell/useListLayout";
 import { useThreadViewActions } from "@/components/shell/ThreadViews";
 import { useKeepThreadSeen } from "@/components/shell/useMarkThreadSeen";
 import { useThreadList } from "@/components/shell/useThreadList";
 import { openNewThread, openPalette } from "@/components/Sidebar";
-import { ViewMenu } from "@/components/viewMenu/ViewMenu";
+import { ShownFilters, ViewMenu } from "@/components/viewMenu/ViewMenu";
 import { refreshThreadList } from "@/lib/threadStar";
 import { OPENING_PAGE } from "@/threads/openThread";
 import type { SharedProps } from "@/types/shared";
@@ -31,6 +31,19 @@ import type { ThreadListFilter, ThreadListView } from "@/types/shell";
 
 /** A grouping already says these of every row, so the row leaves them out. */
 const SAID_BY_GROUP = { repo: "repo", source: "source", starter: "starter" } as const;
+
+/** How wide the title and the line of each row are while the list loads. */
+const LOADING_ROWS = [["w-[78%]", "w-[52%]"], ["w-[62%]", "w-[38%]"], ["w-[88%]", "w-[60%]"], ["w-[70%]", "w-[50%]"], ["w-[84%]", "w-[44%]"]];
+
+/** Words that stand where rows would, on the line of the row titles. */
+function ListNote({ title, testId, children }: { title: string; testId: string; children?: ReactNode }) {
+    return (
+        <div data-list-part="note" className="flex flex-col items-start gap-0.5 px-2.5 pt-2 pb-1 text-[12px] text-muted" data-testid={testId}>
+            <p className="text-[13px] font-medium text-body">{title}</p>
+            {children}
+        </div>
+    );
+}
 
 export function ThreadListPanel({
     onCollapse,
@@ -66,7 +79,8 @@ export function ThreadListPanel({
     // A thread that opens in another tab takes the list away from the view until the person goes back.
     const activeView = views.find((view) => view.id === viewId && !view.isHidden && (asListTab(view.filter) ?? 'mine') === filter) ?? null;
     const { hasStates, own, arrangement, arrange, resetView, collapsed, toggleGroup } = useListPreferences(latest ?? props.threadList, activeView);
-    const data = useListMotion(latest, arrangement, listGeneration);
+    const listRef = useRef<HTMLDivElement>(null);
+    const data = useListMotion(listRef, latest, listGeneration);
     const viewerStarterKey = props.auth.user
         ? `user:${props.auth.user.id}`
         : null;
@@ -88,7 +102,9 @@ export function ThreadListPanel({
     const hasNoThreadsAtAll =
         data !== null && !data.hasAnyThreads;
     const isEmpty = data !== null && groups.length === 0;
-    const listRef = useRef<HTMLDivElement>(null);
+    const firstAside = groups.findIndex((group) => group.isAside);
+    // Only the whole of Mine in its own groups can say that nothing waits for the person.
+    const busyWith = hasStates && filter === "mine" && activeView === null && !hasFilters && arrangement.grouping === "state" ? calmCount(groups) : null;
     const scrolledFor = useRef<string | null>(null);
     // The open thread scrolls into view once; a tab the person picks afterwards keeps its own scroll.
     useEffect(() => {
@@ -123,7 +139,7 @@ export function ThreadListPanel({
         onLeave: leaveView,
     });
     const title = hasNoThreadsAtAll ? (
-        <span className="px-2 text-[14.5px] font-semibold tracking-tight">Threads</span>
+        <span className="flex-1 px-2 text-[15px] font-semibold tracking-tight">Threads</span>
     ) : (
         <ViewMenu
             title={activeView?.name ?? TAB_LABELS[filter]}
@@ -132,19 +148,17 @@ export function ThreadListPanel({
                 ...threadViewSections({ data, tab: filter, activeView, filters, arrangement, canArrange: hasStates, viewerStarterKey, onTab: pickTab, onView: pickView, onFilters: setFilters, onArrange: arrange }),
                 viewActions.section,
             ]}
-            filters={shownFilters}
-            onClearFilters={clearFilters}
             testId="thread-view-menu"
             className="flex-1"
         />
     );
+    const iconButton = cn("size-[30px] text-muted hover:text-body", touch && "size-10");
 
     return (
         <div
             className="flex min-h-0 flex-1 flex-col"
             data-testid="thread-list-panel"
         >
-            {/* The phone's drawer names the section in its own tabs. */}
             {isPage ? (
                 <header className="flex h-[57px] shrink-0 items-center gap-1 border-b border-hair pr-2 pl-3 [&_[data-testid=thread-view-menu]]:text-[17px]">
                     <h1 className="sr-only">Threads</h1>
@@ -153,141 +167,131 @@ export function ThreadListPanel({
                         <Search size={20} aria-hidden />
                     </button>
                 </header>
-            ) : touch ? null : (
-                <div className="flex h-12 items-center justify-between gap-1 pr-3 pl-1.5">
+            ) : (
+                <div className="group/header flex h-[52px] shrink-0 items-center gap-1 px-2.5">
                     {title}
                     {onCollapse ? (
+                        // It keeps its place while it is hidden, so that nothing moves when a pointer comes here.
                         <IconButton
                             label="Hide threads"
                             onClick={onCollapse}
+                            className={cn(iconButton, "opacity-0 transition-[opacity,color,background-color] group-hover/header:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100")}
                             data-testid="collapse-thread-list"
                         >
-                            <PanelLeftClose size={14} />
+                            <PanelLeftClose size={16} aria-hidden />
                         </IconButton>
                     ) : null}
-                </div>
-            )}
-            {viewActions.dialogs}
-            <div className={cn('flex flex-col gap-2 px-3', isPage ? 'not-empty:pt-2' : 'pb-2')}>
-                {touch ? <div className="-mx-1.5 flex items-center">{title}</div> : null}
-                {isPage ? null : <div className="flex gap-2">
+                    <Tooltip
+                        label={`Search ${shortcutLabel("openPalette", isMacPlatform())}`}
+                    >
+                        <IconButton label="Search" onClick={openPalette} className={iconButton} data-testid="thread-search-button">
+                            <Search size={16} aria-hidden />
+                        </IconButton>
+                    </Tooltip>
                     <Tooltip
                         label={`New thread ${shortcutLabel("newThread", isMacPlatform())}`}
                     >
                         <Button
-                            variant="primary"
+                            variant="secondary"
                             icon={<Plus size={14} />}
                             onClick={() => openNewThread()}
-                            className={cn("min-w-0 flex-1", touch && "h-10")}
+                            aria-label="New thread"
+                            className={cn("h-[30px] pr-3 pl-2", touch && "h-10")}
                             data-testid="new-thread"
                         >
-                            New thread
+                            New
                         </Button>
                     </Tooltip>
-                    <Tooltip
-                        label={`Search ${shortcutLabel("openPalette", isMacPlatform())}`}
+                </div>
+            )}
+            {viewActions.dialogs}
+            <div className={cn('flex flex-col items-start gap-2 px-2.5 not-empty:pb-2', isPage && 'not-empty:pt-2')}>
+                <ShownFilters filters={shownFilters} onClear={clearFilters} testId="thread-view-menu" className="max-w-full bg-panel-2 px-2 text-body max-md:h-10" />
+                {!hasNoThreadsAtAll && returnTo !== null && returnTo !== filter ? (
+                    <div
+                        role="status"
+                        className="flex w-full min-w-0 items-center justify-between gap-2 rounded-control bg-panel-2 px-2 py-1 text-[12px] text-muted"
+                        data-testid="thread-list-back"
                     >
-                        <Button
-                            variant="secondary"
-                            icon={<Search size={14} />}
-                            onClick={openPalette}
-                            aria-label="Search"
-                            className={cn(
-                                "w-8 shrink-0 px-0",
-                                touch && "h-10 w-10",
-                            )}
-                            data-testid="thread-search-button"
-                        />
-                    </Tooltip>
-                </div>}
-                {hasNoThreadsAtAll ? (
-                    <p
-                        className="px-1 pt-1 text-[12px] text-muted"
-                        data-testid="thread-list-quiet-empty"
+                        <span className="min-w-0 truncate">This thread is in {TAB_LABELS[filter]}</span>
+                        <button
+                            type="button"
+                            onClick={() => setFilter(returnTo)}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-control font-medium text-body hover:underline"
+                            data-testid="thread-list-back-button"
+                        >
+                            <ArrowLeft size={12} aria-hidden />
+                            Back to {TAB_LABELS[returnTo]}
+                        </button>
+                    </div>
+                ) : null}
+                {!hasNoThreadsAtAll && hasFailed ? (
+                    <div
+                        role="alert"
+                        className="flex w-full items-center justify-between gap-2 pl-2 text-[12px] text-body"
+                        data-testid="thread-list-failed"
                     >
-                        Your threads show up here once you start one.
-                    </p>
-                ) : (
-                    <>
-                        {returnTo !== null && returnTo !== filter ? (
-                            <div
-                                role="status"
-                                className="flex min-w-0 items-center justify-between gap-2 rounded-control bg-panel-2 px-2 py-1 text-[12px] text-muted"
-                                data-testid="thread-list-back"
-                            >
-                                <span className="min-w-0 truncate">This thread is in {TAB_LABELS[filter]}</span>
-                                <button
-                                    type="button"
-                                    onClick={() => setFilter(returnTo)}
-                                    className="inline-flex shrink-0 items-center gap-1 rounded-control font-medium text-body hover:underline"
-                                    data-testid="thread-list-back-button"
-                                >
-                                    <ArrowLeft size={12} aria-hidden />
-                                    Back to {TAB_LABELS[returnTo]}
-                                </button>
-                            </div>
-                        ) : null}
-                        {hasFailed ? (
-                            <div
-                                role="alert"
-                                className="flex items-center justify-between gap-2 px-1 text-[12px] text-body"
-                                data-testid="thread-list-failed"
-                            >
-                                <span>Could not load this list.</span>
-                                <Button variant="secondary" onClick={refreshThreadList}>
-                                    Try again
-                                </Button>
-                            </div>
-                        ) : null}
-                    </>
-                )}
+                        <span>Could not load this list.</span>
+                        <Button variant="secondary" onClick={refreshThreadList}>
+                            Try again
+                        </Button>
+                    </div>
+                ) : null}
             </div>
             <div ref={listRef} className="relative min-h-0 flex-1 overflow-y-auto px-2 pb-3">
                 {(data === null && !hasFailed) || (isLoading && isEmpty) ? (
                     <div
-                        className="flex flex-col gap-2 px-1 pt-3"
+                        role="status"
+                        aria-label="Loading threads"
+                        className="flex flex-col gap-[22px] px-2.5 pt-3"
                         data-testid="thread-list-loading"
                     >
-                        {[0, 1, 2, 3, 4].map((index) => (
-                            <Skeleton key={index} className="h-9 w-full" />
+                        {LOADING_ROWS.map(([titleWidth, lineWidth]) => (
+                            <div key={titleWidth} className="grid grid-cols-[14px_1fr] items-center gap-x-2.5 gap-y-1.5">
+                                <Skeleton className="size-3.5 rounded-pill bg-hair-strong" />
+                                <Skeleton className={cn("h-[11px] bg-hair-strong", titleWidth)} />
+                                <Skeleton className={cn("col-start-2 h-[9px] bg-hair-strong", lineWidth)} />
+                            </div>
                         ))}
                     </div>
-                ) : data === null || hasNoThreadsAtAll ? null : isEmpty ? (
-                    <div
-                        className="mt-3 rounded-card border border-dashed border-hair p-4 text-center"
-                        data-testid="thread-list-empty"
-                    >
-                        <div className="text-[13px] font-medium">
-                            {hasFilters
-                                ? "No threads match these filters"
-                                : "No threads here"}
-                        </div>
+                ) : hasNoThreadsAtAll ? (
+                    <ListNote title="No threads yet" testId="thread-list-quiet-empty">
+                        <p>Each piece of work gets its own thread here.</p>
+                    </ListNote>
+                ) : data === null ? null : isEmpty ? (
+                    <ListNote title={hasFilters ? "No threads match these filters" : "No threads here"} testId="thread-list-empty">
                         {hasFilters ? (
                             <Button
                                 variant="secondary"
                                 onClick={clearFilters}
-                                className="mt-2"
+                                className="mt-1.5"
                             >
                                 Clear filters
                             </Button>
                         ) : (
-                            <p className="mt-1 text-[12px] text-muted">
-                                Pick another view at the top to see more threads.
-                            </p>
+                            <p>Pick another view at the top to see more threads.</p>
                         )}
-                    </div>
+                    </ListNote>
                 ) : (
-                    groups.map((group) => (
-                        <ThreadGroup
-                            key={group.key}
-                            group={group}
-                            isCollapsed={isFolded(group, collapsed)}
-                            onToggle={() => toggleGroup(group.key)}
-                            activeThreadId={activeThreadId}
-                            details={details}
-                            repoName={repoName}
-                        />
-                    ))
+                    <>
+                        {busyWith === null ? null : (
+                            <ListNote title="Nothing is waiting for you" testId="thread-list-calm">
+                                {busyWith > 0 ? <p>Yak is busy with {busyWith} {busyWith === 1 ? "thread" : "threads"}.</p> : null}
+                            </ListNote>
+                        )}
+                        {groups.map((group, index) => (
+                            <ThreadGroup
+                                key={group.key}
+                                group={group}
+                                isCollapsed={isFolded(group, collapsed)}
+                                onToggle={() => toggleGroup(group.key)}
+                                hasLine={index > 0 && index === firstAside}
+                                activeThreadId={activeThreadId}
+                                details={details}
+                                repoName={repoName}
+                            />
+                        ))}
+                    </>
                 )}
             </div>
         </div>

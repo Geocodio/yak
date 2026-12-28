@@ -1,7 +1,7 @@
 import type { Page } from 'playwright/test';
 import { composeLook } from '../../../resources/js/look/look.ts';
 import { expect, savedPage, test, type Yak } from '../support/yak.ts';
-import { answerPaletteSearch, openPalette } from '../shell/helpers.ts';
+import { answerPaletteSearch, openFromMenu, openPalette } from '../shell/helpers.ts';
 import type { LookChoice, LookView } from '../../../resources/js/types/look.ts';
 
 const { parts } = savedPage('settings/look').props;
@@ -51,7 +51,7 @@ test.describe('on a computer in light mode', () => {
         await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
         await expect(page.locator('body')).toHaveCSS('background-color', FOREST_BACKGROUND);
 
-        await page.getByTestId('thread-dock-toggle-terminal').click();
+        await openFromMenu(page, 'terminal');
         await expect(page.getByTestId('terminal-view').locator('.xterm-scrollable-element')).toHaveCSS('background-color', 'rgb(29, 38, 31)');
 
         await page.evaluate(() => {
@@ -68,7 +68,7 @@ test.describe('on a computer in light mode', () => {
         yak.answer('POST', '/threads/thread01/terminal-sessions', { json: { url: 'wss://bridge.example.test/terminal/ws?token=one' } });
         await page.routeWebSocket(/terminal\/ws/, (socket) => socket.send(Buffer.from('$ ')));
         await yak.open('thread/changes/terminal');
-        await page.getByTestId('thread-dock-toggle-terminal').click();
+        await openFromMenu(page, 'terminal');
         const terminal = page.getByTestId('terminal-view').locator('.xterm-scrollable-element');
         await expect(terminal).toHaveCSS('background-color', 'rgb(238, 240, 242)');
 

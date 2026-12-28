@@ -29,7 +29,7 @@ class ThreadPreviewPanelState
     ) {}
 
     /**
-     * @return array{state: 'ready'|'sandbox_asleep'|'waking_sandbox'|'starting_dev_server'|'failing'|'no_manifest'|'invalid_manifest'|'destroyed'|'closed'|'local_machine'|'waiting_for_slot', url: ?string, host: ?string, repoLabel: string, canRestore: bool, safariFallback: bool, targets: list<array{threadId: string, title: string, kind: string, url: ?string, state: string, canRestore: bool, apps: list<array{name: string, url: ?string, path: string, isDefault: bool}>}>, awakeCap: int, personAwakeCap: int, teleportCommand: ?string, port: ?int, coldStartCommand: ?string, apps: list<array{name: string, url: ?string, path: string, isDefault: bool}>, setup: array{intent: ?string, isRunning: bool, endedWithoutManifest: bool}}
+     * @return array{state: 'ready'|'sandbox_asleep'|'waking_sandbox'|'starting_dev_server'|'failing'|'no_manifest'|'invalid_manifest'|'destroyed'|'not_created'|'not_started'|'create_failed'|'closed'|'local_machine'|'waiting_for_slot', url: ?string, host: ?string, repoLabel: string, canRestore: bool, safariFallback: bool, targets: list<array{threadId: string, title: string, kind: string, url: ?string, state: string, canRestore: bool, apps: list<array{name: string, url: ?string, path: string, isDefault: bool}>}>, awakeCap: int, personAwakeCap: int, teleportCommand: ?string, port: ?int, coldStartCommand: ?string, apps: list<array{name: string, url: ?string, path: string, isDefault: bool}>, setup: array{intent: ?string, isRunning: bool, endedWithoutManifest: bool}}
      */
     public function build(Thread $thread, ?User $viewer): array
     {
@@ -122,21 +122,18 @@ class ThreadPreviewPanelState
     }
 
     /**
-     * @return 'ready'|'sandbox_asleep'|'waking_sandbox'|'starting_dev_server'|'failing'|'no_manifest'|'invalid_manifest'|'destroyed'|'closed'|'local_machine'|'waiting_for_slot'
+     * @return 'ready'|'sandbox_asleep'|'waking_sandbox'|'starting_dev_server'|'failing'|'no_manifest'|'invalid_manifest'|'destroyed'|'not_created'|'not_started'|'create_failed'|'closed'|'local_machine'|'waiting_for_slot'
      */
     private function stateFor(Thread $thread): string
     {
-        /** @var 'ready'|'sandbox_asleep'|'waking_sandbox'|'starting_dev_server'|'failing'|'no_manifest'|'invalid_manifest'|'destroyed'|'closed'|'local_machine'|'waiting_for_slot' $state */
-        $state = $this->status->for($thread)['state'];
-
-        return $this->withAsleep($thread, $state);
+        return $this->withAsleep($thread, $this->status->webState($thread, $this->status->for($thread)['state']));
     }
 
     /**
      * The state of a target as the page of `$page` shows it. An idea works in the hidden workspace, and the repositories
      * it adds are only read, so its page names no app that no checkout has. Any other page keeps the plain state.
      *
-     * @return 'ready'|'sandbox_asleep'|'waking_sandbox'|'starting_dev_server'|'failing'|'no_manifest'|'invalid_manifest'|'destroyed'|'closed'|'local_machine'|'waiting_for_slot'
+     * @return 'ready'|'sandbox_asleep'|'waking_sandbox'|'starting_dev_server'|'failing'|'no_manifest'|'invalid_manifest'|'destroyed'|'not_created'|'not_started'|'create_failed'|'closed'|'local_machine'|'waiting_for_slot'
      */
     private function stateOn(Thread $page, Thread $target): string
     {
@@ -159,8 +156,8 @@ class ThreadPreviewPanelState
     }
 
     /**
-     * @param  'ready'|'sandbox_asleep'|'waking_sandbox'|'starting_dev_server'|'failing'|'no_manifest'|'invalid_manifest'|'destroyed'|'closed'|'local_machine'|'waiting_for_slot'  $state
-     * @return 'ready'|'sandbox_asleep'|'waking_sandbox'|'starting_dev_server'|'failing'|'no_manifest'|'invalid_manifest'|'destroyed'|'closed'|'local_machine'|'waiting_for_slot'
+     * @param  'ready'|'sandbox_asleep'|'waking_sandbox'|'starting_dev_server'|'failing'|'no_manifest'|'invalid_manifest'|'destroyed'|'not_created'|'not_started'|'create_failed'|'closed'|'local_machine'|'waiting_for_slot'  $state
+     * @return 'ready'|'sandbox_asleep'|'waking_sandbox'|'starting_dev_server'|'failing'|'no_manifest'|'invalid_manifest'|'destroyed'|'not_created'|'not_started'|'create_failed'|'closed'|'local_machine'|'waiting_for_slot'
      */
     private function withAsleep(Thread $thread, string $state): string
     {
@@ -179,11 +176,11 @@ class ThreadPreviewPanelState
 
     private function canRestore(Thread $thread, ?User $viewer, string $state): bool
     {
-        return $state === 'destroyed' && $thread->hasRepository() && $this->access->canDrive($viewer, $thread);
+        return in_array($state, ['destroyed', 'create_failed'], true) && $thread->hasRepository() && $this->access->canDrive($viewer, $thread);
     }
 
     /**
-     * @param  'ready'|'sandbox_asleep'|'waking_sandbox'|'starting_dev_server'|'failing'|'no_manifest'|'invalid_manifest'|'destroyed'|'closed'|'local_machine'|'waiting_for_slot'  $state
+     * @param  'ready'|'sandbox_asleep'|'waking_sandbox'|'starting_dev_server'|'failing'|'no_manifest'|'invalid_manifest'|'destroyed'|'not_created'|'not_started'|'create_failed'|'closed'|'local_machine'|'waiting_for_slot'  $state
      * @return array{threadId: string, title: string, kind: string, url: ?string, state: string, canRestore: bool, apps: list<array{name: string, url: ?string, path: string, isDefault: bool}>}
      */
     private function target(Thread $thread, ?User $viewer, string $state): array

@@ -11,7 +11,7 @@ test.describe('the Reviews group of the Overview', () => {
         await expect(page.getByTestId('review-teammate-priya-shah')).toContainText('changes requested');
         await expect(page.getByTestId('overview-reviews').getByRole('button', { name: /Address|Retry/ })).toHaveCount(0);
         await expect(page.getByTestId('thread-header-pr-review')).toHaveText('Reviewing');
-        await expect(page.getByTestId('thread-review-glyph-thread01')).toHaveAttribute('data-activity', 'running');
+        await expect(page.getByTestId('thread-state-line-thread01')).toHaveText('#214, ready for your review');
 
         await line.click();
         await expect(page.getByTestId('review-tab')).toBeVisible();
@@ -96,25 +96,13 @@ test('the new-thread page starts with the reviewed pull request picked and the r
 
 test.describe('the review status in the header', () => {
     for (const name of ['state-paused', 'deep-failed', 'several'] as const) {
-        test(`takes the room of the names of the views, not a second row: ${name}`, async ({ yak, page }) => {
-            await page.setViewportSize({ width: 1440, height: 800 });
+        test(`stands beside the names of the views, not in a second row: ${name}`, async ({ yak, page }) => {
+            await page.setViewportSize({ width: 1385, height: 800 });
             await yak.open(`thread/reviews/${name}`);
-            const files = page.getByTestId('thread-dock-toggle-files');
+            const review = page.getByTestId('thread-dock-toggle-review');
 
-            for (const width of [1385, 1440]) {
-                await page.setViewportSize({ width, height: 800 });
-                await expect.poll(async () => ((await files.boundingBox())?.y ?? 0) - ((await page.getByTestId('thread-title').boundingBox())?.y ?? 0)).toBeLessThan(24);
-                await expect(files.getByText('Files')).toBeHidden();
-            }
-
-            await page.setViewportSize({ width: 1600, height: 800 });
-            await expect(files.getByText('Files')).toBeVisible();
+            await expect(review.getByText('Review')).toBeVisible();
+            await expect.poll(async () => ((await review.boundingBox())?.y ?? 0) - ((await page.getByTestId('thread-title').boundingBox())?.y ?? 0)).toBeLessThan(24);
         });
     }
-
-    test('leaves the names of the views where the review says little', async ({ yak, page }) => {
-        await page.setViewportSize({ width: 1440, height: 800 });
-        await yak.open('thread/reviews/state-reviewed');
-        await expect(page.getByTestId('thread-dock-toggle-files').getByText('Files')).toBeVisible();
-    });
 });

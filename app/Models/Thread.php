@@ -8,6 +8,7 @@ use App\Enums\IdeaState;
 use App\Enums\QueuePauseReason;
 use App\Enums\RestoreStepStatus;
 use App\Enums\RunnerState;
+use App\Enums\TaskStatus;
 use App\Enums\TeleportState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadCloseReason;
@@ -24,6 +25,7 @@ use App\Enums\TurnState;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Concerns\RecordsThreadStates;
 use App\Models\Scopes\VisibleThreadScope;
+use App\Services\Threads\Preview\ThreadPreviewRestore;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadTurns;
 use Carbon\CarbonImmutable;
@@ -570,6 +572,16 @@ class Thread extends Model
     }
 
     /**
+     * True when something is about to give the thread its sandbox: its first task is being picked up, which writes a turn
+     * only once the sandbox runs, or a turn waits. False while the thread is blocked and after that task ended.
+     */
+    public function isAboutToGetSandbox(): bool
+    {
+        return $this->blocked_reason === null
+            && (in_array($this->headTask()?->status, [TaskStatus::Pending, TaskStatus::Running, TaskStatus::Retrying], true) || ThreadTurns::activeTurn($this) !== null);
+    }
+
+    /**
      * Reads the head task once for the rest of this instance's life. Only a short-lived request that builds a page uses it:
      * a task added later is not seen.
      */
@@ -819,6 +831,23 @@ class Thread extends Model
         $restoreBeganAt = $this->restoreSteps()->whereNotIn('status', [RestoreStepStatus::Succeeded, RestoreStepStatus::Skipped])->value('created_at');
 
         return $restoreBeganAt !== null && ! $this->runs()->where('agent_started_at', '>=', $restoreBeganAt)->exists();
+    }
+
+    /**
+     * True while a running sandbox still gets its checkout and setup. The first start of a sub-thread copies the sandbox of
+     * its parent and records no steps; its start request stands until that start ended. A step that began too long ago
+     * belongs to a job that died.
+     */
+    public function isSandboxBeingBuilt(): bool
+    {
+        if ($this->sandbox_state !== ThreadSandboxState::Running) {
+            return false;
+        }
+
+        return $this->start_requested_at !== null
+            || ($this->restoreSteps()->where('status', RestoreStepStatus::Failed)->doesntExist()
+                && $this->hasUnfinishedRestore()
+                && $this->restoreSteps()->where('started_at', '>=', now()->subSeconds(ThreadPreviewRestore::RUNNING_STEP_SECONDS))->exists());
     }
 
     /**

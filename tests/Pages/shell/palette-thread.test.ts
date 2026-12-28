@@ -38,25 +38,36 @@ test.describe('on a thread page', () => {
         await expect(page.getByTestId('terminal-panel')).toBeVisible();
     });
 
-    test('Star thread and Remove star toggle the header star', async ({ yak, page }) => {
+    test('a view without a tab in the header opens from the palette too', async ({ yak, page }) => {
+        await yak.open('thread/shell-stack');
+        await openPalette(page);
+
+        await palette(page).fill('subagents');
+        await page.keyboard.press('Enter');
+
+        await expect(palette(page)).toHaveCount(0);
+        await expect(page.getByTestId('thread-dock-toggle-agents')).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    test('Star thread and Remove star toggle the star', async ({ yak, page }) => {
         await yak.open('thread/shell-stack');
         yak.answer('POST', '/threads/thread01/star', () => {
             yak.props.thread.isStarred = !yak.props.thread.isStarred;
         });
-        const star = page.getByTestId('thread-star');
-        await expect(star).toHaveAttribute('aria-pressed', 'false');
 
         await openPalette(page);
         await palette(page).fill('star thread');
         await page.keyboard.press('Enter');
-        await expect(star).toHaveAttribute('aria-pressed', 'true');
         await yak.waitForSent('POST', '/threads/thread01/star');
 
         await openPalette(page);
         await palette(page).fill('remove star');
+        await expect(action(page, 'thread-star')).toContainText('Remove star');
         await page.keyboard.press('Enter');
-        await expect(star).toHaveAttribute('aria-pressed', 'false');
         await yak.waitForSent('POST', '/threads/thread01/star', 2);
+
+        await page.getByTestId('thread-menu').click();
+        await expect(page.getByTestId('thread-menu-star')).toHaveText('Star thread');
     });
 
     test('Close thread asks first, does nothing on Cancel and closes after confirm', async ({ yak, page }) => {

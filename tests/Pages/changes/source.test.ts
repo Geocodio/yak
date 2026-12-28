@@ -1,4 +1,5 @@
 import type { Page } from 'playwright/test';
+import { openFromMenu } from '../shell/helpers.ts';
 import { expect, test, type Yak } from '../support/yak.ts';
 import { acceptNotes, notesOf } from './helpers.ts';
 
@@ -13,7 +14,7 @@ async function openFile(yak: Yak, page: Page, withNote: boolean): Promise<void> 
     }
 
     acceptNotes(yak);
-    await page.getByTestId('thread-dock-toggle-files').click();
+    await openFromMenu(page, 'files');
     await page.getByTestId('files-tree-item').click();
     await expect(page.getByTestId('file-editor').locator('.cm-content')).toContainText('three');
 }

@@ -1,4 +1,4 @@
 ---
-title: "The title of a group in the thread list no longer gets a colored outline"
+title: "Threads and buttons get a colored outline only when you move with Tab or the arrow keys"
 kind: fix
 ---

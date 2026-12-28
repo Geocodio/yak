@@ -1,4 +1,5 @@
 import type { Yak } from '../support/yak.ts';
+import { openFromMenu } from '../shell/helpers.ts';
 import { expect, test } from '../support/yak.ts';
 import { boxOf } from './helpers.ts';
 
@@ -160,7 +161,7 @@ test.describe('the thread page on a desktop', () => {
         await page.clock.install({ time: saved.savedAt });
         await page.goto(saved.url);
 
-        await page.getByTestId('thread-dock-toggle-files').click();
+        await openFromMenu(page, 'files');
         await expect(page.getByTestId('files-view')).toHaveAttribute('data-mode', 'everything');
         await expect(page.getByTestId('files-panel')).toBeVisible();
         await page.getByTestId('files-mode-changed').click();

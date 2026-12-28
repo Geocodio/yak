@@ -3,18 +3,23 @@ import { expect, test } from '../support/yak.ts';
 const secretPath = '/repo/.env';
 
 test.describe('a private thread of its owner', () => {
-    test('shows the Private badge and the Share button, and a team thread shows no badge', async ({ yak, page }) => {
+    test('says who can see it: only its owner, or the team', async ({ yak, page }) => {
         await yak.open('thread/cards/private-owner');
 
-        await expect(page.getByTestId('visibility-badge')).toHaveText('Private');
-        await expect(page.getByTestId('share-button')).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Only you' })).toBeVisible();
         await expect(page.getByTestId('visibility-row-state')).toHaveText('Private');
         await expect(page.getByTestId('visibility-row-share')).toHaveText('Share');
         await expect(page.getByTestId('shared-people')).toHaveCount(0);
 
         await yak.open('thread/working');
 
-        await expect(page.getByTestId('thread-header')).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Team' })).toBeVisible();
+    });
+
+    test('says nothing to a teammate who cannot change who sees a team thread', async ({ yak, page }) => {
+        await yak.open('thread/working', ({ thread }) => Object.assign(thread, { canShare: false }));
+
+        await expect(page.getByTestId('thread-title')).toBeVisible();
         await expect(page.getByTestId('visibility-badge')).toHaveCount(0);
     });
 
@@ -24,7 +29,7 @@ test.describe('a private thread of its owner', () => {
         const owner = share.people.find((person: { role: string | null }) => person.role !== null);
         const teammate = share.people.find((person: { role: string | null }) => person.role === null);
 
-        await page.getByTestId('share-button').click();
+        await page.getByTestId('visibility-badge').click();
 
         await expect(page.getByTestId('share-dialog')).toContainText('A thread started on your computer is private to you until you share it.');
         await expect(page.getByTestId('share-dialog')).toContainText('Anyone with a Yak account on this team can work in it like you.');
@@ -38,13 +43,13 @@ test.describe('a private thread of its owner', () => {
 
     test('mentions API responses in the share dialog only when the thread has any', async ({ yak, page }) => {
         const saved = await yak.open('thread/cards/private-owner');
-        await page.getByTestId('share-button').click();
+        await page.getByTestId('visibility-badge').click();
         await expect(page.getByTestId('share-dialog')).toBeVisible();
         await expect(page.getByTestId('share-api-responses')).toHaveCount(0);
         await page.keyboard.press('Escape');
 
         saved.answers!['/threads/thread01/share'].hasApiResponses = true;
-        await page.getByTestId('share-button').click();
+        await page.getByTestId('visibility-badge').click();
         await expect(page.getByTestId('share-api-responses')).toContainText('This thread has API responses.');
     });
 
@@ -58,7 +63,7 @@ test.describe('a private thread of its owner', () => {
             yak.answer('GET', '/threads/list', { json: list });
         });
 
-        await page.getByTestId('share-button').click();
+        await page.getByTestId('visibility-badge').click();
         await page.getByTestId('share-mode-people').check();
         for (const teammate of teammates.slice(0, 2)) {
             await page.getByTestId(`share-person-${teammate.id}`).check();
@@ -78,7 +83,7 @@ test.describe('a private thread of its owner', () => {
             yak.props.thread.visibility = 'team';
         });
 
-        await page.getByTestId('share-button').click();
+        await page.getByTestId('visibility-badge').click();
         await page.getByTestId('share-mode-everyone').check();
         await page.getByTestId('share-submit').click();
 
@@ -87,25 +92,25 @@ test.describe('a private thread of its owner', () => {
         await expect(page.getByTestId('environment-visibility')).toContainText('Shared with the team');
     });
 
-    test('shows the error of a failed save and keeps Private', async ({ yak, page }) => {
+    test('shows the error of a failed save and stays with its owner', async ({ yak, page }) => {
         await yak.open('thread/cards/private-owner');
         yak.answer('PUT', '/threads/thread01/share', { status: 500, json: {} });
 
-        await page.getByTestId('share-button').click();
+        await page.getByTestId('visibility-badge').click();
         await page.getByTestId('share-mode-everyone').check();
         await page.getByTestId('share-submit').click();
 
         await expect(page.getByTestId('share-error')).toContainText('This thread is still private');
         await expect(page.getByTestId('share-error')).toHaveAttribute('data-tone', 'fail');
         await expect(page.getByTestId('share-dialog')).toBeVisible();
-        await expect(page.getByTestId('visibility-badge')).toHaveText('Private');
+        await expect(page.getByTestId('visibility-badge')).toHaveText('Only you');
     });
 
     test('lets the button work again after a failed save, and a second try is sent', async ({ yak, page }) => {
         await yak.open('thread/cards/private-owner');
         yak.answer('PUT', '/threads/thread01/share', { status: 500, json: {} });
 
-        await page.getByTestId('share-button').click();
+        await page.getByTestId('visibility-badge').click();
         await page.getByTestId('share-mode-everyone').check();
         await page.getByTestId('share-submit').click();
         await expect(page.getByTestId('share-error')).toBeVisible();
@@ -187,13 +192,14 @@ test.describe('a thread that is shared with people', () => {
         await expect(page.getByTestId('shared-people')).toHaveCount(0);
     });
 
-    test('shows a person it is shared with the thread without a Share button', async ({ yak, page }) => {
+    test('tells a person it is shared with that it is, and offers them no sharing', async ({ yak, page }) => {
         await yak.open('thread/cards/shared-with-people', ({ thread }) => {
-            Object.assign(thread, { isOwner: false, canShare: false, sharedWithCount: 2 });
+            // Only the owner hears how many people there are.
+            Object.assign(thread, { isOwner: false, canShare: false, sharedWithCount: 0 });
         });
 
-        await expect(page.getByTestId('thread-header')).toBeVisible();
-        await expect(page.getByTestId('share-button')).toHaveCount(0);
+        await expect(page.getByTestId('visibility-badge')).toHaveText('Shared with you');
+        await expect(page.getByRole('button', { name: 'Shared with you' })).toHaveCount(0);
     });
 });
 

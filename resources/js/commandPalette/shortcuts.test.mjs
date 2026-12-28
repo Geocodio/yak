@@ -82,7 +82,7 @@ test('every shortcut except openPalette is bound by an action', () => {
     }
 });
 
-/** Listeners that read keys no shortcut can carry: Escape to dismiss, and the scroll keys a reader uses. */
+/** Listeners that read keys no shortcut can carry: Escape to dismiss, the scroll keys a reader uses, and the keys that move the focus. */
 const KEYDOWN_LISTENER_ALLOWLIST = [
     'commandPalette/ShortcutListener.tsx',
     'components/automations/board/Inspector.tsx',
@@ -91,6 +91,7 @@ const KEYDOWN_LISTENER_ALLOWLIST = [
     'components/shell/WhatsNewCard.tsx',
     'components/tasks/MediaLightbox.tsx',
     'components/threads/conversation/useStickToBottom.ts',
+    'lib/pointerFocus.ts',
     'threads/dock/ConversationResizeHandle.tsx',
     'threads/dock/PanelFrameBridge.tsx',
     'threads/notes/NotesTray.tsx',
