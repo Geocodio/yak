@@ -727,7 +727,8 @@
                             "replies": 0,
                             "toFix": 0,
                             "newCommits": 0,
-                            "round": 2
+                            "round": 2,
+                            "retries": 0
                         },
                         "at": null,
                         "reason": null,
@@ -1258,7 +1259,8 @@
                             "replies": 0,
                             "toFix": 0,
                             "newCommits": 0,
-                            "round": 2
+                            "round": 2,
+                            "retries": 0
                         },
                         "at": null,
                         "reason": null,

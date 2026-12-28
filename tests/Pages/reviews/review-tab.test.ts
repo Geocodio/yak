@@ -63,25 +63,37 @@ test.describe('one status in three places', () => {
     }
 });
 
-test('a review that found the same problems again offers another try', async ({ yak, page }) => {
-    await yak.open('thread/reviews/state-blocked', ({ reviews }) => {
-        for (const { status } of [reviews.pullRequests[0], (reviews.tabs ?? [])[0]]) {
-            Object.assign(status, { key: 'needs_you', reason: null, stop: { reason: 'returned', count: 2 }, counts: { ...status.counts, stuck: 2, toFix: 2 } });
-        }
-    });
+test('a finding that two fixes did not solve is decided on the bar', async ({ yak, page }) => {
+    await yak.open('thread/reviews/state-your-call');
     const bar = page.getByTestId('review-bar');
 
-    await expect(bar.getByTestId('review-bar-title')).toHaveText('2 fixes did not work');
-    await expect(bar.getByTestId('review-bar-detail')).toHaveText('The review found the same problems again');
+    await expect(bar.getByTestId('review-bar-title')).toHaveText('1 fix needs your call');
+    await expect(bar.getByTestId('review-bar-detail')).toHaveText('Everything else is fixed and checked');
+    await expect(bar.getByTestId('review-bar-not-fixed')).toContainText('Fixed twice. The last fix also changes the stored name.');
+    await expect(bar.getByTestId('review-bar-action')).toHaveCount(0);
+
+    await yak.answer('POST', ITEMS, { status: 422, json: { message: 'Another request waits for this item.' } });
+    await bar.getByRole('button', { name: "Don't fix" }).click();
+    expect((await yak.waitForSent('POST', ITEMS)).body).toMatchObject({ action: 'dismiss' });
+    await expect(bar.getByRole('alert')).toContainText('Another request waits for this item.');
+
     await bar.getByRole('button', { name: 'Try again' }).click();
-    expect((await yak.waitForSent('POST', '/threads/thread01/review-loop')).body).toMatchObject({ action: 'fix_all' });
+    await expect.poll(() => yak.sentTo('POST', ITEMS).at(-1)?.body).toMatchObject({ action: 'retry' });
+});
+
+test('a person who can only read sees the finding without buttons', async ({ yak, page }) => {
+    await yak.open('thread/reviews/state-your-call', ({ reviews }) => {
+        reviews.pullRequests[0].isPrimary = false;
+    });
+
+    await expect(page.getByTestId('review-bar').getByRole('button', { name: 'Try again' })).toHaveCount(0);
 });
 
 test('the bar names each finding that is not fixed and why, and the tab shows every try', async ({ yak, page }) => {
     await yak.open('thread/reviews/state-tried');
     const bar = page.getByTestId('review-bar');
 
-    await expect(bar).toContainText('2 not fixed after 3 rounds');
+    await expect(bar).toContainText('2 not fixed after 8 rounds');
     await expect(bar.getByTestId('review-bar-detail')).toHaveCount(0);
     const rows = bar.getByTestId('review-bar-not-fixed').getByRole('listitem');
     await expect(rows).toHaveText([/The export breaks when a name holds a line break.*Fixed twice\. The last fix also changes the stored name\./, /No test covers an empty export.*Not tried yet\./]);

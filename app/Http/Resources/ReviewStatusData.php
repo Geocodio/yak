@@ -34,14 +34,15 @@ use Illuminate\Support\Str;
  * `people` is filled once Yak is done: who approved, since when a reviewer is asked, how many approvals GitHub wants,
  * whether anybody can still be asked, and to whom a reply of Yak's waits to be posted.
  *
- * `stop` is filled when the loop gave up on open items: `reason` is `returned` (the review found fixed problems again),
+ * `stop` is filled when the loop gave up on open items: `reason` is `returned` (only findings are left that two fixes did not solve),
  * `rounds`, `no_push` or `failed`, `count` says how many items it is about and `rounds` how often Yak tried since a person
- * last let it go on. `counts.round` is the number of the last review, over the whole life of the pull request.
+ * last let it go on. `counts.round` is the number of the last review, over the whole life of the pull request, and
+ * `counts.retries` says how many of the `total` items had a fix before that did not work.
  *
  * @phpstan-import-type ReviewRow from ThreadReviews
  * @phpstan-import-type KnownCiFixShape from KnownCiFixData
  *
- * @phpstan-type ReviewStatusCounts array{done: int, total: int, questions: int, stuck: int, replies: int, toFix: int, newCommits: int, round: int}
+ * @phpstan-type ReviewStatusCounts array{done: int, total: int, questions: int, stuck: int, replies: int, toFix: int, newCommits: int, round: int, retries: int}
  * @phpstan-type ReviewBlocker array{kind: 'checks'|'conflict'|'draft'|'teammate'|'approval'|'behind'|'github'|'findings'|'checks_running', name: ?string, url?: string, fix?: KnownCiFixShape}
  * @phpstan-type ReviewPeople array{approvedBy: list<string>, isAsked: bool, askedAt: ?string, approvalsNeeded: ?int, canAssign: bool, replyTo: list<string>, isDecline: bool}
  * @phpstan-type ReviewStop array{reason: string, count: int, rounds: int}
@@ -437,7 +438,21 @@ final class ReviewStatusData
             'toFix' => count($items),
             'newCommits' => $review !== null && $review['isBehindHead'] ? 1 : 0,
             'round' => $review['round'] ?? 0,
+            'retries' => self::retries($url, $own),
         ];
+    }
+
+    /**
+     * How many items of a plan an earlier turn fixed already, without success.
+     *
+     * @param  Collection<int, ReviewAddressItem>  $own
+     */
+    private static function retries(string $url, Collection $own): int
+    {
+        return count(array_filter(
+            ReviewAddressItem::fixesOf($url, array_values($own->pluck('item_key')->all())),
+            fn ($fixes): bool => $fixes->contains(fn (ReviewAddressItem $fix): bool => $fix->task_run_id < $own->first()?->task_run_id),
+        ));
     }
 
     /**

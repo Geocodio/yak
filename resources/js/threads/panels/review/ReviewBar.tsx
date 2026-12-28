@@ -1,4 +1,4 @@
-import { cn } from '@geocodio/console-ui';
+import { Button, cn } from '@geocodio/console-ui';
 import { useMemo, useState } from 'react';
 import { useIsCardInView } from '@/components/threads/conversation/review/cardsInView';
 import type { ThreadReviews } from '@/types/reviews';
@@ -6,8 +6,9 @@ import type { ReviewPullRequestRef } from './reviewFocus';
 import { AssignReviewer } from './AssignReviewer';
 import { ReviewWaitTip } from './ReviewWaitTip';
 import { FailedChecks, FixAnywayButton, KeepFixingButton, STATUS_SURFACE, StatusButton, statusWords } from './ReviewStatusParts';
-import { Sentence } from './ReviewParts';
-import { fixAnyway, focusOf, hasBar, notFixedItems, notFixedReason, questionOf, viewsOf } from './reviewTab';
+import { ErrorLine, Sentence } from './ReviewParts';
+import { useItemActions } from './useReviewActions';
+import { fixAnyway, focusOf, hasBar, keepFixing, notFixedItems, notFixedReason, questionOf, viewsOf } from './reviewTab';
 
 /** More than these are in the Review tab. */
 const SHOWN = 3;
@@ -21,6 +22,7 @@ export function ReviewBar({ threadId, reviews, onOpenReview, canDrive = true }: 
     const view = focusOf(views);
     const isCardInView = useIsCardInView(view?.review.pullRequest.url ?? null);
     const [refusal, setRefusal] = useState<string | null>(null);
+    const items = useItemActions(threadId);
 
     if (view === null) {
         return null;
@@ -31,7 +33,10 @@ export function ReviewBar({ threadId, reviews, onOpenReview, canDrive = true }: 
     const canAssign = view.status.key === 'ready' && view.status.people.canAssign && canDrive;
     const isFolded = isMergeOnCard && !canAssign;
     const { title, detail } = isMergeOnCard && canAssign ? { title: 'No reviewer assigned', detail: 'Review is optional here' } : statusWords(view.status);
-    const notFixed = notFixedItems(view);
+    const notFixed = items.withPresses(notFixedItems(view)).filter((item) => item.request === null && item.state !== 'wont_fix');
+    // Findings that Yak could not fix are decided one by one, so there is no button for all of them.
+    const isDecidedPerItem = view.status.stop?.reason === 'returned' && notFixedItems(view).length > 0;
+    const canDecide = canDrive && isDecidedPerItem && keepFixing(view) !== null;
     const question = view.status.key === 'needs_you' ? questionOf(view)?.question?.text : undefined;
     // The list below says the rest, so the number of rounds joins the title.
     const rounds = question === undefined && notFixed.length > 0 && view.status.counts.questions === 0 && view.status.stop?.reason === 'rounds' ? view.status.stop.rounds : null;
@@ -53,9 +58,9 @@ export function ReviewBar({ threadId, reviews, onOpenReview, canDrive = true }: 
                         {refusal !== null ? <p role="alert" className="m-0 text-[12.5px] leading-[18px] text-fail" data-testid="review-bar-refusal">{refusal}</p> : line === null ? <FailedChecks view={view} testId="review-bar-detail" /> : <p className="m-0 line-clamp-2 text-[12.5px] leading-[18px] text-muted" data-testid="review-bar-detail">{question === undefined ? line : <Sentence text={question} />}<ReviewWaitTip status={view.status} /></p>}
                     </div>
                     {canAssign && <AssignReviewer view={view} place="review-bar-assign" label="Assign reviewer" variant={isMergeOnCard ? 'secondary' : 'tertiary'} className="shrink-0 max-sm:h-11" />}
-                    {canDrive && <KeepFixingButton threadId={threadId} view={view} variant="tertiary" onRefusal={setRefusal} testId="review-bar-keep-fixing" className="-mr-1.5 shrink-0 max-sm:h-11" />}
+                    {canDrive && !isDecidedPerItem && <KeepFixingButton threadId={threadId} view={view} variant="tertiary" onRefusal={setRefusal} testId="review-bar-keep-fixing" className="-mr-1.5 shrink-0 max-sm:h-11" />}
                     {canDrive && <FixAnywayButton view={view} testId="review-bar-fix-anyway" className="-mr-1.5 mb-2.5 shrink-0 max-sm:h-11 @min-[30rem]:mb-0" />}
-                    {canDrive && !isMergeOnCard && <StatusButton threadId={threadId} view={view} isPrimary={false} onSelect={open} onRefusal={setRefusal} testId="review-bar-action" className={cn('shrink-0 max-sm:h-11', hasTwoButtons && 'mb-2.5 @min-[30rem]:mb-0')} />}
+                    {canDrive && !isMergeOnCard && !(isDecidedPerItem && question === undefined) && <StatusButton threadId={threadId} view={view} isPrimary={false} onSelect={open} onRefusal={setRefusal} testId="review-bar-action" className={cn('shrink-0 max-sm:h-11', hasTwoButtons && 'mb-2.5 @min-[30rem]:mb-0')} />}
                 </div>
                 {notFixed.length > 0 && (
                     <ul className="m-0 list-none border-t border-hair px-3 py-1.5" aria-label="Not fixed" data-testid="review-bar-not-fixed">
@@ -65,6 +70,13 @@ export function ReviewBar({ threadId, reviews, onOpenReview, canDrive = true }: 
                                     <span className="block truncate text-[13px] leading-5 text-body group-hover:underline"><Sentence text={item.sentence} /></span>
                                     <span className="line-clamp-2 text-[12.5px] leading-[18px] text-muted"><Sentence text={notFixedReason(item)} /></span>
                                 </button>
+                                {canDecide && (
+                                    <div className="flex gap-2 pt-1 pb-2">
+                                        <Button variant="secondary" className="max-sm:h-11" onClick={() => items.press({ number, repo }, item, 'retry')} aria-label={`Try again: ${item.sentence}`} data-testid={`review-bar-retry-${item.key}`}>Try again</Button>
+                                        <Button variant="secondary" className="max-sm:h-11" onClick={() => items.press({ number, repo }, item, 'dismiss')} aria-label={`Don't fix: ${item.sentence}`} data-testid={`review-bar-dismiss-${item.key}`}>Don't fix</Button>
+                                    </div>
+                                )}
+                                {items.refusals[item.key] !== undefined && <ErrorLine testId={`review-bar-refusal-${item.key}`}>{items.refusals[item.key]}</ErrorLine>}
                             </li>
                         ))}
                         {notFixed.length > SHOWN && (
@@ -72,6 +84,7 @@ export function ReviewBar({ threadId, reviews, onOpenReview, canDrive = true }: 
                                 <button type="button" onClick={() => open(notFixed[SHOWN].key)} className="cursor-pointer rounded-control py-1 text-[12.5px] leading-[18px] text-muted hover:text-body hover:underline focus-visible:outline-2 focus-visible:outline-accent max-sm:min-h-11" data-testid="review-bar-more">{notFixed.length - SHOWN} more</button>
                             </li>
                         )}
+                        {canDecide && <li className="py-1 text-[12.5px] leading-[18px] text-muted">Or write below how you want it fixed.</li>}
                     </ul>
                 )}
             </section>

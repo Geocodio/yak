@@ -108,7 +108,7 @@ it('refuses people who cannot drive the thread and items of another pull request
 it('lifts a stop and starts the loop on fix_all and continue, but refuses continue before a usage limit resets', function (): void {
     pressLoop($this, 'continue')->assertStatus(422)->assertJsonPath('message', 'Yak is not stopped.');
 
-    ($this->row)()->update(['review_stopped_for' => 'rounds', 'review_rounds' => 3]);
+    ($this->row)()->update(['review_stopped_for' => 'rounds', 'review_rounds' => 8]);
     pressLoop($this, 'continue')->assertRedirect();
 
     expect(($this->row)())->review_stopped_for->toBeNull()->review_rounds->toBeNull();
@@ -237,13 +237,13 @@ it('answers and resolves the review thread of a dismissed finding once, with fix
 
 it('keeps a stop when a person dismisses one of several stuck items, and lifts it with the last', function (): void {
     $other = addressFinding($this->review, 'should_fix');
-    ($this->row)()->update(['review_stopped_for' => 'rounds', 'review_rounds' => 3]);
+    ($this->row)()->update(['review_stopped_for' => 'rounds', 'review_rounds' => 8]);
 
     pressItem($this, 'dismiss')->assertRedirect();
-    expect(($this->row)())->review_stopped_for->toBe('rounds')->review_rounds->toBe(3);
+    expect(($this->row)())->review_stopped_for->toBe('rounds')->review_rounds->toBe(8);
 
     pressItem($this, 'dismiss', ['key' => "finding:{$other->id}"])->assertRedirect();
-    expect(($this->row)())->review_stopped_for->toBeNull()->review_rounds->toBe(3);
+    expect(($this->row)())->review_stopped_for->toBeNull()->review_rounds->toBe(8);
 });
 
 it('marks the comment of a dismissed finding too when the file cannot be read, so it no longer holds the approval', function (): void {

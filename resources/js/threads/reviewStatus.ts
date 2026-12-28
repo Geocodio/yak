@@ -8,7 +8,7 @@ export type ReviewStatus = {
     key: ReviewStatusKey;
     /** idle: nothing to do now. work: Yak works. you: a person's turn. good: it can merge. */
     tone: 'idle' | 'work' | 'you' | 'good';
-    counts: { done: number; total: number; questions: number; stuck: number; replies: number; toFix: number; newCommits: number; round: number };
+    counts: { done: number; total: number; questions: number; stuck: number; replies: number; toFix: number; newCommits: number; round: number; /** How many of the total had a fix before that did not work. */ retries: number };
     at: string | null;
     reason: string | null;
     /** What stands before the merge, the one to act on first. Each failed check is one, with its page on GitHub as `url`, and the `fix` that Yak makes for it in another thread. */
@@ -76,12 +76,12 @@ function blockedTitle(status: ReviewStatus): string {
 }
 
 /** What a stop with open items is about; `didNotWork` counts fixes that Yak tried and gave up on. */
-function stopWords({ stop, counts }: ReviewStatus): { title: string; detail: string } {
+function stopWords({ stop, counts }: ReviewStatus): { title: string; detail: string | null } {
     const left = `${stop?.count ?? 0} not fixed`;
     const didNotWork = (count: number): string => `${plural(count, 'fix', 'fixes')} did not work`;
 
     switch (stop?.reason) {
-        case 'returned': return { title: didNotWork(stop.count), detail: 'The review found the same problems again' };
+        case 'returned': return { title: `${plural(stop.count, 'fix needs', 'fixes need')} your call`, detail: counts.newCommits > 0 ? null : 'Everything else is fixed and checked' };
         case 'rounds': return { title: left, detail: `Stopped after ${plural(stop.rounds, 'round')}` };
         case 'no_push': return { title: `${plural(stop.count, 'fix is', 'fixes are')} not on GitHub`, detail: `Yak could not push ${stop.count === 1 ? 'it' : 'them'}` };
         case 'failed': return { title: 'Yak stopped while fixing', detail: left };
@@ -98,6 +98,17 @@ function notFixed(status: ReviewStatus): string {
         case 'failed': return `${stop.count} not fixed`;
         default: return stopWords(status).title;
     }
+}
+
+/** Why Yak fixes after a later review: what is new, and what gets another try. */
+function fixingWhy({ counts: { total, retries, round } }: ReviewStatus): string | null {
+    const fresh = plural(total - retries, 'new problem');
+
+    if (retries === 0) {
+        return round > 1 && total > 0 ? fresh : null;
+    }
+
+    return retries < total ? `${fresh}, and another way for ${retries}` : 'trying another way, because the last fix did not work';
 }
 
 function title(status: ReviewStatus): string {
@@ -160,7 +171,7 @@ function detail(status: ReviewStatus, time: (iso: string) => string): string | n
     switch (key) {
         case 'fixing':
         case 'checking':
-        case 'reviewing': return [counts.round > 0 ? `Round ${counts.round}` : null, question].filter(Boolean).join(' · ') || null;
+        case 'reviewing': return [counts.round > 0 ? `Round ${counts.round}` : null, key === 'fixing' ? fixingWhy(status) : null, question].filter(Boolean).join(' · ') || null;
         case 'deep_waiting': return at === null ? question : `Starts at ${time(at)}`;
         case 'paused': {
             const done = counts.total > 0 ? `${counts.done} of ${counts.total} fixed` : null;

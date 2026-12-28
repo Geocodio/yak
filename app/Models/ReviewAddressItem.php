@@ -98,6 +98,31 @@ class ReviewAddressItem extends Model
     }
 
     /**
+     * The pushed fixes of each finding, the oldest first and one per turn, also the fixes of an earlier finding that it
+     * raises again.
+     *
+     * @param  list<string>  $keys
+     * @return array<string, Collection<int, ReviewAddressItem>> by item key
+     */
+    public static function fixesOf(string $prUrl, array $keys): array
+    {
+        if ($keys === []) {
+            return [];
+        }
+
+        $repeats = PrReviewFinding::repeatsOf($prUrl);
+        $fixed = self::query()->where('pr_url', $prUrl)->where('kind', self::KIND_FINDING)->where('status', 'fixed')->orderBy('id')->get()->toBase();
+        $fixes = [];
+
+        foreach (array_filter($keys, fn (string $key): bool => str_starts_with($key, 'finding:')) as $key) {
+            $chain = [$key, ...array_map(fn (int $id): string => "finding:{$id}", PrReviewFinding::earlierIds((int) substr($key, 8), $repeats))];
+            $fixes[$key] = $fixed->whereIn('item_key', $chain)->unique(fn (ReviewAddressItem $item): string => (string) ($item->task_run_id ?? "item-{$item->id}"))->values();
+        }
+
+        return $fixes;
+    }
+
+    /**
      * @param  Builder<ReviewAddressItem>  $query
      */
     public function scopeLastWordLast(Builder $query): void
