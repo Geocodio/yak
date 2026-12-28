@@ -8,10 +8,13 @@ use App\Jobs\WakeThreadSandboxJob;
 use App\Models\SshKey;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Ssh\SandboxShellUser;
 use App\Services\Ssh\SandboxSshAddress;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\ThreadSandbox;
+use Illuminate\Cache\Events\KeyWritten;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -74,6 +77,33 @@ it('lets no connection through when it cannot record who could open it', functio
     });
 
     $this->postJson('/internal/ssh/wake', wakeAddress($thread))->assertServerError()->assertJsonMissingPath('state');
+});
+
+it('lets no connection through when a person is deleted before their record is written', function () {
+    $keyed = SshKey::factory()->create()->user;
+    $thread = Thread::factory()->paused()->create();
+    DB::beforeExecuting(function (string $query) use ($keyed): void {
+        if (str_contains($query, 'into "thread_shell_users"') || str_contains($query, 'into `thread_shell_users`')) {
+            User::query()->whereKey($keyed->id)->delete();
+        }
+    });
+
+    $this->postJson('/internal/ssh/wake', wakeAddress($thread))->assertServerError()->assertJsonMissingPath('state');
+});
+
+it('records the people whose keys this wake wrote, also one who removed the key since', function () {
+    $key = SshKey::factory()->create();
+    $thread = Thread::factory()->paused()->create();
+    Event::listen(function (KeyWritten $event) use ($thread, $key): void {
+        if ($event->key === SandboxShellUser::readyCacheKey($thread)) {
+            $key->delete();
+        }
+    });
+
+    $this->postJson('/internal/ssh/wake', wakeAddress($thread))->assertJson(['state' => 'ready'])->assertJsonMissingPath('shellUserIds');
+
+    expect($key->fresh())->toBeNull()
+        ->and(DB::table('thread_shell_users')->pluck('user_id')->all())->toBe([$key->user_id]);
 });
 
 it('queues one restart of the thread queue once the sandbox is ready, and none while it waits', function () {

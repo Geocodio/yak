@@ -13,6 +13,8 @@ return new class extends Migration
      * `threads.records_shells` says whether the thread has had its shells recorded all its life. It is false for every
      * thread that exists already, and for one that the previous release creates during a deploy: the model sets it.
      *
+     * `threads.moved_to_thread_id` names the thread that a moved thread's request went to.
+     *
      * Every step is guarded on its own, so a rerun after a cut-off run creates what is missing.
      */
     public function up(): void
@@ -29,6 +31,13 @@ return new class extends Migration
         if (! Schema::hasColumn('threads', 'records_shells')) {
             Schema::table('threads', function (Blueprint $table): void {
                 $table->boolean('records_shells')->default(false);
+            });
+        }
+
+        // No foreign key: an id of a deleted thread finds nothing, which reads as an unknown origin.
+        if (! Schema::hasColumn('threads', 'moved_to_thread_id')) {
+            Schema::table('threads', function (Blueprint $table): void {
+                $table->unsignedBigInteger('moved_to_thread_id')->nullable();
             });
         }
 
@@ -51,10 +60,12 @@ return new class extends Migration
 
     public function down(): void
     {
-        if (Schema::hasColumn('threads', 'records_shells')) {
-            Schema::table('threads', function (Blueprint $table): void {
-                $table->dropColumn('records_shells');
-            });
+        foreach (['records_shells', 'moved_to_thread_id'] as $column) {
+            if (Schema::hasColumn('threads', $column)) {
+                Schema::table('threads', function (Blueprint $table) use ($column): void {
+                    $table->dropColumn($column);
+                });
+            }
         }
 
         Schema::dropIfExists('thread_shell_users');

@@ -54,7 +54,7 @@ class SshTerminalRedeemController extends Controller
             return $this->denied();
         }
 
-        $access->recordShellUsers($thread, collect([$user]));
+        $access->recordShellUsers($thread, [$user->id]);
 
         $ttl = (int) config('yak.ssh.terminal_key_ttl');
         try {

@@ -8,6 +8,7 @@ use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadSource;
+use App\Enums\ThreadStatus;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
 use App\Jobs\ResearchYakJob;
@@ -30,6 +31,7 @@ use App\Services\Ssh\SandboxSshAddress;
 use App\Services\Ssh\TerminalTokens;
 use App\Services\Threads\ThreadFactory;
 use App\Services\Threads\ThreadMessageSender;
+use App\Services\Threads\ThreadReopener;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
@@ -549,6 +551,46 @@ test('a moved thread keeps the link and the mode of the request that left it', f
     'started from an automation' => [fn (): array => ['context' => json_encode([YakTask::STARTED_FROM_THREAD => automationThread()->id])], MAC_NOT_A_PERSON],
     'a review' => [fn (): array => ['mode' => TaskMode::Review], MAC_NOT_A_PERSON],
 ]);
+
+/** A thread that a thread of `$from` made, cleared, opened again and then moved: the clear is older than the move. */
+function clearedThenMoved(Thread $from): array
+{
+    letOpen(Repository::factory()->create(['slug' => 'acme/docs', 'mac_builds_enabled' => true]), RepositoryPermission::Write, test()->jane);
+    $old = separateThread($from);
+    $task = $old->tasks()->withoutGlobalScopes()->firstOrFail();
+    $task->forceFill(['started_by_user_id' => test()->jane->id])->save();
+
+    $again = YakTask::factory()->create(['thread_id' => $old->id, 'repo' => $old->repo, 'started_by_user_id' => test()->jane->id]);
+    $cleared = app(ThreadFactory::class)->continuing($old, $again);
+    $old->forceFill(['status' => ThreadStatus::Closed, 'close_reason' => 'manual'])->save();
+    app(ThreadReopener::class)->reopen($old);
+
+    return [$old, $cleared, app(ThreadFactory::class)->moved($old->fresh(), $task->fresh(), 'acme/docs')];
+}
+
+test('a thread cleared before it moved keeps the origin of its request', function (Closure $from, string $refusal) {
+    [, $cleared, $moved] = clearedThenMoved($from());
+    macTurn($cleared);
+
+    expect(macRefusal($cleared))->toBe($refusal);
+})->with([
+    'a reader' => [function (): Thread {
+        $read = macThread();
+        macTurn($read, ['author_user_id' => test()->priya->id], ['turn_state' => TurnState::Completed]);
+
+        return $read;
+    }, MAC_PRIYA_READS],
+    'an automation' => [fn (): Thread => automationThread(), MAC_NOT_A_PERSON],
+]);
+
+test('a moved thread refuses when the thread it moved to is gone', function () {
+    [, $cleared, $moved] = clearedThenMoved(macThread());
+    macTurn($cleared);
+    $moved->tasks()->withoutGlobalScopes()->delete();
+    $moved->delete();
+
+    expect(macRefusal($cleared))->toBe(MAC_NOT_A_PERSON);
+});
 
 test('a thread without a task for another reason refuses', function () {
     $from = macThread();

@@ -141,7 +141,7 @@ class ThreadFactory
             YakTask::query()->withoutGlobalScopes()->where('thread_id', $lockedFrom->id)->whereIn('id', $root->conversation()->pluck('id'))->lockForUpdate()->get()
                 ->each(fn (YakTask $member) => $member->withoutTimestamps(fn () => $member->forceFill(['thread_id' => $thread->id])->save()));
 
-            $lockedFrom->forceFill(['close_reason' => 'moved'])->save();
+            $lockedFrom->forceFill(['close_reason' => 'moved', 'moved_to_thread_id' => $thread->id])->save();
 
             return $thread;
         });

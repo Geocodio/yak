@@ -21,7 +21,7 @@ class SshWakeController extends Controller
 
         // Which key the connection will use is not known yet, so every person whose key the sandbox holds counts.
         if ($thread !== null && $result->state === 'ready') {
-            $access->recordShellUsers($thread, $access->drivers($thread));
+            $access->recordShellUsers($thread, $result->shellUserIds);
         }
 
         return response()->json($result->toArray());

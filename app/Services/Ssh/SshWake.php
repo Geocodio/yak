@@ -51,7 +51,7 @@ class SshWake
         }
 
         try {
-            $this->authorizedKeys->sync($thread);
+            $shellUserIds = $this->authorizedKeys->sync($thread);
         } catch (ShellNotReady) {
             return new SshWakeResult('waiting', message: ShellNotReady::SENTENCE . '.');
         }
@@ -59,6 +59,6 @@ class SshWake
         $this->sandbox->markSessionOpen($thread);
         StartQueuedRequestsAfterWakeJob::dispatch($thread->id);
 
-        return new SshWakeResult('ready', $thread->sandbox_container);
+        return new SshWakeResult('ready', $thread->sandbox_container, shellUserIds: $shellUserIds);
     }
 }

@@ -73,16 +73,17 @@ class SshAccess
      * Notes who could open a shell in the sandbox, for what trusts its files later ({@see MacAccess}).
      * Call it before the shell is let through, and let a failure stop that.
      *
-     * @param  Collection<int, User>  $users
+     * @param  list<int>  $userIds
      */
-    public function recordShellUsers(Thread $thread, Collection $users): void
+    public function recordShellUsers(Thread $thread, array $userIds): void
     {
-        DB::table('thread_shell_users')->insertOrIgnore($users->map(fn (User $user): array => [
+        // Only the duplicate is passed over: INSERT IGNORE would also drop the row of a person deleted meanwhile.
+        DB::table('thread_shell_users')->upsert(array_map(fn (int $userId): array => [
             'thread_id' => $thread->id,
-            'user_id' => $user->id,
+            'user_id' => $userId,
             'created_at' => now(),
             'updated_at' => now(),
-        ])->values()->all());
+        ], $userIds), ['thread_id', 'user_id'], ['updated_at']);
     }
 
     /**

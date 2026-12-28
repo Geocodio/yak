@@ -246,19 +246,27 @@ class MacAccess
         return Thread::query()->withoutGlobalScopes()->find($threadId);
     }
 
-    /** The task that holds the thread's request. */
+    /**
+     * The task that holds the thread's request: the oldest one, also of those that a move took along. Null when the
+     * thread it moved to is not known, because nothing else says where the request came from.
+     */
     private function firstTask(Thread $thread): ?YakTask
     {
-        $task = YakTask::query()->withoutGlobalScopes()->where('thread_id', $thread->id)->oldest('id')->first();
+        $own = YakTask::query()->withoutGlobalScopes()->where('thread_id', $thread->id)->oldest('id')->first();
 
-        if ($task !== null || $thread->close_reason !== 'moved') {
-            return $task;
+        if ($thread->close_reason !== 'moved') {
+            return $own;
         }
 
-        // A move takes the tasks to the thread it makes to continue this one, the oldest of those that do.
-        $successor = Thread::query()->withoutGlobalScopes()->where('continued_from_thread_id', $thread->id)->where('id', '>', $thread->id)->oldest('id')->first();
+        // Ids only grow along moves, so this ends.
+        $target = $thread->moved_to_thread_id > $thread->id ? $this->find($thread->moved_to_thread_id) : null;
+        $moved = $target === null ? null : $this->firstTask($target);
 
-        return $successor === null ? null : $this->firstTask($successor);
+        if ($moved === null) {
+            return null;
+        }
+
+        return $own !== null && $own->id < $moved->id ? $own : $moved;
     }
 
     private function repositoryOf(Thread $thread): ?Repository
