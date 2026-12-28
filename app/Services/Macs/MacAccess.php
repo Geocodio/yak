@@ -190,23 +190,19 @@ class MacAccess
     }
 
     /**
-     * The first prompt of the task, and those of a job that runs the same request again. Such a job stores no text,
-     * while a message stores what it says, or an empty text when it waited in the queue.
+     * The prompts of the jobs that run the task's own request, also again. Such a job stores no text, while a message
+     * stores what it says, or an empty text when it waited in the queue, also one that starts the first turn.
      *
      * @return list<int>
      */
     private function promptsOfTheOpeningRequest(YakTask $task): array
     {
-        $prompts = fn (): Builder => ThreadTurnMessage::query()
+        return array_values(ThreadTurnMessage::query()
             ->where('kind', TurnMessageKind::Prompt)
-            ->whereHas('taskRun', fn (Builder $run) => $run->withoutGlobalScopes()->where('yak_task_id', $task->id));
-
-        $repeated = $prompts()
             ->whereNull('text')
-            ->whereHas('taskRun', fn (Builder $run) => $run->withoutGlobalScopes()->whereIn('kind', [TaskRunKind::Initial, TaskRunKind::Retry]))
-            ->pluck('id');
-
-        return array_values(array_filter([$prompts()->oldest('id')->value('id'), ...$repeated->all()]));
+            ->whereHas('taskRun', fn (Builder $run) => $run->withoutGlobalScopes()->where('yak_task_id', $task->id)->whereIn('kind', [TaskRunKind::Initial, TaskRunKind::Retry, TaskRunKind::Research]))
+            ->pluck('id')
+            ->all());
     }
 
     private function isStartedByPerson(Thread $thread): bool

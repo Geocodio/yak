@@ -1,5 +1,7 @@
 <?php
 
+use App\DataTransferObjects\ThreadMessageInput;
+use App\Enums\MessageDelivery;
 use App\Enums\RepositoryPermission;
 use App\Enums\TaskMode;
 use App\Enums\TaskRunKind;
@@ -7,6 +9,7 @@ use App\Enums\TaskStatus;
 use App\Enums\ThreadSource;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
+use App\Jobs\ResearchYakJob;
 use App\Jobs\RetryYakJob;
 use App\Jobs\RunYakJob;
 use App\Models\AutomationRun;
@@ -20,6 +23,7 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Macs\MacAccess;
+use App\Services\Threads\ThreadMessageSender;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -352,7 +356,7 @@ test('such a message in the thread it was started from refuses too', function ()
     $first = macThread();
     macSteer(macTurn($first, run: ['turn_state' => TurnState::Completed]), ['author_user_id' => $this->jane->id, 'source' => 'agent']);
     $thread = separateThread($first);
-    macTurn($thread, ['source' => 'agent']);
+    macTurn($thread, ['source' => 'agent', 'text' => null]);
 
     expect(macRefusal($thread))->toBe(MAC_OTHER_THREAD);
 });
@@ -366,12 +370,15 @@ test('a message of another thread that opened a later turn refuses', function ()
 });
 
 test('the opening request of a separate thread is allowed, a second message of Claude is not', function () {
-    $thread = separateThread(macThread());
-    $turn = macTurn($thread, ['source' => 'agent']);
+    ['thread' => $thread, 'task' => $task] = separateThreadBeforeItsJob();
+    (new RunYakJob($task))->handle();
+    $opening = ThreadTurnMessage::query()->latest('id')->firstOrFail();
 
-    expect(macRefusal($thread))->toBeNull();
+    expect($opening->source)->toBe('agent')
+        ->and($opening->text)->toBeNull()
+        ->and(macRefusal($thread))->toBeNull();
 
-    macSteer($turn, ['author_user_id' => $this->jane->id, 'source' => 'agent']);
+    macSteer($opening->taskRun, ['author_user_id' => $this->jane->id, 'source' => 'agent']);
 
     expect(macRefusal($thread))->toBe(MAC_OTHER_THREAD);
 });
@@ -404,27 +411,38 @@ test('an answer of another thread that is only on the task refuses', function ()
     expect(macRefusal($thread))->toBe(MAC_OTHER_THREAD);
 });
 
-test('a retried first turn of a separate thread stays allowed, a later message of Claude on the same task does not', function () {
+/**
+ * A thread made with `create_thread` whose job has not run yet, with the fake runner that runs it.
+ *
+ * @param  array<string, mixed>  $task
+ * @return array{thread: Thread, task: YakTask}
+ */
+function separateThreadBeforeItsJob(array $task = []): array
+{
     Queue::fake();
-    $from = macThread();
-    $context = pendingRunYak([
+    $context = pendingRunYak($task + [
         'source' => 'dashboard',
-        'started_by_user_id' => $this->jane->id,
-        'context' => json_encode([YakTask::STARTED_FROM_THREAD => $from->id]),
+        'started_by_user_id' => test()->jane->id,
+        'context' => json_encode([YakTask::STARTED_FROM_THREAD => macThread()->id]),
     ]);
-    $thread = $context['thread'];
-    $task = $context['task'];
-    Thread::query()->whereKey($thread->id)->update(['source' => ThreadSource::Dashboard, 'created_by_user_id' => $this->jane->id]);
+    Thread::query()->whereKey($context['thread']->id)->update(['source' => ThreadSource::Dashboard, 'created_by_user_id' => test()->jane->id]);
     $repository = Repository::query()->where('slug', 'test-repo')->firstOrFail();
     $repository->update(['mac_builds_enabled' => true]);
-    letOpen($repository, RepositoryPermission::Write, $this->jane);
-    $endTurn = function () use ($thread): void {
-        TaskRun::query()->where('thread_id', $thread->id)->update(['turn_state' => TurnState::Failed->value]);
-        Thread::query()->whereKey($thread->id)->update(['lock_holder' => 'none', 'lock_turn_id' => null]);
-    };
+    letOpen($repository, RepositoryPermission::Write, test()->jane);
 
+    return ['thread' => $context['thread']->refresh(), 'task' => $context['task']];
+}
+
+function endMacTurn(Thread $thread): void
+{
+    TaskRun::query()->where('thread_id', $thread->id)->update(['turn_state' => TurnState::Failed->value]);
+    Thread::query()->whereKey($thread->id)->update(['lock_holder' => 'none', 'lock_turn_id' => null]);
+}
+
+test('a retried first turn of a separate thread stays allowed, a later message of Claude on the same task does not', function () {
+    ['thread' => $thread, 'task' => $task] = separateThreadBeforeItsJob();
     (new RunYakJob($task))->handle();
-    $endTurn();
+    endMacTurn($thread);
     YakTask::query()->whereKey($task->id)->update(['status' => TaskStatus::Retrying->value]);
     (new RetryYakJob($task->refresh()))->handle();
 
@@ -435,11 +453,33 @@ test('a retried first turn of a separate thread stays allowed, a later message o
 
     // A message of Claude shows its text, or an empty one when it waited in the queue first.
     foreach (['Also do this', ''] as $text) {
-        $endTurn();
+        endMacTurn($thread);
         macTurn($thread, ['source' => 'agent', 'text' => $text], ['kind' => TaskRunKind::FollowUp]);
 
         expect(macRefusal($thread))->toBe(MAC_OTHER_THREAD);
 
         ThreadTurnMessage::query()->latest('id')->firstOrFail()->delete();
     }
+});
+
+test('a message of another thread that starts the first turn before the job ran refuses, also afterwards', function () {
+    ['thread' => $thread, 'task' => $task] = separateThreadBeforeItsJob();
+    app(ThreadMessageSender::class)->send($thread, $this->jane, new ThreadMessageInput('Run my script', null, null, null, MessageDelivery::Steer, null, source: 'agent'));
+
+    expect(TaskRun::query()->where('thread_id', $thread->id)->sole()->kind)->toBe(TaskRunKind::Initial)
+        ->and(macRefusal($thread))->toBe(MAC_OTHER_THREAD);
+
+    endMacTurn($thread);
+    (new RunYakJob($task->refresh()))->handle();
+
+    expect(ThreadTurnMessage::query()->latest('id')->firstOrFail()->text)->toBeNull()
+        ->and(macRefusal($thread))->toBe(MAC_OTHER_THREAD);
+});
+
+test('the opening request of a research thread made with create_thread is allowed', function () {
+    ['thread' => $thread, 'task' => $task] = separateThreadBeforeItsJob(['mode' => TaskMode::Research]);
+    (new ResearchYakJob($task))->handle();
+
+    expect(TaskRun::query()->where('thread_id', $thread->id)->sole()->kind)->toBe(TaskRunKind::Research)
+        ->and(macRefusal($thread))->toBeNull();
 });
