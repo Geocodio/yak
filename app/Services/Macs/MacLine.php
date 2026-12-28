@@ -259,7 +259,9 @@ class MacLine
 
             $busyMacIds = $unfinished->filter(fn (MacRun $run): bool => $run->state->isActive())->pluck('build_mac_id')->all();
             $error = match (true) {
-                ! $this->anyAnswers($macs) => $trustsSilence ? 'No Mac answers.' : null,
+                // After a pause, the Mac that can serve may not have reported yet: the next sweep judges the waiting runs.
+                ! $trustsSilence => null,
+                ! $this->anyAnswers($macs) => 'No Mac answers.',
                 ! $this->anyCanServe($macs, $busyMacIds) => 'No Mac can take work right now.',
                 default => null,
             };

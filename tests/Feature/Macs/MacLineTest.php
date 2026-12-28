@@ -669,6 +669,20 @@ test('a sweep after a pause does not take quiet Macs for silent ones', function 
     expect($active->fresh()->error)->toBe(MAC_SILENT)->and($waiting->fresh()->error)->toBe(MAC_NONE_ANSWERS);
 })->with([[null, false], [61, false], [60, true], [30, true]]);
 
+test('a sweep after a pause leaves the waiting runs for the next one to judge', function () {
+    Cache::forget('mac-line:swept-at');
+    BuildMac::factory()->create(['problem' => 'No licence']);
+    BuildMac::factory()->silent()->create();
+    $run = lineRun();
+
+    line()->sweep();
+    expect($run->fresh()->state)->toBe(MacRunState::Waiting);
+
+    $this->travel(30)->seconds();
+    line()->sweep();
+    expect($run->fresh()->error)->toBe(MAC_NONE_CAN);
+});
+
 test('the sweep is scheduled every thirty seconds', function () {
     $event = collect(app(Schedule::class)->events())->first(fn (Event $event): bool => str_contains((string) $event->command, 'yak:mac-runs'));
 
