@@ -276,9 +276,9 @@
     failed=0
     for sandbox in $sandboxes; do
       output=$(incus restart "$sandbox" </dev/null 2>&1) && continue
-      # A sandbox can go to sleep or be deleted after the list; it needs no restart then.
+      # A sandbox can be paused, stopped or deleted after the list; it needs no restart then.
       case "$output" in
-        *"not running"*|*"not found"*) ;;
+        *"Instance is not running"*|*"already stopped"*|*'busy running a "stop" operation'*|*"Instance not found"*) ;;
         *) echo "$sandbox: $output" >&2; failed=1 ;;
       esac
     done
