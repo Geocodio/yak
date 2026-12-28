@@ -430,7 +430,7 @@ class DefaultBranchCi
         if ($this->knownFixes->awaitedState($task) === 'ended') {
             $task->update(['waiting_on_default_branch_at' => null, 'default_branch_wait_checks' => null]);
             TaskLogger::info($task, 'The awaited fix ended without a merge -- looking at the failure here');
-            ProcessCIResultJob::dispatch($task, passed: false, output: $this->failingSections((array) $task->thread?->primaryRepository?->ci_checks));
+            ProcessCIResultJob::dispatch($task, passed: false, output: $this->endedFixOutput($repository, (string) $task->branch_name, (array) $task->thread?->primaryRepository?->ci_checks));
 
             return;
         }
@@ -470,7 +470,7 @@ class DefaultBranchCi
         }
 
         if ($this->knownFixes->awaitedState($row) === 'ended') {
-            app(RepositoryCiRetry::class)->handleResult($row, false, $this->failingSections($row->ci_checks ?? []), $row->last_commit_sha);
+            app(RepositoryCiRetry::class)->handleResult($row, false, $this->endedFixOutput($repository, $branch, $row->ci_checks ?? []), $row->last_commit_sha);
 
             return;
         }
@@ -488,12 +488,19 @@ class DefaultBranchCi
     }
 
     /**
-     * The failure as CI reported it, under the headings that name each check.
+     * The failure as CI reported it, under the headings that name each check. The row keeps only the start of each output,
+     * so GitHub is asked again, and the row answers when GitHub has none.
      *
      * @param  array<int, array{name: string, state: string, excerpt?: ?string, url?: ?string}>  $checks
      */
-    private function failingSections(array $checks): string
+    private function endedFixOutput(Repository $repository, string $branch, array $checks): string
     {
+        $output = $this->gitHub->getFailedCheckRunOutput((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $branch);
+
+        if ($output !== null) {
+            return self::FIX_ENDED_OUTPUT . "\n\n---\n\n{$output}";
+        }
+
         $sections = array_map(
             fn (array $check): string => "## {$check['name']} (" . ($check['url'] ?? '') . ")\n\n" . ($check['excerpt'] ?? ''),
             array_filter($checks, fn (array $check): bool => $check['state'] === 'failing'),

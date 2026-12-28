@@ -37,7 +37,7 @@ beforeEach(function (): void {
     $this->repository = Repository::factory()->create(['slug' => 'org/widgets', 'github_full_name' => 'acme/widgets', 'default_branch' => 'main', 'ci_system' => 'github_actions']);
     // The default branch passed its last run, from before the advisory came out.
     Http::fake([
-        '*commits/yak/fix/check-runs*' => Http::response(['check_runs' => [['id' => 1, 'name' => 'Security Audit', 'conclusion' => 'failure']]]),
+        '*commits/yak/fix/check-runs*' => Http::response(['check_runs' => [['id' => 1, 'name' => 'Security Audit', 'conclusion' => 'failure', 'html_url' => 'https://github.com/acme/widgets/actions/runs/1/job/2', 'output' => ['summary' => str_repeat('Checking a package. ', 50) . 'lodash is vulnerable']]]]),
         '*commits/main/check-runs*' => Http::response(['check_runs' => [['id' => 2, 'name' => 'Security Audit', 'conclusion' => 'success']]]),
         '*compare/main...*' => fn () => Http::response(['behind_by' => $this->behindBy ?? 0]),
         '*branches/main' => Http::response(['commit' => ['sha' => 'default-sha-1']]),
@@ -157,7 +157,7 @@ it('fixes the failure here when the awaited fix ends without a merge', function 
     app(DefaultBranchCi::class)->unparkReadyTasks($this->repository);
 
     expect($row->refresh()->waiting_on_default_branch_at)->toBeNull();
-    Queue::assertPushed(RetryRepositoryCiJob::class, fn (RetryRepositoryCiJob $job): bool => str_contains((string) $job->output, 'ended without a merge') && str_contains((string) $job->output, '## Security Audit'));
+    Queue::assertPushed(RetryRepositoryCiJob::class, fn (RetryRepositoryCiJob $job): bool => str_contains((string) $job->output, 'ended without a merge') && str_contains((string) $job->output, '## Security Audit') && str_contains((string) $job->output, 'lodash is vulnerable'));
 });
 
 it('starts a turn when only some checks are covered, and tells it which ones to leave alone', function (): void {
@@ -200,7 +200,7 @@ it('parks the run of a task on the fix, and looks at the failure again when the 
     app(DefaultBranchCi::class)->unparkReadyTasks($this->repository);
 
     expect($task->refresh()->waiting_on_default_branch_at)->toBeNull();
-    Queue::assertPushed(ProcessCIResultJob::class, fn (ProcessCIResultJob $job): bool => ! $job->passed);
+    Queue::assertPushed(ProcessCIResultJob::class, fn (ProcessCIResultJob $job): bool => ! $job->passed && str_contains((string) $job->output, 'lodash is vulnerable'));
 });
 
 it('stops a task whose awaited fix does not merge within a day, as a CI stop that names the checks', function (): void {
