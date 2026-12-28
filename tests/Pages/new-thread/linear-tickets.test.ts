@@ -1,5 +1,6 @@
 import type { Page } from 'playwright/test';
 import type { LinearTicketsData } from '@/types/linear';
+import { boxOf } from '../phone/helpers.ts';
 import { expect, test, type Yak } from '../support/yak.ts';
 
 type Props = { linearTickets: LinearTicketsData };
@@ -355,3 +356,27 @@ test('the new-thread sheet of a phone leads to the tickets', async ({ yak, page 
     await expect(page.getByTestId('new-thread-dialog')).toHaveCount(0);
     await expect(page.getByTestId('start-thread-description')).not.toBeFocused();
 });
+
+for (const [where, viewport] of [['on a phone', { width: 382, height: 678 }], ['beside the composer', wide]] as const) {
+    test(`the cycle line ${where} shows a short name whole, and a long one leaves room for the team filter`, async ({ yak, page }) => {
+        const name = (label: string) => page.getByTestId('linear-cycle').getByText(label, { exact: true });
+        const isCut = (label: string) => name(label).evaluate((element) => element.scrollWidth > element.clientWidth);
+        await page.setViewportSize(viewport);
+        await yak.open('new-thread/linear');
+        await expect(name('Cycle 9')).toBeVisible();
+        expect(await isCut('Cycle 9')).toBe(false);
+
+        const long = 'Billing migration and invoice cleanup sprint';
+        await yak.open('new-thread/linear', (props: Props) => {
+            for (const team of props.linearTickets.fetched.data?.teams ?? []) {
+                if (team.active !== null) {
+                    team.active.label = long;
+                }
+            }
+        });
+        await expect(name(long)).toBeVisible();
+        expect(await isCut(long)).toBe(true);
+        const [line, filter] = [await boxOf(page.getByTestId('linear-cycle')), await boxOf(page.getByRole('button', { name: 'Linear team: all my teams' }))];
+        expect(filter.x + filter.width).toBeLessThanOrEqual(line.x + line.width);
+    });
+}

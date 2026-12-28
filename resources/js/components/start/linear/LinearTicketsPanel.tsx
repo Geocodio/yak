@@ -325,8 +325,9 @@ export function LinearTicketsPanel({ data, isDocked, isCovering, pickedIdentifie
             {isListed && (
                 <>
                     <div className="flex items-center gap-2.5 py-1.5 pl-3.5 pr-2 text-[12.5px] max-sm:gap-1.5 text-muted" data-testid="linear-cycle">
-                        <span className={cn('font-medium text-body', line.date === null ? 'truncate' : 'shrink-0')}>{line.label}</span>
-                        {line.date !== null && <span className="min-w-0 shrink-[99] truncate">{line.date}</span>}
+                        {/* The date takes only the room that is left, so the name is cut last. */}
+                        <span className="truncate font-medium text-body">{line.label}</span>
+                        {line.date !== null && <span className="min-w-0 max-w-max flex-1 truncate">{line.date}</span>}
                         {hasProgress && <span className="shrink-0">{doneInCycle} of {inCycle.length} done</span>}
                         {list.teams.length > 1 && (
                             <span className="ml-auto shrink-0">
