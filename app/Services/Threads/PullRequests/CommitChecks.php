@@ -232,7 +232,9 @@ class CommitChecks
 
         Log::channel('yak')->info('Answered for checks that never reported', ['thread_repository_id' => $row->id, 'passed' => $hasPassed, 'runs' => count($runs)]);
 
-        app(RepositoryCiRetry::class)->handleResult($row, $hasPassed, $hasPassed || $commitSha === null ? null : $this->github->getFailedCheckRunOutput($installationId, $name, $commitSha), $commitSha);
+        $output = $hasPassed || $commitSha === null ? null : $this->github->getFailedCheckRunOutput($installationId, $name, $commitSha);
+        // The push cleared the checks of the row, and who fixes a failure is told from the checks that failed.
+        app(RepositoryCiRetry::class)->handleResult($row, $hasPassed, $output, $commitSha, $output === null ? null : CiCheckDetails::build([], $output));
 
         return true;
     }
