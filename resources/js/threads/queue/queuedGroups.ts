@@ -1,6 +1,6 @@
 import type { ThreadQueuedMessage } from '../../types/threads.ts';
 
-/** How many waiting messages show before the rest fold, so the live work stays in view. */
+/** How many waiting messages show before the ones after them fold, so the live work stays in view. */
 export const VISIBLE_QUEUED = 5;
 
 export type QueuedGroup = { key: number; messages: ThreadQueuedMessage[] };
@@ -31,6 +31,19 @@ export function groupQueued(messages: ThreadQueuedMessage[]): QueuedGroup[] {
     });
 
     return groups;
+}
+
+/**
+ * The waiting messages in view, and the ones that fold between them. The newest `newestCount` always show, so a message
+ * that someone just sent never disappears. A message that is open for editing opens the fold.
+ */
+export function foldQueued(messages: ThreadQueuedMessage[], newestCount: number, editingId: number | null): { first: ThreadQueuedMessage[]; folded: ThreadQueuedMessage[]; newest: ThreadQueuedMessage[] } {
+    const newestStart = Math.max(VISIBLE_QUEUED, messages.length - newestCount);
+    const folded = messages.slice(VISIBLE_QUEUED, newestStart);
+
+    return folded.length === 0 || folded.some((message) => message.id === editingId)
+        ? { first: messages, folded: [], newest: [] }
+        : { first: messages.slice(0, VISIBLE_QUEUED), folded, newest: messages.slice(newestStart) };
 }
 
 /** The most recently sent waiting message whose text the person may edit, which the up arrow edits. */

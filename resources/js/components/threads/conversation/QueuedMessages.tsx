@@ -8,7 +8,7 @@ import { order as orderQueue, resume as resumeQueue } from '@/routes/threads/que
 import { destroy as destroyQueued, update as updateQueued } from '@/routes/threads/queued-messages';
 import { raiseDecision, refusalOf } from '@/threads/decisions/decisionsApi';
 import type { UnsentMessage } from '@/threads/outbox/outbox';
-import { groupQueued, isWrittenByYak, speakerOf, VISIBLE_QUEUED } from '@/threads/queue/queuedGroups';
+import { foldQueued, groupQueued, isWrittenByYak, speakerOf, type QueuedGroup } from '@/threads/queue/queuedGroups';
 import { pauseLine, previewLine, requestsWaiting } from '@/threads/queue/queueLabels';
 import type { ThreadQueue, ThreadQueuedMessage } from '@/types/threads';
 
@@ -37,6 +37,8 @@ export function QueuedMessages({ threadId, messages, arriving, viewer, queue, is
 }) {
     const isTouch = useMediaQuery('(hover: none)');
     const [busy, setBusy] = useState<Record<number, 'sending' | 'changing'>>({});
+    // Kept here because an editor mounts anew when its message moves to another group.
+    const [draft, setDraft] = useState<{ id: number; text: string } | null>(null);
     const [failedId, setFailedId] = useState<number | null>(null);
     const [showsAll, setShowsAll] = useState(false);
     const [isResuming, setIsResuming] = useState(false);
@@ -82,15 +84,19 @@ export function QueuedMessages({ threadId, messages, arriving, viewer, queue, is
             onNetworkError: fail,
         });
     };
+    const closeEditor = () => {
+        setDraft(null);
+        onEditingChange(null);
+    };
     const remove = (message: ThreadQueuedMessage) => router.delete(destroyQueued.url(url(message)), optionsFor(message.id, 'changing'));
     const save = (message: ThreadQueuedMessage, text: string) => {
         if (text === '' || text === message.text) {
-            onEditingChange(null);
+            closeEditor();
 
             return;
         }
 
-        router.patch(updateQueued.url(url(message)), { text }, { ...optionsFor(message.id, 'changing'), onSuccess: () => onEditingChange(null) });
+        router.patch(updateQueued.url(url(message)), { text }, { ...optionsFor(message.id, 'changing'), onSuccess: closeEditor });
     };
     const moveUp = (message: ThreadQueuedMessage) => {
         const ids = messages.filter((row) => row.mode === 'queue' && row.position !== null).sort((a, b) => (a.position ?? 0) - (b.position ?? 0)).map((row) => row.id);
@@ -112,12 +118,63 @@ export function QueuedMessages({ threadId, messages, arriving, viewer, queue, is
         author: messages.find((row) => row.author?.name === viewer.name)?.author ?? null,
     }));
     const rows = [...messages, ...arrivingRows];
-    const isFolded = !showsAll && rows.length > VISIBLE_QUEUED && !rows.slice(VISIBLE_QUEUED).some((row) => row.id === editingId);
+    const { first: head, folded, newest } = foldQueued(rows, showsAll ? rows.length : Math.max(1, arriving.length), editingId);
     const waitingCount = messages.filter((message) => message.mode === 'queue').length;
     const isShared = messages.some((message) => message.author !== null) || queue?.pause?.by != null;
     const pause = queue?.pause ?? null;
     const canResume = pause === null ? queue?.state === 'waiting' && queue.canResume && waitingCount > 0 : pause.canResume;
     const canSend = (message: ThreadQueuedMessage) => isWorking && !isOnComputer && message.mode === 'queue' && message.canSwitch && message.canSteer;
+
+    const renderGroup = (group: QueuedGroup) => {
+        const [first] = group.messages;
+        const { name, person } = speakerOf(first);
+        const count = group.messages.length;
+        const label = first.mode === 'steer'
+            ? 'Yak reads it at its next step'
+            : [
+                `${count === 1 ? 'Queued' : `${count} queued`}${first.sourceLabel === null ? '' : ` via ${first.sourceLabel}`}`,
+                isOnComputer ? 'waits until the thread is back' : group.messages.some(canSend) ? (isTouch ? 'tap to send now' : 'click to send now') : isWrittenByYak(first) ? 'starts after the current work' : first.source === 'github_review' ? 'gets its own turn' : null,
+            ].filter((part) => part !== null).join(' · ');
+
+        return (
+            <div key={group.key} className="flex gap-3">
+                <span className="mt-0.5 shrink-0 opacity-70">
+                    <PersonAvatar name={name} avatarUrl={person?.avatarUrl ?? null} size={24} colour={person?.colour ?? null} initials={person?.initials} />
+                </span>
+                <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-baseline gap-x-2 text-[12px]">
+                        <span className="font-medium text-body">{name}</span>
+                        <span className="inline-flex items-baseline gap-1 text-faint" data-testid="queued-messages-label">
+                            <Clock className="size-3 shrink-0 self-center" aria-hidden />
+                            {label}
+                        </span>
+                    </div>
+                    <ul className="flex flex-col">
+                        {group.messages.map((message) => (
+                            <Fragment key={message.id}>
+                                {editingId === message.id ? (
+                                    <QueuedEditor message={message} draft={draft?.id === message.id ? draft.text : message.text} onDraftChange={(text) => setDraft({ id: message.id, text })} isBusy={busy[message.id] !== undefined} onSave={(text) => save(message, text)} onCancel={closeEditor} />
+                                ) : (
+                                    <QueuedRow
+                                        message={message}
+                                        busy={busy[message.id]}
+                                        isTouch={isTouch}
+                                        onSend={canSend(message) ? () => sendNow(message) : undefined}
+                                        onEdit={canManage && message.canEditText ? () => onEditingChange(message.id) : undefined}
+                                        onMoveUp={canManage && message.position !== null && message.position > 1 ? () => moveUp(message) : undefined}
+                                        onRaise={canManage && canRaiseDecision && message.canRaise && message.position !== null ? () => setRaisingId(raisingId === message.id ? null : message.id) : undefined}
+                                        onRemove={message.canRemove ? () => remove(message) : undefined}
+                                    />
+                                )}
+                                {failedId === message.id && canSend(message) && <li role="alert" className="pb-1.5 text-[12px] text-fail" data-testid={`queued-message-error-${message.id}`}>{STILL_QUEUED}</li>}
+                                {raisingId === message.id && <RaiseForm threadId={threadId} message={message} onClose={() => setRaisingId(null)} />}
+                            </Fragment>
+                        ))}
+                    </ul>
+                </div>
+            </div>
+        );
+    };
 
     return (
         <section className="queued-fade flex flex-col gap-3" aria-label="Queued messages" data-testid="thread-queued-messages">
@@ -132,61 +189,13 @@ export function QueuedMessages({ threadId, messages, arriving, viewer, queue, is
                     )}
                 </div>
             )}
-            {groupQueued(isFolded ? rows.slice(0, VISIBLE_QUEUED) : rows).map((group) => {
-                const [first] = group.messages;
-                const { name, person } = speakerOf(first);
-                const count = group.messages.length;
-                const label = first.mode === 'steer'
-                    ? 'Yak reads it at its next step'
-                    : [
-                        `${count === 1 ? 'Queued' : `${count} queued`}${first.sourceLabel === null ? '' : ` via ${first.sourceLabel}`}`,
-                        isOnComputer ? 'waits until the thread is back' : group.messages.some(canSend) ? (isTouch ? 'tap to send now' : 'click to send now') : isWrittenByYak(first) ? 'starts after the current work' : first.source === 'github_review' ? 'gets its own turn' : null,
-                    ].filter((part) => part !== null).join(' · ');
-
-                return (
-                    <div key={group.key} className="flex gap-3">
-                        <span className="mt-0.5 shrink-0 opacity-70">
-                            <PersonAvatar name={name} avatarUrl={person?.avatarUrl ?? null} size={24} colour={person?.colour ?? null} initials={person?.initials} />
-                        </span>
-                        <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-baseline gap-x-2 text-[12px]">
-                                <span className="font-medium text-body">{name}</span>
-                                <span className="inline-flex items-baseline gap-1 text-faint" data-testid="queued-messages-label">
-                                    <Clock className="size-3 shrink-0 self-center" aria-hidden />
-                                    {label}
-                                </span>
-                            </div>
-                            <ul className="flex flex-col">
-                                {group.messages.map((message) => (
-                                    <Fragment key={message.id}>
-                                        {editingId === message.id ? (
-                                            <QueuedEditor message={message} isBusy={busy[message.id] !== undefined} onSave={(text) => save(message, text)} onCancel={() => onEditingChange(null)} />
-                                        ) : (
-                                            <QueuedRow
-                                                message={message}
-                                                busy={busy[message.id]}
-                                                isTouch={isTouch}
-                                                onSend={canSend(message) ? () => sendNow(message) : undefined}
-                                                onEdit={canManage && message.canEditText ? () => onEditingChange(message.id) : undefined}
-                                                onMoveUp={canManage && message.position !== null && message.position > 1 ? () => moveUp(message) : undefined}
-                                                onRaise={canManage && canRaiseDecision && message.canRaise && message.position !== null ? () => setRaisingId(raisingId === message.id ? null : message.id) : undefined}
-                                                onRemove={message.canRemove ? () => remove(message) : undefined}
-                                            />
-                                        )}
-                                        {failedId === message.id && canSend(message) && <li role="alert" className="pb-1.5 text-[12px] text-fail" data-testid={`queued-message-error-${message.id}`}>{STILL_QUEUED}</li>}
-                                        {raisingId === message.id && <RaiseForm threadId={threadId} message={message} onClose={() => setRaisingId(null)} />}
-                                    </Fragment>
-                                ))}
-                            </ul>
-                        </div>
-                    </div>
-                );
-            })}
-            {isFolded && (
+            {groupQueued(head).map(renderGroup)}
+            {folded.length > 0 && (
                 <button type="button" onClick={() => setShowsAll(true)} className="-my-1 ml-9 inline-flex h-8 w-fit cursor-pointer items-center text-[12.5px] font-medium text-accent-text hover:underline max-lg:h-11" data-testid="queued-messages-more">
-                    Show {rows.length - VISIBLE_QUEUED} more
+                    Show {folded.length} more
                 </button>
             )}
+            {groupQueued(newest).map(renderGroup)}
         </section>
     );
 }
@@ -259,8 +268,7 @@ function QueuedRow({ message, busy, isTouch, onSend, onEdit, onMoveUp, onRaise, 
     );
 }
 
-function QueuedEditor({ message, isBusy, onSave, onCancel }: { message: ThreadQueuedMessage; isBusy: boolean; onSave: (text: string) => void; onCancel: () => void }) {
-    const [draft, setDraft] = useState(message.text);
+function QueuedEditor({ message, draft, onDraftChange, isBusy, onSave, onCancel }: { message: ThreadQueuedMessage; draft: string; onDraftChange: (text: string) => void; isBusy: boolean; onSave: (text: string) => void; onCancel: () => void }) {
     const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
         if (event.key === 'Escape') {
             event.preventDefault();
@@ -273,7 +281,7 @@ function QueuedEditor({ message, isBusy, onSave, onCancel }: { message: ThreadQu
 
     return (
         <li className="flex flex-col gap-2 py-1.5" data-testid={`queued-message-${message.id}`}>
-            <Textarea autoFocus rows={2} value={draft} maxLength={20000} disabled={isBusy} onChange={(event) => setDraft(event.target.value)} onKeyDown={onKeyDown} aria-label="Edit message" data-testid={`queued-message-input-${message.id}`} />
+            <Textarea autoFocus rows={2} value={draft} maxLength={20000} disabled={isBusy} onChange={(event) => onDraftChange(event.target.value)} onKeyDown={onKeyDown} aria-label="Edit message" data-testid={`queued-message-input-${message.id}`} />
             <div className="flex justify-end gap-2">
                 <Button variant="secondary" className="h-7 max-lg:h-11" onClick={onCancel} disabled={isBusy} data-testid={`queued-message-cancel-${message.id}`}>
                     Cancel

@@ -117,17 +117,66 @@ test('shows a report from sub-threads as text of Yak, not of the person it runs 
     await expect(page.getByTestId('thread-queued-messages')).not.toContainText('Jane Cooper');
 });
 
-test('folds what comes after the first five', async ({ yak, page }) => {
-    await yak.open('thread/queue/waiting', (props) => {
-        for (const id of [2, 3, 4, 5, 6, 7]) {
-            props.queuedMessages.push(waiting(id, `note ${id}`));
-        }
-    });
+/** Seven waiting messages: the first five and the newest show, and the sixth folds. */
+const sevenWaiting = (props: Props): void => {
+    for (const id of [2, 3, 4, 5, 6, 7]) {
+        props.queuedMessages.push(waiting(id, `note ${id}`));
+    }
+};
+
+test('folds what comes between the first five and the newest', async ({ yak, page }) => {
+    await yak.open('thread/queue/waiting', sevenWaiting);
 
     await expect(page.getByTestId('queued-message-5')).toBeVisible();
     await expect(page.getByTestId('queued-message-6')).toHaveCount(0);
-    await page.getByTestId('queued-messages-more').click();
     await expect(page.getByTestId('queued-message-7')).toBeVisible();
+    await page.getByTestId('queued-messages-more').click();
+    await expect(page.getByTestId('queued-message-6')).toBeVisible();
+});
+
+test('keeps a message in view that is sent while many wait', async ({ yak, page }) => {
+    await yak.open('thread/queue/waiting', sevenWaiting);
+    let answer = (): void => {};
+    const answered = new Promise<void>((resolve) => { answer = resolve; });
+    yak.answer('POST', '/threads/thread01/messages', async () => {
+        await answered;
+        yak.props.queuedMessages.push(waiting(8, 'one more thing'));
+    });
+
+    await page.getByTestId('thread-composer-input').fill('one more thing');
+    await page.getByTestId('thread-composer-input').press('Enter');
+
+    await expect(page.getByTestId('queued-message-arriving')).toContainText('one more thing');
+    answer();
+    await expect(page.getByTestId('queued-message-8')).toContainText('one more thing');
+    await expect(page.getByTestId('queued-messages-more')).toHaveText('Show 2 more');
+});
+
+test('keeps an open edit when a newer message regroups the list', async ({ yak, page }) => {
+    await yak.open('thread/queue/waiting', sevenWaiting);
+    yak.answer('POST', '/threads/thread01/messages', () => {
+        yak.props.queuedMessages.push(waiting(8, 'one more thing'));
+    });
+    await page.getByTestId('queued-message-edit-7').click();
+    await page.getByTestId('queued-message-input-7').fill('half a thought');
+
+    await page.getByTestId('thread-composer-input').fill('one more thing');
+    await page.getByTestId('thread-composer-input').press('Enter');
+
+    await expect(page.getByTestId('queued-message-8')).toBeVisible();
+    await expect(page.getByTestId('queued-message-input-7')).toHaveValue('half a thought');
+});
+
+test('opens the fold when Up edits a message behind it', async ({ yak, page }) => {
+    await yak.open('thread/queue/waiting', (props) => {
+        sevenWaiting(props);
+        props.queuedMessages[6].canEditText = false;
+    });
+    await expect(page.getByTestId('queued-message-6')).toHaveCount(0);
+
+    await page.getByTestId('thread-composer-input').press('ArrowUp');
+
+    await expect(page.getByTestId('queued-message-input-6')).toHaveValue('note 6');
 });
 
 test('removes a waiting message with the X', async ({ yak, page }) => {

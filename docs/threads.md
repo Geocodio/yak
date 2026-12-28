@@ -200,7 +200,7 @@ What a message does depends on the thread:
 - **A turn is running.** The composer reads **Add a message** and the button says **Queue**. The message waits as its own request, and runs when the current work is done. An answer to one of Yak's questions or held steps goes to the running turn at once.
 - **The sandbox is rebuilding, the account is busy or the usage limit is hit.** The message is saved and Claude reads it when the turn can start. The composer says when.
 
-Messages that wait show at the end of the conversation as plain text that slowly fades to grey and back. With reduced motion on, the text stays grey. Several from one person share one name, and after the first five the rest fold behind a **Show more** link. The bar above the text box says how many wait.
+Messages that wait show at the end of the conversation as plain text that slowly fades to grey and back. With reduced motion on, the text stays grey. Several from one person share one name, and after the first five the rest fold behind a **Show more** link, except the newest one, which always shows. The bar above the text box says how many wait.
 
 Click a waiting message, or tap it on a phone, to send it into the running turn right away. The text turns solid, and the message becomes a normal one. If the turn cannot take it, the message stays queued and says so. This is offered only while a turn runs. A GitHub review or a set of notes always waits for its own turn.
 
