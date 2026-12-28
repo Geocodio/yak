@@ -30,6 +30,38 @@ test.describe('new thread on a phone', () => {
     });
 });
 
+test.describe('new thread on a folded iPhone Duo', () => {
+    // The app keeps the page clear of the clock beside it, so the page is narrower than the screen.
+    test.use({ viewport: { width: 382, height: 678 }, isMobile: true, hasTouch: true });
+
+    test('the form keeps its choices on one row, and all of it shows above the keyboard, also when iOS moved the page', async ({ yak, page }) => {
+        await yak.open('thread/phone/running', (props) => {
+            dialogData(props);
+            Object.assign(props.newThread as object, { hasLinear: true });
+        });
+        await page.evaluate(() => window.dispatchEvent(new CustomEvent('yak:open-new-thread')));
+        const sheet = page.getByTestId('new-thread-dialog');
+        const description = sheet.getByTestId('start-thread-description');
+        await expect(description).toBeFocused();
+        const middle = async (id: string) => { const { y, height } = await boxOf(sheet.getByTestId(id)); return Math.round(y + height / 2); };
+        // The sheet slides up, so the two are only equal once it stands still.
+        await expect.poll(async () => await middle('start-visibility-team') - await middle('start-mode-fix')).toBe(0);
+        await expect(sheet.getByTestId('new-thread-linear')).toBeVisible();
+
+        for (const offset of [0, 120, 265]) {
+            await page.evaluate((offset) => {
+                Object.defineProperty(window.visualViewport, 'height', { configurable: true, get: () => window.innerHeight - 265 });
+                Object.defineProperty(window.visualViewport, 'offsetTop', { configurable: true, get: () => offset });
+                window.visualViewport?.dispatchEvent(new Event('resize'));
+            }, offset);
+            await expect.poll(async () => { const { y, height } = await boxOf(sheet); return [y >= offset, Math.round(y + height)]; }).toEqual([true, offset + 413]);
+            const [text, start] = [await boxOf(description), await boxOf(sheet.getByTestId('start-thread-submit'))];
+            expect(text.y).toBeGreaterThan(offset);
+            expect(start.y + start.height).toBeLessThanOrEqual(offset + 413);
+        }
+    });
+});
+
 test('a desktop opens the form at once from the data it read ahead, while the page and a newer answer are slow', async ({ yak, page }) => {
     await yak.open('thread/working', dialogData);
     await yak.waitForSent('GET', '/threads/new/form');
