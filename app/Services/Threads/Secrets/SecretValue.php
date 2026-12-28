@@ -34,22 +34,6 @@ final class SecretValue
         return preg_match('~://\S*@~', $value) === 1;
     }
 
-    /**
-     * What to recognise of the logins in addresses: the password of mysql://user:password@host, and a token that stands
-     * in place of the user. A password counts up to the last @ and up to the first one after its start: it can hold an @,
-     * and another address can follow. A port before a path such as /@sam is no password.
-     *
-     * @return list<string>
-     */
-    public static function secretsInAddresses(#[\SensitiveParameter] string $value): array
-    {
-        // It only looks ahead, so an address never takes the start of the next one along.
-        preg_match_all('~://(?=[^/\s:]*:(?!\d{1,5}/(?:\S*/)?@)(?=(\S+)@)(@?[^\s@]+)@)~', $value, $passwords);
-        preg_match_all('~://((?=[^/\s:@]*\d)[^/\s:@]{16,})(?::[^\s/]*)?@~', $value, $tokens);
-
-        return array_values(array_unique([...$passwords[1], ...$passwords[2], ...$tokens[1]]));
-    }
-
     /** Why the value cannot be used, as a sentence for the person, or null. */
     public static function problem(#[\SensitiveParameter] string $value, bool $isHidden): ?string
     {

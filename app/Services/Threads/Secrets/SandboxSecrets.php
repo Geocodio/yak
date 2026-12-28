@@ -38,18 +38,6 @@ class SandboxSecrets
 
     private const int RECOGNISABLE_LETTERS = 12;
 
-    /** Names that announce a secret, as a pattern. */
-    private const string NAMES_OF_SECRETS = 'pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|credentials?';
-
-    /** Names of files that hold a key, such as credentials.json, as a pattern. */
-    private const string NAMES_OF_KEY_FILES = '(?:netrc|pgpass|htpasswd|auth|login(?=\.)|pass|passwords?|secrets?|tokens?|keys?|credentials?)(?:[.-][\w.-]+)?';
-
-    /** How often text in base64 can hold text in base64: a Secret of Kubernetes holds a Docker config, which holds a login. */
-    private const int BASE64_LEVELS = 3;
-
-    /** Values of `auth` that are no secret, and long enough to be taken for one. */
-    private const array WAYS_TO_SIGN_IN = ['application_default', 'authorization_code', 'caching_sha2_password', 'client_credentials', 'cram-md5', 'digest-md5', 'mysql_native_password', 'scram-sha-1', 'scram-sha-256', 'scram-sha-512', 'service_account', 'sha256_password'];
-
     /** The hooks besides pre-push that Git runs where commits are made. It would call reference-transaction for every branch that it fetches. */
     private const array OTHER_HOOKS = ['applypatch-msg', 'pre-applypatch', 'post-applypatch', 'pre-commit', 'pre-merge-commit', 'prepare-commit-msg', 'commit-msg', 'post-commit', 'pre-rebase', 'post-checkout', 'post-merge', 'post-rewrite', 'pre-auto-gc'];
 
@@ -333,9 +321,7 @@ class SandboxSecrets
      */
     private static function recognisable(#[\SensitiveParameter] array $values): array
     {
-        // The push check looks at one line at a time, and an empty pattern matches every commit.
-        $lines = array_merge(...array_map(fn (string $part): array => explode("\n", strtr($part, "\r", "\n")), array_merge(...array_map(self::parts(...), $values))));
-        $parts = array_values(array_unique(array_filter(array_map(trim(...), $lines), self::isRecognisable(...))));
+        $parts = array_values(array_unique(array_merge(...array_map(self::parts(...), $values))));
         $forms = array_merge(...array_map(SecretRedactor::forms(...), [...$values, ...$parts]));
         $forms = array_values(array_unique(array_filter($forms, self::isRecognisable(...))));
         usort($forms, fn (string $first, string $second): int => strlen($second) <=> strlen($first));
@@ -344,301 +330,33 @@ class SandboxSecrets
     }
 
     /**
-     * What identifies a value: a value of one line itself, the login in an address, and what a name such as `password:`
-     * announces. Of several lines, such as a certificate or a kubeconfig, also the long parts that look random, but not
-     * the other lines: they also stand in files that hold no key. Without any of those, every line counts, except in a
-     * file that only stands beside the key, such as the config.yaml in a Secret of Kubernetes.
+     * What identifies a value on one line, because the push check looks at one line at a time. A value of one line counts
+     * as it is. Of a file, such as a certificate or a kubeconfig, only the long parts that look random do: its other lines
+     * also stand in files that hold no key. A file without any counts line by line.
+     *
+     * shortcut: a short password in a file with long random parts is not found; shared on its own it is.
      *
      * @return list<string>
      */
-    private static function parts(#[\SensitiveParameter] string $value, int $levels = self::BASE64_LEVELS, bool $isKey = true): array
+    private static function parts(#[\SensitiveParameter] string $value): array
     {
         // JSON writes the lines of a private key as one, and a program that reads it shows them as they are.
         $unescaped = strtr($value, ['\\n' => "\n", '\\r' => '', '\\/' => '/']);
-        $bothForms = "{$value}\n{$unescaped}";
-        $inAddresses = array_values(array_filter(SecretValue::secretsInAddresses($bothForms), self::isRecognisable(...)));
+        $lines = preg_split('/\R/', trim($value)) ?: [];
+        $long = [];
 
-        // A key of one line counts as a whole, not each long part of it: the first part of many tokens is the same.
-        $severalLines = str_contains(trim($unescaped), "\n") ? $bothForms : '';
-        preg_match_all('#[A-Za-z0-9+/=_-]{20,}#', $severalLines, $long);
-        // A program shows a value without the name that stands before it in a file: DEPLOY=aB3...
-        preg_match_all('#(?<==)[A-Za-z0-9+/_-]{20,}={0,2}#', $severalLines, $longValues);
-        $isRandom = fn (string $part): bool => preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)|^[a-f0-9]{32,}$/', $part) === 1;
-        $announced = array_map(trim(...), self::announced(self::NAMES_OF_SECRETS, $bothForms));
-        // A long value under an ordinary name, such as DEPLOY=aB3..., says nothing about the lines beside it.
-        $isNamed = fn (string $part): bool => preg_match('/=[^=]/', $part) === 1;
-        $parts = array_filter([...array_filter($long[0], fn (string $part): bool => $isRandom($part) && ! $isNamed($part)), ...$announced, ...self::passwordsOfNetrc($bothForms), ...self::passwordsOfXml($bothForms)], self::isRecognisable(...));
-        // Other files name a way to sign in too.
-        $auth = array_filter(array_map(trim(...), self::announced('auth', $bothForms)), fn (string $text): bool => ! in_array(strtolower(rtrim($text, ',;}')), self::WAYS_TO_SIGN_IN, true));
-
-        // A salt says nothing about the lines beside it.
-        $salts = array_map(trim(...), self::announced('salt', $bothForms));
-        // They only count here when they are in base64.
-        $keyFiles = [
-            ...self::announced(self::NAMES_OF_KEY_FILES, $bothForms),
-            // A login of one word is the name of a user, and an address without a login is no key.
-            ...array_filter(self::announced('login(?:-[\w-]+)?', $bothForms), function (string $text): bool {
-                $login = trim((string) base64_decode($text, true));
-
-                return preg_match('/[:\n]/', $login) === 1 && (SecretValue::hasLogin($login)
-                    // A link that signs in has a token behind the host. A UUID right behind it, with more
-                    // to follow, is the id of a team.
-                    || preg_match('~://[^/?#\s]+(?:/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}(?=/))?+[/?#]\S*?(?<![\w-])(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{16,}~i', $login) === 1
-                    || preg_match('~^(?:[a-z][\w+.-]*://\S*|[\w.-]+:\d{1,5})$~i', $login) !== 1);
-            }),
-        ];
-
-        $isOneLine = ! str_contains(trim($value), "\n");
-        $lines = $isKey && ($isOneLine || $parts === []) ? array_filter(array_map(trim(...), explode("\n", trim($value))), self::isRecognisable(...)) : [];
-
-        $found = [...$lines, ...$parts, ...$inAddresses, ...array_filter([...array_filter([...array_filter($long[0], $isNamed), ...$longValues[0]], $isRandom), ...$auth, ...$salts, ...self::passwordsOfFiles($bothForms), ...self::keyFilesInYaml($bothForms, $levels), ...self::inBase64([...$announced, ...$salts, ...$auth, ...$keyFiles, ...($isKey ? [trim($value)] : [])], $levels, true), ...self::inBase64(self::filesInBase64($bothForms), $levels, false)], self::isRecognisable(...))];
-        // JSON and an address hold a password with signs in another form than the program that signs in with it. A line
-        // break would make two patterns of one, and an empty pattern matches every commit.
-        $fromJson = array_filter(array_map(fn (string $text): mixed => json_decode("\"{$text}\""), $found), is_string(...));
-        $decoded = array_filter([...$fromJson, ...array_map(rawurldecode(...), [...$found, ...$fromJson])], fn (string $text): bool => preg_match('/[\x00-\x1f]/', $text) !== 1 && self::isRecognisable($text));
-
-        return [...$found, ...array_values($decoded)];
-    }
-
-    /**
-     * What follows a name such as `password:`. Up to the closing quote, as text and as JSON, where \" does not close it;
-     * without quotes the whole rest of the line, its first word and that word up to a separator, with and without the &
-     * of a query, because a comment or another name can follow.
-     *
-     * @return list<string>
-     */
-    private static function announced(string $names, #[\SensitiveParameter] string $value): array
-    {
-        return array_merge(...array_slice(self::allMatches('/(?:' . $names . ')["\']?[ \t]*[:=][ \t]*(?:"(?=([^"\n]+)")(?:(?=((?:[^"\\\\\n]++|\\\\.)++)")|)|\'([^\'\n]+)\'|(?=([^\n]*))(?=(\S+))(?=([^\s"\',;{}]*))([^\s"\',;&{}]*))/i', $value), 1));
-    }
-
-    /**
-     * What identifies the text that a value holds in base64, such as `_password` in an .npmrc or a key file in a Secret of
-     * Kubernetes. A Docker config holds user:password, so the password alone counts as well.
-     *
-     * @param  list<string>  $values
-     * @return list<string>
-     */
-    private static function inBase64(#[\SensitiveParameter] array $values, int $levels, bool $isKey): array
-    {
-        $texts = [];
-
-        foreach ($levels > 0 ? array_unique($values) : [] as $value) {
-            $text = trim((string) base64_decode(stripslashes($value), true));
-
-            // Bytes that are no text come from a value that only looks like base64.
-            if (preg_match('/^[^\x00-\x08\x0b\x0c\x0e-\x1f\x7f]++$/u', $text) === 1) {
-                array_push($texts, ...self::parts($text, $levels - 1, $isKey), ...($isKey && preg_match('/^[^\s:"{]*:(.+)$/u', $text, $login) === 1 ? [$login[1]] : []));
-            }
+        if (str_contains(trim($unescaped), "\n")) {
+            preg_match_all('#[\w+/.-]{20,}={0,2}#', "{$value}\n{$unescaped}", $long);
         }
 
-        return $texts;
-    }
+        $random = array_filter($long[0] ?? [], fn (string $part): bool => preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)|^[a-f0-9]{32,}$/', $part) === 1);
 
-    /**
-     * The passwords in a .netrc, where a space announces them. Every other word of that file is ordinary.
-     *
-     * @return list<string>
-     */
-    private static function passwordsOfNetrc(#[\SensitiveParameter] string $value): array
-    {
-        if (self::allMatches('/^\s*(?:machine\s+\S+\s|default\s+(?:login|account|password)\s)/m', $value)[0] === []) {
-            return [];
-        }
-
-        // Some services take a token as the login: long, with letters and digits.
-        $tokens = self::allMatches('/\slogin\s+"?((?=\S*\d)(?=\S*[a-z])[\w.=+\/~-]{20,})(?="?(?:\s|$))/i', $value)[1];
-        $passwords = [];
-        $active = [];
-        // What the comments above say about a login that somebody switched off: '', 'possible', 'opened' or 'sure'.
-        $switchedOff = '';
-        // Whether the active login still waits for its password: an old one in a comment can stand before it.
-        $isWaiting = false;
-        $isValue = false;
-
-        // A login with the name of its user, not a sentence such as "login uses password authentication".
-        $user = '(?:login|account) (?!(?:with|by|via|using|uses?|is|has|needs?|requires?|takes|expects|and|or)(?: |$))\S+(?: |$)';
-        // Alone below an active login, "login details" is a heading.
-        $heading = '(?:login|account) (?:details?|data|info|names?|page|form|here|below|above)(?: |$)';
-        $lines = explode("\n", $value);
-
-        foreach ($lines as $number => $line) {
-            $words = self::allMatches('/"(?:[^"\\\\]++|\\\\.)++"(?=\s|$)|\S+/', $line)[0];
-            $start = array_find_key($words, fn (string $word, int $index): bool => str_starts_with($word, '#') && ! in_array($words[$index - 1] ?? '', ['login', 'account', 'password'], true));
-            $inLine = array_slice($words, 0, $start);
-            array_push($active, ...$inLine);
-            $switchedOff = $start === 0 ? $switchedOff : '';
-
-            if ($start !== null) {
-                $comment = trim(ltrim(implode(' ', array_slice($words, $start)), '#'));
-                // A login that somebody switched off, on one line or on several, reads like an active one.
-                $isWholeLogin = $start === 0 && preg_match('/^(?:(?:default|password (?:"[^"]*"|\S+)|(?:machine|login|account|port|protocol) (?:"[^"]*"|\S*[^\s,:;]))(?: (?=[^#(])|(?= [#(]|$)))+(?: ?#.*| \([^)]*\))?$/', $comment) === 1;
-                // Other words can stand around it, but "login and password here" is a sentence.
-                $holdsLogin = preg_match('/(?<!\S)(?:machine|login|account) (?!(?:and|or|with|by|via|using|for|name|account|password|[^\w"]) )(?:"[^"]*"|\S*[^\s,.:;]) (?:login|account|port|protocol|password) \S/', $comment) === 1;
-                // Surely no sentence, such as "login requires password authentication": a machine with the name of a host, a
-                // machine with a user, or a user and a password on two lines below a machine, also below an active one.
-                $isSure = (($isWholeLogin || $holdsLogin) && preg_match('/(?<!\S)machine "?(?:localhost|[^\s"]+\.[a-z0-9-]+)(?::\d+)?"?(?: |$)/i', $comment) === 1)
-                    || ($isWholeLogin && preg_match("/^(?:machine \\S+|default) (?:(?:port|protocol) \\S+ )*(?:{$user}|password \\S+ (?:login|account) )/", $comment) === 1)
-                    || ($isWholeLogin && ($switchedOff === 'opened' || ($active !== [] && preg_match("/^{$heading}/", $comment) !== 1)) && preg_match("/^{$user}/", $comment) === 1)
-                    || ($isWholeLogin && ($switchedOff === 'opened' || $isWaiting) && preg_match("/^#+ ?{$user}/", trim((string) preg_replace('/\s+/', ' ', $lines[$number + 1] ?? ''))) === 1);
-                $switchedOff = match (true) {
-                    $isSure || ($isWholeLogin && $switchedOff === 'sure') => 'sure',
-                    $isWholeLogin && preg_match($switchedOff === 'opened' ? '/^(?:default|machine|port|protocol)\b/' : '/^(?:default|machine)\b/', $comment) === 1 => 'opened',
-                    $isWholeLogin && ($switchedOff !== '' || $isWaiting || preg_match('/^(?:login|account) /', $comment) === 1), $holdsLogin => 'possible',
-                    default => '',
-                };
-                $inComment = self::allMatches('/(?<!\S)password ("[^"]*"|(?=\S*[^\W_])\S+)/', $comment)[1];
-                // In any other comment `password` can be a word of a sentence.
-                $ordinary = match (true) {
-                    $switchedOff === 'sure' => '/^$/',
-                    $switchedOff !== '' => '/^(?:[A-Z]?[a-z]+|[A-Z]+)[.,:;!?)]*$/',
-                    default => '/^[a-z]+(?:[-_\'\/][a-z]+)*[.,:;!?)]*$/i',
-                };
-                array_push($passwords, ...array_filter($inComment, fn (string $word): bool => preg_match($ordinary, $word) !== 1));
-                // A login has one password: what follows can be a sentence again.
-                $switchedOff = $inComment !== [] && $switchedOff !== '' ? 'possible' : $switchedOff;
-            }
-
-            // A login behind its password on the same line is complete.
-            $opens = in_array('password', $inLine, true) ? ['machine', 'default'] : ['machine', 'default', 'login', 'account'];
-
-            foreach ($inLine as $word) {
-                $isWaiting = $isValue ? $isWaiting : (in_array($word, $opens, true) || ($isWaiting && $word !== 'password'));
-                $isValue = ! $isValue && $word !== 'default';
-            }
-        }
-
-        foreach ($active as $index => $word) {
-            if ($word === 'password' && ($active[$index + 1] ?? 'password') !== 'password') {
-                $passwords[] = $active[$index + 1];
-            }
-        }
-
-        // A short password counts with the word before it.
-        $withName = array_map(fn (string $password): array => self::allMatches('/(?<!\S)password[ \t]+' . preg_quote($password, '/') . '(?!\S)/', $value)[0], $passwords);
-        // Not every program knows quotes, so the first word counts too.
-        $quoted = array_filter($passwords, fn (string $password): bool => str_starts_with($password, '"'));
-        array_push($passwords, ...$tokens, ...array_merge(...$withName), ...array_map(fn (string $password): string => explode(' ', $password)[0], $quoted), ...array_map(fn (string $password): string => (string) preg_replace('/^"|"$/', '', $password), $quoted));
-
-        return array_map(trim(...), [...$passwords, ...array_map(stripslashes(...), $passwords)]);
-    }
-
-    /**
-     * What the elements of XML and the names in a plist announce.
-     *
-     * @return list<string>
-     */
-    private static function passwordsOfXml(#[\SensitiveParameter] string $value): array
-    {
-        $names = self::NAMES_OF_SECRETS . '|salt';
-        // Before a <value>, and in a plist, <key> holds the name.
-        $isPlist = self::allMatches('/<(?:plist|dict)\b/i', $value)[0] !== [];
-        $behind = '(?!\/key>\s*<(?:value' . ($isPlist ? '|string|data|date|integer|real|true|false|array|dict' : '') . ')\b)';
-        $inXml = [
-            ...self::allMatches("/<[\\w.:-]*(?:{$names})(?:\\s[^<>]*)?>\\s*(?|<!\\[CDATA\\[([^\r\n]+?)\\]\\]>|([^<\r\n]+))\\s*<{$behind}/i", $value)[1],
-            ...self::allMatches("/<(?:key|name)>[^<]*(?:{$names})\\s*<\\/(?:key|name)>\\s*<(?:string|value)>\\s*(?|<!\\[CDATA\\[([^\r\n]+?)\\]\\]>|([^<\r\n]+))/i", $value)[1],
-        ];
-
-        return array_map(trim(...), [...$inXml, ...array_map(fn (string $text): string => html_entity_decode($text, ENT_QUOTES | ENT_XML1), $inXml)]);
-    }
-
-    /**
-     * The passwords in files that announce them in another way than `password:`. In a redis.conf a space does
-     * it, in a .pgpass and the userlist.txt of PgBouncer the password stands last, and PHP has its own signs.
-     *
-     * @return list<string>
-     */
-    private static function passwordsOfFiles(#[\SensitiveParameter] string $value): array
-    {
-        $field = '(?:[^:\\\\\r\n]++|\\\\.)++';
-        $passwords = self::allMatches("/^{$field}:(?:\\d+|\\*):{$field}:{$field}:([^\r\n]+)/m", $value)[1];
-
-        // Redis reads \x21 and other signs behind a backslash as C does.
-        $inRedis = self::allMatches('/^[ \t]*(?:requirepass|masterauth)[ \t]+(?|"((?:[^"\\\\\r\n]++|\\\\.)++)"(?=\s|$)|\'((?:[^\'\\\\\r\n]++|\\\\.)++)\'(?=\s|$)|(\S+))/mi', $value)[1];
-        // user alice on >password ">two words" ~* +@all
-        foreach (self::allMatches('/^[ \t]*user[ \t]+([^\r\n]+)/mi', $value)[1] as $rules) {
-            array_push($inRedis, ...self::allMatches('/(?<!\S)(?|">((?:[^"\\\\]++|\\\\.)++)"|\'>((?:[^\'\\\\]++|\\\\.)++)\'|>"((?:[^"\\\\]++|\\\\.)++)"|>\'((?:[^\'\\\\]++|\\\\.)++)\'|>(\S+))(?!\S)/', $rules)[1]);
-        }
-
-        array_push($passwords, ...$inRedis, ...array_map(stripcslashes(...), $inRedis));
-        $names = self::NAMES_OF_SECRETS . '|salt';
-        // The text only stands ahead, because it can be the name of the next one: set('credentials', 'password', '...').
-        // Before a colon it is the next name in JSON.
-        $text = "(?=(?|'((?:[^'\\\\\r\n]++|\\\\.)++)'|\"((?:[^\"\\\\\r\n]++|\\\\.)++)\")(?!\\s*:))";
-        array_push(
-            $passwords,
-            // ['password' => '...'], define('DB_PASSWORD', '...') and ['--password', '...']
-            ...self::allMatches("/(?:{$names})['\"]\\s*=>\\s*{$text}/i", $value)[1],
-            ...self::allMatches("/\\bdefine\\s*\\(\\s*['\"][^'\"\r\n]*(?:{$names})['\"]\\s*,\\s*{$text}/i", $value)[1],
-            // A field that is named after a password is none: except('password', 'password_confirmation').
-            ...array_filter(self::allMatches("/\\b(?!(?:array|list|in|except|only|define)\\()\\w+\\([^()[\\]]{0,300}(?:{$names})['\"]\\s*,\\s*{$text}/i", $value)[1], fn (string $next): bool => preg_match("/^(?=.*(?:{$names}))[a-z]+(?:_[a-z]+)+$/i", $next) !== 1),
-            ...self::allMatches("/['\"]-[\\w-]*(?:{$names})['\"]\\s*,\\s*{$text}/i", $value)[1],
-            // In any other list, words alone are the next name: ['password', 'credit_card'].
-            ...array_filter(self::allMatches("/(?:{$names})['\"]\\s*,\\s*{$text}/i", $value)[1], fn (string $next): bool => preg_match('/^[a-z]+(?:[-_ ][a-z]+)*$/i', $next) !== 1),
-        );
-        $inUserList = self::allMatches('/^[ \t]*"[^"\r\n]*"[ \t]+"((?:[^"\r\n]++|"")++)"/m', $value)[1];
-        array_push($passwords, ...$inUserList, ...str_replace('""', '"', $inUserList));
-
-        // A backslash stands before a sign that would end the password.
-        return array_map(trim(...), [...$passwords, ...array_map(stripslashes(...), $passwords)]);
-    }
-
-    /**
-     * What identifies the key files that YAML holds as a block: the lines below `app.key: |` that stand further in.
-     *
-     * @return list<string>
-     */
-    private static function keyFilesInYaml(#[\SensitiveParameter] string $value, int $levels): array
-    {
-        $names = '(?:' . self::NAMES_OF_KEY_FILES . '|' . self::NAMES_OF_SECRETS . '|login(?:-[\w-]+)?|salt)';
-        // The lines of a block stand further in than its name, also when a dash of a list stands before that name.
-        $text = (string) preg_replace_callback('/^[ \t]*(?:-[ \t]+)+/m', fn (array $dashes): string => strtr($dashes[0], '-', ' '), strtr($value, ["\r\n" => "\n"]));
-        $pattern = "/^([ \\t]*+)[\"']?[\\w.-]*?{$names}[\"']?:[ \\t]*[|>][-+\\d]*[ \\t]*(?:#[^\n]*)?\n((?:(?:\\1[ \\t]+[^\n]*+|[ \\t]*+)(?:\n|\\z))++)/mi";
-        // In JSON a backslash stands before the quotes.
-        $blocks = $levels > 0 ? [...self::allMatches($pattern, $text)[2], ...self::allMatches($pattern, strtr($text, ['\\"' => '"']))[2]] : [];
-
-        return array_merge(...array_map(fn (string $block): array => self::parts($block, $levels - 1), array_unique($blocks)));
-    }
-
-    /**
-     * Long texts in base64, whatever their name is. The parts of a token are left out: they hold ordinary words in JSON
-     * and stand beside a dot.
-     *
-     * @return list<string>
-     */
-    private static function filesInBase64(#[\SensitiveParameter] string $value): array
-    {
-        return self::allMatches('#(?<![\w+/.-])[A-Za-z0-9+/]{20,}+={0,2}+(?![\w+/=.-])#', $value)[0];
-    }
-
-    /** A key file in JSON can name its `alg` too, so only the fields of a header count. */
-    private static function isTokenHeader(#[\SensitiveParameter] string $text): bool
-    {
-        // In a file such as .env the name stands before it: TOKEN=eyJ...
-        $text = (string) preg_replace('/^.*=(?=eyJ)/', '', $text);
-        $header = str_starts_with($text, 'eyJ') ? json_decode((string) base64_decode(strtr($text, '-_', '+/'), true), true) : null;
-
-        return is_array($header) && isset($header['alg']) && array_diff(array_keys($header), ['alg', 'typ', 'kid', 'cty', 'enc', 'zip', 'jku', 'x5t', 'x5u', 'x5t#S256']) === [];
-    }
-
-    /**
-     * @return array<int, list<string>>
-     */
-    private static function allMatches(string $pattern, #[\SensitiveParameter] string $value): array
-    {
-        if (preg_match_all($pattern, $value, $found) === false) {
-            throw new RuntimeException('A key could not be read, so the output and pushes could not be checked for it.');
-        }
-
-        return $found;
+        return array_values(array_filter(array_map(trim(...), count($lines) === 1 || $random === [] ? [...$lines, ...$random] : $random), self::isRecognisable(...)));
     }
 
     private static function isRecognisable(#[\SensitiveParameter] string $text): bool
     {
-        // The first line of a private key and the first part of a token (eyJ...) are the same in many keys.
-        return preg_match('/^"?-----BEGIN(?: [A-Z0-9 ]+-----)?$/', $text) !== 1
-            && ! self::isTokenHeader($text)
-            && strlen($text) >= (preg_match('/^[a-z]+$/i', $text) === 1 ? self::RECOGNISABLE_LETTERS : self::RECOGNISABLE_LENGTH);
+        return strlen($text) >= (preg_match('/^[a-z]+$/i', $text) === 1 ? self::RECOGNISABLE_LETTERS : self::RECOGNISABLE_LENGTH);
     }
 
     /** escapeshellarg() drops characters that the server's locale does not know. */
