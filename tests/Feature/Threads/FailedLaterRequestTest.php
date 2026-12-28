@@ -4,6 +4,7 @@ use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadStatus;
+use App\Enums\ThreadVisibility;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
@@ -19,6 +20,7 @@ use App\Models\TaskAttachment;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\ThreadShare;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
@@ -235,6 +237,24 @@ it('records the walkthrough again when the recording failed', function () {
 
     expect(ThreadTurnMessage::query()->where('uuid', $run->prompt_uuid)->sole())->toMatchArray(['intent' => 'record_walkthrough', 'text' => 'Record a walkthrough']);
 });
+
+it('records and opens the pull request again only for a person who may publish the thread', function (bool $isOwner) {
+    $owner = $isOwner ? $this->user : User::factory()->create(['name' => 'Jane Cooper']);
+    $this->thread->forceFill(['visibility' => ThreadVisibility::Private, 'created_by_user_id' => $owner->id, 'owner_user_id' => $owner->id])->save();
+    ThreadShare::query()->create(['thread_id' => $this->thread->id, 'user_id' => $this->user->id]);
+    $failed = failedLaterRequest([], 'record_walkthrough_and_open_pr');
+
+    $run = pressRetryOnFailedRequest();
+    $action = ActionRun::query()->where('kind', 'task.retry')->sole();
+
+    if ($isOwner) {
+        expect($action->status)->toBe('done')
+            ->and(ThreadTurnMessage::query()->where('uuid', $run->prompt_uuid)->value('intent'))->toBe('record_walkthrough_and_open_pr');
+    } else {
+        expect($run->id)->toBe($failed->id)
+            ->and($action)->toMatchArray(['status' => 'failed', 'message' => 'This thread is private. Only Jane Cooper can publish it to GitHub.']);
+    }
+})->with(['the owner' => true, 'a person it is shared with' => false]);
 
 it('still refuses Retry on a thread where nothing failed', function () {
     $done = failedLaterRequest(['last_result_event' => ['is_error' => false, 'result' => 'Done']]);
