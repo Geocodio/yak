@@ -155,7 +155,7 @@ class CiFailureClaim extends Model
      * thread that is not closed. A closed thread's task, even one still
      * waiting on a question, will never fix anything.
      */
-    public static function isWorking(YakTask $task): bool
+    private static function isWorking(YakTask $task): bool
     {
         return in_array($task->status->value, TaskStatus::activeValues(), true)
             && $task->thread()->withoutGlobalScopes()->where('status', ThreadStatus::Closed)->doesntExist();

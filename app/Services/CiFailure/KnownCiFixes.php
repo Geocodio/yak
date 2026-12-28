@@ -213,13 +213,14 @@ class KnownCiFixes
         $tasks = $this->tasks([...$claims->pluck('yak_task_id'), ...$flakyClaims->pluck('yak_task_id')])->keyBy('id');
         // shortcut: a claim that points at a pull request without a task of Yak's is left out, because nothing stored says whether it is still open.
         $covering = YakTask::query()->withoutGlobalScopes()->whereIn('pr_url', $claims->pluck('skipped_pr_url')->filter()->unique())->orderBy('id')->get()->keyBy('pr_url');
+        $underWay = $this->underWayIds($tasks->concat($covering));
         $byJob = [];
         $byTestClass = [];
 
         foreach ($claims as $claim) {
             $task = $covering->get($claim->skipped_pr_url ?? '') ?? $tasks->get($claim->yak_task_id);
 
-            if ($task === null || ($threadId !== null && $task->thread_id === $threadId) || ! self::isUnderWay($task)) {
+            if ($task === null || ($threadId !== null && $task->thread_id === $threadId) || ! in_array($task->id, $underWay, true)) {
                 continue;
             }
 
@@ -233,7 +234,7 @@ class KnownCiFixes
         foreach ($flakyClaims as $claim) {
             $task = $tasks->get($claim->yak_task_id);
 
-            if ($task !== null && self::isUnderWay($task)) {
+            if ($task !== null && in_array($task->id, $underWay, true)) {
                 $byTestClass[$claim->test_class] ??= $task;
             }
         }
@@ -248,17 +249,28 @@ class KnownCiFixes
     private function stateOf(array $ids): string
     {
         $tasks = $this->tasks($ids);
+        $underWay = $this->underWayIds($tasks);
 
         return match (true) {
-            $tasks->count() < count($ids), $tasks->contains(fn (YakTask $task): bool => $task->pr_merged_at === null && ! self::isUnderWay($task)) => 'ended',
+            $tasks->count() < count($ids), $tasks->contains(fn (YakTask $task): bool => $task->pr_merged_at === null && ! in_array($task->id, $underWay, true)) => 'ended',
             $tasks->every(fn (YakTask $task): bool => $task->pr_merged_at !== null) => 'merged',
             default => 'under_way',
         };
     }
 
-    private static function isUnderWay(YakTask $task): bool
+    /**
+     * The tasks with an open pull request, and those that still work towards one, in one query for all of them.
+     *
+     * @param  Collection<int, YakTask>  $tasks
+     * @return list<int>
+     */
+    private function underWayIds(Collection $tasks): array
     {
-        return $task->prIsOpen() || ($task->pr_url === null && CiFailureClaim::isWorking($task));
+        $open = $tasks->filter(fn (YakTask $task): bool => $task->prIsOpen())->pluck('id');
+        $withoutPullRequest = $tasks->whereNull('pr_url')->pluck('id');
+        $working = $withoutPullRequest->isEmpty() ? [] : CiFailureClaim::constrainToWorking(YakTask::query()->withoutGlobalScopes()->whereKey($withoutPullRequest))->pluck('id');
+
+        return array_values($open->concat($working)->all());
     }
 
     /**

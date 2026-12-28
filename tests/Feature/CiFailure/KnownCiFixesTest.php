@@ -24,6 +24,7 @@ use App\Services\Threads\PullRequests\CiCheckDetails;
 use App\Services\Threads\PullRequests\RepositoryCiRetry;
 use App\YakPromptBuilder;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -226,6 +227,22 @@ it('says that a merged fix updates the branch only while the task still waits fo
 
     expect(array_column(app(KnownCiFixes::class)->forRow($row), 'state'))->toBe($states);
 })->with(['waiting' => [TaskStatus::AwaitingCi, ['merged']], 'stopped' => [TaskStatus::Failed, []]]);
+
+it('reads a fix of many test classes in as many queries as a fix of one', function (): void {
+    $fix = fixTask();
+    $row = brokenRow();
+    $queries = function () use ($row): int {
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        app(KnownCiFixes::class)->forRow($row);
+
+        return count(DB::getQueryLog());
+    };
+    $forOne = $queries();
+    CiFailureClaim::factory()->count(5)->sequence(fn ($sequence): array => ['test_class' => "Tests\\Feature\\Report{$sequence->index}Test"])->create(['repo' => 'org/widgets', 'job_name' => 'Tests', 'yak_task_id' => $fix->id]);
+
+    expect($queries())->toBe($forOne);
+});
 
 it('names the covered checks in the retry prompt of a task', function (): void {
     fixTask(['status' => TaskStatus::Success, 'pr_url' => FIX_URL]);
