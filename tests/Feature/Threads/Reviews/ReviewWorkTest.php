@@ -61,6 +61,16 @@ it('waits for a deep review on hold, also on an older pull request that Yak did 
         ->and(reviewWorkOf($this->row)[0])->toBe([$this->row->id => 'reviewing']);
 });
 
+it('reports no review while the branch only waits for the update with a merged fix', function (): void {
+    $fix = YakTask::factory()->create(['repo' => 'acme/app', 'source' => 'ci-failure', 'pr_url' => 'https://github.com/acme/app/pull/9', 'pr_merged_at' => now()]);
+    PrTeammateReview::factory()->create(['pr_url' => $this->url, 'repo' => 'acme/app', 'pr_number' => 214, 'state' => 'changes_requested', 'author_login' => 'priya']);
+    addressFinding($this->review, 'consider');
+    $this->row->forceFill(['ci_status' => 'failing', 'ci_checks' => [['name' => 'audit', 'state' => 'failing', 'testClasses' => []]], 'waiting_on_default_branch_at' => now(), 'awaited_fix_task_ids' => [$fix->id], 'review_stopped_for' => 'person'])->save();
+
+    expect(ReviewStatusData::for($this->row->fresh()))->toMatchArray(['key' => 'reviewed', 'tone' => 'work'])
+        ->and(reviewWorkOf($this->row)[0])->toBe([]);
+});
+
 it('reads the thread that owns the pull request when an older thread holds it too', function (): void {
     $older = $this->row;
     $older->thread->update(['status' => ThreadStatus::Closed]);

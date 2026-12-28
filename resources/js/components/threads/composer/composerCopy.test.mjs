@@ -13,27 +13,26 @@ const DEFAULT = { placeholder: 'Message Yak', hint: 'Enter to send, Shift+Enter 
 
 test('default copy', () => {
     assert.deepEqual(composerCopy(null, 'idle', 'none'), DEFAULT);
-    assert.equal(composerCopy(notice('usage_limit'), 'idle', 'none').placeholder, 'Message Yak. It reads this after the limit resets.');
+    assert.equal(composerCopy(notice('usage_limit'), 'idle', 'none').hint, 'Enter to send. Yak reads it after the limit resets.');
 });
 
 test('working', () => {
-    assert.deepEqual(composerCopy(null, 'working', 'none'), { ...DEFAULT, placeholder: 'Add a message. Yak reads it after this turn.' });
+    assert.deepEqual(composerCopy(null, 'working', 'none'), { ...DEFAULT, placeholder: 'Add a message' });
 });
 
 test('restoring', () => {
     assert.deepEqual(composerCopy(notice('restoring'), 'idle', 'none'), {
-        placeholder: 'Message Yak. It reads this once the sandbox is back.',
+        placeholder: 'Message Yak',
         hint: 'Enter to send. Yak reads it once the sandbox is back.',
     });
 });
 
 test('waiting for the account and for a sandbox', () => {
     assert.deepEqual(composerCopy(notice('waiting_for_account'), 'idle', 'none'), {
-        placeholder: 'Message Yak. It reads this when its turn starts.',
+        placeholder: 'Message Yak',
         hint: 'Enter to send. Yak reads it when its turn starts.',
     });
     assert.equal(composerCopy(notice('waiting_for_sandbox'), 'idle', 'none').hint, 'Enter to send. Yak reads it when the sandbox is up.');
-    assert.equal(composerCopy(notice('waiting_for_sandbox'), 'idle', 'none').placeholder, 'Message Yak. It reads this when the sandbox is up.');
 });
 
 test('teleport hints win', () => {
@@ -52,7 +51,7 @@ test('the channel hint says where replies land', () => {
 
 test('only the plain send hint is flagged as replaceable', () => {
     assert.equal(fullCopy(null, 'idle', 'none').isDefaultHint, true);
-    assert.equal(fullCopy(notice('usage_limit'), 'idle', 'none').isDefaultHint, true);
+    assert.equal(fullCopy(notice('usage_limit'), 'idle', 'none').isDefaultHint, false);
     assert.equal(fullCopy(null, 'idle', 'waiting').isDefaultHint, false);
     assert.equal(fullCopy(notice('restoring'), 'idle', 'none').isDefaultHint, false);
 });

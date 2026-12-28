@@ -210,8 +210,7 @@ test.describe('on a phone', () => {
     test('sends with a tap on the text, and keeps the other actions in a menu', async ({ yak, page }) => {
         await yak.open('thread/queue/waiting');
         await expect(page.getByTestId('queued-messages-label')).toHaveText('Queued · tap to send now');
-        await expect(page.getByTestId('thread-composer-input')).toHaveAttribute('placeholder', 'Queue a message');
-        await expect(page.getByTestId('thread-composer-input')).toHaveAccessibleName('Add a message. Yak reads it after this turn.');
+        await expect(page.getByTestId('thread-composer-input')).toHaveAttribute('placeholder', 'Add a message');
 
         await page.getByTestId('queued-message-menu-1').tap();
         await page.getByTestId('queued-message-edit-1').tap();

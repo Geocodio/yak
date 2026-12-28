@@ -116,3 +116,16 @@ it('runs the same number of queries for many repositories while the fallback acc
 
     expect($countQueries())->toBe($forOne);
 });
+
+it('gives a thread without a repository the default account, whatever the repositories are set to', function () {
+    $me = User::factory()->create();
+    $repository = Repository::factory()->create(['is_active' => true]);
+    $default = checked(ClaudeAccount::factory()->for($me, 'owner')->default()->create());
+    $routed = checked(ClaudeAccount::factory()->for($me, 'owner')->create());
+    UserRepositorySetting::query()->create(['user_id' => $me->id, 'repo' => $repository->slug, 'claude_account_id' => $routed->id]);
+
+    $defaults = AccountPickerData::forUser($me)['defaultsByRepo'];
+
+    expect($defaults[$repository->slug]['accountId'])->toBe($routed->id)
+        ->and($defaults[Repository::WORKSPACE_SLUG]['accountId'])->toBe($default->id);
+});

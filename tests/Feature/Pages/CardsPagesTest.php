@@ -11,6 +11,7 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadShareMode;
 use App\Enums\TurnState;
 use App\Jobs\RefreshRemoteReadJob;
+use App\Models\Artifact;
 use App\Models\BranchDeployment;
 use App\Models\ClaudeAccount;
 use App\Models\Connection;
@@ -439,6 +440,14 @@ it('saves the page of a private thread for a person it is not shared with', func
     $thread = Thread::factory()->private($this->priya)->create(['public_id' => 'thread01', 'title' => 'Add rate limit headers']);
 
     SavedPage::matches('thread/cards/unavailable-private', $this->get(route('threads.show', $thread)), [], 403);
+});
+
+it('saves the page of a file in a private thread for a person it is not shared with', function (): void {
+    $thread = Thread::factory()->private($this->priya)->create(['public_id' => 'thread01', 'title' => 'Add rate limit headers']);
+    $task = YakTask::factory()->success()->create(['public_id' => 'task0001', 'thread_id' => $thread->id, 'repo' => $thread->repo]);
+    Artifact::factory()->create(['yak_task_id' => $task->id, 'filename' => 'research.html']);
+
+    SavedPage::matches('thread/cards/unavailable-file', $this->get(route('artifacts.viewer', [$task, 'research.html'])), [], 403);
 });
 
 it('saves the page of a thread that does not exist', function (): void {

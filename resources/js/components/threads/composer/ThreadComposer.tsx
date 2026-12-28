@@ -23,7 +23,7 @@ import { outbox } from '@/threads/outbox/useOutbox';
 import { stop } from '@/routes/threads';
 import type { PersonRef } from '@/types/people';
 import type { TeleportData, ThreadComposer as ThreadComposerData, ThreadData, ThreadNotice, ThreadPageData, ThreadQueue, ThreadRequest } from '@/types/threads';
-import { QUEUE_PLACEHOLDER, channelHint, composerCopy } from './composerCopy';
+import { channelHint, composerCopy } from './composerCopy';
 import { ModelPicker } from '@/components/accounts/ModelPicker';
 import { AgentsBar } from './AgentsBar';
 import { SavingBar } from './SavingBar';
@@ -94,7 +94,7 @@ export function ThreadComposer({ queuedCount = 0, onEditLatestQueued, isAnswerin
     const waitsForRepository = isWaitingForRepository && !thread.hasRepository && !disabled;
     const waitingPlaceholder = 'Add details for Yak. They are sent when work starts.';
     // On a phone the one-line field cannot hold the whole sentence, so the field shows its start and the accessible name carries all of it.
-    const placeholder = isComment ? COMMENT_PLACEHOLDER : waitsForRepository ? (isPhone ? 'Add details for Yak' : waitingPlaceholder) : isOwnerless && copy.placeholder === 'Message Yak' ? 'Message Yak to take over this thread' : working && isAnswer ? 'Add a message. Yak reads it as soon as it can.' : isPhone && copy.placeholder === QUEUE_PLACEHOLDER ? 'Queue a message' : copy.placeholder;
+    const placeholder = isComment ? (isPhone ? 'Comment for the team' : COMMENT_PLACEHOLDER) : waitsForRepository ? (isPhone ? 'Add details for Yak' : waitingPlaceholder) : isOwnerless && copy.placeholder === 'Message Yak' ? (isPhone ? 'Message Yak to take over' : 'Message Yak to take over this thread') : copy.placeholder;
     const draftStatus = useServerDraft(thread.id, composer.draft, form.data.message, (message) => form.setData('message', message), !disabled);
     const draft = useAttachmentDraft({
         enabled: !disabled,
@@ -401,7 +401,7 @@ export function ThreadComposer({ queuedCount = 0, onEditLatestQueued, isAnswerin
                         draft={draft}
                         rows={rests ? 1 : 2}
                         wrapperClassName="in-data-[slim=true]:min-w-32 in-data-[slim=true]:flex-1 in-data-[slim=true]:self-center max-lg:min-w-32 max-lg:flex-1 max-lg:self-center"
-                        placeholder={isOffline && !disabled ? 'Add a message. It is sent when the connection is back.' : placeholder}
+                        placeholder={isOffline && !disabled ? 'Sends when back online' : placeholder}
                         value={form.data.message}
                         onValueChange={(value) => {
                             form.setData('message', value);
@@ -416,7 +416,7 @@ export function ThreadComposer({ queuedCount = 0, onEditLatestQueued, isAnswerin
                         onFocus={() => { setIsOpen(true); onFocusChange?.(true); }}
                         onBlur={() => onFocusChange?.(false)}
                         disabled={disabled}
-                        aria-label={waitsForRepository ? waitingPlaceholder : placeholder === 'Queue a message' ? QUEUE_PLACEHOLDER : undefined}
+                        aria-label={isComment ? COMMENT_PLACEHOLDER : waitsForRepository ? waitingPlaceholder : undefined}
                         aria-invalid={errors.message ? true : undefined}
                         role="combobox"
                         aria-autocomplete="list"

@@ -8,6 +8,7 @@ use App\Jobs\Threads\RetryRepositoryCiJob;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Services\CiFailure\KnownCiFixes;
 use App\Services\Threads\ThreadActions;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -17,7 +18,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  */
 class AskToFix
 {
-    public function __construct(private readonly ThreadActions $actions, private readonly ConflictFixes $conflictFixes) {}
+    public function __construct(private readonly ThreadActions $actions, private readonly ConflictFixes $conflictFixes, private readonly KnownCiFixes $knownFixes) {}
 
     /**
      * @throws ModelNotFoundException when the row is not a changes repository of this thread with an open pull request
@@ -48,6 +49,14 @@ class AskToFix
 
         if ($row->ci_status !== 'failing') {
             throw ThreadActionRefused::because(ThreadActionRefused::CI_NOT_FAILING, 'CI is not failing on this pull request.');
+        }
+
+        $checks = array_values($row->ci_checks ?? []);
+        $fixes = $this->knownFixes->covering($row->repo, $checks, $row->thread_id);
+
+        // The person saw that other threads fix all of it, and wants the fix here.
+        if ($fixes !== [] && count($fixes) === count(KnownCiFixes::failingNames($checks))) {
+            $row->update(['declined_fix_task_ids' => array_values(array_unique([...$row->declined_fix_task_ids ?? [], ...KnownCiFixes::taskIds($fixes)]))]);
         }
 
         $this->actions->record($thread, 'ci.fix_requested', $person, ['isAlwaysShown' => true]);

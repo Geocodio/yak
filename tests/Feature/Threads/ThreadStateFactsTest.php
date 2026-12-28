@@ -67,6 +67,22 @@ describe('GitHub facts for the thread state', function () {
         expect($this->row->refresh()->pull_request_requested_reviewers)->toBe(['sam']);
     });
 
+    it('waits for no bot that is asked to review', function () {
+        $copilot = ['login' => 'Copilot', 'type' => 'Bot'];
+        $payload = fn (string $action, array $pullRequest = []) => [
+            'action' => $action,
+            'pull_request' => ['number' => 7, 'head' => ['sha' => 'abc'], ...$pullRequest],
+            'requested_reviewer' => $copilot,
+            'repository' => ['full_name' => 'acme/api'],
+        ];
+
+        deliverGitHub('pull_request', $payload('review_requested'));
+        expect($this->row->refresh()->pull_request_requested_reviewers)->toBe([]);
+
+        deliverGitHub('pull_request', $payload('opened', ['requested_reviewers' => [['login' => 'Sam', 'type' => 'User'], $copilot]]));
+        expect($this->row->refresh()->pull_request_requested_reviewers)->toBe(['sam']);
+    });
+
     it('removes a login from the requested reviewers once they review', function () {
         $this->row->update(['pull_request_requested_reviewers' => ['sam', 'kim']]);
         $this->mock(AppService::class)->shouldReceive('appBotLogin')->andReturn('yak-bot[bot]');

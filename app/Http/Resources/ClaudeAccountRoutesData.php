@@ -25,7 +25,7 @@ use Illuminate\Database\Eloquent\Collection;
 
 /**
  * Which Claude account runs which work, per repository. A person sees their own accounts and the shared ones with their
- * usage; another person's account only by its owner's name. Mirrored by resources/js/types/claudeAccounts.ts.
+ * usage; another person's account only by its owner's name, and the fallback also by whether it can take work. Mirrored by resources/js/types/claudeAccounts.ts.
  *
  * @phpstan-type Cell array{accountId: ?int, routeId: ?int}
  * @phpstan-type Cells array{reviews: Cell, observations: Cell, setup: Cell, threads: Cell}
@@ -113,6 +113,7 @@ final class ClaudeAccountRoutesData
             ->where(fn ($query) => $query
                 ->whereNull('owner_user_id')
                 ->orWhere('owner_user_id', $user->id)
+                ->orWhere('is_fallback', true)
                 ->orWhereIn('id', ClaudeAccountRoute::query()->select('claude_account_id'))
                 // A teammate's account can stand in for a shared one.
                 ->orWhereIn('id', ClaudeAccount::query()->whereNull('owner_user_id')->where('covered_until', '>', now())->select('covered_by_account_id')))
@@ -136,7 +137,8 @@ final class ClaudeAccountRoutesData
             $canManage = $user->can('manage', $account);
             $usage = app(UsageHistory::class)->for($samples->get($account->id, collect()), $now);
             $standIn = $account->standIn();
-            $stop = $isVisible ? self::stop($account, $usage['current']['sevenDay']['resetsAt'] ?? null, $now) : null;
+            $showsState = $isVisible || $account->is_fallback;
+            $stop = $showsState ? self::stop($account, $usage['current']['sevenDay']['resetsAt'] ?? null, $now) : null;
 
             $rows[] = [
                 'id' => $account->id,
@@ -146,7 +148,7 @@ final class ClaudeAccountRoutesData
                 'isShared' => $account->isSystem(),
                 'isMine' => $account->owner_user_id === $user->id,
                 'canManage' => $canManage,
-                'usable' => ! $isVisible || $account->isUsable(),
+                'usable' => ! $showsState || $account->isUsable(),
                 'fiveHour' => self::meter($usage['current']['fiveHour']),
                 'weekly' => self::meter($usage['current']['sevenDay']),
                 'stop' => $stop,
