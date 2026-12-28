@@ -132,7 +132,8 @@ export function SettingsPanel({ touch = false, onNavigate, onCollapse }: { touch
                 />
             </div>
             <p role="status" className="sr-only">{isSearching ? `${hits.length} ${hits.length === 1 ? 'page' : 'pages'} found` : ''}</p>
-            <nav ref={list} className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-2 pb-3" aria-label="Settings">
+            {/* The "What's new" card floats over the end of the list, so while it shows the list gets room to scroll its last pages above the card. */}
+            <nav ref={list} className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-2 pb-3 lg:[body:has([data-testid=whats-new])_&]:pb-80" aria-label="Settings">
                 {isSearching ? (
                     hits.length === 0 ? (
                         <div className="flex flex-col items-start gap-2 px-2 py-3 text-[12.5px] text-muted" data-testid="settings-search-empty">
