@@ -46,6 +46,17 @@ class IncusSandboxManager implements SandboxShell
     private const EXEC_TIMEOUT = 600;
 
     /**
+     * Removes what injectGitCredentials writes for the `yak` user (the git helper and the gh token file), then
+     * proves both are gone: `git config --get-all` must answer 1 (no such key); any other status is an error.
+     */
+    public const string CLEAR_CREDENTIALS = <<<'SH'
+        git config --global --unset-all credential.https://github.com.helper
+        rm -f /home/yak/.config/yak/gh-token
+        git config --global --get-all credential.https://github.com.helper >/dev/null 2>&1
+        [ "$?" -eq 1 ] && [ ! -e /home/yak/.config/yak/gh-token ]
+        SH;
+
+    /**
      * How long to let a container shut down cleanly before killing it.
      * `incus stop` defaults to `--timeout -1` (wait forever), so this has
      * to be bounded on our side or the shutdown of a container holding a
@@ -608,6 +619,13 @@ SH;
         $templateName = $this->templateName($repository);
         $newVersion = max((int) ($repository->current_template_version ?? 0), 0) + 1;
         $snapshotName = "ready-v{$newVersion}";
+
+        // A copy of the template goes to every sandbox server, and these tokens live for an hour.
+        $cleared = $this->run($containerName, self::CLEAR_CREDENTIALS, timeout: self::QUERY_TIMEOUT);
+
+        if ($cleared->failed()) {
+            throw new RuntimeException("Could not remove the GitHub credentials from {$containerName}: {$cleared->errorOutput()}");
+        }
 
         // Delete old template if it exists
         Process::timeout(self::DELETE_TIMEOUT)->run("incus delete {$templateName} --force 2>/dev/null");
