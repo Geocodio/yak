@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\TurnMessageKind;
@@ -112,6 +113,12 @@ it('goes on in the same conversation on Retry and keeps the finished task', func
         ->and($run->driver_user_id)->toBe($this->user->id)
         ->and($this->task->refresh()->status)->toBe(TaskStatus::Success)
         ->and(ActionRun::query()->where('kind', 'task.retry')->sole()->status)->toBe('done');
+});
+
+it('only goes on when the failed turn had no request, as a reply to background agents has none', function () {
+    failedLaterRequest(['kind' => TaskRunKind::AgentFollowUp, 'turn_state' => TurnState::Failed, 'assistant_turns' => 0, 'prompt' => null, 'last_result_event' => null]);
+
+    expect(pressRetryOnFailedRequest()->prompt)->toEndWith("\n\nContinue.")->not->toContain('which was');
 });
 
 it('sends a request that Claude never read again, with its files', function () {

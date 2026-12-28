@@ -91,7 +91,7 @@ class ThreadRecovery
             return $this->startAfter($thread, $failedRun, $head, $user, YakPromptBuilder::recordWalkthroughPrompt(skipsFilming: $thread->walkthrough_filming_skipped_at !== null), 'Record a walkthrough', $recordingIntent, queuesAdvance: true);
         }
 
-        if ((int) $failedRun->getAttribute('assistant_turns') > 0) {
+        if ((int) $failedRun->getAttribute('assistant_turns') > 0 || blank($failedRun->prompt)) {
             return $this->startAfter($thread, $failedRun, $head, $user, 'Continue.', 'Continue.', queuesAdvance: true);
         }
 
