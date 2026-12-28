@@ -2,14 +2,17 @@
 
 use App\Enums\DeploymentStatus;
 use App\Enums\TaskStatus;
+use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\SandboxServerUnreachable;
 use App\Models\BranchDeployment;
 use App\Models\Connection;
 use App\Models\LinearOauthConnection;
 use App\Models\Repository;
+use App\Models\SandboxTemplateCopy;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
+use App\Services\Sandboxes\TemplateCopies;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Process\ProcessResult;
@@ -938,16 +941,13 @@ it('keeps a linear server of the host MCP config while Linear is not connected',
 });
 
 it('copies the sandbox of a task to its server, saves the server and returns the joined name', function () {
-    reachableServer('runner-1');
-    $repo = Repository::factory()->create(['slug' => 'demo', 'sandbox_snapshot' => 'yak-tpl-demo/ready', 'sandbox_base_version' => 2]);
-    $task = YakTask::factory()->create(['repo' => 'demo']);
-    Process::fake(['incus info *' => Process::result(exitCode: 1), '*systemctl is-system-running*' => Process::result(output: 'running'), '*' => Process::result()]);
+    [$task, $repo] = taskWithCopyOnRunner();
+    fakeSandboxStart();
 
     $name = app(IncusSandboxManager::class)->create($task, $repo, false, 'runner-1');
 
     expect($name)->toBe("runner-1:task-{$task->id}")
-        ->and($task->fresh()->sandbox_host)->toBe('runner-1')
-        ->and(firstCommandIndexContaining("incus copy yak-tpl-demo/ready runner-1:task-{$task->id}"))->not->toBe(-1);
+        ->and($task->fresh()->sandbox_host)->toBe('runner-1');
 });
 
 it('copies the sandbox of a task on the main server with the command it always had', function () {
@@ -1065,3 +1065,125 @@ it('cleanupStale leaves a server whose delete times out and goes on with the nex
     Process::assertRan(['incus', 'delete', 'runner-2:task-9', '--force']);
     Exceptions::assertReportedCount(1);
 });
+
+/** @return array{YakTask, Repository} a task and a repository with a template that runner-1 holds */
+function taskWithCopyOnRunner(): array
+{
+    reachableServer('runner-1');
+    config()->set('yak.sandbox.base_extras_hash', '');
+    config()->set('yak.agent_passthrough_env', 'YAK_TEST_TOKEN');
+    putenv('YAK_TEST_TOKEN=secret');
+
+    $repository = Repository::factory()->create(['slug' => 'demo', 'sandbox_snapshot' => 'yak-tpl-demo/ready-v1', 'sandbox_base_version' => 2]);
+    SandboxTemplateCopy::factory()->ready()->create([
+        'repository_id' => $repository->id,
+        'source' => 'yak-tpl-demo/ready-v1',
+        'container' => "yak-tpl-demo-r{$repository->id}-v1",
+    ]);
+
+    return [YakTask::factory()->create(['repo' => 'demo']), $repository];
+}
+
+function fakeSandboxStart(?Closure $onCopy = null): void
+{
+    Process::fake(function (PendingProcess $process) use ($onCopy) {
+        $command = is_array($process->command) ? implode(' ', $process->command) : $process->command;
+
+        if (str_starts_with($command, 'incus copy') && $onCopy !== null) {
+            return $onCopy();
+        }
+
+        return match (true) {
+            str_starts_with($command, 'incus info') => Process::result(exitCode: 1),
+            str_contains($command, 'is-system-running') => Process::result(output: 'running'),
+            default => Process::result(output: str_contains($command, 'snapshot list') ? 'ready,' : ''),
+        };
+    });
+}
+
+/** @return list<string> */
+function commandsAsText(): array
+{
+    return array_values(array_map(
+        fn (string $command): string => str_replace("'", '', $command),
+        recordedCommands(),
+    ));
+}
+
+afterEach(fn () => putenv('YAK_TEST_TOKEN'));
+
+it('runs the same commands for the main server as without additional servers', function () {
+    [$task, $repository] = taskWithCopyOnRunner();
+    fakeSandboxStart();
+
+    app(IncusSandboxManager::class)->create($task, $repository, false);
+
+    $name = "task-{$task->id}";
+    $commands = commandsAsText();
+
+    expect(array_slice($commands, 0, 7))->toBe([
+        "incus info {$name}",
+        "incus copy yak-tpl-demo/ready-v1 {$name}",
+        "incus config set {$name} limits.cpu=4 limits.memory=8GB",
+        "incus config device set {$name} root size=30GB 2>/dev/null",
+        "incus config set {$name} environment.YAK_TEST_TOKEN=secret",
+        "incus start {$name}",
+        "incus exec {$name} -- systemctl is-system-running 2>/dev/null",
+    ])->and(implode("\n", $commands))->not->toContain('runner-1');
+});
+
+it('clones from the copy of a runner and names the sandbox there in every command', function () {
+    [$task, $repository] = taskWithCopyOnRunner();
+    fakeSandboxStart();
+
+    app(IncusSandboxManager::class)->create($task, $repository, false, 'runner-1');
+
+    $name = "runner-1:task-{$task->id}";
+    $commands = commandsAsText();
+
+    expect($commands)->toContain("incus copy runner-1:yak-tpl-demo-r{$repository->id}-v1/ready {$name}", "incus start {$name}");
+
+    foreach ($commands as $command) {
+        expect($command)->toContain($name);
+    }
+});
+
+it('copies nothing to a runner without a usable copy', function () {
+    [$task, $repository] = taskWithCopyOnRunner();
+    SandboxTemplateCopy::query()->delete();
+    fakeSandboxStart();
+
+    expect(fn () => app(IncusSandboxManager::class)->create($task, $repository, false, 'runner-1'))
+        ->toThrow(SandboxCommandFailed::class, 'No template copy of demo is ready on runner-1.');
+
+    Process::assertDidntRun(fn ($process) => str_contains((string) $process->command, 'incus copy'));
+});
+
+it('destroys the sandbox when its copy is revoked while Incus clones it', function () {
+    [$task, $repository] = taskWithCopyOnRunner();
+    fakeSandboxStart(onCopy: function () use ($repository) {
+        app(TemplateCopies::class)->revoke($repository);
+
+        return Process::result();
+    });
+
+    expect(fn () => app(IncusSandboxManager::class)->create($task, $repository, false, 'runner-1'))
+        ->toThrow(SandboxCommandFailed::class);
+
+    Process::assertRan("incus delete runner-1:task-{$task->id} --force 2>/dev/null");
+    Process::assertDidntRun(fn ($process) => is_string($process->command)
+        && (str_contains($process->command, 'incus start') || str_contains($process->command, 'environment.')));
+});
+
+it('keeps what Incus wrote on a runner out of the error', function (string $failing) {
+    [$task, $repository] = taskWithCopyOnRunner();
+    Process::fake(fn (PendingProcess $process) => str_starts_with(is_array($process->command) ? implode(' ', $process->command) : $process->command, $failing)
+        ? Process::result(errorOutput: 'text from the runner', exitCode: 1)
+        : Process::result(exitCode: str_starts_with((string) (is_array($process->command) ? '' : $process->command), 'incus info') ? 1 : 0));
+
+    expect(fn () => app(IncusSandboxManager::class)->create($task, $repository, false, 'runner-1'))
+        ->toThrow(function (SandboxCommandFailed $exception): void {
+            expect($exception->getMessage())->toBe('The sandbox could not be made on runner-1.')
+                ->and($exception->getPrevious()?->getMessage())->toContain('text from the runner');
+        });
+})->with(['incus copy', 'incus start']);

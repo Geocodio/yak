@@ -24,7 +24,7 @@ class TemplateTransfer
 
     private const int SNAPSHOT_SECONDS = 30;
 
-    private const string SNAPSHOT = 'ready';
+    public const string SNAPSHOT = 'ready';
 
     /** A runner decides how much Incus writes back. */
     private const int ERROR_MAX_LENGTH = 10_000;

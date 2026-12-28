@@ -96,12 +96,16 @@ class IncusSandboxManager implements SandboxShell
     /**
      * Clones the repository's snapshot into a running container of the given name, for work that has no task of its
      * own (the script step of an automation). A limited container never holds the shared variables and files.
+     * On a server other than the main one it clones from that server's template copy.
      *
      * @param  array<string, mixed>  $logContext
+     *
+     * @throws SandboxCommandFailed when such a server has no usable copy, or the sandbox cannot be made there
      */
     public function createContainer(string $containerName, Repository $repository, bool $isLimited, array $logContext = []): void
     {
-        app(SandboxServers::class)->assertReachable(SandboxReference::parse($containerName)->server);
+        $server = SandboxReference::parse($containerName)->server;
+        app(SandboxServers::class)->assertReachable($server);
 
         // Self-heal: reclaim any stale container left behind by a prior
         // attempt. Without this, a retry after a worker hard-kill hits
@@ -114,7 +118,7 @@ class IncusSandboxManager implements SandboxShell
             $this->destroy($containerName);
         }
 
-        $source = $this->resolveSource($repository);
+        $source = $server === SandboxReference::LOCAL ? $this->resolveSource($repository) : $this->copySource($repository, $server);
 
         Log::channel('yak')->info('Creating sandbox container', [
             'container' => $containerName,
@@ -123,11 +127,21 @@ class IncusSandboxManager implements SandboxShell
         ]);
 
         // Clone from snapshot (instant with ZFS CoW)
-        $this->exec("incus copy {$source} {$containerName}");
+        try {
+            $this->exec("incus copy {$source} {$containerName}");
+        } catch (Throwable $exception) {
+            throw $this->creationFailure($server, $containerName, $exception);
+        }
 
         // A container this call just copied is destroyed when anything after the copy fails, so a failed
         // removal never leaves a copy that holds private access.
         try {
+            // The copy can be revoked while Incus clones it, for example when the repository becomes public,
+            // so ask again before anything starts or gets a secret.
+            if ($server !== SandboxReference::LOCAL && $this->copySource($repository, $server) !== $source) {
+                throw new SandboxCommandFailed("The template copy on {$server} changed during the clone.");
+            }
+
             // Apply resource limits
             $this->configureResources($containerName);
 
@@ -178,13 +192,33 @@ class IncusSandboxManager implements SandboxShell
         } catch (Throwable $exception) {
             $this->destroy($containerName);
 
-            throw $exception;
+            throw $this->creationFailure($server, $containerName, $exception);
         }
 
         Log::channel('yak')->info('Sandbox container ready', [
             'container' => $containerName,
             ...$logContext,
         ]);
+    }
+
+    /** @throws SandboxCommandFailed */
+    private function copySource(Repository $repository, string $server): string
+    {
+        // Resolved here, because TemplateCopies takes this manager in its constructor.
+        return app(TemplateCopies::class)->sourceFor($repository, $server)
+            ?? throw new SandboxCommandFailed("No template copy of {$repository->slug} is ready on {$server}.");
+    }
+
+    /** A person can read the message, so what Incus wrote on another server stays in the log and the previous exception. */
+    private function creationFailure(string $server, string $containerName, Throwable $exception): Throwable
+    {
+        if ($server === SandboxReference::LOCAL) {
+            return $exception;
+        }
+
+        Log::channel('yak')->warning('Could not make a sandbox', ['container' => $containerName, 'error' => $exception->getMessage()]);
+
+        return new SandboxCommandFailed("The sandbox could not be made on {$server}.", previous: $exception);
     }
 
     /**
