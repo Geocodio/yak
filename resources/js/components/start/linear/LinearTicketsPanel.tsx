@@ -6,7 +6,7 @@ import { useLiveProps } from '@/components/async/useLiveProps';
 import { formatAgo } from '@/lib/format';
 import { detailsSubmenu, filterField, filterSubmenu, groupSubmenu, sortSubmenu, type MenuSection } from '@/components/viewMenu/menuSpec';
 import { ViewMenu } from '@/components/viewMenu/ViewMenu';
-import { SCOPE_LABELS, cycleLine, isDone, isReadyToStart, scopeChoices, scopeOf, teamsOf, ticketsIn, type TicketScope } from '@/lib/linearTickets';
+import { SCOPE_LABELS, cycleLine, isCutOff, isDone, isReadyToStart, scopeChoices, scopeOf, teamsOf, ticketsIn, type TicketScope } from '@/lib/linearTickets';
 import { DETAIL_LABELS, FILTER_FIELDS, GROUPING_LABELS, NO_FILTERS, ORDER_LABELS, filterNames, filterOptions, isFolded, narrowTickets, nested, shownTickets, threadCount, ticketGroups, type TicketGroup, type TicketOrder, type TicketPart } from '@/lib/linearTicketView';
 import { redirect as connectLinear } from '@/routes/auth/linear';
 import { linearTickets as linearTicketsRoute } from '@/routes/threads';
@@ -304,13 +304,6 @@ export function LinearTicketsPanel({ data, isDocked, isCovering, pickedIdentifie
                     ) : (
                         <h2 className="flex-1 text-[14px] font-semibold text-body">Your Linear tickets</h2>
                     )}
-                    {isListed && choices.length > 0 && (
-                        <Menu
-                            aria-label={`Which tickets to show: ${SCOPE_LABELS[scope]}`}
-                            trigger={<span className={cn(PICK, 'border border-hair bg-panel pl-2.5 pr-2 text-body')} data-testid="linear-scope">{SCOPE_LABELS[scope]} <ChevronDown size={13} className="text-faint" aria-hidden="true" /></span>}
-                            items={choices.map((choice) => ({ key: choice, label: SCOPE_LABELS[choice], checked: choice === scope, onSelect: () => setScope(choice) }))}
-                        />
-                    )}
                 </div>
                 {isListed && (
                     <div className="mt-2.5 flex gap-0.5 rounded-[10px] border border-hair bg-panel-2 p-0.5" role="group" aria-label="Whose tickets">
@@ -350,7 +343,7 @@ export function LinearTicketsPanel({ data, isDocked, isCovering, pickedIdentifie
             )}
             <div ref={listRef} className={cn('min-h-0', isDocked && 'flex-1 overflow-y-auto')} data-testid="linear-list">
                 {content()}
-                {isListed && list.hasMore && <p className="border-t border-hair px-3.5 py-2.5 text-[12px] text-muted">There are more tickets than Yak lists here. Linear has them all.</p>}
+                {isListed && isCutOff(list, scope, isOwnTab) && <p className="border-t border-hair px-3.5 py-2.5 text-[12px] text-muted" data-testid="linear-cut-off">This list is long, so Yak shows only the tickets that changed last. Open Linear to see the others.</p>}
             </div>
             {isListed && (
                 <div className="flex items-center gap-2 border-t border-hair px-3.5 py-2.5 text-[12px] text-muted">

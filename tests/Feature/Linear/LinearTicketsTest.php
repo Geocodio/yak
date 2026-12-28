@@ -78,7 +78,7 @@ it('puts the tickets on both start screens without asking Linear in the request'
 
     $this->get(route($route))->assertOk()->assertInertia(fn ($page) => $page->where('linearTickets.connection', 'connected')->where('linearTickets.fetched.state', 'loading'));
 
-    Queue::assertPushed(RefreshRemoteReadJob::class, fn (RefreshRemoteReadJob $job): bool => str_starts_with($job->key, 'linear-tickets-2:'));
+    Queue::assertPushed(RefreshRemoteReadJob::class, fn (RefreshRemoteReadJob $job): bool => str_starts_with($job->key, 'linear-tickets-3:'));
 })->with(['home', 'threads.new']);
 
 it('lists own, finished and unassigned tickets with the cycle of each team', function (): void {
@@ -99,6 +99,16 @@ it('lists own, finished and unassigned tickets with the cycle of each team', fun
         ->and($data['person'])->toBe('Jane Cooper');
     // Unassigned tickets of a past or a later cycle come with the ones that have no cycle.
     Http::assertSent(fn (Request $request): bool => str_contains((string) $request['query'], 'or: [{ cycle: { null: true } }, { cycle: { isActive: { eq: false }, isNext: { eq: false } } }]'));
+});
+
+it('says which part of the tickets Linear has more of', function (): void {
+    linearConnection();
+    $page = fn (bool $hasMore): array => ['pageInfo' => ['hasNextPage' => $hasMore], 'nodes' => []];
+    Http::fake(['api.linear.app/graphql' => fn (Request $request) => Http::response(['data' => str_contains((string) $request['query'], 'mine:')
+        ? ['mine' => $page(false), 'done' => $page(false), 'free' => $page(false), 'rest' => $page(true)]
+        : ['organization' => ['urlKey' => 'acme'], 'users' => ['nodes' => [['id' => 'person-1', 'name' => 'Jane Cooper', 'teams' => ['nodes' => [['id' => 'team-ENG', 'key' => 'ENG', 'name' => 'ENG', 'visibility' => 'public', 'cyclesEnabled' => false]]]]]]]])]);
+
+    expect(linearTickets()['fetched']['data']['cutOff'])->toBe(['rest']);
 });
 
 it('keeps the last list when Linear fails, and asks again at once after a retry', function (): void {

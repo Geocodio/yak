@@ -394,7 +394,7 @@
                 "data": {
                     "person": "Jane Cooper",
                     "urlKey": "acme",
-                    "hasMore": false,
+                    "cutOff": [],
                     "teams": [
                         {
                             "key": "ENG",

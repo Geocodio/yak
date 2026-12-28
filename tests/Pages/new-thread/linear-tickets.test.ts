@@ -84,6 +84,20 @@ test('a saved filter on a team that left the list hides nothing', async ({ yak, 
     await expect(page.getByTestId('linear-view-filters')).toHaveCount(0);
 });
 
+test('the title menu picks the cycle, and a cut-off list says so only where tickets are missing', async ({ yak, page }) => {
+    await open(yak, page, ({ fetched }) => fetched.data !== null && (fetched.data.cutOff = ['rest']));
+    await expect(ticket(page, 'ENG-244')).toBeVisible();
+    await expect(page.getByTestId('linear-cut-off')).toHaveCount(0);
+
+    await page.getByTestId('linear-view').click();
+    await page.getByTestId('linear-scope-open').click();
+    await expect(page.getByTestId('linear-cycle')).toContainText('All open tickets');
+    await expect(page.getByTestId('linear-cut-off')).toHaveCount(0);
+
+    await page.getByTestId('linear-tab-free').click();
+    await expect(page.getByTestId('linear-cut-off')).toContainText('only the tickets that changed last');
+});
+
 test('says that no ticket matches the filters', async ({ yak, page }) => {
     await open(yak, page, (data) => (data.arrangement = { filters: { labels: ['Gone'] } }));
 

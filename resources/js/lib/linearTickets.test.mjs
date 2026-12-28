@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cycleLine, isReadyToStart, scopeChoices, scopeOf, startEffect, ticketsIn, underWayLine } from './linearTickets.ts';
+import { cycleLine, isCutOff, isReadyToStart, scopeChoices, scopeOf, startEffect, ticketsIn, underWayLine } from './linearTickets.ts';
 
 const team = (change = {}) => ({ key: 'ENG', name: 'Engineering', hasCycles: true, active: { label: 'Cycle 7', endsAt: '2026-03-04T12:00:00Z' }, next: { label: 'Cycle 8', startsAt: '2026-03-20T12:00:00Z' }, ...change });
 const ticket = (identifier, change = {}) => ({ id: identifier, identifier, title: identifier, url: '', priority: 0, estimate: null, teamKey: 'ENG', stateName: 'Todo', stateType: 'unstarted', projectName: null, pullRequests: [], cycle: 'active', isMine: true, thread: null, ...change });
@@ -42,6 +42,15 @@ test('this cycle has the open tickets of a team without cycles too', () => {
     const list = { teams: [team(), team({ key: 'WEB', hasCycles: false, active: null, next: null })], tickets: [ticket('A'), ticket('B', { cycle: null }), ticket('C', { cycle: null, teamKey: 'WEB' })] };
 
     assert.deepEqual(['cycle', 'next'].map((scope) => ticketsIn(list, scope, null).map((entry) => entry.identifier)), [['A', 'C'], []]);
+});
+
+test('says that tickets are missing only where they are', () => {
+    const cut = (cutOff, scope, isOwnTab, teams = [team()]) => isCutOff({ cutOff, teams }, scope, isOwnTab);
+
+    assert.deepEqual([cut(['rest'], 'cycle', true), cut(['rest'], 'cycle', false), cut(['rest'], 'next', false), cut(['rest'], 'open', true), cut(['rest'], 'open', false)], [false, false, false, false, true]);
+    assert.equal(cut(['rest'], 'cycle', false, [team(), team({ key: 'OPS', active: null, next: null })]), true);
+    assert.deepEqual([cut(['mine'], 'cycle', true), cut(['mine'], 'cycle', false), cut(['free'], 'cycle', false), cut(['free'], 'cycle', true)], [true, false, true, false]);
+    assert.deepEqual([cut(['done'], 'cycle', true), cut(['done'], 'open', true)], [true, false]);
 });
 
 test('names the cycle and its date only when the teams share them', () => {

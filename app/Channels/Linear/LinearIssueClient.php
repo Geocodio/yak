@@ -178,7 +178,7 @@ class LinearIssueClient
         $person = data_get($who, 'data.users.nodes.0');
 
         if (! is_array($person)) {
-            return ['person' => null, 'urlKey' => $urlKey, 'teams' => [], 'tickets' => [], 'hasMore' => false];
+            return ['person' => null, 'urlKey' => $urlKey, 'teams' => [], 'tickets' => [], 'cutOff' => []];
         }
 
         $teams = array_values(array_filter($person['teams']['nodes'] ?? [], fn (array $team): bool => ! $isPublicOnly || $team['visibility'] === 'public'));
@@ -199,7 +199,7 @@ class LinearIssueClient
                 ];
             }, $teams),
             'tickets' => [],
-            'hasMore' => false,
+            'cutOff' => [],
         ];
 
         if ($teams === []) {
@@ -231,7 +231,9 @@ class LinearIssueClient
         $publicKeys = array_column(array_filter($teams, fn (array $team): bool => $team['visibility'] === 'public'), 'key');
 
         foreach (['mine', 'done', 'free', 'rest'] as $kind) {
-            $list['hasMore'] = $list['hasMore'] || data_get($found, "data.{$kind}.pageInfo.hasNextPage") === true;
+            if (data_get($found, "data.{$kind}.pageInfo.hasNextPage") === true) {
+                $list['cutOff'][] = $kind;
+            }
 
             foreach (data_get($found, "data.{$kind}.nodes") ?? [] as $node) {
                 $list['tickets'][] = [
