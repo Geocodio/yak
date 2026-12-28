@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Jobs\RenderVideoJob;
 use App\Jobs\RenderWalkthroughJob;
+use App\Jobs\Sandboxes\CopyTemplateToServerJob;
 use App\Models\Artifact;
 use App\Models\VideoMetric;
 use App\Models\YakTask;
@@ -27,7 +28,7 @@ use RuntimeException;
  * back to the queue at once, so the job's next try or its `failed()` runs
  * now instead of after `retry_after` (2h10m).
  *
- * Otherwise it acts only while the render queue is empty: then a render
+ * Otherwise it acts only while the render queue holds no render: then a render
  * that is still owed has no job behind it, whatever lost it (a dispatch
  * that never landed, a job that returned early). The first time, the
  * render is queued again and a `requeued` metric marks that. If it is
@@ -96,7 +97,19 @@ class SweepLostRendersCommand extends Command
             Log::channel('yak')->warning('Handed a render its dead worker held back to the queue', ['payload' => mb_substr((string) $payload, 0, 300)]);
         }
 
-        return Queue::size(self::RENDER_QUEUE) > 0;
+        // Read at one moment, since a job moves between the three while it is taken or released.
+        /** @var list<list<string>> $payloads */
+        $payloads = $redis->transaction(function ($transaction) use ($key): void {
+            $transaction->lrange($key, 0, -1);
+            $transaction->zrange($key . ':delayed', 0, -1);
+            $transaction->zrange($key . ':reserved', 0, -1);
+        });
+
+        // Copies of templates share the queue and can wait there for hours. They finish no render.
+        return array_any(
+            array_merge(...$payloads),
+            fn (string $payload): bool => data_get(json_decode($payload, true), 'displayName') !== CopyTemplateToServerJob::class,
+        );
     }
 
     private function sweep(YakTask $task): void
