@@ -246,6 +246,30 @@ it('keeps a stop when a person dismisses one of several stuck items, and lifts i
     expect(($this->row)())->review_stopped_for->toBeNull()->review_rounds->toBe(8);
 });
 
+it('closes the earlier copies of a dismissed finding with it, and lists the problem once', function (): void {
+    $earlier = addressFinding($this->review, 'should_fix', [], 9001);
+    $later = addressFinding($this->review, 'should_fix', ['repeats_finding_id' => $earlier->id], 9002);
+    useGitHubAppKey();
+    $thread = fn (string $id, int $commentId): array => ['id' => $id, 'isResolved' => false, 'comments' => ['nodes' => [['databaseId' => $commentId]]]];
+    Http::fake([
+        ...gitHubTokenFake(),
+        'api.github.com/repos/acme/app/contents/*' => Http::response(['content' => base64_encode("one\ntwo\nthree\n"), 'encoding' => 'base64']),
+        'api.github.com/repos/acme/app/pulls/214/comments/9002/replies' => Http::response(['id' => 9100]),
+        'api.github.com/graphql' => Http::response(['data' => ['repository' => ['pullRequest' => ['reviewThreads' => ['nodes' => [$thread('T1', 9001), $thread('T2', 9002)], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]]]]),
+    ]);
+    pressItem($this, 'dismiss', ['key' => "finding:{$later->id}"])->assertRedirect();
+
+    app()->call([new DismissReviewItemJob(ReviewAddressItem::query()->sole()->id), 'handle']);
+
+    $items = collect(ThreadReviewTabData::for($this->thread, $this->jane, app(ThreadReviews::class)->forThread($this->thread), false)[0]['items'])->pluck('state', 'key');
+    expect($earlier->refresh())->resolution_status->toBe('wont_fix')->comment->resolution_status->toBe('wont_fix')
+        ->and($later->refresh()->resolution_status)->toBe('wont_fix')
+        ->and($items->all())->toBe([$this->key => 'open', "finding:{$later->id}" => 'wont_fix']);
+    foreach (['T1', 'T2'] as $id) {
+        Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/graphql') && str_contains($request->body(), "\"{$id}\""));
+    }
+});
+
 it('marks the comment of a dismissed finding too when the file cannot be read, so it no longer holds the approval', function (): void {
     $finding = addressFinding($this->review, 'should_fix', [], 9001);
     useGitHubAppKey();
