@@ -9,7 +9,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
-it('takes work only when it is active, answers, has no problem and has room', function (Closure $mac, bool $takesWork) {
+it('takes work only when it is active, answers and has no problem', function (Closure $mac, bool $takesWork) {
     $this->freezeSecond();
 
     expect($mac()->takesWork())->toBe($takesWork);
@@ -20,9 +20,23 @@ it('takes work only when it is active, answers, has no problem and has room', fu
     'silent for 91 seconds' => [fn () => BuildMac::factory()->silent()->create(), false],
     'never reported' => [fn () => BuildMac::factory()->create(['last_reported_at' => null]), false],
     'with a problem' => [fn () => BuildMac::factory()->create(['problem' => 'No virtual machine support']), false],
-    'with 59 GB free' => [fn () => BuildMac::factory()->create(['free_disk_bytes' => 59 * 1024 ** 3]), false],
-    'with 60 GB free' => [fn () => BuildMac::factory()->create(['free_disk_bytes' => 60 * 1024 ** 3]), true],
+    'with a full disk' => [fn () => BuildMac::factory()->create(['free_disk_bytes' => 0]), true],
 ]);
+
+it('has disk for a new VM from 60 GB free', function () {
+    expect(BuildMac::factory()->create(['free_disk_bytes' => 59 * 1024 ** 3])->hasDiskForVm())->toBeFalse()
+        ->and(BuildMac::factory()->create(['free_disk_bytes' => 60 * 1024 ** 3])->hasDiskForVm())->toBeTrue()
+        ->and(BuildMac::factory()->create(['free_disk_bytes' => null])->hasDiskForVm())->toBeFalse();
+});
+
+it('can serve when it takes work and has disk for a VM or holds one', function () {
+    $full = ['free_disk_bytes' => 0];
+
+    expect(BuildMac::factory()->create()->canServe())->toBeTrue()
+        ->and(BuildMac::factory()->create($full + ['vms' => ['abc']])->canServe())->toBeTrue()
+        ->and(BuildMac::factory()->create($full)->canServe())->toBeFalse()
+        ->and(BuildMac::factory()->paused()->create(['vms' => ['abc']])->canServe())->toBeFalse();
+});
 
 it('lists the threads whose VM it holds and hides its token', function () {
     $mac = BuildMac::factory()->create()->fresh();

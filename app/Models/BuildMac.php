@@ -36,7 +36,7 @@ class BuildMac extends Model
     /** A Mac that is silent for longer than this stopped answering. */
     public const SILENT_SECONDS = 90;
 
-    /** A Mac with less free disk takes no work. */
+    /** A Mac with less free disk starts no new VM. */
     public const MIN_FREE_DISK_BYTES = 60 * 1024 ** 3;
 
     protected $guarded = ['id'];
@@ -86,8 +86,18 @@ class BuildMac extends Model
     {
         return $this->state === BuildMacState::Active
             && $this->answers()
-            && $this->problem === null
-            && $this->free_disk_bytes >= self::MIN_FREE_DISK_BYTES;
+            && $this->problem === null;
+    }
+
+    public function hasDiskForVm(): bool
+    {
+        return $this->free_disk_bytes >= self::MIN_FREE_DISK_BYTES;
+    }
+
+    /** Whether some run can run here: in a new VM, or in one that is already there. */
+    public function canServe(): bool
+    {
+        return $this->takesWork() && ($this->hasDiskForVm() || $this->vmThreadIds() !== []);
     }
 
     /**
