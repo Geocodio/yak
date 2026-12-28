@@ -532,7 +532,7 @@ export function StartThreadForm({
                         mentions={repositoryMentions}
                         rows={3}
                         autoFocus={autoFocus}
-                        placeholder={isIdea ? 'What if customers could...' : ticket !== null ? 'Anything to add? Yak reads the ticket, its comments and its images.' : work !== null ? 'What should Yak do next on this work?' : 'What should Yak do? Say what is wrong or what you want, and where to look if you know.'}
+                        placeholder={isIdea ? 'What if customers could...' : ticket !== null ? 'Anything to add?' : work !== null ? 'What should Yak do next?' : 'What should Yak do?'}
                         value={form.data.description}
                         onValueChange={changeDescription}
                         onFocus={() => field?.wave()}
@@ -575,7 +575,8 @@ export function StartThreadForm({
                             );
                         })}
                     </div>
-                    <VisibilitySwitch value={visibility} onChange={isIdea ? setIdeaVisibility : setPickedVisibility} isLocked={follows?.isPrivate === true} />
+                    {/* The sheet has Start at its bottom, so without its icons the switch fits beside the modes. */}
+                    <VisibilitySwitch className={isSheet ? 'max-sm:[&>button]:px-[7px] max-sm:[&_svg]:hidden' : undefined} value={visibility} onChange={isIdea ? setIdeaVisibility : setPickedVisibility} isLocked={follows?.isPrivate === true} />
                     <div className="ml-auto flex items-center gap-2">
                         <AttachButton draft={draft} disabled={form.processing} size={17} className="size-[34px] rounded-[9px] text-muted hover:text-body active:scale-[0.94]" />
                         {existingThread === null && !isSheet && (
@@ -635,16 +636,15 @@ export function StartThreadForm({
                         {ONE_THREAD_EACH}
                     </p>
                 )}
-                {!noRepos && mix.kind === 'public' && <PublicRepoStrip>Yak can only use {mix.publicRepo} in this thread. Private repos and connections are off. The pull request is public.</PublicRepoStrip>}
                 {!noRepos && mix.kind === 'mixed' && <PublicRepoStrip>The {mix.publicRepo} part runs in its own sub-thread with limited access. The rest of this thread works as usual.</PublicRepoStrip>}
                 {isIdea && (
                     <p className="border-t border-hair px-3.5 py-2.5 text-[12.5px] leading-normal text-muted" data-testid="start-idea-note">
-                        No repository needed. Yak draws first and asks later.{visibility === 'private' && ' Only you can see the idea, until you share it.'}
+                        No repository needed. Yak draws first and asks later.
                     </p>
                 )}
-                {visibility === 'private' && !isIdea && (
+                {visibility === 'private' && !isIdea && (follows?.isPrivate === true || isPrivateForTicket) && (
                     <p className="border-t border-hair px-3.5 py-2.5 text-[12.5px] leading-normal text-muted" data-testid="start-private-note">
-                        {follows?.isPrivate === true ? 'It follows a private thread, so it stays private. Share it whenever you want teammates to join.' : isPrivateForTicket ? `${pickedTicket.ticket.identifier} is from a private Linear team, so only you can see this thread. Pick Team to start it for everybody.` : 'Only you can see this thread. Share it whenever you want teammates to join. Pull requests open as usual.'}
+                        {follows?.isPrivate === true ? 'It follows a private thread, so it stays private. Share it whenever you want teammates to join.' : `${pickedTicket?.ticket.identifier} is from a private Linear team, so only you can see this thread. Pick Team to start it for everybody.`}
                     </p>
                 )}
                 {linkProblem !== null && work === null && !isIdea && <p className="border-t border-hair px-3.5 py-2.5 text-[12.5px] leading-normal text-muted" role="status" data-testid="work-link-problem">{linkProblem}</p>}

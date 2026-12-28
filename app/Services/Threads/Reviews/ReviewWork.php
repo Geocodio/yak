@@ -126,7 +126,8 @@ final class ReviewWork
 
         return match (true) {
             $status['key'] === 'fixing' => 'fixing',
-            $status['tone'] === 'work' => 'reviewing',
+            // A reviewed pull request can still be at work on something else: a branch that gets a merged fix.
+            $status['tone'] === 'work' && $status['key'] !== 'reviewed' => 'reviewing',
             in_array($status['key'], ['needs_you', 'blocked', 'paused', 'failed'], true)
                 // A pushed fix leaves the count, but its finding stays open until a review has confirmed it.
                 && ($counts['toFix'] + $counts['stuck'] + $counts['questions'] > 0 || ReviewStatusData::hasUnsettledFindings($row, $review)) => 'left_open',

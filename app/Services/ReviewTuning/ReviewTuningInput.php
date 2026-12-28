@@ -30,6 +30,9 @@ final class ReviewTuningInput
     /** The prompts a suggestion may edit. */
     public const PROMPTS = ['tasks-review', 'tasks-review-deep', 'agents-concern-classifier', 'agents-review-feedback-triage'];
 
+    /** The prompts that also read a repository's `.yak/AGENTS.md`, so a rule there takes effect. */
+    public const PROMPTS_WITH_REPOSITORY_RULES = ['tasks-review', 'tasks-review-deep'];
+
     /** The most rows of one list the file carries, so it stays small enough to read in full. */
     private const LIMIT = 200;
 

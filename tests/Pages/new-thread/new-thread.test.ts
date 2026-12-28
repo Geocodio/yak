@@ -1,6 +1,6 @@
 import { expect, test } from '../support/yak.ts';
 
-const placeholder = 'What should Yak do? Say what is wrong or what you want, and where to look if you know.';
+const placeholder = 'What should Yak do?';
 const description = (page: import('playwright/test').Page) => page.getByTestId('start-thread-description');
 
 test.describe('ready to start', () => {
@@ -56,11 +56,10 @@ test.describe('ready to start', () => {
         yak.answer('POST', '/threads', () => {});
 
         await expect(page.getByTestId('start-visibility-private')).toHaveAttribute('aria-pressed', 'true');
-        await expect(page.getByTestId('start-private-note')).toContainText('Only you can see this thread.');
+        await expect(page.getByTestId('start-private-note')).toHaveCount(0);
 
         await page.getByTestId('start-visibility-team').click();
 
-        await expect(page.getByTestId('start-private-note')).toHaveCount(0);
         await description(page).fill('Try another cache');
         await page.getByTestId('start-thread-submit').click();
         expect((await yak.waitForSent('POST', '/threads')).body).toMatchObject({ visibility: 'team' });

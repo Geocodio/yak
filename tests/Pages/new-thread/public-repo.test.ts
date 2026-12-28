@@ -10,13 +10,13 @@ test('shows no strip and no badge for private repos', async ({ yak, page }) => {
     await expect(page.getByTestId('public-repo-badge')).toHaveCount(0);
 });
 
-test('a public repo alone shows the badge and the public only strip', async ({ yak, page }) => {
+test('a public repo alone shows the badge and no strip', async ({ yak, page }) => {
     await yak.open(fixture, (props) => {
         props.defaultRepo = 'acme/cli';
     });
 
     await expect(page.getByTestId('start-thread-repo')).toContainText('Public repo');
-    await expect(strip(page)).toHaveText('Public repo. Yak can only use acme/cli in this thread. Private repos and connections are off. The pull request is public.');
+    await expect(strip(page)).toHaveCount(0);
 });
 
 test('a public repo next to a private one shows the mixed strip and the fixed Context label', async ({ yak, page }) => {
@@ -53,9 +53,13 @@ test('a repo whose visibility is not known yet gets no badge, and still counts a
     await yak.open(fixture, (props) => {
         props.defaultRepo = 'acme/sdk';
     });
-
+    yak.answer('GET', '/threads/new/repository-access', () => ({ json: { allowed: true, reason: null } }));
     await expect(page.getByTestId('public-repo-badge')).toHaveCount(0);
-    await expect(strip(page)).toContainText('Yak can only use acme/sdk in this thread');
+
+    await page.getByTestId('add-repo').click();
+    await page.getByRole('option', { name: 'acme/app' }).click();
+
+    await expect(strip(page)).toContainText('The acme/sdk part runs in its own sub-thread');
 });
 
 test('the @ menu marks public repos with the badge', async ({ yak, page }) => {

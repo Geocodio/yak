@@ -2,6 +2,7 @@
 
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Jobs\ProcessCIResultJob;
+use App\Services\Threads\PullRequests\CiCheckDetails;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Http;
 
@@ -90,4 +91,20 @@ it('names every check that did not pass, not only the ones that failed', functio
     $names = ProcessCIResultJob::failedCheckNames((string) $this->github->getFailedCheckRunOutput(12345, 'acme/widgets', 'abc'));
 
     expect($names)->toBe(['check-failure', 'check-cancelled', 'check-timed_out', 'check-action_required']);
+});
+
+it('names the tests that failed far above the excerpt of a job log', function () {
+    $log = implode("\n", ['   FAILED  Tests\Feature\OwnTest > it adds', ...array_fill(0, 200, 'more output'), '   FAILED  Tests\Feature\FlakyTest > it waits', '##[error]exit code 1']);
+    Http::swap(new Factory);
+    Http::fake([
+        'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'tok', 'expires_at' => now()->addHour()->toIso8601String()]),
+        'api.github.com/repos/acme/widgets/commits/*/check-runs*' => Http::response(['check_runs' => [['id' => 8, 'name' => 'Tests', 'conclusion' => 'failure', 'html_url' => 'https://example.test/8', 'app' => ['slug' => 'github-actions']]]]),
+        'api.github.com/repos/acme/widgets/actions/jobs/8/logs' => Http::response($log),
+    ]);
+
+    $output = (string) $this->github->getFailedCheckRunOutput(12345, 'acme/widgets', 'abc');
+
+    expect(CiCheckDetails::build([], $output)[0]['testClasses'])->toBe(['Tests\Feature\FlakyTest', 'Tests\Feature\OwnTest'])
+        ->and(substr_count($output, 'FlakyTest'))->toBe(1)
+        ->and(substr_count($output, 'more output'))->toBe(78);
 });

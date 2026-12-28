@@ -28,7 +28,7 @@ it('marks the failing check with a clipped excerpt and keeps passing checks', fu
 it('names failing checks from the output alone when check runs are unavailable', function () {
     $checks = CiCheckDetails::build([], "## tests (https://x/1)\n\nboom");
 
-    expect($checks)->toBe([['name' => 'tests', 'state' => 'failing', 'durationSeconds' => null, 'excerpt' => 'boom', 'url' => null]]);
+    expect($checks)->toBe([['name' => 'tests', 'state' => 'failing', 'durationSeconds' => null, 'excerpt' => 'boom', 'url' => null, 'testClasses' => []]]);
 });
 
 it('collects check runs through the GitHub app service', function () {
@@ -48,4 +48,10 @@ it('stores check details on the thread repository row with a ci result', functio
 
     $stored = $row->refresh()->ci_checks;
     expect($stored)->toHaveCount(2)->and($stored[1]['state'])->toBe('failing')->and($stored[1]['excerpt'])->toBe('boom')->and($stored[0]['state'])->toBe('passing');
+});
+
+it('keeps jobs apart whose names differ only in the brackets', function () {
+    $output = "## Test (Feature) (https://x/1)\n\nfeature boom\n\n---\n\n## Test (Browser) (https://x/2)\n\nbrowser boom";
+
+    expect(array_column(CiCheckDetails::build([], $output), 'excerpt', 'name'))->toBe(['Test (Feature)' => 'feature boom', 'Test (Browser)' => 'browser boom']);
 });

@@ -11,13 +11,15 @@ const suggestions = [
         diff: [{ label: 'Large change threshold', before: '1000', after: '1500' }],
         promptSlug: null,
         canPrefillPrompt: false,
+        repositoryRule: null,
+        copiesInstructions: false,
         isLockedByFile: false,
         undoes: null,
         pullRequest: null,
     },
     {
         id: 12,
-        scope: 'acme/api',
+        scope: 'global',
         kind: 'prompt',
         title: 'Stop flagging style nits',
         why: 'Eleven 👎 said noise (finding:3).',
@@ -25,6 +27,8 @@ const suggestions = [
         diff: [{ label: 'Prompt text', before: 'Be thorough.', after: 'Be thorough, and skip style nits.' }],
         promptSlug: 'tasks-review',
         canPrefillPrompt: true,
+        repositoryRule: null,
+        copiesInstructions: false,
         isLockedByFile: false,
         undoes: null,
         pullRequest: null,
@@ -39,6 +43,8 @@ const suggestions = [
         diff: [{ label: 'Skip paths', before: null, after: 'clients/generated/**' }],
         promptSlug: null,
         canPrefillPrompt: false,
+        repositoryRule: null,
+        copiesInstructions: false,
         isLockedByFile: true,
         undoes: null,
         pullRequest: null,
@@ -46,9 +52,9 @@ const suggestions = [
 ];
 
 const applied = [
-    { id: 5, scope: 'global', kind: 'tier', title: 'Lower the threshold', appliedAt: '2026-12-01T09:00:00+00:00', appliedBy: 'Jane Cooper', state: 'applied', before: { downRate: 40, votes: 10, misses: 3 }, after: { downRate: 20, votes: 12, misses: 1 }, verdict: 'helping' },
-    { id: 6, scope: 'acme/api', kind: 'deep_review', title: 'Drop the tests specialist', appliedAt: '2026-12-10T09:00:00+00:00', appliedBy: 'Jane Cooper', state: 'applied', before: { downRate: 10, votes: 10, misses: 0 }, after: { downRate: 30, votes: 6, misses: 1 }, verdict: 'worse' },
-    { id: 7, scope: 'global', kind: 'prompt', title: 'Tighten the review prompt', appliedAt: '2026-12-15T09:00:00+00:00', appliedBy: null, state: 'applied', before: { downRate: null, votes: 0, misses: 0 }, after: null, verdict: 'measuring' },
+    { id: 5, scope: 'global', kind: 'tier', title: 'Lower the threshold', appliedAt: '2026-12-01T09:00:00+00:00', appliedBy: 'Jane Cooper', state: 'applied', before: { downRate: 40, votes: 10, misses: 3 }, after: { downRate: 20, votes: 12, misses: 1 }, verdict: 'helping', pullRequestUrl: 'https://github.com/acme/api/pull/7' },
+    { id: 6, scope: 'acme/api', kind: 'deep_review', title: 'Drop the tests specialist', appliedAt: '2026-12-10T09:00:00+00:00', appliedBy: 'Jane Cooper', state: 'applied', before: { downRate: 10, votes: 10, misses: 0 }, after: { downRate: 30, votes: 6, misses: 1 }, verdict: 'worse', pullRequestUrl: null },
+    { id: 7, scope: 'global', kind: 'prompt', title: 'Tighten the review prompt', appliedAt: '2026-12-15T09:00:00+00:00', appliedBy: null, state: 'applied', before: { downRate: null, votes: 0, misses: 0 }, after: null, verdict: 'measuring', pullRequestUrl: null },
 ];
 
 /* Who sees the tab and the badge, and who may apply, dismiss or open a pull request, is checked in tests/Feature/ReviewTuning. */
@@ -68,7 +74,7 @@ test('shows the suggestions with their evidence and diff, applies, dismisses and
     await expect(card.getByRole('list', { name: 'Evidence' })).toContainText('finding:12');
     await expect(card.getByTestId('suggestion-diff')).toContainText('− 1000');
     await expect(card.getByTestId('suggestion-diff')).toContainText('+ 1500');
-    await expect(page.getByTestId('suggestion-apply-12')).toHaveAttribute('href', '/prompts/tasks-review?suggestion=12');
+    await expect(page.getByTestId('suggestion-edit-12')).toHaveAttribute('href', '/prompts/tasks-review?suggestion=12');
     await expect(page.getByTestId('suggestion-apply-13')).toHaveCount(0);
 
     await expect(page.getByTestId('applied-verdict-5')).toHaveText('Helping');
@@ -77,6 +83,7 @@ test('shows the suggestions with their evidence and diff, applies, dismisses and
     await expect(page.getByTestId('applied-5')).toContainText('40% 👎, 3 misses');
     await expect(page.getByTestId('applied-5')).toContainText('20% 👎, 1 miss');
     await expect(page.getByTestId('applied-7')).toContainText('no thumbs, 0 misses');
+    await expect(page.getByTestId('applied-5').getByRole('link', { name: 'Open the pull request' })).toHaveAttribute('href', 'https://github.com/acme/api/pull/7');
 
     await page.getByTestId('suggestion-apply-11').click();
     await yak.waitForSent('POST', '/pr-reviews/suggestions/11/apply');
@@ -84,6 +91,43 @@ test('shows the suggestions with their evidence and diff, applies, dismisses and
     await yak.waitForSent('POST', '/pr-reviews/suggestions/13/open-pull-request');
     await page.getByTestId('suggestion-dismiss-13').click();
     await yak.waitForSent('POST', '/pr-reviews/suggestions/13/dismiss');
+});
+
+test('applies prompt suggestions one by one or all at once, and offers a repository its own rule', async ({ yak, page }) => {
+    const prompt = suggestions[1];
+    const rule = { ...prompt, id: 14, scope: 'acme/api', repositoryRule: 'add', copiesInstructions: true, diff: [{ label: 'New rule in .yak/AGENTS.md', before: null, after: '- **Skip nits.** Skip style nits.' }] };
+    const undo = { ...rule, id: 16, repositoryRule: 'remove', copiesInstructions: false, undoes: 'Skip nits', diff: [{ label: 'Removed from .yak/AGENTS.md', before: rule.diff[0].after, after: null }] };
+    const stale = { ...prompt, id: 15, canPrefillPrompt: false };
+    await yak.open('pr-reviews/index', (props) => {
+        props.filters.tab = 'suggestions';
+        props.tuning = { suggestions: [suggestions[0], prompt, rule, stale, undo], applied: [] };
+    });
+
+    await expect(page.getByTestId('suggestion-14')).toContainText('.yak/AGENTS.md of acme/api');
+    await expect(page.getByTestId('suggestion-14')).toContainText('copies them into it');
+    await expect(page.getByTestId('suggestion-apply-14')).toHaveCount(0);
+    await expect(page.getByTestId('suggestion-16')).toContainText('takes the rule out');
+    await expect(page.getByTestId('suggestion-16').getByTestId('suggestion-diff')).not.toContainText('+ ');
+    await expect(page.getByTestId('suggestion-15')).toContainText('make it by hand');
+    await expect(page.getByTestId('suggestion-apply-15')).toHaveCount(0);
+    await expect(page.getByTestId('suggestion-edit-15')).toHaveText('Open the prompt editor');
+
+    let answerNow = (): void => {};
+    const answered = new Promise<void>((resolve) => (answerNow = resolve));
+    yak.answer('POST', '/pr-reviews/suggestions/12/apply', async () => {
+        await answered;
+    });
+    await page.getByTestId('suggestion-apply-12').click();
+    await expect(page.getByTestId('suggestion-apply-12')).toHaveText('Applying…');
+    await expect(page.getByTestId('suggestion-dismiss-12')).toBeDisabled();
+    answerNow();
+    await expect(page.getByTestId('suggestion-apply-12')).toHaveText('Apply');
+
+    await expect(page.getByTestId('suggestions-apply-all')).toHaveText('Apply all 3 prompt changes');
+    await page.getByTestId('suggestions-apply-all').click();
+    expect((await yak.waitForSent('POST', '/pr-reviews/suggestions/apply-prompts')).body).toEqual({ ids: [12, 14, 16] });
+    await page.getByTestId('suggestion-open-pr-14').click();
+    await yak.waitForSent('POST', '/pr-reviews/suggestions/14/open-pull-request');
 });
 
 test.describe('the prompt editor opened from a suggestion', () => {
