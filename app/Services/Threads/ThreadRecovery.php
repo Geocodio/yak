@@ -3,6 +3,7 @@
 namespace App\Services\Threads;
 
 use App\DataTransferObjects\TurnSpeaker;
+use App\Enums\TaskRunKind;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
@@ -74,7 +75,8 @@ class ThreadRecovery
 
     /**
      * Starts a turn that goes on after a request that failed once the work was done. A recording is recorded again. A
-     * request Claude never read goes along with its files, because the session does not hold it.
+     * request Claude never read goes along with its files, because the session does not hold it. A turn for an event on
+     * a pull request stays one, so the same work follows it.
      *
      * @throws ThreadActionRefused
      */
@@ -91,7 +93,12 @@ class ThreadRecovery
             return $this->startAfter($thread, $failedRun, $head, $user, YakPromptBuilder::recordWalkthroughPrompt(skipsFilming: $thread->walkthrough_filming_skipped_at !== null), 'Record a walkthrough', $recordingIntent, queuesAdvance: true);
         }
 
-        if ((int) $failedRun->getAttribute('assistant_turns') > 0 || blank($failedRun->prompt)) {
+        $isRepositoryEvent = $failedRun->kind === TaskRunKind::RepositoryEvent;
+        $wasRead = (int) $failedRun->getAttribute('assistant_turns') > 0;
+
+        // An event on a pull request goes along with its text also when Claude read it: that text says what the end of
+        // the turn has to do, such as the notice that CI still fails.
+        if (blank($failedRun->prompt) || ($wasRead && ! $isRepositoryEvent)) {
             return $this->startAfter($thread, $failedRun, $head, $user, 'Continue.', 'Continue.', queuesAdvance: true);
         }
 
@@ -102,7 +109,7 @@ class ThreadRecovery
             $failedRun,
             $head,
             $user,
-            "Continue. The last turn ended before you read its request, which was:\n\n" . SpeakerLine::quoted((string) $failedRun->prompt),
+            'Continue. The last turn ended before you ' . ($wasRead ? 'finished' : 'read') . " its request, which was:\n\n" . SpeakerLine::quoted((string) $failedRun->prompt),
             $speaker->user === null ? TurnRequester::requestMessage($failedRun)?->text : 'Continue.',
             storeAttachments: function (ThreadTurnMessage $message) use ($failedRun): void {
                 TaskAttachment::query()->withoutGlobalScopes()
@@ -111,6 +118,7 @@ class ThreadRecovery
             },
             queuesAdvance: true,
             speaker: $speaker,
+            kind: $isRepositoryEvent ? TaskRunKind::RepositoryEvent : null,
         );
     }
 
@@ -130,13 +138,13 @@ class ThreadRecovery
      *
      * @throws ThreadActionRefused
      */
-    private function startAfter(Thread $thread, TaskRun $lastRun, YakTask $head, User $user, string $prompt, ?string $shownText, ?string $intent = null, ?Closure $storeAttachments = null, bool $queuesAdvance = false, ?TurnSpeaker $speaker = null): TaskRun
+    private function startAfter(Thread $thread, TaskRun $lastRun, YakTask $head, User $user, string $prompt, ?string $shownText, ?string $intent = null, ?Closure $storeAttachments = null, bool $queuesAdvance = false, ?TurnSpeaker $speaker = null, ?TaskRunKind $kind = null): TaskRun
     {
         try {
             // The button goes on with what the stopped turn did, so it lifts no limit of an automation that a person's own request had not lifted.
             $keepsLimits = TurnRequester::keepsAutomationLimits($lastRun);
 
-            return $this->turns->start($head, $prompt, $user, null, shownText: $shownText, intent: $intent, storeAttachments: $storeAttachments, speaker: $speaker ?? TurnSpeaker::person($user, $keepsLimits ? PendingSteeringMessage::AUTOMATION_SOURCE : null), queuesAdvance: $queuesAdvance);
+            return $this->turns->start($head, $prompt, $user, null, $kind, shownText: $shownText, intent: $intent, storeAttachments: $storeAttachments, speaker: $speaker ?? TurnSpeaker::person($user, $keepsLimits ? PendingSteeringMessage::AUTOMATION_SOURCE : null), queuesAdvance: $queuesAdvance);
         } catch (HeldStepWaits) {
             throw HoldAnswerers::refusal($thread, $user);
         } catch (ThreadBusy) {

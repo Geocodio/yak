@@ -8,6 +8,7 @@ use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Http\Resources\ThreadCardsData;
+use App\Jobs\SendNotificationJob;
 use App\Jobs\Threads\RunThreadTaskActionJob;
 use App\Models\ActionRun;
 use App\Models\ClaudeAccount;
@@ -15,9 +16,12 @@ use App\Models\Repository;
 use App\Models\TaskAttachment;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\PullRequests\RepositoryCiRetry;
+use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
 use App\Services\Threads\SpeakerLine;
 use App\Services\Threads\ThreadCiChecks;
 use App\Services\Threads\ThreadList;
@@ -193,6 +197,19 @@ it('keeps the speaker of an unread request that the person who presses Retry did
     'a person through Slack' => [['source' => 'slack'], null, 'slack', true],
     'a person in Yak' => [['source' => 'thread'], null, 'thread', true],
 ]);
+
+it('still says that CI fails when the retry of a CI fix changes nothing', function (int $assistantTurns) {
+    $row = ThreadRepository::factory()->for($this->thread)->changes()->withPullRequest(214)->create(['repo' => 'web', 'ci_status' => 'failing']);
+    $failed = failedLaterRequest(['kind' => TaskRunKind::RepositoryEvent, 'turn_state' => TurnState::Failed, 'assistant_turns' => $assistantTurns, 'last_result_event' => null, 'prompt' => RepositoryTurnPrompts::ciFailure($row, 'Expected 2, got 3')]);
+    ThreadTurnMessage::query()->where('task_run_id', $failed->id)->update(['author_user_id' => null, 'text' => null]);
+
+    $run = pressRetryOnFailedRequest();
+    app(RepositoryCiRetry::class)->afterTurn($run);
+
+    expect($run->kind)->toBe(TaskRunKind::RepositoryEvent)
+        ->and($run->prompt)->toContain('Expected 2, got 3');
+    Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job): bool => str_starts_with($job->message, 'CI is still failing on '));
+})->with(['before Claude read it' => 0, 'after Claude started' => 3]);
 
 it('records the walkthrough again when the recording failed', function () {
     failedLaterRequest(['last_result_event' => ['is_error' => false, 'result' => 'Visual capture: failed', 'walkthrough_checks_failed' => true]], 'record_walkthrough');
