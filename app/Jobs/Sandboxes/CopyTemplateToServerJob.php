@@ -196,7 +196,7 @@ class CopyTemplateToServerJob implements ShouldBeUnique, ShouldQueue
         try {
             $transfer->delete($copy);
         } catch (Throwable $failure) {
-            DeleteTemplateCopyJob::pause($copy->id);
+            DeleteTemplateCopyJob::pause($copy->id, $failure);
 
             Log::channel('yak')->warning('Removing a revoked template copy failed', [
                 'server' => $copy->server,

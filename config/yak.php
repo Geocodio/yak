@@ -238,7 +238,7 @@ return [
         'incus_pool' => env('YAK_SANDBOX_INCUS_POOL', 'default'),
         'ready_timeout_seconds' => (int) env('YAK_SANDBOX_READY_TIMEOUT_SECONDS', 60),
         // How many PR reviews and repository setups run on the main server at the same time.
-        'one_shot_places' => (int) env('YAK_ONE_SHOT_PLACES', 4),
+        'one_shot_places' => max(1, (int) env('YAK_ONE_SHOT_PLACES', 4)),
     ],
 
     /*

@@ -21,6 +21,9 @@ class TemplateTransfer
 
     private const int DELETE_SECONDS = 60;
 
+    /** For a job that only deletes. A copy job has no room for it under its 900 seconds. */
+    public const int LONG_DELETE_SECONDS = 300;
+
     private const int COPY_SECONDS = 660;
 
     private const int SNAPSHOT_SECONDS = 30;
@@ -49,7 +52,7 @@ class TemplateTransfer
             $this->run($copy->server, 'template snapshot', ['incus', 'snapshot', 'create', $target, self::SNAPSHOT], self::SNAPSHOT_SECONDS);
         } catch (Throwable $failure) {
             // The next attempt and the delete of the row both remove what stays behind here.
-            if ($this->servers->isReachable($copy->server)) {
+            if ($this->servers->isReachable($copy->server) && ! $this->servers->isPaused($copy->server)) {
                 rescue(fn () => $this->remove($copy->server, $target));
             }
 
@@ -62,9 +65,9 @@ class TemplateTransfer
      *
      * @throws Throwable
      */
-    public function delete(SandboxTemplateCopy $copy): void
+    public function delete(SandboxTemplateCopy $copy, int $seconds = self::DELETE_SECONDS): void
     {
-        $this->remove($copy->server, $this->target($copy));
+        $this->remove($copy->server, $this->target($copy), $seconds);
 
         $copy->delete();
     }
@@ -91,9 +94,9 @@ class TemplateTransfer
         return (string) new SandboxReference($copy->server, $copy->container);
     }
 
-    private function remove(string $server, string $target): void
+    private function remove(string $server, string $target, int $seconds = self::DELETE_SECONDS): void
     {
-        $this->run($server, 'template delete', ['incus', 'delete', $target, '--force'], self::DELETE_SECONDS, tolerate: 'Instance not found');
+        $this->run($server, 'template delete', ['incus', 'delete', $target, '--force'], $seconds, tolerate: 'Instance not found');
     }
 
     /**

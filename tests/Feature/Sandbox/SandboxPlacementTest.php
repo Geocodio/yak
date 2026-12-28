@@ -73,7 +73,7 @@ function placeReview(?YakTask $task = null): ?string
     return app(SandboxPlacement::class)->placeReview($task ?? placementTask(), test()->repository);
 }
 
-function incusTimeout(): never
+function placementIncusTimeout(): never
 {
     $process = new SymfonyProcess(['incus']);
     $process->setTimeout(60);
@@ -180,24 +180,40 @@ test('the fifth review on the main server gets no place', function (): void {
 
     $fifth = placementTask('runner-1');
 
-    expect(app(SandboxPlacement::class)->placeReview(placementTask(), $this->repository))->toBeNull()
+    expect(placeReview($fifth))->toBeNull()
         ->and($fifth->refresh()->sandbox_host)->toBe('runner-1');
+});
+
+test('of six reviews that are claimed and not placed yet, exactly four get a place', function (): void {
+    $tasks = collect(range(1, 6))->map(fn (): YakTask => placementTask());
+
+    expect($tasks->map(fn (YakTask $task): ?string => placeReview($task))->all())
+        ->toBe(['local', 'local', 'local', 'local', null, null]);
+});
+
+test('a burst spreads over runners without a limit', function (): void {
+    placementRunner('runner-1');
+    placementRunner('runner-2');
+
+    // Memory use is 2 of 8 on both, so runner-1 is the choice until its count is higher than that.
+    expect([placeReview(), placeReview(), placeReview(), placeReview()])->toBe(['runner-1', 'runner-1', 'runner-1', 'runner-2']);
 });
 
 test('counts running reviews and setups of the server, also hidden ones', function (): void {
     placementTask();
     placementTask('');
+    placementTask('local');
     placementTask('local', TaskMode::Setup);
     placementTask('runner-1');
-    placementTask(mode: TaskMode::Fix);
-    placementTask(status: TaskStatus::Pending);
-    $own = placementTask();
+    placementTask('local', TaskMode::Fix);
+    placementTask('local', status: TaskStatus::Pending);
+    $own = placementTask('local');
     $private = Thread::factory()->create(['visibility' => ThreadVisibility::Private, 'owner_user_id' => User::factory()]);
     YakTask::query()->whereKey($own->id)->update(['thread_id' => $private->id]);
     $this->actingAs(User::factory()->create());
 
-    expect(app(SandboxPlacement::class)->oneShotCount('local'))->toBe(4)
-        ->and(app(SandboxPlacement::class)->oneShotCount('local', $own))->toBe(3)
+    expect(app(SandboxPlacement::class)->oneShotCount('local'))->toBe(3)
+        ->and(app(SandboxPlacement::class)->oneShotCount('local', $own))->toBe(2)
         ->and(app(SandboxPlacement::class)->oneShotCount('runner-1'))->toBe(1);
 });
 
@@ -237,30 +253,84 @@ test('a waiting setup gets the next free place before any review', function (): 
         ->and(placeReview(placementTask(status: TaskStatus::Pending)))->toBe('local');
 });
 
-test('a waiting setup does not keep reviews off a runner, and its mark ends', function (): void {
+/** A setup that asked for a place while the only one was taken, which is free again afterwards. */
+function refusedSetup(): YakTask
+{
     config()->set('yak.sandbox.one_shot_places', 1);
     $running = placementTask('local');
-    app(SandboxPlacement::class)->placeSetup(placementTask(mode: TaskMode::Setup, status: TaskStatus::Pending));
+    $setup = placementTask(mode: TaskMode::Setup, status: TaskStatus::Pending);
+    expect(app(SandboxPlacement::class)->placeSetup($setup))->toBeFalse();
     $running->delete();
+
+    return $setup;
+}
+
+function reviewThatAsks(): ?string
+{
+    return placeReview(placementTask(status: TaskStatus::Pending));
+}
+
+test('a waiting setup does not keep reviews off a runner', function (): void {
+    refusedSetup();
     placementRunner('runner-1');
 
-    expect(placeReview(placementTask(status: TaskStatus::Pending)))->toBe('runner-1');
-
-    SandboxServer::query()->delete();
-    $this->travel(61)->seconds();
-
-    expect(placeReview(placementTask(status: TaskStatus::Pending)))->toBe('local');
+    expect(reviewThatAsks())->toBe('runner-1');
 });
 
-test('a setup that gets a place leaves the mark of another setup', function (): void {
-    config()->set('yak.sandbox.one_shot_places', 1);
-    $placement = app(SandboxPlacement::class);
+test('a setup keeps its turn for 30 minutes without asking, and each refusal renews it', function (): void {
+    $setup = refusedSetup();
+
+    $this->travel(10)->minutes();
+    expect(reviewThatAsks())->toBeNull();
+
     $running = placementTask('local');
-    $placement->placeSetup(placementTask(mode: TaskMode::Setup, status: TaskStatus::Pending));
+    $this->travel(15)->minutes();
+    app(SandboxPlacement::class)->placeSetup($setup);
     $running->delete();
 
-    expect($placement->placeSetup(placementTask(mode: TaskMode::Setup, status: TaskStatus::Pending)))->toBeTrue()
-        ->and(placeReview(placementTask(status: TaskStatus::Pending)))->toBeNull();
+    $this->travel(29)->minutes();
+    expect(reviewThatAsks())->toBeNull();
+
+    $this->travel(2)->minutes();
+    expect(reviewThatAsks())->toBe('local');
+});
+
+test('the mark of one setup ends while another one keeps asking', function (): void {
+    refusedSetup();
+    $this->travel(20)->minutes();
+    $second = refusedSetup();
+    $this->travel(15)->minutes();
+    $second->forceFill(['status' => TaskStatus::Cancelled])->saveQuietly();
+
+    expect(reviewThatAsks())->toBe('local');
+});
+
+test('a claimed setup without a place keeps its turn', function (): void {
+    refusedSetup()->forceFill(['status' => TaskStatus::Running])->saveQuietly();
+    config()->set('yak.sandbox.one_shot_places', 4);
+
+    expect(reviewThatAsks())->toBeNull();
+});
+
+test('a setup that no longer waits blocks nobody', function (TaskStatus $status, ?string $host): void {
+    refusedSetup()->forceFill(['status' => $status, 'sandbox_host' => $host])->saveQuietly();
+    config()->set('yak.sandbox.one_shot_places', 4);
+
+    expect(reviewThatAsks())->toBe('local');
+})->with([
+    'cancelled' => [TaskStatus::Cancelled, null],
+    'failed' => [TaskStatus::Failed, null],
+    'placed' => [TaskStatus::Running, 'local'],
+]);
+
+test('a setup that gets a place leaves the mark of another setup', function (): void {
+    $first = refusedSetup();
+    $second = refusedSetup();
+
+    expect(app(SandboxPlacement::class)->placeSetup($first))->toBeTrue()
+        ->and(reviewThatAsks())->toBeNull()
+        ->and(app(SandboxPlacement::class)->placeSetup($second))->toBeTrue()
+        ->and(reviewThatAsks())->toBe('local');
 });
 
 test('a lock that stays taken means no place now', function (): void {
@@ -310,7 +380,7 @@ test('a copy job of a paused server runs nothing and counts no attempt', functio
 });
 
 test('a transfer that reaches its time limit pauses the server', function (TemplateCopyStatus $status, string $job): void {
-    Process::fake(fn () => incusTimeout());
+    Process::fake(fn () => placementIncusTimeout());
     placementRunner('runner-1');
     $copy = SandboxTemplateCopy::query()->sole();
     $copy->update(['status' => $status]);
@@ -322,3 +392,32 @@ test('a transfer that reaches its time limit pauses the server', function (Templ
     'copy' => [TemplateCopyStatus::Pending, CopyTemplateToServerJob::class],
     'delete' => [TemplateCopyStatus::Deleting, DeleteTemplateCopyJob::class],
 ]);
+
+test('a delete that was too slow does not pause its server again when the pause ends', function (): void {
+    Queue::fake();
+    Process::fake(fn () => placementIncusTimeout());
+    config()->set('yak.sandbox.servers', 'runner-1');
+    placementRunner('runner-1');
+    $copy = SandboxTemplateCopy::query()->sole();
+    $copy->update(['status' => TemplateCopyStatus::Deleting]);
+    $job = new DeleteTemplateCopyJob($copy->id);
+
+    try {
+        app()->call([$job, 'handle']);
+    } catch (ProcessTimedOutException $exception) {
+        $job->failed($exception);
+    }
+
+    $this->travel(6)->minutes();
+    test()->readings['runner-1'] = placementReading();
+    app(TemplateCopyQueue::class)->deletesEverywhere();
+
+    expect(app(SandboxServers::class)->isPaused('runner-1'))->toBeFalse();
+    Queue::assertNotPushed(DeleteTemplateCopyJob::class);
+
+    $this->travel(55)->minutes();
+    test()->readings['runner-1'] = placementReading();
+    app(TemplateCopyQueue::class)->deletesEverywhere();
+
+    Queue::assertPushed(DeleteTemplateCopyJob::class, 1);
+});

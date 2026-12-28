@@ -9,6 +9,7 @@ use App\Services\Sandboxes\TemplateTransfer;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
@@ -32,6 +33,9 @@ class DeleteTemplateCopyJob implements ShouldBeUnique, ShouldQueue
 
     private const int FAILED_PAUSE_MINUTES = 5;
 
+    /** Longer than the pause of a server, so a delete that is too slow does not pause it over and over. */
+    private const int TIMED_OUT_PAUSE_MINUTES = 60;
+
     public function __construct(public readonly int $copyId)
     {
         $this->onQueue('yak-deployments');
@@ -48,14 +52,16 @@ class DeleteTemplateCopyJob implements ShouldBeUnique, ShouldQueue
         return "sandbox-template-copies:delete-failed:{$copyId}";
     }
 
-    public static function pause(int $copyId): void
+    public static function pause(int $copyId, ?Throwable $failure): void
     {
-        Cache::put(self::pauseKey($copyId), true, now()->addMinutes(self::FAILED_PAUSE_MINUTES));
+        $minutes = $failure instanceof ProcessTimedOutException ? self::TIMED_OUT_PAUSE_MINUTES : self::FAILED_PAUSE_MINUTES;
+
+        Cache::put(self::pauseKey($copyId), true, now()->addMinutes($minutes));
     }
 
     public function failed(?Throwable $failure): void
     {
-        self::pause($this->copyId);
+        self::pause($this->copyId, $failure);
     }
 
     /** @return list<WithoutOverlapping> */
@@ -77,6 +83,6 @@ class DeleteTemplateCopyJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        $transfer->delete($copy);
+        $transfer->delete($copy, TemplateTransfer::LONG_DELETE_SECONDS);
     }
 }

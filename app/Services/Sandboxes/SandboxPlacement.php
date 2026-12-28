@@ -21,10 +21,14 @@ use Illuminate\Support\Facades\Cache;
  */
 class SandboxPlacement
 {
-    private const string SETUP_WAITS_KEY = 'sandbox-placement:setup-waits';
+    /** The waiting setups: task id to the time its mark ends. Read and written under the lock only. */
+    private const string WAITING_SETUPS_KEY = 'sandbox-placement:waiting-setups';
 
-    /** A waiting setup asks again within this time, or its mark is gone. */
-    private const int SETUP_WAITS_SECONDS = 60;
+    /** Each refusal renews the mark. */
+    private const int WAITING_SETUP_MINUTES = 30;
+
+    /** The number of queue workers, so a runner without a limit still gets a share of a burst. */
+    private const int WORKERS = 8;
 
     private const int AVOID_MINUTES = 60;
 
@@ -40,7 +44,7 @@ class SandboxPlacement
         return $this->locked(function () use ($task, $repository): ?string {
             $server = $this->bestRunner($task, $repository);
 
-            if ($server === null && ! Cache::has(self::SETUP_WAITS_KEY) && $this->hasLocalPlace($task)) {
+            if ($server === null && ! $this->isSetupWaiting() && $this->hasLocalPlace($task)) {
                 $server = SandboxReference::LOCAL;
             }
 
@@ -56,15 +60,19 @@ class SandboxPlacement
     public function placeSetup(YakTask $task): bool
     {
         return $this->locked(function () use ($task): bool {
-            if (! $this->hasLocalPlace($task)) {
-                Cache::put(self::SETUP_WAITS_KEY, $task->id, self::SETUP_WAITS_SECONDS);
+            $waiting = $this->waitingSetups();
+            unset($waiting[$task->id]);
 
-                return false;
+            $hasPlace = $this->hasLocalPlace($task);
+
+            if (! $hasPlace) {
+                $waiting[$task->id] = now()->addMinutes(self::WAITING_SETUP_MINUTES)->getTimestamp();
             }
 
-            // The mark of another setup stays.
-            if (Cache::get(self::SETUP_WAITS_KEY) === $task->id) {
-                Cache::forget(self::SETUP_WAITS_KEY);
+            Cache::put(self::WAITING_SETUPS_KEY, $waiting, now()->addMinutes(self::WAITING_SETUP_MINUTES));
+
+            if (! $hasPlace) {
+                return false;
             }
 
             return $task->forceFill(['sandbox_host' => SandboxReference::LOCAL])->saveQuietly();
@@ -77,16 +85,14 @@ class SandboxPlacement
         Cache::put($this->avoidKey($task, $server), true, now()->addMinutes(self::AVOID_MINUTES));
     }
 
-    /** The reviews and setups that run on the server. A task without a host is on the main server. */
+    /** The reviews and setups that run on the server. A task without a host has no place yet. */
     public function oneShotCount(string $server, ?YakTask $except = null): int
     {
         return YakTask::query()
             ->withoutGlobalScopes()
             ->whereIn('mode', [TaskMode::Review, TaskMode::Setup])
             ->where('status', TaskStatus::Running)
-            ->where(fn (Builder $query) => $server === SandboxReference::LOCAL
-                ? $query->whereNull('sandbox_host')->orWhereIn('sandbox_host', ['', SandboxReference::LOCAL])
-                : $query->where('sandbox_host', $server))
+            ->where('sandbox_host', $server)
             ->when($except !== null, fn (Builder $query) => $query->whereKeyNot($except?->id))
             ->count();
     }
@@ -106,6 +112,31 @@ class SandboxPlacement
         } catch (LockTimeoutException) {
             return null;
         }
+    }
+
+    /** @return array<int, int> */
+    private function waitingSetups(): array
+    {
+        /** @var array<int, int> $waiting */
+        $waiting = Cache::get(self::WAITING_SETUPS_KEY, []);
+
+        return array_filter($waiting, fn (int $until): bool => $until > now()->getTimestamp());
+    }
+
+    /** A mark counts only while its task still waits, so a cancelled or failed setup blocks nobody. */
+    private function isSetupWaiting(): bool
+    {
+        $waiting = $this->waitingSetups();
+
+        return $waiting !== [] && YakTask::query()
+            ->withoutGlobalScopes()
+            ->whereKey(array_keys($waiting))
+            ->where(fn (Builder $query) => $query
+                ->where('status', TaskStatus::Pending)
+                ->orWhere(fn (Builder $unplaced) => $unplaced
+                    ->where('status', TaskStatus::Running)
+                    ->where(fn (Builder $host) => $host->whereNull('sandbox_host')->orWhere('sandbox_host', '!=', SandboxReference::LOCAL))))
+            ->exists();
     }
 
     /** The task is Running already when it asks, so it does not count itself. */
@@ -154,13 +185,13 @@ class SandboxPlacement
             return null;
         }
 
-        if ($this->capacity->ramBelowFloor($server) || $this->capacity->poolOverWatermark($server) || $this->copies->sourceFor($repository, $server) === null) {
+        if (! $this->capacity->hasRoom($reading) || $this->copies->sourceFor($repository, $server) === null) {
             return null;
         }
 
         // A runner writes its own reading, so no number in it is safe to divide by.
         return max(
-            $runner->review_cap === null ? 0 : $count / $runner->review_cap,
+            $count / ($runner->review_cap ?? self::WORKERS),
             $reading->load1 / max(1, $reading->cpuThreads),
             ($reading->memoryTotal - $reading->memoryAvailable) / max(1, $reading->memoryTotal),
         );
