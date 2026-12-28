@@ -13,6 +13,8 @@ use App\Jobs\Threads\RunThreadTaskActionJob;
 use App\Models\ActionRun;
 use App\Models\ClaudeAccount;
 use App\Models\Repository;
+use App\Models\ReviewAddressItem;
+use App\Models\ReviewAddressRound;
 use App\Models\TaskAttachment;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -22,6 +24,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\PullRequests\RepositoryCiRetry;
 use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
+use App\Services\Threads\Reviews\ReviewAddressFlow;
 use App\Services\Threads\SpeakerLine;
 use App\Services\Threads\ThreadCiChecks;
 use App\Services\Threads\ThreadList;
@@ -209,6 +212,20 @@ it('still says that CI fails when the retry of a CI fix changes nothing', functi
     expect($run->kind)->toBe(TaskRunKind::RepositoryEvent)
         ->and($run->prompt)->toContain('Expected 2, got 3');
     Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job): bool => str_starts_with($job->message, 'CI is still failing on '));
+})->with(['before Claude read it' => 0, 'after Claude started' => 3]);
+
+it('takes the plan of a failed address turn along, so its finished fixes still get their replies', function (int $assistantTurns) {
+    $failed = failedLaterRequest(['turn_state' => TurnState::Failed, 'assistant_turns' => $assistantTurns, 'last_result_event' => null], ReviewAddressFlow::INTENT_ADDRESS);
+    $fixed = ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => $failed->id, 'status' => 'fixed', 'sha' => 'b72d4f1']);
+    $round = ReviewAddressRound::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => $failed->id]);
+
+    $run = pressRetryOnFailedRequest();
+
+    expect($run->id)->not->toBe($failed->id)
+        ->and($fixed->refresh()->task_run_id)->toBe($run->id)
+        ->and($round->refresh()->task_run_id)->toBe($run->id)
+        ->and(app(ReviewAddressFlow::class)->runningAddressTurn($this->thread)?->id)->toBe($run->id)
+        ->and(ThreadTurnMessage::query()->where('uuid', $run->prompt_uuid)->value('intent'))->toBe(ReviewAddressFlow::INTENT_ADDRESS);
 })->with(['before Claude read it' => 0, 'after Claude started' => 3]);
 
 it('records the walkthrough again when the recording failed', function () {

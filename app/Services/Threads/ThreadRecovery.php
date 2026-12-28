@@ -7,10 +7,13 @@ use App\Enums\TaskRunKind;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
+use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
 use App\Exceptions\ThreadActionRefused;
 use App\Jobs\RetryThreadRestoreJob;
 use App\Models\PendingSteeringMessage;
+use App\Models\ReviewAddressItem;
+use App\Models\ReviewAddressRound;
 use App\Models\TaskAttachment;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -25,6 +28,7 @@ use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\Preview\ThreadPreviewRestore;
 use App\Services\Threads\PullRequests\OpenPullRequest;
+use App\Services\Threads\Reviews\ReviewAddressFlow;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use App\YakPromptBuilder;
 use Closure;
@@ -93,13 +97,20 @@ class ThreadRecovery
             return $this->startAfter($thread, $failedRun, $head, $user, YakPromptBuilder::recordWalkthroughPrompt(skipsFilming: $thread->walkthrough_filming_skipped_at !== null), 'Record a walkthrough', $recordingIntent, queuesAdvance: true);
         }
 
+        // Marks, replies and the next review go by the turn, so the plan of an address turn goes along with what was fixed.
+        $movePlan = function (ThreadTurnMessage $message) use ($failedRun): void {
+            ReviewAddressItem::query()->where('task_run_id', $failedRun->id)->update(['task_run_id' => $message->task_run_id]);
+            ReviewAddressRound::query()->where('task_run_id', $failedRun->id)->update(['task_run_id' => $message->task_run_id]);
+        };
+        $isAddressTurn = ThreadTurnMessage::query()->where('task_run_id', $failedRun->id)->where('kind', TurnMessageKind::Prompt)->where('intent', ReviewAddressFlow::INTENT_ADDRESS)->exists();
+        $intent = $isAddressTurn ? ReviewAddressFlow::INTENT_ADDRESS : null;
         $isRepositoryEvent = $failedRun->kind === TaskRunKind::RepositoryEvent;
         $wasRead = (int) $failedRun->getAttribute('assistant_turns') > 0;
 
         // An event on a pull request goes along with its text also when Claude read it: that text says what the end of
         // the turn has to do, such as the notice that CI still fails.
         if (blank($failedRun->prompt) || ($wasRead && ! $isRepositoryEvent)) {
-            return $this->startAfter($thread, $failedRun, $head, $user, 'Continue.', 'Continue.', queuesAdvance: true);
+            return $this->startAfter($thread, $failedRun, $head, $user, 'Continue.', 'Continue.', $intent, $movePlan, queuesAdvance: true);
         }
 
         $speaker = self::speakerOfResent($failedRun, $user);
@@ -111,7 +122,9 @@ class ThreadRecovery
             $user,
             'Continue. The last turn ended before you ' . ($wasRead ? 'finished' : 'read') . " its request, which was:\n\n" . SpeakerLine::quoted((string) $failedRun->prompt),
             $speaker->user === null ? TurnRequester::requestMessage($failedRun)?->text : 'Continue.',
-            storeAttachments: function (ThreadTurnMessage $message) use ($failedRun): void {
+            $intent,
+            function (ThreadTurnMessage $message) use ($failedRun, $movePlan): void {
+                $movePlan($message);
                 TaskAttachment::query()->withoutGlobalScopes()
                     ->whereIn('thread_turn_message_id', ThreadTurnMessage::query()->where('task_run_id', $failedRun->id)->select('id'))
                     ->update(['thread_turn_message_id' => $message->id]);
@@ -134,7 +147,7 @@ class ThreadRecovery
     }
 
     /**
-     * @param  (Closure(ThreadTurnMessage): void)|null  $storeAttachments
+     * @param  (Closure(ThreadTurnMessage): void)|null  $storeAttachments  runs with the new message before the turn goes out
      *
      * @throws ThreadActionRefused
      */
