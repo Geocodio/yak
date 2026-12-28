@@ -32,7 +32,7 @@ export type SharedProps = {
     isDesktopSession?: boolean;
     /** Present, and true, only on a full page load in a browser of a person with the Mac app. */
     hasMacApp?: true;
-    nav: { activeTaskCount: number; needsYouCount: number; attentionCount?: number } | null;
+    nav: { activeTaskCount: number; needsYouCount: number; attentionCount?: number; hasLinearTickets?: true } | null;
     threadList: ThreadListData | null;
     /** Present only while the person's look is not the default. */
     look?: LookView;

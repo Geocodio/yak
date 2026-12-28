@@ -1,6 +1,6 @@
 import { Link, usePage } from '@inertiajs/react';
 import { BrandMarkIcon, Menu, Tooltip, cn } from '@geocodio/console-ui';
-import { BookOpen, Eye, Layers, Lightbulb, PanelLeftOpen, LayoutList, LogOut, Settings as SettingsIcon, Gauge, Smartphone, Sparkles, Zap } from 'lucide-react';
+import { BookOpen, Eye, House, Layers, Lightbulb, PanelLeftOpen, LayoutList, LogOut, Settings as SettingsIcon, Gauge, Smartphone, Sparkles, Zap } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { YakButton } from '@/ask/YakButton';
 import type { RailPage, RailSection } from '@/components/shell/sections';
@@ -54,9 +54,9 @@ function RailButton({ section, active, badge, onSelect }: { section: RailSection
 }
 
 /** The small dot says that something new waits on the page. */
-function RailLink({ href, label, icon: Icon, active, dotLabel, testId }: { href: string; label: string; icon: ComponentType<{ size?: number }>; active: boolean; dotLabel?: string; testId: string }) {
+function RailLink({ href, label, tooltip = label, icon: Icon, active, dotLabel, testId }: { href: string; label: string; tooltip?: string; icon: ComponentType<{ size?: number }>; active: boolean; dotLabel?: string; testId: string }) {
     return (
-        <Tooltip label={label} side="right">
+        <Tooltip label={tooltip} side="right">
             <Link href={href} aria-label={dotLabel === undefined ? label : `${label}. ${dotLabel}`} aria-current={active ? 'page' : undefined} className={railControl(active)} data-testid={testId}>
                 <Icon size={18} />
                 {dotLabel === undefined ? null : <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-accent ring-2 ring-sidebar" data-testid={`${testId}-dot`} />}
@@ -73,7 +73,10 @@ export function IconRail({ active, railPage = null, onSelect, onShowThreads }: {
     const app = phoneApp();
     // Below `lg` the yak sits in the bar at the bottom or in the header of a thread.
     const isWide = useMediaQuery('(min-width: 56.25rem)');
-    const isChangelog = url.split(/[?#]/)[0] === changelog.url();
+    const path = url.split(/[?#]/)[0];
+    const isChangelog = path === changelog.url();
+    // Home shows the thread list beside it, but the rail marks one place only.
+    const isHome = path === home.url();
 
     return (
         <div className="flex w-[52px] shrink-0 flex-col items-center gap-2 border-r border-hair py-3" data-testid="icon-rail">
@@ -95,7 +98,8 @@ export function IconRail({ active, railPage = null, onSelect, onShowThreads }: {
                     </button>
                 </Tooltip>
             ) : null}
-            <RailButton section="threads" active={active === 'threads'} badge={badge} onSelect={onSelect} />
+            <RailLink href={home.url()} label="Home" tooltip="Home · G H" icon={House} active={isHome} testId="rail-home" />
+            <RailButton section="threads" active={active === 'threads' && !isHome} badge={badge} onSelect={onSelect} />
             <RailLink href={ideas.url()} label="Ideas" icon={Lightbulb} active={railPage === 'ideas'} dotLabel={props.hasAwakeIdea === true ? 'One is back today' : undefined} testId="rail-ideas" />
             <RailLink href={automationsIndex.url()} label="Automations" icon={Zap} active={railPage === 'automations'} testId="rail-automations" />
             <RailLink href={observations.url()} label="Observations" icon={Eye} active={railPage === 'observations'} testId="rail-observations" />

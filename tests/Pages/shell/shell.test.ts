@@ -38,6 +38,13 @@ test.describe('on a wide screen', () => {
         await expect(page.getByTestId('sidebar-version')).toHaveCount(0);
     });
 
+    test('the rail marks Home on home, and Threads elsewhere', async ({ yak, page }) => {
+        await yak.open('home/start');
+
+        await expect(page.getByTestId('rail-home')).toHaveAttribute('aria-current', 'page');
+        await expect(page.getByTestId('rail-threads')).not.toHaveAttribute('aria-current');
+    });
+
     test('the rail switches between the thread list and the section drawers', async ({ yak, page }) => {
         await yak.open('shell/repositories');
 
@@ -46,6 +53,7 @@ test.describe('on a wide screen', () => {
             await expect(page.getByTestId(`rail-${section}`)).toBeVisible();
         }
         await expect(page.getByTestId('ask-yak')).toBeVisible();
+        await expect(page.getByTestId('rail-home')).toHaveAttribute('href', /\/$/);
         await expect(page.getByTestId('mobile-nav-trigger')).toBeHidden();
 
         // The drawer of the open page shows the running previews that the server counted.
@@ -101,7 +109,7 @@ test.describe('on a wide screen', () => {
         await expect(page.getByTestId('sidebar-panel')).toHaveAttribute('aria-hidden', 'true');
 
         const order = await page.getByTestId('icon-rail').locator('a[data-testid^="rail-"], button[data-testid^="rail-"]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-testid')));
-        expect(order.slice(0, 6)).toEqual(['rail-threads', 'rail-ideas', 'rail-automations', 'rail-observations', 'rail-insights', 'rail-operations']);
+        expect(order.slice(0, 7)).toEqual(['rail-home', 'rail-threads', 'rail-ideas', 'rail-automations', 'rail-observations', 'rail-insights', 'rail-operations']);
 
         await page.getByTestId('rail-operations').click();
         await expect(page.getByTestId('section-panel-operations')).toBeVisible();
@@ -311,6 +319,19 @@ test.describe('on a phone', () => {
         await expect(page.getByTestId('mobile-nav')).toHaveCount(0);
         await expect(page.getByTestId('mobile-tab-tasks')).not.toHaveAttribute('aria-current', 'page');
         expect(new URL(page.url()).pathname).toBe('/repos');
+    });
+
+    test('the drawer leads to the Linear tickets only for a person who has a list', async ({ yak, page }) => {
+        await yak.open('shell/repositories');
+        await page.getByTestId('mobile-nav-trigger').click();
+        await expect(page.getByTestId('mobile-nav-changelog')).toBeVisible();
+        await expect(page.getByTestId('mobile-nav-linear')).toHaveCount(0);
+
+        await yak.open('shell/repositories', (props) => {
+            props.nav = { ...(props.nav as object), hasLinearTickets: true };
+        });
+        await page.getByTestId('mobile-nav-trigger').click();
+        await expect(page.getByTestId('mobile-nav-linear')).toHaveAttribute('href', /\/threads\/new$/);
     });
 
     for (const [name, isDesktopSession] of [['inside the Mac app', true], ['in a browser', false]] as const) {

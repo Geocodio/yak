@@ -18,6 +18,7 @@ use App\Models\ThreadListView;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\DeployDrain;
+use App\Services\Linear\LinearTickets;
 use App\Services\Threads\NeedsYouCount;
 use App\Services\Threads\ThreadIdeas;
 use App\Services\Threads\ThreadList;
@@ -152,6 +153,8 @@ class HandleInertiaRequests extends Middleware
             'nav' => $isEmbed ? null : Inertia::once(fn (): array => [
                 'activeTaskCount' => $user === null ? 0 : YakTask::query()->whereIn('status', TaskStatus::activeValues())->count(),
                 'needsYouCount' => $user instanceof User ? NeedsYouCount::for($user, $threadList()['needsYouCount'] ?? null) : 0,
+                // Present, and true, only for a person with a list of Linear tickets: the phone's drawer links to it.
+                ...($user instanceof User && app(LinearTickets::class)->isOffered($user) ? ['hasLinearTickets' => true] : []),
             ])->fresh($isSidebarSent),
             'operationsPanel' => fn () => ! $isEmbed && $user instanceof User && $request->is('repos', 'repos/*', 'deployments', 'deployments/*', 'pr-reviews', 'pr-reviews/*', 'observations', 'observations/*', 'automations', 'automations/*', 'ideas')
                 ? OperationsPanelData::for($user)
