@@ -106,6 +106,24 @@ test('starts a thread for a ticket without a word, in the repository of the last
     expect(body).toMatchObject({ linear_issue: 'ENG-244', repo: 'acme/app' });
 });
 
+test('a ticket of another repository drops the account picked by hand', async ({ yak, page }) => {
+    await yak.open('new-thread/linear', (props) => {
+        const [main] = props.picker.accounts;
+        props.picker.accounts = [{ ...main, id: 1, name: 'Main' }, { ...main, id: 2, name: 'Spare' }];
+        props.defaultRepo = 'acme/site';
+    });
+    await page.setViewportSize(wide);
+    const account = page.getByRole('button', { name: 'Claude account' });
+    await account.click();
+    await page.getByRole('menuitemcheckbox', { name: 'Spare', exact: true }).click();
+    await expect(account).toContainText('Spare');
+
+    await page.getByRole('button', { name: 'Start a thread for ENG-244' }).click();
+
+    await expect(page.getByTestId('start-thread-repo')).toContainText('app');
+    await expect(account).toContainText('Main');
+});
+
 test('asks for a repository when the team is new to the person, and gives the old one back', async ({ yak, page }) => {
     await open(yak, page);
     await page.getByTestId('linear-tab-free').click();

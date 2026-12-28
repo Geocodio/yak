@@ -298,6 +298,35 @@ test.describe('the account follows the repository', () => {
         expect((await yak.waitForSent('POST', '/threads')).body).toMatchObject({ repo: 'acme/site', claude_account_id: null });
     });
 
+    const pickSpare = async (page: any) => {
+        await account(page).click();
+        await page.getByRole('menuitemcheckbox', { name: 'Spare', exact: true }).click();
+        await expect(account(page)).toContainText('Spare');
+    };
+
+    test('a repository picked with @ drops the account picked by hand', async ({ yak, page }) => {
+        await yak.open('new-thread/ready');
+        await pickSpare(page);
+
+        await description(page).fill('Fix the cart @sit');
+        await page.getByTestId('at-repo-option').click();
+
+        await expect(page.getByTestId('start-thread-repo')).toContainText('site');
+        await expect(account(page)).toContainText('Main');
+    });
+
+    test('a pull request link of another repository drops the account picked by hand', async ({ yak, page }) => {
+        yak.answer('GET', '/threads/new/existing-work', { json: { state: 'ready', data: null, pullRequests: [{ repo: 'acme/site', number: 12, title: 'Fix the footer', branch: 'fix-footer', isFork: false, thread: null }], branches: [] } });
+        await yak.open('new-thread/ready');
+        await pickSpare(page);
+
+        await description(page).focus();
+        await page.keyboard.insertText('Finish https://github.com/acme/site/pull/12');
+
+        await expect(page.getByTestId('start-thread-repo')).toContainText('site');
+        await expect(account(page)).toContainText('Main');
+    });
+
     test('a second repository on another account gets a warning, and the thread can start', async ({ yak, page }) => {
         await openRouted(yak);
         yak.answer('GET', '/threads/new/repository-access', { json: { allowed: true, reason: null, state: 'ready' } });
