@@ -95,6 +95,8 @@ If every sandbox slot is busy, the thread is on Yak and starts when one is free.
 - Subagents that are still running, and their git worktrees (see [Running subagents](#running-subagents)).
 - Your git name and email, so commits on the thread carry them.
 
+The files of a [project](projects.md) stay on Yak, in both directions. The thread has them again when it is back.
+
 The upload resumes after an interruption. If your connection drops, the command says "Run yak teleport again to resume it". If Yak's copy of the session differs from yours, nothing is overwritten and the teleport is cancelled.
 
 ### Running subagents

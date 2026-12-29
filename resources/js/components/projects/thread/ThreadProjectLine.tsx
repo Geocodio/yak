@@ -31,14 +31,14 @@ export function ThreadProjectLine({ threadId, title }: { threadId: string; title
 
     if (current === null) {
         return (
-            <div className="mb-0.5 flex" data-testid="thread-project">
+            <div className="flex" data-testid="thread-project">
                 {menu(<Popover.Trigger className={cn(BUTTON, '-ml-1.5 gap-1.5 px-1.5 text-[12.5px]')} data-testid="thread-project-add"><FolderInput size={14} aria-hidden />Add to a project</Popover.Trigger>)}
             </div>
         );
     }
 
     return (
-        <nav aria-label="Project" className="mb-0.5 flex min-w-0 items-center gap-0.5 text-[12.5px]" data-testid="thread-project">
+        <nav aria-label="Project" className="flex min-w-0 items-center gap-0.5 text-[12.5px]" data-testid="thread-project">
             <ProjectLink project={current} className="-ml-1 inline-flex h-6 min-w-0 items-center gap-1.5 rounded-control px-1 font-medium text-muted hover:text-body hover:underline max-sm:h-9" data-testid="thread-project-link">
                 <ProjectMark tone={current.tone} size={14} />
                 <span className="truncate">{current.name}</span>

@@ -96,7 +96,9 @@ The groups below the line ask nothing of you. **Done today**, **Snoozed** and **
 
 A thread stays out of **Your turn** while Yak still fixes or checks its review findings. When Yak stops and leaves findings open, a thread you approved is in **Your turn** until they are fixed or dismissed. A thread you approved is in **Waiting on others** while a teammate you asked still has to review, also when GitHub would let you merge. A main thread stays out of **Your turn** while a sub-thread works, starts or waits for a free place, unless something else needs you, for example failed checks, a decision or work to publish. A thread on your computer stays in **On your computer**, also when its pull request waits for your review or its checks fail. Only something that asks you for an answer, such as a question or an access request, moves it to **Needs you**. A thread that stays open after its pull requests merged goes to **Done today** too, unless something is left: work that is still to do, a request that failed, a reply you did not read yet, a change without a pull request, or a sub-thread that works, asks something, failed or is on a computer. An idle sub-thread does not count, whoever asked for it.
 
-In each group the thread that started last comes first. New activity does not move a thread within its group, but a thread changes group when its state changes or, grouped by last activity, when it becomes active on a later day. **Starred** threads sit on top, sorted by state first and then by start, so a starred thread moves within that group when its state changes. The search icon button beside **New** opens the command palette, which finds threads by title, repository or branch, closed ones included (see [Command palette](dashboard.md#command-palette-and-keyboard-shortcuts)). Sub-threads sit under their parent (see [Sub-threads](sub-threads.md)). Closed threads leave the list. While you can see no thread at all, the list says "No threads yet" and has no menu. Filters without a result say "No threads match these filters".
+**Your projects** stands above the groups. See [Projects](projects.md#find-a-project).
+
+In each group the thread that started last comes first. New activity does not move a thread within its group, but a thread changes group when its state changes or, grouped by last activity, when it becomes active on a later day. **Starred** threads sit on top, sorted by state first and then by start, so a starred thread moves within that group when its state changes. The search icon button beside **New** opens the command palette, which finds threads by title, repository or branch, closed ones included (see [Command palette](dashboard.md#command-palette-and-keyboard-shortcuts)). Sub-threads sit under their parent (see [Sub-threads](sub-threads.md)). Closed threads leave the list. While you can see no thread at all, the list says "Your threads come here." and has no menu. Filters without a result say "No threads match these filters".
 
 The title of the list, such as **Mine**, is its menu. Pick a view at the top:
 
@@ -109,7 +111,7 @@ The title of the list, such as **Mine**, is its menu. Pick a view at the top:
 Below the views, the menu changes what the list shows:
 
 - **Filter**: state, pull request, repository, source, who started the thread, last activity, unread and no owner. Pick as many values as you like. The filters that are on stand in a line under the title; click them to remove them all.
-- **Group**: by state, last activity, repository, source or who started the thread, and then by a second one of these inside each group.
+- **Group**: by state, last activity, repository, project, source or who started the thread, and then by a second one of these inside each group.
 - **Sort**: newest first, latest activity or A to Z, inside each group.
 - **Row details**: what a row shows besides its title. At first that is what happens now, the pull request, and who started the thread when it was not you. See [The thread list](dashboard.md#the-thread-list) for how to read a row.
 
@@ -250,7 +252,7 @@ When a limit is hit the status becomes **Stopped** and the conversation shows a 
 
 ## The thread page
 
-The header shows the title, the status and who can see the thread: **Only you**, **Team** or **Shared with 2 people**. Select that to change it. Next to it stands only what helps now, such as the pull request once there is one. The **…** menu has the rest: **Star thread**, **Snooze**, **Rename**, **Link a Linear ticket**, the links to copy and the ways to close the thread. A linked ticket gets a button of its own.
+The header shows the title, the status and who can see the thread: **Only you**, **Team** or **Shared with 2 people**. Select that to change it. Next to it stands only what helps now, such as the pull request once there is one. The **…** menu has the rest: **Star thread**, **Snooze**, **Rename**, **Link a Linear ticket**, the links to copy and the ways to close the thread. A linked ticket gets a button of its own. The project of the thread stands above the title, with a menu to move the thread (see [Projects](projects.md#move-a-thread)).
 
 Panels sit in two places.
 
@@ -446,6 +448,8 @@ A thread started on Yak is visible to the team by default: to everyone who can o
 | **Only me** | Only you | Only you |
 | **People I pick** | You, and the people you pick (the whole conversation, the changes and the details) | You and the people you pick |
 | **Everyone on the team** | Anyone with a Yak account on the team | Anyone on the team |
+
+A thread in a [project](projects.md) is always for the team.
 
 A private thread (**Only me** or **People I pick**) is hidden from everyone else, administrators included. It does not appear in their list. The thread shows a **Private** badge.
 

@@ -34,6 +34,7 @@ const SITE_BASE = '/yak';
 const PAGES = [
   { file: "concepts.md", title: "Concepts", description: "Threads, turns, tasks, sandboxes and Claude accounts, and how they relate.", group: "start", order: 1 },
   { file: "threads.md", title: "Threads", description: "Start a thread, steer Claude, read the thread page, and share or keep a thread private.", group: "work", order: 1 },
+  { file: "projects.md", title: "Projects", description: "Hold threads that belong together in one place, with shared files, instructions and decisions.", group: "work", order: 1.5 },
   { file: "multi-repo.md", title: "Multi-repo threads", description: "Work across several repositories in one thread, with one pull request per changed repository.", group: "work", order: 2 },
   { file: "sub-threads.md", title: "Sub-threads", description: "Split work into sub-threads that run side by side and report back to the parent.", group: "work", order: 3 },
   { file: "public-repos.md", title: "Public repos", description: "What a thread in a public repository can and cannot reach, and what the limits do not cover.", group: "work", order: 4 },
