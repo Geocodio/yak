@@ -17,6 +17,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\ThreadRestoreStep;
+use App\Models\User;
 use App\Services\Sandboxes\SandboxPlacement;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Sandboxes\TemplateCopies;
@@ -363,6 +364,19 @@ describe('the server of the parent takes nothing new', function (): void {
         sweepChildren();
         expect(hasStarted($child))->toBeTrue()->and($child->fresh()->sandbox_host)->toBe('runner-1');
     })->with('servers that take nothing new')->with([ThreadKind::Implement, ThreadKind::General, ThreadKind::Research]);
+
+    test('a sub-thread that waits only for it keeps no free place from another person', function (SandboxServerState $state, bool $opensPullRequest, string $repo, bool $waitsForPlace): void {
+        childRunner('runner-1', attributes: ['state' => $state]);
+        $child = childOf(parentOn('runner-1', ['owner_user_id' => User::factory()->create()->id]), $opensPullRequest);
+        $child->forceFill(['repo' => $repo, 'queued_for_slot_at' => now()])->save();
+
+        expect(app(SandboxCapacity::class)->anotherPersonWaits(User::factory()->create()->id))->toBe($waitsForPlace);
+    })->with([
+        'a copy of a parent on a draining server' => [SandboxServerState::Draining, false, 'app', false],
+        'a sub-thread that starts from the template' => [SandboxServerState::Draining, true, 'app', true],
+        'a sub-thread in another repository' => [SandboxServerState::Draining, false, 'other', true],
+        'a parent on a server in use' => [SandboxServerState::Active, false, 'app', true],
+    ]);
 
     test('a sub-thread that waits for it stops no idle sandbox elsewhere', function (): void {
         childRunner('runner-1', attributes: ['state' => SandboxServerState::Draining]);

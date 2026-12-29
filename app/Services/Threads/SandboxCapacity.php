@@ -379,9 +379,10 @@ class SandboxCapacity
 
         $places = max($this->awakeCountFor($ownerUserId), (int) config('yak.threads.person_awake_cap'));
         $limits = app(ChildAwakeLimit::class);
+        $placement = app(SandboxPlacement::class);
 
         return $waiting
-            ->filter(fn (Thread $thread): bool => $thread->queued_for_slot_at === null || $limits->allows($thread))
+            ->filter(fn (Thread $thread): bool => $thread->queued_for_slot_at === null || ($limits->allows($thread) && ! $placement->waitsForParentServer($thread)))
             ->map(fn (Thread $thread): int => (int) $thread->getAttribute('effective_owner_id'))
             ->unique()
             ->contains(fn (int $otherUserId): bool => $this->awakeCountFor($otherUserId) < $places);

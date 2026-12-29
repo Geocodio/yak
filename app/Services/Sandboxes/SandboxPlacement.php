@@ -120,6 +120,14 @@ class SandboxPlacement
                 && SandboxServer::query()->where('name', $server)->where('state', SandboxServerState::Draining)->doesntExist());
     }
 
+    /** Whether the sub-thread could start on no free place now, because only a copy of its parent will do. */
+    public function waitsForParentServer(Thread $child): bool
+    {
+        $parent = $child->opens_pull_request ? null : $this->parentToCopy($child);
+
+        return $parent !== null && ! $this->canBeCopied($parent);
+    }
+
     /** The parent whose sandbox the first sandbox of the thread is a copy of. */
     private function parentToCopy(Thread $thread): ?Thread
     {
