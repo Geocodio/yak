@@ -33,14 +33,17 @@ class WipPreserver
     /** {@see lastFailure()} for work in another repository that may be public, so Yak does not push it. */
     public const string NOT_FOR_PUBLIC = 'There is work for another repository that is public.';
 
+    /** {@see lastFailure()} for an error whose own text can hold a command with its values. */
+    private const string UNEXPECTED = 'an unexpected error stopped it';
+
+    /** A minute more than {@see ThreadSandbox} waits before it tries again, so that the wait is over when this ends. */
+    private const int FAILURE_SECONDS = 3660;
+
     private const SUBJECT = 'WIP: Yak sandbox snapshot [skip ci]';
 
-    public function __construct(private SandboxManager $sandboxes, private RepositoryWip $repositoryWip) {}
-
-    /** As long as {@see ThreadSandbox} waits before it tries again. */
-    private const FAILURE_SECONDS = 3600;
-
     private const TELEPORT_SUBJECT = 'WIP: teleport to local machine [skip ci]';
+
+    public function __construct(private SandboxManager $sandboxes, private RepositoryWip $repositoryWip) {}
 
     public function preserve(Thread $thread): WipResult
     {
@@ -57,12 +60,14 @@ class WipPreserver
     public function preserveAll(Thread $thread, bool $isStrict = false): bool
     {
         $failure = null;
+        $failedRows = [];
         $isHeld = false;
 
         try {
             $isHeld = $this->run($thread, $this->message($thread), $isStrict)->isHeld;
         } catch (Throwable $exception) {
             $failure = $exception;
+            $failedRows[] = (int) $thread->repositories()->where('role', RepositoryRole::Primary)->value('id');
         }
 
         foreach ($thread->repositories()->where('role', RepositoryRole::Changes)->get() as $row) {
@@ -70,6 +75,7 @@ class WipPreserver
                 $isHeld = $this->preserveExtra($thread, $row, $isStrict)->isHeld || $isHeld;
             } catch (Throwable $exception) {
                 $failure ??= $exception;
+                $failedRows[] = $row->id;
             }
         }
 
@@ -77,17 +83,19 @@ class WipPreserver
             $isHeld = app(TeleportWorktrees::class)->save($thread) || $isHeld;
         } catch (Throwable $exception) {
             $failure ??= $exception;
+            // No row knows what was pushed of a worktree.
+            $failedRows[] = 0;
         }
 
         if ($failure !== null) {
-            Cache::put(self::failureKey($thread), SecretRedactor::redact($failure->getMessage()), self::FAILURE_SECONDS);
+            $this->rememberFailure($thread, $failure instanceof SandboxCommandFailed ? SecretRedactor::redact($failure->getMessage()) : self::UNEXPECTED, $failedRows);
 
             throw $failure;
         }
 
         // The page of the thread explains the other two reasons to hold work back.
         if ($isHeld && ! ThreadPublishGuard::hasHeldWork($thread) && ! $thread->lostPrivateAccess()) {
-            Cache::put(self::failureKey($thread), self::NOT_FOR_PUBLIC, self::FAILURE_SECONDS);
+            $this->rememberFailure($thread, self::NOT_FOR_PUBLIC, [0]);
         } else {
             Cache::forget(self::failureKey($thread));
         }
@@ -95,12 +103,40 @@ class WipPreserver
         return $isHeld;
     }
 
-    /** Why the work of the thread could not be saved, when the last try was less than an hour ago. */
+    /** @param  list<int>  $failedRows  the repositories of the thread that failed, 0 for what no row stands for */
+    private function rememberFailure(Thread $thread, string $text, array $failedRows): void
+    {
+        Cache::put(self::failureKey($thread), ['text' => $text, 'pushed' => self::pushedCommits($thread, $failedRows)], self::FAILURE_SECONDS);
+    }
+
+    /** Why the work of the thread could not be saved, when the last try was about an hour ago or less. */
     public static function lastFailure(Thread $thread): ?string
     {
-        $failure = Cache::get(self::failureKey($thread));
+        return self::remembered($thread)['text'] ?? null;
+    }
 
-        return is_string($failure) ? $failure : null;
+    /** Whether every repository of the last failure got a new commit on GitHub since, as after a later turn. */
+    public static function isPushedSinceFailure(Thread $thread): bool
+    {
+        $pushed = self::remembered($thread)['pushed'] ?? [];
+        $now = self::pushedCommits($thread, array_keys($pushed));
+
+        return $pushed !== [] && array_all($pushed, fn (?string $commit, int $row): bool => $now[$row] !== $commit);
+    }
+
+    /** @return array{text: string, pushed: array<int, string|null>}|null */
+    private static function remembered(Thread $thread): ?array
+    {
+        return Cache::get(self::failureKey($thread));
+    }
+
+    /**
+     * @param  list<int>  $rows
+     * @return array<int, string|null>
+     */
+    private static function pushedCommits(Thread $thread, array $rows): array
+    {
+        return $thread->repositories()->whereKey($rows)->pluck('last_pushed_sha', 'id')->all() + array_fill_keys($rows, null);
     }
 
     private static function failureKey(Thread $thread): string

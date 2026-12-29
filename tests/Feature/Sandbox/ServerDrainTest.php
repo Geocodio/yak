@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\RepositoryRole;
 use App\Enums\SandboxServerState;
 use App\Enums\SandboxWarmupState;
 use App\Enums\TaskMode;
@@ -371,6 +372,53 @@ it('keeps a sandbox whose work cannot be pushed, says why, and lets others go fi
     } finally {
         File::deleteDirectory($directory);
     }
+});
+
+it('waits an hour from the failed push, also when it failed before the drain, and names the error until then', function (): void {
+    withRealGit(function (LocalGitSandboxManager $git): void {
+        $git->rejectPushes();
+        file_put_contents("{$git->workspace}/work.txt", 'precious');
+        $thread = drainThread(['branch' => $git->branch]);
+        app(ThreadSandbox::class)->stop($thread, true);
+
+        $this->travel(50)->minutes();
+        reachableServer('runner-1');
+        advanceDrain();
+        runDrainJob($thread);
+
+        $this->travel(10)->minutes();
+        reachableServer('runner-1');
+        advanceDrain();
+        expect(drainStatus()['held'][0]['reason'])->toStartWith('Yak could not push its work: ')->toContain('rejected')->toEndWith('. Yak tries again every hour.');
+        $before = count(queuedToGo());
+
+        $this->travel(2)->minutes();
+        reachableServer('runner-1');
+        advanceDrain();
+
+        expect(queuedToGo())->toHaveCount($before + 1)->and(drainStatus()['held'])->toBe([]);
+    });
+});
+
+it('does not say that a push failed after a later one took the work', function (): void {
+    withRealGit(function (LocalGitSandboxManager $git): void {
+        $git->rejectPushes();
+        file_put_contents("{$git->workspace}/work.txt", 'precious');
+        $thread = drainThread(['branch' => $git->branch]);
+        $primary = ThreadRepository::factory()->role(RepositoryRole::Primary)->create(['thread_id' => $thread->id, 'repo' => $thread->repo, 'branch' => $git->branch, 'sandbox_path' => $git->workspace, 'last_pushed_sha' => 'aaa1111']);
+        $extra = ThreadRepository::factory()->changes()->create(['thread_id' => $thread->id, 'repo' => 'acme/lib', 'sandbox_path' => '/missing', 'last_pushed_sha' => 'bbb1111']);
+        runDrainJob($thread);
+
+        $extra->recordPush($thread, 'bbb2222');
+        expect(drainStatus()['held'][0]['reason'])->toStartWith('Yak could not push its work');
+
+        $primary->recordPush($thread, 'aaa2222');
+        advanceDrain();
+
+        // The sandbox itself still waits for the hour after the failure.
+        expect(drainStatus()['held'][0]['reason'])->toBe('Its work is pushed now. Yak tries again within an hour to delete its sandbox.')
+            ->and(queuedToGo())->toBe([]);
+    });
 });
 
 it('tells an admin nothing about a private thread of somebody else', function (): void {

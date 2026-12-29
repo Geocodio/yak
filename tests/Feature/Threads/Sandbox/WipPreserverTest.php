@@ -9,9 +9,14 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\WipPreserver;
+use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
+use Symfony\Component\Process\Exception\ProcessTimedOutException as SymfonyTimeout;
+use Symfony\Component\Process\Process as SymfonyProcess;
 use Tests\Support\ExtrasGit;
 use Tests\Support\LocalGitSandboxManager;
 
@@ -323,3 +328,46 @@ test('strict mode finds nothing in a checkout with only files that git ignores',
     'a repository' => [[]],
     'no repository' => [['repo' => Repository::WORKSPACE_SLUG]],
 ]);
+
+test('the kept reason of a failure never has the text of an unexpected error', function () {
+    $thread = wipThread($this->git);
+    $timeout = new ProcessTimedOutException(new SymfonyTimeout(new SymfonyProcess(['incus', 'exec', 'yak-thread-1', '--env', 'SECRET=hidden']), SymfonyTimeout::TYPE_GENERAL), Process::result());
+    app()->instance(SandboxManager::class, new class($timeout) extends FakeSandboxManager
+    {
+        public function __construct(private readonly Throwable $failure) {}
+
+        public function exec(Thread $thread, array $command, ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResult
+        {
+            throw $this->failure;
+        }
+    });
+
+    expect(fn () => app(WipPreserver::class)->preserveAll($thread))->toThrow(ProcessTimedOutException::class)
+        ->and(WipPreserver::lastFailure($thread))->toBe('an unexpected error stopped it');
+});
+
+test('the failed work counts as pushed only when every repository that failed got a new commit', function () {
+    $thread = wipThread($this->git);
+    $primary = ThreadRepository::factory()->role(RepositoryRole::Primary)->create(['thread_id' => $thread->id, 'repo' => $thread->repo, 'branch' => $this->git->branch, 'sandbox_path' => $this->git->workspace]);
+    wipExtra($this->git, $thread, $this->git->branch);
+    $extra = ThreadRepository::query()->where('repo', 'acme/lib')->sole();
+    $this->git->failCommand('status --porcelain');
+
+    expect(fn () => app(WipPreserver::class)->preserveAll($thread))->toThrow(SandboxCommandFailed::class);
+    $primary->recordPush($thread, 'aaa1111');
+    expect(WipPreserver::isPushedSinceFailure($thread))->toBeFalse();
+    $extra->recordPush($thread, 'bbb1111');
+    expect(WipPreserver::isPushedSinceFailure($thread))->toBeTrue();
+});
+
+test('failed work of a subagent worktree never counts as pushed', function () {
+    $thread = wipThread($this->git, ['moved_worktrees' => []]);
+    $primary = ThreadRepository::factory()->role(RepositoryRole::Primary)->create(['thread_id' => $thread->id, 'repo' => $thread->repo, 'branch' => $this->git->branch, 'sandbox_path' => $this->git->workspace]);
+    $this->git->failCommand('status --porcelain');
+    $this->git->failCommand('worktree list');
+
+    expect(fn () => app(WipPreserver::class)->preserveAll($thread))->toThrow(SandboxCommandFailed::class);
+    $primary->recordPush($thread, 'aaa1111');
+
+    expect(WipPreserver::isPushedSinceFailure($thread))->toBeFalse();
+});

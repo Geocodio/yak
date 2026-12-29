@@ -146,8 +146,7 @@ it('saves a runner that drains', function (): void {
     $sandbox(2);
     $sandbox(3, ['sandbox_state' => ThreadSandboxState::Stopped]);
     $failed = $sandbox(4, ['title' => 'Fix the invoice export', 'last_activity_at' => now()->subHour()]);
-    Cache::put("server-drain:kept:{$failed->id}", 'push');
-    Cache::put("wip-preserver:failure:{$failed->id}", 'WIP push failed (exit 1): the branch is protected');
+    Cache::put("wip-preserver:failure:{$failed->id}", ['text' => 'WIP push failed (exit 1): the branch is protected', 'pushed' => []]);
     $sandbox(5, ['visibility' => 'private', 'owner_user_id' => $this->priya->id, 'sandbox_state' => ThreadSandboxState::Stopped, 'unpushed_commits_error' => ThreadPublishGuard::HELD_MESSAGE]);
     YakTask::factory()->create(['mode' => TaskMode::Review, 'status' => TaskStatus::Running, 'sandbox_host' => 'runner-1']);
 

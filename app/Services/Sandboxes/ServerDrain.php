@@ -42,8 +42,7 @@ class ServerDrain
     /** A job that runs for this long is lost. Longer than one job may take. */
     private const int SAVING_SECONDS = DrainSandboxJob::TIMEOUT_SECONDS + 300;
 
-    /** As long as {@see ThreadSandbox} waits after work that it could not push. */
-    private const int PUSH_RETRY_SECONDS = 3600;
+    private const int PUBLIC_RETRY_SECONDS = 3600;
 
     private const int RETRY_SECONDS = 600;
 
@@ -51,15 +50,9 @@ class ServerDrain
     private const int PREVIEW_MINUTES = 30;
 
     /** Why the last try left the sandbox where it is. */
-    private const string NOT_PUSHED = 'push';
-
     private const string PUBLIC_NOW = 'public';
 
     private const string FAILED = 'failed';
-
-    private const string WITHOUT_BRANCH = 'without-branch';
-
-    private const string OTHER_REPOSITORY = 'other-repository';
 
     /** Something else had the sandbox, or it was tried too soon. */
     private const string LATER = 'later';
@@ -233,6 +226,7 @@ class ServerDrain
     private function mayGo(Thread $thread, SandboxServer $server): bool
     {
         return ! Cache::has(self::keptKey($thread->id))
+            && WipPreserver::lastFailure($thread) === null
             && ! $this->waitsForOwner($thread)
             && ! $thread->isSandboxBusy()
             && $this->whoUsesIt($thread, $server) === null
@@ -266,13 +260,8 @@ class ServerDrain
 
     private function rememberWhyItStays(Thread $thread): void
     {
-        $failure = WipPreserver::lastFailure($thread);
-
         [$why, $seconds] = match (true) {
-            $failure === WipPreserver::WITHOUT_BRANCH => [self::WITHOUT_BRANCH, self::PUSH_RETRY_SECONDS],
-            $failure === WipPreserver::NOT_FOR_PUBLIC => [self::OTHER_REPOSITORY, self::PUSH_RETRY_SECONDS],
-            $failure !== null => [self::NOT_PUSHED, self::PUSH_RETRY_SECONDS],
-            $thread->lostPrivateAccess() => [self::PUBLIC_NOW, self::PUSH_RETRY_SECONDS],
+            $thread->lostPrivateAccess() => [self::PUBLIC_NOW, self::PUBLIC_RETRY_SECONDS],
             default => [Cache::has(self::missedKey($thread->id)) ? self::STUCK : self::LATER, self::RETRY_SECONDS],
         };
 
@@ -295,23 +284,34 @@ class ServerDrain
             return 'It has work that is not published. ' . ($owner === null ? 'Its owner' : Str::before($owner, ' ')) . ' can publish it, or delete the thread.';
         }
 
-        return $this->whoUsesIt($thread, $server) ?? match (Cache::get(self::keptKey($thread->id))) {
-            self::NOT_PUSHED => 'Yak could not push its work' . ($canSee ? $this->pushError($thread) : '') . '. Yak tries again every hour.',
+        return $this->whoUsesIt($thread, $server) ?? $this->notSaved($thread, $canSee) ?? match (Cache::get(self::keptKey($thread->id))) {
             self::PUBLIC_NOW => 'Its repository is public now, so Yak does not push its work. Delete the thread when nobody needs that work.',
-            self::WITHOUT_BRANCH => 'It has changed files that are not on a branch. They stay until the thread continues or is deleted.',
-            self::OTHER_REPOSITORY => 'It has work for another repository that is public, so Yak does not push that work. Delete the thread when nobody needs it.',
             self::STUCK => 'Yak tried twice and could not delete its sandbox yet. Yak tries again in a few minutes.',
             self::FAILED => 'Yak could not delete its sandbox. Yak tries again in a few minutes.',
             default => null,
         };
     }
 
-    /** The error can name the branch, which says what a private thread is about. */
-    private function pushError(Thread $thread): string
+    /** Why the last try to save its work failed. The sentence and the wait both end with what {@see WipPreserver} remembers. */
+    private function notSaved(Thread $thread, bool $canSee): ?string
     {
-        $error = Str::squish((string) preg_replace('/^WIP .+? failed \(exit \d+\): /', '', (string) WipPreserver::lastFailure($thread)));
+        $failure = WipPreserver::lastFailure($thread);
 
-        return $error === '' ? '' : ': ' . rtrim(Str::limit($error, 200), '.');
+        return match (true) {
+            $failure === null => null,
+            WipPreserver::isPushedSinceFailure($thread) => 'Its work is pushed now. Yak tries again within an hour to delete its sandbox.',
+            $failure === WipPreserver::WITHOUT_BRANCH => 'It has changed files that are not on a branch. They stay until the thread continues or is deleted.',
+            $failure === WipPreserver::NOT_FOR_PUBLIC => 'It has work for another repository that is public, so Yak does not push that work. Delete the thread when nobody needs it.',
+            // The error can name the branch, which says what a private thread is about.
+            default => 'Yak could not push its work' . ($canSee ? $this->pushError($failure) : '') . '. Yak tries again every hour.',
+        };
+    }
+
+    private function pushError(string $failure): string
+    {
+        $error = Str::squish((string) preg_replace('/^WIP .+? failed \(exit \d+\): /', '', $failure));
+
+        return $error === '' ? '' : ': ' . rtrim(Str::limit($error, 200, '…', preserveWords: true), '.');
     }
 
     private function hiddenTitle(Thread $thread): string
