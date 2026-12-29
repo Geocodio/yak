@@ -85,6 +85,10 @@ test('a copy says why it cannot start', function (Closure $arrange, string $code
     'a start command that fails' => [fn (object $test): mixed => $test->commandFailures = ['start-the-app' => 'migration 12 failed'], 'start_failed', 'migration 12 failed'],
 ]);
 
+test('a copy that starts never holds the workers that wake threads and previews', function (string $action, string $queue): void {
+    expect((new RunReviewCopyJob(1, $action))->queue)->toBe($queue);
+})->with([['start', 'yak-one-shots'], ['restart', 'yak-one-shots'], ['wake', 'yak-one-shots'], ['case', 'yak-one-shots'], ['sleep', 'yak-deployments'], ['remove', 'yak-deployments']]);
+
 test('a start that takes too long stops the sandbox', function (): void {
     $copy = ReviewCopy::factory()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id, 'status' => DeploymentStatus::Starting]);
 

@@ -33,7 +33,8 @@ class RunReviewCopyJob implements ShouldQueue
      */
     public function __construct(public int $copyId, public string $action)
     {
-        $this->onQueue('yak-deployments');
+        // A start or a case takes minutes. The two workers of `yak-deployments` also wake threads and previews.
+        $this->onQueue(in_array($action, ['remove', 'sleep'], true) ? 'yak-deployments' : 'yak-one-shots');
     }
 
     public function retryUntil(): \DateTimeInterface
