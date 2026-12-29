@@ -1051,21 +1051,22 @@ test('the sweep drops files that a queue left behind an hour ago', function () {
 
 test('staged files are new, whatever time the archive had', function () {
     $archive = archive();
-    touch($archive, time() - 7200);
+    touch($archive, now()->subYears(10)->getTimestamp());
+    Storage::disk('artifacts')->put('written-before', '');
 
     $staged = app(MacRunFiles::class)->stage($archive);
     clearstatcache();
 
-    expect(filemtime($staged))->toBeGreaterThan(time() - 60);
+    expect(filemtime($staged))->toBeGreaterThanOrEqual(filemtime(Storage::disk('artifacts')->path('written-before')));
 });
 
 test('the sweep passes over a staged file that vanishes while it looks', function () {
     $disk = Mockery::mock(Storage::disk('artifacts'));
-    $disk->shouldReceive('files')->andReturn(['mac-incoming/gone']);
+    $disk->shouldReceive('files')->once()->andReturn(['mac-incoming/gone']);
     Storage::set('artifacts', $disk);
 
-    line()->sweep();
-})->throwsNoExceptions();
+    expect(fn () => line()->sweep())->not->toThrow(Throwable::class);
+});
 
 test('a place in line counts the waiting runs before it', function () {
     lineActive(BuildMac::factory()->create());
