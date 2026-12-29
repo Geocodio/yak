@@ -105,6 +105,21 @@ test('says in the tree that the server of the sandbox does not answer, also when
     await expect(page.getByTestId('files-state-waking')).toHaveCount(0);
 });
 
+test('reads the tree again by itself when the server of the sandbox is back', async ({ yak, page }) => {
+    yak.answer('GET', '/threads/thread01/files', silent);
+    await yak.open('thread/files/editor', (props) => {
+        props.thread.blockedReason = 'server_unreachable';
+    }, filesTab);
+    await expect(page.getByTestId('files-tree')).toContainText(silent.json.message);
+
+    serveFile(yak);
+    yak.props.thread.blockedReason = null;
+    yak.append('thread', { status: 'open', sandboxState: 'running', runnerState: 'idle', blockedReason: null, showKey: 'server-back' });
+
+    await expect(page.getByTestId('files-tree-item')).toBeVisible();
+    await expect(page.getByTestId('files-tree')).not.toContainText(silent.json.message);
+});
+
 test('says that a file did not open because the server of the sandbox does not answer, until it opens', async ({ yak, page }) => {
     serveFile(yak);
     yak.answer('GET', '/threads/thread01/files/content', silent);
