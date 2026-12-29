@@ -18,6 +18,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\Push\LiveActivities\LiveActivities;
+use App\Services\Sandboxes\LostServers;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Stacks\ChildOutcomeRecorder;
 use App\Services\Stacks\StackProgress;
@@ -108,6 +109,9 @@ abstract class FinishThreadTurnJob implements ShouldQueue
         $recorder = RunRecorder::forTurn($run);
         $isReleased = false;
         $movesToUnknownRepository = false;
+        $lostOn = LostServers::serverOfLostChanges($run);
+        $servers = app(SandboxServers::class);
+        $secondTry = "finish:{$run->id}";
 
         // The idle sweep would otherwise freeze the sandbox under this job's push.
         $threadSandbox->holdAwake($thread, $this->timeout);
@@ -123,6 +127,15 @@ abstract class FinishThreadTurnJob implements ShouldQueue
             $recorder->recordOutcome($result);
 
             if ($this->taskIsTerminal($this->task) && ! $this->runsOnTerminalTask()) {
+                return;
+            }
+
+            // The new sandbox has nothing of this turn, so the turn would look like one that changed nothing.
+            if ($lostOn !== null) {
+                $failure = new \RuntimeException("The changes of the last turn were on {$lostOn}. That server stopped answering, so they are lost.");
+                $recorder->failed($failure);
+                $this->reportFailure($failure->getMessage());
+
                 return;
             }
 
@@ -144,6 +157,7 @@ abstract class FinishThreadTurnJob implements ShouldQueue
 
             // A destroyed or paused sandbox is woken for the work; when it cannot be, the job waits instead of failing the task.
             if (! $threadSandbox->ensureAwake($thread)->ready) {
+                $servers->isReachable($thread->sandboxServer()) || $servers->endSecondTry($secondTry);
                 $this->release(60);
                 $isReleased = true;
 
@@ -157,6 +171,7 @@ abstract class FinishThreadTurnJob implements ShouldQueue
             $movesToUnknownRepository = $thread->hasRepository() && $this->task->refresh()->repo === Thread::UNKNOWN_REPOSITORY;
         } catch (SandboxServerUnreachable $e) {
             // The work is still in the sandbox, so it is saved when the server is back.
+            $servers->endSecondTry($secondTry);
             Log::warning(class_basename($this) . ' waits for a sandbox server', ['task_id' => $this->task->id, 'error' => $e->getMessage()]);
             $this->release(60);
             $isReleased = true;
@@ -164,7 +179,7 @@ abstract class FinishThreadTurnJob implements ShouldQueue
             $recorder->failed($e, 'claude_auth');
             $this->reportFailure($e->getMessage());
         } catch (\Throwable $e) {
-            if (app(SandboxServers::class)->deservesSecondTry($thread->sandboxServer(), "finish:{$run->id}")) {
+            if ($servers->deservesSecondTry($thread->sandboxServer(), $secondTry)) {
                 report($e);
                 $this->release(60);
                 $isReleased = true;
@@ -186,7 +201,7 @@ abstract class FinishThreadTurnJob implements ShouldQueue
                 app(ThreadPreviewDevServer::class)->warmAfterTurn($thread);
             }
 
-            if (! $isReleased && ! $this->task->targets_external_pr && ! $this->task->answer_only && $run->refresh()->getAttribute('turn_state') === TurnState::Completed) {
+            if (! $isReleased && $lostOn === null && ! $this->task->targets_external_pr && ! $this->task->answer_only && $run->refresh()->getAttribute('turn_state') === TurnState::Completed) {
                 $this->pushUnpushedCommits($thread);
             }
 

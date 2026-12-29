@@ -217,6 +217,8 @@ class ActionRun extends Model
         $subject = $this->subject;
 
         match (true) {
+            // The sub-threads that work in the sandbox show its rebuild too.
+            $subject instanceof Thread && $this->kind === RebuildElsewhereJob::KIND => $subject->sandboxUsers()->each(fn (Thread $user) => RemoteAudience::forThread($user)->notify()),
             $subject instanceof Thread => RemoteAudience::forThread($subject)->notify(),
             $subject instanceof Repository => RemoteAudience::forRepository($subject, ['actionRuns'])->notify(),
             $subject instanceof User => RemoteAudience::forUser($subject, ['actionRuns'])->notify(),

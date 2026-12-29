@@ -11,11 +11,13 @@ use App\Jobs\Threads\RebuildElsewhereJob;
 use App\Models\ActionRun;
 use App\Models\PendingSteeringMessage;
 use App\Models\SandboxServer;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Remote\ActionRuns;
 use App\Services\TaskLogger;
 use App\Services\Threads\QueuedMessageRunner;
+use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadRecovery;
 use App\Services\Threads\ThreadTurns;
@@ -39,46 +41,62 @@ class LostServers
     {
         $this->continueReturned();
 
-        $lost = SandboxServer::query()->where('unreachable_since', '<=', now()->subSeconds((int) config('yak.sandbox.server_lost_seconds')))->pluck('name')
-            ->reject(fn (string $server): bool => $this->servers->isReachable($server));
+        $lost = SandboxServer::query()->pluck('name')
+            ->filter(fn (string $server): bool => $this->isSilentFor($server, (int) config('yak.sandbox.server_lost_seconds')) && ! $this->servers->isReachable($server));
 
         if ($lost->isEmpty()) {
             return;
         }
 
+        // Research sub-threads work in the sandbox of their parent, which decides for all of them.
         Thread::query()->withoutGlobalScopes()
             ->where('status', ThreadStatus::Open)
             ->whereIn('sandbox_host', $lost)
             ->get()
-            ->each(function (Thread $thread): void {
-                rescue(function () use ($thread): void {
-                    if ($this->isLost($thread) && $this->isInUse($thread)) {
-                        $this->block($thread);
+            ->map(fn (Thread $thread): Thread => $thread->sandboxParent() ?? $thread)
+            ->unique('id')
+            ->each(function (Thread $holder): void {
+                rescue(function () use ($holder): void {
+                    if ($this->isLost($holder) && $this->isInUse($holder)) {
+                        $this->block($holder);
                     }
 
-                    if ($this->mayRebuildByItself($thread->refresh())) {
-                        $this->startRebuild($thread, null);
+                    if ($this->mayRebuildByItself($holder->refresh())) {
+                        $this->startRebuild($holder, null);
                     }
                 });
             });
     }
 
     /**
-     * Blocks the thread because its server does not answer. One that is blocked for another reason keeps that reason.
+     * Blocks the thread that the sandbox belongs to, because its server does not answer. One that is blocked for another
+     * reason keeps that reason.
      */
     public function block(Thread $thread): void
     {
-        DB::transaction(function () use ($thread): void {
-            $locked = Thread::query()->withoutGlobalScopes()->lockForUpdate()->find($thread->id);
+        $holder = $thread->sandboxParent() ?? $thread;
+
+        $isBlocked = DB::transaction(function () use ($holder): bool {
+            $locked = Thread::query()->withoutGlobalScopes()->lockForUpdate()->find($holder->id);
 
             if ($locked === null || ! in_array($locked->blocked_reason, self::REPLACED, true)) {
-                return;
+                return false;
             }
 
-            $locked->forceFill(['blocked_reason' => ThreadBlockReason::ServerUnreachable, 'blocked_at' => $this->lostAt($locked->sandboxServer())])->save();
+            return $locked->forceFill(['blocked_reason' => ThreadBlockReason::ServerUnreachable, 'blocked_at' => $this->lostAt($locked->sandboxServer())])->save();
         });
 
         $thread->refresh();
+
+        if ($isBlocked) {
+            $this->showOnSubThreads($holder);
+        }
+    }
+
+    /** Nothing changed on the sub-threads that share the sandbox, so their open pages would not show the notice, or keep it. */
+    private function showOnSubThreads(Thread $holder): void
+    {
+        $holder->sandboxUsers()->where('id', '!=', $holder->id)->each(fn (Thread $child) => ThreadPageRevision::bump($child->id));
     }
 
     /** Lifts the block of each thread whose server answers again, or whose sandbox there was given up. The thread driver asks each second. */
@@ -110,17 +128,20 @@ class LostServers
                 return false;
             }
 
-            $run = ThreadTurns::activeTurn($locked);
+            foreach ($locked->sandboxUsers() as $user) {
+                $run = ThreadTurns::activeTurn($user);
 
-            // The time without the server does not count towards the wall clock of the turn, nor as silence of its task.
-            if ($run?->turn_state === TurnState::Running && $locked->blocked_at !== null) {
-                $silentSeconds = (int) $locked->blocked_at->diffInSeconds(now(), true);
-                $clock = $run->agent_started_at === null ? 'started_at' : 'agent_started_at';
-                $run->forceFill([$clock => $run->getAttribute($clock)?->addSeconds($silentSeconds)])->save();
-            }
+                // The time without the server does not count towards the wall clock of the turn, nor as silence of its task.
+                if ($run?->turn_state === TurnState::Running && $locked->blocked_at !== null) {
+                    $clock = $run->agent_started_at === null ? 'started_at' : 'agent_started_at';
+                    $startedAt = $run->getAttribute($clock);
+                    // A turn that began after the last answer did not wait before that.
+                    $run->forceFill([$clock => $startedAt?->addSeconds((int) $startedAt->max($locked->blocked_at)->diffInSeconds(now(), true))])->save();
+                }
 
-            if ($run?->task !== null) {
-                TaskLogger::info($run->task, 'sandbox_server_wait_ended', ['since' => $locked->blocked_at?->toIso8601String()]);
+                if ($run?->task !== null) {
+                    TaskLogger::info($run->task, 'sandbox_server_wait_ended', ['since' => $locked->blocked_at?->toIso8601String()]);
+                }
             }
 
             $locked->forceFill(['blocked_reason' => null, 'blocked_at' => null])->save();
@@ -131,7 +152,13 @@ class LostServers
         $thread->refresh();
 
         if ($isReleased) {
-            app(QueuedMessageRunner::class)->startNext($thread, resumedBecause: 'resumed after the wait for the server of its sandbox');
+            $this->showOnSubThreads($thread);
+            $thread->sandboxUsers()->each(fn (Thread $user) => app(QueuedMessageRunner::class)->startNext($user, resumedBecause: 'resumed after the wait for the server of its sandbox'));
+
+            // A turn restores its sandbox itself.
+            if (ThreadTurns::activeTurn($thread) === null && $thread->hasUnfinishedRestore()) {
+                app(ThreadRecovery::class)->retryRestore($thread, null);
+            }
         }
     }
 
@@ -155,6 +182,21 @@ class LostServers
         return ActionRuns::startAndDispatch($holder, RebuildElsewhereJob::KIND, $by, fn (ActionRun $run) => RebuildElsewhereJob::dispatch($run->id));
     }
 
+    /**
+     * The server that had the only copy of what a finished turn changed, once its sandbox there was given up. Null when
+     * the changes are saved, or still wait to be.
+     */
+    public static function serverOfLostChanges(TaskRun $run): ?string
+    {
+        if ($run->saving_since === null) {
+            return null;
+        }
+
+        $leftSince = array_filter($run->thread->left_sandbox_servers ?? [], fn (int $leftAt): bool => $leftAt >= $run->saving_since->getTimestamp());
+
+        return array_key_last($leftSince);
+    }
+
     /** @throws ThreadActionRefused */
     public function assertMayRebuild(Thread $thread): void
     {
@@ -174,25 +216,55 @@ class LostServers
         }
     }
 
+    /**
+     * Whether the sandbox of a private thread has finished work that is nowhere else. Only its owner may publish that, so
+     * only the owner may give it up. Ask for the thread that the sandbox belongs to.
+     */
+    public function holdsOnlyCopy(Thread $holder): bool
+    {
+        return ThreadPublishGuard::requiresAcknowledgement($holder)
+            && ($holder->unpushed_commits_error !== null
+                || (ThreadPublishGuard::waitsForOwner($holder) && TaskRun::query()->where('thread_id', $holder->id)->whereNotNull('saving_since')->exists()));
+    }
+
+    /** What a person reads before they give up the only copy. */
+    public static function onlyCopyWarning(Thread $holder): string
+    {
+        return "This thread has work that is not published. The only copy is on {$holder->sandboxServer()}. If you rebuild, that work is lost.";
+    }
+
+    /** What everybody but the owner reads instead of the button. */
+    public static function onlyOwnerSentence(Thread $holder): string
+    {
+        return 'Only ' . ThreadPublishGuard::ownerFirstName($holder) . ' can rebuild it.';
+    }
+
     /** Nobody is there to press the button. What a private thread did not publish yet has its only copy in the sandbox, so only a person gives that up. */
     private function mayRebuildByItself(Thread $thread): bool
     {
         return $thread->blocked_reason === ThreadBlockReason::ServerUnreachable
-            && $thread->blocked_at?->lte(now()->subSeconds((int) config('yak.sandbox.automation_rebuild_seconds'))) === true
-            && ! $thread->sharesParentSandbox()
+            && $this->isSilentFor($thread->sandboxServer(), (int) config('yak.sandbox.automation_rebuild_seconds'))
             && $thread->isOfAutomation()
             && $this->isLost($thread)
             && ! $thread->lostPrivateAccess()
             && ! ThreadPublishGuard::waitsForOwner($thread)
-            && ! (ThreadPublishGuard::requiresAcknowledgement($thread) && $thread->unpushed_commits_error !== null);
+            && ! $this->holdsOnlyCopy($thread);
     }
 
-    private function isInUse(Thread $thread): bool
+    private function isSilentFor(string $server, int $seconds): bool
     {
-        return ThreadTurns::activeTurn($thread) !== null || PendingSteeringMessage::queuedRequestsFor($thread)->exists();
+        $since = $this->servers->silentSince($server);
+
+        return $since !== null && $since <= now()->getTimestamp() - $seconds;
     }
 
-    /** When the server answered last, which is the time that the person reads. */
+    /** Whether a thread works or waits in the sandbox of the holder. */
+    private function isInUse(Thread $holder): bool
+    {
+        return $holder->sandboxUsers()->contains(fn (Thread $user): bool => ThreadTurns::activeTurn($user) !== null || PendingSteeringMessage::queuedRequestsFor($user)->exists());
+    }
+
+    /** When the server answered last. Only the text shows it: no limit counts from it. */
     private function lostAt(string $server): DateTimeInterface
     {
         $answeredAt = $this->servers->answeredAt($server);

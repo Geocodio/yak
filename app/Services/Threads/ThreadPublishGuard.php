@@ -12,6 +12,7 @@ use App\Services\CoOwner\PushHold;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use Closure;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -44,6 +45,13 @@ class ThreadPublishGuard
     public static function ownerName(Thread $thread): string
     {
         return User::query()->whereKey($thread->effectiveOwnerUserId())->value('name') ?? 'its owner';
+    }
+
+    public static function ownerFirstName(Thread $thread): string
+    {
+        $name = User::query()->whereKey($thread->effectiveOwnerUserId())->value('name');
+
+        return $name === null ? 'its owner' : Str::before($name, ' ');
     }
 
     /**

@@ -238,8 +238,8 @@
             "sharedWorkStartedAt": null,
             "preview": {
                 "state": "starting_dev_server",
-                "url": "https://t-gnlsmovdky.yak.example.com/",
-                "host": "t-gnlsmovdky.yak.example.com",
+                "url": "https://t-umadiga0my.yak.example.com/",
+                "host": "t-umadiga0my.yak.example.com",
                 "repoLabel": "acme/app",
                 "canRestore": false,
                 "safariFallback": true,
@@ -248,13 +248,13 @@
                         "threadId": "thread01",
                         "title": "Add rate limit headers",
                         "kind": "general",
-                        "url": "https://t-gnlsmovdky.yak.example.com/",
+                        "url": "https://t-umadiga0my.yak.example.com/",
                         "state": "starting_dev_server",
                         "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
-                                "url": "https://t-gnlsmovdky.yak.example.com/",
+                                "url": "https://t-umadiga0my.yak.example.com/",
                                 "path": "/",
                                 "isDefault": true,
                                 "hasApi": false
@@ -269,7 +269,7 @@
                 "apps": [
                     {
                         "name": "default",
-                        "url": "https://t-gnlsmovdky.yak.example.com/",
+                        "url": "https://t-umadiga0my.yak.example.com/",
                         "path": "/",
                         "isDefault": true,
                         "hasApi": false
@@ -432,7 +432,9 @@
             "server": {
                 "name": "runner-1",
                 "lostAt": "2026-03-02T09:26:00+00:00",
-                "savedAt": "2026-03-02T08:55:00+00:00"
+                "savedAt": "2026-03-02T08:55:00+00:00",
+                "holdsOnlyCopy": false,
+                "onlyOwner": null
             },
             "repositoryUrl": null
         },

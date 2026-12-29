@@ -32,6 +32,7 @@ use Carbon\CarbonImmutable;
 use Database\Factories\ThreadFactory;
 use Illuminate\Database\Eloquent\Attributes\ScopedBy;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -403,6 +404,20 @@ class Thread extends Model
     public function sandboxParent(): ?self
     {
         return $this->isResearchChild() ? self::query()->withoutGlobalScopes()->find($this->parent_thread_id) : null;
+    }
+
+    /**
+     * The threads that work in the sandbox of this one: itself and its research sub-threads. Also after it lost that sandbox.
+     *
+     * @return Collection<int, self>
+     */
+    public function sandboxUsers(): Collection
+    {
+        return self::query()->withoutGlobalScopes()
+            ->whereKey($this->id)
+            ->orWhere(fn (Builder $query) => $query->where('parent_thread_id', $this->id)->where('kind', ThreadKind::Research))
+            ->orderBy('id')
+            ->get();
     }
 
     /**

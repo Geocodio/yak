@@ -8,6 +8,7 @@ use App\DataTransferObjects\GhIdentity;
 use App\Enums\ThreadSandboxState;
 use App\Exceptions\PushRightNotTaken;
 use App\Jobs\RetirePersonGhTokensJob;
+use App\Jobs\Threads\EndLostSandboxTokensJob;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
@@ -142,6 +143,56 @@ class ThreadGitHubCredentials
             $this->revokeLiveGhTokens($holder);
             $this->retireOrQueue($holder);
         });
+    }
+
+    /**
+     * Ends every token of a sandbox that is given up. Nothing is written into it: its server does not answer. The tokens
+     * go to a list of their own, so a later try never ends one of the next sandbox. What GitHub does not confirm now, a
+     * queued job ends.
+     */
+    public function leaveSandbox(Thread $thread): void
+    {
+        $holder = $this->holder($thread);
+        Cache::put(self::lostTokensKey($holder->id), [...self::lostTokens($holder->id), ...$this->livePushTokens($holder), ...$this->liveGhTokens($holder)], self::LIFETIME_SECONDS);
+        Cache::deleteMultiple([$this->freshKey($holder), $this->pushTokensKey($holder), $this->ghTokensKey($holder)]);
+
+        // The turn that carries a person's token ends with the sandbox, so none is kept.
+        if (rescue(fn (): bool => $this->retireEarlierPersonTokens($holder, null), false) === false) {
+            RetirePersonGhTokensJob::dispatch($holder->id);
+        }
+
+        if (! $this->endLostTokens($holder->id)) {
+            EndLostSandboxTokensJob::dispatch($holder->id);
+        }
+    }
+
+    /** False while GitHub has not confirmed the end of each token of a sandbox that was given up. */
+    public function endLostTokens(int $threadId): bool
+    {
+        foreach (array_keys(self::lostTokens($threadId)) as $encrypted) {
+            try {
+                $this->github->revokeInstallationToken(Crypt::decryptString($encrypted));
+            } catch (Throwable $exception) {
+                Log::warning('Ending a GitHub token of a sandbox that was given up failed', ['thread' => $threadId, 'error' => $exception->getMessage()]);
+
+                continue;
+            }
+
+            Cache::put(self::lostTokensKey($threadId), array_diff_key(self::lostTokens($threadId), [$encrypted => true]), self::LIFETIME_SECONDS);
+        }
+
+        return self::lostTokens($threadId) === [];
+    }
+
+    /** @return array<string, int> when each token ends, by its encrypted value */
+    private static function lostTokens(int $threadId): array
+    {
+        return array_filter(Cache::get(self::lostTokensKey($threadId), []), fn (int $endsAt): bool => $endsAt > now()->timestamp);
+    }
+
+    private static function lostTokensKey(int $threadId): string
+    {
+        return "thread-lost-sandbox-tokens:{$threadId}";
     }
 
     /**

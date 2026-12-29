@@ -10,7 +10,6 @@ use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
 use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\SandboxNotCreated;
-use App\Exceptions\SandboxServerUnreachable;
 use App\Jobs\Sandboxes\DeleteUnnamedSandboxJob;
 use App\Jobs\Threads\DeleteWarmSandboxJob;
 use App\Models\Artifact;
@@ -23,6 +22,7 @@ use App\Models\ThreadRestoreStep;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
+use App\Services\Sandboxes\LostServers;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Sandboxes\TemplateCopies;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -698,10 +698,11 @@ describe('a runner that stops answering during the restore', function (): void {
 
         expect(app(SandboxRestorer::class)->restore($thread->fresh()))->toBeFalse()
             ->and($this->commands)->toBe([])
-            ->and($thread->restoreSteps()->pluck('error')->filter()->values()->all())->toBe([SandboxServerUnreachable::SENTENCE])
-            ->and($thread->fresh()->blocked_reason)->toBe(ThreadBlockReason::RestoreFailed);
+            ->and($thread->restoreSteps()->where('step', RestoreStepName::CheckoutBranch)->sole()->only('status', 'error'))->toBe(['status' => RestoreStepStatus::Pending, 'error' => null])
+            ->and($thread->fresh()->blocked_reason)->toBe(ThreadBlockReason::ServerUnreachable);
 
         runnerAnswers('runner-1');
+        app(LostServers::class)->continueReturned();
         expect(app(ThreadSandbox::class)->ensureAwake($thread->fresh())->ready)->toBeTrue()
             ->and(commandsWith('git config --global user.name'))->not->toBe([])
             ->and($thread->fresh()->blocked_reason)->toBeNull();
@@ -726,9 +727,9 @@ describe('a runner that stops answering during the restore', function (): void {
         $step = fn (): ThreadRestoreStep => $thread->restoreSteps()->where('step', RestoreStepName::RestoreSessionFiles)->sole();
 
         expect(app(ThreadSandbox::class)->ensureAwake($thread)->ready)->toBeFalse()
-            ->and($step()->status)->toBe(RestoreStepStatus::Failed)
+            ->and($step()->status)->toBe(RestoreStepStatus::Pending)
             ->and($step()->output)->not->toContain('Not put back')
-            ->and($thread->fresh()->only('blocked_reason', 'sandbox_host'))->toBe(['blocked_reason' => ThreadBlockReason::RestoreFailed, 'sandbox_host' => 'runner-1']);
+            ->and($thread->fresh()->only('blocked_reason', 'sandbox_host'))->toBe(['blocked_reason' => ThreadBlockReason::ServerUnreachable, 'sandbox_host' => 'runner-1']);
 
         incusAnswers();
         runnerAnswers('runner-1');
@@ -744,6 +745,8 @@ describe('a thread whose sandbox runs on the runner', function (): void {
         $this->thread->update(['sandbox_container' => "yak-thread-{$this->thread->id}"]);
         $this->row = fn (): array => $this->thread->fresh()->only('sandbox_state', 'sandbox_host', 'sandbox_container', 'sandbox_ip');
         $this->before = ($this->row)();
+        // The runner keeps answering while the restore waits to see whether it went away.
+        Sleep::whenFakingSleep(fn () => runnerAnswers('runner-1'));
     });
 
     test('a restore that is not needed any more runs nothing', function (ThreadSandboxState $state, bool $isReady): void {

@@ -9,6 +9,7 @@ use App\Enums\TeleportState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadShareMode;
+use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
 use App\Jobs\RefreshRemoteReadJob;
 use App\Jobs\Threads\RebuildElsewhereJob;
@@ -313,6 +314,7 @@ $notices = [
 
         return $thread;
     },
+    'server-unreachable-only-copy' => fn () => tap(threadOnLostServer())->update(['visibility' => ThreadVisibility::Private, 'owner_user_id' => test()->jane->id, 'unpushed_commits_error' => ThreadPublishGuard::HELD_MESSAGE, 'unpushed_commits_at' => now()->subMinutes(35)]),
     'waiting-for-share' => function () {
         config(['yak.threads.awake_cap' => 8, 'yak.threads.person_awake_cap' => 1]);
         Thread::factory()->paused()->create(['public_id' => 'thread02', 'title' => 'Update the billing docs', 'owner_user_id' => test()->jane->id, 'last_activity_at' => now()->subMinutes(2)]);

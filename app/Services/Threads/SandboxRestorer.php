@@ -21,6 +21,7 @@ use App\Models\ThreadRestoreStep;
 use App\Services\Datasets\DatasetAvailability;
 use App\Services\Datasets\DatasetClones;
 use App\Services\IncusSandboxManager;
+use App\Services\Sandboxes\LostServers;
 use App\Services\Sandboxes\SandboxPlacement;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Teleport\TeleportWorktrees;
@@ -58,7 +59,8 @@ class SandboxRestorer
     ) {}
 
     /**
-     * False when a step failed, which blocks the thread.
+     * False when a step failed, which blocks the thread. When its server went away, the step waits and the block goes
+     * by itself once the server is back.
      *
      * @throws SandboxNotCreated when a thread without a sandbox could not get one because of its server. The thread names no
      *                           server and no container then, and a server that failed is not chosen for it again: ask for another place.
@@ -78,13 +80,26 @@ class SandboxRestorer
                 continue;
             }
 
-            $step->update(['status' => RestoreStepStatus::Running, 'output' => null, 'error' => null, 'started_at' => now(), 'finished_at' => null]);
-
             $server = $thread->sandboxServer();
 
             try {
-                $ran = $this->perform($step, $thread);
-                $step->update(['status' => $ran ? RestoreStepStatus::Succeeded : RestoreStepStatus::Skipped, 'finished_at' => now()]);
+                try {
+                    $this->attempt($step, $thread);
+                } catch (Throwable $exception) {
+                    if ($thread->isWithoutSandbox() || ! $this->isServerFault($exception, $thread)) {
+                        throw $exception;
+                    }
+
+                    if (app(SandboxServers::class)->wentAway($thread->sandboxServer())) {
+                        $step->update(['status' => RestoreStepStatus::Pending]);
+                        app(LostServers::class)->block($thread);
+
+                        return false;
+                    }
+
+                    // The server is there again, so the cut was a short one.
+                    $this->attempt($step, $thread);
+                }
             } catch (Throwable $exception) {
                 if ($step->step === RestoreStepName::CreateSandbox && $this->mayMoveAfter($exception, $thread, $hadSandbox)) {
                     $thread->restoreSteps()->delete();
@@ -104,6 +119,21 @@ class SandboxRestorer
         }
 
         return true;
+    }
+
+    private function attempt(ThreadRestoreStep $step, Thread $thread): void
+    {
+        $step->update(['status' => RestoreStepStatus::Running, 'output' => null, 'error' => null, 'started_at' => now(), 'finished_at' => null]);
+        $ran = $this->perform($step, $thread);
+        $step->update(['status' => $ran ? RestoreStepStatus::Succeeded : RestoreStepStatus::Skipped, 'finished_at' => now()]);
+    }
+
+    /** Whether the step failed because of another server and not because of its own command. */
+    private function isServerFault(Throwable $exception, Thread $thread): bool
+    {
+        return $thread->sandboxServer() !== SandboxReference::LOCAL && ($exception instanceof ProcessTimedOutException
+            || $exception instanceof SandboxServerUnreachable
+            || ($exception instanceof SandboxCommandFailed && SandboxCommandFailed::isConnectionError($exception->getMessage())));
     }
 
     /** What the person reads. Text that another server wrote stays in the log. */

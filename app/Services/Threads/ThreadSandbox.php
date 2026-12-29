@@ -15,6 +15,7 @@ use App\Exceptions\ThreadActionRefused;
 use App\Jobs\Sandboxes\DeleteUnnamedSandboxJob;
 use App\Models\Repository;
 use App\Models\SandboxEviction;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Services\Ask\AskSandboxes;
 use App\Services\Datasets\DatasetClones;
@@ -31,6 +32,7 @@ use App\Services\Threads\Repos\RepositorySetupProgress;
 use App\Services\Threads\Repos\RepositoryTemplateDrift;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use Closure;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -594,13 +596,29 @@ class ThreadSandbox
             return false;
         }
 
+        /** @var list<Lock> $turnLocks */
+        $turnLocks = [];
+
         try {
             if (! $thread->refresh()->isWithoutSandbox()) {
                 if (! app(LostServers::class)->isLost($thread)) {
                     throw ThreadActionRefused::because(ThreadActionRefused::SERVER_ANSWERS, ThreadActionRefused::SERVER_ANSWERS_SENTENCE);
                 }
 
+                // A worker that starts a turn in this sandbox right now would write into rows that change under it.
+                foreach ($this->sharing($thread) as $sharer) {
+                    $turn = ThreadTurns::activeTurn($sharer);
+                    $turnLock = $turn === null ? null : ThreadTurns::advanceLock($turn);
+
+                    if ($turnLock?->get() === false) {
+                        return false;
+                    }
+
+                    $turnLocks = array_values(array_filter([...$turnLocks, $turnLock]));
+                }
+
                 $this->revokeSharedPlaceholders($thread);
+                app(ThreadGitHubCredentials::class)->leaveSandbox($thread);
 
                 foreach ($this->sharing($thread) as $sharer) {
                     $this->streams->unregister(ThreadChannel::for($sharer));
@@ -609,11 +627,12 @@ class ThreadSandbox
                 $this->letGo($thread);
             }
 
-            // Without a sandbox to write to, this ends the tokens at GitHub.
-            rescue(fn () => app(ThreadGitHubCredentials::class)->takeTokensBack($thread));
-
             return true;
         } finally {
+            foreach ($turnLocks as $turnLock) {
+                $turnLock->release();
+            }
+
             $lock->release();
         }
     }
@@ -631,6 +650,8 @@ class ThreadSandbox
         $ids = $this->sharing($thread)->pluck('id');
         /** @var list<object> $events */
         $events = [];
+        /** @var list<Thread> $losers */
+        $losers = [];
 
         // Before the rows change, so a crash in between leaves a job that finds the name in use, and no lost container.
         DeleteUnnamedSandboxJob::dispatch($old->server, $old->container);
@@ -638,8 +659,12 @@ class ThreadSandbox
 
         $leftAt = now()->getTimestamp();
 
-        DB::transaction(function () use ($thread, $old, $ids, $leftAt, &$events): void {
+        DB::transaction(function () use ($thread, $old, $ids, $leftAt, &$events, &$losers): void {
             foreach (Thread::withoutGlobalScopes()->whereKey($ids)->orderBy('id')->lockForUpdate()->get() as $sharer) {
+                if ($sharer->unpushed_commits_error !== null || TaskRun::query()->where('thread_id', $sharer->id)->whereNotNull('saving_since')->exists()) {
+                    $losers[] = $sharer;
+                }
+
                 $sharer->forceFill([
                     'sandbox_container' => null,
                     'sandbox_host' => null,
@@ -655,6 +680,10 @@ class ThreadSandbox
                     'runner_generation' => $leftAt,
                     'applied_generation' => $leftAt,
                     'applied_sequence' => 0,
+                    // The commits that could not be pushed are gone with the sandbox.
+                    'unpushed_commits_error' => null,
+                    'unpushed_commits_attempts' => 0,
+                    'unpushed_commits_at' => null,
                 ]);
                 app(ThreadTurns::class)->startOver($sharer, $events);
                 $sharer->save();
@@ -664,7 +693,11 @@ class ThreadSandbox
         });
 
         $thread->refresh();
+        $this->wip->forgetFailure($thread);
+        Cache::forget($this->preserveBackoffKey($thread));
         app(TurnFinisher::class)->dispatch($events);
+        // The finisher of the turn ends its task as failed, see LostServers::serverOfLostChanges().
+        collect($losers)->each(fn (Thread $loser) => rescue(fn () => app(ThreadActions::class)->recordByYak($loser, 'changes.lost', $old->server)));
         $ids->each(fn (int $id) => ThreadShowChanged::publish($id));
     }
 
@@ -731,7 +764,7 @@ class ThreadSandbox
             $this->wakeForPreserve($thread);
 
             if (! $this->restorer->restore($thread)) {
-                return new SandboxWake(false, false, false);
+                return $thread->blocked_reason === ThreadBlockReason::ServerUnreachable ? SandboxWake::serverUnreachable() : new SandboxWake(false, false, false);
             }
 
             $thread->update(['runner_state' => RunnerState::None]);

@@ -28,7 +28,8 @@ class SandboxServers
 
     private const int ANSWER_POLL_SECONDS = 5;
 
-    private const int SECOND_TRY_MINUTES = 5;
+    /** The sync looks each minute, so this is more than two missed looks. */
+    private const int LOOK_GAP_SECONDS = 200;
 
     /** A runner decides what its reading holds, so a longer one is not read and not used. */
     private const int READING_MAX_BYTES = 4096;
@@ -203,6 +204,28 @@ class SandboxServers
         return is_int($answeredAt) ? $answeredAt : null;
     }
 
+    public static function silentSinceKey(string $server): string
+    {
+        return "sandbox-server-silent-since:{$server}";
+    }
+
+    /**
+     * Since when Yak itself looks and finds no answer; null while it does not. The limits after which a server is given
+     * up count from here: the last answer can be long ago because Yak was away, on a server that is well.
+     */
+    public function silentSince(string $server): ?int
+    {
+        $since = rescue(fn (): mixed => Cache::get(self::silentSinceKey($server)));
+
+        return is_int($since) ? $since : null;
+    }
+
+    /** The sync calls it at each look without an answer. After a gap in its own looks the count starts again. */
+    public function noteSilence(string $server): void
+    {
+        Cache::put(self::silentSinceKey($server), $this->silentSince($server) ?? now()->getTimestamp(), self::LOOK_GAP_SECONDS);
+    }
+
     /** The sync stamps `unreachable_since` also on a server that never answered, so that says nothing. */
     public function hasEverAnswered(string $server): bool
     {
@@ -225,11 +248,57 @@ class SandboxServers
     /**
      * Whether a failure on the server deserves one more try: a server that just went away fails its commands while its
      * last reading still counts. By the next try it is known to be silent, so the work waits for it. True once per key
-     * for a while, and never for the main server.
+     * until {@see endSecondTry()}, and never for the main server.
      */
     public function deservesSecondTry(string $server, string $key): bool
     {
-        return $server !== SandboxReference::LOCAL && Cache::add("sandbox-server-second-try:{$key}", true, now()->addMinutes(self::SECOND_TRY_MINUTES));
+        if ($server === SandboxReference::LOCAL) {
+            return false;
+        }
+
+        if (Cache::add(self::secondTryKey($key), true, now()->addDay())) {
+            return true;
+        }
+
+        $this->endSecondTry($key);
+
+        return false;
+    }
+
+    /** The work got through, or found its server silent: a later cut gives it another try. */
+    public function endSecondTry(string $key): void
+    {
+        Cache::forget(self::secondTryKey($key));
+    }
+
+    private static function secondTryKey(string $key): string
+    {
+        return "sandbox-server-second-try:{$key}";
+    }
+
+    /**
+     * Whether the server went away with the command that just failed. The last reading can be older than the failure, so
+     * this waits, for as long as a reading counts, for a newer one or for its end. Never true for the main server.
+     */
+    public function wentAway(string $server): bool
+    {
+        $failedAt = now()->getTimestamp();
+
+        while ($server !== SandboxReference::LOCAL) {
+            $reading = $this->reading($server);
+
+            if ($reading === null) {
+                return true;
+            }
+
+            if ($reading->at > $failedAt) {
+                return false;
+            }
+
+            Sleep::for(self::ANSWER_POLL_SECONDS)->seconds();
+        }
+
+        return false;
     }
 
     /**

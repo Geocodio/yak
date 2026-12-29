@@ -15,6 +15,14 @@ class SandboxCommandFailed extends RuntimeException
     /** Safe to show to the person when another server wrote the message. */
     public const string SENTENCE = 'The server of this sandbox could not run a command. Try again in a minute.';
 
+    /** What Incus writes when it cannot reach a server, or loses it in the middle of a command. */
+    private const string CONNECTION_FAILED = '/Error: .*(connection|websocket|dial tcp|i\/o timeout|no route to host|network is unreachable)/i';
+
+    public static function isConnectionError(string $output): bool
+    {
+        return preg_match(self::CONNECTION_FAILED, $output) === 1;
+    }
+
     public static function for(string $operation, ProcessResult $result): self
     {
         $stderr = mb_substr(trim($result->errorOutput()), 0, 500);

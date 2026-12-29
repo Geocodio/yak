@@ -21,6 +21,18 @@ class RebuildElsewhereController extends Controller
             return back()->with('error', 'You cannot rebuild the sandbox of this thread.');
         }
 
+        $holder = $thread->sandboxParent() ?? $thread;
+
+        if ($lost->holdsOnlyCopy($holder)) {
+            if (! $access->isOwner($request->user(), $holder)) {
+                return back()->with('error', LostServers::onlyOwnerSentence($holder));
+            }
+
+            if (! $request->boolean('loses_unpublished_work')) {
+                return back()->with('error', LostServers::onlyCopyWarning($holder));
+            }
+        }
+
         try {
             $lost->startRebuild($thread, $request->user());
         } catch (ThreadActionRefused $refused) {

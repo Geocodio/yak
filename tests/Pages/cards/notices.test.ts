@@ -110,6 +110,46 @@ test.describe('the card of a server that does not answer', () => {
         await expect(page.getByTestId('rebuild-elsewhere')).toBeEnabled();
     });
 
+    test('asks the owner before the only copy of unpublished work goes, also on another try', async ({ yak, page }) => {
+        const warning = 'This thread has work that is not published. The only copy is on runner-1. If you rebuild, that work is lost.';
+
+        await yak.open('thread/cards/server-unreachable-only-copy');
+        await expect(notice(page)).toContainText(`this thread continues by itself. ${warning}`);
+        await expect(notice(page)).not.toContainText('You can also rebuild');
+
+        await page.getByTestId('rebuild-elsewhere').click();
+        const dialog = page.getByRole('alertdialog', { name: 'Rebuild without the unpublished work?' });
+        await expect(dialog).toContainText(warning);
+        await dialog.getByRole('button', { name: 'Cancel' }).click();
+        await expect(dialog).toBeHidden();
+        expect(yak.sentTo('POST', '/threads/thread01/rebuild-elsewhere')).toHaveLength(0);
+
+        await page.getByTestId('rebuild-elsewhere').click();
+        await dialog.getByRole('button', { name: 'Rebuild and lose the work' }).click();
+        const sent = await yak.waitForSent('POST', '/threads/thread01/rebuild-elsewhere');
+        expect(sent.body).toEqual({ loses_unpublished_work: true });
+    });
+
+    test('asks again before another try', async ({ yak, page }) => {
+        await yak.open('thread/cards/server-unreachable-only-copy', (props) => {
+            const startedAt = new Date().toISOString();
+            Object.assign(props, { actionRuns: { 'thread.rebuild-elsewhere': { id: 1, kind: 'thread.rebuild-elsewhere', status: 'failed', message: 'Yak could not leave the lost server. Try again in a minute.', result: null, startedAt, finishedAt: startedAt } } });
+        });
+
+        await page.getByRole('button', { name: 'Try again' }).click();
+        await expect(page.getByRole('alertdialog', { name: 'Rebuild without the unpublished work?' })).toBeVisible();
+        expect(yak.sentTo('POST', '/threads/thread01/rebuild-elsewhere')).toHaveLength(0);
+    });
+
+    test('names the owner to everybody else, without a button', async ({ yak, page }) => {
+        await yak.open('thread/cards/server-unreachable-only-copy', ({ notice }) => {
+            Object.assign((notice as unknown as { server: object }).server, { onlyOwner: 'Ada' });
+        });
+
+        await expect(notice(page)).toContainText('If you rebuild, that work is lost. Only Ada can rebuild it.');
+        await expect(notice(page).getByRole('button')).toHaveCount(0);
+    });
+
     test('shows only the text to somebody who may not write in the thread', async ({ yak, page }) => {
         await yak.open('thread/cards/server-unreachable', (props) => {
             Object.assign(props.composer!, { state: 'readonly' });

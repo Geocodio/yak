@@ -1,4 +1,4 @@
-import { Button } from '@geocodio/console-ui';
+import { Button, ConfirmDialog } from '@geocodio/console-ui';
 import { router } from '@inertiajs/react';
 import { ServerOff } from 'lucide-react';
 import { useState } from 'react';
@@ -16,6 +16,7 @@ const STEPS = ['Leaving the lost server', 'Rebuilding on another server'];
 export function LostServerCard({ notice, threadId, readonly }: { notice: ThreadNotice; threadId: string; readonly: boolean }) {
     const run = useThreadRun(RUN_KIND.rebuildElsewhere);
     const [isSending, setIsSending] = useState(false);
+    const [isConfirming, setIsConfirming] = useState(false);
     const isRebuilding = isSending || run?.status === 'pending';
     const server = notice.server ?? null;
     // A run of an earlier loss says nothing about this one.
@@ -23,13 +24,38 @@ export function LostServerCard({ notice, threadId, readonly }: { notice: ThreadN
 
     useLiveProps({ channel: null, props: ['actionRuns', 'notice', 'composer', 'thread'], isWaiting: run?.status === 'pending' });
 
-    const text = server === null
-        ? notice.body
-        : `Yak lost contact with ${server.name} at ${formatWhen(server.lostAt)}. If it comes back, this thread continues by itself. You can also rebuild the sandbox on another server ${
+    const holdsOnlyCopy = server?.holdsOnlyCopy ?? false;
+    const onlyOwner = server?.onlyOwner ?? null;
+    const warning = `This thread has work that is not published. The only copy is on ${server?.name}. If you rebuild, that work is lost.`;
+
+    function text(): string {
+        if (server === null) {
+            return notice.body;
+        }
+
+        const lost = `Yak lost contact with ${server.name} at ${formatWhen(server.lostAt)}. If it comes back, this thread continues by itself.`;
+
+        if (holdsOnlyCopy) {
+            return `${lost} ${warning}${onlyOwner === null ? '' : ` Only ${onlyOwner} can rebuild it.`}`;
+        }
+
+        return `${lost} You can also rebuild the sandbox on another server ${
             server.savedAt === null
                 ? 'from the branch as it is on GitHub. Changes that were not pushed are lost.'
                 : `from the last saved work (${formatWhen(server.savedAt)}). Changes after that are lost.`
         }`;
+    }
+
+    function rebuild(): void {
+        router.post(rebuildElsewhere.url(threadId), holdsOnlyCopy ? { loses_unpublished_work: true } : {}, {
+            preserveScroll: true,
+            onStart: () => setIsSending(true),
+            onFinish: () => {
+                setIsSending(false);
+                setIsConfirming(false);
+            },
+        });
+    }
 
     return (
         <div className="rounded-card bg-warn-soft p-4" data-testid="thread-notice" data-kind={notice.kind}>
@@ -37,12 +63,12 @@ export function LostServerCard({ notice, threadId, readonly }: { notice: ThreadN
                 <ServerOff className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />
                 <div className="min-w-0 flex-1">
                     <p className="text-[13px] font-medium text-body">{notice.title}</p>
-                    <p className="mt-1 text-[13px] text-muted">{text}</p>
+                    <p className="mt-1 text-[13px] text-muted">{text()}</p>
                     {hasFailed && <p className="mt-2 text-[13px] text-fail" role="alert" data-testid="rebuild-elsewhere-failure">{run.message}</p>}
-                    {!readonly && (
+                    {!readonly && onlyOwner === null && (
                         <div className="mt-3">
                             <Button
-                                onClick={() => router.post(rebuildElsewhere.url(threadId), {}, { preserveScroll: true, onStart: () => setIsSending(true), onFinish: () => setIsSending(false) })}
+                                onClick={() => holdsOnlyCopy ? setIsConfirming(true) : rebuild()}
                                 pending={isRebuilding}
                                 disabled={isRebuilding}
                                 data-testid="rebuild-elsewhere"
@@ -54,6 +80,15 @@ export function LostServerCard({ notice, threadId, readonly }: { notice: ThreadN
                     {run?.status === 'pending' && <div className="mt-3"><PendingAction run={run} status={STEPS[0]} steps={STEPS} /></div>}
                 </div>
             </div>
+            <ConfirmDialog
+                open={isConfirming}
+                onOpenChange={setIsConfirming}
+                title="Rebuild without the unpublished work?"
+                body={warning}
+                confirmLabel="Rebuild and lose the work"
+                busy={isSending}
+                onConfirm={rebuild}
+            />
         </div>
     );
 }

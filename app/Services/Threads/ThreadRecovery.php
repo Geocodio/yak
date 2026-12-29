@@ -3,6 +3,7 @@
 namespace App\Services\Threads;
 
 use App\Channels\GitHub\PullRequestAuthor;
+use App\DataTransferObjects\SandboxReference;
 use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\TaskRunKind;
 use App\Enums\ThreadBlockReason;
@@ -288,7 +289,8 @@ class ThreadRecovery
             }
 
             $needsRestore = $locked->blocked_reason === ThreadBlockReason::RestoreFailed
-                || in_array($locked->sandbox_state, [ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed], true);
+                || in_array($locked->sandbox_state, [ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed], true)
+                || ($locked->sandboxServer() !== SandboxReference::LOCAL && $locked->hasUnfinishedRestore());
 
             if (! $needsRestore) {
                 throw ThreadActionRefused::because(ThreadActionRefused::NOTHING_TO_RESTORE, 'Nothing needs restoring.');

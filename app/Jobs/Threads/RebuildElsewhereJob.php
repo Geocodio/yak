@@ -37,23 +37,33 @@ class RebuildElsewhereJob extends ThreadActionJob
         $thread = Thread::query()->withoutGlobalScopes()->findOrFail($run->subject_id);
         $lost = app(LostServers::class);
 
-        if (! $thread->isWithoutSandbox()) {
-            $run->heartbeat(self::STEP_LEAVE);
-            $lost->assertMayRebuild($thread);
-        }
+        // An earlier try of this job left the server, and the thread can have its new sandbox since.
+        $hasLeft = max([0, ...array_values($thread->left_sandbox_servers ?? [])]) >= $run->created_at->getTimestamp();
 
-        if (! app(ThreadSandbox::class)->abandon($thread)) {
-            $this->waitForSandbox($run);
+        if (! $hasLeft) {
+            if (! $thread->isWithoutSandbox()) {
+                $run->heartbeat(self::STEP_LEAVE);
+                $lost->assertMayRebuild($thread);
+            }
 
-            return;
+            if (! app(ThreadSandbox::class)->abandon($thread)) {
+                $this->waitForSandbox($run);
+
+                return;
+            }
         }
 
         $run->heartbeat(self::STEP_REBUILD);
-        $lost->release($thread);
+        // The server of the new sandbox can be silent by now, which is a wait of its own.
+        $lost->isLost($thread->refresh()) || $lost->release($thread);
         $turn = ThreadTurns::activeTurn($thread->refresh());
 
-        // Without a turn or a waiting message somebody only looks at the sandbox, which comes back all the same.
-        $turn instanceof TaskRun ? app(ThreadTurns::class)->prepare($turn) : app(ThreadRecovery::class)->retryRestore($thread, $run->startedBy);
+        if ($turn instanceof TaskRun) {
+            app(ThreadTurns::class)->prepare($turn);
+        } elseif ($thread->isWithoutSandbox()) {
+            // Without a turn or a waiting message somebody only looks at the sandbox, which comes back all the same.
+            app(ThreadRecovery::class)->retryRestore($thread, $run->startedBy);
+        }
     }
 
     private function waitForSandbox(ActionRun $run): void

@@ -353,7 +353,9 @@ class IncusThreadSandboxManager implements SandboxManager
             throw SandboxFrozen::in('exec', $result);
         }
 
-        if ($isAttachFailure || ($result->failed() && preg_match('/^Error: .*(not found|not running|connection|websocket)/mi', $result->errorOutput()))) {
+        if ($isAttachFailure
+            || ($result->failed() && preg_match('/^Error: .*(not found|not running|connection|websocket)/mi', $result->errorOutput()))
+            || ($result->failed() && ! SandboxReference::of($thread)->isLocal() && SandboxCommandFailed::isConnectionError($result->errorOutput()))) {
             throw SandboxCommandFailed::for('exec', $result);
         }
 

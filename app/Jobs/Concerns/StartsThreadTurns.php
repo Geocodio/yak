@@ -73,6 +73,7 @@ trait StartsThreadTurns
         $pickedUpAt = now();
         $queuedAt = $this->task->dispatched_at ?? $this->queuedAt;
         $held = null;
+        $secondTry = "start:{$this->task->id}";
 
         try {
             $thread = app(ThreadFactory::class)->forTask($this->task);
@@ -92,6 +93,7 @@ trait StartsThreadTurns
             $sandboxStartedAt = hrtime(true);
 
             if (! app(ThreadSandbox::class)->ensureAwake($thread)->ready) {
+                app(SandboxServers::class)->isReachable($thread->sandboxServer()) || app(SandboxServers::class)->endSecondTry($secondTry);
                 $this->task->update(['status' => $statusWhileWaiting]);
                 $this->release(60);
 
@@ -141,6 +143,7 @@ trait StartsThreadTurns
             }
 
             app(WarmSandboxes::class)->recordAdoption($thread, $run);
+            app(SandboxServers::class)->endSecondTry($secondTry);
 
             return true;
         } catch (HeldStepWaits) {
@@ -151,6 +154,7 @@ trait StartsThreadTurns
             return false;
         } catch (SandboxServerUnreachable) {
             // The server went silent after the sandbox was found awake. The next try blocks the thread while it stays so.
+            app(SandboxServers::class)->endSecondTry($secondTry);
             $this->task->update(['status' => $statusWhileWaiting]);
             $this->release(60);
 
@@ -168,7 +172,7 @@ trait StartsThreadTurns
                 return false;
             }
 
-            if ($held !== null && ThreadTurns::activeTurn($held) === null && app(SandboxServers::class)->deservesSecondTry($held->sandboxServer(), "start:{$this->task->id}")) {
+            if ($held !== null && ThreadTurns::activeTurn($held) === null && app(SandboxServers::class)->deservesSecondTry($held->sandboxServer(), $secondTry)) {
                 report($e);
                 $this->task->update(['status' => $statusWhileWaiting]);
                 $this->release(60);

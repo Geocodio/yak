@@ -100,7 +100,7 @@ class WipPreserver
         if ($isHeld && ! ThreadPublishGuard::hasHeldWork($thread) && ! $thread->lostPrivateAccess()) {
             $this->rememberFailure($thread, self::NOT_FOR_PUBLIC, [0]);
         } else {
-            Cache::forget(self::failureKey($thread));
+            $this->forgetFailure($thread);
         }
 
         return $isHeld;
@@ -109,6 +109,11 @@ class WipPreserver
     public function rememberUnsavedConversation(Thread $thread): void
     {
         $this->rememberFailure($thread, self::CONVERSATION_NOT_SAVED, [0]);
+    }
+
+    public function forgetFailure(Thread $thread): void
+    {
+        Cache::forget(self::failureKey($thread));
     }
 
     /** @param  list<int>  $failedRows  the repositories of the thread that failed, 0 for what no row stands for */

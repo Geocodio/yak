@@ -61,6 +61,7 @@ use App\YakPromptBuilder;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Bus\UniqueLock;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Eloquent\Collection;
@@ -1137,6 +1138,12 @@ class ThreadTurns
         }
     }
 
+    /** Whoever holds it starts the turn, or changes the sandbox that the turn starts in. */
+    public static function advanceLock(TaskRun $run): Lock
+    {
+        return Cache::lock("thread-turns:advance:{$run->id}", self::ADVANCE_LOCK_SECONDS);
+    }
+
     /**
      * Moves a turn on that has not started. Waking a sandbox can take minutes, so this runs in no transaction: no row
      * stays locked meanwhile, and other workers see the place that the sandbox takes. The lock keeps a second worker
@@ -1144,7 +1151,7 @@ class ThreadTurns
      */
     private function advance(Thread $thread, TaskRun $run, ClaudeAccount $account): void
     {
-        $lock = Cache::lock("thread-turns:advance:{$run->id}", self::ADVANCE_LOCK_SECONDS);
+        $lock = self::advanceLock($run);
 
         if (! $lock->get()) {
             return;

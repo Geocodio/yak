@@ -747,7 +747,15 @@ export type ThreadNotice = {
     /** The viewer's confirmation on this thread publishes the waiting commits; set with `kind: 'publish_held'`. */
     canPublish?: boolean;
     /** The server that gives no answer: when it answered last, and the last push of the thread's work. Set with `kind: 'server_unreachable'`. */
-    server?: { name: string; lostAt: string; savedAt: string | null };
+    server?: {
+        name: string;
+        lostAt: string;
+        savedAt: string | null;
+        /** The sandbox has work of a private thread that is nowhere else, so a rebuild needs a confirmation. */
+        holdsOnlyCopy: boolean;
+        /** The first name of the owner when only they may rebuild and the viewer is somebody else. */
+        onlyOwner: string | null;
+    };
     /** The repository a moved request continues in; null while it waits for one. Set with `kind: 'moved'`, and with `restore_failed` when the sandbox is the main thread's. */
     repo?: string | null;
     /** The branch of the main thread whose sandbox failed to rebuild; set beside `repo` on a research sub-thread. */

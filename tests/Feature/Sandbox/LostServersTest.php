@@ -1,6 +1,9 @@
 <?php
 
 use App\Enums\GitHubVisibility;
+use App\Enums\RepositoryRole;
+use App\Enums\RestoreStepName;
+use App\Enums\RestoreStepStatus;
 use App\Enums\RunnerState;
 use App\Enums\SteeringMode;
 use App\Enums\TaskStatus;
@@ -11,9 +14,14 @@ use App\Enums\ThreadVisibility;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Exceptions\ThreadActionRefused;
+use App\Http\Resources\ThreadActionRunsData;
+use App\Http\Resources\ThreadNoticeData;
 use App\Jobs\AfterTurn\CollectTurnArtifactsJob;
+use App\Jobs\AfterTurn\FinishRunYakTurnJob;
+use App\Jobs\RetryThreadRestoreJob;
 use App\Jobs\RunYakJob;
 use App\Jobs\Sandboxes\DeleteUnnamedSandboxJob;
+use App\Jobs\Threads\EndLostSandboxTokensJob;
 use App\Jobs\Threads\RebuildElsewhereJob;
 use App\Models\ActionRun;
 use App\Models\AutomationRun;
@@ -25,10 +33,13 @@ use App\Models\SandboxTemplateCopy;
 use App\Models\SandboxWarmup;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadEvent;
+use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
+use App\Services\Remote\ActionRuns;
 use App\Services\Sandboxes\LostServers;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Sandboxes\TemplateCopies;
@@ -37,6 +48,7 @@ use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\IncusThreadSandboxManager;
+use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\RunnerRecovery;
 use App\Services\Threads\SandboxAddress;
 use App\Services\Threads\SandboxCapacity;
@@ -44,9 +56,14 @@ use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadChannel;
 use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadDriver;
+use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnFinisher;
+use App\Services\Threads\WipPreserver;
+use Illuminate\Http\Client\Request;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
+use Illuminate\Process\FakeProcessResult;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -54,6 +71,7 @@ use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
+use Symfony\Component\Process\Exception\ProcessTimedOutException as SymfonyTimedOut;
 use Tests\Support\FakeSessionFileSync;
 
 const LOST_GB = 1024 ** 3;
@@ -79,7 +97,7 @@ beforeEach(function (): void {
     $this->commands = [];
     $this->listed = '';
     $this->failsWith = [];
-    $this->onCopy = null;
+    $this->onCopy = $this->onFetch = null;
     Process::fake(function (PendingProcess $process) {
         $command = is_array($process->command) ? implode(' ', $process->command) : (string) $process->command;
         test()->commands = [...test()->commands, $command];
@@ -88,8 +106,17 @@ beforeEach(function (): void {
             (test()->onCopy)();
         }
 
+        if (str_contains($command, 'git fetch') && test()->onFetch !== null) {
+            (test()->onFetch)();
+        }
+
         foreach (test()->failsWith as $part => $error) {
             if (str_contains($command, $part)) {
+                if ($error === 'timeout') {
+                    $timedOut = new Symfony\Component\Process\Process(['incus']);
+                    throw new ProcessTimedOutException(new SymfonyTimedOut($timedOut->setTimeout(1), SymfonyTimedOut::TYPE_GENERAL), new FakeProcessResult);
+                }
+
                 return Process::result(errorOutput: $error, exitCode: 1);
             }
         }
@@ -122,6 +149,7 @@ function goesSilent(string $name = 'runner-1', int $seconds = 180): void
 {
     unset(app('test.reachable-servers')["broker:host@{$name}"]);
     SandboxServer::query()->where('name', $name)->update(['unreachable_since' => now()]);
+    Cache::forever(SandboxServers::silentSinceKey($name), now()->getTimestamp());
     test()->travel($seconds)->seconds();
 }
 
@@ -129,6 +157,7 @@ function returns(string $name = 'runner-1'): void
 {
     serverAnswers($name);
     SandboxServer::query()->where('name', $name)->update(['unreachable_since' => null]);
+    Cache::forget(SandboxServers::silentSinceKey($name));
 }
 
 /**
@@ -224,6 +253,51 @@ describe('while the server does not answer', function (): void {
             ->and($waiting->fresh()->blocked_reason)->toBe(ThreadBlockReason::ServerUnreachable)
             ->and($idle->fresh()->blocked_reason)->toBeNull()
             ->and($elsewhere->fresh()->blocked_reason)->toBeNull();
+    });
+
+    test('time in which Yak itself was away counts for neither limit', function (): void {
+        [$thread] = busyThreadOn(attributes: ['automation_run_id' => AutomationRun::factory()->create()->id]);
+        $look = function (int ...$waits): void {
+            foreach ($waits as $seconds) {
+                $this->travel($seconds)->seconds();
+                $this->artisan('yak:sandbox-servers')->assertSuccessful();
+            }
+        };
+        $look(5);
+
+        // Two gaps in a row: each look after one is the first look again.
+        $look(1200, 60, 1200, 60);
+
+        expect($thread->fresh()->blocked_reason)->toBeNull();
+        Queue::assertNotPushed(RebuildElsewhereJob::class);
+
+        $look(60);
+        expect($thread->fresh()->blocked_reason)->toBe(ThreadBlockReason::ServerUnreachable);
+
+        // Another gap while the thread is blocked starts the ten minutes again.
+        $look(1200, ...array_fill(0, 9, 60));
+        Queue::assertNotPushed(RebuildElsewhereJob::class);
+
+        $look(60);
+        Queue::assertPushed(RebuildElsewhereJob::class, 1);
+    });
+
+    test('a normal loss blocks after two minutes and moves an automation after ten, with one missed look in between', function (): void {
+        [$thread] = busyThreadOn(attributes: ['automation_run_id' => AutomationRun::factory()->create()->id]);
+        $this->travel(31)->seconds();
+        $blockedAfter = $movedAfter = null;
+
+        foreach (range(0, 11) as $minute) {
+            if ($minute !== 5) {
+                $this->artisan('yak:sandbox-servers')->assertSuccessful();
+            }
+
+            $blockedAfter ??= $thread->fresh()->blocked_reason === null ? null : $minute;
+            $movedAfter ??= Queue::pushed(RebuildElsewhereJob::class)->isEmpty() ? null : $minute;
+            $this->travel(60)->seconds();
+        }
+
+        expect([$blockedAfter, $movedAfter])->toBe([2, 10]);
     });
 
     test('an idle thread is blocked by its first wake, without a command', function (): void {
@@ -363,7 +437,8 @@ describe('the rebuild on another server', function (): void {
         app()->call([new RebuildElsewhereJob($action->id), 'handle']);
         app(ThreadDriver::class)->tick();
 
-        expect(saidToRunners($thread, 'turn'))->toHaveCount(1)
+        expect($action->fresh()->status)->toBe('done')
+            ->and(saidToRunners($thread, 'turn'))->toHaveCount(1)
             ->and($thread->fresh()->sandbox_host)->toBe('local');
     });
 
@@ -413,6 +488,41 @@ describe('the rebuild on another server', function (): void {
         app(ThreadTurns::class)->resumeWaiting();
 
         expect($thread->fresh()->sandbox_host)->toBe('local');
+    });
+
+    test('a job that stopped after the thread got its new sandbox lets the waiting turn go on', function (bool $hasTurn): void {
+        [$thread, $run] = busyThreadOn();
+        $hasTurn || $run->update(['turn_state' => TurnState::Completed, 'finished_at' => now()]);
+        goesSilent();
+        app(LostServers::class)->sweep();
+        $action = app(LostServers::class)->startRebuild($thread, null);
+        app(ThreadSandbox::class)->abandon($thread);
+        app(ThreadSandbox::class)->ensureAwake($thread->refresh());
+        expect($thread->fresh()->sandbox_host)->toBe('local');
+
+        app()->call([new RebuildElsewhereJob($action->id), 'handle']);
+
+        expect($action->fresh()->status)->toBe('done')
+            ->and($thread->fresh()->only('blocked_reason', 'sandbox_host'))->toBe(['blocked_reason' => null, 'sandbox_host' => 'local'])
+            ->and(saidToRunners($thread, 'turn'))->toHaveCount($hasTurn ? 1 : 0);
+        Queue::assertNotPushed(RetryThreadRestoreJob::class);
+    })->with([true, false]);
+
+    test('a turn that another worker starts right now is waited for', function (): void {
+        [$thread, $run] = busyThreadOn();
+        $run->forceFill(['turn_state' => TurnState::Pending, 'agent_started_at' => null])->save();
+        goesSilent();
+        app(LostServers::class)->sweep();
+        $starting = Cache::lock("thread-turns:advance:{$run->id}", 60);
+        $starting->get();
+
+        expect(rebuildsElsewhere($thread)->status)->toBe('pending')
+            ->and($thread->fresh()->sandbox_host)->toBe('runner-1');
+
+        $starting->release();
+        app()->call([Queue::pushed(RebuildElsewhereJob::class)->last(), 'handle']);
+        expect($thread->fresh()->sandbox_host)->toBe('local')
+            ->and(saidToRunners($thread, 'turn'))->toHaveCount(1);
     });
 
     test('a sandbox in use is waited for', function (): void {
@@ -475,6 +585,97 @@ describe('the rebuild on another server', function (): void {
     });
 });
 
+describe('what the old sandbox leaves behind', function (): void {
+    /** @return list<string> the tokens that GitHub was asked to end */
+    function endedTokens(): array
+    {
+        return Http::recorded(fn (Request $request): bool => $request->method() === 'DELETE')
+            ->map(fn (array $pair): string => substr($pair[0]->header('Authorization')[0], 7))->values()->all();
+    }
+
+    function gitHubGivesTokens(): void
+    {
+        config()->set('yak.channels.github', ['app_id' => '999', 'private_key' => testRsaKey(), 'installation_id' => 42] + (array) config('yak.channels.github'));
+        $minted = 0;
+        Http::fake([
+            'api.github.com/installation/token' => fn () => Http::response('', test()->revokes ? 204 : 503),
+            'api.github.com/app/installations/42/access_tokens' => function (Request $request) use (&$minted) {
+                return Http::response(isset($request['repositories'])
+                    ? ['token' => 'ghs_' . ++$minted, 'repository_selection' => 'selected', 'repositories' => array_map(fn (string $name): array => ['name' => $name], $request['repositories']), 'permissions' => $request['permissions']]
+                    : ['token' => 'ghs_installation', 'expires_at' => now()->addHour()->toIso8601String()], 201);
+            },
+            'api.github.com/app/installations/42' => Http::response(['account' => ['login' => 'acme'], 'permissions' => ['contents' => 'write', 'metadata' => 'read']]),
+            'api.github.com/installation/repositories*' => Http::response(['total_count' => 2, 'repositories' => array_map(fn (string $name): array => ['id' => crc32($name), 'full_name' => "acme/{$name}", 'name' => $name, 'default_branch' => 'main', 'clone_url' => "https://github.com/acme/{$name}.git", 'private' => true], ['widgets', 'gadgets'])]),
+        ]);
+    }
+
+    test('its GitHub tokens end before the thread lets go of it, those for its extra repositories too', function (): void {
+        $this->revokes = true;
+        gitHubGivesTokens();
+        // Another name makes the visibility unknown.
+        $this->repository->forceFill(['github_full_name' => 'acme/widgets'])->saveQuietly();
+        Repository::factory()->create(['slug' => 'gadgets', 'github_full_name' => 'acme/gadgets', 'github_visibility' => GitHubVisibility::Private]);
+        [$thread] = busyThreadOn();
+        ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'widgets']);
+        ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'gadgets', 'role' => RepositoryRole::Changes, 'branch' => 'yak/work']);
+        app(ThreadGitHubCredentials::class)->install($thread);
+        goesSilent();
+        $this->commands = [];
+        $hostAtRevoke = [];
+        Http::globalRequestMiddleware(function ($request) use ($thread, &$hostAtRevoke) {
+            if ($request->getMethod() === 'DELETE') {
+                $hostAtRevoke[] = $thread->fresh()->sandbox_host;
+            }
+
+            return $request;
+        });
+
+        app(ThreadSandbox::class)->abandon($thread);
+
+        $given = Http::recorded(fn (Request $request): bool => isset($request['repositories']));
+        expect($given->first()[0]['repositories'])->toEqualCanonicalizing(['widgets', 'gadgets'])
+            ->and(endedTokens())->toEqualCanonicalizing(['ghs_1', 'ghs_2'])
+            ->and($hostAtRevoke)->toBe(['runner-1', 'runner-1'])
+            ->and($this->commands)->toBe([]);
+        Queue::assertNotPushed(EndLostSandboxTokensJob::class);
+    });
+
+    test('a token that GitHub does not end now is ended by a job, and never one of the new sandbox', function (): void {
+        $this->revokes = false;
+        gitHubGivesTokens();
+        $this->repository->forceFill(['github_full_name' => 'acme/widgets'])->saveQuietly();
+        [$thread] = busyThreadOn();
+        app(ThreadGitHubCredentials::class)->install($thread);
+        goesSilent();
+        app(LostServers::class)->sweep();
+
+        expect(rebuildsElsewhere($thread)->status)->toBe('done')
+            ->and($thread->fresh()->sandbox_host)->toBe('local');
+        $job = Queue::pushed(EndLostSandboxTokensJob::class)->sole();
+        expect(fn () => app()->call([$job, 'handle']))->toThrow(RuntimeException::class);
+
+        $this->revokes = true;
+        $before = count(endedTokens());
+        app()->call([$job, 'handle']);
+
+        expect(array_slice(endedTokens(), $before))->toEqualCanonicalizing(['ghs_1', 'ghs_2']);
+    });
+
+    test('the failed push of work that is gone does not count for the new sandbox', function (string $error): void {
+        [$thread] = busyThreadOn(attributes: ['unpushed_commits_error' => $error, 'unpushed_commits_attempts' => 3, 'unpushed_commits_at' => now(), 'visibility' => ThreadVisibility::Private]);
+        [$child] = busyThreadOn(attributes: ['sandbox_container' => $thread->sandbox_container, 'parent_thread_id' => $thread->id, 'root_thread_id' => $thread->id, 'kind' => ThreadKind::Research, 'unpushed_commits_error' => $error]);
+        Cache::put("wip-preserver:failure:{$thread->id}", ['text' => 'The push failed', 'pushed' => [0 => null]], 3600);
+        goesSilent();
+
+        app(ThreadSandbox::class)->abandon($thread);
+
+        expect($thread->fresh()->only('unpushed_commits_error', 'unpushed_commits_attempts', 'unpushed_commits_at'))->toBe(['unpushed_commits_error' => null, 'unpushed_commits_attempts' => 0, 'unpushed_commits_at' => null])
+            ->and($child->fresh()->unpushed_commits_error)->toBeNull()
+            ->and(WipPreserver::lastFailure($thread))->toBeNull()
+            ->and(ThreadPublishGuard::hasHeldWork($thread->fresh()))->toBeFalse();
+    })->with(['The push failed', ThreadPublishGuard::HELD_MESSAGE]);
+});
+
 describe('the button', function (): void {
     test('it belongs to people who may write in the thread, and starts nothing in the request', function (): void {
         [$thread] = busyThreadOn(attributes: ['visibility' => ThreadVisibility::Team]);
@@ -500,6 +701,66 @@ describe('the button', function (): void {
         [$thread] = busyThreadOn(attributes: ['visibility' => ThreadVisibility::Private]);
 
         $this->actingAs(User::factory()->create())->post(route('threads.rebuild-elsewhere', $thread))->assertNotFound();
+    });
+});
+
+describe('the only copy of the work of a private thread', function (): void {
+    beforeEach(function (): void {
+        $this->owner = User::factory()->create(['name' => 'Ada Lovelace']);
+        $this->private = ['visibility' => ThreadVisibility::Private, 'owner_user_id' => $this->owner->id, 'created_by_user_id' => $this->owner->id];
+    });
+
+    test('is what the last saved push and the published branch do not have', function (Closure $attributes, bool $isSaving, bool $isOnlyCopy): void {
+        [$thread, $run] = busyThreadOn(attributes: [...$this->private, ...$attributes()]);
+
+        if ($isSaving) {
+            $run->forceFill(['turn_state' => TurnState::Completed, 'finished_at' => now(), 'saving_since' => now()])->save();
+        }
+
+        expect(app(LostServers::class)->holdsOnlyCopy($thread->refresh()))->toBe($isOnlyCopy);
+    })->with([
+        'commits held back' => [fn () => ['unpushed_commits_error' => ThreadPublishGuard::HELD_MESSAGE], false, true],
+        'a push that failed after the owner agreed' => [fn () => ['unpushed_commits_error' => 'The push failed', 'publish_acknowledged_at' => now()], false, true],
+        'a finished turn that waits to be saved' => [fn () => [], true, true],
+        'nothing but a turn that runs again' => [fn () => [], false, false],
+        'a thread of the team' => [fn () => ['visibility' => ThreadVisibility::Team, 'unpushed_commits_error' => 'The push failed'], false, false],
+    ]);
+
+    test('the notice says so, and names the owner to everybody else', function (): void {
+        [$thread] = busyThreadOn(attributes: [...$this->private, 'unpushed_commits_error' => ThreadPublishGuard::HELD_MESSAGE]);
+        goesSilent();
+        app(LostServers::class)->sweep();
+        $thread->refresh();
+        $warning = 'This thread has work that is not published. The only copy is on runner-1. If you rebuild, that work is lost.';
+
+        $mine = ThreadNoticeData::for($thread, $this->owner);
+        $others = ThreadNoticeData::for($thread, User::factory()->create());
+
+        expect($mine['body'])->toEndWith("this thread continues by itself. {$warning}")
+            ->and($mine['server'])->toMatchArray(['holdsOnlyCopy' => true, 'onlyOwner' => null])
+            ->and($others['body'])->toEndWith("{$warning} Only Ada can rebuild it.")
+            ->and($others['server'])->toMatchArray(['holdsOnlyCopy' => true, 'onlyOwner' => 'Ada']);
+    });
+
+    test('goes only when the owner says that it may', function (): void {
+        [$thread] = busyThreadOn(attributes: [...$this->private, 'unpushed_commits_error' => ThreadPublishGuard::HELD_MESSAGE]);
+        [$child] = busyThreadOn(attributes: ['sandbox_container' => $thread->sandbox_container, 'parent_thread_id' => $thread->id, 'root_thread_id' => $thread->id, 'kind' => ThreadKind::Research]);
+        goesSilent();
+        app(LostServers::class)->sweep();
+        $driver = User::factory()->create();
+        $thread->shares()->create(['user_id' => $driver->id]);
+
+        foreach ([$thread, $child] as $page) {
+            $this->actingAs($this->owner)->post(route('threads.rebuild-elsewhere', $page))
+                ->assertSessionHas('error', 'This thread has work that is not published. The only copy is on runner-1. If you rebuild, that work is lost.');
+            $this->actingAs($driver)->post(route('threads.rebuild-elsewhere', $page), ['loses_unpublished_work' => true])
+                ->assertSessionHas('error', 'Only Ada can rebuild it.');
+        }
+
+        Queue::assertNotPushed(RebuildElsewhereJob::class);
+
+        $this->actingAs($this->owner)->post(route('threads.rebuild-elsewhere', $thread), ['loses_unpublished_work' => true])->assertSessionMissing('error');
+        Queue::assertPushed(RebuildElsewhereJob::class, 1);
     });
 });
 
@@ -560,6 +821,164 @@ describe('a thread of an automation', function (): void {
     ]);
 });
 
+describe('a finished turn whose changes were not pushed yet', function (): void {
+    /**
+     * @param  array<string, mixed>  $attributes
+     * @return array{0: Thread, 1: TaskRun}
+     */
+    function unsavedTurn(array $attributes = []): array
+    {
+        [$thread, $run] = busyThreadOn(attributes: $attributes);
+        $run->forceFill(['turn_state' => TurnState::Completed, 'finished_at' => now(), 'saving_since' => now(), 'completion_dispatched_at' => now()])->save();
+
+        return [$thread, $run];
+    }
+
+    /** @return list<string> what the thread says is lost: the server that each line names */
+    function lostChangesLines(Thread $thread): array
+    {
+        return ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'action')->get()
+            ->where('payload.kind', 'changes.lost')->pluck('payload.text')->values()->all();
+    }
+
+    test('its task ends as failed with the reason, and the thread says so', function (bool $isOfAutomation): void {
+        [$thread, $run] = unsavedTurn($isOfAutomation ? ['automation_run_id' => AutomationRun::factory()->create()->id] : []);
+        goesSilent(seconds: 610);
+        $finisher = (new FinishRunYakTurnJob($run->id))->withFakeQueueInteractions();
+        app()->call([$finisher, 'handle']);
+        $finisher->assertReleased(60);
+        expect(lostChangesLines($thread))->toBe([]);
+
+        if ($isOfAutomation) {
+            app(LostServers::class)->sweep();
+            app()->call([Queue::pushed(RebuildElsewhereJob::class)->sole(), 'handle']);
+        } else {
+            rebuildsElsewhere($thread);
+        }
+
+        app()->call([Queue::pushed(RetryThreadRestoreJob::class)->sole()->withFakeQueueInteractions(), 'handle']);
+        $this->commands = [];
+        app()->call([(new FinishRunYakTurnJob($run->id))->withFakeQueueInteractions(), 'handle']);
+
+        expect(lostChangesLines($thread))->toBe(['runner-1'])
+            ->and($run->task->fresh()->status)->toBe(TaskStatus::Failed)
+            ->and($run->task->fresh()->error_log)->toBe('The changes of the last turn were on runner-1. That server stopped answering, so they are lost.')
+            ->and($run->fresh()->only('turn_state', 'saving_since'))->toBe(['turn_state' => TurnState::Completed, 'saving_since' => null])
+            ->and($thread->fresh()->unpushed_commits_error)->toBeNull()
+            ->and(ranFor('git push'))->toBe([])
+            ->and(saidToRunners($thread, 'turn'))->toBe([]);
+    })->with(['a person rebuilds' => [false], 'an automation rebuilds' => [true]]);
+
+    test('the thread says so too when the push had failed, and says nothing when all was saved', function (?string $error, array $lines): void {
+        [$thread, $run] = unsavedTurn(['unpushed_commits_error' => $error]);
+        $run->forceFill(['saving_since' => null])->save();
+        goesSilent();
+
+        app(ThreadSandbox::class)->abandon($thread);
+
+        expect(lostChangesLines($thread))->toBe($lines);
+    })->with([['The push failed', ['runner-1']], [null, []]]);
+
+    test('a turn that ends in the new sandbox finishes as always', function (): void {
+        [$thread, $run] = busyThreadOn();
+        goesSilent();
+        app(LostServers::class)->sweep();
+        rebuildsElsewhere($thread);
+        $this->travel(1)->minutes();
+        $run->refresh()->forceFill(['turn_state' => TurnState::Completed, 'finished_at' => now(), 'saving_since' => now()])->save();
+
+        expect(LostServers::serverOfLostChanges($run))->toBeNull();
+    });
+});
+
+describe('a research sub-thread that works in the sandbox of its parent', function (): void {
+    /**
+     * An idle parent, and a sub-thread in the middle of a turn in the same sandbox.
+     *
+     * @param  array<string, mixed>  $attributes
+     * @return array{0: Thread, 1: Thread, 2: TaskRun}
+     */
+    function parentWithBusyResearch(array $attributes = []): array
+    {
+        $parent = Thread::factory()->create(['repo' => 'widgets', 'branch' => 'yak/work', 'claude_account_id' => ClaudeAccount::factory()->create()->id]);
+        $sandbox = ['sandbox_host' => 'runner-1', 'sandbox_container' => "yak-thread-{$parent->id}", 'sandbox_ip' => '10.101.0.7', 'sandbox_state' => ThreadSandboxState::Running];
+        $parent->forceFill([...$sandbox, ...$attributes])->save();
+        [$child, $run] = busyThreadOn(attributes: [...$sandbox, 'parent_thread_id' => $parent->id, 'root_thread_id' => $parent->id, 'kind' => ThreadKind::Research]);
+
+        return [$parent->refresh(), $child, $run];
+    }
+
+    test('an automation whose main thread is idle rebuilds for it', function (): void {
+        [$parent, $child, $run] = parentWithBusyResearch(['automation_run_id' => AutomationRun::factory()->create()->id]);
+        goesSilent(seconds: 610);
+
+        app(LostServers::class)->sweep();
+
+        expect($parent->fresh()->blocked_reason)->toBe(ThreadBlockReason::ServerUnreachable)
+            ->and($child->fresh()->blocked_reason)->toBeNull();
+        $job = Queue::pushed(RebuildElsewhereJob::class)->sole();
+        app()->call([$job, 'handle']);
+
+        expect(ActionRun::query()->findOrFail($job->actionRunId)->subject_id)->toBe($parent->id)
+            ->and($child->fresh()->sandbox_host)->toBeNull()
+            ->and($run->fresh()->turn_state)->toBe(TurnState::Pending);
+    });
+
+    test('the saved work in its notice is that of the thread the sandbox belongs to', function (): void {
+        [$parent, $child] = parentWithBusyResearch(['work_saved_at' => now()->subHour()]);
+        $child->update(['work_saved_at' => null]);
+        goesSilent();
+        app(LostServers::class)->sweep();
+
+        expect(ThreadNoticeData::for($child->fresh())['server']['savedAt'])->toBe($parent->fresh()->work_saved_at->toIso8601String());
+    });
+
+    test('its page says so while its turn runs, and the lost time does not count for that turn', function (): void {
+        [$parent, $child, $run] = parentWithBusyResearch();
+        goesSilent(seconds: 3600);
+        $revision = $child->fresh()->page_revision;
+        app(LostServers::class)->sweep();
+
+        expect(ThreadNoticeData::for($child->fresh())['kind'] ?? null)->toBe('server_unreachable')
+            ->and($child->fresh()->page_revision)->not->toBe($revision);
+
+        returns();
+        $revision = $child->fresh()->page_revision;
+        app(LostServers::class)->continueReturned();
+
+        expect($parent->fresh()->blocked_reason)->toBeNull()
+            ->and(ThreadNoticeData::for($child->fresh()))->toBeNull()
+            ->and($child->fresh()->page_revision)->not->toBe($revision)
+            ->and($run->fresh()->agent_started_at->eq(now()))->toBeTrue();
+    });
+});
+
+test('a rebuild shows on the page of each thread in the sandbox, wherever it was pressed', function (): void {
+    $parent = Thread::factory()->create(['repo' => 'widgets', 'branch' => 'yak/work']);
+    $sandbox = ['sandbox_host' => 'runner-1', 'sandbox_container' => "yak-thread-{$parent->id}", 'sandbox_state' => ThreadSandboxState::Running];
+    $parent->forceFill($sandbox)->save();
+    [$child] = busyThreadOn(attributes: [...$sandbox, 'parent_thread_id' => $parent->id, 'root_thread_id' => $parent->id, 'kind' => ThreadKind::Research]);
+    goesSilent();
+    app(LostServers::class)->sweep();
+    $revision = $child->fresh()->page_revision;
+
+    $run = app(LostServers::class)->startRebuild($child, null);
+
+    expect(ThreadActionRunsData::for($child, null)[RebuildElsewhereJob::KIND]['status'] ?? null)->toBe('pending')
+        ->and($child->fresh()->page_revision)->toBeGreaterThan($revision);
+
+    $revision = $child->fresh()->page_revision;
+    $run->fail('Yak could not leave the lost server.');
+
+    expect(ThreadActionRunsData::for($child, null)[RebuildElsewhereJob::KIND]['status'] ?? null)->toBe('failed')
+        ->and(ThreadActionRunsData::for($parent, null)[RebuildElsewhereJob::KIND]['status'] ?? null)->toBe('failed')
+        ->and($child->fresh()->page_revision)->toBeGreaterThan($revision);
+
+    // Another action of the main thread stays on its own page.
+    ActionRuns::start($parent, 'thread.close', null);
+    expect(ThreadActionRunsData::for($child, null))->not->toHaveKey('thread.close');
+});
+
 describe('a message to a thread on a silent server', function (): void {
     test('it waits, and runs once when the server is back', function (RunnerState $runnerState): void {
         [$thread, $run] = busyThreadOn(attributes: ['runner_state' => $runnerState]);
@@ -601,6 +1020,34 @@ describe('a message to a thread on a silent server', function (): void {
             ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped)
             ->and($thread->fresh()->blocked_reason)->toBe($isKnownSilent ? ThreadBlockReason::ServerUnreachable : null);
     })->with([true, false]);
+
+    test('a failed start is tried once more in each cut, however far apart, and never twice for its own command', function (): void {
+        $thread = Thread::factory()->create(['repo' => 'widgets', 'branch' => 'yak/work', 'claude_account_id' => ClaudeAccount::factory()->create()->id, 'sandbox_host' => 'runner-1', 'sandbox_container' => 'yak-thread-5', 'sandbox_state' => ThreadSandboxState::Stopped]);
+        $task = YakTask::factory()->pending()->create(['thread_id' => $thread->id, 'repo' => 'widgets']);
+        $isReleased = function () use ($task): bool {
+            $job = (new RunYakJob($task->fresh()))->withFakeQueueInteractions();
+            app()->call([$job, 'handle']);
+
+            return $job->job->isReleased();
+        };
+
+        // Two cuts in a few minutes: the second one gets its own try.
+        foreach (range(1, 2) as $ignored) {
+            $this->failsWith = ['runner-1:' => 'Error: connection refused'];
+            expect($isReleased())->toBeTrue();
+            goesSilent(seconds: 40);
+            expect($isReleased())->toBeTrue();
+            returns();
+            app(LostServers::class)->continueReturned();
+        }
+
+        // Without a silence the second failure counts, also when the job waited a long time in between.
+        expect($isReleased())->toBeTrue();
+        $this->travel(20)->minutes();
+        serverAnswers('runner-1');
+        expect($isReleased())->toBeFalse()
+            ->and($task->fresh()->status)->toBe(TaskStatus::Failed);
+    });
 
     test('the tries of the first half minute, when each command fails, count as one', function (): void {
         [$thread, $run] = busyThreadOn(attributes: ['runner_state' => RunnerState::None, 'sandbox_state' => ThreadSandboxState::Stopped]);
@@ -669,6 +1116,104 @@ test('files of a turn that ended before the silence are collected when the serve
     app()->call([$job, 'handle']);
     $job->assertNotReleased();
     expect(ranFor('.yak-artifacts'))->not->toBe([]);
+});
+
+describe('a restore whose server goes away', function (): void {
+    /** A thread on the runner whose restore made the sandbox and has the other steps to do. */
+    function halfRestoredThread(): Thread
+    {
+        $thread = Thread::factory()->create(['repo' => 'widgets', 'branch' => 'yak/work', 'claude_account_id' => ClaudeAccount::factory()->create()->id]);
+        $thread->forceFill(['sandbox_host' => 'runner-1', 'sandbox_container' => "yak-thread-{$thread->id}", 'sandbox_ip' => '10.101.0.7', 'sandbox_state' => ThreadSandboxState::Running])->save();
+
+        foreach (RestoreStepName::cases() as $name) {
+            $thread->restoreSteps()->create(['position' => $name->position(), 'step' => $name, 'status' => $name === RestoreStepName::CreateSandbox ? RestoreStepStatus::Succeeded : RestoreStepStatus::Pending]);
+        }
+
+        return $thread->refresh();
+    }
+
+    test('it waits and goes on by itself when the server is back', function (string $error, bool $isKnownSilent): void {
+        $thread = halfRestoredThread();
+        $this->failsWith = ['git fetch' => $error];
+        // The last reading still counts when the command fails.
+        $this->onFetch = fn () => $isKnownSilent ? goesSilent(seconds: 0) : null;
+
+        expect(app(ThreadSandbox::class)->ensureAwake($thread)->restoring)->toBeTrue()
+            ->and($thread->fresh()->blocked_reason)->toBe(ThreadBlockReason::ServerUnreachable)
+            ->and($thread->restoreSteps()->where('status', RestoreStepStatus::Failed)->exists())->toBeFalse();
+
+        $this->failsWith = [];
+        $this->onFetch = null;
+        $this->travel(40)->seconds();
+        returns();
+        app(LostServers::class)->continueReturned();
+
+        expect($thread->fresh()->blocked_reason)->toBeNull();
+        app()->call([Queue::pushed(RetryThreadRestoreJob::class)->sole()->withFakeQueueInteractions(), 'handle']);
+        expect($thread->fresh()->hasUnfinishedRestore())->toBeFalse()
+            ->and(ranFor('git fetch'))->toHaveCount(2);
+    })->with([
+        'a command that was cut' => ['Error: websocket: close 1006 (abnormal closure): unexpected EOF'],
+        'a refused connection' => ['Error: Get "https://10.9.0.2:8443": dial tcp 10.9.0.2:8443: connect: connection refused'],
+        'no way there' => ['Error: Get "https://10.9.0.2:8443": dial tcp 10.9.0.2:8443: i/o timeout'],
+        'a command that ran out of time' => ['timeout'],
+    ])->with(['silent at once' => [true], 'silent when the last reading is old' => [false]]);
+
+    test('a waiting turn starts after it', function (): void {
+        $thread = halfRestoredThread();
+        waitingMessage($thread);
+        $this->failsWith = ['git fetch' => 'Error: connection refused'];
+        app(ThreadSandbox::class)->ensureAwake($thread);
+        $this->failsWith = [];
+        returns();
+
+        app(ThreadDriver::class)->tick();
+        $this->travel(11)->seconds();
+        serverAnswers('runner-1');
+        app(ThreadDriver::class)->tick();
+
+        expect($thread->fresh()->blocked_reason)->toBeNull()
+            ->and(saidToRunners($thread, 'turn'))->toHaveCount(1);
+        Queue::assertNotPushed(RetryThreadRestoreJob::class);
+    });
+
+    test('after a cut that is over at once the step runs once more', function (int $failures, ?ThreadBlockReason $reason): void {
+        $thread = halfRestoredThread();
+        $this->failsWith = ['git fetch' => 'Error: websocket: close 1006 (abnormal closure): unexpected EOF'];
+        $this->onFetch = function () use ($failures): void {
+            if (count(ranFor('git fetch')) > $failures) {
+                $this->failsWith = [];
+            }
+        };
+        Sleep::whenFakingSleep(fn () => serverAnswers('runner-1'));
+
+        expect(app(ThreadSandbox::class)->ensureAwake($thread)->ready)->toBe($reason === null)
+            ->and($thread->fresh()->blocked_reason)->toBe($reason)
+            ->and(ranFor('git fetch'))->toHaveCount(2);
+    })->with(['once' => [1, null], 'again' => [2, ThreadBlockReason::RestoreFailed]]);
+
+    test('a step that failed by its own command stops the restore as before', function (): void {
+        $thread = halfRestoredThread();
+        $this->failsWith = ['git fetch' => 'fatal: could not read from remote repository'];
+
+        app(ThreadSandbox::class)->ensureAwake($thread);
+
+        expect($thread->fresh()->blocked_reason)->toBe(ThreadBlockReason::RestoreFailed)
+            ->and(ranFor('git fetch'))->toHaveCount(1);
+        Sleep::assertNeverSlept();
+    });
+
+    test('a failure on the main server stops the restore at once', function (): void {
+        $thread = halfRestoredThread();
+        $thread->forceFill(['sandbox_host' => 'local'])->save();
+        $this->failsWith = ['git fetch' => 'Error: websocket: connection closed'];
+
+        app(ThreadSandbox::class)->ensureAwake($thread);
+
+        expect($thread->fresh()->blocked_reason)->toBe(ThreadBlockReason::RestoreFailed)
+            ->and(ranFor('git fetch'))->toHaveCount(1);
+        Sleep::assertNeverSlept();
+    });
 });
 
 describe('sandboxes that no thread names', function (): void {
