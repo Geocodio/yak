@@ -44,6 +44,7 @@ it('sends the proposal only to who may turn it on, and only that a private one i
             ->and($card['repositories'])->toBe(['acme/app'])
             ->and($card['url'])->toBe(route('automations.show', $automation))
             ->and($card['canTurnOn'])->toBeTrue()
+            ->and($card['currentRules'])->toBeNull()
             ->and($card['tellsOthers'])->toBe(['Grace'])
             ->and($card['hasTeamAccount'])->toBeFalse()
             ->and($card['triggerText'])->toBeNull()
@@ -73,9 +74,28 @@ it('sends the proposal only to who may turn it on, and only that a private one i
 
             $card = ThreadAutomationData::for($this->thread, $this->person);
 
-            expect($card['canTurnOn'])->toBe($canTurnOn)->and($card['proposal'] !== null)->toBe($canTurnOn);
+            // A paused automation turns on again as it is now, not as it was proposed once.
+            expect($card['canTurnOn'])->toBe($canTurnOn)->and($card['proposal'])->toBeNull();
         })->call($this, ...array_values(is_array($row) ? $row : [$row]));
     }
+
+    ($this->nextScenario)();
+    (function (): void {
+        boardAreaProposed([
+            'is_draft' => false, 'is_active' => false, 'paused_reason' => 'Paused.',
+            'proposal' => ['steps' => ['value' => [['step' => 'old_step', 'settings' => [], 'reason' => 'Then.']], 'reason' => null]],
+            'repository_mode' => 'all', 'steps' => [['step' => 'script', 'settings' => ['code' => 'echo secret']]], 'outcomes' => ['branch_pushes' => 'by_itself'],
+            'start_mode' => 'by_itself', 'daily_limit' => 2, 'guardrails' => ['runs_per_day' => 9, 'threads_per_run' => 1, 'repositories' => ['acme/hidden' => ['runs_per_day' => 1]]],
+        ]);
+
+        // What it does now, without the code of a step or the name of a repository in its limits.
+        expect(ThreadAutomationData::for($this->thread, $this->person)['currentRules'])->toEqual([
+            'repos' => ['value' => ['mode' => 'all', 'slugs' => []], 'reason' => null],
+            'steps' => ['value' => [['step' => 'script', 'reason' => null]], 'reason' => null],
+            'outcomes' => ['value' => [['level' => null, 'kind' => 'branch_pushes', 'mode' => 'by_itself', 'reason' => null]], 'reason' => null],
+            'guardrails' => ['value' => ['runs_per_day' => 2, 'threads_per_run' => 1, 'start_mode' => 'by_itself'], 'reason' => null],
+        ]);
+    })->call($this);
 
     ($this->nextScenario)();
     (function (): void {

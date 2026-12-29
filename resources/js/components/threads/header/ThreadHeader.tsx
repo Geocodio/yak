@@ -1,6 +1,6 @@
 import { ConfirmDialog, Menu, cn, toast, type MenuItemSpec } from '@geocodio/console-ui';
 import { Link, router, usePage } from '@inertiajs/react';
-import { AlarmClock, AppWindowMac, ArrowLeft, Ban, Bot, Copy, Files, Hammer, Hand, Lightbulb, Link2, SquareCheck, MessageSquareCode, Moon, MoreHorizontal, MoveRight, PanelRight, Pencil, RotateCcw, ScanSearch, Share2, Star, Terminal, Trash2, Video, X, XCircle, type LucideIcon } from 'lucide-react';
+import { AlarmClock, AppWindowMac, ArrowLeft, Ban, Bot, Copy, Files, Hammer, Hand, Lightbulb, Link2, Monitor, SquareCheck, MessageSquareCode, Moon, MoreHorizontal, MoveRight, PanelRight, Pencil, RotateCcw, ScanSearch, Share2, Star, Trash2, Video, X, XCircle, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { YakButton } from '@/ask/YakButton';
 import { THREAD_GROUP, headerActions } from '@/commandPalette/threadPageActions';
@@ -25,6 +25,7 @@ import { ClaimButton, useClaimThread } from '@/components/threads/claim/ClaimBut
 import { ShareThreadDialog } from '@/components/threads/share/ShareThreadDialog';
 import { VisibilityBadge } from '@/components/threads/share/VisibilityBadge';
 import { SnoozePopover, SnoozeSheet, SnoozedLine } from '@/components/threads/snooze/SnoozeMenu';
+import { canTeleportThread, teleportLabel } from '@/components/threads/teleport/canTeleportThread';
 import { OnComputerBadge } from '@/components/threads/teleport/OnComputerBadge';
 import { breadcrumbParent } from '@/components/threads/header/breadcrumbParent';
 import { refreshThreadList, toggleStar } from '@/lib/threadStar';
@@ -64,6 +65,8 @@ type Props = {
     onOpenChanges: () => void;
     /** Opens the move-to-another-repository dialog. */
     onMove: () => void;
+    /** Opens the dialog that moves the thread to the person's computer, or back to Yak. */
+    onTeleport: () => void;
     /** The label of the progress step that failed, if any; it gives the phone's stopped pill its reason. */
     failedStepLabel?: string | null;
     /** The request waits for a worker, such as right after a retry. */
@@ -97,13 +100,13 @@ function copyThreadLink(threadId: string): void {
     );
 }
 
-const VIEW_ICONS: Record<string, LucideIcon> = { files: Files, terminal: Terminal, agents: Bot, review: ScanSearch };
+const VIEW_ICONS: Record<string, LucideIcon> = { files: Files, agents: Bot, review: ScanSearch };
 
 /** The ways on from an idea are quiet: none of them is what the person has to do next. */
 const IDEA_BUTTON = 'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[8px] border border-hair bg-panel px-3 text-[13px] font-medium text-body transition-colors duration-150 hover:bg-panel-2 disabled:cursor-default disabled:opacity-60 motion-reduce:transition-none';
 
 /** The thread page header: title and state, the line under it, the views, the pull requests, and the menu. A control stands here while it helps; the menu has the others. */
-export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCount, isRailOpen, onSelectDock, onToggleRail, onOpenChanges, onMove, failedStepLabel = null, isQueued = false, ownRequest = null, takenOver = null, isLegacy = false, isIdea = false, hasIdeaPage = false, following = null, onFollow }: Props) {
+export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCount, isRailOpen, onSelectDock, onToggleRail, onOpenChanges, onMove, onTeleport, failedStepLabel = null, isQueued = false, ownRequest = null, takenOver = null, isLegacy = false, isIdea = false, hasIdeaPage = false, following = null, onFollow }: Props) {
     const { thread, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, notice, composer, stackParent, request, actions: threadActions, coOwner, stopped, familyPullRequests, reviews, familyLinearIssues, board, openQuestions, question } = page;
     const hasPendingLinearRun = Object.entries(useThreadRuns()).some(([kind, run]) => run.status === 'pending' && kind.startsWith('linear-issue.'));
     useLiveProps({ channel: null, props: ['actionRuns', 'familyLinearIssues', 'linearIssueCheck'], isWaiting: hasPendingLinearRun });
@@ -311,6 +314,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
             ...(canDrive && isOpen && hasPullRequestFamily && pullRequest !== null ? [{ key: 'record', label: isRecording ? 'Recording walkthrough' : 'Record walkthrough', icon: <Video size={14} />, disabled: isRecording || thread.runnerState === 'busy', onSelect: () => requestWalkthrough(thread.id, 'record_walkthrough', false), testId: 'record-walkthrough' }] : []),
             ...(idea !== undefined && canDrive && !(isIdea && isDesktop) ? [{ key: 'rest', label: 'Let it rest', icon: <Moon size={14} />, onSelect: () => setIsPickingRest(true), testId: 'thread-menu-rest' }] : []),
             ...(threadActions.canRequestReview ? [{ key: 'request-review', label: 'Request review', icon: <MessageSquareCode size={14} />, onSelect: () => setConfirming('requestReview'), testId: 'thread-menu-request-review' }] : []),
+            ...(!isIdea && canTeleportThread(page.teleport) ? [{ key: 'teleport', label: teleportLabel(page.teleport), icon: <Monitor size={14} />, onSelect: onTeleport, testId: 'thread-menu-teleport' }] : []),
             ...(threadActions.canMove ? [{ key: 'move', label: 'Move to another repository', icon: <MoveRight size={14} />, onSelect: onMove, testId: 'thread-menu-move' }] : []),
             ...(threadActions.canCancel ? [{ key: 'cancel', label: 'Cancel', icon: <Ban size={14} />, danger: true, onSelect: () => setConfirming('cancel'), testId: 'thread-menu-cancel' }] : []),
         ],

@@ -2,7 +2,7 @@ import { Checkbox, cn } from '@geocodio/console-ui';
 import { router } from '@inertiajs/react';
 import { AppWindow, Clapperboard, Files, GitPullRequest, MessageCircleQuestion, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
-import { goToQuestions } from '@/components/threads/cards/questionPin';
+import { goToCard } from '@/components/threads/cards/questionPin';
 import { update } from '@/routes/threads/checklist';
 import { leavePage } from '@/threads/dock/panelFrame';
 import type { ChecklistItem } from '@/types/redesign';
@@ -44,7 +44,7 @@ export function ChecklistCard({ items, threadId, canTick, showsNames, onOpenPane
     };
 
     const show = (item: ChecklistItem) => {
-        if (item.target === 'question' && goToQuestions()) {
+        if (item.target === 'question' && goToCard()) {
             return;
         }
 

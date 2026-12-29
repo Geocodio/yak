@@ -19,6 +19,7 @@ use App\Services\McpServerReader;
 use App\Services\Threads\YakToolRouter;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Inertia\Testing\AssertableInertia as Assert;
 
 require_once __DIR__ . '/Helpers.php';
 
@@ -230,6 +231,20 @@ it('turns a proposal on only after checking it again', function (): void {
 
             expect($draft->refresh()->is_active)->toBeTrue()
                 ->and(AutomationMemoryVersion::query()->pluck('content', 'repository')->all())->toBe(['acme/app' => 'Known: lint takes a minute.']);
+        },
+        'sends the secret address of a proposed call automation to the thread once' => function (): void {
+            $thread = ($this->setup)();
+            ($this->propose)($thread, ['trigger' => 'call', 'schedule' => null, 'repo' => 'acme/app']);
+            $draft = Automation::query()->sole();
+            $page = route('threads.show', $thread);
+
+            $this->from($page);
+            ($this->turnOn)($draft)->assertSessionDoesntHaveErrors()->assertRedirect($page);
+
+            $this->get($page)->assertInertia(fn (Assert $inertia) => $inertia
+                ->where('automationCard.isActive', true)
+                ->where('flash.callUrl', fn (string $url): bool => hash('sha256', basename($url)) === $draft->refresh()->call_token_hash));
+            $this->get($page)->assertInertia(fn (Assert $inertia) => $inertia->missing('flash.callUrl'));
         },
         'checks the proposal again at turn on and refuses a stale one' => function (): void {
             ($this->propose)(($this->setup)(), ['repos' => ['mode' => 'one', 'slugs' => ['acme/api']], 'write_tools_wanted' => [['name' => 'tracker.create_issue', 'reason' => 'x']]]);

@@ -151,5 +151,7 @@ export type AutomationCard = { id: string; name: string; isActive: true; url: st
     url: string;
     /** What the setup run wrote with its reasons, null for a draft from before they existed. */
     proposal: AutomationProposal | null;
+    /** What a paused automation does now, without reasons; null for a draft. */
+    currentRules: AutomationProposal | null;
     repositories: string[];
 };
