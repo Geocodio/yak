@@ -49,6 +49,24 @@ class ReviewCopyCases
             && in_array($copy->status, [DeploymentStatus::Running, DeploymentStatus::Hibernated], true);
     }
 
+    /**
+     * The same question for the job, once it is about to set up a case: the person can have picked it while the copy woke
+     * up. The case stays, and the copy that starts over shows it.
+     */
+    public function startsOver(ReviewCopy $copy): bool
+    {
+        $state = $copy->fresh()->review_state ?? [];
+
+        if (($state['opened'] ?? false) !== true || isset($state['saved']) || ($state['case']['status'] ?? null) !== 'setting') {
+            return false;
+        }
+
+        $this->copies->restart($copy, keepsCommit: true);
+        $copy->putState(['case' => $state['case']]);
+
+        return true;
+    }
+
     /** Remembers the case to show and lets the job of the copy set it up. */
     public function choose(ReviewCopy $copy, ReviewCaseSet $set, string $key): void
     {
@@ -82,12 +100,17 @@ class ReviewCopyCases
         }
 
         if ($isChosen) {
-            $this->prepare($copy);
+            $this->prepare($copy, $isNew);
         }
     }
 
-    public function prepare(ReviewCopy $copy): void
+    /** @param  bool  $isNew  the copy was just made, so its data is clean */
+    public function prepare(ReviewCopy $copy, bool $isNew = false): void
     {
+        if (! $isNew && $this->startsOver($copy)) {
+            return;
+        }
+
         $chosen = $copy->fresh()->review_state['case'] ?? null;
         $set = $chosen === null ? null : ReviewCaseSet::query()->find((int) $chosen['set']);
         $case = collect($set->plan['cases'] ?? [])->firstWhere('key', $chosen['key'] ?? null);

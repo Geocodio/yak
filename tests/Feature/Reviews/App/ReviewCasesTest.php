@@ -263,6 +263,29 @@ test('a copy that a person used before it had cases starts over on the same comm
     $this->getJson('/reviews/acme/widgets/7/app')->assertJsonPath('copies.head.shown.status', 'ready')->assertJsonPath('copies.head.hasNewCommits', true);
 });
 
+test('a used copy also starts over when the person picks its first case while it wakes up', function (bool $isStarted): void {
+    $copy = ReviewCopy::factory()->running()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id, 'status' => DeploymentStatus::Hibernated, 'review_state' => ['opened' => true]]);
+    $set = ReviewCaseSet::factory()->ready()->create(['repository_id' => $this->repository->id]);
+    $pick = fn () => $this->actingAs($this->person)->postJson('/reviews/acme/widgets/7/app/case', ['set' => $set->id, 'key' => 'case-1', 'side' => 'head'])->assertOk();
+    app(ReviewCopies::class)->wake($copy);
+    $isStarted ? $this->commandAnswers['start-the-app'] = function () use ($pick): ProcessResult {
+        $this->commandAnswers = [];
+        $pick();
+
+        return Process::result('');
+    } : $pick();
+
+    runReviewCopyJob($copy, 'wake');
+
+    expect($this->caseRuns)->toBe([])->and($copy->status)->toBe(DeploymentStatus::Pending);
+    Queue::assertPushed(RunReviewCopyJob::class, fn (RunReviewCopyJob $job): bool => $job->copyId === $copy->id && $job->action === 'restart');
+    runReviewCopyJob($copy, 'restart');
+    expect($copy->status)->toBe(DeploymentStatus::Running)
+        ->and($copy->current_commit_sha)->toBe(REVIEW_HEAD)
+        ->and($copy->review_state['case']['status'])->toBe('ready')
+        ->and(implode("\n", $this->ran))->toContain("incus delete --force {$copy->container_name}");
+})->with(['before the app starts' => false, 'while the app starts' => true]);
+
 test('data that cannot go back is never saved as the start of the next cases', function (): void {
     $set = ReviewCaseSet::factory()->ready()->create(['repository_id' => $this->repository->id]);
     $saved = ['hash' => 'of the first way to save', 'restore' => 'cp first db'];

@@ -83,6 +83,10 @@ class RunReviewCopyJob implements ShouldQueue
             return;
         }
 
+        if ($this->action === 'wake' && $cases->startsOver($copy)) {
+            return;
+        }
+
         try {
             if ($this->action === 'restart') {
                 $containers->destroy($copy);
@@ -118,6 +122,12 @@ class RunReviewCopyJob implements ShouldQueue
             $containers->start($copy, $commit);
             $copy->putState(['step' => 'data']);
             $cases->afterStart($copy, isNew: $commit !== null);
+
+            // It starts over for a case that was picked meanwhile, in a job of its own.
+            if ($copy->status !== DeploymentStatus::Starting) {
+                return;
+            }
+
             $copies->move($copy, DeploymentStatus::Running, ['failure_reason' => null, 'last_accessed_at' => now()]);
 
             // The person can have chosen another case while this one was set up.
