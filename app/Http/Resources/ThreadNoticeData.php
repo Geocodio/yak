@@ -112,7 +112,7 @@ final class ThreadNoticeData
 
             if ($thread->blocked_reason === ThreadBlockReason::ServerUnreachable) {
                 $holdsOnlyCopy = app(LostServers::class)->holdsOnlyCopy($thread);
-                $notice['server'] = ['name' => $thread->sandboxServer(), 'lostAt' => ($thread->blocked_at ?? now())->toIso8601String(), 'savedAt' => $thread->work_saved_at?->toIso8601String(), 'holdsOnlyCopy' => $holdsOnlyCopy, 'onlyOwner' => $holdsOnlyCopy && ! app(ThreadAccess::class)->isOwner($viewer, $thread) ? ThreadPublishGuard::ownerFirstName($thread) : null];
+                $notice['server'] = ['name' => $thread->sandboxServer(), 'lostAt' => ($thread->blocked_at ?? now())->toIso8601String(), 'savedAt' => $thread->work_saved_at?->toIso8601String(), 'holdsOnlyCopy' => $holdsOnlyCopy, 'onlyOwner' => $holdsOnlyCopy && ! app(LostServers::class)->mayGiveUpOnlyCopy($thread, $viewer) ? ThreadPublishGuard::ownerFirstName($thread) : null];
             }
 
             $notice['repositoryUrl'] = $isRepositoryBlock ? route('repos.edit', $thread->repo) : null;
@@ -182,7 +182,7 @@ final class ThreadNoticeData
         $lost = "Yak lost contact with {$thread->sandboxServer()} at {$time($thread->blocked_at)}. If it comes back, this thread continues by itself.";
 
         if (app(LostServers::class)->holdsOnlyCopy($thread)) {
-            return "{$lost} " . LostServers::onlyCopyWarning($thread) . (app(ThreadAccess::class)->isOwner($viewer, $thread) ? '' : ' ' . LostServers::onlyOwnerSentence($thread));
+            return "{$lost} " . LostServers::onlyCopyWarning($thread) . (app(LostServers::class)->mayGiveUpOnlyCopy($thread, $viewer) ? '' : ' ' . LostServers::onlyOwnerSentence($thread));
         }
 
         $start = $thread->work_saved_at === null

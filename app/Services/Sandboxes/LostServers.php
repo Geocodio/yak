@@ -20,6 +20,7 @@ use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadRecovery;
+use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use DateTimeInterface;
 use Illuminate\Support\Facades\DB;
@@ -165,9 +166,11 @@ class LostServers
     /**
      * Starts the rebuild on another server. A second press joins the one that is under way.
      *
+     * @param  bool  $losesUnpublishedWork  the person confirmed that the only copy of unpublished work may go
+     *
      * @throws ThreadActionRefused when nothing is lost, or the thread cannot work now
      */
-    public function startRebuild(Thread $thread, ?User $by): ActionRun
+    public function startRebuild(Thread $thread, ?User $by, bool $losesUnpublishedWork = false): ActionRun
     {
         // A research sub-thread works in the sandbox of its parent.
         $holder = $thread->sandboxParent() ?? $thread;
@@ -179,7 +182,7 @@ class LostServers
 
         $this->assertMayRebuild($holder);
 
-        return ActionRuns::startAndDispatch($holder, RebuildElsewhereJob::KIND, $by, fn (ActionRun $run) => RebuildElsewhereJob::dispatch($run->id));
+        return ActionRuns::startAndDispatch($holder, RebuildElsewhereJob::KIND, $by, fn (ActionRun $run) => RebuildElsewhereJob::dispatch($run->id), $losesUnpublishedWork ? [RebuildElsewhereJob::CONFIRMED => true] : []);
     }
 
     /**
@@ -217,14 +220,42 @@ class LostServers
     }
 
     /**
-     * Whether the sandbox of a private thread has finished work that is nowhere else. Only its owner may publish that, so
-     * only the owner may give it up. Ask for the thread that the sandbox belongs to.
+     * Whether a thread that loses this sandbox is private and has finished work in it that is nowhere else. Only its owner
+     * may publish that, so only the owner may give it up.
      */
     public function holdsOnlyCopy(Thread $holder): bool
     {
-        return ThreadPublishGuard::requiresAcknowledgement($holder)
-            && ($holder->unpushed_commits_error !== null
-                || (ThreadPublishGuard::waitsForOwner($holder) && TaskRun::query()->where('thread_id', $holder->id)->whereNotNull('saving_since')->exists()));
+        return $this->ownersOfOnlyCopies($holder) !== [];
+    }
+
+    public function mayGiveUpOnlyCopy(Thread $holder, ?User $person): bool
+    {
+        return $person !== null && array_all($this->ownersOfOnlyCopies($holder), fn (?int $ownerId): bool => $ownerId === $person->id);
+    }
+
+    /**
+     * The check right before the sandbox goes: what it holds can have changed since somebody pressed the button.
+     *
+     * @param  User|null  $confirmedBy  who said that the unpublished work may go
+     *
+     * @throws ThreadActionRefused
+     */
+    public function assertMayLoseOnlyCopy(Thread $holder, ?User $confirmedBy): void
+    {
+        if ($this->holdsOnlyCopy($holder) && ! $this->mayGiveUpOnlyCopy($holder, $confirmedBy)) {
+            throw ThreadActionRefused::because(ThreadActionRefused::UNPUBLISHED_WORK, self::onlyCopyWarning($holder));
+        }
+    }
+
+    /** @return list<int|null> the owner of each thread that has the only copy of its work in this sandbox */
+    private function ownersOfOnlyCopies(Thread $holder): array
+    {
+        return array_values(app(ThreadSandbox::class)->sharing($holder)
+            ->filter(fn (Thread $thread): bool => ThreadPublishGuard::requiresAcknowledgement($thread)
+                && ($thread->unpushed_commits_error !== null
+                    || (ThreadPublishGuard::waitsForOwner($thread) && TaskRun::query()->where('thread_id', $thread->id)->whereNotNull('saving_since')->exists())))
+            ->map(fn (Thread $thread): ?int => $thread->effectiveOwnerUserId())
+            ->all());
     }
 
     /** What a person reads before they give up the only copy. */

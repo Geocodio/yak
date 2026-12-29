@@ -17,6 +17,7 @@ use App\Models\Repository;
 use App\Models\SandboxEviction;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\User;
 use App\Services\Ask\AskSandboxes;
 use App\Services\Datasets\DatasetClones;
 use App\Services\Sandboxes\LostServers;
@@ -33,6 +34,7 @@ use App\Services\Threads\Repos\RepositoryTemplateDrift;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use Closure;
 use Illuminate\Contracts\Cache\Lock;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -586,9 +588,11 @@ class ThreadSandbox
      * thread and all that share the sandbox have none after it, and their turns start again from the prompt. Each step
      * can run twice. False when something else holds the sandbox.
      *
-     * @throws ThreadActionRefused when the server answers after all
+     * @param  User|null  $confirmedBy  who said that the only copy of unpublished work may go
+     *
+     * @throws ThreadActionRefused when the server answers after all, or the sandbox has the only copy of work that nobody gave up
      */
-    public function abandon(Thread $thread): bool
+    public function abandon(Thread $thread, ?User $confirmedBy = null): bool
     {
         $lock = Cache::lock(SandboxCapacity::sandboxLockName($thread), self::LOCK_SECONDS);
 
@@ -605,6 +609,8 @@ class ThreadSandbox
                     throw ThreadActionRefused::because(ThreadActionRefused::SERVER_ANSWERS, ThreadActionRefused::SERVER_ANSWERS_SENTENCE);
                 }
 
+                app(LostServers::class)->assertMayLoseOnlyCopy($thread, $confirmedBy);
+
                 // A worker that starts a turn in this sandbox right now would write into rows that change under it.
                 foreach ($this->sharing($thread) as $sharer) {
                     $turn = ThreadTurns::activeTurn($sharer);
@@ -617,14 +623,19 @@ class ThreadSandbox
                     $turnLocks = array_values(array_filter([...$turnLocks, $turnLock]));
                 }
 
+                try {
+                    app(ThreadGitHubCredentials::class)->leaveSandbox($thread, array_values($this->sharing($thread)->modelKeys()));
+                } catch (LockTimeoutException) {
+                    return false;
+                }
+
                 $this->revokeSharedPlaceholders($thread);
-                app(ThreadGitHubCredentials::class)->leaveSandbox($thread);
 
                 foreach ($this->sharing($thread) as $sharer) {
                     $this->streams->unregister(ThreadChannel::for($sharer));
                 }
 
-                $this->letGo($thread);
+                $this->letGo($thread, $confirmedBy);
             }
 
             return true;
@@ -644,7 +655,7 @@ class ThreadSandbox
         $thread->forceFill(['sandbox_container' => null, 'sandbox_host' => null, 'sandbox_ip' => null])->save();
     }
 
-    private function letGo(Thread $thread): void
+    private function letGo(Thread $thread, ?User $confirmedBy): void
     {
         $old = SandboxReference::of($thread);
         $ids = $this->sharing($thread)->pluck('id');
@@ -659,8 +670,11 @@ class ThreadSandbox
 
         $leftAt = now()->getTimestamp();
 
-        DB::transaction(function () use ($thread, $old, $ids, $leftAt, &$events, &$losers): void {
-            foreach (Thread::withoutGlobalScopes()->whereKey($ids)->orderBy('id')->lockForUpdate()->get() as $sharer) {
+        DB::transaction(function () use ($thread, $confirmedBy, $old, $ids, $leftAt, &$events, &$losers): void {
+            $sharers = Thread::withoutGlobalScopes()->whereKey($ids)->orderBy('id')->lockForUpdate()->get();
+            app(LostServers::class)->assertMayLoseOnlyCopy($thread, $confirmedBy);
+
+            foreach ($sharers as $sharer) {
                 if ($sharer->unpushed_commits_error !== null || TaskRun::query()->where('thread_id', $sharer->id)->whereNotNull('saving_since')->exists()) {
                     $losers[] = $sharer;
                 }
@@ -1160,7 +1174,7 @@ class ThreadSandbox
      *
      * @return Collection<int, Thread>
      */
-    private function sharing(Thread $thread): Collection
+    public function sharing(Thread $thread): Collection
     {
         return Thread::withoutGlobalScopes()
             ->when(

@@ -38,6 +38,8 @@ final class ThreadActionRefused extends RuntimeException
 
     public const SERVER_ANSWERS = 'server_answers';
 
+    public const UNPUBLISHED_WORK = 'unpublished_work';
+
     public const SERVER_ANSWERS_SENTENCE = 'The server of this sandbox answers again. Nothing is lost, and the thread continues.';
 
     public const NOT_YOUR_MESSAGE = 'not_your_message';

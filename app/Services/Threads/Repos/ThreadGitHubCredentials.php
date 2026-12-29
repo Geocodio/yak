@@ -16,12 +16,14 @@ use App\Services\CoOwner\PushHold;
 use App\Services\IncusSandboxManager;
 use App\Services\Repositories\RepositoryPeople;
 use App\Services\Ssh\SandboxShellUser;
+use App\Services\Ssh\ShellGitHubCredentials;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\PublicRepos\RepositoryReach;
 use App\Services\Threads\ThreadPublishGuard;
 use Closure;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
@@ -59,6 +61,9 @@ class ThreadGitHubCredentials
     private const LOCK_SECONDS = 120;
 
     private const LOCK_WAIT_SECONDS = 15;
+
+    /** After this no call to end a lost token starts, and the longest one still fits in the lock. */
+    private const int ENDING_SECONDS = 45;
 
     private const CREDENTIAL_HELPER = '!f() { echo protocol=https; echo host=github.com; echo username=x-access-token; echo "password=$(cat ' . self::GIT_TOKEN_FILE . ')"; }; f';
 
@@ -147,52 +152,109 @@ class ThreadGitHubCredentials
 
     /**
      * Ends every token of a sandbox that is given up. Nothing is written into it: its server does not answer. The tokens
-     * go to a list of their own, so a later try never ends one of the next sandbox. What GitHub does not confirm now, a
-     * queued job ends.
+     * go to a list of their own, so a later try ends each of them, also the one a turn worked with, and never one of the
+     * next sandbox. What GitHub does not confirm now, a queued job ends.
+     *
+     * @param  list<int>  $threadIds  every thread that loses the sandbox
+     *
+     * @throws LockTimeoutException when somebody writes tokens right now
      */
-    public function leaveSandbox(Thread $thread): void
+    public function leaveSandbox(Thread $thread, array $threadIds): void
     {
-        $holder = $this->holder($thread);
-        Cache::put(self::lostTokensKey($holder->id), [...self::lostTokens($holder->id), ...$this->livePushTokens($holder), ...$this->liveGhTokens($holder)], self::LIFETIME_SECONDS);
-        Cache::deleteMultiple([$this->freshKey($holder), $this->pushTokensKey($holder), $this->ghTokensKey($holder)]);
+        $isEnded = false;
 
-        // The turn that carries a person's token ends with the sandbox, so none is kept.
-        if (rescue(fn (): bool => $this->retireEarlierPersonTokens($holder, null), false) === false) {
-            RetirePersonGhTokensJob::dispatch($holder->id);
-        }
+        $this->exclusively($thread, function (Thread $holder) use ($threadIds, &$isEnded): void {
+            $lost = array_map(fn (int $endsAt): array => [null, $endsAt], [...$this->livePushTokens($holder), ...$this->liveGhTokens($holder)]);
+            $personEndsAt = now()->addSeconds(self::PERSON_LIFETIME_SECONDS)->getTimestamp();
 
-        if (! $this->endLostTokens($holder->id)) {
-            EndLostSandboxTokensJob::dispatch($holder->id);
+            foreach (app(ShellGitHubCredentials::class)->tokensOf($threadIds) as $encrypted => $userId) {
+                $lost[$encrypted] = [$userId, $personEndsAt];
+            }
+
+            Cache::put(self::lostTokensKey($holder->id), [...self::lostTokens($holder->id), ...$lost, ...$this->livePersonTokens($holder)], self::PERSON_LIFETIME_SECONDS);
+            Cache::deleteMultiple([$this->freshKey($holder), $this->pushTokensKey($holder), $this->ghTokensKey($holder), $this->personTokensKey($holder)]);
+            app(ShellGitHubCredentials::class)->forgetShellsOf($threadIds);
+            $isEnded = $this->endLost($holder->id);
+        });
+
+        if (! $isEnded) {
+            EndLostSandboxTokensJob::dispatch($thread->id);
         }
     }
 
-    /** False while GitHub has not confirmed the end of each token of a sandbox that was given up. */
+    /** The queued retry, also for a thread that was deleted. False while GitHub has not confirmed the end of each token. */
     public function endLostTokens(int $threadId): bool
     {
-        foreach (array_keys(self::lostTokens($threadId)) as $encrypted) {
+        return Cache::lock(self::lockKey($threadId), self::LOCK_SECONDS)->block(self::LOCK_WAIT_SECONDS, fn (): bool => $this->endLost($threadId));
+    }
+
+    /** The caller holds the token lock, so no call to GitHub starts when the lock could end before it. */
+    private function endLost(int $threadId): bool
+    {
+        $lastStartAt = now()->addSeconds(self::ENDING_SECONDS);
+
+        foreach (self::lostTokens($threadId) as $encrypted => [$userId]) {
+            if (now() > $lastStartAt) {
+                break;
+            }
+
             try {
-                $this->github->revokeInstallationToken(Crypt::decryptString($encrypted));
+                $token = Crypt::decryptString($encrypted);
+                $isEnded = true;
+
+                if ($userId === null) {
+                    $this->github->revokeInstallationToken($token);
+                } else {
+                    $person = User::query()->find($userId);
+                    $isEnded = $person === null || app(GitHubUserTokens::class)->rotateIfStill($person, $token);
+                }
             } catch (Throwable $exception) {
                 Log::warning('Ending a GitHub token of a sandbox that was given up failed', ['thread' => $threadId, 'error' => $exception->getMessage()]);
 
                 continue;
             }
 
-            Cache::put(self::lostTokensKey($threadId), array_diff_key(self::lostTokens($threadId), [$encrypted => true]), self::LIFETIME_SECONDS);
+            if ($isEnded) {
+                Cache::put(self::lostTokensKey($threadId), array_diff_key(self::lostTokens($threadId), [$encrypted => true]), self::PERSON_LIFETIME_SECONDS);
+            }
         }
 
         return self::lostTokens($threadId) === [];
     }
 
-    /** @return array<string, int> when each token ends, by its encrypted value */
+    /** @return array<string, array{0: int|null, 1: int}> the person, null for a token of Yak, and when the token ends, by its encrypted value */
     private static function lostTokens(int $threadId): array
     {
-        return array_filter(Cache::get(self::lostTokensKey($threadId), []), fn (int $endsAt): bool => $endsAt > now()->timestamp);
+        return array_filter(Cache::get(self::lostTokensKey($threadId), []), fn (array $entry): bool => $entry[1] > now()->timestamp);
     }
 
     private static function lostTokensKey(int $threadId): string
     {
         return "thread-lost-sandbox-tokens:{$threadId}";
+    }
+
+    private static function lockKey(int $threadId): string
+    {
+        return "thread-git-token:{$threadId}";
+    }
+
+    /** Whether a sandbox that was given up can still hold this token. */
+    private static function isLostToken(int $threadId, #[\SensitiveParameter] string $token): bool
+    {
+        return array_any(array_keys(self::lostTokens($threadId)), fn (string $encrypted): bool => Crypt::decryptString($encrypted) === $token);
+    }
+
+    /**
+     * The thread can lose its sandbox while a slow server or GitHub outlives the lock. A token for the old one must not be
+     * made or written then: nothing would end it.
+     */
+    private function assertStillHasSandbox(Thread $thread): void
+    {
+        $current = Thread::query()->withoutGlobalScopes()->find($thread->id);
+
+        if ($current?->sandboxServer() !== $thread->sandboxServer() || $current->sandbox_container !== $thread->sandbox_container) {
+            throw new RuntimeException("Thread {$thread->id} left the sandbox that its GitHub token was for");
+        }
     }
 
     /**
@@ -341,6 +403,7 @@ class ThreadGitHubCredentials
                 $gitPermissions['workflows'] = 'write';
             }
 
+            $this->assertStillHasSandbox($thread);
             $gitToken = $this->github->getScopedInstallationToken($installationId, $gitNames, $gitPermissions);
 
             if ($access === 'write') {
@@ -349,6 +412,8 @@ class ThreadGitHubCredentials
 
             $this->writeTokenFile($thread, self::GIT_TOKEN_FILE, $gitToken);
         }
+
+        $isPersonTokenHeldBack = false;
 
         // A thread that lost its private access gets no gh token: it writes issues and pull requests and reads every repo it names.
         if (! $isAccessLost) {
@@ -367,12 +432,19 @@ class ThreadGitHubCredentials
 
                 $personToken = $person === null ? null : app(GitHubUserTokens::class)->for($person);
 
+                // The sandbox that was given up can hold the same token. Until GitHub ends it, this one starts without.
+                if ($person !== null && $personToken !== null && self::isLostToken($thread->id, $personToken)) {
+                    $isPersonTokenHeldBack = ! app(GitHubUserTokens::class)->rotateIfStill($person, $personToken);
+                    $personToken = $isPersonTokenHeldBack ? null : app(GitHubUserTokens::class)->for($person->refresh());
+                }
+
                 if ($person !== null && $personToken !== null) {
                     $this->rememberPersonToken($thread, $person, $personToken);
                     $this->writeTokenFile($thread, self::GH_TOKEN_FILE, $personToken);
                     $this->installGhWrapper($thread);
                 } else {
                     // A person without a usable token and anyone else who is not Yak's own work gets read access.
+                    $this->assertStillHasSandbox($thread);
                     $ghToken = $this->github->getAgentInstallationToken($installationId, $ghNames, $identity->kind !== 'bot' || $this->leavesPushesToYak($thread));
                     $this->rememberGhToken($thread, $ghToken);
                     $this->writeTokenFile($thread, self::GH_TOKEN_FILE, $ghToken);
@@ -387,7 +459,8 @@ class ThreadGitHubCredentials
             throw new RuntimeException('Could not configure the git credential helper in the sandbox');
         }
 
-        Cache::put($this->freshKey($thread), $prepared, self::FRESH_SECONDS);
+        // Without the marker the next check writes again, with the token of the person.
+        $isPersonTokenHeldBack || Cache::put($this->freshKey($thread), $prepared, self::FRESH_SECONDS);
     }
 
     /**
@@ -504,7 +577,7 @@ class ThreadGitHubCredentials
     {
         $deleted = (new Thread)->forceFill(['id' => $threadId]);
 
-        Cache::lock("thread-git-token:{$threadId}", self::LOCK_SECONDS)->block(self::LOCK_WAIT_SECONDS, function () use ($deleted): void {
+        Cache::lock(self::lockKey($threadId), self::LOCK_SECONDS)->block(self::LOCK_WAIT_SECONDS, function () use ($deleted): void {
             if (! $this->retireEarlierPersonTokens($deleted, null)) {
                 throw new RuntimeException('A GitHub user token of a deleted thread is still live');
             }
@@ -625,7 +698,7 @@ class ThreadGitHubCredentials
         $holder = $this->holder($thread);
 
         try {
-            Cache::lock("thread-git-token:{$holder->id}", self::LOCK_SECONDS)->block(self::LOCK_WAIT_SECONDS, fn () => $change($this->holder($holder)));
+            Cache::lock(self::lockKey($holder->id), self::LOCK_SECONDS)->block(self::LOCK_WAIT_SECONDS, fn () => $change($this->holder($holder)));
         } finally {
             if (isset($this->retryAfterLock[$holder->id])) {
                 unset($this->retryAfterLock[$holder->id]);
@@ -794,6 +867,7 @@ class ThreadGitHubCredentials
 
     private function writeTokenFile(Thread $thread, string $path, string $token): void
     {
+        $this->assertStillHasSandbox($thread);
         $written = $this->sandboxes->exec($thread, ['sh', '-c', 'umask 077 && mkdir -p "$(dirname "$1")" && cat > "$1"', 'sh', $path], stdin: $token);
 
         if ($written->failed()) {

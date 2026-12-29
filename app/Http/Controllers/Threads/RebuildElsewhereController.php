@@ -23,18 +23,20 @@ class RebuildElsewhereController extends Controller
 
         $holder = $thread->sandboxParent() ?? $thread;
 
+        $isConfirmed = $request->boolean('loses_unpublished_work');
+
         if ($lost->holdsOnlyCopy($holder)) {
-            if (! $access->isOwner($request->user(), $holder)) {
+            if (! $lost->mayGiveUpOnlyCopy($holder, $request->user())) {
                 return back()->with('error', LostServers::onlyOwnerSentence($holder));
             }
 
-            if (! $request->boolean('loses_unpublished_work')) {
+            if (! $isConfirmed) {
                 return back()->with('error', LostServers::onlyCopyWarning($holder));
             }
         }
 
         try {
-            $lost->startRebuild($thread, $request->user());
+            $lost->startRebuild($thread, $request->user(), $isConfirmed);
         } catch (ThreadActionRefused $refused) {
             return back()->with('error', $refused->getMessage());
         }

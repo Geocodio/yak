@@ -19,10 +19,10 @@ class EndLostSandboxTokensJob implements ShouldQueue
         $this->onQueue('yak-interactive');
     }
 
-    /** No token of GitHub lives longer. */
+    /** The token of a person lives this long, one of Yak an hour. */
     public function retryUntil(): \DateTimeInterface
     {
-        return now()->addHour();
+        return now()->addHours(8);
     }
 
     /** @return list<int> */

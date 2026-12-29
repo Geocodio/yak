@@ -41,6 +41,7 @@ use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
 use App\Services\Remote\ActionRuns;
 use App\Services\Sandboxes\LostServers;
+use App\Services\Sandboxes\SandboxPlacement;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Sandboxes\TemplateCopies;
 use App\Services\Threads\AuthProxyPlaceholders;
@@ -661,13 +662,26 @@ describe('what the old sandbox leaves behind', function (): void {
         expect(array_slice(endedTokens(), $before))->toEqualCanonicalizing(['ghs_1', 'ghs_2']);
     });
 
+    test('they stay valid when the sandbox may not go', function (): void {
+        $this->revokes = true;
+        gitHubGivesTokens();
+        $this->repository->forceFill(['github_full_name' => 'acme/widgets'])->saveQuietly();
+        [$thread] = busyThreadOn(attributes: ['visibility' => ThreadVisibility::Private, 'unpushed_commits_error' => 'The push failed']);
+        app(ThreadGitHubCredentials::class)->install($thread);
+        goesSilent();
+
+        expect(fn () => app(ThreadSandbox::class)->abandon($thread))->toThrow(ThreadActionRefused::class, 'The only copy is on runner-1.')
+            ->and(endedTokens())->toBe([]);
+    });
+
     test('the failed push of work that is gone does not count for the new sandbox', function (string $error): void {
-        [$thread] = busyThreadOn(attributes: ['unpushed_commits_error' => $error, 'unpushed_commits_attempts' => 3, 'unpushed_commits_at' => now(), 'visibility' => ThreadVisibility::Private]);
+        $owner = User::factory()->create();
+        [$thread] = busyThreadOn(attributes: ['owner_user_id' => $owner->id, 'created_by_user_id' => $owner->id, 'unpushed_commits_error' => $error, 'unpushed_commits_attempts' => 3, 'unpushed_commits_at' => now(), 'visibility' => ThreadVisibility::Private]);
         [$child] = busyThreadOn(attributes: ['sandbox_container' => $thread->sandbox_container, 'parent_thread_id' => $thread->id, 'root_thread_id' => $thread->id, 'kind' => ThreadKind::Research, 'unpushed_commits_error' => $error]);
         Cache::put("wip-preserver:failure:{$thread->id}", ['text' => 'The push failed', 'pushed' => [0 => null]], 3600);
         goesSilent();
 
-        app(ThreadSandbox::class)->abandon($thread);
+        app(ThreadSandbox::class)->abandon($thread, $owner);
 
         expect($thread->fresh()->only('unpushed_commits_error', 'unpushed_commits_attempts', 'unpushed_commits_at'))->toBe(['unpushed_commits_error' => null, 'unpushed_commits_attempts' => 0, 'unpushed_commits_at' => null])
             ->and($child->fresh()->unpushed_commits_error)->toBeNull()
@@ -761,6 +775,75 @@ describe('the only copy of the work of a private thread', function (): void {
 
         $this->actingAs($this->owner)->post(route('threads.rebuild-elsewhere', $thread), ['loses_unpublished_work' => true])->assertSessionMissing('error');
         Queue::assertPushed(RebuildElsewhereJob::class, 1);
+    });
+});
+
+describe('the last check before the only copy goes', function (): void {
+    beforeEach(function (): void {
+        $this->owner = User::factory()->create(['name' => 'Ada Lovelace']);
+        [$this->thread, $this->run] = busyThreadOn(attributes: ['visibility' => ThreadVisibility::Private, 'owner_user_id' => $this->owner->id, 'created_by_user_id' => $this->owner->id, 'publish_acknowledged_at' => now()]);
+        goesSilent();
+        app(LostServers::class)->sweep();
+        $this->finish = function (ActionRun $action): ActionRun {
+            app()->call([new RebuildElsewhereJob($action->id), 'handle']);
+
+            return $action->refresh();
+        };
+    });
+
+    test('work that shows up between the press and the job stays, unless its owner had confirmed', function (bool $isOwner, bool $isConfirmed, bool $goes): void {
+        $action = app(LostServers::class)->startRebuild($this->thread, $isOwner ? $this->owner : User::factory()->create(), $isConfirmed);
+        $this->thread->update(['unpushed_commits_error' => 'The push failed']);
+
+        $action = ($this->finish)($action);
+
+        expect($action->status)->toBe($goes ? 'done' : 'failed')
+            ->and($action->message)->toBe($goes ? null : 'This thread has work that is not published. The only copy is on runner-1. If you rebuild, that work is lost.')
+            ->and($this->thread->fresh()->sandbox_host)->toBe($goes ? 'local' : 'runner-1');
+    })->with(['the owner confirmed' => [true, true, true], 'the owner did not' => [true, false, false], 'somebody else confirmed' => [false, true, false]]);
+
+    test('work that shows up while the job gives the sandbox up stays too', function (): void {
+        $action = app(LostServers::class)->startRebuild($this->thread, $this->owner);
+        // The last step before the rows change.
+        $this->instance(SandboxPlacement::class, tap(Mockery::mock(app(SandboxPlacement::class))->makePartial(), fn ($placement) => $placement->shouldReceive('avoid')->andReturnUsing(function (): void {
+            $this->thread->update(['unpushed_commits_error' => 'The push failed']);
+        })));
+
+        expect(($this->finish)($action)->status)->toBe('failed')
+            ->and($this->thread->fresh()->only('sandbox_host', 'unpushed_commits_error'))->toBe(['sandbox_host' => 'runner-1', 'unpushed_commits_error' => 'The push failed']);
+    });
+
+    test('an automation never goes on with it', function (): void {
+        $this->thread->update(['automation_run_id' => AutomationRun::factory()->create()->id]);
+        $this->travel(10)->minutes();
+        app(LostServers::class)->sweep();
+        $this->thread->update(['unpushed_commits_error' => 'The push failed']);
+
+        app()->call([Queue::pushed(RebuildElsewhereJob::class)->sole(), 'handle']);
+        app(LostServers::class)->sweep();
+
+        expect($this->thread->fresh()->sandbox_host)->toBe('runner-1');
+        Queue::assertPushed(RebuildElsewhereJob::class, 1);
+    });
+
+    test('the work of a sub-thread in the same sandbox counts too', function (): void {
+        [$child] = busyThreadOn(attributes: ['sandbox_container' => $this->thread->sandbox_container, 'parent_thread_id' => $this->thread->id, 'root_thread_id' => $this->thread->id, 'kind' => ThreadKind::Research, 'unpushed_commits_error' => 'The push failed']);
+        $lost = app(LostServers::class);
+
+        expect($lost->holdsOnlyCopy($this->thread))->toBeTrue()
+            ->and($lost->mayGiveUpOnlyCopy($this->thread, $this->owner))->toBeTrue()
+            ->and($lost->mayGiveUpOnlyCopy($this->thread, User::factory()->create()))->toBeFalse()
+            ->and(ThreadNoticeData::for($child, $this->owner)['server']['holdsOnlyCopy'])->toBeTrue();
+        $this->actingAs($this->owner)->post(route('threads.rebuild-elsewhere', $this->thread))->assertSessionHas('error');
+    });
+
+    test('a sandbox whose tokens somebody writes right now is waited for', function (): void {
+        $writing = Cache::lock("thread-git-token:{$this->thread->id}", 60);
+        $writing->get();
+
+        expect(($this->finish)(app(LostServers::class)->startRebuild($this->thread, $this->owner))->status)->toBe('pending')
+            ->and($this->thread->fresh()->sandbox_host)->toBe('runner-1');
+        Queue::assertPushed(RebuildElsewhereJob::class, 2);
     });
 });
 

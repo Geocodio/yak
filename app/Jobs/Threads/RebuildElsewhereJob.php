@@ -19,6 +19,9 @@ class RebuildElsewhereJob extends ThreadActionJob
 {
     public const string KIND = 'thread.rebuild-elsewhere';
 
+    /** In the result of a run that a person started who confirmed that unpublished work may go. */
+    public const string CONFIRMED = 'losesUnpublishedWork';
+
     public const string STEP_LEAVE = 'Leaving the lost server';
 
     public const string STEP_REBUILD = 'Rebuilding on another server';
@@ -46,7 +49,7 @@ class RebuildElsewhereJob extends ThreadActionJob
                 $lost->assertMayRebuild($thread);
             }
 
-            if (! app(ThreadSandbox::class)->abandon($thread)) {
+            if (! app(ThreadSandbox::class)->abandon($thread, ($run->result[self::CONFIRMED] ?? false) === true ? $run->startedBy : null)) {
                 $this->waitForSandbox($run);
 
                 return;
