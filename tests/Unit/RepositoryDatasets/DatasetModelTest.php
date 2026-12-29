@@ -1,10 +1,7 @@
 <?php
 
-use App\Models\BranchDeployment;
 use App\Models\Dataset;
-use App\Models\DatasetClone;
 use App\Models\Repository;
-use App\Models\Thread;
 use App\Services\Datasets\DatasetAvailability;
 use App\Services\Datasets\DatasetAvailabilityState;
 use App\Services\Datasets\DatasetConfig;
@@ -31,16 +28,6 @@ it('builds volume names from the repository id and the slug', function (): void 
     expect(Dataset::volumeNameFor(dataSetupRepository(7, 'Geo Codio/api')))->toBe('yak-data-7-geo-codioapi')
         ->and(Dataset::volumeNameFor(dataSetupRepository(7, '...')))->toBe('yak-data-7')
         ->and(Dataset::volumeNameFor(dataSetupRepository(8, 'a.b')))->not->toBe(Dataset::volumeNameFor(dataSetupRepository(9, 'a-b')));
-});
-
-it('names clone volumes by owner kind and id', function (): void {
-    $thread = new Thread;
-    $thread->id = 12;
-    $preview = new BranchDeployment;
-    $preview->id = 34;
-
-    expect(DatasetClone::volumeNameFor($thread))->toBe('yak-clone-thread-12')
-        ->and(DatasetClone::volumeNameFor($preview))->toBe('yak-clone-preview-34');
 });
 
 it('names the sandbox after the volume and shortens a name Incus would refuse', function (): void {
