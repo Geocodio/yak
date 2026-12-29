@@ -34,3 +34,11 @@ it('sends no proposal once the automation is on', function () {
 
     expect(ThreadAutomationData::for($this->thread, $this->person)['proposal'])->toBeNull();
 });
+
+it('sends no proposal for a paused automation, so it turns on again as it is now', function () {
+    Automation::factory()->create(['thread_id' => $this->thread->id, 'created_by_user_id' => $this->person->id, 'is_draft' => false, 'is_active' => false, 'paused_reason' => 'Paused.', 'proposal' => ['memory' => ['value' => 'Baseline 14m', 'reason' => null]]]);
+
+    $card = ThreadAutomationData::for($this->thread, $this->person);
+
+    expect($card['canTurnOn'])->toBeTrue()->and($card['proposal'])->toBeNull();
+});

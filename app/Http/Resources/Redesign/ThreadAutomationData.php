@@ -65,7 +65,8 @@ final class ThreadAutomationData
             'canTurnOn' => $canTurnOn,
             'writeTools' => $canTurnOn ? self::writeTools($automation, $viewer) : [],
             'url' => route('automations.show', $automation),
-            'proposal' => $canTurnOn ? $automation->proposal : null,
+            // Only a draft is turned on from its proposal; a paused automation may have changed since.
+            'proposal' => $canTurnOn && $automation->is_draft ? $automation->proposal : null,
             'repositories' => $access->openAmong($automation->repositories ?? ($automation->repository === null ? [] : [$automation->repository]), $viewer),
         ];
     }
