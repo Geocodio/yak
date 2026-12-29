@@ -174,6 +174,17 @@ it('keeps a comment GitHub refused, with the reason, and sends it on the next tr
         ->and(reviewDraft()['draft']['comments'])->toHaveCount(1);
 });
 
+it('says when GitHub did not delete a comment, and forgets a deletion of which only the answer was lost', function (bool $isDone): void {
+    $this->github->pending = ['id' => 'PRR_theirs', 'comments' => [
+        ['id' => 'PRRC_a', 'path' => REVIEWED_FILE, 'side' => 'RIGHT', 'line' => 4, 'startLine' => null, 'body' => 'Not needed'],
+    ]];
+    $this->github->refuse('deletePullRequestReviewComment', 'GitHub did not answer.', isDone: $isDone);
+    $this->deleteJson(route('reviews.comments.delete', ['acme/api', 7, 'PRRC_a']))->assertOk();
+
+    expect(array_column(reviewDraft()['draft']['comments'], 'state'))->toBe($isDone ? [] : ['delete_failed'])
+        ->and(sendReview('APPROVE')['status'])->toBe($isDone ? 'done' : 'failed');
+})->with(['still there' => false, 'gone' => true]);
+
 it('keeps everything when the person has no GitHub token any more', function (): void {
     $this->jane->forceFill(['github_access_token' => null])->save();
     writeComment('code:' . REVIEWED_FILE . ':RIGHT:4', 'Kept');
