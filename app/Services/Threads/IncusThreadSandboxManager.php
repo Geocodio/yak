@@ -123,6 +123,10 @@ class IncusThreadSandboxManager implements SandboxManager
         $this->query(['incus', 'config', 'device', 'set', $container, 'root', "size={$disk}"]);
     }
 
+    /**
+     * A container that is already running gets the same setup: a deploy can restart it while the sweep records it as
+     * stopped, and a start that was cut off leaves it running.
+     */
     public function start(Thread $thread): void
     {
         $container = $this->target($thread);
@@ -133,7 +137,11 @@ class IncusThreadSandboxManager implements SandboxManager
         }
 
         SandboxSecrets::forget($thread);
-        $this->mustRun('start', ['incus', 'start', $container]);
+        $result = Process::timeout(self::COMMAND_TIMEOUT)->run(['incus', 'start', $container]);
+
+        if ($result->failed() && ! str_contains(strtolower($result->errorOutput()), 'already running')) {
+            throw SandboxCommandFailed::for('start', $result);
+        }
 
         $timeout = (int) config('yak.sandbox.ready_timeout_seconds', 60);
         $deadline = now()->addSeconds($timeout);
