@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -37,6 +38,9 @@ return new class extends Migration
 
     public function down(): void
     {
+        // The old index allows one sandbox per repository. The sweep deletes the containers of these rows.
+        DB::table('ask_sandboxes')->where('pull_request_number', '>', 0)->delete();
+
         Schema::table('ask_sandboxes', function (Blueprint $table) {
             $table->unique(['user_id', 'repository_id']);
             $table->dropUnique(['user_id', 'repository_id', 'pull_request_number']);
