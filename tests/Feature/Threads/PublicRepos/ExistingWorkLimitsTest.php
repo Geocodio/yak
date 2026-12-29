@@ -2,6 +2,7 @@
 
 use App\DataTransferObjects\ExistingWork;
 use App\DataTransferObjects\RepositoryAccessResult;
+use App\Exceptions\ThreadActionRefused;
 use App\Enums\GitHubVisibility;
 use App\Enums\TaskMode;
 use App\Models\ClaudeAccount;
@@ -17,6 +18,7 @@ use App\Services\Threads\OpenQuestions\ThreadOpenQuestions;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\Repos\RepositoryAccess;
 use App\Services\Threads\ThreadStarter;
+use App\Services\Threads\ThreadTurns;
 use App\YakPromptBuilder;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Validation\ValidationException;
@@ -127,7 +129,12 @@ it('lists nothing once the repo of a thread with private access turned public', 
     $thread = Thread::factory()->create(['repo' => 'acme/inner']);
     Repository::query()->where('slug', 'acme/inner')->update(['github_visibility' => GitHubVisibility::Public]);
     $task = YakTask::factory()->pending()->create(['thread_id' => $thread->id, 'author_user_id' => User::factory()->create()->id, 'source' => 'dashboard']);
-    ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/inner']);
+    Repository::factory()->create(['slug' => 'acme/vault', 'github_full_name' => 'acme/vault']);
+
+    // The second repo is still private; it stays out as well.
+    foreach (['acme/inner', 'acme/vault'] as $slug) {
+        ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => $slug]);
+    }
 
     expect($thread->fresh()->lostPrivateAccess())->toBeTrue()
         ->and(YakPromptBuilder::pushableRepositories($task, $thread->fresh()))->toBe([]);
@@ -148,5 +155,6 @@ it('starts no turn from the answer to an open question of a thread that lost its
     }
 
     expect($thread->fresh()->lostPrivateAccess())->toBeTrue()
+        ->and(fn () => app(ThreadTurns::class)->start($thread->headTask(), 'Go on.', null, null))->toThrow(ThreadActionRefused::class)
         ->and(TaskRun::query()->where('thread_id', $thread->id)->exists())->toBeFalse();
 });

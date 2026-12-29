@@ -8,6 +8,7 @@ use App\Enums\ThreadSource;
 use App\Jobs\CreatePullRequestJob;
 use App\Jobs\SyncPullRequestDescriptionJob;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
+use App\Models\Artifact;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -201,4 +202,14 @@ it('titles a pull request in a repository other than the task\'s from its own co
         ->and($titleOf(['Rename the widget']))->toBe('Rename the open widget');
     PullRequestTitleWriter::assertPrompted(fn ($prompt): bool => str_contains((string) $prompt->prompt, '- Rename the widget')
         && ! str_contains((string) $prompt->prompt, 'ENG-4711') && ! str_contains((string) $prompt->prompt, 'Jane'));
+});
+
+it('puts a walkthrough into a public pull request without the address of its player', function (): void {
+    Repository::factory()->public()->create(['slug' => 'acme/open']);
+    $task = publicPullRequestTask('acme/open', 'slack');
+    Artifact::factory()->create(['yak_task_id' => $task->id, 'type' => 'video', 'role' => 'cut', 'filename' => 'cut.mp4', 'disk_path' => 'cut.mp4']);
+    $blocks = app(PullRequestBodyBuilder::class)->mediaBlocks($task, 'https://yak.example.com/artifacts/poster');
+
+    expect(implode($blocks))->toContain('https://yak.example.com/artifacts/poster')
+        ->not->toContain(WalkthroughPrSection::playerUrl($task));
 });

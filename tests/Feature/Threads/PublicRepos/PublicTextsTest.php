@@ -73,6 +73,8 @@ it('marks a public deployment inactive with no address or text before it deletes
     $github->shouldReceive('createDeploymentStatus')->once()->ordered()->with(42, $repository->github_full_name, 987, 'inactive', null, null, '');
     $github->shouldReceive('deleteDeployment')->once()->ordered()->with(42, $repository->github_full_name, 987);
 
+    // Nothing but the removal goes to GitHub.
+    app(DeploymentGitHubSync::class)->sync($deployment, DeploymentStatus::Running);
     app(DeploymentGitHubSync::class)->sync($deployment, DeploymentStatus::Destroyed);
 
     expect($deployment->fresh()->github_deployment_id)->toBeNull();
