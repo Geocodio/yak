@@ -8,6 +8,8 @@ use Illuminate\Testing\TestResponse;
 use Tests\Support\VisibilityWorld;
 
 beforeEach(function () {
+    // The debug error page costs more than the rest of a refused request.
+    config()->set('app.debug', false);
     config()->set('yak.deployments.hostname_suffix', 'yak.example.com');
 });
 
