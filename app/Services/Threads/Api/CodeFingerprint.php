@@ -58,7 +58,7 @@ pid=
 cleanup() {
   trap '' HUP INT TERM
   if [ -n "$pid" ]; then
-    kill "$pid" 2>/dev/null
+    :
     wait "$pid" 2>/dev/null
   fi
   rm -rf "$temporary"
