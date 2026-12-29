@@ -14,6 +14,7 @@ use App\Jobs\Threads\OpenRepositoryPullRequestJob;
 use App\Jobs\Threads\RefreshSiblingBlocksJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
 use App\Models\ActionRun;
+use App\Models\ArmedMerge;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -138,6 +139,8 @@ it('keeps the choice of the person who merges before GitHub hears of the merge, 
     Queue::fake([RefreshPullRequestMergeabilityJob::class, RefreshSiblingBlocksJob::class, CloseEndedThreadJob::class]);
     $world = mergeWorld();
     $world['thread']->forceFill(['remaining_work' => $remainingWork])->save();
+    // The choice that waits with another person's merge is never theirs.
+    ArmedMerge::factory()->create(['thread_id' => $world['thread']->id, 'thread_repository_id' => $world['row']->id, 'keeps_open' => true]);
     $choiceAtMerge = 'not merged';
     Http::fake(['api.github.com/graphql' => Http::response(githubPullRequest()), 'api.github.com/repos/acme/api/pulls/7/merge' => function () use ($world, &$choiceAtMerge) {
         $choiceAtMerge = $world['row']->fresh()->merge_keeps_open;
@@ -150,11 +153,13 @@ it('keeps the choice of the person who merges before GitHub hears of the merge, 
 
     expect($choiceAtMerge)->toBe($keepsOpen)
         ->and($world['row']->refresh()->merged_by_user_id)->toBe($world['user']->id)
+        ->and($world['row']->merge_keeps_open)->toBe($keepsOpen)
         ->and($run->refresh()->result['closesThread'])->toBe($closesThread);
 })->with([
     'keep open' => [true, null, false],
     'close although more is left' => [false, 'the docs', true],
     'no choice, more is left' => [null, 'the docs', false],
+    'no choice, nothing is left' => [null, null, true],
 ]);
 
 it('forgets the choice when GitHub refuses the merge', function () {

@@ -100,8 +100,9 @@ class ThreadPullRequestSync
      */
     public function recordOutcome(ThreadRepository $row, bool $merged, ?CarbonInterface $at = null, ?int $mergedByUserId = null): void
     {
-        // Merged on GitHub before Yak did it: what the person chose with their waiting merge still counts.
-        $waiting = $merged && $row->merge_keeps_open === null ? ArmedMerge::query()->open()->where('thread_repository_id', $row->id)->latest('id')->first() : null;
+        // Merged on GitHub before Yak did it: what the person chose with their waiting merge still counts. A merge in Yak
+        // names who merged, and the choice that waits is not theirs.
+        $waiting = $merged && $row->merge_keeps_open === null && $row->merged_by_user_id === null ? ArmedMerge::query()->open()->where('thread_repository_id', $row->id)->latest('id')->first() : null;
         $chosenBy = $waiting?->keeps_open === null ? null : $waiting->user_id;
 
         $row->forceFill([

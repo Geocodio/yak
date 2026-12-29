@@ -88,6 +88,17 @@ it('works for the person whose waiting merge chose to go on when somebody else m
     expect(($this->lastTurn)()->driver_user_id)->toBe($this->jonas->id);
 });
 
+it('never lends the accounts of a person who merged without a choice to the choice that waits with another merge', function () {
+    $row = ($this->pullRequest)(7, ['merged_by_user_id' => $this->jonas->id]);
+    ArmedMerge::factory()->create(['thread_id' => $this->thread->id, 'thread_repository_id' => $row->id, 'user_id' => $this->priya->id, 'keeps_open' => true]);
+    $before = ($this->turns)();
+
+    ($this->merge)($row, 'jonas');
+
+    expect(($this->turns)())->toBe($before + 1)
+        ->and(($this->lastTurn)()->driver_user_id)->toBeNull();
+});
+
 it('waits for the last open pull request', function () {
     $first = ($this->pullRequest)(7);
     $last = ($this->pullRequest)(8);

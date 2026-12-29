@@ -96,7 +96,7 @@ class CheckArmedMergeJob implements ShouldQueue
 
         if ($state === null || $state['state'] !== 'OPEN') {
             // The webhook about the merge can come after this check, which ends the armed merge that holds the choice.
-            if ($state !== null && $state['state'] === 'MERGED' && $row->merge_keeps_open === null && $armed->keeps_open !== null) {
+            if ($state !== null && $state['state'] === 'MERGED' && $row->merge_keeps_open === null && $row->merged_by_user_id === null && $armed->keeps_open !== null) {
                 $row->forceFill(['merge_keeps_open' => $armed->keeps_open, 'merged_by_user_id' => $armed->user_id])->save();
             }
 
