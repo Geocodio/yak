@@ -51,7 +51,6 @@ return [
     'Feature/Listeners',
     'Feature/Logging',
     'Feature/Mail',
-    'Feature/Mcp',
     'Feature/Migrations',
     'Feature/Models',
     'Feature/Observers',
