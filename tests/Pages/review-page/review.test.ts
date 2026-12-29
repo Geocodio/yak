@@ -83,6 +83,21 @@ test('several lines, a description line and an outcome become one review', async
     await expect(page.getByRole('link', { name: 'Next: Return the next watering date' })).toHaveAttribute('href', '/reviews/acme/plants-api/17');
 });
 
+test('a comment on very long lines goes to the server with a shorter quote', async ({ yak, page }) => {
+    await yak.open('review-page/change', undefined, undefined, (saved) => {
+        const long = (saved.answers as Props)[`${address}/files`].data.files.find(({ path }: Props) => path === service);
+        long.patch = long.patch.replace('isSameDay', '\u{1F331}'.repeat(5200));
+    });
+    keepDraft(yak);
+    await line(page, service, 17).click();
+    await page.keyboard.press('Control+g');
+    await page.keyboard.press('Control+Enter');
+    const { body } = await yak.waitForSent('PUT', new RegExp('/comments/'));
+    expect([...body.quote]).toHaveLength(5000);
+    expect(body.quote.isWellFormed()).toBe(true);
+    expect([...body.body].filter((letter) => letter === '\u{1F331}'), 'the suggestion has the whole line').toHaveLength(5200);
+});
+
 test('a review that GitHub refuses keeps everything, and goes out on the next try', async ({ yak, page }) => {
     await yak.open('review-page/change', (props: Props) => {
         props.draft.comments = [{ id: 'PRRC_1', place: `code:${service}:RIGHT:18`, startLine: null, body: 'Started on GitHub.', quote: null, state: 'saved', error: null }];

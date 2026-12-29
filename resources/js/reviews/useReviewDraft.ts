@@ -28,6 +28,8 @@ export type ReviewDraftHandle = Omit<ReviewDraft, 'comments'> & {
 };
 
 const RETRY_MS = 5000;
+/** The server takes no longer quote. */
+const QUOTE_LENGTH = 5000;
 
 function read(key: string): DraftChange[] {
     try {
@@ -113,7 +115,7 @@ export function useReviewDraft({ address, userId, server, isOnline }: { address:
         return {
             ...shown,
             comments: shownBefore.current,
-            addComment: (comment) => put({ kind: 'save', id: crypto.randomUUID(), ...comment, isKept: comment.isKept ?? false }),
+            addComment: (comment) => put({ kind: 'save', id: crypto.randomUUID(), ...comment, quote: comment.quote === null ? null : [...comment.quote].slice(0, QUOTE_LENGTH).join(''), isKept: comment.isKept ?? false }),
             changeComment: (comment, body, pageSha) => put({ kind: 'save', id: comment.id, place: comment.place, startLine: comment.startLine, headSha: comment.headSha, pageSha, body, quote: comment.quote, isKept: comment.isKept ?? comment.state === 'kept' }),
             removeComment: (comment) => put({ kind: 'delete', id: comment.id }),
             setViewed: (paths, isViewed) => paths.length > 0 && put({ kind: 'viewed', paths, isViewed }),
