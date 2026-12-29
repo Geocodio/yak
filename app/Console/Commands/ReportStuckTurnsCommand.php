@@ -21,15 +21,27 @@ class ReportStuckTurnsCommand extends Command
 {
     private const int STUCK_AFTER_MINUTES = 3;
 
+    /** Turn id => when this check first saw it wait for no known reason. */
+    private const string WAITING_SINCE_KEY = 'stuck-turns:waiting-since';
+
     public function handle(): int
     {
-        TaskRun::query()
+        $seenBefore = Cache::get(self::WAITING_SINCE_KEY, []);
+        $now = now()->getTimestamp();
+
+        $waiting = TaskRun::query()
             ->whereIn('turn_state', [TurnState::Pending, TurnState::Running])
             ->whereNull('agent_started_at')
-            // A turn that a rebuild puts back to its start counts from there.
-            ->where('started_at', '<=', now()->subMinutes(self::STUCK_AFTER_MINUTES))
             ->whereIn('thread_id', Thread::query()->withoutGlobalScopes()->unblocked()->select('id'))
-            ->get()
+            ->get();
+
+        // A turn that is blocked or started drops out, so the time it waited for a known reason never counts.
+        // A turn that a rebuild puts back to its start counts from there.
+        $waitingSince = $waiting->mapWithKeys(fn (TaskRun $run): array => [$run->id => max($seenBefore[$run->id] ?? $now, $run->started_at->getTimestamp())])->all();
+        Cache::put(self::WAITING_SINCE_KEY, $waitingSince, now()->addHour());
+
+        $waiting
+            ->filter(fn (TaskRun $run): bool => $now - $waitingSince[$run->id] >= self::STUCK_AFTER_MINUTES * 60)
             ->filter(fn (TaskRun $run): bool => Cache::add("stuck-turn-reported:{$run->id}", true, now()->addDay()))
             ->each(fn (TaskRun $run) => report(new TurnStuck("Claude has not started on turn {$run->id} of thread {$run->thread_id} after " . self::STUCK_AFTER_MINUTES . ' minutes.')));
 

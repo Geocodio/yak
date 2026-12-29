@@ -21,26 +21,61 @@ function waitingTurn(array $run = [], array $thread = []): TaskRun
     ]);
 }
 
+/** Runs the check the way the scheduler does, once a minute. */
+function checkEveryMinute(int $minutes): void
+{
+    foreach (range(1, $minutes) as $minute) {
+        test()->artisan('yak:report-stuck-turns')->assertSuccessful();
+        test()->travel(1)->minutes();
+    }
+}
+
 it('reports a turn that Claude has not started on, once', function (TurnState $state) {
     waitingTurn(['turn_state' => $state]);
 
-    $this->artisan('yak:report-stuck-turns')->assertSuccessful();
-    $this->artisan('yak:report-stuck-turns')->assertSuccessful();
+    checkEveryMinute(3);
+    Exceptions::assertNothingReported();
 
+    checkEveryMinute(5);
     Exceptions::assertReported(TurnStuck::class);
     Exceptions::assertReportedCount(1);
 })->with([TurnState::Pending, TurnState::Running]);
 
-it('leaves a turn alone that is new, started, ended or waits for a known reason', function (array $run, array $thread) {
+it('leaves a turn alone that started, ended or waits for a known reason', function (array $run, array $thread) {
     waitingTurn($run, $thread);
 
-    $this->artisan('yak:report-stuck-turns')->assertSuccessful();
+    checkEveryMinute(5);
 
     Exceptions::assertNothingReported();
 })->with([
-    'new' => [fn () => ['created_at' => now()->subMinutes(2), 'started_at' => now()->subMinutes(2)], []],
-    'started over by a rebuild' => [fn () => ['turn_state' => TurnState::Pending, 'started_at' => now()], []],
     'started' => [fn () => ['agent_started_at' => now()], []],
     'ended' => [['turn_state' => TurnState::Failed], []],
     'blocked' => [[], ['blocked_reason' => ThreadBlockReason::UsageLimit]],
 ]);
+
+it('counts from the moment a rebuild put the turn back to its start', function () {
+    $run = waitingTurn();
+    checkEveryMinute(2);
+
+    $run->update(['turn_state' => TurnState::Pending, 'started_at' => now()]);
+    checkEveryMinute(3);
+    Exceptions::assertNothingReported();
+
+    checkEveryMinute(1);
+    Exceptions::assertReportedCount(1);
+});
+
+it('counts only the minutes since the last block ended', function () {
+    $thread = waitingTurn()->thread;
+    checkEveryMinute(2);
+
+    $thread->forceFill(['blocked_reason' => ThreadBlockReason::WaitingForSandbox])->save();
+    checkEveryMinute(5);
+
+    $thread->forceFill(['blocked_reason' => null])->save();
+    checkEveryMinute(3);
+    Exceptions::assertNothingReported();
+
+    checkEveryMinute(1);
+    Exceptions::assertReportedCount(1);
+});
