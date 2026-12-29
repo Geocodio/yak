@@ -17,6 +17,7 @@ use App\Services\PreviewManifestResolver;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\SandboxRestorer;
 use App\Services\Threads\ThreadSandbox;
+use Illuminate\Process\Factory as ProcessFactory;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
@@ -164,6 +165,19 @@ it('does not start a sandbox whose copy may not stay and cannot leave', function
     expect(fn () => app(ThreadSandbox::class)->ensureAwake($thread))->toThrow(DatasetCommandFailed::class)
         ->and(array_column(app(SandboxManager::class)->calls, 'operation'))->not->toContain('start')
         ->and(DatasetClone::sole()->destroyed_at)->toBeNull();
+});
+
+it('takes the copy away when an unfinished start left the container of a limited thread running', function () {
+    dataCloneDataset($this->repository);
+    [$thread] = dataCloneStoppedThread($this->repository);
+    Thread::whereKey($thread->id)->update(['has_public_repo_limits' => true]);
+    $sandboxes = app(SandboxManager::class);
+    $sandboxes->leaveRunning($thread);
+    Process::swap(new ProcessFactory);
+    Process::fake(fn ($process) => str_starts_with(implode(' ', $process->command), 'incus info') ? Process::result('Status: ' . strtoupper($sandboxes->state($thread)->value) . "\n") : Process::result());
+
+    expect(app(ThreadSandbox::class)->ensureAwake($thread)->ready)->toBeTrue()
+        ->and(dataCloneRan('device remove box data'))->toBe(1);
 });
 
 it('releases the old copy of a stopped thread only while it can take the sandbox lock', function () {

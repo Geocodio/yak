@@ -1,6 +1,6 @@
 import { BrandMarkIcon, Sheet } from '@geocodio/console-ui';
 import { Link, usePage } from '@inertiajs/react';
-import { LogOut, Smartphone, Sparkles, X } from 'lucide-react';
+import { LogOut, Smartphone, Sparkles, SquareKanban, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { MobileSectionSwitcher } from '@/components/shell/MobileSectionSwitcher';
 import { SettingsPanel } from '@/components/shell/SettingsPanel';
@@ -12,6 +12,7 @@ import { isChangelogUnread } from '@/lib/changelogSeen';
 import { YAK_MARK } from '@/lib/brand';
 import { phoneApp } from '@/lib/phoneApp';
 import { changelog } from '@/routes';
+import { newMethod as newThreadPage } from '@/routes/threads';
 import { logOut } from '@/threads/outbox/useOutbox';
 import type { SharedProps } from '@/types/shared';
 
@@ -78,6 +79,13 @@ export function MobileNavSheet() {
             <div className="-mx-2 flex min-h-0 flex-1 flex-col overflow-y-auto">
                 {active === 'threads' ? <ThreadListPanel touch /> : <SettingsPanel touch onNavigate={() => setOpen(false)} />}
             </div>
+            {props.nav?.hasLinearTickets && (
+                // Home on a phone is the thread list, so the tickets are reached on the page of a new thread.
+                <Link href={`${newThreadPage.url()}#linear-tickets`} onClick={() => setOpen(false)} className="mt-2 flex h-11 items-center gap-2 rounded-control px-2 text-[15px] text-muted hover:bg-panel-2 hover:text-body" data-testid="mobile-nav-linear">
+                    <SquareKanban size={18} />
+                    Linear tickets
+                </Link>
+            )}
             <Link
                 href={changelog.url()}
                 className="mt-2 flex h-11 items-center gap-2 rounded-control px-2 text-[15px] text-muted hover:bg-panel-2 hover:text-body"

@@ -192,12 +192,12 @@ test('retry_after exceeds default job timeout', function () {
 |
 */
 
-test('the yak-claude worker runs four processes for an hour each', function () {
+test('the yak-claude worker runs eight processes for an hour each', function () {
     $worker = containerProcesses()['yak-claude-worker'];
 
     expect($worker['command'])->toContain('--queue=yak-claude,yak-one-shots')
         ->toContain('--timeout=3600')
-        ->and($worker['scale'])->toBe(4);
+        ->and($worker['scale'])->toBe(8);
 });
 
 test('the default worker runs three processes with a short timeout', function () {

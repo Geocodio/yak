@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chipText, failedChecks, fixesOf, reviewStatusText } from './reviewStatus.ts';
 
-const counts = { done: 0, total: 0, questions: 0, stuck: 0, replies: 0, toFix: 0, newCommits: 0, round: 0 };
+const counts = { done: 0, total: 0, questions: 0, stuck: 0, replies: 0, toFix: 0, newCommits: 0, round: 0, retries: 0, asked: 0 };
 const people = { approvedBy: [], isAsked: false, askedAt: null, approvalsNeeded: null, canAssign: false, replyTo: [], isDecline: false };
 const full = (status) => ({ tone: 'idle', at: null, reason: null, blockers: [], hasOpenQuestion: false, stop: null, ...status, counts: { ...counts, ...status.counts }, people: { ...people, ...status.people } });
 const words = (status) => Object.values(reviewStatusText(full(status), () => '14:00'));
@@ -10,6 +10,17 @@ const words = (status) => Object.values(reviewStatusText(full(status), () => '14
 test('names the item Yak is on, never one past the last', () => {
     assert.deepEqual(words({ key: 'fixing', counts: { done: 2, total: 5, round: 1 } }), ['Fixing 3 of 5', 'Round 1']);
     assert.equal(words({ key: 'fixing', counts: { done: 5, total: 5 } })[0], 'Fixing 5 of 5');
+});
+
+test('a later round says what is new and what gets another try', () => {
+    const why = (counts) => words({ key: 'fixing', counts })[1];
+
+    assert.equal(why({ total: 5, round: 3 }), 'Round 3 · 5 new problems');
+    assert.equal(why({ total: 1, round: 4, retries: 1 }), 'Round 4 · trying another way, because the last fix did not work');
+    assert.equal(why({ total: 4, round: 3, retries: 1 }), 'Round 3 · 3 new problems, and another way for 1');
+    assert.equal(why({ total: 1, round: 3, asked: 1 }), 'Round 3');
+    assert.equal(why({ total: 3, round: 3, asked: 1 }), 'Round 3 · 2 new problems');
+    assert.equal(why({ total: 2, round: 3, retries: 1, asked: 1 }), 'Round 3 · trying another way, because the last fix did not work');
 });
 
 test('an open question shows while Yak works', () => {
@@ -38,7 +49,9 @@ test('says what is behind a question, a stuck fix, a pause and a clean review', 
 test('a stop with open items says what happened to them', () => {
     const stopped = (reason, count, rounds = 1) => words({ key: 'needs_you', stop: { reason, count, rounds }, counts: { stuck: count, toFix: count, round: 12 } });
 
-    assert.deepEqual(stopped('returned', 2), ['2 fixes did not work', 'The review found the same problems again']);
+    assert.deepEqual(stopped('returned', 2), ['2 fixes need your call', 'Everything else is fixed and checked']);
+    assert.deepEqual(words({ key: 'needs_you', stop: { reason: 'returned', count: 1, rounds: 2 }, counts: { stuck: 1, newCommits: 1 } }), ['1 fix needs your call', null]);
+    assert.deepEqual(words({ key: 'needs_you', stop: { reason: 'returned', count: 1, rounds: 2 }, counts: { stuck: 2 } }), ['1 fix needs your call', null]);
     assert.deepEqual(stopped('rounds', 2, 3), ['2 not fixed', 'Stopped after 3 rounds']);
     assert.deepEqual(stopped('no_push', 2), ['2 fixes are not on GitHub', 'Yak could not push them']);
     assert.deepEqual(stopped('no_push', 1), ['1 fix is not on GitHub', 'Yak could not push it']);

@@ -415,6 +415,20 @@ class YakTask extends Model
     }
 
     /**
+     * Whether the task was queued or claimed again since this copy of it was read, for example when a person cancelled
+     * and re-ran it. The run that holds this copy must then leave the task and what belongs to it alone.
+     *
+     * @phpstan-impure
+     */
+    public function isTakenOver(): bool
+    {
+        return ! self::query()->withoutGlobalScopes()->whereKey($this->getKey())
+            ->where('status', '!=', TaskStatus::Pending)
+            ->where('started_at', $this->started_at)
+            ->exists();
+    }
+
+    /**
      * @return HasMany<TaskLog, $this>
      */
     public function logs(): HasMany

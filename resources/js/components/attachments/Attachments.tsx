@@ -77,8 +77,8 @@ function AttachmentTile({
 }) {
     const embed = useEmbed();
     const frame = cn(
-        'block overflow-hidden rounded-card border bg-panel-2 shadow-card outline-none transition-[border-color,box-shadow,translate]',
-        'focus-visible:ring-2 focus-visible:ring-accent hover:border-hair-strong',
+        'block overflow-hidden rounded-card border bg-panel-2 shadow-card transition-[border-color,box-shadow,translate]',
+        'focus-visible:outline-offset-0 hover:border-hair-strong',
         error ? 'border-fail' : 'border-hair',
         highlighted && 'border-accent ring-2 ring-accent/40 motion-safe:-translate-y-0.5',
     );

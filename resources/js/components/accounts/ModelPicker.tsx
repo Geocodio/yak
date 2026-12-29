@@ -116,11 +116,19 @@ export function ModelPicker({ models, value, onChange, defaultLabel, effort = nu
         }
 
         event.preventDefault();
+
+        // The owner takes no change now, so the focus stays on the level it has.
+        if (disabled) {
+            return;
+        }
+
         const enabled = SEGMENTS.filter((segment) => segment.level === null || supportedEfforts.includes(segment.level));
-        const index = enabled.findIndex((segment) => segment.level === (effort as EffortLevel | null));
+        // The focus is ahead of `effort` while an account card saves.
+        const radios = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]'));
+        const index = enabled.indexOf(SEGMENTS[radios.indexOf(event.target as HTMLElement)]);
         const next = enabled[(index + (event.key === 'ArrowRight' ? 1 : -1) + enabled.length) % enabled.length];
         onEffortChange(next.level);
-        requestAnimationFrame(() => event.currentTarget.querySelector<HTMLElement>('[aria-checked="true"]')?.focus());
+        radios[SEGMENTS.indexOf(next)]?.focus();
     };
 
     const triggerClass = variant === 'field'
@@ -221,7 +229,7 @@ export function ModelPicker({ models, value, onChange, defaultLabel, effort = nu
                                                 disabled={!isSupported}
                                                 tabIndex={isChecked ? 0 : -1}
                                                 onClick={() => onEffortChange(segment.level)}
-                                                className={`rounded-[6px] py-1 text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40 ${isChecked ? 'bg-panel font-medium text-body shadow-card' : 'text-muted hover:text-body'}`}
+                                                className={`rounded-[6px] py-1 text-[12px] focus-visible:outline-offset-0 disabled:cursor-not-allowed disabled:opacity-40 ${isChecked ? 'bg-panel font-medium text-body shadow-card' : 'text-muted hover:text-body'}`}
                                                 data-testid={`${testId}-effort-${segment.level ?? 'default'}`}
                                             >
                                                 {segment.label}

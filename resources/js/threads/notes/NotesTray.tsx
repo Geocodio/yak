@@ -79,7 +79,7 @@ function NoteRow({ note, index, isLayerOn, canChange, isEditing, isFolding, onSh
 
     return (
         <li className="notes-row flex items-center gap-0.5 rounded-[8px] hover:bg-panel-2/60" style={style} data-testid="notes-list-row" data-note-number={note.number} data-folding={isFolding || undefined}>
-            <button type="button" className="notes-row-main flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 rounded-[8px] p-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:cursor-default" onClick={onShow} disabled={onShow === undefined} data-testid="notes-list-show">
+            <button type="button" className="notes-row-main flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 rounded-[8px] p-2 text-left focus-visible:outline-offset-0 focus-visible:outline-accent/40 disabled:cursor-default" onClick={onShow} disabled={onShow === undefined} data-testid="notes-list-show">
                 <NoteMini note={note} isLayerOn={isLayerOn} className="mt-px" />
                 <span className="flex min-w-0 flex-1 flex-col gap-px text-[13px] leading-[1.45]">
                     <span className="line-clamp-3 whitespace-pre-wrap break-words text-body">

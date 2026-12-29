@@ -56,6 +56,7 @@ test('tool action sentences', () => {
     assert.equal(lineOf('ci.fix_requested'), 'Priya asked Yak to fix CI');
     assert.equal(lineOf('conflicts.fix_requested'), 'Priya asked Yak to fix the merge conflicts');
     assert.equal(lineOf('conflicts.found', 'release/2'), 'Priya found merge conflicts with release/2');
+    assert.equal(lineOf('merge.continued', 'the settings page'), 'Priya continues after the merge: the settings page');
     assert.equal(lineOf('preview.requested'), 'Priya asked for a preview');
     assert.equal(lineOf('refresh.requested'), 'Priya asked for a refresh');
     assert.equal(lineOf('message.sent'), 'Priya sent a message');
