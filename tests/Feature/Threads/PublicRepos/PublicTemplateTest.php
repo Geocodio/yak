@@ -55,7 +55,7 @@ function publicSetupEnvironment(FakeSandboxManager $sandbox): array
 
 function fakeVisibilityAnswer(int|string $answer): void
 {
-    openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]), $privateKey);
+    $privateKey = testRsaKey();
     config()->set('yak.channels.github', ['app_id' => '123', 'private_key' => $privateKey, 'installation_id' => 99999, 'webhook_secret' => 's', 'app_bot_login' => 'yak-bot[bot]']);
     (new ChannelServiceProvider(app()))->boot();
     Http::swap(new HttpFactory);
