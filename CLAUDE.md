@@ -252,7 +252,7 @@ A private thread is a personal preference, not a security boundary. It lets a pe
 - The owner decides who can open the conversation. Yak never switches a thread from private to shared without the owner knowing.
 - When a feature is simpler or more useful if a teammate can see that a private thread exists, build it that way.
 
-Two real boundaries are separate from this and stay strict: what reaches people outside the organization (see `docs/public-repos.md`), and connections marked as sensitive data (see `docs/connections.md`).
+Three real boundaries are separate from this and stay strict: what reaches people outside the organization (see `docs/public-repos.md`), connections marked as sensitive data (see `docs/connections.md`), and repository access: nobody sees a thread, private or not, that works in a repository they cannot open on GitHub (see `ThreadAccess`).
 
 Some current code and docs are stricter than this, for example by hiding the title of a private thread. That is not a precedent for new work. Loosen it when a task covers it, not as a side effect.
 
