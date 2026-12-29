@@ -117,8 +117,8 @@ it('stores nothing and says why for a call it cannot send', function () {
         'status as text' => [['expected_status' => '200'], 'between 100 and 599'],
         'four shown paths' => [['shows' => ['a', 'b', 'c', 'd']], 'shows takes at most 3 paths'],
         'shown path of 201 characters' => [['shows' => [str_repeat('a', 201)]], 'each at most 200 characters'],
-        'path without a slash' => [['path' => 'no-slash', 'keep' => false], ''],
-        'body over 1 MB' => [['body' => str_repeat('a', 1048577), 'keep' => false], ''],
+        'path without a slash' => [['path' => 'no-slash', 'keep' => false], 'The path must start with one /'],
+        'body over 1 MB' => [['body' => str_repeat('a', 1048577), 'keep' => false], 'The body can be at most 1 MB.'],
         'headers that are not a list' => [['headers' => 'X'], 'parameters and headers are lists of name and value.'],
         'unknown key' => [['key' => 'Admin'], 'This app has no test key named Admin. Keys: Main.'],
         'key that is not text' => [['key' => 5], 'key is a label or none.'],
@@ -254,6 +254,18 @@ it('keeps a hidden request when its answer could not be sent', function () {
     app(ApiRequests::class)->conclude(rowOfCall($callId), ApiResponseState::Waiting, ApiResponseState::Failed, ['error' => 'x']);
 
     expect(ThreadApiRequest::count())->toBe(1);
+});
+
+it('removes a hidden request whose row failed before it started or expired', function () {
+    routeApi($this->thread, ['keep' => false]);
+    app(ApiRequests::class)->failWaiting($this->thread, 'The app did not start, so the request was not sent.');
+
+    expect(ThreadApiRequest::count())->toBe(0);
+
+    [, $callId] = routeApi($this->thread, ['keep' => false]);
+    expireApiCall($this->thread, $callId);
+
+    expect(ThreadApiRequest::count())->toBe(0)->and(apiToolResults($this->thread))->toHaveCount(2);
 });
 
 it('gives Claude at most 32 KB of the body and 50 headers, marked as output of the app', function () {
