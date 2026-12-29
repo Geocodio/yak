@@ -77,8 +77,8 @@ class DocsSearch
     }
 
     /**
-     * The sections that match by word stem, best first, and then those that match by the word as it is written. Both, because a
-     * half-typed word has no stem: "notificatio" is not the start of the stem "notif", only of a name such as NotificationDriver.
+     * The sections that match by word stem, best first, and then those that match by the words as they are written, where the last
+     * one may be half typed. Only there: the start of a stem is the start of other words too, such as "set" from "settings" in "setup".
      * They are not ranked together: a score depends on how rare the word is in its own table, and a stem is never rarer.
      *
      * @param  non-empty-list<string>  $words  only letters and digits, so none can be an operator once quoted
@@ -88,13 +88,12 @@ class DocsSearch
     {
         $rows = [];
 
-        foreach (['stemmed', 'written'] as $table) {
+        foreach (['stemmed' => '', 'written' => '*'] as $table => $lastWordEnd) {
             $statement = $index->prepare(<<<SQL
                 select page, title, heading, anchor, snippet({$table}, 4, ?, ?, '…', 16) as snippet
                 from {$table} where {$table} match ? order by bm25({$table}, 0, 10, 5, 0, 1) limit ?
                 SQL);
-            // The person still types the last word, so it matches as a prefix.
-            $statement->execute([self::MATCH_START, self::MATCH_END, '"' . implode("\"{$operator}\"", $words) . '"*', self::SECTION_LIMIT]);
+            $statement->execute([self::MATCH_START, self::MATCH_END, '"' . implode("\"{$operator}\"", $words) . '"' . $lastWordEnd, self::SECTION_LIMIT]);
             $rows = [...$rows, ...$statement->fetchAll()];
         }
 
