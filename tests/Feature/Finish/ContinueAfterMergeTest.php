@@ -385,6 +385,18 @@ it('goes on after an answer or a note of Yak that reached the running turn after
     'a note of failed checks' => [['source' => 'ci', 'text' => 'CI failed.']],
 ]);
 
+it('goes on after the turn that an answer started after the merge', function () {
+    $this->mock(UnpushedCommits::class)->shouldReceive('pushAfterTurn');
+    ($this->pullRequest)(7, ['pull_request_state' => 'merged', 'pull_request_closed_at' => now()]);
+    $this->travel(5)->seconds();
+    $answer = app(ThreadTurns::class)->start($this->thread->headTask(), 'Blue', $this->priya, null, TaskRunKind::FollowUp, shownText: 'Blue', answeredQuestions: ThreadBuilder::answeredQuestions(['questions' => []]));
+
+    finishRecapTurn($this->thread, $answer, 'It is blue.');
+
+    expect(($this->lastTurn)()->id)->toBeGreaterThan($answer->id)
+        ->and(($this->lastTurn)()->prompt)->toContain('Still to do in this thread');
+});
+
 it('waits for a person who cancelled a question in the running turn after the merge', function () {
     $this->mock(UnpushedCommits::class)->shouldReceive('pushAfterTurn');
     $turn = recapAsk($this->thread, $this->priya, 'Check the page');

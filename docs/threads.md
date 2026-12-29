@@ -348,9 +348,9 @@ Your click counts more than what Claude says. It also counts when you chose with
 When Claude has recorded work and the last open pull request is merged, Yak starts the next turn on that work by itself. The thread shows "Yak continues after the merge" with the work. Good to know:
 
 - Any merge does this: one in Yak, one that waited for its checks, and one on GitHub. Only **Merge and close thread** stops it. When the last open pull request is closed without a merge, Yak waits for you.
-- If a turn still runs at the merge, Yak continues once that turn is done. If that turn fails or you stop it, Yak waits for you. If a question is open, answer it to go on.
+- If a turn still runs at the merge, Yak continues once that turn is done. If that turn fails or you stop it, Yak waits for you. If a question is open, answer it: Yak first works with your answer, and then continues.
 - A message that you send after the merge takes the place of the automatic start, also when you send it into a turn that still runs. A message that waited before the merge goes first, and Yak continues after it.
-- The turn runs in the name of the person who merged, if they also asked for the last turn in the thread and nobody else asked or commented in it. Else, and when Yak worked on failed checks or on a comment on the pull request in this thread, it runs in nobody's name and uses no personal connections.
+- The turn runs in the name of the person who merged, if they also asked for the last turn in the thread and nobody else asked or commented in it. Else, and when an alert started the thread or Yak worked on failed checks or on a comment on the pull request in it, it runs in nobody's name and uses no personal connections.
 - When the thread cannot run a turn yet, for example because of a usage limit, the start waits in the queue.
 
 ### Merge when ready
