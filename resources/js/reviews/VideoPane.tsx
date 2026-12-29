@@ -37,7 +37,7 @@ export function VideoPane({ video }: { video: ReviewVideo }) {
     const isWriting = spot !== null && parsePlace(spot.place).kind === 'video';
 
     return (
-        <section className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain" aria-label="Video" data-testid="review-video">
+        <section className="relative min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain" aria-label="Video" data-testid="review-video">
             <div className="mx-auto flex max-w-[62rem] flex-col gap-6 p-5 max-lg:p-4">
                 {video.url !== null && (hasFailed ? (
                     <EmptyState title="The video did not load" body="It can be gone, or the connection was lost." action={<Button onClick={() => setHasFailed(false)}>Try again</Button>} />

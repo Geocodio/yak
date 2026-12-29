@@ -281,7 +281,7 @@ export function AboutPane({ tabs, tab, onTab, isFull, onFull, footer }: PaneProp
                     </IconButton>
                 )}
             </div>
-            <div role="tabpanel" aria-label={current.label} tabIndex={0} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5 outline-offset-[-2px] max-lg:px-4" data-testid="review-about-text">
+            <div role="tabpanel" aria-label={current.label} tabIndex={0} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5 outline-offset-[-2px] max-lg:px-4" data-testid="review-about-text">
                 <div className={cn(isFull && 'mx-auto max-w-[46rem]')}>{current.content}</div>
             </div>
             {footer}

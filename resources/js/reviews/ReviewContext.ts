@@ -6,6 +6,9 @@ import type { PullAddress, ReviewDraftHandle } from './useReviewDraft';
 /** The place a person writes about now. `selection` holds the lines of the code. */
 export type Spot = { place: string; startLine: number | null; quote: string | null; headSha: string; isKept: boolean; textKey: string; path?: string; selection?: DiffSelection };
 
+/** `key` is new each time, so the same line can be opened twice. */
+export type ShownText = { place: string; key: number };
+
 export type Review = {
     address: PullAddress;
     pull: ReviewedPull;
@@ -21,6 +24,10 @@ export type Review = {
     texts: { get: (key: string) => string | undefined; set: (key: string, text: string) => void };
     /** Shows a line of the code in Files. */
     showCode: (path: string, line: number | null) => void;
+    /** Opens the place that a place string names: a line of the code or of a text, or the video. */
+    showPlace: (place: string) => void;
+    /** The line of a text that `showPlace` opened last. */
+    shownText: ShownText | null;
 };
 
 const ReviewContext = createContext<Review | null>(null);

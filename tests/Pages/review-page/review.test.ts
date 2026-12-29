@@ -227,6 +227,7 @@ test('a finding of Yak goes into the review or away', async ({ yak, page }) => {
     await page.getByTestId('review-yak').getByRole('button', { name: /another time zone/ }).click();
     const finding = page.getByTestId('review-finding');
     await expect(finding).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), 'only the panes scroll').toBe(0);
     await finding.getByRole('button', { name: 'Add to review' }).click();
     expect((await yak.waitForSent('PUT', new RegExp('/comments/'))).body).toMatchObject({ place: `code:${service}:RIGHT:17`, body: 'People in another time zone get it on the wrong day.\n\nThe day is compared in the time zone of the server.' });
 

@@ -26,7 +26,8 @@ function placeHost(block: HTMLElement, host: HTMLElement): void {
  * each line has a button for the keyboard. `placeOf` gives the place of a line, and `children` draws the text.
  */
 export function AnnotatedText({ html, placeOf, children }: { html: string; placeOf: (line: number) => string; children: ReactNode }) {
-    const { draft, spot, openSpot, isPhone, areCommentsShown, headSha } = useReview();
+    const { draft, spot, openSpot, isPhone, areCommentsShown, headSha, shownText } = useReview();
+    const scrolledTo = useRef<number | null>(null);
     const container = useRef<HTMLDivElement>(null);
     const [hosts, setHosts] = useState<Map<string, HTMLElement>>(new Map());
     const [lines, setLines] = useState<number[]>([]);
@@ -73,11 +74,18 @@ export function AnnotatedText({ html, placeOf, children }: { html: string; place
     }, [usedKey, places, html]);
 
     useEffect(() => {
-        const block = open === null ? null : container.current?.querySelector<HTMLElement>(`[data-line="${places.get(open.place)}"]`);
+        const picked = places.get(open?.place ?? shownText?.place ?? '');
+        const block = picked === undefined ? null : container.current?.querySelector<HTMLElement>(`[data-line="${picked}"]`);
         block?.setAttribute('data-picked', '');
 
+        // A live update of the text must not move a person who scrolled on.
+        if (block && open === null && shownText !== null && scrolledTo.current !== shownText.key) {
+            scrolledTo.current = shownText.key;
+            block.scrollIntoView({ block: 'center' });
+        }
+
         return () => block?.removeAttribute('data-picked');
-    }, [open, places, html]);
+    }, [open, shownText, places, html]);
 
     const pick = (event: MouseEvent) => {
         const target = event.target as Element;

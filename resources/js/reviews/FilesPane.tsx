@@ -377,7 +377,7 @@ export function FilesPane({ shown, range, since, onRange, findings, isFull, onFu
             )}
             <div className="flex min-h-0 flex-1">
                 {isWide && files !== null && <div className="flex w-[17.5rem] shrink-0 flex-col border-r border-hair bg-panel">{tree}</div>}
-                <div ref={scroller} className="min-w-0 flex-1 overflow-y-auto overscroll-contain" data-review-scroller data-testid="review-diffs">
+                <div ref={scroller} className="relative min-w-0 flex-1 overflow-y-auto overscroll-contain" data-review-scroller data-testid="review-diffs">
                     {body}
                 </div>
             </div>

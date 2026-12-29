@@ -21,8 +21,9 @@ import { AboutPane, TextSkeleton, useAboutTabs } from '@/reviews/AboutPane';
 import { NextStep, SentView, type SentReview } from '@/reviews/AfterReview';
 import { FilesPane } from '@/reviews/FilesPane';
 import { FinishPanel, FinishReview, FinishSelfReview, useReviewMessage, type Outcome } from '@/reviews/FinishPanel';
+import { parsePlace } from '@/reviews/place';
 import { sinceReview, type Range } from '@/reviews/ranges';
-import { ReviewProvider, firstName, type Review, type Spot } from '@/reviews/ReviewContext';
+import { ReviewProvider, firstName, type Review, type ShownText, type Spot } from '@/reviews/ReviewContext';
 import { RIGHT_TABS, ReviewHeader, type RightTab } from '@/reviews/ReviewHeader';
 import { useReviewFiles } from '@/reviews/reviewFiles';
 import { sendReviewRequest } from '@/reviews/reviewRequest';
@@ -99,6 +100,7 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
     const [spot, setSpot] = useState<Spot | null>(null);
     const [areCommentsShown, setAreCommentsShown] = useState(true);
     const [target, setTarget] = useState<{ path: string; line: number | null; key: number } | null>(null);
+    const [shownText, setShownText] = useState<ShownText | null>(null);
     const [isFinishOpen, setIsFinishOpen] = useState(false);
     const [isAskOpen, setIsAskOpen] = useState(false);
     const [outcome, setOutcome] = useState<Outcome>('COMMENT');
@@ -121,6 +123,10 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
     // The other side of a pending review is GitHub, which tells Yak nothing about it.
     useEffect(() => pollWhileVisible(() => router.reload({ only: ['pull', 'draft', 'next'] }), { intervalMs: POLL_MS }), []);
 
+    const openSpot = useCallback((next: Spot) => {
+        setShownText(null);
+        setSpot(next);
+    }, []);
     const closeSpot = useCallback(() => setSpot(null), []);
     const changeRange = useCallback((picked: Range) => {
         setSpot(null);
@@ -136,6 +142,25 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
         setTab('files');
         setTarget((now) => ({ path, line, key: (now?.key ?? 0) + 1 }));
     }, [shownFiles, changeRange]);
+    const showPlace = useCallback((place: string) => {
+        const parsed = parsePlace(place);
+
+        if (parsed.kind === 'code') {
+            // Files counts in lines of the new file, so a line of the old file opens the file only.
+            showCode(parsed.path, parsed.side === 'new' ? parsed.line : null);
+        } else if (parsed.kind === 'pr' || parsed.kind === 'issue') {
+            setFull((now) => (now === 'files' ? null : now));
+            setAboutTab(parsed.kind === 'pr' ? 'pr' : parsed.identifier);
+            setSpot(null);
+            setShownText((now) => ({ place, key: (now?.key ?? 0) + 1 }));
+            if (isPhone) {
+                setTab('about');
+            }
+        } else if (parsed.kind === 'video') {
+            setFull(null);
+            setTab('video');
+        }
+    }, [showCode, isPhone]);
 
     // Everything the person wrote goes to the server first, so the review holds it.
     useEffect(() => {
@@ -236,7 +261,7 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
         return () => document.removeEventListener('keydown', leave);
     }, [canLeave, spot]);
 
-    const review = useMemo<Review>(() => ({ address, pull, headSha, draft, isPhone, areCommentsShown, spot, openSpot: setSpot, closeSpot, texts, showCode }), [address, pull, headSha, draft, isPhone, areCommentsShown, spot, closeSpot, texts, showCode]);
+    const review = useMemo<Review>(() => ({ address, pull, headSha, draft, isPhone, areCommentsShown, spot, openSpot, closeSpot, texts, showCode, showPlace, shownText }), [address, pull, headSha, draft, isPhone, areCommentsShown, spot, openSpot, closeSpot, texts, showCode, showPlace, shownText]);
     const aboutTabs = useAboutTabs({ issues, yakReview, actionRuns });
     const toggleComments = useCallback(() => setAreCommentsShown((now) => !now), []);
 

@@ -146,7 +146,8 @@ export function FileTree({ sections, marked, current, onPick, onPickAny, groupBy
                     </div>
                 )}
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 pb-6 in-[[role=dialog]]:px-0">
+            {/* `relative` keeps the hidden inputs of the checkboxes inside: without it they make the whole page scroll. */}
+            <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 pb-6 in-[[role=dialog]]:px-0">
                 {scope === 'all' && <AllFiles filter={wanted} changed={changed} current={current} onPick={(path) => (changed.has(path) ? onPick(path) : onPickAny(path))} />}
                 {scope === 'changed' && shown.length === 0 && <p className="text-[12.5px] text-muted">{files.length === 0 ? 'No files here.' : 'No changed file with that name.'}</p>}
                 {scope === 'changed' && shown.map((section) => {
