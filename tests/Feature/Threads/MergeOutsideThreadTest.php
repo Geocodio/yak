@@ -380,3 +380,20 @@ it('stops with the reason when GitHub refuses the repository, and tries again af
     expect($armed->state)->toBe($state)
         ->and($armed->detail['message'] ?? null)->toBe($state === 'failed' ? 'Resource not accessible by integration' : null);
 })->with(['refused' => ['FORBIDDEN', 'failed'], 'a rate limit' => ['RATE_LIMITED', 'armed']]);
+
+it('shows the text of a comment only when every reader of the thread may read it', function (string $repo, ?GitHubVisibility $visibility, string $excerpt) {
+    [$thread, $priya] = outsideMergeWorld();
+    Repository::factory()->create(['slug' => 'acme/web', 'github_full_name' => 'acme/web', 'github_visibility' => $visibility]);
+    askOutsideMerge($thread, $priya, ['repo' => $repo, 'number' => 42]);
+    $comment = ['createdAt' => now()->addMinute()->toIso8601ZuluString(), 'url' => null, 'bodyText' => 'The secret price', 'author' => ['login' => 'sam']];
+    Http::fake(['api.github.com/graphql' => Http::response(outsideMergeAnswer(['comments' => ['nodes' => [$comment]]]))]);
+
+    $armed = checkOutsideMerge();
+
+    expect($armed->state)->toBe('paused')
+        ->and($armed->detail)->toMatchArray(['author' => 'sam', 'excerpt' => $excerpt]);
+})->with([
+    'the repo of the thread' => ['acme/api', null, 'The secret price'],
+    'a public repo' => ['acme/web', GitHubVisibility::Public, 'The secret price'],
+    'a private repo' => ['acme/web', GitHubVisibility::Private, ''],
+]);

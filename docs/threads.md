@@ -423,7 +423,7 @@ A merge that waits for an approval is held only once the checks are done. The ap
 
 Ask in any thread to merge a pull request of a sub-thread, of another thread, or one that no thread works on, for example "merge acme/web#42" or "merge all the sub-threads' pull requests". Yak merges it with your account, under the same rules. GitHub decides whether you may merge it, and Yak's GitHub app must be installed on the repository.
 
-- The card shows in the thread where you asked, and names the repository.
+- The card shows in the thread where you asked, and names the repository. It quotes a comment only from the thread's own repository or a public one, because not everyone in the thread may be able to open the other repository.
 - The card has no **Ask Yak to address it** or **Fix, then merge**, because this thread does not push to that pull request. Ask in the thread that works on it.
 - When you have no write access, or GitHub does not show you the pull request, the card says so and nothing merges.
 - A thread that works in a public repository merges only in that repository and in other public ones.

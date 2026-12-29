@@ -150,7 +150,9 @@ class CheckArmedMergeJob implements ShouldQueue
 
         if ($newActivity !== [] && ! $armed->tells_only) {
             $latest = $newActivity[count($newActivity) - 1];
-            $armedMerges->move($armed, 'paused', $latest['kind'], ['author' => $latest['author'], 'excerpt' => $latest['excerpt'], 'url' => $latest['url'], 'reviewState' => $latest['reviewState'], 'count' => count($newActivity)]);
+            // Everyone who reads the thread sees the card, and they may not be able to open another repository.
+            $isTextShown = ! $armed->isOutside() || $row->repo === $armed->thread?->repo || Repository::isKnownPublic($row->repo);
+            $armedMerges->move($armed, 'paused', $latest['kind'], ['author' => $latest['author'], 'excerpt' => $isTextShown ? $latest['excerpt'] : '', 'url' => $latest['url'], 'reviewState' => $latest['reviewState'], 'count' => count($newActivity)]);
 
             return;
         }
