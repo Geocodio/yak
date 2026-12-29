@@ -31,14 +31,14 @@ export function ThreadProjectLine({ threadId, title }: { threadId: string; title
 
     if (current === null) {
         return (
-            <div className="flex" data-testid="thread-project">
+            <div className="flex shrink-0" data-testid="thread-project">
                 {menu(<Popover.Trigger className={cn(BUTTON, '-ml-1.5 gap-1.5 px-1.5 text-[12.5px]')} data-testid="thread-project-add"><FolderInput size={14} aria-hidden />Add to a project</Popover.Trigger>)}
             </div>
         );
     }
 
     return (
-        <nav aria-label="Project" className="flex min-w-0 items-center gap-0.5 text-[12.5px]" data-testid="thread-project">
+        <nav aria-label="Project" className="flex min-w-0 items-center gap-0.5 text-[12.5px] sm:[@media(max-height:500px)]:max-w-1/2" data-testid="thread-project">
             <ProjectLink project={current} className="-ml-1 inline-flex h-6 min-w-0 items-center gap-1.5 rounded-control px-1 font-medium text-muted hover:text-body hover:underline max-sm:h-9" data-testid="thread-project-link">
                 <ProjectMark tone={current.tone} size={14} />
                 <span className="truncate">{current.name}</span>
@@ -46,7 +46,7 @@ export function ThreadProjectLine({ threadId, title }: { threadId: string; title
             </ProjectLink>
             {canMove && menu(<Popover.Trigger aria-label="Move to another project" title="Move to another project" className={cn(BUTTON, 'w-6 max-sm:w-9')} data-testid="thread-project-menu"><ChevronDown size={14} aria-hidden /></Popover.Trigger>)}
             {position != null && position.total > 1 && (
-                <span className="flex shrink-0 items-center max-sm:hidden">
+                <span className="flex shrink-0 items-center max-sm:hidden [@media(max-height:500px)]:hidden">
                     <Step to={position.previousId} label="Previous thread of the project" icon={ArrowUp} />
                     <Step to={position.nextId} label="Next thread of the project" icon={ArrowDown} />
                     <span className="tnum ml-1 text-[12px] text-muted">{position.index} of {position.total}</span>
