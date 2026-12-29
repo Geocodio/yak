@@ -16,6 +16,7 @@ function waitingTurn(array $run = [], array $thread = []): TaskRun
         'turn_state' => TurnState::Running,
         'agent_started_at' => null,
         'created_at' => now()->subMinutes(4),
+        'started_at' => now()->subMinutes(4),
         ...$run,
     ]);
 }
@@ -51,6 +52,18 @@ it('leaves a turn alone that started, ended or waits for a known reason', functi
     'ended' => [['turn_state' => TurnState::Failed], []],
     'blocked' => [[], ['blocked_reason' => ThreadBlockReason::UsageLimit]],
 ]);
+
+it('counts from the moment a rebuild put the turn back to its start', function () {
+    $run = waitingTurn();
+    checkEveryMinute(2);
+
+    $run->update(['turn_state' => TurnState::Pending, 'started_at' => now()]);
+    checkEveryMinute(3);
+    Exceptions::assertNothingReported();
+
+    checkEveryMinute(1);
+    Exceptions::assertReportedCount(1);
+});
 
 it('counts only the minutes since the last block ended', function () {
     $thread = waitingTurn()->thread;
