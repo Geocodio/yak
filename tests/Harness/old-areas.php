@@ -18,7 +18,6 @@ return [
     'Feature/Artifacts',
     'Feature/Ask',
     'Feature/Auth',
-    'Feature/Automations',
     'Feature/Changelog',
     'Feature/Channels',
     'Feature/CiFailure',

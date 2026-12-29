@@ -40,6 +40,7 @@ use App\Services\Threads\ThreadRecovery;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnRequester;
 use App\Services\Threads\YakToolRouter;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -49,6 +50,7 @@ require_once __DIR__ . '/../../../Support/ThreadTurnsHelpers.php';
 
 beforeEach(function () {
     fakeSettingsBaselineGitHub();
+    Http::fake(['api.github.com/repos/*/git/trees/*' => Http::response(['truncated' => false, 'tree' => []])]);
     Queue::fake();
     Mail::fake();
     $this->app->instance(SandboxManager::class, new FilesystemSandboxManager);
