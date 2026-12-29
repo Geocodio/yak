@@ -106,7 +106,55 @@ test.describe('search results', () => {
         await expect(action(page, 'thread:invoice1')).toContainText('Rework invoice export');
 
         await palette(page).fill('legacy');
-        await expect(action(page, 'thread:legacy01')).toContainText('acme/app · closed');
+        await expect(action(page, 'thread:legacy01')).toContainText('Closed');
+        await expect(action(page, 'thread:legacy01')).toContainText('acme/app');
+    });
+
+    test('a thread that waits for the person says why, with its pull request', async ({ yak, page }) => {
+        await yak.open('shell/palette');
+        const answer = structuredClone(yak.answers['/palette/search?query=importer']);
+        Object.assign(answer.threads[0].listRow, { viewerState: 'needs_you', needsYouReason: 'question', needsYouLabel: 'Asked you a question', needsYouDetail: 'Which files may go?', stateLine: 'Asked you a question' });
+        yak.answer('GET', '/palette/search', () => ({ json: answer }));
+        await openPalette(page);
+
+        await palette(page).fill('importer');
+
+        const row = action(page, 'thread:importer');
+        await expect(row.getByRole('img', { name: 'Needs you' })).toBeVisible();
+        await expect(row).toContainText('Which files may go?');
+        await expect(row).toContainText('#12');
+    });
+
+    test('the search says that it runs, and that it failed, instead of No matches', async ({ yak, page }) => {
+        await yak.open('shell/palette');
+        let fail: () => void = () => {};
+        const held = new Promise<void>((resolve) => (fail = resolve));
+        yak.answer('GET', '/palette/search', async () => {
+            await held;
+
+            return { status: 422, json: {} };
+        });
+        await openPalette(page);
+
+        await palette(page).fill('zebra');
+        await expect(page.getByRole('dialog').getByRole('status')).toHaveText('Searching');
+        // It stands last: a row that moves under a still pointer gets selected, and Enter would run it.
+        await expect(page.getByTestId(/^palette-(?!ask-footer)/).last()).toHaveAttribute('data-disabled', 'true');
+        fail();
+
+        await expect(page.getByRole('dialog').getByRole('alert')).toContainText('The search did not answer.');
+        await expect(page.getByRole('dialog').getByRole('status')).toHaveCount(0);
+    });
+
+    test('a text too long for the search is not looked up', async ({ yak, page }) => {
+        await yak.open('shell/palette');
+        await openPalette(page);
+
+        await palette(page).fill('why '.repeat(30));
+        await page.clock.fastForward(1000);
+
+        await expect(page.getByRole('dialog').getByRole('status')).toHaveCount(0);
+        expect(yak.sentTo('GET', '/palette/search')).toHaveLength(0);
     });
 
     test('docs stand last with the text that matched, and open in a new window', async ({ yak, page }) => {

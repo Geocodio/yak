@@ -334,7 +334,7 @@ class LinearTickets
         }
 
         $openIds = array_map(fn (Thread $thread): int => $thread->id, array_filter($chosen, fn (Thread $thread): bool => $thread->isOpen()));
-        $rows = collect(ThreadList::openRowsFor($viewer, array_values(array_unique($openIds))))->keyBy('id');
+        $rows = collect(ThreadList::rowsFor($viewer, array_values(array_unique($openIds)), 'open'))->keyBy('id');
 
         return [
             ...$list,

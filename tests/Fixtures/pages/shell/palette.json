@@ -348,7 +348,7 @@
                     "family": "sonnet",
                     "latest": {
                         "value": "sonnet",
-                        "label": "Sonnet 5.6",
+                        "label": "Sonnet 5.5",
                         "description": "Most efficient for simpler tasks",
                         "efforts": [
                             "low",
@@ -499,7 +499,7 @@
                     "family": "sonnet",
                     "latest": {
                         "value": "sonnet",
-                        "label": "Sonnet 5.6",
+                        "label": "Sonnet 5.5",
                         "description": "Most efficient for simpler tasks",
                         "efforts": [
                             "low",
@@ -541,7 +541,7 @@
         "linearTickets": null
     },
     "url": "/",
-    "version": "6a9f09b9871aa1794065a5d485de46bb",
+    "version": "3caad5f88f6a2b3e9e11aa496dc3e43b",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -572,7 +572,23 @@
                     "status": "open",
                     "previewUrl": null,
                     "pullRequestUrl": null,
-                    "lastActivityAt": null
+                    "lastActivityAt": null,
+                    "listRow": {
+                        "step": null,
+                        "status": "stopped",
+                        "isQueued": false,
+                        "needsYouReason": null,
+                        "needsYouLabel": null,
+                        "needsYouDetail": null,
+                        "isFailed": false,
+                        "isPausedForUpdate": false,
+                        "pullRequests": [],
+                        "lastActivityAt": null,
+                        "viewerState": "your_turn",
+                        "isDusty": false,
+                        "stateLine": null,
+                        "children": []
+                    }
                 }
             ],
             "repositories": [],
@@ -590,7 +606,23 @@
                     "status": "closed",
                     "previewUrl": null,
                     "pullRequestUrl": null,
-                    "lastActivityAt": null
+                    "lastActivityAt": null,
+                    "listRow": {
+                        "step": null,
+                        "status": "closed",
+                        "isQueued": false,
+                        "needsYouReason": null,
+                        "needsYouLabel": null,
+                        "needsYouDetail": null,
+                        "isFailed": false,
+                        "isPausedForUpdate": false,
+                        "pullRequests": [],
+                        "lastActivityAt": null,
+                        "viewerState": "closed",
+                        "isDusty": false,
+                        "stateLine": null,
+                        "children": []
+                    }
                 }
             ],
             "repositories": [],
@@ -623,7 +655,34 @@
                     "status": "open",
                     "previewUrl": null,
                     "pullRequestUrl": "https://github.com/acme/app/pull/12",
-                    "lastActivityAt": null
+                    "lastActivityAt": null,
+                    "listRow": {
+                        "step": null,
+                        "status": "stopped",
+                        "isQueued": false,
+                        "needsYouReason": null,
+                        "needsYouLabel": null,
+                        "needsYouDetail": null,
+                        "isFailed": false,
+                        "isPausedForUpdate": false,
+                        "pullRequests": [
+                            {
+                                "number": 12,
+                                "url": "https://github.com/acme/app/pull/12",
+                                "state": "open",
+                                "ciStatus": "none",
+                                "repo": "acme/app",
+                                "additions": null,
+                                "deletions": null,
+                                "changedFiles": null
+                            }
+                        ],
+                        "lastActivityAt": null,
+                        "viewerState": "review_for_you",
+                        "isDusty": false,
+                        "stateLine": "Checks passed · your review",
+                        "children": []
+                    }
                 }
             ],
             "repositories": [],
@@ -650,7 +709,23 @@
                     "status": "open",
                     "previewUrl": null,
                     "pullRequestUrl": null,
-                    "lastActivityAt": null
+                    "lastActivityAt": null,
+                    "listRow": {
+                        "step": null,
+                        "status": "stopped",
+                        "isQueued": false,
+                        "needsYouReason": null,
+                        "needsYouLabel": null,
+                        "needsYouDetail": null,
+                        "isFailed": false,
+                        "isPausedForUpdate": false,
+                        "pullRequests": [],
+                        "lastActivityAt": null,
+                        "viewerState": "your_turn",
+                        "isDusty": false,
+                        "stateLine": null,
+                        "children": []
+                    }
                 }
             ],
             "repositories": [],
@@ -668,7 +743,23 @@
                     "status": "open",
                     "previewUrl": null,
                     "pullRequestUrl": null,
-                    "lastActivityAt": null
+                    "lastActivityAt": null,
+                    "listRow": {
+                        "step": null,
+                        "status": "stopped",
+                        "isQueued": false,
+                        "needsYouReason": null,
+                        "needsYouLabel": null,
+                        "needsYouDetail": null,
+                        "isFailed": false,
+                        "isPausedForUpdate": false,
+                        "pullRequests": [],
+                        "lastActivityAt": null,
+                        "viewerState": "your_turn",
+                        "isDusty": false,
+                        "stateLine": null,
+                        "children": []
+                    }
                 }
             ],
             "repositories": [],
@@ -686,7 +777,23 @@
                     "status": "open",
                     "previewUrl": null,
                     "pullRequestUrl": null,
-                    "lastActivityAt": null
+                    "lastActivityAt": null,
+                    "listRow": {
+                        "step": null,
+                        "status": "stopped",
+                        "isQueued": false,
+                        "needsYouReason": null,
+                        "needsYouLabel": null,
+                        "needsYouDetail": null,
+                        "isFailed": false,
+                        "isPausedForUpdate": false,
+                        "pullRequests": [],
+                        "lastActivityAt": null,
+                        "viewerState": "your_turn",
+                        "isDusty": false,
+                        "stateLine": null,
+                        "children": []
+                    }
                 }
             ],
             "repositories": [],
