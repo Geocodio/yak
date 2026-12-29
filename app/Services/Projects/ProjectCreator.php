@@ -5,7 +5,10 @@ namespace App\Services\Projects;
 use App\DataTransferObjects\LinearProjectSnapshot;
 use App\Models\Project;
 use App\Models\User;
+use Closure;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -15,11 +18,19 @@ use Illuminate\Validation\ValidationException;
 class ProjectCreator
 {
     /**
+     * @param  (Closure(Project): void)|null  $complete  what has to happen with the project or not at all. It runs here, because the
+     *                                                   name must stay locked until the project is saved for others to see.
+     *
      * @throws ValidationException when a project has that name already
      */
-    public function create(string $name, User $creator): Project
+    public function create(string $name, User $creator, ?Closure $complete = null): Project
     {
-        return $this->withFreeName($name, null, fn (string $free): Project => Project::query()->create(['name' => $free, 'created_by_user_id' => $creator->id]));
+        return $this->withFreeName($name, null, fn (string $free): Project => DB::transaction(function () use ($free, $creator, $complete): Project {
+            $project = Project::query()->create(['name' => $free, 'created_by_user_id' => $creator->id]);
+            $complete?->__invoke($project);
+
+            return $project;
+        }));
     }
 
     /**
@@ -31,17 +42,26 @@ class ProjectCreator
     }
 
     /**
-     * The project of a Linear project. Two events that name a new one at the same time get the same project.
+     * The project of a Linear project. Two events that name a new one at the same time get the same project: the slower
+     * one waits for the row of the other. MariaDB refuses that read when the transaction began before the row was there,
+     * so a caller with a transaction of its own gives it more than one attempt.
      */
     public function forLinear(LinearProjectSnapshot $linear, ?User $creator): Project
     {
-        return Project::query()->createOrFirst(['linear_project_id' => $linear->id], [
-            'name' => $linear->name,
-            'linear_name' => $linear->name,
-            'linear_url' => $linear->url,
-            'linear_status_type' => $linear->statusType,
-            'created_by_user_id' => $creator?->id,
-        ]);
+        $isSameProject = fn () => Project::query()->where('linear_project_id', $linear->id);
+
+        try {
+            return $isSameProject()->first() ?? DB::transaction(fn (): Project => Project::query()->create([
+                'linear_project_id' => $linear->id,
+                'name' => $linear->name,
+                'linear_name' => $linear->name,
+                'linear_url' => $linear->url,
+                'linear_status_type' => $linear->statusType,
+                'created_by_user_id' => $creator?->id,
+            ]));
+        } catch (UniqueConstraintViolationException) {
+            return $isSameProject()->lockForUpdate()->firstOrFail();
+        }
     }
 
     /**

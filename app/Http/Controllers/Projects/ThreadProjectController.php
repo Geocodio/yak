@@ -62,10 +62,9 @@ class ThreadProjectController extends Controller
         $user = $this->person($request);
 
         return $this->allowed(function () use ($request, $thread, $files, $user): RedirectResponse {
-            [$project, $move] = DB::transaction(function () use ($request, $thread, $user): array {
-                $project = $this->projects->create($request->string('name')->toString(), $user);
-
-                return [$project, $this->moves->move($thread, $project, $user, cause: ProjectMoveCause::Make, hasCreatedProject: true)];
+            $move = null;
+            $project = $this->projects->create($request->string('name')->toString(), $user, function (Project $made) use ($thread, $user, &$move): void {
+                $move = $this->moves->move($thread, $made, $user, cause: ProjectMoveCause::Make, hasCreatedProject: true);
             });
             $root = $thread->rootThread()->refresh();
 
@@ -75,7 +74,7 @@ class ThreadProjectController extends Controller
             }
 
             return redirect()->route('projects.show', [$project, 'made' => 1])
-                ->with('success', "{$project->name} is a project now." . ($move->was_private ? ' Everyone on the team sees the thread.' : ''))
+                ->with('success', "{$project->name} is a project now." . ($move?->was_private ? ' Everyone on the team sees the thread.' : ''))
                 ->with('flashUndo', route('projects.moves.undo', $move));
         });
     }
@@ -156,7 +155,7 @@ class ThreadProjectController extends Controller
             return $joined === null || $joined['joined'] === 0
                 ? $this->moved($move, $project)
                 : $this->done($this->movedSentence($move, $project) . ' ' . $this->joinedSentence($joined, 'more'), route('projects.moves.undo-batch', $batch));
-        });
+        }, attempts: 3);
     }
 
     private function project(string $publicId): Project

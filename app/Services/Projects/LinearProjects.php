@@ -24,7 +24,7 @@ use Illuminate\Support\Str;
  *
  * @phpstan-import-type FetchedData from RemoteRead
  *
- * @phpstan-type JoinedThreads array{batch: string, joined: int, opened: int} `opened` were private before
+ * @phpstan-type JoinedThreads array{batch: string, joined: int, opened: int}
  * @phpstan-type LinearProjectRow array{id: string, name: string, url: string|null, statusType: string|null}
  */
 class LinearProjects

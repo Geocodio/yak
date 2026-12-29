@@ -30,7 +30,7 @@ class ProjectLinearController extends Controller
             $project = $projects->forLinear($linear, $user);
 
             return [$project, $project->wasRecentlyCreated ? $this->linear->bringThreadsIn($project, $user) : ['batch' => '', 'joined' => 0, 'opened' => 0]];
-        });
+        }, attempts: 3);
 
         $response = redirect()->route('projects.show', $project);
 

@@ -441,6 +441,6 @@ class ProjectMoves
      */
     private function onLockedRoot(Thread $thread, callable $change): mixed
     {
-        return DB::transaction(fn (): mixed => $change(Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($thread->root_thread_id ?? $thread->id)));
+        return DB::transaction(fn (): mixed => $change(Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($thread->root_thread_id ?? $thread->id)), attempts: 3);
     }
 }
