@@ -11,7 +11,6 @@ use App\Enums\TaskStatus;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSource;
 use App\Enums\ThreadVisibility;
-use App\Enums\TurnState;
 use App\Http\Resources\ThreadMessagesData;
 use App\Jobs\HandleIssueSummonJob;
 use App\Jobs\ResearchFollowUpJob;
@@ -22,7 +21,6 @@ use App\Models\GitHubInstallationToken;
 use App\Models\HeldThreadEvent;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
-use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
@@ -139,6 +137,7 @@ it('starts work from a comment once, marks it as seen and gives Claude the issue
         ->source_url->toBe('https://github.com/acme/web/issues/12')
         ->and(PendingSteeringMessage::query()->count())->toBe(0)
         ->and(turnsIssueComments())->toBe([]);
+    expect(collect(ThreadMessagesData::for($task->thread))->pluck('channelCard')->filter()->pluck('channel')->all())->toBe(['github']);
     Queue::assertPushed(RunYakJob::class, 1);
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/issues/comments/42/reactions') && $request['content'] === 'eyes');
 
@@ -281,9 +280,8 @@ it('continues an answer, and starts new work when a change is asked for', functi
     Queue::assertPushed($isFollowUp ? ResearchFollowUpJob::class : RunYakJob::class);
 })->with(['a question' => ['research', true], 'a change' => ['fix', false], 'nobody can tell' => [null, true]]);
 
-it('waits behind work that runs and shows the message as one from GitHub', function () {
+it('waits behind work that runs', function () {
     $task = turnsIssueWork(['status' => TaskStatus::Running]);
-    TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $task->thread_id, 'turn_state' => TurnState::Running]);
 
     turnsIssueSummon('also cover empty files');
 
@@ -291,9 +289,8 @@ it('waits behind work that runs and shows the message as one from GitHub', funct
         ->root_task_id->toBe($task->id)
         ->text->toBe('also cover empty files')
         ->author_user_id->toBe($this->person->id)
+        ->and(PendingSteeringMessage::query()->sole()->channel_card['channel'])->toBe('github')
         ->and(YakTask::query()->count())->toBe(1);
-    $cards = collect(ThreadMessagesData::for($task->thread))->pluck('channelCard')->filter();
-    expect($cards)->not->toBeEmpty()->and($cards->pluck('channel')->unique()->all())->toBe(['github']);
 });
 
 it('retries stopped work and says so on the issue', function () {
