@@ -67,8 +67,17 @@ it('says how a build stands, and lets a text go again only after a close without
     'open pull request' => [[], ['pull_request_state' => 'open'], '#412, open', 'ok', false],
     'merged and closed' => [['status' => 'closed'], ['pull_request_state' => 'merged'], 'Merged', 'ok', false],
     'closed without a merge' => [['status' => 'closed'], ['pull_request_state' => 'closed'], 'Closed without a merge', 'neutral', true],
+    'open thread whose pull request closed' => [[], ['pull_request_state' => 'closed'], 'Closed without a merge', 'neutral', true],
     'waits for setup' => [['blocked_reason' => 'waiting_for_repository'], [], 'Waits for its repository', 'ok', false],
 ]);
+
+it('keeps a build whose pull request closed while Yak works on it again', function (): void {
+    $build = ($this->build)();
+    YakTask::factory()->running()->create(['thread_id' => $build->id]);
+    ThreadRepository::query()->updateOrCreate(['thread_id' => $build->id, 'repo' => 'acme/app'], ['role' => 'primary', 'sandbox_path' => '/workspace', 'pull_request_number' => 412, 'pull_request_url' => 'https://github.com/acme/app/pull/412', 'pull_request_state' => 'closed']);
+
+    expect(($this->builds)()[0])->toMatchArray(['text' => 'Working, #412', 'isOver' => false]);
+});
 
 it('says that the text changed after the build started', function (): void {
     $file = ($this->share)('build.md');

@@ -18,7 +18,7 @@ use App\Services\Threads\ThreadRequestStatus;
  * in the talk. The array shape is the source of truth for `IdeaBuild` in `resources/js/types/threads.ts`. `id` is null
  * for a reader who cannot open the build, `title` also when it works in a repository they
  * cannot open, and `text` then says nothing of its pull request. `request` is the
- * file it was started from, and `isOver` says that it closed without a merge, so its request can be built again.
+ * file it was started from, and `isOver` says that it or its pull request closed without a merge, so its request can be built again.
  *
  * @phpstan-type IdeaBuild array{key: string, id: ?string, title: ?string, text: string, tone: string, request: ?string, isOver: bool}
  */
@@ -50,6 +50,7 @@ final class ThreadIdeaBuildsData
             $request = $name === null ? null : $requests->get($name);
             $isMerged = $build->repositories->contains(fn (ThreadRepository $row): bool => $row->pull_request_state === 'merged');
             $status = ThreadRequestStatus::describe($keys[$build->id]);
+            $isOver = ! $isMerged && ($status['key'] === 'closed' || ($status['key'] !== 'working' && self::hasOnlyClosedPullRequests($build)));
             $canOpen = app(ThreadAccess::class)->canSee($viewer, $build);
             $canSeeRepository = $canOpen || app(RepositoryPeople::class)->canSeeThread($viewer, $build);
 
@@ -57,10 +58,15 @@ final class ThreadIdeaBuildsData
                 'key' => (string) $build->id,
                 'id' => $canOpen ? (string) $build->public_id : null,
                 'title' => $canSeeRepository ? ($build->title !== '' ? $build->title : $build->name) : null,
-                'text' => ($canSeeRepository ? self::text($build, $status, $isMerged) : $status['label']) . ($request !== null && self::savedAfter($request, $build) ? ', the text changed since' : ''),
-                'tone' => $status['key'] === 'closed' && $isMerged ? 'ok' : $status['tone'],
+                'text' => ($canSeeRepository ? self::text($build, $status, $isOver) : $status['label']) . ($request !== null && self::savedAfter($request, $build) ? ', the text changed since' : ''),
+                'tone' => match (true) {
+                    ! $canSeeRepository => $status['tone'],
+                    $isOver => 'neutral',
+                    $status['key'] === 'closed' => 'ok',
+                    default => $status['tone'],
+                },
                 'request' => $name,
-                'isOver' => $status['key'] === 'closed' && ! $isMerged,
+                'isOver' => $isOver,
             ];
         }
 
@@ -68,10 +74,14 @@ final class ThreadIdeaBuildsData
     }
 
     /** @param array{key: string, label: string, tone: string} $status */
-    private static function text(Thread $build, array $status, bool $isMerged): string
+    private static function text(Thread $build, array $status, bool $isOver): string
     {
+        if ($isOver) {
+            return 'Closed without a merge';
+        }
+
         if ($status['key'] === 'closed') {
-            return $isMerged ? 'Merged' : 'Closed without a merge';
+            return 'Merged';
         }
 
         if ($build->blocked_reason === ThreadBlockReason::WaitingForRepository) {
@@ -85,6 +95,14 @@ final class ThreadIdeaBuildsData
             $status['key'] === 'done' => "#{$pullRequest->pull_request_number}, " . ($pullRequest->pull_request_state ?? 'open'),
             default => "{$status['label']}, #{$pullRequest->pull_request_number}",
         };
+    }
+
+    /** Closing a pull request on GitHub without a merge leaves its thread open. */
+    private static function hasOnlyClosedPullRequests(Thread $build): bool
+    {
+        $states = $build->repositories->pluck('pull_request_state')->filter();
+
+        return $states->isNotEmpty() && $states->every(fn (string $state): bool => $state === 'closed');
     }
 
     private static function savedAfter(Artifact $request, Thread $build): bool
