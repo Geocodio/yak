@@ -135,3 +135,13 @@ it('keeps an approval as it was when a comment follows it', function (string $ap
         expect(PullRequest::query()->sole()->reviewOf('robin'))->toMatchArray(['state' => 'approved', 'commitSha' => 'first', 'dismissed' => $state === 'DISMISSED']);
     }
 })->with(['APPROVED', 'DISMISSED']);
+
+it('keeps the pull requests of a deactivated repository fresh', function (): void {
+    $this->repository->update(['is_active' => false]);
+    PullRequest::factory()->create(['repo' => 'api', 'number' => 7]);
+    answerWithPullRequestNode(githubPullRequestNode(['state' => 'MERGED']));
+
+    deliverPullRequestEvent('pull_request', ['action' => 'closed', 'pull_request' => ['number' => 7, 'html_url' => 'https://github.com/acme/api/pull/7', 'head' => ['sha' => 'head', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main']]]);
+
+    expect(PullRequest::query()->sole()->state)->toBe('merged');
+});
