@@ -153,6 +153,23 @@ test.describe('the proposed automation in a long thread', () => {
         await expect(card(page).getByRole('heading', { name: 'Trim CI again' })).toBeVisible();
     };
 
+    test('keeps the reason that came with a new draft, and drops it when Yak draws the draft again', async ({ yak, page }) => {
+        await openLong(yak);
+        yak.answer('POST', `/automations/${yak.props.automationCard!.id}/proposal/turn-on`, () => {
+            yak.props.automationCard!.revision = 'changed-meanwhile';
+            yak.props.errors = { revision: 'This draft changed. Look at it again.' };
+        });
+        await page.getByTestId('thread-automation-turn-on').click();
+        await expect(page.getByTestId('thread-automation-error')).toHaveText('This draft changed. Look at it again.');
+        await expect(line(page)).toContainText('The automation was not turned on');
+
+        yak.props.errors = {};
+        await redraw(yak, page, () => {});
+
+        await expect(page.getByTestId('thread-automation-error')).toHaveCount(0);
+        await expect(line(page)).toContainText('Automation ready to check · Trim CI again');
+    });
+
     test('allows only the write tools that the card still shows after Yak draws it again', async ({ yak, page }) => {
         await openLong(yak);
         await page.getByTestId('draft-wanted-writes').getByRole('checkbox', { name: /Rerun job in GitHub/ }).click();

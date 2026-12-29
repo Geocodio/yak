@@ -56,6 +56,9 @@ export function DraftCard({ card, onAskForChanges, onFailedChange, onCallUrl }: 
         );
     };
 
+    // The reason was about the draft before. One that arrives together with a new draft is set after this, so it stays.
+    useEffect(() => setFailure(null), [card.revision]);
+
     const hasFailed = failure !== null;
     useEffect(() => onFailedChange(hasFailed), [hasFailed, onFailedChange]);
 
