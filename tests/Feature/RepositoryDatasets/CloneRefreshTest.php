@@ -342,6 +342,18 @@ it('releases an old copy of a stopped container and deletes the snapshot nobody 
         ->and($this->old->fresh()->status)->toBe(DatasetVersionStatus::Retired);
 });
 
+it('releases a current copy of a stopped container when the data is withheld', function () {
+    dataCloneAttached($this);
+    $this->dataset->update(['secret_names' => ['DATA_TOKEN']]);
+    $this->repository->update(['github_visibility' => GitHubVisibility::Public]);
+
+    expect($this->clones->releaseStale($this->thread))->toBeTrue()
+        ->and($this->incus->disk)->toBeNull()
+        ->and($this->incus->volumes)->toBe([])
+        ->and(DatasetClone::sole()->destroyed_at)->not->toBeNull()
+        ->and($this->old->fresh()->status)->toBe(DatasetVersionStatus::Ready);
+});
+
 it('gives a copied sub-thread its own clone of the version its parent holds, after the parent disk leaves', function () {
     dataCloneAttached($this);
     dataClonePublish($this->dataset);
