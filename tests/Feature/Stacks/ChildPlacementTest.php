@@ -5,6 +5,7 @@ use App\Enums\SandboxServerState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
+use App\Enums\ThreadVisibility;
 use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\SandboxServerUnreachable;
 use App\Jobs\Sandboxes\DeleteUnnamedSandboxJob;
@@ -31,7 +32,10 @@ use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadChannel;
+use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadSandbox;
+use App\Services\Threads\WipPreserver;
+use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Process\Factory;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
@@ -59,6 +63,8 @@ class ServerNotingSandboxManager extends FakeSandboxManager
 
     public ?Closure $beforeCopy = null;
 
+    public ?string $failingCommand = null;
+
     public function create(Thread $thread): void
     {
         $this->note('template', $thread);
@@ -79,6 +85,13 @@ class ServerNotingSandboxManager extends FakeSandboxManager
         }
 
         parent::copyFrom($source, $target);
+    }
+
+    public function exec(Thread $thread, array $command, #[SensitiveParameter] ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResult
+    {
+        return $this->failingCommand !== null && str_contains(implode(' ', $command), $this->failingCommand)
+            ? Process::result(exitCode: 1)
+            : parent::exec($thread, $command, $stdin, $env, $timeout);
     }
 
     public function destroy(Thread $thread): void
@@ -125,6 +138,12 @@ function builtByTerminal(Thread $child, ?string $server): void
 {
     $child->forceFill(['sandbox_container' => "yak-thread-{$child->id}", 'sandbox_host' => $server, 'sandbox_state' => ThreadSandboxState::Running])->save();
     ThreadRestoreStep::factory()->create(['thread_id' => $child->id, 'status' => RestoreStepStatus::Succeeded, 'finished_at' => now()]);
+}
+
+/** The step of each card of the sub-thread in the conversation of its parent. */
+function stepsOnCards(Thread $child): array
+{
+    return ThreadEvent::query()->where('thread_id', $child->parent_thread_id)->where('type', 'child')->orderBy('id')->get()->map(fn (ThreadEvent $event): ?string => $event->payload['step'])->all();
 }
 
 /** A runner that answers, takes threads and has a ready copy of the repository. */
@@ -443,8 +462,7 @@ describe('the sandbox that a person opened before the first turn', function (): 
         $idle = Thread::factory()->create(['sandbox_container' => 'yak-thread-idle', 'sandbox_host' => $parentServer, 'sandbox_state' => ThreadSandboxState::Paused, 'last_activity_at' => now()->subHours(9)]);
         $other = Thread::factory()->create(['sandbox_container' => 'yak-thread-other', 'sandbox_host' => $parentServer, 'sandbox_state' => ThreadSandboxState::Running, 'last_activity_at' => now()]);
         app(ThreadSandbox::class)->markSessionOpen($child);
-        $cards = fn (): array => ThreadEvent::query()->where('thread_id', $child->parent_thread_id)->where('type', 'child')->get()->map(fn (ThreadEvent $event): ?string => $event->payload['step'])->all();
-        $before = count($cards());
+        $before = count(stepsOnCards($child));
 
         startChild($child);
         sweepChildren();
@@ -455,7 +473,7 @@ describe('the sandbox that a person opened before the first turn', function (): 
             ->and($idle->fresh()->sandbox_state)->toBe(ThreadSandboxState::Paused)
             ->and($child->refresh()->only('sandbox_container', 'sandbox_host', 'sandbox_state', 'place_taken_at', 'current_step'))
             ->toBe(['sandbox_container' => "yak-thread-{$child->id}", 'sandbox_host' => $server, 'sandbox_state' => ThreadSandboxState::Running, 'place_taken_at' => null, 'current_step' => $reason])
-            ->and(array_slice($cards(), $before))->toBe([$reason])
+            ->and(array_slice(stepsOnCards($child), $before))->toBe([$reason])
             ->and(SubThreadState::for(Thread::query()->withoutGlobalScopes()->whereKey($child->id)->get(), User::factory()->create())[$child->id]['text'])->toBe($reason);
 
         $idle->delete();
@@ -549,6 +567,69 @@ describe('the sandbox that a person opened before the first turn', function (): 
             ->and($child->fresh()->sandbox_host)->toBe($parentServer ?? 'local');
         File::deleteDirectory($directory);
     })->with('servers of the parent and of the terminal');
+
+    test('the card follows when the wait goes on for another reason', function (): void {
+        config(['yak.threads.awake_cap' => 2]);
+        $child = childOf(parentOn(null));
+        builtByTerminal($child, null);
+        app(ThreadSandbox::class)->markSessionOpen($child);
+        startChild($child);
+
+        $this->travel((int) config('yak.threads.session_activity_seconds') + 1)->seconds();
+        sweepChildren();
+
+        expect(hasStarted($child))->toBeFalse()
+            ->and($child->fresh()->current_step)->toBeNull()
+            ->and(array_slice(stepsOnCards($child), -2))->toBe(['Waits until the terminal or editor in its sandbox is closed', null]);
+    });
+
+    test('the sub-thread waits before it takes a place while something else keeps the sandbox', function (Closure $keep, string $reason): void {
+        $child = childOf(parentOn('runner-1', ['visibility' => ThreadVisibility::Private]));
+        builtByTerminal($child, 'runner-1');
+        $keep($child);
+
+        startChild($child);
+
+        expect(hasStarted($child))->toBeFalse()
+            ->and($child->current_step)->toBe($reason)
+            ->and($this->sandboxes->calls)->toBe([]);
+    })->with([
+        'work of Yak' => [fn (Thread $child) => app(ThreadSandbox::class)->holdAwake($child, 600), 'Waits while Yak finishes work in its sandbox'],
+        'work that the owner has to publish' => [fn (Thread $child) => $child->forceFill(['unpushed_commits_error' => ThreadPublishGuard::HELD_MESSAGE])->save(), 'Waits until the work in its sandbox is published'],
+    ]);
+
+    test('files that are on no branch keep it', function (): void {
+        $child = childOf(parentOn('runner-1'));
+        $child->forceFill(['branch' => null])->save();
+        builtByTerminal($child, 'runner-1');
+        $this->mock(WipPreserver::class)->shouldReceive('preserveAll')->once()->withArgs(fn (Thread $thread, bool $isStrict): bool => $isStrict)->andThrow(new SandboxCommandFailed(WipPreserver::WITHOUT_BRANCH));
+
+        startChild($child);
+
+        expect(hasStarted($child))->toBeFalse()->and($this->sandboxes->deleted)->toBe([]);
+    });
+
+    test('what a failed start built goes at once, without a look at its files', function (Closure $leave): void {
+        $child = childOf(parentOn('runner-1'), opensPullRequest: true);
+        $leave($child);
+        $this->sandboxes->calls = [];
+
+        startChild($child);
+
+        expect(hasStarted($child))->toBeTrue()
+            ->and(collect($this->sandboxes->calls)->where('threadId', $child->id)->first()['operation'])->toBe('destroy');
+    })->with([
+        'a restore that stopped half way' => [function (Thread $child): void {
+            builtByTerminal($child, 'runner-1');
+            $child->restoreSteps()->update(['status' => RestoreStepStatus::Failed]);
+        }],
+        'its own build, whose checkout failed' => [function (Thread $child): void {
+            test()->sandboxes->failNextCopy();
+            test()->sandboxes->failingCommand = 'checkout --force';
+            rescue(fn () => startChild($child), report: false);
+            test()->sandboxes->failingCommand = null;
+        }],
+    ]);
 
     test('a sandbox that its server cannot delete stays on the row', function (): void {
         $child = childOf(parentOn('runner-1'));
