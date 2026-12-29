@@ -5,15 +5,18 @@ import type { DraftComment, ReviewDraft } from '../types/review-page.ts';
  * server, and keeps them in the browser, so nothing gets lost without a connection.
  */
 export type DraftChange =
-    | { kind: 'save'; id: string; place: string; startLine: number | null; headSha: string; body: string; quote: string | null; isKept: boolean; error?: string }
+    | { kind: 'save'; id: string; place: string; startLine: number | null; headSha: string | null; body: string; quote: string | null; isKept: boolean; error?: string }
     | { kind: 'delete'; id: string; error?: string }
     | { kind: 'viewed'; paths: string[]; isViewed: boolean; error?: string };
 
+/** A comment with a change that waits also says whether its line means nothing to GitHub. */
+type ChangedComment = DraftComment & { isKept?: boolean };
+
 /** `key` stays the same while the page shows the comment, also when it gets the id of GitHub: an open editor holds on to it. */
-export type ShownComment = DraftComment & { key: string };
+export type ShownComment = ChangedComment & { key: string };
 
 /** Gives each comment the key it had. One that got another id is found by its place and its words. */
-export function withKeys(before: ShownComment[], comments: DraftComment[]): ShownComment[] {
+export function withKeys(before: ShownComment[], comments: ChangedComment[]): ShownComment[] {
     const gone = before.filter(({ id }) => !comments.some((comment) => comment.id === id));
 
     return comments.map((comment) => {
@@ -48,7 +51,7 @@ export function addChange(changes: DraftChange[], change: DraftChange): DraftCha
 }
 
 function withComment(comments: DraftComment[], change: Extract<DraftChange, { kind: 'save' }>): DraftComment[] {
-    const next: DraftComment = { id: change.id, place: change.place, startLine: change.startLine, body: change.body, quote: change.quote, state: change.error === undefined ? 'saving' : 'failed', error: change.error ?? null };
+    const next: ChangedComment = { id: change.id, place: change.place, startLine: change.startLine, headSha: change.headSha, isKept: change.isKept, body: change.body, quote: change.quote, state: change.error === undefined ? 'saving' : 'failed', error: change.error ?? null };
 
     return comments.some(({ id }) => id === change.id) ? comments.map((comment) => (comment.id === change.id ? next : comment)) : [...comments, next];
 }

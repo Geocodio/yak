@@ -17,7 +17,7 @@ function keepDraft(yak: Yak, state = 'saved'): void {
     const draft = (): Props => yak.props.draft;
     yak.answer('PUT', new RegExp(`^${address}/comments/[^/]+$`), ({ path, body }) => {
         const id = path.split('/').at(-1);
-        const comment = { id, place: body.place, startLine: body.start_line, body: body.body, quote: body.quote, state: body.is_kept || !body.place.startsWith('code:') ? 'kept' : state, error: null };
+        const comment = { id, place: body.place, startLine: body.start_line, headSha: body.head_sha, body: body.body, quote: body.quote, state: body.is_kept || !body.place.startsWith('code:') ? 'kept' : state, error: null };
         draft().comments = [...draft().comments.filter((one: Props) => one.id !== id), comment];
 
         return { json: draft() };
@@ -186,6 +186,35 @@ test('an open editor stays with its comment when another one goes, and when GitH
     await video.nth(0).getByRole('button', { name: 'Delete this comment' }).click();
     await expect(video).toHaveCount(1);
     await expect(page.getByLabel('Comment', { exact: true })).toHaveValue('Later');
+});
+
+test('a comment keeps its commit and whether GitHub has its line, when it is changed or tried again', async ({ yak, page }) => {
+    await yak.open('review-page/change', (props: Props) => {
+        props.draft.comments = [{ id: 'own-1', place: `code:${service}:RIGHT:18`, startLine: null, headSha: middle, body: 'On an older commit', quote: null, state: 'failed', error: 'GitHub is down.' }];
+    });
+    keepDraft(yak);
+    const comment = file(page, service).getByTestId('review-draft-comment');
+    await comment.getByRole('button', { name: 'Try again' }).click();
+    expect((await yak.waitForSent('PUT', `${address}/comments/own-1`)).body).toMatchObject({ head_sha: middle, is_kept: false });
+    await expect(comment).toHaveAttribute('data-state', 'saved');
+    await comment.getByRole('button', { name: 'Change this comment' }).click();
+    await page.getByLabel('Comment', { exact: true }).fill('Other words');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    expect((await yak.waitForSent('PUT', `${address}/comments/own-1`, 2)).body).toMatchObject({ head_sha: middle, body: 'Other words' });
+
+    yak.answer('PUT', new RegExp('/comments/'), { status: 422, json: { message: 'No.' } });
+    await page.getByRole('button', { name: 'Everything' }).click();
+    await page.getByLabel('Filter files').fill('Owner');
+    await page.getByRole('button', { name: 'Owner.php' }).click();
+    await line(page, 'app/Models/Owner.php', 3).click();
+    await page.keyboard.type('Kept');
+    await page.keyboard.press('Control+Enter');
+    const kept = file(page, 'app/Models/Owner.php').getByTestId('review-draft-comment');
+    await expect(kept).toHaveAttribute('data-state', 'failed');
+    await kept.getByRole('button', { name: 'Change this comment' }).click();
+    await page.getByLabel('Comment', { exact: true }).fill('Still kept');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect.poll(() => yak.sentTo('PUT', new RegExp('/comments/')).at(-1)?.body).toMatchObject({ body: 'Still kept', is_kept: true });
 });
 
 test('V and N go through the files, and stay letters in a text field', async ({ yak, page }) => {

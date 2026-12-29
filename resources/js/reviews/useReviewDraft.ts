@@ -14,7 +14,8 @@ export type ReviewDraftHandle = Omit<ReviewDraft, 'comments'> & {
     comments: ShownComment[];
     /** Adds a comment to the pending review of the person. */
     addComment: (comment: NewComment) => void;
-    changeComment: (comment: DraftComment, body: string, headSha: string) => void;
+    /** Other words for the same lines: the comment keeps the commit it was written on. */
+    changeComment: (comment: ShownComment, body: string) => void;
     removeComment: (comment: DraftComment) => void;
     setViewed: (paths: string[], isViewed: boolean) => void;
     /** Sends the changes that the server refused once more. */
@@ -112,7 +113,7 @@ export function useReviewDraft({ address, userId, server, isOnline }: { address:
             ...shown,
             comments: shownBefore.current,
             addComment: (comment) => put({ kind: 'save', id: crypto.randomUUID(), ...comment, isKept: comment.isKept ?? false }),
-            changeComment: (comment, body, headSha) => put({ kind: 'save', id: comment.id, place: comment.place, startLine: comment.startLine, headSha, body, quote: comment.quote, isKept: comment.state === 'kept' }),
+            changeComment: (comment, body) => put({ kind: 'save', id: comment.id, place: comment.place, startLine: comment.startLine, headSha: comment.headSha, body, quote: comment.quote, isKept: comment.isKept ?? comment.state === 'kept' }),
             removeComment: (comment) => put({ kind: 'delete', id: comment.id }),
             setViewed: (paths, isViewed) => paths.length > 0 && put({ kind: 'viewed', paths, isViewed }),
             retry: () => setChanges((current) => current.map(({ error: _error, ...one }) => one as DraftChange)),

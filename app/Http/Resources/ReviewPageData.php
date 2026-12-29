@@ -21,7 +21,7 @@ use App\Support\Markdown;
  * @phpstan-import-type FetchedData from RemoteRead
  * @phpstan-import-type ReviewedPullRequest from GitHubReviewsAsPerson
  *
- * @phpstan-type DraftComment array{id: string, place: string, startLine: ?int, body: string, quote: ?string, state: 'saved'|'saving'|'failed'|'kept', error: ?string}
+ * @phpstan-type DraftComment array{id: string, place: string, startLine: ?int, headSha: ?string, body: string, quote: ?string, state: 'saved'|'saving'|'failed'|'kept', error: ?string}
  */
 final class ReviewPageData
 {
@@ -84,6 +84,7 @@ final class ReviewPageData
                     'id' => $comment['id'],
                     'place' => $line === null ? 'all' : "code:{$thread['path']}:" . ($thread['side'] === 'old' ? 'LEFT' : 'RIGHT') . ":{$line}",
                     'startLine' => $thread['startLine'],
+                    'headSha' => $row->head_sha ?? $pull['headSha'],
                     'body' => $row === null || $row->body === '' ? $comment['body'] : $row->body,
                     'quote' => null,
                     'state' => $row === null ? 'saved' : $row->state,
@@ -97,7 +98,7 @@ final class ReviewPageData
                 || ($byNode->has($row->github_node_id) && $row->body !== '' && ! in_array($row->state, [ReviewDraftComment::DELETING, ReviewDraftComment::DELETED], true));
 
             if ($isShown) {
-                $comments[] = ['id' => $row->github_node_id ?? $row->uuid, 'place' => $row->place, 'startLine' => $row->start_line, 'body' => $row->body, 'quote' => $row->quote, 'state' => $row->state, 'error' => $row->error];
+                $comments[] = ['id' => $row->github_node_id ?? $row->uuid, 'place' => $row->place, 'startLine' => $row->start_line, 'headSha' => $row->head_sha, 'body' => $row->body, 'quote' => $row->quote, 'state' => $row->state, 'error' => $row->error];
             }
         }
 

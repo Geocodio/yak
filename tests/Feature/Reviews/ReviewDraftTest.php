@@ -57,8 +57,8 @@ it('puts a comment on a line into the one pending review on GitHub', function ()
         ->and($this->github->mutations)->toBe(['addPullRequestReview', 'addPullRequestReviewThread', 'addPullRequestReviewThread'])
         ->and(ReviewDraftComment::query()->count())->toBe(0)
         ->and(reviewDraft()['draft']['comments'])->toBe([
-            ['id' => 'PRRC_2', 'place' => 'code:' . REVIEWED_FILE . ':RIGHT:18', 'startLine' => 16, 'body' => 'First', 'quote' => null, 'state' => 'saved', 'error' => null],
-            ['id' => 'PRRC_3', 'place' => 'code:' . REVIEWED_FILE . ':LEFT:3', 'startLine' => null, 'body' => 'Second', 'quote' => null, 'state' => 'saved', 'error' => null],
+            ['id' => 'PRRC_2', 'place' => 'code:' . REVIEWED_FILE . ':RIGHT:18', 'startLine' => 16, 'headSha' => $this->head, 'body' => 'First', 'quote' => null, 'state' => 'saved', 'error' => null],
+            ['id' => 'PRRC_3', 'place' => 'code:' . REVIEWED_FILE . ':LEFT:3', 'startLine' => null, 'headSha' => $this->head, 'body' => 'Second', 'quote' => null, 'state' => 'saved', 'error' => null],
         ]);
 });
 
