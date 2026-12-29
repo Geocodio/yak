@@ -186,11 +186,11 @@ it('refuses a repository that is not owner/name, and a push that cannot reach th
 
 it('cancels from the card, and merges anyway at the commit the card showed', function () {
     [$thread, $priya] = outsideMergeWorld();
-    $armed = ArmedMerge::factory()->paused()->create(['thread_id' => $thread->id, 'thread_repository_id' => null, 'repo' => 'acme/web', 'pull_request_number' => 42, 'user_id' => $priya->id]);
+    $armed = ArmedMerge::factory()->paused()->create(['thread_id' => $thread->id, 'thread_repository_id' => null, 'repo' => 'acme/web', 'pull_request_number' => 42, 'user_id' => $priya->id, 'keeps_open' => true]);
 
     $again = $this->actingAs($priya)
         ->postJson(route('threads.armed-merges.again', ['thread' => $thread, 'armedMerge' => $armed->id]), ['head_sha' => 'fed456abc'])
-        ->assertCreated()->assertJsonPath('headSha', 'fed456abc')->assertJsonPath('state', 'armed')->json('id');
+        ->assertCreated()->assertJsonPath('headSha', 'fed456abc')->assertJsonPath('state', 'armed')->assertJsonPath('keepsOpen', true)->json('id');
     expect($armed->refresh()->reason)->toBe('replaced');
 
     $elsewhere = Thread::factory()->create(['owner_user_id' => $priya->id, 'created_by_user_id' => $priya->id]);

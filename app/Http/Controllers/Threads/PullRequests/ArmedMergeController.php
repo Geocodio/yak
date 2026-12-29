@@ -63,7 +63,7 @@ class ArmedMergeController extends Controller
         // The click is about this card, whoever asked for its merge.
         $armedMerges->move($armed, 'cancelled', 'replaced', by: $user, notify: false);
 
-        return response()->json(ArmedMergeData::for($armedMerges->arm($thread, $row, $user, (string) $request->validated('head_sha'), $armed->method, 'thread')), 201);
+        return response()->json(ArmedMergeData::for($armedMerges->arm($thread, $row, $user, (string) $request->validated('head_sha'), $armed->method, 'thread', keepsOpen: $armed->keeps_open)), 201);
     }
 
     /**
