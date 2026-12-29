@@ -32,6 +32,30 @@ class ThreadFamilyWork
     }
 
     /**
+     * The main threads whose person chose at the last merge of the family that the thread stays open.
+     *
+     * @param  Collection<int, Thread>  $roots
+     * @return list<int>
+     */
+    public static function keptOpenByPerson(Collection $roots): array
+    {
+        $rootIds = $roots->map(fn (Thread $root): int => $root->id)->all();
+
+        return array_values(ThreadRepository::query()
+            ->join('threads as members', 'members.id', '=', 'thread_repositories.thread_id')
+            ->where(fn (Builder $family) => $family->whereIn('members.id', $rootIds)->orWhereIn('members.root_thread_id', $rootIds))
+            ->where('pull_request_state', 'merged')
+            ->orderBy('pull_request_closed_at')
+            ->orderBy('thread_repositories.id')
+            ->selectRaw('coalesce(members.root_thread_id, members.id) as root_id, merge_keeps_open')
+            ->get()
+            // The last merge of a family wins.
+            ->keyBy('root_id')
+            ->filter(fn (ThreadRepository $merged): bool => $merged->merge_keeps_open === true)
+            ->keys()->map(fn (mixed $id): int => (int) $id)->all());
+    }
+
+    /**
      * The repository row whose pull request was merged last in the family.
      */
     public function lastMerged(Thread $thread): ?ThreadRepository

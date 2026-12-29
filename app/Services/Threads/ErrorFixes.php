@@ -66,6 +66,7 @@ final class ErrorFixes
             ->orWhere('threads.last_pull_request_event_at', '>=', now()->subDay())
             ->orWhere(self::isUnfinished(...))
             ->orWhereIn('threads.id', Thread::query()->withoutGlobalScopes()->whereNotNull('parent_thread_id')->where('status', 'open')->where(self::isUnfinished(...))->select('parent_thread_id'))
+            ->orWhereIn('threads.id', ThreadRepository::query()->join('threads as members', 'members.id', '=', 'thread_repositories.thread_id')->where('merge_keeps_open', true)->selectRaw('coalesce(members.root_thread_id, members.id)'))
             ->orWhereIn('threads.id', StackThreadMessage::query()->where('kind', StackThreadMessageKind::Question)->select('root_thread_id')));
     }
 
@@ -97,8 +98,9 @@ final class ErrorFixes
      * Where the thread of a list row stands, the same for everybody.
      *
      * @param  array<string, mixed>  $row
+     * @param  bool  $isKeptOpen  whether a person kept the thread open at its last merge
      */
-    public static function section(array $row, Thread $thread): ErrorFixSection
+    public static function section(array $row, Thread $thread, bool $isKeptOpen): ErrorFixSection
     {
         $state = ThreadState::from($row['viewerState']);
         // The work of a sub-thread is work of the error too.
@@ -109,7 +111,7 @@ final class ErrorFixes
             $row['isAsking'] || ! in_array($row['needsYouReason'], [null, NeedsYouReason::Blocked->value], true) => ErrorFixSection::Asks,
             array_diff($pullRequestStates, ['merged', 'closed']) !== [] => ErrorFixSection::Ready,
             in_array($state, [ThreadState::Working, ThreadState::ChecksRunning], true) || $members->contains('owner_side', ThreadOwnerSide::Device) => ErrorFixSection::Working,
-            $row['needsYouReason'] !== null || filled($thread->remaining_work),
+            $row['needsYouReason'] !== null || filled($thread->remaining_work) || $isKeptOpen,
             array_any([$row, ...$row['children']], fn (array $member): bool => $member['isFailed'] || $member['status'] === ThreadListStatus::Blocked->value || $member['lastTurnState'] === TurnState::StoppedByGuard),
             $members->contains(fn (Thread $member): bool => $member->unpushed_commits_error !== null || $member->repositories->contains(fn (ThreadRepository $repository): bool => $repository->hasPushWithoutPullRequest())) => ErrorFixSection::Look,
             $thread->getAttribute('latest_run_id') === null && $thread->created_at?->greaterThan(now()->subDay()) === true => ErrorFixSection::Working,

@@ -132,6 +132,18 @@ test('work that is left in the thread or in a sub-thread keeps an error out of n
     'an open question' => ['asks', ['open_questions' => [['id' => 'q1', 'userId' => null, 'runId' => null, 'questions' => [['text' => 'Which address?', 'options' => []]]]]], null],
 ])->with(['main thread' => false, 'sub-thread' => true]);
 
+test('an error that a person kept open at its last merge needs a look, until a later merge ends that', function (bool $isInSubThread) {
+    $error = errorThread();
+    $merged = $isInSubThread ? Thread::factory()->child($error)->create(['status' => ThreadStatus::Closed]) : $error;
+    withFix($merged, ['pull_request_state' => 'merged', 'pull_request_closed_at' => now()->subDays(3), 'merge_keeps_open' => true]);
+
+    expect(errorSections($this->jane))->toBe([$error->public_id => 'look']);
+
+    withFix($error, ['repo' => 'acme/web', 'pull_request_state' => 'merged', 'pull_request_closed_at' => now()->subDays(2), 'merge_keeps_open' => false]);
+
+    expect(errorSections($this->jane))->toBe([$error->public_id => 'nothing']);
+})->with(['main thread' => false, 'sub-thread' => true]);
+
 test('an error whose last turn failed after the work was done still needs a look after days', function (TurnState $turn, array $run) {
     $thread = errorThread(turn: $turn);
     TaskRun::query()->where('thread_id', $thread->id)->sole()->update($run);

@@ -367,17 +367,18 @@ class ThreadList
     {
         $candidateIds = $listed->whereNull('created_by_user_id')->pluck('id')->all();
         $listedIds = $candidateIds === [] ? [] : ErrorFixes::open($user)->whereKey($candidateIds)->pluck('threads.id')->all();
+        $keptOpenIds = ThreadFamilyWork::keptOpenByPerson($listed->whereIn('id', $listedIds)->concat($roots));
         $errorRows = [];
 
         foreach ($listed->values() as $index => $root) {
             if (in_array($root->id, $listedIds, true)) {
-                $errorRows[] = self::errorFixRow($listedRows[$index], $root, $root->owner, $user);
+                $errorRows[] = self::errorFixRow($listedRows[$index], $root, $root->owner, $user, in_array($root->id, $keptOpenIds, true));
             }
         }
 
         foreach ($roots->values() as $index => $root) {
             $owner = $root->getRelation('errorOwner');
-            $errorRows[] = [...self::errorFixRow($rows[$index], $root, $owner, $user), 'stateLine' => self::lineForAnybody($rows[$index])];
+            $errorRows[] = [...self::errorFixRow($rows[$index], $root, $owner, $user, in_array($root->id, $keptOpenIds, true)), 'stateLine' => self::lineForAnybody($rows[$index])];
         }
 
         return $errorRows;
@@ -387,11 +388,11 @@ class ThreadList
      * @param  array<string, mixed>  $row
      * @return array<string, mixed>
      */
-    private static function errorFixRow(array $row, Thread $root, ?User $owner, User $viewer): array
+    private static function errorFixRow(array $row, Thread $root, ?User $owner, User $viewer, bool $isKeptOpen = false): array
     {
         return [
             ...$row,
-            'section' => ErrorFixes::section($row, $root)->value,
+            'section' => ErrorFixes::section($row, $root, $isKeptOpen)->value,
             'errorKind' => ErrorFixes::kind($root),
             'errorOwner' => ErrorFixes::ownerOf($owner, $viewer),
             'hasNoOwner' => $owner === null,
