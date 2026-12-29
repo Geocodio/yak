@@ -467,7 +467,7 @@ describe('a sub-thread', function (): void {
 });
 
 describe('the later delete', function (): void {
-    test('one that hangs holds up neither the short jobs nor the deletes on other servers', function (): void {
+    test('one that hangs holds up neither a wake nor the deletes on other servers', function (): void {
         $second = (new DeleteUnnamedSandboxJob('runner-1', 'yak-thread-6'))->withFakeQueueInteractions();
         $elsewhere = (new DeleteUnnamedSandboxJob('runner-2', 'yak-thread-7'))->withFakeQueueInteractions();
         $ran = [];
@@ -483,7 +483,7 @@ describe('the later delete', function (): void {
         });
 
         $second->assertReleased(60);
-        expect($ran)->toBe(['elsewhere'])->and($second->queue)->toBe('yak-deployments');
+        expect($ran)->toBe(['elsewhere'])->and($second->queue)->toBe('yak-one-shots');
     });
 
     test('it deletes a container that no row names on that server', function (): void {

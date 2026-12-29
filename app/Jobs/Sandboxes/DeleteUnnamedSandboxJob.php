@@ -35,8 +35,8 @@ class DeleteUnnamedSandboxJob implements ShouldQueue
 
     public function __construct(public readonly string $server, public readonly string $container)
     {
-        // Not with the short jobs of the default queue: a delete can take minutes.
-        $this->onQueue('yak-deployments');
+        // The same workers as a drain. A delete can take minutes, and sandboxes and previews wake on yak-deployments.
+        $this->onQueue('yak-one-shots');
         // The caller clears its row after it queued this.
         $this->delay(60);
     }
