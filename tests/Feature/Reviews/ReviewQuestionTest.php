@@ -259,3 +259,7 @@ test('a page of another person neither reads nor asks', function (): void {
     $this->actingAs($this->person)->postJson('/reviews/acme/widgets/7/questions', ['question' => 'Why?', 'place' => 'all', 'send_key' => (string) Str::uuid()], $beside)->assertStatus(409);
     expect(AskMessage::query()->count())->toBe(0);
 });
+
+test('a send key that is no UUID is refused', function (): void {
+    $this->actingAs($this->person)->postJson('/reviews/acme/widgets/7/questions', ['question' => 'Why?', 'place' => 'all', 'send_key' => 'abc'])->assertJsonValidationErrorFor('send_key');
+});

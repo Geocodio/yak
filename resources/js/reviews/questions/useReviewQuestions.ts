@@ -32,7 +32,8 @@ export type ReviewQuestions = {
     addToReview: (spot: ReviewSpot, body: string) => Promise<void>;
 };
 
-const newKey = (): string => crypto.randomUUID?.() ?? `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`;
+// The server takes a UUID only; `randomUUID` is missing on a page without https.
+const newKey = (): string => crypto.randomUUID?.() ?? '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (digit) => (Number(digit) ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (Number(digit) / 4)))).toString(16));
 
 const watchOnline = (listener: () => void): (() => void) => {
     window.addEventListener('online', listener);
