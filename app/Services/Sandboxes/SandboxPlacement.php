@@ -8,6 +8,7 @@ use App\Enums\SandboxServerState;
 use App\Enums\SandboxWarmupState;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
+use App\Enums\ThreadSandboxState;
 use App\Jobs\Middleware\LimitsConcurrentSetups;
 use App\Models\Repository;
 use App\Models\SandboxServer;
@@ -68,6 +69,12 @@ class SandboxPlacement
             return [$thread->sandboxServer()];
         }
 
+        $copied = $this->parentToCopy($thread);
+
+        if ($copied !== null && $this->canBeCopied($copied)) {
+            return $this->serversFor($copied);
+        }
+
         $readings = array_filter($this->threadRunners($thread->repo), fn (string $server): bool => ! Cache::has($this->avoidKey($thread, $server)), ARRAY_FILTER_USE_KEY);
 
         if ($readings === []) {
@@ -85,6 +92,33 @@ class SandboxPlacement
         $warm = SandboxWarmup::query()->where('thread_id', $thread->id)->where('state', '!=', SandboxWarmupState::Adopted)->first()?->sandboxServer();
 
         return in_array($warm, $servers, true) ? array_values(array_unique([$warm, ...$servers])) : $servers;
+    }
+
+    /**
+     * Whether a sub-thread may start from the sandbox of its parent, which happens on the server of that sandbox: not while
+     * that server drains, is paused or does not answer. How full it is says nothing here. A parent without a sandbox may
+     * still get one elsewhere.
+     */
+    public function canBeCopied(Thread $parent): bool
+    {
+        $server = $parent->sandboxServer();
+
+        return $server === SandboxReference::LOCAL
+            || ! $parent->isBoundToServer()
+            || ($this->servers->isReachable($server)
+                && ! $this->servers->isPaused($server)
+                && SandboxServer::query()->where('name', $server)->where('state', SandboxServerState::Draining)->doesntExist());
+    }
+
+    /** The parent whose sandbox the first sandbox of the thread is a copy of. */
+    private function parentToCopy(Thread $thread): ?Thread
+    {
+        // A start that failed before the first turn is tried again as a copy, also when its sandbox was deleted meanwhile.
+        if (! $thread->isChild() || $thread->startsFromTemplate || ($thread->sandbox_state !== ThreadSandboxState::None && $thread->runs()->exists())) {
+            return null;
+        }
+
+        return Thread::query()->withoutGlobalScopes()->whereKey($thread->parent_thread_id)->where('repo', $thread->repo)->first();
     }
 
     /**

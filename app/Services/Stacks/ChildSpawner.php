@@ -334,7 +334,8 @@ class ChildSpawner
 
     /**
      * Gives the child its sandbox, or returns false while it has to wait. The parent wakes before the child takes a
-     * place, so a child never holds the one free place that its parent needs.
+     * place, so a child never holds the one free place that its parent needs. What an earlier start left behind goes before
+     * that too, because it would keep the child on its old server.
      */
     private function giveSandbox(Thread $child): bool
     {
@@ -344,7 +345,7 @@ class ChildSpawner
             return $child->refresh()->queued_for_slot_at === null;
         }
 
-        if (! $this->provisioner->canCopyParent($child) || ! $this->sandbox->takePlace($child)) {
+        if (! $this->provisioner->canCopyParent($child) || ! $this->provisioner->removeLeftover($child) || ! $this->sandbox->takePlace($child)) {
             return false;
         }
 

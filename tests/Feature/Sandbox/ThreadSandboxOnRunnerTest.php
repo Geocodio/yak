@@ -350,6 +350,7 @@ describe('a sub-thread', function (): void {
         config(['yak.threads.awake_cap' => $cap]);
         $parent = threadOf(['sandbox_container' => 'yak-thread-parent', 'sandbox_state' => ThreadSandboxState::Running]);
         $child = Thread::factory()->child($parent)->create(['repo' => 'widgets', 'branch' => 'yak/child']);
+        $child->startsFromTemplate = true;
         incusAnswers(['incus copy runner-1' => refuses()]);
 
         app(ThreadSandbox::class)->takePlace($child);

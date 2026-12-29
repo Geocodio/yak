@@ -351,6 +351,12 @@ class Thread extends Model
             || $this->runs()->exists();
     }
 
+    /**
+     * Set while a sub-thread that could not copy its parent gets a sandbox from the template, so it is placed like a new
+     * thread. No column: the next start tries the copy again.
+     */
+    public bool $startsFromTemplate = false;
+
     /** The Incus server the sandbox lives on; the main server counts when none is stored. */
     public function sandboxServer(): string
     {

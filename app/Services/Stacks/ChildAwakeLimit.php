@@ -21,10 +21,11 @@ class ChildAwakeLimit
     /**
      * Open, non-research children of `$parent` that hold a sandbox, or took a place for one.
      */
-    public function awakeCount(Thread $parent): int
+    public function awakeCount(Thread $parent, ?Thread $except = null): int
     {
         return Thread::query()->withoutGlobalScopes()
             ->where('parent_thread_id', $parent->id)
+            ->when($except !== null, fn (Builder $query) => $query->whereKeyNot($except?->id))
             ->where('kind', '!=', ThreadKind::Research->value)
             ->where('status', ThreadStatus::Open->value)
             ->where(fn (Builder $query) => $query
@@ -35,7 +36,7 @@ class ChildAwakeLimit
 
     /**
      * Whether the limit of its parent lets the thread have its first sandbox now. Any later wake, a main thread and a
-     * research sub-thread are outside of that limit.
+     * research sub-thread are outside of that limit. The place that the thread took already is its own.
      */
     public function allows(Thread $thread): bool
     {
@@ -45,7 +46,7 @@ class ChildAwakeLimit
 
         $parent = Thread::query()->withoutGlobalScopes()->findOrFail($thread->parent_thread_id);
 
-        return $parent->child_awake_limit === 0 || $this->awakeCount($parent) < $parent->child_awake_limit;
+        return $parent->child_awake_limit === 0 || $this->awakeCount($parent, $thread) < $parent->child_awake_limit;
     }
 
     /**
