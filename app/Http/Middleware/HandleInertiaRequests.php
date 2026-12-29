@@ -203,7 +203,9 @@ class HandleInertiaRequests extends Middleware
     {
         $partial = $request->header('X-Inertia-Partial-Data');
         $isAsked = $partial !== null && in_array('reviewCount', explode(',', $partial), true);
-        $isPageLoad = $partial === null && $request->isMethod('GET') && ! $request->expectsJson();
+        // An image or a file passes through here too: only a visit or a document that a browser asks for shows the number.
+        $isPageLoad = $partial === null && $request->isMethod('GET') && ! $request->expectsJson()
+            && ($request->hasHeader('X-Inertia') || str_contains((string) $request->header('Accept'), 'text/html'));
 
         if (! $isAsked && ! $isPageLoad) {
             return [];

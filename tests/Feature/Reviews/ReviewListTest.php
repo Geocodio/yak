@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\Reviews\PullRequestSync;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia;
@@ -146,3 +147,13 @@ it('keeps a saved view on its repository when the repository is renamed', functi
 
     expect($this->me->refresh()->review_list_views[0]['filters']['repo'])->toBe(['acme/core', 'other']);
 });
+
+it('counts for a page and not for an image that the page loads', function (string $accept, bool $counts): void {
+    PullRequest::factory()->asking('robin')->create();
+    DB::enableQueryLog();
+
+    $this->actingAs($this->me)->get(route('reviews'), ['Accept' => $accept]);
+    $reads = collect(DB::getQueryLog())->filter(fn (array $query): bool => str_contains($query['query'], 'pull_requests`') || str_contains($query['query'], 'pull_requests"'))->count();
+
+    expect($reads > 1)->toBe($counts);
+})->with([['text/html,application/xhtml+xml', true], ['image/avif,image/webp,*/*', false]]);
