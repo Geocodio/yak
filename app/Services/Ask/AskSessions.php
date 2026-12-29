@@ -109,6 +109,13 @@ class AskSessions
 
         $review = null;
 
+        // Before the reads of GitHub and Linear, which a waiting question would else repeat every time it is tried.
+        if ($session === null && $message->isAboutReview() && ! $this->hasPlace()) {
+            $this->showWaiting($message);
+
+            return true;
+        }
+
         if ($message->isAboutReview()) {
             try {
                 $review = $this->reviewOf($person, $message);
@@ -248,6 +255,12 @@ class AskSessions
                 'last_used_at' => now(),
             ]);
         });
+    }
+
+    private function hasPlace(): bool
+    {
+        return AskSession::query()->live()->count() < (int) config('yak.ask.sessions')
+            || AskSession::query()->live()->whereNull('ask_message_id')->exists();
     }
 
     private function endOneQuiet(): bool

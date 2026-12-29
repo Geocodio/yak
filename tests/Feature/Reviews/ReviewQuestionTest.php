@@ -214,3 +214,13 @@ test('a sandbox job of the previous release has no pull request and still reads'
 
     expect($job->pullRequest)->toBe(0)->and($job->headSha)->toBeNull();
 });
+
+test('a question that waits for a place reads nothing outside until there is one', function (): void {
+    config(['yak.ask.sessions' => 1]);
+    askYak(User::factory()->create(), 'What is new?');
+    $this->mock(AppService::class)->shouldNotReceive('getPullRequestOrFail');
+
+    $question = askAboutReview($this);
+
+    expect($question->state)->toBe(AskMessageState::Waiting)->and($question->activity)->toBe('Waiting for a free place');
+});
