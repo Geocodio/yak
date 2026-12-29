@@ -527,3 +527,13 @@ it('keeps how a person arranged the tickets, one change at a time', function ():
 
     expect(linearTickets()['arrangement'])->toBe(['group' => 'project', 'subgroup' => null, 'collapsed' => ['project:Billing'], 'filters' => ['labels' => ['Bug', '__none__'], 'hasThread' => true]]);
 });
+
+it('tells a page to link to the tickets only for a person who has a list', function (): void {
+    config()->set('yak.channels.linear.oauth_client_id', 'cid-test');
+
+    $this->get(route('home'))->assertInertia(fn ($page) => $page->missing('nav.hasLinearTickets'));
+
+    linearConnection();
+
+    $this->get(route('home'))->assertInertia(fn ($page) => $page->where('nav.hasLinearTickets', true));
+});
