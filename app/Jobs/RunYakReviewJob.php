@@ -541,6 +541,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         return $account !== null && ! app(AccountConcurrency::class)->hasRoomForDeepReview($account);
     }
 
+    /** @phpstan-impure the status is read again each time */
     private function isCancelled(): bool
     {
         return $this->task->fresh()?->status === TaskStatus::Cancelled;
