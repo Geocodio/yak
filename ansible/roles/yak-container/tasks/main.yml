@@ -82,11 +82,14 @@
 # process, so a rename-based rotation would just keep writing into the
 # renamed file. copytruncate truncates the file in place, which both
 # writers tolerate without reopening.
+# su: the container makes this directory writable for the www-data group, and logrotate skips such a
+# directory without it. The user stays root, because www-data cannot enter {{ yak_user }}'s home directory.
 - name: Configure log rotation for Yak logs
   ansible.builtin.copy:
     dest: /etc/logrotate.d/yak
     content: |
       {{ yak_logs_path }}/*.log {
+          su root www-data
           daily
           rotate 14
           compress

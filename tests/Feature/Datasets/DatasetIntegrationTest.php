@@ -839,6 +839,19 @@ it('takes the copy of a limited thread away at its next start', function () {
     expect(DatasetClone::whereNull('destroyed_at')->count())->toBe(0);
 });
 
+it('takes the copy away when an unfinished start left the container of a limited thread running', function () {
+    withReadyDataset($this->repository);
+    $thread = stoppedThreadWithCopy($this->repository);
+    Thread::whereKey($thread->id)->update(['has_public_repo_limits' => true]);
+    $sandboxes = app(SandboxManager::class);
+    $sandboxes->leaveRunning($thread);
+    Process::swap(new ProcessFactory);
+    Process::fake(fn ($process) => str_starts_with(implode(' ', $process->command), 'incus info') ? Process::result('Status: ' . strtoupper($sandboxes->state($thread)->value) . "\n") : Process::result());
+
+    expect(app(ThreadSandbox::class)->ensureAwake($thread)->ready)->toBeTrue()
+        ->and(datasetCommandCount('device remove yak-thread-88 data'))->toBe(1);
+});
+
 it('does not tell the admins about a storage read failure of a paused dataset', function () {
     Mail::fake();
     User::factory()->create(['is_admin' => true]);
