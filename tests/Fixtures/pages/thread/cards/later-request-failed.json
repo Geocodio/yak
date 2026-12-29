@@ -547,7 +547,6 @@
     "url": "/threads/thread01",
     "version": "3caad5f88f6a2b3e9e11aa496dc3e43b",
     "sharedProps": [
-        "hasAsk",
         "errors",
         "userActionRuns",
         "auth",
