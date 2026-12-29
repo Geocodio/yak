@@ -142,9 +142,91 @@ test('without a connection a comment waits in the browser, also through a reload
     await page.getByTestId('review-finish-button').click();
     await expect(page.getByTestId('review-send')).toBeDisabled();
 
+    // A page that Playwright loads again starts online, so the comment goes out right after the reload.
+    await page.reload();
     await context.setOffline(false);
+    const comment = file(page, service).getByTestId('review-draft-comment');
+    expect((await yak.waitForSent('PUT', new RegExp('/comments/'))).body).toMatchObject({ body: 'Which time zone?' });
+    await expect(comment).toHaveAttribute('data-state', 'saved');
+});
+
+test('a comment goes out again after a server error and after a lost connection', async ({ yak, page }) => {
+    await yak.open('review-page/change');
+    yak.answer('PUT', new RegExp('/comments/'), { status: 503, json: { message: 'Busy.' } });
+    let lost = 0;
+    await line(page, service, 17).click();
+    await page.keyboard.type('Which time zone?');
+    await page.keyboard.press('Control+Enter');
+    const { path } = await yak.waitForSent('PUT', new RegExp('/comments/'));
+    const comment = file(page, service).getByTestId('review-draft-comment');
+    await expect(comment).toHaveAttribute('data-state', 'saving');
+
+    await page.route(`**${path}`, (route) => {
+        lost += 1;
+
+        return route.abort();
+    }, { times: 1 });
+    await expect.poll(async () => {
+        await page.clock.runFor(5000);
+
+        return lost;
+    }).toBe(1);
+    await expect(comment).toHaveAttribute('data-state', 'saving');
+
+    keepDraft(yak);
+    const sent = yak.sentTo('PUT', path).length;
+    await expect.poll(async () => {
+        await page.clock.runFor(5000);
+
+        return yak.sentTo('PUT', path).length;
+    }).toBe(sent + 1);
+    await expect(comment).toHaveAttribute('data-state', 'saved');
+    await expect(comment).toHaveCount(1);
+});
+
+test('sending waits for the comments, and stops when one is refused', async ({ yak, page }) => {
+    await yak.open('review-page/change');
+    finishRun(yak, 'submit', 'submit', { status: 'done', result: { event: 'COMMENT', url: null, comments: 1 } });
+    let answerComment = (): void => {};
+    const wait = new Promise<void>((resolve) => (answerComment = resolve));
+    yak.answer('PUT', new RegExp('/comments/'), async () => {
+        await wait;
+
+        return { status: 422, json: { message: 'This comment is too long.' } };
+    });
+    await line(page, service, 17).click();
+    await page.keyboard.type('Which time zone?');
+    await page.keyboard.press('Control+Enter');
     await yak.waitForSent('PUT', new RegExp('/comments/'));
-    await expect(file(page, service).getByTestId('review-draft-comment')).toHaveAttribute('data-state', 'saved');
+    await page.getByTestId('review-finish-button').click();
+    await page.getByTestId('review-send').click();
+    await expect(page.getByTestId('review-send')).toBeDisabled();
+    expect(yak.sentTo('POST', `${address}/submit`)).toHaveLength(0);
+
+    answerComment();
+    await expect(page.getByTestId('job-failure')).toContainText('One of your comments is not saved. Change it, delete it or try again.');
+    expect(yak.sentTo('POST', `${address}/submit`)).toHaveLength(0);
+
+    // The next try of the comment is slow too, and the review follows it.
+    let saveComment = (): void => {};
+    const slow = new Promise<void>((resolve) => (saveComment = resolve));
+    const save = yak.props.draft;
+    yak.answer('PUT', new RegExp('/comments/'), async ({ path, body }) => {
+        await slow;
+        save.comments = [{ id: path.split('/').at(-1), place: body.place, startLine: null, headSha: body.head_sha, body: body.body, quote: body.quote, state: 'saved', error: null }];
+
+        return { json: save };
+    });
+    await page.keyboard.press('Escape');
+    await file(page, service).getByTestId('review-draft-comment').getByRole('button', { name: 'Try again' }).click();
+    await yak.waitForSent('PUT', new RegExp('/comments/'), 2);
+    await page.getByTestId('review-finish-button').click();
+    await page.getByTestId('review-send').click();
+    await expect(page.getByTestId('review-send')).toBeDisabled();
+    expect(yak.sentTo('POST', `${address}/submit`)).toHaveLength(0);
+    saveComment();
+    await yak.waitForSent('POST', `${address}/submit`);
+    await expect(page.getByTestId('review-sent')).toContainText('Comments sent');
 });
 
 test('a comment can change and go, and a refused one says why', async ({ yak, page }) => {
