@@ -1,4 +1,4 @@
-import { useForm, usePage } from '@inertiajs/react';
+import { router, useForm, usePage } from '@inertiajs/react';
 import { cn } from '@geocodio/console-ui';
 import { ArrowUpRight, CornerDownRight } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
@@ -23,6 +23,7 @@ import { WorkPicker } from './WorkPicker';
 import { useWarmSandbox } from './useWarmSandbox';
 import { VisibilitySwitch } from './VisibilitySwitch';
 import { EMPTY_DRAFT, accountMismatches, draftOfForm, onRepository, startPicks, withLastPicks, readStartDraft, restoreStartDraft, saveStartDraft, type StartDraft, type StartMode } from './startDraft';
+import { threadIdOfUrl } from '@/components/shell/threadUrl';
 import { WORK_TYPES } from '@/components/threads/threadMarks';
 import { CONTOUR } from '@/lib/contour';
 import { readRemote } from '@/lib/readRemote';
@@ -468,15 +469,21 @@ export function StartThreadForm({
             ...(ticket === null ? {} : { linear_issue: ticket.ticket.identifier }),
             ...(work === null ? {} : work.pullRequest === null ? { branch: work.branch } : { pull_request: work.pullRequest.number }),
         }));
-        form.post(store.url(), {
-            onSuccess: () => {
-                setHasSent(true);
-                if (!isFromIdea) {
-                    saveStartDraft(EMPTY_DRAFT);
-                }
-                onStarted?.();
-            },
+        const finishStart = () => {
+            setHasSent(true);
+            if (!isFromIdea) {
+                saveStartDraft(EMPTY_DRAFT);
+            }
+            onStarted?.();
+        };
+        // When Yak was updated since this page loaded, Inertia loads the new thread as a whole page and never calls `onSuccess`.
+        // A start that failed leads back to this page, and one without a session to the login page: those keep the draft.
+        const stopWatching = router.on('location', ({ detail: { url } }) => {
+            if (threadIdOfUrl(url.pathname) !== null && url.pathname !== window.location.pathname) {
+                finishStart();
+            }
         });
+        form.post(store.url(), { onSuccess: finishStart, onFinish: stopWatching });
     };
 
     const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {

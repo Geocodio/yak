@@ -19,6 +19,7 @@ use App\Services\McpServerReader;
 use App\Services\Threads\YakToolRouter;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
     Queue::fake();
@@ -228,6 +229,20 @@ it('turns on: copies the proposal, saves memory version 1 for each repository, m
         ->and(AutomationMemoryVersion::query()->where('automation_id', $automation->id)->orderBy('repository')->get()->map(fn ($memory) => [$memory->repository, $memory->number, $memory->content])->all())
         ->toBe([['acme/api', 1, 'Known: tests take 9 minutes (2026-12-01).'], ['acme/app', 1, 'Known: tests take 9 minutes (2026-12-01).']])
         ->and(AutomationMemoryVersion::query()->where('automation_id', $automation->id)->orderBy('repository')->get()->map(fn ($memory) => (bool) $memory->is_public)->all())->toBe([true, false]);
+});
+
+it('sends the secret address of a proposed call automation to the thread once', function () {
+    $thread = ($this->setup)();
+    ($this->propose)($thread, ['trigger' => 'call', 'schedule' => null, 'repo' => 'acme/app', 'memory' => ['text' => 'Known: lint takes a minute.', 'reason' => 'Measured.']]);
+    $draft = Automation::query()->sole();
+    $page = route('threads.show', $thread);
+
+    $this->actingAs($this->person)->from($page)->post(route('automations.proposal.turn-on', $draft), ['revision' => $draft->revision()])->assertSessionDoesntHaveErrors()->assertRedirect($page);
+
+    $this->get($page)->assertInertia(fn (Assert $inertia) => $inertia
+        ->where('automationCard.isActive', true)
+        ->where('flash.callUrl', fn (string $url): bool => hash('sha256', basename($url)) === $draft->refresh()->call_token_hash));
+    $this->get($page)->assertInertia(fn (Assert $inertia) => $inertia->missing('flash.callUrl'));
 });
 
 it('checks the proposal again at turn on and refuses a stale one', function () {

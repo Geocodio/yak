@@ -22,6 +22,7 @@ class RenameRepositorySlug
      * @var list<string>
      */
     public const REPO_TABLES = [
+        'armed_merges',
         'tasks',
         'threads',
         'thread_repositories',

@@ -13,6 +13,7 @@ type CardFields = {
     tellsOthers: string[];
     repositories: string[];
     proposal: AutomationProposal | null;
+    currentRules: AutomationProposal | null;
 };
 
 const LEVELS: Record<string, { tag: string; isAsk: boolean }> = {
@@ -56,7 +57,7 @@ function reposText(proposal: AutomationProposal['repos'], fallback: string[]): s
 
 /** The rows of the card, in the order a person reads them. A row appears only when it has something to say. */
 export function proposalRows(card: CardFields): ProposalRow[] {
-    const proposal = card.proposal ?? {};
+    const proposal = card.proposal ?? card.currentRules ?? {};
     const rows: ProposalRow[] = [];
 
     rows.push({ key: 'when', label: 'When', items: [item(whenText({ triggerText: card.triggerText, schedule: card.schedule, timezone: card.timezone }), proposal.schedule?.reason ?? proposal.trigger?.reason ?? null)] });
@@ -77,7 +78,7 @@ export function proposalRows(card: CardFields): ProposalRow[] {
             key: 'outcomes',
             label: 'It may',
             items: (proposal.outcomes?.value ?? []).map((outcome) => {
-                const level = LEVELS[outcome.level] ?? { tag: humanize(outcome.level), isAsk: true };
+                const level = outcome.level === null ? { tag: null, isAsk: false } : LEVELS[outcome.level] ?? { tag: humanize(outcome.level), isAsk: true };
 
                 return item(`${humanize(outcome.kind)}: ${MODE_WORDS[outcome.mode]}`, outcome.reason, { tag: level.tag, isAsk: level.isAsk });
             }),

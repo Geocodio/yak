@@ -98,6 +98,18 @@ it('restarts the sandbox and tells Claude exactly what happened on the first out
         ->and(ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('intent', RunnerRecovery::INTENT)->count())->toBe(1);
 });
 
+it('restarts the runner when the sandbox does not answer the memory check in time', function () {
+    [$thread, $run, $commands] = oomTurn();
+    app(SandboxManager::class)->queueExecResult(new RuntimeException('The process exceeded the timeout.'));
+    $commands->shouldReceive('startRunner')->once();
+    $commands->shouldReceive('turn')->once();
+
+    app(RunnerRecovery::class)->recover($thread);
+
+    expect(oomCalls('exec')[0]['arguments']['timeout'])->toBe(15)
+        ->and($run->refresh()->restart_count)->toBe(1);
+});
+
 it('gives the sandbox a bigger limit on the second out-of-memory kill', function () {
     [$thread, $run, $commands] = oomTurn(['oom_events' => [['at' => now()->toDateTimeString(), 'limitBytes' => 8 * 1024 ** 3, 'usedBytes' => null, 'action' => 'restarted', 'raisedLimit' => null, 'top' => []]]]);
     app(SandboxManager::class)->queueExecResult(oomProbe());

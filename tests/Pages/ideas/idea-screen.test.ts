@@ -138,20 +138,73 @@ test.describe('with room for both', () => {
         // Without motion the arrow is at its place at once, so a click cannot land where it was.
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await open(yak);
-        await expect(page.getByTestId('thread-dock-close')).toHaveCount(0);
         await page.getByTestId('thread-dock-hide-thread').click();
         await expect(page.getByTestId('thread-conversation')).toHaveAttribute('inert');
         await expect(page.getByTestId('thread-dock-show-thread')).toBeFocused();
         await page.getByTestId('thread-dock-show-thread').click();
         await expect(page.getByTestId('thread-conversation')).not.toHaveAttribute('inert');
-        await expect(page.getByTestId('thread-dock-close')).toHaveCount(0);
-        await expect(page.getByTestId('thread-dock-hide-thread')).toBeFocused();
+        await expect(page.getByTestId('thread-dock-close')).toBeFocused();
 
         await page.getByTestId('thread-dock-hide-thread').click();
         await expect(page.getByTestId('thread-conversation')).toHaveAttribute('inert');
         await page.keyboard.press('g');
         await page.keyboard.press('c');
         await expect(page.getByTestId('thread-conversation')).not.toHaveAttribute('inert');
+    });
+
+    for (const [name, saved] of [['a picture', withPage], ['no picture yet', 'ideas/thread']] as const) {
+        test(`with ${name}, the talk can take the whole page, and an arrow at the right edge brings the picture back`, async ({ yak, page }) => {
+            await page.emulateMedia({ reducedMotion: 'reduce' });
+            await open(yak, undefined, request, saved);
+            const showPicture = page.getByTestId('thread-dock-show-picture');
+            await expect(page.getByTestId('thread-dock')).toHaveAttribute('data-open', 'true');
+            await expect(showPicture).toHaveCount(0);
+
+            await page.getByTestId('thread-dock-close').click();
+            await expect(showPicture).toBeFocused();
+            await expect(page.getByTestId('thread-dock')).toHaveCount(0);
+            await expect(showPicture).toBeFocused();
+            await expect(page.getByTestId('thread-dock-new-picture')).toHaveCount(0);
+
+            await showPicture.click();
+            await expect(page.getByTestId('thread-dock')).toHaveAttribute('data-open', 'true');
+            await expect(page.getByTestId('thread-dock-close')).toBeFocused();
+            await expect(showPicture).toHaveCount(0);
+        });
+    }
+
+    test('the newest row stands clear of the fade above a pinned question', async ({ yak, page }) => {
+        const { props: asking } = savedPage('thread/questions/live');
+        await open(yak, (props) => {
+            props.question = asking.question;
+        });
+        const footer = page.locator('.thread-footer-pinned');
+        const newest = page.getByTestId('idea-page-line').last();
+        await expect(footer).toBeVisible();
+        // The fade is 20 px high.
+        await expect.poll(async () => Math.round((await footer.boundingBox())!.y - (await newest.boundingBox())!.y - (await newest.boundingBox())!.height)).toBe(20);
+    });
+
+    test('a new version leaves a closed picture closed, and marks the arrow until it shows', async ({ yak, page }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await open(yak);
+        await expect(page.getByTestId('shared-file-view')).toHaveAttribute('data-file-id', invoices);
+        await page.getByTestId('thread-dock-close').click();
+        await expect(page.getByTestId('thread-dock')).toHaveCount(0);
+
+        const versions = yak.props.sharedFiles.find((file: { id: string }) => file.id === invoices).versions;
+        versions.push({ ...versions.at(-1), version: versions.at(-1).version + 1, createdAt: new Date(Date.parse(versions.at(-1).createdAt) + 60_000).toISOString() });
+        yak.append('entry', { role: 'assistant', messageId: 'reply-2', blocks: [{ type: 'text', text: 'Done', html: '<p>Done</p>' }] });
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+        await page.clock.runFor(30_000);
+        await expect(page.getByTestId('thread-dock-new-picture')).toBeVisible();
+        await expect(page.getByTestId('thread-dock')).toHaveCount(0);
+
+        await page.getByRole('button', { name: 'Show picture, there is a new one' }).click();
+        await expect(page.getByTestId('shared-file-view')).toHaveAttribute('data-file-id', invoices);
+        await page.getByTestId('thread-dock-close').click();
+        await expect(page.getByTestId('thread-dock-show-picture')).toBeVisible();
+        await expect(page.getByTestId('thread-dock-new-picture')).toHaveCount(0);
     });
 
     test('a short line in the talk opens its version, and Before and after puts it beside the one before', async ({ yak, page }) => {

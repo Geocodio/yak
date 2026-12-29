@@ -105,7 +105,7 @@ it('holds review comments and summons', function () {
     Queue::assertNothingPushed();
 });
 
-it('names a private thread in the Slack message to its owner, and keeps it out of the email', function () {
+it('names a private thread in the Slack message and the email to its owner', function () {
     Mail::fake();
     Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
     config()->set('yak.channels.slack.bot_token', 'xoxb-test');
@@ -116,8 +116,8 @@ it('names a private thread in the Slack message to its owner, and keeps it out o
     Http::assertSent(fn ($request) => str_contains($request->url(), 'chat.postMessage')
         && str_contains($request['text'], 'Fix the secret cache')
         && str_contains($request['text'], HELD_PR));
-    Mail::assertSent(ThreadNoticeMail::class, fn (ThreadNoticeMail $mail) => $mail->envelope()->subject === 'A private thread needs you'
-        && ! str_contains($mail->render(), 'Sensitive') && ! str_contains($mail->render(), 'secret cache') && ! str_contains($mail->render(), HELD_PR));
+    Mail::assertSent(ThreadNoticeMail::class, fn (ThreadNoticeMail $mail) => str_contains($mail->envelope()->subject, 'Fix the secret cache')
+        && str_contains($mail->render(), 'Sensitive summary') && str_contains($mail->render(), HELD_PR));
 });
 
 it('names the thread and pull request for a team thread', function () {

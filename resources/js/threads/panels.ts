@@ -74,7 +74,6 @@ export type PanelProps = {
     filesMode?: FilesMode | null;
     onFilesModeChange?: (mode: FilesMode) => void;
     onAddSubThread?: () => void;
-    onTeleport?: () => void;
     /** Closes the Overview rail when it floats over a view. */
     onCloseRail?: () => void;
     /** The file the Files view was asked to show. */
