@@ -259,3 +259,12 @@ it('decides who enters a branch preview by its thread or its repository', functi
 
     expect($this->access->refusesShareCredentials('private.preview.test'))->toBeFalse();
 });
+
+it('redeems each of two tickets of one person once', function () {
+    $first = $this->access->mintTicket(HANDSHAKE_HOST, $this->owner);
+    $second = $this->access->mintTicket(HANDSHAKE_HOST, $this->owner);
+
+    expect($this->access->redeemTicket(HANDSHAKE_HOST, $first))->toBe($this->owner->id)
+        ->and($this->access->redeemTicket(HANDSHAKE_HOST, $second))->toBe($this->owner->id)
+        ->and($this->access->redeemTicket(HANDSHAKE_HOST, $second))->toBeNull();
+});

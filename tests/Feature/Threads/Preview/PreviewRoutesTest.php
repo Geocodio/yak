@@ -188,3 +188,12 @@ it('links to the host of a declared app and refuses any other name', function ()
         ->and($link('web')->assertOk()->json('url'))->toStartWith('https://t-routes0001.yak.example.com/_yak/auth?');
     $link('nope')->assertStatus(422)->assertJsonPath('details.errors.app.0', 'This preview has no such app.');
 });
+
+it('asks the access rule on each route, also for a thread the route lookup finds', function (string $surface, string $action) {
+    $this->thread->update(['status' => $action === 'ticket' ? 'closed' : 'open', 'sandbox_state' => ThreadSandboxState::Destroyed]);
+    $this->partialMock(ThreadAccess::class)->shouldReceive('canSee')->andReturn(false);
+
+    previewApiCall($surface, $action, $this->thread, $this->owner)->assertNotFound();
+
+    Queue::assertNothingPushed();
+})->with('preview routes');
