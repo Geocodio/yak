@@ -6,69 +6,65 @@ use App\Enums\ThreadLockHolder;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
 use App\Jobs\RetryThreadRestoreJob;
+use App\Models\Device;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\ThreadSandbox;
 use Illuminate\Support\Facades\Queue;
 
-function failedRestoreThread(array $state = []): Thread
-{
-    return Thread::factory()->create(['blocked_reason' => ThreadBlockReason::RestoreFailed, ...$state]);
-}
+beforeEach(fn () => Queue::fake());
 
-it('retries a failed restore for the owner', function () {
-    Queue::fake();
+it('queues one restore for the owner of a private thread, however often the button is pressed', function () {
     $owner = User::factory()->create();
-    $thread = failedRestoreThread(['visibility' => 'private', 'owner_user_id' => $owner->id]);
+    $thread = Thread::factory()->private($owner)->create(['blocked_reason' => ThreadBlockReason::RestoreFailed]);
 
-    $this->actingAs($owner)->post(route('threads.restore.retry', $thread))->assertSessionHas('success');
+    $this->actingAs($owner)->post(route('threads.restore.retry', $thread))->assertSessionHas('success', 'Retrying the restore.');
+    $this->post(route('threads.restore.retry', $thread))->assertSessionHas('error', 'The restore is already running.');
 
+    expect($thread->fresh()->restore_requested_at?->toIso8601String())->toBe(now()->toIso8601String());
     Queue::assertPushed(RetryThreadRestoreJob::class, 1);
-    Queue::assertPushed(RetryThreadRestoreJob::class, fn ($job) => $job->thread->is($thread));
+    Queue::assertPushed(RetryThreadRestoreJob::class, fn (RetryThreadRestoreJob $job) => $job->thread->is($thread) && $job->requestedAt?->equalTo(now()) === true);
 });
 
-it('lets a teammate retry on a team-visible thread', function () {
-    Queue::fake();
+it('restores a removed sandbox for a teammate and leaves it marked as removed until the job runs', function () {
+    $thread = Thread::factory()->destroyed()->create();
 
-    $this->actingAs(User::factory()->create())->post(route('threads.restore.retry', failedRestoreThread()))->assertSessionHas('success');
+    $this->actingAs(User::factory()->create())->post(route('threads.restore.retry', $thread))->assertSessionHas('success', 'Retrying the restore.');
 
     Queue::assertPushed(RetryThreadRestoreJob::class, 1);
+    expect($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
+        ->and($thread->fresh()->restore_requested_at)->not->toBeNull();
 });
 
-it('404s for a second user and an admin on a private thread', function (bool $isAdmin) {
-    Queue::fake();
+it('hides a private thread from a second user and from an admin', function (bool $isAdmin) {
     $thread = Thread::factory()->private()->create(['blocked_reason' => ThreadBlockReason::RestoreFailed]);
-    $user = User::factory()->create();
-    if ($isAdmin) {
-        config(['claude-accounts.admin_user_ids' => [$user->id]]);
-    }
+    $user = User::factory()->create(['is_admin' => $isAdmin]);
 
     $this->actingAs($user)->post(route('threads.restore.retry', $thread))->assertNotFound();
 
     Queue::assertNothingPushed();
 })->with(['second user' => [false], 'admin' => [true]]);
 
-it('refuses when the thread is not in restore_failed', function () {
-    Queue::fake();
+it('refuses and queues nothing', function (array $threadState, string $sentence) {
+    if (isset($threadState['owner_side'])) {
+        $threadState['owner_device_id'] = Device::factory()->create()->id;
+    }
+    $thread = Thread::factory()->create($threadState);
 
-    $this->actingAs(User::factory()->create())->post(route('threads.restore.retry', Thread::factory()->create()))->assertSessionHas('error');
-
-    Queue::assertNothingPushed();
-});
-
-it('refuses a double click while a restore runs', function () {
-    Queue::fake();
-    $thread = failedRestoreThread(['lock_holder' => ThreadLockHolder::Sandbox, 'lock_turn_id' => 'restore']);
-
-    $this->actingAs(User::factory()->create())->post(route('threads.restore.retry', $thread))->assertSessionHas('error');
+    $this->actingAs(User::factory()->create())->post(route('threads.restore.retry', $thread))->assertSessionHas('error', $sentence);
 
     Queue::assertNothingPushed();
-});
+})->with([
+    'nothing to restore' => [[], 'Nothing needs restoring.'],
+    'a restore holds the sandbox' => [['blocked_reason' => ThreadBlockReason::RestoreFailed, 'lock_holder' => ThreadLockHolder::Sandbox, 'lock_turn_id' => 'restore'], 'The restore is already running.'],
+    'the sandbox is busy and no restore failed' => [['lock_holder' => ThreadLockHolder::Sandbox, 'lock_turn_id' => 'restore'], 'The restore is already running.'],
+    'a closed thread' => [['blocked_reason' => ThreadBlockReason::RestoreFailed, 'status' => 'closed'], 'This thread is closed.'],
+    'a computer owns the thread' => [['blocked_reason' => ThreadBlockReason::RestoreFailed, 'owner_side' => 'device'], 'Your computer is working on this thread. Hand it back to Yak before continuing.'],
+]);
 
 it('retries while a turn waits for the sandbox, but not while one runs', function (TurnState $state, string $flash, int $jobs) {
-    Queue::fake();
-    $thread = failedRestoreThread();
+    $thread = Thread::factory()->create(['blocked_reason' => ThreadBlockReason::RestoreFailed]);
     $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'turn_state' => $state, 'finished_at' => null]);
     $thread->update(['lock_holder' => ThreadLockHolder::Sandbox, 'lock_turn_id' => (string) $run->id]);
 
@@ -80,36 +76,9 @@ it('retries while a turn waits for the sandbox, but not while one runs', functio
     'running' => [TurnState::Running, 'error', 0],
 ]);
 
-it('refuses on a closed thread', function () {
-    Queue::fake();
-
-    $this->actingAs(User::factory()->create())->post(route('threads.restore.retry', failedRestoreThread(['status' => 'closed', 'closed_at' => now()])))->assertSessionHas('error');
-
-    Queue::assertNothingPushed();
-});
-
-it('runs the restore from the job', function () {
-    $thread = failedRestoreThread();
-    $this->mock(ThreadSandbox::class)->shouldReceive('restoreIfNeeded')->once()->withArgs(fn ($t) => $t->is($thread))->andReturn(SandboxWake::ready());
+it('restores the sandbox of the thread when the job runs', function () {
+    $thread = Thread::factory()->create(['blocked_reason' => ThreadBlockReason::RestoreFailed]);
+    $this->mock(ThreadSandbox::class)->shouldReceive('restoreIfNeeded')->once()->withArgs(fn (Thread $restored) => $restored->is($thread))->andReturn(SandboxWake::ready());
 
     (new RetryThreadRestoreJob($thread))->handle(app(ThreadSandbox::class));
-});
-
-it('says the restore is running while the sandbox is busy', function () {
-    Queue::fake();
-    $thread = Thread::factory()->create(['lock_holder' => ThreadLockHolder::Sandbox, 'lock_turn_id' => 'restore']);
-
-    $this->actingAs(User::factory()->create())->post(route('threads.restore.retry', $thread))->assertSessionHas('error', 'The restore is already running.');
-
-    Queue::assertNothingPushed();
-});
-
-it('restores a removed sandbox from the web Files pane', function () {
-    Queue::fake();
-    $thread = Thread::factory()->destroyed()->create();
-
-    $this->actingAs(User::factory()->create())->post(route('threads.restore.retry', $thread))->assertSessionHas('success', 'Retrying the restore.');
-
-    Queue::assertPushed(RetryThreadRestoreJob::class, 1);
-    expect($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)->and($thread->fresh()->restore_requested_at)->not->toBeNull();
 });
