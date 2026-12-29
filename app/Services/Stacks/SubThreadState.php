@@ -157,7 +157,7 @@ final class SubThreadState
             $isQueued, $stackState === 'queued' => ['waiting', 'Waits for a free place'],
             // The turn stands still until somebody answers the question that it holds open.
             $wait !== null && $headTask?->hasOpenQuestion() === true => ['waiting', $wait['text']],
-            $isWorking && $waitsForClaude => ['waiting', 'Waits for Claude'],
+            $isWorking && $waitsForClaude => ['working', 'Waits for Claude'],
             $isWorking => ['working', $child->current_step ?: 'Working'],
             $couldNotStart => ['failed', self::COULD_NOT_START],
             // A try that failed marks the thread, and the next one follows by itself.

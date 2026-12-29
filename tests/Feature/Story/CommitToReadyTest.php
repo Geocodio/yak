@@ -115,7 +115,8 @@ it('waits for the API inside the turn of a sub-thread, starts it again when the 
 
     foreach ([5, 10, 20] as $minutes) {
         expect(part('site')->runs()->count())->toBe(1)
-            ->and(collect(ThreadBoardData::for(mainThread(), $this->jane)['rows'])->pluck('stateText'))->toContain('Waits for Claude');
+            // The board offers Stop for the state `working` only.
+            ->and(collect(ThreadBoardData::for(mainThread(), $this->jane)['rows'])->firstWhere('stateText', 'Waits for Claude')['state'] ?? null)->toBe('working');
         $this->world->minutes($minutes);
         $this->world->settle();
     }
