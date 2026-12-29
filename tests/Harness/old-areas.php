@@ -90,7 +90,6 @@ return [
     'Feature/Threads/Files',
     'Feature/Threads/Holds',
     'Feature/Threads/Notes',
-    'Feature/Threads/OpenQuestions',
     'Feature/Threads/Preview',
     'Feature/Threads/PublicRepos',
     'Feature/Threads/PullRequests',
