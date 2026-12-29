@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { AgentsMdFileCard } from '@/components/settings/agentsMd/AgentsMdFileCard';
 import { AgentsMdTiles } from '@/components/settings/agentsMd/AgentsMdTiles';
 import { WritingStyleCard } from '@/components/settings/agentsMd/WritingStyleCard';
+import { AppLayout } from '@/layouts/AppLayout';
 import { SettingsLayout } from '@/layouts/SettingsLayout';
 import type { AgentsMdScope, AgentsMdSettings } from '@/types/agentsMd';
 import type { PageProps } from '@/types/shared';
@@ -27,4 +28,4 @@ export default function AgentsMd({ agentsMd }: Props) {
     );
 }
 
-AgentsMd.layout = (page: ReactNode) => <SettingsLayout slug="agents-md">{page}</SettingsLayout>;
+AgentsMd.layout = (page: ReactNode) => <AppLayout><SettingsLayout slug="agents-md">{page}</SettingsLayout></AppLayout>;

@@ -14,7 +14,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Settings › PR review: the deep review values every repository starts from, for admins. A repository overrides some of
+ * Settings › Review rules: the deep review values every repository starts from, for admins. A repository overrides some of
  * them from its own PR review settings, see {@see self::updateRepository()}.
  */
 class PrReviewSettingsController extends Controller
@@ -32,7 +32,7 @@ class PrReviewSettingsController extends Controller
     {
         $settings->storeGlobal($request->validated());
 
-        return back()->with('success', 'PR review settings saved.');
+        return back()->with('success', 'Review rules saved.');
     }
 
     public function reset(Request $request, DeepReviewSettings $settings): RedirectResponse
@@ -43,7 +43,7 @@ class PrReviewSettingsController extends Controller
 
         $settings->storeGlobal([]);
 
-        return back()->with('success', 'PR review settings reset to the defaults.');
+        return back()->with('success', 'Review rules reset to the defaults.');
     }
 
     /**

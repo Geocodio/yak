@@ -4,6 +4,7 @@ import { useEffect, useMemo, type ReactNode } from 'react';
 import { Card } from '@/components/accounts/AccountsSection';
 import { CapacitySuggestionCard, CapacitySuggestionSkeleton } from '@/components/settings/limits/CapacitySuggestionCard';
 import { useRouterAction } from '@/lib/useRouterAction';
+import { AppLayout } from '@/layouts/AppLayout';
 import { SettingsLayout } from '@/layouts/SettingsLayout';
 import limitsRoutes from '@/routes/settings/limits';
 import type { CapacitySuggestion, LimitGroup, LimitSetting } from '@/types/limits';
@@ -139,4 +140,4 @@ export default function Limits({ groups, suggestion }: Props) {
     );
 }
 
-Limits.layout = (page: ReactNode) => <SettingsLayout slug="limits">{page}</SettingsLayout>;
+Limits.layout = (page: ReactNode) => <AppLayout><SettingsLayout slug="limits">{page}</SettingsLayout></AppLayout>;

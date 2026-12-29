@@ -4,6 +4,7 @@ import { RadioGroup } from '@base-ui/react/radio-group';
 import { Button, cn } from '@geocodio/console-ui';
 import { Check, Monitor, Moon, RotateCcw, Sun } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { AppLayout } from '@/layouts/AppLayout';
 import { SettingsLayout } from '@/layouts/SettingsLayout';
 import { ThreadDrawing } from '@/look/ThreadDrawing';
 import { DEFAULT_LOOK, choiceOf, composeLook, isSameChoice } from '@/look/look';
@@ -101,7 +102,7 @@ export default function Look({ themes, fontOptions, parts }: Props) {
                         {GROUPS.map((group) => (
                             <div key={group}>
                                 <h3 className="mb-1.5 text-[12px] font-medium text-muted">{group}</h3>
-                                <div className="grid grid-cols-3 gap-2.5 @3xl:grid-cols-6">
+                                <div className="grid grid-cols-3 gap-2.5 @2xl:grid-cols-4">
                                     {themes
                                         .filter((candidate) => candidate.group === group)
                                         .map((candidate) => (
@@ -150,7 +151,9 @@ function ResetButton() {
 }
 
 Look.layout = (page: ReactNode) => (
-    <SettingsLayout slug="look" action={<ResetButton />}>
-        {page}
-    </SettingsLayout>
+    <AppLayout>
+        <SettingsLayout slug="look" action={<ResetButton />}>
+            {page}
+        </SettingsLayout>
+    </AppLayout>
 );

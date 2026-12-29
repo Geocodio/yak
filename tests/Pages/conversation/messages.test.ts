@@ -91,7 +91,7 @@ test.describe('a reply that Claude has not read', () => {
             props.composer.state = 'working';
         });
 
-        await expect(page.getByTestId('thread-queued')).toContainText('Queued. Yak picks this up next.');
+        await expect(page.getByTestId('thread-queued')).toContainText('Sent. Yak reads it at its next step.');
         await expect(page.getByTestId('thread-message-pending')).toContainText('Not read yet');
     });
 

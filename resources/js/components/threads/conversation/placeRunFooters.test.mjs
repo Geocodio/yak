@@ -38,9 +38,11 @@ test('an ended run has its footer after its last event', () => {
 });
 
 test('a line that asks for the next turn stays below the footer, any other line stays above it', () => {
-    const entries = [{ type: 'event', item: { sequence: 4 } }, { type: 'event', item: { sequence: 5, kind: 'action', action: { kind: 'turn.stopped' } } }, { type: 'event', item: { sequence: 6, kind: 'action', action: { kind: 'conflicts.found' } } }];
+    for (const kind of ['conflicts.found', 'ci.fix_requested', 'merge.continued']) {
+        const entries = [{ type: 'event', item: { sequence: 4 } }, { type: 'event', item: { sequence: 5, kind: 'action', action: { kind: 'turn.stopped' } } }, { type: 'event', item: { sequence: 6, kind: 'action', action: { kind } } }];
 
-    assert.deepEqual([...placeRunFooters(entries, [{ runId: '1', afterSequence: 6, isActive: false }]).keys()], [1]);
+        assert.deepEqual([...placeRunFooters(entries, [{ runId: '1', afterSequence: 6, isActive: false }]).keys()], [1], kind);
+    }
 });
 
 test('a new session that ended allowed statements stays below the footer of the turn before it', () => {

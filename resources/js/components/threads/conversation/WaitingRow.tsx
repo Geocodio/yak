@@ -7,7 +7,7 @@ import { STILL_WORKING_AFTER_MS } from '@/components/async/asyncState';
 export type WaitingRowView = { kind: 'queued' | 'waking' | 'thinking' | 'compacting'; since: string | null };
 
 const waitingRowText: Record<WaitingRowView['kind'], { label: string; testId: string }> = {
-    queued: { label: 'Queued. Yak picks this up next.', testId: 'thread-queued' },
+    queued: { label: 'Sent. Yak reads it at its next step.', testId: 'thread-queued' },
     waking: { label: 'Waking the sandbox', testId: 'thread-waking' },
     thinking: { label: 'Thinking…', testId: 'thread-thinking' },
     compacting: { label: 'Compacting conversation…', testId: 'thread-compacting' },

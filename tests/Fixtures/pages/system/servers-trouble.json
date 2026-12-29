@@ -112,7 +112,18 @@
             "activeTaskCount": 0,
             "needsYouCount": 0
         },
-        "operationsPanel": null,
+        "operationsPanel": {
+            "counts": {
+                "repositories": 3,
+                "deployments": 0,
+                "prReviews": 0,
+                "observations": 0
+            },
+            "deploymentsRunning": 0,
+            "prReviewsOpen": 0,
+            "observationsNew": 0,
+            "tuningSuggestions": 0
+        },
         "setup": {
             "hasOwnAccount": false,
             "brokenAccount": null,
@@ -202,6 +213,7 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/",
@@ -323,6 +335,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",

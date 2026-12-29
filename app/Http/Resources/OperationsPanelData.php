@@ -11,7 +11,7 @@ use App\Models\User;
 use App\Services\ReviewTuning\ReviewTuningSuggestions;
 
 /**
- * The Operations panel's live counts.
+ * The live counts in the list of Settings, and of Observations in the phone's drawer.
  */
 final class OperationsPanelData
 {

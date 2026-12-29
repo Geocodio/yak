@@ -89,7 +89,7 @@ Claude gets one extra tool server named `yak`, running inside the runner. Each c
 | `propose_plan` | Splits a job into parts that sub-threads do side by side, each with its own pull request. A second call replaces the parts that have not started. Inputs: `headline` and `parts` (each with a `key`, `name`, `brief`, and optional `repo`, `model`, `merge_after` and `why`), optional `wait_for_approval` and `needs_joint_test`. See [One job with several pull requests](sub-threads.md#one-job-with-several-pull-requests) |
 | `update_steps` | Keeps the list of steps of a longer piece of work (`pending`, `active` or `done`). The thread list shows the active one under the title |
 | `set_checklist` | Leaves at most three things for a person to check before merging |
-| `set_remaining_work` | Says in one line what is still to do after the open pull requests, so a merge keeps the thread open. An empty `text` clears it. See [Keep the thread open after a merge](threads.md#keep-the-thread-open-after-a-merge) |
+| `set_remaining_work` | Says in one line what is still to do after the open pull requests, so the thread stays open after the last merge and Yak starts the next turn on it. An empty `text` clears it. See [Keep the thread open after a merge](threads.md#keep-the-thread-open-after-a-merge) |
 | `report_joint_test` | Reports whether the parts of a plan work together. `must_change` has the keys of the parts that go back to work |
 | `offer_choice` | Puts two shared pages side by side, so a person can pick one. See [Choose between two pages](threads.md#choose-between-two-pages) |
 | `request_walkthrough` | Asks for a walkthrough video once the PR is open. See [Visual capture](#visual-capture) |
@@ -125,7 +125,7 @@ For a multi-repo thread, Yak adds a "Repositories in this thread" section after 
 
 ### Customizing The System Prompt
 
-Open **Prompts** in the sidebar and pick **System Rules**. A saved edit takes effect on the next turn that starts a runner, with no redeploy. This is the place for team-wide rules ("use Conventional Commits", "never add npm dependencies").
+Open **Settings > Prompts** and pick **System Rules**. A saved edit takes effect on the next turn that starts a runner, with no redeploy. This is the place for team-wide rules ("use Conventional Commits", "never add npm dependencies").
 
 Once you customize a prompt, the Blade file on disk is ignored for that deployment. Structural changes (a new variable, a new conditional block) need a code change. See [Development](development.md).
 

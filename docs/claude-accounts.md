@@ -190,8 +190,8 @@ A blocked thread shows one notice above the message box. These are the reasons t
 | Token problem | Usage limit reached | The account hit a usage limit. | Wait for the reset time, choose **Check again** after an early reset, or start a new thread on another account. |
 | Token problem | Your token stopped working / Your token has expired | Claude rejected the token, or it passed its expiry date. | Replace the secret under Settings > Claude accounts. |
 | Token problem | "<Owner>'s token stopped working" / "has expired" | The same, on someone else's account. | Ask the owner to replace it, or start a new thread on your own account. |
-| Waiting for the account | Waiting for the account | The account already runs its maximum number of turns. | Nothing. The turn starts when a slot frees up. |
-| Waiting for a sandbox | Waiting for a free sandbox | All sandbox slots are in use. | Nothing, or stop another thread. See [Threads](threads.md). |
+| Waiting for the account | Its place in line for the account | The account already runs its maximum number of turns. | Nothing. The turn starts when a slot frees up. |
+| Waiting for a sandbox | Its place in line for a sandbox | All sandbox slots are in use. | Nothing, or open a thread from the list and stop it. See [Threads](threads.md). |
 | Token problem | A credential was exposed | A secret appeared where it should not, so Yak stopped the thread. | Replace the secret and ask an admin to check the thread. |
 | Rebuild failed | Rebuilding the sandbox stopped | The sandbox could not be restored. | Retry from the notice. See [Threads](threads.md). |
 

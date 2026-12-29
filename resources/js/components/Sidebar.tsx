@@ -59,9 +59,7 @@ export const NAV_ITEMS: NavItem[] = [
 ];
 
 /**
- * Pages that live under Settings and so are deliberately absent from the
- * sidebar, but that the command palette still offers so they stay one
- * keystroke away.
+ * A page of Settings that the command palette offers under "Go to".
  */
 export const SECONDARY_NAV_ITEMS: NavItem[] = [{ label: 'Channels', icon: Inbox, url: channels.url() }];
 

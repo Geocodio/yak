@@ -49,7 +49,18 @@
             "activeTaskCount": 0,
             "needsYouCount": 0
         },
-        "operationsPanel": null,
+        "operationsPanel": {
+            "counts": {
+                "repositories": 0,
+                "deployments": 0,
+                "prReviews": 0,
+                "observations": 0
+            },
+            "deploymentsRunning": 0,
+            "prReviewsOpen": 0,
+            "observationsNew": 0,
+            "tuningSuggestions": 0
+        },
         "setup": {
             "hasOwnAccount": true,
             "brokenAccount": null,
@@ -139,6 +150,7 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
@@ -318,6 +330,10 @@
             "sharedAccountId": 1,
             "fallbackAccountId": null,
             "canRouteTeamWork": true
+        },
+        "conversation": {
+            "pickedAccountId": null,
+            "accountId": 1
         }
     },
     "url": "/settings/claude-accounts",
@@ -335,6 +351,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",

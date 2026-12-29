@@ -74,7 +74,7 @@ export default function Servers({ telemetryBase, telemetryEnabled, mainService, 
                 {(charts) => (
                     <div className="flex flex-col gap-6 text-[13px]" data-testid="servers-page">
                         <div>
-                            <h1 className="text-[20px] font-semibold text-body">{title}</h1>
+                            <h2 className="text-[14px] font-semibold text-body">{title}</h2>
                             <p className="mt-0.5 text-muted">{hasOne ? 'The machine that runs Yak and its sandboxes.' : 'The machines that run Yak and its sandboxes.'}</p>
                             <p role="status" className="mt-1 text-warn">{isStale ? 'Yak could not load the newest values.' : ''}</p>
                         </div>

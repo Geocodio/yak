@@ -1,5 +1,5 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { Button, Checkbox, EmptyState, Field, PageHeader, Select, Skeleton, TextInput } from '@geocodio/console-ui';
+import { Button, Checkbox, EmptyState, Field, PageHeader, Select, Skeleton, TextInput, cn } from '@geocodio/console-ui';
 import { AlertTriangle, CircleCheck, Search } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AddRepositoryRow, ROW_GRID, type RowChoice } from '@/components/repositories/add/AddRepositoryRow';
@@ -8,6 +8,7 @@ import { isWaitingOn } from '@/components/async/asyncState';
 import { useLiveProps } from '@/components/async/useLiveProps';
 import { RepositoryAccessCard } from '@/components/repositoryAccess/RepositoryAccessCard';
 import { AppLayout } from '@/layouts/AppLayout';
+import { SETTINGS_COLUMN, settingsCrumbs } from '@/layouts/SettingsLayout';
 import { MAX_BATCH_SIZE, addButtonLabel, filterCounts, filterRepositories, selectionSummary, toggleAll, type RepositoryFilter } from '@/lib/addRepositories';
 import { guessSentryProject } from '@/lib/sentryProjectGuess';
 import { unclaimedErrors } from '@/lib/unclaimedErrors';
@@ -290,12 +291,12 @@ export default function Create({ options, currentUserId, installationUrl, added,
     return (
         <>
             <Head title="Add repositories" />
-            <PageHeader crumbs={['Repositories', 'Add']} />
+            <PageHeader crumbs={settingsCrumbs('repositories', 'Add')} />
             {connect !== null ? <div className="min-h-0 flex-1 overflow-auto px-4 py-12 sm:py-16"><RepositoryAccessCard view={connect} /></div> : (
             <div className="relative flex min-h-0 flex-1 flex-col">
                 <div className="min-h-0 flex-1 overflow-auto">
-                    <div className="mx-auto w-full max-w-[1180px] px-6 py-6">
-                        <h1 className="mb-1 text-[20px] font-semibold tracking-tight">Add repositories</h1>
+                    <div className={cn(SETTINGS_COLUMN, 'py-6')}>
+                        <h1 className="mb-1 text-[18px] font-semibold">Add repositories</h1>
                         <p className="mb-5 text-[13px] text-muted" data-testid="not-on-yak-count">
                             {catalog.state === 'loading' || catalog.error ? '\u00a0' : `${isYakAdmin ? 'Every repository that you can open on GitHub' : 'The repositories that you administer on GitHub'}. ${repositories.length === 0 ? 'None is left to add' : `${repositories.length} ${repositories.length === 1 ? 'is' : 'are'} not on Yak yet`}.`}
                         </p>
@@ -401,8 +402,8 @@ export default function Create({ options, currentUserId, installationUrl, added,
                     </div>
                 </div>
 
-                <div className="sticky bottom-0 z-10 border-t border-hair bg-panel/95 px-6 py-3 backdrop-blur" data-testid="add-bar">
-                    <div className="mx-auto flex w-full max-w-[1180px] flex-wrap items-center justify-between gap-3">
+                <div className="sticky bottom-0 z-10 border-t border-hair bg-panel/95 px-4 py-3 sm:px-8 backdrop-blur" data-testid="add-bar">
+                    <div className="mx-auto flex w-full max-w-[1136px] flex-wrap items-center justify-between gap-3">
                         <p className="text-[13px] text-muted" data-testid="selection-summary">{selectedRepositories.length === 0 ? 'No repositories selected' : selectionSummary(selectedRepositories.length, reviewOnCount)}</p>
                         <div className="flex items-center gap-2">
                             <Button variant="tertiary" disabled={selectedRepositories.length === 0 || form.processing} onClick={() => setChoices({})}>Clear selection</Button>

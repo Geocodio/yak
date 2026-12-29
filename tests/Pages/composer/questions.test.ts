@@ -93,6 +93,17 @@ test.describe("Claude's live question", () => {
         });
     });
 
+    test('draws no outline around the title it moves the keyboard focus to', async ({ yak, page }) => {
+        await yak.open('thread/questions/live');
+        await page.getByTestId('question-q1').getByRole('checkbox').first().press('Space');
+        await page.getByTestId('questions-next').press('Enter');
+
+        const title = page.locator('#question-q2-label');
+        await expect(title).toBeFocused();
+        await expect(title).toHaveCSS('box-shadow', 'none');
+        await expect(title).toHaveCSS('outline-style', 'none');
+    });
+
     test('goes to the question from the checklist', async ({ yak, page }) => {
         await yak.open('thread/questions/live', (props) => {
             props.checklist = [{ position: 1, text: 'Answer the open question', target: 'question', repo: null, threadId: 'thread01', href: '#questions', isDone: false, doneBy: null }];
@@ -327,7 +338,7 @@ test.describe("Claude's live question", () => {
 
         await expect(page.getByText('Your files go to Yak with the next message.')).toBeVisible();
         await expect(page.getByTestId('queued-message-1')).toContainText('laptop');
-        await expect(page.getByTestId('queued-message-1')).toContainText('Next');
+        await expect(page.getByTestId('queued-messages-label')).toHaveText('Queued');
         await expect(page.getByTestId('queued-message-1').locator('[aria-label="1 attached"]')).toBeVisible();
     });
 });

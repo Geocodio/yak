@@ -50,9 +50,7 @@ test.describe('the palette on any page', () => {
 
         await palette(page).fill('next');
         await expect(action(page, 'next-needs-you')).toContainText('Nothing needs you');
-        await page.keyboard.press('Enter');
-
-        await expect(palette(page)).toBeVisible();
+        await expect(action(page, 'next-needs-you')).toHaveAttribute('aria-disabled', 'true');
     });
 
     test('Escape closes the palette and the query is gone when it opens again', async ({ yak, page }) => {
@@ -157,6 +155,23 @@ test.describe('search results', () => {
         await expect(palette(page)).toBeFocused();
     });
 
+    for (const [person, isAdmin] of [['an admin', true], ['a member', false]] as const) {
+        test(`the settings pages for admins are ${isAdmin ? 'there' : 'left out'} for ${person}`, async ({ yak, page }) => {
+            await yak.open('shell/repositories', (props) => {
+                (props.auth as { user: { isAdmin: boolean } }).user.isAdmin = isAdmin;
+            });
+            await openPalette(page);
+
+            for (const [query, slug] of [['people', 'people'], ['capacity', 'limits'], ['review rules', 'pr-review']]) {
+                await palette(page).fill('claude accounts');
+                await expect(action(page, 'settings-claude-accounts')).toBeVisible();
+                await palette(page).fill(query);
+                await expect(action(page, 'settings-claude-accounts')).toHaveCount(0);
+                await expect(action(page, `settings-${slug}`)).toHaveCount(isAdmin ? 1 : 0);
+            }
+        });
+    }
+
     test('a repository result offers a new thread in it', async ({ yak, page }) => {
         await yak.open('shell/palette', (props) => {
             props.newThread = { repos: props.repos, picker: props.picker, defaultRepo: props.defaultRepo, lastPicks: null };
@@ -205,7 +220,6 @@ test.describe('search results', () => {
         await page.clock.fastForward(1000);
 
         await expect(action(page, 'github-pull-request:acme/app#695')).toContainText('acme/app #695 · no thread');
-        await page.keyboard.press('ArrowDown');
         await page.keyboard.press('Enter');
 
         await expect(page.getByTestId('new-thread-dialog')).toBeVisible();

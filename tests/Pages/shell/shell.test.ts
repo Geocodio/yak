@@ -1,4 +1,4 @@
-import { expect, savedPage, test } from '../support/yak.ts';
+import { expect, savedPage, test, type Yak } from '../support/yak.ts';
 
 /** The server answers a request for the new-thread dialog's data with what the start screen holds. */
 function dialogData(props: Record<string, unknown>): void {
@@ -8,6 +8,30 @@ function dialogData(props: Record<string, unknown>): void {
 
 const version = { commit: '1a2b3c4d', url: 'https://github.com/Geocodio/yak/commit/1a2b3c4d5e6f', deployedAt: '2026-03-02T07:30:00Z' };
 
+/** An element that a page of Settings shows once its deferred props are there. */
+const LOADED = { 'add-computer': 'add-computer', 'routing-heading': 'routing', 'awake-heading': 'routing' } as const;
+
+/** Serves a saved page whose deferred props wait until the test releases them. */
+function holdDeferred(yak: Yak, name: string, deferred: readonly string[]): { path: string; isAsked: () => boolean; release: () => void } {
+    const saved = yak.serve(name);
+    const path = new URL(saved.url, 'http://yak.test').pathname;
+    const data = Object.fromEntries(deferred.map((prop) => [prop, saved.props[prop]]));
+    deferred.forEach((prop) => delete saved.props[prop]);
+    saved.deferredProps = { default: [...deferred] };
+    let isAsked = false;
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    yak.answer('GET', path, async (_sent, headers) => {
+        if (headers['x-inertia-partial-data'] !== undefined) {
+            isAsked = true;
+            await released;
+            Object.assign(saved.props, data);
+        }
+    });
+
+    return { path, isAsked: () => isAsked, release: () => release() };
+}
+
 test.describe('on a wide screen', () => {
     test('the version stays at the bottom of every drawer and links to its commit', async ({ yak, page }) => {
         await page.setViewportSize({ width: 1280, height: 400 });
@@ -16,7 +40,7 @@ test.describe('on a wide screen', () => {
         });
 
         const line = page.getByTestId('sidebar-version');
-        for (const section of ['threads', 'insights', 'settings', 'operations']) {
+        for (const section of ['threads', 'settings']) {
             await page.getByTestId(`rail-${section}`).click();
             await expect(line).toHaveText('1a2b3c4d· deployed 2 hours ago');
             await expect(line).toBeInViewport({ ratio: 1 });
@@ -34,47 +58,186 @@ test.describe('on a wide screen', () => {
     test('the sidebar has no version line when the server sends none', async ({ yak, page }) => {
         await yak.open('shell/repositories');
 
-        await expect(page.getByTestId('section-panel-operations')).toBeVisible();
+        await expect(page.getByTestId('section-panel-settings')).toBeVisible();
         await expect(page.getByTestId('sidebar-version')).toHaveCount(0);
     });
 
-    test('the rail switches between the thread list and the section drawers', async ({ yak, page }) => {
+    test('the rail marks Home on home, and Threads elsewhere', async ({ yak, page }) => {
+        await yak.open('home/start');
+
+        await expect(page.getByTestId('rail-home')).toHaveAttribute('aria-current', 'page');
+        await expect(page.getByTestId('rail-threads')).not.toHaveAttribute('aria-current');
+    });
+
+    test('the rail switches between the thread list and the settings', async ({ yak, page }) => {
         await yak.open('shell/repositories');
 
         await expect(page.getByTestId('icon-rail')).toBeVisible();
-        for (const section of ['threads', 'operations', 'insights', 'settings']) {
-            await expect(page.getByTestId(`rail-${section}`)).toBeVisible();
-        }
-        await expect(page.getByTestId('app-brand')).toBeVisible();
+        await expect(page.getByTestId('rail-threads')).toBeVisible();
+        await expect(page.getByTestId('rail-settings')).toHaveAttribute('aria-current', 'true');
+        await expect(page.getByTestId('ask-yak')).toBeVisible();
+        await expect(page.getByTestId('rail-home')).toHaveAttribute('href', /\/$/);
         await expect(page.getByTestId('mobile-nav-trigger')).toBeHidden();
 
-        // The drawer of the open page shows the running previews that the server counted.
-        await expect(page.getByTestId('section-panel-operations')).toBeVisible();
-        await expect(page.getByTestId('section-panel-operations')).toContainText('3 running');
-
-        const drawers = {
-            operations: ['Repositories', 'Deployments', 'PR reviews'],
-            insights: ['Analytics', 'Costs', 'Health', 'System'],
-            settings: ['Prompts', 'Skills', 'Connections', 'Account', 'Agent', 'Workspace'],
-        };
-        for (const [section, labels] of Object.entries(drawers)) {
-            await page.getByTestId(`rail-${section}`).click();
-            const panel = page.getByTestId(`section-panel-${section}`);
-            await expect(panel).toBeVisible();
-            for (const label of labels) {
-                await expect(panel.getByText(label, { exact: true }).first()).toBeVisible();
-            }
+        const panel = page.getByTestId('section-panel-settings');
+        for (const label of ['Account', 'Agent', 'Code', 'Workspace', 'Insights']) {
+            await expect(panel.getByText(label, { exact: true })).toBeVisible();
         }
-        await expect(page.getByTestId('section-panel-settings').locator('a[href="/channels"]')).toBeVisible();
-        await expect(page.getByTestId('section-panel-settings').getByText('System', { exact: true })).toHaveCount(0);
-        await expect(page.getByText('Your profile, prompts')).toHaveCount(0);
+        await expect(panel.getByTestId('settings-nav-repositories')).toHaveAttribute('aria-current', 'page');
+        // The list shows the running previews that the server counted.
+        await expect(panel.getByTestId('settings-nav-deployments')).toContainText('3 running');
 
         await page.getByTestId('rail-threads').click();
         await expect(page.getByTestId('thread-list-panel')).toBeVisible();
 
-        await page.getByTestId('rail-operations').click();
+        await page.getByTestId('rail-settings').click();
         await page.getByTestId('section-panel-collapse').click();
         await expect(page.getByTestId('sidebar-panel')).toHaveAttribute('aria-hidden', 'true');
+    });
+
+    test('every page of Settings has an icon of its own', async ({ yak, page }) => {
+        await yak.open('settings/people');
+
+        const icons = await page.locator('[data-testid^="settings-nav-"] > svg, [data-testid^="rail-"] > svg').evaluateAll((nodes) => nodes.map((node) => node.innerHTML));
+        expect(icons.length).toBeGreaterThan(25);
+        expect(new Set(icons).size).toBe(icons.length);
+    });
+
+    test('the settings search finds pages and their sections', async ({ yak, page }) => {
+        yak.serve('settings/limits');
+        await yak.open('settings/people');
+
+        const search = page.getByTestId('settings-search');
+        const panel = page.getByTestId('section-panel-settings');
+        await search.fill('budget');
+        await expect(panel.getByTestId('settings-search-row-limits-spend')).toHaveAttribute('href', '/settings/limits#limits-spend');
+        await expect(panel.getByTestId('settings-nav-costs')).toBeVisible();
+        await expect(panel.getByTestId('settings-nav-profile')).toHaveCount(0);
+
+        await search.fill('automations');
+        await expect(panel.getByTestId('settings-nav-automations')).toBeVisible();
+
+        await search.fill('zebra');
+        await expect(panel.getByTestId('settings-search-empty')).toContainText('No settings match "zebra"');
+        await panel.getByRole('button', { name: 'Clear search' }).click();
+        await expect(search).toBeFocused();
+        await expect(panel.getByTestId('settings-nav-profile')).toBeVisible();
+
+        await search.fill('zebra');
+        await search.press('Escape');
+        await expect(search).toHaveValue('');
+
+        await search.fill('tasks and spend');
+        await search.press('Enter');
+        await expect(page).toHaveURL(/\/settings\/limits#limits-spend$/);
+        await expect(page.locator('#limits-spend')).toBeInViewport();
+        await expect(search).toHaveValue('');
+    });
+
+    for (const [query, name, sectionId, deferred] of [
+        ['add a computer', 'settings/devices', 'add-computer', ['devices']],
+        ['routing', 'settings/claude-accounts-routing', 'routing-heading', ['accounts', 'yakAccounts', 'routing']],
+        // This section is there from the start, and the deferred sections push it down.
+        ['awake share', 'settings/claude-accounts-routing', 'awake-heading', ['accounts', 'yakAccounts', 'routing']],
+    ] as const) {
+        for (const way of ['the settings search', 'its own address'] as const) {
+            test(`${way} scrolls to ${sectionId} once its page has loaded`, async ({ yak, page }) => {
+                await page.setViewportSize({ width: 1280, height: 500 });
+                const hold = holdDeferred(yak, name, deferred);
+                const address = `${hold.path}#${sectionId}`;
+
+                if (way === 'its own address') {
+                    await yak.open('settings/people', undefined, address);
+                } else {
+                    await yak.open('settings/people');
+                    await page.getByTestId('settings-search').fill(query);
+                    await page.getByTestId(`settings-search-row-${sectionId}`).click();
+                }
+                await expect(page).toHaveURL(new RegExp(`${address}$`));
+                await expect.poll(hold.isAsked).toBe(true);
+                hold.release();
+
+                await expect(page.getByTestId(LOADED[sectionId])).toBeVisible();
+                await expect(page.locator(`#${sectionId}`)).toBeInViewport();
+            });
+        }
+    }
+
+    test('a section that loads late does not move the page of somebody who scrolls', async ({ yak, page }) => {
+        await page.setViewportSize({ width: 1280, height: 500 });
+        const hold = holdDeferred(yak, 'settings/claude-accounts-routing', ['accounts', 'yakAccounts', 'routing']);
+        await yak.open('settings/people', undefined, `${hold.path}#routing-heading`);
+        await expect.poll(hold.isAsked).toBe(true);
+
+        await page.getByTestId('settings-title').hover();
+        // The browser delivers a wheel turn after the call returns.
+        const turned = page.evaluate(() => new Promise<void>((resolve) => window.addEventListener('wheel', () => resolve(), { once: true })));
+        await page.mouse.wheel(0, 10);
+        await turned;
+        hold.release();
+
+        await expect(page.getByTestId('routing')).toBeVisible();
+        await expect(page.locator('#routing-heading')).not.toBeInViewport();
+    });
+
+    test('the settings search ends when you pick the page that is open', async ({ yak, page }) => {
+        await yak.open('settings/profile');
+        const search = page.getByTestId('settings-search');
+
+        await search.fill('profile');
+        await search.press('Enter');
+        await expect(search).toHaveValue('');
+        await expect(page.getByTestId('settings-nav-people')).toBeVisible();
+
+        await search.fill('profile');
+        await page.getByTestId('settings-nav-profile').click();
+        await expect(search).toHaveValue('');
+        await expect(page.getByTestId('settings-nav-people')).toBeVisible();
+    });
+
+    test('the settings search leaves out what only admins can open', async ({ yak, page }) => {
+        await yak.open('settings/profile', (props) => {
+            (props.auth as { user: { isAdmin: boolean } }).user.isAdmin = false;
+        });
+
+        await expect(page.getByTestId('settings-nav-profile')).toBeVisible();
+        await expect(page.getByTestId('settings-nav-people')).toHaveCount(0);
+        await page.getByTestId('settings-search').fill('budget');
+        await expect(page.getByTestId('settings-nav-costs')).toBeVisible();
+        await expect(page.getByTestId('settings-nav-limits')).toHaveCount(0);
+
+        // Members can open Claude accounts, but not its section about sandboxes.
+        await page.getByTestId('settings-search').fill('routing');
+        await expect(page.getByTestId('settings-search-row-routing-heading')).toBeVisible();
+        await page.getByTestId('settings-search').fill('awake share');
+        await expect(page.getByTestId('settings-search-empty')).toBeVisible();
+    });
+
+    test('the open page is in view in the settings list on a low screen', async ({ yak, page }) => {
+        await page.setViewportSize({ width: 1280, height: 500 });
+        await yak.open('threads/log');
+
+        await expect(page.getByTestId('settings-nav-thread-log')).toBeInViewport();
+    });
+
+    for (const name of ['settings/profile', 'settings/people', 'settings/connections', 'settings/skills', 'settings/costs', 'usage-limits/index', 'settings/health', 'system/servers', 'threads/log', 'repositories/index', 'deployments/index', 'pr-reviews/index', 'analytics/index']) {
+        test(`the title of ${name} is at the place that every page of Settings has`, async ({ yak, page }) => {
+            await page.setViewportSize({ width: 1440, height: 900 });
+            await yak.open(name);
+
+            const title = page.getByTestId('settings-title').getByRole('heading', { level: 1 });
+            await expect(title).toBeVisible();
+            expect((await title.boundingBox())?.x).toBe(385);
+            expect((await page.getByTestId('settings-column').boundingBox())?.width).toBe(1087);
+        });
+    }
+
+    test('the Linear page is as wide as the other forms', async ({ yak, page }) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await yak.open('settings/linear');
+
+        await expect(page.getByTestId('linear-settings')).toBeVisible();
+        expect((await page.getByTestId('linear-settings').boundingBox())?.width).toBe(720);
     });
 
     test('the settings pages sit inside the shell with a Settings breadcrumb', async ({ yak, page }) => {
@@ -101,11 +264,11 @@ test.describe('on a wide screen', () => {
         await expect(page.getByTestId('sidebar-panel')).toHaveAttribute('aria-hidden', 'true');
 
         const order = await page.getByTestId('icon-rail').locator('a[data-testid^="rail-"], button[data-testid^="rail-"]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-testid')));
-        expect(order.slice(0, 6)).toEqual(['rail-threads', 'rail-ideas', 'rail-automations', 'rail-observations', 'rail-insights', 'rail-operations']);
+        expect(order.slice(0, 7)).toEqual(['rail-home', 'rail-threads', 'rail-ideas', 'rail-automations', 'rail-observations', 'rail-changelog', 'rail-settings']);
 
-        await page.getByTestId('rail-operations').click();
-        await expect(page.getByTestId('section-panel-operations')).toBeVisible();
-        await expect(page.getByTestId('section-panel-operations').locator('a[href="/observations"]')).toHaveCount(0);
+        await page.getByTestId('rail-settings').click();
+        await expect(page.getByTestId('section-panel-settings')).toBeVisible();
+        await expect(page.getByTestId('section-panel-settings').locator('a[href="/observations"]')).toHaveCount(0);
     });
 
     test('the sidebar button opens the new thread dialog and keeps the page', async ({ yak, page }) => {
@@ -244,7 +407,7 @@ test.describe('beside a thread', () => {
         await expect.poll(() => new URL(page.url()).hash).toBe('');
     });
 
-    for (const section of ['threads', 'operations']) {
+    for (const section of ['threads', 'settings']) {
         test(`the ${section} rail button opens the sidebar over a docked panel`, async ({ yak, page }) => {
             await yak.open('thread/shell-stack');
             const panel = page.getByTestId('sidebar-panel');
@@ -296,21 +459,60 @@ test.describe('on a phone', () => {
         await page.getByTestId('mobile-nav-trigger').click();
         const drawer = page.getByTestId('mobile-nav');
         await expect(page.getByTestId('mobile-section-switcher')).toBeVisible();
-        // The threads have their own tab in the bar, so More starts at the next section.
-        await expect(page.getByTestId('section-panel-operations')).toBeVisible();
+        // The threads have their own tab in the bar, so More starts at the settings, below the pages that the rail holds on a wide screen.
+        await expect(page.getByTestId('section-panel-settings')).toBeVisible();
+        for (const label of ['Ideas', 'Automations', 'Observations']) {
+            await expect(drawer.getByRole('link', { name: label, exact: true })).toBeInViewport();
+        }
         await page.getByTestId('mobile-section-threads').click();
         await expect(drawer.getByTestId('thread-list-panel')).toBeVisible();
         await expect(page.getByTestId('mobile-nav-user')).toBeVisible();
         await expect(drawer.getByTestId('sidebar-version')).toBeInViewport({ ratio: 1 });
-        await page.getByTestId('mobile-section-insights').click();
+        await page.getByTestId('mobile-section-settings').click();
         await expect(drawer.locator('a[href="/health"]')).toBeVisible();
-        await page.getByTestId('mobile-section-operations').click();
-        await expect(page.getByTestId('section-panel-operations')).toBeVisible();
         await drawer.locator('a[href="/repos"]').click();
 
         await expect(page.getByTestId('mobile-nav')).toHaveCount(0);
         await expect(page.getByTestId('mobile-tab-tasks')).not.toHaveAttribute('aria-current', 'page');
         expect(new URL(page.url()).pathname).toBe('/repos');
+    });
+
+    test('the drawer leads to the Linear tickets only for a person who has a list', async ({ yak, page }) => {
+        await yak.open('shell/repositories');
+        await page.getByTestId('mobile-nav-trigger').click();
+        await expect(page.getByTestId('mobile-nav-changelog')).toBeVisible();
+        await expect(page.getByTestId('mobile-nav-linear')).toHaveCount(0);
+
+        await yak.open('shell/repositories', (props) => {
+            props.nav = { ...(props.nav as object), hasLinearTickets: true };
+        });
+        await page.getByTestId('mobile-nav-trigger').click();
+        await expect(page.getByTestId('mobile-nav-linear')).toHaveAttribute('href', /\/threads\/new#linear-tickets$/);
+
+        // The second tap does not change the address, so the tap itself has to close the drawer.
+        await yak.open('threads/new', (props) => {
+            props.nav = { ...(props.nav as object), hasLinearTickets: true };
+        });
+        for (const tap of ['first', 'second']) {
+            await page.getByTestId('mobile-nav-trigger').click();
+            await page.getByTestId('mobile-nav-linear').click();
+            await expect(page.getByTestId('mobile-nav'), `${tap} tap`).toHaveCount(0);
+        }
+    });
+
+    test('the first Escape in the settings search clears it, and the next one closes the drawer', async ({ yak, page }) => {
+        await yak.open('settings/profile');
+        await page.getByTestId('mobile-nav-trigger').click();
+        const drawer = page.getByTestId('mobile-nav');
+        const search = drawer.getByTestId('settings-search');
+
+        await search.fill('budget');
+        await search.press('Escape');
+        await expect(search).toHaveValue('');
+        await expect(drawer.getByTestId('settings-nav-profile')).toBeVisible();
+
+        await search.press('Escape');
+        await expect(drawer).toHaveCount(0);
     });
 
     for (const [name, isDesktopSession] of [['inside the Mac app', true], ['in a browser', false]] as const) {

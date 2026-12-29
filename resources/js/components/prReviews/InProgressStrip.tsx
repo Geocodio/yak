@@ -39,7 +39,7 @@ export function InProgressStrip({ rows }: { rows: PrReviewInProgressRow[] }) {
     }
 
     return (
-        <section className="mx-4 mt-3 overflow-hidden rounded-card border border-hair bg-panel shadow-card sm:mx-5" data-testid="pr-review-in-progress">
+        <section className="mb-4 overflow-hidden rounded-card border border-hair bg-panel shadow-card" data-testid="pr-review-in-progress">
             <header className="flex items-center gap-2 border-b border-hair px-4 py-2 text-[12px] text-muted">
                 <b className="text-body">In progress</b>
                 <span className="tnum">{rows.length}</span>

@@ -8,143 +8,108 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\CoOwner\CoOwnerResolver;
 use App\Services\CoOwner\GitHubWriteAccess;
+use App\Services\Remote\RemoteRead;
 
-beforeEach(function () {
-    configureFakeGitHubApp();
-    $this->repository = Repository::factory()->create(['github_full_name' => 'o/r']);
-    $this->task = YakTask::factory()->create(['repo' => $this->repository->slug, 'started_by_user_id' => null]);
-    $GLOBALS['coOwnerAccess'] = [];
-    $this->mock(GitHubWriteAccess::class, function ($mock) {
-        $mock->shouldReceive('check')->andReturnUsing(fn ($repository, User $user): string => $GLOBALS['coOwnerAccess'][$user->github_login] ?? 'read');
-    });
-});
-
-function coOwnerUser(int $id, string $login, string $access = 'write'): User
+/** A linked person whose access Yak has already read: 'write', 'read' or 'error'. */
+function resolverPerson(string $name, string $access = 'write'): User
 {
-    $GLOBALS['coOwnerAccess'][$login] = $access;
+    $user = User::factory()->withGitHub(crc32($name), $name)->create(['name' => $name]);
+    $key = GitHubWriteAccess::readKey(test()->repository, $user);
+    $access === 'error' ? RemoteRead::putFailure($key, 'GitHub did not answer.') : RemoteRead::put($key, $access);
 
-    return User::factory()->withGitHub($id, $login)->create();
+    return $user;
 }
 
-function coOwnerLogins(array $result): array
-{
-    return array_map(fn (User $user): string => $user->github_login, $result['users']);
-}
-
-function coOwnerFallback(User $user): void
+function resolverFallback(User $user): void
 {
     test()->repository->update(['default_responsible_user_id' => $user->id]);
 }
 
-function requestChanges(User $reviewer): void
+function resolverReview(User $reviewer, CoOwnerRequestStatus $status = CoOwnerRequestStatus::ChangesRequested, int $minutesAgo = 0, ?YakTask $task = null): void
 {
     CoOwnerRequest::factory()->create([
-        'task_id' => test()->task->id,
+        'task_id' => ($task ?? test()->task)->id,
         'repository_id' => test()->repository->id,
-        'status' => CoOwnerRequestStatus::ChangesRequested,
+        'status' => $status,
         'decided_by_user_id' => $reviewer->id,
-        'decided_at' => now(),
+        'decided_at' => now()->subMinutes($minutesAgo),
     ]);
 }
 
-function resolveCoOwners(?YakTask $task = null): array
+/** @return array{asked: list<string>, attempts: list<array{entry: string, kind: string, outcome: string}>} */
+function resolverAnswer(?YakTask $task = null): array
 {
-    return app(CoOwnerResolver::class)->resolve(test()->repository->fresh(), $task ?? test()->task->fresh());
+    $result = app(CoOwnerResolver::class)->resolve(test()->repository->fresh(), $task ?? test()->task->fresh());
+
+    return ['asked' => array_map(fn (User $user): string => $user->name, $result['users']), 'attempts' => $result['attempts']];
 }
 
-it('asks the person who requested changes last first', function () {
-    requestChanges(coOwnerUser(1, 'reviewer'));
-    coOwnerFallback(coOwnerUser(2, 'owner'));
+/** @return array{entry: string, kind: string, outcome: string} */
+function resolverAttempt(string $entry, string $kind, string $outcome = 'asked'): array
+{
+    return ['entry' => $entry, 'kind' => $kind, 'outcome' => $outcome];
+}
 
-    $result = resolveCoOwners();
-
-    expect(coOwnerLogins($result))->toBe(['reviewer', 'owner'])
-        ->and($result['attempts'][0]['kind'])->toBe('changes_requester');
+beforeEach(function () {
+    $this->repository = Repository::factory()->create(['github_full_name' => 'o/r']);
+    $this->task = YakTask::factory()->create(['repo' => $this->repository->slug]);
 });
 
-it('skips people without write access', function () {
-    $this->task->update(['tagged_co_owner_user_id' => coOwnerUser(1, 'reader', 'read')->id]);
-    coOwnerFallback(coOwnerUser(2, 'broken', 'error'));
+it('asks the tagged person, then whoever requested changes last, then the fallback owner, and no administrator on top', function () {
+    $this->task->update(['tagged_co_owner_user_id' => resolverPerson('tagged')->id]);
+    resolverReview(resolverPerson('earlier'), minutesAgo: 5);
+    resolverReview(resolverPerson('reviewer'));
+    resolverReview(resolverPerson('rejecter'), CoOwnerRequestStatus::Rejected);
+    resolverFallback(resolverPerson('owner'));
+    letOpen($this->repository, RepositoryPermission::Admin, resolverPerson('admin'));
+    $followUp = YakTask::factory()->create(['repo' => $this->repository->slug, 'parent_task_id' => $this->task->id]);
 
-    $result = resolveCoOwners();
-
-    expect($result['users'])->toBe([])
-        ->and(array_column($result['attempts'], 'outcome'))->toBe(['no_write_access', 'error']);
+    expect(resolverAnswer($followUp))->toBe([
+        'asked' => ['tagged', 'reviewer', 'owner'],
+        'attempts' => [resolverAttempt('tagged', 'tagged'), resolverAttempt('reviewer', 'changes_requester'), resolverAttempt('owner', 'fallback')],
+    ]);
 });
 
-it('returns nobody when nobody is tagged, nobody requested changes and there is no fallback owner', function () {
-    $result = resolveCoOwners();
+it('records why each person cannot be asked and asks only people with write access', function () {
+    $this->task->update(['tagged_co_owner_user_id' => resolverPerson('tagged', 'read')->id]);
+    resolverReview(User::factory()->create(['name' => 'unlinked']));
+    resolverFallback(resolverPerson('owner', 'error'));
 
-    expect($result['users'])->toBe([])->and($result['attempts'])->toBe([]);
+    expect(resolverAnswer())->toBe([
+        'asked' => [],
+        'attempts' => [resolverAttempt('tagged', 'tagged', 'no_write_access'), resolverAttempt('unlinked', 'changes_requester', 'not_linked'), resolverAttempt('owner', 'fallback', 'error')],
+    ]);
 });
 
-it('never asks the requester', function () {
-    $requester = coOwnerUser(1, 'requester');
-    $this->task->update(['started_by_user_id' => $requester->id]);
-    coOwnerFallback($requester);
+it('asks a person once when they are both tagged and the fallback owner', function () {
+    $person = resolverPerson('both');
+    $this->task->update(['tagged_co_owner_user_id' => $person->id]);
+    resolverFallback($person);
 
-    expect(resolveCoOwners()['users'])->toBe([]);
+    expect(resolverAnswer()['asked'])->toBe(['both']);
 });
 
-it('asks the tagged co-owner first', function () {
-    $this->task->update(['tagged_co_owner_user_id' => coOwnerUser(1, 'tagged')->id]);
-    requestChanges(coOwnerUser(2, 'reviewer'));
-    coOwnerFallback(coOwnerUser(3, 'owner'));
-
-    $result = resolveCoOwners();
-
-    expect(coOwnerLogins($result))->toBe(['tagged', 'reviewer', 'owner'])
-        ->and($result['attempts'][0]['kind'])->toBe('tagged');
-});
-
-it('skips a tagged co-owner without write access and asks the fallback owner', function () {
-    $tagged = coOwnerUser(1, 'tagged', 'read');
-    $this->task->update(['tagged_co_owner_user_id' => $tagged->id]);
-    coOwnerFallback(coOwnerUser(2, 'owner'));
-
-    $result = resolveCoOwners();
-
-    expect(coOwnerLogins($result))->toBe(['owner'])
-        ->and($result['attempts'][0])->toBe(['entry' => $tagged->name, 'kind' => 'tagged', 'outcome' => 'no_write_access']);
-});
-
-it('asks a tagged co-owner who is also the fallback owner once', function () {
-    $tagged = coOwnerUser(1, 'tagged');
-    coOwnerFallback($tagged);
-    $this->task->update(['tagged_co_owner_user_id' => $tagged->id]);
-
-    expect(coOwnerLogins(resolveCoOwners()))->toBe(['tagged']);
-});
-
-it('never asks the requester they tagged', function () {
-    $tagged = coOwnerUser(1, 'tagged');
-    $this->task->update(['tagged_co_owner_user_id' => $tagged->id, 'started_by_user_id' => $tagged->id]);
-
-    expect(coOwnerLogins(resolveCoOwners()))->toBe([]);
-});
-
-it('applies the tag on the conversation root to a follow-up', function () {
-    $this->task->update(['tagged_co_owner_user_id' => coOwnerUser(1, 'tagged')->id]);
-    $followUp = YakTask::factory()->create(['repo' => $this->repository->slug, 'parent_task_id' => $this->task->id, 'started_by_user_id' => null]);
-
-    expect(coOwnerLogins(resolveCoOwners($followUp)))->toBe(['tagged']);
-});
-
-it('asks people who administer the repository when nobody else can be asked', function () {
-    letOpen($this->repository, RepositoryPermission::Admin, coOwnerUser(1, 'admin'));
-    letOpen($this->repository, RepositoryPermission::Write, coOwnerUser(2, 'writer'));
-
-    expect(coOwnerLogins(resolveCoOwners()))->toBe(['admin']);
-
-    coOwnerFallback(coOwnerUser(3, 'owner'));
-
-    expect(coOwnerLogins(resolveCoOwners()))->toBe(['owner']);
-});
-
-it('never asks the requester, also when they administer the repository', function () {
-    $requester = coOwnerUser(1, 'admin');
+it('never asks the requester, whatever route would lead to them', function () {
+    $requester = resolverPerson('requester');
+    $this->task->update(['started_by_user_id' => $requester->id, 'tagged_co_owner_user_id' => $requester->id]);
+    resolverReview($requester);
+    resolverFallback($requester);
     letOpen($this->repository, RepositoryPermission::Admin, $requester);
-    $this->task->update(['started_by_user_id' => $requester->id]);
 
-    expect(resolveCoOwners()['users'])->toBe([]);
+    expect(resolverAnswer()['asked'])->toBe([]);
+});
+
+it('finds nobody and records no attempt when there is nobody to try', function () {
+    expect(resolverAnswer())->toBe(['asked' => [], 'attempts' => []]);
+});
+
+it('falls back to at most three administrators, not mere writers, when nobody else can be asked', function () {
+    letOpen($this->repository, RepositoryPermission::Write, resolverPerson('writer'));
+    letOpen($this->repository, RepositoryPermission::Admin, resolverPerson('first'), resolverPerson('second', 'read'), resolverPerson('third'), resolverPerson('fourth'));
+    resolverFallback(resolverPerson('owner', 'read'));
+
+    expect(resolverAnswer())->toBe([
+        'asked' => ['first', 'third'],
+        'attempts' => [resolverAttempt('owner', 'fallback', 'no_write_access'), resolverAttempt('first', 'repository_admin'), resolverAttempt('second', 'repository_admin', 'no_write_access'), resolverAttempt('third', 'repository_admin')],
+    ]);
 });

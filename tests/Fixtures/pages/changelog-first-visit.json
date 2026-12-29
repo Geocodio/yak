@@ -139,6 +139,7 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "changelogUnread": true,
         "yakUpdate": null,
         "docs": {
@@ -229,6 +230,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "changelogUnread",
         "yakUpdate",
         "docs",
