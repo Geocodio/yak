@@ -52,6 +52,8 @@ final class AppEmbedRoutes
         'threads.reopen',
         'shared-files.show',
         'shared-files.raw',
+        // The picture and the link of a file that Claude gave the project.
+        'projects.files.show',
         'tasks.pr-images.show',
         'task-attachments.show',
         'artifacts.viewer',
