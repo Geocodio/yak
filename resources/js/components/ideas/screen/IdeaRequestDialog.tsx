@@ -11,7 +11,8 @@ import { outbox, useUnsentMessages } from '@/threads/outbox/useOutbox';
 import { currentVersion } from '@/threads/output/outputTargets';
 import type { PageProps } from '@/types/shared';
 import type { ThreadPageData } from '@/types/threads';
-import { pageName, requestsOf, requestState, WRITE_REQUEST, writeAgain } from './ideaScreen';
+import { pageName, requestsOf, requestState, unbuiltRequests, WRITE_REQUEST, writeAgain } from './ideaScreen';
+import { IdeaBuildList } from './IdeaBuilds';
 import { openBuildForm } from './useBuildIdea';
 
 function Note({ tone = 'info', children, testId }: { tone?: 'info' | 'warn'; children: ReactNode; testId: string }) {
@@ -26,7 +27,13 @@ export function IdeaRequestDialog({ goal, onClose }: { goal: 'ticket' | 'build';
     const { thread, sharedFiles, messages, composer, familyLinearIssues, idea } = usePage<PageProps<ThreadPageData>>().props;
     const unsent = useUnsentMessages(thread.id);
     const [isPosting, setIsPosting] = useState(false);
-    const requests = requestsOf(sharedFiles);
+    const isTicket = goal === 'ticket';
+    const builds = idea?.builds ?? [];
+    const all = requestsOf(sharedFiles);
+    const unbuilt = unbuiltRequests(all, builds);
+    // With nothing left to build, the dialog is there to build one again.
+    const isAgain = !isTicket && all.length > 0 && unbuilt.length === 0;
+    const requests = isTicket || isAgain ? all : unbuilt;
     const [pickedName, setPickedName] = useState<string | null>(null);
     const file = requests.find(({ name }) => name === pickedName) ?? requests[0] ?? null;
     const version = file === null ? 0 : currentVersion(file);
@@ -35,7 +42,6 @@ export function IdeaRequestDialog({ goal, onClose }: { goal: 'ticket' | 'build';
     const progress = requestState({ file, messages, isWorking, unsent });
     const isWriting = progress.state === 'writing';
     const canWrite = isWorking || composer.state === 'idle' || composer.state === 'stopped';
-    const isTicket = goal === 'ticket';
     const tickets = idea?.tickets ?? {};
     const ticket = file === null ? undefined : tickets[file.name];
     const isCreating = isPosting || ticket === 'running';
@@ -57,8 +63,10 @@ export function IdeaRequestDialog({ goal, onClose }: { goal: 'ticket' | 'build';
         );
     };
     const startBuild = (): void => {
-        openBuildForm(text, thread.visibility === 'private', sharedFiles);
-        onClose();
+        if (file !== null) {
+            openBuildForm(text, file, { thread, sharedFiles });
+            onClose();
+        }
     };
     const writeButton = canWrite && !isWriting && (
         <Button variant={file === null ? 'primary' : 'tertiary'} onClick={write} disabled={isCreating} className="max-lg:h-11" data-testid="idea-write-text">{file === null ? 'Write the text' : 'Write it again'}</Button>
@@ -69,7 +77,7 @@ export function IdeaRequestDialog({ goal, onClose }: { goal: 'ticket' | 'build';
         <Dialog
             open
             onOpenChange={(open) => !open && onClose()}
-            title={isTicket ? 'Linear ticket' : 'Build it'}
+            title={isTicket ? 'Linear ticket' : isAgain ? 'Build again' : 'Build it'}
             description={isTicket ? 'Read the text first. Yak creates the ticket from exactly this text.' : 'A build starts from this text, in a thread of its own.'}
             width="w-[min(680px,100vw)]"
             data-testid="idea-request-dialog"
@@ -94,7 +102,7 @@ export function IdeaRequestDialog({ goal, onClose }: { goal: 'ticket' | 'build';
 
                             return (
                                 <button key={request.id} type="button" aria-pressed={request === file} disabled={isPosting} onClick={() => setPickedName(request.name)} className={cn('max-w-full cursor-pointer truncate rounded-control border px-3 py-1.5 text-[13px] max-lg:min-h-11', request === file ? 'border-accent bg-panel font-medium text-body' : 'border-hair text-muted hover:bg-panel-2 hover:text-body')}>
-                                    {pageName(request)}{state !== undefined && <span className="text-muted">, {state === 'linked' ? 'has a ticket' : state === 'running' ? 'ticket is being made' : 'no ticket came back'}</span>}
+                                    {pageName(request)}{state !== undefined && <span className="text-muted">, {state === 'linked' ? 'has a ticket' : state === 'running' ? 'ticket is being made' : 'no ticket came back'}</span>}{isAgain && <span className="text-muted">, has a build</span>}
                                 </button>
                             );
                         })}
@@ -128,6 +136,12 @@ export function IdeaRequestDialog({ goal, onClose }: { goal: 'ticket' | 'build';
                     <Note tone="warn" testId="idea-text-failed"><span className="flex-1">Could not load the text.</span><Button variant="secondary" icon={<RotateCcw size={13} />} onClick={reload}>Try again</Button></Note>
                 ) : (
                     <pre tabIndex={0} aria-label="The text" className="m-0 max-h-[min(52vh,520px)] overflow-y-auto rounded-control border border-hair bg-app p-3 font-sans text-[13px] leading-relaxed whitespace-pre-wrap text-body [overflow-wrap:anywhere]" data-testid="idea-text">{text}</pre>
+                )}
+                {!isTicket && builds.length > 0 && (
+                    <section aria-labelledby="idea-started">
+                        <h3 id="idea-started" className="m-0 pb-1 text-[12.5px] font-semibold text-body">Already started</h3>
+                        <IdeaBuildList builds={builds} onOpen={onClose} />
+                    </section>
                 )}
             </div>
         </Dialog>

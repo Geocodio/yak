@@ -9,6 +9,7 @@ use App\Models\TaskAttachment;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
+use App\Services\Threads\IdeaPages;
 use App\Services\Threads\ThreadArtifacts;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\Storage;
@@ -69,7 +70,18 @@ final class BriefFiles
      */
     public function copyTo(Thread $child, Thread $parent, YakTask $task): array
     {
-        return $this->copy($child->brief_files ?? [], $parent, $task);
+        $copied = $this->copy($child->brief_files ?? [], $parent, $task);
+
+        // Read after the copy, which first saves what the parent wrote in this turn.
+        // The first text that the brief names counts, as in ThreadIdeaBuildsData.
+        $name = $parent->is_idea ? collect($child->brief_files ?? [])->first(fn (string $file): bool => IdeaPages::isRequest($file)) : null;
+        $request = $name === null ? null : collect(IdeaPages::requestsOf($parent))->firstWhere('filename', $name);
+
+        if ($request !== null) {
+            $child->forceFill(['idea_request' => $request->filename, 'idea_request_version' => $request->currentVersion()])->save();
+        }
+
+        return $copied;
     }
 
     /**
