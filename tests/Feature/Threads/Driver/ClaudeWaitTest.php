@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\RunnerRecovery;
 use App\Services\Threads\ThreadCommands;
+use App\Services\Threads\ThreadDriver;
 use App\Services\Threads\ThreadTurns;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -123,6 +124,18 @@ it('leaves no runner behind when a person stops the wait, so the next turn start
 
     expect($this->run->refresh()->turn_state)->toBe(TurnState::Interrupted)
         ->and($this->thread->refresh()->runner_state)->toBe(RunnerState::None);
+});
+
+it('plans no restart any more when the runaway guard ends the turn during the wait', function () {
+    config(['yak.threads.turn_wall_clock_minutes' => 3]);
+    failOnOverload($this->thread, 1);
+
+    $this->travel(4)->minutes();
+    app(ThreadDriver::class)->tick();
+
+    expect($this->run->refresh()->turn_state)->toBe(TurnState::StoppedByGuard)
+        ->and($this->thread->refresh()->runner_state)->toBe(RunnerState::None)
+        ->and($this->thread->runner_restart_at)->toBeNull();
 });
 
 it('says that Yak reconnected once Claude writes after a refused placeholder', function () {

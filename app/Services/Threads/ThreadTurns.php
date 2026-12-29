@@ -1002,11 +1002,6 @@ class ThreadTurns
                 return;
             }
 
-            // A turn that waited for Claude had no runner, so the next turn starts one.
-            if ($wasRunning && ($run->claude_wait['retryAt'] ?? null) !== null) {
-                $locked->forceFill(['runner_state' => RunnerState::None, 'runner_restart_at' => null]);
-            }
-
             if ($actor !== null) {
                 $run->forceFill(['stopped_by_user_id' => $actor->id])->save();
                 $prompt = ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('kind', TurnMessageKind::Prompt)->orderBy('id')->first();
