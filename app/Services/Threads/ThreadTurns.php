@@ -691,9 +691,10 @@ class ThreadTurns
         $failureKey = "thread-turns:advance-failures:{$waiting->id}";
 
         try {
-            $this->advance($thread, $waiting, ClaudeAccount::query()->findOrFail($waiting->claude_account_id));
-
-            Cache::forget($failureKey);
+            // The failures count on while another worker tries, or a sandbox that fails slowly would be tried forever.
+            if ($this->advance($thread, $waiting, ClaudeAccount::query()->findOrFail($waiting->claude_account_id))) {
+                Cache::forget($failureKey);
+            }
         } catch (Throwable $exception) {
             report($exception);
 
@@ -1149,14 +1150,14 @@ class ThreadTurns
     /**
      * Moves a turn on that has not started. Waking a sandbox can take minutes, so this runs in no transaction: no row
      * stays locked meanwhile, and other workers see the place that the sandbox takes. The lock keeps a second worker
-     * off the same turn.
+     * off the same turn. False when another worker holds it, so nothing was tried.
      */
-    private function advance(Thread $thread, TaskRun $run, ClaudeAccount $account): void
+    private function advance(Thread $thread, TaskRun $run, ClaudeAccount $account): bool
     {
         $lock = Cache::lock("thread-turns:advance:{$run->id}", self::ADVANCE_LOCK_SECONDS);
 
         if (! $lock->get()) {
-            return;
+            return false;
         }
 
         try {
@@ -1169,6 +1170,8 @@ class ThreadTurns
                 $this->advanceLocked($thread->refresh(), $run, $account);
                 $this->joinWaitingMessages($run);
             }
+
+            return true;
         } catch (Throwable $exception) {
             // The next try takes a slot again. Only a turn that waits for its sandbox keeps the one it has.
             if ($run->refresh()->account_slot_held_at !== null && $run->getAttribute('turn_state') !== TurnState::WaitingForSandbox) {

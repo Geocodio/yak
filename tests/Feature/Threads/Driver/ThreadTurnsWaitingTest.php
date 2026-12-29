@@ -295,6 +295,17 @@ it('resets the failure counter when the waiter advances', function () {
         ->and($run->refresh()->turn_state)->toBe(TurnState::WaitingForAccount);
 });
 
+it('keeps the failure count while another worker still starts the turn', function () {
+    $run = waitingRun(TurnState::WaitingForSandbox, 'go');
+    Cache::put("thread-turns:advance-failures:{$run->id}", 4, now()->addDay());
+    Cache::lock("thread-turns:advance:{$run->id}", 60)->get();
+    fakeTurnCollaborators()['sandbox']->shouldNotReceive('ensureAwake');
+
+    app(ThreadTurns::class)->resume($run->id);
+
+    expect(Cache::get("thread-turns:advance-failures:{$run->id}"))->toBe(4);
+});
+
 it('fails a waiter at once when its account is gone', function () {
     $run = waitingRun(TurnState::WaitingForAccount, 'go');
     fakeTurnCollaborators()['sandbox']->shouldReceive('ensureAwake')->andThrow(new ModelNotFoundException);
