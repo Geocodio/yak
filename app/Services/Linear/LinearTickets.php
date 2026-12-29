@@ -118,9 +118,10 @@ class LinearTickets
 
     /**
      * The ticket a pull request works on, for its reviewer, who does not have it on their own list. A ticket of a team that
-     * is not public answers like one that is gone, unless the reviewer is in that team.
+     * is not public answers like one that does not exist, unless the reviewer is in that team. While it is not known who is in the
+     * team, the answer has no data and the state of that question.
      *
-     * @return FetchedData|null null without Linear
+     * @return FetchedData|null null without Linear, and for a ticket that this person cannot see
      */
     public function readForReview(User $viewer, string $identifier, bool $isRetry = false): ?array
     {
@@ -133,8 +134,20 @@ class LinearTickets
         $fetched = $this->text($viewer, $connection, $identifier, $isRetry, isInReview: true);
         $ticket = $fetched['data']['ticket'] ?? null;
 
-        if ($ticket === null || ($ticket['isTeamPrivate'] && ! in_array($ticket['teamKey'], $this->ownTeams($viewer, $connection), true))) {
+        if ($ticket === null) {
             return [...$fetched, 'data' => null];
+        }
+
+        if ($ticket['isTeamPrivate']) {
+            $list = $this->readList($viewer, $connection, $isRetry);
+
+            if ($list['data'] === null) {
+                return $list;
+            }
+
+            if (! in_array($ticket['teamKey'], array_column($list['data']['teams'], 'key'), true)) {
+                return null;
+            }
         }
 
         Cache::put(self::reviewKey($viewer, $identifier), true, self::REVIEW_IMAGES_SECONDS);
@@ -150,6 +163,16 @@ class LinearTickets
         $connection = LinearOauthConnection::active();
 
         return ! $issue->isTeamPrivate || ($connection !== null && in_array($issue->teamKey, $this->ownTeams($viewer, $connection), true));
+    }
+
+    /**
+     * Whether everybody in the organization can read this issue in Linear, as far as Yak read it. False when that is not known.
+     */
+    public static function isOfPublicTeam(string $identifier): bool
+    {
+        $connection = LinearOauthConnection::active();
+
+        return $connection !== null && (RemoteRead::lastGood(self::textKey($connection, $identifier))['ticket']['isTeamPrivate'] ?? true) === false;
     }
 
     /**
@@ -320,7 +343,7 @@ class LinearTickets
             'linear-tickets-3:' . self::listScope($viewer, $connection),
             self::LIST_FRESH_SECONDS,
             static fn (): array => app(LinearIssueClient::class)->ticketsOrFail($email, $isPublicOnly),
-            RemoteAudience::forUser($viewer, ['linearTickets']),
+            RemoteAudience::forUser($viewer, ['linearTickets', 'issues']),
             $isRetry,
         );
     }

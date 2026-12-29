@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { codeStanding, commentFrom, isWorthReading, readyQuestions, startLineOf, textStanding } from './places.ts';
+import { codeStanding, commentFrom, commitOfLine, isWorthReading, readyQuestions, startLineOf, textStanding } from './places.ts';
 
 test('the ready questions fit the place', () => {
     assert.equal(readyQuestions('code:a.php:RIGHT:1')[0], 'Why is this needed?');
@@ -33,6 +33,21 @@ test('code that moved is still there, changed or removed code is gone', () => {
     assert.equal(codeStanding(patch, 'new', 40, 'never shown', true), 'unknown');
     assert.equal(startLineOf('code:a.php:RIGHT:3', 'return true;\nlast'), 2);
     assert.equal(startLineOf('pr:3', 'a\nb'), null);
+});
+
+test('a comment names the commit whose lines the page shows, or no line at all', () => {
+    const place = (side) => `code:a.php:${side}:2`;
+    const one = { kind: 'commit', commit: { sha: 'older' } };
+    const since = { kind: 'since', from: 'older', commits: 1 };
+
+    assert.equal(commitOfLine(place('RIGHT'), 'there', { kind: 'all' }, 'head'), 'head');
+    assert.equal(commitOfLine(place('LEFT'), 'there', { kind: 'all' }, 'head'), 'head');
+    assert.equal(commitOfLine(place('RIGHT'), 'there', since, 'head'), 'head');
+    assert.equal(commitOfLine(place('RIGHT'), 'there', one, 'head'), 'older');
+    assert.equal(commitOfLine(place('LEFT'), 'there', since, 'head'), null);
+    assert.equal(commitOfLine(place('LEFT'), 'there', one, 'head'), null);
+    assert.equal(commitOfLine(place('RIGHT'), 'moved', { kind: 'all' }, 'head'), null);
+    assert.equal(commitOfLine('pr:3', 'there', { kind: 'all' }, 'head'), null);
 });
 
 test('words of a text are followed to another line', () => {

@@ -35,6 +35,8 @@ final class SelfReviews
     {
         $draft->forceFill(['self_reviewed_sha' => $headSha, 'self_reviewed_at' => now()])->save();
         $draft->comments()->where('state', ReviewDraftComment::KEPT)->delete();
+        UnsentComments::count($user, $repository, $draft->number);
+        PullRequestSync::followHead($repository, $draft->number, $headSha);
         $login = strtolower((string) $user->github_login);
 
         if ($login === '') {
@@ -57,13 +59,14 @@ final class SelfReviews
     public function askForFixes(ReviewDraft $draft, User $user, Repository $repository, array $pull, array $comments, string $message, string $sendKey): Thread
     {
         $text = self::request($pull['number'], $comments, $message);
-        $thread = $this->holder($user, $repository, $draft->number);
+        // The thread that an earlier try started can hold the pull request by now: it has the points already.
+        $thread = Thread::query()->where('created_by_user_id', $user->id)->where('send_key', $sendKey)->first();
 
-        if ($thread !== null) {
-            $this->sender->send($thread, $user, new ThreadMessageInput($text, null, null, $sendKey, MessageDelivery::AfterTurn, null));
-        } else {
-            $thread = Thread::query()->where('created_by_user_id', $user->id)->where('send_key', $sendKey)->first()
-                ?? $this->start($user, $repository, $draft->number, $text, $sendKey);
+        if ($thread === null) {
+            $thread = $this->holder($user, $repository, $draft->number);
+            $thread === null
+                ? $thread = $this->start($user, $repository, $draft->number, $text, $sendKey)
+                : $this->sender->send($thread, $user, new ThreadMessageInput($text, null, null, $sendKey, MessageDelivery::AfterTurn, null));
         }
 
         foreach ($comments as $comment) {
@@ -106,8 +109,11 @@ final class SelfReviews
         $points = [];
 
         foreach ($comments as $index => $comment) {
-            $label = ReviewPlace::parse($comment['place'])?->label($comment['startLine']);
-            $quote = $comment['quote'] === null ? '' : "\n   > " . str_replace("\n", "\n   > ", trim($comment['quote']));
+            $place = ReviewPlace::parse($comment['place']);
+            // The whole team can open the thread, also people who cannot open the issue.
+            $isIssueHidden = $place?->isPrivateIssue() ?? false;
+            $label = $place?->label($comment['startLine'], $isIssueHidden);
+            $quote = $comment['quote'] === null || $isIssueHidden ? '' : "\n   > " . str_replace("\n", "\n   > ", trim($comment['quote']));
             $points[] = ($index + 1) . '. ' . ($label === null ? '' : "{$label}:") . "{$quote}\n   " . str_replace("\n", "\n   ", trim($comment['body']));
         }
 

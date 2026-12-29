@@ -79,7 +79,7 @@ export function QuestionCard({ question, isListed = false }: { question: ReviewQ
 /** Turns an answer into a comment of the pending review, which the person changes first. */
 function AnswerComment({ question }: { question: ReviewQuestion }) {
     const { draft, headSha } = useReview();
-    const { standing } = useQuestions();
+    const { commitOfLine } = useQuestions();
     const [state, setState] = useState<'closed' | 'writing' | 'added'>('closed');
 
     if (state === 'added') {
@@ -92,8 +92,8 @@ function AnswerComment({ question }: { question: ReviewQuestion }) {
 
     const add = (body: string) => {
         // GitHub takes a line only while the words are still on it. Everything else goes into the text of the review.
-        const isKept = parsePlace(question.place).kind !== 'code' || standing(question) !== 'there';
-        draft.addComment({ place: question.place, startLine: startLineOf(question.place, question.quote), headSha, body, quote: question.quote, isKept });
+        const commit = commitOfLine(question);
+        draft.addComment({ place: question.place, startLine: startLineOf(question.place, question.quote), headSha: commit ?? headSha, pageSha: headSha, body, quote: question.quote, isKept: commit === null });
         setState('added');
     };
 

@@ -6,12 +6,17 @@ import { useLinearAnswer } from '@/components/threads/linear/useLinearAnswer';
 import { commitsOf, type Range } from './ranges';
 import type { PullAddress } from './useReviewDraft';
 
+/** A large pull request takes many pages of GitHub, and the job that reads them may run for a minute. */
+const PATIENT = { maxTries: 60 };
+
 export type ShownFiles = {
     /** Null while GitHub has not answered. */
     files: ReviewFile[] | null;
     isFailed: boolean;
     /** The commits to compare are gone after a force push, so every change shows. */
     isRewritten: boolean;
+    /** GitHub gives a part of a large comparison only. */
+    isTruncated: boolean;
     retry: () => void;
 };
 
@@ -19,24 +24,34 @@ export type ShownFiles = {
 export function useReviewFiles(address: PullAddress, { headSha, baseBranch }: { headSha: string; baseBranch: string }, range: Range): ShownFiles {
     const commits = commitsOf(range, headSha);
     const isGone = range.kind === 'since' && range.commits === null;
-    const whole = useLinearAnswer<ReviewFiles>(filesRoute.url(address, { query: { head: headSha, base: baseBranch } }));
-    const part = useLinearAnswer<ReviewFiles>(commits === null || isGone ? null : filesRoute.url(address, { query: { head: commits.head, base: baseBranch, from: commits.from } }));
+    const whole = useLinearAnswer<ReviewFiles>(filesRoute.url(address, { query: { head: headSha, base: baseBranch } }), PATIENT);
+    const part = useLinearAnswer<ReviewFiles>(commits === null || isGone ? null : filesRoute.url(address, { query: { head: commits.head, base: baseBranch, from: commits.from } }), PATIENT);
     const isRewritten = isGone || part.answer?.data?.isRewritten === true;
     const all = whole.answer?.data?.files ?? null;
 
     if (commits === null || isRewritten) {
-        return { files: all, isFailed: all === null && whole.answer?.state === 'unreachable', isRewritten, retry: whole.retry };
+        return { files: all, isFailed: all === null && whole.answer?.state === 'unreachable', isRewritten, isTruncated: whole.answer?.data?.isTruncated === true, retry: whole.retry };
     }
 
     const changed = part.answer?.data?.files ?? null;
     // Commits that came in from the base branch bring files that are no part of the pull request.
     const paths = range.kind === 'since' && all !== null ? new Set(all.map(({ path }) => path)) : null;
+    const isPartFailed = part.answer?.state === 'unreachable' && changed === null;
+    const isWholeFailed = range.kind === 'since' && whole.answer?.state === 'unreachable' && all === null;
 
     return {
         files: changed === null || (range.kind === 'since' && all === null) ? null : changed.filter(({ path }) => paths === null || paths.has(path)),
-        isFailed: part.answer?.state === 'unreachable' && changed === null,
+        isFailed: isPartFailed || isWholeFailed,
         isRewritten,
-        retry: part.retry,
+        isTruncated: part.answer?.data?.isTruncated === true,
+        retry: () => {
+            if (isPartFailed) {
+                part.retry();
+            }
+            if (isWholeFailed) {
+                whole.retry();
+            }
+        },
     };
 }
 

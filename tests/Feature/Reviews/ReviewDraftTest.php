@@ -4,11 +4,15 @@ use App\Channels\GitHub\AppService;
 use App\Enums\RepositoryPermission;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Jobs\Reviews\SubmitReviewJob;
+use App\Jobs\Reviews\SyncReviewDraftJob;
 use App\Models\ActionRun;
 use App\Models\Repository;
 use App\Models\ReviewDraft;
 use App\Models\ReviewDraftComment;
 use App\Models\User;
+use App\Services\Linear\LinearTickets;
+use App\Services\Reviews\ReviewDrafts;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -57,8 +61,8 @@ it('puts a comment on a line into the one pending review on GitHub', function ()
         ->and($this->github->mutations)->toBe(['addPullRequestReview', 'addPullRequestReviewThread', 'addPullRequestReviewThread'])
         ->and(ReviewDraftComment::query()->count())->toBe(0)
         ->and(reviewDraft()['draft']['comments'])->toBe([
-            ['id' => 'PRRC_2', 'place' => 'code:' . REVIEWED_FILE . ':RIGHT:18', 'startLine' => 16, 'body' => 'First', 'quote' => null, 'state' => 'saved', 'error' => null],
-            ['id' => 'PRRC_3', 'place' => 'code:' . REVIEWED_FILE . ':LEFT:3', 'startLine' => null, 'body' => 'Second', 'quote' => null, 'state' => 'saved', 'error' => null],
+            ['id' => 'PRRC_2', 'place' => 'code:' . REVIEWED_FILE . ':RIGHT:18', 'startLine' => 16, 'headSha' => $this->head, 'body' => 'First', 'quote' => null, 'state' => 'saved', 'error' => null],
+            ['id' => 'PRRC_3', 'place' => 'code:' . REVIEWED_FILE . ':LEFT:3', 'startLine' => null, 'headSha' => $this->head, 'body' => 'Second', 'quote' => null, 'state' => 'saved', 'error' => null],
         ]);
 });
 
@@ -99,6 +103,8 @@ it('finds a comment by the name the page gave it after GitHub took it', function
 
 it('keeps in Yak what GitHub has no line for, and sends it in the text of the review with its place', function (): void {
     $this->github->missingLines = [90];
+    linearIssueOfTeam('ENG-12', isPrivate: false);
+    app(LinearTickets::class)->readForReview($this->jane, 'ENG-12');
     writeComment('code:' . REVIEWED_FILE . ':RIGHT:4', 'On a line');
     writeComment('pr:3', 'Which day?', more: ['quote' => 'One row for each invoice']);
     writeComment('issue:ENG-12:1', 'The issue says month.', more: ['quote' => 'Per month']);
@@ -115,14 +121,16 @@ it('keeps in Yak what GitHub has no line for, and sends it in the text of the re
         ->and(reviewDraft()['draft']['comments'])->toBe([]);
 });
 
-it('does not name the issue or quote it on a public pull request', function (): void {
-    $this->repository->forceFill(['github_visibility' => 'public'])->save();
+it('does not name the issue or quote it where people read who cannot open it', function (string $visibility, bool $isPrivate): void {
+    $this->repository->forceFill(['github_visibility' => $visibility])->save();
+    linearIssueOfTeam('ENG-12', $isPrivate, ['ENG']);
+    app(LinearTickets::class)->readForReview($this->jane, 'ENG-12');
     writeComment('issue:ENG-12:1', 'Per month, please.', more: ['quote' => 'Private words']);
 
     sendReview('COMMENT');
 
     expect($this->github->sent[0]['body'])->toBe("**On the issue, line 1**\n\nPer month, please.");
-});
+})->with(['a public pull request' => ['public', false], 'an issue of a private team' => ['private', true]]);
 
 it('starts a review of its own for an outcome without comments', function (): void {
     expect(sendReview('APPROVE')['status'])->toBe('done')
@@ -149,6 +157,16 @@ it('loses nothing when GitHub refuses the review', function (): void {
         ->and($this->github->sent)->toHaveCount(1);
 });
 
+it('takes an earlier review for no proof that a refused one was sent', function (): void {
+    sendReview('COMMENT', 'An earlier review.');
+    writeComment('code:' . REVIEWED_FILE . ':RIGHT:4', 'On a line');
+    writeComment('all', 'In general');
+    $this->github->refuse('submitPullRequestReview', 'Review cannot be submitted.');
+
+    expect(sendReview('APPROVE'))->toMatchArray(['status' => 'failed', 'message' => 'Review cannot be submitted.'])
+        ->and(array_column(reviewDraft()['draft']['comments'], 'body'))->toBe(['On a line', 'In general']);
+});
+
 it('keeps what the person writes while the review goes out', function (): void {
     writeComment('all', 'Goes out');
     writeComment('pr:1', 'Old words');
@@ -164,12 +182,67 @@ it('keeps what the person writes while the review goes out', function (): void {
         ->and(array_column(reviewDraft()['draft']['comments'], 'body'))->toBe(['New words', 'Too late']);
 });
 
+it('keeps what the person changes in a comment while a job sends that comment', function (?string $newBody): void {
+    Queue::fake();
+    $id = (string) Str::uuid();
+    writeComment('code:' . REVIEWED_FILE . ':RIGHT:4', 'Use the Id', $id);
+    $this->github->during = function (string $mutation) use ($id, $newBody): void {
+        if ($mutation === 'addPullRequestReviewThread') {
+            $newBody === null
+                ? $this->deleteJson(route('reviews.comments.delete', ['acme/api', 7, $id]))->assertOk()
+                : writeComment('code:' . REVIEWED_FILE . ':RIGHT:4', $newBody, $id);
+        }
+    };
+
+    // The first job sends the old words, and the next one what the person did meanwhile.
+    app(ReviewDrafts::class)->flush(ReviewDraft::query()->sole());
+    app(ReviewDrafts::class)->flush(ReviewDraft::query()->sole());
+
+    expect(array_column($this->github->pending['comments'], 'body'))->toBe($newBody === null ? [] : [$newBody])
+        ->and(ReviewDraftComment::query()->exists())->toBeFalse();
+})->with(['other words' => 'Use the ID', 'a deletion' => null]);
+
+it('comes back later while another job works on the review, and fails no comment for that', function (): void {
+    Queue::fake();
+    writeComment('code:' . REVIEWED_FILE . ':RIGHT:4', 'On a line');
+    $job = Queue::pushed(SyncReviewDraftJob::class)->sole();
+    $lock = Cache::lock("review-draft:{$job->draftId}", 60);
+    $lock->get();
+    Queue::fake();
+
+    $job->handle(app(ReviewDrafts::class));
+
+    Queue::assertPushed(SyncReviewDraftJob::class, fn (SyncReviewDraftJob $next): bool => $next->draftId === $job->draftId && $next->delay > 0);
+    expect(ReviewDraftComment::query()->sole()->state)->toBe(ReviewDraftComment::SAVING);
+
+    $lock->release();
+    $job->handle(app(ReviewDrafts::class));
+
+    expect(array_column($this->github->pending['comments'], 'body'))->toBe(['On a line']);
+});
+
 it('does not send a review twice when only the answer of GitHub was lost', function (): void {
     writeComment('code:' . REVIEWED_FILE . ':RIGHT:4', 'On a line');
     $this->github->refuse('submitPullRequestReview', 'GitHub did not answer.', isDone: true);
 
     expect(sendReview('COMMENT'))->toMatchArray(['status' => 'done'])
         ->and($this->github->sent)->toHaveCount(1);
+});
+
+it('shows a review as on its way for as long as its job can run, also after a wait in the queue', function (): void {
+    Queue::fake();
+    $this->postJson(route('reviews.submit', ['acme/api', 7]), ['event' => 'APPROVE', 'head_sha' => $this->head])->assertStatus(202);
+    $this->travel(140)->seconds();
+    $whileSending = null;
+    $this->github->during = function () use (&$whileSending): void {
+        $this->travel(SubmitReviewJob::TIMEOUT_SECONDS)->seconds();
+        $whileSending = reviewDraft()['actionRuns']['submit']['status'];
+    };
+
+    Queue::pushed(SubmitReviewJob::class)->sole()->handle();
+
+    expect($whileSending)->toBe('pending')
+        ->and(reviewDraft()['actionRuns']['submit']['status'])->toBe('done');
 });
 
 it('keeps a comment GitHub refused, with the reason, and sends it on the next try without a duplicate', function (): void {
@@ -213,6 +286,7 @@ it('puts a comment on a file that changed since into the text, and one on anothe
     $this->github->pull['headRefOid'] = str_repeat('b', 40);
     $this->mock(AppService::class, function ($github): void {
         $github->shouldReceive('isAncestor')->andReturn(true);
+        $github->shouldReceive('installationClient')->andReturnUsing(fn () => Http::withToken('app'));
         $github->shouldReceive('compareForReview')->andReturn(['commits' => [], 'files' => [['path' => REVIEWED_FILE, 'oldPath' => null, 'status' => 'modified', 'additions' => 1, 'deletions' => 0, 'patch' => null]], 'isTruncated' => false]);
     });
 
@@ -224,6 +298,19 @@ it('puts a comment on a file that changed since into the text, and one on anothe
         ->and(sendReview('APPROVE')['status'])->toBe('done')
         // The review is of the commit the person read, not of the one that came after it.
         ->and($this->github->sent[0]['commit'])->toBe(['oid' => $this->head]);
+});
+
+it('starts the review on the newest commit on screen, also for a comment on an older one', function (): void {
+    $older = str_repeat('b', 40);
+    $this->mock(AppService::class, function ($github): void {
+        $github->shouldReceive('isAncestor')->andReturn(true);
+        $github->shouldReceive('compareForReview')->andReturn(['commits' => [], 'files' => [], 'isTruncated' => false]);
+    });
+
+    writeComment('code:' . REVIEWED_FILE . ':RIGHT:4', 'On an older commit', more: ['head_sha' => $older, 'page_sha' => $this->head]);
+
+    expect($this->github->pending)->toMatchArray(['commit' => $this->head])
+        ->and(array_column($this->github->pending['comments'], 'body'))->toBe(['On an older commit']);
 });
 
 it('marks files as viewed on GitHub and takes marks back', function (): void {
@@ -241,6 +328,14 @@ it('keeps the marks and says why when GitHub does not take them', function (): v
 
     expect(reviewDraft()['draft'])->toMatchArray(['viewedError' => 'GitHub did not answer.'])
         ->and(reviewDraft()['draft']['viewed'])->toHaveKey(REVIEWED_FILE);
+});
+
+it('keeps only the mark that GitHub refused among others', function (): void {
+    $this->github->refusedFiles = [REVIEWED_FILE];
+    $this->putJson(route('reviews.viewed', ['acme/api', 7]), ['paths' => [REVIEWED_FILE, 'docs/exports.md'], 'is_viewed' => true])->assertOk();
+
+    expect($this->github->files)->toMatchArray([REVIEWED_FILE => 'UNVIEWED', 'docs/exports.md' => 'VIEWED'])
+        ->and(ReviewDraft::query()->sole())->toMatchArray(['viewed_changes' => [REVIEWED_FILE => true], 'viewed_error' => 'GitHub refused the mark of ' . REVIEWED_FILE . '.']);
 });
 
 it('asks nothing of GitHub in the request itself', function (): void {

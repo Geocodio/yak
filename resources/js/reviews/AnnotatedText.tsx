@@ -115,7 +115,7 @@ export function AnnotatedText({ html, placeOf, children }: { html: string; place
                     <Fragment key={place}>
                         {createPortal(
                             <div className="my-2 flex flex-col gap-2">
-                                {comments.filter((comment) => comment.place === place).map((comment, index) => <DraftCard key={index} comment={comment} />)}
+                                {comments.filter((comment) => comment.place === place).map((comment) => <DraftCard key={comment.key} comment={comment} />)}
                                 {asked.includes(place) && <PlaceQuestions place={place} />}
                                 {open?.place === place && !isPhone && <SpotEditor spot={open} />}
                             </div>,
@@ -137,7 +137,7 @@ export function LostComments({ prefix, html }: { prefix: string; html: string })
 
     return lost.length === 0 ? null : (
         <div className={cn('mb-4 flex flex-col gap-2')}>
-            {lost.map((comment, index) => <DraftCard key={index} comment={comment} label="On a line that changed since" />)}
+            {lost.map((comment) => <DraftCard key={comment.key} comment={comment} label="On a line that changed since" />)}
         </div>
     );
 }

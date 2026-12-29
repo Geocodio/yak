@@ -9,6 +9,7 @@ use App\Http\Resources\LookData;
 use App\Http\Resources\NewThreadData;
 use App\Http\Resources\OperationsPanelData;
 use App\Http\Resources\RepositoryAccessData;
+use App\Http\Resources\ReviewListData;
 use App\Http\Resources\SetupData;
 use App\Http\Resources\UserActionRunsData;
 use App\Http\Resources\VersionData;
@@ -163,6 +164,7 @@ class HandleInertiaRequests extends Middleware
                 // Present, and true, only for a person with a list of Linear tickets: the phone's drawer links to it.
                 ...($user instanceof User && app(LinearTickets::class)->isOffered($user) ? ['hasLinearTickets' => true] : []),
             ])->fresh($isSidebarSent),
+            ...(! $isEmbed && $user instanceof User ? self::reviewCount($request, $user) : []),
             'operationsPanel' => fn () => ! $isEmbed && $user instanceof User && $request->is(...self::PAGES_WITH_COUNTS)
                 ? OperationsPanelData::for($user)
                 : null,
@@ -189,6 +191,27 @@ class HandleInertiaRequests extends Middleware
                 'maxFileBytes' => (int) config('yak.attachments.max_file_kb') * 1024,
             ],
         ];
+    }
+
+    /**
+     * How many pull requests wait for the person's review, on the Reviews item. A page load leaves the key out while
+     * nothing waits; a reload that asks for it always gets it, so the number can go away.
+     *
+     * @return array{reviewCount?: int}
+     */
+    private static function reviewCount(Request $request, User $user): array
+    {
+        $partial = $request->header('X-Inertia-Partial-Data');
+        $isAsked = $partial !== null && in_array('reviewCount', explode(',', $partial), true);
+        $isPageLoad = $partial === null && $request->isMethod('GET') && ! $request->expectsJson();
+
+        if (! $isAsked && ! $isPageLoad) {
+            return [];
+        }
+
+        $count = ReviewListData::countFor($user);
+
+        return $count > 0 || $isAsked ? ['reviewCount' => $count] : [];
     }
 
     /**

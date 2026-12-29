@@ -2,18 +2,21 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { viewed as viewedRoute } from '@/routes/reviews';
 import { deleteMethod as deleteComment, save as saveComment } from '@/routes/reviews/comments';
 import type { DraftComment, ReviewDraft } from '@/types/review-page';
-import { addChange, applyChanges, nextChange, type DraftChange } from './draftChanges';
+import { addChange, applyChanges, nextChange, withKeys, type DraftChange, type ShownComment } from './draftChanges';
 import { ReviewRequestFailed, sendReviewRequest } from './reviewRequest';
 
 export type PullAddress = { repoSlug: string; number: number };
 
-export type NewComment = { place: string; startLine: number | null; headSha: string; body: string; quote: string | null; isKept?: boolean };
+/** `headSha` is the commit of the diff with the line, and `pageSha` the newest commit on screen: the review is about that one. */
+export type NewComment = { place: string; startLine: number | null; headSha: string; pageSha: string; body: string; quote: string | null; isKept?: boolean };
 
 /** The review of the person as they left it, and the only way to change it. */
-export type ReviewDraftHandle = ReviewDraft & {
+export type ReviewDraftHandle = Omit<ReviewDraft, 'comments'> & {
+    comments: ShownComment[];
     /** Adds a comment to the pending review of the person. */
     addComment: (comment: NewComment) => void;
-    changeComment: (comment: DraftComment, body: string, headSha: string) => void;
+    /** Other words for the same lines: the comment keeps the commit it was written on. */
+    changeComment: (comment: ShownComment, body: string, pageSha: string) => void;
     removeComment: (comment: DraftComment) => void;
     setViewed: (paths: string[], isViewed: boolean) => void;
     /** Sends the changes that the server refused once more. */
@@ -25,6 +28,8 @@ export type ReviewDraftHandle = ReviewDraft & {
 };
 
 const RETRY_MS = 5000;
+/** The server takes no longer quote. */
+const QUOTE_LENGTH = 5000;
 
 function read(key: string): DraftChange[] {
     try {
@@ -62,6 +67,7 @@ export function useReviewDraft({ address, userId, server, isOnline }: { address:
     const [changes, setChanges] = useState<DraftChange[]>(() => read(storageKey));
     const [attempt, setAttempt] = useState(0);
     const isSending = useRef(false);
+    const shownBefore = useRef<ShownComment[]>([]);
 
     useEffect(() => setKnown(server), [server]);
     useEffect(() => keep(storageKey, changes.length === 0 ? null : JSON.stringify(changes)), [storageKey, changes]);
@@ -79,7 +85,7 @@ export function useReviewDraft({ address, userId, server, isOnline }: { address:
                 ? sendReviewRequest<ReviewDraft>(viewedRoute({ repoSlug, number }), { paths: change.paths, is_viewed: change.isViewed })
                 : change.kind === 'delete'
                   ? sendReviewRequest<ReviewDraft>(deleteComment({ repoSlug, number, comment: change.id }))
-                  : sendReviewRequest<ReviewDraft>(saveComment({ repoSlug, number, comment: change.id }), { place: change.place, start_line: change.startLine, head_sha: change.headSha, body: change.body, quote: change.quote, is_kept: change.isKept });
+                  : sendReviewRequest<ReviewDraft>(saveComment({ repoSlug, number, comment: change.id }), { place: change.place, start_line: change.startLine, head_sha: change.headSha, page_sha: change.pageSha, body: change.body, quote: change.quote, is_kept: change.isKept });
 
         request
             .then((answer) => {
@@ -103,11 +109,14 @@ export function useReviewDraft({ address, userId, server, isOnline }: { address:
 
     return useMemo((): ReviewDraftHandle => {
         const put = (next: DraftChange) => setChanges((current) => addChange(current, next));
+        const shown = applyChanges(known, changes);
+        shownBefore.current = withKeys(shownBefore.current, shown.comments);
 
         return {
-            ...applyChanges(known, changes),
-            addComment: (comment) => put({ kind: 'save', id: crypto.randomUUID(), ...comment, isKept: comment.isKept ?? false }),
-            changeComment: (comment, body, headSha) => put({ kind: 'save', id: comment.id, place: comment.place, startLine: comment.startLine, headSha, body, quote: comment.quote, isKept: comment.state === 'kept' }),
+            ...shown,
+            comments: shownBefore.current,
+            addComment: (comment) => put({ kind: 'save', id: crypto.randomUUID(), ...comment, quote: comment.quote === null ? null : [...comment.quote].slice(0, QUOTE_LENGTH).join(''), isKept: comment.isKept ?? false }),
+            changeComment: (comment, body, pageSha) => put({ kind: 'save', id: comment.id, place: comment.place, startLine: comment.startLine, headSha: comment.headSha, pageSha, body, quote: comment.quote, isKept: comment.isKept ?? comment.state === 'kept' }),
             removeComment: (comment) => put({ kind: 'delete', id: comment.id }),
             setViewed: (paths, isViewed) => paths.length > 0 && put({ kind: 'viewed', paths, isViewed }),
             retry: () => setChanges((current) => current.map(({ error: _error, ...one }) => one as DraftChange)),

@@ -2,17 +2,17 @@
 
 namespace App\Services\Reviews;
 
+use App\Channels\GitHub\AppService;
+use App\Models\PullRequest;
 use App\Models\Repository;
-use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Repositories\RepositoryPeople;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
- * Who can review a pull request, how many reviews wait for each of them, and which pull request comes next. Read from what
- * Yak stores, so no page waits on GitHub.
- *
- * shortcut: it knows the pull requests that a thread holds; read the records of the reviews list once that list exists.
+ * Who can review a pull request, how many reviews wait for each of them, and which pull request comes next. Read from the
+ * records of the reviews list, so no page waits on GitHub.
  */
 final class ReviewQueue
 {
@@ -25,7 +25,7 @@ final class ReviewQueue
     public static function reviewers(User $viewer, Repository $repository, array $without): array
     {
         $commits = ReviewReads::recentCommits($viewer, $repository);
-        $waiting = array_count_values(self::openRequests()->flatMap(fn (ThreadRepository $row): array => $row->pull_request_requested_reviewers ?? [])->all());
+        $open = PullRequest::query()->withoutGlobalScopes()->open()->get();
         $people = User::query()->whereNotNull('github_login')->whereNotIn('github_login', $without);
         app(RepositoryPeople::class)->scopePeople($people, $repository);
 
@@ -35,7 +35,7 @@ final class ReviewQueue
                 'name' => $person->name,
                 'avatarUrl' => $person->profilePhotoUrl(),
                 'recentCommits' => $commits[strtolower((string) $person->github_login)] ?? 0,
-                'waitingReviews' => $waiting[strtolower((string) $person->github_login)] ?? 0,
+                'waitingReviews' => self::waitingFor($person, $open)->count(),
             ])
             ->sortBy([['recentCommits', 'desc'], ['waitingReviews', 'asc']])
             ->all());
@@ -48,30 +48,56 @@ final class ReviewQueue
      */
     public static function next(User $viewer, Repository $repository, int $number): ?array
     {
-        $login = strtolower((string) $viewer->github_login);
-        $row = $login === '' ? null : self::openRequests()
-            ->filter(fn (ThreadRepository $row): bool => in_array($login, $row->pull_request_requested_reviewers ?? [], true)
-                && ($row->repo !== $repository->slug || $row->pull_request_number !== $number)
-                && app(RepositoryPeople::class)->canSeeSlug($viewer, $row->repo))
-            ->sortBy('pull_request_review_requested_at')
-            ->first();
+        $next = self::waitingFor($viewer)->first(fn (PullRequest $pullRequest): bool => $pullRequest->repo !== $repository->slug || $pullRequest->number !== $number);
 
-        return $row === null ? null : [
-            'title' => (string) $row->pull_request_title,
-            'repo' => $row->shortName(),
-            'number' => (int) $row->pull_request_number,
-            'url' => route('reviews.show', [$row->repo, $row->pull_request_number], absolute: false),
+        return $next === null ? null : [
+            'title' => $next->title,
+            'repo' => Str::afterLast($next->repo, '/'),
+            'number' => $next->number,
+            'url' => route('reviews.show', [$next->repo, $next->number], absolute: false),
         ];
     }
 
     /**
-     * @return Collection<int, ThreadRepository>
+     * What waits for a person's review, the longest first: the "For me" view, the number in the sidebar, the next one to
+     * review and how busy a reviewer is all come from here.
+     *
+     * @param  Collection<int, PullRequest>|null  $open  every open pull request, for a caller that asks for many people
+     * @return Collection<int, PullRequest>
      */
-    private static function openRequests(): Collection
+    public static function waitingFor(User $person, ?Collection $open = null): Collection
     {
-        return ThreadRepository::query()->openPullRequests()->whereNotNull('pull_request_requested_reviewers')
-            ->get(['id', 'repo', 'pull_request_number', 'pull_request_title', 'pull_request_requested_reviewers', 'pull_request_review_requested_at'])
-            ->unique(fn (ThreadRepository $row): string => "{$row->repo}#{$row->pull_request_number}")
+        // shortcut: reads every open pull request on each page; store the waiting logins in a table once there are thousands.
+        $open = $person->hasLinkedGitHub() ? ($open ?? self::open($person)) : collect();
+
+        if ($open->isEmpty()) {
+            return collect();
+        }
+
+        $login = PullRequest::login($person->github_login);
+        $bot = self::bot();
+
+        return $open
+            ->filter(fn (PullRequest $pullRequest): bool => $pullRequest->isWaitingFor($login, $bot) && app(RepositoryPeople::class)->canSeeSlug($person, $pullRequest->repo))
             ->values();
+    }
+
+    /**
+     * The open pull requests of the repositories that the person can open, the oldest first.
+     *
+     * @return Collection<int, PullRequest>
+     */
+    public static function open(User $person): Collection
+    {
+        $query = PullRequest::query()->withoutGlobalScopes()->open();
+        app(RepositoryPeople::class)->scopeSlugColumn($query, 'pull_requests.repo', $person);
+
+        return $query->orderBy('opened_at')->orderBy('id')->get();
+    }
+
+    /** The login under which Yak opens pull requests. */
+    public static function bot(): string
+    {
+        return PullRequest::login(app(AppService::class)->knownAppBotLogin());
     }
 }

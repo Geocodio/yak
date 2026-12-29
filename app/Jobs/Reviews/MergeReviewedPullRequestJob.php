@@ -9,6 +9,7 @@ use App\Models\Repository;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Remote\RemoteAudience;
+use App\Services\Reviews\PullRequestSync;
 use App\Services\Reviews\ReviewReads;
 use App\Services\Threads\PullRequests\PullRequestMerger;
 
@@ -36,6 +37,7 @@ class MergeReviewedPullRequestJob extends ThreadActionJob
 
     protected function perform(ActionRun $run): void
     {
+        $run->heartbeat();
         $user = User::query()->findOrFail($this->userId);
         $repository = Repository::query()->withoutGlobalScopes()->findOrFail($this->repositoryId);
         // The merger also takes a row that is not stored, for a pull request that no thread holds.
@@ -55,6 +57,7 @@ class MergeReviewedPullRequestJob extends ThreadActionJob
             });
         }
 
+        PullRequestSync::syncNow($repository, $this->number);
         $run->succeed(['method' => $result['method']]);
     }
 }

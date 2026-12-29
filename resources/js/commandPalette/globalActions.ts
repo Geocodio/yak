@@ -46,7 +46,6 @@ export function useGlobalActions(): void {
         const nextQuestionUrl = nextQuestionId === null ? null : showThread.url(nextQuestionId);
 
         return [
-            { ...goTo('go-reviews', 'Go to Reviews', REVIEWS_URL, ['pull request', 'pr', 'github']), shortcut: 'openReviews' },
             {
                 id: 'next-needs-you',
                 label: 'Next thread that needs you',
@@ -74,7 +73,10 @@ export function useGlobalActions(): void {
                 },
             },
             { ...goTo('go-home', 'Home', home.url(), ['dashboard']), shortcut: 'goHome' },
-            ...[...NAV_ITEMS, ...SECONDARY_NAV_ITEMS, SETTINGS_ITEM].map((item) => goTo(`go-${slugify(item.label)}`, item.label, item.url)),
+            ...[...NAV_ITEMS, ...SECONDARY_NAV_ITEMS, SETTINGS_ITEM].map((item) => ({
+                ...goTo(`go-${slugify(item.label)}`, item.label, item.url, item.url === REVIEWS_URL ? ['pull request', 'pr', 'github'] : []),
+                ...(item.url === REVIEWS_URL ? { shortcut: 'openReviews' as const } : {}),
+            })),
         ];
     }, [nextThreadId, nextQuestionId]);
 

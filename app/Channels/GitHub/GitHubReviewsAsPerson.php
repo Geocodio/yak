@@ -48,6 +48,8 @@ class GitHubReviewsAsPerson
 
     private const THREADS = 'reviewThreads(first: 100, after: $threads) { pageInfo { hasNextPage endCursor } nodes { id path diffSide line startLine originalLine originalStartLine isResolved isOutdated comments(first: 50) { nodes { id body createdAt url state viewerDidAuthor author { ' . self::PERSON . ' } } } } }';
 
+    private const PENDING_PER_REQUEST = 50;
+
     /** GitHub runs the mutations of one request one after the other; more than this is slow. */
     private const VIEWED_PER_REQUEST = 40;
 
@@ -168,6 +170,60 @@ class GitHubReviewsAsPerson
     }
 
     /**
+     * The person's own pending comments on many pull requests at once. A pull request that GitHub does not show is left out.
+     *
+     * @param  array<string, list<int>>  $numbersByRepository  by the full name on GitHub
+     * @return array<string, array<int, list<string>>> the ids of the comments
+     *
+     * @throws GitHubNeedsToken
+     * @throws GitHubRequestFailed
+     */
+    public function pendingComments(User $user, array $numbersByRepository): array
+    {
+        $pending = [];
+        $wanted = [];
+
+        foreach ($numbersByRepository as $repoFullName => $numbers) {
+            foreach ($numbers as $number) {
+                $wanted[] = [$repoFullName, $number];
+            }
+        }
+
+        foreach (array_chunk($wanted, self::PENDING_PER_REQUEST) as $chunk) {
+            $numbers = [];
+
+            foreach ($chunk as [$repoFullName, $number]) {
+                $numbers[$repoFullName][] = $number;
+            }
+
+            $declarations = $selection = [];
+            $variables = [];
+
+            foreach (array_keys($numbers) as $index => $repoFullName) {
+                [$variables["owner{$index}"], $variables["name{$index}"]] = explode('/', $repoFullName, 2) + [1 => ''];
+                $declarations[] = "\$owner{$index}: String!, \$name{$index}: String!";
+                $pulls = array_map(fn (int $number): string => "pull{$number}: pullRequest(number: {$number}) { reviews(first: 1, states: [PENDING]) { nodes { comments(first: 100) { nodes { id } } } } }", $numbers[$repoFullName]);
+                $selection[] = "repository{$index}: repository(owner: \$owner{$index}, name: \$name{$index}) { " . implode(' ', $pulls) . ' }';
+            }
+
+            // `*` gives every repository, in the order of the question. One that the person cannot open is null.
+            $found = (array) $this->github->ask($user, 'query(' . implode(', ', $declarations) . ') { ' . implode(' ', $selection) . ' }', $variables, '*');
+
+            foreach (array_keys($numbers) as $index => $repoFullName) {
+                foreach ($numbers[$repoFullName] as $number) {
+                    $pull = $found[$index]["pull{$number}"] ?? null;
+
+                    if ($pull !== null) {
+                        $pending[$repoFullName][$number] = array_column($pull['reviews']['nodes'][0]['comments']['nodes'] ?? [], 'id');
+                    }
+                }
+            }
+        }
+
+        return $pending;
+    }
+
+    /**
      * Starts the person's pending review and returns its id.
      *
      * @param  string  $commitSha  the commit the person had on screen: GitHub takes the newest one otherwise
@@ -229,12 +285,15 @@ class GitHubReviewsAsPerson
      * Marks files as viewed, or as not viewed, for this person.
      *
      * @param  array<string, bool>  $viewedByPath
+     * @return list<string> the files whose mark GitHub refused, while it took others of the same request
      *
      * @throws GitHubNeedsToken
      * @throws GitHubRequestFailed
      */
-    public function setViewed(User $user, string $pullRequestId, array $viewedByPath): void
+    public function setViewed(User $user, string $pullRequestId, array $viewedByPath): array
     {
+        $refused = [];
+
         foreach (array_chunk($viewedByPath, self::VIEWED_PER_REQUEST, preserve_keys: true) as $chunk) {
             $variables = ['id' => $pullRequestId];
             $declarations = '$id: ID!';
@@ -246,9 +305,12 @@ class GitHubReviewsAsPerson
                 $mutations .= " file{$index}: " . ($chunk[$path] ? 'markFileAsViewed' : 'unmarkFileAsViewed') . "(input: {pullRequestId: \$id, path: \$path{$index}}) { clientMutationId }";
             }
 
-            // The last one stands for all: GitHub stops at the first that fails.
-            $this->github->ask($user, "mutation({$declarations}) {{$mutations} }", $variables, 'file' . (count($chunk) - 1));
+            // GitHub goes on after a mark it refuses, and answers null for that one.
+            $answers = $this->github->ask($user, "mutation({$declarations}) {{$mutations} }", $variables, '*');
+            $refused = [...$refused, ...array_keys(array_filter(array_combine(array_keys($chunk), $answers), is_null(...)))];
         }
+
+        return array_map(strval(...), $refused);
     }
 
     /**

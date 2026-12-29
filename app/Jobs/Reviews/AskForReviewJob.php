@@ -10,6 +10,7 @@ use App\Models\ActionRun;
 use App\Models\Repository;
 use App\Models\User;
 use App\Services\Remote\RemoteAudience;
+use App\Services\Reviews\PullRequestSync;
 use App\Services\Reviews\ReviewReads;
 use App\Services\Threads\PullRequests\PullRequestFacts;
 
@@ -52,6 +53,7 @@ class AskForReviewJob extends ThreadActionJob
 
         app(PullRequestFacts::class)->recordReviewRequest($repository->github_full_name, $this->number, $this->login, true);
         rescue(fn () => ReviewReads::refreshPull($user, $repository, $this->number));
+        PullRequestSync::syncNow($repository, $this->number);
         RemoteAudience::forUser($user, ['pull', 'draft'])->notify();
         $run->succeed(['login' => $this->login]);
     }

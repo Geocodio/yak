@@ -304,19 +304,20 @@
                     "restHtml": "<p>The day is compared in the time zone of the server.</p>\n",
                     "change": null,
                     "isOpen": true,
+                    "sha": "c3f0a1b2c3d4e5f60718293a4b5c6d7e8f901234",
                     "title": "People in another time zone get it on the wrong day.",
                     "titleHtml": "People in another time zone get it on the wrong day."
                 }
             ]
         },
         "video": {
-            "url": "/walkthroughs/3xs9tmsz/video",
+            "url": "/walkthroughs/2nxajm6a/video",
             "posterUrl": null,
             "durationSeconds": 22,
             "chapters": [],
             "screenshots": [
                 {
-                    "url": "/artifacts/3xs9tmsz/plant.png?expires=1773050400&signature=9fda8840ac40abc358643ee3939f87a5ec21d9594df49798eb17286f524cd957",
+                    "url": "/artifacts/2nxajm6a/plant.png?expires=1773050400&signature=cb4315d8e7a59f74444839e0e6e603e49ae862890d2683b1773345fb2b051a57",
                     "caption": "The page with the switch"
                 }
             ]
@@ -336,7 +337,7 @@
         "actionRuns": []
     },
     "url": "/reviews/acme/plants-web/41",
-    "version": "511b6ba06d617ff4f6548b04eee184cf",
+    "version": "3caad5f88f6a2b3e9e11aa496dc3e43b",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -426,7 +427,8 @@
                         "patch": "@@ -0,0 +1,8 @@\n+it('reminds the owner the evening before', function (): void {\n+    Notification::fake();\n+    $plant = Plant::factory()->dueTomorrow()->create();\n+\n+    $this->artisan('plants:send-reminders')->assertSuccessful();\n+\n+    Notification::assertSentTo($plant->owner, PlantNeedsWater::class);\n+});"
                     }
                 ],
-                "isRewritten": false
+                "isRewritten": false,
+                "isTruncated": false
             },
             "updatedAt": "2026-03-02T09:30:00+00:00",
             "error": null
@@ -444,7 +446,8 @@
                         "patch": "@@ -14,6 +14,6 @@ class WateringSchedule\n \n     public function isDueTomorrow(Plant $plant): bool\n     {\n-        return $this->nextWatering($plant)->isTomorrow();\n+        return $this->nextWatering($plant)->isSameDay(now()->addDay());\n     }\n }"
                     }
                 ],
-                "isRewritten": false
+                "isRewritten": false,
+                "isTruncated": false
             },
             "updatedAt": "2026-03-02T09:30:00+00:00",
             "error": null

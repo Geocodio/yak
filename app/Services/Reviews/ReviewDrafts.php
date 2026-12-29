@@ -12,6 +12,7 @@ use App\Models\ReviewDraft;
 use App\Models\ReviewDraftComment;
 use App\Models\User;
 use Closure;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -47,9 +48,14 @@ final class ReviewDrafts
      * Stores a comment, or a change to one. `$id` is the uuid the page gave it, or its id on GitHub.
      *
      * @param  bool  $isKept  true for a comment GitHub has no line for, and for every comment of a self-review
+     * @param  string|null  $pageSha  the newest commit on screen, where `$headSha` can be the older one the line belongs to
      */
-    public static function saveComment(ReviewDraft $draft, string $id, string $place, ?int $startLine, ?string $headSha, string $body, ?string $quote, bool $isKept): void
+    public static function saveComment(ReviewDraft $draft, string $id, string $place, ?int $startLine, ?string $headSha, string $body, ?string $quote, bool $isKept, ?string $pageSha = null): void
     {
+        if ($pageSha !== null && $pageSha !== $draft->head_sha) {
+            $draft->forceFill(['head_sha' => $pageSha])->save();
+        }
+
         $keys = self::keys($draft, $id);
         $nodeId = $keys['github_node_id'] ?? null;
 
@@ -64,6 +70,7 @@ final class ReviewDrafts
             'error' => null,
         ]);
 
+        self::countUnsent($draft);
         self::sync($draft);
     }
 
@@ -77,6 +84,7 @@ final class ReviewDrafts
             // The job that sends it now finds the row gone and takes it off GitHub again.
             $comment?->delete();
             Cache::put(self::deletedKey($draft, $id), true, self::ID_SECONDS);
+            self::countUnsent($draft);
 
             return;
         }
@@ -88,7 +96,18 @@ final class ReviewDrafts
             'error' => null,
         ]);
 
+        self::countUnsent($draft);
         self::sync($draft);
+    }
+
+    /**
+     * @param  list<string>|null  $pendingIds  the pending comments on GitHub, when the caller knows them
+     */
+    public static function countUnsent(ReviewDraft $draft, ?array $pendingIds = null): void
+    {
+        if ($draft->user !== null && $draft->repository !== null) {
+            UnsentComments::count($draft->user, $draft->repository, $draft->number, $pendingIds);
+        }
     }
 
     /**
@@ -111,16 +130,19 @@ final class ReviewDrafts
     }
 
     /**
-     * Brings GitHub up to what the person wrote and marked, and reads the pull request again.
-     *
-     * @return ReviewedPullRequest|null
+     * Brings GitHub up to what the person wrote and marked, and reads the pull request again. False when another job works
+     * on this review now: this one then has to come back.
      *
      * @throws GitHubNeedsToken
      * @throws GitHubRequestFailed
      */
-    public function flush(ReviewDraft $draft): ?array
+    public function flush(ReviewDraft $draft): bool
     {
-        return $this->alone($draft, fn (): ?array => $this->push($draft)['pull']);
+        return self::lock($draft)->get(function () use ($draft): true {
+            $this->push($draft);
+
+            return true;
+        });
     }
 
     /**
@@ -135,7 +157,7 @@ final class ReviewDrafts
      */
     public function submit(ReviewDraft $draft, string $headSha, string $event, string $message): array
     {
-        return $this->alone($draft, function () use ($draft, $headSha, $event, $message): array {
+        return self::lock($draft)->block(60, function () use ($draft, $headSha, $event, $message): array {
             $user = $draft->user;
             $repository = $draft->repository;
             abort_if($user === null || $repository === null, 404);
@@ -148,7 +170,7 @@ final class ReviewDrafts
 
             $kept = $draft->comments()->where('state', ReviewDraftComment::KEPT)->orderBy('id')->get();
             $body = self::text($message, $kept, $repository->isPublicOnGitHub());
-            $pending = count(self::pendingIds($before));
+            $pending = count(UnsentComments::pendingIds($before));
 
             if ($event === 'COMMENT' && $body === '' && $pending === 0) {
                 throw new ThreadActionRefused('empty_review', 'Write a comment or a message first.');
@@ -168,7 +190,9 @@ final class ReviewDrafts
             }
 
             // A comment the person added or changed while GitHub took the review was not in it.
-            $kept->each(fn (ReviewDraftComment $comment) => $draft->comments()->whereKey($comment->id)->where('body', $comment->body)->delete());
+            $kept->each(fn (ReviewDraftComment $comment): bool => self::ifUnchanged($comment, fn (ReviewDraftComment $stored) => $stored->delete()));
+            // GitHub has no pending comment of this person any more, also when the next read fails.
+            self::countUnsent($draft, []);
             rescue(fn () => ReviewReads::refreshPull($user, $repository, $draft->number));
 
             return ['url' => $url, 'comments' => $pending + $kept->count()];
@@ -186,9 +210,10 @@ final class ReviewDrafts
 
         foreach ($comments as $comment) {
             $place = ReviewPlace::parse($comment->place);
-            $label = $place?->label($comment->start_line, $isPublic);
-            // The words of an issue stay out of a public pull request.
-            $quote = $comment->quote === null || ($isPublic && $place?->kind === 'issue') ? '' : (string) preg_replace('/^/m', '> ', trim($comment->quote));
+            // The words of an issue stay away from people who cannot open it: on a public pull request, or of a private team.
+            $isIssueHidden = $place?->kind === 'issue' && ($isPublic || $place->isPrivateIssue());
+            $label = $place?->label($comment->start_line, $isIssueHidden);
+            $quote = $comment->quote === null || $isIssueHidden ? '' : (string) preg_replace('/^/m', '> ', trim($comment->quote));
             $parts[] = implode("\n\n", array_filter([$label === null ? '' : "**{$label}**", $quote, trim($comment->body)], filled(...)));
         }
 
@@ -224,7 +249,7 @@ final class ReviewDrafts
 
         if ($pull !== null) {
             // GitHub can delete a comment and lose only its answer.
-            $draft->comments()->where('state', ReviewDraftComment::DELETE_FAILED)->whereNotIn('github_node_id', self::pendingIds($pull))->delete();
+            $draft->comments()->where('state', ReviewDraftComment::DELETE_FAILED)->whereNotIn('github_node_id', UnsentComments::pendingIds($pull))->delete();
         }
 
         if ($viewedError !== null) {
@@ -268,7 +293,7 @@ final class ReviewDrafts
         $nodeId = array_find($onGitHub['comments'], fn (array $known): bool => [$known['path'], $known['side'], $known['line'], $known['startLine'], $known['body']] === [$place->subject, $side, $place->line, $startLine, $comment->body])['id'] ?? null;
 
         if ($nodeId === null) {
-            $reviewId ??= $this->github->startReview($user, $onGitHub['pullRequestId'], $comment->head_sha ?? $onGitHub['headSha']);
+            $reviewId ??= $this->github->startReview($user, $onGitHub['pullRequestId'], $comment->draft->head_sha ?? $comment->head_sha ?? $onGitHub['headSha']);
             $nodeId = $this->github->addComment($user, $reviewId, (string) $place->subject, $side, (int) $place->line, $startLine, $comment->body);
         }
 
@@ -302,10 +327,12 @@ final class ReviewDrafts
         }
 
         try {
-            $this->github->setViewed($user, $pullRequestId, $changes);
+            $refused = $this->github->setViewed($user, $pullRequestId, $changes);
         } catch (GitHubRequestFailed $failure) {
             return $failure->getMessage();
         }
+
+        $changes = array_diff_key($changes, array_flip($refused));
 
         DB::transaction(function () use ($draft, $changes): void {
             $stored = ReviewDraft::query()->lockForUpdate()->findOrFail($draft->id);
@@ -314,7 +341,7 @@ final class ReviewDrafts
             $stored->forceFill(['viewed_changes' => $left === [] ? null : $left, 'viewed_error' => null])->save();
         });
 
-        return null;
+        return $refused === [] ? null : 'GitHub refused the mark of ' . implode(', ', $refused) . '.';
     }
 
     /**
@@ -324,20 +351,31 @@ final class ReviewDrafts
      */
     private static function settle(ReviewDraftComment $comment, string $state, array $attributes = []): void
     {
-        $isSame = ReviewDraftComment::query()->whereKey($comment->id)->where('state', $comment->state)->where('body', $comment->body)->update(['state' => $state, ...$attributes]);
+        $isSame = self::ifUnchanged($comment, fn (ReviewDraftComment $stored) => $stored->forceFill(['state' => $state, ...$attributes])->save());
 
-        if ($isSame === 0 && isset($attributes['github_node_id'])) {
+        if (! $isSame && isset($attributes['github_node_id'])) {
             ReviewDraftComment::query()->whereKey($comment->id)->update(['github_node_id' => $attributes['github_node_id']]);
         }
     }
 
     /**
-     * @param  ReviewedPullRequest|null  $pull
-     * @return list<string>
+     * Runs the write only while the stored comment has the same words. PHP compares them: for MariaDB "Id" equals "ID".
+     *
+     * @param  Closure(ReviewDraftComment): mixed  $write
      */
-    private static function pendingIds(?array $pull): array
+    private static function ifUnchanged(ReviewDraftComment $comment, Closure $write): bool
     {
-        return array_column(array_filter(array_merge(...array_column($pull['threads'] ?? [], 'comments')), fn (array $comment): bool => $comment['isPending']), 'id');
+        return DB::transaction(function () use ($comment, $write): bool {
+            $stored = ReviewDraftComment::query()->lockForUpdate()->find($comment->id);
+
+            if ($stored === null || $stored->state !== $comment->state || $stored->body !== $comment->body) {
+                return false;
+            }
+
+            $write($stored);
+
+            return true;
+        });
     }
 
     /**
@@ -368,15 +406,10 @@ final class ReviewDrafts
 
     /**
      * One job at a time per review: two at once would each start a pending review.
-     *
-     * @template Result
-     *
-     * @param  Closure(): Result  $work
-     * @return Result
      */
-    private function alone(ReviewDraft $draft, Closure $work): mixed
+    private static function lock(ReviewDraft $draft): Lock
     {
-        return Cache::lock("review-draft:{$draft->id}", self::LOCK_SECONDS)->block(60, $work);
+        return Cache::lock("review-draft:{$draft->id}", self::LOCK_SECONDS);
     }
 
     /**

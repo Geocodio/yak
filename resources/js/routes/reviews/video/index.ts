@@ -50,8 +50,3 @@ record.post = (args: { repoSlug: string | number, number: string | number } | [r
     method: 'post',
 })
 
-const video = {
-    record: Object.assign(record, record),
-}
-
-export default video

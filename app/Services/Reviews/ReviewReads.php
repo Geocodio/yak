@@ -38,9 +38,9 @@ final class ReviewReads
     public static function pull(User $user, Repository $repository, int $number, bool $isRetry = false): array
     {
         $userId = $user->id;
-        $repoFullName = $repository->github_full_name;
+        $repositoryId = $repository->id;
 
-        return self::read(self::pullKey($user, $repository, $number), self::PULL_FRESH_SECONDS, static fn (): array => self::fetchPull(User::query()->findOrFail($userId), $repoFullName, $number), $user, ['pull', 'draft'], $isRetry);
+        return self::read(self::pullKey($user, $repository, $number), self::PULL_FRESH_SECONDS, static fn (): array => self::fetchPull(User::query()->findOrFail($userId), Repository::query()->withoutGlobalScopes()->findOrFail($repositoryId), $number), $user, ['pull', 'draft'], $isRetry);
     }
 
     /**
@@ -60,7 +60,7 @@ final class ReviewReads
      */
     public static function refreshPull(User $user, Repository $repository, int $number): ?array
     {
-        $answer = self::fetchPull($user, $repository->github_full_name, $number);
+        $answer = self::fetchPull($user, $repository, $number);
         RemoteRead::put(self::pullKey($user, $repository, $number), $answer);
 
         return $answer['pull'];
@@ -69,7 +69,7 @@ final class ReviewReads
     /**
      * Every file of the pull request with its diff, at one head commit.
      *
-     * @return FetchedData its data is `{files: list<ReviewFile>, isRewritten: false}`
+     * @return FetchedData its data is `{files: list<ReviewFile>, isRewritten: false, isTruncated: bool}`
      */
     public static function files(User $user, Repository $repository, int $number, string $headSha, string $baseBranch, bool $isRetry): array
     {
@@ -82,7 +82,7 @@ final class ReviewReads
 
             // GitHub lists the files of the newest commit only. After a push that is not the commit on screen any more.
             if (data_get($pull, 'head.sha') !== $headSha || data_get($pull, 'base.ref') !== $baseBranch) {
-                return ['files' => $github->compareForReview(self::installationId(), $repoFullName, $baseBranch, $headSha)['files'], 'isRewritten' => false];
+                return self::compared($github, $repoFullName, $baseBranch, $headSha);
             }
 
             return ['files' => array_values(array_map(fn (array $file): array => [
@@ -92,15 +92,15 @@ final class ReviewReads
                 'additions' => (int) $file['additions'],
                 'deletions' => (int) $file['deletions'],
                 'patch' => $file['patch'] ?? null,
-            ], $files)), 'isRewritten' => false];
+            ], $files)), 'isRewritten' => false, 'isTruncated' => false];
         }, $user, [], $isRetry);
     }
 
     /**
      * What changed between two commits of the branch. `isRewritten` says that the older one is not part of the branch any
-     * more, after a force push: there is then nothing to compare with.
+     * more, after a force push: there is then nothing to compare with. `isTruncated` says that GitHub can have left files out.
      *
-     * @return FetchedData its data is `{files: list<ReviewFile>, isRewritten: bool}`
+     * @return FetchedData its data is `{files: list<ReviewFile>, isRewritten: bool, isTruncated: bool}`
      */
     public static function range(User $user, Repository $repository, string $fromSha, string $headSha, bool $isRetry): array
     {
@@ -110,8 +110,8 @@ final class ReviewReads
             $github = app(AppService::class);
 
             return self::isPartOf($github, $repoFullName, $fromSha, $headSha)
-                ? ['files' => $github->compareForReview(self::installationId(), $repoFullName, $fromSha, $headSha)['files'], 'isRewritten' => false]
-                : ['files' => [], 'isRewritten' => true];
+                ? self::compared($github, $repoFullName, $fromSha, $headSha)
+                : ['files' => [], 'isRewritten' => true, 'isTruncated' => false];
         }, $user, [], $isRetry);
     }
 
@@ -183,15 +183,29 @@ final class ReviewReads
     /**
      * @return PullAnswer
      */
-    private static function fetchPull(User $user, string $repoFullName, int $number): array
+    private static function fetchPull(User $user, Repository $repository, int $number): array
     {
         try {
-            $pull = app(GitHubReviewsAsPerson::class)->pullRequest($user, $repoFullName, $number);
+            $pull = app(GitHubReviewsAsPerson::class)->pullRequest($user, $repository->github_full_name, $number);
         } catch (GitHubNeedsToken) {
             return ['access' => 'needs_token', 'pull' => null];
         }
 
+        if ($pull !== null) {
+            UnsentComments::count($user, $repository, $number, UnsentComments::pendingIds($pull));
+        }
+
         return ['access' => $pull === null ? 'missing' : 'ready', 'pull' => $pull];
+    }
+
+    /**
+     * @return array{files: list<ReviewFile>, isRewritten: false, isTruncated: bool}
+     */
+    private static function compared(AppService $github, string $repoFullName, string $from, string $headSha): array
+    {
+        $files = $github->compareForReview(self::installationId(), $repoFullName, $from, $headSha)['files'];
+
+        return ['files' => $files, 'isRewritten' => false, 'isTruncated' => count($files) >= AppService::MAX_COMPARED_FILES];
     }
 
     /** GitHub answers 404 for a commit that a force push took away. */

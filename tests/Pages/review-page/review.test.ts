@@ -17,7 +17,7 @@ function keepDraft(yak: Yak, state = 'saved'): void {
     const draft = (): Props => yak.props.draft;
     yak.answer('PUT', new RegExp(`^${address}/comments/[^/]+$`), ({ path, body }) => {
         const id = path.split('/').at(-1);
-        const comment = { id, place: body.place, startLine: body.start_line, body: body.body, quote: body.quote, state: body.is_kept || !body.place.startsWith('code:') ? 'kept' : state, error: null };
+        const comment = { id, place: body.place, startLine: body.start_line, headSha: body.head_sha, body: body.body, quote: body.quote, state: body.is_kept || !body.place.startsWith('code:') ? 'kept' : state, error: null };
         draft().comments = [...draft().comments.filter((one: Props) => one.id !== id), comment];
 
         return { json: draft() };
@@ -83,6 +83,21 @@ test('several lines, a description line and an outcome become one review', async
     await expect(page.getByRole('link', { name: 'Next: Return the next watering date' })).toHaveAttribute('href', '/reviews/acme/plants-api/17');
 });
 
+test('a comment on very long lines goes to the server with a shorter quote', async ({ yak, page }) => {
+    await yak.open('review-page/change', undefined, undefined, (saved) => {
+        const long = (saved.answers as Props)[`${address}/files`].data.files.find(({ path }: Props) => path === service);
+        long.patch = long.patch.replace('isSameDay', '\u{1F331}'.repeat(5200));
+    });
+    keepDraft(yak);
+    await line(page, service, 17).click();
+    await page.keyboard.press('Control+g');
+    await page.keyboard.press('Control+Enter');
+    const { body } = await yak.waitForSent('PUT', new RegExp('/comments/'));
+    expect([...body.quote]).toHaveLength(5000);
+    expect(body.quote.isWellFormed()).toBe(true);
+    expect([...body.body].filter((letter) => letter === '\u{1F331}'), 'the suggestion has the whole line').toHaveLength(5200);
+});
+
 test('a review that GitHub refuses keeps everything, and goes out on the next try', async ({ yak, page }) => {
     await yak.open('review-page/change', (props: Props) => {
         props.draft.comments = [{ id: 'PRRC_1', place: `code:${service}:RIGHT:18`, startLine: null, body: 'Started on GitHub.', quote: null, state: 'saved', error: null }];
@@ -127,9 +142,91 @@ test('without a connection a comment waits in the browser, also through a reload
     await page.getByTestId('review-finish-button').click();
     await expect(page.getByTestId('review-send')).toBeDisabled();
 
+    // A page that Playwright loads again starts online, so the comment goes out right after the reload.
+    await page.reload();
     await context.setOffline(false);
+    const comment = file(page, service).getByTestId('review-draft-comment');
+    expect((await yak.waitForSent('PUT', new RegExp('/comments/'))).body).toMatchObject({ body: 'Which time zone?' });
+    await expect(comment).toHaveAttribute('data-state', 'saved');
+});
+
+test('a comment goes out again after a server error and after a lost connection', async ({ yak, page }) => {
+    await yak.open('review-page/change');
+    yak.answer('PUT', new RegExp('/comments/'), { status: 503, json: { message: 'Busy.' } });
+    let lost = 0;
+    await line(page, service, 17).click();
+    await page.keyboard.type('Which time zone?');
+    await page.keyboard.press('Control+Enter');
+    const { path } = await yak.waitForSent('PUT', new RegExp('/comments/'));
+    const comment = file(page, service).getByTestId('review-draft-comment');
+    await expect(comment).toHaveAttribute('data-state', 'saving');
+
+    await page.route(`**${path}`, (route) => {
+        lost += 1;
+
+        return route.abort();
+    }, { times: 1 });
+    await expect.poll(async () => {
+        await page.clock.runFor(5000);
+
+        return lost;
+    }).toBe(1);
+    await expect(comment).toHaveAttribute('data-state', 'saving');
+
+    keepDraft(yak);
+    const sent = yak.sentTo('PUT', path).length;
+    await expect.poll(async () => {
+        await page.clock.runFor(5000);
+
+        return yak.sentTo('PUT', path).length;
+    }).toBe(sent + 1);
+    await expect(comment).toHaveAttribute('data-state', 'saved');
+    await expect(comment).toHaveCount(1);
+});
+
+test('sending waits for the comments, and stops when one is refused', async ({ yak, page }) => {
+    await yak.open('review-page/change');
+    finishRun(yak, 'submit', 'submit', { status: 'done', result: { event: 'COMMENT', url: null, comments: 1 } });
+    let answerComment = (): void => {};
+    const wait = new Promise<void>((resolve) => (answerComment = resolve));
+    yak.answer('PUT', new RegExp('/comments/'), async () => {
+        await wait;
+
+        return { status: 422, json: { message: 'This comment is too long.' } };
+    });
+    await line(page, service, 17).click();
+    await page.keyboard.type('Which time zone?');
+    await page.keyboard.press('Control+Enter');
     await yak.waitForSent('PUT', new RegExp('/comments/'));
-    await expect(file(page, service).getByTestId('review-draft-comment')).toHaveAttribute('data-state', 'saved');
+    await page.getByTestId('review-finish-button').click();
+    await page.getByTestId('review-send').click();
+    await expect(page.getByTestId('review-send')).toBeDisabled();
+    expect(yak.sentTo('POST', `${address}/submit`)).toHaveLength(0);
+
+    answerComment();
+    await expect(page.getByTestId('job-failure')).toContainText('One of your comments is not saved. Change it, delete it or try again.');
+    expect(yak.sentTo('POST', `${address}/submit`)).toHaveLength(0);
+
+    // The next try of the comment is slow too, and the review follows it.
+    let saveComment = (): void => {};
+    const slow = new Promise<void>((resolve) => (saveComment = resolve));
+    const save = yak.props.draft;
+    yak.answer('PUT', new RegExp('/comments/'), async ({ path, body }) => {
+        await slow;
+        save.comments = [{ id: path.split('/').at(-1), place: body.place, startLine: null, headSha: body.head_sha, body: body.body, quote: body.quote, state: 'saved', error: null }];
+
+        return { json: save };
+    });
+    await page.keyboard.press('Escape');
+    await file(page, service).getByTestId('review-draft-comment').getByRole('button', { name: 'Try again' }).click();
+    await yak.waitForSent('PUT', new RegExp('/comments/'), 2);
+    await page.getByTestId('review-finish-button').click();
+    await page.getByTestId('review-send').click();
+    await expect(page.getByTestId('review-send')).toBeDisabled();
+    expect(yak.sentTo('POST', `${address}/submit`)).toHaveLength(0);
+    saveComment();
+    await yak.waitForSent('POST', `${address}/submit`);
+    await expect(page.getByTestId('review-sent')).toContainText('Comments sent');
 });
 
 test('a comment can change and go, and a refused one says why', async ({ yak, page }) => {
@@ -153,6 +250,68 @@ test('a comment can change and go, and a refused one says why', async ({ yak, pa
     await comment.getByRole('button', { name: 'Delete this comment' }).click();
     await yak.waitForSent('DELETE', `${address}/comments/PRRC_1`);
     await expect(comment).toHaveCount(0);
+});
+
+test('an open editor stays with its comment when another one goes, and when GitHub names it', async ({ yak, page }) => {
+    const written = (id: string, body: string, place = `code:${service}:RIGHT:18`) => ({ id, place, startLine: null, body, quote: null, state: 'saved', error: null });
+    await yak.open('review-page/change', (props: Props) => {
+        props.draft.comments = [written('PRRC_1', 'First'), written('own-2', 'Second'), written('own-3', 'On the text', 'pr:8'), written('PRRC_4', 'Also on the text', 'pr:8'), written('PRRC_5', 'Early', 'video:5'), written('PRRC_6', 'Later', 'video:9')];
+    });
+    keepDraft(yak);
+
+    const code = file(page, service).getByTestId('review-draft-comment');
+    await code.nth(1).getByRole('button', { name: 'Change this comment' }).click();
+    await page.getByLabel('Comment', { exact: true }).fill('Second, longer');
+    yak.props.draft.comments = yak.props.draft.comments.slice(1).map((comment: Props) => ({ ...comment, id: comment.id.replace('own-', 'PRRC_') }));
+    await page.clock.runFor(31_000);
+    await expect(code).toHaveCount(1);
+    await expect(page.getByLabel('Comment', { exact: true })).toHaveValue('Second, longer');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    expect((await yak.waitForSent('PUT', `${address}/comments/PRRC_2`)).body).toMatchObject({ body: 'Second, longer' });
+
+    await page.getByTestId('review-about-tab-pr').click();
+    const text = page.getByTestId('annotated-text').getByTestId('review-draft-comment');
+    await text.nth(1).getByRole('button', { name: 'Change this comment' }).click();
+    await text.nth(0).getByRole('button', { name: 'Delete this comment' }).click();
+    await expect(text).toHaveCount(1);
+    await expect(page.getByLabel('Comment', { exact: true })).toHaveValue('Also on the text');
+    await text.getByRole('button', { name: 'Cancel' }).click();
+
+    await page.getByTestId('review-tab-video').click();
+    const video = page.getByTestId('review-video').getByTestId('review-draft-comment');
+    await video.nth(1).getByRole('button', { name: 'Change this comment' }).click();
+    await video.nth(0).getByRole('button', { name: 'Delete this comment' }).click();
+    await expect(video).toHaveCount(1);
+    await expect(page.getByLabel('Comment', { exact: true })).toHaveValue('Later');
+});
+
+test('a comment keeps its commit and whether GitHub has its line, when it is changed or tried again', async ({ yak, page }) => {
+    await yak.open('review-page/change', (props: Props) => {
+        props.draft.comments = [{ id: 'own-1', place: `code:${service}:RIGHT:18`, startLine: null, headSha: middle, body: 'On an older commit', quote: null, state: 'failed', error: 'GitHub is down.' }];
+    });
+    keepDraft(yak);
+    const comment = file(page, service).getByTestId('review-draft-comment');
+    await comment.getByRole('button', { name: 'Try again' }).click();
+    expect((await yak.waitForSent('PUT', `${address}/comments/own-1`)).body).toMatchObject({ head_sha: middle, page_sha: head, is_kept: false });
+    await expect(comment).toHaveAttribute('data-state', 'saved');
+    await comment.getByRole('button', { name: 'Change this comment' }).click();
+    await page.getByLabel('Comment', { exact: true }).fill('Other words');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    expect((await yak.waitForSent('PUT', `${address}/comments/own-1`, 2)).body).toMatchObject({ head_sha: middle, body: 'Other words' });
+
+    yak.answer('PUT', new RegExp('/comments/'), { status: 422, json: { message: 'No.' } });
+    await page.getByRole('button', { name: 'Everything' }).click();
+    await page.getByLabel('Filter files').fill('Owner');
+    await page.getByRole('button', { name: 'Owner.php' }).click();
+    await line(page, 'app/Models/Owner.php', 3).click();
+    await page.keyboard.type('Kept');
+    await page.keyboard.press('Control+Enter');
+    const kept = file(page, 'app/Models/Owner.php').getByTestId('review-draft-comment');
+    await expect(kept).toHaveAttribute('data-state', 'failed');
+    await kept.getByRole('button', { name: 'Change this comment' }).click();
+    await page.getByLabel('Comment', { exact: true }).fill('Still kept');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect.poll(() => yak.sentTo('PUT', new RegExp('/comments/')).at(-1)?.body).toMatchObject({ body: 'Still kept', is_kept: true });
 });
 
 test('V and N go through the files, and stay letters in a text field', async ({ yak, page }) => {
@@ -204,6 +363,41 @@ test('after an earlier review only the new commits show, with everything one cli
     await expect(page.getByTestId('review-commits')).toContainText('Show the next watering');
 });
 
+test('the new commits say when GitHub left files out', async ({ yak, page }) => {
+    serveRanges(yak);
+    await yak.open('review-page/change', (props: Props) => {
+        pullOf(props).lastReview = { sha: middle, state: 'changes_requested', at: '2026-02-27T09:30:00Z', url: 'https://github.com/acme/plants-web/pull/41#pullrequestreview-1' };
+    }, undefined, (saved) => {
+        (saved.answers as Props)[`${address}/range`].data.isTruncated = true;
+    });
+    await page.getByTestId('review-truncated').getByRole('button', { name: 'Show everything' }).click();
+    await expect(page.getByTestId('review-file')).toHaveCount(8);
+    await expect(page.getByTestId('review-truncated')).toHaveCount(0);
+});
+
+test('the new commits wait for the list of all files, and offer another try when that failed', async ({ yak, page }) => {
+    let whole: Props = { state: 'unreachable', data: null, updatedAt: null, error: null };
+    yak.answer('GET', `${address}/files`, ({ query }) => ({ json: query.from === undefined ? whole : yak.answers[`${address}/range`] }));
+    await yak.open('review-page/change', (props: Props) => {
+        pullOf(props).lastReview = { sha: middle, state: 'changes_requested', at: '2026-02-27T09:30:00Z', url: 'https://github.com/acme/plants-web/pull/41#pullrequestreview-1' };
+    });
+    await expect(page.getByText('The files did not load')).toBeVisible();
+
+    // The job for a large pull request can run for a minute.
+    whole = { ...whole, state: 'loading' };
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await yak.waitForSent('GET', `${address}/files`, 3);
+    for (let asked = 0; asked < 20; asked++) {
+        const count = yak.sentTo('GET', `${address}/files`).length;
+        await page.clock.runFor(1500);
+        await yak.waitForSent('GET', `${address}/files`, count + 1);
+    }
+    await expect(page.getByText('The files did not load')).toHaveCount(0);
+    whole = yak.answers[`${address}/files`];
+    await page.clock.runFor(1500);
+    await expect(page.getByTestId('review-file')).toHaveCount(1);
+});
+
 test('after a force push the page says so and shows everything', async ({ yak, page }) => {
     await yak.open('review-page/change', (props: Props) => {
         pullOf(props).lastReview = { sha: 'd'.repeat(40), state: 'approved', at: '2026-02-27T09:30:00Z', url: 'https://github.com/acme/plants-web/pull/41' };
@@ -233,7 +427,9 @@ test('new commits and a merge while reading change nothing until the person asks
 });
 
 test('a finding of Yak goes into the review or away', async ({ yak, page }) => {
-    await yak.open('review-page/change');
+    await yak.open('review-page/change', (props: Props) => {
+        props.yakReview.findings[0].sha = middle;
+    });
     keepDraft(yak);
     await page.getByTestId('review-about-tab-yak').click();
     await page.getByTestId('review-yak').getByRole('button', { name: /another time zone/ }).click();
@@ -241,7 +437,7 @@ test('a finding of Yak goes into the review or away', async ({ yak, page }) => {
     await expect(finding).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), 'only the panes scroll').toBe(0);
     await finding.getByRole('button', { name: 'Add to review' }).click();
-    expect((await yak.waitForSent('PUT', new RegExp('/comments/'))).body).toMatchObject({ place: `code:${service}:RIGHT:17`, body: 'People in another time zone get it on the wrong day.\n\nThe day is compared in the time zone of the server.' });
+    expect((await yak.waitForSent('PUT', new RegExp('/comments/'))).body).toMatchObject({ place: `code:${service}:RIGHT:17`, head_sha: middle, body: 'People in another time zone get it on the wrong day.\n\nThe day is compared in the time zone of the server.' });
 
     yak.answer('POST', new RegExp('/rating$'), () => {
         yak.props.yakReview.findings[0].isOpen = false;
@@ -327,7 +523,15 @@ test('the fixes of a self-review go to the thread of the pull request', async ({
     await page.getByRole('button', { name: 'Ask Yak to fix this' }).click();
     await expect(page.getByTestId('job-failure')).toContainText('The thread is archived.');
     await expect(page.getByLabel('Something to fix')).toHaveValue('Use bigger photos.');
-    expect((await yak.waitForSent('POST', `${at}/fixes`)).body).toMatchObject({ message: 'Use bigger photos.', send_key: expect.any(String) });
+    const first = (await yak.waitForSent('POST', `${at}/fixes`)).body;
+    expect(first).toMatchObject({ message: 'Use bigger photos.', send_key: expect.any(String) });
+
+    await page.getByRole('button', { name: 'Ask Yak to fix this' }).click();
+    expect((await yak.waitForSent('POST', `${at}/fixes`, 2)).body, 'the same points are the same request').toEqual(first);
+    await expect(page.getByRole('button', { name: 'Ask Yak to fix this' })).toBeEnabled();
+    await page.getByLabel('Something to fix').fill('Use bigger photos, please.');
+    await page.getByRole('button', { name: 'Ask Yak to fix this' }).click();
+    expect((await yak.waitForSent('POST', `${at}/fixes`, 3)).body.send_key).not.toBe(first.send_key);
 });
 
 for (const [name, change, words] of [

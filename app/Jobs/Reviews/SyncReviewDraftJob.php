@@ -20,6 +20,8 @@ class SyncReviewDraftJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
     use Queueable;
 
+    private const BUSY_SECONDS = 3;
+
     public int $tries = 1;
 
     public int $timeout = 170;
@@ -45,7 +47,12 @@ class SyncReviewDraftJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
         }
 
         try {
-            $drafts->flush($draft);
+            if (! $drafts->flush($draft)) {
+                // Waiting here would hold a worker that everybody shares. Only one such job waits per review.
+                self::dispatch($this->draftId)->delay(self::BUSY_SECONDS);
+
+                return;
+            }
         } catch (Throwable $exception) {
             $exception instanceof GitHubNeedsToken || $exception instanceof GitHubRequestFailed || report($exception);
             ReviewDrafts::failWaiting($draft, ReviewDrafts::reason($exception));

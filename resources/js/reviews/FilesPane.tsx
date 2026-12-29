@@ -8,7 +8,8 @@ import { formatAgoLong } from '@/lib/format';
 import { useElementWidth } from '@/lib/useElementWidth';
 import { DiffSkeleton } from '@/threads/panels/changes/DiffSkeleton';
 import { ViewedProgress } from '@/threads/panels/changes/ViewedProgress';
-import type { DraftComment, ReviewCommit, ReviewThread, YakFinding } from '@/types/review-page';
+import type { ReviewCommit, ReviewThread, YakFinding } from '@/types/review-page';
+import type { ShownComment } from './draftChanges';
 import { FileCard, UnchangedFile } from './FileCard';
 import { sectionsOf } from './fileGroups';
 import { FileTree, type GroupBy } from './FileTree';
@@ -53,7 +54,7 @@ function byPath<Item>(items: Item[], pathOf: (item: Item) => string | null): Map
 
 const NO_THREADS: ReviewThread[] = [];
 const NO_FINDINGS: YakFinding[] = [];
-const NO_COMMENTS: DraftComment[] = [];
+const NO_COMMENTS: ShownComment[] = [];
 
 const commitsLabel = (count: number | null): string => (count === null ? '' : `, ${count} ${count === 1 ? 'commit' : 'commits'}`);
 
@@ -382,6 +383,16 @@ export function FilesPane({ shown, range, since, onRange, findings, isFull, onFu
                 <p role="status" className="m-0 shrink-0 border-b border-hair bg-info-soft px-4 py-2 text-[12.5px]" data-testid="review-rewritten">
                     The branch was rewritten since your review, so the commit you saw is gone. All changes show.
                 </p>
+            )}
+            {shown.isTruncated && files !== null && (
+                <div role="status" className="flex shrink-0 flex-wrap items-center gap-3 border-b border-hair bg-warn-soft px-4 py-2 text-[12.5px]" data-testid="review-truncated">
+                    <span className="min-w-0 flex-1">GitHub did not list every file that changed here, so some can be missing.</span>
+                    {range.kind === 'all' || shown.isRewritten ? (
+                        <a href={`${pull.url}/files`} target="_blank" rel="noreferrer" className="text-accent-text hover:underline">See them on GitHub</a>
+                    ) : (
+                        <Button onClick={() => onRange({ kind: 'all' })}>Show everything</Button>
+                    )}
+                </div>
             )}
             <div className="flex min-h-0 flex-1">
                 {isWide && files !== null && <div className="flex w-[17.5rem] shrink-0 flex-col border-r border-hair bg-panel">{tree}</div>}

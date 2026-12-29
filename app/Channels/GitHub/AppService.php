@@ -20,6 +20,9 @@ use Illuminate\Support\Facades\Log;
 
 class AppService
 {
+    /** GitHub gives no more files than this of a comparison, and does not say that it left some out. */
+    public const int MAX_COMPARED_FILES = 300;
+
     /** Enough lines of a job log to hold every failed test of a run. */
     public const int FULL_LOG_LINES = 5000;
 
@@ -2301,7 +2304,7 @@ GRAPHQL;
                 'deletions' => (int) ($file['deletions'] ?? 0),
                 'patch' => isset($file['patch']) ? (string) $file['patch'] : null,
             ], $files),
-            'isTruncated' => count($files) >= 300 || (int) ($comparison['ahead_by'] ?? 0) > count((array) ($comparison['commits'] ?? [])),
+            'isTruncated' => count($files) >= self::MAX_COMPARED_FILES || (int) ($comparison['ahead_by'] ?? 0) > count((array) ($comparison['commits'] ?? [])),
         ];
     }
 

@@ -9,6 +9,7 @@ use App\Jobs\Threads\ThreadActionJob;
 use App\Models\ActionRun;
 use App\Models\ReviewDraft;
 use App\Services\Remote\RemoteAudience;
+use App\Services\Reviews\PullRequestSync;
 use App\Services\Reviews\ReviewDrafts;
 
 /**
@@ -17,7 +18,9 @@ use App\Services\Reviews\ReviewDrafts;
  */
 class SubmitReviewJob extends ThreadActionJob
 {
-    public int $timeout = 140;
+    public const TIMEOUT_SECONDS = 140;
+
+    public int $timeout = self::TIMEOUT_SECONDS;
 
     /**
      * @param  'COMMENT'|'APPROVE'|'REQUEST_CHANGES'  $event
@@ -39,6 +42,8 @@ class SubmitReviewJob extends ThreadActionJob
 
     protected function perform(ActionRun $run): void
     {
+        // The wait in the queue does not count: a run that reads as failed too early invites a second review.
+        $run->heartbeat();
         $draft = ReviewDraft::query()->findOrFail($this->draftId);
 
         try {
@@ -49,6 +54,10 @@ class SubmitReviewJob extends ThreadActionJob
             throw new ThreadActionRefused('refused', $exception->getMessage());
         } finally {
             RemoteAudience::forUser($draft->user_id, ['pull', 'draft'])->notify();
+        }
+
+        if ($draft->repository !== null) {
+            PullRequestSync::syncNow($draft->repository, $draft->number);
         }
 
         $run->succeed(['event' => $this->event, ...$sent]);

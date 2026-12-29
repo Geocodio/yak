@@ -29,7 +29,7 @@ import { parsePlace } from '@/reviews/place';
 import { sinceReview, type Range } from '@/reviews/ranges';
 import { AskWhole } from '@/reviews/questions/AskWhole';
 import { isAtItsLine, QuestionsProvider, type Questions } from '@/reviews/questions/context';
-import { codeStanding, textStanding, type Standing } from '@/reviews/questions/places';
+import { codeStanding, commitOfLine, textStanding, type Standing } from '@/reviews/questions/places';
 import type { ReviewSpot } from '@/reviews/questions/types';
 import { useReviewQuestions } from '@/reviews/questions/useReviewQuestions';
 import { ReviewProvider, firstName, type Review, type ShownText, type Spot } from '@/reviews/ReviewContext';
@@ -148,6 +148,8 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
     }, []);
 
     const shownFiles = shown.files;
+    // After a force push every change shows, whatever range the person picked.
+    const shownRange = shown.isRewritten ? ALL : range;
     const showCode = useCallback((path: string, line: number | null) => {
         if (shownFiles !== null && !shownFiles.some((file) => file.path === path)) {
             changeRange({ kind: 'all' });
@@ -232,6 +234,7 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
             .catch((error: Error) => setProblem(error.message))
             .finally(() => setSelfPending(null));
     };
+    const fixesTry = useRef<{ key: string; message: string; comments: string[] } | null>(null);
     const askForFixes = () => {
         if (draft.waiting > 0 || draft.refused > 0) {
             setProblem(draft.refused > 0 ? 'One of your comments is not saved. Change it, delete it or try again.' : 'Yak still saves your comments. Try again in a moment.');
@@ -240,7 +243,14 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
         }
         setProblem(null);
         setSelfPending('fixes');
-        sendReviewRequest<{ threadUrl: string }>(fixes(address), { message, send_key: crypto.randomUUID() })
+        const comments = draft.comments.map(({ place, body }) => `${place}\n${body}`);
+        const last = fixesTry.current;
+        // The answer to an earlier try can be lost: the same points then keep their key, so no second thread starts. The server
+        // took the comments away by then, so fewer comments are the same points too.
+        const isSame = last !== null && last.message === message && comments.every((comment) => last.comments.includes(comment));
+        const tried = isSame ? last : { key: crypto.randomUUID(), message, comments };
+        fixesTry.current = tried;
+        sendReviewRequest<{ threadUrl: string }>(fixes(address), { message, send_key: tried.key })
             .then(({ threadUrl: url }) => {
                 setMessage('');
                 router.visit(url);
@@ -293,7 +303,7 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
                 return 'unknown';
             }
 
-            return file === undefined ? (range.kind === 'all' ? 'outside' : 'unknown') : codeStanding(file.patch, place.side, place.line, quote, range.kind === 'all');
+            return file === undefined ? (shownRange.kind === 'all' ? 'outside' : 'unknown') : codeStanding(file.patch, place.side, place.line, quote, shownRange.kind === 'all');
         }
 
         if (place.kind !== 'pr' && place.kind !== 'issue') {
@@ -309,7 +319,7 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
         const text = new DOMParser().parseFromString(html, 'text/html').body;
 
         return textStanding(text.querySelector(`[data-line="${place.line}"]`)?.textContent ?? null, text.textContent ?? '', quote);
-    }, [shownFiles, range.kind, pull.bodyHtml, issueItems]);
+    }, [shownFiles, shownRange.kind, pull.bodyHtml, issueItems]);
 
     const sendQuestion = asked.ask;
     const askAt = useCallback((at: ReviewSpot, question: string) => {
@@ -331,7 +341,8 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
         [asked.questions, asked.unsent, standing],
     );
     const shownPlaces = useMemo(() => (shownKey === '' ? [] : shownKey.split('\n')), [shownKey]);
-    const questions = useMemo<Questions>(() => ({ ...asked, ask: askAt, standing, shownPlaces }), [asked, askAt, standing, shownPlaces]);
+    const commitAt = useCallback((at: ReviewSpot) => commitOfLine(at.place, standing(at), shownRange, headSha), [standing, shownRange, headSha]);
+    const questions = useMemo<Questions>(() => ({ ...asked, ask: askAt, standing, commitOfLine: commitAt, shownPlaces }), [asked, askAt, standing, commitAt, shownPlaces]);
 
     const aboutTabs = useAboutTabs({ issues, yakReview, actionRuns, questionCount: asked.questions.length });
     const toggleComments = useCallback(() => setAreCommentsShown((now) => !now), []);
@@ -442,6 +453,7 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
 }
 
 const NO_FINDINGS: never[] = [];
+const ALL: Range = { kind: 'all' };
 
 /** The page before GitHub answered, or when it gives no pull request. */
 function Waiting({ page, userId }: { page: ReviewPageProps; userId: number }) {

@@ -25,6 +25,7 @@ use App\Jobs\QuietPeriodReviewJob;
 use App\Jobs\RecordCiJobGreenJob;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\Repositories\SyncRepositoryPeopleJob;
+use App\Jobs\Reviews\SyncPullRequestJob;
 use App\Jobs\RunConfigCheckJob;
 use App\Jobs\StartSecondRoundJob;
 use App\Jobs\SyncPullRequestDescriptionJob;
@@ -38,6 +39,7 @@ use App\Models\BranchDeployment;
 use App\Models\FollowUpPendingComment;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
+use App\Models\PullRequest;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -446,6 +448,7 @@ class WebhookController extends Controller
             app(GitHubEventSource::class)->fromWebhook($request, $event);
         }
 
+        $this->recordPullRequestFacts(fn () => $this->queuePullRequestSync($request, $event));
         $this->recordPullRequestFacts(function (PullRequestFacts $facts) use ($request, $event): void {
             $action = (string) $request->input('action');
             $repoFullName = (string) $request->input('repository.full_name');
@@ -507,6 +510,41 @@ class WebhookController extends Controller
                 }
             }
         });
+    }
+
+    /**
+     * Queues a fresh read of each pull request that a delivery changes, for the list of open pull requests. Pull
+     * requests from forks are not supported.
+     */
+    private function queuePullRequestSync(Request $request, string $event): void
+    {
+        if (! in_array($event, ['pull_request', 'pull_request_review', 'check_suite', 'check_run', 'status'], true)
+            || (in_array($event, ['check_suite', 'check_run'], true) && $request->input('action') !== 'completed')) {
+            return;
+        }
+
+        $head = $request->input('pull_request.head.repo.full_name');
+
+        if (is_string($head) && strcasecmp($head, (string) $request->input('repository.full_name')) !== 0) {
+            return;
+        }
+
+        $repository = $this->resolveRepositoryFromPayload($request);
+
+        if ($repository === null || ! $repository->is_active) {
+            return;
+        }
+
+        $numbers = match ($event) {
+            'pull_request', 'pull_request_review' => [(int) $request->input('pull_request.number')],
+            default => PullRequest::query()->open()->where('repo', $repository->slug)
+                ->where('head_sha', (string) $request->input($event === 'status' ? 'sha' : "{$event}.head_sha"))
+                ->pluck('number')->all(),
+        };
+
+        foreach (array_filter($numbers) as $number) {
+            SyncPullRequestJob::dispatch($repository->id, (int) $number)->delay(now()->addSeconds(5));
+        }
     }
 
     /**

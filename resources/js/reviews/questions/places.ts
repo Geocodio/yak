@@ -1,6 +1,7 @@
 /** Rules about the places of questions. No component, so `node --test` runs them. The grammar is in `../place.ts`. */
 import { parsePatch } from 'diff';
 import { parsePlace } from '../place.ts';
+import type { Range } from '../ranges.ts';
 
 export const WHOLE_QUESTIONS = ['What does this change do?', 'What breaks if this is wrong?', 'Is this done?'];
 
@@ -90,6 +91,20 @@ export function codeStanding(patch: string | null, side: 'old' | 'new', line: nu
     }
 
     return lines.has(line) ? 'gone' : 'unknown';
+}
+
+/**
+ * The commit that GitHub counts the line of a place in, for a comment on it. Null when GitHub cannot take the line: the
+ * words are not there now, or the old side belongs to another commit than the base branch.
+ */
+export function commitOfLine(place: string, standing: Standing, range: Range, headSha: string): string | null {
+    const parsed = parsePlace(place);
+
+    if (parsed.kind !== 'code' || standing !== 'there' || (parsed.side === 'old' && range.kind !== 'all')) {
+        return null;
+    }
+
+    return range.kind === 'commit' ? range.commit.sha : headSha;
 }
 
 /** The words of a question about a text: `block` is the text at its line now, `whole` the whole text. */

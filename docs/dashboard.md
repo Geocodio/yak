@@ -2,15 +2,28 @@
 
 A short tour of the dashboard pages that other docs do not explain. Threads have their own page: see [Threads](threads.md). Every signed-in user can open every page below except People, Limits and Review rules, which are for Yak admins, and sees there what belongs to the repositories that they can open on GitHub (see [Repositories](repositories.md#who-can-see-a-repository)). On the other pages, the only admin-only controls are the Yak accounts, the account of team work (see [Routing](claude-accounts.md#routing)) and the Awake share cards, which are limited to Yak admins (see [Claude accounts](claude-accounts.md)).
 
-The icon rail on the left has Threads, Ideas, Automations and Observations at the top and Settings at the bottom. Settings holds every other page: repositories, reviews, previews, costs and health are there too.
+The icon rail on the left has Threads, Reviews, Ideas, Automations and Observations at the top and Settings at the bottom. Settings holds every other page: repositories, reviews, previews, costs and health are there too.
 
-On a phone, a bar at the bottom edge takes the place of the rail, with **Threads**, **New thread**, **Reviews** and **More**. **More** opens a drawer with Ideas, Automations, Observations and the settings, and a tab for the threads. Tap the tab of the page you are on to go back to its top. A thread uses the whole screen, so it has no bar: the button at the left of its header opens the drawer.
+On a phone, a bar at the bottom edge takes the place of the rail, with **Threads**, **New thread**, **Reviews** and **More**. **More** opens a drawer with Reviews, Ideas, Automations, Observations and the settings, and a tab for the threads. Tap the tab of the page you are on to go back to its top. A thread uses the whole screen, so it has no bar: the button at the left of its header opens the drawer.
 
 ## Home
 
 `/` is home. The house icon in the rail opens it, and so does `G H` or **Home** in the palette. On a phone the **Threads** tab does. The yak at the top left opens your [conversation with Yak](ask-yak.md), and **Threads** in the rail only shows or hides your thread list. At home you start a new thread. On a phone, home is your list of threads as soon as you have one, and **Linear tickets** under **More** opens your tickets on the new thread page. If you have not connected GitHub yet, home first asks you to connect your GitHub account, because Yak shows you the repositories that you can open there. On a new installation a checklist follows (Add a repository, Add a Claude account, and an optional Connect a channel). Otherwise you get the new thread form. A slim setup bar above the pages says what is left for you: connect your own Claude account, set up [Teleport](teleport.md), replace a token that stopped working, or (for admins) add the shared Yak account. You can dismiss the neutral reminders.
 
 When Linear is connected, your tickets stand beside the form, or under it on a narrow screen. See [Start from a ticket](channels.md#start-from-a-ticket).
+
+## Reviews
+
+`/reviews` lists every open pull request of the repositories that you can open on GitHub, made with Yak or not. Pull requests from forks are left out. A number on **Reviews** counts the ones under **Asked for your review**.
+
+It opens on **For me**, which has two parts:
+
+- **Asked for your review**: you are a requested reviewer on GitHub. A pull request that Yak opened under its own account with you as the assignee shows here too. After your review it comes back when somebody asks you again, and, unless you approved it, after new commits.
+- **Self-review**: pull requests that you opened on GitHub, also when Yak wrote the code, grouped by the next step.
+
+Click the title to pick another view (**Self-review**, **Nobody assigned**, **Assigned to others**, **Reviewed by me**, **All open**), to filter by repository, author, state or Yak's review, to group and order, and to save the result as a view of your own. A row opens the pull request on GitHub.
+
+The list follows GitHub through its webhooks. Yak reads a repository it has not read yet when you open the page, and every repository once a day. Connect GitHub to see it.
 
 ## Command palette and keyboard shortcuts
 
@@ -157,11 +170,11 @@ The Ideas page (`/ideas`, the light bulb under Threads) holds the threads that w
 
 The thread log (`/threads/log`, "Thread log" in Settings under Insights) lists everything that channels and the dashboard asked Yak to do, one row per thread. It is a log: you start work from the thread list, not from here. Each task runs as a turn in a thread (see [Concepts](concepts.md)). Click **All threads** to filter by status, pull request, repository, source or who started it, to group by one or two of these or by last activity, to sort, and to choose the columns. **Needs a co-owner** under **Filter** lists threads waiting for a second person to approve. Your groups and columns are kept on your account. Open a row to see its logs, runs, cost and pull request on the thread, and to retry or cancel from there.
 
-Old links to the task log and to `/tasks/<id>` redirect to the thread log or the thread. Setup runs and repository research runs are on the repository's Runs tab. Reviews are on the PR reviews pages.
+Old links to the task log and to `/tasks/<id>` redirect to the thread log or the thread. Setup runs and repository research runs are on the repository's Runs tab. The pull requests to review are under [Reviews](#reviews), and what Yak wrote about them is under Yak's comments.
 
 ## Code
 
-The Code group of Settings holds Repositories, PR reviews, Review rules and Deployments.
+The Code group of Settings holds Repositories, Yak's comments, Review rules and Deployments.
 
 ### Repositories
 
@@ -186,7 +199,7 @@ When an admin turned on [running copies](previews.md#running-copies-for-a-review
 - **Viewed** marks are the same in Yak and on GitHub. When you come back after a review, Files shows only the commits since then.
 - **Your own pull request** opens as a self-review. It is an offer: send what you found to Yak, or say that it is good and ask a reviewer or merge. Others do not see it.
 
-### PR reviews
+### Yak's comments
 
 Feedback on the reviews Yak writes on pull requests. View all comments or the totals by reviewer. Click the title **All comments** above the table to filter by severity, category, repository, reviewer, scope or reactions, to group by pull request, severity, category or repository, and to sort and choose the columns. It shows how people rated each comment. Open a pull request to see its review and **Re-run review**. See [PR review](pr-review.md).
 
