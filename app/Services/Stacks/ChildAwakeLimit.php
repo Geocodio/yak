@@ -49,7 +49,7 @@ class ChildAwakeLimit
     }
 
     /**
-     * A limit of 0 means as many as fit: the capacity of the person and of the host decides, not a number on the thread.
+     * A limit of 0 means as many as fit: the capacity of the person and of the servers decides, not a number on the thread.
      */
     public function hasFreeSlot(Thread $parent): bool
     {
@@ -67,14 +67,16 @@ class ChildAwakeLimit
 
     /**
      * The largest number of awake sub-threads the thread can have now: the share of one person while a thread of
-     * another person waits for a place, otherwise every place of the host. A thread without an owner has no share.
+     * another person waits for a place, otherwise every place of the servers that the thread may use. A thread without an
+     * owner has no share.
      */
     public function maximum(Thread $parent): int
     {
         $ownerUserId = $parent->effectiveOwnerUserId();
-        $isShared = $ownerUserId !== null && app(SandboxCapacity::class)->anotherPersonWaits($ownerUserId);
+        $capacity = app(SandboxCapacity::class);
+        $isShared = $ownerUserId !== null && $capacity->anotherPersonWaits($ownerUserId);
 
-        return (int) config($isShared ? 'yak.threads.person_awake_cap' : 'yak.threads.awake_cap');
+        return $isShared ? (int) config('yak.threads.person_awake_cap') : $capacity->awakeCapFor($parent);
     }
 
     /**

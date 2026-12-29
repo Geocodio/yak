@@ -45,6 +45,9 @@ class ThreadDeleter
         $waitingSince = $threads->whereNotNull('queued_for_slot_at')->pluck('queued_for_slot_at', 'id');
         Thread::query()->withoutGlobalScopes()->whereKey($waitingSince->keys())->update(['queued_for_slot_at' => null]);
 
+        // Named before the sandboxes go, because a thread forgets its server with its sandbox.
+        $channels = $threads->map(fn (Thread $member): string => ThreadChannel::for($member));
+
         try {
             foreach ($threads as $member) {
                 app(ThreadTurns::class)->endForRemoval($member);
@@ -65,7 +68,6 @@ class ThreadDeleter
 
         app(AutomationOutcomes::class)->threadGoesAway($thread);
         $ids = $threads->pluck('id')->all();
-        $channels = $threads->map(fn (Thread $member): string => ThreadChannel::for($member));
 
         DB::transaction(function () use ($ids): void {
             $taskIds = YakTask::query()->whereIn('thread_id', $ids)->pluck('id');

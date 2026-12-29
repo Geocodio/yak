@@ -10,7 +10,9 @@ use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadSource;
 use App\Enums\ThreadStatus;
+use App\Models\SandboxServer;
 use App\Models\Thread;
+use App\Services\Sandboxes\SandboxPlacement;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Stacks\ChildAwakeLimit;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -20,8 +22,9 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Decides whether another sandbox may wake and which paused sandbox gives up
- * its slot. Limits are checked in the order person share, global cap, memory.
+ * Decides whether another sandbox may wake, on which server, and which paused
+ * sandbox gives up its slot. The shares of a person and of automations count over
+ * all servers together; the cap and the memory floor belong to one server.
  * A sandbox takes its place before it starts (`place_taken_at`), and that place
  * counts as used, so two starts at the same time never get the same one.
  */
@@ -38,6 +41,18 @@ class SandboxCapacity
     public function awakeCount(?string $server = null): int
     {
         return $this->countPlaces($this->withOwners(), $server);
+    }
+
+    /** How many sandboxes may be awake on the server. */
+    public function awakeCap(string $server): int
+    {
+        return (int) (SandboxServer::query()->where('name', $server)->value('awake_cap') ?? config('yak.threads.awake_cap'));
+    }
+
+    /** How many sandboxes may be awake on all servers that may hold the thread's sandbox. */
+    public function awakeCapFor(Thread $thread): int
+    {
+        return array_sum(array_map($this->awakeCap(...), app(SandboxPlacement::class)->serversFor($thread)));
     }
 
     /** Used places that automation work holds. */
@@ -58,8 +73,9 @@ class SandboxCapacity
     }
 
     /**
-     * Takes a place for a sandbox that is about to start, in one step for the whole host. Returns true, or false when the
-     * parent of a first start allows no more, or the reason why another sandbox must stop first.
+     * Takes a place for a sandbox that is about to start, and writes its server in the same step, so two starts never get
+     * the same place. Returns true, or false when the parent of a first start allows no more, or the reason why another
+     * sandbox must stop first.
      */
     public function takePlace(Thread $thread): EvictionReason|bool
     {
@@ -68,16 +84,30 @@ class SandboxCapacity
                 return false;
             }
 
-            $reason = $this->needsEviction($thread);
+            $server = $this->serverWithRoom($thread);
 
-            return $reason ?? $thread->forceFill(['place_taken_at' => now()])->save();
+            return $server instanceof EvictionReason
+                ? $server
+                : $thread->forceFill(['sandbox_host' => $server, 'place_taken_at' => now()])->save();
         });
     }
 
     /** The start is over: a sandbox that runs counts by itself, and one that failed needs no place. */
     public function leavePlace(Thread $thread): void
     {
-        $thread->forceFill(['place_taken_at' => null])->save();
+        self::withoutPlace($thread)->save();
+    }
+
+    /** The thread gives its place up, and its server too unless a container of it is there. The caller saves the thread. */
+    public static function withoutPlace(Thread $thread): Thread
+    {
+        return $thread->forceFill(['place_taken_at' => null, ...($thread->isBoundToServer() ? [] : ['sandbox_host' => null])]);
+    }
+
+    /** The server on which the thread took a place for a sandbox that is not awake yet. Null when it holds none. */
+    public function placeServer(Thread $thread): ?string
+    {
+        return Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->where(self::tookPlace())->first()?->sandboxServer();
     }
 
     /**
@@ -115,8 +145,17 @@ class SandboxCapacity
 
     public function needsEviction(Thread $thread): ?EvictionReason
     {
+        $server = $this->serverWithRoom($thread);
+
+        return $server instanceof EvictionReason ? $server : null;
+    }
+
+    /** The first server that may take the thread's sandbox now, or the reason why none does. */
+    private function serverWithRoom(Thread $thread): EvictionReason|string
+    {
         // The place that this thread took already is its own.
-        $own = Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->where(self::tookPlace())->count();
+        $ownServer = $this->placeServer($thread);
+        $own = $ownServer === null ? 0 : 1;
 
         if ($this->isOverShare($thread->effectiveOwnerUserId(), $own)) {
             return EvictionReason::PersonShare;
@@ -126,11 +165,42 @@ class SandboxCapacity
             return EvictionReason::AutomationShare;
         }
 
-        if ($this->awakeCount() - $own + $this->placesKeptFrom($thread) >= (int) config('yak.threads.awake_cap')) {
-            return EvictionReason::GlobalCap;
+        $kept = $this->serversOfPrioritised($thread);
+        $isAnyFull = false;
+
+        foreach (app(SandboxPlacement::class)->serversFor($thread) as $server) {
+            if (! $this->hasFreePlace($server, $kept, $ownServer)) {
+                $isAnyFull = true;
+            } elseif (! $this->ramBelowFloor($server)) {
+                return $server;
+            }
         }
 
-        return $this->ramBelowFloor() ? EvictionReason::MemoryFloor : null;
+        return $isAnyFull ? EvictionReason::GlobalCap : EvictionReason::MemoryFloor;
+    }
+
+    /**
+     * A place on the server is free when the "Run next" threads that may use it still find one each, on any server that
+     * one of them may use.
+     *
+     * @param  list<list<string>>  $kept  from {@see self::serversOfPrioritised()}
+     */
+    private function hasFreePlace(string $server, array $kept, ?string $ownServer): bool
+    {
+        if ($this->freePlaces($server, $ownServer) === 0) {
+            return false;
+        }
+
+        $rivals = array_filter($kept, fn (array $servers): bool => in_array($server, $servers, true));
+        $shared = array_unique(array_merge(...array_values($rivals)));
+
+        return $rivals === []
+            || array_sum(array_map(fn (string $name): int => $this->freePlaces($name, $ownServer), $shared)) > count($rivals);
+    }
+
+    private function freePlaces(string $server, ?string $ownServer): int
+    {
+        return max(0, $this->awakeCap($server) - $this->awakeCount($server) + ($server === $ownServer ? 1 : 0));
     }
 
     private function isOverShare(?int $ownerUserId, int $ownPlaces = 0): bool
@@ -141,23 +211,27 @@ class SandboxCapacity
     }
 
     /**
-     * "Run next" keeps the next free place for its thread. A thread over its person's share could not take the place, so
-     * none is kept for it.
+     * "Run next" keeps the next free place for its thread: the servers that each such thread may use. A thread over its
+     * person's share could not take the place, so none is kept for it.
+     *
+     * @return list<list<string>>
      */
-    private function placesKeptFrom(Thread $thread): int
+    private function serversOfPrioritised(Thread $thread): array
     {
         if ($thread->waiting_priority_at !== null) {
-            return 0;
+            return [];
         }
 
-        return Thread::query()->withoutGlobalScopes()
+        $prioritised = Thread::query()->withoutGlobalScopes()
             ->where('status', ThreadStatus::Open->value)
             ->where('blocked_reason', ThreadBlockReason::WaitingForSandbox->value)
             ->whereNotNull('waiting_priority_at')
             ->whereKeyNot($thread->id)
             ->get()
             ->reject(fn (Thread $waiting): bool => $this->isOverShare($waiting->effectiveOwnerUserId()))
-            ->count();
+            ->all();
+
+        return array_map(app(SandboxPlacement::class)->serversFor(...), array_values($prioritised));
     }
 
     /**
@@ -195,19 +269,24 @@ class SandboxCapacity
     }
 
     /**
-     * The oldest paused, idle, not busy sandbox that may be stopped for the reason.
+     * The oldest paused, idle, not busy sandbox that may be stopped for the reason. Without a given server a share looks
+     * at every server, and the other reasons at the servers that the thread may use.
      */
     public function evictionCandidate(Thread $thread, EvictionReason $reason, ?string $server = null): ?Thread
     {
-        // The memory floor is the memory of the main server.
-        $server ??= $reason === EvictionReason::MemoryFloor ? SandboxReference::LOCAL : null;
+        $servers = match (true) {
+            $server !== null => [$server],
+            $reason === EvictionReason::MemoryFloor => $this->serversShortOfMemory($thread),
+            $reason === EvictionReason::GlobalCap => app(SandboxPlacement::class)->serversFor($thread),
+            default => null,
+        };
         $cutoff = now()->subMinutes((int) config('yak.threads.eviction_grace_minutes'));
         $ownerUserId = $thread->effectiveOwnerUserId();
 
         $candidates = $this->awakeThreads()
             ->where('threads.sandbox_state', ThreadSandboxState::Paused->value)
             ->where(fn (Builder $query) => $query->whereNull('threads.last_activity_at')->orWhere('threads.last_activity_at', '<=', $cutoff))
-            ->when($server !== null, fn (Builder $query) => $query->where(self::isOnServer($server ?? SandboxReference::LOCAL)))
+            ->when($servers !== null, fn (Builder $query) => $query->where(self::isOnServer(...($servers ?? []))))
             ->when($reason === EvictionReason::AutomationShare, fn (Builder $query) => $query->where(self::isOfAutomation(...)))
             ->when($reason === EvictionReason::PersonShare && $ownerUserId !== null, fn (Builder $query) => $query->whereRaw('coalesce(roots.owner_user_id, threads.owner_user_id) = ?', [$ownerUserId]))
             ->where('threads.id', '!=', $thread->id)
@@ -216,7 +295,29 @@ class SandboxCapacity
             ->select('threads.*')
             ->get();
 
-        return $candidates->first(fn (Thread $candidate): bool => ! $candidate->isSandboxBusy() && ! $candidate->sharesParentSandbox());
+        // The sweep names a server that it knows to answer. Nothing can be stopped on one that does not.
+        return $candidates->first(fn (Thread $candidate): bool => ($server !== null || $this->answers($candidate->sandboxServer()))
+            && ! $candidate->isSandboxBusy()
+            && ! $candidate->sharesParentSandbox());
+    }
+
+    private function answers(string $server): bool
+    {
+        $servers = app(SandboxServers::class);
+
+        return $servers->isReachable($server) && ! $servers->isPaused($server);
+    }
+
+    /**
+     * The servers of the thread below the memory floor, or all of them when the memory came back in the meantime.
+     *
+     * @return non-empty-list<string>
+     */
+    public function serversShortOfMemory(Thread $thread): array
+    {
+        $servers = app(SandboxPlacement::class)->serversFor($thread);
+
+        return array_values(array_filter($servers, $this->ramBelowFloor(...))) ?: $servers;
     }
 
     /** False for a server without a reading: nothing is known, and nothing could be stopped there. */
@@ -252,7 +353,7 @@ class SandboxCapacity
     }
 
     /** An unknown pool size is allowed: it says nothing about a full disk. */
-    private function isPoolUseOverWatermark(?float $usedPercent): bool
+    public function isPoolUseOverWatermark(?float $usedPercent): bool
     {
         return $usedPercent !== null && $usedPercent > (int) config('yak.threads.pool_watermark_percent');
     }
@@ -285,15 +386,15 @@ class SandboxCapacity
     }
 
     /**
-     * Threads whose sandbox is on the server. A missing host means the main server.
+     * Threads whose sandbox is on one of the servers. A missing host means the main server.
      *
      * @return Closure(Builder<Thread>): Builder<Thread>
      */
-    private static function isOnServer(string $server): Closure
+    private static function isOnServer(string ...$servers): Closure
     {
-        return fn (Builder $query): Builder => $server === SandboxReference::LOCAL
-            ? $query->where(fn (Builder $local) => $local->whereNull('threads.sandbox_host')->orWhereIn('threads.sandbox_host', ['', SandboxReference::LOCAL]))
-            : $query->where('threads.sandbox_host', $server);
+        return fn (Builder $query): Builder => in_array(SandboxReference::LOCAL, $servers, true)
+            ? $query->where(fn (Builder $local) => $local->whereNull('threads.sandbox_host')->orWhereIn('threads.sandbox_host', ['', ...$servers]))
+            : $query->whereIn('threads.sandbox_host', $servers);
     }
 
     /**

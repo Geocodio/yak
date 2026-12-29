@@ -175,6 +175,13 @@ describe('asking for a warm sandbox', function () {
         'a thread waits for a place' => [fn () => Thread::factory()->create(['blocked_reason' => ThreadBlockReason::WaitingForSandbox])],
         'memory below the floor' => [fn () => bindWarmHost('1024')],
     ]);
+
+    test('threads on another server leave the room of the main server as it is', function () {
+        config(['yak.threads.awake_cap' => 2]);
+        Thread::factory()->count(2)->paused()->create(['sandbox_host' => 'runner-1']);
+
+        expect(app(WarmSandboxes::class)->request($this->person, $this->repository, 'tab-1'))->not->toBeNull();
+    });
 });
 
 describe('the composer endpoints', function () {

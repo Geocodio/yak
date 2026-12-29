@@ -102,7 +102,7 @@ class ServersData
             'label' => 'Main server',
             'state' => $isFull ? 'problem' : 'active',
             'awake' => $this->capacity->awakeCount(SandboxReference::LOCAL),
-            'awakeCap' => (int) config('yak.threads.awake_cap'),
+            'awakeCap' => $this->capacity->awakeCap(SandboxReference::LOCAL),
             'memory' => $this->share($total - $this->sandboxes->availableMemoryBytes(), $total),
             'cpu' => $total > 0 ? ['percent' => (int) round($this->sandboxes->cpuUsedRatio() * 100), 'threads' => $this->sandboxes->cpuCores()] : null,
             'disk' => $disk,

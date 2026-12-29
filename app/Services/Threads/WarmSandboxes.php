@@ -3,6 +3,7 @@
 namespace App\Services\Threads;
 
 use App\Channels\GitHub\AppService;
+use App\DataTransferObjects\SandboxReference;
 use App\Enums\RepositorySetupStatus;
 use App\Enums\SandboxWarmupState;
 use App\Enums\ThreadBlockReason;
@@ -10,7 +11,6 @@ use App\Enums\ThreadStatus;
 use App\Jobs\Threads\DeleteWarmSandboxJob;
 use App\Jobs\Threads\ExpireWarmSandboxJob;
 use App\Jobs\Threads\WarmSandboxJob;
-use App\Models\Dataset;
 use App\Models\Repository;
 use App\Models\SandboxWarmup;
 use App\Models\TaskRun;
@@ -360,12 +360,12 @@ class WarmSandboxes
             && ! empty($repository->sandbox_snapshot)
             && $this->taskSandboxes->isTemplateUpToDate($repository)
             // A data copy is attached before a sandbox starts, so a repository with data starts its own.
-            && ! Dataset::query()->where('repository_id', $repository->id)->whereNotNull('current_version_id')->exists();
+            && ! $repository->hasDatasetVersion();
     }
 
     /**
-     * A warm sandbox never takes the place of a thread: nobody waits for one, one place stays free besides the warm ones,
-     * and memory is above the floor.
+     * A warm sandbox is on the main server and never takes the place of a thread there: nobody waits for one, one place
+     * stays free besides the warm ones, and memory is above the floor.
      */
     private function hasRoom(): bool
     {
@@ -375,7 +375,7 @@ class WarmSandboxes
             ->exists();
 
         return ! $isAnyoneWaiting
-            && $this->capacity->awakeCount() + SandboxWarmup::query()->whereNull('thread_id')->count() + 1 < (int) config('yak.threads.awake_cap')
+            && $this->capacity->awakeCount(SandboxReference::LOCAL) + SandboxWarmup::query()->whereNull('thread_id')->count() + 1 < $this->capacity->awakeCap(SandboxReference::LOCAL)
             && ! $this->capacity->ramBelowFloor();
     }
 

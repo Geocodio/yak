@@ -2,6 +2,7 @@
 
 namespace App\Services\Sandboxes;
 
+use App\DataTransferObjects\HostReading;
 use App\DataTransferObjects\SandboxReference;
 use App\Enums\SandboxServerState;
 use App\Enums\TaskMode;
@@ -9,7 +10,9 @@ use App\Enums\TaskStatus;
 use App\Jobs\Middleware\LimitsConcurrentSetups;
 use App\Models\Repository;
 use App\Models\SandboxServer;
+use App\Models\Thread;
 use App\Models\YakTask;
+use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\SandboxCapacity;
 use Closure;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -17,8 +20,9 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Chooses the server of a PR review and counts the places of reviews and repository setups. It shares the
- * lock of the thread sandboxes, so two starts never take the same place.
+ * Chooses the server of a PR review, says which servers may hold a thread's sandbox, and counts the places
+ * of reviews and repository setups. It shares the lock of the thread sandboxes, so two starts never take the
+ * same place.
  */
 class SandboxPlacement
 {
@@ -38,7 +42,52 @@ class SandboxPlacement
         private readonly SandboxServers $servers,
         private readonly TemplateCopies $copies,
         private readonly SandboxCapacity $capacity,
+        private readonly SandboxManager $sandboxes,
     ) {}
+
+    /**
+     * The servers that may hold the thread's sandbox, best first. It says nothing about free places, which
+     * {@see SandboxCapacity::takePlace()} checks per server.
+     *
+     * @return non-empty-list<string>
+     */
+    public function serversFor(Thread $thread): array
+    {
+        $parent = $thread->sandboxParent();
+
+        if ($parent !== null) {
+            return $this->serversFor($parent);
+        }
+
+        if ($thread->isBoundToServer()) {
+            return [$thread->sandboxServer()];
+        }
+
+        $readings = $this->threadRunners($thread);
+
+        if ($readings === []) {
+            return [SandboxReference::LOCAL];
+        }
+
+        $taken = $this->capacity->placeServer($thread);
+
+        if ($taken !== null && ($taken === SandboxReference::LOCAL || isset($readings[$taken]))) {
+            return [$taken];
+        }
+
+        $readings[SandboxReference::LOCAL] = $this->localReading();
+        $fullness = [];
+
+        foreach ($readings as $server => $reading) {
+            $fullness[$server] = $this->fullness($this->capacity->awakeCount($server), $this->capacity->awakeCap($server), $reading);
+        }
+
+        $servers = array_keys($fullness);
+        // The main server also runs the app, so it comes last among equals.
+        usort($servers, fn (string $a, string $b): int => [$fullness[$a], $a === SandboxReference::LOCAL, $a] <=> [$fullness[$b], $b === SandboxReference::LOCAL, $b]);
+
+        return $servers;
+    }
 
     /** Writes the chosen server to the task. Null when every server that may take it is full. */
     public function placeReview(YakTask $task, Repository $repository): ?string
@@ -235,12 +284,64 @@ class SandboxPlacement
             return null;
         }
 
+        return $this->fullness($count, $runner->review_cap ?? self::WORKERS, $reading);
+    }
+
+    /** The highest of the used places, the load and the used memory, each as a share of what there is. */
+    private function fullness(int $count, int $limit, HostReading $reading): float
+    {
         // A runner writes its own reading, so no number in it is safe to divide by.
         return max(
-            $count / ($runner->review_cap ?? self::WORKERS),
+            $count / max(1, $limit),
             $reading->load1 / max(1, $reading->cpuThreads),
             ($reading->memoryTotal - $reading->memoryAvailable) / max(1, $reading->memoryTotal),
         );
+    }
+
+    /** The numbers of the main server, whose load comes as a share already. */
+    private function localReading(): HostReading
+    {
+        return new HostReading(now()->getTimestamp(), $this->sandboxes->totalMemoryBytes(), $this->sandboxes->availableMemoryBytes(), $this->sandboxes->cpuUsedRatio(), 1, null, null);
+    }
+
+    /**
+     * The runners that may take a new sandbox of the thread, with their readings. The workspace has no copy anywhere, so
+     * its threads get none.
+     *
+     * @return array<string, HostReading>
+     */
+    private function threadRunners(Thread $thread): array
+    {
+        $names = SandboxServer::query()
+            ->where('name', '!=', SandboxReference::LOCAL)
+            ->where('state', SandboxServerState::Active)
+            ->where('accepts_threads', true)
+            ->pluck('name');
+
+        if ($names->isEmpty()) {
+            return [];
+        }
+
+        $repository = Repository::query()->withoutVisibilityScope()->where('slug', $thread->repo)->first();
+
+        if ($repository === null || $repository->hasDatasetVersion()) {
+            return [];
+        }
+
+        $readings = [];
+
+        foreach ($names as $name) {
+            $reading = $this->servers->reading($name);
+
+            if ($reading !== null
+                && ! $this->servers->isPaused($name)
+                && ! $this->capacity->isPoolUseOverWatermark($reading->poolUsedPercent())
+                && $this->copies->sourceFor($repository, $name) !== null) {
+                $readings[$name] = $reading;
+            }
+        }
+
+        return $readings;
     }
 
     private function avoidKey(YakTask $task, string $server): string

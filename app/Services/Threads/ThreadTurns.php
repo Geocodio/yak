@@ -617,7 +617,7 @@ class ThreadTurns
     private function leaveLine(Thread $thread): Thread
     {
         return in_array($thread->blocked_reason, [null, ThreadBlockReason::WaitingForAccount, ThreadBlockReason::WaitingForSandbox], true)
-            ? $thread->forceFill(['blocked_reason' => null, 'blocked_at' => null, 'waiting_priority_at' => null, 'place_taken_at' => null])
+            ? SandboxCapacity::withoutPlace($thread)->forceFill(['blocked_reason' => null, 'blocked_at' => null, 'waiting_priority_at' => null])
             : $thread;
     }
 

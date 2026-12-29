@@ -25,6 +25,8 @@ use App\Services\Threads\Repos\RepositorySetupProgress;
 use App\Services\Threads\Repos\RepositoryTemplateDrift;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use Closure;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
@@ -198,9 +200,10 @@ class ThreadSandbox
         try {
             $thread->refresh();
 
-            if ($this->hasUndeletedCopy($thread)) {
+            if ($thread->hasUndeletedCopy()) {
                 $this->sandboxes->destroy($thread);
                 $this->record($thread, ThreadSandboxState::Destroyed);
+                $this->leaveServer($thread);
 
                 return;
             }
@@ -259,6 +262,7 @@ class ThreadSandbox
             $this->datasetClones->destroyFor($thread);
             $this->record($thread, ThreadSandboxState::Destroyed);
             $this->revokeSharedPlaceholders($thread);
+            $this->leaveServer($thread);
             Cache::forget($this->dataStuckKey($thread));
 
             if ($uncheckedNote !== null) {
@@ -412,7 +416,8 @@ class ThreadSandbox
     {
         $parent = Thread::query()->withoutGlobalScopes()->findOrFail($child->parent_thread_id);
 
-        $this->streams->command(ThreadChannel::for($child), ['type' => 'kill']);
+        $channel = ThreadChannel::for($child);
+        $this->streams->command($channel, ['type' => 'kill']);
 
         if (in_array($parent->sandbox_state, [ThreadSandboxState::Running, ThreadSandboxState::Paused], true)) {
             try {
@@ -429,8 +434,12 @@ class ThreadSandbox
         }
 
         $this->placeholders->revoke($child);
+        // The broker deletes the streams itself, after it ended the runner.
+        $this->streams->unregister($channel);
         $child->forceFill([
             'sandbox_container' => null,
+            'sandbox_host' => null,
+            'sandbox_ip' => null,
             'sandbox_state' => ThreadSandboxState::Destroyed,
             'sandbox_state_changed_at' => now(),
             'runner_state' => RunnerState::None,
@@ -655,7 +664,7 @@ class ThreadSandbox
     private function inPlace(Thread $thread, Closure $start): SandboxWake
     {
         if (! $this->takePlace($thread)) {
-            $thread->forceFill(['blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => $thread->blocked_at ?? now(), 'place_taken_at' => null])->save();
+            SandboxCapacity::withoutPlace($thread)->forceFill(['blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => $thread->blocked_at ?? now()])->save();
 
             return SandboxWake::waitingForSlot();
         }
@@ -675,8 +684,8 @@ class ThreadSandbox
     {
         while (($reason = $this->capacity->takePlace($thread)) instanceof EvictionReason) {
             // A sandbox warmed for somebody who is still typing gives way first: nobody works in it yet.
-            // So does a sleeping one of a conversation with Yak: it comes back in seconds.
-            if ($reason === EvictionReason::MemoryFloor && (app(WarmSandboxes::class)->evictOne() || app(AskSandboxes::class)->evictOne())) {
+            // So does a sleeping one of a conversation with Yak: it comes back in seconds. Both are on the main server only.
+            if ($reason === EvictionReason::MemoryFloor && in_array(SandboxReference::LOCAL, $this->capacity->serversShortOfMemory($thread), true) && (app(WarmSandboxes::class)->evictOne() || app(AskSandboxes::class)->evictOne())) {
                 continue;
             }
 
@@ -875,26 +884,43 @@ class ThreadSandbox
         return ! in_array($thread->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroyed], true);
     }
 
-    /**
-     * A sub-thread whose copy on another server failed part way and could not be deleted there keeps the name of that
-     * container. It never had a turn, so the copy holds no work, but it can hold private files of the parent.
-     */
-    private function hasUndeletedCopy(Thread $thread): bool
-    {
-        return $thread->sandbox_state === ThreadSandboxState::None
-            && $thread->sandbox_container !== null
-            && $thread->sandboxServer() !== SandboxReference::LOCAL;
-    }
-
     private function revokeSharedPlaceholders(Thread $thread): void
     {
-        $sharing = $thread->sandbox_container === null
-            ? collect([$thread])
-            : Thread::withoutGlobalScopes()->where('sandbox_container', $thread->sandbox_container)->get();
-
-        foreach ($sharing as $sharer) {
+        foreach ($this->sharing($thread) as $sharer) {
             $this->placeholders->revoke($sharer);
         }
+    }
+
+    /**
+     * The sandbox is gone, so its threads belong to no server any more. Their channels there close first, while the rows
+     * still name the server; the broker there then ends what is left of the runner and deletes the streams.
+     */
+    private function leaveServer(Thread $thread): void
+    {
+        $sharing = $this->sharing($thread);
+
+        foreach ($sharing as $sharer) {
+            $this->streams->unregister(ThreadChannel::for($sharer));
+        }
+
+        Thread::withoutGlobalScopes()->whereKey($sharing->modelKeys())->update(['sandbox_host' => null, 'sandbox_ip' => null, 'runner_state' => RunnerState::None]);
+        $thread->refresh();
+    }
+
+    /**
+     * Every thread that uses the container of the thread, itself included.
+     *
+     * @return Collection<int, Thread>
+     */
+    private function sharing(Thread $thread): Collection
+    {
+        return Thread::withoutGlobalScopes()
+            ->when(
+                $thread->sandbox_container === null,
+                fn (Builder $query) => $query->whereKey($thread->id),
+                fn (Builder $query) => $query->where('sandbox_container', $thread->sandbox_container),
+            )
+            ->get();
     }
 
     private function record(Thread $thread, ThreadSandboxState $state): void
