@@ -35,6 +35,7 @@ Every thread of the project can read its files. Claude finds them in `/home/yak/
 - When a file does not open, the thread goes on without it and offers **Try again**.
 - A file stays in the project when its thread leaves.
 - A file that comes from a repository you cannot open is hidden from you. A thread reads such a file only when everyone who can see the thread can also open that repository.
+- The same goes for a file with data of a [sensitive connection](connections.md): only people who may use that connection can open it, and threads read it only when everyone who can see them may use it.
 
 A project holds up to 100 files.
 
@@ -75,7 +76,7 @@ A project can belong to one project in Linear. Choose **Link to Linear** in the 
 
 - A thread whose ticket is in the Linear project joins by itself. When Yak does not have that project yet, its first thread starts it. A thread from before that offers **Use it in Yak** instead.
 - Open threads without a project join at once when you make the link, with one **Undo** for all of them: the team threads that you can open, and your own private ones. Yak says how many of yours were private, because the whole team sees them now. The owner of any other private thread is asked first. Threads in another project stay there.
-- When somebody moves the ticket to another project in Linear, the thread follows. A thread with several tickets follows the one that was added last.
+- When somebody moves the ticket to another project in Linear, the thread follows. When the ticket goes to a project that is completed, canceled or of a private team, or to no project, the thread leaves its project. A thread with several tickets follows the one that was added last.
 - A private thread follows at once only when its owner moved the ticket. Otherwise the thread asks its owner first. After a no, the thread stays private and the ticket stays where it is.
 - A thread that you moved by hand stays where you put it until its ticket moves again.
 - Projects of a private Linear team, and projects that are completed or canceled, never start a project in Yak by themselves.
@@ -90,7 +91,7 @@ A closed project opens again when a new thread starts in it, when a thread moves
 
 ## Public repositories
 
-A thread in a public repository gets the files, instructions and decisions of its project like any other thread. Its instructions say that they are private and must not go into commits, branches or pull requests. See [Public repos](public-repos.md).
+A thread in a public repository gets the files, instructions and decisions of its project like any other thread. Its instructions say that they are private and must not go into commits, branches or pull requests. A file that such a thread gives the project is marked for the other threads as one that outsiders can have shaped. See [Public repos](public-repos.md).
 
 ## Teleport
 
