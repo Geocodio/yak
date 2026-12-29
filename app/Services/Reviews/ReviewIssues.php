@@ -56,17 +56,25 @@ final class ReviewIssues
 
         $identifiers = array_slice(array_values(array_unique([...$this->ofThreads($viewer, $repository, $number), ...$found['data'] ?? []])), 0, self::MAX_ISSUES);
         $items = [];
+        $isLoading = false;
 
         foreach ($identifiers as $identifier) {
             $read = $this->tickets->readForReview($viewer, $identifier, $isRetry);
 
             // Gone, or of a team this person is not in: the page then shows nothing of it.
-            if ($read !== null && ($read['data'] !== null || $read['state'] !== 'ready')) {
+            if ($read === null || ($read['data'] === null && $read['state'] === 'ready')) {
+                continue;
+            }
+
+            // Until Linear says who can see it, only a name that the pull request itself says may show.
+            if ($read['data'] !== null || in_array($identifier, $named, true)) {
                 $items[] = ['identifier' => $identifier, 'state' => $read['state'], 'data' => $read['data']];
+            } else {
+                $isLoading = $isLoading || $read['state'] !== 'unreachable';
             }
         }
 
-        return ['canLink' => true, 'state' => $found['state'], 'items' => $items];
+        return ['canLink' => true, 'state' => $isLoading ? 'loading' : $found['state'], 'items' => $items];
     }
 
     /**
