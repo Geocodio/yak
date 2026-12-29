@@ -111,6 +111,16 @@ test('an error that still waits for somebody after days does not count as nothin
     'a question of a sub-thread' => [fn (Thread $thread) => Thread::factory()->child($thread)->create(['open_questions' => [['id' => 'q1', 'userId' => null, 'runId' => null, 'questions' => [['text' => 'Which address?', 'options' => []]]]]])],
 ]);
 
+test('an error whose last turn failed after the work was done still needs a look after days', function (TurnState $turn, array $run) {
+    $thread = errorThread(turn: $turn);
+    TaskRun::query()->where('thread_id', $thread->id)->sole()->update($run);
+
+    expect(errorSections($this->jane))->toBe([$thread->public_id => 'look']);
+})->with([
+    'failed turn' => [TurnState::Failed, []],
+    'turn that ended with an error' => [TurnState::Completed, ['last_result_event' => ['is_error' => true]]],
+]);
+
 test('an error is a Sentry alert, a failed check or a preview that did not start, and no other thread is one', function () {
     $errors = [
         errorThread()->public_id => 'alert',
