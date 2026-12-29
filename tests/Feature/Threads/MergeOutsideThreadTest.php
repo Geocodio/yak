@@ -544,3 +544,14 @@ it('leaves the choice saved on the row alone when somebody outside the thread as
 
     expect($row->refresh()->only('merge_keeps_open', 'merged_by_user_id'))->toBe(['merge_keeps_open' => true, 'merged_by_user_id' => $priya->id]);
 });
+
+it('replaces the merge that somebody else asked for in the thread of the pull request', function () {
+    [$thread, $priya] = outsideMergeWorld();
+    $row = ThreadRepository::query()->where('thread_id', $thread->id)->sole();
+    $theirs = app(ArmedMerges::class)->arm($thread, $row, User::factory()->create(), 'abc123def', 'squash', 'menu');
+
+    askOutsideMerge($thread, $priya, []);
+
+    expect($theirs->refresh()->reason)->toBe('replaced')
+        ->and(ArmedMerge::query()->open()->sole()->user_id)->toBe($priya->id);
+});
