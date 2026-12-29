@@ -11,6 +11,8 @@ import { THREAD_GROUP, showActions, type ShowActionOptions } from '@/commandPale
 import { BOARD_COMMAND_EVENT, threadDataActions } from '@/commandPalette/threadDataActions';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
 import { AnswerLine } from '@/components/threads/cards/AnswerLine';
+import { AutomationCard } from '@/components/threads/cards/AutomationCard';
+import { AUTOMATION_ID, QUESTIONS_ID } from '@/components/threads/cards/questionPin';
 import { answerLineWords, type FormStatus } from '@/components/threads/cards/answerLineWords';
 import { QuestionCards } from '@/components/threads/cards/QuestionCards';
 import { ThreadCards, isQuestionCard, isQuestionShown } from '@/components/threads/cards/ThreadCards';
@@ -433,6 +435,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const [pinChoice, setPinChoice] = useState<boolean | null>(null);
     useEffect(() => setPinChoice(null), [thread.id, questionRound, hasQuestions]);
     const isQuestionPinned = hasQuestions && !isPhone && !isLegacy && (pinChoice ?? hasRoomForPin);
+    const [hasAutomationFailed, setHasAutomationFailed] = useState(false);
     const [formStatus, setFormStatus] = useState<FormStatus>({ answered: 0, hasFailed: false });
     // A question with a picture needs the width of the rail. An open view decides the rail itself; the question takes over when it closes.
     const wantsRailRoom = isDesktop && activeDock === null && isQuestionOpen && hasPictures(question?.questions ?? []) && !hasRailRoom(true);
@@ -907,11 +910,19 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     );
     useCommandPaletteActions(THREAD_GROUP, threadActions);
 
+    const shownAutomation = automationCard && (automationCard.isActive || automationCard.canTurnOn) ? automationCard : null;
+    // An empty draft puts the keyboard in the message field and leaves what is typed there.
+    const automation = shownAutomation && (
+        <div id={AUTOMATION_ID}>
+            <AutomationCard key={shownAutomation.id} card={shownAutomation} onAskForChanges={canAddDetails && teleport.state !== 'on_device' ? () => setRestoredDraft({ text: '' }) : null} onFailedChange={setHasAutomationFailed} />
+        </div>
+    );
     const threadCards: Omit<ComponentProps<typeof ThreadCards>, 'part'> = {
         reviewBar,
         failedStartBar,
         connectionRequests,
-        page: { thread, composer, question, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks, existingWorkRun, automationCard, linearIssueCheck },
+        page: { thread, composer, question, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks, existingWorkRun, linearIssueCheck },
+        automation: isLegacy ? automation : null,
         onOpenChanges: () => openChanges(),
         onMove: () => setIsMoving(true),
         onShowLog: latestRun === undefined ? null : () => setLogTarget({ kind: 'run', id: latestRun.runId, entryId: null, headline: thread.title }),
@@ -923,7 +934,8 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
             {openQuestionCards}
         </QuestionCards>
     );
-    const lineWords = answerLineWords({ questions: isQuestionOpen ? (question?.questions ?? []) : [], status: formStatus, repositoryQuestion: hasQuestionCard ? repositoryQuestion : null, openQuestions });
+    const lineWords = answerLineWords({ questions: isQuestionOpen ? (question?.questions ?? []) : [], status: formStatus, repositoryQuestion: hasQuestionCard ? repositoryQuestion : null, openQuestions, automation: shownAutomation === null || shownAutomation.isActive ? null : { name: shownAutomation.name, hasFailed: hasAutomationFailed } });
+    const lineCardId = hasQuestions ? QUESTIONS_ID : AUTOMATION_ID;
 
     return (
         <LinearMentions mentions={linearMentions ?? null} threadId={thread.id}>
@@ -992,7 +1004,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
                     <div className="px-4 py-3 empty:hidden sm:px-8">
                         <ContinuedFromNotice teleport={teleport} />
                     </div>
-                    {isLegacy ? <LegacyConversation messages={messages} answers={legacyAnswers} milestones={milestones} onOpenLog={(taskId) => setLogTarget({ kind: 'task', id: taskId, entryId: null, headline: thread.title })} /> : <Conversation holds={holds} canAddDetails={canAddDetails} sandboxState={thread.sandboxState} isWaitingForRepository={card === 'repository_question'} runs={runs} milestones={milestones} walkthroughStartAt={walkthroughStartAt} walkthroughStartNumber={walkthroughStartNumber} onOpenRunLog={(runId) => setLogTarget({ kind: 'run', id: runId, entryId: null, headline: thread.title })} working={composer.state === 'working'} isQueued={isQueued} modelLabels={modelLabels} threadId={thread.id} title={thread.title} repo={thread.repo} branch={thread.branch} messages={conversation} serverMessages={messages} lastReadSequence={lastReadSequence} walkthrough={walkthrough} earlierWalkthroughs={earlierWalkthroughs} researchReport={researchReport} sharedFiles={sharedFiles} isTeamThread={thread.visibility === 'team'} canShareFiles={canDrive && (thread.visibility === 'team' || thread.isOwner)} localTurns={localTurnStints} notice={notice} readonly={composer.state === 'readonly'} environmentNote={noteSwitch === undefined || teleport.environmentNote === null ? null : { text: teleport.environmentNote, ...noteSwitch }} environmentSwitches={teleport.environmentSwitches} pullRequestCount={thread.pullRequestCount} reviewEvents={reviews?.events} reviewAddress={reviews?.address} lastActivityAt={thread.lastActivityAt} onLinkChange={setLinkKind} onAgentsChange={(agents, children, feed) => { setLiveAgents(agents); setLiveChildren(children); setAgentFeed(feed); }} onLiveStepsChange={setLiveSteps} onEditUnsent={(text) => setRestoredDraft({ text })} onOpenChanges={openChanges} unread={latchedRecap !== null && latchedRecap.afterSequence !== null && latchedRecap.since !== null ? { afterSequence: latchedRecap.afterSequence, since: latchedRecap.since } : null} onUnreadLineChange={setIsUnreadLineShown} onNotesChange={setNotesVersion} onApiRequestsChange={setApiRequestsVersion} onDecisionsChange={setDecisions} shownVariants={variantsOnScreen} onCompareVariants={isEmbed ? undefined : compareVariants} canAnswerDecisions={!isEmbed} board={boardInConversation} work={workCards} renderQueued={isEmbed ? undefined : renderQueued} notes={notes.notes} isLayerOn={isLayerOn && !isEmbed} onShowNotePin={isEmbed ? undefined : showNotePin} onOpenSharedFile={isEmbed ? undefined : openSharedFile} onOpenIdeaPage={isIdea ? (fileId, version) => openSharedFile(fileId, undefined, version) : undefined} onSuggestionsChange={hasChips ? setSuggestions : undefined} isFooterPinned={isQuestionPinned} footerLine={lineWords !== null && <AnswerLine key={`${thread.id}:${isPhone}`} words={lineWords} />} footer={isPhone ? <>{recapCard !== null && <div className="mx-auto my-3 max-w-[760px]">{recapCard}</div>}{restCards}{questionCards}</> : questionCards} />}
+                    {isLegacy ? <LegacyConversation messages={messages} answers={legacyAnswers} milestones={milestones} onOpenLog={(taskId) => setLogTarget({ kind: 'task', id: taskId, entryId: null, headline: thread.title })} /> : <Conversation holds={holds} canAddDetails={canAddDetails} sandboxState={thread.sandboxState} isWaitingForRepository={card === 'repository_question'} runs={runs} milestones={milestones} walkthroughStartAt={walkthroughStartAt} walkthroughStartNumber={walkthroughStartNumber} onOpenRunLog={(runId) => setLogTarget({ kind: 'run', id: runId, entryId: null, headline: thread.title })} working={composer.state === 'working'} isQueued={isQueued} modelLabels={modelLabels} threadId={thread.id} title={thread.title} repo={thread.repo} branch={thread.branch} messages={conversation} serverMessages={messages} lastReadSequence={lastReadSequence} walkthrough={walkthrough} earlierWalkthroughs={earlierWalkthroughs} researchReport={researchReport} sharedFiles={sharedFiles} isTeamThread={thread.visibility === 'team'} canShareFiles={canDrive && (thread.visibility === 'team' || thread.isOwner)} localTurns={localTurnStints} notice={notice} readonly={composer.state === 'readonly'} environmentNote={noteSwitch === undefined || teleport.environmentNote === null ? null : { text: teleport.environmentNote, ...noteSwitch }} environmentSwitches={teleport.environmentSwitches} pullRequestCount={thread.pullRequestCount} reviewEvents={reviews?.events} reviewAddress={reviews?.address} lastActivityAt={thread.lastActivityAt} onLinkChange={setLinkKind} onAgentsChange={(agents, children, feed) => { setLiveAgents(agents); setLiveChildren(children); setAgentFeed(feed); }} onLiveStepsChange={setLiveSteps} onEditUnsent={(text) => setRestoredDraft({ text })} onOpenChanges={openChanges} unread={latchedRecap !== null && latchedRecap.afterSequence !== null && latchedRecap.since !== null ? { afterSequence: latchedRecap.afterSequence, since: latchedRecap.since } : null} onUnreadLineChange={setIsUnreadLineShown} onNotesChange={setNotesVersion} onApiRequestsChange={setApiRequestsVersion} onDecisionsChange={setDecisions} shownVariants={variantsOnScreen} onCompareVariants={isEmbed ? undefined : compareVariants} canAnswerDecisions={!isEmbed} board={boardInConversation} work={<>{workCards}{automation}</>} renderQueued={isEmbed ? undefined : renderQueued} notes={notes.notes} isLayerOn={isLayerOn && !isEmbed} onShowNotePin={isEmbed ? undefined : showNotePin} onOpenSharedFile={isEmbed ? undefined : openSharedFile} onOpenIdeaPage={isIdea ? (fileId, version) => openSharedFile(fileId, undefined, version) : undefined} onSuggestionsChange={hasChips ? setSuggestions : undefined} isFooterPinned={isQuestionPinned} footerLine={lineWords !== null && <AnswerLine key={`${thread.id}:${isPhone}`} words={lineWords} cardId={lineCardId} />} footer={isPhone ? <>{recapCard !== null && <div className="mx-auto my-3 max-w-[760px]">{recapCard}</div>}{restCards}{questionCards}</> : questionCards} />}
                     {/* An older thread has no scrolling conversation to hold the questions, so they stand above the composer. */}
                     {isLegacy && hasQuestions && <div className="max-h-[60dvh] shrink-0 overflow-y-auto px-4 pb-3 sm:px-8">{questionCards}</div>}
                     {!isPhone && restCards}
