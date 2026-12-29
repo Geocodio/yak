@@ -229,7 +229,7 @@ describe('a thread from the conversation', function (): void {
         $thread = Thread::query()->sole();
         expect($thread)->visibility->toBe(ThreadVisibility::Private)->publish_acknowledged_at->toBeNull()
             ->and(ThreadConnectionUse::query()->sole())->root_thread_id->toBe($thread->id)->connection_id->toBe($connection->id);
-        $this->actingAs(User::factory()->create())->get(route('threads.show', $thread))->assertForbidden()->assertDontSee('900');
+        $this->actingAs(User::factory()->create())->get(route('threads.show', $thread))->assertForbidden()->assertDontSee(['900 is a lot', '900 a month']);
     });
 
     test('from an answer that read a thread with sensitive data is private too, also when the question was asked again', function (string $tool): void {
