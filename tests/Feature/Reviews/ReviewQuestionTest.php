@@ -3,7 +3,7 @@
 use App\Channels\GitHub\AppService;
 use App\Channels\Linear\IssueFetcher;
 use App\Channels\Linear\LinearIssueClient;
-use App\DataTransferObjects\LinearIssueLookup;
+use App\Channels\Linear\LinearIssueLookup;
 use App\DataTransferObjects\LinearIssueSnapshot;
 use App\Enums\AskFailure;
 use App\Enums\AskMessageState;

@@ -10,6 +10,7 @@ import type { DraftComment, ReviewFile, ReviewThread, YakFinding } from '@/types
 import { DraftCard, FindingCard, ThreadCard } from './CommentCards';
 import { SpotEditor } from './CommentEditor';
 import { codePlace, parsePlace } from './place';
+import { PlaceQuestions } from './questions/QuestionsList';
 import type { Range } from './ranges';
 import { asDiffFile, loadFile } from './reviewFiles';
 import { useReview } from './ReviewContext';
@@ -54,6 +55,8 @@ type Props = {
     findings: YakFinding[];
     comments: DraftComment[];
     isCurrent: boolean;
+    /** The places of this file that have answers, one per line. A string, so a growing answer draws no file again. */
+    asked?: string;
     /** False for a file that the pull request does not change. */
     isChanged?: boolean;
 };
@@ -61,7 +64,7 @@ type Props = {
 const NO_FINDINGS: YakFinding[] = [];
 
 /** One file of the change with everything people and Yak said about its lines. */
-export const FileCard = memo(function FileCard({ file, range, mode, isOpen, onToggle, onViewed, isAllShown, threads, findings, comments, isCurrent, isChanged = true }: Props) {
+export const FileCard = memo(function FileCard({ file, range, mode, isOpen, onToggle, onViewed, isAllShown, threads, findings, comments, isCurrent, asked = '', isChanged = true }: Props) {
     const { address, pull, headSha, draft, spot, openSpot, isPhone, areCommentsShown } = useReview();
     const [body, isNear] = useIsNear();
     const diffFile = useMemo(() => asDiffFile(file), [file]);
@@ -84,6 +87,12 @@ export const FileCard = memo(function FileCard({ file, range, mode, isOpen, onTo
                 return { id: `draft-${index}`, side, line: place.kind === 'code' && isNumbered(side) ? place.line : NO_LINE, node: <div className={indented}><DraftCard comment={comment} /></div> };
             }),
         ] : []),
+        ...(asked === '' ? [] : asked.split('\n')).map((key) => {
+            const place = parsePlace(key);
+            const side = place.kind === 'code' ? place.side : 'new';
+
+            return { id: `asked-${key}`, side, line: place.kind === 'code' && isNumbered(side) ? place.line : NO_LINE, node: <div className={indented}><PlaceQuestions place={key} /></div> };
+        }),
         ...(isWriting && !isPhone && spot.selection !== undefined ? [{ id: 'spot', side: spot.selection.side, line: selectionRange(spot.selection.anchorLine, spot.selection.focusLine).endLine, node: <div className={indented}><SpotEditor spot={spot} /></div> }] : []),
     ];
 
@@ -145,8 +154,8 @@ export const FileCard = memo(function FileCard({ file, range, mode, isOpen, onTo
 });
 
 /** A file that the pull request does not change, opened from the list of everything. */
-export function UnchangedFile({ path, patch, comments }: { path: string; patch: string; comments: DraftComment[] }) {
+export function UnchangedFile({ path, patch, comments, asked }: { path: string; patch: string; comments: DraftComment[]; asked?: string }) {
     const file = useMemo<ReviewFile>(() => ({ path, oldPath: null, status: 'modified', additions: 0, deletions: 0, patch }), [path, patch]);
 
-    return <FileCard file={file} range={{ kind: 'all' }} mode="unified" isOpen onToggle={() => undefined} onViewed={() => undefined} isAllShown={undefined} threads={[]} findings={NO_FINDINGS} comments={comments} isCurrent={false} isChanged={false} />;
+    return <FileCard file={file} range={{ kind: 'all' }} mode="unified" isOpen onToggle={() => undefined} onViewed={() => undefined} isAllShown={undefined} threads={[]} findings={NO_FINDINGS} comments={comments} isCurrent={false} asked={asked} isChanged={false} />;
 }

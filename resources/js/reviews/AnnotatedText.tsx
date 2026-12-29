@@ -3,6 +3,8 @@ import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent, type R
 import { createPortal } from 'react-dom';
 import { DraftCard } from './CommentCards';
 import { SpotEditor } from './CommentEditor';
+import { useQuestions } from './questions/context';
+import { PlaceQuestions } from './questions/QuestionsList';
 import { useReview } from './ReviewContext';
 
 const LINE = '[data-line]';
@@ -22,7 +24,7 @@ function placeHost(block: HTMLElement, host: HTMLElement): void {
 }
 
 /**
- * A text whose lines take comments, such as the description or an issue. A click on a line opens the editor under it, and
+ * A text whose lines take comments and questions, such as the description or an issue. A click on a line opens the editor under it, and
  * each line has a button for the keyboard. `placeOf` gives the place of a line, and `children` draws the text.
  */
 export function AnnotatedText({ html, placeOf, children }: { html: string; placeOf: (line: number) => string; children: ReactNode }) {
@@ -40,7 +42,7 @@ export function AnnotatedText({ html, placeOf, children }: { html: string; place
             button.type = 'button';
             button.className = 'text-line-button';
             button.textContent = '+';
-            button.setAttribute('aria-label', `Comment on: ${(block.textContent ?? '').trim().slice(0, 60)}`);
+            button.setAttribute('aria-label', `Ask or comment on: ${(block.textContent ?? '').trim().slice(0, 60)}`);
             (block.tagName === 'TR' ? (block.querySelector('td, th') ?? block) : block).prepend(button);
 
             return button;
@@ -53,7 +55,8 @@ export function AnnotatedText({ html, placeOf, children }: { html: string; place
     const places = useMemo(() => new Map(lines.map((line) => [placeOf(line), line])), [lines, placeOf]);
     const comments = areCommentsShown ? draft.comments.filter(({ place }) => places.has(place)) : [];
     const open = spot !== null && places.has(spot.place) ? spot : null;
-    const used = [...new Set([...comments.map(({ place }) => place), ...(open === null || isPhone ? [] : [open.place])])];
+    const asked = useQuestions().shownPlaces.filter((place) => places.has(place));
+    const used = [...new Set([...comments.map(({ place }) => place), ...asked, ...(open === null || isPhone ? [] : [open.place])])];
     const usedKey = used.join('\n');
 
     useEffect(() => {
@@ -113,6 +116,7 @@ export function AnnotatedText({ html, placeOf, children }: { html: string; place
                         {createPortal(
                             <div className="my-2 flex flex-col gap-2">
                                 {comments.filter((comment) => comment.place === place).map((comment, index) => <DraftCard key={index} comment={comment} />)}
+                                {asked.includes(place) && <PlaceQuestions place={place} />}
                                 {open?.place === place && !isPhone && <SpotEditor spot={open} />}
                             </div>,
                             host,

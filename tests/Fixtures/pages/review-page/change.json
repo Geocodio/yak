@@ -296,7 +296,6 @@
             "findings": [
                 {
                     "id": 1,
-                    "isOpen": true,
                     "severity": "should_fix",
                     "isQuestion": false,
                     "file": "app/Services/WateringSchedule.php",
@@ -304,19 +303,20 @@
                     "startLine": null,
                     "restHtml": "<p>The day is compared in the time zone of the server.</p>\n",
                     "change": null,
+                    "isOpen": true,
                     "title": "People in another time zone get it on the wrong day.",
                     "titleHtml": "People in another time zone get it on the wrong day."
                 }
             ]
         },
         "video": {
-            "url": "/walkthroughs/qmcdmtma/video",
+            "url": "/walkthroughs/k72fw102/video",
             "posterUrl": null,
             "durationSeconds": 22,
             "chapters": [],
             "screenshots": [
                 {
-                    "url": "/artifacts/qmcdmtma/plant.png?expires=1773050400&signature=12d65a7012d6d12cbc652a313a9d3d87d878e9a73ebca3ef447c05a3a0d95ec0",
+                    "url": "/artifacts/k72fw102/plant.png?expires=1773050400&signature=78d8f57c13eae40b7fb86b62af4543226d25247aabe607eb2fa113c513a60b35",
                     "caption": "The page with the switch"
                 }
             ]
@@ -474,6 +474,9 @@
             },
             "updatedAt": "2026-03-02T09:30:00+00:00",
             "error": null
+        },
+        "/reviews/acme/plants-web/41/questions": {
+            "questions": []
         }
     },
     "savedAt": "2026-03-02T09:30:00Z"

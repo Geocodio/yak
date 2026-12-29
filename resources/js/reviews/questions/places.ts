@@ -1,65 +1,10 @@
-/**
- * A place in a review is one string: `code:{path}:{side}:{line}`, `pr:{line}`, `issue:{identifier}:{line}`,
- * `video:{second}`, `app:{element}` or `all`. No component, so `node --test` runs these rules.
- */
-export type Place =
-    | { kind: 'code'; path: string; side: string; line: number }
-    | { kind: 'pr'; line: number }
-    | { kind: 'issue'; identifier: string; line: number }
-    | { kind: 'video'; second: number }
-    | { kind: 'app'; element: string }
-    | { kind: 'all' };
-
-export function parsePlace(place: string): Place {
-    let match = /^code:(.+):([A-Za-z]+):(\d+)$/.exec(place);
-
-    if (match !== null) {
-        return { kind: 'code', path: match[1], side: match[2], line: Number(match[3]) };
-    }
-
-    match = /^issue:([^:]+):(\d+)$/.exec(place);
-
-    if (match !== null) {
-        return { kind: 'issue', identifier: match[1], line: Number(match[2]) };
-    }
-
-    match = /^(pr|video):(\d+)$/.exec(place);
-
-    if (match !== null) {
-        return match[1] === 'pr' ? { kind: 'pr', line: Number(match[2]) } : { kind: 'video', second: Number(match[2]) };
-    }
-
-    return place.startsWith('app:') ? { kind: 'app', element: place.slice(4) } : { kind: 'all' };
-}
-
-export function placeLabel(place: string): string {
-    const parsed = parsePlace(place);
-
-    switch (parsed.kind) {
-        case 'code':
-            return `${parsed.path.split('/').at(-1)}, line ${parsed.line}`;
-        case 'pr':
-            return `Description, line ${parsed.line}`;
-        case 'issue':
-            return `${parsed.identifier}, line ${parsed.line}`;
-        case 'video':
-            return `Video at ${Math.floor(parsed.second / 60)}:${String(parsed.second % 60).padStart(2, '0')}`;
-        case 'app':
-            return 'In the running app';
-        case 'all':
-            return 'This pull request';
-    }
-}
+/** Rules about the places of questions. No component, so `node --test` runs them. The grammar is in `../place.ts`. */
+import { parsePatch } from 'diff';
+import { parsePlace } from '../place.ts';
 
 export const WHOLE_QUESTIONS = ['What does this change do?', 'What breaks if this is wrong?', 'Is this done?'];
 
-export function readyQuestions(place: string, check?: string): string[] {
-    if (check !== undefined) {
-        return ['Why does this check fail?'];
-    }
-
-    return place === 'all' ? WHOLE_QUESTIONS : ['Why is this needed?', 'What breaks if this is wrong?', 'Is this done?'];
-}
+export const readyQuestions = (place: string): string[] => (place === 'all' ? WHOLE_QUESTIONS : ['Why is this needed?', 'What breaks if this is wrong?', 'Is this done?']);
 
 /** A link to a place. A path can hold parentheses, such as `app/(auth)/page.tsx`. */
 const SOURCE_LINK = /\[((?:[^[\]]|\[[^\]]*\])*)\]\(#(?:code|pr|issue):(?:[^()]|\([^()]*\))*\)/g;
@@ -78,23 +23,71 @@ export function commentFrom(answer: string): string {
 }
 
 /**
- * Whether the line of a question is not there any more. `lines` are the lines that the review shows now for its file,
- * description or issue: null when the file is not in the change any more. A line that moved is not gone.
+ * Where the words of a question are now. `there`: still at their line. `moved`: somewhere else. `gone`: nowhere.
+ * `outside`: the file is not in the changes. `unknown`: what is on screen cannot tell.
  */
-export function isPlaceGone(place: string, quote: string | null, lines: string[] | null): boolean {
+export type Standing = 'there' | 'moved' | 'gone' | 'outside' | 'unknown';
+
+/** The lines of one side of a diff by their number. */
+function sideOf(patch: string, side: 'old' | 'new'): Map<number, string> {
+    const lines = new Map<number, string>();
+
+    for (const hunk of parsePatch(patch).flatMap((parsed) => parsed.hunks)) {
+        let number = side === 'old' ? hunk.oldStart : hunk.newStart;
+
+        for (const raw of hunk.lines) {
+            if (raw[0] === ' ' || raw[0] === (side === 'old' ? '-' : '+')) {
+                lines.set(number++, raw.slice(1));
+            }
+        }
+    }
+
+    return lines;
+}
+
+/**
+ * The words of a question about code against the diff on screen. `quote` holds the lines that end at `line`. A line
+ * that the diff does not show is `unknown`, and so is one that is missing while only a part of the change shows.
+ */
+export function codeStanding(patch: string | null, side: 'old' | 'new', line: number, quote: string | null, isWholeChange: boolean): Standing {
+    const lines = sideOf(patch ?? '', side);
+
+    if (quote === null) {
+        return lines.has(line) ? 'there' : 'unknown';
+    }
+
+    const wanted = quote.split('\n');
+
+    if (wanted.every((text, index) => lines.get(line - wanted.length + 1 + index) === text)) {
+        return 'there';
+    }
+
+    if (!isWholeChange) {
+        return 'unknown';
+    }
+
+    if ([...lines.values()].join('\n').includes(quote)) {
+        return 'moved';
+    }
+
+    return lines.has(line) ? 'gone' : 'unknown';
+}
+
+/** The words of a question about a text: `block` is the text at its line now, `whole` the whole text. */
+export function textStanding(block: string | null, whole: string, quote: string | null): Standing {
+    if (block !== null && (quote === null || block.includes(quote))) {
+        return 'there';
+    }
+
+    return quote !== null && whole.includes(quote) ? 'moved' : 'gone';
+}
+
+/** The first line of the words that a place names, when they are more than one line of code. */
+export function startLineOf(place: string, quote: string | null): number | null {
     const parsed = parsePlace(place);
+    const count = quote?.split('\n').length ?? 1;
 
-    if (parsed.kind !== 'code' && parsed.kind !== 'pr' && parsed.kind !== 'issue') {
-        return false;
-    }
-
-    if (lines === null) {
-        return true;
-    }
-
-    const words = quote?.trim() ?? '';
-
-    return words !== '' && !lines.some((line) => line.includes(words));
+    return parsed.kind === 'code' && count > 1 && count <= parsed.line ? parsed.line - count + 1 : null;
 }
 
 /**

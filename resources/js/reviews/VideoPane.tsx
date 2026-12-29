@@ -6,7 +6,9 @@ import type { ReviewVideo } from '@/types/review-page';
 import type { MediaItem } from '@/types/tasks';
 import { DraftCard } from './CommentCards';
 import { SpotEditor } from './CommentEditor';
-import { parsePlace, videoTime } from './place';
+import { parsePlace, placeLabel, videoTime } from './place';
+import { useQuestions } from './questions/context';
+import { PlaceQuestions } from './questions/QuestionsList';
 import { useReview } from './ReviewContext';
 
 /** The walkthrough with its chapters, and the screenshots. A comment on the video keeps the second it is about. */
@@ -23,6 +25,7 @@ export function VideoPane({ video }: { video: ReviewVideo }) {
 
         return place.kind === 'video' ? [{ comment, second: place.second }] : [];
     }).sort((first, next) => first.second - next.second);
+    const asked = useQuestions().shownPlaces.filter((place) => parsePlace(place).kind === 'video');
     const seek = (to: number) => {
         if (player.current !== null) {
             player.current.currentTime = to;
@@ -56,6 +59,12 @@ export function VideoPane({ video }: { video: ReviewVideo }) {
                         {comments.map(({ comment: one, second: at }, index) => <DraftCard key={index} comment={one} label={`Video at ${videoTime(at)}`} />)}
                     </div>
                 )}
+                {asked.map((place) => (
+                    <section key={place} aria-label={placeLabel(place)}>
+                        <h2 className="m-0 mb-2 text-[13.5px] font-semibold">{placeLabel(place)}</h2>
+                        <PlaceQuestions place={place} />
+                    </section>
+                ))}
                 {video.chapters.length > 0 && (
                     <section>
                         <h2 className="m-0 mb-2 text-[13.5px] font-semibold">In this video</h2>

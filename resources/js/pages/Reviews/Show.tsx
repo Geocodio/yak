@@ -23,6 +23,11 @@ import { FilesPane } from '@/reviews/FilesPane';
 import { FinishPanel, FinishReview, FinishSelfReview, useReviewMessage, type Outcome } from '@/reviews/FinishPanel';
 import { parsePlace } from '@/reviews/place';
 import { sinceReview, type Range } from '@/reviews/ranges';
+import { AskWhole } from '@/reviews/questions/AskWhole';
+import { isAtItsLine, QuestionsProvider, type Questions } from '@/reviews/questions/context';
+import { codeStanding, textStanding, type Standing } from '@/reviews/questions/places';
+import type { ReviewSpot } from '@/reviews/questions/types';
+import { useReviewQuestions } from '@/reviews/questions/useReviewQuestions';
 import { ReviewProvider, firstName, type Review, type ShownText, type Spot } from '@/reviews/ReviewContext';
 import { RIGHT_TABS, ReviewHeader, type RightTab } from '@/reviews/ReviewHeader';
 import { useReviewFiles } from '@/reviews/reviewFiles';
@@ -110,6 +115,7 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
     const [problem, setProblem] = useState<string | null>(null);
     const [selfPending, setSelfPending] = useState<'fixes' | 'good' | null>(null);
     const finishButton = useRef<HTMLSpanElement>(null);
+    const asked = useReviewQuestions({ repoSlug: repository.slug, number, userId });
     const goToNextFile = useRef<(() => void) | null>(null);
     const submitting = useFollowedRun(actionRuns.submit);
     const asking = useFollowedRun(actionRuns.ask);
@@ -262,7 +268,60 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
     }, [canLeave, spot]);
 
     const review = useMemo<Review>(() => ({ address, pull, headSha, draft, isPhone, areCommentsShown, spot, openSpot, closeSpot, texts, showCode, showPlace, shownText }), [address, pull, headSha, draft, isPhone, areCommentsShown, spot, openSpot, closeSpot, texts, showCode, showPlace, shownText]);
-    const aboutTabs = useAboutTabs({ issues, yakReview, actionRuns });
+    const issueItems = issues.items;
+    const standing = useCallback((at: ReviewSpot): Standing => {
+        const place = parsePlace(at.place);
+        const quote = at.quote ?? null;
+
+        if (place.kind === 'code') {
+            const file = shownFiles?.find(({ path }) => path === place.path);
+
+            if (shownFiles === null) {
+                return 'unknown';
+            }
+
+            return file === undefined ? (range.kind === 'all' ? 'outside' : 'unknown') : codeStanding(file.patch, place.side, place.line, quote, range.kind === 'all');
+        }
+
+        if (place.kind !== 'pr' && place.kind !== 'issue') {
+            return 'there';
+        }
+
+        const html = place.kind === 'pr' ? pull.bodyHtml : issueItems.find(({ identifier }) => identifier === place.identifier)?.data?.bodyHtml;
+
+        if (html === undefined) {
+            return 'unknown';
+        }
+
+        const text = new DOMParser().parseFromString(html, 'text/html').body;
+
+        return textStanding(text.querySelector(`[data-line="${place.line}"]`)?.textContent ?? null, text.textContent ?? '', quote);
+    }, [shownFiles, range.kind, pull.bodyHtml, issueItems]);
+
+    const sendQuestion = asked.ask;
+    const askAt = useCallback((at: ReviewSpot, question: string) => {
+        sendQuestion(at, question);
+        const { kind } = parsePlace(at.place);
+
+        // These have no line to show the answer at.
+        if (kind === 'all' || kind === 'app') {
+            setFull((now) => (now === 'files' ? null : now));
+            setAboutTab('questions');
+            if (isPhone) {
+                setTab('about');
+            }
+        }
+    }, [sendQuestion, isPhone]);
+
+    // As a string, so the parts of the page draw again only when a place joins or leaves, not while an answer grows.
+    const shownKey = useMemo(
+        () => [...new Set([...asked.questions.filter((question) => isAtItsLine(standing(question))), ...asked.unsent].map(({ place }) => place))].join('\n'),
+        [asked.questions, asked.unsent, standing],
+    );
+    const shownPlaces = useMemo(() => (shownKey === '' ? [] : shownKey.split('\n')), [shownKey]);
+    const questions = useMemo<Questions>(() => ({ ...asked, ask: askAt, standing, shownPlaces }), [asked, askAt, standing, shownPlaces]);
+
+    const aboutTabs = useAboutTabs({ issues, yakReview, actionRuns, questionCount: asked.questions.length });
     const toggleComments = useCallback(() => setAreCommentsShown((now) => !now), []);
 
     const rightTabs: RightTab[] = video === null ? ['files'] : ['video', 'files'];
@@ -283,6 +342,7 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
 
     return (
         <ReviewProvider value={review}>
+        <QuestionsProvider value={questions}>
             <Head title={pull.title} />
             <div className="flex min-h-0 flex-1 flex-col" data-testid="review-page">
                 <ReviewHeader repositoryName={repository.name} reviewers={reviewers} asking={asking} isAskOpen={isAskOpen} onAskOpen={setIsAskOpen} tabs={isReading ? rightTabs : []} tab={rightTab} onTab={setTab} finish={finish} />
@@ -326,7 +386,7 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
                         <div className="flex min-h-0 flex-1">
                             {(!isPhone || tab === 'about') && (
                                 <div className={cn('flex min-h-0 min-w-0', isPhone ? 'flex-1' : full === 'about' ? 'fixed inset-0 z-30' : 'w-[clamp(19rem,31%,27rem)] shrink-0 border-r border-hair')}>
-                                    <AboutPane tabs={aboutTabs} tab={aboutTab ?? issues.items[0]?.identifier ?? 'pr'} onTab={setAboutTab} isFull={full === 'about'} onFull={(isFull) => setFull(isFull ? 'about' : null)} />
+                                    <AboutPane tabs={aboutTabs} tab={aboutTab ?? issues.items[0]?.identifier ?? 'pr'} onTab={setAboutTab} isFull={full === 'about'} onFull={(isFull) => setFull(isFull ? 'about' : null)} footer={<AskWhole />} />
                                 </div>
                             )}
                             {tab === 'video' && video !== null && <VideoPane video={video} />}
@@ -351,6 +411,7 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
                     )}
                 </FinishPanel>
             </div>
+        </QuestionsProvider>
         </ReviewProvider>
     );
 }

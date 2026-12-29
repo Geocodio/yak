@@ -64,6 +64,7 @@ function reviewPageAnswers(string $url): array
         "{$url}/range" => "{$url}/files?head=" . PLANTS_HEAD . '&base=main&from=' . PLANTS_FIRST,
         "{$url}/tree" => "{$url}/tree?head=" . PLANTS_HEAD,
         "{$url}/content" => "{$url}/content?head=" . PLANTS_HEAD . '&path=app/Models/Plant.php',
+        "{$url}/questions" => "{$url}/questions",
     ];
 }
 

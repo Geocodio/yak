@@ -13,6 +13,7 @@ import { FileCard, UnchangedFile } from './FileCard';
 import { sectionsOf } from './fileGroups';
 import { FileTree, type GroupBy } from './FileTree';
 import { parsePlace } from './place';
+import { useQuestions } from './questions/context';
 import { nextUnviewed, rangeLabel, type Range } from './ranges';
 import { loadFile, wholeFilePatch, type ShownFiles } from './reviewFiles';
 import { useReview } from './ReviewContext';
@@ -144,6 +145,12 @@ export function FilesPane({ shown, range, since, onRange, findings, isFull, onFu
 
         return parsed.kind === 'code' ? parsed.path : null;
     }), [draft.comments]);
+    const { shownPlaces } = useQuestions();
+    const asked = useMemo(() => byPath(shownPlaces, (place) => {
+        const parsed = parsePlace(place);
+
+        return parsed.kind === 'code' ? parsed.path : null;
+    }), [shownPlaces]);
     const viewed = draft.viewed;
     const isViewed = useCallback((path: string) => viewed[path] === 'viewed', [viewed]);
     const viewedCount = paths.filter(isViewed).length;
@@ -273,7 +280,7 @@ export function FilesPane({ shown, range, since, onRange, findings, isFull, onFu
                     <Button onClick={() => { closeSpot(); setOther(null); }}>Back to the changes</Button>
                 </div>
                 {other.patch !== null ? (
-                    <UnchangedFile path={other.path} patch={other.patch} comments={comments.get(other.path) ?? NO_COMMENTS} />
+                    <UnchangedFile path={other.path} patch={other.patch} comments={comments.get(other.path) ?? NO_COMMENTS} asked={asked.get(other.path)?.join('\n')} />
                 ) : other.error !== null ? (
                     <EmptyState title="The file did not open" body={other.error} action={<Button onClick={() => showOther(other.path)}>Try again</Button>} />
                 ) : (
@@ -321,6 +328,7 @@ export function FilesPane({ shown, range, since, onRange, findings, isFull, onFu
                                     findings={openFindings.get(file.path) ?? NO_FINDINGS}
                                     comments={comments.get(file.path) ?? NO_COMMENTS}
                                     isCurrent={file.path === current}
+                                    asked={asked.get(file.path)?.join('\n')}
                                 />
                             ))}
                         </section>
