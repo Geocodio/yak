@@ -6,9 +6,10 @@ import { DiffViewer, type InlineMarker } from '@/threads/panels/changes/DiffView
 import type { DiffSelection } from '@/threads/panels/changes/diffNotes';
 import { StatusTile } from '@/threads/panels/changes/StatusTile';
 import { selectionRange } from '@/threads/notes/noteRanges';
-import type { DraftComment, ReviewFile, ReviewThread, YakFinding } from '@/types/review-page';
+import type { ReviewFile, ReviewThread, YakFinding } from '@/types/review-page';
 import { DraftCard, FindingCard, ThreadCard } from './CommentCards';
 import { SpotEditor } from './CommentEditor';
+import type { ShownComment } from './draftChanges';
 import { codePlace, parsePlace } from './place';
 import type { Range } from './ranges';
 import { asDiffFile, loadFile } from './reviewFiles';
@@ -52,7 +53,7 @@ type Props = {
     isAllShown: boolean | undefined;
     threads: ReviewThread[];
     findings: YakFinding[];
-    comments: DraftComment[];
+    comments: ShownComment[];
     isCurrent: boolean;
     /** False for a file that the pull request does not change. */
     isChanged?: boolean;
@@ -77,11 +78,11 @@ export const FileCard = memo(function FileCard({ file, range, mode, isOpen, onTo
         ...(areCommentsShown ? [
             ...findings.map((finding) => ({ id: `finding-${finding.id}`, side: 'new' as const, line: isNumbered('new') ? finding.line : NO_LINE, node: <div className={indented}><FindingCard finding={finding} /></div> })),
             ...threads.map((thread) => ({ id: thread.id, side: thread.side, line: isNumbered(thread.side) ? (thread.line ?? NO_LINE) : NO_LINE, node: <div className={indented}><ThreadCard thread={thread} /></div> })),
-            ...comments.map((comment, index) => {
+            ...comments.map((comment) => {
                 const place = parsePlace(comment.place);
                 const side = place.kind === 'code' ? place.side : 'new';
 
-                return { id: `draft-${index}`, side, line: place.kind === 'code' && isNumbered(side) ? place.line : NO_LINE, node: <div className={indented}><DraftCard comment={comment} /></div> };
+                return { id: `draft-${comment.key}`, side, line: place.kind === 'code' && isNumbered(side) ? place.line : NO_LINE, node: <div className={indented}><DraftCard comment={comment} /></div> };
             }),
         ] : []),
         ...(isWriting && !isPhone && spot.selection !== undefined ? [{ id: 'spot', side: spot.selection.side, line: selectionRange(spot.selection.anchorLine, spot.selection.focusLine).endLine, node: <div className={indented}><SpotEditor spot={spot} /></div> }] : []),
@@ -145,7 +146,7 @@ export const FileCard = memo(function FileCard({ file, range, mode, isOpen, onTo
 });
 
 /** A file that the pull request does not change, opened from the list of everything. */
-export function UnchangedFile({ path, patch, comments }: { path: string; patch: string; comments: DraftComment[] }) {
+export function UnchangedFile({ path, patch, comments }: { path: string; patch: string; comments: ShownComment[] }) {
     const file = useMemo<ReviewFile>(() => ({ path, oldPath: null, status: 'modified', additions: 0, deletions: 0, patch }), [path, patch]);
 
     return <FileCard file={file} range={{ kind: 'all' }} mode="unified" isOpen onToggle={() => undefined} onViewed={() => undefined} isAllShown={undefined} threads={[]} findings={NO_FINDINGS} comments={comments} isCurrent={false} isChanged={false} />;

@@ -9,6 +9,26 @@ export type DraftChange =
     | { kind: 'delete'; id: string; error?: string }
     | { kind: 'viewed'; paths: string[]; isViewed: boolean; error?: string };
 
+/** `key` stays the same while the page shows the comment, also when it gets the id of GitHub: an open editor holds on to it. */
+export type ShownComment = DraftComment & { key: string };
+
+/** Gives each comment the key it had. One that got another id is found by its place and its words. */
+export function withKeys(before: ShownComment[], comments: DraftComment[]): ShownComment[] {
+    const gone = before.filter(({ id }) => !comments.some((comment) => comment.id === id));
+
+    return comments.map((comment) => {
+        const same = before.find(({ id }) => id === comment.id);
+
+        if (same !== undefined) {
+            return { ...comment, key: same.key };
+        }
+
+        const position = gone.findIndex(({ place, startLine, body }) => place === comment.place && startLine === comment.startLine && body === comment.body);
+
+        return { ...comment, key: position === -1 ? comment.id : gone.splice(position, 1)[0].key };
+    });
+}
+
 /** A new change replaces the earlier ones of the same comment, or of the same files. */
 export function addChange(changes: DraftChange[], change: DraftChange): DraftChange[] {
     const earlier =

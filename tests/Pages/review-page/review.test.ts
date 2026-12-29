@@ -155,6 +155,39 @@ test('a comment can change and go, and a refused one says why', async ({ yak, pa
     await expect(comment).toHaveCount(0);
 });
 
+test('an open editor stays with its comment when another one goes, and when GitHub names it', async ({ yak, page }) => {
+    const written = (id: string, body: string, place = `code:${service}:RIGHT:18`) => ({ id, place, startLine: null, body, quote: null, state: 'saved', error: null });
+    await yak.open('review-page/change', (props: Props) => {
+        props.draft.comments = [written('PRRC_1', 'First'), written('own-2', 'Second'), written('own-3', 'On the text', 'pr:8'), written('PRRC_4', 'Also on the text', 'pr:8'), written('PRRC_5', 'Early', 'video:5'), written('PRRC_6', 'Later', 'video:9')];
+    });
+    keepDraft(yak);
+
+    const code = file(page, service).getByTestId('review-draft-comment');
+    await code.nth(1).getByRole('button', { name: 'Change this comment' }).click();
+    await page.getByLabel('Comment', { exact: true }).fill('Second, longer');
+    yak.props.draft.comments = yak.props.draft.comments.slice(1).map((comment: Props) => ({ ...comment, id: comment.id.replace('own-', 'PRRC_') }));
+    await page.clock.runFor(31_000);
+    await expect(code).toHaveCount(1);
+    await expect(page.getByLabel('Comment', { exact: true })).toHaveValue('Second, longer');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    expect((await yak.waitForSent('PUT', `${address}/comments/PRRC_2`)).body).toMatchObject({ body: 'Second, longer' });
+
+    await page.getByTestId('review-about-tab-pr').click();
+    const text = page.getByTestId('annotated-text').getByTestId('review-draft-comment');
+    await text.nth(1).getByRole('button', { name: 'Change this comment' }).click();
+    await text.nth(0).getByRole('button', { name: 'Delete this comment' }).click();
+    await expect(text).toHaveCount(1);
+    await expect(page.getByLabel('Comment', { exact: true })).toHaveValue('Also on the text');
+    await text.getByRole('button', { name: 'Cancel' }).click();
+
+    await page.getByTestId('review-tab-video').click();
+    const video = page.getByTestId('review-video').getByTestId('review-draft-comment');
+    await video.nth(1).getByRole('button', { name: 'Change this comment' }).click();
+    await video.nth(0).getByRole('button', { name: 'Delete this comment' }).click();
+    await expect(video).toHaveCount(1);
+    await expect(page.getByLabel('Comment', { exact: true })).toHaveValue('Later');
+});
+
 test('V and N go through the files, and stay letters in a text field', async ({ yak, page }) => {
     await yak.open('review-page/change');
     keepDraft(yak);

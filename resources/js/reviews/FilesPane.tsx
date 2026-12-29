@@ -8,7 +8,8 @@ import { formatAgoLong } from '@/lib/format';
 import { useElementWidth } from '@/lib/useElementWidth';
 import { DiffSkeleton } from '@/threads/panels/changes/DiffSkeleton';
 import { ViewedProgress } from '@/threads/panels/changes/ViewedProgress';
-import type { DraftComment, ReviewCommit, ReviewThread, YakFinding } from '@/types/review-page';
+import type { ReviewCommit, ReviewThread, YakFinding } from '@/types/review-page';
+import type { ShownComment } from './draftChanges';
 import { FileCard, UnchangedFile } from './FileCard';
 import { sectionsOf } from './fileGroups';
 import { FileTree, type GroupBy } from './FileTree';
@@ -52,7 +53,7 @@ function byPath<Item>(items: Item[], pathOf: (item: Item) => string | null): Map
 
 const NO_THREADS: ReviewThread[] = [];
 const NO_FINDINGS: YakFinding[] = [];
-const NO_COMMENTS: DraftComment[] = [];
+const NO_COMMENTS: ShownComment[] = [];
 
 const commitsLabel = (count: number | null): string => (count === null ? '' : `, ${count} ${count === 1 ? 'commit' : 'commits'}`);
 

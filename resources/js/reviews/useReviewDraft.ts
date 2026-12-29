@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { viewed as viewedRoute } from '@/routes/reviews';
 import { deleteMethod as deleteComment, save as saveComment } from '@/routes/reviews/comments';
 import type { DraftComment, ReviewDraft } from '@/types/review-page';
-import { addChange, applyChanges, nextChange, type DraftChange } from './draftChanges';
+import { addChange, applyChanges, nextChange, withKeys, type DraftChange, type ShownComment } from './draftChanges';
 import { ReviewRequestFailed, sendReviewRequest } from './reviewRequest';
 
 export type PullAddress = { repoSlug: string; number: number };
@@ -10,7 +10,8 @@ export type PullAddress = { repoSlug: string; number: number };
 export type NewComment = { place: string; startLine: number | null; headSha: string; body: string; quote: string | null; isKept?: boolean };
 
 /** The review of the person as they left it, and the only way to change it. */
-export type ReviewDraftHandle = ReviewDraft & {
+export type ReviewDraftHandle = Omit<ReviewDraft, 'comments'> & {
+    comments: ShownComment[];
     /** Adds a comment to the pending review of the person. */
     addComment: (comment: NewComment) => void;
     changeComment: (comment: DraftComment, body: string, headSha: string) => void;
@@ -62,6 +63,7 @@ export function useReviewDraft({ address, userId, server, isOnline }: { address:
     const [changes, setChanges] = useState<DraftChange[]>(() => read(storageKey));
     const [attempt, setAttempt] = useState(0);
     const isSending = useRef(false);
+    const shownBefore = useRef<ShownComment[]>([]);
 
     useEffect(() => setKnown(server), [server]);
     useEffect(() => keep(storageKey, changes.length === 0 ? null : JSON.stringify(changes)), [storageKey, changes]);
@@ -103,9 +105,12 @@ export function useReviewDraft({ address, userId, server, isOnline }: { address:
 
     return useMemo((): ReviewDraftHandle => {
         const put = (next: DraftChange) => setChanges((current) => addChange(current, next));
+        const shown = applyChanges(known, changes);
+        shownBefore.current = withKeys(shownBefore.current, shown.comments);
 
         return {
-            ...applyChanges(known, changes),
+            ...shown,
+            comments: shownBefore.current,
             addComment: (comment) => put({ kind: 'save', id: crypto.randomUUID(), ...comment, isKept: comment.isKept ?? false }),
             changeComment: (comment, body, headSha) => put({ kind: 'save', id: comment.id, place: comment.place, startLine: comment.startLine, headSha, body, quote: comment.quote, isKept: comment.state === 'kept' }),
             removeComment: (comment) => put({ kind: 'delete', id: comment.id }),
