@@ -33,7 +33,6 @@ return [
     'Feature/CiFailure',
     'Feature/ClaudeAccounts',
     'Feature/Commands',
-    'Feature/Connections',
     'Feature/Console',
     'Feature/DataTransferObjects',
     'Feature/Datasets',
