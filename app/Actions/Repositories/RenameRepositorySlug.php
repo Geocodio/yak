@@ -8,6 +8,7 @@ use App\Models\AutomationDraft;
 use App\Models\Repository;
 use App\Models\RepositorySlugAlias;
 use App\Models\ThreadListView;
+use App\Models\User;
 use App\Services\Automations\AutomationVersions;
 use App\Services\Automations\Guardrails;
 use Illuminate\Support\Facades\DB;
@@ -97,6 +98,22 @@ class RenameRepositorySlug
         }
     }
 
+    /** A saved view of the Reviews list keeps the slug in its repository filter. */
+    private function renameInReviewViews(string $oldSlug, string $newSlug): void
+    {
+        foreach (User::query()->whereNotNull('review_list_views')->lazyById() as $user) {
+            $views = array_map(function (array $view) use ($oldSlug, $newSlug): array {
+                if (isset($view['filters']['repo'])) {
+                    $view['filters']['repo'] = array_map(fn (string $slug): string => $slug === $oldSlug ? $newSlug : $slug, $view['filters']['repo']);
+                }
+
+                return $view;
+            }, $user->review_list_views ?? []);
+
+            $user->forceFill(['review_list_views' => $views])->saveQuietly();
+        }
+    }
+
     /** Work asked for on a GitHub issue keeps the slug in its external id (`acme/app#12`), also after it moved to another repository. */
     private function renameInIssueTasks(string $oldSlug, string $newSlug): void
     {
@@ -142,6 +159,7 @@ class RenameRepositorySlug
             DB::table('review_tuning_suggestions')->where('scope', $oldSlug)->update(['scope' => $newSlug]);
             $this->renameInAutomations($oldSlug, $newSlug);
             ThreadListView::renameRepo($oldSlug, $newSlug);
+            $this->renameInReviewViews($oldSlug, $newSlug);
 
             $locked->update(['slug' => $newSlug]);
 

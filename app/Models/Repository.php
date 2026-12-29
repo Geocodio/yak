@@ -193,6 +193,8 @@ class Repository extends Model
 
         static::deleted(function (self $repository): void {
             ClaudeAccountRoute::query()->where('repo', $repository->slug)->delete();
+            // A copy of GitHub's facts, and another repository may take the slug.
+            PullRequest::query()->withoutGlobalScopes()->where('repo', $repository->slug)->delete();
 
             $dataset = $repository->dataset;
 

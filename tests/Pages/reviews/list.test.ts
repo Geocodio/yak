@@ -131,7 +131,7 @@ test('a row opens its review, and every way back leads to the same view', async 
     await expect(page).toHaveURL(address);
     await expect(page.getByTestId('rail-reviews-badge')).toHaveText('7');
     yak.props.reviewCount = 6;
-    yak.live.send('private-user.1', 'remote.changed', { props: ['reviewList', 'reviewCount'] });
+    yak.live.send('private-user.1', 'pull-requests.changed', { props: ['reviewList', 'reviewCount'] });
     await expect(page.getByTestId('rail-reviews-badge')).toHaveText('6');
 
     await page.getByRole('link', { name: 'All reviews' }).click();
@@ -145,4 +145,15 @@ test('a row opens its review, and every way back leads to the same view', async 
     await expect(page).toHaveURL(address);
     await page.goBack();
     await isBack();
+});
+
+test('follows a change on GitHub while it is open', async ({ yak, page }) => {
+    await yak.open('reviews/list');
+    await expect(page.getByTestId('rail-reviews-badge')).toHaveText('7');
+
+    yak.props.reviewCount = 2;
+    await expect(async () => {
+        yak.live.send(`private-user.${yak.props.auth.user.id}`, 'pull-requests.changed', { props: ['reviewList', 'reviewCount'] });
+        await expect(page.getByTestId('rail-reviews-badge')).toHaveText('2', { timeout: 500 });
+    }).toPass();
 });

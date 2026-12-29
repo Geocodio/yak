@@ -36,7 +36,7 @@ class HandleInertiaRequests extends Middleware
     /** The pages in the list of Settings, whose rows show live counts, and the pages that the phone's drawer lists above them. */
     private const PAGES_WITH_COUNTS = [
         'settings/*', 'prompts', 'prompts/*', 'skills', 'channels', 'repos', 'repos/*', 'pr-reviews', 'pr-reviews/*', 'deployments', 'deployments/*',
-        'analytics', 'costs', 'usage', 'health', 'system', 'system/*', 'threads/log', 'ideas', 'automations', 'automations/*', 'observations',
+        'analytics', 'costs', 'usage', 'health', 'system', 'system/*', 'threads/log', 'reviews', 'ideas', 'automations', 'automations/*', 'observations',
     ];
 
     /**
@@ -203,7 +203,9 @@ class HandleInertiaRequests extends Middleware
     {
         $partial = $request->header('X-Inertia-Partial-Data');
         $isAsked = $partial !== null && in_array('reviewCount', explode(',', $partial), true);
-        $isPageLoad = $partial === null && $request->isMethod('GET') && ! $request->expectsJson();
+        // An image or a file passes through here too: only a visit or a document that a browser asks for shows the number.
+        $isPageLoad = $partial === null && $request->isMethod('GET') && ! $request->expectsJson()
+            && ($request->hasHeader('X-Inertia') || str_contains((string) $request->header('Accept'), 'text/html'));
 
         if (! $isAsked && ! $isPageLoad) {
             return [];

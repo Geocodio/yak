@@ -1,15 +1,19 @@
 <?php
 
+use App\Actions\Repositories\RenameRepositorySlug;
 use App\Http\Resources\ReviewListData;
+use App\Jobs\Repositories\SyncRepositoryPeopleJob;
 use App\Jobs\Reviews\SyncRepositoryPullRequestsJob;
 use App\Models\PrReview;
 use App\Models\PrReviewFinding;
 use App\Models\PullRequest;
 use App\Models\Repository;
 use App\Models\User;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Reviews\PullRequestSync;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia;
@@ -39,6 +43,7 @@ it('puts each pull request in its view and in the number', function (Closure $ma
     'a person assigned me, which does not count' => [fn () => PullRequest::factory()->create(['assignees' => ['robin']]), ['isNobodys'], 'nobody'],
     'nobody' => [fn () => PullRequest::factory()->create(), ['isNobodys'], 'nobody'],
     'asked from others' => [fn () => PullRequest::factory()->asking('ida')->create(), ['isOthers'], 'others'],
+    'approved by me, made by Yak and assigned to me' => [fn () => PullRequest::factory()->reviewedBy('robin')->create(['author_login' => 'yak', 'assignees' => ['robin']]), ['isReviewed'], 'reviewed'],
     'approved by me' => [fn () => PullRequest::factory()->reviewedBy('robin')->create(), ['isReviewed'], 'reviewed'],
     'a draft' => [fn () => PullRequest::factory()->draft()->asking('robin')->create(), ['isAsked'], 'asked'],
     'my own' => [fn () => PullRequest::factory()->create(['author_login' => 'robin']), ['isMine'], 'to-self-review'],
@@ -129,4 +134,44 @@ it('saves and removes a view of the person', function (): void {
     $this->actingAs($this->me)->delete("/reviews/views/{$saved[0]['id']}");
 
     expect($this->me->refresh()->review_list_views)->toBe([]);
+});
+
+it('keeps a saved view on its repository when the repository is renamed', function (): void {
+    $this->me->forceFill(['review_list_views' => [['id' => 'a', 'name' => 'Mine', 'view' => 'all', 'filters' => ['repo' => ['acme/api', 'other']], 'group' => 'step', 'order' => 'oldest']]])->save();
+
+    app(RenameRepositorySlug::class)->handle(Repository::query()->where('slug', 'acme/api')->sole(), 'acme/core');
+
+    expect($this->me->refresh()->review_list_views[0]['filters']['repo'])->toBe(['acme/core', 'other']);
+});
+
+it('counts for a page and not for an image that the page loads', function (string $accept, bool $counts): void {
+    PullRequest::factory()->asking('robin')->create();
+    DB::enableQueryLog();
+
+    $this->actingAs($this->me)->get(route('reviews'), ['Accept' => $accept]);
+    $reads = collect(DB::getQueryLog())->filter(fn (array $query): bool => str_contains($query['query'], 'pull_requests`') || str_contains($query['query'], 'pull_requests"'))->count();
+
+    expect($reads > 1)->toBe($counts);
+})->with([['text/html,application/xhtml+xml', true], ['image/avif,image/webp,*/*', false]]);
+
+it('gives the phone drawer its counts on the list', function (): void {
+    $this->actingAs($this->me)->get(route('reviews'))->assertInertia(fn (AssertableInertia $page) => $page->whereNot('operationsPanel', null));
+});
+
+it('reads who can open the repositories again on "Try again" after that failed', function (): void {
+    Queue::fake();
+    Cache::put(RepositoryPeople::FAILED_KEY, true);
+
+    $this->actingAs($this->me)->post(route('reviews.sync'))->assertRedirect();
+
+    Queue::assertPushed(SyncRepositoryPeopleJob::class);
+    expect(Cache::has(RepositoryPeople::FAILED_KEY))->toBeFalse();
+});
+
+it('forgets the pull requests of a repository that is deleted', function (): void {
+    PullRequest::factory()->create(['repo' => 'acme/api']);
+
+    Repository::query()->where('slug', 'acme/api')->sole()->delete();
+
+    expect(PullRequest::query()->count())->toBe(0);
 });

@@ -1,13 +1,15 @@
 <?php
 
-use App\Events\RemoteDataChanged;
+use App\Events\PullRequestsChanged;
 use App\Http\Resources\ReviewListData;
+use App\Jobs\Reviews\SyncRepositoryPullRequestsJob;
 use App\Models\GitHubInstallationToken;
 use App\Models\PullRequest;
 use App\Models\Repository;
 use App\Models\User;
 use App\Providers\ChannelServiceProvider;
 use App\Services\Reviews\PullRequestSync;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 
@@ -23,12 +25,18 @@ beforeEach(function (): void {
     $this->repository = Repository::factory()->create(['slug' => 'api', 'github_full_name' => 'acme/api', 'pr_review_enabled' => false]);
     $this->me = User::factory()->withGitHub(1, 'robin')->create();
     (new ChannelServiceProvider(app()))->boot();
-    Event::fake([RemoteDataChanged::class]);
+    Event::fake([PullRequestsChanged::class]);
+    $this->duringRead = fn () => null;
+    $this->errors = [];
     // The other handlers of these deliveries read from GitHub too.
-    Http::fake(['api.github.com/repos/*' => Http::response([]), 'api.github.com/graphql' => fn () => Http::response(['data' => ['repository' => [
-        'pullRequest' => test()->node,
-        'pullRequests' => ['pageInfo' => ['hasNextPage' => false, 'endCursor' => null], 'nodes' => [test()->node]],
-    ]]])]);
+    Http::fake(['api.github.com/repos/*' => Http::response([]), 'api.github.com/graphql' => function () {
+        (test()->duringRead)();
+
+        return Http::response(['data' => ['repository' => [
+            'pullRequest' => test()->node,
+            'pullRequests' => ['pageInfo' => ['hasNextPage' => false, 'endCursor' => null], 'nodes' => array_filter([test()->node])],
+        ]], ...test()->errors]);
+    }]);
 });
 
 /**
@@ -110,7 +118,7 @@ it('follows the webhooks in the list and the number', function (): void {
         }
     }
 
-    Event::assertDispatched(fn (RemoteDataChanged $event): bool => in_array('reviewCount', $event->props, true));
+    Event::assertDispatched(fn (PullRequestsChanged $event): bool => in_array('reviewCount', $event->props, true));
 });
 
 it('keeps an approval that GitHub dismissed, so new commits do not bring the pull request back', function (): void {
@@ -122,3 +130,69 @@ it('keeps an approval that GitHub dismissed, so new commits do not bring the pul
 
     expect(PullRequest::query()->sole()->isWaitingFor('robin', 'yak'))->toBeFalse();
 });
+
+it('keeps an approval as it was when a comment follows it', function (string $approval): void {
+    $review = fn (string $state, string $sha): array => ['state' => $state, 'author' => ['login' => 'robin'], 'commit' => ['oid' => $sha], 'submittedAt' => null];
+    answerWithPullRequestNode(githubPullRequestNode(['headRefOid' => 'first', 'reviewRequests' => ['nodes' => []], 'reviews' => ['nodes' => [$review('APPROVED', 'first')]]]));
+    app(PullRequestSync::class)->sync($this->repository, 7);
+
+    foreach ([$approval, 'DISMISSED'] as $state) {
+        answerWithPullRequestNode(githubPullRequestNode(['headRefOid' => 'next', 'reviewRequests' => ['nodes' => []], 'reviews' => ['nodes' => [$review($state, 'first'), $review('COMMENTED', 'next')]]]));
+        app(PullRequestSync::class)->sync($this->repository, 7);
+
+        expect(PullRequest::query()->sole()->reviewOf('robin'))->toMatchArray(['state' => 'approved', 'commitSha' => 'first', 'dismissed' => $state === 'DISMISSED']);
+    }
+})->with(['APPROVED', 'DISMISSED']);
+
+it('keeps the pull requests of a deactivated repository fresh', function (): void {
+    $this->repository->update(['is_active' => false]);
+    PullRequest::factory()->create(['repo' => 'api', 'number' => 7, 'github_updated_at' => '2026-01-01T00:00:00Z']);
+    answerWithPullRequestNode(githubPullRequestNode(['state' => 'MERGED']));
+
+    deliverPullRequestEvent('pull_request', ['action' => 'closed', 'pull_request' => ['number' => 7, 'html_url' => 'https://github.com/acme/api/pull/7', 'head' => ['sha' => 'head', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main']]]);
+
+    expect(PullRequest::query()->sole()->state)->toBe('merged');
+});
+
+it('keeps a pull request open that was stored while the list was read', function (): void {
+    answerWithPullRequestNode([]);
+    $this->duringRead = fn () => PullRequest::factory()->create(['repo' => 'api', 'number' => 9]);
+
+    app(PullRequestSync::class)->syncRepository($this->repository);
+
+    expect(PullRequest::query()->sole()->state)->toBe('open');
+});
+
+it('keeps what a newer read stored when a slower one answers late', function (): void {
+    answerWithPullRequestNode(githubPullRequestNode(['state' => 'MERGED', 'updatedAt' => '2026-01-03T00:00:00Z']));
+    app(PullRequestSync::class)->sync($this->repository, 7);
+    answerWithPullRequestNode(githubPullRequestNode());
+    app(PullRequestSync::class)->sync($this->repository, 7);
+
+    expect(PullRequest::query()->sole()->state)->toBe('merged');
+});
+
+it('keeps the list and says that GitHub did not answer when a read fails', function (): void {
+    PullRequest::factory()->create(['repo' => 'api', 'number' => 3]);
+    answerWithPullRequestNode([]);
+    $this->errors = ['errors' => [['message' => 'Something went wrong']]];
+
+    expect(fn () => SyncRepositoryPullRequestsJob::dispatchSync($this->repository->id))->toThrow(RuntimeException::class, 'Something went wrong');
+
+    expect(PullRequest::query()->sole()->state)->toBe('open')
+        ->and(Cache::has(PullRequestSync::failedKey($this->repository)))->toBeTrue()
+        ->and($this->repository->refresh()->pull_requests_synced_at)->toBeNull();
+});
+
+it('reads a pull request again when its checks change', function (string $event, array $payload): void {
+    PullRequest::factory()->create(['repo' => 'api', 'number' => 7, 'head_sha' => 'head', 'checks' => 'passing', 'github_updated_at' => '2026-01-01T00:00:00Z']);
+    answerWithPullRequestNode(githubPullRequestNode(['commits' => ['totalCount' => 3, 'nodes' => [['commit' => ['statusCheckRollup' => ['state' => 'FAILURE']]]]]]));
+
+    deliverPullRequestEvent($event, $payload);
+
+    expect(PullRequest::query()->sole()->checks)->toBe('failing');
+})->with([
+    'status' => ['status', ['sha' => 'head', 'state' => 'failure']],
+    'check suite' => ['check_suite', ['action' => 'completed', 'check_suite' => ['head_sha' => 'head', 'conclusion' => 'failure', 'pull_requests' => []]]],
+    'check run' => ['check_run', ['action' => 'completed', 'check_run' => ['head_sha' => 'head', 'conclusion' => 'failure', 'pull_requests' => []]]],
+]);

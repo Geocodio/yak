@@ -50,7 +50,18 @@
             "needsYouCount": 0
         },
         "reviewCount": 7,
-        "operationsPanel": null,
+        "operationsPanel": {
+            "counts": {
+                "repositories": 2,
+                "deployments": 0,
+                "prReviews": 3,
+                "observations": 0
+            },
+            "deploymentsRunning": 0,
+            "prReviewsOpen": 3,
+            "observationsNew": 0,
+            "tuningSuggestions": 0
+        },
         "setup": {
             "hasOwnAccount": false,
             "brokenAccount": null,
@@ -541,7 +552,7 @@
         "savedViews": []
     },
     "url": "/reviews",
-    "version": "5f457a7925c8cb315278c15ac0ea7678",
+    "version": "7925deee92066fd86f52b963c1ea31f7",
     "sharedProps": [
         "errors",
         "userActionRuns",

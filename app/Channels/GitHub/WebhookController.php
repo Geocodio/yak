@@ -525,7 +525,8 @@ class WebhookController extends Controller
 
         $repository = $this->resolveRepositoryFromPayload($request);
 
-        if ($repository === null || ! $repository->is_active) {
+        // A deactivated repository stays in the list, so its pull requests are kept fresh too.
+        if ($repository === null) {
             return;
         }
 

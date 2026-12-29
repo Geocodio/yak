@@ -32,13 +32,15 @@ type Options = {
     isWaiting: boolean;
     /** Reload only for an event that names one of the props. For a listener that sits on every page. */
     isNamedOnly?: boolean;
+    /** The broadcast to listen for. */
+    event?: 'remote.changed' | 'pull-requests.changed';
 };
 
 /**
  * Reloads only the named props when a `remote.changed` event arrives on the channel, and polls as a
  * fallback while the page waits, so a dead socket never leaves a skeleton up.
  */
-export function useLiveProps({ channel, props, isWaiting, isNamedOnly = false }: Options): void {
+export function useLiveProps({ channel, props, isWaiting, isNamedOnly = false, event = 'remote.changed' }: Options): void {
     const propsKey = props.join(',');
     const propsRef = useRef(props);
     propsRef.current = props;
@@ -56,8 +58,8 @@ export function useLiveProps({ channel, props, isWaiting, isNamedOnly = false }:
             return undefined;
         }
 
-        const onChanged = (event: { props?: string[] }) => {
-            const changed = (event.props ?? []).filter((name) => propsRef.current.includes(name));
+        const onChanged = (broadcast: { props?: string[] }) => {
+            const changed = (broadcast.props ?? []).filter((name) => propsRef.current.includes(name));
             if (changed.length === 0 && isNamedOnly) {
                 return;
             }
@@ -70,15 +72,15 @@ export function useLiveProps({ channel, props, isWaiting, isNamedOnly = false }:
                 router.reload({ only: propsRef.current });
             }
         };
-        const subscription = echo.private(channel).listen('.pusher:subscription_succeeded', onSubscribed).listen('.remote.changed', onChanged);
+        const subscription = echo.private(channel).listen('.pusher:subscription_succeeded', onSubscribed).listen(`.${event}`, onChanged);
         const release = holdChannel(channel);
 
         return () => {
-            subscription.stopListening('.remote.changed', onChanged);
+            subscription.stopListening(`.${event}`, onChanged);
             subscription.stopListening('.pusher:subscription_succeeded', onSubscribed);
             release();
         };
-    }, [channel, isNamedOnly]);
+    }, [channel, isNamedOnly, event]);
 
     useEffect(() => {
         if (!isWaiting) {
