@@ -226,7 +226,7 @@ it('costs nothing for a thread without a channel', function () {
     Queue::assertNothingPushed();
 });
 
-it('shows waiting and ends for a block that needs a person', function () {
+it('shows waiting and ends for a block that needs a person', function (ThreadBlockReason $reason) {
     activityRowFor($this->thread);
 
     $this->thread->update(['blocked_reason' => ThreadBlockReason::WaitingForSandbox]);
@@ -238,14 +238,14 @@ it('shows waiting and ends for a block that needs a person', function () {
         ->and(sentLiveActivityBroadcasts()[0]['aps']['content-state'])->toMatchArray(['state' => 'working', 'step' => 'Waiting for a sandbox'])
         ->and(DeviceLiveActivity::query()->count())->toBe(1);
 
-    $this->thread->update(['blocked_reason' => ThreadBlockReason::UsageLimit]);
+    $this->thread->update(['blocked_reason' => $reason]);
 
     $sent = sentLiveActivityBroadcasts();
     expect($sent)->toHaveCount(2)
         ->and($sent[1]['aps']['event'])->toBe('end')
         ->and($sent[1]['aps']['content-state']['state'])->toBe('needs_you')
         ->and(DeviceLiveActivity::query()->count())->toBe(0);
-});
+})->with([ThreadBlockReason::UsageLimit, ThreadBlockReason::ServerUnreachable]);
 
 it('deletes the activity rows of an end even without a channel', function () {
     $thread = Thread::factory()->create();
