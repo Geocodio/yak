@@ -183,3 +183,16 @@ it('keeps the list and says that GitHub did not answer when a read fails', funct
         ->and(Cache::has(PullRequestSync::failedKey($this->repository)))->toBeTrue()
         ->and($this->repository->refresh()->pull_requests_synced_at)->toBeNull();
 });
+
+it('reads a pull request again when its checks change', function (string $event, array $payload): void {
+    PullRequest::factory()->create(['repo' => 'api', 'number' => 7, 'head_sha' => 'head', 'checks' => 'passing', 'github_updated_at' => '2026-01-01T00:00:00Z']);
+    answerWithPullRequestNode(githubPullRequestNode(['commits' => ['totalCount' => 3, 'nodes' => [['commit' => ['statusCheckRollup' => ['state' => 'FAILURE']]]]]]));
+
+    deliverPullRequestEvent($event, $payload);
+
+    expect(PullRequest::query()->sole()->checks)->toBe('failing');
+})->with([
+    'status' => ['status', ['sha' => 'head', 'state' => 'failure']],
+    'check suite' => ['check_suite', ['action' => 'completed', 'check_suite' => ['head_sha' => 'head', 'conclusion' => 'failure', 'pull_requests' => []]]],
+    'check run' => ['check_run', ['action' => 'completed', 'check_run' => ['head_sha' => 'head', 'conclusion' => 'failure', 'pull_requests' => []]]],
+]);
