@@ -13,7 +13,7 @@ test('a question asks, work starts a thread and a search shows its results', () 
 });
 
 test('a wish for a thread about the conversation goes to Yak, which writes the thread', () => {
-    for (const text of ['Make a thread for that', 'please create a new thread for the docs search', 'make that into a thread', 'start another thread', 'Make me a thread for that', 'make a private thread for that', 'make this into its own thread', 'can you create us a new private thread', 'make a thread.', 'create a thread to fix the export']) {
+    for (const text of ['Make a thread for that', 'please create a new thread for the docs search', 'make that into a thread', 'start another thread', 'Make me a thread for that', 'make a private thread for that', 'make this into its own thread', 'can you create us a new private thread', 'make a thread.', 'create a thread to fix the export', 'make a thread in web-shop for that', 'create a thread on the login bug', 'make a thread now', 'add a thread for this']) {
         assert.equal(paletteOrder(text, [], true), 'ask', text);
         assert.equal(isWork(text), false, text);
     }
