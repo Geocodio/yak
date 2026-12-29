@@ -35,20 +35,25 @@ class ArmedMerges
      * the choice of the merge it replaces then stays. `$row` can be unsaved, for a pull request that no thread holds
      * ({@see ArmedMerge::rowWithoutThread()}).
      *
+     * GitHub says only in the check whether the person may merge, so a request from outside the pull request's thread
+     * leaves the merges of other people alone. The first one that merges ends the others.
+     *
      * @param  'menu'|'thread'  $source
      */
     public function arm(Thread $thread, ThreadRepository $row, User $user, ?string $headSha, ?string $method, string $source, bool $tellsOnly = false, ?bool $keepsOpen = null): ArmedMerge
     {
         $method ??= RepositoryMergeSettings::defaultMethod(RepositoryMergeSettings::forPage($row->repo, $thread), $user);
 
+        $isOutside = ! $row->exists || ! app(MergeOrder::class)->isInSet($thread, $row);
+
         // A merge attempt whose answer was lost can leave its choice on the row; this newer request replaces it.
-        if ($row->exists) {
+        if (! $isOutside) {
             $row->forceFill(['merge_keeps_open' => null, 'merged_by_user_id' => null])->save();
         }
 
         $waitsForReview = false;
 
-        foreach (ArmedMerge::query()->open()->ofPullRequest($row)->get() as $previous) {
+        foreach (ArmedMerge::query()->open()->ofPullRequest($row)->when($isOutside, fn ($query) => $query->askedBy($thread, $user))->get() as $previous) {
             // A merge that goes on with the next push keeps waiting for the review it waited for.
             $waitsForReview = $waitsForReview || ($headSha === null && $previous->waits_for_review);
             $keepsOpen ??= $previous->keeps_open;

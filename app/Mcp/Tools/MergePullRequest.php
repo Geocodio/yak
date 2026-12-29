@@ -9,6 +9,7 @@ use App\Models\ArmedMerge;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\User;
 use App\Services\Threads\PullRequests\ArmedMerges;
 use App\Services\Threads\PullRequests\MergeOrder;
 use App\Services\Threads\PullRequests\RepositoryMergeSettings;
@@ -16,6 +17,7 @@ use App\Services\Threads\Repos\ThreadGhIdentity;
 use App\Services\Threads\Reviews\ReviewLoop;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
+use Illuminate\Support\Facades\Gate;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -66,13 +68,13 @@ class MergePullRequest extends YakTool
         }
 
         $number = $request->get('number');
-        $row = $number === null ? $this->row($thread, $request->get('repo')) : $this->rowOfNumber($thread, $request->get('repo'), $number);
+        $row = $number === null ? $this->row($thread, $request->get('repo')) : $this->rowOfNumber($thread, $person, $request->get('repo'), $number);
         $isOutside = ! $row->exists || ! $this->mergeOrder->isInSet($thread, $row);
         $label = ($isOutside ? Repository::githubNameFor($row->repo) : '') . "#{$row->pull_request_number}";
 
         if ($request->get('cancel') === true) {
             $armed = ArmedMerge::query()->open()->ofPullRequest($row)
-                ->when($isOutside, fn ($query) => $query->where(fn ($own) => $own->where('thread_id', $thread->id)->orWhere('user_id', $person->id)))
+                ->when($isOutside, fn ($query) => $query->askedBy($thread, $person))
                 ->latest('id')->first() ?? throw new ToolRefused('No merge of that pull request is waiting.');
             $this->armedMerges->cancel($armed, $person);
 
@@ -114,10 +116,11 @@ class MergePullRequest extends YakTool
     }
 
     /**
-     * The pull request with this number: the row of the thread that holds it, or an unsaved one when no thread does.
+     * The pull request with this number: the row of the thread that holds it, or an unsaved one when no thread
+     * that the person can see does.
      * GitHub decides later, in the check, whether it exists and whether the person may merge it.
      */
-    private function rowOfNumber(Thread $thread, mixed $repo, mixed $number): ThreadRepository
+    private function rowOfNumber(Thread $thread, User $person, mixed $repo, mixed $number): ThreadRepository
     {
         $name = is_string($repo) && $repo !== '' ? $repo : $thread->repo;
         $slug = Repository::resolveFromGitHub(null, $name)->slug ?? $name;
@@ -135,6 +138,8 @@ class MergePullRequest extends YakTool
 
         $row = ArmedMerge::rowWithoutThread($slug, $number);
 
-        return $this->reviewLoop->rowOf((string) $row->pull_request_url) ?? $row;
+        $held = $this->reviewLoop->rowOf((string) $row->pull_request_url);
+
+        return $held?->thread !== null && Gate::forUser($person)->allows('view', $held->thread) ? $held : $row;
     }
 }

@@ -192,3 +192,25 @@ it('cancels from the card, and merges anyway at the commit the card showed', fun
     $this->deleteJson(route('threads.armed-merges.destroy', ['thread' => $elsewhere, 'armedMerge' => $again]))->assertNotFound();
     $this->deleteJson(route('threads.armed-merges.destroy', ['thread' => $thread, 'armedMerge' => $again]))->assertOk()->assertJsonPath('state', 'cancelled');
 });
+
+it('leaves a merge that somebody else asked for alone, because GitHub has not said yet that this person may merge', function () {
+    [$thread, $priya] = outsideMergeWorld();
+    $other = Thread::factory()->create(['repo' => 'acme/api']);
+    $row = ThreadRepository::factory()->for($other)->withPullRequest(42)->create(['repo' => 'acme/api', 'pull_request_url' => 'https://github.com/acme/api/pull/42', 'pull_request_head_sha' => 'fed456abc']);
+    $theirs = app(ArmedMerges::class)->arm($other, $row, User::factory()->create(), 'fed456abc', 'squash', 'menu');
+
+    askOutsideMerge($thread, $priya, ['number' => 42]);
+    Http::fake(['api.github.com/graphql' => Http::response(outsideMergeAnswer(permission: 'READ'))]);
+
+    expect(checkOutsideMerge()->state)->toBe('failed')
+        ->and($theirs->refresh()->state)->toBe('armed');
+});
+
+it('uses and tells nothing of a thread that the person cannot see', function () {
+    [$thread, $priya] = outsideMergeWorld();
+    $hidden = Thread::factory()->create(['repo' => 'acme/api', 'visibility' => 'private', 'owner_user_id' => User::factory()->create()->id]);
+    ThreadRepository::factory()->for($hidden)->withPullRequest(42)->create(['repo' => 'acme/api', 'pull_request_url' => 'https://github.com/acme/api/pull/42', 'pull_request_head_sha' => 'fed456abc']);
+
+    expect((string) askOutsideMerge($thread, $priya, ['number' => 42])->content())->toContain('on its current commit')->not->toContain('fed456a')
+        ->and(ArmedMerge::query()->sole()->thread_repository_id)->toBeNull();
+});

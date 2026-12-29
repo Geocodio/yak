@@ -90,6 +90,16 @@ class ArmedMerge extends Model
             : $query->whereNull('thread_repository_id')->where('repo', $row->repo)->where('pull_request_number', $row->pull_request_number);
     }
 
+    /**
+     * The merges that a request from outside the pull request's thread may end: those of the asking thread or person.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeAskedBy(Builder $query, Thread $thread, User $person): void
+    {
+        $query->where(fn (Builder $own) => $own->where('thread_id', $thread->id)->orWhere('user_id', $person->id));
+    }
+
     /** An unsaved row that stands for a pull request no thread holds. It must never be saved. */
     public static function rowWithoutThread(string $repo, int $number): ThreadRepository
     {
