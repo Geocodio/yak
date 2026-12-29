@@ -77,9 +77,12 @@ class DocsSearch
     }
 
     /**
-     * The sections that match by word stem, best first, and then those that match by the words as they are written, where the last
-     * one may be half typed. Only there: the start of a stem is the start of other words too, such as "set" from "settings" in "setup".
-     * They are not ranked together: a score depends on how rare the word is in its own table, and a stem is never rarer.
+     * The sections that match, in three groups with the best first in each:
+     * 1. By word stem.
+     * 2. By the words as they are written, where the last one may be half typed.
+     * 3. By word stem, where the last one may be half typed. It finds "connecting slac", but it stands last because the start of a
+     *    stem is the start of other words too, such as "set" from "settings" in "setup".
+     * The groups are not ranked together: a score depends on how rare the word is in its own table, and a stem is never rarer.
      *
      * @param  non-empty-list<string>  $words  only letters and digits, so none can be an operator once quoted
      * @return list<array{page: string, title: string, heading: string, anchor: string, snippet: string}>
@@ -88,7 +91,7 @@ class DocsSearch
     {
         $rows = [];
 
-        foreach (['stemmed' => '', 'written' => '*'] as $table => $lastWordEnd) {
+        foreach ([['stemmed', ''], ['written', '*'], ['stemmed', '*']] as [$table, $lastWordEnd]) {
             $statement = $index->prepare(<<<SQL
                 select page, title, heading, anchor, snippet({$table}, 4, ?, ?, '…', 16) as snippet
                 from {$table} where {$table} match ? order by bm25({$table}, 0, 10, 5, 0, 1) limit ?
