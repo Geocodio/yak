@@ -758,7 +758,7 @@ class ThreadList
             ->visibleTo($user)
             ->whereKey($threadIds)
             ->select('threads.*')
-            ->addSelect(['latest_run_id' => self::latestRunId()])
+            ->addSelect(['latest_run_id' => self::latestRunId(), 'plan_part_name' => self::planPartName()])
             ->withExists('shares as is_shared')
             ->with([
                 'creator:id,name,avatar_url',
@@ -1046,9 +1046,19 @@ class ThreadList
             ->select('threads.*')
             ->addSelect([
                 'latest_run_id' => self::latestRunId(),
-                'plan_part_name' => ThreadPlanPart::query()->select('name')->whereColumn('child_thread_id', 'threads.id')->limit(1),
+                'plan_part_name' => self::planPartName(),
             ])
             ->orderBy('id');
+    }
+
+    /**
+     * The name of a sub-thread's plan part, which `Thread::shortName()` reads.
+     *
+     * @return Builder<ThreadPlanPart>
+     */
+    private static function planPartName(): Builder
+    {
+        return ThreadPlanPart::query()->select('name')->whereColumn('child_thread_id', 'threads.id')->limit(1);
     }
 
     /**

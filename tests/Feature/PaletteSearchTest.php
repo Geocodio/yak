@@ -10,6 +10,7 @@ use App\Models\ThreadRepository;
 use App\Models\ThreadShare;
 use App\Models\User;
 use App\Models\YakTask;
+use Database\Factories\ThreadFactory;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -175,14 +176,15 @@ test('caps each list at 10', function () {
     expect($json['pullRequests'])->toHaveCount(10);
 });
 
-test('runs a fixed number of queries for 10 thread rows', function () {
+test('runs a fixed number of queries for 10 thread rows', function (bool $areSubThreads) {
     config(['cache.default' => 'database']);
     Cache::forgetDriver('database');
 
-    $count = function (int $rows): int {
+    $count = function (int $rows) use ($areSubThreads): int {
         Thread::query()->delete();
+        $parent = $areSubThreads ? Thread::factory()->create(['title' => 'main work']) : null;
         foreach (range(1, $rows) as $index) {
-            $thread = Thread::factory()->paused()->create(['title' => "perf {$index}", 'sandbox_state' => 'running', 'preview_hostname' => "t-perf{$index}.yak.test"]);
+            $thread = Thread::factory()->paused()->when($parent !== null, fn (ThreadFactory $factory) => $factory->child($parent))->create(['title' => "perf {$index}", 'sandbox_state' => 'running', 'preview_hostname' => "t-perf{$index}.yak.test"]);
             Cache::put("thread-preview:state:{$thread->id}", 'ready');
             ThreadRepository::factory()->withPullRequest($index)->create(['thread_id' => $thread->id]);
         }
@@ -201,7 +203,7 @@ test('runs a fixed number of queries for 10 thread rows', function () {
     $ten = $count(10);
 
     expect($ten)->toBe($one);
-});
+})->with(['main threads' => false, 'sub-threads' => true]);
 
 test('says where each thread stands, with the pull requests of an open and a closed thread', function () {
     $merged = Thread::factory()->create(['title' => 'stand merged']);
