@@ -98,7 +98,7 @@ export const stories = [
       ['With a public link', win('Who can open it', rows([[st('Opens', 'ok'), 'Teammates who are signed in to Yak'], [st('Opens', 'ok'), 'Anyone with the link, until it ends']]))]]) },
   { title: 'Idle previews hibernate', text: 'Previews stop after 15 minutes without traffic, and the next request starts them again.',
     hood: 'By default, at most six previews run at once. When a seventh is opened, the one that was used least recently makes room.',
-    scene: win('Life of a preview', steps([['The pull request opens', 'Yak creates the container, in up to 2 minutes'], ['15 minutes without a visitor', 'It hibernates and only uses disk'], ['Somebody opens it', 'Awake in 5 to 15 seconds'], ['The pull request closes', 'It is removed']])) },
+    scene: win('Life of a preview', steps([['The pull request opens', 'Yak creates the container, in up to 2 minutes'], ['15 minutes without a visitor', 'It hibernates and only uses disk'], ['Somebody opens it', 'Awake in 5 to 15 seconds'], ['The pull request closes, or 7 days without a visitor', 'It is removed']])) },
   { why: true, title: 'The recipe lives in the repository', text: 'How to start the app is written in one file on the default branch. A fix to that file reaches every preview.',
     hood: 'A pull request that changes the recipe is previewed with its own copy, so the change proves itself before it merges.',
     scene: term('.yak/preview.yml', `port: 8000\nhealth_probe_path: /up\ncold_start: |\n  cd /workspace\n  docker compose up -d\n  php artisan serve`) },
