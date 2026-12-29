@@ -10,6 +10,7 @@ use App\Events\TurnCompleted;
 use App\Jobs\AfterTurn\FinishFollowUpTurnJob;
 use App\Jobs\AfterTurn\FinishRunYakTurnJob;
 use App\Jobs\StartChildThreadJob;
+use App\Jobs\Threads\ResumeWaitingTurnJob;
 use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\SandboxEviction;
@@ -41,7 +42,7 @@ use Tests\Support\FakeSessionFileSync;
 beforeEach(function () {
     Process::fake();
     Sleep::fake();
-    Queue::fake();
+    Queue::fake()->except(ResumeWaitingTurnJob::class);
     app()->instance(SessionFileSync::class, new FakeSessionFileSync);
     config(['yak.threads.child_awake_limit' => 0, 'yak.threads.awake_cap' => 8, 'yak.threads.person_awake_cap' => 2, 'yak.threads.eviction_grace_minutes' => 10]);
 });

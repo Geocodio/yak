@@ -4,6 +4,7 @@ namespace App\DataTransferObjects;
 
 use App\Enums\TurnMessageState;
 use App\Services\ClaudeAccounts\AccountFailure;
+use App\Services\ClaudeAccounts\ClaudeApiError;
 
 final readonly class TurnTrackerChange
 {
@@ -19,6 +20,7 @@ final readonly class TurnTrackerChange
         public float $costDeltaUsd = 0.0,
         public bool $waitingOnBackgroundTask = false,
         public array $modelUsage = [],
+        public ?ClaudeApiError $apiError = null,
     ) {}
 
     public static function none(): self

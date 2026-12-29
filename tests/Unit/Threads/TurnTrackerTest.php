@@ -3,6 +3,7 @@
 use App\DataTransferObjects\TurnTrackerChange;
 use App\Enums\TurnMessageState;
 use App\Services\ClaudeAccounts\AccountFailureKind;
+use App\Services\ClaudeAccounts\ClaudeApiError;
 use App\Services\Threads\TurnTracker;
 use Carbon\CarbonImmutable;
 
@@ -231,13 +232,12 @@ it('ends immediately when the auth proxy refuses the placeholder', function () {
     expect($change->ended)->toBeTrue()->and($change->failure->kind)->toBe(AccountFailureKind::ProxyRejected);
 });
 
-it('does not fail the turn on a transient 429', function () {
+it('ends immediately, without blaming the account, when the API does not answer', function (int $status, ClaudeApiError $error) {
     $tracker = turnTrackerNew();
-    $change = $tracker->apply(turnTrackerResultLine(['is_error' => true, 'api_error_status' => 429]), turnTrackerAt(0));
+    $change = $tracker->apply(turnTrackerResultLine(['is_error' => true, 'api_error_status' => $status]), turnTrackerAt(0));
 
-    expect($change->ended)->toBeFalse()->and($change->failure)->toBeNull()->and($change->resultCount)->toBe(1);
-    expect($tracker->tick(turnTrackerAt(30))->ended)->toBeTrue();
-});
+    expect($change->ended)->toBeTrue()->and($change->failure)->toBeNull()->and($change->apiError)->toBe($error);
+})->with([[429, ClaudeApiError::RateLimited], [529, ClaudeApiError::Overloaded], [500, ClaudeApiError::ServerError]]);
 
 it('sums cost deltas across two results in one turn', function () {
     $tracker = turnTrackerNew();

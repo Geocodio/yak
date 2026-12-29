@@ -1,11 +1,11 @@
 import { Link, usePage } from '@inertiajs/react';
-import { BrandMarkIcon, Menu, Tooltip, cn } from '@geocodio/console-ui';
+import { Menu, Tooltip, cn } from '@geocodio/console-ui';
 import { BookOpen, Eye, GitPullRequest, House, Lightbulb, PanelLeftOpen, LayoutList, LogOut, Settings as SettingsIcon, Smartphone, Sparkles, Zap } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { YakButton } from '@/ask/YakButton';
 import type { RailPage, RailSection } from '@/components/shell/sections';
 import { isChangelogUnread } from '@/lib/changelogSeen';
-import { YAK_MARK } from '@/lib/brand';
+import { YakMarkFace } from '@/components/brand/YakMark';
 import { phoneApp } from '@/lib/phoneApp';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { changelog, home, ideas, observations, reviews } from '@/routes';
@@ -87,7 +87,7 @@ export function IconRail({ active, railPage = null, onSelect, onShowThreads }: {
         <div className="flex w-[52px] shrink-0 flex-col items-center gap-2 border-r border-hair py-3" data-testid="icon-rail">
             {props.hasAsk ? isWide && <YakButton place="rail" /> : (
                 <Link href={home.url()} aria-label="Yak home" className="mb-2 flex h-8 w-8 items-center justify-center" data-testid="app-brand">
-                    <BrandMarkIcon mark={YAK_MARK} size={22} />
+                    <YakMarkFace className="size-[22px]" />
                 </Link>
             )}
             {onShowThreads ? (

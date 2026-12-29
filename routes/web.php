@@ -192,6 +192,7 @@ use App\Http\Controllers\Threads\ThreadTaskActionController;
 use App\Http\Controllers\Threads\ThreadTeleportRequestController;
 use App\Http\Controllers\Threads\ThreadTitleController;
 use App\Http\Controllers\Threads\ThreadUsageLimitCheckController;
+use App\Http\Controllers\Threads\TryClaudeNowController;
 use App\Http\Controllers\Threads\WipRescueDismissController;
 use App\Http\Controllers\UsageCoverController;
 use App\Http\Controllers\UsageLimitsController;
@@ -517,6 +518,7 @@ Route::middleware(['auth'])->group(function () {
         ->middleware('thread.drive')
         ->name('threads.stop');
     Route::middleware('thread.drive')->group(function (): void {
+        Route::post('threads/{thread}/claude/try-now', TryClaudeNowController::class)->name('threads.claude.try-now');
         Route::get('threads/{thread}/people', ThreadPeopleController::class)->name('threads.people.index');
         Route::post('threads/{thread}/comments', [ThreadCommentController::class, 'store'])->name('threads.comments.store');
         Route::get('threads/{thread}/notes', [ThreadNoteController::class, 'index'])->name('threads.notes.index');
