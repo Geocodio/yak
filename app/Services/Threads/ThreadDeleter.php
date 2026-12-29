@@ -12,6 +12,7 @@ use App\Models\YakTask;
 use App\Services\Automations\AutomationOutcomes;
 use App\Services\Push\LiveActivities\LiveActivities;
 use App\Services\Push\Widgets\WidgetReloads;
+use App\Services\Sandboxes\LostServers;
 use App\Services\SessionStore\SessionStore;
 use App\Services\Threads\Contracts\BrokerStreams;
 use Illuminate\Support\Facades\DB;
@@ -51,7 +52,11 @@ class ThreadDeleter
         try {
             foreach ($threads as $member) {
                 app(ThreadTurns::class)->endForRemoval($member);
-                $this->sandbox->destroy($member, preserveWork: false);
+
+                // A server that never comes back must not keep the thread. A job deletes the container if it does.
+                app(LostServers::class)->isLost($member) && ! $member->sharesParentSandbox()
+                    ? $this->sandbox->abandon($member, isRemoval: true)
+                    : $this->sandbox->destroy($member, preserveWork: false);
 
                 if (! in_array($member->refresh()->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroyed], true)) {
                     throw new ThreadSandboxNotDestroyed;

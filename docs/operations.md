@@ -161,7 +161,7 @@ For a private thread with work that is not published, only its owner can rebuild
 
 The thread of an automation rebuilds by itself after 10 minutes (`YAK_SANDBOX_AUTOMATION_REBUILD_SECONDS`), except when a private thread has unpublished work or still waits for its owner to confirm that Yak may publish, or when the repository became public. Both times count from when Yak itself first finds no answer, so a restart of the main server gives up no sandbox. When the old server comes back after a rebuild, Yak deletes the old sandbox and ignores its output.
 
-A thread whose sandbox is on a silent server cannot be deleted. Rebuild it first, then delete it.
+A thread whose sandbox is on a silent server can be deleted, open or closed. Its sandbox goes when the server is back.
 
 Yak asks `yak-broker` whether a runner answers. When Incus hangs there while `yak-broker` still runs, the runner does not count as lost: threads there fail to start, and the notice does not show. Restart Incus on the runner. If that does not help, run `sudo systemctl stop yak-broker` there. After 2 minutes the runner counts as lost and its threads can be rebuilt.
 

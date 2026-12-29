@@ -10,6 +10,7 @@ use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
+use App\Enums\ThreadStatus;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
@@ -56,6 +57,7 @@ use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadChannel;
 use App\Services\Threads\ThreadCommands;
+use App\Services\Threads\ThreadDeleter;
 use App\Services\Threads\ThreadDriver;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadSandbox;
@@ -585,6 +587,25 @@ describe('the rebuild on another server', function (): void {
             ->and(saidToRunners($thread, 'turn'))->toHaveCount(1);
     });
 });
+
+test('a thread on a server that never comes back can be deleted with its sub-threads, also one that is closed or holds private work', function (ThreadStatus $status): void {
+    [$thread] = busyThreadOn(attributes: ['status' => $status, 'visibility' => ThreadVisibility::Private, 'unpushed_commits_error' => ThreadPublishGuard::HELD_MESSAGE]);
+    $child = ['parent_thread_id' => $thread->id, 'root_thread_id' => $thread->id];
+    [$research] = busyThreadOn(attributes: [...$child, 'kind' => ThreadKind::Research, 'sandbox_container' => $thread->sandbox_container]);
+    [$implement] = busyThreadOn(attributes: [...$child, 'kind' => ThreadKind::Implement]);
+    $containers = [$thread->sandbox_container, $implement->sandbox_container];
+    goesSilent();
+    test()->commands = [];
+
+    app(ThreadDeleter::class)->delete($thread);
+
+    expect(Thread::query()->withoutGlobalScopes()->whereKey([$thread->id, $research->id, $implement->id])->count())->toBe(0)
+        ->and(ranFor('runner-1:'))->toBe([]);
+
+    foreach ($containers as $container) {
+        Queue::assertPushed(DeleteUnnamedSandboxJob::class, fn (DeleteUnnamedSandboxJob $job): bool => $job->server === 'runner-1' && $job->container === $container);
+    }
+})->with([ThreadStatus::Open, ThreadStatus::Closed]);
 
 describe('what the old sandbox leaves behind', function (): void {
     /** @return list<string> the tokens that GitHub was asked to end */
