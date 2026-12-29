@@ -118,6 +118,26 @@ for (const [name, open] of [['a click', (row: Locator) => row.click()], ['the ke
     });
 }
 
+test('a page that reads itself again in the background while a click leaves it does not keep the thread from opening', async ({ yak, page }) => {
+    let showOpening = (): void => {};
+    const isCodeHeld = new Promise<void>((resolve) => (showOpening = resolve));
+    await page.route(/\/build\/assets\/Opening-.*\.js$/, async (route) => {
+        await isCodeHeld;
+        await route.fallback();
+    });
+    const { title, release, row } = await openList(yak, page);
+    await expect.poll(() => yak.live.hasSubscriber('private-user.1')).toBe(true);
+
+    await row.click();
+    yak.live.send('private-user.1', 'remote.changed', { props: ['myPullRequests'] });
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve))));
+    showOpening();
+
+    await expect(page.getByTestId('thread-opening').getByRole('heading')).toHaveText(title);
+    release();
+    await expect(page.getByTestId('thread-title')).toHaveText(title);
+});
+
 for (const [name, failure] of [['a server error', { status: 500, body: 'Server Error' }], ['a lost connection', null]] as const) {
     test(`${name} shows on the opening page, and Retry opens the thread`, async ({ yak, page }) => {
         const { title, answer, row } = await openList(yak, page);
