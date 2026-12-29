@@ -185,6 +185,16 @@ abstract class FinishThreadTurnJob implements ShouldQueue
             $threadSandbox->releaseHold($thread);
 
             $this->afterTurn();
+
+            // A released job has not done its sandbox work yet. The check reads the branch in the sandbox, so it comes before the removal.
+            if (! $isReleased) {
+                try {
+                    app(ConflictFixes::class)->afterTurn($run->refresh());
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            }
+
             $this->removeChildSandbox($run, $thread);
 
             // A wrong-repository verdict sends the task back to intake: its page continues in a thread that waits for a repository.
@@ -198,12 +208,6 @@ abstract class FinishThreadTurnJob implements ShouldQueue
 
             // A released job has not done its sandbox work yet, so its retry starts the queued turn instead.
             if (! $isReleased) {
-                try {
-                    app(ConflictFixes::class)->afterTurn($run->refresh());
-                } catch (\Throwable $e) {
-                    report($e);
-                }
-
                 try {
                     app(LiveActivities::class)->turnSettled($run);
                 } catch (\Throwable $e) {

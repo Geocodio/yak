@@ -1,6 +1,7 @@
 <?php
 
 use App\DataTransferObjects\RepositoryAccessResult;
+use App\Enums\ConflictFixState;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
 use App\Jobs\AfterTurn\FinishRunYakTurnJob;
@@ -96,6 +97,22 @@ it('a sub-thread in another repository opens its pull request before its sandbox
     runFinisher($run, FinishRunYakTurnJob::class);
 
     expect($pushesWhenRemoved)->toBe(1);
+});
+
+it('checks that a conflict fix holds the base branch before the sandbox goes', function () {
+    [, $run, $child] = endedSubThreadTurn(repository: ['ci_system' => 'none']);
+    $row = ThreadRepository::query()->updateOrCreate(['thread_id' => $child->id, 'repo' => $child->repo], [
+        ...ThreadRepository::factory()->withPullRequest(214)->raw(['thread_id' => $child->id, 'repo' => $child->repo]),
+        'branch' => 'yak/main-fix/docs', 'last_pushed_sha' => 'bbbbbbb2',
+        'conflict_fix_state' => ConflictFixState::Fixing, 'conflict_fix_run_id' => $run->id, 'conflict_fix_head_sha' => 'aaaaaaa1',
+    ]);
+    $sandboxes = app(SandboxManager::class);
+    $this->collaborators['sandbox']->shouldReceive('destroy')->once()->andReturnUsing(fn () => $sandboxes->destroy($child));
+
+    runFinisher($run, FinishRunYakTurnJob::class);
+
+    // A fix that counts as unresolved would keep the pushed commit here, and Yak would not try that commit again.
+    expect($row->refresh())->conflict_fix_state->toBeNull()->conflict_fix_head_sha->toBe('aaaaaaa1');
 });
 
 it('the sandbox goes also when the finisher fails', function () {
