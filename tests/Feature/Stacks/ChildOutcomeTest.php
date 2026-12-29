@@ -252,10 +252,10 @@ it('records outcomes from the turn events', function () {
     expect(StackThreadMessage::query()->pluck('kind')->all())->toBe([StackThreadMessageKind::Result, StackThreadMessageKind::Failure]);
 });
 
-it('notifies the owner on usage limit with generic text for private threads', function () {
+it('notifies the owner on usage limit with generic text for a thread that read a sensitive connection', function () {
     Mail::fake();
     $owner = User::factory()->create();
-    $root = Thread::factory()->private($owner)->ownedByDevice()->create(['title' => 'Secret migration plan']);
+    $root = readsSensitiveConnection(Thread::factory()->private($owner)->ownedByDevice()->create(['title' => 'Secret migration plan']));
     $child = Thread::factory()->child($root)->create(['name' => 'scout', 'blocked_reason' => ThreadBlockReason::UsageLimit]);
     YakTask::factory()->create(['thread_id' => $child->id]);
 

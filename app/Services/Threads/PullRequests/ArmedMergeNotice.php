@@ -14,7 +14,7 @@ use Throwable;
 
 /**
  * Tells the person who armed a merge what happened to it: a push, and a Slack direct message (an email when they have
- * no Slack direct messages). A private thread's email names nothing from the thread. A failed delivery never stops
+ * no Slack direct messages). The email of a thread that read a sensitive connection names nothing from it. A failed delivery never stops
  * the merge flow.
  */
 class ArmedMergeNotice
@@ -53,7 +53,7 @@ class ArmedMergeNotice
                 return;
             }
 
-            $emailText = $thread->isPrivate() ? ($armed->reason === 'ready' ? 'A pull request you asked Yak to merge is ready.' : 'A merge you asked Yak for needs you.') : $text;
+            $emailText = $this->guard->hidesContent($thread) ? ($armed->reason === 'ready' ? 'A pull request you asked Yak to merge is ready.' : 'A merge you asked Yak for needs you.') : $text;
 
             Mail::raw("{$emailText} {$link}", fn ($mail) => $mail->to($person->email)->subject($armed->reason === 'ready' ? 'Ready to merge' : 'Yak did not merge yet'));
         } catch (Throwable $exception) {

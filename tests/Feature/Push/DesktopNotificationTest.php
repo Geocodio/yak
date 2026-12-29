@@ -92,13 +92,13 @@ it('sends nothing when the toggle is off, the person is viewing, the thread is h
     Event::assertNotDispatched(DesktopNotificationBroadcast::class);
 })->with(['toggle', 'viewing', 'hidden', 'revoked']);
 
-it('shows a private thread to a Mac as private', function () {
+it('shows the title and message of a private thread to a Mac', function () {
     Event::fake([DesktopNotificationBroadcast::class]);
     Device::factory()->mac()->create(['user_id' => $this->user->id]);
 
-    sendDesktopPush(privateThreadOf($this->user, ['title' => 'Secret plan']), $this->user);
+    sendDesktopPush(privateThreadOf($this->user, ['title' => 'Plan the move']), $this->user);
 
-    Event::assertDispatched(DesktopNotificationBroadcast::class, fn (DesktopNotificationBroadcast $event): bool => $event->broadcastWith()['title'] === 'Private thread' && $event->broadcastWith()['body'] === 'Open Yak to read it.');
+    Event::assertDispatched(DesktopNotificationBroadcast::class, fn (DesktopNotificationBroadcast $event): bool => $event->broadcastWith()['title'] === 'Plan the move' && $event->broadcastWith()['body'] !== 'Open Yak to read it.');
 });
 
 it('sends nothing to a person with only a phone', function () {
