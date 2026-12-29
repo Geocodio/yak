@@ -208,7 +208,12 @@ export function useReviewQuestions({ repoSlug, number, userId }: { repoSlug: str
         isOnline,
         draftKey,
         ask: (spot, question) => start({ ...spot, question }),
-        askAgain: (question) => start({ place: question.place, quote: question.quote, question: question.question, insteadOf: question.id }),
+        askAgain: (question) => {
+            // A second click adds nothing while the first one is on its way.
+            if (!waiting.current.some((entry) => entry.insteadOf === question.id)) {
+                start({ place: question.place, quote: question.quote, question: question.question, insteadOf: question.id });
+            }
+        },
         sendAgain,
         readAgain: () => {
             setLoad('loading');

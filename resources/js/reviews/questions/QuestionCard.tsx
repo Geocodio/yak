@@ -68,7 +68,7 @@ export function QuestionCard({ review, question, onOpenPlace, showPlace = false,
                         <span>{question.failure ?? 'Yak could not answer.'} {question.retryAt !== null && `It works again ${formatMoment(question.retryAt)}. `}Your question is still here.</span>
                     </p>
                     <div className="flex flex-wrap items-center gap-2">
-                        <Button variant="secondary" className="h-7" disabled={!review.isOnline} onClick={() => review.askAgain(question)}>Ask again</Button>
+                        <Button variant="secondary" className="h-7" disabled={!review.isOnline || review.unsent.some((entry) => entry.insteadOf === question.id)} onClick={() => review.askAgain(question)}>Ask again</Button>
                         {question.isAccountProblem && <Link href={claudeAccounts.url()} className="text-muted underline underline-offset-[3px]">Pick another account</Link>}
                     </div>
                 </div>
