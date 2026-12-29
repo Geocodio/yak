@@ -4,9 +4,9 @@ import { NewThreadDialog } from '@/components/threads/start/NewThreadDialog';
 import type { StartMode } from '@/components/threads/start/startDraft';
 import { form as newThreadForm } from '@/routes/threads/new';
 import type { SharedProps } from '@/types/shared';
-import type { SharedFile } from '@/types/threads';
+import type { IdeaStart } from '@/types/threads';
 
-type OpenOptions = { prompt?: string; mode?: StartMode; repository?: string; pullRequest?: { repo: string; number: number }; idea?: { isPrivate: boolean; files: SharedFile[] } };
+type OpenOptions = { prompt?: string; mode?: StartMode; repository?: string; pullRequest?: { repo: string; number: number }; idea?: IdeaStart };
 type FormData = NonNullable<SharedProps['newThread']>;
 
 /**

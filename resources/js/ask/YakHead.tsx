@@ -6,7 +6,7 @@ export type YakMove = { name: 'tap' | 'hop' | 'shake'; /** A new number plays th
 type Props = {
     mood?: YakMood;
     move?: YakMove | null;
-    /** A drawing beside text stands still: only the yak in the shell lives. */
+    /** A drawing beside text stands still between its moves: only the yak in the shell lives. */
     isStill?: boolean;
     className?: string;
 };
@@ -27,14 +27,14 @@ export function YakHead({ mood = {}, move = null, isStill = false, className }: 
             return;
         }
 
-        const yak = new globalThis.Yak(svg.current, { quiet: true });
+        const yak = new globalThis.Yak(svg.current, { quiet: true, still: isStill });
         drawing.current = yak;
 
         return () => {
             yak.stop();
             drawing.current = null;
         };
-    }, []);
+    }, [isStill]);
 
     useEffect(() => {
         if (!isStill) {

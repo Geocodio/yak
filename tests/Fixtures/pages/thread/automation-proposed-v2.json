@@ -202,6 +202,7 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
@@ -515,6 +516,7 @@
         "openQuestions": [],
         "waitingForPlace": null,
         "sendRun": null,
+        "claudeWait": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": {
@@ -632,6 +634,7 @@
                     "reason": null
                 }
             },
+            "currentRules": null,
             "repositories": [
                 "acme/app"
             ]
@@ -667,6 +670,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",

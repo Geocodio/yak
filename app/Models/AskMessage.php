@@ -39,6 +39,7 @@ use Illuminate\Support\Facades\DB;
  * @property CarbonImmutable|null $seen_at When the person saw the answer, or that there is none.
  * @property string|null $send_key
  * @property list<int>|null $sensitive_connection_ids The sensitive connections whose data the answer can hold.
+ * @property array{title: string, description: string, repo: string|null, kind: 'fix'|'research'}|null $thread_draft The thread Yak prepared with its answer. The person starts it.
  * @property CarbonImmutable $created_at
  */
 class AskMessage extends Model
@@ -56,6 +57,7 @@ class AskMessage extends Model
             'answer' => 'encrypted',
             'page_path' => 'encrypted',
             'page_title' => 'encrypted',
+            'thread_draft' => 'encrypted:array',
             'failure' => AskFailure::class,
             'retry_at' => 'immutable_datetime',
             'attempts' => 'integer',

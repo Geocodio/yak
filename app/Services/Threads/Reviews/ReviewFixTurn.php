@@ -70,6 +70,7 @@ class ReviewFixTurn
             'repo' => $row->repo,
             'items' => $items,
             'requests' => $requests,
+            'earlierFixes' => ReviewAddressItem::fixesOf($url, array_values([...$keys, ...$requests->where('request', 'fix')->pluck('item_key')->all()])),
             'answers' => $answers['text'] ?? null,
             'rules' => ReviewAddressRules::text($thread),
         ])->render();

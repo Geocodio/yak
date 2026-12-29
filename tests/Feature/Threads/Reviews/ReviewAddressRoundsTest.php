@@ -150,6 +150,20 @@ function replyItems(object $test, string $sha = 'b72d4f1000'): array
     return [$fixedThread, $declinedThread];
 }
 
+it('closes the earlier copies of a finding that Yak decided not to fix, and answers only the last one', function (?string $request): void {
+    Queue::fake([FinishAddressRoundJob::class]);
+    $earlier = addressFinding($this->review, 'must_fix', [], githubCommentId: 7001);
+    $later = addressFinding($this->review, 'must_fix', ['repeats_finding_id' => $earlier->id], githubCommentId: 7002);
+    planItem($later, $this->run, ['status' => 'wont_fix', 'request' => $request, 'why' => 'Decided to leave it.', 'sha' => 'b72d4f1000']);
+
+    $bodies = sentReplies($this, finishRound($this));
+
+    expect(array_map(strval(...), array_keys($bodies)))->toBe(['7002'])
+        ->and($later->refresh()->resolution_status)->toBe(PrReviewFinding::STATUS_WONT_FIX)
+        ->and($earlier->refresh())->resolution_status->toBe(PrReviewFinding::STATUS_WONT_FIX)
+        ->comment->resolution_status->toBe(PrReviewFinding::STATUS_WONT_FIX);
+})->with(['by itself' => [null], 'after a revert' => ['revert']]);
+
 it('posts only fixed sentences in a limited thread, whatever reason the item holds', function (): void {
     DB::table('threads')->where('id', $this->thread->id)->update(['has_public_repo_limits' => true]);
     replyItems($this);

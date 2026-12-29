@@ -29,6 +29,9 @@
     # a limit it assumes the whole host, which it shares with MariaDB and
     # the sandboxes.
     memory: "{{ telemetryd_memory_limit }}"
+    # Docker's own default, but set here: without it Docker refuses to raise the memory limit of an existing
+    # container above its old swap limit.
+    memory_swap: "{{ (telemetryd_memory_limit | human_to_bytes) * 2 }}"
     volumes:
       - "{{ telemetryd_data_path }}:/var/lib/telemetryd"
     env:

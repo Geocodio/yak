@@ -254,7 +254,8 @@ it('stops git and leaves nothing behind when the script is terminated', function
     mkdir($temporary, 0777, true);
     mkdir($bin, 0777, true);
     $realGit = trim(Process::run(['bash', '-c', 'command -v git'])->output());
-    file_put_contents("{$bin}/git", "#!/bin/sh\ncase \" \$* \" in *\" add \"*) echo \$\$ > {$this->tempDir}/slow.pid; exec sleep 30 ;; esac\nexec {$realGit} \"\$@\"\n");
+    // The rename makes the file appear with the process id already in it, so the wait below never reads an empty one.
+    file_put_contents("{$bin}/git", "#!/bin/sh\ncase \" \$* \" in *\" add \"*) echo \$\$ > {$this->tempDir}/slow.tmp; mv {$this->tempDir}/slow.tmp {$this->tempDir}/slow.pid; exec sleep 30 ;; esac\nexec {$realGit} \"\$@\"\n");
     chmod("{$bin}/git", 0755);
 
     $process = Process::path($this->git->workspace)->env(['TMPDIR' => $temporary, 'PATH' => "{$bin}:" . getenv('PATH')])->start(['bash', '-c', CodeFingerprint::SCRIPT, 'yak-fingerprint', '.']);

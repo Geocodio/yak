@@ -129,6 +129,7 @@ class ReconcilePullRequestStateCommand extends Command
                 mergedAt: $pr['merged_at'] ?? null,
                 closedAt: $pr['closed_at'] ?? null,
                 via: 'reconcile',
+                mergedByLogin: $pr['merged_by']['login'] ?? null,
                 humanCommits: $humanCommits,
                 mergeCommitSha: $pr['merge_commit_sha'] ?? null,
             );
@@ -192,6 +193,7 @@ class ReconcilePullRequestStateCommand extends Command
                     mergedAt: $pr['merged_at'] ?? null,
                     closedAt: $pr['closed_at'] ?? null,
                     via: 'reconcile',
+                    mergedByLogin: $pr['merged_by']['login'] ?? null,
                 );
             } catch (Throwable $e) {
                 $this->reportFailure($e, ['pr_url' => $row->pull_request_url]);
@@ -243,6 +245,7 @@ class ReconcilePullRequestStateCommand extends Command
                     mergedAt: $pr['merged_at'] ?? null,
                     closedAt: $pr['closed_at'] ?? null,
                     via: 'reconcile',
+                    mergedByLogin: $pr['merged_by']['login'] ?? null,
                 );
             } catch (Throwable $e) {
                 $this->reportFailure($e, ['pr_url' => $review->pr_url]);

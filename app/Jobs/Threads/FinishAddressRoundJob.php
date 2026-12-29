@@ -15,6 +15,7 @@ use App\Models\Thread;
 use App\Services\ReviewCoverage;
 use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\Reviews\ReviewReplyBody;
+use App\Services\Threads\Reviews\WontFixFinding;
 use App\Services\Threads\ThreadPageRevision;
 use Illuminate\Support\Str;
 use Throwable;
@@ -133,8 +134,7 @@ class FinishAddressRoundJob extends ThreadActionJob
         }
 
         if ($isWontFix) {
-            $content = $sha === null ? null : rescue(fn (): ?string => $github->getFileContents($installationId, $repoFullName, $finding->file_path, $sha), null, false);
-            $content === null ? $finding->update(['resolution_status' => PrReviewFinding::STATUS_WONT_FIX]) : $finding->markWontFix($content);
+            app(WontFixFinding::class)->close($finding, $installationId, $repoFullName, $sha);
         }
 
         $comment = $finding->comment;

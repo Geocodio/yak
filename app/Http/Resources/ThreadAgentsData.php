@@ -7,6 +7,7 @@ use App\Models\ThreadAgent;
 use App\Models\ThreadAgentMessage;
 use App\Services\Stacks\StackListing;
 use App\Services\Threads\ThreadTurns;
+use App\Support\ToolCallText;
 
 /**
  * The Subagents panel of a thread in one tree: Claude itself (the root), the agents and workflows it
@@ -110,7 +111,7 @@ final class ThreadAgentsData
             'model' => $agent->model,
             'isBackground' => $agent->is_background,
             'status' => $agent->status->value,
-            'lastTool' => $agent->last_tool,
+            'lastTool' => $agent->last_tool === null ? null : ToolCallText::name($agent->last_tool),
             'lastToolTarget' => $agent->last_tool_target,
             'summary' => $agent->summary,
             'totalTokens' => (int) $agent->total_tokens,

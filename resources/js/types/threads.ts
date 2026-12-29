@@ -345,6 +345,9 @@ export type ThreadMilestone = {
     afterSequence: number;
 };
 
+/** The wait of a running turn while Claude's API does not answer; mirrors `App\Http\Resources\ThreadClaudeWaitData`. */
+export type ThreadClaudeWait = { summary: string; retryAt: string };
+
 /** Why a thread stopped; mirrors `App\Services\Tasks\TaskStopSummary`. `cancelled` is a cancelled head task. */
 export type ThreadStopped = { kind: 'needs_you' | 'yak_retrying' | 'yak_stopped' | 'cancelled'; summary: string; detail: string | null; nextStep: string; isWaitingForSetup: boolean; isSandboxOutOfMemory: boolean; isRestartedForUpdate: boolean; stoppedAt: string | null };
 
@@ -444,6 +447,8 @@ export type ThreadPageData = {
     card: 'question' | 'repository_question' | 'early_warning' | 'co_owner' | 'stopped' | 'ci_checks' | null;
     /** Web only: the GitHub checks behind the `ci_checks` card; null when the thread has none to show. */
     ciChecks: Fetched<ThreadCiChecks> | null;
+    /** Web only: set while the turn waits because Claude's API does not answer. */
+    claudeWait?: ThreadClaudeWait | null;
     /** Web only: the latest run of each action started on this thread, by kind. */
     actionRuns: Record<string, ActionRun>;
     /** Web only: the job that checks with GitHub the pull request or branch the thread continues, while it works or after it failed. */
@@ -811,7 +816,13 @@ export type LinearIssueCheck = { rowId: number; identifier: string; stateName: s
 export type LinearIssueSearchResult = Pick<LinearIssueLink, 'identifier' | 'title' | 'url' | 'stateName' | 'stateType'>;
 
 /** `ticket` is how the last try to make a ticket from the text ended; `isLimited` says that a public repository keeps Linear out. */
-export type ThreadIdea = { rest: IdeaRest | null; /** Where the ticket of each request stands, by file name; no entry while nobody asked for one. */ tickets: Record<string, 'running' | 'missing' | 'linked'>; isLimited: boolean };
+export type ThreadIdea = { rest: IdeaRest | null; /** Where the ticket of each request stands, by file name; no entry while nobody asked for one. */ tickets: Record<string, 'running' | 'missing' | 'linked'>; isLimited: boolean; builds: IdeaBuild[] };
+
+/** A build that was started from an idea. `isOver`: it or its pull request closed without a merge, so its request can be built again. */
+export type IdeaBuild = { key: string; /** Null when the viewer cannot open it. */ id: string | null; /** Null when it works in a repository the viewer cannot open. */ title: string | null; text: string; tone: string; /** The file it was started from, such as `build.md`. */ request: string | null; isOver: boolean };
+
+/** What the New thread form needs to know of the idea whose text it opens with. */
+export type IdeaStart = { id: string; request: string; /** The version of that file that the form opened with. */ version: number; isPrivate: boolean; files: SharedFile[] };
 
 /** The answer of a Linear route: a remote read the page polls until it is `ready`. */
 export type LinearAnswer<Data> = { state: 'loading' | 'ready' | 'refreshing' | 'unreachable'; data: Data | null; updatedAt: string | null; error: string | null };

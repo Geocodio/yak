@@ -34,7 +34,7 @@ function Answer({ html, text, pictures, isWriting }: { html: string; text: strin
 
     return answerParts(html).map((part, index) => {
         if ('html' in part) {
-            return <Prose key={index} html={part.html} className={cn('ask-answer', hasHeadline && index === 0 && 'ask-headline')} />;
+            return <Prose key={index} html={part.html} isStreaming={isWriting} className={cn('ask-answer', hasHeadline && index === 0 && 'ask-headline')} />;
         }
         const picture = pictures.find(({ id }) => id === part.pictureId);
 

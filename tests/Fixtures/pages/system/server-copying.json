@@ -25,8 +25,8 @@
             "needsYou": [],
             "threads": [
                 {
-                    "id": "gps7jx7w",
-                    "title": "Et autem sint laboriosam.",
+                    "id": "g14eck82",
+                    "title": "Magni aliquam sed quia.",
                     "repo": "acme/widgets",
                     "workType": "change",
                     "step": null,
@@ -213,6 +213,7 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/",
@@ -251,7 +252,7 @@
                 "templates": null,
                 "problem": null,
                 "problemCount": 0,
-                "placesSandboxes": true
+                "reviews": 0
             },
             {
                 "name": "runner-1",
@@ -278,7 +279,7 @@
                 },
                 "problem": null,
                 "problemCount": 0,
-                "placesSandboxes": false
+                "reviews": 0
             },
             {
                 "name": "runner-2",
@@ -305,7 +306,7 @@
                 },
                 "problem": null,
                 "problemCount": 0,
-                "placesSandboxes": false
+                "reviews": 0
             }
         ],
         "selected": "runner-1",
@@ -374,7 +375,7 @@
         ]
     },
     "url": "/system/servers/runner-1",
-    "version": "565749c3ac6025b615c712ccd8278d10",
+    "version": "e1648f45ff42e7894103e7a28ab7fa55",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -388,6 +389,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",

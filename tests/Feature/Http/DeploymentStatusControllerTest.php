@@ -1,44 +1,45 @@
 <?php
 
-use App\Enums\DeploymentStatus;
 use App\Models\BranchDeployment;
+use App\Models\Repository;
 use App\Models\User;
+use Tests\Support\VisibilityWorld;
 
-beforeEach(function () {
-    config()->set('yak.deployments.internal.ingress_ip_cidr', '0.0.0.0/0');
-});
-
-it('returns state=ready for a running deployment', function () {
-    BranchDeployment::factory()->running()->create(['hostname' => 'foo.yak.example.com']);
-
-    $this->actingAs(User::factory()->create())
-        ->getJson('/internal/deployments/status?host=foo.yak.example.com')
-        ->assertOk()
-        ->assertJson(['state' => 'ready']);
-});
-
-it('returns state=pending for a starting deployment', function () {
-    $d = BranchDeployment::factory()->pending()->create(['hostname' => 'foo.yak.example.com']);
-    $d->status = DeploymentStatus::Starting;
-    $d->save();
+it('reports the state of a deployment', function (array $attributes, array $expected, bool $hasDeploymentsOn = true) {
+    BranchDeployment::factory()->create([
+        'hostname' => 'foo.yak.example.com',
+        'repository_id' => Repository::factory()->state(['deployments_enabled' => $hasDeploymentsOn]),
+        ...$attributes,
+    ]);
 
     $this->actingAs(User::factory()->create())
         ->getJson('/internal/deployments/status?host=foo.yak.example.com')
         ->assertOk()
-        ->assertJson(['state' => 'pending']);
-});
+        ->assertExactJson($expected);
+})->with([
+    'running' => [['status' => 'running', 'failure_reason' => 'old'], ['state' => 'ready']],
+    'pending' => [['status' => 'pending'], ['state' => 'pending']],
+    'starting' => [['status' => 'starting'], ['state' => 'pending']],
+    'hibernated' => [['status' => 'hibernated'], ['state' => 'pending']],
+    'failed' => [['status' => 'failed', 'failure_reason' => 'boom'], ['state' => 'failed', 'reason' => 'boom']],
+    'failed without a reason' => [['status' => 'failed'], ['state' => 'failed']],
+    'destroying' => [['status' => 'destroying', 'pr_state' => 'open'], ['state' => 'failed']],
+    'destroyed, pull request open' => [['status' => 'destroyed', 'pr_state' => 'open'], ['state' => 'pending']],
+    'destroyed, pull request closed' => [['status' => 'destroyed', 'pr_state' => 'closed'], ['state' => 'failed']],
+    'destroyed, deployments off' => [['status' => 'destroyed', 'pr_state' => 'open'], ['state' => 'failed'], false],
+]);
 
-it('returns state=failed for a failed deployment', function () {
-    BranchDeployment::factory()->failed('boom')->create(['hostname' => 'foo.yak.example.com']);
+it('answers only for a preview that a signed-in person may see', function () {
+    $world = VisibilityWorld::build();
+    $status = fn (string $host) => $this->get('/internal/deployments/status?host=' . $host);
 
-    $this->actingAs(User::factory()->create())
-        ->getJson('/internal/deployments/status?host=foo.yak.example.com')
-        ->assertOk()
-        ->assertJson(['state' => 'failed', 'reason' => 'boom']);
-});
+    $status(VisibilityWorld::HOSTNAME)->assertUnauthorized();
 
-it('returns 404 for an unknown host', function () {
-    $this->actingAs(User::factory()->create())
-        ->getJson('/internal/deployments/status?host=no-such.yak.example.com')
-        ->assertStatus(404);
+    $this->actingAs($world->other);
+    $status(VisibilityWorld::HOSTNAME)->assertNotFound();
+    $status('ghost.test')->assertNotFound();
+
+    $this->actingAs($world->owner);
+    $status(VisibilityWorld::HOSTNAME)->assertOk()->assertExactJson(['state' => 'ready']);
+    $status('private-preview--api.test')->assertOk()->assertExactJson(['state' => 'ready']);
 });

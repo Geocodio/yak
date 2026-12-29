@@ -20,7 +20,7 @@ use Throwable;
 
 /**
  * Tells people about an automation: push when there is a thread to open, then Slack when the person
- * takes direct messages and Yak can find them there, else email. A private thread's email carries no text.
+ * takes direct messages and Yak can find them there, else email. The email of a thread that read a sensitive connection carries no text.
  */
 class AutomationNotice
 {
@@ -159,7 +159,7 @@ class AutomationNotice
                 $this->push->send(PushEvent::NeedsYou, $thread, [$person], $text);
             }
 
-            $this->sendByChat($person, $text, emailText: $thread?->isPrivate() ? 'An automation has something for you. Open Yak to read it.' : $text);
+            $this->sendByChat($person, $text, emailText: $thread !== null && $this->guard->hidesContent($thread) ? 'An automation has something for you. Open Yak to read it.' : $text);
         }
     }
 

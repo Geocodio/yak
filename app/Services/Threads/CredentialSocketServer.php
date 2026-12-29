@@ -117,6 +117,9 @@ class CredentialSocketServer
             return;
         }
 
+        // It takes over the mode of the listener, and then a request that arrives a moment later is refused.
+        socket_set_block($connection);
+
         try {
             $this->respond($connection);
         } finally {

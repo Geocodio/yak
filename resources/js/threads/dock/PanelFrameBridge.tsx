@@ -57,7 +57,7 @@ export function PanelFrameBridge({ threadId, onBack }: { threadId: string; /** G
                 return;
             }
             const shortcut = modifierShortcut(event);
-            // While Ask Yak is off its key stays with the browser, as on the page around the frame.
+            // On a page without Ask Yak its key stays with the browser, as on the page around the frame.
             const isModifierShortcut = shortcut !== null && (shortcut !== 'askYak' || hasAsk);
             const isPlainKey = !event.metaKey && !event.ctrlKey && !event.altKey && event.key.length === 1 && !isTypingTarget(event.target as HTMLElement | null);
             if (window.parent === window || (!isModifierShortcut && !isPlainKey)) {

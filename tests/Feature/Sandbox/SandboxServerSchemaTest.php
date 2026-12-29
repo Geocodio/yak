@@ -37,6 +37,10 @@ it('stores a sandbox host on tasks and warmups and indexes it on threads', funct
         ->and(Schema::hasIndex('threads', ['sandbox_host', 'sandbox_state']))->toBeTrue();
 });
 
+it('indexes the container of a thread, so an update by container locks only the threads that share it', function () {
+    expect(Schema::hasIndex('threads', ['sandbox_container']))->toBeTrue();
+});
+
 it('moves a thread with a free label to local when the migration runs again', function () {
     $thread = Thread::factory()->create(['sandbox_host' => 'my-remote']);
     $other = Thread::factory()->create(['sandbox_host' => null]);

@@ -99,7 +99,7 @@ export function RepositoryQuestionCard({ threadId, question, sourceKey, canCance
                             disabled={isDisabled}
                             onClick={() => toggle(option)}
                             className={cn(
-                                'flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-control border px-3 py-2.5 text-left text-[13px] transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none sm:min-h-0',
+                                'flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-control border px-3 py-2.5 text-left text-[13px] transition-colors duration-150 focus-visible:outline-offset-0 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none sm:min-h-0',
                                 isSelected ? 'border-accent bg-accent-soft' : 'border-hair bg-panel hover:bg-panel-2',
                             )}
                             data-testid="repository-option"
@@ -122,7 +122,7 @@ export function RepositoryQuestionCard({ threadId, question, sourceKey, canCance
                                 aria-expanded={isOtherOpen}
                                 disabled={isDisabled}
                                 onClick={() => setIsOtherOpen((current) => !current)}
-                                className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 px-3 py-2.5 text-left text-[13px] focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0"
+                                className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 px-3 py-2.5 text-left text-[13px] focus-visible:outline-offset-0 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0"
                                 data-testid="repository-other"
                             >
                                 <ChevronDown className={cn('size-4 shrink-0 text-muted transition-transform duration-150 motion-reduce:transition-none', isOtherOpen && 'rotate-180')} aria-hidden />
