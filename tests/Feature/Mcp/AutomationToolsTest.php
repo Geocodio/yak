@@ -23,158 +23,117 @@ function automationTool(string $tool, array $arguments, ?User $person, ?Thread $
     return [$response->isError(), (string) $response->content()];
 }
 
-beforeEach(function () {
-    $this->ana = User::factory()->create(['name' => 'Ana Example']);
-    $this->ben = User::factory()->create(['name' => 'Ben Example']);
-    $this->admin = User::factory()->admin()->create();
-});
+it('keeps a private automation of someone else hidden, and runs nothing the person may not run', function () {
+    [$ana, $ben] = User::factory()->count(2)->create();
+    $admin = User::factory()->admin()->create();
+    $team = Automation::factory()->active()->create(['name' => 'weekly-report', 'created_by_user_id' => $ben->id]);
+    $own = Automation::factory()->active()->create(['name' => 'my-private', 'is_private' => true, 'created_by_user_id' => $ana->id]);
+    $other = Automation::factory()->active()->create(['name' => 'ben-private', 'is_private' => true, 'created_by_user_id' => $ben->id, 'prompt' => 'secret prompt']);
+    $off = Automation::factory()->create(['created_by_user_id' => $ben->id, 'is_draft' => false, 'is_active' => false]);
+    $this->mock(AutomationRunner::class)->shouldNotReceive('start');
+    $run = fn (Automation $automation, User $person, ?string $revision = null): array => automationTool(RunAutomation::class, ['automation' => $automation->public_id, 'revision' => $revision ?? $automation->fresh()->revision()], $person);
 
-it('lists team automations and own private ones, and hides the private ones of others', function () {
-    $team = Automation::factory()->active()->create(['name' => 'weekly-report', 'created_by_user_id' => $this->ben->id]);
-    $own = Automation::factory()->active()->create(['name' => 'my-private', 'is_private' => true, 'created_by_user_id' => $this->ana->id]);
-    $other = Automation::factory()->active()->create(['name' => 'ben-private', 'is_private' => true, 'created_by_user_id' => $this->ben->id]);
-
-    [$isError, $text] = automationTool(ListAutomations::class, [], $this->ana);
+    [$isError, $text] = automationTool(ListAutomations::class, [], $ana);
 
     expect($isError)->toBeFalse()
         ->and($text)->toContain($team->public_id, $own->public_id, $team->fresh()->revision())
-        ->and($text)->not->toContain($other->public_id, 'ben-private');
-});
+        ->and($text)->not->toContain($other->public_id)->not->toContain('ben-private')->not->toContain('secret prompt');
 
-it('shows an admin only the name of a private automation of someone else', function () {
-    $other = Automation::factory()->active()->create(['name' => 'ben-private', 'is_private' => true, 'created_by_user_id' => $this->ben->id, 'prompt' => 'secret prompt']);
-
-    [, $text] = automationTool(ListAutomations::class, [], $this->admin);
-
-    expect($text)->toContain('ben-private', 'details are hidden')->not->toContain($other->revision());
-
-    [$isError, $runs] = automationTool(AutomationRuns::class, ['automation' => $other->public_id], $this->admin);
-    expect($isError)->toBeTrue()->and($runs)->toContain('private');
-});
-
-it('lists the runs of an automation with a thread only when the person may open it', function () {
-    $automation = Automation::factory()->active()->create(['created_by_user_id' => $this->ben->id]);
-    $open = Thread::factory()->create();
-    $closed = Thread::factory()->private($this->ben)->create();
-    AutomationRun::factory()->create(['automation_id' => $automation->id, 'state' => AutomationRunState::Result, 'headline' => 'Report is ready', 'thread_id' => $open->id]);
-    AutomationRun::factory()->create(['automation_id' => $automation->id, 'state' => AutomationRunState::Result, 'headline' => 'Hidden finding', 'thread_id' => $closed->id]);
-
-    [$isError, $text] = automationTool(AutomationRuns::class, ['automation' => $automation->public_id, 'limit' => 5], $this->ana);
-
-    expect($isError)->toBeFalse()->and($text)->toContain('Report is ready', $open->public_id)->not->toContain('Hidden finding', $closed->public_id);
-});
-
-it('does not find an automation the person may not see', function () {
-    $other = Automation::factory()->active()->create(['is_private' => true, 'created_by_user_id' => $this->ben->id]);
-
-    [$isError, $text] = automationTool(AutomationRuns::class, ['automation' => $other->public_id], $this->ana);
+    [$isError, $text] = automationTool(AutomationRuns::class, ['automation' => $other->public_id], $ana);
 
     expect($isError)->toBeTrue()->and($text)->toContain('list_automations');
-});
 
-it('refuses all three tools when no person is behind the turn', function (string $tool, array $arguments) {
-    [$isError, $text] = automationTool($tool, $arguments, null, Thread::factory()->create());
+    [, $text] = automationTool(ListAutomations::class, [], $admin);
 
-    expect($isError)->toBeTrue()->and($text)->toContain('No person');
-})->with([
-    'list' => [ListAutomations::class, []],
-    'runs' => [AutomationRuns::class, ['automation' => 'x']],
-    'run' => [RunAutomation::class, ['automation' => 'x', 'revision' => 'y']],
-]);
+    expect($text)->toContain('ben-private', 'details are hidden')->not->toContain($other->fresh()->revision())->not->toContain('secret prompt');
 
-it('runs an automation the person may run and answers with the thread', function () {
-    $automation = Automation::factory()->active()->create(['created_by_user_id' => $this->ana->id, 'is_private' => true]);
-    $thread = Thread::factory()->create();
-    app(ThreadParticipants::class)->record($thread, $this->ben);
-    $this->mock(AutomationRunner::class, fn ($mock) => $mock->shouldReceive('tryRepository')->andReturnNull())->shouldReceive('start')->once()->withArgs(fn (...$arguments) => $arguments[0]->is($automation) && $arguments[1] === AutomationRunReason::Manual && $arguments[6]->is($this->ana) && $arguments[11] === true)
-        ->andReturn(AutomationRun::factory()->create(['automation_id' => $automation->id, 'state' => AutomationRunState::Running, 'thread_id' => $thread->id]));
+    [$isError, $text] = automationTool(AutomationRuns::class, ['automation' => $other->public_id], $admin);
 
-    [$isError, $text] = automationTool(RunAutomation::class, ['automation' => $automation->public_id, 'revision' => $automation->fresh()->revision()], $this->ana);
+    expect($isError)->toBeTrue()->and($text)->toContain('private');
 
-    expect($text)->toContain($thread->public_id)->and($isError)->toBeFalse();
-    expect(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'action')->latest('sequence')->first()->payload)
-        ->toMatchArray(['kind' => 'automation.run', 'text' => $automation->name]);
-});
+    [$isError, $text] = $run($other, $admin);
 
-it('refuses a stale revision and starts nothing', function () {
-    $automation = Automation::factory()->active()->create(['created_by_user_id' => $this->ana->id]);
-    $this->mock(AutomationRunner::class)->shouldNotReceive('start');
+    expect($isError)->toBeTrue()->and($text)->toContain('may not run');
 
-    [$isError, $text] = automationTool(RunAutomation::class, ['automation' => $automation->public_id, 'revision' => 'old'], $this->ana);
+    [$isError, $text] = $run($off, $ana);
+
+    expect($isError)->toBeTrue()->and($text)->toContain('may not run');
+
+    [$isError, $text] = $run($own, $ana, 'old');
 
     expect($isError)->toBeTrue()->and($text)->toBe('The automation changed. Call list_automations for the current revision.');
 });
 
-it('refuses to run an automation of another person that is turned off', function () {
-    $automation = Automation::factory()->create(['created_by_user_id' => $this->ben->id, 'is_draft' => false, 'is_active' => false]);
-    $this->mock(AutomationRunner::class)->shouldNotReceive('start');
+it('gives the headline and thread of a run only to a caller that may read that thread', function () {
+    [$ana, $ben] = User::factory()->count(2)->create();
+    $automation = Automation::factory()->active()->create(['created_by_user_id' => $ben->id]);
+    $open = Thread::factory()->create();
+    $closed = Thread::factory()->private($ben)->create();
+    $mine = Thread::factory()->private($ana)->create();
 
-    [$isError] = automationTool(RunAutomation::class, ['automation' => $automation->public_id, 'revision' => $automation->fresh()->revision()], $this->ana);
+    // The run of the own private thread is the last one, which list_automations shows.
+    foreach (['Report is ready' => $open, 'Hidden finding' => $closed, 'Private finding' => $mine] as $headline => $thread) {
+        AutomationRun::factory()->create(['automation_id' => $automation->id, 'state' => AutomationRunState::Result, 'headline' => $headline, 'thread_id' => $thread->id]);
+    }
 
-    expect($isError)->toBeTrue();
-});
-
-it('does not run a private automation of someone else', function () {
-    $automation = Automation::factory()->active()->create(['is_private' => true, 'created_by_user_id' => $this->ben->id]);
-    $this->mock(AutomationRunner::class)->shouldNotReceive('start');
-
-    [$isError, $text] = automationTool(RunAutomation::class, ['automation' => $automation->public_id, 'revision' => $automation->fresh()->revision()], $this->admin);
-
-    expect($isError)->toBeTrue()->and($text)->toContain('may not run');
-});
-
-it('names the thread of a run only to a person who may open it', function () {
-    $automation = Automation::factory()->active()->create(['created_by_user_id' => $this->ana->id, 'is_private' => true]);
-    $closed = Thread::factory()->private($this->ben)->create();
-    $this->mock(AutomationRunner::class, fn ($mock) => $mock->shouldReceive('tryRepository')->andReturnNull())->shouldReceive('start')->once()
-        ->andReturn(AutomationRun::factory()->create(['automation_id' => $automation->id, 'state' => AutomationRunState::Running, 'thread_id' => $closed->id]));
-
-    [$isError, $text] = automationTool(RunAutomation::class, ['automation' => $automation->public_id, 'revision' => $automation->fresh()->revision()], $this->ana);
-
-    expect($isError)->toBeFalse()->and($text)->toStartWith('Started run')->not->toContain($closed->public_id);
-});
-
-it('answers a skipped run as an error', function () {
-    $automation = Automation::factory()->active()->create(['created_by_user_id' => $this->ana->id, 'is_private' => true]);
-    $this->mock(AutomationRunner::class, fn ($mock) => $mock->shouldReceive('tryRepository')->andReturnNull())->shouldReceive('start')->once()
-        ->andReturn(AutomationRun::factory()->create(['automation_id' => $automation->id, 'state' => AutomationRunState::Skipped, 'headline' => 'It changed a moment ago.']));
-
-    [$isError, $text] = automationTool(RunAutomation::class, ['automation' => $automation->public_id, 'revision' => $automation->fresh()->revision()], $this->ana);
-
-    expect($isError)->toBeTrue()->and($text)->toBe('It changed a moment ago.');
-});
-
-it('answers a run whose steps go first as started', function () {
-    $automation = Automation::factory()->active()->create(['created_by_user_id' => $this->ana->id, 'is_private' => true]);
-    $this->mock(AutomationRunner::class, fn ($mock) => $mock->shouldReceive('tryRepository')->andReturnNull())->shouldReceive('start')->once()
-        ->andReturn($run = AutomationRun::factory()->create(['automation_id' => $automation->id, 'state' => AutomationRunState::Waiting]));
-
-    [$isError, $text] = automationTool(RunAutomation::class, ['automation' => $automation->public_id, 'revision' => $automation->fresh()->revision()], $this->ana);
-
-    expect($isError)->toBeFalse()->and($text)->toBe("Started run {$run->id} of {$automation->name}. Its steps run first, then its thread opens.");
-});
-
-it('gives the dashboard link to the thread of a run only to a person who may open it', function () {
-    $automation = Automation::factory()->active()->create(['created_by_user_id' => $this->ana->id, 'is_private' => true]);
-    $closed = Thread::factory()->private($this->ben)->create();
-    $this->mock(AutomationRunner::class, fn ($mock) => $mock->shouldReceive('tryRepository')->andReturnNull())->shouldReceive('start')->once()
-        ->andReturn(AutomationRun::factory()->create(['automation_id' => $automation->id, 'state' => AutomationRunState::Running, 'thread_id' => $closed->id]));
-
-    $this->actingAs($this->ana)->post(route('automations.run-now', $automation), ['revision' => $automation->fresh()->revision()])
-        ->assertSessionHas('success')->assertSessionMissing('flashLink');
-});
-
-it('hides the headline and thread of a run from a calling thread that may not read that thread', function () {
-    $automation = Automation::factory()->active()->create(['created_by_user_id' => $this->ben->id]);
-    $mine = Thread::factory()->private($this->ana)->create();
-    AutomationRun::factory()->create(['automation_id' => $automation->id, 'state' => AutomationRunState::Result, 'headline' => 'Private finding', 'thread_id' => $mine->id]);
     $caller = Thread::factory()->create();
 
-    [, $fromDevice] = automationTool(AutomationRuns::class, ['automation' => $automation->public_id], $this->ana);
-    [, $fromThread] = automationTool(AutomationRuns::class, ['automation' => $automation->public_id], $this->ana, $caller);
-    [, $listed] = automationTool(ListAutomations::class, [], $this->ana, $caller);
+    [$isError, $fromDevice] = automationTool(AutomationRuns::class, ['automation' => $automation->public_id, 'limit' => 5], $ana);
+    [, $fromThread] = automationTool(AutomationRuns::class, ['automation' => $automation->public_id], $ana, $caller);
+    [, $listed] = automationTool(ListAutomations::class, [], $ana, $caller);
 
-    expect($fromDevice)->toContain('Private finding', $mine->public_id)
-        ->and($fromThread)->not->toContain('Private finding', $mine->public_id)
-        ->and($listed)->not->toContain('Private finding', $mine->public_id);
+    expect($isError)->toBeFalse()
+        ->and($fromDevice)->toContain('Report is ready', $open->public_id, 'Private finding', $mine->public_id)->not->toContain('Hidden finding')->not->toContain($closed->public_id)
+        ->and($fromThread)->toContain('Report is ready', $open->public_id)->not->toContain('Private finding')->not->toContain($mine->public_id)->not->toContain('Hidden finding')->not->toContain($closed->public_id)
+        ->and($listed)->toContain($automation->public_id)->not->toContain('Private finding')->not->toContain($mine->public_id);
+});
+
+it('refuses all three tools when no person is behind the turn', function () {
+    $from = Thread::factory()->create();
+
+    foreach ([ListAutomations::class => [], AutomationRuns::class => ['automation' => 'x'], RunAutomation::class => ['automation' => 'x', 'revision' => 'y']] as $tool => $arguments) {
+        [$isError, $text] = automationTool($tool, $arguments, null, $from);
+
+        expect($isError)->toBeTrue($tool)->and($text)->toContain('No person');
+    }
+});
+
+it('runs an automation the person may run and names its thread only to a person who may open it', function () {
+    [$ana, $ben] = User::factory()->count(2)->create();
+    $automation = Automation::factory()->active()->create(['created_by_user_id' => $ana->id, 'is_private' => true]);
+    $thread = Thread::factory()->create();
+    app(ThreadParticipants::class)->record($thread, $ben);
+    $closed = Thread::factory()->private($ben)->create();
+    $result = fn (AutomationRunState $state, array $attributes = []): AutomationRun => AutomationRun::factory()->create(['automation_id' => $automation->id, 'state' => $state, ...$attributes]);
+    $running = $result(AutomationRunState::Running, ['thread_id' => $thread->id]);
+    $unseen = $result(AutomationRunState::Running, ['thread_id' => $closed->id]);
+    $skipped = $result(AutomationRunState::Skipped, ['headline' => 'It changed a moment ago.']);
+    $waiting = $result(AutomationRunState::Waiting);
+    $runner = $this->mock(AutomationRunner::class);
+    $runner->shouldReceive('tryRepository')->andReturnNull();
+    $runner->shouldReceive('start')->times(5)
+        ->withArgs(fn (...$arguments) => $arguments[0]->is($automation) && $arguments[1] === AutomationRunReason::Manual && $arguments[6]->is($ana) && $arguments[11] === true)
+        ->andReturn($running, $unseen, $skipped, $waiting, $unseen);
+    $arguments = ['automation' => $automation->public_id, 'revision' => $automation->fresh()->revision()];
+
+    [$isError, $text] = automationTool(RunAutomation::class, $arguments, $ana);
+
+    expect($isError)->toBeFalse()->and($text)->toContain($thread->public_id);
+    expect(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'action')->latest('sequence')->first()->payload)
+        ->toMatchArray(['kind' => 'automation.run', 'text' => $automation->name]);
+
+    [$isError, $text] = automationTool(RunAutomation::class, $arguments, $ana);
+
+    expect($isError)->toBeFalse()->and($text)->toStartWith('Started run')->not->toContain($closed->public_id);
+
+    [$isError, $text] = automationTool(RunAutomation::class, $arguments, $ana);
+
+    expect($isError)->toBeTrue()->and($text)->toBe('It changed a moment ago.');
+
+    [$isError, $text] = automationTool(RunAutomation::class, $arguments, $ana);
+
+    expect($isError)->toBeFalse()->and($text)->toBe("Started run {$waiting->id} of {$automation->name}. Its steps run first, then its thread opens.");
+
+    $this->actingAs($ana)->post(route('automations.run-now', $automation), ['revision' => $arguments['revision']])
+        ->assertSessionHas('success')->assertSessionMissing('flashLink');
 });

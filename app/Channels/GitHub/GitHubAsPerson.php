@@ -190,7 +190,7 @@ GRAPHQL;
                 return null;
             }
 
-            throw new GitHubRequestFailed(is_string($error['message'] ?? null) ? $error['message'] : (is_string($json['message'] ?? null) ? $json['message'] : 'GitHub did not answer (HTTP ' . $response->status() . ').'));
+            throw new GitHubRequestFailed(is_string($error['message'] ?? null) ? $error['message'] : (is_string($json['message'] ?? null) ? $json['message'] : 'GitHub did not answer (HTTP ' . $response->status() . ').'), isForbidden: ($error['type'] ?? null) === 'FORBIDDEN');
         }
 
         $reviews = $pullRequest['latestOpinionatedReviews']['nodes'] ?? [];

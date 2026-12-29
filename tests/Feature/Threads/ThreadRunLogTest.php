@@ -8,6 +8,7 @@ use App\Models\ThreadEvent;
 use App\Models\ThreadShare;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\ThreadEventProjector;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -399,4 +400,28 @@ it('names a compaction in the run log instead of calling it a session start', fu
         'Compacted with /compact · 158,400 → 21,543 tokens',
         'Compacted automatically',
     ]);
+});
+
+it('says that Claude Code tries again, not that a session started', function () {
+    $thread = Thread::factory()->create();
+    $run = logRun($thread, 1);
+    logEntry($thread, 2, ['role' => 'system', 'subtype' => 'api_retry', 'cause' => 'overloaded', 'attempt' => 4, 'maxRetries' => 10]);
+
+    $response = $this->actingAs(User::factory()->create())->getJson("/threads/{$thread->public_id}/runs/{$run->id}/log")->assertOk();
+
+    expect($response->json('entries.0.text'))->toBe("Claude's API is overloaded. Trying again (4 of 10)");
+});
+
+it('gives the reason at a wait for Claude, and keeps the plain words for another error', function () {
+    $thread = Thread::factory()->create();
+    $run = logRun($thread, 1);
+
+    foreach ([529 => 'API Error: 529 Overloaded', 400 => 'API Error: 400 Bad request'] as $status => $text) {
+        $line = ['type' => 'result', 'subtype' => 'success', 'is_error' => true, 'api_error_status' => $status, 'result' => $text];
+        logEntry($thread, $status, app(ThreadEventProjector::class)->project($line)[0]['data']);
+    }
+
+    $response = $this->actingAs(User::factory()->create())->getJson("/threads/{$thread->public_id}/runs/{$run->id}/log")->assertOk();
+
+    expect(array_column($response->json('entries'), 'text'))->toBe(['The run ended with an error', "Claude's API was overloaded and did not answer"]);
 });

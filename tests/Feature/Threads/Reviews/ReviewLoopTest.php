@@ -29,6 +29,7 @@ use App\Models\YakTask;
 use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\Reviews\ReviewLoopActions;
 use App\Services\Threads\ThreadBusy;
+use App\Services\Threads\ThreadReviews;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use Illuminate\Support\Facades\Bus;
@@ -113,17 +114,16 @@ it('gives the round back when the turn could not start, and tries again at the n
         ->and(($this->row)()->review_stopped_for)->toBeNull();
 });
 
-it('does not start a fourth round and stores why', function (): void {
-    ($this->row)()->update(['review_rounds' => 3]);
+it('stops at the round limit, also for findings nobody tried, and stores why', function (): void {
+    ($this->row)()->update(['review_rounds' => ReviewLoop::MAX_ROUNDS]);
 
     expect(($this->loop)()->advance($this->url))->toBeNull()
         ->and(loopRuns($this->thread))->toBe(0)
         ->and(($this->row)()->review_stopped_for)->toBe('rounds');
 });
 
-it('stops when a finding returns that an earlier fix turn marked fixed', function (): void {
-    ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => 'finding:9001', 'status' => 'fixed', 'task_run_id' => TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'completed'])->id]);
-    $this->finding->update(['repeats_finding_id' => 9001]);
+it('asks a person about a finding that two fixes did not solve', function (): void {
+    returnedFinding($this);
 
     expect(($this->loop)()->advance($this->url))->toBeNull()
         ->and(($this->row)()->review_stopped_for)->toBe('returned');
@@ -335,8 +335,7 @@ it('does not start a failed review again because of an ordinary message', functi
 });
 
 it('takes a finding that came back when a person presses Try again', function (): void {
-    ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => 'finding:9001', 'status' => 'fixed', 'task_run_id' => TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'completed'])->id]);
-    $this->finding->update(['repeats_finding_id' => 9001]);
+    returnedFinding($this);
 
     ($this->loop)()->advance($this->url);
     expect(($this->row)()->review_stopped_for)->toBe('returned');
@@ -477,7 +476,7 @@ it('starts nothing by itself on an older pull request that Yak did not open', fu
 
 it('leaves the stop of a pull request behind with it', function (): void {
     $row = ($this->row)();
-    $row->update(['review_stopped_for' => 'rounds', 'review_rounds' => 3]);
+    $row->update(['review_stopped_for' => 'rounds', 'review_rounds' => 8]);
 
     (new ReflectionMethod($row, 'leavePullRequest'))->invoke($row);
 
@@ -496,7 +495,7 @@ it('gives Yak its rounds again only for Keep fixing and an answer, and tells onc
 ]);
 
 it('stops again after a message when its rounds are used up', function (): void {
-    ($this->row)()->update(['review_stopped_for' => 'rounds', 'review_rounds' => 3]);
+    ($this->row)()->update(['review_stopped_for' => 'rounds', 'review_rounds' => 8]);
     ($this->loop)()->personActed($this->url);
 
     expect(($this->loop)()->advance($this->url))->toBeNull()
@@ -536,10 +535,13 @@ it('tells about a new stop after the loop went on from the last one', function (
     expect(explode(',', (string) ($this->row)()->review_notified_for))->toContain('question')->not->toContain('stuck');
 });
 
-/** The finding of the scenario repeats one that a fix turn marked fixed. */
-function returnedFinding(object $test): void
+/** The finding of the scenario repeats one that fix turns marked fixed, each in a turn of its own. */
+function returnedFinding(object $test, int $fixes = ReviewLoop::FIX_TRIES): void
 {
-    ReviewAddressItem::factory()->create(['thread_id' => $test->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $test->url, 'item_key' => 'finding:9001', 'status' => 'fixed', 'task_run_id' => TaskRun::factory()->create(['thread_id' => $test->thread->id, 'turn_state' => 'completed'])->id]);
+    foreach (range(1, $fixes) as $try) {
+        ReviewAddressItem::factory()->create(['thread_id' => $test->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $test->url, 'item_key' => 'finding:9001', 'status' => 'fixed', 'sha' => "c0ffee{$try}", 'why' => "Fix number {$try}.", 'review_answer' => "Answer number {$try}.", 'task_run_id' => TaskRun::factory()->create(['thread_id' => $test->thread->id, 'turn_state' => 'completed'])->id]);
+    }
+
     $test->finding->update(['repeats_finding_id' => 9001]);
 }
 
@@ -550,12 +552,12 @@ it('reviews the new head when the last review looked at the commit from before t
 
     expect(($this->loop)()->nextStep(($this->row)()))->toMatchArray(['step' => 'review']);
 
-    ($this->row)()->update(['review_fix_base_sha' => str_repeat('c', 40)]);
+    ($this->row)()->update(['review_stopped_for' => 'returned']);
     expect(($this->loop)()->nextStep(($this->row)()))->toMatchArray(['step' => 'stop', 'reason' => 'returned']);
 });
 
 it('goes on by itself once nothing is left to fix, also when the head was not reviewed', function (string $stop, bool $goesOn): void {
-    ($this->row)()->update(['review_stopped_for' => $stop, 'review_rounds' => 1, 'pull_request_head_sha' => str_repeat('b', 40), 'pull_request_head_moved_at' => now()->subHour()]);
+    ($this->row)()->update(['review_stopped_for' => $stop, 'review_rounds' => ReviewLoop::MAX_ROUNDS, 'pull_request_head_sha' => str_repeat('b', 40), 'pull_request_head_moved_at' => now()->subHour()]);
     $this->artisan('yak:review-loops:sweep');
     Queue::assertNotPushed(AdvanceReviewLoopJob::class);
 
@@ -589,3 +591,127 @@ it('lifts a stop for a turn a person spoke for, not for one that Claude wrote in
 
     expect(($this->row)()->review_acted_at !== null)->toBe($isLifted);
 })->with([['thread', true], ['slack', true], ['agent', false], ['stack', false]]);
+
+it('fixes a finding that came back once more and tells the turn what did not work', function (): void {
+    returnedFinding($this, 1);
+
+    expect(($this->loop)()->advance($this->url))->toBe('fix');
+
+    $prompt = TaskRun::query()->where('thread_id', $this->thread->id)->latest('id')->firstOrFail()->prompt;
+    expect($prompt)->toContain('commit c0ffee1', 'Fix number 1.', 'Answer number 1.', 'Solve it in another way.')
+        ->and(ReviewStatusData::for(($this->row)())['counts'])->toMatchArray(['total' => 1, 'retries' => 1]);
+});
+
+it('counts the fixes of a finding that a review kept open under the same id', function (): void {
+    foreach ([1, 2] as $try) {
+        ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$this->finding->id}", 'status' => 'fixed', 'created_at' => now()->subHour(), 'task_run_id' => TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'completed'])->id]);
+    }
+
+    expect(($this->loop)()->nextStep(($this->row)()))->toMatchArray(['step' => 'stop', 'reason' => 'returned']);
+});
+
+it('goes on with the other findings and leaves the one that two fixes did not solve', function (?string $stop): void {
+    returnedFinding($this);
+    $new = addressFinding($this->review, 'should_fix');
+    ($this->row)()->update(['review_stopped_for' => $stop, 'review_rounds' => 5]);
+
+    expect(($this->loop)()->advance($this->url))->toBe('fix')
+        ->and(($this->row)()->review_stopped_for)->toBeNull()
+        ->and(ReviewAddressItem::query()->where('task_run_id', TaskRun::query()->where('thread_id', $this->thread->id)->max('id'))->pluck('item_key')->all())->toBe(["finding:{$new->id}"]);
+})->with(['before a stop' => [null], 'after the stop' => ['returned'], 'after a stop of the earlier, lower limit' => ['rounds']]);
+
+it('starts no fix for a nit beside a finding that two fixes did not solve', function (): void {
+    returnedFinding($this);
+    addressFinding($this->review, 'consider');
+
+    expect(($this->loop)()->nextStep(($this->row)()))->toMatchArray(['step' => 'stop', 'reason' => 'returned']);
+});
+
+it('reviews the fix that a person asked for in the thread after the quiet period, and stops again when nothing was pushed', function (bool $hasPushed, int $quietMinutes, array $step, string $status): void {
+    returnedFinding($this);
+    $this->travelTo(now()->addHour());
+    TaskRun::query()->where('thread_id', $this->thread->id)->update(['finished_at' => now()->subMinutes($quietMinutes)]);
+    ($this->row)()->forceFill(['review_stopped_for' => 'returned', 'review_rounds' => 2, 'review_fix_base_sha' => str_repeat('c', 40), ...($hasPushed ? ['pull_request_head_sha' => str_repeat('b', 40), 'pull_request_head_moved_at' => now()->subMinutes($quietMinutes)] : [])])->saveQuietly();
+
+    ($this->loop)()->personActed($this->url);
+
+    expect(($this->loop)()->nextStep(($this->row)()))->toMatchArray($step)
+        ->and(ReviewStatusData::for(($this->row)())['key'])->toBe($status);
+})->with([
+    'pushed a moment ago' => [true, 2, ['step' => 'wait', 'reason' => 'quiet'], 'unreviewed_commits'],
+    'pushed and quiet since' => [true, 10, ['step' => 'review'], 'reviewing'],
+    'nothing pushed' => [false, 2, ['step' => 'stop', 'reason' => 'returned'], 'needs_you'],
+]);
+
+it('counts what the next turn takes until that turn has started, not what the last one did', function (): void {
+    returnedFinding($this);
+    ReviewAddressItem::query()->where('item_key', 'finding:9001')->get()->each(fn (ReviewAddressItem $item) => ReviewAddressItem::factory()->create([...$item->only(['thread_id', 'repo', 'pr_number', 'pr_url', 'task_run_id']), 'item_key' => 'finding:9002', 'status' => 'fixed']));
+    ($this->loop)()->advance($this->url);
+    $this->actingAs($this->jane)->post(route('threads.review-items', $this->thread), ['repo' => 'acme/app', 'number' => 214, 'key' => "finding:{$this->finding->id}", 'action' => 'retry'])->assertSessionHasNoErrors();
+
+    $status = ReviewStatusData::for(($this->row)());
+
+    expect($status['key'])->toBe('fixing')
+        ->and($status['counts'])->toMatchArray(['done' => 0, 'total' => 1, 'retries' => 1]);
+});
+
+it('counts the open findings during a turn of a person, not the plan of the last fix turn', function (bool $isReturned): void {
+    if ($isReturned) {
+        returnedFinding($this);
+    }
+
+    $last = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'completed']);
+    foreach (range(1, 5) as $number) {
+        ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => 'finding:' . (9100 + $number), 'status' => 'fixed', 'task_run_id' => $last->id]);
+    }
+    TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'running']);
+
+    $status = ReviewStatusData::for(($this->row)());
+
+    expect($status['key'])->toBe('fixing')
+        ->and($status['counts'])->toMatchArray(['done' => 0, 'total' => 1, 'retries' => $isReturned ? 1 : 0]);
+})->with(['a new finding' => [false], 'one that two fixes did not solve' => [true]]);
+
+it('settles the earlier copies of a finding with it when a person presses Don\'t fix', function (): void {
+    $later = addressFinding($this->review, 'must_fix', ['repeats_finding_id' => $this->finding->id]);
+    foreach ([$this->finding, $later] as $finding) {
+        ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$finding->id}", 'status' => 'fixed', 'created_at' => now()->subHour(), 'task_run_id' => TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'completed'])->id]);
+    }
+    ($this->loop)()->advance($this->url);
+    expect(($this->row)()->review_stopped_for)->toBe('returned');
+
+    $this->actingAs($this->jane)->post(route('threads.review-items', $this->thread), ['repo' => 'acme/app', 'number' => 214, 'key' => "finding:{$later->id}", 'action' => 'dismiss'])->assertSessionHasNoErrors();
+
+    expect(($this->loop)()->itemsToFix(($this->row)()))->toBe([])
+        ->and(($this->loop)()->advance($this->url))->toBeNull()
+        ->and(($this->row)()->review_stopped_for)->toBeNull()
+        ->and(ReviewStatusData::hasUnsettledFindings(($this->row)(), app(ThreadReviews::class)->rowFor($this->thread, 214, 'acme/app')))->toBeFalse();
+});
+
+it('counts no failed fix when a person changes a fix before a review refused it', function (string $request, string $status, ?string $answer, int $failed): void {
+    $item = fn (array $attributes) => ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$this->finding->id}", 'created_at' => now()->subHour(), 'task_run_id' => TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'completed'])->id, ...$attributes]);
+    $item(['status' => 'fixed', 'review_answer' => $answer]);
+    $item(['status' => $status, 'request' => $request]);
+    $item(['status' => 'fixed', 'request' => 'fix']);
+
+    expect(ReviewAddressItem::fixesOf($this->url, ["finding:{$this->finding->id}"])["finding:{$this->finding->id}"])->toHaveCount($failed);
+})->with([
+    'another option' => ['option:Stream it', 'fixed', null, 2],
+    'a revert' => ['revert', 'wont_fix', null, 1],
+    'another option after a review refused the fix' => ['option:Stream it', 'fixed', 'Still loads every row.', 3],
+    'a change that was not made' => ['option:Stream it', 'skipped', null, 2],
+]);
+
+it('does not call a fix that a person wants changed one that did not work', function (string $request): void {
+    $this->finding->update(['resolution_status' => 'fixed']);
+    $item = fn (array $attributes) => ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$this->finding->id}", 'sha' => 'c0ffee1', ...$attributes]);
+    $item(['status' => 'fixed', 'task_run_id' => TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'completed'])->id]);
+    $press = $item(['status' => 'queued', 'request' => $request, 'task_run_id' => null]);
+    $counts = ['total' => 1, 'retries' => 0, 'asked' => 1];
+
+    expect(ReviewStatusData::for(($this->row)()))->toMatchArray(['key' => 'fixing'])->counts->toMatchArray($counts);
+
+    $press->update(['task_run_id' => TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'running'])->id]);
+
+    expect(ReviewStatusData::for(($this->row)())['counts'])->toMatchArray($counts);
+})->with(['revert', 'option:Stream it']);

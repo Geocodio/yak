@@ -251,15 +251,17 @@ test('a room of an earlier version goes when its last session ended', function (
 });
 
 test('the sweep keeps a room that is still being made', function (): void {
-    config(['yak.ask.enabled' => false]);
     $swept = null;
     $made = false;
+    $room = AskRoom::name();
     askHost([
-        'incus list ' . AskRoom::PREFIX => function () use (&$made) {
-            return Process::result($made ? AskRoom::name() . ",RUNNING\n" : '');
+        'incus list ' . AskRoom::PREFIX => function () use (&$made, $room) {
+            return Process::result($made ? "{$room},RUNNING\n" : '');
         },
         'incus start' => function () use (&$swept, &$made) {
             $made = true;
+            // A deploy changes the version meanwhile, so only the live session still protects this room.
+            config(['yak.sandbox.base_version' => 'next']);
             $swept = app(AskRoom::class)->deleteOld();
 
             return Process::result('');
@@ -268,7 +270,7 @@ test('the sweep keeps a room that is still being made', function (): void {
 
     askYak($this->person);
 
-    expect($swept)->toBe(0)->and(askSessionOf($this->person)->room)->toBe(AskRoom::name());
+    expect($swept)->toBe(0)->and(askSessionOf($this->person)->room)->toBe($room);
 });
 
 test('the room is made once from the base template, with nothing private in it', function (): void {

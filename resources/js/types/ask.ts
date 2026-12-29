@@ -14,6 +14,8 @@ export type AskProgress = {
 
 export type StartedThread = { id: string; title: string; url: string; label: string; tone: string; repo: string | null; isPrivate: boolean };
 
+export type PreparedThread = { title: string; description: string; /** Null when Yak could not tell: the person picks one. */ repo: string | null; kind: 'fix' | 'research' };
+
 export type AskPicture = { id: number; title: string; /** Drawn by Yak, in the colors of the page. Otherwise a screenshot. */ isDrawing: boolean; width: number; height: number };
 
 /** Mirrors App\Http\Resources\AskMessageData::from(). */
@@ -25,6 +27,8 @@ export type AskMessage = AskProgress & {
     isNew: boolean;
     seconds: number | null;
     thread: StartedThread | null;
+    /** The thread that Yak prepared with this answer, until the person starts it. */
+    threadDraft: PreparedThread | null;
     pictures: AskPicture[];
     pagePath: string | null;
     pageTitle: string | null;
@@ -44,8 +48,6 @@ export type AskSetup = {
     repositories: AskRepository[];
     defaultRepository: string | null;
     isPrivateByDefault: boolean;
-    /** After this many days a question is deleted. */
-    keepDays: number;
 };
 
 /** Mirrors App\Http\Resources\AskSetupData::account(). */

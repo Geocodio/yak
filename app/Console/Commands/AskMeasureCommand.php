@@ -13,8 +13,8 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Sleep;
 
 /**
- * Asks real questions one after the other and prints how long each took. It prints no question and no answer. It works
- * while Ask Yak is off, because it hands the questions to Claude itself.
+ * Asks real questions one after the other and prints how long each took. It prints no question and no answer. It hands the
+ * questions to Claude itself, so it needs no queue worker for them.
  */
 #[Signature('yak:ask-measure {email : Whose conversation and accounts to use} {file : A text file with one question per line} {--model= : A family alias such as haiku, instead of the configured model}')]
 #[Description('Measure how fast Ask Yak answers a list of questions')]

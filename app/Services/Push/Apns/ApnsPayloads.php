@@ -58,7 +58,7 @@ final class ApnsPayloads
      */
     public function liveActivityStart(Thread $thread, array $contentState, string $channelId, int $timestamp): array
     {
-        $title = $this->guard->pushTitle($thread);
+        $title = $this->guard->liveActivityTitle($thread);
 
         return [
             'aps' => [

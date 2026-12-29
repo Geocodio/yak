@@ -202,6 +202,7 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
@@ -524,6 +525,7 @@
         "openQuestions": [],
         "waitingForPlace": null,
         "sendRun": null,
+        "claudeWait": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -544,7 +546,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a8be8b7277f207ece2b9bae1e8ad3112",
+    "version": "3caad5f88f6a2b3e9e11aa496dc3e43b",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -558,6 +560,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",

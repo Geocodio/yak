@@ -9,6 +9,7 @@ use App\Enums\RunnerState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
 use App\Exceptions\DatasetCommandFailed;
+use App\Exceptions\SandboxCommandFailed;
 use App\Models\Repository;
 use App\Models\SandboxEviction;
 use App\Models\Thread;
@@ -328,6 +329,24 @@ class ThreadSandbox
     }
 
     /**
+     * Whether Incus says that the thread's own container is stopped, whatever the row says. False when Incus does not answer.
+     */
+    public function hasStopped(Thread $thread): bool
+    {
+        if ($thread->sandbox_container === null || $thread->sharesParentSandbox()) {
+            return false;
+        }
+
+        try {
+            return $this->sandboxes->reconcile($thread) === ThreadSandboxState::Stopped;
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return false;
+        }
+    }
+
+    /**
      * Stops and starts the container, which ends every process left in it, under the given memory limit
      * or the normal one. Files and Claude's session stay on the container disk. False when the sandbox is
      * shared or another sandbox operation holds the lock.
@@ -355,12 +374,15 @@ class ThreadSandbox
 
     private function restartLocked(Thread $thread, ?string $memoryLimit): void
     {
-        if ($thread->sandbox_state === ThreadSandboxState::Paused) {
-            $this->sandboxes->resume($thread);
-            $this->record($thread, ThreadSandboxState::Running);
-        }
+        // Incus refuses to resume or stop a container that is already stopped.
+        if (! $this->hasStopped($thread)) {
+            if ($thread->sandbox_state === ThreadSandboxState::Paused) {
+                $this->sandboxes->resume($thread);
+                $this->record($thread, ThreadSandboxState::Running);
+            }
 
-        $this->sandboxes->stop($thread, (int) config('yak.threads.stop_timeout_seconds'));
+            $this->sandboxes->stop($thread, (int) config('yak.threads.stop_timeout_seconds'));
+        }
 
         try {
             $this->prepareData($thread, true);
@@ -567,7 +589,21 @@ class ThreadSandbox
     {
         $this->prepareData($thread, $withNewerData);
         Cache::forget($this->dataStuckKey($thread));
-        $this->sandboxes->start($thread);
+
+        try {
+            $this->sandboxes->start($thread);
+        } catch (SandboxCommandFailed $failure) {
+            if (! str_contains(strtolower($failure->getMessage()), 'already running')) {
+                throw $failure;
+            }
+
+            // An earlier start ended after Incus started the container but before the row said so. The data step skips a
+            // running container, so it stops and goes through the whole start again.
+            $this->sandboxes->stop($thread, (int) config('yak.threads.stop_timeout_seconds'));
+            $this->prepareData($thread, $withNewerData);
+            $this->sandboxes->start($thread);
+        }
+
         $this->datasetClones->settleStarted($thread, $this->containerOf($thread));
     }
 

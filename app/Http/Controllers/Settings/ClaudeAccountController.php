@@ -39,8 +39,8 @@ class ClaudeAccountController extends Controller
             'accounts' => Inertia::defer(fn () => $this->present(ClaudeAccount::query()->where('owner_user_id', $request->user()?->id)), 'accounts'),
             'yakAccounts' => Inertia::defer(fn () => $this->present(ClaudeAccount::query()->whereNull('owner_user_id')), 'accounts'),
             'routing' => Inertia::defer(fn (): array => ClaudeAccountRoutesData::for($request->user() ?? abort(401)), 'accounts'),
-            // Only while Ask Yak is on: the account this person picked for it, and the one its next question runs on.
-            ...(config('yak.ask.enabled') ? ['conversation' => Inertia::defer(fn (): array => AskSetupData::account($request->user() ?? abort(401)), 'accounts')] : []),
+            // The account this person picked for Ask Yak, and the one its next question runs on.
+            'conversation' => Inertia::defer(fn (): array => AskSetupData::account($request->user() ?? abort(401)), 'accounts'),
             'canManageYakAccounts' => $canManageYakAccounts,
             'awakeShare' => $canManageYakAccounts ? AwakeShareData::forAdmin() : null,
             'models' => app(ClaudeModelCatalog::class)->families(),

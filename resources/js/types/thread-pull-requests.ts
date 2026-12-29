@@ -70,6 +70,7 @@ export type ArmedMergeReason = 'comment' | 'review' | 'commit' | 'check_failed' 
 /** A merge Yak makes as a person once the checks pass (`ArmedMergeData`). `detail` depends on `reason`. */
 export type ArmedMerge = {
     id: number;
+    /** 0 when no thread holds the pull request. */
     rowId: number;
     repo: string;
     number: number | null;
@@ -101,6 +102,8 @@ export type ArmedMerge = {
     /** Whether the merge keeps the thread open; null when the person did not say. */
     keepsOpen: boolean | null;
     source: 'menu' | 'thread';
+    /** Whether the pull request is not one of the thread that asked. Events saved by an older release leave it out. */
+    isOutside?: boolean;
     armedBy: { id: number; name: string };
     armedAt: string;
     resolvedAt: string | null;

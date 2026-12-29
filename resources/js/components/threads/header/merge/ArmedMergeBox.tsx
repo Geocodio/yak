@@ -3,7 +3,7 @@ import { CircleCheck, CirclePause, Clock, GitMerge, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import type { ArmedMerge } from '@/types/thread-pull-requests';
 import { armedActions, armedBody, armedTitle, mergeAnywayHead, type ArmedAction, type ArmedTone } from './armedMerge';
-import { addressArmedMerge, armMerge, cancelArmedMerge } from './armedMergeRequests';
+import { addressArmedMerge, armMerge, cancelArmedMerge, cancelOutsideMerge, mergeOutsideAnyway } from './armedMergeRequests';
 import { ActionButton, Spinner } from './ui';
 
 const TONE_BOX: Record<ArmedTone, string> = {
@@ -36,13 +36,28 @@ export function ArmedMergeBox({ armed, threadId, canAct, onChanged, extra, class
     const hasQuote = armed.state === 'paused' && armed.reason !== 'commit' && (detail.excerpt ?? '') !== '';
     const primary = armed.state === 'held' && armed.reason !== 'draft' ? 'primary' : null;
 
-    const run = (action: ArmedAction['key']) => {
+    const request = (action: ArmedAction['key']): Promise<ArmedMerge> => {
+        if (action === 'cancel') {
+            return armed.isOutside === true ? cancelOutsideMerge(threadId, armed.id) : cancelArmedMerge(threadId, armed.rowId);
+        }
+
+        if (action === 'address') {
+            return addressArmedMerge(threadId, armed.rowId);
+        }
+
         const head = mergeAnywayHead(armed);
-        const request =
-            action === 'cancel' ? cancelArmedMerge(threadId, armed.rowId) : action === 'address' ? addressArmedMerge(threadId, armed.rowId) : head === null ? Promise.reject(new Error('Yak does not know the new commit yet.')) : armMerge(threadId, armed.rowId, head, armed.method, false, armed.keepsOpen);
+
+        if (head === null) {
+            return Promise.reject(new Error('Yak does not know the new commit yet.'));
+        }
+
+        return armed.isOutside === true ? mergeOutsideAnyway(threadId, armed.id, head) : armMerge(threadId, armed.rowId, head, armed.method, false, armed.keepsOpen);
+    };
+
+    const run = (action: ArmedAction['key']) => {
 
         setBusy(action);
-        request
+        request(action)
             .then(() => onChanged?.())
             .catch((caught: unknown) => toast.error('Could not do that', { description: caught instanceof Error ? caught.message : 'Try again in a moment.' }))
             .finally(() => setBusy(null));

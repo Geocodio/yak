@@ -18,8 +18,13 @@ export function stateBadge(server: Pick<Server, 'state' | 'problemCount'>): { la
     }
 }
 
-export function awakeLine(server: Pick<Server, 'awake' | 'awakeCap' | 'placesSandboxes'>): string {
-    return server.placesSandboxes ? `${server.awake} of ${server.awakeCap} sandboxes awake` : 'Yak does not place sandboxes here yet.';
+/** What runs on a server: the awake sandboxes of the main server, the PR reviews of a runner. */
+export function usageLine(server: Pick<Server, 'name' | 'awake' | 'awakeCap' | 'reviews'>): string {
+    if (server.name === 'local') {
+        return `${server.awake} of ${server.awakeCap} sandboxes awake`;
+    }
+
+    return server.reviews === 0 ? 'No PR reviews running' : `${server.reviews} PR ${server.reviews === 1 ? 'review' : 'reviews'} running`;
 }
 
 function noAnswer(server: Pick<Server, 'unreachableSince'>, now?: Date): string {
@@ -38,7 +43,7 @@ export function listLine(server: Server, now?: Date): string {
         case 'never':
             return 'Yak has never heard from it';
         case 'active':
-            return awakeLine(server);
+            return usageLine(server);
     }
 }
 

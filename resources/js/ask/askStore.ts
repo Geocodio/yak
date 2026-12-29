@@ -7,9 +7,10 @@ import { index, seen, stop as stopRoute, store as storeRoute } from '@/routes/as
 import { store as threadsStore } from '@/routes/ask/threads';
 import { getEcho } from '@/threads/realtime/echo';
 import { pollWhileVisible } from '@/threads/realtime/pollWhileVisible';
-import type { AskMessage, AskPicture, AskProgress, AskSetup } from '@/types/ask';
-import { descriptionFrom, factsFrom, isAllInTitle, kindFrom, repositoryFrom, repositoryOfAnswer, shortAnswer, titleFrom, type Fact, type ThreadKind } from './askText';
+import type { AskMessage, AskPicture, AskProgress, AskSetup, PreparedThread } from '@/types/ask';
+import { descriptionFrom, factsFrom, isAllInTitle, kindFrom, picturesIn, repositoryFrom, repositoryOfAnswer, shortAnswer, titleFrom, type Fact, type ThreadKind } from './askText';
 import { forgetDrawings, pngOfDrawing } from './pictures';
+import { isTyping } from './page';
 import { isOpen, withGrowth, withProgress, withRead } from './progress';
 
 export type AskPage = { path: string; title: string };
@@ -134,6 +135,7 @@ export function readAgain(): void {
 function tell(read: AskMessage[], setup: AskSetup): void {
     const ended = snapshot.load !== 'ready' ? undefined : read.filter((message) => message.isNew && !snapshot.messages.some((shown) => shown.id === message.id && shown.isNew)).at(-1);
     set({ load: 'ready', messages: withRead(snapshot.messages, read), setup });
+    openPrepared();
 
     if (snapshot.isOpen) {
         markSeen();
@@ -341,8 +343,28 @@ function draftOf(text: string, facts: Fact[], repo: string | null, added = ''): 
 /** Text of the person's own that is longer than its title goes along whole. */
 const draftOfWork = (text: string): ThreadDraft => draftOf(text, [], repositoryFrom(text, snapshot.setup?.repositories ?? [], snapshot.setup?.defaultRepository ?? null), isAllInTitle(text) ? '' : text.trim());
 
+function draftOfPrepared(message: AskMessage, prepared: PreparedThread): ThreadDraft {
+    const pictures = picturesIn(message.answer, snapshot.messages.flatMap((other) => other.pictures)).map((picture) => ({ text: picture.title, isTaken: true, picture }));
+
+    return { ...draftOf(prepared.title, pictures, prepared.repo, prepared.description), title: prepared.title, mode: prepared.kind };
+}
+
+/** Opens the thread that Yak prepared with its newest answer, unless the person closed it. The form of an earlier one closes and keeps its words. */
+function openPrepared(): void {
+    const newest = snapshot.messages.filter((message) => !isOpen(message)).at(-1);
+
+    if (newest === undefined || newest.state !== 'answered' || newest.threadDraft === null || newest.thread !== null || snapshot.drafts[newest.id] !== undefined || closedDrafts.has(String(newest.id))) {
+        return;
+    }
+
+    if (!isTyping()) {
+        snapshot.messages.filter((message) => message.threadDraft !== null && snapshot.drafts[message.id]?.isStarting === false).forEach((message) => closeDraft(String(message.id)));
+    }
+    openDraft(newest);
+}
+
 export function openDraft(message: AskMessage): void {
-    const draft = closedDrafts.get(String(message.id)) ?? draftOf(message.question, factsFrom(message.question, message.answer, snapshot.messages.flatMap((other) => other.pictures)), repositoryOfAnswer(message, snapshot.setup?.repositories ?? [], snapshot.setup?.defaultRepository ?? null));
+    const draft = closedDrafts.get(String(message.id)) ?? (message.threadDraft !== null ? draftOfPrepared(message, message.threadDraft) : undefined) ?? draftOf(message.question, factsFrom(message.question, message.answer, snapshot.messages.flatMap((other) => other.pictures)), repositoryOfAnswer(message, snapshot.setup?.repositories ?? [], snapshot.setup?.defaultRepository ?? null));
     set({ drafts: { ...snapshot.drafts, [message.id]: draft } });
 }
 

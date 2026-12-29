@@ -60,7 +60,7 @@ test('a guessed numeric id never confirms a private thread, and JSON keeps its p
     $this->post(route('threads.access-requests.store', $this->thread->id))->assertNotFound();
 });
 
-test('asking records one request and emails the owner once, without the title', function () {
+test('asking records one request and emails the owner once, with the title', function () {
     $this->actingAs($this->person);
     $this->post(route('threads.access-requests.store', $this->thread->public_id))->assertRedirect(route('threads.show', $this->thread));
     $this->post(route('threads.access-requests.store', $this->thread->public_id));
@@ -73,11 +73,21 @@ test('asking records one request and emails the owner once, without the title', 
         $mail->assertHasSubject('Sam Okafor asks for access to your thread');
         $mail->assertSeeInHtml(route('threads.show', $this->thread));
         $mail->assertSeeInText('Sam Okafor (sam@example.com) opened a link');
-        $mail->assertDontSeeInHtml('Quarterly pricing notes');
-        $mail->assertDontSeeInText('Quarterly pricing notes');
+        $mail->assertSeeInHtml('Quarterly pricing notes');
+        $mail->assertSeeInText('Quarterly pricing notes');
 
         return $mail->hasTo('dana@example.com');
     });
+});
+
+test('the access emails leave out the title of a thread that read a sensitive connection', function () {
+    readsSensitiveConnection($this->thread);
+
+    foreach ([new ThreadAccessRequestedMail($this->person, $this->thread), new ThreadAccessGivenMail($this->owner, $this->thread)] as $mail) {
+        $mail->assertDontSeeInHtml('Quarterly pricing notes');
+        $mail->assertDontSeeInText('Quarterly pricing notes');
+        $mail->assertSeeInText('private thread');
+    }
 });
 
 test('asking from a sub-thread is a request for the whole stack', function () {
@@ -163,7 +173,8 @@ test('approving shares the thread with that person, keeps the others and emails 
     Mail::assertQueued(ThreadAccessGivenMail::class, function (ThreadAccessGivenMail $mail) {
         $mail->assertHasSubject('Dana Reyes gave you access to a thread');
         $mail->assertSeeInHtml(route('threads.show', $this->thread));
-        $mail->assertDontSeeInText('Quarterly pricing notes');
+        $mail->assertSeeInHtml('Quarterly pricing notes');
+        $mail->assertSeeInText('Quarterly pricing notes');
 
         return $mail->hasTo('sam@example.com');
     });

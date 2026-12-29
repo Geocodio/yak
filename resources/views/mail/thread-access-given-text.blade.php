@@ -1,6 +1,6 @@
 You have access
 
-{!! $ownerName !!} gave you access to the private thread you asked for.
+{!! $ownerName !!} gave you access to {!! $threadTitle === null ? 'the private thread you asked for' : "\"{$threadTitle}\"" !!}.
 
 Open thread: {!! $threadUrl !!}
 

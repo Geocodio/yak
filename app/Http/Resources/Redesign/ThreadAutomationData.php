@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Redesign;
 
+use App\Enums\RepositoryMode;
 use App\Http\Resources\AutomationRowData;
 use App\Models\Automation;
 use App\Models\Connection;
@@ -10,14 +11,16 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Services\Automations\AutomationAccess;
 use App\Services\Automations\ConnectionToolKind;
+use App\Services\Automations\Guardrails;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Connections\ConnectionAccess;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 
 /**
  * The automation that this thread proposed. The array shape is the source of truth for `AutomationCard` in `resources/js/types/redesign.ts`.
  *
- * @phpstan-type AutomationCard array{id: string, revision: string, name: string, trigger: string, triggerText: string|null, schedule: array<string, mixed>|null, timezone: string|null, what: string, isDraft: bool, isPrivate: bool, hasTeamAccount: bool, tellsOthers: list<string>, isActive: bool, canTurnOn: bool, writeTools: list<array{name: string, label: string, connection: string, isAllowed: bool}>, url: string, proposal: array<string, mixed>|null, repositories: list<string>}|array{id: string, name: string, isActive: true, url: string}
+ * @phpstan-type AutomationCard array{id: string, revision: string, name: string, trigger: string, triggerText: string|null, schedule: array<string, mixed>|null, timezone: string|null, what: string, isDraft: bool, isPrivate: bool, hasTeamAccount: bool, tellsOthers: list<string>, isActive: bool, canTurnOn: bool, writeTools: list<array{name: string, label: string, connection: string, isAllowed: bool}>, url: string, proposal: array<string, mixed>|null, currentRules: array<string, mixed>|null, repositories: list<string>}|array{id: string, name: string, isActive: true, url: string}
  */
 final class ThreadAutomationData
 {
@@ -65,8 +68,33 @@ final class ThreadAutomationData
             'canTurnOn' => $canTurnOn,
             'writeTools' => $canTurnOn ? self::writeTools($automation, $viewer) : [],
             'url' => route('automations.show', $automation),
-            'proposal' => $canTurnOn ? $automation->proposal : null,
+            // Only a draft is turned on from its proposal; a paused automation may have changed since.
+            'proposal' => $canTurnOn && $automation->is_draft ? $automation->proposal : null,
+            'currentRules' => $canTurnOn && ! $automation->is_draft ? self::currentRules($automation) : null,
             'repositories' => $access->openAmong($automation->repositories ?? ($automation->repository === null ? [] : [$automation->repository]), $viewer),
+        ];
+    }
+
+    /**
+     * What a paused automation does now, in the shape of a proposal so the card shows both the same way. It names no
+     * repository, because the viewer may not be able to open each one.
+     *
+     * @return array<string, array{value: mixed, reason: null}>
+     */
+    private static function currentRules(Automation $automation): array
+    {
+        $guardrails = app(Guardrails::class);
+        $limits = [
+            ...Arr::except($guardrails->clamp($automation->guardrails ?? []), [Guardrails::REPOSITORIES]),
+            'runs_per_day' => $guardrails->dailyLimit($automation),
+            'start_mode' => $automation->threadStartMode()->value,
+        ];
+
+        return [
+            ...($automation->repository_mode === RepositoryMode::All ? ['repos' => ['value' => ['mode' => 'all', 'slugs' => []], 'reason' => null]] : []),
+            'steps' => ['value' => array_map(fn (array $step): array => ['step' => $step['step'], 'reason' => null], $automation->steps ?? []), 'reason' => null],
+            'outcomes' => ['value' => array_map(fn (string $kind, string $mode): array => ['level' => null, 'kind' => $kind, 'mode' => $mode, 'reason' => null], array_keys($automation->outcomes ?? []), array_values($automation->outcomes ?? [])), 'reason' => null],
+            'guardrails' => ['value' => $limits, 'reason' => null],
         ];
     }
 
