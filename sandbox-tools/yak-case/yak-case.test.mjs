@@ -28,8 +28,15 @@ test('a text that is cut never ends or starts with half a word', () => {
 test('a long text without spaces keeps what is around the word at the cut', () => {
     assert.equal(cut('{"id":1,"token":"secret-1234"}', 24), '{"id":1,"token":"');
     assert.equal(cut('{"token":"secret-1234","id":1}', 14, 'end'), '","id":1}');
-    assert.equal(cut('x'.repeat(30_000), 24_000).length, 23_500);
-    assert.equal(cut('x'.repeat(30_000), 24_000, 'end').length, 23_500);
+});
+
+test('a cut leaves nothing of a long token or of a password in an address', () => {
+    const token = 'k'.repeat(1_500);
+
+    assert.equal(cut(`{"auth":"Bearer ${token}"}`, 1_200), '{"auth":"Bearer ');
+    assert.equal(cut(`{"auth":"Bearer ${token}","id":1}`, 1_200, 'end'), '","id":1}');
+    assert.equal(cut('go https://sam:pa"ss{word@example.com/x', 24), 'go ');
+    assert.equal(cut('https://sam:pa"ss{word@example.com/x done', 28, 'end'), ' done');
 });
 
 test('the output of a command and of a request never shows half a word where it is cut', async () => {

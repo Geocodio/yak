@@ -32,15 +32,17 @@ export function namesIn(output) {
 
 /**
  * Cuts a long text to one end and drops the word at the cut. Yak hides secrets after this, and it does not recognize half
- * of one. A word ends at a quote or bracket too, and at most 500 characters go: compact JSON or one long line would else
- * leave nothing.
+ * of one. A word ends at a quote or bracket too, so compact JSON keeps the rest. A password in a web address can hold
+ * those, so all of what stands between `://` and `@` goes.
  */
 export function cut(text, limit, end = 'start') {
     if (text.length <= limit) {
         return text;
     }
 
-    return end === 'start' ? text.slice(0, limit).replace(/[^\s"'`<>{}[\]]{0,500}$/, '') : text.slice(-limit).replace(/^[^\s"'`<>{}[\]]{0,500}/, '');
+    return end === 'start'
+        ? text.slice(0, limit).replace(/:\/\/[^\s/@]*$/, '').replace(/[^\s"'`<>{}[\]]*$/, '')
+        : text.slice(-limit).replace(/^[^\s/@]*@/, '').replace(/^[^\s"'`<>{}[\]]*/, '');
 }
 
 class CaseFailed extends Error {}

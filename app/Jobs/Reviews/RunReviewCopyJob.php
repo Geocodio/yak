@@ -136,8 +136,10 @@ class RunReviewCopyJob implements ShouldQueue
             $copies->move($copy, DeploymentStatus::Running, ['failure_reason' => null, 'last_accessed_at' => now()]);
 
             // The person can have chosen another case while this one was set up.
-            if (($copy->review_state['case']['status'] ?? null) === 'setting') {
-                self::dispatch($copy->id, 'case', $copy->review_state['case']['run']);
+            $chosen = $copy->review_state['case'] ?? null;
+
+            if (($chosen['status'] ?? null) === 'setting') {
+                self::dispatch($copy->id, 'case', $chosen['run']);
             }
         } catch (ReviewCopyRefused $refused) {
             $copy->putState(['code' => $refused->reason]);

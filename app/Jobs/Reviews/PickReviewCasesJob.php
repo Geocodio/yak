@@ -165,6 +165,7 @@ class PickReviewCasesJob extends ReviewSandboxJob
         }, $plan['cases']);
     }
 
+    /** @phpstan-impure The time that is left goes down between two calls. */
     private function hasTimeForCase(): bool
     {
         return $this->secondsLeft() >= (int) config('yak.review_app.case_timeout_seconds') + self::CLEANUP_SECONDS;
