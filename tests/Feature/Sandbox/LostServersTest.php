@@ -973,6 +973,22 @@ describe('a finished turn whose changes were not pushed yet', function (): void 
             ->and(saidToRunners($thread, 'turn'))->toBe([]);
     })->with(['a person rebuilds' => [false], 'an automation rebuilds' => [true]]);
 
+    test('its task ends as failed too when the container went away without Yak', function (bool $isFoundEarlier): void {
+        [$thread, $run] = unsavedTurn(['last_activity_at' => now()]);
+        $this->failsWith = ['incus info' => 'Error: Instance not found'];
+
+        if ($isFoundEarlier) {
+            app(ThreadSandbox::class)->ensureAwake($thread);
+        }
+
+        app()->call([(new FinishRunYakTurnJob($run->id))->withFakeQueueInteractions(), 'handle']);
+
+        expect($run->task->fresh()->only('status', 'error_log'))->toBe(['status' => TaskStatus::Failed, 'error_log' => 'The changes of the last turn were in a sandbox on runner-1. That sandbox is gone, so they are lost.'])
+            ->and(lostChangesLines($thread))->toBe(['runner-1'])
+            ->and($run->fresh()->saving_since)->toBeNull()
+            ->and(ranFor('git push'))->toBe([]);
+    })->with(['the finisher finds out' => [false], 'a wake before it found out' => [true]]);
+
     test('the thread says so too when the push had failed, and says nothing when all was saved', function (?string $error, array $lines): void {
         [$thread, $run] = unsavedTurn(['unpushed_commits_error' => $error]);
         $run->forceFill(['saving_since' => null])->save();
@@ -991,7 +1007,7 @@ describe('a finished turn whose changes were not pushed yet', function (): void 
         $this->travel(1)->minutes();
         $run->refresh()->forceFill(['turn_state' => TurnState::Completed, 'finished_at' => now(), 'saving_since' => now()])->save();
 
-        expect(LostServers::serverOfLostChanges($run))->toBeNull();
+        expect(LostServers::lostChangesSentence($run))->toBeNull();
     });
 });
 

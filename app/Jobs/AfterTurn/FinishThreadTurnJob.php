@@ -110,7 +110,7 @@ abstract class FinishThreadTurnJob implements ShouldQueue
         $recorder = RunRecorder::forTurn($run);
         $isReleased = false;
         $movesToUnknownRepository = false;
-        $lostOn = LostServers::serverOfLostChanges($run);
+        $lostChanges = LostServers::lostChangesSentence($run);
         $servers = app(SandboxServers::class);
         $secondTry = "finish:{$run->id}";
 
@@ -132,10 +132,8 @@ abstract class FinishThreadTurnJob implements ShouldQueue
             }
 
             // The new sandbox has nothing of this turn, so the turn would look like one that changed nothing.
-            if ($lostOn !== null) {
-                $failure = new \RuntimeException("The changes of the last turn were on {$lostOn}. That server stopped answering, so they are lost.");
-                $recorder->failed($failure);
-                $this->reportFailure($failure->getMessage());
+            if ($lostChanges !== null) {
+                $this->failForLostChanges($recorder, $lostChanges);
 
                 return;
             }
@@ -161,6 +159,13 @@ abstract class FinishThreadTurnJob implements ShouldQueue
                 $servers->isReachable($thread->sandboxServer()) || $servers->endSecondTry($secondTry);
                 $this->release(60);
                 $isReleased = true;
+
+                return;
+            }
+
+            // The wake finds out that the container is gone, and makes a new one.
+            if (($lostChanges = LostServers::lostChangesSentence($run)) !== null) {
+                $this->failForLostChanges($recorder, $lostChanges);
 
                 return;
             }
@@ -203,7 +208,7 @@ abstract class FinishThreadTurnJob implements ShouldQueue
                 app(ThreadPreviewDevServer::class)->warmAfterTurn($thread);
             }
 
-            if (! $isReleased && $lostOn === null && ! $this->task->targets_external_pr && ! $this->task->answer_only && $run->refresh()->getAttribute('turn_state') === TurnState::Completed) {
+            if (! $isReleased && $lostChanges === null && ! $this->task->targets_external_pr && ! $this->task->answer_only && $run->refresh()->getAttribute('turn_state') === TurnState::Completed) {
                 $this->pushUnpushedCommits($thread);
             }
 
@@ -397,6 +402,12 @@ abstract class FinishThreadTurnJob implements ShouldQueue
         } catch (\Throwable $e) {
             report($e);
         }
+    }
+
+    private function failForLostChanges(RunRecorder $recorder, string $sentence): void
+    {
+        $recorder->failed(new \RuntimeException($sentence));
+        $this->reportFailure($sentence);
     }
 
     /**

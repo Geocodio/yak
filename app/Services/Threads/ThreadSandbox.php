@@ -388,7 +388,11 @@ class ThreadSandbox
         $server = $thread->sandboxServer() === SandboxReference::LOCAL ? 'the main server' : $thread->sandboxServer();
         Log::warning('The container of a thread sandbox is gone', ['thread' => $thread->id, 'container' => $thread->sandbox_container, 'server' => $server, 'recorded' => $thread->sandbox_state->value]);
 
-        foreach ($this->sharing($thread)->whereNotNull('unpushed_commits_error') as $loser) {
+        foreach ($this->sharing($thread) as $loser) {
+            if (! LostServers::noteMissingSandbox($loser, $server) && $loser->unpushed_commits_error === null) {
+                continue;
+            }
+
             $loser->forceFill(['unpushed_commits_error' => null, 'unpushed_commits_attempts' => 0, 'unpushed_commits_at' => null])->save();
             rescue(fn () => app(ThreadActions::class)->recordByYak($loser, 'changes.lost', $server));
         }
@@ -790,7 +794,7 @@ class ThreadSandbox
         $this->wip->forgetFailure($thread);
         Cache::forget($this->preserveBackoffKey($thread));
         app(TurnFinisher::class)->dispatch($events);
-        // The finisher of the turn ends its task as failed, see LostServers::serverOfLostChanges().
+        // The finisher of the turn ends its task as failed, see LostServers::lostChangesSentence().
         collect($losers)->each(fn (Thread $loser) => rescue(fn () => app(ThreadActions::class)->recordByYak($loser, 'changes.lost', $old->server)));
         $ids->each(fn (int $id) => ThreadShowChanged::publish($id));
     }
