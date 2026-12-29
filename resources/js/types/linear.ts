@@ -59,7 +59,7 @@ export type LinearTicketList = {
     urlKey: string;
     teams: LinearTeam[];
     tickets: LinearTicket[];
-    /** The parts that Linear has more of than Yak reads: the viewer's open and finished tickets, and the unassigned ones in and outside these two cycles. */
+    /** The parts that Yak could not read to the end: the viewer's open and finished tickets, and the unassigned ones in and outside these two cycles. */
     cutOff: ('mine' | 'done' | 'free' | 'rest')[];
     repositoryByTeam: Record<string, string>;
 };

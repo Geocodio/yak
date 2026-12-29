@@ -35,6 +35,15 @@ class LinearIssueClient
     /** For reads of a whole list, which only queued jobs do. */
     private const LIST_TIMEOUT_SECONDS = 15;
 
+    /** The most tickets that Linear gives on one page and still allows with the fields of the list. */
+    private const TICKETS_PER_PAGE = 250;
+
+    /** shortcut: at most 1,500 tickets after the first pages, which also bounds the size of the start screen; search in Linear when teams reach that. */
+    private const MAX_MORE_PAGES = 6;
+
+    /** When the list stops asking for more pages, so that its job ends in time. */
+    private const MORE_PAGES_SECONDS = 30;
+
     /** How many tickets that a text links to show their title and state. */
     private const MAX_MENTIONS = 30;
 
@@ -169,6 +178,7 @@ class LinearIssueClient
      */
     public function ticketsOrFail(string $email, bool $isPublicOnly): array
     {
+        $startedAt = now();
         $who = $this->post(
             'query($email: String!) { organization { urlKey } users(first: 1, filter: { email: { eqIgnoreCase: $email }, active: { eq: true } }) { nodes { id name teams(first: 50) { nodes { id key name visibility cyclesEnabled activeCycle { name number endsAt } cycles(first: 1, filter: { isNext: { eq: true } }) { nodes { name number startsAt } } states(first: 20, filter: { type: { eq: "started" } }) { nodes { name position } } } } } } }',
             ['email' => $email],
@@ -214,29 +224,57 @@ class LinearIssueClient
             $startedStates[$team['key']] = array_column($states, 'name');
         }
 
-        // Linear refuses a query above 10,000 points. This one has about 7,900, most of them for the labels and the pull requests.
-        // shortcut: the first 100 of each kind and 50 unassigned outside these two cycles, as the list says when there are more; follow the cursor when teams reach that.
-        $fields = 'pageInfo { hasNextPage } nodes { id identifier title url priority estimate createdAt updatedAt team { key } state { name type color position } project { name } parent { identifier } cycle { isActive isNext name number startsAt endsAt } labels(first: 5) { nodes { name color } } attachments(first: 5, filter: { url: { contains: "/pull/" } }) { nodes { title url metadata } } }';
+        // Linear refuses a query above 10,000 points. The first one has about 7,900, most of them for the labels and the pull requests, and a page after it about 5,700.
+        $fields = 'pageInfo { hasNextPage endCursor } nodes { id identifier title url priority estimate createdAt updatedAt team { key } state { name type color position } project { name } parent { identifier } cycle { isActive isNext name number startsAt endsAt } labels(first: 5) { nodes { name color } } attachments(first: 5, filter: { url: { contains: "/pull/" } }) { nodes { title url metadata } } }';
         $isOpen = 'state: { type: { nin: ["completed", "canceled", "duplicate"] } }';
+        $isOwn = 'assignee: { id: { eq: $user } }, team: { id: { in: $teams } }';
+        $isFree = 'assignee: { null: true }, team: { id: { in: $teams } }';
+        $filters = [
+            'mine' => "{$isOwn}, {$isOpen}",
+            'done' => "{$isOwn}, cycle: { isActive: { eq: true } }, state: { type: { eq: \"completed\" } }",
+            'free' => "{$isFree}, {$isOpen}, or: [{ cycle: { isActive: { eq: true } } }, { cycle: { isNext: { eq: true } } }]",
+            'rest' => "{$isFree}, {$isOpen}, or: [{ cycle: { null: true } }, { cycle: { isActive: { eq: false }, isNext: { eq: false } } }]",
+        ];
+        $part = fn (string $kind, string $page): string => " {$kind}: issues({$page}, orderBy: updatedAt, filter: { {$filters[$kind]} }) { {$fields} }";
+        $variables = ['user' => $person['id'], 'teams' => array_column($teams, 'id')];
         $found = $this->post(
-            'query($user: ID!, $teams: [ID!]!) {'
-            . " mine: issues(first: 100, orderBy: updatedAt, filter: { assignee: { id: { eq: \$user } }, team: { id: { in: \$teams } }, {$isOpen} }) { {$fields} }"
-            . " done: issues(first: 100, orderBy: updatedAt, filter: { assignee: { id: { eq: \$user } }, team: { id: { in: \$teams } }, cycle: { isActive: { eq: true } }, state: { type: { eq: \"completed\" } } }) { {$fields} }"
-            . " free: issues(first: 100, orderBy: updatedAt, filter: { assignee: { null: true }, team: { id: { in: \$teams } }, {$isOpen}, or: [{ cycle: { isActive: { eq: true } } }, { cycle: { isNext: { eq: true } } }] }) { {$fields} }"
-            . " rest: issues(first: 50, orderBy: updatedAt, filter: { assignee: { null: true }, team: { id: { in: \$teams } }, {$isOpen}, or: [{ cycle: { null: true } }, { cycle: { isActive: { eq: false }, isNext: { eq: false } } }] }) { {$fields} } }",
-            ['user' => $person['id'], 'teams' => array_column($teams, 'id')],
+            'query($user: ID!, $teams: [ID!]!) {' . $part('mine', 'first: 100') . $part('done', 'first: 100') . $part('free', 'first: 100') . $part('rest', 'first: 50') . ' }',
+            $variables,
             self::LIST_TIMEOUT_SECONDS,
         ) ?? throw new RuntimeException('Linear could not be reached.');
 
         $publicKeys = array_column(array_filter($teams, fn (array $team): bool => $team['visibility'] === 'public'), 'key');
 
-        foreach (['mine', 'done', 'free', 'rest'] as $kind) {
-            if (data_get($found, "data.{$kind}.pageInfo.hasNextPage") === true) {
-                $list['cutOff'][] = $kind;
+        $morePages = 0;
+        $tickets = [];
+
+        foreach (array_keys($filters) as $kind) {
+            $nodes = data_get($found, "data.{$kind}.nodes") ?? [];
+            $pageInfo = data_get($found, "data.{$kind}.pageInfo");
+
+            while (($pageInfo['hasNextPage'] ?? false) === true) {
+                $page = $morePages < self::MAX_MORE_PAGES && $startedAt->diffInSeconds(now()) < self::MORE_PAGES_SECONDS ? $this->post(
+                    // Linear refuses a query that declares a variable and does not use it.
+                    'query(' . (str_contains($filters[$kind], '$user') ? '$user: ID!, ' : '') . '$teams: [ID!]!, $after: String!) {' . $part($kind, 'first: ' . self::TICKETS_PER_PAGE . ', after: $after') . ' }',
+                    [...$variables, 'after' => (string) ($pageInfo['endCursor'] ?? '')],
+                    self::LIST_TIMEOUT_SECONDS,
+                ) : null;
+                $morePages++;
+
+                // The tickets that did arrive are worth more than none, and the list says that it is not complete.
+                if ($page === null) {
+                    $list['cutOff'][] = $kind;
+
+                    break;
+                }
+
+                $nodes = [...$nodes, ...(data_get($page, "data.{$kind}.nodes") ?? [])];
+                $pageInfo = data_get($page, "data.{$kind}.pageInfo");
             }
 
-            foreach (data_get($found, "data.{$kind}.nodes") ?? [] as $node) {
-                $list['tickets'][] = [
+            foreach ($nodes as $node) {
+                // A ticket that changes between two pages can be on both.
+                $tickets[(string) $node['id']] ??= [
                     'id' => (string) $node['id'],
                     'identifier' => (string) $node['identifier'],
                     'title' => (string) $node['title'],
@@ -266,6 +304,8 @@ class LinearIssueClient
                 ];
             }
         }
+
+        $list['tickets'] = array_values($tickets);
 
         return $list;
     }

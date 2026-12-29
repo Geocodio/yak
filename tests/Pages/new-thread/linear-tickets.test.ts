@@ -90,12 +90,14 @@ test('the title menu picks the cycle, and a cut-off list says so only where tick
     await expect(page.getByTestId('linear-cut-off')).toHaveCount(0);
 
     await page.getByTestId('linear-view').click();
+    await expect(page.getByTestId('linear-scope-cycle')).toHaveText('This cycleCycle 9');
+    await expect(page.getByTestId('linear-scope-next')).toHaveText('Next cycleCycle 10');
     await page.getByTestId('linear-scope-open').click();
     await expect(page.getByTestId('linear-cycle')).toContainText('All open tickets');
     await expect(page.getByTestId('linear-cut-off')).toHaveCount(0);
 
     await page.getByTestId('linear-tab-free').click();
-    await expect(page.getByTestId('linear-cut-off')).toContainText('only the tickets that changed last');
+    await expect(page.getByTestId('linear-cut-off')).toContainText('could not load every ticket');
 });
 
 for (const { teams, notes } of [{ teams: [], notes: 1 }, { teams: ['ENG'], notes: 0 }, { teams: ['ENG', 'WEB'], notes: 0 }]) {
@@ -111,6 +113,16 @@ for (const { teams, notes } of [{ teams: [], notes: 1 }, { teams: ['ENG'], notes
         await expect(page.getByTestId('linear-cut-off')).toHaveCount(notes);
     });
 }
+
+test('leads to Linear from the top, and has a bottom line only when there is something to say', async ({ yak, page }) => {
+    await open(yak, page);
+
+    await expect(panel(page).getByRole('link', { name: 'Open Linear' })).toHaveAttribute('href', /^https:\/\/linear\.app\//);
+    await expect(page.getByTestId('linear-bottom')).toHaveCount(0);
+
+    await open(yak, page, (data) => (data.isPersonPicked = true));
+    await expect(page.getByTestId('linear-bottom').getByRole('button', { name: /^Not / })).toBeVisible();
+});
 
 test('says that no ticket matches the filters', async ({ yak, page }) => {
     await open(yak, page, (data) => (data.arrangement = { filters: { labels: ['Gone'] } }));

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cycleLine, isCutOff, isReadyToStart, scopeChoices, scopeOf, startEffect, ticketsIn, underWayLine } from './linearTickets.ts';
+import { cycleLine, cycleNames, isCutOff, isReadyToStart, scopeChoices, scopeOf, startEffect, ticketsIn, underWayLine } from './linearTickets.ts';
 
 const team = (change = {}) => ({ key: 'ENG', name: 'Engineering', hasCycles: true, active: { label: 'Cycle 7', endsAt: '2026-03-04T12:00:00Z' }, next: { label: 'Cycle 8', startsAt: '2026-03-20T12:00:00Z' }, ...change });
 const ticket = (identifier, change = {}) => ({ id: identifier, identifier, title: identifier, url: '', priority: 0, estimate: null, teamKey: 'ENG', stateName: 'Todo', stateType: 'unstarted', projectName: null, pullRequests: [], cycle: 'active', isMine: true, thread: null, ...change });
@@ -58,6 +58,12 @@ test('names the cycle and its date only when the teams share them', () => {
     assert.deepEqual(cycleLine('next', [team()], now), { label: 'Cycle 8', date: 'starts Mar 20' });
     assert.deepEqual(cycleLine('cycle', [team(), team({ active: { label: 'Cycle 3', endsAt: '2026-03-20T12:00:00Z' } })], now), { label: 'This cycle', date: null });
     assert.deepEqual(cycleLine('open', [team({ hasCycles: false })], now), { label: 'All open tickets', date: 'No cycles in your teams' });
+});
+
+test('a choice of a cycle names it, and every one when the teams differ', () => {
+    const other = team({ active: { label: 'Cycle 3', endsAt: '2026-03-20T12:00:00Z' }, next: null });
+
+    assert.deepEqual(['cycle', 'next', 'open'].map((scope) => cycleNames(scope, [team(), team(), other])), ['Cycle 7, Cycle 3', 'Cycle 8', undefined]);
 });
 
 test('says what a start does to the ticket', () => {

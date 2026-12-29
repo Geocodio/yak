@@ -100,6 +100,13 @@ export function cycleLine(scope: TicketScope, teams: LinearTeam[], now: number =
     return { label: labels.size === 1 ? lines[0].label : SCOPE_LABELS[scope], date: dates.size === 1 ? lines[0].date : null };
 }
 
+/** The names of the cycles behind a scope, for the choice of one; undefined where there are none. */
+export function cycleNames(scope: TicketScope, teams: LinearTeam[]): string | undefined {
+    const names = teams.flatMap((team) => (scope === 'cycle' ? team.active : scope === 'next' ? team.next : null)?.label ?? []);
+
+    return [...new Set(names)].join(', ') || undefined;
+}
+
 /** What starting a thread does to the ticket in Linear. */
 export function startEffect(ticket: LinearTicket, movesTickets: boolean): string {
     const moves = movesTickets && ticket.stateType !== 'started';

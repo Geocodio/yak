@@ -6,7 +6,7 @@ import { useLiveProps } from '@/components/async/useLiveProps';
 import { formatAgo } from '@/lib/format';
 import { detailsSubmenu, filterField, filterSubmenu, groupSubmenu, sortSubmenu, type MenuSection } from '@/components/viewMenu/menuSpec';
 import { ViewMenu } from '@/components/viewMenu/ViewMenu';
-import { SCOPE_LABELS, cycleLine, isCutOff, isDone, isReadyToStart, scopeChoices, scopeOf, teamsOf, ticketsIn, type TicketScope } from '@/lib/linearTickets';
+import { SCOPE_LABELS, cycleLine, cycleNames, isCutOff, isDone, isReadyToStart, scopeChoices, scopeOf, teamsOf, ticketsIn, type TicketScope } from '@/lib/linearTickets';
 import { DETAIL_LABELS, FILTER_FIELDS, GROUPING_LABELS, NO_FILTERS, ORDER_LABELS, filterNames, filterOptions, isFolded, narrowTickets, nested, shownTickets, threadCount, ticketGroups, type TicketGroup, type TicketOrder, type TicketPart } from '@/lib/linearTicketView';
 import { redirect as connectLinear } from '@/routes/auth/linear';
 import { linearTickets as linearTicketsRoute } from '@/routes/threads';
@@ -125,6 +125,7 @@ export function LinearTicketsPanel({ data, isDocked, isCovering, pickedIdentifie
     const isListed = list !== null && list.person !== null;
     const openTicket = list?.tickets.find((ticket) => ticket.identifier === openIdentifier) ?? null;
     const isTicketDocked = openTicket !== null && isDocked;
+    const refreshingSince = fetched.state === 'refreshing' || isRetrying ? fetched.updatedAt : null;
 
     const open = (identifier: string): boolean => {
         const isOnList = list?.tickets.some((ticket) => ticket.identifier === identifier) === true;
@@ -199,7 +200,7 @@ export function LinearTicketsPanel({ data, isDocked, isCovering, pickedIdentifie
     const where = scope === 'cycle' ? ' this cycle' : scope === 'next' ? ' in the next cycle' : '';
 
     const allSections: MenuSection[] = [
-        { key: 'scope', picks: 'one', entries: choices.map((choice) => ({ kind: 'choice', key: choice, label: SCOPE_LABELS[choice], isPicked: choice === scope, onSelect: () => setScope(choice), closes: true, testId: `linear-scope-${choice}` })) },
+        { key: 'scope', picks: 'one', entries: choices.map((choice) => ({ kind: 'choice', key: choice, label: SCOPE_LABELS[choice], note: cycleNames(choice, teams), isPicked: choice === scope, onSelect: () => setScope(choice), closes: true, testId: `linear-scope-${choice}` })) },
         {
             key: 'arrange',
             entries: [
@@ -305,6 +306,7 @@ export function LinearTicketsPanel({ data, isDocked, isCovering, pickedIdentifie
                     ) : (
                         <h2 className="flex-1 text-[14px] font-semibold text-body">Your Linear tickets</h2>
                     )}
+                    {isListed && <a href={`https://linear.app/${list.urlKey}`} target="_blank" rel="noreferrer" className={cn(PICK, 'shrink-0 px-1.5 text-muted hover:text-body max-sm:h-10')}>Open Linear <ExternalLink size={12} aria-hidden="true" /></a>}
                 </div>
                 {isListed && (
                     <div className="mt-2.5 flex gap-0.5 rounded-[10px] border border-hair bg-panel-2 p-0.5" role="group" aria-label="Whose tickets">
@@ -344,13 +346,12 @@ export function LinearTicketsPanel({ data, isDocked, isCovering, pickedIdentifie
             )}
             <div ref={listRef} className={cn('min-h-0', isDocked && 'flex-1 overflow-y-auto')} data-testid="linear-list">
                 {content()}
-                {isListed && isCutOff({ cutOff: list.cutOff, teams: shownTeams }, scope, isOwnTab) && <p className="border-t border-hair px-3.5 py-2.5 text-[12px] text-muted" data-testid="linear-cut-off">This list is long, so Yak shows only the tickets that changed last. Open Linear to see the others.</p>}
+                {isListed && isCutOff({ cutOff: list.cutOff, teams: shownTeams }, scope, isOwnTab) && <p className="border-t border-hair px-3.5 py-2.5 text-[12px] text-muted" data-testid="linear-cut-off">Yak could not load every ticket, so this list has only the ones that changed last. Open Linear to see the others.</p>}
             </div>
-            {isListed && (
-                <div className="flex items-center gap-2 border-t border-hair px-3.5 py-2.5 text-[12px] text-muted">
-                    <a href={`https://linear.app/${list.urlKey}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline underline-offset-2 hover:text-body">Open Linear <ExternalLink size={12} aria-hidden="true" /></a>
-                    {(fetched.state === 'refreshing' || isRetrying) && fetched.updatedAt !== null && (
-                        <span role="status" className="inline-flex items-center gap-1.5" data-testid="linear-tickets-refreshing"><RefreshCw size={12} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> {formatAgo(fetched.updatedAt)}</span>
+            {isListed && (refreshingSince !== null || data.isPersonPicked) && (
+                <div className="flex items-center gap-2 border-t border-hair px-3.5 py-2.5 text-[12px] text-muted" data-testid="linear-bottom">
+                    {refreshingSince !== null && (
+                        <span role="status" className="inline-flex items-center gap-1.5" data-testid="linear-tickets-refreshing"><RefreshCw size={12} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> {formatAgo(refreshingSince)}</span>
                     )}
                     {data.isPersonPicked && <button type="button" onClick={() => setIsPickingPerson(true)} className="ml-auto min-w-0 cursor-pointer truncate underline underline-offset-2 hover:text-body">Not {list.person}?</button>}
                 </div>
