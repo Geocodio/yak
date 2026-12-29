@@ -1,4 +1,4 @@
-import { BrandMarkIcon, Sheet } from '@geocodio/console-ui';
+import { Sheet } from '@geocodio/console-ui';
 import { Link, usePage } from '@inertiajs/react';
 import { LogOut, Smartphone, Sparkles, SquareKanban, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -9,7 +9,7 @@ import { threadIdOfUrl } from '@/components/shell/threadUrl';
 import { ThreadListPanel } from '@/components/shell/ThreadListPanel';
 import { VersionLine } from '@/components/shell/VersionLine';
 import { isChangelogUnread } from '@/lib/changelogSeen';
-import { YAK_MARK } from '@/lib/brand';
+import { YakMarkFace } from '@/components/brand/YakMark';
 import { phoneApp } from '@/lib/phoneApp';
 import { changelog } from '@/routes';
 import { newMethod as newThreadPage } from '@/routes/threads';
@@ -63,7 +63,7 @@ export function MobileNavSheet() {
             data-testid="mobile-nav"
         >
             <div className="mb-3 flex items-center gap-2 px-2" data-testid="mobile-nav-header">
-                <BrandMarkIcon mark={YAK_MARK} size={22} />
+                <YakMarkFace className="size-[22px]" />
                 <span className="flex-1 text-[15px] font-semibold tracking-tight">Yak</span>
                 <button
                     type="button"

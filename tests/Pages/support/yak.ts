@@ -71,8 +71,6 @@ export const priya = { id: 2, name: 'Priya Shah', initials: 'PS' };
  */
 export class Yak {
     readonly sent: SentRequest[] = [];
-    /** The videos that the page loaded. */
-    readonly clips: string[] = [];
     /** Set by a test whose page throws on purpose: errors that match do not fail it. */
     expectedErrors: RegExp | null = null;
     private readonly pages = new Map<string, SavedPage>();
@@ -151,15 +149,6 @@ export class Yak {
         const url = new URL(request.url());
         const address = url.origin === origin ? url.pathname : url.origin + url.pathname;
         const file = url.origin === origin ? publicFile(url.pathname) : null;
-
-        if (/\.(webm|mp4)$/.test(url.pathname)) {
-            this.clips.push(url.pathname);
-            const refused = this.customAnswers.find((candidate) => candidate.path.test(address))?.answer;
-
-            if (typeof refused === 'object') {
-                return route.fulfill({ status: refused.status, body: refused.body });
-            }
-        }
 
         if (file !== null) {
             return route.fulfill({ body: file, contentType: types[extname(url.pathname)] ?? 'application/octet-stream' });

@@ -885,11 +885,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 return null;
             }
 
-            $comments = array_map(
-                fn (array $comment): string => "{$comment['author']}, " . substr($comment['createdAt'], 0, 10) . ":\n" . trim($comment['body']),
-                // A review can quote a comment, and everybody who can open the repository reads the review.
-                app(LinearIssueClient::class)->lookup($identifier)->snapshot?->isTeamPrivate === false ? (app(LinearIssueFetcher::class)->fetchWithComments($identifier)['comments'] ?? []) : [],
-            );
+            $comments = $this->ticketComments($identifier);
 
             return [
                 'identifier' => (string) $issue['identifier'],
@@ -904,6 +900,30 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             ]);
 
             return null;
+        }
+    }
+
+    /**
+     * The comments of a ticket in a public team. A review can quote a comment, and everybody who can
+     * open the repository reads the review. Without its comments the ticket is still worth reading.
+     *
+     * @return list<string>
+     */
+    private function ticketComments(string $identifier): array
+    {
+        try {
+            if (app(LinearIssueClient::class)->lookup($identifier)->snapshot?->isTeamPrivate !== false) {
+                return [];
+            }
+
+            return array_map(
+                fn (array $comment): string => "{$comment['author']}, " . substr($comment['createdAt'], 0, 10) . ":\n" . trim($comment['body']),
+                app(LinearIssueFetcher::class)->fetchWithComments($identifier)['comments'] ?? [],
+            );
+        } catch (\Throwable $exception) {
+            Log::info('Linear comments fetch failed for review', ['identifier' => $identifier, 'error' => $exception->getMessage()]);
+
+            return [];
         }
     }
 

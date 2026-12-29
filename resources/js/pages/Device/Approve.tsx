@@ -1,12 +1,12 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { LookBar } from '@/look/LookBar';
-import { BrandMarkIcon, Button, TextInput, cn } from '@geocodio/console-ui';
+import { Button, TextInput, cn } from '@geocodio/console-ui';
 import { Check, Laptop, Monitor, ShieldAlert, Smartphone, TimerOff } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { systemLabel } from '@/components/settings/devices/systemLabel';
 import { DESKTOP_SESSION_NOTICE } from '@/lib/desktopSession';
 import { useDocsUrl } from '@/lib/docsUrl';
-import { YAK_MARK } from '@/lib/brand';
+import { YakMarkFace } from '@/components/brand/YakMark';
 import { approve, deny, show } from '@/routes/device';
 import { devices } from '@/routes/settings';
 import type { DeviceApproval, DeviceKind } from '@/types/devices';
@@ -223,7 +223,7 @@ export default function Approve(device: DeviceApproval) {
     return (
         <div className="flex min-h-dvh flex-col bg-app">
             <Head title={texts.title} />
-            <header className="flex h-12 shrink-0 items-center gap-2 border-b border-hair px-4"><BrandMarkIcon mark={YAK_MARK} size={22} /><span className="text-[13px] font-medium">Yak</span></header>
+            <header className="flex h-12 shrink-0 items-center gap-2 border-b border-hair px-4"><YakMarkFace className="size-[22px]" /><span className="text-[13px] font-medium">Yak</span></header>
             <main className="flex flex-1 flex-col items-center gap-5 px-4 py-8 sm:py-14">
                 <div className="w-full max-w-[420px] rounded-card border border-hair bg-panel p-5 shadow-card sm:p-6"><Body device={device} /></div>
                 <p className="max-w-[420px] text-center text-[12px] leading-relaxed text-faint">{texts.footer}{device.kind === 'computer' && <> <a href={signInUrl} target="_blank" rel="noreferrer" className="underline">About device sign-in</a></>}</p>

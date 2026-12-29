@@ -2,7 +2,7 @@
     :title="($failed ?? false) ? 'Preview unavailable' : 'Waking preview'"
     :failed="$failed ?? false"
     :sleeping="!($failed ?? false)"
-    :mascot="($failed ?? false) ? 'mascot.png' : 'mascot-sleeping.png'"
+    :mascot="($failed ?? false) ? 'mascot-failed.png' : 'mascot-sleeping.png'"
     :auto-refresh="!($failed ?? false)"
 >
     @if ($failed ?? false)

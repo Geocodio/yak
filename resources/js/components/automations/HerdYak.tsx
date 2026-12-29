@@ -1,58 +1,75 @@
+import '../../../../docs/brand/character/yak.js';
+import '../../../../docs/brand/character/variations.js';
 import { cn } from '@geocodio/console-ui';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type { YakKind } from './herd';
+import { MOVES, OUTFITS } from './herdMoves';
 
-/** The stills and the moves of the herd, by file name. The sources are in docs/brand/source. */
-const FILES = import.meta.glob<string>('../../../media/herd/*.webp', { eager: true, query: '?url', import: 'default' });
-const fileOf = (name: string): string => FILES[`../../../media/herd/${name}.webp`];
+/** Draws the yak at rest without asking the browser for a frame: a list has many of them. */
+function drawAtRest(svg: SVGSVGElement, kind: YakKind): { yak: YakDrawing; rest: YakPose } {
+    const outfit = OUTFITS[kind] === null ? null : globalThis.YAK_VARIATIONS[OUTFITS[kind]];
+    const rest = outfit?.pose ?? {};
+    const yak = new globalThis.Yak(svg);
+    const { wake } = yak;
+    yak.wake = () => undefined;
+    yak.dress(outfit?.parts);
+    yak.pose(rest);
+    yak.mood({ asleep: kind === 'sleep' });
+    yak.advance(3.1);
+    yak.wake = wake;
+    svg.setAttribute('viewBox', '-50 -100 100 106');
 
-const moves = new Map<YakKind, Promise<Blob>>();
-
-/** The move of a yak, fetched the first time somebody points at it. A move that failed loads again the next time. */
-function loadMove(kind: YakKind): Promise<Blob> {
-    const known = moves.get(kind);
-
-    if (known !== undefined) {
-        return known;
-    }
-    const loading = fetch(fileOf(`${kind}-move`)).then((response) => (response.ok ? response.blob() : Promise.reject(new Error(`HTTP ${response.status}`))));
-    moves.set(kind, loading);
-    loading.catch(() => moves.delete(kind));
-
-    return loading;
+    return { yak, rest };
 }
 
-/**
- * A yak of the herd, as decoration. It plays its move once when somebody points at it, or at the link or button around it.
- * Each play gets an address of its own, because a browser does not start an animated picture again at the same address.
- */
+/** A yak of the herd, as decoration. It plays its move once when somebody points at it, or at the link or button around it. */
 export function HerdYak({ kind, className }: { kind: YakKind; className?: string }) {
-    const imageRef = useRef<HTMLImageElement>(null);
-    const [play, setPlay] = useState<{ kind: YakKind; url: string } | null>(null);
+    const drawing = useRef<SVGSVGElement>(null);
 
     useEffect(() => {
-        const image = imageRef.current;
-        const target = image?.closest('a, button') ?? image;
-        let isGone = false;
-        const move = () => {
-            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const svg = drawing.current;
+
+        if (svg === null) {
+            return;
+        }
+
+        const { yak, rest } = drawAtRest(svg, kind);
+        const target = svg.closest('a, button') ?? svg;
+        const move = MOVES[kind];
+        let timers: number[] = [];
+        const play = () => {
+            if (timers.length > 0 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
                 return;
             }
-            loadMove(kind).then((blob) => {
-                if (!isGone) {
-                    setPlay({ kind, url: URL.createObjectURL(blob) });
+
+            svg.dataset.moving = 'true';
+
+            if (move.hop) {
+                yak.play('hop');
+            } else if (kind === 'sleep') {
+                yak.wake();
+            }
+
+            timers = move.beats.map(([at, pose]) => window.setTimeout(() => yak.pose({ ...rest, ...pose }), at * 1000));
+            timers.push(window.setTimeout(() => {
+                timers = [];
+                delete svg.dataset.moving;
+
+                if (kind === 'sleep') {
+                    yak.stop();
+                } else {
+                    yak.pose(rest);
                 }
-            }, () => undefined);
+            }, move.length * 1000));
         };
-        target?.addEventListener('pointerenter', move);
+        target.addEventListener('pointerenter', play);
 
         return () => {
-            isGone = true;
-            target?.removeEventListener('pointerenter', move);
+            target.removeEventListener('pointerenter', play);
+            timers.forEach((timer) => window.clearTimeout(timer));
+            yak.stop();
         };
     }, [kind]);
 
-    useEffect(() => (play === null ? undefined : () => URL.revokeObjectURL(play.url)), [play]);
-
-    return <img ref={imageRef} src={play?.kind === kind ? play.url : fileOf(kind)} alt="" width={300} height={340} draggable={false} className={cn('select-none', className)} data-testid="herd-yak" data-kind={kind} data-moving={play?.kind === kind || undefined} />;
+    return <svg ref={drawing} viewBox="-50 -100 100 106" aria-hidden="true" className={cn('select-none', className)} data-testid="herd-yak" data-kind={kind} />;
 }
