@@ -271,8 +271,10 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const isPictureQuestion = !isWritingOnPage && question !== null && hasPictures(question.questions) && isQuestionShown({ question, existingWorkRun, composer }) && !hasRailRoom(true);
     const ideaOpening = useOpeningIdeaPage({ isIdea, threadId: thread.id, files: sharedFiles, isDesktop, isRoomNeeded: isPictureQuestion });
     const dock = useDockState(ideaOpening.target === null ? null : 'preview');
-    // The picture of an idea always stands beside its talk, except while a question with pictures needs the room.
-    const dockId = dock.activeId ?? (pane === 'overview' ? null : pane) ?? (isIdea && isDesktop && !isPictureQuestion ? 'preview' : null);
+    const [isPictureClosed, setIsPictureClosed] = useState(false);
+    useEffect(() => setIsPictureClosed(false), [thread.id]);
+    // The picture of an idea stands beside its talk until the person closes it, except while a question with pictures needs the room.
+    const dockId = dock.activeId ?? (pane === 'overview' ? null : pane) ?? (isIdea && isDesktop && !isPictureQuestion && !isPictureClosed ? 'preview' : null);
     const [following, setFollowing] = useState<number | null>(null);
     const isFollowOpening = useRef(false);
     useEffect(() => setFollowing(null), [thread.id]);
@@ -386,7 +388,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
             setFollowing(null);
         }
         if (id === null) {
-            // The picture of an idea stays open, so closing it does not show a hidden conversation by itself.
+            // Closing another view of an idea shows its picture, which does not show a hidden conversation by itself.
             setHidesThread(false);
         }
         if (embed !== null) {
@@ -400,6 +402,9 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
             return;
         }
         dock.setActiveId(id);
+        if (id === 'preview') {
+            setIsPictureClosed(false);
+        }
         const isChangedReview = id === 'files' && resolveFilesMode(requestedMode, diff, isDiffLoading) !== 'everything';
         if (id !== null && activeDock === null) {
             wasRailOpen.current = isRailOpen;
@@ -537,6 +542,17 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
             }
         },
     });
+    const closePicture = () => {
+        setIsPictureClosed(true);
+        selectDock(null);
+    };
+    const reopenPicture = () => {
+        if (ideaPage.target !== null) {
+            ideaPage.pick(ideaPage.target);
+            requestPreviewTarget(ideaPage.target);
+        }
+        selectDock('preview');
+    };
     /** Opens Preview on a shared HTML file, on a note's pin when a number is given. */
     const openSharedFile = (fileId: string, noteNumber?: number, version?: number) => {
         const file = version === undefined ? undefined : sharedFiles.find(({ id }) => id === fileId);
@@ -1006,7 +1022,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
                     {teleport.state === 'on_device' ? <TeleportCard teleport={teleport} onTeleport={() => setIsTeleportOpen(true)} /> : showsComposer && <ThreadComposer onBeforeFocus={revealThread} isSlim={isQuestionOpen} onFocusChange={setIsComposerFocused} joinChip={joinChip === null ? null : <JoinThemChip people={joinChip.people} place={placeOf(joinChip.target, joinPlaces)} onJoin={() => openSpot(live.state.where[joinChip.people[0].id as number].spot as Spot)} />} stopRequester={runs.filter((run) => run.isActive).at(-1)?.requester ?? null} liveSteps={liveSteps} slashCommands={slashCommands} isWaitingForRepository={card === 'repository_question'} thread={thread} composer={composer} queuedCount={waitingCount} onEditLatestQueued={canManageQueued ? editLatestQueued : undefined} isAnsweringQuestion={isQuestionOpen} queue={queue} notice={notice} teleportState={teleport.state} isOffline={linkKind === 'offline'} restoredDraft={restoredDraft} request={request} onAddSubThread={canAddSubThread ? () => setIsAddingSubThread(true) : undefined} />}
                 </div>
 
-                {!isEmbed && <ThreadDockPanel active={activeDock} isPhoneVisible={isPhoneDockVisible} panelProps={{ ...panelProps, sharedFiles: ideaPage.previewFiles }} onClose={isIdea && activeDock?.id === 'preview' ? null : () => selectDock(null)} closeLabel={isIdea ? 'Back to the picture' : undefined} isThreadHidden={isThreadHidden} isAlone={pane !== null} needsYou={request.status.key === 'needs_you' || question !== null || (ownRequest !== null && ownState?.state !== 'merged') || openQuestions.some(({ forName }) => forName === null) || board?.rows.some(({ state }) => state === 'needs_you') === true} onHideThread={setHidesThread} resizeHandle={showsChrome && isDesktop && !isThreadHidden && <ConversationResizeHandle row={splitRow} width={conversationWidth} beside={railWidth} onChange={chooseConversationWidth} />} />}
+                {!isEmbed && <ThreadDockPanel active={activeDock} isPhoneVisible={isPhoneDockVisible} panelProps={{ ...panelProps, sharedFiles: ideaPage.previewFiles }} onClose={isIdea && activeDock?.id === 'preview' ? closePicture : () => selectDock(null)} closeLabel={isIdea && activeDock?.id !== 'preview' && !isPictureClosed ? 'Back to the picture' : undefined} closedPicture={isIdea && isDesktop ? { hasNew: ideaPage.hasNewPage, onShow: reopenPicture } : null} isThreadHidden={isThreadHidden} isAlone={pane !== null} needsYou={request.status.key === 'needs_you' || question !== null || (ownRequest !== null && ownState?.state !== 'merged') || openQuestions.some(({ forName }) => forName === null) || board?.rows.some(({ state }) => state === 'needs_you') === true} onHideThread={setHidesThread} resizeHandle={showsChrome && isDesktop && !isThreadHidden && <ConversationResizeHandle row={splitRow} width={conversationWidth} beside={railWidth} onChange={chooseConversationWidth} />} />}
 
                 {showsChrome && !isIdea && <aside
                     aria-label="Overview"

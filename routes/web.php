@@ -879,6 +879,12 @@ Route::middleware(['auth'])->group(function () {
     Route::post('threads/{thread}/pull-requests/{row}/armed-merge/address', [ArmedMergeController::class, 'address'])
         ->name('threads.pull-requests.armed-merge.address')
         ->whereNumber('row');
+    Route::delete('threads/{thread}/armed-merges/{armedMerge}', [ArmedMergeController::class, 'destroyOutside'])
+        ->name('threads.armed-merges.destroy')
+        ->whereNumber('armedMerge');
+    Route::post('threads/{thread}/armed-merges/{armedMerge}/again', [ArmedMergeController::class, 'rearmOutside'])
+        ->name('threads.armed-merges.again')
+        ->whereNumber('armedMerge');
 
     // A thread link that lost part of its id. Stays last, so every real address under threads/ wins.
     Route::get('threads/{unknownThread}', fn () => abort(404))->name('threads.unknown');

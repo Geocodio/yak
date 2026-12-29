@@ -14,6 +14,7 @@ use App\Models\TaskRun;
 use App\Models\ThreadRepository;
 use App\Services\Threads\PullRequests\ArmedMerges;
 use App\Services\Threads\PullRequests\PullRequestMerger;
+use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\ThreadTurns;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -24,8 +25,9 @@ use Illuminate\Support\Facades\Cache;
  * Looks at one armed merge and decides: wait, pause, hold, or merge. It reads the pull request as the person who armed
  * the merge, so the merge happens under their rights, and in this order:
  *
- * 1. closed or merged elsewhere, or armed more than a day ago: cancelled
- * 2. waiting for a push: pins to the new head once it moved, or to the same head when the turn ended without a push
+ * 1. closed or merged elsewhere, or armed more than a day ago: cancelled. The person may not merge there: failed
+ * 2. waiting for a push: pins to the new head once it moved, or to the same head when the turn ended without a push. A
+ *    pull request that no thread holds is pinned to its head at the first check, which then goes on
  * 3. a comment or a review after the merge was armed, or a head other than the pinned one: paused. While Yak fixes
  *    review feedback, its own replies, reviews and fix commits do not pause it, and the merge waits until the review
  *    is done
@@ -61,13 +63,27 @@ class CheckArmedMergeJob implements ShouldQueue
 
     public function handle(GitHubAsPerson $github, PullRequestMerger $merger, ArmedMerges $armedMerges): void
     {
-        Cache::lock("armed-merge:{$this->armedMergeId}", 120)->get(fn () => $this->check($github, $merger, $armedMerges));
+        $armed = ArmedMerge::query()->find($this->armedMergeId);
+        $row = $armed?->pullRequest();
+
+        if ($armed === null || $row === null) {
+            // An older release armed it without naming the pull request, and the row that did is deleted.
+            if ($armed?->state === 'armed') {
+                $armedMerges->move($armed, 'cancelled', null, notify: false);
+            }
+
+            return;
+        }
+
+        // One check at a time for each pull request: of two merges checked together, the second would call the merge of the
+        // first a failure. One that is skipped here is checked again by `yak:armed-merges:check`.
+        Cache::lock("armed-merge:{$row->repo}#{$row->pull_request_number}", 120)->get(fn () => $this->check($github, $merger, $armedMerges));
     }
 
     private function check(GitHubAsPerson $github, PullRequestMerger $merger, ArmedMerges $armedMerges): void
     {
         $armed = ArmedMerge::query()->with(['user', 'threadRepository', 'thread'])->find($this->armedMergeId);
-        $row = $armed?->threadRepository;
+        $row = $armed?->pullRequest();
         $user = $armed?->user;
 
         if ($armed === null || $armed->state !== 'armed' || $row === null || $user === null) {
@@ -82,7 +98,9 @@ class CheckArmedMergeJob implements ShouldQueue
             return;
         }
 
-        $isReviewLoopMerge = $this->isReviewLoopMerge($armed, $row);
+        // A thread that the person cannot see can hold the pull request: its review counts, and the person hears nothing of it.
+        $reviewRow = $row->exists ? $row : app(ReviewLoop::class)->rowOfNumber($row->repo, (int) $row->pull_request_number) ?? $row;
+        $isReviewLoopMerge = $this->isReviewLoopMerge($armed, $reviewRow);
 
         try {
             $state = $github->pullRequest($user, Repository::githubNameFor($row->repo), (int) $row->pull_request_number);
@@ -90,21 +108,43 @@ class CheckArmedMergeJob implements ShouldQueue
             $armedMerges->move($armed, 'failed', 'needs_token', ['message' => "{$user->name} needs to connect GitHub again."]);
 
             return;
-        } catch (GitHubRequestFailed) {
-            return; // The next check tries again.
+        } catch (GitHubRequestFailed $failure) {
+            // Any other failure passes: the next check tries again.
+            if ($failure->isForbidden) {
+                $armedMerges->move($armed, 'failed', 'refused', ['message' => $failure->getMessage()]);
+            }
+
+            return;
         }
 
-        if ($state === null || $state['state'] !== 'OPEN') {
+        if ($state === null) {
+            $repoName = Repository::githubNameFor($row->repo);
+            $armedMerges->move($armed, 'failed', 'refused', ['message' => "GitHub does not show {$repoName}#{$row->pull_request_number} to {$user->name}, or Yak's GitHub app is not installed there."]);
+
+            return;
+        }
+
+        if ($state['state'] !== 'OPEN') {
             // The webhook about the merge can come after this check, which ends the armed merge that holds the choice. A merge
             // in Yak can write who merged while GitHub answers, so the database decides whether the row is still free.
-            if ($state !== null && $state['state'] === 'MERGED' && $armed->keeps_open !== null) {
+            if ($state['state'] === 'MERGED' && $armed->keeps_open !== null) {
                 ThreadRepository::query()->whereKey($row->id)->whereNull('merge_keeps_open')->whereNull('merged_by_user_id')
                     ->update(['merge_keeps_open' => $armed->keeps_open, 'merged_by_user_id' => $armed->user_id]);
             }
 
-            $armedMerges->move($armed, 'cancelled', $state !== null && $state['state'] === 'MERGED' ? 'merged_elsewhere' : 'closed', notify: false);
+            $armedMerges->move($armed, 'cancelled', $state['state'] === 'MERGED' ? 'merged_elsewhere' : 'closed', notify: false);
 
             return;
+        }
+
+        if (! $armed->tells_only && in_array($state['viewerPermission'], ['READ', 'TRIAGE'], true)) {
+            $armedMerges->move($armed, 'failed', 'refused', ['message' => "{$user->name} may not merge in " . Repository::githubNameFor($row->repo) . '.']);
+
+            return;
+        }
+
+        if ($armed->head_sha === null && $armed->waits_for_push_from === null && ! $row->exists) {
+            $armedMerges->pin($armed, $state['headSha']);
         }
 
         if ($armed->head_sha === null) {
@@ -118,13 +158,15 @@ class CheckArmedMergeJob implements ShouldQueue
         }
 
         $since = CarbonImmutable::instance($armed->armed_at);
-        $reviewStatus = $isReviewLoopMerge ? ReviewStatusData::for($row->refresh()) : null;
+        $reviewStatus = $isReviewLoopMerge ? ReviewStatusData::for($reviewRow->refresh()) : null;
         $yakLogin = $reviewStatus === null ? null : app(AppService::class)->knownAppBotLogin();
         $newActivity = array_values(array_filter($state['activity'], fn (array $item): bool => CarbonImmutable::parse($item['at'])->gt($since) && ($yakLogin === null || strcasecmp($item['author'], $yakLogin) !== 0)));
 
         if ($newActivity !== [] && ! $armed->tells_only) {
             $latest = $newActivity[count($newActivity) - 1];
-            $armedMerges->move($armed, 'paused', $latest['kind'], ['author' => $latest['author'], 'excerpt' => $latest['excerpt'], 'url' => $latest['url'], 'reviewState' => $latest['reviewState'], 'count' => count($newActivity)]);
+            // Everyone who reads the thread sees the card, and they may not be able to open another repository.
+            $isTextShown = ! $armed->isOutside() || $row->repo === $armed->thread?->repo || Repository::isKnownPublic($row->repo);
+            $armedMerges->move($armed, 'paused', $latest['kind'], ['author' => $latest['author'], 'excerpt' => $isTextShown ? $latest['excerpt'] : '', 'url' => $latest['url'], 'reviewState' => $latest['reviewState'], 'count' => count($newActivity)]);
 
             return;
         }
@@ -209,6 +251,10 @@ class CheckArmedMergeJob implements ShouldQueue
     {
         if ($armed->waits_for_review || $armed->tells_only) {
             return true;
+        }
+
+        if (! $row->exists) {
+            return false;
         }
 
         $status = ReviewStatusData::for($row);

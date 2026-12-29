@@ -23,9 +23,9 @@ it('redacts secrets from task log message and metadata', function () {
 
 it('redacts secrets and exception text on the yak log channel', function () {
     $channel = Log::channel('yak');
-    (new RedactSecretsTap)($channel);
     $handler = new TestHandler;
     $channel->getLogger()->pushHandler($handler);
+    (new RedactSecretsTap)($channel);
 
     $channel->error('boom sk-ant-api03-abcdefghijkl', ['exception' => new RuntimeException('leaked yakph-AAAAAAAAAAAAAAAAAAAAAAAA')]);
 
@@ -40,9 +40,9 @@ it('a real account secret never reaches the task log, the log record or a socket
     $task = YakTask::factory()->create();
 
     $channel = Log::channel('yak');
-    (new RedactSecretsTap)($channel);
     $handler = new TestHandler;
     $channel->getLogger()->pushHandler($handler);
+    (new RedactSecretsTap)($channel);
 
     $exception = new RuntimeException('auth failed for ' . $secret);
     $log = TaskLogger::error($task, $exception->getMessage(), ['error' => $exception->getMessage()]);

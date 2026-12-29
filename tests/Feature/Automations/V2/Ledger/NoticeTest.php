@@ -56,7 +56,16 @@ it('tells the right people right away', function () {
         ->and($sent['teammate@example.com'])->toBe(['Told has a draft waiting: Fix the flaky test']);
 });
 
-it('shows the text of a private thread in a Slack direct message, not in an email', function () {
+it('shows the text of a private thread in an email', function () {
+    $person = User::factory()->create(['direct_messages_enabled' => false]);
+    $automation = Automation::factory()->active()->create(['name' => 'Weekly look', 'created_by_user_id' => $person->id, 'tell_user_ids' => []]);
+    $run = AutomationRun::factory()->create(['automation_id' => $automation->id, 'acts_for_user_id' => $person->id]);
+    Mail::shouldReceive('raw')->once()->withArgs(fn (string $text): bool => $text === 'Weekly look has a question: Which repository first?');
+
+    app(AutomationNotice::class)->questionAsked($run, Thread::factory()->private($person)->create(), 'Which repository first?');
+});
+
+it('shows the text of a thread that read a sensitive connection in a Slack direct message, not in an email', function () {
     config()->set('yak.channels.slack.bot_token', 'xoxb-test');
     Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
     $onSlack = User::factory()->create(['slack_user_id' => 'U123', 'direct_messages_enabled' => true]);
@@ -67,7 +76,7 @@ it('shows the text of a private thread in a Slack direct message, not in an emai
     foreach ([$onSlack, $onEmail] as $person) {
         $automation = Automation::factory()->active()->create(['name' => 'Weekly look', 'created_by_user_id' => $person->id, 'tell_user_ids' => []]);
         $run = AutomationRun::factory()->create(['automation_id' => $automation->id, 'acts_for_user_id' => $person->id]);
-        $notice->questionAsked($run, Thread::factory()->private($person)->create(), 'Which repository first?');
+        $notice->questionAsked($run, readsSensitiveConnection(Thread::factory()->private($person)->create()), 'Which repository first?');
     }
 
     Http::assertSent(fn (Request $request): bool => $request['channel'] === 'U123' && $request['text'] === 'Weekly look has a question: Which repository first?');

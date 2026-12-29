@@ -41,6 +41,11 @@ class MergeOrder
         return $repoChildIds === [] || ! in_array($thread->id, $stackIds, true) ? [$thread->id] : $stackIds;
     }
 
+    public function isInSet(Thread $thread, ThreadRepository $row): bool
+    {
+        return in_array($row->thread_id, $this->stackThreadIds($thread), true);
+    }
+
     /**
      * @return Collection<int, ThreadRepository>
      */

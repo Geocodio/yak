@@ -186,6 +186,10 @@ This project has domain-specific skills available. You MUST activate the relevan
 - Read `tests/README.md` before you write or change a test: the rules, the tools that measure tests, and how to rewrite an area.
 - Run only the tests that cover your change, by file or `--filter`. CI runs the whole suite: it takes too long to run for every commit.
 
+# Private threads
+
+- A private thread is a personal preference, not a security boundary. Read "Private threads" in `CLAUDE.md` before you design, build or review anything that touches thread visibility or sharing.
+
 # Changelog
 
 The "What's new in Yak" page is built from `changelog/`. Add an entry when something a person using Yak sees or does differently changes. Do not add one for refactors, tests, CI, dependency bumps, sandbox and infra internals, or internal tooling.

@@ -1411,11 +1411,14 @@
     "alwaysLoad": false
   },
   "merge_pull_request": {
-    "description": "Merge a pull request of this thread for the person of this turn, with their GitHub account, once its checks pass. Call it only when that person asked for a merge in their own message. Yak merges the current head commit, or with `after_push` the commit you push at the end of this turn. It does not merge when a new comment, review or commit comes in first, or when a check fails, changes are requested, a required approval is missing or the branch conflicts: it stops and asks the person. It never bypasses a branch rule, also not when the person is an admin. Name `repo` when the thread has more than one open pull request. `method` is squash, merge or rebase; leave it out for the person's usual one. `cancel: true` cancels a waiting merge.",
+    "description": "Merge a pull request for the person of this turn, with their GitHub account, once its checks pass. Without `number` it is the pull request of this thread. With `number`, and `repo` as owner/name when it is not in the repository of this thread, it is any pull request that person may merge on GitHub: of a sub-thread, of another thread, or of none. Call it once for each pull request. Call it only when that person asked in their own message to merge that pull request. Yak merges the current head commit, or with `after_push` the commit you push at the end of this turn (only for a pull request of this thread). It does not merge when a new comment, review or commit comes in first, or when a check fails, changes are requested, a required approval is missing or the branch conflicts: it stops and asks the person. It never bypasses a branch rule, also not when the person is an admin. Name `repo` too when the thread has more than one open pull request. `method` is squash, merge or rebase; leave it out for the person's usual one. `cancel: true` cancels a waiting merge.",
     "inputSchema": {
       "properties": {
         "repo": {
           "type": "string"
+        },
+        "number": {
+          "type": "integer"
         },
         "after_push": {
           "type": "boolean"

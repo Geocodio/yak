@@ -57,6 +57,7 @@ import linearTicketsAc306f from './linear-tickets'
 import linearPeopleFf978c from './linear-people'
 import repositories from './repositories'
 import pullRequests from './pull-requests'
+import armedMerges from './armed-merges'
 /**
 * @see \App\Http\Controllers\Threads\ThreadMessageController::stop
 * @see app/Http/Controllers/Threads/ThreadMessageController.php:90
@@ -1726,7 +1727,7 @@ repositorySetup.head = (options?: RouteQueryOptions): RouteDefinition<'head'> =>
 })
 
 /**
-* @see routes/web.php:884
+* @see routes/web.php:890
 * @route '/threads/{unknownThread}'
 */
 export const unknown = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1740,7 +1741,7 @@ unknown.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:884
+* @see routes/web.php:890
 * @route '/threads/{unknownThread}'
 */
 unknown.url = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -1766,7 +1767,7 @@ unknown.url = (args: { unknownThread: string | number } | [unknownThread: string
 }
 
 /**
-* @see routes/web.php:884
+* @see routes/web.php:890
 * @route '/threads/{unknownThread}'
 */
 unknown.get = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1775,7 +1776,7 @@ unknown.get = (args: { unknownThread: string | number } | [unknownThread: string
 })
 
 /**
-* @see routes/web.php:884
+* @see routes/web.php:890
 * @route '/threads/{unknownThread}'
 */
 unknown.head = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1868,6 +1869,7 @@ const threads = {
     repositorySetup: Object.assign(repositorySetup, repositorySetup),
     repositories: Object.assign(repositories, repositories),
     pullRequests: Object.assign(pullRequests, pullRequests),
+    armedMerges: Object.assign(armedMerges, armedMerges),
     unknown: Object.assign(unknown, unknown),
 }
 
