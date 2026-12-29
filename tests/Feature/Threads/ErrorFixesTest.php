@@ -9,8 +9,13 @@ use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
 use App\Jobs\Threads\CloseQuietErrorThreadJob;
 use App\Models\ActionRun;
+use App\Models\CoOwnerRequest;
+use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadConnectionRequest;
+use App\Models\ThreadPlan;
+use App\Models\ThreadPlanPart;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
@@ -91,6 +96,20 @@ test('each error stands in one section, and the sidebar counts the ones with not
         ->and($sidebar)->not->toHaveKey('needsOwner')
         ->and($sidebar['attentionCount'])->toBe(0);
 });
+
+test('an error that still waits for somebody after days does not count as nothing to merge', function (Closure $wait) {
+    $thread = errorThread();
+    $wait($thread);
+
+    expect(errorSections($this->jane))->toBe([$thread->public_id => 'asks'])
+        ->and(ThreadList::for($this->jane, withSidebarExtras: true)['quietErrorCount'])->toBe(0);
+})->with([
+    'a co-owner' => [fn (Thread $thread) => CoOwnerRequest::factory()->create(['task_id' => $thread->tasks()->sole()->id])],
+    'a held step' => [fn (Thread $thread) => StepHold::factory()->create(['thread_id' => $thread->id])],
+    'a connection' => [fn (Thread $thread) => ThreadConnectionRequest::factory()->create(['thread_id' => $thread->id])],
+    'a plan' => [fn (Thread $thread) => ThreadPlanPart::factory()->create(['thread_plan_id' => ThreadPlan::factory()->create(['thread_id' => $thread->id])->id])],
+    'a question of a sub-thread' => [fn (Thread $thread) => Thread::factory()->child($thread)->create(['open_questions' => [['id' => 'q1', 'userId' => null, 'runId' => null, 'questions' => [['text' => 'Which address?', 'options' => []]]]]])],
+]);
 
 test('an error is a Sentry alert, a failed check or a preview that did not start, and no other thread is one', function () {
     $errors = [

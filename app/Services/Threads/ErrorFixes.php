@@ -3,17 +3,21 @@
 namespace App\Services\Threads;
 
 use App\Enums\BuiltInAutomation;
+use App\Enums\DecisionState;
 use App\Enums\ErrorFixSection;
 use App\Enums\NeedsYouReason;
 use App\Enums\StackThreadMessageKind;
-use App\Enums\TaskStatus;
 use App\Enums\ThreadListStatus;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSource;
 use App\Enums\ThreadState;
 use App\Enums\ThreadVisibility;
 use App\Models\StackThreadMessage;
+use App\Models\StepHold;
 use App\Models\Thread;
+use App\Models\ThreadConnectionRequest;
+use App\Models\ThreadDecision;
+use App\Models\ThreadPlan;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -65,21 +69,24 @@ final class ErrorFixes
     }
 
     /**
-     * A thread or a sub-thread with work, a question or a problem of its own.
+     * A thread or a sub-thread with work, a question or a problem of its own. Everything that {@see ThreadWaits} can ask
+     * for is in here too, as a thread that this leaves out is offered for closing.
      *
      * @param  Builder<covariant Thread>  $query
      */
     private static function isUnfinished(Builder $query): void
     {
-        $busyStatuses = [TaskStatus::AwaitingClarification, TaskStatus::Failed, TaskStatus::Pending, TaskStatus::Running, TaskStatus::AwaitingCi, TaskStatus::Retrying];
-
         $query->whereNotNull('open_questions')
             ->orWhereNotNull('blocked_reason')
             ->orWhereNotNull('unpushed_commits_error')
             ->orWhereNotNull('remaining_work')
             ->orWhere('owner_side', ThreadOwnerSide::Device)
-            ->orWhereHas('tasks', fn (Builder $tasks) => $tasks->withoutGlobalScopes()->whereIn('status', $busyStatuses))
-            ->orWhereHas('runs', fn (Builder $runs) => $runs->whereIn('turn_state', ThreadTurns::ACTIVE_STATES))
+            ->orWhere(fn (Builder $threads) => ThreadRequestStatus::scope($threads, ['waiting_for_co_owner', 'needs_you', 'stopped', 'working']))
+            ->orWhereHas('tasks', fn (Builder $tasks) => $tasks->withoutGlobalScopes()->whereNotNull('clarification_rounds')->orWhereIn('early_warning->state', ['shown', 'tagged']))
+            ->orWhereIn('threads.id', StepHold::query()->whereNull('answer')->select('thread_id'))
+            ->orWhereIn('threads.id', ThreadConnectionRequest::query()->where('state', 'open')->select('thread_id'))
+            ->orWhereIn('threads.id', ThreadDecision::query()->where('kind', 'choice')->where('state', DecisionState::Variants)->select('thread_id'))
+            ->orWhereIn('threads.id', ThreadPlan::query()->whereNull('started_at')->select('thread_id'))
             ->orWhereHas('repositories', fn (Builder $repositories) => $repositories->where(fn (Builder $open) => $open
                 ->where(fn (Builder $pullRequest) => $pullRequest->whereNotNull('pull_request_url')->where(fn (Builder $state) => $state->whereNull('pull_request_state')->orWhereNotIn('pull_request_state', ['merged', 'closed'])))
                 ->orWhere(fn (Builder $pushed) => $pushed->whereNotNull('last_pushed_sha')->whereNull('pull_request_state'))));
