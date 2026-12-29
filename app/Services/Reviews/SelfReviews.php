@@ -108,8 +108,11 @@ final class SelfReviews
         $points = [];
 
         foreach ($comments as $index => $comment) {
-            $label = ReviewPlace::parse($comment['place'])?->label($comment['startLine']);
-            $quote = $comment['quote'] === null ? '' : "\n   > " . str_replace("\n", "\n   > ", trim($comment['quote']));
+            $place = ReviewPlace::parse($comment['place']);
+            // The whole team can open the thread, also people who cannot open the issue.
+            $isIssueHidden = $place?->isPrivateIssue() ?? false;
+            $label = $place?->label($comment['startLine'], $isIssueHidden);
+            $quote = $comment['quote'] === null || $isIssueHidden ? '' : "\n   > " . str_replace("\n", "\n   > ", trim($comment['quote']));
             $points[] = ($index + 1) . '. ' . ($label === null ? '' : "{$label}:") . "{$quote}\n   " . str_replace("\n", "\n   ", trim($comment['body']));
         }
 

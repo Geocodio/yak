@@ -210,9 +210,10 @@ final class ReviewDrafts
 
         foreach ($comments as $comment) {
             $place = ReviewPlace::parse($comment->place);
-            $label = $place?->label($comment->start_line, $isPublic);
-            // The words of an issue stay out of a public pull request.
-            $quote = $comment->quote === null || ($isPublic && $place?->kind === 'issue') ? '' : (string) preg_replace('/^/m', '> ', trim($comment->quote));
+            // The words of an issue stay away from people who cannot open it: on a public pull request, or of a private team.
+            $isIssueHidden = $place?->kind === 'issue' && ($isPublic || $place->isPrivateIssue());
+            $label = $place?->label($comment->start_line, $isIssueHidden);
+            $quote = $comment->quote === null || $isIssueHidden ? '' : (string) preg_replace('/^/m', '> ', trim($comment->quote));
             $parts[] = implode("\n\n", array_filter([$label === null ? '' : "**{$label}**", $quote, trim($comment->body)], filled(...)));
         }
 

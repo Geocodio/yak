@@ -1,6 +1,5 @@
 <?php
 
-use App\Channels\Linear\LinearIssueClient;
 use App\Enums\ConnectionAccess;
 use App\Enums\RepositoryPermission;
 use App\Models\Artifact;
@@ -63,22 +62,8 @@ it('shows a video that can hold answers of a sensitive connection only to who ma
     expect(reviewProp('video.screenshots.0.caption'))->toBe('The page');
 });
 
-/** Linear with the issue SEC-3 of a private team, attached to the pull request. */
-function privateIssue(string ...$teamsOfJane): void
-{
-    linearConnection();
-    $ticket = ['identifier' => 'SEC-3', 'title' => 'Rotate the keys', 'url' => 'https://linear.app/acme/issue/SEC-3', 'teamKey' => 'SEC', 'isTeamPrivate' => true, 'stateName' => 'Todo', 'stateColor' => '#000', 'stateType' => 'unstarted', 'stateProgress' => 0];
-    $linear = test()->mock(LinearIssueClient::class);
-    $linear->shouldReceive('ticketsOfPullRequestOrFail')->andReturn(['SEC-3']);
-    $linear->shouldReceive('ticketsOrFail')->andReturn(['person' => 'Jane', 'urlKey' => 'acme', 'cutOff' => [], 'tickets' => [], 'teams' => array_map(fn (string $key): array => ['key' => $key, 'name' => $key, 'hasCycles' => false, 'active' => null, 'next' => null], $teamsOfJane)]);
-    $linear->shouldReceive('ticketTextOrFail')->andReturn([
-        'identifier' => 'SEC-3', 'title' => $ticket['title'], 'url' => $ticket['url'], 'description' => 'The old keys are in the backup.', 'assigneeName' => null, 'assigneeEmail' => null,
-        'ticket' => [...$ticket, 'priority' => 1, 'estimate' => null, 'labels' => []], 'parent' => null, 'children' => [], 'relations' => [], 'mentions' => [], 'comments' => [],
-    ]);
-}
-
 it('shows no word of an issue of a private team to somebody outside of it, not even while Linear answers', function (): void {
-    privateIssue('ENG');
+    linearIssueOfTeam('SEC-3', isPrivate: true, teamsOfPerson: ['ENG']);
 
     foreach (range(1, 5) as $visit) {
         expect(json_encode(reviewProp('issues')))->not->toContain('SEC-3', 'keys');
@@ -88,7 +73,7 @@ it('shows no word of an issue of a private team to somebody outside of it, not e
 });
 
 it('waits for the teams of a person before it leaves out an issue of a private team', function (): void {
-    privateIssue('SEC');
+    linearIssueOfTeam('SEC-3', isPrivate: true, teamsOfPerson: ['SEC']);
 
     // Each visit gets one answer of Linear further: the issues, the issue, the teams.
     for ($visit = 1; ($issues = reviewProp('issues'))['items'] === [] && $visit < 6; $visit++) {

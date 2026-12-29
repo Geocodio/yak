@@ -2,6 +2,8 @@
 
 namespace App\Services\Reviews;
 
+use App\Services\Linear\LinearTickets;
+
 /**
  * Where a comment of a review belongs, as one string that every part of the review page shares:
  * `code:{path}:{side}:{line}` (side `LEFT` for the old file, `RIGHT` for the new one), `pr:{line}`, `issue:{identifier}:{line}`, `video:{second}`,
@@ -34,17 +36,24 @@ final readonly class ReviewPlace
         };
     }
 
+    /** Whether this is an issue that not everybody in the organization can read in Linear. */
+    public function isPrivateIssue(): bool
+    {
+        return $this->kind === 'issue' && ! LinearTickets::isOfPublicTeam((string) $this->subject);
+    }
+
     /**
-     * The place in words, for the text of the review. A public pull request does not name the issue: anybody can read it.
+     * The place in words, for the text of the review. `$isIssueHidden` leaves out the name of the issue, for a text that
+     * people outside of its Linear team can read.
      */
-    public function label(?int $startLine = null, bool $isPublic = false): ?string
+    public function label(?int $startLine = null, bool $isIssueHidden = false): ?string
     {
         $lines = $startLine === null || $startLine === $this->line ? "line {$this->line}" : "lines {$startLine} to {$this->line}";
 
         return match ($this->kind) {
             'code' => "On `{$this->subject}`, {$lines}" . ($this->side === 'LEFT' ? ' of the old file' : ''),
             'pr' => "On the description, {$lines}",
-            'issue' => 'On ' . ($isPublic ? 'the issue' : $this->subject) . ", {$lines}",
+            'issue' => 'On ' . ($isIssueHidden ? 'the issue' : $this->subject) . ", {$lines}",
             'video' => sprintf('On the video at %d:%02d', intdiv((int) $this->line, 60), (int) $this->line % 60),
             'app' => "In the app, {$this->subject}",
             'all' => null,

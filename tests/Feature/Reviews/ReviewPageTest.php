@@ -16,6 +16,7 @@ use App\Models\ReviewDraft;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Services\Linear\LinearTickets;
 use App\Services\Remote\ActionRuns;
 use App\Services\Threads\ThreadMessageSender;
 use Illuminate\Support\Facades\Http;
@@ -141,6 +142,22 @@ it('gives the fixes of an author to the thread that made the pull request', func
     expect(ReviewDraft::query()->sole()->comments()->exists())->toBeFalse()
         ->and($this->github->mutations)->toBe([]);
 });
+
+it('keeps the words of a private issue out of the thread that gets the fixes', function (bool $isPrivate, string $point): void {
+    $this->github->pull['viewerDidAuthor'] = true;
+    linearIssueOfTeam('SEC-3', $isPrivate, ['SEC']);
+    app(LinearTickets::class)->readForReview($this->jane, 'SEC-3');
+    $thread = Thread::factory()->create(['repo' => 'acme/api', 'created_by_user_id' => $this->jane->id, 'owner_user_id' => $this->jane->id]);
+    ThreadRepository::factory()->for($thread)->changes()->withPullRequest(7)->create(['repo' => 'acme/api']);
+    $this->get(route('reviews.show', ['acme/api', 7]));
+    $this->putJson(route('reviews.comments.save', ['acme/api', 7, (string) Str::uuid()]), ['place' => 'issue:SEC-3:1', 'body' => 'This part is missing.', 'quote' => 'The old keys'])->assertOk();
+    $this->mock(ThreadMessageSender::class)->shouldReceive('send')->once()->andReturn(new ThreadMessageResult('sent', null, $thread->public_id))->withArgs(fn (Thread $to, User $user, ThreadMessageInput $input): bool => str_ends_with($input->text, $point));
+
+    $this->postJson(route('reviews.fixes', ['acme/api', 7]), ['send_key' => (string) Str::uuid()])->assertOk();
+})->with([
+    'of a private team' => [true, "\n\n1. On the issue, line 1:\n   This part is missing."],
+    'of a public team' => [false, "\n\n1. On SEC-3, line 1:\n   > The old keys\n   This part is missing."],
+]);
 
 it('asks somebody for a review as the person, and shows why GitHub refused', function (bool $isTaken): void {
     $this->mock(GitHubAsPerson::class)->shouldReceive('requestReviewers')->with(Mockery::on(fn (User $user): bool => $user->is($this->jane)), 'acme/api', 7, ['noor'])->andReturn(['ok' => $isTaken, 'status' => $isTaken ? 201 : 422, 'message' => $isTaken ? null : 'Reviews may only be requested from collaborators.']);

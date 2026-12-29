@@ -10,6 +10,7 @@ use App\Models\Repository;
 use App\Models\ReviewDraft;
 use App\Models\ReviewDraftComment;
 use App\Models\User;
+use App\Services\Linear\LinearTickets;
 use App\Services\Reviews\ReviewDrafts;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -102,6 +103,8 @@ it('finds a comment by the name the page gave it after GitHub took it', function
 
 it('keeps in Yak what GitHub has no line for, and sends it in the text of the review with its place', function (): void {
     $this->github->missingLines = [90];
+    linearIssueOfTeam('ENG-12', isPrivate: false);
+    app(LinearTickets::class)->readForReview($this->jane, 'ENG-12');
     writeComment('code:' . REVIEWED_FILE . ':RIGHT:4', 'On a line');
     writeComment('pr:3', 'Which day?', more: ['quote' => 'One row for each invoice']);
     writeComment('issue:ENG-12:1', 'The issue says month.', more: ['quote' => 'Per month']);
@@ -118,14 +121,16 @@ it('keeps in Yak what GitHub has no line for, and sends it in the text of the re
         ->and(reviewDraft()['draft']['comments'])->toBe([]);
 });
 
-it('does not name the issue or quote it on a public pull request', function (): void {
-    $this->repository->forceFill(['github_visibility' => 'public'])->save();
+it('does not name the issue or quote it where people read who cannot open it', function (string $visibility, bool $isPrivate): void {
+    $this->repository->forceFill(['github_visibility' => $visibility])->save();
+    linearIssueOfTeam('ENG-12', $isPrivate, ['ENG']);
+    app(LinearTickets::class)->readForReview($this->jane, 'ENG-12');
     writeComment('issue:ENG-12:1', 'Per month, please.', more: ['quote' => 'Private words']);
 
     sendReview('COMMENT');
 
     expect($this->github->sent[0]['body'])->toBe("**On the issue, line 1**\n\nPer month, please.");
-});
+})->with(['a public pull request' => ['public', false], 'an issue of a private team' => ['private', true]]);
 
 it('starts a review of its own for an outcome without comments', function (): void {
     expect(sendReview('APPROVE')['status'])->toBe('done')
