@@ -33,7 +33,7 @@ function listRow(User $person): ?array
     return collect(ReviewListData::for($person)['rows'])->firstWhere('number', 7);
 }
 
-function commentAs(User $person, string $place, string $body, ?string $id = null): string
+function draftCommentAs(User $person, string $place, string $body, ?string $id = null): string
 {
     $id ??= (string) Str::uuid();
     test()->actingAs($person)->putJson(route('reviews.comments.save', ['acme/api', 7, $id]), ['place' => $place, 'body' => $body, 'head_sha' => test()->head])->assertOk();
@@ -87,9 +87,9 @@ it('counts what waits for a reviewer by the rules of the list, in the repositori
 });
 
 it('shows each person only their own comments that are not sent', function (): void {
-    commentAs($this->jane, 'code:app/Exports/InvoiceExport.php:RIGHT:4', 'One');
-    $kept = commentAs($this->jane, 'pr:3', 'Two');
-    commentAs($this->ida, 'code:app/Exports/InvoiceExport.php:RIGHT:9', 'Of Ida');
+    draftCommentAs($this->jane, 'code:app/Exports/InvoiceExport.php:RIGHT:4', 'One');
+    $kept = draftCommentAs($this->jane, 'pr:3', 'Two');
+    draftCommentAs($this->ida, 'code:app/Exports/InvoiceExport.php:RIGHT:9', 'Of Ida');
 
     expect(listRow($this->jane)['unsentComments'])->toBe(2)
         ->and(listRow($this->ida)['unsentComments'])->toBe(1)
@@ -106,7 +106,7 @@ it('shows each person only their own comments that are not sent', function (): v
 });
 
 it('follows comments that a person writes and sends on GitHub', function (): void {
-    commentAs($this->jane, 'pr:3', 'Only in Yak');
+    draftCommentAs($this->jane, 'pr:3', 'Only in Yak');
     $comment = fn (string $id): array => ['id' => $id, 'path' => 'a.php', 'side' => 'RIGHT', 'line' => 1, 'startLine' => null, 'body' => 'On GitHub'];
     $this->github->ask('jane')->pending = ['id' => 'PRR_theirs', 'comments' => [$comment('PRRC_a'), $comment('PRRC_b')]];
     $this->travel(2)->minutes();
@@ -125,7 +125,7 @@ it('groups an own pull request by the self-review of the page', function (): voi
     $this->github->pull = [...$this->github->pull, 'viewerDidAuthor' => true, 'author' => ['__typename' => 'User', 'login' => 'Jane', 'name' => 'Jane', 'avatarUrl' => null], 'reviewRequests' => ['nodes' => []]];
     $this->pull->update(['author_login' => 'jane', 'requested_reviewers' => []]);
     $this->get(route('reviews.show', ['acme/api', 7]))->assertOk();
-    commentAs($this->jane, 'pr:3', 'For me');
+    draftCommentAs($this->jane, 'pr:3', 'For me');
 
     expect(listRow($this->jane))->toMatchArray(['step' => 'to-self-review', 'unsentComments' => 1]);
 
