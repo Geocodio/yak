@@ -363,6 +363,8 @@ class WarmSandboxes
                     $this->deleteQuietly($incus, $warmup->reference());
                 }
 
+                $this->capacity->noteFreedMemory($server);
+
                 return true;
             }
         }

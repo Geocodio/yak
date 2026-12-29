@@ -111,7 +111,13 @@ class SandboxCapacity
     /** Whether a process makes or starts the sandbox of the thread now. */
     private static function isStarting(Thread $thread): bool
     {
-        return self::isLocked(self::sandboxLockName($thread)) || self::isLocked(self::childStartLockName($thread));
+        return self::isLocked(self::sandboxLockName($thread)) || self::isChildStarting($thread);
+    }
+
+    /** Whether ChildSpawner prepares the first turn of the sub-thread now, which includes the copy of its parent. */
+    public static function isChildStarting(Thread $child): bool
+    {
+        return self::isLocked(self::childStartLockName($child));
     }
 
     private static function isLocked(string $name): bool
@@ -354,7 +360,7 @@ class SandboxCapacity
     public function evictionCandidate(Thread $thread, EvictionReason $reason, ?string $server = null): ?Thread
     {
         if ($server !== null) {
-            return $this->oldestIdle($thread, $reason, [$server], isKnownToAnswer: true);
+            return $reason === EvictionReason::MemoryFloor && $this->awaitsReading($server) ? null : $this->oldestIdle($thread, $reason, [$server], isKnownToAnswer: true);
         }
 
         if ($reason === EvictionReason::MemoryFloor) {
@@ -368,8 +374,43 @@ class SandboxCapacity
         // A stop on a server that is short of memory frees no usable place, so such a server comes last.
         $servers = app(SandboxPlacement::class)->serversFor($thread);
         $short = array_values(array_filter($servers, $this->ramBelowFloor(...)));
+        $ownServer = $this->placeServer($thread);
+        // A stop on a server that is not full can only be for memory, so it waits for a newer reading there.
+        $useful = array_values(array_filter($short, fn (string $name): bool => ! $this->awaitsReading($name) || $this->freePlaces($name, $ownServer) === 0));
 
-        return $this->oldestIdle($thread, $reason, array_values(array_diff($servers, $short))) ?? $this->oldestIdle($thread, $reason, $short);
+        return $this->oldestIdle($thread, $reason, array_values(array_diff($servers, $short))) ?? $this->oldestIdle($thread, $reason, $useful);
+    }
+
+    /**
+     * Whether a sandbox that nobody works in goes before the candidate, because its server is short of memory too. With only
+     * the main server to choose from, memory waits until the place is free.
+     */
+    public function isShortWhereItStops(Thread $thread, EvictionReason $reason, Thread $candidate): bool
+    {
+        $server = $candidate->sandboxServer();
+
+        return $reason === EvictionReason::GlobalCap
+            && app(SandboxPlacement::class)->serversFor($thread) !== [SandboxReference::LOCAL]
+            && $this->ramBelowFloor($server)
+            && ! $this->awaitsReading($server);
+    }
+
+    /** Something on the server stopped, so its last reading no longer says how much memory is free. */
+    public function noteFreedMemory(string $server): void
+    {
+        $reading = app(SandboxServers::class)->reading($server);
+
+        if ($reading !== null) {
+            Cache::put("sandbox-memory-freed:{$server}", $reading->at, now()->addMinutes(5));
+        }
+    }
+
+    /** The memory of the main server is read live, so it never waits. Compares readings, because a runner has its own clock. */
+    private function awaitsReading(string $server): bool
+    {
+        $reading = app(SandboxServers::class)->reading($server);
+
+        return $reading !== null && Cache::get("sandbox-memory-freed:{$server}") === $reading->at;
     }
 
     /**
@@ -407,15 +448,17 @@ class SandboxCapacity
     }
 
     /**
-     * The servers of the thread below the memory floor, or all of them when the memory came back in the meantime.
+     * The servers of the thread below the memory floor, or all of them when the memory came back in the meantime. None
+     * while one of them waits for a newer reading: what stopped there may be enough.
      *
-     * @return non-empty-list<string>
+     * @return list<string>
      */
     public function serversShortOfMemory(Thread $thread): array
     {
         $servers = app(SandboxPlacement::class)->serversFor($thread);
+        $short = array_values(array_filter($servers, $this->ramBelowFloor(...)));
 
-        return array_values(array_filter($servers, $this->ramBelowFloor(...))) ?: $servers;
+        return array_any($short, $this->awaitsReading(...)) ? [] : ($short ?: $servers);
     }
 
     /** False for a server without a reading: nothing is known, and nothing could be stopped there. */

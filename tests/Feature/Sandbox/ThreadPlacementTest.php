@@ -1,5 +1,6 @@
 <?php
 
+use App\DataTransferObjects\SandboxWake;
 use App\Enums\EvictionReason;
 use App\Enums\TemplateCopyStatus;
 use App\Enums\ThreadBlockReason;
@@ -13,6 +14,7 @@ use App\Models\Repository;
 use App\Models\SandboxEviction;
 use App\Models\SandboxServer;
 use App\Models\SandboxTemplateCopy;
+use App\Models\SandboxWarmup;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
@@ -31,7 +33,9 @@ use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\WaitingPlace;
 use App\Services\Threads\WarmSandboxes;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
@@ -642,4 +646,148 @@ test('at the cap a sandbox stops where that frees a place, not where memory is s
     // Nothing to stop there, so the server that is short of memory is next.
     $onFull->update(['sandbox_state' => ThreadSandboxState::Running]);
     expect($capacity->evictionCandidate($thread, EvictionReason::GlobalCap)?->id)->toBe($onShort->id);
+});
+
+test('a terminal does not move a sub-thread while its starter copies the parent', function (): void {
+    $runner = threadRunner('runner-1');
+    $child = Thread::factory()->child(runningOn('runner-1'))->create(['repo' => 'app'])->refresh();
+    takesPlace($child);
+    Cache::lock("child-start:{$child->id}", 900)->get();
+    $runner->update(['state' => 'draining']);
+    $sandbox = app(ThreadSandbox::class);
+
+    expect($sandbox->ensureAwake($child))->toEqual(SandboxWake::wakingElsewhere())
+        ->and($sandbox->restore($child))->toBeFalse()
+        ->and($sandbox->restoreIfNeeded($child))->toBeNull()
+        ->and($child->refresh()->sandbox_host)->toBe('runner-1')
+        ->and($child->place_taken_at)->not->toBeNull()
+        ->and($child->blocked_reason)->toBeNull();
+
+    // Once it has its copy, a terminal opens although its first turn is still being prepared.
+    $child->update(['sandbox_container' => "yak-thread-{$child->id}", 'sandbox_state' => ThreadSandboxState::Running]);
+    expect($sandbox->ensureAwake($child)->ready)->toBeTrue()->and($sandbox->restoreIfNeeded($child)?->ready)->toBeTrue();
+});
+
+test('a destroyed sandbox never names a server, not even for a moment', function (): void {
+    $thread = runningOn('runner-1', ['sandbox_state' => ThreadSandboxState::Stopped]);
+    Thread::factory()->child($thread)->create(['kind' => ThreadKind::Research, 'sandbox_container' => $thread->sandbox_container, 'sandbox_host' => 'runner-1', 'sandbox_state' => ThreadSandboxState::Stopped]);
+    $between = 0;
+    DB::listen(function (QueryExecuted $query) use (&$between): void {
+        if (str_starts_with($query->sql, 'update "threads"')) {
+            $between += DB::table('threads')->where('sandbox_state', 'destroyed')->whereNotNull('sandbox_host')->count();
+        }
+    });
+
+    app(ThreadSandbox::class)->destroy($thread);
+
+    expect($thread->refresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)->and($between)->toBe(0);
+});
+
+test('on a runner one sandbox stops for memory, and the next one only after a newer reading', function (): void {
+    threadRunner('runner-1', availableGb: 4);
+    $stopped = runningOn('runner-1', ['sandbox_state' => ThreadSandboxState::Stopped]);
+    $idle = [idleOn('runner-1', 9), idleOn('runner-1', 8), idleOn('runner-1', 7)];
+    $states = fn (): array => array_map(fn (Thread $thread): string => $thread->fresh()->sandbox_state->value, $idle);
+    $sandbox = app(ThreadSandbox::class);
+
+    expect($sandbox->takePlace($stopped))->toBeFalse()
+        ->and($states())->toBe(['stopped', 'paused', 'paused'])
+        // Neither another start nor the sweep stops one more on the same reading.
+        ->and($sandbox->takePlace(runningOn('runner-1', ['sandbox_state' => ThreadSandboxState::Stopped])))->toBeFalse()
+        ->and(app(SandboxCapacity::class)->canWake($stopped))->toBeFalse()
+        ->and(app(SandboxCapacity::class)->evictionCandidate(new Thread, EvictionReason::MemoryFloor, 'runner-1'))->toBeNull()
+        ->and($states())->toBe(['stopped', 'paused', 'paused']);
+
+    $this->travel(5)->seconds();
+    runnerReading('runner-1', availableGb: 6);
+    expect($sandbox->takePlace($stopped))->toBeFalse()->and($states())->toBe(['stopped', 'stopped', 'paused']);
+
+    $this->travel(5)->seconds();
+    runnerReading('runner-1', availableGb: 12);
+    expect($sandbox->takePlace($stopped))->toBeTrue()->and($states())->toBe(['stopped', 'stopped', 'paused']);
+});
+
+test('a warm sandbox that went for memory on a runner also waits for a newer reading', function (): void {
+    threadRunner('runner-1', availableGb: 4);
+    $idle = idleOn('runner-1', 9);
+    SandboxWarmup::factory()->count(2)->create(['repository_id' => $this->repository->id, 'sandbox_host' => 'runner-1']);
+
+    expect(app(ThreadSandbox::class)->takePlace(runningOn('runner-1', ['sandbox_state' => ThreadSandboxState::Stopped])))->toBeFalse()
+        ->and(SandboxWarmup::query()->count())->toBe(1)
+        ->and($idle->fresh()->sandbox_state)->toBe(ThreadSandboxState::Paused);
+});
+
+test('a runner that waits for its reading costs no sandbox of the main server either', function (): void {
+    threadRunner('runner-1', availableGb: 4);
+    app(SandboxManager::class)->memoryBytes = 4 * PLACEMENT_GB;
+    $onRunner = idleOn('runner-1', 9);
+    $onLocal = idleOn(null, 8);
+
+    expect(app(ThreadSandbox::class)->takePlace(newThread()))->toBeFalse()
+        ->and($onRunner->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped)
+        ->and($onLocal->fresh()->sandbox_state)->toBe(ThreadSandboxState::Paused);
+});
+
+test('a sandbox that stops for the cap frees its place at once, whatever the reading says', function (): void {
+    config(['yak.threads.awake_cap' => 1]);
+    threadRunner('runner-1');
+    $idle = idleOn('runner-1', 9);
+
+    expect(app(ThreadSandbox::class)->takePlace(runningOn('runner-1', ['sandbox_state' => ThreadSandboxState::Stopped])))->toBeTrue()
+        ->and($idle->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
+});
+
+test('at the cap a warm sandbox goes first where memory is short too', function (): void {
+    config(['yak.threads.awake_cap' => 1]);
+    threadRunner('runner-1', availableGb: 4);
+    $idle = idleOn('runner-1', 9);
+    SandboxWarmup::factory()->count(2)->create(['repository_id' => $this->repository->id, 'sandbox_host' => 'runner-1']);
+    $onLocal = SandboxWarmup::factory()->create(['repository_id' => $this->repository->id]);
+    $stopped = runningOn('runner-1', ['sandbox_state' => ThreadSandboxState::Stopped]);
+
+    // One warm sandbox for the memory and one of a thread for the place; the rest waits for the next reading.
+    expect(takesPlace($stopped))->toBe(EvictionReason::GlobalCap)
+        ->and(app(ThreadSandbox::class)->takePlace($stopped))->toBeFalse()
+        ->and($idle->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped)
+        ->and(SandboxWarmup::query()->count())->toBe(2)
+        ->and($onLocal->fresh())->not->toBeNull();
+});
+
+test('with one server the place comes first at the cap, as before', function (): void {
+    config(['yak.threads.awake_cap' => 1]);
+    app(SandboxManager::class)->memoryBytes = 4 * PLACEMENT_GB;
+    $this->mock(WarmSandboxes::class)->shouldReceive('evictOne')->andReturnUsing(function (): bool {
+        expect(Thread::query()->where('sandbox_state', ThreadSandboxState::Paused)->exists())->toBeFalse();
+
+        return false;
+    });
+    $idle = idleOn(null, 9);
+
+    expect(app(ThreadSandbox::class)->takePlace(newThread()))->toBeFalse()
+        ->and($idle->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
+});
+
+test('at the cap a warm sandbox stays where memory is fine', function (): void {
+    config(['yak.threads.awake_cap' => 1]);
+    threadRunner('runner-1');
+    $idle = idleOn('runner-1', 9);
+    $warm = SandboxWarmup::factory()->create(['repository_id' => $this->repository->id, 'sandbox_host' => 'runner-1']);
+
+    expect(app(ThreadSandbox::class)->takePlace(runningOn('runner-1', ['sandbox_state' => ThreadSandboxState::Stopped])))->toBeTrue()
+        ->and($idle->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped)
+        ->and($warm->fresh())->not->toBeNull();
+});
+
+test('a full main server does not let one reading of a runner stop two sandboxes', function (): void {
+    threadRunner('runner-1', ['awake_cap' => 4], availableGb: 4);
+    config(['yak.threads.awake_cap' => 1]);
+    SandboxServer::query()->where('name', 'local')->update(['awake_cap' => 1]);
+    runningOn(null);
+    $idle = [idleOn('runner-1', 9), idleOn('runner-1', 8)];
+    $thread = newThread();
+
+    expect(takesPlace($thread))->toBe(EvictionReason::GlobalCap)
+        ->and(app(ThreadSandbox::class)->takePlace($thread))->toBeFalse()
+        ->and($idle[0]->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped)
+        ->and($idle[1]->fresh()->sandbox_state)->toBe(ThreadSandboxState::Paused);
 });

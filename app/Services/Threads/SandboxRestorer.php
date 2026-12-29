@@ -242,7 +242,8 @@ class SandboxRestorer
         $values = ['sandbox_state' => ThreadSandboxState::Running->value, 'sandbox_state_changed_at' => now(), 'sandbox_deleted_unchecked_reason' => null];
 
         if ($thread->sandbox_container !== null) {
-            Thread::withoutGlobalScopes()->where('sandbox_container', $thread->sandbox_container)->update($values);
+            // A research sub-thread left the old server with its parent, and the new sandbox can be on another one.
+            Thread::withoutGlobalScopes()->where('sandbox_container', $thread->sandbox_container)->update([...$values, 'sandbox_host' => $thread->sandbox_host]);
         }
 
         $thread->forceFill($values)->save();
@@ -395,6 +396,9 @@ class SandboxRestorer
                 $shell->pushFile((string) $thread->sandbox_container, $disk->path($source), $target);
                 $room -= $size;
                 $this->append($step, "Put back: {$name}\n");
+            } catch (SandboxServerUnreachable $unreachable) {
+                // Every file would fail now, so the step fails and its next run puts back all of them.
+                throw $unreachable;
             } catch (Throwable $exception) {
                 Log::warning('A shared file was not put back into the sandbox', ['thread' => $thread->id, 'file' => $name, 'error' => $this->scrub($exception->getMessage())]);
                 $this->append($step, "Not put back: {$name}\n");
@@ -437,6 +441,7 @@ class SandboxRestorer
             return;
         }
 
+        app(SandboxServers::class)->assertReachable($thread->sandboxServer());
         $incus = app(IncusSandboxManager::class);
         $container = $this->sandboxes->containerName($thread);
         $incus->configureGitIdentity($container, CommitAuthor::for($thread));

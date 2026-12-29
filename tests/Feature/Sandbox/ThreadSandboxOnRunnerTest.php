@@ -1,19 +1,25 @@
 <?php
 
 use App\Enums\GitHubVisibility;
+use App\Enums\RestoreStepName;
+use App\Enums\RestoreStepStatus;
 use App\Enums\RunnerState;
 use App\Enums\SandboxWarmupState;
 use App\Enums\ThreadBlockReason;
+use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
 use App\Exceptions\SandboxCommandFailed;
 use App\Jobs\Sandboxes\DeleteUnnamedSandboxJob;
 use App\Jobs\Threads\DeleteWarmSandboxJob;
+use App\Models\Artifact;
 use App\Models\Repository;
 use App\Models\SandboxServer;
 use App\Models\SandboxTemplateCopy;
 use App\Models\SandboxWarmup;
 use App\Models\Thread;
+use App\Models\ThreadRestoreStep;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Sandboxes\TemplateCopies;
@@ -21,6 +27,7 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\SandboxCapacity;
+use App\Services\Threads\SandboxRestorer;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\WarmSandboxes;
 use Illuminate\Contracts\Process\ProcessResult;
@@ -30,6 +37,7 @@ use Illuminate\Process\PendingProcess;
 use Illuminate\Process\ProcessResult as FakedResult;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Sleep;
 use Symfony\Component\Process\Exception\ProcessTimedOutException as SymfonyTimedOut;
 use Symfony\Component\Process\Process as SymfonyProcess;
@@ -350,7 +358,6 @@ describe('a sub-thread', function (): void {
         config(['yak.threads.awake_cap' => $cap]);
         $parent = threadOf(['sandbox_container' => 'yak-thread-parent', 'sandbox_state' => ThreadSandboxState::Running]);
         $child = Thread::factory()->child($parent)->create(['repo' => 'widgets', 'branch' => 'yak/child']);
-        $child->startsFromTemplate = true;
         incusAnswers(['incus copy runner-1' => refuses()]);
 
         app(ThreadSandbox::class)->takePlace($child);
@@ -578,4 +585,73 @@ test('a place on a runner forgets the name of a sandbox that is gone, so the thr
     expect(app(SandboxCapacity::class)->takePlace($thread))->toBeTrue()
         ->and($thread->fresh()->only('sandbox_host', 'sandbox_container'))->toBe(['sandbox_host' => 'runner-1', 'sandbox_container' => null])
         ->and($thread->fresh()->isBoundToServer())->toBeFalse();
+});
+
+/** The broker of the runner stops sending readings. */
+function runnerIsLost(string $name): void
+{
+    app('test.reachable-servers')["broker:host@{$name}"] = '';
+}
+
+test('a research sub-thread follows its parent to the server of the new sandbox', function (): void {
+    $parent = threadOf(['sandbox_host' => null, 'sandbox_state' => ThreadSandboxState::Stopped]);
+    $parent->update(['sandbox_container' => "yak-thread-{$parent->id}"]);
+    $child = Thread::factory()->child($parent)->create(['kind' => ThreadKind::Research, 'repo' => 'widgets', 'sandbox_container' => $parent->sandbox_container, 'sandbox_state' => ThreadSandboxState::Stopped]);
+    $sandbox = app(ThreadSandbox::class);
+
+    $sandbox->destroy($parent, preserveWork: false);
+    expect($child->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
+        ->and($sandbox->ensureAwake($parent->fresh())->ready)->toBeTrue()
+        ->and($parent->fresh()->sandbox_host)->toBe('runner-1')
+        ->and($child->fresh()->only('sandbox_host', 'sandbox_state'))->toBe(['sandbox_host' => 'runner-1', 'sandbox_state' => ThreadSandboxState::Running])
+        ->and($child->fresh()->sharesParentSandbox())->toBeTrue();
+});
+
+describe('a runner that stops answering during the restore', function (): void {
+    test('gets no command for the commit author, and the restore goes on when it answers again', function (): void {
+        $thread = threadOf();
+        app(ThreadSandbox::class)->ensureAwake($thread);
+        $thread->restoreSteps()->where('step', RestoreStepName::CheckoutBranch)->update(['status' => RestoreStepStatus::Failed]);
+        $this->commands = [];
+        runnerIsLost('runner-1');
+
+        expect(app(SandboxRestorer::class)->restore($thread->fresh()))->toBeFalse()
+            ->and($this->commands)->toBe([])
+            ->and($thread->fresh()->blocked_reason)->toBe(ThreadBlockReason::RestoreFailed);
+
+        runnerAnswers('runner-1');
+        expect(app(ThreadSandbox::class)->ensureAwake($thread->fresh())->ready)->toBeTrue()
+            ->and(ran('git config --global user.name'))->not->toBe([])
+            ->and($thread->fresh()->blocked_reason)->toBeNull();
+    });
+
+    test('leaves the shared files for the next try, which puts all of them back', function (): void {
+        Storage::fake('artifacts');
+        $thread = threadOf();
+        $task = YakTask::factory()->create(['thread_id' => $thread->id]);
+
+        foreach (['one.txt', 'two.txt'] as $name) {
+            Storage::disk('artifacts')->put($name, 'text');
+            Artifact::factory()->create(['yak_task_id' => $task->id, 'type' => 'file', 'role' => Artifact::SHARED_ROLE, 'filename' => $name, 'disk_path' => $name, 'size_bytes' => 4]);
+        }
+
+        // The runner is lost after the first file.
+        incusAnswers(['/shared/' => function () {
+            runnerIsLost('runner-1');
+
+            return null;
+        }]);
+        $step = fn (): ThreadRestoreStep => $thread->restoreSteps()->where('step', RestoreStepName::RestoreSessionFiles)->sole();
+
+        expect(app(ThreadSandbox::class)->ensureAwake($thread)->ready)->toBeFalse()
+            ->and($step()->status)->toBe(RestoreStepStatus::Failed)
+            ->and($step()->output)->not->toContain('Not put back')
+            ->and($thread->fresh()->only('blocked_reason', 'sandbox_host'))->toBe(['blocked_reason' => ThreadBlockReason::RestoreFailed, 'sandbox_host' => 'runner-1']);
+
+        incusAnswers();
+        runnerAnswers('runner-1');
+        expect(app(ThreadSandbox::class)->ensureAwake($thread->fresh())->ready)->toBeTrue()
+            ->and($step()->output)->toContain('Put back: one.txt')->toContain('Put back: two.txt')
+            ->and(ran('incus copy'))->toHaveCount(1);
+    });
 });
