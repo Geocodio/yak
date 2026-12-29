@@ -5,6 +5,8 @@ namespace App\Jobs\Sandboxes;
 use App\Services\Sandboxes\ServerDrain;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\MaxAttemptsExceededException;
+use Illuminate\Queue\TimeoutExceededException;
 use Throwable;
 
 /** Saves the work of one thread and deletes its sandbox on a server that drains. */
@@ -20,7 +22,7 @@ class DrainSandboxJob implements ShouldQueue
 
     public bool $failOnTimeout = true;
 
-    public function __construct(public readonly int $threadId, public readonly string $server)
+    public function __construct(public readonly int $threadId, public readonly string $server, public readonly string $mark)
     {
         // Nobody waits for it, and sandboxes and previews wake on yak-deployments.
         $this->onQueue('yak-one-shots');
@@ -28,11 +30,16 @@ class DrainSandboxJob implements ShouldQueue
 
     public function handle(ServerDrain $drain): void
     {
-        $drain->removeSandbox($this->threadId, $this->server);
+        $drain->removeSandbox($this->threadId, $this->server, $this->mark);
     }
 
     public function failed(?Throwable $failure): void
     {
-        app(ServerDrain::class)->removalFailed($this->threadId);
+        // The queue delivered it a second time. The first one can still run, and its mark runs out when it does not.
+        if ($failure instanceof MaxAttemptsExceededException && ! $failure instanceof TimeoutExceededException) {
+            return;
+        }
+
+        app(ServerDrain::class)->removalFailed($this->threadId, $this->mark);
     }
 }

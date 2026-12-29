@@ -1,11 +1,17 @@
 <?php
 
 use App\Enums\RunnerState;
+use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
+use App\Exceptions\DatasetCommandFailed;
+use App\Models\Repository;
 use App\Models\Thread;
+use App\Services\Datasets\DatasetClones;
 use App\Services\Threads\AuthProxyPlaceholders;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\ThreadSandbox;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Sleep;
 use Tests\Support\LocalGitSandboxManager;
@@ -135,4 +141,42 @@ test('a failed wip push backs the stop and destroy sweeps off until the backoff 
     app(ThreadSandbox::class)->stop($thread->fresh(), true);
 
     expect(count($this->git->calls))->toBeGreaterThan($callsAfterFirstAttempt);
+});
+
+test('a strict destroy leaves a sandbox that somebody uses, also from a sub-thread', function (bool $isChild, Closure $use) {
+    $thread = keepWorkThread($this->git);
+    $user = $isChild ? Thread::factory()->child($thread)->create(['kind' => ThreadKind::Research, 'sandbox_container' => $thread->sandbox_container, 'sandbox_state' => ThreadSandboxState::Running]) : $thread;
+    $use($user);
+
+    app(ThreadSandbox::class)->destroy($thread, isStrict: true);
+
+    expect(keepWorkOperations($this->git))->toBe([])->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running);
+
+    app(ThreadSandbox::class)->destroy($thread);
+
+    expect($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed);
+})->with(['the thread' => false, 'a sub-thread' => true])->with([
+    'a terminal' => [fn (Thread $thread) => app(ThreadSandbox::class)->markSessionOpen($thread)],
+    'work after a turn' => [fn (Thread $thread) => app(ThreadSandbox::class)->holdAwake($thread, 60)],
+]);
+
+test('a strict destroy leaves a sandbox that somebody opens while its work is saved', function () {
+    $thread = keepWorkThread($this->git, ThreadSandboxState::Paused);
+    $this->mock(SessionFileSync::class)->shouldReceive('syncFromSandbox')->once()
+        ->andReturnUsing(fn () => app(ThreadSandbox::class)->markSessionOpen($thread));
+
+    app(ThreadSandbox::class)->destroy($thread, isStrict: true);
+
+    expect(keepWorkOperations($this->git))->toBe(['resume', 'pause'])->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Paused);
+});
+
+test('a strict destroy never deletes a sandbox that could not be checked for work', function () {
+    $thread = keepWorkThread($this->git, ThreadSandboxState::Stopped);
+    Repository::query()->where('slug', $thread->repo)->exists() || Repository::factory()->create(['slug' => $thread->repo]);
+    Cache::put("thread-sandbox:data-stuck:{$thread->id}", now()->subDays(2)->getTimestamp());
+    $this->partialMock(DatasetClones::class)->shouldReceive('refresh')->andThrow(new DatasetCommandFailed('The copy could not leave.'));
+
+    app(ThreadSandbox::class)->destroy($thread, isStrict: true);
+
+    expect($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
 });

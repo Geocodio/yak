@@ -184,7 +184,10 @@ class ThreadSandbox
         $thread->forceFill(['runner_state' => RunnerState::None])->save();
     }
 
-    public function destroy(Thread $thread, bool $preserveWork = true): void
+    /**
+     * @param  bool  $isStrict  For a sandbox that was not idle for long. It stays while a terminal, an editor or after-turn work is in it, and when it has files that no push would save or cannot be checked for them.
+     */
+    public function destroy(Thread $thread, bool $preserveWork = true, bool $isStrict = false): void
     {
         if ($thread->sharesParentSandbox()) {
             $this->releaseResearchChild($thread);
@@ -212,6 +215,10 @@ class ThreadSandbox
                 return;
             }
 
+            if ($isStrict && $this->isUsedOutsideTurns($thread)) {
+                return;
+            }
+
             // A stopped sandbox that waits for the owner of a private thread is not woken to find that out again.
             if ($preserveWork && $thread->sandbox_state === ThreadSandboxState::Stopped && ThreadPublishGuard::hasHeldWork($thread)) {
                 return;
@@ -225,7 +232,7 @@ class ThreadSandbox
                 $isWoken = $this->wakeForPreserveUnlessDataStops($thread);
 
                 // The data copy cannot leave yet: the wake stopped before the sandbox changed state, so the work stays and the sweep retries.
-                if ($isWoken === null) {
+                if ($isWoken === null || ($isStrict && ! $isWoken)) {
                     return;
                 }
 
@@ -237,7 +244,7 @@ class ThreadSandbox
                     }
                 }
 
-                $isHeld = $isWoken ? $this->preserveWork($thread) : false;
+                $isHeld = $isWoken ? $this->preserveWork($thread, $isStrict) : false;
 
                 // Never destroy a sandbox whose work could not be pushed; the sweep retries.
                 if ($isHeld === null) {
@@ -250,6 +257,13 @@ class ThreadSandbox
                 if ($isHeld) {
                     $this->restorePriorState($thread, ThreadSandboxState::Stopped);
                     $thread->update(['runner_state' => RunnerState::None]);
+
+                    return;
+                }
+
+                // Saving takes minutes, and somebody can have come in since.
+                if ($isStrict && $this->isUsedOutsideTurns($thread)) {
+                    $this->restorePriorState($thread, $priorState);
 
                     return;
                 }
@@ -884,13 +898,17 @@ class ThreadSandbox
      * False when all of the work is on GitHub, true when the sandbox has the only copy because a private thread holds it
      * back, null when it could not be pushed.
      */
-    private function preserveWork(Thread $thread): ?bool
+    private function preserveWork(Thread $thread, bool $isStrict = false): ?bool
     {
         try {
-            return $this->wip->preserveAll($thread);
+            return $this->wip->preserveAll($thread, $isStrict);
         } catch (Throwable $exception) {
             Log::error('Preserving work failed for a thread sandbox', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
-            Cache::put($this->preserveBackoffKey($thread), true, self::PRESERVE_BACKOFF_SECONDS);
+
+            // Only strict mode minds files without a branch, so the sweeps do not wait because of them.
+            if (WipPreserver::lastFailure($thread) !== WipPreserver::WITHOUT_BRANCH) {
+                Cache::put($this->preserveBackoffKey($thread), true, self::PRESERVE_BACKOFF_SECONDS);
+            }
 
             return null;
         }
@@ -974,6 +992,12 @@ class ThreadSandbox
 
         // An open page names the sandbox in its waiting row, so it hears of a pause or a wake as it happens.
         ThreadShowChanged::publish($thread->id);
+    }
+
+    /** Whether a terminal, an editor or after-turn work is in the sandbox, from any thread that shares it. */
+    private function isUsedOutsideTurns(Thread $thread): bool
+    {
+        return $this->sharing($thread)->contains(fn (Thread $sharer): bool => $this->hasOpenSession($sharer) || $this->isHeld($sharer));
     }
 
     private function sessionKey(Thread $thread): string

@@ -7,6 +7,7 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Str;
 
 /**
  * Fake sandbox whose exec runs real commands in a clone of a local bare
@@ -22,6 +23,9 @@ class LocalGitSandboxManager extends FakeSandboxManager
 
     /** @var array<string, int> how often each git subcommand still fails to reach the network */
     private array $networkFailures = [];
+
+    /** @var list<string> */
+    private array $failingWords = [];
 
     public static function withRepository(string $tempDir): static
     {
@@ -67,6 +71,12 @@ class LocalGitSandboxManager extends FakeSandboxManager
         $this->networkFailures[$subcommand] = $times;
     }
 
+    /** Makes every command that has these words in a row fail, as git does in a checkout it cannot read. */
+    public function failCommand(string $words): void
+    {
+        $this->failingWords[] = $words;
+    }
+
     /** Pushes a commit to the thread branch from a second clone. */
     public function pushFromElsewhere(string $file, string $contents): void
     {
@@ -94,6 +104,10 @@ class LocalGitSandboxManager extends FakeSandboxManager
         // Commands fed through stdin write outside the workspace (the environment note); they are recorded, not run.
         if ($stdin !== null) {
             return Process::result();
+        }
+
+        if (Str::contains(implode(' ', $command), $this->failingWords)) {
+            return Process::result(errorOutput: 'fatal: index file corrupt', exitCode: 128);
         }
 
         $subcommand = $command[3] ?? '';

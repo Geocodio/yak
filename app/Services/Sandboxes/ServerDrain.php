@@ -36,7 +36,10 @@ class ServerDrain
 {
     private const int AT_ONCE = 3;
 
-    /** A queued or running job that is silent for this long is lost. Longer than one job may take. */
+    /** A job can wait behind long reviews. One that waits longer than this counts as lost and ends when it starts. */
+    private const int QUEUED_SECONDS = 6 * 3600;
+
+    /** A job that runs for this long is lost. Longer than one job may take. */
     private const int SAVING_SECONDS = DrainSandboxJob::TIMEOUT_SECONDS + 300;
 
     /** As long as {@see ThreadSandbox} waits after work that it could not push. */
@@ -54,8 +57,15 @@ class ServerDrain
 
     private const string FAILED = 'failed';
 
+    private const string WITHOUT_BRANCH = 'without-branch';
+
+    private const string OTHER_REPOSITORY = 'other-repository';
+
     /** Something else had the sandbox, or it was tried too soon. */
     private const string LATER = 'later';
+
+    /** {@see LATER} twice in a row, which a person should know about. */
+    private const string STUCK = 'stuck';
 
     public function __construct(
         private readonly SandboxServers $servers,
@@ -85,27 +95,43 @@ class ServerDrain
             return;
         }
 
-        $this->deleteWarm($server->name);
+        // Two runs at once would both count the free places.
+        Cache::lock("server-drain:advance:{$server->name}", 60)->get(function () use ($server): void {
+            $this->deleteWarm($server->name);
+            $this->queueNext($server);
+        });
+    }
 
+    private function queueNext(SandboxServer $server): void
+    {
         $threads = $this->threadsOn($server->name);
-        $free = self::AT_ONCE - $threads->filter(fn (Thread $thread): bool => Cache::has(self::savingKey($thread->id)))->count();
+        $free = self::AT_ONCE - $threads->filter(fn (Thread $thread): bool => Cache::has(self::markKey($thread->id)))->count();
 
         foreach ($threads as $thread) {
             if ($free <= 0) {
                 return;
             }
 
-            if ($this->mayGo($thread, $server) && Cache::add(self::savingKey($thread->id), true, self::SAVING_SECONDS)) {
-                DrainSandboxJob::dispatch($thread->id, $server->name);
+            $mark = Str::random();
+
+            if ($this->mayGo($thread, $server) && Cache::add(self::markKey($thread->id), $mark, self::QUEUED_SECONDS)) {
+                DrainSandboxJob::dispatch($thread->id, $server->name, $mark);
                 $free--;
             }
         }
     }
 
-    /** Runs in {@see DrainSandboxJob}. The drain can have ended and the thread can work again since it was queued. */
-    public function removeSandbox(int $threadId, string $name): void
+    /**
+     * Runs in {@see DrainSandboxJob}. The drain can have ended and the thread can work again since it was queued. The mark
+     * says which job the drain waits for: any other one, and a second delivery of the same one, ends at once.
+     */
+    public function removeSandbox(int $threadId, string $name, string $mark): void
     {
-        Cache::put(self::savingKey($threadId), true, self::SAVING_SECONDS);
+        if (! $this->hasMark($threadId, $mark) || ! Cache::add("server-drain:started:{$mark}", true, self::SAVING_SECONDS)) {
+            return;
+        }
+
+        Cache::put(self::markKey($threadId), $mark, self::SAVING_SECONDS);
 
         try {
             $server = SandboxServer::query()->where('name', $name)->first();
@@ -115,24 +141,36 @@ class ServerDrain
                 return;
             }
 
-            $this->sandboxes->destroy($thread);
+            $this->sandboxes->destroy($thread, isStrict: true);
             $left = $this->find($threadId, $name);
 
-            if ($left !== null && ! $left->isSandboxBusy()) {
+            // While somebody uses it, that is the reason.
+            if ($left !== null && $this->mayGo($left, $server)) {
                 $this->rememberWhyItStays($left);
             }
         } catch (Throwable $exception) {
             report($exception);
-            $this->removalFailed($threadId);
+            $this->removalFailed($threadId, $mark);
         } finally {
-            Cache::forget(self::savingKey($threadId));
+            $this->removeMark($threadId, $mark);
         }
     }
 
-    public function removalFailed(int $threadId): void
+    public function removalFailed(int $threadId, string $mark): void
     {
-        Cache::forget(self::savingKey($threadId));
-        Cache::put(self::keptKey($threadId), self::FAILED, self::RETRY_SECONDS);
+        if ($this->removeMark($threadId, $mark)) {
+            Cache::put(self::keptKey($threadId), self::FAILED, self::RETRY_SECONDS);
+        }
+    }
+
+    private function hasMark(int $threadId, string $mark): bool
+    {
+        return Cache::get(self::markKey($threadId)) === $mark;
+    }
+
+    private function removeMark(int $threadId, string $mark): bool
+    {
+        return $this->hasMark($threadId, $mark) && Cache::forget(self::markKey($threadId));
     }
 
     public function isEmpty(string $server): bool
@@ -160,16 +198,17 @@ class ServerDrain
         $working = $this->startsOn($server)->count();
         $idle = $this->warmOn($server)->count();
         $held = [];
+        $row = SandboxServer::query()->where('name', $server)->first();
 
         foreach ($this->threadsOn($server) as $thread) {
-            if ($thread->isSandboxBusy()) {
+            if ($thread->isSandboxBusy() || $this->isAboutToWake($thread)) {
                 $working++;
 
                 continue;
             }
 
             $canSee = app(ThreadAccess::class)->canSee($viewer, $thread);
-            $reason = $this->reason($thread, $canSee);
+            $reason = $this->reason($thread, $row, $canSee);
 
             if ($reason === null) {
                 $idle++;
@@ -196,11 +235,27 @@ class ServerDrain
         return ! Cache::has(self::keptKey($thread->id))
             && ! $this->waitsForOwner($thread)
             && ! $thread->isSandboxBusy()
-            && ! $this->sandboxes->isHeld($thread)
-            && ! $this->sandboxes->hasOpenSession($thread)
-            && ! ($server->draining_since?->gt(now()->subMinutes(self::PREVIEW_MINUTES)) && ($this->previews->isActive($thread) || $this->previewServer->isStarting($thread)))
-            // It is about to wake here.
-            && Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->where(SandboxCapacity::tookPlace())->doesntExist();
+            && $this->whoUsesIt($thread, $server) === null
+            && ! $this->isAboutToWake($thread);
+    }
+
+    private function isAboutToWake(Thread $thread): bool
+    {
+        return Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->where(SandboxCapacity::tookPlace())->exists();
+    }
+
+    /** What somebody does in the sandbox outside a turn, from any thread that shares it. Null when nobody uses it. */
+    private function whoUsesIt(Thread $thread, ?SandboxServer $server): ?string
+    {
+        $sharing = Thread::query()->withoutGlobalScopes()->where('sandbox_container', $thread->sandbox_container)->get();
+        $waitsForPreview = $server?->draining_since?->gt(now()->subMinutes(self::PREVIEW_MINUTES)) === true;
+
+        return match (true) {
+            $sharing->contains(fn (Thread $sharer): bool => $this->sandboxes->hasOpenSession($sharer)) => 'A terminal or editor is open in it.',
+            $sharing->contains(fn (Thread $sharer): bool => $this->sandboxes->isHeld($sharer)) => 'Yak still finishes work in it.',
+            $waitsForPreview && ($this->previews->isActive($thread) || $sharing->contains(fn (Thread $sharer): bool => $this->previewServer->isStarting($sharer))) => 'Its preview is in use. Yak waits at most ' . self::PREVIEW_MINUTES . ' minutes for it.',
+            default => null,
+        };
     }
 
     /** A private thread has the only copy of its work here, and the sandbox is stopped already. */
@@ -211,17 +266,28 @@ class ServerDrain
 
     private function rememberWhyItStays(Thread $thread): void
     {
+        $failure = WipPreserver::lastFailure($thread);
+
         [$why, $seconds] = match (true) {
-            WipPreserver::lastFailure($thread) !== null => [self::NOT_PUSHED, self::PUSH_RETRY_SECONDS],
+            $failure === WipPreserver::WITHOUT_BRANCH => [self::WITHOUT_BRANCH, self::PUSH_RETRY_SECONDS],
+            $failure === WipPreserver::NOT_FOR_PUBLIC => [self::OTHER_REPOSITORY, self::PUSH_RETRY_SECONDS],
+            $failure !== null => [self::NOT_PUSHED, self::PUSH_RETRY_SECONDS],
             $thread->lostPrivateAccess() => [self::PUBLIC_NOW, self::PUSH_RETRY_SECONDS],
-            default => [self::LATER, self::RETRY_SECONDS],
+            default => [Cache::has(self::missedKey($thread->id)) ? self::STUCK : self::LATER, self::RETRY_SECONDS],
         };
 
         Cache::put(self::keptKey($thread->id), $why, $seconds);
+
+        if ($why === self::LATER || $why === self::STUCK) {
+            // Longer than the wait, so that the next try finds it.
+            Cache::put(self::missedKey($thread->id), true, self::RETRY_SECONDS * 3);
+        } else {
+            Cache::forget(self::missedKey($thread->id));
+        }
     }
 
     /** Null while nothing keeps the sandbox from going. */
-    private function reason(Thread $thread, bool $canSee): ?string
+    private function reason(Thread $thread, ?SandboxServer $server, bool $canSee): ?string
     {
         if (ThreadPublishGuard::hasHeldWork($thread)) {
             $owner = $this->ownerName($thread);
@@ -229,9 +295,12 @@ class ServerDrain
             return 'It has work that is not published. ' . ($owner === null ? 'Its owner' : Str::before($owner, ' ')) . ' can publish it, or delete the thread.';
         }
 
-        return match (Cache::get(self::keptKey($thread->id))) {
+        return $this->whoUsesIt($thread, $server) ?? match (Cache::get(self::keptKey($thread->id))) {
             self::NOT_PUSHED => 'Yak could not push its work' . ($canSee ? $this->pushError($thread) : '') . '. Yak tries again every hour.',
             self::PUBLIC_NOW => 'Its repository is public now, so Yak does not push its work. Delete the thread when nobody needs that work.',
+            self::WITHOUT_BRANCH => 'It has changed files that are not on a branch. They stay until the thread continues or is deleted.',
+            self::OTHER_REPOSITORY => 'It has work for another repository that is public, so Yak does not push that work. Delete the thread when nobody needs it.',
+            self::STUCK => 'Yak tried twice and could not delete its sandbox yet. Yak tries again in a few minutes.',
             self::FAILED => 'Yak could not delete its sandbox. Yak tries again in a few minutes.',
             default => null,
         };
@@ -319,9 +388,15 @@ class ServerDrain
         return $this->servers->isReachable($server) && ! $this->servers->isPaused($server);
     }
 
-    private static function savingKey(int $threadId): string
+    /** Holds the mark of the one job that is queued or runs for the thread. */
+    private static function markKey(int $threadId): string
     {
-        return "server-drain:saving:{$threadId}";
+        return "server-drain:mark:{$threadId}";
+    }
+
+    private static function missedKey(int $threadId): string
+    {
+        return "server-drain:missed:{$threadId}";
     }
 
     private static function keptKey(int $threadId): string

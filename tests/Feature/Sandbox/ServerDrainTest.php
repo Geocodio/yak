@@ -17,6 +17,7 @@ use App\Models\SandboxServer;
 use App\Models\SandboxTemplateCopy;
 use App\Models\SandboxWarmup;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Sandboxes\SandboxServers;
@@ -27,11 +28,16 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadSandbox;
+use Illuminate\Queue\MaxAttemptsExceededException;
+use Illuminate\Queue\TimeoutExceededException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
+use Illuminate\Support\Str;
+use Tests\Support\ExtrasGit;
 use Tests\Support\LocalGitSandboxManager;
 
 beforeEach(function (): void {
@@ -67,9 +73,37 @@ function queuedToGo(): array
     return Queue::pushed(DrainSandboxJob::class)->map(fn (DrainSandboxJob $job): int => $job->threadId)->all();
 }
 
+/** Runs the job that the drain queued, or one for a thread that it did not queue. */
 function runDrainJob(Thread $thread): void
 {
-    (new DrainSandboxJob($thread->id, 'runner-1'))->handle(app(ServerDrain::class));
+    $job = Queue::pushed(DrainSandboxJob::class)->last(fn (DrainSandboxJob $job): bool => $job->threadId === $thread->id);
+
+    if ($job === null) {
+        $job = new DrainSandboxJob($thread->id, 'runner-1', Str::random());
+        Cache::put("server-drain:mark:{$thread->id}", $job->mark, 1200);
+    }
+
+    $job->handle(app(ServerDrain::class));
+}
+
+function researchChildOf(Thread $parent): Thread
+{
+    return Thread::factory()->child($parent)->create(['kind' => ThreadKind::Research, 'sandbox_container' => $parent->sandbox_container, 'sandbox_host' => 'runner-1', 'sandbox_state' => $parent->sandbox_state]);
+}
+
+/** Runs with a sandbox whose git is real. */
+function withRealGit(Closure $run): void
+{
+    $directory = sys_get_temp_dir() . '/yak-drain-' . uniqid();
+    mkdir($directory);
+
+    try {
+        $git = LocalGitSandboxManager::withRepository($directory);
+        app()->instance(SandboxManager::class, $git);
+        $run($git);
+    } finally {
+        File::deleteDirectory($directory);
+    }
 }
 
 /** @return array{working: int, idle: int, reviews: int, held: list<array<string, mixed>>} */
@@ -146,12 +180,36 @@ it('leaves a sandbox that somebody uses', function (Closure $use): void {
     'a preview that starts' => fn () => test()->partialMock(ThreadPreviewDevServer::class)->shouldReceive('isStarting')->andReturnTrue(),
 ]);
 
+it('leaves a sandbox that a sub-thread of its thread uses, and says why', function (Closure $use, string $reason): void {
+    $parent = drainThread(['sandbox_state' => ThreadSandboxState::Running]);
+    $use(researchChildOf($parent));
+
+    advanceDrain();
+    runDrainJob($parent);
+
+    expect(queuedToGo())->toBe([])
+        ->and($parent->refresh()->sandbox_state)->toBe(ThreadSandboxState::Running)
+        ->and(array_column(drainStatus()['held'], 'reason', 'id'))->toBe([$parent->id => $reason]);
+})->with([
+    'a terminal' => [fn (Thread $child) => app(ThreadSandbox::class)->markSessionOpen($child), 'A terminal or editor is open in it.'],
+    'work after a turn' => [fn (Thread $child) => app(ThreadSandbox::class)->holdAwake($child, 60), 'Yak still finishes work in it.'],
+    'a preview' => [fn (Thread $child) => $child->update(['preview_last_request_at' => now()]), 'Its preview is in use. Yak waits at most 30 minutes for it.'],
+    'a preview that starts' => [fn (Thread $child) => test()->partialMock(ThreadPreviewDevServer::class)->shouldReceive('isStarting')->andReturnUsing(fn (Thread $thread): bool => $thread->is($child)), 'Its preview is in use. Yak waits at most 30 minutes for it.'],
+]);
+
+it('names no preview after the half hour', function (): void {
+    drainThread(['preview_last_request_at' => now()]);
+    $this->server->update(['draining_since' => now()->subMinutes(30)]);
+
+    expect(drainStatus())->toMatchArray(['idle' => 1, 'held' => []]);
+});
+
 it('leaves a stopped sandbox that is about to wake', function (): void {
     drainThread(['sandbox_state' => ThreadSandboxState::Stopped, 'place_taken_at' => now()]);
 
     advanceDrain();
 
-    expect(queuedToGo())->toBe([]);
+    expect(queuedToGo())->toBe([])->and(drainStatus())->toMatchArray(['working' => 1, 'idle' => 0]);
 });
 
 it('waits half an hour for a preview, and no longer', function (int $minutes, int $queued): void {
@@ -213,11 +271,75 @@ it('offers a sandbox again when its job got lost', function (): void {
     $thread = drainThread();
     advanceDrain();
 
-    $this->travel(21)->minutes();
+    $this->travel(7)->hours();
     reachableServer('runner-1');
     advanceDrain();
 
     expect(queuedToGo())->toBe([$thread->id, $thread->id]);
+});
+
+it('does not queue a sandbox twice, or a fourth one, while the jobs wait for hours', function (): void {
+    foreach (range(1, 4) as $minutes) {
+        drainThread(['last_activity_at' => now()->subMinutes($minutes)]);
+    }
+    advanceDrain();
+
+    $this->travel(5)->hours();
+    reachableServer('runner-1');
+    advanceDrain();
+
+    expect(queuedToGo())->toHaveCount(3);
+});
+
+it('ends a job that is not the one that the drain waits for, and keeps the mark of the other', function (Closure $meddle, string $mark): void {
+    $thread = drainThread();
+    Cache::put("server-drain:mark:{$thread->id}", 'first', 1200);
+    $marks = [];
+    $this->partialMock(ThreadSandbox::class)->shouldReceive('destroy')->andReturnUsing(function () use ($meddle, $thread, $mark, &$marks): void {
+        $marks[] = Cache::get("server-drain:mark:{$thread->id}");
+
+        // The first job runs now, and the other one comes in between.
+        if (count($marks) === 1) {
+            $meddle(new DrainSandboxJob($thread->id, 'runner-1', $mark));
+            $marks[] = Cache::get("server-drain:mark:{$thread->id}");
+            advanceDrain();
+        }
+    });
+
+    (new DrainSandboxJob($thread->id, 'runner-1', 'first'))->handle(app(ServerDrain::class));
+
+    expect($marks)->toBe(['first', 'first'])
+        ->and(queuedToGo())->toBe([])
+        ->and(Cache::has("server-drain:mark:{$thread->id}"))->toBeFalse()
+        ->and(drainStatus()['held'])->toBe([]);
+})->with([
+    'a job of an earlier mark' => [fn (DrainSandboxJob $job) => $job->handle(app(ServerDrain::class)), 'old'],
+    'the same job again' => [fn (DrainSandboxJob $job) => $job->handle(app(ServerDrain::class)), 'first'],
+    'an earlier job that failed' => [fn (DrainSandboxJob $job) => $job->failed(new TimeoutExceededException), 'old'],
+    'the same job, refused because it was tried before' => [fn (DrainSandboxJob $job) => $job->failed(new MaxAttemptsExceededException), 'first'],
+]);
+
+it('tries again at once after somebody who came in between has left', function (): void {
+    $thread = drainThread();
+    $this->partialMock(ThreadSandbox::class)->shouldReceive('destroy')
+        ->andReturnUsing(fn () => app(ThreadSandbox::class)->markSessionOpen($thread));
+    advanceDrain();
+    runDrainJob($thread);
+
+    expect(drainStatus()['held'][0]['reason'])->toBe('A terminal or editor is open in it.');
+
+    Cache::forget("thread-sandbox:session:{$thread->id}");
+    advanceDrain();
+
+    expect(queuedToGo())->toBe([$thread->id, $thread->id]);
+});
+
+it('starts no job whose mark ran out', function (): void {
+    $thread = drainThread();
+
+    (new DrainSandboxJob($thread->id, 'runner-1', 'gone'))->handle(app(ServerDrain::class));
+
+    expect($thread->refresh()->sandbox_state)->toBe(ThreadSandboxState::Paused);
 });
 
 it('keeps a sandbox whose work cannot be pushed, says why, and lets others go first', function (): void {
@@ -301,6 +423,64 @@ it('waits with a sandbox that something else holds, so others get their turn', f
     advanceDrain();
 
     expect(queuedToGo())->toBe([])->and(drainStatus())->toMatchArray(['idle' => 1, 'held' => []]);
+
+    $this->travel(11)->minutes();
+    reachableServer('runner-1');
+    $lock->get();
+    runDrainJob($thread);
+
+    expect(drainStatus()['held'][0]['reason'])->toBe('Yak tried twice and could not delete its sandbox yet. Yak tries again in a few minutes.');
+});
+
+it('keeps changed files that are not on a branch, says so, and leaves the other sweeps their rule', function (array $attributes): void {
+    withRealGit(function (LocalGitSandboxManager $git) use ($attributes): void {
+        file_put_contents("{$git->workspace}/notes.txt", 'precious');
+        $thread = drainThread(['branch' => null, 'sandbox_state' => ThreadSandboxState::Stopped, ...$attributes]);
+
+        runDrainJob($thread);
+        advanceDrain();
+
+        expect(array_column($git->calls, 'operation'))->not->toContain('destroy')
+            ->and($thread->refresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped)
+            ->and(queuedToGo())->toBe([])
+            ->and(drainStatus()['held'][0]['reason'])->toBe('It has changed files that are not on a branch. They stay until the thread continues or is deleted.');
+
+        app(ThreadSandbox::class)->destroy($thread);
+
+        expect($thread->refresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed);
+    });
+})->with([
+    'a repository' => [[]],
+    'no repository' => [['repo' => Repository::WORKSPACE_SLUG]],
+]);
+
+it('keeps a sandbox whose git does not answer', function (): void {
+    withRealGit(function (LocalGitSandboxManager $git): void {
+        $git->failCommand('git status');
+        $thread = drainThread(['branch' => $git->branch]);
+
+        runDrainJob($thread);
+
+        expect(array_column($git->calls, 'operation'))->not->toContain('destroy')
+            ->and(drainStatus()['held'][0]['reason'])->toContain('index file corrupt');
+    });
+});
+
+it('names the work of another repository that is public', function (): void {
+    withRealGit(function (LocalGitSandboxManager $git): void {
+        $thread = drainThread(['branch' => $git->branch]);
+        $lib = Repository::factory()->create(['github_visibility' => 'public']);
+        $path = "{$git->workspace}/ignored.log";
+        Process::run(['git', 'clone', ExtrasGit::seedBare(dirname($git->bare), 'lib'), $path])->throw();
+        Process::path($path)->run(['git', 'checkout', '-b', $git->branch])->throw();
+        file_put_contents("{$path}/extra.txt", 'precious');
+        ThreadRepository::factory()->changes()->create(['thread_id' => $thread->id, 'repo' => $lib->slug, 'branch' => $git->branch, 'sandbox_path' => $path]);
+
+        runDrainJob($thread);
+
+        expect(array_column($git->calls, 'operation'))->not->toContain('destroy')
+            ->and(drainStatus()['held'][0]['reason'])->toBe('It has work for another repository that is public, so Yak does not push that work. Delete the thread when nobody needs it.');
+    });
 });
 
 it('keeps the private work that its owner did not publish', function (): void {
@@ -344,7 +524,9 @@ it('names a sandbox that could not be deleted, and tries it again later', functi
 it('says so when a job was stopped', function (): void {
     $thread = drainThread();
 
-    (new DrainSandboxJob($thread->id, 'runner-1'))->failed(null);
+    advanceDrain();
+
+    Queue::pushed(DrainSandboxJob::class)->sole()->failed(new TimeoutExceededException);
 
     expect(drainStatus()['held'][0]['reason'])->toStartWith('Yak could not delete its sandbox.');
 });

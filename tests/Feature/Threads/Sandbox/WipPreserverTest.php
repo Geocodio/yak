@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\RepositoryRole;
 use App\Enums\RunnerState;
 use App\Enums\ThreadSandboxState;
 use App\Exceptions\SandboxCommandFailed;
@@ -211,3 +212,114 @@ test('preserveAll still pushes the extra when the primary push fails, then rethr
     expect(fn () => app(WipPreserver::class)->preserveAll($thread))->toThrow(SandboxCommandFailed::class)
         ->and(trim(Process::path($bare)->run(['git', 'show', "{$this->git->branch}:extra.txt"])->output()))->toBe('extra');
 });
+
+function wipExtra(LocalGitSandboxManager $git, Thread $thread, ?string $branch): string
+{
+    $bare = ExtrasGit::seedBare(dirname($git->bare), 'lib');
+    $path = "{$git->workspace}/home/yak/extras/lib";
+    Process::run(['git', 'clone', $bare, $path])->throw();
+    file_put_contents("{$git->workspace}/.git/info/exclude", "/home/\n");
+    $branch === null || Process::path($path)->run(['git', 'checkout', '-b', $branch])->throw();
+    ThreadRepository::factory()->changes()->create(['thread_id' => $thread->id, 'repo' => 'acme/lib', 'branch' => $branch, 'sandbox_path' => $path]);
+
+    return $path;
+}
+
+test('a checkout that git cannot read is never taken for a clean one', function (string $words, ?string $branch) {
+    $thread = wipThread($this->git, ['branch' => $branch]);
+    file_put_contents("{$this->git->workspace}/work.txt", 'precious');
+    $this->git->failCommand($words);
+
+    expect(fn () => app(WipPreserver::class)->preserveAll($thread))->toThrow(SandboxCommandFailed::class);
+    expect(WipPreserver::lastFailure($thread))->toContain('index file corrupt');
+})->with([
+    'changed files' => ['git status', 'yak/thread-branch'],
+    'local commits' => ['git rev-list', 'yak/thread-branch'],
+    'local commits without a branch' => ['git rev-list', null],
+    'the current branch' => ['git rev-parse --abbrev-ref', 'yak/thread-branch'],
+]);
+
+test('commits of a thread without a branch are not dropped when git cannot compare them with the default branch', function () {
+    $thread = wipThread($this->git, ['branch' => null]);
+    ThreadRepository::factory()->role(RepositoryRole::Primary)->create(['thread_id' => $thread->id, 'repo' => $thread->repo, 'branch' => null, 'sandbox_path' => $this->git->workspace]);
+    file_put_contents("{$this->git->workspace}/work.txt", 'precious');
+    $this->git->git(['add', '-A'], $this->git->workspace);
+    $this->git->git(['-c', 'user.name=Dev', '-c', 'user.email=dev@example.com', 'commit', '-m', 'Local commit'], $this->git->workspace);
+    $this->git->failCommand('origin/main..HEAD');
+
+    expect(fn () => app(WipPreserver::class)->preserveAll($thread))->toThrow(SandboxCommandFailed::class);
+});
+
+test('an extra repository that git cannot read is never taken for a clean one', function (string $subcommand, ?string $branch) {
+    $thread = wipThread($this->git);
+    $path = wipExtra($this->git, $thread, $branch);
+    file_put_contents("{$path}/extra.txt", 'precious');
+    $this->git->failCommand("-C {$path} {$subcommand}");
+
+    expect(fn () => app(WipPreserver::class)->preserveAll($thread))->toThrow(SandboxCommandFailed::class);
+})->with([
+    'changed files' => ['status', 'yak/thread-branch'],
+    'local commits' => ['rev-list', 'yak/thread-branch'],
+    'local commits without a branch' => ['rev-list', null],
+    'the staged files' => ['diff --cached --name-only', 'yak/thread-branch'],
+]);
+
+test('an extra repository that is not in the sandbox has nothing to save', function (?string $branch) {
+    $thread = wipThread($this->git);
+    File::deleteDirectory(wipExtra($this->git, $thread, $branch));
+
+    expect(app(WipPreserver::class)->preserveAll($thread))->toBeFalse();
+})->with(['yak/thread-branch', null]);
+
+test('the first files of a repository without commits are saved', function () {
+    $thread = wipThread($this->git);
+    File::deleteDirectory("{$this->git->workspace}/.git");
+    $this->git->git(['init', '-b', $this->git->branch], $this->git->workspace);
+    $this->git->git(['remote', 'add', 'origin', $this->git->bare], $this->git->workspace);
+    file_put_contents("{$this->git->workspace}/first.txt", 'first');
+
+    app(WipPreserver::class)->preserveAll($thread);
+
+    expect($this->git->git(['show', "{$this->git->branch}:first.txt"]))->toBe('first');
+});
+
+test('files that no push would save are a failure in strict mode, and are left out as before without it', function (Closure $make) {
+    $thread = $make($this->git);
+
+    expect(app(WipPreserver::class)->preserveAll($thread))->toBeFalse();
+    expect(fn () => app(WipPreserver::class)->preserveAll($thread, isStrict: true))->toThrow(SandboxCommandFailed::class, WipPreserver::WITHOUT_BRANCH);
+})->with([
+    'a thread without a branch' => function (LocalGitSandboxManager $git): Thread {
+        file_put_contents("{$git->workspace}/work.txt", 'precious');
+
+        return wipThread($git, ['branch' => null]);
+    },
+    'an extra repository without a branch' => function (LocalGitSandboxManager $git): Thread {
+        $thread = wipThread($git);
+        file_put_contents(wipExtra($git, $thread, null) . '/extra.txt', 'precious');
+
+        return $thread;
+    },
+    'files of a thread without a repository' => function (LocalGitSandboxManager $git): Thread {
+        file_put_contents("{$git->workspace}/notes.txt", 'precious');
+
+        return wipThread($git, ['repo' => Repository::WORKSPACE_SLUG, 'branch' => null]);
+    },
+    'commits of a thread without a repository' => function (LocalGitSandboxManager $git): Thread {
+        file_put_contents("{$git->workspace}/notes.txt", 'precious');
+        $git->git(['add', '-A'], $git->workspace);
+        $git->git(['-c', 'user.name=Dev', '-c', 'user.email=dev@example.com', 'commit', '-m', 'Notes'], $git->workspace);
+
+        return wipThread($git, ['repo' => Repository::WORKSPACE_SLUG, 'branch' => null]);
+    },
+]);
+
+test('strict mode finds nothing in a checkout with only files that git ignores', function (array $attributes) {
+    $thread = wipThread($this->git, ['branch' => null, ...$attributes]);
+    file_put_contents("{$this->git->workspace}/ignored.log", 'noise');
+
+    expect(app(WipPreserver::class)->preserveAll($thread, isStrict: true))->toBeFalse();
+})->with([
+    'a repository' => [[]],
+    'no repository' => [['repo' => Repository::WORKSPACE_SLUG]],
+]);
