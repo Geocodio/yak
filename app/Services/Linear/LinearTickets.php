@@ -168,13 +168,20 @@ class LinearTickets
     }
 
     /**
-     * Whether this person can see an issue in Linear: every public team, and the private teams they are in.
+     * Whether this person can see an issue in Linear: every public team, and the private teams they are in. Only a job
+     * calls it: it asks Linear for the teams when Yak does not have them yet.
      */
     public function canSee(User $viewer, LinearIssueSnapshot $issue): bool
     {
         $connection = LinearOauthConnection::active();
 
-        return ! $issue->isTeamPrivate || ($connection !== null && in_array($issue->teamKey, $this->ownTeams($viewer, $connection), true));
+        if (! $issue->isTeamPrivate || $connection === null) {
+            return ! $issue->isTeamPrivate;
+        }
+
+        $list = $this->readList($viewer, $connection)['data'] ?? rescue(fn (): array => $this->fetchListNow($viewer, $connection));
+
+        return in_array($issue->teamKey, array_column($list['teams'] ?? [], 'key'), true);
     }
 
     /**
@@ -193,6 +200,17 @@ class LinearTickets
     private function ownTeams(User $viewer, LinearOauthConnection $connection): array
     {
         return array_column($this->readList($viewer, $connection)['data']['teams'] ?? [], 'key');
+    }
+
+    /**
+     * @return RawList
+     */
+    private function fetchListNow(User $viewer, LinearOauthConnection $connection): array
+    {
+        $list = app(LinearIssueClient::class)->ticketsOrFail($viewer->linearEmail(), self::seesPublicTeamsOnly($viewer));
+        RemoteRead::put('linear-tickets-3:' . self::listScope($viewer, $connection), $list);
+
+        return $list;
     }
 
     private static function reviewKey(User $viewer, string $identifier): string

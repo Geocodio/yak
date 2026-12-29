@@ -226,3 +226,11 @@ it('shows, finds and links no issue for a person the Linear connection is not fo
     $this->postJson(route('reviews.link-issue', ['acme/api', 7]), ['identifier' => 'SEC-3'])->assertStatus(202);
     expect(ActionRun::query()->where('kind', LinkReviewIssueJob::kindFor($this->repository->id, 7))->sole()->status)->toBe('failed');
 });
+
+it('knows the private teams of a person whose ticket list Yak has not read yet', function (): void {
+    linearConnection();
+    Queue::fake();
+    $this->mock(LinearIssueClient::class)->shouldReceive('ticketsOrFail')->once()->andReturn(['person' => 'Jane', 'urlKey' => 'acme', 'cutOff' => [], 'teams' => [['key' => 'SEC', 'name' => 'Security', 'hasCycles' => false, 'active' => null, 'next' => null]], 'tickets' => []]);
+
+    expect(app(LinearTickets::class)->canSee($this->jane, new LinearIssueSnapshot('issue-1', 'SEC-3', 'Rotate the keys', 'https://linear.app/acme/issue/SEC-3', teamKey: 'SEC', isTeamPrivate: true)))->toBeTrue();
+});
