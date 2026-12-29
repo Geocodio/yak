@@ -296,7 +296,6 @@
             "findings": [
                 {
                     "id": 1,
-                    "isOpen": true,
                     "severity": "should_fix",
                     "isQuestion": false,
                     "file": "app/Services/WateringSchedule.php",
@@ -304,19 +303,21 @@
                     "startLine": null,
                     "restHtml": "<p>The day is compared in the time zone of the server.</p>\n",
                     "change": null,
+                    "isOpen": true,
+                    "sha": "c3f0a1b2c3d4e5f60718293a4b5c6d7e8f901234",
                     "title": "People in another time zone get it on the wrong day.",
                     "titleHtml": "People in another time zone get it on the wrong day."
                 }
             ]
         },
         "video": {
-            "url": "/walkthroughs/qmcdmtma/video",
+            "url": "/walkthroughs/60z6b6sp/video",
             "posterUrl": null,
             "durationSeconds": 22,
             "chapters": [],
             "screenshots": [
                 {
-                    "url": "/artifacts/qmcdmtma/plant.png?expires=1773050400&signature=12d65a7012d6d12cbc652a313a9d3d87d878e9a73ebca3ef447c05a3a0d95ec0",
+                    "url": "/artifacts/60z6b6sp/plant.png?expires=1773050400&signature=094d38cacb9b9e9f64fd24302430984dc2b552846108a6575fc2cbc6cd967a93",
                     "caption": "The page with the switch"
                 }
             ]
@@ -335,7 +336,7 @@
         "actionRuns": []
     },
     "url": "/reviews/acme/plants-web/41",
-    "version": "3caad5f88f6a2b3e9e11aa496dc3e43b",
+    "version": "25d659863ed0410b272fd9d24cbdf10f",
     "sharedProps": [
         "errors",
         "userActionRuns",

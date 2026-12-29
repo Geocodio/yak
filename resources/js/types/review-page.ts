@@ -66,7 +66,7 @@ export type ReviewIssueText = {
 
 export type ReviewIssue = { identifier: string; state: Fetched<unknown>['state']; data: ReviewIssueText | null };
 
-export type YakFinding = Pick<ReviewFindingDetail, 'id' | 'severity' | 'isQuestion' | 'file' | 'line' | 'startLine' | 'change'> & { isOpen: boolean; restHtml: string; title: string; titleHtml: string };
+export type YakFinding = Pick<ReviewFindingDetail, 'id' | 'severity' | 'isQuestion' | 'file' | 'line' | 'startLine' | 'change'> & { isOpen: boolean; /** The commit whose lines it counts. */ sha: string | null; restHtml: string; title: string; titleHtml: string };
 
 export type YakReviewData = { summaryHtml: string; sha: string | null; submittedAt: string | null; url: string; findings: YakFinding[] };
 

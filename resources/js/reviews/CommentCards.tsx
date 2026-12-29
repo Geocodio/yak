@@ -134,7 +134,7 @@ export function FindingCard({ finding }: { finding: YakFinding }) {
     const [isDismissing, setIsDismissing] = useState(false);
     const add = () => {
         const change = finding.change === null || finding.change.original.length === 0 ? null : suggestionBlock(finding.change.replacement.join('\n'));
-        draft.addComment({ place: codePlace(finding.file, 'new', finding.line), startLine: finding.startLine, headSha, body: [finding.title, plainText(finding.restHtml), change].filter(Boolean).join('\n\n'), quote: null });
+        draft.addComment({ place: codePlace(finding.file, 'new', finding.line), startLine: finding.startLine, headSha: finding.sha ?? headSha, body: [finding.title, plainText(finding.restHtml), change].filter(Boolean).join('\n\n'), quote: null });
     };
     const dismiss = () =>
         router.post(rating.url(finding.id), { value: 'down' }, {

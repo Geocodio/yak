@@ -133,6 +133,9 @@ final class ReviewPageData
         $findings = app(ThreadReviews::class)->findingsThatCount($review->pr_url);
         // "Not a problem" closes a finding for the person who said so.
         $dismissed = PrReviewRating::query()->where('user_id', $user->id)->where('value', 'down')->whereIn('pr_review_finding_id', $findings->pluck('id'))->pluck('pr_review_finding_id')->all();
+        $details = ThreadReviewFindingsData::for($review->pr_url, $findings)['findings'];
+        // Findings of an earlier review still count, with the lines of the commit that review read.
+        $commits = $findings->mapWithKeys(fn (PrReviewFinding $finding): array => [$finding->id => $finding->review?->commit_sha_reviewed]);
         $titles = $findings->mapWithKeys(fn (PrReviewFinding $finding): array => [$finding->id => ThreadReviewsData::sentence($finding->body)]);
 
         return [
@@ -143,9 +146,10 @@ final class ReviewPageData
             'findings' => array_map(fn (array $finding): array => [
                 ...array_intersect_key($finding, array_flip(['id', 'severity', 'isQuestion', 'file', 'line', 'startLine', 'restHtml', 'change'])),
                 'isOpen' => $finding['isOpen'] && ! in_array($finding['id'], $dismissed, true),
+                'sha' => $commits[$finding['id']] ?? null,
                 'title' => $titles[$finding['id']] ?? '',
                 'titleHtml' => Markdown::titleToHtml($titles[$finding['id']] ?? ''),
-            ], ThreadReviewFindingsData::for($review->pr_url, $findings)['findings']),
+            ], $details),
         ];
     }
 
