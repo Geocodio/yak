@@ -262,7 +262,10 @@ it('closes and opens with Linear, but never against a person', function (): void
     expect($project->refresh())->close_reason->toBe('linear_canceled')->name->toBe('Find things')->linear_number->toBe('P-7')
         ->and($thread->refresh()->isOpen())->toBeTrue();
 
-    $lifecycle->followLinear($project, $is('started'));
+    $lifecycle->followLinear($project, new LinearProjectSnapshot('lin-1', 'Secret things', 'https://linear.app/secret', 'canceled', isPublic: false));
+    expect($project->refresh())->name->toBe('Find things')->linear_name->toBe('Find things');
+
+    $lifecycle->followLinear($project, $is('started', 'Find things'));
     expect($project->refresh()->isClosed())->toBeFalse()->and($project->reopened['cause'])->toBe('linear');
 
     $lifecycle->followLinear($project, $is('completed'));

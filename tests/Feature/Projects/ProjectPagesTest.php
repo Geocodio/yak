@@ -116,12 +116,14 @@ it('moves a thread by hand and says when somebody was faster', function (): void
 });
 
 it('closes, takes the close back, and opens for a new thread that starts here', function (): void {
-    threadHere($this->project, $this->person);
+    $thread = threadHere($this->project, $this->person);
 
     $this->post(route('projects.close', $this->project))->assertSessionHas('success', 'Checkout redesign is closed. Its 1 open thread stays open.');
     expect($this->project->refresh()->isClosed())->toBeTrue();
+    $revision = $thread->refresh()->page_revision;
     pressUndo();
-    expect($this->project->refresh()->isClosed())->toBeFalse()->and($this->project->reopened)->toBeNull();
+    expect($this->project->refresh()->isClosed())->toBeFalse()->and($this->project->reopened)->toBeNull()
+        ->and($thread->refresh()->page_revision)->toBeGreaterThan($revision);
 
     $this->post(route('projects.close', $this->project));
     $this->post(route('threads.store'), ['repo' => 'acme/app', 'mode' => 'fix', 'description' => 'Shorten the address step', 'project' => $this->project->public_id, 'visibility' => 'private'])->assertSessionHasNoErrors();
