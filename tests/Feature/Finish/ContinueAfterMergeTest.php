@@ -7,6 +7,7 @@ use App\Models\ArmedMerge;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadEvent;
 use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
 use App\Services\Threads\ThreadSandbox;
@@ -31,6 +32,8 @@ beforeEach(function () {
         app(RecordPullRequestOutcome::class)->record((string) $row->pull_request_url, merged: true, mergedByLogin: $login);
     };
     $this->turns = fn (): int => TaskRun::query()->where('thread_id', $this->thread->id)->count();
+    $this->lines = fn (): array => ThreadEvent::query()->where('thread_id', $this->thread->id)->where('type', 'action')->get()->where('payload.kind', 'merge.continued')
+        ->map(fn (ThreadEvent $event): array => ['actor' => $event->payload['actor']['firstName'], 'text' => $event->payload['text']])->values()->all();
     $this->lastTurn = fn (): TaskRun => TaskRun::query()->where('thread_id', $this->thread->id)->latest('id')->firstOrFail();
 });
 
@@ -46,7 +49,8 @@ it('starts one turn on the recorded work, in the name of the person who chose to
     expect(($this->turns)())->toBe($before + 1)
         ->and($turn->driver_user_id)->toBe($this->jonas->id)
         ->and($turn->prompt)->toContain('Still to do in this thread: the settings page')
-        ->and(TurnRequester::stackLineOf(ThreadTurnMessage::query()->where('task_run_id', $turn->id)->orderBy('id')->get()))->toBe('Continues after the merge: the settings page');
+        ->and(TurnRequester::stackLineOf(ThreadTurnMessage::query()->where('task_run_id', $turn->id)->orderBy('id')->get()))->toBe('Continues after the merge: the settings page')
+        ->and(($this->lines)())->toBe([['actor' => 'Yak', 'text' => 'the settings page']]);
 });
 
 it('starts nothing when the person closes the thread, or nothing is left to do', function (?string $remainingWork, ?bool $choice) {
@@ -56,7 +60,7 @@ it('starts nothing when the person closes the thread, or nothing is left to do',
 
     ($this->merge)(($this->pullRequest)(7, ['merge_keeps_open' => $choice]));
 
-    expect(($this->turns)())->toBe($before)->and(PendingSteeringMessage::query()->count())->toBe(0);
+    expect(($this->turns)())->toBe($before)->and(PendingSteeringMessage::query()->count())->toBe(0)->and(($this->lines)())->toBe([]);
 })->with([
     'closes the thread' => ['the settings page', false],
     'keeps it open without work' => [null, true],

@@ -10,6 +10,7 @@ use App\Services\Connections\ConnectionReadyTurn;
 use App\Services\Stacks\StackText;
 use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\ThreadAccess;
+use App\Services\Threads\ThreadActions;
 use App\Services\Threads\ThreadFamilyWork;
 use Illuminate\Support\Facades\Cache;
 
@@ -24,6 +25,7 @@ class MergeContinuation
         private readonly ConnectionReadyTurn $turn,
         private readonly ActiveRequester $requesters,
         private readonly ThreadAccess $access,
+        private readonly ThreadActions $actions,
     ) {}
 
     /**
@@ -54,6 +56,8 @@ class MergeContinuation
             return;
         }
 
+        // The text of the turn is Yak's own and stays out of the conversation, so this line says why the turn starts.
+        $this->actions->recordByYak($root, 'merge.continued', $root->remaining_work);
         $this->turn->continueFor($root, $this->personOf($merged, $root), StackText::afterMerge((string) $root->remaining_work), "after-merge-{$merged->id}-{$merged->pull_request_number}");
     }
 

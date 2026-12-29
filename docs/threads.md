@@ -345,7 +345,7 @@ A merge of the last open pull request closes the thread, unless more is to do. T
 
 Your click counts more than what Claude says. It also counts when you chose with **Merge when ready** and somebody merges on GitHub first. When nobody chooses, for example for a merge on GitHub or one that Yak makes because you asked in the thread, Claude's word decides. Claude records the work with the `set_remaining_work` tool and clears it when nothing is left. You can also ask for it: "keep this thread open after the merge".
 
-When Claude has recorded work and the last open pull request is merged, Yak starts the next turn on that work by itself. The thread shows "Continues after the merge" with the work. Good to know:
+When Claude has recorded work and the last open pull request is merged, Yak starts the next turn on that work by itself. The thread shows "Yak continues after the merge" with the work. Good to know:
 
 - Any merge does this: one in Yak, one that waited for its checks, and one on GitHub. Only **Merge and close thread** stops it.
 - If a turn still runs at the merge, Yak continues once that turn is done. If that turn fails or you stop it, Yak waits for you. If a question is open, answer it to go on.
