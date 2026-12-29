@@ -148,10 +148,8 @@ class MergePullRequest extends YakTool
             return $own->firstOrFail();
         }
 
-        $row = ArmedMerge::rowWithoutThread($slug, $number);
+        $held = $this->reviewLoop->rowOfNumber($slug, $number);
 
-        $held = $this->reviewLoop->rowOf((string) $row->pull_request_url);
-
-        return $held?->thread !== null && Gate::forUser($person)->allows('view', $held->thread) ? $held : $row;
+        return $held?->thread !== null && Gate::forUser($person)->allows('view', $held->thread) ? $held : ArmedMerge::rowWithoutThread($slug, $number);
     }
 }

@@ -85,7 +85,7 @@ class CheckArmedMergeJob implements ShouldQueue
         }
 
         // A thread that the person cannot see can hold the pull request: its review counts, and the person hears nothing of it.
-        $reviewRow = $row->exists ? $row : app(ReviewLoop::class)->rowOf((string) $row->pull_request_url) ?? $row;
+        $reviewRow = $row->exists ? $row : app(ReviewLoop::class)->rowOfNumber($row->repo, (int) $row->pull_request_number) ?? $row;
         $isReviewLoopMerge = $this->isReviewLoopMerge($armed, $reviewRow);
 
         try {

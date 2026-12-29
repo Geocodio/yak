@@ -317,3 +317,13 @@ it('takes a number without a repository as the pull request of the thread, in wh
     expect((string) askOutsideMerge($thread, $priya, ['number' => 42])->content())->toContain('Pass repo with one of: acme/api, acme/web')
         ->and(ArmedMerge::query()->count())->toBe(1);
 });
+
+it('finds the thread that holds the pull request after the repository was renamed', function () {
+    [$thread, $priya] = outsideMergeWorld();
+    Repository::factory()->create(['slug' => 'acme/web', 'github_full_name' => 'acme/website']);
+    $row = ThreadRepository::factory()->for(Thread::factory()->create(['repo' => 'acme/web']))->withPullRequest(42)->create(['repo' => 'acme/web', 'pull_request_url' => 'https://github.com/acme/web/pull/42', 'pull_request_head_sha' => 'fed456abc']);
+
+    askOutsideMerge($thread, $priya, ['repo' => 'acme/website', 'number' => 42]);
+
+    expect(ArmedMerge::query()->sole()->thread_repository_id)->toBe($row->id);
+});
