@@ -27,7 +27,6 @@ return [
     'Feature/Connections',
     'Feature/Console',
     'Feature/DataTransferObjects',
-    'Feature/Datasets',
     'Feature/DeepReview',
     'Feature/Deployments',
     'Feature/Desktop',
