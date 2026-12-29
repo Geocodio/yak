@@ -3,7 +3,7 @@ import type { ReviewStatus } from '@/threads/reviewStatus';
 import type { ThreadReviews } from '@/types/reviews';
 import { expect, savedPage, test, type Yak } from '../support/yak.ts';
 
-/* Which review is a card and which clip plays is checked in reviewCard.test.mjs. Here: that the clips play, and that the words and Merge never depend on them. */
+/* Which review is a card, and how its thread is divided, is checked in reviewCard.test.mjs. Here: what the card shows, and when it moves. */
 
 type Props = { reviews: ThreadReviews };
 
@@ -22,18 +22,34 @@ const waitsForCi = ({ reviews }: Props): void => {
     }
 };
 const cleanReview: ThreadReviews['events'][number] = { key: '214-review-9', kind: 'review_posted', at: '2026-03-02T09:30:00+00:00', pullRequest: { number: 214, url: 'https://github.com/acme/app/pull/214', repo: 'acme/app' }, sha: 'a41c9e2', round: 2, confirmed: 0, isFollowUp: false, verdict: 'Looks good', verdictTone: 'ok', summaryHtml: '', githubUrl: null, totalFindings: 0, mustFix: 0, findings: [], added: 0, withdrawn: 0, failure: null };
-const clipsAskedFor = (yak: Yak): string[] => yak.clips.map((path) => path.replace(/^.*\/(\w+)-[^/]*$/, '$1'));
-const parts = (page: Page) => ({ card: page.getByTestId('review-result-card'), title: page.getByTestId('review-card-title'), checks: page.getByTestId('review-card-checks').getByRole('listitem'), merge: page.getByTestId('review-card-merge'), scene: page.getByTestId('review-scene'), ink: page.getByTestId('review-scene-ink') });
+const parts = (page: Page) => ({ card: page.getByTestId('review-result-card'), title: page.getByTestId('review-card-title'), checks: page.getByTestId('review-card-checks').getByRole('listitem'), merge: page.getByTestId('review-card-merge'), thread: page.getByTestId('review-card-thread').locator('svg').first() });
+/** How each part of the thread stands, in the order of the checks. */
+const threadOf = (page: Page) => page.getByTestId('review-card-thread').locator('.review-thread-part').evaluateAll((elements) => elements.map((element) => (element as SVGElement).dataset.state));
+/** Counts the frames in which the drawing of Yak changed, from now on. */
+const watchYak = (page: Page) => page.getByTestId('review-result-card').getByTestId('yak-head').evaluate((head) => {
+    const holder = window as unknown as { moves: number };
+    holder.moves = 0;
+    new MutationObserver(() => holder.moves++).observe(head, { subtree: true, attributes: true });
+});
+/** Counts the parts of a thread that the browser started to draw, from now on. */
+const watchThread = (page: Page) => page.evaluate(() => {
+    const holder = window as unknown as { draws: number };
+    holder.draws = 0;
+    document.addEventListener('transitionrun', ({ target }) => {
+        holder.draws += (target as Element).matches('.review-thread-part') ? 1 : 0;
+    });
+});
+const drawsOf = (page: Page) => page.evaluate(() => (window as unknown as { draws: number }).draws);
+const movesOf = (page: Page) => page.evaluate(() => (window as unknown as { moves: number }).moves);
 
-test('a reviewed pull request says what is missing, with the ink and no Merge button', async ({ yak, page }) => {
+test('a reviewed pull request says what is missing, and has no Merge button', async ({ yak, page }) => {
     await yak.open('thread/reviews/state-reviewed', waitsForCi);
-    const { title, checks, merge, scene, ink } = parts(page);
+    const { title, checks, merge } = parts(page);
 
     await expect(title).toHaveText('Yak reviewed #214');
     await expect(checks).toHaveText(['Yak: done', 'CI: running', 'Priya: waiting']);
-    await expect(ink).toBeVisible();
+    await expect.poll(() => threadOf(page)).toEqual(['done', 'running', 'waiting']);
     await expect(merge).toHaveCount(0);
-    await expect(scene).toHaveAttribute('data-playing', '');
 });
 
 test('the bar leaves Merge to the card, and keeps it when there is no card', async ({ yak, page }) => {
@@ -115,122 +131,72 @@ test('the bar has Merge again once the card is scrolled away', async ({ yak, pag
     await expect(barMerge).toHaveCount(0);
 });
 
-test('a thread that opens on a ready pull request shows the open gate without a video', async ({ yak, page }) => {
+test('a thread that opens on a ready pull request shows the closed thread and stands still', async ({ yak, page }) => {
     await yak.open('thread/reviews/state-ready');
-    const { title, checks, merge, scene } = parts(page);
+    const { title, checks, merge, thread } = parts(page);
 
     await expect(title).toHaveText('#214 is ready to merge');
     await expect(checks).toHaveText(['Yak: done', 'CI: done', 'Priya: done']);
-    await expect(merge).toHaveText('Merge');
-    await expect(scene).toHaveAttribute('data-playing', '');
-    expect(clipsAskedFor(yak)).toEqual([]);
+    await expect.poll(() => threadOf(page)).toEqual(['done', 'done', 'done']);
+    await expect(thread).not.toHaveClass(/review-thread-new/);
 
     await merge.click();
     await expect(page.getByTestId('pull-request-popup')).toBeVisible();
 });
 
-test('the gate opens when CI passes, and Merge appears behind it', async ({ yak, page }) => {
+test('when CI passes the thread closes, Yak nods and Merge is there at once', async ({ yak, page }) => {
     await yak.open('thread/reviews/state-reviewed', waitsForCi);
-    const { title, merge, scene, ink } = parts(page);
+    const { title, merge } = parts(page);
     await expect(title).toBeVisible();
+    await watchYak(page);
+    await watchThread(page);
+    expect(await movesOf(page)).toBe(0);
 
     turn(yak, 'ready');
 
-    await expect(scene).toHaveAttribute('data-playing', 'gate');
     await expect(title).toHaveText('#214 is ready to merge');
     await expect(merge).toBeVisible();
-    await expect(scene).toHaveAttribute('data-playing', '');
-    await expect(ink).toBeVisible();
+    await expect.poll(() => threadOf(page)).toEqual(['done', 'done']);
+    await expect.poll(() => movesOf(page)).toBeGreaterThan(0);
+    await expect.poll(() => drawsOf(page)).toBeGreaterThan(0);
 });
 
-test('CI that passes during the stamp waits its turn', async ({ yak, page }) => {
+test('a review that comes in while the page is open draws its thread once', async ({ yak, page }) => {
     await yak.open('thread/reviews/state-reviewing', ({ reviews }) => {
         reviews.events = [];
     });
     await expect(page.getByTestId('review-bar-title')).toHaveText('Reviewing');
-    const { card, merge, scene, ink } = parts(page);
+    const { card, title, merge, thread } = parts(page);
     await expect(card).toHaveCount(0);
+    await watchThread(page);
 
     yak.props.reviews.events = [cleanReview];
     turn(yak, 'reviewed', [{ kind: 'checks_running', name: null }]);
-    await expect(scene).toHaveAttribute('data-playing', 'stamp');
-    turn(yak, 'ready');
+    await expect(thread).toHaveClass(/review-thread-new/);
+    await expect.poll(() => drawsOf(page)).toBeGreaterThan(0);
 
-    await expect(parts(page).title).toHaveText('#214 is ready to merge');
-    await expect(scene).toHaveAttribute('data-playing', 'stamp');
-    await expect(merge).toHaveCount(0);
-    await expect(ink).toBeVisible();
-    await expect(scene).toHaveAttribute('data-playing', 'gate', { timeout: 8_000 });
-    await expect(merge).toBeVisible({ timeout: 8_000 });
+    // CI that passes right after it is not held back.
+    turn(yak, 'ready');
+    await expect(title).toHaveText('#214 is ready to merge');
+    await expect(merge).toBeVisible();
 });
 
-test('a video that does not load never holds back Merge', async ({ yak, page }) => {
-    yak.answer('GET', /\.(webm|mp4)$/, { status: 500, body: '' });
-    await yak.open('thread/reviews/state-reviewed', waitsForCi);
-    await expect(parts(page).title).toBeVisible();
-
-    turn(yak, 'ready');
-
-    await expect(parts(page).merge).toBeVisible();
-    await expect(parts(page).scene).toHaveAttribute('data-playing', '');
-});
-
-test('a video that never arrives never holds back Merge', async ({ yak, page }) => {
-    await page.route(/\.(webm|mp4)$/, () => undefined);
-    await yak.open('thread/reviews/state-reviewed', waitsForCi);
-    await expect(parts(page).title).toBeVisible();
-    turn(yak, 'ready');
-    await expect(parts(page).scene).toHaveAttribute('data-playing', 'gate');
-    await expect(parts(page).merge).toBeVisible();
-});
-
-test('a browser that refuses to play shows the result', async ({ yak, page }) => {
-    await page.addInitScript(() => {
-        HTMLMediaElement.prototype.play = () => Promise.reject(new DOMException('No gesture', 'NotAllowedError'));
-    });
-    await yak.open('thread/reviews/state-reviewed', waitsForCi);
-    await expect(parts(page).title).toBeVisible();
-
-    turn(yak, 'ready');
-
-    await expect(parts(page).merge).toBeVisible();
-    await expect(parts(page).scene).toHaveAttribute('data-playing', '');
-});
-
-test('a gate that closes halfway leaves no half-open picture', async ({ yak, page }) => {
-    await yak.open('thread/reviews/state-reviewing', ({ reviews }) => {
-        reviews.events = [];
-    });
-    await expect(page.getByTestId('review-bar-title')).toHaveText('Reviewing');
-    yak.props.reviews.events = [cleanReview];
-    turn(yak, 'reviewed', [{ kind: 'checks_running', name: null }]);
-    const { scene } = parts(page);
-    await expect(scene).toHaveAttribute('data-playing', 'stamp');
-    await expect(scene).toHaveAttribute('data-playing', '', { timeout: 8_000 });
-    turn(yak, 'ready');
-    await expect(scene).toHaveAttribute('data-playing', 'gate');
-    await expect(scene.locator('video')).not.toHaveClass(/opacity-0/);
-    await page.waitForFunction(() => (document.querySelector('[data-testid="review-scene"] video') as HTMLVideoElement).currentTime > 0.5);
-
-    turn(yak, 'reviewed', [{ kind: 'checks_running', name: null }]);
-
-    await expect(scene).toHaveAttribute('data-playing', '');
-    await expect(scene.locator('video')).toHaveClass(/opacity-0/);
-    await expect(scene.locator('img')).not.toHaveClass(/opacity-0/);
-});
-
-test('reduced motion shows the result and loads no video', async ({ yak, page }) => {
+test('reduced motion shows the result without movement', async ({ yak, page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await yak.open('thread/reviews/state-reviewed', waitsForCi);
-    await expect(parts(page).title).toBeVisible();
+    const { thread, merge } = parts(page);
+    await expect(thread).toBeVisible();
+    const moving = () => thread.evaluate((svg) => svg.getAnimations({ subtree: true }).length);
+    expect(await moving()).toBe(0);
 
     turn(yak, 'ready');
 
-    await expect(parts(page).merge).toBeVisible();
-    expect(clipsAskedFor(yak)).toEqual([]);
+    await expect(merge).toBeVisible();
+    await expect.poll(() => threadOf(page)).toEqual(['done', 'done']);
+    expect(await moving()).toBe(0);
 });
 
-test('a pull request that is no longer ready closes the gate and takes Merge away', async ({ yak, page }) => {
+test('a pull request that is no longer ready shows the broken part and takes Merge away', async ({ yak, page }) => {
     await yak.open('thread/reviews/state-ready');
     await expect(parts(page).merge).toBeVisible();
 
@@ -238,27 +204,7 @@ test('a pull request that is no longer ready closes the gate and takes Merge awa
 
     await expect(parts(page).merge).toHaveCount(0);
     await expect(parts(page).checks).toHaveText(['Yak: done', 'CI: failed', 'Priya: done']);
-    await expect(parts(page).scene).toHaveAttribute('data-playing', '');
-});
-
-test('a gate that was interrupted opens once, not twice', async ({ yak, page }) => {
-    await yak.open('thread/reviews/state-reviewed', waitsForCi);
-    const { title, scene, merge } = parts(page);
-    await expect(title).toBeVisible();
-    turn(yak, 'ready');
-    await expect(scene).toHaveAttribute('data-playing', 'gate');
-    turn(yak, 'reviewed', [{ kind: 'checks_running', name: null }]);
-    await expect(scene).toHaveAttribute('data-playing', '');
-    await page.evaluate(() => {
-        const starts: string[] = ((window as unknown as { starts: string[] }).starts = []);
-        document.querySelector('[data-testid="review-scene"] video')?.addEventListener('playing', () => starts.push('gate'));
-    });
-
-    turn(yak, 'ready');
-
-    await expect(merge).toBeVisible();
-    await expect(scene).toHaveAttribute('data-playing', '');
-    expect(await page.evaluate(() => (window as unknown as { starts: string[] }).starts)).toEqual(['gate']);
+    await expect.poll(() => threadOf(page)).toEqual(['done', 'failed', 'done']);
 });
 
 test('new commits fold the card to a line of history', async ({ yak, page }) => {
@@ -282,7 +228,7 @@ test('only the newest clean review of a pull request is a card', async ({ yak, p
     await expect(page.getByTestId('review-history-review')).toHaveCount(1);
 });
 
-test('a person who cannot act in the thread sees the open gate without Merge', async ({ yak, page }) => {
+test('a person who cannot act in the thread sees the closed thread without Merge', async ({ yak, page }) => {
     await yak.open('thread/reviews/state-ready', (props) => {
         props.composer.state = 'readonly';
     });
@@ -294,7 +240,23 @@ test('a person who cannot act in the thread sees the open gate without Merge', a
 test.describe('on a phone', () => {
     test.use({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
 
-    test('Merge fits behind the gate and opens the panel of the pull request', async ({ yak, page }) => {
+    test('a card with many checks grows, and nothing lies over Merge or outside the screen', async ({ yak, page }) => {
+        await yak.open('thread/reviews/state-reviewed', (props) => {
+            waitsForCi(props);
+
+            for (const holder of [...props.reviews.pullRequests, ...(props.reviews.tabs ?? [])]) {
+                (holder as { status: ReviewStatus }).status.blockers = [{ kind: 'checks', name: null }, { kind: 'conflict', name: null }, { kind: 'draft', name: null }, { kind: 'behind', name: null }, { kind: 'teammate', name: 'Bartholomew-Alexander-with-a-very-long-name' }];
+            }
+        });
+        const { card, checks } = parts(page);
+        await expect(checks).toHaveCount(6);
+        const [box, last] = [await card.boundingBox(), await checks.last().boundingBox()];
+        expect(last!.y + last!.height).toBeLessThanOrEqual(box!.y + box!.height);
+        expect(last!.x + last!.width).toBeLessThanOrEqual(box!.x + box!.width);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+    });
+
+    test('Merge opens the panel of the pull request', async ({ yak, page }) => {
         await yak.open('thread/reviews/state-ready');
         const { merge } = parts(page);
 
