@@ -63,7 +63,7 @@ export function ThreadCards({ page, reviewBar = null, failedStartBar = null, con
         content = <ExistingWorkCard threadId={thread.id} run={existingWorkRun} />;
     } else if (question !== null && isQuestionShown(page)) {
         const isLive = composer?.state === 'working';
-        content = <QuestionsForm key={question.taskId} threadId={thread.id} questions={question.questions} onStatusChange={onFormStatusChange} isLive={isLive} footer={isLive ? 'The time limit pauses while Yak waits. If the sandbox has to sleep, the question stays here and your answer wakes it.' : undefined} />;
+        content = <QuestionsForm key={question.taskId} threadId={thread.id} questions={question.questions} onStatusChange={onFormStatusChange} isLive={isLive} />;
     } else if (card === 'repository_question' && repositoryQuestion !== null) {
         anchor = 'card-repository-question';
         content = <RepositoryQuestionCard threadId={thread.id} question={repositoryQuestion} sourceKey={request?.source.key} canCancel={actions.canCancel} />;
