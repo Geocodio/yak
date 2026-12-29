@@ -6,6 +6,7 @@ use App\Enums\QueuePauseReason;
 use App\Enums\RepositoryRole;
 use App\Enums\SteeringMode;
 use App\Enums\TaskRunKind;
+use App\Enums\TaskStatus;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
@@ -15,6 +16,7 @@ use App\Models\ArmedMerge;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadComment;
 use App\Models\ThreadEvent;
 use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
@@ -174,6 +176,29 @@ it('uses nobody\'s accounts when what others wrote reached the thread before the
         finishRecapTurn($test->thread, recapAsk($test->thread, $test->priya, 'Start with the page'), 'Later.');
     }],
 ]);
+
+it('looks at what others wrote in a sub-thread too', function (Closure $happens, bool $isInTheirName) {
+    $child = Thread::factory()->child($this->thread)->create(['brief_by_user_id' => $this->priya->id]);
+    $happens($child, YakTask::factory()->create(['thread_id' => $child->id, 'source' => YakTask::SOURCE_STACK, 'status' => TaskStatus::Success]), $this);
+
+    ($this->merge)(($this->pullRequest)(7), 'priya-n');
+
+    expect(($this->lastTurn)()->prompt)->toContain('Still to do in this thread')
+        ->and(($this->lastTurn)()->driver_user_id)->toBe($isInTheirName ? $this->priya->id : null);
+})->with([
+    'nothing from others' => [fn () => null, true],
+    'a comment' => [fn (Thread $child, YakTask $task, $test) => ThreadComment::factory()->create(['thread_id' => $child->id, 'author_user_id' => $test->jonas->id]), false],
+    'an event on the pull request' => [fn (Thread $child, YakTask $task) => TaskRun::factory()->create(['thread_id' => $child->id, 'yak_task_id' => $task->id, 'kind' => TaskRunKind::RepositoryEvent, 'turn_state' => TurnState::Completed]), false],
+]);
+
+it('keeps the accounts of the person who merged when the only comment is their own', function () {
+    recapComment($this->thread, $this->priya, 'The page looks good');
+
+    ($this->merge)(($this->pullRequest)(7), 'priya-n');
+
+    expect(($this->lastTurn)()->prompt)->toContain('Still to do in this thread')
+        ->and(($this->lastTurn)()->driver_user_id)->toBe($this->priya->id);
+});
 
 it('uses nobody\'s accounts when somebody else takes part while the start waits', function (Closure $takesPart) {
     $this->thread->forceFill(['queue_paused_reason' => QueuePauseReason::Stopped])->save();
