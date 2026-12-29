@@ -2,6 +2,7 @@
 
 use App\Enums\DeploymentStatus;
 use App\Enums\RepositoryPermission;
+use App\Events\RepositoryBecamePublic;
 use App\Jobs\Deployments\GarbageCollectTemplateSnapshotsJob;
 use App\Jobs\Reviews\RunReviewCopyJob;
 use App\Jobs\Reviews\StartReviewCasesJob;
@@ -269,6 +270,16 @@ test('while running copies are off, nothing starts and Claude does no work', fun
     app(ReviewCasePicking::class)->request($this->repository, 7, pushedSha: REVIEW_HEAD);
 
     Queue::assertNothingPushed();
+});
+
+test('the copies of a repository that becomes public go away', function (): void {
+    $copy = ReviewCopy::factory()->running()->create(['repository_id' => $this->repository->id]);
+    $other = ReviewCopy::factory()->running()->create();
+
+    RepositoryBecamePublic::dispatch($this->repository);
+
+    Queue::assertPushed(RunReviewCopyJob::class, fn (RunReviewCopyJob $job): bool => $job->copyId === $copy->id && $job->action === 'remove');
+    Queue::assertNotPushed(RunReviewCopyJob::class, fn (RunReviewCopyJob $job): bool => $job->copyId === $other->id);
 });
 
 test('a push only marks the copy, and a merge removes it with its cases', function (): void {
