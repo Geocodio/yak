@@ -69,6 +69,16 @@ class SandboxPlacement
             return [$thread->sandboxServer()];
         }
 
+        return $this->serversForNew($thread);
+    }
+
+    /**
+     * The servers for a new sandbox of the thread, best first, whatever server its old one is on.
+     *
+     * @return non-empty-list<string>
+     */
+    public function serversForNew(Thread $thread): array
+    {
         $copied = $this->parentToCopy($thread);
 
         if ($copied !== null && $this->canBeCopied($copied)) {

@@ -173,6 +173,17 @@ class ChildSandboxProvisioner
     }
 
     /**
+     * Removes a leftover on a server that the next start does not use, because it would keep the child there. Any other
+     * leftover stays until the child has a place, since the start may have to wait for one. False when the child waits.
+     */
+    public function removeLeftoverElsewhere(Thread $child): bool
+    {
+        return ! $child->isBoundToServer()
+            || in_array($child->sandboxServer(), $this->placement->serversForNew($child), true)
+            || $this->removeLeftover($child);
+    }
+
+    /**
      * A start that failed leaves its container behind, and Incus copies nothing onto a name that exists. The name is recorded
      * before the copy, so a copy that was cut off is found too. Only a child that never had a turn is provisioned, so the
      * container holds no work, unless a person took the child over.
@@ -181,7 +192,7 @@ class ChildSandboxProvisioner
      * child's row says where it is, so the row stays as it is and the child waits in the queue, which tries again. A job
      * deletes the copy on a server that does not answer. A place that the child holds stays on its server.
      */
-    public function removeLeftover(Thread $child): bool
+    private function removeLeftover(Thread $child): bool
     {
         if ($child->sandbox_container === null || $child->taken_over_at !== null || $child->runs()->exists() || $this->isSharedContainer($child)) {
             return true;
@@ -201,7 +212,9 @@ class ChildSandboxProvisioner
         }
 
         $child->restoreSteps()->delete();
-        $child->forceFill(['sandbox_container' => null, 'sandbox_host' => $this->capacity->placeServer($child), 'sandbox_state' => ThreadSandboxState::None, 'sandbox_state_changed_at' => now(), 'settings_changed_at' => null])->save();
+        $child->forceFill(['sandbox_container' => null, 'sandbox_state' => ThreadSandboxState::None, 'sandbox_state_changed_at' => now(), 'settings_changed_at' => null])->save();
+        // Only a row without a sandbox shows the place that it holds.
+        $child->forceFill(['sandbox_host' => $this->capacity->placeServer($child)])->save();
 
         return true;
     }

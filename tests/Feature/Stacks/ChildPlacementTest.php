@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\RestoreStepStatus;
 use App\Enums\SandboxServerState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
@@ -15,6 +16,7 @@ use App\Models\SandboxTemplateCopy;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\ThreadRestoreStep;
 use App\Services\Sandboxes\SandboxPlacement;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Sandboxes\TemplateCopies;
@@ -110,6 +112,13 @@ beforeEach(function (): void {
     app()->instance(SandboxManager::class, $this->sandboxes);
     $this->repository = Repository::factory()->create(['slug' => 'app', 'sandbox_snapshot' => 'yak-tpl-app/ready-v1']);
 });
+
+/** The sandbox that a terminal built for a sub-thread before its first start. */
+function builtByTerminal(Thread $child, ?string $server): void
+{
+    $child->forceFill(['sandbox_container' => "yak-thread-{$child->id}", 'sandbox_host' => $server, 'sandbox_state' => ThreadSandboxState::Running])->save();
+    ThreadRestoreStep::factory()->create(['thread_id' => $child->id, 'status' => RestoreStepStatus::Succeeded, 'finished_at' => now()]);
+}
 
 /** A runner that answers, takes threads and has a ready copy of the repository. */
 function childRunner(string $name, float $load = 1.0, array $attributes = []): SandboxServer
@@ -260,6 +269,32 @@ describe('a copy of the parent', function (): void {
             ->and($this->sandboxes->made)->toBe(['copy on runner-2, place on runner-2'])
             ->and($child->fresh()->sandbox_host)->toBe('runner-2');
     });
+
+    test('a sandbox that a terminal built stays while its sub-thread waits for a place on the same server', function (?string $server): void {
+        config(['yak.threads.awake_cap' => 2]);
+        childRunner('runner-1', attributes: ['awake_cap' => 2]);
+        $child = childOf(parentOn($server));
+        builtByTerminal($child, $server);
+
+        startChild($child);
+
+        expect(hasStarted($child))->toBeFalse()
+            ->and($child->queued_for_slot_at)->not->toBeNull()
+            ->and($this->sandboxes->deleted)->toBe([])
+            ->and($child->only('sandbox_container', 'sandbox_state'))->toBe(['sandbox_container' => "yak-thread-{$child->id}", 'sandbox_state' => ThreadSandboxState::Running]);
+    })->with(['the main server' => [null], 'a runner' => ['runner-1']]);
+
+    test('a sandbox that a terminal built makes room for the copy on the same server', function (?string $server): void {
+        childRunner('runner-1');
+        $child = childOf(parentOn($server));
+        builtByTerminal($child, $server);
+
+        startChild($child);
+
+        expect(hasStarted($child))->toBeTrue()
+            ->and($this->sandboxes->deleted)->toBe([$server ?? 'local'])
+            ->and($this->sandboxes->made)->toBe(['copy on ' . ($server ?? 'local') . ', place on ' . ($server ?? 'local')]);
+    })->with(['the main server' => [null], 'a runner' => ['runner-1']]);
 
     test('a sandbox on another server that a person took over is never replaced by a copy', function (): void {
         childRunner('runner-1');
