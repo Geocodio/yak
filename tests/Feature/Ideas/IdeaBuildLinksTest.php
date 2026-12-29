@@ -106,17 +106,19 @@ it('gives a teammate no link to a private build of a shared idea', function (): 
     expect(($this->builds)(User::factory()->create())[0])->toMatchArray(['id' => null, 'title' => 'Dark invoices']);
 });
 
-it('says nothing of the pull request to a reader who cannot open the repository', function (): void {
+it('gives a reader who cannot open the repository the same row whatever became of the pull request', function (string $status, string $label): void {
     $this->idea->update(['visibility' => 'team']);
-    $build = ($this->build)();
+    $build = ($this->build)(['status' => $status]);
     YakTask::factory()->success()->create(['thread_id' => $build->id]);
-    ThreadRepository::query()->updateOrCreate(['thread_id' => $build->id, 'repo' => 'acme/app'], ['role' => 'primary', 'sandbox_path' => '/workspace', 'pull_request_number' => 412, 'pull_request_url' => 'https://github.com/acme/app/pull/412', 'pull_request_state' => 'open']);
+    $this->partialMock(RepositoryPeople::class)->shouldReceive('canSeeThread')->andReturnUsing(fn (User $user, Thread $thread): bool => $thread->isNot($build));
     $reader = User::factory()->create();
-    $people = $this->partialMock(RepositoryPeople::class);
-    $people->shouldReceive('canSeeThread')->andReturnUsing(fn (User $user, Thread $thread): bool => $thread->isNot($build));
 
-    expect(($this->builds)($reader)[0])->toMatchArray(['id' => null, 'title' => null, 'text' => 'Done']);
-});
+    foreach (['open', 'merged', 'closed'] as $state) {
+        ThreadRepository::query()->updateOrCreate(['thread_id' => $build->id, 'repo' => 'acme/app'], ['role' => 'primary', 'sandbox_path' => '/workspace', 'pull_request_number' => 412, 'pull_request_url' => 'https://github.com/acme/app/pull/412', 'pull_request_state' => $state]);
+
+        expect(($this->builds)($reader)[0])->toMatchArray(['id' => null, 'title' => null, 'text' => $label, 'tone' => $label === 'Done' ? 'ok' : 'neutral', 'isOver' => false]);
+    }
+})->with(['open thread' => ['open', 'Done'], 'closed thread' => ['closed', 'Closed']]);
 
 it('links an older thread only when its request is exactly a text of an idea of the same person', function (): void {
     $file = ($this->share)('build-api.md', "# The API\n\nThe new text.");

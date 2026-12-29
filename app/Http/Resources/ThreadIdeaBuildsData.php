@@ -16,7 +16,7 @@ use App\Services\Threads\ThreadRequestStatus;
  * The builds that were started from an idea, oldest first: threads from its start form and sub-threads that Yak started
  * in the talk. The array shape is the source of truth for `IdeaBuild` in `resources/js/types/threads.ts`. `id` is null
  * for a reader who cannot open the build, `title` also when it works in a repository they
- * cannot open, and `text` then says nothing of its pull request. `request` is the
+ * cannot open, and then nothing in the row depends on its pull request. `request` is the
  * file it was started from, and `isOver` says that it or its pull request closed without a merge, so its request can be built again.
  *
  * @phpstan-type IdeaBuild array{key: string, id: ?string, title: ?string, text: string, tone: string, request: ?string, isOver: bool}
@@ -49,9 +49,9 @@ final class ThreadIdeaBuildsData
             $request = $name === null ? null : $requests->get($name);
             $isMerged = $build->repositories->contains(fn (ThreadRepository $row): bool => $row->pull_request_state === 'merged');
             $status = ThreadRequestStatus::describe($keys[$build->id]);
-            $isOver = ! $isMerged && ($status['key'] === 'closed' || ($status['key'] !== 'working' && self::hasOnlyClosedPullRequests($build)));
             $canOpen = app(ThreadAccess::class)->canSee($viewer, $build);
             $canSeeRepository = $canOpen || app(RepositoryPeople::class)->canSeeThread($viewer, $build);
+            $isOver = $canSeeRepository && ! $isMerged && ($status['key'] === 'closed' || ($status['key'] !== 'working' && self::hasOnlyClosedPullRequests($build)));
 
             $rows[] = [
                 'key' => (string) $build->id,
