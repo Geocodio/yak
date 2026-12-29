@@ -137,11 +137,17 @@ class PickReviewCasesJob extends ReviewSandboxJob
             return $plan['cases'];
         }
 
+        if (! $this->hasTimeForCase()) {
+            TaskLogger::warning($this->task, 'No time was left to run the old code, so the cases have no "before"');
+
+            return $plan['cases'];
+        }
+
         try {
             $app = $this->openSandbox($repository, $set->base_sha);
             $runner->install($this->container);
             $url = $app['url'] ?? 'http://localhost';
-            $canSave = $runner->run($this->container, 'save', $url, $plan, null)['ok'];
+            $canSave = $this->hasTimeForCase() && $runner->run($this->container, 'save', $url, $plan, null)['ok'];
         } catch (Throwable $exception) {
             TaskLogger::warning($this->task, 'The old code did not start, so the cases have no "before"', ['error' => $exception->getMessage()]);
 
@@ -149,7 +155,7 @@ class PickReviewCasesJob extends ReviewSandboxJob
         }
 
         return array_map(function (array $case) use ($runner, $plan, $url, $canSave, $app): array {
-            if ($case['kind'] === 'page' || ! $canSave || ($case['kind'] === 'request' && $app['url'] === null)) {
+            if ($case['kind'] === 'page' || ! $canSave || ! $this->hasTimeForCase() || ($case['kind'] === 'request' && $app['url'] === null)) {
                 return $case;
             }
 
@@ -157,6 +163,11 @@ class PickReviewCasesJob extends ReviewSandboxJob
 
             return $result === null || $result['output'] === null ? $case : [...$case, 'before' => ['output' => $result['output'], 'exitCode' => $result['exitCode']]];
         }, $plan['cases']);
+    }
+
+    private function hasTimeForCase(): bool
+    {
+        return $this->secondsLeft() >= (int) config('yak.review_app.case_timeout_seconds') + self::CLEANUP_SECONDS;
     }
 
     /** After new commits most cases still fit, and the names stay the same for the person who reads them. */

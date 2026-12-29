@@ -98,6 +98,35 @@ test('slow cases never cost the ones that are right', function (): void {
         ->and($set->plan['cases'][0]['before']['output'])->toBe('done');
 });
 
+test('the old code only runs while there is time to remove its sandbox', function (int $secondsForClaude, int $sandboxes, int $runs): void {
+    $this->caseAnswers['First'] = $this->caseAnswers['Second'] = function (array $input) use ($secondsForClaude): array {
+        // Proving takes the time that Claude left, and the old code is slow too.
+        $this->travel($input['isBase'] ? 170 : intdiv($secondsForClaude, 4))->seconds();
+
+        return ['output' => 'done', 'exitCode' => 0];
+    };
+
+    $set = pickReviewCases($this, array_map(fn (string $name): array => ['name' => $name, 'kind' => 'command', 'command' => 'php artisan x', 'expect' => ['done']], ['First', 'Second']));
+
+    expect(array_column($set->plan['cases'], 'name'))->toBe(['First', 'Second'])
+        ->and(array_filter($this->ran, fn (string $command): bool => str_starts_with($command, 'incus copy')))->toHaveCount($sandboxes)
+        ->and(array_filter($this->caseRuns, fn (array $run): bool => $run['isBase'] ?? false))->toHaveCount($runs)
+        ->and($set->yakTask()->withoutGlobalScopes()->first()->status)->toBe(TaskStatus::Success);
+})->with(['enough time' => [400, 2, 2], 'time for one case' => [3200, 2, 1], 'no time' => [3400, 1, 0]]);
+
+test('a command never runs on until the worker stops the job', function (): void {
+    $this->commandAnswers['start-the-app'] = function (): ProcessResult {
+        $this->travel(3500)->seconds();
+
+        return Process::result('');
+    };
+
+    $set = pickReviewCases($this, [['name' => 'Right', 'kind' => 'page', 'page' => '/a', 'expect' => ['Total']]]);
+
+    expect($set->error)->toBe('The time for this work is over.')
+        ->and(implode("\n", $this->ran))->toContain("incus delete task-{$set->yak_task_id} --force")->not->toContain('git checkout --force');
+});
+
 test('a command has the answer of the old code next to the new one', function (): void {
     $this->caseAnswers['Dry run'] = fn (array $input): array => ['output' => $input['isBase'] ? 'would mail 0 people' : 'would mail 2 people', 'exitCode' => 0];
 

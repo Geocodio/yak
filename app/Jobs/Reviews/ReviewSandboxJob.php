@@ -60,6 +60,9 @@ abstract class ReviewSandboxJob implements ShouldBeUnique, ShouldQueue
     /** The time that stays for the work after Claude, so a slow plan still gets checked. */
     private const int AFTER_AGENT_SECONDS = 1200;
 
+    /** The time that stays to remove the sandbox. A worker that stops this job would leave it behind. */
+    protected const int CLEANUP_SECONDS = 120;
+
     public readonly CarbonImmutable $queuedAt;
 
     protected string $container = '';
@@ -198,7 +201,7 @@ abstract class ReviewSandboxJob implements ShouldBeUnique, ShouldQueue
         if ($manifest !== null && $manifest->coldStart !== '') {
             $error = $this->tryCommand($manifest->coldStart, $manifest->coldStartTimeoutSeconds, 'The app did not start');
             // The containers of a compose app write files in the workspace as root, and git cannot replace those.
-            $sandbox->run($this->container, DeploymentContainerManager::reclaimWorkspaceCommand(IncusSandboxManager::workspacePath()), timeout: $manifest->checkoutRefreshTimeoutSeconds, asRoot: true)->throw();
+            $sandbox->run($this->container, DeploymentContainerManager::reclaimWorkspaceCommand(IncusSandboxManager::workspacePath()), timeout: $this->atMost($manifest->checkoutRefreshTimeoutSeconds), asRoot: true)->throw();
         }
 
         foreach ([$this->context()['base_sha'], "pull/{$number}/head"] as $reference) {
@@ -261,9 +264,17 @@ abstract class ReviewSandboxJob implements ShouldBeUnique, ShouldQueue
         return $this->timeout - (now()->getTimestamp() - $this->startedAt);
     }
 
+    /** The time a command may take, so that no command runs on until the worker stops this job. */
+    private function atMost(int $seconds): int
+    {
+        $left = $this->secondsLeft() - self::CLEANUP_SECONDS;
+
+        return $left > 0 ? min($seconds, $left) : throw new RuntimeException('The time for this work is over.');
+    }
+
     protected function inWorkspace(string $command, int $timeoutSeconds): ProcessResult
     {
-        return app(IncusSandboxManager::class)->run($this->container, 'cd ' . IncusSandboxManager::workspacePath() . " && {$command}", timeout: $timeoutSeconds);
+        return app(IncusSandboxManager::class)->run($this->container, 'cd ' . IncusSandboxManager::workspacePath() . " && {$command}", timeout: $this->atMost($timeoutSeconds));
     }
 
     /**
@@ -276,6 +287,8 @@ abstract class ReviewSandboxJob implements ShouldBeUnique, ShouldQueue
 
     private function tryCommand(string $command, int $timeoutSeconds, string $whatFailed): ?string
     {
+        $timeoutSeconds = $this->atMost($timeoutSeconds);
+
         try {
             $result = app(IncusSandboxManager::class)->run($this->container, $command, timeout: $timeoutSeconds);
             // Redacted before it is cut: half a secret looks like no secret.
