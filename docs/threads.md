@@ -250,12 +250,12 @@ When a limit is hit the status becomes **Stopped** and the conversation shows a 
 
 ## The thread page
 
-The header shows the title, the status and who can see the thread: **Only you**, **Team** or **Shared with 2 people**. Select that to change it. Next to it stands only what helps now, such as the pull request once there is one. The **…** menu has the rest: **Star thread**, **Snooze**, **Rename**, **Link a Linear ticket**, the links to copy and the ways to close the thread. A linked ticket gets a button of its own.
+The header shows the title, the status and who can see the thread: **Only you**, **Team** or **Shared with 2 people**. Select that to change it. Next to it stands only what helps now, such as the pull request once there is one. The **…** menu has the rest: **Star thread**, **Snooze**, **Rename**, **Link a Linear ticket**, **Teleport to your computer** (or **Teleport to Yak**), the links to copy and the ways to close the thread. A linked ticket gets a button of its own.
 
 Panels sit in two places.
 
 - The right sidebar has **Environment**, **Stack**, **Changes**, **PRs** and **Details**.
-- The dock opens beside the conversation. **Preview** always has a tab in the header. **Files** gets its tab with the first changed file, and **Review** with the first review. **Terminal**, **Subagents** and the views without a tab open from the **…** menu, and have a tab until you close them.
+- The dock opens beside the conversation. **Preview** and **Terminal** always have a tab in the header. **Files** gets its tab with the first changed file, and **Review** with the first review. **Subagents** and the views without a tab open from the **…** menu, and have a tab until you close them.
 
 Drag the line between the conversation and the open view to share out the room. With the keyboard, move the focus to the line and use the left and right arrow keys. Double-click the line to go back to 380 px. This browser remembers the width, for every thread and idea. `Esc` during a drag puts the line back. The conversation keeps at least 320 px and the view at least 400 px. In a smaller window the conversation gives way first, and your width comes back when there is room. Where even both minimums do not fit, such as at 900 px beside the thread list, the two share the room.
 
@@ -285,7 +285,7 @@ Appears only when the thread has more than one repository or more than one pull 
 
 ### Details
 
-Shows who owns the thread (**Owner**), since when, the **Account**, any **Held events** waiting while the thread is away, and the buttons **Teleport to your computer** and **Teleport to Yak**. See [Teleport](teleport.md).
+Shows who owns the thread (**Owner**), since when, the **Account**, and any **Held events** waiting while the thread is away. Teleport is in the **…** menu of the header. See [Teleport](teleport.md).
 
 ### Stack
 
