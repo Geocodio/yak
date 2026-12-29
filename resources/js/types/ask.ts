@@ -44,8 +44,6 @@ export type AskSetup = {
     repositories: AskRepository[];
     defaultRepository: string | null;
     isPrivateByDefault: boolean;
-    /** After this many days a question is deleted. */
-    keepDays: number;
 };
 
 /** Mirrors App\Http\Resources\AskSetupData::account(). */

@@ -39,7 +39,7 @@ function useGlide(log: RefObject<HTMLDivElement | null>, scroller: RefObject<HTM
     });
 }
 
-function Composer({ accountName, isLoaded, isOnline, onSent }: { accountName: string | null; isLoaded: boolean; isOnline: boolean; onSent: () => void }) {
+function Composer({ hasNoAccount, isOnline, onSent }: { hasNoAccount: boolean; isOnline: boolean; onSent: () => void }) {
     const field = useRef<HTMLTextAreaElement>(null);
     const [text, setText] = useState(keptText);
     const [page] = useState<AskPage>(currentPage);
@@ -99,7 +99,7 @@ function Composer({ accountName, isLoaded, isOnline, onSent }: { accountName: st
                 ) : (
                     <button type="button" onClick={() => setSeesPage(true)} className="flex min-h-6 shrink-0 cursor-pointer items-center gap-1 rounded-control hover:text-body" data-testid="ask-sees-on"><Plus size={12} aria-hidden="true" />Add this page</button>
                 )}
-                {isLoaded && <Link href={claudeAccounts.url()} className={cn('shrink-0 rounded-[3px] underline decoration-hair-strong underline-offset-[3px] hover:text-body', accountName === null && 'text-fail')} data-testid="ask-account">{accountName === null ? 'No Claude account' : <span className="inline-block max-w-[9rem] truncate align-bottom">On {accountName}</span>}</Link>}
+                {hasNoAccount && <Link href={claudeAccounts.url()} className="shrink-0 rounded-[3px] text-fail underline decoration-hair-strong underline-offset-[3px] hover:text-body" data-testid="ask-account">No Claude account</Link>}
                 <span className="ml-auto flex shrink-0 gap-2">
                     {isWork(text) && <Button type="button" variant="secondary" onClick={() => send(draftWork)} data-testid="ask-start-thread">Start a thread</Button>}
                     <Button type="submit" variant="primary" disabled={text.trim() === ''}>Ask</Button>
@@ -207,7 +207,6 @@ export function AskConversation({ isClosing }: { isClosing: boolean }) {
                             <p className="mt-1.5 text-[15px] leading-relaxed text-muted">A quick question, half an idea, a fact to check. When it turns into real work, Yak starts a thread.</p>
                         </div>
                     )}
-                    {load === 'ready' && setup !== null && <p className="text-[12.5px] text-muted" data-testid="ask-kept">Only you can read this. Yak deletes each question after {setup.keepDays} days.</p>}
                     {messages.map((message) => {
                         const next = dayLabel(message.askedAt, Date.now()) ?? 'Today';
                         const isNewDay = next !== day && !(day === null && next === 'Today');
@@ -224,7 +223,7 @@ export function AskConversation({ isClosing }: { isClosing: boolean }) {
                 </div>
             </div>
             <div className="relative mx-auto w-full max-w-[728px] shrink-0 px-3 pb-4 sm:px-6">
-                <Composer accountName={setup?.accountName ?? null} isLoaded={setup !== null} isOnline={isOnline} onSent={() => { isAtEnd.current = true; }} />
+                <Composer hasNoAccount={setup !== null && setup.accountName === null} isOnline={isOnline} onSent={() => { isAtEnd.current = true; }} />
             </div>
             <p className="sr-only" role="status">{lastEnded === undefined || isMessageOpen(messages.at(-1) ?? lastEnded) ? '' : lastEnded.state === 'answered' ? `Yak answered: ${shortAnswer(lastEnded.answer ?? '')}` : ''}</p>
             {keyboard === 0 && (
