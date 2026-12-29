@@ -1,11 +1,13 @@
 <?php
 
 use App\Enums\DeploymentStatus;
+use App\Enums\RepositoryPermission;
 use App\Jobs\Deployments\GarbageCollectTemplateSnapshotsJob;
 use App\Jobs\Reviews\RunReviewCopyJob;
 use App\Jobs\Reviews\StartReviewCasesJob;
 use App\Models\BranchDeployment;
 use App\Models\ClaudeAccount;
+use App\Models\Repository;
 use App\Models\ReviewCaseSet;
 use App\Models\ReviewCopy;
 use App\Models\Thread;
@@ -245,8 +247,14 @@ test('a second try after a failure starts over, and a thread can look for the ca
 });
 
 test('a repository that the person cannot open does not exist here', function (): void {
-    $this->actingAs($this->person)->postJson('/reviews/acme/secret/7/app')->assertNotFound();
+    askGitHubWhoOpensRepositories();
+    letOpen($this->repository, RepositoryPermission::Read, $this->person);
+    Repository::factory()->create(['slug' => 'acme/secret']);
+
+    $this->actingAs($this->person)->getJson('/reviews/acme/widgets/7/app')->assertOk();
     $this->getJson('/reviews/acme/secret/7/app')->assertNotFound();
+    $this->postJson('/reviews/acme/secret/7/app')->assertNotFound();
+    $this->get('/reviews/acme/secret/7/app/frame')->assertNotFound();
 });
 
 test('while running copies are off, nothing starts and Claude does no work', function (): void {
