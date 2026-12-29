@@ -709,7 +709,8 @@ export type ThreadWaiting = {
     turnsRunning: number;
     turnsLimit: number;
     accountName: string;
-    slots: { state: 'running' | 'paused'; idleMinutes: number | null; isMine: boolean; isThis: boolean }[];
+    /** The awake sandboxes, or the threads that run on the account. A thread the viewer cannot open has no id and no title. */
+    slots: { state: 'running' | 'paused'; idleMinutes: number | null; isMine: boolean; isThis: boolean; isOfOwner: boolean; threadId: string | null; title: string | null; runningSeconds: number | null }[];
     ownSlotsUsed: number | null;
     ownSlotsCap: number | null;
     stoppableThreadId: string | null;

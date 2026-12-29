@@ -36,6 +36,18 @@ test.describe('sending', () => {
         expect(sent.body).toMatchObject({ message: 'first line\nsecond line' });
     });
 
+    test('the arrow keys take the focus to the effort they pick', async ({ yak, page }) => {
+        await yak.open('thread/composer/idle');
+        await page.getByTestId('composer-model').click();
+        await page.getByTestId('composer-model-effort-high').click();
+        await page.keyboard.press('ArrowLeft');
+
+        const medium = page.getByTestId('composer-model-effort-medium');
+        await expect(medium).toHaveAttribute('aria-checked', 'true');
+        await expect(medium).toBeFocused();
+        await expect(medium).toHaveCSS('outline-style', 'solid');
+    });
+
     test('picks a family, then pins an older version from the expanded family', async ({ yak, page }) => {
         await yak.open('thread/composer/idle');
 
@@ -317,29 +329,55 @@ test.describe('Stop', () => {
     });
 });
 
-test.describe('steer or queue while Yak works', () => {
-    test('steers by default, and sends a queued message for after the turn once Queue is picked', async ({ yak, page }) => {
+test.describe('a message while Yak works', () => {
+    test('queues, and shows in the thread before the server answers', async ({ yak, page }) => {
         await yak.open('thread/composer/running');
-        const input = page.getByTestId('thread-composer-input');
+        let answer = (): void => {};
+        const answered = new Promise<void>((resolve) => { answer = resolve; });
+        yak.answer('POST', messages, () => answered);
 
-        await expect(page.getByTestId('thread-send')).toHaveText('Steer');
-        await input.fill('Use the staging bucket');
-        await page.getByTestId('thread-send').click();
-        expect((await yak.waitForSent('POST', messages)).body).toMatchObject({ message: 'Use the staging bucket', delivery: 'steer' });
-
-        await page.getByTestId('composer-mode').click();
-        await page.getByTestId('composer-mode-queue').click();
         await expect(page.getByTestId('thread-send')).toHaveText('Queue');
-        await input.fill('Then update the docs');
+        await expect(page.getByTestId('composer-mode')).toHaveCount(0);
+        await page.getByTestId('thread-composer-input').fill('Then update the docs');
         await page.getByTestId('thread-send').click();
-        expect((await yak.waitForSent('POST', messages, 2)).body).toMatchObject({ message: 'Then update the docs', delivery: 'after_turn' });
+
+        await expect(page.getByTestId('thread-conversation-scroller').getByTestId('queued-message-arriving')).toContainText('Then update the docs');
+        expect((await yak.waitForSent('POST', messages)).body).toMatchObject({ message: 'Then update the docs', delivery: 'after_turn' });
+        answer();
     });
 
-    test('has no picker while Yak is idle', async ({ yak, page }) => {
+    test('stays in a row of its own while a failed send is tried again', async ({ yak, page }) => {
+        await yak.open('thread/composer/running');
+        yak.expectedErrors = /503/;
+        yak.answer('POST', messages, { status: 503, json: {} });
+        await page.getByTestId('thread-composer-input').fill('Then update the docs');
+        await page.getByTestId('thread-send').click();
+        await expect(page.getByTestId('thread-message-unsent')).toHaveAttribute('data-status', 'waiting');
+
+        yak.answer('POST', messages, () => new Promise<void>(() => {}));
+        await page.clock.runFor(4000);
+        await yak.waitForSent('POST', messages, 2);
+
+        await expect(page.getByTestId('thread-message-unsent')).toHaveAttribute('data-status', 'sending');
+        await expect(page.getByTestId('queued-message-arriving')).toHaveCount(0);
+    });
+
+    test('reaches the running turn at once when Yak waits for an answer', async ({ yak, page }) => {
+        await yak.open('thread/questions/live');
+
+        await page.getByTestId('thread-composer-input').fill('Use the laptop width');
+        await page.getByTestId('thread-composer-input').press('Enter');
+
+        const sent = await yak.waitForSent('POST', messages);
+        expect(sent.body).toMatchObject({ message: 'Use the laptop width' });
+        expect(sent.body.delivery).toBeUndefined();
+        await expect(page.getByTestId('thread-queued-messages')).toHaveCount(0);
+    });
+
+    test('says Send while Yak is idle', async ({ yak, page }) => {
         await yak.open('thread/composer/idle');
 
         await expect(page.getByTestId('thread-send')).toHaveText('Send');
-        await expect(page.getByTestId('composer-mode')).toHaveCount(0);
     });
 });
 

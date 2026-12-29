@@ -4,6 +4,7 @@ import { ExternalLink } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useLiveProps } from '@/components/async/useLiveProps';
 import { CopyableAddress } from '@/components/CopyableAddress';
+import { AppLayout } from '@/layouts/AppLayout';
 import { SettingsLayout } from '@/layouts/SettingsLayout';
 import { edit as profileEdit } from '@/routes/profile';
 import type { ChannelRow } from '@/types/health';
@@ -21,7 +22,7 @@ export default function Index({ channels }: Props) {
         <>
             <Head title="Channels" />
 
-            <div className="min-h-0 flex-1 overflow-auto">
+            <div>
                 <p className="mb-4 max-w-prose text-[13px] leading-relaxed text-muted">
                     Channels are where work reaches Yak and where it reports back. Each one is configured through environment variables; a
                     channel stays inactive until its credentials are set.
@@ -87,4 +88,4 @@ export default function Index({ channels }: Props) {
     );
 }
 
-Index.layout = (page: ReactNode) => <SettingsLayout slug="channels">{page}</SettingsLayout>;
+Index.layout = (page: ReactNode) => <AppLayout><SettingsLayout slug="channels">{page}</SettingsLayout></AppLayout>;

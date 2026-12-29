@@ -3,6 +3,7 @@ import { Badge, Button } from '@geocodio/console-ui';
 import { Play } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useRouterAction } from '@/lib/useRouterAction';
+import { AppLayout } from '@/layouts/AppLayout';
 import { SettingsLayout } from '@/layouts/SettingsLayout';
 import { ColorField } from '@/components/settings/ColorField';
 import { FontPicker } from '@/components/settings/FontPicker';
@@ -70,7 +71,7 @@ export default function Video({ theme, sample, renderPending, previewAvailable }
                 <div className="flex flex-col gap-8">
                     <div className="flex flex-col gap-3">
                         <div className="flex items-center justify-between">
-                            <h3 className="text-[13px] font-medium">Colors</h3>
+                            <h3 id="video-colors" className="text-[14px] font-semibold">Colors</h3>
                             <Button
                                 variant="link"
                                 className="text-[12px]"
@@ -98,7 +99,7 @@ export default function Video({ theme, sample, renderPending, previewAvailable }
                     </div>
 
                     <div className="flex flex-col gap-3">
-                        <h3 className="text-[13px] font-medium">Fonts</h3>
+                        <h3 id="video-fonts" className="text-[14px] font-semibold">Fonts</h3>
                         <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-1">
                             {FONT_ROLES.map(({ role, label }) => (
                                 <FontPicker
@@ -115,7 +116,7 @@ export default function Video({ theme, sample, renderPending, previewAvailable }
                     </div>
 
                     <div className="flex flex-col gap-3">
-                        <h3 className="text-[13px] font-medium">Logo</h3>
+                        <h3 id="video-logo" className="text-[14px] font-semibold">Logo</h3>
                         <LogoCard
                             logoUrl={theme.logoUrl}
                             onSelect={(file) => form.setData('logo', file)}
@@ -125,7 +126,7 @@ export default function Video({ theme, sample, renderPending, previewAvailable }
                     </div>
 
                     <div className="flex flex-col gap-3">
-                        <h3 className="text-[13px] font-medium">Voiceover</h3>
+                        <h3 id="video-voiceover" className="text-[14px] font-semibold">Voiceover</h3>
                         <div className="flex items-center gap-3">
                             <Badge tone={theme.voiceoverEnabled ? 'ok' : 'neutral'}>{theme.voiceoverEnabled ? 'On' : 'Off'}</Badge>
                             <span className="text-[12px] text-faint">
@@ -176,4 +177,4 @@ export default function Video({ theme, sample, renderPending, previewAvailable }
     );
 }
 
-Video.layout = (page: ReactNode) => <SettingsLayout slug="video">{page}</SettingsLayout>;
+Video.layout = (page: ReactNode) => <AppLayout><SettingsLayout slug="video">{page}</SettingsLayout></AppLayout>;

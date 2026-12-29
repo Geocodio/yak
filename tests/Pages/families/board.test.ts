@@ -172,3 +172,30 @@ test('names the files that go along with a brief, and says when they can end up 
     await row(page, website).getByTestId('board-row-toggle').click();
     await expect(row(page, website).getByTestId('board-row-files')).toHaveCount(0);
 });
+
+test('the arrow keys wait in the effort of a planned part while it saves', async ({ yak, page }) => {
+    await yak.open('thread/families/pull-requests', (props) => {
+        const [row] = props.board!.rows;
+        props.board!.rows = [{ ...row, key: 'later', threadId: null, name: 'Later part', state: 'planned', stateText: 'Planned', pullRequest: null, model: 'opus', effort: 'low', actions: { ...row.actions, canEdit: true } }];
+    });
+    const url = '/threads/thread01/plan/parts/later';
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    yak.answer('PATCH', url, async () => {
+        await held;
+        yak.props.board.rows[0].effort = 'medium';
+    });
+    await page.getByTestId('board-model-later').click();
+    await page.getByTestId('board-model-later-effort-low').focus();
+    await page.keyboard.press('ArrowRight');
+    await yak.waitForSent('PATCH', url);
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByTestId('board-model-later-effort-medium')).toBeFocused();
+
+    release();
+    await expect(page.getByTestId('board-model-later-effort-medium')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('board-model-later')).toBeEnabled();
+    await page.keyboard.press('ArrowRight');
+    expect((await yak.waitForSent('PATCH', url, 2)).body).toEqual({ effort: 'high' });
+    await expect(page.getByTestId('board-model-later-effort-high')).toBeFocused();
+});

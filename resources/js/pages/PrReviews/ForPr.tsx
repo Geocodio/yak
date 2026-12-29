@@ -6,6 +6,7 @@ import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActi
 import type { PaletteAction } from '@/commandPalette/types';
 import { useEmbed } from '@/embed/useEmbed';
 import { AppLayout } from '@/layouts/AppLayout';
+import { SETTINGS_COLUMN, settingsCrumbs } from '@/layouts/SettingsLayout';
 import { Prose } from '@/components/Prose';
 import { FindingsBlock } from '@/components/shared/FindingsBlock';
 import { ReviewPipeline } from '@/components/prReviews/ReviewPipeline';
@@ -308,7 +309,7 @@ export default function ForPr({ pr, runs, pullRequest, description, modelLabels,
                 </div>
             ) : (
                 <PageHeader
-                    crumbs={['PR reviews', `${pr.repoSlug} #${pr.number}`]}
+                    crumbs={settingsCrumbs('pr-reviews', `${pr.repoSlug} #${pr.number}`)}
                     actions={
                         <div className="flex items-center gap-2">
                             <Button variant="primary" pending={isRerunPending} onClick={rerunReview} data-testid="rerun-review">
@@ -340,8 +341,8 @@ export default function ForPr({ pr, runs, pullRequest, description, modelLabels,
                 </div>
             )}
 
-            <div className="border-b border-hair px-4 py-3 sm:px-5">
-                <h1 className="truncate text-[15px] font-medium text-body">{pr.title}</h1>
+            <div className={cn(SETTINGS_COLUMN, 'pb-3 pt-6')}>
+                <h1 className="truncate text-[18px] font-semibold text-body">{pr.title}</h1>
                 <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[12px] text-muted" data-testid="review-subline">
                     {pullRequest.author !== null && <span>opened by {pullRequest.author}</span>}
                     {pullRequest.branch !== null && <span className="font-mono">{pullRequest.branch}</span>}
@@ -349,7 +350,7 @@ export default function ForPr({ pr, runs, pullRequest, description, modelLabels,
             </div>
 
             {description !== null && (
-                <details className="group border-b border-hair px-4 py-2 sm:px-5" data-testid="pr-description">
+                <details className={cn(SETTINGS_COLUMN, 'group py-2')} data-testid="pr-description">
                     <summary className="flex cursor-pointer list-none items-center gap-1.5 text-[13px] font-medium text-body [&::-webkit-details-marker]:hidden" data-testid="pr-description-toggle">
                         <ChevronRight size={14} aria-hidden className="transition-transform group-open:rotate-90" />
                         Pull request description
@@ -358,7 +359,8 @@ export default function ForPr({ pr, runs, pullRequest, description, modelLabels,
                 </details>
             )}
 
-            <div className="min-h-0 flex-1 overflow-auto px-4 py-4 sm:px-5">
+            <div className="min-h-0 flex-1 overflow-auto">
+                <div className={cn(SETTINGS_COLUMN, 'py-4')}>
                 {runs[0]?.pipeline != null && (
                     <div className="mb-4">
                         <ReviewPipeline key={runs[0].id} pipeline={runs[0].pipeline} modelLabels={modelLabels} />
@@ -400,6 +402,7 @@ export default function ForPr({ pr, runs, pullRequest, description, modelLabels,
                         )}
                     </div>
                     <SidePanel panel={pullRequest} />
+                </div>
                 </div>
             </div>
             <RunLogOverlay target={logTarget} runs={[...runs].reverse().map((run) => ({ target: { kind: 'url', id: run.logUrl, entryId: null, headline: `${run.scope === 'incremental' ? 'Incremental' : 'Full'} review at ${formatWhen(run.startedAt)}` }, meta: runLogMeta(run, modelLabels) }))} onSelectRun={setLogTarget} isLive={runs.some((run) => run.isLive && run.logUrl === logTarget?.id)} onClose={() => setLogTarget(null)} />

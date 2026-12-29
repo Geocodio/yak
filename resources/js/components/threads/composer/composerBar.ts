@@ -6,11 +6,11 @@ export type ComposerBar = { kind: 'working'; label: string; since: string | null
  * The bar on top of the composer: what Yak does now, the changes of a finished turn that are not saved yet, or the merge
  * conflicts that nobody works on. The notice of a failed push says itself that changes are not saved.
  */
-export function composerBar({ turn, conflicts = null, savingSince = null }: Pick<ThreadComposer, 'turn' | 'conflicts' | 'savingSince'>, hasQueue: boolean, noticeKind: ThreadNotice['kind'] | null = null): ComposerBar {
+export function composerBar({ turn, conflicts = null, savingSince = null }: Pick<ThreadComposer, 'turn' | 'conflicts' | 'savingSince'>, queuedCount: number, noticeKind: ThreadNotice['kind'] | null = null): ComposerBar {
     const unsavedSince = noticeKind === 'push_failed' ? null : savingSince;
 
     if (turn !== null && turn.isRunning) {
-        const notes = [unsavedSince === null ? null : 'earlier changes not saved yet', conflicts?.state !== 'waiting' ? null : hasQueue ? 'merge conflicts queued' : 'merge conflicts next'].filter((note) => note !== null);
+        const notes = [unsavedSince === null ? null : 'earlier changes not saved yet', conflicts?.state !== 'waiting' ? null : queuedCount > 0 ? 'merge conflicts queued' : 'merge conflicts next', queuedCount === 0 ? null : `${queuedCount} queued`].filter((note) => note !== null);
 
         return conflicts?.state === 'fixing'
             ? { kind: 'working', label: 'Fixing merge conflicts', since: turn.startedAt, next: null }

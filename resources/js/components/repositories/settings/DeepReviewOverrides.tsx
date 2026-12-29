@@ -5,12 +5,12 @@ import { SettingsCard } from '@/components/repositories/settings/SettingsCard';
 import repos from '@/routes/repos';
 import type { DeepReviewLayer, DeepReviewSettingsProps } from '@/types/reviewSettings';
 
-/** The deep review values this repository overrides; everything else follows Settings › PR review. */
+/** The deep review values this repository overrides; everything else follows Settings › Review rules. */
 export function DeepReviewOverrides({ slug, deepReview, canManage }: { slug: string; deepReview: DeepReviewSettingsProps; canManage: boolean }) {
     const form = useForm<{ layer: DeepReviewLayer }>({ layer: deepReview.overrides });
 
     return (
-        <SettingsCard title="Deep review" description="Anything you change here applies to this repository only. The rest follows the values in Settings › PR review." testId="deep-review-overrides">
+        <SettingsCard title="Deep review" description="Anything you change here applies to this repository only. The rest follows the values in Settings › Review rules." testId="deep-review-overrides">
             <fieldset disabled={!canManage} className="m-0 min-w-0 border-0 p-0">
                 <DeepReviewFields data={deepReview} mode="repository" layer={form.data.layer} onChange={(layer) => form.setData('layer', layer)} />
             </fieldset>

@@ -5,7 +5,7 @@ import { RAIL_SECTIONS, type RailSection } from '@/components/shell/sections';
 import type { SharedProps } from '@/types/shared';
 import { useBadgeCount } from '@/components/shell/useThreadList';
 
-/** The four-tab section switcher at the top of the phone sheet; the Threads tab carries a dot while something needs the viewer. */
+/** The section switcher at the top of the phone sheet; the Threads tab carries a dot while something needs the viewer. */
 export function MobileSectionSwitcher({ active, onSelect }: { active: RailSection; onSelect: (section: RailSection) => void }) {
     const { props } = usePage<SharedProps>();
     const badge = useBadgeCount(props);
