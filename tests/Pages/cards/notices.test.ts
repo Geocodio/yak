@@ -69,27 +69,48 @@ test.describe('the rebuild card', () => {
 });
 
 test.describe('the waiting cards', () => {
-    test('shows the account card with its turn meter and queue position', async ({ yak, page }) => {
+    test('shows the account card with its place in line and its limit', async ({ yak, page }) => {
         await yak.open('thread/cards/waiting-for-account');
 
-        await expect(notice(page)).toContainText('Work is already running its 2 turns at once');
-        await expect(notice(page)).toContainText('Turns on this account');
-        await expect(notice(page)).toContainText('Only account admins can change this limit.');
+        await expect(page.getByTestId('waiting-place')).toHaveText('Next in line for the Work account');
+        await expect(notice(page)).toContainText('It runs at most 2 turns at once');
+        await expect(page.getByTestId('waiting-run-next')).toHaveCount(0);
     });
 
-    test('shows the sandbox card with a slot strip, a legend and when a sandbox frees, and the capacity in the overview', async ({ yak, page }) => {
+    test('lists the awake sandboxes, first to free on top, and opens the thread of a row', async ({ yak, page }) => {
         await yak.open('thread/cards/waiting-for-sandbox');
+        const rows = page.getByTestId('waiting-row');
 
-        await expect(page.getByTestId('waiting-capacity').locator('summary')).toContainText('2 of 2 sandboxes awake');
-        await expect(page.getByTestId('waiting-place')).toContainText('2nd in line of 2');
-        await expect(page.getByTestId('waiting-estimate')).toContainText('Next one frees in about 7 minutes.');
-        await page.getByTestId('waiting-capacity').locator('summary').click();
+        await expect(page.getByTestId('waiting-place')).toHaveText('2nd in line for a sandbox');
+        await expect(page.getByTestId('waiting-estimate')).toContainText('The first sandbox frees in about 7 minutes.');
+        await expect(page.getByTestId('waiting-count')).toHaveText('2 of 2 sandboxes awake');
+        await expect(rows).toHaveCount(2);
+        await expect(rows.nth(0)).toContainText('frees in about 7m');
+        await expect(rows.nth(1)).toContainText('running for 8m');
+        await expect(rows.getByRole('link', { name: 'Update the billing docs' })).toHaveAttribute('href', '/threads/thread03');
+        await expect(page.getByTestId('waiting-show-more')).toHaveCount(0);
 
-        await expect(notice(page)).toContainText('All 2 sandboxes are awake. Yak can stop a paused sandbox once it has been idle for 10 minutes');
-        await expect(notice(page)).not.toContainText('usually within a few minutes');
-        await expect(page.getByTestId('waiting-slots').locator('li')).toHaveCount(2);
-        await expect(page.getByTestId('waiting-slot-details')).toHaveCount(0);
-        await expect(page.getByTestId('waiting-legend')).toContainText('Running a turn');
+        // The whole row opens the thread, not only its title.
+        await rows.nth(1).getByText('running for 8m').click({ force: true });
+        await expect.poll(() => yak.sentTo('GET', '/threads/thread02').length).toBeGreaterThan(0);
+    });
+
+    test('shows a thread the viewer cannot open without a link, and unfolds a long list', async ({ yak, page }) => {
+        await yak.open('thread/cards/waiting-for-sandbox', ({ notice }) => {
+            const waiting = notice!.waiting!;
+            const [running] = waiting.slots;
+            waiting.awakeCap = 7;
+            waiting.slots = Array.from({ length: 7 }, (_, index) => ({ ...running!, threadId: index === 0 ? null : `other${index}`, title: index === 0 ? null : `Thread ${index}`, runningSeconds: 600 - index }));
+        });
+
+        await expect(page.getByTestId('waiting-row')).toHaveCount(5);
+        await expect(page.getByTestId('waiting-row').first()).toContainText('A thread you cannot open');
+        await expect(page.getByTestId('waiting-row').first().getByRole('link')).toHaveCount(0);
+
+        await page.getByRole('button', { name: 'Show 2 more' }).click();
+        await expect(page.getByTestId('waiting-row')).toHaveCount(7);
+        await page.getByRole('button', { name: 'Show fewer' }).click();
+        await expect(page.getByTestId('waiting-row')).toHaveCount(5);
     });
 
     test('moves the thread to the front with Run next', async ({ yak, page }) => {
@@ -103,6 +124,16 @@ test.describe('the waiting cards', () => {
         await yak.waitForSent('POST', '/threads/thread01/run-next');
         await expect(page.getByTestId('waiting-place')).toContainText('Next in line');
         await expect(page.getByTestId('waiting-run-next')).toHaveCount(0);
+    });
+
+    test('says that Run next failed and lets the person try again', async ({ yak, page }) => {
+        await yak.open('thread/cards/waiting-for-sandbox');
+        yak.answer('POST', '/threads/thread01/run-next', { status: 500, body: 'Server error' });
+
+        await page.getByTestId('waiting-run-next').click();
+
+        await expect(notice(page).getByRole('alert')).toHaveText('This thread did not move up. Check your connection and try again.');
+        await expect(page.getByTestId('waiting-run-next')).toBeEnabled();
     });
 
     test('keeps the capacity in the folded details of the overview, and shows none without capacity values', async ({ yak, page }) => {
@@ -124,8 +155,8 @@ test.describe('the waiting cards', () => {
     test('shows the share card with the sandboxes of the viewer', async ({ yak, page }) => {
         await yak.open('thread/cards/waiting-for-share');
 
-        await expect(notice(page)).toContainText('Waiting for your share of sandboxes');
-        await expect(page.getByTestId('waiting-own-threads')).toContainText('Paused, idle 2m');
+        await expect(page.getByTestId('waiting-estimate')).toContainText('You use 1 of your 1 sandboxes.');
+        await expect(page.getByTestId('waiting-row')).toHaveText(/Update the billing docs.*Yours.*frees in about 8m/);
     });
 
     test('shows the repository setup notice', async ({ yak, page }) => {
@@ -154,7 +185,7 @@ test.describe('the account and limit notices', () => {
         await expect(page.getByTestId('usage-limit-new-thread')).toHaveText('Start a new thread on another account');
         await expect(page.getByTestId('usage-limit-check')).toHaveText('Check again');
         await expect(page.getByTestId('usage-limit-new-thread')).toHaveAttribute('href', /\/threads\/new$/);
-        await expect(page.getByTestId('thread-composer').locator('textarea')).toHaveAttribute('placeholder', 'Message Yak. It reads this after the limit resets.');
+        await expect(page.getByTestId('thread-composer').locator('textarea')).toHaveAttribute('placeholder', 'Message Yak');
         await expect(page.locator('body')).not.toContainText('null');
     });
 

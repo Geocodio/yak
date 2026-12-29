@@ -12,51 +12,90 @@ type Props = PageProps<ThreadUnavailableData>;
 
 const POLL_MS = 10_000;
 
-function words({ state, owner, request }: ThreadUnavailableData): { title: string; text: string } {
+function words({ subject, state, owner, request }: ThreadUnavailableData): { title: string; text: string } {
     if (state === 'missing') {
-        return { title: 'Yak cannot find this thread', text: 'It may have been deleted, the link may not be complete, or you cannot open its repository on GitHub.' };
+        return {
+            title: `Yak cannot find this ${subject}`,
+            text: `It may have been deleted, the link may not be complete, or ${subject === 'page' ? 'you may not have access to it' : 'you cannot open its repository on GitHub'}.`,
+        };
     }
 
+    const isFile = subject === 'file';
+    const privateTitle = isFile ? 'This file is in a private thread' : 'This thread is private';
+
     if (owner === null) {
-        return { title: 'This thread is private', text: 'Nobody owns it any more, so there is no one who can let you in.' };
+        return { title: privateTitle, text: `Nobody owns ${isFile ? 'the thread' : 'it'} any more, so there is no one who can let you in.` };
     }
 
     if (request === 'pending') {
-        return { title: 'Request sent', text: `${owner.name} got your request. This page opens the thread when ${owner.firstName} says yes, and you get an email too.` };
+        return { title: 'Request sent', text: `${owner.name} got your request. This page opens the ${subject} when ${owner.firstName} says yes, and you get an email too.` };
     }
 
     if (request === 'declined') {
-        return { title: `${owner.name} declined your request`, text: `Talk to ${owner.firstName} if you still need this thread. You can ask again tomorrow.` };
+        return { title: `${owner.name} declined your request`, text: `Talk to ${owner.firstName} if you still need this ${subject}. You can ask again tomorrow.` };
     }
 
-    return { title: 'This thread is private', text: `${owner.name} owns it. You can ask ${owner.firstName} to let you in.` };
+    return { title: privateTitle, text: isFile ? `${owner.name} owns the thread. You can ask ${owner.firstName} to share it with you.` : `${owner.name} owns it. You can ask ${owner.firstName} to let you in.` };
 }
 
 export default function Unavailable(props: Props) {
     const { state, threadId, owner, request } = props;
     const email = usePage<SharedProps>().props.auth.user?.email;
     const [isSending, setIsSending] = useState(false);
+    const [hasFailed, setHasFailed] = useState(false);
     const { title, text } = words(props);
     const isPending = request === 'pending';
     const canAsk = threadId !== null && owner !== null && request === 'none';
     const Icon = state === 'missing' ? SearchX : isPending ? Check : Lock;
 
-    // Once access is given the server answers with the thread page itself, and Inertia opens it.
+    // Once access is given the server answers with the thread page itself, or tells Inertia to load the file.
     const { start, stop } = usePoll(POLL_MS, { only: ['state', 'threadId', 'owner', 'request'], showProgress: false }, { autoStart: false });
 
     useEffect(() => {
-        if (isPending) {
-            start();
+        if (!isPending) {
+            return;
         }
 
-        return stop;
+        start();
+        // A file that downloads leaves this page open, and every further poll would download it again.
+        const removeListener = router.on('location', ({ detail }) => {
+            if (!detail.versionChange && detail.url.pathname === window.location.pathname) {
+                stop();
+            }
+        });
+
+        return () => {
+            removeListener();
+            stop();
+        };
         // start and stop are new functions on every render.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isPending]);
 
     const ask = () => {
         if (threadId !== null) {
-            router.post(store.url(threadId), {}, { onStart: () => setIsSending(true), onFinish: () => setIsSending(false) });
+            router.post(store.url(threadId), {}, {
+                onStart: () => {
+                    setIsSending(true);
+                    setHasFailed(false);
+                },
+                onFinish: () => setIsSending(false),
+                onNetworkError: () => {
+                    setHasFailed(true);
+
+                    return false;
+                },
+                onHttpException: ({ status, headers }) => {
+                    // The page that says the request is sent is itself a 403, and an ended session reloads the page.
+                    if (headers['x-inertia'] !== undefined || status === 401 || status === 419) {
+                        return;
+                    }
+
+                    setHasFailed(true);
+
+                    return false;
+                },
+            });
         }
     };
 
@@ -72,6 +111,7 @@ export default function Unavailable(props: Props) {
                         {canAsk && <Button variant="primary" pending={isSending} disabled={isSending} onClick={ask} data-testid="request-access">Request access</Button>}
                         <Link href={home.url()} className="rounded-control px-2 py-1.5 text-[13px] font-medium text-muted hover:text-body">Go to my threads</Link>
                     </div>
+                    {hasFailed && canAsk && <p className="mt-3 text-[13px] text-fail" role="alert" data-testid="request-access-failed">Yak could not send your request. Try again.</p>}
                     {state === 'private' && email !== undefined && <p className="mt-5 text-[12.5px] text-muted">Signed in as {email}</p>}
                 </div>
             </main>

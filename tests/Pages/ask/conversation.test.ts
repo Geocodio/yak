@@ -95,7 +95,7 @@ test('the page drops for the conversation, cannot be used while it is down, and 
     await page.clock.runFor(1000);
     await expect(page.getByTestId('ask-conversation')).toHaveCount(0);
     await expect.poll(async () => (await page.getByTestId('app-shell').boundingBox())?.y).toBe(0);
-    await page.getByTestId('rail-operations').click();
+    await page.getByTestId('rail-settings').click();
 });
 
 test('keys of the page do nothing while the conversation covers it', async ({ yak, page }) => {

@@ -187,3 +187,37 @@ test('fires a change event for each status transition', function () {
 
     Event::assertDispatchedTimes(ThreadRepositoryChanged::class, 3);
 });
+
+test('cuts a long setup log to what the column holds and keeps its end', function () {
+    $thread = extrasThread();
+    $row = extraRow($thread, 'acme/one');
+    // ASCII first, then three-byte characters, so a cut from either side has a boundary to get wrong.
+    $log = str_repeat('x', 66000) . str_repeat('✓', 22000) . 'last line of the log';
+
+    queueExtras(
+        cloneOutput([[0, '']]),
+        inspectOutput([[true, 'aaa', '', '']]),
+        "@@YAK_BEGIN 0\n{$log}\n@@YAK_EXIT 0 0 1\n",
+    );
+
+    app(ExtraRepositorySetup::class)->setUp($thread, $row);
+
+    $fresh = $row->fresh();
+    expect(strlen($log))->toBeGreaterThan(65536)
+        ->and($fresh->setup_status)->toBe(RepositorySetupStatus::Ready)
+        ->and(strlen($fresh->setup_output))->toBeLessThanOrEqual(65535)
+        ->and(mb_check_encoding($fresh->setup_output, 'UTF-8'))->toBeTrue()
+        ->and($fresh->setup_output)->toEndWith('last line of the log');
+});
+
+test('cuts a very long first line of a failure to what the error column holds', function () {
+    $thread = extrasThread();
+    $row = extraRow($thread, 'acme/one');
+
+    queueExtras(cloneOutput([[128, str_repeat('é', 40000)]]), inspectOutput([]));
+
+    app(ExtraRepositorySetup::class)->setUp($thread, $row);
+
+    expect($row->fresh()->setup_status)->toBe(RepositorySetupStatus::Failed)
+        ->and(strlen($row->fresh()->setup_error))->toBeLessThanOrEqual(65535);
+});

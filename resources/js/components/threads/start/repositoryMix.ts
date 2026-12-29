@@ -18,3 +18,13 @@ export function repositoryMix(chosen: { repo: string; isPublic: boolean }[]): Re
 
     return { kind: chosen.length === 1 ? 'public' : 'mixed', publicRepo };
 }
+
+/**
+ * The repo the thread really runs in, as `RepositoryMix::arrange` decides it: a public one that is picked first joins
+ * the first private one as context. The account and model of the thread follow this one.
+ */
+export function leadingRepo(primary: string, chosen: { repo: string; isPublic: boolean }[]): string {
+    const isPublicFirst = chosen.some((entry) => entry.repo === primary && entry.isPublic);
+
+    return (isPublicFirst ? chosen.find((entry) => !entry.isPublic)?.repo : undefined) ?? primary;
+}

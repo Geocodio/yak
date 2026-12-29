@@ -532,13 +532,21 @@
                         "state": "running",
                         "idleMinutes": null,
                         "isMine": false,
-                        "isThis": false
+                        "isThis": false,
+                        "isOfOwner": false,
+                        "threadId": "thread02",
+                        "title": "Speed up the search",
+                        "runningSeconds": 480
                     },
                     {
                         "state": "paused",
                         "idleMinutes": 3,
                         "isMine": false,
-                        "isThis": false
+                        "isThis": false,
+                        "isOfOwner": false,
+                        "threadId": "thread03",
+                        "title": "Update the billing docs",
+                        "runningSeconds": null
                     }
                 ],
                 "ownSlotsUsed": null,
@@ -700,10 +708,10 @@
         "waitingForPlace": {
             "place": 2,
             "total": 2,
-            "since": "2026-03-02T09:30:00+00:00",
-            "running": [],
             "canRunNext": true,
-            "isNext": false
+            "isNext": false,
+            "since": "2026-03-02T09:30:00+00:00",
+            "running": []
         },
         "sendRun": null,
         "closedInfo": null,

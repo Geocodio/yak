@@ -33,7 +33,7 @@ Yak can also read the repo, push branches, change files in `.github/workflows` w
 
 ## What you see
 
-- A blue "Public repo" badge wherever the repo is named, and a strip above the message box.
+- A blue "Public repo" badge wherever the repo is named. When you add a public repo next to a private one, the New thread form also says that the public part runs in its own sub-thread.
 - On the Overview panel and in the repo settings, a list of what Yak can use and what is "Off for public repos". Connection names in it come from your active connections. A turn without connections shows a line above the message box that says why. In a thread that was started from outside, such as by a Sentry alert, Slack, Linear, email or an automation, a person with write access to the repo can press **Turn on** there. The line then says who turned them on, and **Turn off** ends it.
 - A card when Yak needs something that is off. "Add details" puts the cursor in the message box, so you can give Yak the text it needs.
 - In Slack and Linear, one sentence in the first reply that says the repo is public.

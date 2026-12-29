@@ -62,7 +62,7 @@ it('offers repositories, accounts and models', function () {
         ->and($response->json('defaultRepo'))->toBe('example/api')
         ->and($response->json('models'))->toBe(app(ClaudeModelCatalog::class)->families())
         ->and($response->json('models'))->toBe($response->json('picker.models'));
-    ContractFixture::assertMatches('app', 'thread-new', $response->json(), ['picker.accounts.*.id', 'picker.defaultsByRepo.example/api.accountId']);
+    ContractFixture::assertMatches('app', 'thread-new', $response->json(), ['picker.accounts.*.id', 'picker.defaultsByRepo.example/api.accountId', 'picker.defaultsByRepo.workspace.accountId']);
 });
 
 it('gives the name on GitHub beside the slug, which can differ', function () {

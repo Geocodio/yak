@@ -6,6 +6,7 @@ import { Segmented } from '@/components/connections/Segmented';
 import { EmailToYakCard } from '@/components/settings/EmailToYakCard';
 import { GitHubAccountCard } from '@/components/settings/GitHubAccountCard';
 import { useRouterAction } from '@/lib/useRouterAction';
+import { AppLayout } from '@/layouts/AppLayout';
 import { SettingsLayout } from '@/layouts/SettingsLayout';
 import { destroy } from '@/routes/account';
 import { update } from '@/routes/profile';
@@ -17,8 +18,8 @@ import type { ProfileData } from '@/types/settings';
 
 type Props = PageProps<{ profile: ProfileData }>;
 
-function Card({ children, className }: { children: ReactNode; className?: string }) {
-    return <div className={`rounded-card border border-hair bg-panel p-4 shadow-card ${className ?? ''}`}>{children}</div>;
+function Card({ id, children, className }: { id?: string; children: ReactNode; className?: string }) {
+    return <div id={id} className={`rounded-card border border-hair bg-panel p-4 shadow-card ${className ?? ''}`}>{children}</div>;
 }
 
 function DeleteAccountDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
@@ -96,7 +97,7 @@ export default function Profile({ profile, isDesktopSession }: Props) {
                         </Button>
                     </div>
                 </Card>
-                <Card className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
+                <Card id="profile-slack" className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
                     <div className="max-w-md">
                         <div className="text-[13px] font-medium">Slack direct messages</div>
                         <div className="mt-0.5 text-[12px] text-muted">
@@ -111,7 +112,7 @@ export default function Profile({ profile, isDesktopSession }: Props) {
                         data-testid="direct-messages-toggle"
                     />
                 </Card>
-                <Card className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
+                <Card id="profile-new-threads" className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
                     <div className="max-w-md">
                         <div className="text-[13px] font-medium">New threads start as</div>
                         <div className="mt-0.5 text-[12px] text-muted" data-testid="default-thread-visibility-line">
@@ -132,9 +133,9 @@ export default function Profile({ profile, isDesktopSession }: Props) {
                         onChange={(value) => action.run('default-thread-visibility', 'patch', updateDefaultThreadVisibility.url(), { defaultThreadVisibility: value })}
                     />
                 </Card>
-                {profile.emailToYak && <EmailToYakCard signInEmail={profile.email} emailToYak={profile.emailToYak} isDesktopSession={isDesktopSession} />}
-                <GitHubAccountCard github={profile.github} isDesktopSession={isDesktopSession} />
-                <Card className="flex flex-wrap items-center justify-between gap-y-2 border-fail/30">
+                {profile.emailToYak && <div id="profile-email-to-yak"><EmailToYakCard signInEmail={profile.email} emailToYak={profile.emailToYak} isDesktopSession={isDesktopSession} /></div>}
+                <div id="profile-github"><GitHubAccountCard github={profile.github} isDesktopSession={isDesktopSession} /></div>
+                <Card id="profile-delete" className="flex flex-wrap items-center justify-between gap-y-2 border-fail/30">
                     <div>
                         <div className="text-[13px] font-medium">Delete account</div>
                         <div className="text-[12px] text-muted">Delete your account and all of its resources</div>
@@ -150,4 +151,4 @@ export default function Profile({ profile, isDesktopSession }: Props) {
     );
 }
 
-Profile.layout = (page: ReactNode) => <SettingsLayout slug="profile">{page}</SettingsLayout>;
+Profile.layout = (page: ReactNode) => <AppLayout><SettingsLayout slug="profile">{page}</SettingsLayout></AppLayout>;

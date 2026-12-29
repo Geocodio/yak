@@ -155,7 +155,7 @@ final class UsageLimitsData
         $shared->setRelation('coveredBy', $cover);
 
         return [
-            'accountName' => $cover->name,
+            'accountName' => $cover->is_fallback ? $cover->nameFor($user) : $cover->name,
             'ownerName' => (string) $cover->owner?->name,
             'isMine' => $cover->owner_user_id === $user->id,
             'until' => (string) $shared->covered_until?->toIso8601String(),

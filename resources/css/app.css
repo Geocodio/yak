@@ -248,6 +248,28 @@
     }
 }
 
+/* Text that Yak has not read fades to the grey of secondary text, which stays readable, and back. One animation on the list, so every message in it stays in step. */
+.queued-fade {
+    color: var(--text-2);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .queued-fade {
+        animation: queued-fade 3.2s ease-in-out infinite;
+    }
+}
+
+@keyframes queued-fade {
+    0%,
+    100% {
+        color: var(--text);
+    }
+
+    50% {
+        color: var(--text-2);
+    }
+}
+
 @keyframes row-arrive-tint {
     0%,
     35% {

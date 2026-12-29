@@ -32,7 +32,7 @@ it('answers a private stack route like a missing thread and writes nothing', fun
     $hidden = $this->actingAs($world->{$stranger})->call($method, $hiddenUri, $payload);
 
     expect($hidden->getStatusCode())->toBe($missing->getStatusCode())->toBe(404)
-        ->and($hidden->getContent())->toBe($missing->getContent())
+        ->and(withoutPageAddress($hidden->getContent()))->toBe(withoutPageAddress($missing->getContent()))
         ->and($hidden->getContent())->not->toContain(VisibilityWorld::TITLE)
         ->and(Thread::query()->withoutGlobalScopes()->count())->toBe($before);
 })->with('stackRoutes')->with(['other', 'admin']);

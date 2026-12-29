@@ -7,6 +7,7 @@ use App\Models\StepHold;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
+use App\Services\CiFailure\KnownCiFixes;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\HeldStepWaits;
 use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
@@ -90,7 +91,7 @@ class RetryRepositoryCiJob implements ShouldBeUnique, ShouldQueue
         $sandboxes->exec($thread, ['bash', '-lc', 'cd ' . escapeshellarg($row->sandbox_path) . " && git fetch origin {$branch} && git reset --hard origin/{$branch} && git clean -fd"]);
 
         try {
-            $turns->start($headTask, RepositoryTurnPrompts::ciFailure($row, $this->output, $this->conflictingDefaultBranch), null, null, TaskRunKind::RepositoryEvent);
+            $turns->start($headTask, RepositoryTurnPrompts::ciFailure($row, $this->output, $this->conflictingDefaultBranch, app(KnownCiFixes::class)->promptNote($row->repo, array_values($row->ci_checks ?? []), $row->thread_id)), null, null, TaskRunKind::RepositoryEvent);
         } catch (HeldStepWaits) {
             $this->park($turns, $thread, $row);
         } catch (ThreadBusy) {

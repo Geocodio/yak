@@ -256,13 +256,21 @@
                         "state": "running",
                         "idleMinutes": null,
                         "isMine": false,
-                        "isThis": false
+                        "isThis": false,
+                        "isOfOwner": false,
+                        "threadId": "h71yvv59",
+                        "title": "Commodi fugiat debitis voluptatum occaecati.",
+                        "runningSeconds": null
                     },
                     {
                         "state": "paused",
                         "idleMinutes": 3,
                         "isMine": true,
-                        "isThis": false
+                        "isThis": false,
+                        "isOfOwner": true,
+                        "threadId": "pk4t17sk",
+                        "title": "Qui itaque voluptatem quis numquam.",
+                        "runningSeconds": null
                     }
                 ],
                 "ownSlotsUsed": null,
@@ -379,10 +387,10 @@
         "waitingForPlace": {
             "place": 1,
             "total": 1,
-            "since": "2026-03-02T09:30:00+00:00",
-            "running": [],
             "canRunNext": false,
-            "isNext": true
+            "isNext": true,
+            "since": "2026-03-02T09:30:00+00:00",
+            "running": []
         },
         "sendRun": null,
         "closedInfo": null,

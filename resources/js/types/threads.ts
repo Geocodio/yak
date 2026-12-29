@@ -6,6 +6,7 @@ import type { ActionRun, Fetched } from '@/types/async';
 import type { CoOwnerData, EarlyWarningData } from '@/types/coOwner';
 import type { IdeaRest } from '@/types/ideas';
 import type { PersonRef } from '@/types/people';
+import type { KnownCiFix } from '@/threads/reviewStatus';
 import type { ThreadAccessRequests } from '@/types/thread-share';
 import type { ThreadAgentsData } from '@/types/thread-agents';
 import type {
@@ -361,6 +362,8 @@ export type ThreadCiChecks = {
     sharedWithDefaultBranch: boolean;
     /** Set while Yak waits for the default branch to pass the shared failures before it updates the branch. */
     defaultBranchWait: { since: string; limitHours: number } | null;
+    /** The fix in another thread that covers every failing check. */
+    fix: KnownCiFix | null;
     diagnosis: { why: string; next: string } | null;
     canRerun: boolean;
 };
@@ -711,7 +714,8 @@ export type ThreadWaiting = {
     turnsRunning: number;
     turnsLimit: number;
     accountName: string;
-    slots: { state: 'running' | 'paused'; idleMinutes: number | null; isMine: boolean; isThis: boolean }[];
+    /** The awake sandboxes, or the threads that run on the account. A thread the viewer cannot open has no id and no title. */
+    slots: { state: 'running' | 'paused'; idleMinutes: number | null; isMine: boolean; isThis: boolean; isOfOwner: boolean; threadId: string | null; title: string | null; runningSeconds: number | null }[];
     ownSlotsUsed: number | null;
     ownSlotsCap: number | null;
     stoppableThreadId: string | null;
@@ -777,7 +781,7 @@ export type NewThreadPageData = {
     /** Where the composer's Team / Only me switch starts: the person's setting. */
     defaultVisibility: ThreadData['visibility'];
     /** What the person picked when they last started a thread; the form starts there when no draft of its own is open. */
-    lastPicks: { repo: string; repositories: StartRepository[]; claudeAccountId: string | null } | null;
+    lastPicks: { repo: string; repositories: StartRepository[] } | null;
     emailToYakAddress: string | null;
     /** The closed thread this one continues, or null. */
     follows?: { id: string; title: string; isPrivate: boolean } | null;

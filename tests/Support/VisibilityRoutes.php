@@ -355,7 +355,7 @@ class VisibilityRoutes
             'artifacts.public',
             // Review line pills: a kind and a line label only, no task or pull request data.
             'review-pills.show',
-            // One shared file by its 26 character id: thread readers, or any signed-in user once the file is shared with the team; everyone else gets the missing-file 404.
+            // One shared file by its 26 character id: thread readers, or any signed-in user once the file is shared with the team; everyone else gets the page that asks the thread's owner for access.
             'shared-files.show', 'shared-files.raw',
             // Asking for access tells a signed-in teammate that a private thread exists and who owns it, nothing else; ThreadAccessRequestTest covers it.
             'threads.access-requests.store',
