@@ -115,11 +115,11 @@ test('newlyMerged names the pull requests that turned merged while the page was 
     assert.deepEqual(newlyMerged([], [{ ...open, state: 'merged' }]), []);
 });
 
-test('Claude picks the first choice: keep the thread open while more is to do, else the usual merge that closes it', () => {
-    const labels = { usual: 'Squash and merge', keep: 'Merge and keep open', close: 'Merge and close thread' };
+test('Claude picks the first choice: go on while more is to do, else the usual merge that closes it', () => {
+    const labels = { usual: 'Squash and merge', keep: 'Merge and keep open', continue: 'Merge and continue', close: 'Merge and close thread' };
 
     assert.deepEqual(mergeChoices(null, labels), [{ label: 'Squash and merge', keepsOpen: false }, { label: 'Merge and keep open', keepsOpen: true }]);
-    assert.deepEqual(mergeChoices('the docs', labels), [{ label: 'Merge and keep open', keepsOpen: true }, { label: 'Merge and close thread', keepsOpen: false }]);
+    assert.deepEqual(mergeChoices('the docs', labels), [{ label: 'Merge and continue', keepsOpen: true }, { label: 'Merge and close thread', keepsOpen: false }]);
 });
 
 test('other work holds the thread open: another open pull request first, then what the server names', () => {

@@ -57,14 +57,16 @@ export function holdReason(data: AfterMergeFacts, mergingRowIds: number[]): stri
 
 export type MergeChoice = { label: string; keepsOpen: boolean };
 
-/**
- * The two ways to merge, the highlighted one first: keep the thread open while Claude says that more is to do, else the
- * usual merge, which closes it.
- */
-export function mergeChoices(remainingWork: string | null, labels: { usual: string; keep: string; close: string }): [MergeChoice, MergeChoice] {
-    const keep = { label: labels.keep, keepsOpen: true };
+export type MergeLabels = { usual: string; /** Keeps the thread open for the next message. */ keep: string; /** Keeps it open, and Yak starts what is still to do. */ continue: string; close: string };
 
-    return remainingWork === null ? [{ label: labels.usual, keepsOpen: false }, keep] : [keep, { label: labels.close, keepsOpen: false }];
+/**
+ * The two ways to merge, the highlighted one first: go on with what Claude says is still to do, else the usual merge,
+ * which closes the thread.
+ */
+export function mergeChoices(remainingWork: string | null, labels: MergeLabels): [MergeChoice, MergeChoice] {
+    return remainingWork === null
+        ? [{ label: labels.usual, keepsOpen: false }, { label: labels.keep, keepsOpen: true }]
+        : [{ label: labels.continue, keepsOpen: true }, { label: labels.close, keepsOpen: false }];
 }
 
 type Facts = Pick<PullRequestRow, 'headSha' | 'hasConflicts' | 'mergeableState' | 'isDraft' | 'requiredChecks' | 'ci' | 'approval' | 'merge'>;
