@@ -48,6 +48,16 @@ export function ticketsIn(list: LinearTicketList, scope: TicketScope, teamKey: s
     return list.tickets.filter((ticket) => (teamKey === null || ticket.teamKey === teamKey) && isInScope(ticket));
 }
 
+/** Whether tickets are missing from what is on screen. A long backlog says nothing about the tickets of this cycle. */
+export function isCutOff({ cutOff, teams }: Pick<LinearTicketList, 'cutOff' | 'teams'>, scope: TicketScope, isOwnTab: boolean): boolean {
+    if (isOwnTab) {
+        return cutOff.includes('mine') || (scope === 'cycle' && cutOff.includes('done'));
+    }
+    const showsRest = scope === 'open' || (scope === 'cycle' && teams.some((team) => team.active === null && team.next === null));
+
+    return cutOff.includes('free') || (showsRest && cutOff.includes('rest'));
+}
+
 /** A ticket that nobody works on yet, as far as Linear and Yak know. Only these ask for a start. */
 export const isReadyToStart = (ticket: LinearTicket): boolean => ticket.thread === null && !['started', 'completed'].includes(ticket.stateType);
 
@@ -88,6 +98,13 @@ export function cycleLine(scope: TicketScope, teams: LinearTeam[], now: number =
     const dates = new Set(lines.map((line) => line.date));
 
     return { label: labels.size === 1 ? lines[0].label : SCOPE_LABELS[scope], date: dates.size === 1 ? lines[0].date : null };
+}
+
+/** The names of the cycles behind a scope, for the choice of one; undefined where there are none. */
+export function cycleNames(scope: TicketScope, teams: LinearTeam[]): string | undefined {
+    const names = teams.flatMap((team) => (scope === 'cycle' ? team.active : scope === 'next' ? team.next : null)?.label ?? []);
+
+    return [...new Set(names)].join(', ') || undefined;
 }
 
 /** What starting a thread does to the ticket in Linear. */

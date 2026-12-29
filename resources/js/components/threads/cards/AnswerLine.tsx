@@ -1,21 +1,21 @@
 import { Button, cn } from '@geocodio/console-ui';
 import { useEffect, useRef, useState } from 'react';
 import type { AnswerLineWords } from './answerLineWords';
-import { goToQuestions, QUESTIONS_ID } from './questionPin';
+import { goToCard } from './questionPin';
 
 /** How much of the cards must show before the line makes room for them: about its own height. */
 const PEEK_PIXELS = 64;
 
 /**
- * One line above the composer while the reader has scrolled away from the questions, with the way back. It lies over the
+ * One line above the composer while the reader has scrolled away from the card that waits for them, with the way back. It lies over the
  * end of the view and takes no height, so nothing in the thread moves when it comes or goes.
  */
-export function AnswerLine({ words }: { words: AnswerLineWords }) {
+export function AnswerLine({ words, cardId }: { words: AnswerLineWords; /** The element that the line stands in for. */ cardId: string }) {
     const line = useRef<HTMLDivElement>(null);
     const [isAway, setIsAway] = useState(false);
 
     useEffect(() => {
-        const cards = document.getElementById(QUESTIONS_ID);
+        const cards = document.getElementById(cardId);
 
         if (cards === null || line.current === null) {
             return;
@@ -25,7 +25,7 @@ export function AnswerLine({ words }: { words: AnswerLineWords }) {
         observer.observe(cards);
 
         return () => observer.disconnect();
-    }, []);
+    }, [cardId]);
 
     return (
         <div ref={line} className="peer sticky -bottom-5 z-[2] h-0" data-shown={isAway}>
@@ -41,7 +41,7 @@ export function AnswerLine({ words }: { words: AnswerLineWords }) {
                     <span className="font-semibold">{words.title}</span>
                     <span className="text-muted"> · {words.detail}</span>
                 </p>
-                <Button variant="primary" onClick={goToQuestions} className="max-lg:min-h-11" data-testid="answer-line-go">
+                <Button variant="primary" onClick={() => goToCard(cardId)} className="max-lg:min-h-11" data-testid="answer-line-go">
                     {words.action}
                 </Button>
             </div>

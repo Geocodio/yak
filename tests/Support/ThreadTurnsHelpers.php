@@ -22,7 +22,7 @@ function fakeTurnCollaborators(bool $slotFree = true, ?SandboxWake $wake = null)
     $fakes = [
         'commands' => Mockery::mock(ThreadCommands::class),
         'concurrency' => Mockery::mock(AccountConcurrency::class),
-        'sandbox' => Mockery::mock(ThreadSandbox::class),
+        'sandbox' => Mockery::mock(ThreadSandbox::class, ['hasStopped' => false]),
         'resolver' => Mockery::mock(ClaudeAccountResolver::class),
     ];
     $fakes['concurrency']->shouldReceive('acquire')->andReturn($slotFree)->byDefault();

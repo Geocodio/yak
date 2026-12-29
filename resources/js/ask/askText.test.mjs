@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answerParts, askedBefore, dayLabel, descriptionFrom, factsFrom, isAllInTitle, kindFrom, paletteOrder, picturesIn, repositoryFrom, repositoryOfAnswer, shortAnswer, titleFrom } from './askText.ts';
+import { answerParts, askedBefore, dayLabel, descriptionFrom, factsFrom, isAllInTitle, isWork, kindFrom, paletteOrder, picturesIn, repositoryFrom, repositoryOfAnswer, shortAnswer, titleFrom } from './askText.ts';
 
 test('a question asks, work starts a thread and a search shows its results', () => {
     assert.equal(paletteOrder('how long is a reset link valid', [], true), 'ask');
@@ -10,6 +10,17 @@ test('a question asks, work starts a thread and a search shows its results', () 
     assert.equal(paletteOrder('Add CSV export to the orders page', [], true), 'thread');
     assert.equal(paletteOrder('can you fix the flaky test', [], true), 'thread');
     assert.equal(paletteOrder('fix login', [], true), 'results');
+});
+
+test('a wish for a thread about the conversation goes to Yak, which writes the thread', () => {
+    for (const text of ['Make a thread for that', 'please create a new thread for the docs search', 'make that into a thread', 'start another thread', 'Make me a thread for that', 'make a private thread for that', 'make this into its own thread', 'can you create us a new private thread', 'make a thread.', 'create a thread to fix the export', 'make a thread in web-shop for that', 'create a thread on the login bug', 'make a thread now', 'add a thread for this']) {
+        assert.equal(paletteOrder(text, [], true), 'ask', text);
+        assert.equal(isWork(text), false, text);
+    }
+    for (const text of ['make the thread list faster', 'add a thread filter to the list', 'build a thread view for phones', 'create a new thread filter', 'add a button to the thread page', 'make its own page for a thread']) {
+        assert.equal(isWork(text), true, text);
+        assert.equal(kindFrom(text), 'fix', text);
+    }
 });
 
 test('a command that starts with the text wins over a thread that Enter would start', () => {

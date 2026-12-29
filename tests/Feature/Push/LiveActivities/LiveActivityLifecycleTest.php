@@ -398,10 +398,11 @@ it('chains the channel delete behind the end so a retried end still has its chan
     Queue::assertNotPushed(DeleteLiveActivityChannelJob::class);
 });
 
-it('keeps a private thread off the lock screen for every viewer', function () {
+it('keeps a thread that read a sensitive connection off the lock screen for every viewer', function () {
     // The recipient's channel subscription is covered by 'lets a share recipient watch' in LiveActivityChannelTest; here the payloads are what matters.
     $recipient = User::factory()->create(['name' => 'Test recipient']);
     $this->thread->update(['visibility' => 'private']);
+    readsSensitiveConnection($this->thread);
     ThreadShare::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $recipient->id]);
     alertTokenFor($this->driver, str_repeat('e5', 32));
     alertTokenFor($recipient, str_repeat('f6', 32));

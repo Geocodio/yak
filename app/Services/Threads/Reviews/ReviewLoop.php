@@ -195,6 +195,14 @@ class ReviewLoop
         return $rows->first(fn (ThreadRepository $row): bool => $row->thread !== null && ($row->thread->root_thread_id ?? $row->thread->id) === $ownerId) ?? $rows->first();
     }
 
+    /** {@see rowOf()} by repository and number, which find the row also after a rename left the old name in its stored address. */
+    public function rowOfNumber(string $repo, int $number): ?ThreadRepository
+    {
+        $url = ThreadRepository::query()->where('repo', $repo)->where('pull_request_number', $number)->where('pull_request_state', 'open')->latest('id')->value('pull_request_url');
+
+        return is_string($url) ? $this->rowOf($url) : null;
+    }
+
     /**
      * Where the pull request stands. Reads stored data only: no outside call, no write.
      *

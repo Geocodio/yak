@@ -4,7 +4,7 @@
             <td class="em-pad em-text" style="padding:24px 24px 8px;color:#282a30;">
                 <h1 style="margin:0 0 10px;font-size:20px;line-height:1.3;font-weight:650;">You have access</h1>
                 <p class="em-muted" style="margin:0;font-size:14px;line-height:1.55;color:#6b6f7a;">
-                    <span class="em-text" style="color:#282a30;font-weight:600;">{{ $ownerName }}</span> gave you access to the private thread you asked for.
+                    <span class="em-text" style="color:#282a30;font-weight:600;">{{ $ownerName }}</span> gave you access to {{ $threadTitle === null ? 'the private thread you asked for' : "\"{$threadTitle}\"" }}.
                 </p>
             </td>
         </tr>

@@ -154,10 +154,11 @@ it('raises the memory limit of this process for the work on a parsed file, and p
     $before = ini_get('memory_limit');
 
     try {
-        ini_set('memory_limit', '128M');
+        // PHP refuses a limit below what the process already uses, which grows with the tests that ran before.
+        ini_set('memory_limit', '500M');
         $during = SharedFileIds::withParseMemory(fn (): string => (string) ini_get('memory_limit'));
         expect($during)->toBe(SharedFileIds::PARSE_MEMORY_LIMIT)
-            ->and(ini_get('memory_limit'))->toBe('128M');
+            ->and(ini_get('memory_limit'))->toBe('500M');
 
         ini_set('memory_limit', '-1');
         $during = SharedFileIds::withParseMemory(fn (): string => (string) ini_get('memory_limit'));

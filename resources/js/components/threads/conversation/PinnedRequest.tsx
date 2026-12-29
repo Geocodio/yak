@@ -3,7 +3,7 @@ import { usePage } from '@inertiajs/react';
 import { cn } from '@geocodio/console-ui';
 import type { SharedProps } from '@/types/shared';
 import type { ThreadMessage } from '@/types/threads';
-import { QUESTIONS_ID } from '@/components/threads/cards/questionPin';
+import { AUTOMATION_ID, QUESTIONS_ID } from '@/components/threads/cards/questionPin';
 import { plainText } from './foldConversation';
 import { isPinnableRequest, pinnedRequest } from './pinnedRequestRules';
 import { Timestamp } from './Timestamp';
@@ -25,8 +25,8 @@ const elementId = (message: ThreadMessage) => `message-${message.uuid ?? message
 export function PinnedRequest({ scroller, requests, onLeaveBottom }: { scroller: RefObject<HTMLDivElement | null>; requests: ThreadMessage[]; onLeaveBottom?: () => void }) {
     const viewerId = usePage<SharedProps>().props.auth?.user?.id ?? null;
     const [pinnedId, setPinnedId] = useState<string | null>(null);
-    // A question at the top of the view is what the reader reads, so no request lies over it.
-    const ids = [...requests.map(elementId), QUESTIONS_ID].join(' ');
+    // A question or a proposed automation at the top of the view is what the reader reads, so no request lies over it.
+    const ids = [...requests.map(elementId), QUESTIONS_ID, AUTOMATION_ID].join(' ');
     const pinnableIds = requests.filter(isPinnableRequest).map(elementId).join(' ');
 
     useEffect(() => {
