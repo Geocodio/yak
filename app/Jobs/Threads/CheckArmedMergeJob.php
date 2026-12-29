@@ -14,6 +14,7 @@ use App\Models\TaskRun;
 use App\Models\ThreadRepository;
 use App\Services\Threads\PullRequests\ArmedMerges;
 use App\Services\Threads\PullRequests\PullRequestMerger;
+use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\ThreadTurns;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -83,7 +84,9 @@ class CheckArmedMergeJob implements ShouldQueue
             return;
         }
 
-        $isReviewLoopMerge = $this->isReviewLoopMerge($armed, $row);
+        // A thread that the person cannot see can hold the pull request: its review counts, and the person hears nothing of it.
+        $reviewRow = $row->exists ? $row : app(ReviewLoop::class)->rowOf((string) $row->pull_request_url) ?? $row;
+        $isReviewLoopMerge = $this->isReviewLoopMerge($armed, $reviewRow);
 
         try {
             $state = $github->pullRequest($user, Repository::githubNameFor($row->repo), (int) $row->pull_request_number);
@@ -136,7 +139,7 @@ class CheckArmedMergeJob implements ShouldQueue
         }
 
         $since = CarbonImmutable::instance($armed->armed_at);
-        $reviewStatus = $isReviewLoopMerge ? ReviewStatusData::for($row->refresh()) : null;
+        $reviewStatus = $isReviewLoopMerge ? ReviewStatusData::for($reviewRow->refresh()) : null;
         $yakLogin = $reviewStatus === null ? null : app(AppService::class)->knownAppBotLogin();
         $newActivity = array_values(array_filter($state['activity'], fn (array $item): bool => CarbonImmutable::parse($item['at'])->gt($since) && ($yakLogin === null || strcasecmp($item['author'], $yakLogin) !== 0)));
 

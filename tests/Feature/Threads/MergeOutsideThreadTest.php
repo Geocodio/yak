@@ -9,6 +9,8 @@ use App\Jobs\Threads\RefreshSiblingBlocksJob;
 use App\Mcp\ToolCaller;
 use App\Mcp\Tools\MergePullRequest;
 use App\Models\ArmedMerge;
+use App\Models\Repository;
+use App\Models\ReviewAddressRound;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
 use App\Models\ThreadRepository;
@@ -16,6 +18,7 @@ use App\Models\User;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\PullRequests\ArmedMerges;
 use App\Services\Threads\PullRequests\ThreadPullRequestsPanel;
+use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
@@ -26,6 +29,7 @@ use Laravel\Mcp\Response;
 
 require_once __DIR__ . '/../../Support/ConnectionHelpers.php';
 require_once __DIR__ . '/../../Support/RecapHelpers.php';
+require_once __DIR__ . '/../../Support/ReviewAddressHelpers.php';
 
 /** @return array{0: Thread, 1: User} a thread in acme/api whose running turn Priya asked for */
 function outsideMergeWorld(): array
@@ -213,4 +217,44 @@ it('uses and tells nothing of a thread that the person cannot see', function () 
 
     expect((string) askOutsideMerge($thread, $priya, ['number' => 42])->content())->toContain('on its current commit')->not->toContain('fed456a')
         ->and(ArmedMerge::query()->sole()->thread_repository_id)->toBeNull();
+});
+
+it('ends every waiting merge when somebody cancels in the thread of the pull request', function (bool $isByTool) {
+    [$thread, $priya] = outsideMergeWorld();
+    $row = ThreadRepository::query()->where('thread_id', $thread->id)->sole();
+    app(ArmedMerges::class)->arm($thread, $row, $priya, 'abc123def', 'squash', 'menu');
+    app(ArmedMerges::class)->arm(Thread::factory()->create(), $row, User::factory()->create(), 'abc123def', 'squash', 'thread');
+    expect(ArmedMerge::query()->open()->count())->toBe(2);
+
+    $isByTool
+        ? askOutsideMerge($thread, $priya, ['cancel' => true])
+        : $this->actingAs($priya)->deleteJson(route('threads.pull-requests.armed-merge.destroy', ['thread' => $thread, 'row' => $row->id]))->assertOk();
+
+    expect(ArmedMerge::query()->open()->count())->toBe(0);
+})->with(['from the menu' => false, 'by asking' => true]);
+
+it('keeps the choice for the thread when somebody outside it asks for the merge later', function () {
+    [$thread, $priya] = outsideMergeWorld();
+    $row = ThreadRepository::query()->where('thread_id', $thread->id)->sole();
+    app(ArmedMerges::class)->arm($thread, $row, $priya, 'abc123def', 'squash', 'menu', keepsOpen: true);
+    app(ArmedMerges::class)->arm(Thread::factory()->create(), $row, User::factory()->create(), 'abc123def', 'squash', 'thread');
+
+    app(ThreadPullRequestSync::class)->recordOutcome($row->refresh(), true);
+
+    expect($row->refresh()->only('merge_keeps_open', 'merged_by_user_id'))->toBe(['merge_keeps_open' => true, 'merged_by_user_id' => $priya->id]);
+});
+
+it('waits for the review that a hidden thread works on', function () {
+    [$thread, $priya] = outsideMergeWorld();
+    $hidden = Thread::factory()->create(['repo' => 'acme/api', 'visibility' => 'private', 'owner_user_id' => User::factory()->create()->id]);
+    $row = ThreadRepository::factory()->for($hidden)->withPullRequest(42)->create(['repo' => 'acme/api', 'pull_request_url' => 'https://github.com/acme/api/pull/42', 'pull_request_head_sha' => 'fed456abc']);
+    Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
+    addressFinding(addressReview(42, ['commit_sha_reviewed' => 'fed456abc'], 'acme/api'), 'must_fix');
+    askOutsideMerge($thread, $priya, ['number' => 42]);
+    ReviewAddressRound::factory()->create(['thread_id' => $hidden->id, 'repo' => 'acme/api', 'pr_number' => 42, 'pr_url' => $row->pull_request_url, 'state' => 'done']);
+    useGitHubAppKey();
+    Http::fake([...gitHubTokenFake(), 'api.github.com/graphql' => Http::response(outsideMergeAnswer())]);
+
+    expect(checkOutsideMerge()->only('state', 'waits_for_review'))->toBe(['state' => 'armed', 'waits_for_review' => true]);
+    Http::assertNotSent(fn (HttpRequest $request): bool => $request->method() === 'PUT');
 });

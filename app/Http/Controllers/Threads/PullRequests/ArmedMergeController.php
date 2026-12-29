@@ -39,7 +39,7 @@ class ArmedMergeController extends Controller
     {
         [$user, $pullRequest] = $this->start($request, $thread, $row, $mergeOrder, needsToken: false);
         $armed = $this->openOf($pullRequest);
-        $armedMerges->cancel($armed, $user);
+        $armedMerges->cancelAll($pullRequest, $user);
 
         return response()->json(ArmedMergeData::for($armed->refresh()));
     }

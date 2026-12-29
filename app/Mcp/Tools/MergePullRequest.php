@@ -76,7 +76,7 @@ class MergePullRequest extends YakTool
             $armed = ArmedMerge::query()->open()->ofPullRequest($row)
                 ->when($isOutside, fn ($query) => $query->askedBy($thread, $person))
                 ->latest('id')->first() ?? throw new ToolRefused('No merge of that pull request is waiting.');
-            $this->armedMerges->cancel($armed, $person);
+            $isOutside ? $this->armedMerges->cancel($armed, $person) : $this->armedMerges->cancelAll($row, $person);
 
             return Response::text("Cancelled the merge of {$label}.");
         }

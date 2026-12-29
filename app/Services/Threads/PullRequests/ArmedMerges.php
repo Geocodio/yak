@@ -90,6 +90,12 @@ class ArmedMerges
         }
     }
 
+    /** Cancels every merge that waits on the pull request, so none that another thread asked for goes ahead unseen. */
+    public function cancelAll(ThreadRepository $row, User $by): void
+    {
+        ArmedMerge::query()->open()->ofPullRequest($row)->get()->each(fn (ArmedMerge $armed) => $this->cancel($armed, $by));
+    }
+
     /**
      * Ends what waits on a pull request that was merged or closed, so its choice never reaches the next pull request of
      * the row. An `armed` one can be the merge that Yak makes right now: its own check says how it ended.
