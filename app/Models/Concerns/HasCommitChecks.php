@@ -57,10 +57,6 @@ trait HasCommitChecks
         });
 
         static::saved(function (self $row): void {
-            if ($row->last_pushed_sha !== null && $row->wasChanged('last_pushed_sha')) {
-                self::recordSavedWork($row->thread_id);
-            }
-
             if ($row->ci_status === 'running' && $row->last_pushed_sha !== null && $row->wasChanged(['ci_started_at', 'last_pushed_sha'])) {
                 CheckCommitChecksStartedJob::dispatch($row->id, $row->last_pushed_sha)->afterCommit();
             }
@@ -87,10 +83,18 @@ trait HasCommitChecks
             $this->leavePullRequest();
         }
 
+        $isNewCommit = $this->last_pushed_sha !== $commitSha;
         $this->forceFill(['last_pushed_sha' => $commitSha])->save();
+
+        if ($isNewCommit) {
+            self::recordSavedWork($thread->id);
+        }
     }
 
-    /** The thread names this time when its server is lost, as the state that a new sandbox starts from. */
+    /**
+     * The thread names this time when its server is lost, as the state that a new sandbox starts from. A commit that
+     * somebody else pushed changes the row too, but saves nothing of the sandbox.
+     */
     private static function recordSavedWork(int $threadId): void
     {
         Thread::query()->withoutGlobalScopes()->whereKey($threadId)->update(['work_saved_at' => now()]);

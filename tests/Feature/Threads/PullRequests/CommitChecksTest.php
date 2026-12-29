@@ -52,6 +52,22 @@ it('makes the checks unknown again when the branch gets another commit, and only
     expect($this->row->refresh())->ci_status->toBe('running')->ci_checks->toBeNull()->ci_finished_at->toBeNull()->hasGreenChecks()->toBeFalse();
 });
 
+it('keeps the time of the last push of the thread, which a commit of somebody else does not move', function () {
+    $this->freezeSecond();
+    $this->row->recordPush($this->thread, 'aaa');
+
+    expect($this->thread->fresh()->work_saved_at)->toBeNull();
+
+    $savedAt = now();
+    $this->row->recordPush($this->thread, 'bbb');
+    $this->travel(20)->minutes();
+    workflowRunsOnGitHub([], head: 'ccc');
+
+    expect(app(CommitChecks::class)->isAboutBranchHead($this->row, 'ccc'))->toBeTrue()
+        ->and($this->row->fresh()->last_pushed_sha)->toBe('ccc')
+        ->and($this->thread->fresh()->work_saved_at->equalTo($savedAt))->toBeTrue();
+});
+
 it('does not carry the choice for the thread of a merged pull request into the next one', function () {
     $this->row->forceFill(['merge_keeps_open' => true, 'pull_request_state' => 'merged', 'pull_request_closed_at' => now()])->save();
 
