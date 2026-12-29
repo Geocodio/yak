@@ -16,7 +16,8 @@ const SOURCE_LINK = /\[((?:[^[\]]|\[[^\]]*\])*)\]\(#(?:code|pr|issue):(?:[^()]|\
 function withoutLinks(text: string): string {
     return (
         text
-            .replace(/<\/?(?:img|a|picture|source|video|audio)\b[^>]*>/gi, '')
+            // No tag at all: taking out single tags lets the parts around one close up to a new tag.
+            .replace(/<(?=[a-z/!?])/gi, '&lt;')
             .replace(/!?\[((?:[^[\]]|\[[^\]]*\])*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
             // What is left of a link or image in any other shape, such as one by reference, stops being one.
             .replace(/!\[/g, '[')
@@ -26,6 +27,26 @@ function withoutLinks(text: string): string {
             .replaceAll('&#', '&\u200B#')
             .replace(/\bwww\./gi, 'www\u200B.')
     );
+}
+
+/** Code as GitHub shows it in the plain cases: a fenced block at the margin, and a span within one line. */
+const CODE = /^((`|~)\2{2,})(?:(?<=~)|(?=[^`\n]*$))[^\n]*(?:\n[^]*?^\1\2*[ \t]*$|[^]*)|(?<![\\`])(`+)(?!`)(?:(?!\3)[^\n|]|(?<=`)\3|\3(?=`))*?(?<!`)\3(?!`)/gm;
+
+/** Outside of code, any of these can make GitHub read the code of a text another way than {@link CODE} does. */
+const DOUBT = /`|<[a-z!/?]|\]\(|\]:/i;
+
+/** {@link withoutLinks} for everything but code, which GitHub shows as it is. When in doubt, nothing counts as code. */
+function withoutLinksOutsideCode(text: string): string {
+    const code = [...text.matchAll(CODE)];
+    const outside = code.map((match, index) => text.slice(index === 0 ? 0 : code[index - 1].index + code[index - 1][0].length, match.index));
+    const last = code[code.length - 1];
+    outside.push(text.slice(last === undefined ? 0 : last.index + last[0].length));
+
+    if (outside.some((part) => DOUBT.test(part))) {
+        return withoutLinks(text);
+    }
+
+    return outside.map((part, index) => withoutLinks(part) + (code[index]?.[0] ?? '')).join('');
 }
 
 /** A comment from an answer: without its last line when that line holds only its sources, and without links. */
@@ -38,7 +59,7 @@ export function commentFrom(answer: string): string {
         lines.pop();
     }
 
-    return withoutLinks(lines.join('\n').replace(SOURCE_LINK, '$1')).trim();
+    return withoutLinksOutsideCode(lines.join('\n').replace(SOURCE_LINK, '$1')).trim();
 }
 
 /**
@@ -81,7 +102,8 @@ export function codeStanding(patch: string | null, side: 'old' | 'new', line: nu
         return 'there';
     }
 
-    if (!isWholeChange) {
+    // A line that the diff does not show can still hold the words, even when they also show elsewhere.
+    if (!isWholeChange || !lines.has(line)) {
         return 'unknown';
     }
 
@@ -89,7 +111,7 @@ export function codeStanding(patch: string | null, side: 'old' | 'new', line: nu
         return 'moved';
     }
 
-    return lines.has(line) ? 'gone' : 'unknown';
+    return 'gone';
 }
 
 /** The words of a question about a text: `block` is the text at its line now, `whole` the whole text. */

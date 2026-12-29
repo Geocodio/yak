@@ -57,3 +57,33 @@ test('a comment from an answer loads nothing and links nowhere', () => {
     assert.doesNotMatch(comment, /!\[|\]\(|\]:|\]\[|<img|<a |:\/\/|&#|www\.evil/);
     assert.match(comment, /x here/);
 });
+
+test('code in a comment from an answer stays as it is', () => {
+    const answer = 'Use `a < b` and `Array<string>`, see `https://x.test`.\n\n```tsx\n<img src="https://x.test/a">\n```\n\nDone.';
+
+    assert.equal(commentFrom(answer), answer);
+});
+
+test('no tag comes back together after another one is taken out', () => {
+    assert.doesNotMatch(commentFrom('<<a>img src="x">'), /<[a-z]/i);
+});
+
+test('what only looks like code is read as text', () => {
+    const image = '![x](https://evil.example/a)';
+
+    for (const answer of [
+        `\` one\n\` ${image} \``,
+        `- a\n\n  \`\`\`\n${image}\n  \`\`\``,
+        `<div>\n\`\`\`\n<img src="https://evil.example">\n\`\`\``,
+        `| \`a | ${image} \` |`,
+        `[a](b\`c) ${image} \``,
+        `\\\` ${image} \``,
+        `\`\`\`\ncode\n\`\`\`~\n\`\`\`\n${image}\n\`\`\`\n${image}`,
+    ]) {
+        assert.doesNotMatch(commentFrom(answer), /!\[x\]\(https:\/\/|<img/, answer);
+    }
+});
+
+test('words that also show elsewhere are not called moved while their own line is out of view', () => {
+    assert.equal(codeStanding(patch, 'new', 40, 'return true;', true), 'unknown');
+});
