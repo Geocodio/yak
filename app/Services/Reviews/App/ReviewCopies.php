@@ -71,8 +71,8 @@ class ReviewCopies
                     'branch_name' => self::nameFor($number, $person->id, $side),
                     'hostname' => $this->newHostname(),
                     'container_name' => 'deploy-' . Str::lower((string) Str::ulid()),
-                    // Both sides start from the same template, so they hold the same data.
-                    'template_version' => ($side === 'base' ? $this->find($person, $repository, $number)?->template_version : null) ?? (int) $repository->current_template_version,
+                    // A new setup deletes the earlier template, so also "Before" can only start from the newest one.
+                    'template_version' => (int) $repository->current_template_version,
                     'pr_number' => $number,
                     'review_user_id' => $person->id,
                     'review_side' => $side,

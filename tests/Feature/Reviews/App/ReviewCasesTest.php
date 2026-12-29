@@ -164,8 +164,9 @@ test('a case is set up from the saved data each time, on both sides', function (
 
     $this->postJson('/reviews/acme/widgets/7/app/case', ['set' => $set->id, 'key' => 'case-1', 'side' => 'base'])->assertOk()->assertJsonPath('copies.base.state', 'starting');
     $base = reviewCopyOf($this->person, 'base');
-    expect($base->template_version)->toBe(4);
     runReviewCopyJob($base, 'start');
+    // The template of version 4 is gone since the setup ran again.
+    expect(implode("\n", $this->ran))->toContain("incus copy yak-tpl-acme-widgets/ready-v5 {$base->container_name}");
     expect($base->current_commit_sha)->toBe(REVIEW_BASE);
     // The old code does not show the new texts, and that is not a fault.
     $this->getJson('/reviews/acme/widgets/7/app')->assertJsonPath('copies.base.shown.status', 'ready')->assertJsonPath('copies.base.shown.expect', []);
