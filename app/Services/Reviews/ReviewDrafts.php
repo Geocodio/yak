@@ -12,6 +12,7 @@ use App\Models\ReviewDraft;
 use App\Models\ReviewDraftComment;
 use App\Models\User;
 use Closure;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -129,16 +130,19 @@ final class ReviewDrafts
     }
 
     /**
-     * Brings GitHub up to what the person wrote and marked, and reads the pull request again.
-     *
-     * @return ReviewedPullRequest|null
+     * Brings GitHub up to what the person wrote and marked, and reads the pull request again. False when another job works
+     * on this review now: this one then has to come back.
      *
      * @throws GitHubNeedsToken
      * @throws GitHubRequestFailed
      */
-    public function flush(ReviewDraft $draft): ?array
+    public function flush(ReviewDraft $draft): bool
     {
-        return $this->alone($draft, fn (): ?array => $this->push($draft)['pull']);
+        return self::lock($draft)->get(function () use ($draft): true {
+            $this->push($draft);
+
+            return true;
+        });
     }
 
     /**
@@ -153,7 +157,7 @@ final class ReviewDrafts
      */
     public function submit(ReviewDraft $draft, string $headSha, string $event, string $message): array
     {
-        return $this->alone($draft, function () use ($draft, $headSha, $event, $message): array {
+        return self::lock($draft)->block(60, function () use ($draft, $headSha, $event, $message): array {
             $user = $draft->user;
             $repository = $draft->repository;
             abort_if($user === null || $repository === null, 404);
@@ -399,15 +403,10 @@ final class ReviewDrafts
 
     /**
      * One job at a time per review: two at once would each start a pending review.
-     *
-     * @template Result
-     *
-     * @param  Closure(): Result  $work
-     * @return Result
      */
-    private function alone(ReviewDraft $draft, Closure $work): mixed
+    private static function lock(ReviewDraft $draft): Lock
     {
-        return Cache::lock("review-draft:{$draft->id}", self::LOCK_SECONDS)->block(60, $work);
+        return Cache::lock("review-draft:{$draft->id}", self::LOCK_SECONDS);
     }
 
     /**

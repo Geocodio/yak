@@ -4,12 +4,14 @@ use App\Channels\GitHub\AppService;
 use App\Enums\RepositoryPermission;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Jobs\Reviews\SubmitReviewJob;
+use App\Jobs\Reviews\SyncReviewDraftJob;
 use App\Models\ActionRun;
 use App\Models\Repository;
 use App\Models\ReviewDraft;
 use App\Models\ReviewDraftComment;
 use App\Models\User;
 use App\Services\Reviews\ReviewDrafts;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -194,6 +196,25 @@ it('keeps what the person changes in a comment while a job sends that comment', 
     expect(array_column($this->github->pending['comments'], 'body'))->toBe($newBody === null ? [] : [$newBody])
         ->and(ReviewDraftComment::query()->exists())->toBeFalse();
 })->with(['other words' => 'Use the ID', 'a deletion' => null]);
+
+it('comes back later while another job works on the review, and fails no comment for that', function (): void {
+    Queue::fake();
+    writeComment('code:' . REVIEWED_FILE . ':RIGHT:4', 'On a line');
+    $job = Queue::pushed(SyncReviewDraftJob::class)->sole();
+    $lock = Cache::lock("review-draft:{$job->draftId}", 60);
+    $lock->get();
+    Queue::fake();
+
+    $job->handle(app(ReviewDrafts::class));
+
+    Queue::assertPushed(SyncReviewDraftJob::class, fn (SyncReviewDraftJob $next): bool => $next->draftId === $job->draftId && $next->delay > 0);
+    expect(ReviewDraftComment::query()->sole()->state)->toBe(ReviewDraftComment::SAVING);
+
+    $lock->release();
+    $job->handle(app(ReviewDrafts::class));
+
+    expect(array_column($this->github->pending['comments'], 'body'))->toBe(['On a line']);
+});
 
 it('does not send a review twice when only the answer of GitHub was lost', function (): void {
     writeComment('code:' . REVIEWED_FILE . ':RIGHT:4', 'On a line');
