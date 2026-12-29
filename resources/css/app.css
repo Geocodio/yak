@@ -1300,20 +1300,19 @@ details[open] > summary > .activity-chevron {
     left: -43px;
 }
 
-.annotated-text [data-line]:hover:not(:has([data-line]:hover)) > .text-line-button,
 .annotated-text .text-line-button:focus-visible {
     opacity: 1;
 }
 
-.annotated-text .text-line-notes {
-    cursor: auto;
+/* A finger has no hover, and a tap on the text itself opens the editor. */
+@media (hover: hover) {
+    .annotated-text [data-line]:hover:not(:has([data-line]:hover)) > .text-line-button {
+        opacity: 1;
+    }
 }
 
-/* A finger has no hover, and a tap on the text itself opens the editor. */
-@media (hover: none) {
-    .annotated-text .text-line-button:not(:focus-visible) {
-        opacity: 0;
-    }
+.annotated-text .text-line-notes {
+    cursor: auto;
 }
 
 .note-range-selected {
