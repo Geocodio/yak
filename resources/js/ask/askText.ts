@@ -4,7 +4,7 @@ import type { AskMessage, AskPicture, AskRepository } from '@/types/ask';
 
 const WORK = /^(please |can you |could you )?(add|fix|build|change|make|remove|update|write|create|refactor|migrate|implement|rename|delete|investigate|research)\b/i;
 /** "Make a thread for that" is about the conversation, so Yak has to read it and write the thread. */
-const THREAD_REQUEST = /^(please |can you |could you )?(make|create|start|open|write)\s+((this|that|it)\s+)?(into\s+)?(a|an|another|one)\s+(new\s+|separate\s+)?thread\b/i;
+const THREAD_REQUEST = /^(please |can you |could you )?(make|create|start|open|write|add|build)\s+((me|us|this|that|it|into)\s+)*(a|an|another|one|its own)\s+((new|separate|private|public|shared|team|research|quick|small|second|single|different)\s+)*thread\b/i;
 const QUESTION = /\?|^(how|what|why|who|when|where|which|did|does|do|is|are|was|has|have|can|could|should|would|idea|tell|explain)\b/i;
 /** Words that say nothing about what an earlier question was about. */
 const SMALL_WORDS = new Set(['the', 'this', 'that', 'what', 'which', 'thread', 'does', 'did', 'how', 'our', 'and', 'for', 'with', 'you', 'can', 'are', 'long', 'have', 'was', 'why', 'who', 'when', 'where']);
