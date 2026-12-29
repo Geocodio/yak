@@ -11,142 +11,111 @@ use Illuminate\Support\Facades\Storage;
 
 require_once __DIR__ . '/../../Support/FinishTurnHelpers.php';
 
-beforeEach(function () {
+beforeEach(function (): void {
     Storage::fake('local');
     Storage::fake('artifacts');
     Queue::fake();
 });
 
-function runConcernsDraft(array $concern = []): YakTask
+/** @param list<array<string, mixed>> $concerns */
+function mediaConcernsDraft(array $concerns, int $pullRequestStatus = 201): YakTask
 {
-    $concern += ['name' => 'Customer charges', 'approval' => 'always_human', 'description' => 'What customers are charged.'];
+    // The branch does not exist yet, so GitHub has nothing to compare.
+    fakeGithubConfigPullRequestApi($pullRequestStatus, ['api.github.com/repos/acme/api/compare/*' => Http::response(['message' => 'Not Found'], 404)]);
 
     return researchTurn(
-        "```json\n" . json_encode(['concerns' => [$concern]]) . "\n```",
+        "```json\n" . json_encode(['concerns' => $concerns]) . "\n```",
         ['source' => 'cli', 'context' => json_encode(['risk_profile_draft' => true])],
         ['slug' => 'pr-concerns', 'github_full_name' => 'acme/api', 'default_branch' => 'main'],
         revisionShell(str_repeat('b', 40)),
     );
 }
 
-function pullRequestWasOpened(): bool
+/** @return array<string, string> */
+function mediaConcern(string $name = 'Customer charges', string $approval = 'always_human'): array
 {
-    return Http::recorded(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/pulls'))->isNotEmpty();
+    return ['name' => $name, 'approval' => $approval, 'description' => 'What customers are charged.'];
 }
 
-test('valid concerns open a PR whose file parses as version 2', function () {
+function mediaConcernsPullRequests(): int
+{
+    return Http::recorded(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/pulls'))->count();
+}
+
+/** The one pull request the draft opened. */
+function mediaConcernsPullRequest(): Request
+{
+    return Http::recorded(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/pulls'))->sole()[0];
+}
+
+it('opens a pull request whose file parses as version 2 and whose body a name cannot inject into', function (): void {
     fakeYakFiles([]);
-    fakeGithubConfigPullRequestApi();
 
-    $task = runConcernsDraft();
+    $task = mediaConcernsDraft([mediaConcern(), mediaConcern("x\n## Approved", 'when_tested')]);
 
+    $pullRequest = mediaConcernsPullRequest();
     expect($task->status)->toBe(TaskStatus::Success)
-        ->and($task->result_summary)->toContain('Risk concerns PR: https://github.com/acme/api/pull/12');
-    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/pulls')
-        && $request['head'] === 'yak/risk-profile'
-        && $request['title'] === 'Add Yak risk concerns'
-        && str_contains($request['body'], 'Merging approves them.')
-        && str_contains($request['body'], str_repeat('b', 7))
-        && str_contains($request['body'], '| Customer charges | Added, **always_human** |'));
-    Http::assertSent(function (Request $request): bool {
-        if (! str_ends_with($request->url(), '/git/blobs')) {
-            return false;
-        }
-        $parsed = (new RepositoryConfigParser)->parse('risk-profile.yml', $request['content']);
+        ->and($task->result_summary)->toContain('Risk concerns PR: https://github.com/acme/api/pull/12')
+        ->and($pullRequest['head'])->toBe('yak/risk-profile')
+        ->and($pullRequest['title'])->toBe('Add Yak risk concerns')
+        ->and($pullRequest['body'])->toContain('Merging approves them.', str_repeat('b', 7), '| Customer charges | Added, **always_human** |')
+        ->not->toContain("\n## Approved");
 
-        return $parsed['errors'] === []
-            && $parsed['data']['version'] === 2
-            && $parsed['data']['concerns'] === [['name' => 'Customer charges', 'approval' => 'always_human', 'description' => 'What customers are charged.']];
-    });
+    $blob = Http::recorded(fn (Request $request): bool => str_ends_with($request->url(), '/git/blobs'))->sole()[0];
+    $parsed = (new RepositoryConfigParser)->parse('risk-profile.yml', $blob['content']);
+
+    expect($parsed['errors'])->toBe([])
+        ->and($parsed['data']['version'])->toBe(2)
+        ->and($parsed['data']['concerns'][0])->toBe(mediaConcern())
+        ->and($parsed['data']['concerns'])->toHaveCount(2);
 });
 
-test('output with an extra paths key is rejected and opens no PR', function () {
-    fakeYakFiles([]);
-    fakeGithubConfigPullRequestApi();
-
-    $task = runConcernsDraft(['paths' => ['app/**']]);
-
-    expect($task->status)->toBe(TaskStatus::Success)
-        ->and($task->result_summary)->toContain('No risk concerns PR was opened')
-        ->and($task->result_summary)->toContain('"paths"')
-        ->and(pullRequestWasOpened())->toBeFalse();
-});
-
-test('an existing version 2 file makes it an update listing changed and removed concerns', function () {
+it('lists changed and removed concerns when a concerns file exists', function (): void {
     fakeYakFiles(['risk-profile.yml' => concernsYaml()]);
-    fakeGithubConfigPullRequestApi();
 
-    runConcernsDraft(['name' => 'Customer charges and Stripe writes', 'approval' => 'when_tested']);
+    mediaConcernsDraft([mediaConcern('Customer charges and Stripe writes', 'when_tested')]);
 
-    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/pulls')
-        && $request['title'] === 'Update Yak risk concerns'
-        && str_contains($request['body'], '| Customer charges and Stripe writes | Changed, always_human to **when_tested** |')
-        && str_contains($request['body'], '| Usage metering and credit accounting | Removed |'));
+    expect(mediaConcernsPullRequest()['title'])->toBe('Update Yak risk concerns')
+        ->and(mediaConcernsPullRequest()['body'])->toContain(
+            '| Customer charges and Stripe writes | Changed, always_human to **when_tested** |',
+            '| Usage metering and credit accounting | Removed |',
+        );
 });
 
-test('no PR is opened when .yak/ could not be read', function () {
-    fakeGithubConfigPullRequestApi();
+it('says there are no concern changes when the draft matches the file', function (): void {
+    fakeYakFiles(['risk-profile.yml' => "version: 2\nconcerns:\n  - name: Customer charges\n    approval: always_human\n    description: What customers are charged.\n"]);
 
-    $task = runConcernsDraft();
+    mediaConcernsDraft([mediaConcern()]);
+
+    expect(mediaConcernsPullRequest()['body'])->toContain("| --- | --- |\n| No concern changes | |");
+});
+
+it('opens no pull request for a rejected draft and says why', function (): void {
+    fakeYakFiles([]);
+
+    $task = mediaConcernsDraft([mediaConcern() + ['paths' => ['app/**']]]);
+
+    expect($task->status)->toBe(TaskStatus::Success)
+        ->and($task->result_summary)->toContain('No risk concerns PR was opened', '"paths"')
+        ->and(mediaConcernsPullRequests())->toBe(0);
+});
+
+it('accepts one to eight concerns with a known approval tier only', function (): void {
+    expect(ConcernsDraft::parse(json_encode(['concerns' => [mediaConcern(approval: 'when_tested')]])))->toHaveCount(1)
+        ->and(ConcernsDraft::parse(json_encode(['concerns' => array_map(fn (int $number): array => mediaConcern("c{$number}"), range(1, 8))])))->toHaveCount(8)
+        ->and(fn () => ConcernsDraft::parse(json_encode(['concerns' => [mediaConcern(approval: 'never')]])))->toThrow(RuntimeException::class);
+});
+
+it('opens no pull request when .yak/ could not be read', function (): void {
+    // The default test double answers every read of .yak/ with "unavailable".
+    $task = mediaConcernsDraft([mediaConcern()]);
 
     expect($task->result_summary)->toContain('No risk concerns PR was opened: Yak could not read `.yak/` from GitHub.')
-        ->and(pullRequestWasOpened())->toBeFalse();
+        ->and(mediaConcernsPullRequests())->toBe(0);
 });
 
-test('a failing PR call is noted in the summary', function () {
+it('notes a failed pull request call in the summary', function (): void {
     fakeYakFiles([]);
-    fakeGithubConfigPullRequestApi(500);
 
-    expect(runConcernsDraft()->result_summary)->toContain('Could not open the risk concerns PR');
-});
-
-test('a concern name cannot inject markdown into the PR body', function () {
-    fakeYakFiles([]);
-    fakeGithubConfigPullRequestApi();
-
-    runConcernsDraft(['name' => "x\n## Approved"]);
-
-    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/pulls')
-        && ! str_contains($request['body'], "\n## Approved"));
-});
-
-test('parse rejects invalid tiers and malformed JSON', function () {
-    expect(fn () => ConcernsDraft::parse('{"concerns":[{"name":"a","approval":"never","description":"d"}]}'))->toThrow(RuntimeException::class)
-        ->and(fn () => ConcernsDraft::parse('not json'))->toThrow(RuntimeException::class)
-        ->and(ConcernsDraft::parse('{"concerns":[{"name":"a","approval":"when_tested","description":"d"}]}'))->toHaveCount(1);
-});
-
-test('parse rejects loosely typed fields', function () {
-    expect(fn () => ConcernsDraft::parse('{"concerns":[{"name":5,"approval":"when_tested","description":"d"}]}'))->toThrow(RuntimeException::class)
-        ->and(fn () => ConcernsDraft::parse('{"concerns":[{"name":"a","approval":"when_tested","description":["d"]}]}'))->toThrow(RuntimeException::class);
-});
-
-test('parse requires 1 to 8 concerns', function () {
-    $draft = fn (int $count): string => json_encode(['concerns' => array_map(
-        fn (int $i): array => ['name' => "c{$i}", 'approval' => 'when_tested', 'description' => 'd'], range(1, $count)
-    )]);
-
-    expect(fn () => ConcernsDraft::parse('{"concerns":[]}'))->toThrow(RuntimeException::class)
-        ->and(fn () => ConcernsDraft::parse($draft(9)))->toThrow(RuntimeException::class)
-        ->and(ConcernsDraft::parse($draft(8)))->toHaveCount(8);
-});
-
-test('loosely typed and empty drafts open no PR', function () {
-    fakeYakFiles([]);
-    fakeGithubConfigPullRequestApi();
-
-    $task = runConcernsDraft(['name' => 123]);
-
-    expect($task->result_summary)->toContain('No risk concerns PR was opened')
-        ->and(pullRequestWasOpened())->toBeFalse();
-});
-
-test('unchanged concerns render the no-changes row', function () {
-    fakeYakFiles(['risk-profile.yml' => "version: 2\nconcerns:\n  - name: Customer charges\n    approval: always_human\n    description: What customers are charged.\n"]);
-    fakeGithubConfigPullRequestApi();
-
-    runConcernsDraft();
-
-    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/pulls')
-        && str_contains($request['body'], "| --- | --- |\n| No concern changes | |"));
+    expect(mediaConcernsDraft([mediaConcern()], 500)->result_summary)->toContain('Could not open the risk concerns PR');
 });

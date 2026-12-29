@@ -27,7 +27,6 @@ use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\ThreadArtifacts;
 use App\Services\VideoRenderer;
 use App\Services\VideoThumbnailer;
-use App\Services\VoiceoverGenerator;
 use App\Services\WalkthroughPrSection;
 use App\Support\Tasks\VideoRenderStatus;
 use Illuminate\Contracts\Process\ProcessResult;
@@ -38,43 +37,24 @@ use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Tests\Support\FakeImageRenderer;
 
 beforeEach(function (): void {
     Storage::fake('artifacts');
     config()->set('yak.channels.github.installation_id', 77);
-
-    // The poster is a Remotion still; the fake writes a stand-in PNG and records each composition it drew.
-    $this->stills = new ArrayObject;
-    $stills = $this->stills;
-    app()->instance(ImageRenderer::class, new class($stills) extends ImageRenderer
-    {
-        public function __construct(private ArrayObject $stills)
-        {
-            parent::__construct(base_path('video'));
-        }
-
-        public function render(string $composition, array $props, array $stagedFiles = []): string
-        {
-            $this->stills->append($composition);
-            $path = (string) tempnam(sys_get_temp_dir(), 'still');
-            file_put_contents($path, 'png-bytes');
-
-            return $path;
-        }
-    });
+    $this->stills = new FakeImageRenderer;
+    app()->instance(ImageRenderer::class, $this->stills);
 });
 
-/**
- * @param  array<int, array{shotId: string, width: float}>  $captionOverflow
- */
-function walkthroughTimelineFixture(array $captionOverflow = [], float $durationSeconds = 60.0): WalkthroughTimeline
+/** @param array<int, array{shotId: string, width: float}> $captionOverflow */
+function mediaTimeline(array $captionOverflow = []): WalkthroughTimeline
 {
     return new WalkthroughTimeline(
         fps: 30,
         width: 1440,
         height: 900,
-        durationSeconds: $durationSeconds,
-        durationInFrames: (int) round($durationSeconds * 30),
+        durationSeconds: 60.0,
+        durationInFrames: 1800,
         blocks: [
             ['kind' => 'title', 'id' => 'title', 'startSeconds' => 0.0, 'durationSeconds' => 1.5],
             ['kind' => 'shot', 'id' => 'a', 'startSeconds' => 1.5, 'durationSeconds' => 20.0],
@@ -88,11 +68,8 @@ function walkthroughTimelineFixture(array $captionOverflow = [], float $duration
     );
 }
 
-/**
- * A task carrying the four artifact roles a v3 render reads: script,
- * manifest and two shot clips, all present on the fake disk.
- */
-function walkthroughTaskFixture(bool $withManifest = true): YakTask
+/** A task with a script, a manifest and two shot clips on the fake disk; `$say` adds a spoken line. */
+function mediaWalkthroughTask(bool $withManifest = true, ?string $say = null): YakTask
 {
     Repository::query()->firstOrCreate(['slug' => 'acme/web'], Repository::factory()->make(['slug' => 'acme/web'])->getAttributes());
     $task = YakTask::factory()->success()->create([
@@ -100,599 +77,325 @@ function walkthroughTaskFixture(bool $withManifest = true): YakTask
         'repo' => 'acme/web',
         'pr_url' => 'https://github.com/acme/web/pull/42',
     ]);
+    $files = [
+        'script.json' => ['file', 'script', json_encode(['version' => 3, 'shots' => $say === null ? [] : [['id' => 'intro', 'say' => $say]]])],
+        'manifest.json' => ['file', 'manifest', '{"version":3,"shots":[]}'],
+        'shots/a.webm' => ['video', 'shot', 'clip-a'],
+        'shots/b.webm' => ['video', 'shot', 'clip-b'],
+    ];
 
-    $disk = Storage::disk('artifacts');
-    $disk->put("{$task->id}/script.json", json_encode(['version' => 3, 'shots' => []]));
-    $disk->put("{$task->id}/shots/a.webm", 'clip-a');
-    $disk->put("{$task->id}/shots/b.webm", 'clip-b');
+    foreach ($files as $path => [$type, $role, $contents]) {
+        if ($role === 'manifest' && ! $withManifest) {
+            continue;
+        }
 
-    Artifact::factory()->for($task, 'task')->create([
-        'type' => 'file', 'role' => 'script',
-        'filename' => 'script.json', 'disk_path' => "{$task->id}/script.json",
-    ]);
-
-    if ($withManifest) {
-        $disk->put("{$task->id}/manifest.json", json_encode(['version' => 3, 'shots' => []]));
-        Artifact::factory()->for($task, 'task')->create([
-            'type' => 'file', 'role' => 'manifest',
-            'filename' => 'manifest.json', 'disk_path' => "{$task->id}/manifest.json",
-        ]);
-    }
-
-    foreach (['a', 'b'] as $shot) {
-        Artifact::factory()->for($task, 'task')->create([
-            'type' => 'video', 'role' => 'shot',
-            'filename' => "{$shot}.webm", 'disk_path' => "{$task->id}/shots/{$shot}.webm",
-        ]);
+        Storage::disk('artifacts')->put("{$task->id}/{$path}", $contents);
+        Artifact::factory()->for($task, 'task')->create(['type' => $type, 'role' => $role, 'filename' => basename($path), 'disk_path' => "{$task->id}/{$path}"]);
     }
 
     return $task;
 }
 
-function runRenderWalkthroughJob(YakTask $task): void
-{
-    (new RenderWalkthroughJob($task->id))->handle(
-        app(VideoRenderer::class),
-        app(RenderQaCheck::class),
-        app(PreviewGifGenerator::class),
-        app(Mp4ChapterWriter::class),
-        app(VoiceoverGenerator::class),
-    );
-}
-
 /**
- * Mock GitHub so the PR body PATCH can be inspected. Returns a reference
- * that holds the patched body once the job publishes.
- *
- * @return array{body: string|null}
+ * Fakes every render step as succeeding; returns what the renderer was given. `$render` runs in place of the
+ * render, before the cut is written.
  */
-function fakeGitHubPrBody(): object
+function mediaFakeRenderPipeline(?WalkthroughTimeline $timeline = null, bool $isGifFailing = false, ?Throwable $qaFailure = null, ?Closure $render = null): object
 {
-    $captured = new stdClass;
-    $captured->body = null;
+    $given = (object) ['origin' => 'not rendered'];
+    $write = function (string $path, string $bytes): string {
+        File::ensureDirectoryExists(dirname($path));
+        File::put($path, $bytes);
 
-    $github = test()->mock(GitHubAppService::class);
-    $github->shouldReceive('getPullRequest')->andReturn(['body' => "## Yak Automated PR\n\nSummary."]);
-    $github->shouldReceive('updatePullRequest')->andReturnUsing(
-        function (int $installationId, string $repo, int $number, array $data) use ($captured): array {
-            $captured->body = (string) $data['body'];
+        return $path;
+    };
 
-            return ['body' => $captured->body];
+    $renderer = test()->mock(VideoRenderer::class);
+    $renderer->shouldReceive('probeSize')->andReturn(['width' => 1280, 'height' => 720]);
+    $renderer->shouldReceive('timeline')->andReturn($timeline ?? mediaTimeline());
+    $renderer->shouldReceive('probeDurationSeconds')->andReturn(60.0);
+    $renderer->shouldReceive('renderWalkthrough')->andReturnUsing(
+        function (string $script, string $manifest, array $clips, ?array $voiceover, array $theme, ?string $origin, string $output) use ($given, $write, $render): string {
+            $given->origin = $origin;
+
+            if ($render !== null) {
+                $render($script, $manifest, $clips);
+            }
+
+            return $write($output, 'mp4-bytes');
         }
     );
+
+    $qa = test()->mock(RenderQaCheck::class)->shouldReceive('assertPasses');
+
+    if ($qaFailure !== null) {
+        $qa->andThrow($qaFailure);
+    }
+
+    $gif = test()->mock(PreviewGifGenerator::class)->shouldReceive('generate');
+    $isGifFailing
+        ? $gif->andThrow(new RuntimeException('gifski exploded'))
+        : $gif->andReturnUsing(fn (string $mp4, string $output): string => $write($output, 'gif-bytes'));
+
+    test()->mock(VideoThumbnailer::class)->shouldReceive('generate')->andReturnUsing(fn (string $video, string $output): string => $write($output, 'jpg-bytes'));
+    test()->mock(Mp4ChapterWriter::class)->shouldReceive('write');
+
+    return $given;
+}
+
+function mediaRenderWalkthrough(YakTask $task): void
+{
+    app()->call([new RenderWalkthroughJob($task->id), 'handle']);
+}
+
+/** Fakes GitHub with one pull request; `body` holds the last patch. */
+function mediaWalkthroughGitHub(): object
+{
+    $captured = (object) ['body' => null];
+    $github = test()->mock(GitHubAppService::class);
+    $github->shouldReceive('getPullRequest')->andReturn(['body' => "## Yak Automated PR\n\nSummary."]);
+    $github->shouldReceive('updatePullRequest')->andReturnUsing(function (int $installation, string $repo, int $number, array $data) use ($captured): array {
+        $captured->body = (string) $data['body'];
+
+        return [];
+    });
 
     return $captured;
 }
 
+function mediaMetric(YakTask $task): VideoMetric
+{
+    return VideoMetric::where('yak_task_id', $task->id)->sole();
+}
+
 it('renders, gates and publishes the walkthrough', function (): void {
-    $task = walkthroughTaskFixture();
-    $timeline = walkthroughTimelineFixture();
-    $captured = fakeGitHubPrBody();
+    $task = mediaWalkthroughTask();
+    mediaFakeRenderPipeline();
+    $captured = mediaWalkthroughGitHub();
 
-    $renderer = $this->mock(VideoRenderer::class);
-    $renderer->shouldReceive('probeSize')->andReturn(['width' => 1280, 'height' => 720]);
-    $renderer->shouldReceive('timeline')->once()->andReturn($timeline);
-    $renderer->shouldReceive('renderWalkthrough')->once()->andReturnUsing(
-        function (string $script, string $manifest, array $clips, ?array $vo, array $theme, ?string $origin, string $output): string {
-            File::ensureDirectoryExists(dirname($output));
-            File::put($output, 'mp4-bytes');
+    mediaRenderWalkthrough($task);
 
-            return $output;
-        }
-    );
-    $renderer->shouldReceive('probeDurationSeconds')->andReturn(60.0);
-
-    $this->mock(RenderQaCheck::class)->shouldReceive('assertPasses')->once();
-
-    $this->mock(PreviewGifGenerator::class)->shouldReceive('generate')->once()
-        ->andReturnUsing(function (string $mp4, string $output): string {
-            File::put($output, 'gif-bytes');
-
-            return $output;
-        });
-
-    $this->mock(VideoThumbnailer::class)->shouldReceive('generate')->once()
-        ->andReturnUsing(function (string $video, string $output): string {
-            File::put($output, 'jpg-bytes');
-
-            return $output;
-        });
-
-    $this->mock(Mp4ChapterWriter::class)->shouldReceive('write')->once();
-
-    runRenderWalkthroughJob($task);
-
-    expect(Artifact::where('yak_task_id', $task->id)->cut()->count())->toBe(1)
-        ->and(Artifact::where('yak_task_id', $task->id)->thumbnail()->count())->toBe(1)
-        ->and(Artifact::where('yak_task_id', $task->id)->preview()->count())->toBe(1)
-        ->and(Artifact::where('yak_task_id', $task->id)->role('chapters')->count())->toBe(1);
-
-    expect(json_decode(Storage::disk('artifacts')->get("{$task->id}/chapters.json"), true))
-        ->toBe($timeline->chapters);
-
-    $metric = VideoMetric::where('yak_task_id', $task->id)->sole();
-    expect($metric->status)->toBe(VideoMetric::STATUS_RENDERED)
-        ->and($metric->output_bytes)->toBeGreaterThan(0)
-        ->and($metric->duration_seconds)->toBe(60.0);
-
-    expect($captured->body)->toContain(WalkthroughPrSection::MARKER_START)
-        ->and($captured->body)->toContain('![Walkthrough, 1:00](' . app(DescriptionImages::class)->existingPoster($task)['light'] . ')')
-        ->and($captured->body)->toContain(route('walkthroughs.show', $task) . ')');
+    foreach (['cut', 'thumbnail', 'preview', 'chapters'] as $role) {
+        expect($task->artifacts()->role($role)->count())->toBe(1);
+    }
+    expect(json_decode(Storage::disk('artifacts')->get("{$task->id}/chapters.json"), true))->toBe(mediaTimeline()->chapters)
+        ->and(mediaMetric($task)->status)->toBe(VideoMetric::STATUS_RENDERED)
+        ->and(mediaMetric($task)->output_bytes)->toBe(9)
+        ->and(mediaMetric($task)->duration_seconds)->toBe(60.0)
+        // No ElevenLabs key: captions only.
+        ->and(mediaMetric($task)->tts_characters)->toBeNull()
+        ->and($captured->body)->toContain(
+            WalkthroughPrSection::MARKER_START,
+            '![Walkthrough, 1:00](' . app(DescriptionImages::class)->existingPoster($task)['light'] . ')',
+            route('walkthroughs.show', $task) . ')',
+        );
 });
 
 it('draws the poster after the cut when the pull request is not open yet', function (): void {
-    $task = walkthroughTaskFixture();
+    $task = mediaWalkthroughTask();
     $task->update(['pr_url' => null]);
     $this->mock(GitHubAppService::class)->shouldNotReceive('updatePullRequest');
+    mediaFakeRenderPipeline(isGifFailing: true);
 
-    $renderer = $this->mock(VideoRenderer::class);
-    $renderer->shouldReceive('probeSize')->andReturn(['width' => 1280, 'height' => 720]);
-    $renderer->shouldReceive('timeline')->once()->andReturn(walkthroughTimelineFixture());
-    $renderer->shouldReceive('renderWalkthrough')->once()->andReturnUsing(
-        function (string $script, string $manifest, array $clips, ?array $vo, array $theme, ?string $origin, string $output): string {
-            File::ensureDirectoryExists(dirname($output));
-            File::put($output, 'mp4-bytes');
+    mediaRenderWalkthrough($task);
 
-            return $output;
-        }
-    );
-    $renderer->shouldReceive('probeDurationSeconds')->andReturn(60.0);
-    $this->mock(RenderQaCheck::class)->shouldReceive('assertPasses')->once();
-    $this->mock(PreviewGifGenerator::class)->shouldReceive('generate')->once()->andThrow(new RuntimeException('no gif'));
-    $this->mock(VideoThumbnailer::class)->shouldReceive('generate')->once()
-        ->andReturnUsing(function (string $video, string $output): string {
-            File::put($output, 'jpg-bytes');
-
-            return $output;
-        });
-    $this->mock(Mp4ChapterWriter::class)->shouldReceive('write')->once();
-
-    runRenderWalkthroughJob($task);
-
-    expect($this->stills->getArrayCopy())->toBe(['PrPoster'])
+    expect($this->stills->rendered)->toBe(['PrPoster'])
         ->and(app(DescriptionImages::class)->existingPoster($task->fresh()))->not->toBeNull();
 });
 
-it('rejects a caption overflow before spending a render', function (): void {
-    $task = walkthroughTaskFixture();
+it('publishes the cut with the poster when the preview gif fails', function (): void {
+    $task = mediaWalkthroughTask();
+    mediaFakeRenderPipeline(isGifFailing: true);
+    $captured = mediaWalkthroughGitHub();
 
-    $renderer = $this->mock(VideoRenderer::class);
-    $renderer->shouldReceive('probeSize')->andReturn(['width' => 1280, 'height' => 720]);
-    $renderer->shouldReceive('timeline')->once()
-        ->andReturn(walkthroughTimelineFixture(captionOverflow: [['shotId' => 'b', 'width' => 980.0]]));
-    $renderer->shouldReceive('renderWalkthrough')->never();
-    $renderer->shouldReceive('probeDurationSeconds')->andReturn(null);
+    mediaRenderWalkthrough($task);
 
-    $this->mock(RenderQaCheck::class)->shouldReceive('assertPasses')->never();
+    expect($task->artifacts()->cut()->count())->toBe(1)
+        ->and($task->artifacts()->preview()->count())->toBe(0)
+        ->and(mediaMetric($task)->status)->toBe(VideoMetric::STATUS_RENDERED)
+        ->and($captured->body)->toContain('![Walkthrough, 1:00](')->not->toContain('![walkthrough preview]');
+});
 
-    expect(fn () => runRenderWalkthroughJob($task))->toThrow(RenderQaFailure::class);
+it('rejects a caption overflow before spending a render, keeping the chapters', function (): void {
+    $task = mediaWalkthroughTask();
+    $given = mediaFakeRenderPipeline(mediaTimeline([['shotId' => 'b', 'width' => 980.0]]));
+    $this->mock(RenderQaCheck::class)->shouldNotReceive('assertPasses');
 
-    $metric = VideoMetric::where('yak_task_id', $task->id)->sole();
-    expect($metric->status)->toBe(VideoMetric::STATUS_FAILED)
-        ->and($metric->error)->toContain('caption too long for its box: b');
+    expect(fn () => mediaRenderWalkthrough($task))->toThrow(RenderQaFailure::class);
 
-    expect(Artifact::where('yak_task_id', $task->id)->role('shot')->count())->toBe(2)
-        ->and(Artifact::where('yak_task_id', $task->id)->role('chapters')->count())->toBe(1)
-        ->and(Artifact::where('yak_task_id', $task->id)->cut()->count())->toBe(0);
+    expect($given->origin)->toBe('not rendered')
+        ->and(mediaMetric($task)->status)->toBe(VideoMetric::STATUS_FAILED)
+        ->and(mediaMetric($task)->error)->toContain('caption too long for its box: b')
+        ->and($task->artifacts()->role('shot')->count())->toBe(2)
+        ->and($task->artifacts()->role('chapters')->count())->toBe(1)
+        ->and($task->artifacts()->cut()->count())->toBe(0);
 });
 
 it('keeps a cut that fails QA out of the artifacts', function (): void {
-    $task = walkthroughTaskFixture();
+    $task = mediaWalkthroughTask();
+    mediaFakeRenderPipeline(qaFailure: new RenderQaFailure('shots a and b render identical frames'));
 
-    $renderer = $this->mock(VideoRenderer::class);
-    $renderer->shouldReceive('probeSize')->andReturn(['width' => 1280, 'height' => 720]);
-    $renderer->shouldReceive('timeline')->once()->andReturn(walkthroughTimelineFixture());
-    $renderer->shouldReceive('renderWalkthrough')->once()->andReturnUsing(
-        function (string $script, string $manifest, array $clips, ?array $vo, array $theme, ?string $origin, string $output): string {
-            File::ensureDirectoryExists(dirname($output));
-            File::put($output, 'mp4-bytes');
+    expect(fn () => mediaRenderWalkthrough($task))->toThrow(RenderQaFailure::class);
 
-            return $output;
-        }
-    );
-    $renderer->shouldReceive('probeDurationSeconds')->andReturn(60.0);
-
-    $this->mock(RenderQaCheck::class)->shouldReceive('assertPasses')->once()
-        ->andThrow(new RenderQaFailure('shots a and b render identical frames'));
-
-    expect(fn () => runRenderWalkthroughJob($task))->toThrow(RenderQaFailure::class);
-
-    expect(Artifact::where('yak_task_id', $task->id)->cut()->count())->toBe(0);
-
-    $metric = VideoMetric::where('yak_task_id', $task->id)->sole();
-    expect($metric->status)->toBe(VideoMetric::STATUS_FAILED)
-        ->and($metric->error)->toContain('render identical frames');
+    expect($task->artifacts()->cut()->count())->toBe(0)
+        ->and(mediaMetric($task)->status)->toBe(VideoMetric::STATUS_FAILED)
+        ->and(mediaMetric($task)->error)->toContain('render identical frames');
 });
 
-it('is a quiet no-op when the manifest artifact is gone', function (): void {
-    $task = walkthroughTaskFixture(withManifest: false);
-
+it('does nothing when the manifest artifact is gone', function (): void {
+    $task = mediaWalkthroughTask(withManifest: false);
     $this->mock(VideoRenderer::class)->shouldNotReceive('timeline');
 
-    runRenderWalkthroughJob($task);
+    mediaRenderWalkthrough($task);
 
-    expect(Artifact::where('yak_task_id', $task->id)->cut()->count())->toBe(0)
-        ->and(Artifact::where('yak_task_id', $task->id)->role('chapters')->count())->toBe(0)
+    expect($task->artifacts()->cut()->count())->toBe(0)
+        ->and($task->artifacts()->role('chapters')->count())->toBe(0)
         ->and(VideoMetric::where('yak_task_id', $task->id)->count())->toBe(0);
 });
 
-it('falls back to the poster thumbnail when the preview gif fails', function (): void {
-    $task = walkthroughTaskFixture();
-    $captured = fakeGitHubPrBody();
+it('keeps the end of a long render error, where the cause is', function (): void {
+    $task = mediaWalkthroughTask();
+    mediaFakeRenderPipeline(render: fn () => throw new RuntimeException(str_repeat('Made 21 network requests to load fonts. ', 100) . 'THE REAL CAUSE'));
 
-    $renderer = $this->mock(VideoRenderer::class);
-    $renderer->shouldReceive('probeSize')->andReturn(['width' => 1280, 'height' => 720]);
-    $renderer->shouldReceive('timeline')->once()->andReturn(walkthroughTimelineFixture());
-    $renderer->shouldReceive('renderWalkthrough')->once()->andReturnUsing(
-        function (string $script, string $manifest, array $clips, ?array $vo, array $theme, ?string $origin, string $output): string {
-            File::ensureDirectoryExists(dirname($output));
-            File::put($output, 'mp4-bytes');
+    expect(fn () => mediaRenderWalkthrough($task))->toThrow(RuntimeException::class);
 
-            return $output;
-        }
-    );
-    $renderer->shouldReceive('probeDurationSeconds')->andReturn(60.0);
-
-    $this->mock(RenderQaCheck::class)->shouldReceive('assertPasses')->once();
-    $this->mock(Mp4ChapterWriter::class)->shouldReceive('write')->once();
-
-    $this->mock(PreviewGifGenerator::class)->shouldReceive('generate')->once()
-        ->andThrow(new RuntimeException('gifski exploded'));
-
-    $this->mock(VideoThumbnailer::class)->shouldReceive('generate')->once()
-        ->andReturnUsing(function (string $video, string $output): string {
-            File::put($output, 'jpg-bytes');
-
-            return $output;
-        });
-
-    runRenderWalkthroughJob($task);
-
-    expect(Artifact::where('yak_task_id', $task->id)->cut()->count())->toBe(1)
-        ->and(Artifact::where('yak_task_id', $task->id)->preview()->count())->toBe(0);
-
-    expect(VideoMetric::where('yak_task_id', $task->id)->sole()->status)
-        ->toBe(VideoMetric::STATUS_RENDERED);
-
-    expect($captured->body)->toContain('![Walkthrough, 1:00](')
-        ->and($captured->body)->not->toContain('![walkthrough preview]');
+    expect(mediaMetric($task)->error)->toEndWith('THE REAL CAUSE')
+        ->and(mb_strlen((string) mediaMetric($task)->error))->toBe(2000);
 });
 
-it('notifies and marks the PR when the job finally fails', function (): void {
+it('records the failure, notifies with the cause and empties the pull request section when the job fails for good', function (): void {
     Bus::fake();
+    $task = mediaWalkthroughTask();
+    $captured = mediaWalkthroughGitHub();
 
-    $task = walkthroughTaskFixture();
-    $captured = fakeGitHubPrBody();
+    // A killed worker saves no metric of its own.
+    (new RenderWalkthroughJob($task->id))->failed(new RuntimeException(str_repeat('Made 21 network requests to load fonts. ', 100) . 'Can only download URLs starting with http://'));
 
-    (new RenderWalkthroughJob($task->id))->failed(new RuntimeException('boom'));
-
-    Bus::assertDispatched(SendNotificationJob::class);
-
-    expect($captured->body)->toContain(WalkthroughPrSection::unavailable())
-        ->and($captured->body)->not->toContain('boom');
-});
-
-it('reads as failed when a killed worker used up its tries', function (): void {
-    Bus::fake();
-
-    $task = walkthroughTaskFixture();
-    fakeGitHubPrBody();
-
-    (new RenderWalkthroughJob($task->id))->failed(new RuntimeException('App\\Jobs\\RenderWalkthroughJob has been attempted too many times.'));
-
+    Bus::assertDispatched(SendNotificationJob::class, fn (SendNotificationJob $job): bool => str_contains($job->message, 'Can only download URLs starting with http://'));
     expect(VideoRenderStatus::for($task)->state)->toBe(VideoRenderStatus::Failed)
-        ->and(VideoMetric::query()->where('yak_task_id', $task->id)->where('status', VideoMetric::STATUS_FAILED)->count())->toBe(1);
+        ->and(mediaMetric($task)->status)->toBe(VideoMetric::STATUS_FAILED)
+        ->and($captured->body)->toContain(WalkthroughPrSection::unavailable())->not->toContain('Can only download');
 });
 
 it('writes no second failed metric when the last attempt recorded its error', function (): void {
     Bus::fake();
-
-    $task = walkthroughTaskFixture();
-    fakeGitHubPrBody();
+    $task = mediaWalkthroughTask();
+    mediaWalkthroughGitHub();
     VideoMetric::create(['yak_task_id' => $task->id, 'status' => VideoMetric::STATUS_FAILED, 'render_ms' => 10, 'error' => 'remotion exited 1']);
 
     (new RenderWalkthroughJob($task->id))->failed(new RuntimeException('remotion exited 1'));
 
-    expect(VideoMetric::query()->where('yak_task_id', $task->id)->where('status', VideoMetric::STATUS_FAILED)->count())->toBe(1);
+    expect(mediaMetric($task)->render_ms)->toBe(10);
 });
 
-it('generates voiceover before rendering when the task has none', function (): void {
+it('generates the voiceover before rendering when the task has none', function (): void {
     config()->set('yak.video.elevenlabs.api_key', 'test-key');
+    Http::fake(['api.elevenlabs.io/*' => Http::response('mp3-bytes')]);
+    $task = mediaWalkthroughTask(say: 'Welcome to the walkthrough.');
+    $task->update(['pr_url' => null]);
+    mediaFakeRenderPipeline();
 
-    $task = walkthroughTaskFixture();
-    Storage::disk('artifacts')->put(
-        "{$task->id}/script.json",
-        json_encode(['version' => 3, 'shots' => [['id' => 'intro', 'say' => 'Welcome to the walkthrough.']]]),
-    );
+    mediaRenderWalkthrough($task);
 
-    Http::fake([
-        'api.elevenlabs.io/*' => Http::response('mp3-bytes', 200),
-    ]);
-
-    $renderer = $this->mock(VideoRenderer::class);
-    $renderer->shouldReceive('probeSize')->andReturn(['width' => 1280, 'height' => 720]);
-    $renderer->shouldReceive('timeline')->once()->andReturn(walkthroughTimelineFixture());
-    $renderer->shouldReceive('renderWalkthrough')->once()->andReturnUsing(
-        function (string $script, string $manifest, array $clips, ?array $vo, array $theme, ?string $origin, string $output): string {
-            File::ensureDirectoryExists(dirname($output));
-            File::put($output, 'mp4-bytes');
-
-            return $output;
-        }
-    );
-    $renderer->shouldReceive('probeDurationSeconds')->andReturn(60.0);
-
-    $this->mock(RenderQaCheck::class)->shouldReceive('assertPasses')->once();
-    $this->mock(PreviewGifGenerator::class)->shouldReceive('generate')->once()
-        ->andReturnUsing(function (string $mp4, string $output): string {
-            File::put($output, 'gif-bytes');
-
-            return $output;
-        });
-    $this->mock(VideoThumbnailer::class)->shouldReceive('generate')->once()
-        ->andReturnUsing(function (string $video, string $output): string {
-            File::put($output, 'jpg-bytes');
-
-            return $output;
-        });
-    $this->mock(Mp4ChapterWriter::class)->shouldReceive('write')->once();
-
-    runRenderWalkthroughJob($task);
-
-    expect(Artifact::where('yak_task_id', $task->id)->role('voiceover')->count())->toBeGreaterThan(0);
-
-    $metric = VideoMetric::where('yak_task_id', $task->id)->sole();
-    expect($metric->status)->toBe(VideoMetric::STATUS_RENDERED)
-        ->and($metric->tts_characters)->not->toBeNull();
+    expect($task->artifacts()->role('voiceover')->count())->toBe(1)
+        ->and(mediaMetric($task)->tts_characters)->toBe(strlen('Welcome to the walkthrough.'));
 });
 
-it('does not regenerate voiceover when the task already has voiceover artifacts', function (): void {
+it('asks for no voiceover when the task already has one', function (): void {
     config()->set('yak.video.elevenlabs.api_key', 'test-key');
-
-    $task = walkthroughTaskFixture();
-    Storage::disk('artifacts')->put(
-        "{$task->id}/script.json",
-        json_encode(['version' => 3, 'shots' => [['id' => 'intro', 'say' => 'Welcome to the walkthrough.']]]),
-    );
-
+    $task = mediaWalkthroughTask(say: 'Welcome to the walkthrough.');
+    $task->update(['pr_url' => null]);
     Storage::disk('artifacts')->put("{$task->id}/vo/intro.mp3", 'existing-mp3-bytes');
-    Artifact::factory()->for($task, 'task')->create([
-        'type' => 'file', 'role' => 'voiceover',
-        'filename' => 'intro.mp3', 'disk_path' => "{$task->id}/vo/intro.mp3",
-    ]);
+    Artifact::factory()->for($task, 'task')->create(['type' => 'file', 'role' => 'voiceover', 'filename' => 'intro.mp3', 'disk_path' => "{$task->id}/vo/intro.mp3"]);
+    mediaFakeRenderPipeline();
 
-    Http::fake();
-
-    $renderer = $this->mock(VideoRenderer::class);
-    $renderer->shouldReceive('probeSize')->andReturn(['width' => 1280, 'height' => 720]);
-    $renderer->shouldReceive('timeline')->once()->andReturn(walkthroughTimelineFixture());
-    $renderer->shouldReceive('renderWalkthrough')->once()->andReturnUsing(
-        function (string $script, string $manifest, array $clips, ?array $vo, array $theme, ?string $origin, string $output): string {
-            File::ensureDirectoryExists(dirname($output));
-            File::put($output, 'mp4-bytes');
-
-            return $output;
-        }
-    );
-    $renderer->shouldReceive('probeDurationSeconds')->andReturn(60.0);
-
-    $this->mock(RenderQaCheck::class)->shouldReceive('assertPasses')->once();
-    $this->mock(PreviewGifGenerator::class)->shouldReceive('generate')->once()
-        ->andReturnUsing(function (string $mp4, string $output): string {
-            File::put($output, 'gif-bytes');
-
-            return $output;
-        });
-    $this->mock(VideoThumbnailer::class)->shouldReceive('generate')->once()
-        ->andReturnUsing(function (string $video, string $output): string {
-            File::put($output, 'jpg-bytes');
-
-            return $output;
-        });
-    $this->mock(Mp4ChapterWriter::class)->shouldReceive('write')->once();
-
-    runRenderWalkthroughJob($task);
+    mediaRenderWalkthrough($task);
 
     Http::assertNothingSent();
-
-    expect(Artifact::where('yak_task_id', $task->id)->role('voiceover')->count())->toBe(1);
+    expect($task->artifacts()->role('voiceover')->count())->toBe(1);
 });
 
-it('renders captions-only when voiceover generation fails', function (): void {
+it('renders with captions only when voiceover generation fails', function (): void {
     config()->set('yak.video.elevenlabs.api_key', 'test-key');
+    Http::fake(['api.elevenlabs.io/*' => Http::response('no', 500)]);
+    $task = mediaWalkthroughTask(say: 'Welcome to the walkthrough.');
+    $task->update(['pr_url' => null]);
+    mediaFakeRenderPipeline();
 
-    $task = walkthroughTaskFixture();
-    Storage::disk('artifacts')->put(
-        "{$task->id}/script.json",
-        json_encode(['version' => 3, 'shots' => [['id' => 'intro', 'say' => 'Welcome to the walkthrough.']]]),
-    );
+    mediaRenderWalkthrough($task);
 
-    Http::fake(fn () => Http::response('no', 500));
-
-    $renderer = $this->mock(VideoRenderer::class);
-    $renderer->shouldReceive('probeSize')->andReturn(['width' => 1280, 'height' => 720]);
-    $renderer->shouldReceive('timeline')->once()->andReturn(walkthroughTimelineFixture());
-    $renderer->shouldReceive('renderWalkthrough')->once()->andReturnUsing(
-        function (string $script, string $manifest, array $clips, ?array $vo, array $theme, ?string $origin, string $output): string {
-            File::ensureDirectoryExists(dirname($output));
-            File::put($output, 'mp4-bytes');
-
-            return $output;
-        }
-    );
-    $renderer->shouldReceive('probeDurationSeconds')->andReturn(60.0);
-
-    $this->mock(RenderQaCheck::class)->shouldReceive('assertPasses')->once();
-    $this->mock(PreviewGifGenerator::class)->shouldReceive('generate')->once()
-        ->andReturnUsing(function (string $mp4, string $output): string {
-            File::put($output, 'gif-bytes');
-
-            return $output;
-        });
-    $this->mock(VideoThumbnailer::class)->shouldReceive('generate')->once()
-        ->andReturnUsing(function (string $video, string $output): string {
-            File::put($output, 'jpg-bytes');
-
-            return $output;
-        });
-    $this->mock(Mp4ChapterWriter::class)->shouldReceive('write')->once();
-
-    runRenderWalkthroughJob($task);
-
-    expect(Artifact::where('yak_task_id', $task->id)->role('voiceover')->count())->toBe(0)
-        ->and(Artifact::where('yak_task_id', $task->id)->cut()->count())->toBe(1);
-
-    $metric = VideoMetric::where('yak_task_id', $task->id)->sole();
-    expect($metric->status)->toBe(VideoMetric::STATUS_RENDERED)
-        ->and($metric->tts_characters)->toBeNull();
-});
-
-it('keeps the tail of a long render error rather than the leading noise', function (): void {
-    /**
-     * Regression: the stored error kept the FIRST 2000 chars. Remotion emits
-     * pages of `@remotion/google-fonts` warnings before the real failure, so
-     * every truncated error was pure noise and the actual cause was lost.
-     */
-    // No ELEVENLABS_API_KEY in the test env, so VoiceoverGenerator
-    // short-circuits before any request. Assert that rather than rely on it.
-    Http::preventStrayRequests();
-
-    $task = walkthroughTaskFixture();
-
-    $renderer = $this->mock(VideoRenderer::class);
-    $renderer->shouldReceive('probeSize')->andReturn(['width' => 1280, 'height' => 720]);
-    $renderer->shouldReceive('timeline')->once()->andReturn(walkthroughTimelineFixture());
-    $renderer->shouldReceive('probeDurationSeconds')->andReturn(null);
-    $renderer->shouldReceive('renderWalkthrough')->once()->andThrow(new RuntimeException(
-        str_repeat('Made 21 network requests to load fonts. ', 100) . 'THE REAL CAUSE'
-    ));
-
-    expect(fn () => runRenderWalkthroughJob($task))->toThrow(RuntimeException::class);
-
-    $metric = VideoMetric::where('yak_task_id', $task->id)->sole();
-    expect($metric->error)->toContain('THE REAL CAUSE')
-        ->and(mb_strlen((string) $metric->error))->toBeLessThanOrEqual(2000);
-});
-
-it('puts the real cause in the failure notification, not the leading warnings', function (): void {
-    /**
-     * Regression: the notification reason was the FIRST 300 chars, so a
-     * Remotion failure reported its `@remotion/google-fonts` warnings and
-     * never the actual error, sending operators after the wrong fix.
-     */
-    Bus::fake();
-
-    $task = walkthroughTaskFixture();
-    fakeGitHubPrBody();
-
-    (new RenderWalkthroughJob($task->id))->failed(new RuntimeException(
-        str_repeat('Made 21 network requests to load fonts. ', 100) . 'Can only download URLs starting with http://'
-    ));
-
-    Bus::assertDispatched(SendNotificationJob::class, function ($job): bool {
-        // The window ends at the real cause. Trailing warnings may still ride
-        // along in front of it; what matters is the cause is no longer cut off.
-        expect($job->message)->toContain('Can only download URLs starting with http://');
-
-        return true;
-    });
+    expect($task->artifacts()->role('voiceover')->count())->toBe(0)
+        ->and($task->artifacts()->cut()->count())->toBe(1)
+        ->and(mediaMetric($task)->status)->toBe(VideoMetric::STATUS_RENDERED)
+        ->and(mediaMetric($task)->tts_characters)->toBeNull();
 });
 
 it('passes the public site URL from .yak/config.yml to the renderer', function (): void {
     fakeYakFiles(['config.yml' => "version: 1\nwalkthrough:\n  public_site_url: https://file.example.com\n"]);
     Repository::factory()->create(['slug' => 'acme/web', 'public_site_url' => 'https://stored.example.com']);
-    $task = walkthroughTaskFixture();
-    fakeGitHubPrBody();
+    $task = mediaWalkthroughTask();
+    $task->update(['pr_url' => null]);
+    $given = mediaFakeRenderPipeline();
 
-    $capturedOrigin = null;
-    $renderer = $this->mock(VideoRenderer::class);
-    $renderer->shouldReceive('probeSize')->andReturn(['width' => 1280, 'height' => 720]);
-    $renderer->shouldReceive('timeline')->once()->andReturn(walkthroughTimelineFixture());
-    $renderer->shouldReceive('renderWalkthrough')->once()->andReturnUsing(
-        function (string $script, string $manifest, array $clips, ?array $vo, array $theme, ?string $origin, string $output) use (&$capturedOrigin): string {
-            $capturedOrigin = $origin;
-            File::ensureDirectoryExists(dirname($output));
-            File::put($output, 'mp4-bytes');
+    mediaRenderWalkthrough($task);
 
-            return $output;
-        }
-    );
-    $renderer->shouldReceive('probeDurationSeconds')->andReturn(60.0);
-    $this->mock(RenderQaCheck::class)->shouldReceive('assertPasses')->once();
-    $this->mock(PreviewGifGenerator::class)->shouldReceive('generate')->once()
-        ->andReturnUsing(fn (string $mp4, string $output): string => tap($output, fn () => File::put($output, 'gif')));
-    $this->mock(VideoThumbnailer::class)->shouldReceive('generate')->once()
-        ->andReturnUsing(fn (string $video, string $output): string => tap($output, fn () => File::put($output, 'jpg')));
-    $this->mock(Mp4ChapterWriter::class)->shouldReceive('write')->once();
-
-    runRenderWalkthroughJob($task);
-
-    expect($capturedOrigin)->toBe('https://file.example.com');
+    expect($given->origin)->toBe('https://file.example.com');
 });
 
 /** Collects a walkthrough of screenshots only, as a recording whose filming was skipped leaves it. */
-function collectScreenshotsOnly(YakTask $task): void
+function mediaCollectScreenshotsOnly(YakTask $task, string $source): void
 {
     $thread = $task->thread;
     $thread->update(['walkthrough_filming_skipped_at' => now()]);
     $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $task->id, 'turn_state' => TurnState::Completed]);
     ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => 'prompt', 'state' => 'completed', 'text' => 'Record', 'intent' => 'record_walkthrough']);
-    $source = sys_get_temp_dir() . '/yak-late-' . uniqid();
     File::ensureDirectoryExists("{$source}/.yak-artifacts/screenshots");
     File::put("{$source}/.yak-artifacts/screenshots/new.png", 'png');
-    $box = new LocalFolderSandbox($source);
-    app()->instance(SandboxManager::class, $box);
+
+    // Runs its commands in a local folder instead of /workspace.
+    app()->instance(SandboxManager::class, new class($source) extends FakeSandboxManager
+    {
+        public function __construct(private readonly string $folder) {}
+
+        public function exec(Thread $thread, array $command, ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResult
+        {
+            return Process::run(str_replace('/workspace', $this->folder, $command));
+        }
+    });
 
     app(ThreadArtifacts::class)->collect($thread, $run);
 }
 
-/** Runs its commands in a local folder instead of /workspace. */
-class LocalFolderSandbox extends FakeSandboxManager
-{
-    public function __construct(private readonly string $folder) {}
-
-    public function exec(Thread $thread, array $command, ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResult
-    {
-        return Process::run(str_replace('/workspace', $this->folder, $command));
-    }
-}
-
-it('gives a video that is ready late to the walkthrough it was filmed for', function (bool $isRunning) {
+it('gives a video that is ready late to the walkthrough it was filmed for', function (bool $isRunning): void {
     Queue::fake();
-    $task = walkthroughTaskFixture();
+    $task = mediaWalkthroughTask();
     $task->thread->update(['sandbox_state' => ThreadSandboxState::Running]);
     $first = ThreadWalkthrough::factory()->create(['thread_id' => $task->thread_id, 'yak_task_id' => $task->id, 'number' => 1, 'anchor_sequence' => 1]);
     $this->mock(PullRequestBodyUpdater::class)->shouldNotReceive('setWalkthroughMedia');
-    $this->mock(RenderQaCheck::class)->shouldReceive('assertPasses')->once();
-    $this->mock(PreviewGifGenerator::class)->shouldReceive('generate')->andReturnUsing(fn (string $mp4, string $output): string => tap($output, fn () => File::put($output, 'gif')));
-    $this->mock(VideoThumbnailer::class)->shouldReceive('generate')->andReturnUsing(fn (string $video, string $output): string => tap($output, fn () => File::put($output, 'jpg')));
-    $this->mock(Mp4ChapterWriter::class)->shouldReceive('write');
-    $renderer = $this->mock(VideoRenderer::class);
-    $renderer->shouldReceive('probeSize')->andReturn(['width' => 1280, 'height' => 720]);
-    $renderer->shouldReceive('timeline')->andReturn(walkthroughTimelineFixture());
-    $renderer->shouldReceive('probeDurationSeconds')->andReturn(60.0);
-    $renderer->shouldReceive('renderWalkthrough')->once()->andReturnUsing(function (string $script, string $manifest, array $clips, ?array $voiceover, array $theme, ?string $origin, string $output) use ($task, $isRunning): string {
+    $source = sys_get_temp_dir() . '/yak-late-' . Str::random(12);
+    $isRendered = false;
+    mediaFakeRenderPipeline(render: function (string $script, string $manifest, array $clips) use ($task, $source, $isRunning, &$isRendered): void {
         if ($isRunning) {
-            collectScreenshotsOnly($task);
+            mediaCollectScreenshotsOnly($task, $source);
         } else {
             expect(json_decode(File::get($manifest), true))->toHaveKey('version', 3);
         }
 
         expect(File::exists($script))->toBeTrue()->and($clips)->toHaveCount(2)->and(File::exists($clips['a']))->toBeTrue();
-        File::put($output, 'mp4-bytes');
-
-        return $output;
+        $isRendered = true;
     });
 
     if (! $isRunning) {
-        collectScreenshotsOnly($task);
+        mediaCollectScreenshotsOnly($task, $source);
     }
 
-    runRenderWalkthroughJob($task);
+    mediaRenderWalkthrough($task);
+    File::deleteDirectory($source);
 
     $thread = $task->thread->refresh();
     $earlier = ThreadWalkthroughData::earlier($thread);
-    expect($earlier)->toHaveCount(1)
+    expect($isRendered)->toBeTrue()
+        ->and($earlier)->toHaveCount(1)
         ->and($earlier[0])->toMatchArray(['number' => $first->number])
         ->and($earlier[0]['video'])->toMatchArray(['durationSeconds' => 60.0, 'chapters' => [['title' => 'Setting up', 'startSeconds' => 1.5], ['title' => 'The fix', 'startSeconds' => 21.5]]])
         ->and(Storage::disk('artifacts')->get("{$task->id}/walkthroughs/1/walkthrough.mp4"))->toBe('mp4-bytes')
