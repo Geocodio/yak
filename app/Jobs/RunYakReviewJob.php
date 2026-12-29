@@ -339,7 +339,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                     app(ReviewCheck::class)->complete($this->task, $postedReview);
                 }
 
-                if ($this->isCancelled()) {
+                if ($this->isStopped()) {
                     return;
                 }
 
@@ -386,8 +386,10 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             app(SandboxServers::class)->waitForAnswer($server);
 
             // The agent can finish after a cancel, when its server did not take the delete.
-            if ($this->isCancelled()) {
-                app(ReviewCheck::class)->failed($this->task);
+            if ($this->isStopped()) {
+                if (! $this->task->isTakenOver()) {
+                    app(ReviewCheck::class)->failed($this->task);
+                }
 
                 return;
             }
@@ -432,7 +434,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             }
             $deepSummary = $this->runDeepReview($agent, $repository, $review, $plan, $containerName, $metadata, $promptContext, $startedAt, $readFileAtHead);
 
-            if ($this->isCancelled()) {
+            if ($this->isStopped()) {
                 return;
             }
 
@@ -490,6 +492,13 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
      */
     private function destroySandbox(IncusSandboxManager $sandbox, string $containerName, string $server): void
     {
+        $current = $this->task->fresh();
+
+        // A newer run on the same server uses the same name, and replaced this run's sandbox when it made its own.
+        if ($current?->status === TaskStatus::Running && $this->task->isTakenOver() && $sandbox->containerName($current) === $containerName) {
+            return;
+        }
+
         if ($server === SandboxReference::LOCAL) {
             $sandbox->destroy($containerName);
 
@@ -541,10 +550,14 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         return $account !== null && ! app(AccountConcurrency::class)->hasRoomForDeepReview($account);
     }
 
-    /** @phpstan-impure the status is read again each time */
-    private function isCancelled(): bool
+    /**
+     * Whether a person cancelled this run, also when they started the review again since.
+     *
+     * @phpstan-impure
+     */
+    private function isStopped(): bool
     {
-        return $this->task->fresh()?->status === TaskStatus::Cancelled;
+        return $this->task->isTakenOver() || $this->task->fresh()?->status === TaskStatus::Cancelled;
     }
 
     /** What is left of this job for an agent run: the start of the sandbox and an earlier run already used some of it. */
@@ -1673,7 +1686,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
     {
         // Don't overwrite a task that's already terminal — see
         // RunYakJob::handleError() for the full reasoning.
-        if ($this->taskIsTerminal($this->task->fresh())) {
+        if ($this->taskIsTerminal($this->task->fresh()) || ($this->taskClaimed && $this->task->isTakenOver())) {
             return;
         }
 

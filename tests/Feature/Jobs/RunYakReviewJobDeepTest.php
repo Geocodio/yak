@@ -202,6 +202,7 @@ function deepJobSetup(array $options = []): array
 
         return (string) new SandboxReference($server, 'yak-task-' . $task->id);
     });
+    $sandbox->shouldReceive('containerName')->andReturnUsing(fn (YakTask $named): string => (string) new SandboxReference($named->sandbox_host ?: SandboxReference::LOCAL, 'yak-task-' . $named->id));
     $sandbox->shouldReceive('run')->andReturnUsing(function (string $container, string $command) use ($state, $options) {
         $state->commands[] = $command;
         $answer = $options['onRun']?->__invoke($container, $command);
@@ -2197,6 +2198,45 @@ it('posts nothing for a review that was cancelled while its agent finished', fun
         ->and($setup['state']->reviews)->toBe([]);
 });
 
+/** What a re-run does to a cancelled review, up to the point where its own job runs or still waits. */
+function deepJobRerun(array $setup, bool $isRunning = true): void
+{
+    PrReview::where('yak_task_id', $setup['task']->id)->delete();
+    YakTask::whereKey($setup['task']->id)->update([
+        'status' => $isRunning ? TaskStatus::Running : TaskStatus::Pending,
+        'started_at' => $isRunning ? now()->addMinute() : null,
+        'context' => json_encode(['pr_number' => 42, 'head_sha' => 'newer']),
+    ]);
+}
+
+it('leaves a review alone that was cancelled and run again while the old agent finished', function (bool $isRunning, Closure $answer) {
+    $destroyed = new ArrayObject;
+    $setup = deepJobSetup(['deepEnabled' => false, 'queueDeep' => false, 'onDestroy' => fn () => $destroyed->append(true)]);
+    $agent = mock(AgentRunner::class);
+    $agent->shouldReceive('run')->once()->andReturnUsing(function () use ($setup, $isRunning, $answer): AgentRunResult {
+        deepJobRerun($setup, $isRunning);
+
+        return $answer();
+    });
+    $setup['agent'] = $agent;
+
+    deepJobTry($setup)->assertNotReleased();
+
+    $task = $setup['task']->fresh();
+    expect($task->status)->toBe($isRunning ? TaskStatus::Running : TaskStatus::Pending)
+        ->and(json_decode($task->context, true))->toBe(['pr_number' => 42, 'head_sha' => 'newer'])
+        ->and($task->error_log)->toBeNull()
+        ->and($setup['state']->reviews)->toBe([])
+        // The newer run has a sandbox of the same name.
+        ->and($destroyed)->toHaveCount($isRunning ? 0 : 1);
+})->with([
+    'the new run works' => [true],
+    'the new run waits' => [false],
+])->with([
+    'the agent answers' => [fn () => deepJobAgentResult('s-fast')],
+    'the agent fails' => [fn () => throw new RuntimeException('The stream ended.')],
+]);
+
 /** The agent answers the first review; the callback runs in place of the deep one. */
 function deepJobTryWithDeepAgent(array $setup, Closure $deepAgent): RunYakReviewJob
 {
@@ -2218,6 +2258,22 @@ it('posts no deep review for a review that was cancelled while the deep agent fi
 
     expect($setup['task']->fresh()->status)->toBe(TaskStatus::Cancelled)
         ->and($setup['state']->reviews)->toHaveCount(1);
+});
+
+it('says nothing about a deep review that was cancelled and run again while its agent finished', function () {
+    $setup = deepJobSetup();
+
+    deepJobTryWithDeepAgent($setup, function () use ($setup): AgentRunResult {
+        deepJobRerun($setup);
+
+        return deepJobAgentResult('s-deep', summary: deepJobResultJson());
+    })->assertNotReleased();
+
+    $task = $setup['task']->fresh();
+    expect($task->status)->toBe(TaskStatus::Running)
+        ->and(json_decode($task->context, true))->toBe(['pr_number' => 42, 'head_sha' => 'newer'])
+        ->and($setup['state']->reviews)->toHaveCount(1)
+        ->and($setup['state']->comments)->toBe([]);
 });
 
 it('throws the deep answer away when the server is gone before it is posted', function () {

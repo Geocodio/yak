@@ -129,7 +129,7 @@ class DeepReviewRunner
             DailyCost::accumulate($result->costUsd);
             app(SandboxServers::class)->waitForAnswer($server);
 
-            if ($task->fresh()?->status === TaskStatus::Cancelled) {
+            if ($task->isTakenOver() || $task->fresh()?->status === TaskStatus::Cancelled) {
                 throw DeepReviewFailed::of(ReviewFailureKind::Other, 'The review was cancelled.');
             }
 
@@ -175,6 +175,14 @@ class DeepReviewRunner
             }
 
             $recorder->failed($exception);
+
+            // The newer run does the deep review itself, so nothing is said about this one.
+            if ($task->isTakenOver()) {
+                $progress?->discard();
+
+                return;
+            }
+
             $this->fail($task, $repository, $review, $metadata, $exception, $progress, $costUsd);
         } finally {
             $recorder->finish();
