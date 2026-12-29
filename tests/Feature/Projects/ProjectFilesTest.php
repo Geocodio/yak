@@ -18,6 +18,7 @@ use App\Models\ThreadEvent;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Projects\ProjectFiles;
+use App\Services\Projects\ProjectMoves;
 use App\Services\Projects\ProjectSandbox;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\YakToolRouter;
@@ -48,6 +49,18 @@ beforeEach(function (): void {
 
             if (preg_match("/^rm -f -- '(.+)'$/", $shell, $matches) === 1) {
                 unset($this->disks[$thread->id][$matches[1]]);
+            }
+
+            // The archive of the files, as a real shell unpacks it.
+            if (str_contains($shell, "base64 -d > '/home/yak/project/.yak-files.tar'")) {
+                $archive = (string) tempnam(sys_get_temp_dir(), 'archive');
+                file_put_contents($archive, base64_decode((string) $stdin));
+
+                foreach (array_filter(explode("\n", (string) shell_exec('tar -tf ' . escapeshellarg($archive)))) as $name) {
+                    $this->disks[$thread->id]['/home/yak/project/' . substr($name, 2)] = (string) shell_exec('tar -xOf ' . escapeshellarg($archive) . ' ' . escapeshellarg($name));
+                }
+
+                unlink($archive);
             }
 
             return parent::exec($thread, $command, $stdin, $env, $timeout);
@@ -153,7 +166,7 @@ it('puts the files in the sandbox once, tells of a new version, and takes away w
     givesFile($this->giver, 'plan.md');
 
     expect($sandbox->bringUpToDate($this->reader))->toBeNull()
-        ->and(count(array_filter($this->sandboxes->commands, fn (string $command): bool => str_contains($command, 'chown yak:yak /home/yak/project'))))->toBe(1);
+        ->and(count(array_filter($this->sandboxes->commands, fn (string $command): bool => str_starts_with($command, 'tar '))))->toBe(1);
     $this->sandboxes->commands = [];
     expect($sandbox->bringUpToDate($this->reader))->toBeNull()->and($this->sandboxes->commands)->toBe([]);
 
@@ -166,6 +179,44 @@ it('puts the files in the sandbox once, tells of a new version, and takes away w
     $this->files->remove($this->project->files()->sole());
     $sandbox->bringUpToDate($this->reader);
     expect(json_decode($this->sandboxes->disks[$this->reader->id]['/home/yak/project/.yak-versions.json'], true))->toBe([]);
+});
+
+it('puts all files in at once, and only the missing one fails', function (): void {
+    foreach (['plan.md', 'second plan.md', 'gone.md'] as $name) {
+        sharedByThread($this->giver, $name, "text of {$name}");
+        givesFile($this->giver, $name);
+    }
+
+    Storage::disk('artifacts')->delete((string) $this->project->files()->where('name', 'gone.md')->sole()->versions()->sole()->path);
+    $this->sandboxes->commands = [];
+
+    expect(app(ProjectSandbox::class)->bringUpToDate($this->reader))->toContain('did not open this time')->toContain('gone.md')->not->toContain('plan.md')
+        ->and($this->sandboxes->disks[$this->reader->id])->toMatchArray(['/home/yak/project/plan.md' => 'text of plan.md', '/home/yak/project/second plan.md' => 'text of second plan.md'])
+        // The list, the archive, the unpacking and the new list, whatever the number of files.
+        ->and(count($this->sandboxes->commands))->toBeLessThanOrEqual(4);
+});
+
+it('gives a sub-thread with its own sandbox the file of its main thread, without calling it new', function (): void {
+    sharedByThread($this->giver, 'plan.md', 'one');
+    givesFile($this->giver, 'plan.md');
+    $child = Thread::factory()->child($this->giver)->create(['repo' => 'acme/app', 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'yak-child']);
+
+    expect(app(ProjectSandbox::class)->bringUpToDate($child))->toBeNull()
+        ->and($this->sandboxes->disks[$child->id]['/home/yak/project/plan.md'])->toBe('one')
+        ->and(app(ProjectSandbox::class)->bringUpToDate($this->giver))->toBeNull()
+        ->and($this->sandboxes->disks[$this->giver->id]['/home/yak/project/plan.md'] ?? null)->toBeNull();
+});
+
+it('takes the files of the old project away, also when the runner started again after the thread left', function (): void {
+    sharedByThread($this->giver, 'plan.md', 'one');
+    givesFile($this->giver, 'plan.md');
+    app(ProjectSandbox::class)->bringUpToDate($this->reader);
+    app(ProjectMoves::class)->move($this->reader, null, User::factory()->create());
+    $this->reader->refresh()->forceFill(['runner_project_fingerprint' => ''])->save();
+
+    app(ProjectSandbox::class)->bringUpToDate($this->reader);
+
+    expect($this->sandboxes->disks[$this->reader->id])->not->toHaveKey('/home/yak/project/plan.md');
 });
 
 it('goes on without a file that does not open, and says so', function (): void {
@@ -223,6 +274,24 @@ it('closes a file to people and threads once the connection that its thread read
     expect($this->files->openableBy($chosen, $all))->toHaveCount(1)
         ->and($this->files->openableBy($other, $all))->toHaveCount(0)
         ->and($this->files->readableIn($this->reader))->toHaveCount(0);
+
+    // The file remembers it, also when the thread is gone.
+    $this->giver->forceDelete();
+    expect($this->files->openableBy($other, $this->project->files()->get()))->toHaveCount(0);
+});
+
+it('passes the rules of a sensitive connection on to what a thread gives after it got such a file', function (): void {
+    $connection = Connection::factory()->sensitive()->create(['access' => ConnectionAccess::Everyone]);
+    ThreadConnectionUse::query()->create(['root_thread_id' => $this->giver->id, 'connection_id' => $connection->id]);
+    sharedByThread($this->giver, 'findings.md', 'numbers');
+    givesFile($this->giver, 'findings.md');
+    app(ProjectSandbox::class)->bringUpToDate($this->reader);
+    sharedByThread($this->reader, 'summary.md', 'numbers in short');
+    givesFile($this->reader, 'summary.md');
+
+    $connection->update(['access' => ConnectionAccess::Chosen]);
+
+    expect($this->files->openableBy(User::factory()->create(), $this->project->files()->get()))->toHaveCount(0);
 });
 
 it('gives an uploaded file a free name, and puts a removed one back beside a newer one', function (): void {

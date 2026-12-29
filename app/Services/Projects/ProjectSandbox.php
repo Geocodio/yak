@@ -13,6 +13,7 @@ use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadShell;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Process;
 use RuntimeException;
 use Throwable;
 
@@ -37,8 +38,8 @@ class ProjectSandbox
     {
         $root = $thread->rootThread();
 
-        // A thread that never knew a project has no folder.
-        if ($root->project_id === null && blank($thread->runner_project_fingerprint)) {
+        // A thread that never got a project file has no folder. One that left its project still has the old files in it.
+        if ($root->project_id === null && ! ProjectFileUse::query()->where('thread_id', $root->id)->whereNotNull('delivered_version')->exists()) {
             return null;
         }
 
@@ -97,8 +98,9 @@ class ProjectSandbox
         $shell = ThreadShell::for($thread);
         $container = (string) $thread->sandbox_container;
         $present = $this->present($shell, $container);
-        $uses = ProjectFileUse::query()->where('thread_id', $root->id)->get()->keyBy('project_file_id');
+        $uses = ProjectFileUse::query()->with('artifact.task')->where('thread_id', $root->id)->get()->keyBy('project_file_id');
         $wanted = $this->files->readableIn($thread)->keyBy('public_id');
+        $outdated = [];
         $new = [];
         $failed = [];
         $isChanged = false;
@@ -116,8 +118,8 @@ class ProjectSandbox
         foreach ($wanted as $publicId => $file) {
             $use = $uses->get($file->id);
 
-            // The thread that gave this version has it in its own shared folder.
-            if ($use?->given_version === $file->current_version && ! isset($present[$publicId])) {
+            // The thread that gave this version has it in its own shared folder. The rest of its family can have another sandbox.
+            if ($use?->given_version === $file->current_version && $use->artifact?->task?->thread_id === $thread->id && ! isset($present[$publicId])) {
                 continue;
             }
 
@@ -127,8 +129,15 @@ class ProjectSandbox
                 continue;
             }
 
-            $isDelivered = $this->push($shell, $container, $file);
-            $isKnown = $use?->delivered_version !== null || $use?->given_version !== null;
+            $outdated[$publicId] = $file;
+        }
+
+        $delivered = $this->push($shell, $container, $outdated);
+
+        foreach ($outdated as $publicId => $file) {
+            $use = $uses->get($file->id);
+            $knownVersion = max((int) $use?->delivered_version, (int) $use?->given_version);
+            $isDelivered = in_array($publicId, $delivered, true);
             $this->remember($file, $root, $use, $isDelivered);
 
             if (! $isDelivered) {
@@ -140,7 +149,7 @@ class ProjectSandbox
             $present[$publicId] = ['name' => $file->name, 'version' => $file->current_version];
             $isChanged = true;
 
-            if ($isKnown && $use?->given_version !== $file->current_version) {
+            if ($knownVersion > 0 && $knownVersion < $file->current_version) {
                 $new[] = $file->name;
             }
         }
@@ -167,25 +176,48 @@ class ProjectSandbox
         return array_filter(is_array($listed) ? $listed : [], fn (mixed $entry): bool => is_array($entry) && is_string($entry['name'] ?? null) && is_int($entry['version'] ?? null));
     }
 
-    private function push(SandboxShell $shell, string $container, ProjectFile $file): bool
+    /**
+     * Puts the files into the folder in one archive, so many of them take no longer than one.
+     *
+     * @param  array<string, ProjectFile>  $files  by public id
+     * @return list<string> the public ids of the ones that arrived
+     */
+    private function push(SandboxShell $shell, string $container, array $files): array
     {
-        $path = ProjectFiles::pathOf($file, $file->current_version);
+        $paths = array_filter(array_map(fn (ProjectFile $file): ?string => ProjectFiles::pathOf($file, $file->current_version), $files));
+
+        if (count($paths) < count($files)) {
+            Log::channel('yak')->warning('Project files are missing from the artifacts disk', ['container' => $container, 'public_ids' => array_keys(array_diff_key($files, $paths))]);
+        }
+
+        if ($paths === []) {
+            return [];
+        }
+
+        $stage = (string) tempnam(sys_get_temp_dir(), 'project-files');
+        $archive = "{$stage}.tar";
+        $remote = self::DIRECTORY . '/.yak-files.tar';
 
         try {
-            if ($path === null || ! File::exists($path)) {
-                throw new RuntimeException('The file is missing from the artifacts disk.');
+            File::delete($stage);
+            File::makeDirectory($stage, 0700);
+
+            foreach ($paths as $publicId => $path) {
+                symlink($path, "{$stage}/{$files[$publicId]->name}");
             }
 
-            $remote = self::DIRECTORY . '/' . $file->name;
-            $this->asRoot($shell, $container, 'mkdir -p ' . self::DIRECTORY);
-            $shell->pushFile($container, $path, $remote);
-            $this->asRoot($shell, $container, 'chown yak:yak ' . self::DIRECTORY . ' ' . escapeshellarg($remote));
+            Process::run(['tar', '--dereference', '-cf', $archive, '-C', $stage, ...array_map(fn (string $publicId): string => "./{$files[$publicId]->name}", array_keys($paths))])->throw();
+            $shell->pushFile($container, $archive, $remote);
+            $this->asRoot($shell, $container, "tar --no-same-owner --no-same-permissions -xf {$remote} -C " . self::DIRECTORY . "; code=\$?; rm -f {$remote}; exit \$code", 120);
 
-            return true;
+            return array_keys($paths);
         } catch (Throwable $exception) {
-            Log::channel('yak')->warning('Could not put a project file into the sandbox', ['container' => $container, 'project_file_id' => $file->id, 'error' => $exception->getMessage()]);
+            Log::channel('yak')->warning('Could not put project files into the sandbox', ['container' => $container, 'error' => $exception->getMessage()]);
 
-            return false;
+            return [];
+        } finally {
+            File::deleteDirectory($stage);
+            File::delete($archive);
         }
     }
 
@@ -199,9 +231,9 @@ class ProjectSandbox
         }
     }
 
-    private function asRoot(SandboxShell $shell, string $container, string $command): void
+    private function asRoot(SandboxShell $shell, string $container, string $command, int $timeout = 10): void
     {
-        $result = $shell->run($container, $command, timeout: 10, asRoot: true);
+        $result = $shell->run($container, $command, timeout: $timeout, asRoot: true);
 
         if ($result->failed()) {
             throw new RuntimeException("`{$command}` failed: " . trim($result->errorOutput()));
