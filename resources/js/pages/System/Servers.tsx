@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { Card } from '@/components/accounts/AccountsSection';
 import { AwakeSandboxesCard } from '@/components/system/AwakeSandboxesCard';
 import { OwnPageShell } from '@/components/system/SystemShell';
+import { DrainCard, ServerSettingsCard } from '@/components/system/servers/ServerControls';
 import { ServerCard, ServerList, ServerTabs } from '@/components/system/servers/ServerValues';
 import { Templates } from '@/components/system/servers/Templates';
 import { reloadServers } from '@/components/system/servers/reload';
@@ -57,7 +58,7 @@ function History({ server, mainService }: { server: string | null; mainService: 
     );
 }
 
-export default function Servers({ telemetryBase, telemetryEnabled, mainService, servers, selected, awakeSlots, copies, docs }: PageProps<ServersPageProps>) {
+export default function Servers({ telemetryBase, telemetryEnabled, mainService, servers, selected, awakeSlots, copies, controls, docs }: PageProps<ServersPageProps>) {
     const isAdmin = usePage<PageProps>().props.auth.user?.isAdmin ?? false;
     const hasOne = servers.length === 1;
     const server = hasOne ? servers[0] : servers.find((candidate) => candidate.name === selected);
@@ -88,6 +89,12 @@ export default function Servers({ telemetryBase, telemetryEnabled, mainService, 
                                 showProblem={server.problemCount > (copies ?? []).filter((copy) => copy.state === 'failed').length}
                             />
                         )}
+                        {server && controls?.settings && (
+                            <Section title="What runs here">
+                                <ServerSettingsCard key={server.name} server={server.name} settings={controls.settings} />
+                            </Section>
+                        )}
+                        {server && controls && <DrainCard key={`drain-${server.name}`} server={server} drain={controls.drain} sandboxes={controls.sandboxes} />}
                         {server?.templates && server.state !== 'never' && <Templates key={server.name} server={server} copies={copies} />}
                         {(hasOne || selected === null) && awakeSlots !== null && <AwakeSandboxesCard slots={awakeSlots} />}
                         {charts(server?.state !== 'never' && <History key={server?.name ?? 'all'} server={server?.name ?? null} mainService={mainService} />)}

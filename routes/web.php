@@ -49,6 +49,7 @@ use App\Http\Controllers\Deployments\DeploymentController;
 use App\Http\Controllers\Deployments\ShareLinkController;
 use App\Http\Controllers\Desktop\SessionController as DesktopSessionController;
 use App\Http\Controllers\Devices\DeviceApprovalController;
+use App\Http\Controllers\DrainServerController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\Home\HomeController;
 use App\Http\Controllers\Ideas\IdeaController;
@@ -92,6 +93,7 @@ use App\Http\Controllers\Repositories\SentryAlertController;
 use App\Http\Controllers\RetryTemplateCopyController;
 use App\Http\Controllers\ReviewPillController;
 use App\Http\Controllers\ServersController;
+use App\Http\Controllers\ServerSettingsController;
 use App\Http\Controllers\Settings\ConnectionController;
 use App\Http\Controllers\Settings\ConnectionSignInController;
 use App\Http\Controllers\Settings\McpServerController;
@@ -384,6 +386,11 @@ Route::middleware(['auth'])->group(function () {
     Route::get('system/servers', [ServersController::class, 'index'])->name('servers.index');
     Route::get('system/servers/{server}', [ServersController::class, 'show'])->name('servers.show');
     Route::post('system/servers/{server}/copies/{copy}/retry', RetryTemplateCopyController::class)->middleware('can:manageYak')->name('servers.copies.retry');
+    Route::middleware('can:manageYak')->group(function (): void {
+        Route::put('system/servers/{server}/settings', ServerSettingsController::class)->name('servers.settings.update');
+        Route::post('system/servers/{server}/drain', [DrainServerController::class, 'store'])->name('servers.drain.store');
+        Route::delete('system/servers/{server}/drain', [DrainServerController::class, 'destroy'])->name('servers.drain.destroy');
+    });
     Route::get('system/{path?}', SystemController::class)->where('path', '.*')->name('system');
     Route::post('health/refresh', [HealthController::class, 'refreshAll'])->name('health.refresh');
     Route::post('health/{check}/refresh', [HealthController::class, 'refreshOne'])->name('health.check.refresh');

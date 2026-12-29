@@ -24,6 +24,8 @@ import ChangelogController from './ChangelogController'
 import HealthController from './HealthController'
 import ServersController from './ServersController'
 import RetryTemplateCopyController from './RetryTemplateCopyController'
+import ServerSettingsController from './ServerSettingsController'
+import DrainServerController from './DrainServerController'
 import SystemController from './SystemController'
 import ChannelController from './ChannelController'
 import SkillController from './SkillController'
@@ -70,6 +72,8 @@ const Controllers = {
     HealthController: Object.assign(HealthController, HealthController),
     ServersController: Object.assign(ServersController, ServersController),
     RetryTemplateCopyController: Object.assign(RetryTemplateCopyController, RetryTemplateCopyController),
+    ServerSettingsController: Object.assign(ServerSettingsController, ServerSettingsController),
+    DrainServerController: Object.assign(DrainServerController, DrainServerController),
     SystemController: Object.assign(SystemController, SystemController),
     ChannelController: Object.assign(ChannelController, ChannelController),
     SkillController: Object.assign(SkillController, SkillController),

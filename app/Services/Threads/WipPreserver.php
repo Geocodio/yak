@@ -15,7 +15,9 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Repos\CommitAuthor;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\Repos\ThreadRepositoryBranches;
+use App\Support\SecretRedactor;
 use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 /**
@@ -28,6 +30,9 @@ class WipPreserver
     private const SUBJECT = 'WIP: Yak sandbox snapshot [skip ci]';
 
     public function __construct(private SandboxManager $sandboxes, private RepositoryWip $repositoryWip) {}
+
+    /** As long as {@see ThreadSandbox} waits before it tries again. */
+    private const FAILURE_SECONDS = 3600;
 
     private const TELEPORT_SUBJECT = 'WIP: teleport to local machine [skip ci]';
 
@@ -68,10 +73,27 @@ class WipPreserver
         }
 
         if ($failure !== null) {
+            Cache::put(self::failureKey($thread), SecretRedactor::redact($failure->getMessage()), self::FAILURE_SECONDS);
+
             throw $failure;
         }
 
+        Cache::forget(self::failureKey($thread));
+
         return $isHeld;
+    }
+
+    /** Why the work of the thread could not be saved, when the last try was less than an hour ago. */
+    public static function lastFailure(Thread $thread): ?string
+    {
+        $failure = Cache::get(self::failureKey($thread));
+
+        return is_string($failure) ? $failure : null;
+    }
+
+    private static function failureKey(Thread $thread): string
+    {
+        return "wip-preserver:failure:{$thread->id}";
     }
 
     /** A checkout without a branch name has work to keep only once it has commits; they get the name of the thread's branch. */

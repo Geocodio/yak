@@ -1,6 +1,9 @@
 <?php
 
+use App\Enums\TaskMode;
+use App\Enums\TaskStatus;
 use App\Enums\TemplateCopyStatus;
+use App\Enums\ThreadLockHolder;
 use App\Enums\ThreadSandboxState;
 use App\Models\ActionRun;
 use App\Models\Repository;
@@ -8,7 +11,9 @@ use App\Models\SandboxServer;
 use App\Models\SandboxTemplateCopy;
 use App\Models\Thread;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Sandboxes\TemplateCopies;
+use App\Services\Threads\ThreadPublishGuard;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -129,6 +134,24 @@ it('saves a runner with a failed copy', function (): void {
     ActionRun::factory()->create(['subject_type' => $copy->getMorphClass(), 'subject_id' => $copy->id, 'kind' => 'template-copy', 'status' => 'failed', 'message' => $copy->error, 'finished_at' => now()]);
 
     savedServers('server-failed', 'runner-1');
+});
+
+it('saves a runner that drains', function (): void {
+    savedCopies('runner-1');
+    SandboxServer::factory()->draining()->create(['name' => 'runner-1', 'accepts_threads' => true]);
+    $sandbox = fn (int $number, array $attributes = []): Thread => Thread::factory()->create([
+        'sandbox_host' => 'runner-1', 'sandbox_container' => "yak-thread-1{$number}", 'sandbox_state' => ThreadSandboxState::Paused, 'title' => 'Sort the list of orders', ...$attributes,
+    ]);
+    $sandbox(1, ['sandbox_state' => ThreadSandboxState::Running, 'lock_holder' => ThreadLockHolder::Sandbox]);
+    $sandbox(2);
+    $sandbox(3, ['sandbox_state' => ThreadSandboxState::Stopped]);
+    $failed = $sandbox(4, ['title' => 'Fix the invoice export', 'last_activity_at' => now()->subHour()]);
+    Cache::put("server-drain:kept:{$failed->id}", 'push');
+    Cache::put("wip-preserver:failure:{$failed->id}", 'WIP push failed (exit 1): the branch is protected');
+    $sandbox(5, ['visibility' => 'private', 'owner_user_id' => $this->priya->id, 'sandbox_state' => ThreadSandboxState::Stopped, 'unpushed_commits_error' => ThreadPublishGuard::HELD_MESSAGE]);
+    YakTask::factory()->create(['mode' => TaskMode::Review, 'status' => TaskStatus::Running, 'sandbox_host' => 'runner-1']);
+
+    savedServers('server-draining', 'runner-1');
 });
 
 it('saves a runner that is down', function (): void {

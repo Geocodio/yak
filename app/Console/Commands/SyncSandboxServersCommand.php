@@ -2,11 +2,13 @@
 
 namespace App\Console\Commands;
 
+use App\Enums\SandboxServerState;
 use App\Enums\TemplateCopyStatus;
 use App\Models\SandboxServer;
 use App\Models\SandboxTemplateCopy;
 use App\Models\Thread;
 use App\Services\Sandboxes\SandboxServers;
+use App\Services\Sandboxes\ServerDrain;
 use App\Services\Sandboxes\TemplateCopies;
 use App\Services\Sandboxes\TemplateCopyQueue;
 use App\Services\SandboxPoolUsage;
@@ -35,7 +37,7 @@ class SyncSandboxServersCommand extends Command
 
     private const int LEFTOVER_MAX = 100;
 
-    public function handle(SandboxServers $servers, TemplateCopyQueue $queue, TemplateCopies $copies, SandboxPoolUsage $pool): int
+    public function handle(SandboxServers $servers, TemplateCopyQueue $queue, TemplateCopies $copies, SandboxPoolUsage $pool, ServerDrain $drain): int
     {
         // The page reads it from the cache: a request starts no process.
         rescue(fn () => $pool->refreshCache());
@@ -51,6 +53,9 @@ class SyncSandboxServersCommand extends Command
                 report($exception);
             }
         }
+
+        SandboxServer::query()->whereIn('name', $reachable)->where('state', SandboxServerState::Draining)->get()
+            ->each(fn (SandboxServer $server) => rescue(fn () => $drain->advance($server)));
 
         rescue(fn () => $queue->deletesEverywhere());
         rescue(fn () => $queue->copiesEverywhere());

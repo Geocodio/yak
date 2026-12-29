@@ -151,6 +151,14 @@ class SandboxServers
         return $this->names = array_values(array_unique([SandboxReference::LOCAL, ...$configured, ...$rows]));
     }
 
+    /** The row of a runner, made when the sync did not make it yet. Null for the main server and for a name that is no server. */
+    public function runner(string $name): ?SandboxServer
+    {
+        return $name !== SandboxReference::LOCAL && in_array($name, $this->names(), true)
+            ? SandboxServer::query()->firstOrCreate(['name' => $name])
+            : null;
+    }
+
     /** Null for the main server, and when the reading is missing, unusable or too old. Never cached. */
     public function reading(string $server): ?HostReading
     {

@@ -1,0 +1,380 @@
+<?php
+
+use App\Enums\SandboxServerState;
+use App\Enums\SandboxWarmupState;
+use App\Enums\TaskMode;
+use App\Enums\TaskStatus;
+use App\Enums\TemplateCopyStatus;
+use App\Enums\ThreadKind;
+use App\Enums\ThreadLockHolder;
+use App\Enums\ThreadSandboxState;
+use App\Jobs\Sandboxes\CopyTemplateToServerJob;
+use App\Jobs\Sandboxes\DrainSandboxJob;
+use App\Jobs\Threads\DeleteWarmSandboxJob;
+use App\Models\ActionRun;
+use App\Models\SandboxServer;
+use App\Models\SandboxTemplateCopy;
+use App\Models\SandboxWarmup;
+use App\Models\Thread;
+use App\Models\User;
+use App\Models\YakTask;
+use App\Services\Sandboxes\SandboxServers;
+use App\Services\Sandboxes\ServerDrain;
+use App\Services\Sandboxes\TemplateCopies;
+use App\Services\Sandboxes\TemplateTransfer;
+use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\Preview\ThreadPreviewDevServer;
+use App\Services\Threads\ThreadPublishGuard;
+use App\Services\Threads\ThreadSandbox;
+use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Sleep;
+use Tests\Support\LocalGitSandboxManager;
+
+beforeEach(function (): void {
+    Queue::fake();
+    Sleep::fake();
+    $this->freezeSecond();
+    config(['yak.sandbox.servers' => 'runner-1', 'yak.threads.eviction_grace_minutes' => 10]);
+    reachableServer('runner-1');
+    $this->server = SandboxServer::factory()->draining()->create(['name' => 'runner-1', 'accepts_threads' => true]);
+    $this->admin = User::factory()->admin()->create();
+});
+
+function drainThread(array $attributes = []): Thread
+{
+    return Thread::factory()->create([
+        'sandbox_container' => 'yak-thread-' . fake()->unique()->numberBetween(1, 99999),
+        'sandbox_host' => 'runner-1',
+        'sandbox_state' => ThreadSandboxState::Paused,
+        'last_activity_at' => now(),
+        ...$attributes,
+    ])->refresh();
+}
+
+function advanceDrain(): void
+{
+    // A minute later in the same second: only the readings must stay fresh.
+    app(ServerDrain::class)->advance(test()->server->refresh());
+}
+
+/** @return list<int> the threads whose sandbox is queued to go */
+function queuedToGo(): array
+{
+    return Queue::pushed(DrainSandboxJob::class)->map(fn (DrainSandboxJob $job): int => $job->threadId)->all();
+}
+
+function runDrainJob(Thread $thread): void
+{
+    (new DrainSandboxJob($thread->id, 'runner-1'))->handle(app(ServerDrain::class));
+}
+
+/** @return array{working: int, idle: int, reviews: int, held: list<array<string, mixed>>} */
+function drainStatus(?User $viewer = null): array
+{
+    return app(ServerDrain::class)->status('runner-1', $viewer ?? test()->admin);
+}
+
+/** A sandbox whose git is real, with work in it that GitHub does not accept. */
+function sandboxThatCannotPush(string $directory): LocalGitSandboxManager
+{
+    $git = LocalGitSandboxManager::withRepository($directory);
+    app()->instance(SandboxManager::class, $git);
+    $git->rejectPushes();
+    file_put_contents("{$git->workspace}/work.txt", 'precious');
+
+    return $git;
+}
+
+it('queues three sandboxes at a time, the one that is unused for the longest time first, also right after it was used', function (): void {
+    $threads = collect([5, 1, 3, 0, 2])->map(fn (int $minutes): Thread => drainThread(['last_activity_at' => now()->subMinutes($minutes)]));
+
+    advanceDrain();
+    advanceDrain();
+
+    expect(queuedToGo())->toBe([$threads[0]->id, $threads[2]->id, $threads[4]->id]);
+
+    runDrainJob($threads[0]);
+    advanceDrain();
+
+    expect(queuedToGo())->toHaveCount(4)->and(queuedToGo()[3])->toBe($threads[1]->id);
+});
+
+it('runs in the minute command, on a server that drains only', function (): void {
+    Process::fake();
+    config(['yak.sandbox.servers' => 'runner-1,runner-2']);
+    reachableServer('runner-2');
+    SandboxServer::factory()->create(['name' => 'runner-2']);
+    $thread = drainThread();
+    drainThread(['sandbox_host' => 'runner-2']);
+    drainThread(['sandbox_host' => null]);
+
+    $this->artisan('yak:sandbox-servers')->assertSuccessful();
+
+    expect(queuedToGo())->toBe([$thread->id]);
+});
+
+it('takes sandboxes of every state, and of closed threads', function (array $attributes): void {
+    $thread = drainThread($attributes);
+
+    advanceDrain();
+
+    expect(queuedToGo())->toBe([$thread->id]);
+})->with([
+    'running' => [['sandbox_state' => ThreadSandboxState::Running]],
+    'stopped' => [['sandbox_state' => ThreadSandboxState::Stopped]],
+    'closed' => [['sandbox_state' => ThreadSandboxState::Stopped, 'status' => 'closed']],
+    'a copy that could not be deleted' => [['sandbox_state' => ThreadSandboxState::Destroyed]],
+]);
+
+it('leaves a sandbox that somebody uses', function (Closure $use): void {
+    $thread = drainThread(['sandbox_state' => ThreadSandboxState::Running]);
+    $use($thread);
+
+    advanceDrain();
+    runDrainJob($thread);
+
+    expect(queuedToGo())->toBe([])->and($thread->refresh()->sandbox_state)->toBe(ThreadSandboxState::Running);
+})->with([
+    'a turn' => fn (Thread $thread) => $thread->update(['lock_holder' => ThreadLockHolder::Sandbox]),
+    'a terminal' => fn (Thread $thread) => app(ThreadSandbox::class)->markSessionOpen($thread),
+    'work after a turn' => fn (Thread $thread) => app(ThreadSandbox::class)->holdAwake($thread, 60),
+    'a preview' => fn (Thread $thread) => $thread->update(['preview_last_request_at' => now()]),
+    'a preview that starts' => fn () => test()->partialMock(ThreadPreviewDevServer::class)->shouldReceive('isStarting')->andReturnTrue(),
+]);
+
+it('leaves a stopped sandbox that is about to wake', function (): void {
+    drainThread(['sandbox_state' => ThreadSandboxState::Stopped, 'place_taken_at' => now()]);
+
+    advanceDrain();
+
+    expect(queuedToGo())->toBe([]);
+});
+
+it('waits half an hour for a preview, and no longer', function (int $minutes, int $queued): void {
+    drainThread(['preview_last_request_at' => now()]);
+    $this->server->update(['draining_since' => now()->subMinutes($minutes)]);
+
+    advanceDrain();
+
+    expect(queuedToGo())->toHaveCount($queued);
+})->with([[29, 0], [30, 1]]);
+
+it('does nothing while the server does not answer', function (Closure $silence): void {
+    $thread = drainThread();
+    SandboxWarmup::factory()->create(['sandbox_host' => 'runner-1']);
+    $silence();
+
+    advanceDrain();
+    runDrainJob($thread);
+
+    Queue::assertNothingPushed();
+    expect($thread->refresh()->sandbox_state)->toBe(ThreadSandboxState::Paused)->and(SandboxWarmup::count())->toBe(1);
+})->with([
+    'no reading' => fn () => app('test.reachable-servers')->offsetUnset('broker:host@runner-1'),
+    'Incus hangs' => fn () => app(SandboxServers::class)->pause('runner-1'),
+]);
+
+it('deletes the warm sandboxes first, and leaves one that a thread claimed or adopted', function (): void {
+    $warm = SandboxWarmup::factory()->create(['sandbox_host' => 'runner-1']);
+    $claimed = SandboxWarmup::factory()->create(['sandbox_host' => 'runner-1', 'thread_id' => Thread::factory()->create()->id]);
+    $elsewhere = SandboxWarmup::factory()->create();
+
+    advanceDrain();
+
+    Queue::assertPushed(DeleteWarmSandboxJob::class, 1);
+    Queue::assertPushed(DeleteWarmSandboxJob::class, fn (DeleteWarmSandboxJob $job): bool => $job->container === $warm->container && $job->server === 'runner-1');
+    expect(SandboxWarmup::query()->orderBy('id')->pluck('id')->all())->toBe([$claimed->id, $elsewhere->id]);
+});
+
+it('deletes the sandbox, so the thread belongs to no server', function (): void {
+    $thread = drainThread();
+
+    runDrainJob($thread);
+
+    expect($thread->refresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
+        ->and($thread->sandbox_host)->toBeNull()
+        ->and(app(ServerDrain::class)->isEmpty('runner-1'))->toBeTrue();
+});
+
+it('changes nothing when the server was used again before the job ran', function (): void {
+    $thread = drainThread();
+    app(ServerDrain::class)->stop($this->server);
+
+    runDrainJob($thread);
+
+    expect($thread->refresh()->sandbox_state)->toBe(ThreadSandboxState::Paused);
+});
+
+it('offers a sandbox again when its job got lost', function (): void {
+    $thread = drainThread();
+    advanceDrain();
+
+    $this->travel(21)->minutes();
+    reachableServer('runner-1');
+    advanceDrain();
+
+    expect(queuedToGo())->toBe([$thread->id, $thread->id]);
+});
+
+it('keeps a sandbox whose work cannot be pushed, says why, and lets others go first', function (): void {
+    $directory = sys_get_temp_dir() . '/yak-drain-' . uniqid();
+    mkdir($directory);
+
+    try {
+        $git = sandboxThatCannotPush($directory);
+        $thread = drainThread(['title' => 'Fix the invoice export', 'branch' => $git->branch, 'last_activity_at' => now()->subDay()]);
+
+        runDrainJob($thread);
+        advanceDrain();
+
+        expect($thread->refresh()->sandbox_state)->toBe(ThreadSandboxState::Paused)
+            ->and(array_column($git->calls, 'operation'))->not->toContain('destroy')
+            ->and(queuedToGo())->toBe([]);
+        $status = drainStatus();
+        expect($status)->toMatchArray(['working' => 0, 'idle' => 0, 'reviews' => 0])
+            ->and($status['held'])->toHaveCount(1)
+            ->and($status['held'][0])->toMatchArray(['id' => $thread->id, 'title' => 'Fix the invoice export', 'url' => route('threads.show', $thread)])
+            ->and($status['held'][0]['reason'])->toStartWith('Yak could not push its work: ')->toContain('rejected')->toEndWith('. Yak tries again every hour.')
+            ->and(app(ServerDrain::class)->isEmpty('runner-1'))->toBeFalse();
+
+        $this->travel(61)->minutes();
+        reachableServer('runner-1');
+        advanceDrain();
+
+        expect(queuedToGo())->toBe([$thread->id]);
+    } finally {
+        File::deleteDirectory($directory);
+    }
+});
+
+it('tells an admin nothing about a private thread of somebody else', function (): void {
+    $jane = User::factory()->create(['name' => 'Jane Cooper']);
+    $directory = sys_get_temp_dir() . '/yak-drain-' . uniqid();
+    mkdir($directory);
+
+    try {
+        $git = sandboxThatCannotPush($directory);
+        $thread = drainThread(['title' => 'Buy the competitor', 'branch' => $git->branch, 'publish_acknowledged_at' => now(), 'visibility' => 'private', 'owner_user_id' => $jane->id]);
+        runDrainJob($thread);
+
+        expect(drainStatus()['held'])->toBe([[
+            'id' => $thread->id, 'title' => 'A private thread of Jane Cooper', 'url' => null,
+            'reason' => 'Yak could not push its work. Yak tries again every hour.',
+        ]])->and(drainStatus($jane)['held'][0]['title'])->toBe('Buy the competitor');
+    } finally {
+        File::deleteDirectory($directory);
+    }
+});
+
+it('keeps the private work that its owner did not publish', function (): void {
+    $jane = User::factory()->create(['name' => 'Jane Cooper']);
+    $thread = drainThread([
+        'visibility' => 'private', 'owner_user_id' => $jane->id, 'sandbox_state' => ThreadSandboxState::Stopped,
+        'unpushed_commits_error' => ThreadPublishGuard::HELD_MESSAGE,
+    ]);
+
+    advanceDrain();
+    runDrainJob($thread);
+
+    expect(queuedToGo())->toBe([])
+        ->and($thread->refresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped)
+        ->and(drainStatus()['held'][0]['reason'])->toBe('It has work that is not published. Jane can publish it, or delete the thread.');
+
+    $thread->update(['unpushed_commits_error' => null]);
+    advanceDrain();
+
+    expect(queuedToGo())->toBe([$thread->id]);
+});
+
+it('names a sandbox that could not be deleted, and tries it again later', function (): void {
+    Exceptions::fake();
+    $thread = drainThread();
+    $this->partialMock(ThreadSandbox::class)->shouldReceive('destroy')->andThrow(new RuntimeException('Incus failed'));
+
+    runDrainJob($thread);
+    advanceDrain();
+
+    Exceptions::assertReported(fn (RuntimeException $exception): bool => $exception->getMessage() === 'Incus failed');
+    expect(queuedToGo())->toBe([])->and(drainStatus()['held'][0]['reason'])->toBe('Yak could not delete its sandbox. Yak tries again in a few minutes.');
+
+    $this->travel(11)->minutes();
+    reachableServer('runner-1');
+    advanceDrain();
+
+    expect(queuedToGo())->toBe([$thread->id]);
+});
+
+it('says so when a job was stopped', function (): void {
+    $thread = drainThread();
+
+    (new DrainSandboxJob($thread->id, 'runner-1'))->failed(null);
+
+    expect(drainStatus()['held'][0]['reason'])->toStartWith('Yak could not delete its sandbox.');
+});
+
+it('counts what is left, a shared sandbox once', function (): void {
+    $parent = drainThread(['sandbox_state' => ThreadSandboxState::Running, 'lock_holder' => ThreadLockHolder::Sandbox]);
+    Thread::factory()->child($parent)->create(['kind' => ThreadKind::Research, 'sandbox_container' => $parent->sandbox_container, 'sandbox_host' => 'runner-1', 'sandbox_state' => ThreadSandboxState::Running]);
+    Thread::factory()->create(['sandbox_host' => 'runner-1', 'place_taken_at' => now()]);
+    drainThread(['sandbox_state' => ThreadSandboxState::Stopped]);
+    drainThread();
+    SandboxWarmup::factory()->create(['sandbox_host' => 'runner-1']);
+    SandboxWarmup::factory()->create(['sandbox_host' => 'runner-1', 'state' => SandboxWarmupState::Adopted, 'thread_id' => $parent->id]);
+    YakTask::factory()->create(['mode' => TaskMode::Review, 'status' => TaskStatus::Running, 'sandbox_host' => 'runner-1']);
+
+    expect(drainStatus())->toBe(['working' => 2, 'idle' => 3, 'reviews' => 1, 'held' => []])
+        ->and(app(ServerDrain::class)->sandboxCount('runner-1'))->toBe(3);
+});
+
+it('is not empty while something names the server', function (Closure $make, bool $isEmpty): void {
+    $make();
+
+    expect(app(ServerDrain::class)->isEmpty('runner-1'))->toBe($isEmpty);
+})->with([
+    'nothing' => [fn () => null, true],
+    'a thread' => [fn () => drainThread(['sandbox_state' => ThreadSandboxState::Stopped]), false],
+    'a thread that starts' => [fn () => Thread::factory()->create(['sandbox_host' => 'runner-1', 'place_taken_at' => now()]), false],
+    'a warm sandbox' => [fn () => SandboxWarmup::factory()->create(['sandbox_host' => 'runner-1']), false],
+    'the row of an adopted one' => [fn () => SandboxWarmup::factory()->create(['sandbox_host' => 'runner-1', 'state' => SandboxWarmupState::Adopted]), true],
+    'a review' => [fn () => YakTask::factory()->create(['mode' => TaskMode::Review, 'status' => TaskStatus::Running, 'sandbox_host' => 'runner-1']), false],
+    'a review that ended' => [fn () => YakTask::factory()->create(['mode' => TaskMode::Review, 'status' => TaskStatus::Success, 'sandbox_host' => 'runner-1']), true],
+    'another server' => [fn () => drainThread(['sandbox_host' => 'runner-2']), true],
+]);
+
+it('copies no template to a server that drains, and copies again at once with "Use again"', function (): void {
+    Process::fake();
+    $this->artisan('yak:sandbox-servers')->assertSuccessful();
+    Queue::assertNotPushed(CopyTemplateToServerJob::class);
+
+    app(ServerDrain::class)->stop($this->server);
+    $this->artisan('yak:sandbox-servers')->assertSuccessful();
+    Queue::assertPushed(CopyTemplateToServerJob::class, 1);
+
+    // The job was queued, and then the server drains.
+    app(ServerDrain::class)->start($this->server->refresh());
+    $copy = SandboxTemplateCopy::query()->sole();
+    $run = ActionRun::factory()->create(['subject_type' => $copy->getMorphClass(), 'subject_id' => $copy->id, 'kind' => 'template-copy', 'status' => 'pending']);
+    $this->mock(TemplateTransfer::class)->shouldNotReceive('copy');
+    app()->call([new CopyTemplateToServerJob($copy->id, $run->id), 'handle']);
+
+    expect($copy->refresh()->status)->toBe(TemplateCopyStatus::Pending)
+        ->and($run->refresh()->status)->toBe('failed');
+
+    app(ServerDrain::class)->stop($this->server->refresh());
+    expect(app(TemplateCopies::class)->sync('runner-1'))->toHaveCount(1);
+});
+
+it('keeps the time of the first press', function (): void {
+    $server = SandboxServer::factory()->create(['name' => 'runner-2']);
+    $drain = app(ServerDrain::class);
+
+    $drain->start($server);
+    $startedAt = $server->refresh()->draining_since;
+    $this->travel(5)->minutes();
+    $drain->start($server);
+
+    expect($server->refresh()->state)->toBe(SandboxServerState::Draining)->and($server->draining_since)->toEqual($startedAt);
+});
