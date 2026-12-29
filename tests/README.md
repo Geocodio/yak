@@ -14,6 +14,7 @@ A test is worth keeping when it fails because the behavior changed, and for no o
 6. **Test each behavior once, at the cheapest level that can fail for it.** One test may check every effect of one action. Use a dataset for cases that differ only in their values.
 7. **Set up only what the behavior needs.** Put setup in a `beforeEach` only when every test of the file uses it.
 8. **Check what a caller can see:** the returned value, the saved row, the request sent, the job queued. Do not check which internal method ran.
+9. **Deny one value at a time.** `->not->toContain('a', 'b')` passes when only one of them is missing. `TestRulesTest` checks this too.
 
 ## Tools
 
