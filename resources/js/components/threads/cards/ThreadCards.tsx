@@ -1,6 +1,5 @@
 import { ConnectionRequestCards } from '@/components/threads/cards/ConnectionRequestCards';
 import { WORKSPACE_SLUG } from '@/threads/workspaceRepository';
-import { AutomationCard } from '@/components/threads/cards/AutomationCard';
 import { CiChecksCard } from '@/components/threads/cards/CiChecksCard';
 import { QuestionsForm } from '@/components/tasks/QuestionsForm';
 import { CoOwnerCard } from '@/components/threads/cards/CoOwnerCard';
@@ -19,9 +18,11 @@ import type { FormStatus } from './answerLineWords';
 import { QuestionPinContext } from './questionPin';
 
 type Props = {
-    page: Pick<ThreadPageData, 'thread' | 'card' | 'repositoryQuestion' | 'earlyWarning' | 'coOwner' | 'stopped' | 'actions' | 'isExpiredCoOwnerStop' | 'ciChecks'> & { linearIssueCheck?: ThreadPageData['linearIssueCheck'] } & { existingWorkRun?: ThreadPageData['existingWorkRun']; request?: ThreadPageData['request']; automationCard?: ThreadPageData['automationCard']; question?: ThreadPageData['question']; composer?: Pick<ThreadPageData['composer'], 'state'> };
+    page: Pick<ThreadPageData, 'thread' | 'card' | 'repositoryQuestion' | 'earlyWarning' | 'coOwner' | 'stopped' | 'actions' | 'isExpiredCoOwnerStop' | 'ciChecks'> & { linearIssueCheck?: ThreadPageData['linearIssueCheck'] } & { existingWorkRun?: ThreadPageData['existingWorkRun']; request?: ThreadPageData['request']; question?: ThreadPageData['question']; composer?: Pick<ThreadPageData['composer'], 'state'> };
     /** The review bar of the thread's pull requests; it does not pause the turn, so it stands beside whatever other card there is. */
     reviewBar?: ReactNode;
+    /** The automation that the thread proposed, where no scrolling conversation holds it. */
+    automation?: ReactNode;
     /** Sub-threads that could not start, above the review. */
     failedStartBar?: ReactNode;
     /** Sign-in and sensitive-connection cards; they sit above the one card. */
@@ -48,10 +49,9 @@ export function isQuestionCard(page: Pick<Props['page'], 'question' | 'existingW
 }
 
 /** The one card of the thread: the questions Yak waits on, the repository question, the early warning, the co-owner decision or the stop. A card above the composer, and a pinned question, scrolls on its own, so a long card (many repositories) never pushes its buttons below the window. */
-export function ThreadCards({ page, reviewBar = null, failedStartBar = null, connectionRequests = [], onOpenChanges, onMove, onShowLog, part, onFormStatusChange, isInline = false }: Props) {
-    const { thread, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks, automationCard, existingWorkRun = null, question = null, composer, linearIssueCheck = null } = page;
+export function ThreadCards({ page, reviewBar = null, automation = null, failedStartBar = null, connectionRequests = [], onOpenChanges, onMove, onShowLog, part, onFormStatusChange, isInline = false }: Props) {
+    const { thread, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks, existingWorkRun = null, question = null, composer, linearIssueCheck = null } = page;
     const linearCheck = linearIssueCheck === null ? null : <div id="card-linear-check"><LinearIssueCheckCard threadId={thread.id} check={linearIssueCheck} /></div>;
-    const proposal = automationCard && (automationCard.isActive || automationCard.canTurnOn) ? <div id="card-automation"><AutomationCard card={automationCard} /></div> : null;
     const reviewCard = reviewBar;
     let content = null;
     let anchor = '';
@@ -99,7 +99,7 @@ export function ThreadCards({ page, reviewBar = null, failedStartBar = null, con
         content = null;
     }
 
-    if (content === null && reviewCard === null && failedStartBar === null && proposal === null && linearCheck === null && connectionRequests.length === 0) {
+    if (content === null && reviewCard === null && failedStartBar === null && automation === null && linearCheck === null && connectionRequests.length === 0) {
         return null;
     }
 
@@ -107,7 +107,7 @@ export function ThreadCards({ page, reviewBar = null, failedStartBar = null, con
         <div className={cn('thread-cards', isInline ? 'pt-4' : 'max-h-[60dvh] min-h-0 overflow-y-auto bg-app px-4 py-3 outline-none sm:px-8')} data-testid="thread-cards">
             <div className="mx-auto flex w-full max-w-[820px] flex-col gap-3">
                 <ConnectionRequestCards threadId={thread.id} requests={connectionRequests} />
-                {proposal}
+                {automation}
                 {linearCheck}
                 {failedStartBar}
                 {reviewCard}
