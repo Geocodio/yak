@@ -3,12 +3,10 @@
 use App\Channels\GitHub\AppService;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\RequestException;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
     configureFakeGitHubApp();
-    Cache::flush();
 });
 
 it('reads the workflow path and head repository of a run', function () {
@@ -33,35 +31,17 @@ it('reads the workflow path and head repository of a run', function () {
     ]);
 });
 
-it('reports ancestry from the compare status', function (string $status, bool $expected) {
+it('reports ancestry from the compare status and asks once for each pair of commits', function () {
     Http::fake(gitHubTokenFake() + [
-        'api.github.com/repos/acme/app/compare/*' => Http::response([
-            'status' => $status,
-            'merge_base_commit' => ['sha' => 'base1'],
-        ]),
+        'api.github.com/repos/acme/app/compare/aaa...ahead' => Http::response(['status' => 'ahead']),
+        'api.github.com/repos/acme/app/compare/aaa...identical' => Http::response(['status' => 'identical']),
+        'api.github.com/repos/acme/app/compare/aaa...behind' => Http::response(['status' => 'behind']),
+        'api.github.com/repos/acme/app/compare/aaa...diverged' => Http::response(['status' => 'diverged']),
     ]);
+    $isAncestor = fn (string $sha): bool => app(AppService::class)->isAncestor(1, 'acme/app', 'aaa', $sha);
 
-    expect(app(AppService::class)->isAncestor(1, 'acme/app', 'aaa', 'bbb'))->toBe($expected);
-})->with([
-    'ahead' => ['ahead', true],
-    'identical' => ['identical', true],
-    'behind' => ['behind', false],
-    'diverged' => ['diverged', false],
-]);
-
-it('caches ancestry per sha pair', function () {
-    Http::fake(gitHubTokenFake() + [
-        'api.github.com/repos/acme/app/compare/*' => Http::response([
-            'status' => 'ahead',
-            'merge_base_commit' => ['sha' => 'base1'],
-        ]),
-    ]);
-    $service = app(AppService::class);
-
-    $service->isAncestor(1, 'acme/app', 'aaa', 'bbb');
-    $service->isAncestor(1, 'acme/app', 'aaa', 'bbb');
-
-    expect(Http::recorded(fn ($request) => str_contains($request->url(), '/compare/aaa...bbb')))->toHaveCount(1);
+    expect(array_map($isAncestor, ['ahead', 'identical', 'behind', 'diverged', 'ahead', 'behind']))->toBe([true, true, false, false, true, false])
+        ->and(Http::recorded(fn (Request $request): bool => str_contains($request->url(), '/compare/')))->toHaveCount(4);
 });
 
 it('throws when the run lookup fails', function () {

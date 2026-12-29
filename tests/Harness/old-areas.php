@@ -41,7 +41,6 @@ return [
     'Feature/Docker',
     'Feature/Exceptions',
     'Feature/Finish',
-    'Feature/GitHub',
     'Feature/HealthCheck',
     'Feature/Home',
     'Feature/Ideas',
