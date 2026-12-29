@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -36,6 +37,8 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('review_case_sets');
+        // Without its person, a copy would be a preview that everybody opens. The cleanup of old sandboxes deletes its container.
+        DB::table('branch_deployments')->whereNotNull('review_user_id')->delete();
 
         Schema::table('branch_deployments', function (Blueprint $table): void {
             $table->dropConstrainedForeignId('review_user_id');
