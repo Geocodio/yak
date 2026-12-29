@@ -226,6 +226,30 @@ test('a thread that Yak prepared opens as a filled form, and one key starts it',
     await expect(page.getByTestId('ask-thread').last()).toContainText(prepared.title);
 });
 
+test('an earlier question opened from the palette stays in view beside a prepared form', async ({ yak, page }) => {
+    await yak.open('ask/home', undefined, undefined, (saved) => {
+        preparing()(saved);
+        const messages: AskMessage[] = saved.answers!['/ask/messages'].messages;
+        // Long enough that the earlier question and the form never fit together.
+        messages.splice(-1, 0, ...Array.from({ length: 12 }, (_, index) => ({ ...messages[1], id: 60 + index, question: `Filler ${index}`, thread: null })));
+        messages.forEach((message, index) => { message.id = index + 1; });
+    });
+    await page.keyboard.press('Control+k');
+    await page.getByTestId('app-palette').fill('nightly export');
+    await page.getByTestId('palette-asked-1').click();
+    await expect(page.getByTestId('ask-draft')).toHaveCount(1);
+    // The conversation stands still when two frames in a row show the same place.
+    const log = page.getByRole('region', { name: 'Questions and answers' });
+    await log.evaluate(async (element) => {
+        for (let still = 0, top = -1; still < 10; still = element.scrollTop === top ? still + 1 : 0) {
+            top = element.scrollTop;
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+        }
+    });
+    await expect(page.locator('#ask-1')).toBeInViewport();
+    await expect(page.getByTestId('ask-draft')).not.toBeInViewport();
+});
+
 test('a prepared thread without a repository asks for one, and a closed one stays closed with its words', async ({ yak, page }) => {
     await yak.open('ask/home', undefined, undefined, preparing({ repo: null }));
     await page.keyboard.press('Control+j');

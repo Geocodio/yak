@@ -59,8 +59,9 @@ export function ThreadDraftForm({ id, draft, setup, sensitiveConnections = [], o
         title.current?.setSelectionRange(title.current.value.length, title.current.value.length);
     }, []);
 
-    // When it opens, and when a line about a problem makes it taller, its button stays in view.
-    useEffect(() => {
+    // When it opens, and when a line about a problem makes it taller, its button stays in view. Before paint, so that a conversation
+    // which opens at another question moves there last.
+    useLayoutEffect(() => {
         form.current?.scrollIntoView({ block: 'nearest', behavior: isCalm() ? 'auto' : 'smooth' });
     }, [draft.error]);
 
