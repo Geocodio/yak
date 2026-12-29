@@ -25,6 +25,7 @@ use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\NothingToDo;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\PullRequests\ConflictFixes;
+use App\Services\Threads\PullRequests\MergeContinuation;
 use App\Services\Threads\PullRequests\OpenPullRequest;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
@@ -239,6 +240,15 @@ abstract class FinishThreadTurnJob implements ShouldQueue
                     app(NothingToDo::class)->closeAfterTurn($thread->refresh(), $run->refresh());
                 } catch (\Throwable $e) {
                     report($e);
+                }
+
+                // The pull requests can be merged while the turn ran. After a failed turn a person decides.
+                if ($run->turn_state === TurnState::Completed) {
+                    try {
+                        app(MergeContinuation::class)->start($thread->refresh());
+                    } catch (\Throwable $e) {
+                        report($e);
+                    }
                 }
             }
 

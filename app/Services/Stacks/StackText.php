@@ -32,6 +32,11 @@ final class StackText
     /** How the text that goes on with a thread after a repository it needed was connected starts and ends. */
     private const string REPOSITORY_CONNECTED_END = ' is now connected to Yak. Continue the request that needed it.';
 
+    /** How the text that goes on with a thread after its pull requests were merged starts, and what follows the named work. */
+    private const string AFTER_MERGE = 'The pull requests of this thread are merged. Still to do in this thread: ';
+
+    private const string AFTER_MERGE_END = "\n\nDo this now. First merge the default branch into your branch in each repository you change, so the next pull request holds only the new work. Before you end, call set_remaining_work again with what comes after this work, or with an empty text when nothing does. When there is nothing you can start now, for example because it waits for a deploy or a person, say so in one or two sentences and end your turn.";
+
     /** How the text of an automation run starts. */
     private const string AUTOMATION_RUN = 'This is a run of the automation "';
 
@@ -63,6 +68,11 @@ final class StackText
         return $repository . self::REPOSITORY_CONNECTED_END;
     }
 
+    public static function afterMerge(string $remainingWork): string
+    {
+        return self::AFTER_MERGE . $remainingWork . self::AFTER_MERGE_END;
+    }
+
     /**
      * The text only picks the line. That Yak wrote it at all is decided by the source of the message, never by its words,
      * which a person can type too.
@@ -78,6 +88,7 @@ final class StackText
             str_starts_with($text, self::SECRET_DECLINED) => 'A key was declined',
             $text === self::GITHUB_LINKED => 'GitHub is linked',
             str_ends_with($text, self::REPOSITORY_CONNECTED_END) => 'A repository is connected',
+            str_starts_with($text, self::AFTER_MERGE) => 'Continues after the merge: ' . Str::before(Str::after($text, self::AFTER_MERGE), self::AFTER_MERGE_END),
             str_starts_with($text, '[Note from ') => 'Note about a sub-thread',
             preg_match('/^\[Message from agent thread "([^"\n]+)"/', $text, $match) === 1 => "Message from {$match[1]}",
             str_starts_with($text, StackMessenger::UNNAMED_FRAME) => 'Message from another thread',

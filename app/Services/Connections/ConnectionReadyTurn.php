@@ -3,21 +3,31 @@
 namespace App\Services\Connections;
 
 use App\DataTransferObjects\TurnSpeaker;
+use App\Enums\TaskRunKind;
+use App\Enums\TurnMessageKind;
 use App\Models\Connection;
 use App\Models\PendingSteeringMessage;
+use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadComment;
 use App\Models\ThreadConnectionRequest;
 use App\Models\ThreadGitHubLinkRequest;
 use App\Models\ThreadSecretRequest;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Services\CoOwner\OutsideText;
 use App\Services\Stacks\StackText;
 use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\QueuedMessageRunner;
+use App\Services\Threads\RunnerRecovery;
 use App\Services\Threads\ThreadAccess;
+use App\Services\Threads\ThreadRequesters;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnRequester;
+use App\Services\Walkthroughs\WalkthroughTurn;
+use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
 /**
@@ -29,13 +39,15 @@ use Illuminate\Support\Str;
  */
 class ConnectionReadyTurn
 {
+    public const string AFTER_MERGE_SEND_KEY = 'after-merge-';
+
     private const string SEND_KEY = 'connection-ready-';
 
     private const string GITHUB_LINK_SEND_KEY = 'github-link-';
 
     private const string SECRET_SEND_KEY = 'secret-answered-';
 
-    public function __construct(private readonly ThreadTurns $turns, private readonly QueuedMessageRunner $queue, private readonly ActiveRequester $requesters, private readonly ThreadAccess $threadAccess, private readonly ConnectionAccess $access) {}
+    public function __construct(private readonly ThreadTurns $turns, private readonly QueuedMessageRunner $queue, private readonly ActiveRequester $requesters, private readonly ThreadAccess $threadAccess, private readonly ConnectionAccess $access, private readonly ThreadRequesters $everyone, private readonly OutsideText $outsideText) {}
 
     public function start(ThreadConnectionRequest $card): void
     {
@@ -87,8 +99,10 @@ class ConnectionReadyTurn
     /**
      * Starts the follow-up for a person, or for nobody: the text goes into a running turn of the same person, else
      * after the running turn and behind the messages that wait. The same send key never sends twice.
+     *
+     * @param  (Closure(): void)|null  $onQueued  runs once the text is stored, before its turn starts
      */
-    public function continueFor(Thread $thread, ?User $person, string $text, string $sendKey): void
+    public function continueFor(Thread $thread, ?User $person, string $text, string $sendKey, ?Closure $onQueued = null): void
     {
         if (! $thread->isOpen() || $thread->headTask() === null || ! $thread->hasRepository()) {
             return;
@@ -112,6 +126,10 @@ class ConnectionReadyTurn
             $request = $this->turns->steer($thread, $text, null, null, source: PendingSteeringMessage::STACK_SOURCE, sendKey: $sendKey, isQueueOnly: ! $joins, author: TurnSpeaker::betweenThreads($person));
         } catch (ThreadNotOwnedByYak) {
             return;
+        }
+
+        if ($onQueued !== null) {
+            $onQueued();
         }
 
         // A paused or blocked thread keeps the text waiting until it goes on, and a message that waits goes first.
@@ -143,10 +161,17 @@ class ConnectionReadyTurn
 
     /**
      * Whether a waiting request still speaks for its author at the moment it starts: what was true when the card was
-     * answered can change while the text waits. True for every request that does not come from a card.
+     * answered can change while the text waits, and so can the last request before the text after a merge. True for every
+     * request that is neither.
      */
     public function speaksForItsAuthor(PendingSteeringMessage $request, Thread $thread): bool
     {
+        if ($request->author_user_id !== null && $request->source === PendingSteeringMessage::STACK_SOURCE && str_starts_with((string) $request->send_key, self::AFTER_MERGE_SEND_KEY)) {
+            $person = User::query()->find($request->author_user_id);
+
+            return $person !== null && $this->mayContinueAs($person, $thread);
+        }
+
         if ($request->author_user_id === null || ! self::isFor($request)) {
             return true;
         }
@@ -166,6 +191,42 @@ class ConnectionReadyTurn
         $card = ThreadConnectionRequest::query()->where('thread_id', $thread->id)->find(Str::after((string) $request->send_key, self::SEND_KEY));
 
         return $card !== null && $this->personOf($card, $thread)?->id === $request->author_user_id;
+    }
+
+    /**
+     * Whether the turn after a merge may use the accounts of this person: they may still write in the thread, they asked
+     * for its last turn, and nobody else asked or commented in it or its sub-threads. The work that is left can come from
+     * anybody who did. An alert, an event on a pull request, a retry with the output of failed checks and a note of
+     * Yak can hold what others wrote, so after one nobody's accounts are used. The recording of a
+     * walkthrough that Yak started holds only its fixed text, so it changes nothing.
+     */
+    public function mayContinueAs(User $person, Thread $thread): bool
+    {
+        $familyIds = $this->everyone->familyIds($thread);
+        $recordings = ThreadTurnMessage::query()->select('task_run_id')->where('kind', TurnMessageKind::Prompt)->where('source', WalkthroughTurn::SOURCE)->where('intent', WalkthroughTurn::INTENT)
+            // A report between threads can join a recording that runs. Who wrote with a name is checked below.
+            ->whereNotIn('task_run_id', ThreadTurnMessage::query()->select('task_run_id')->whereNull('author_user_id')
+                ->where(fn (Builder $other) => $other->whereNull('intent')->orWhereNotIn('intent', [WalkthroughTurn::INTENT, WalkthroughTurn::SKIP_INTENT, RunnerRecovery::INTENT])));
+        $lastTurn = TaskRun::query()->where('thread_id', $thread->id)->whereNotIn('id', $recordings)->latest('id')->first();
+
+        return $this->threadAccess->canDrive($person, $thread)
+            && $this->requesters->ofLastTurn($thread, $lastTurn)?->id === $person->id
+            && $this->everyone->everyoneWhoAskedIn($thread)->every(fn (array $requester): bool => $requester['user']?->id === $person->id)
+            && ThreadComment::query()->whereIn('thread_id', $familyIds)
+                ->where(fn (Builder $comment) => $comment->whereNull('author_user_id')->orWhere('author_user_id', '!=', $person->id))
+                ->doesntExist()
+            && ! $this->outsideText->started($thread)
+            && TaskRun::query()->withoutGlobalScopes()->whereIn('thread_id', $familyIds)
+                ->where(fn (Builder $run) => $run
+                    ->whereIn('kind', [TaskRunKind::RepositoryEvent, TaskRunKind::Retry])
+                    // The follow-up task that waiting notes were folded into.
+                    ->orWhere('source', 'steering')
+                    ->orWhereNotNull('yak_notes')
+                    ->orWhereIn('id', ThreadTurnMessage::query()->select('task_run_id')->whereIn('source', PendingSteeringMessage::YAK_SOURCES)
+                        ->where(fn (Builder $note) => $note->whereNull('intent')->orWhereNotIn('intent', [WalkthroughTurn::INTENT, WalkthroughTurn::SKIP_INTENT]))))
+                ->doesntExist()
+            // A note that waits rides along with the turn that starts.
+            && PendingSteeringMessage::query()->where('root_task_id', $thread->messagesRootTaskOrNull()?->id)->whereIn('source', PendingSteeringMessage::YAK_SOURCES)->unread()->doesntExist();
     }
 
     /**
