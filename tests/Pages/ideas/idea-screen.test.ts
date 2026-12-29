@@ -444,7 +444,7 @@ test.describe('with room for both', () => {
     test('links the builds that started, and offers only the text that has none', async ({ yak, page }) => {
         await open(yak, (idea) => {
             twoRequests(idea);
-            idea.idea!.builds = [build({ request: 'build-api.md' }), build({ key: '8', id: null, title: null, text: 'Merged', tone: 'ok' })];
+            idea.idea!.builds = [build({ request: 'build-api.md' }), build({ key: '8', id: null, title: null, text: 'Done', tone: 'ok' })];
         });
 
         await page.getByTestId('idea-builds-button').click();

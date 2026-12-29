@@ -8,6 +8,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\LinkOlderIdeaBuilds;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -94,6 +95,18 @@ it('gives a teammate no link to a private build of a shared idea', function (): 
     ($this->build)();
 
     expect(($this->builds)(User::factory()->create())[0])->toMatchArray(['id' => null, 'title' => 'Dark invoices']);
+});
+
+it('says nothing of the pull request to a reader who cannot open the repository', function (): void {
+    $this->idea->update(['visibility' => 'team']);
+    $build = ($this->build)();
+    YakTask::factory()->success()->create(['thread_id' => $build->id]);
+    ThreadRepository::query()->updateOrCreate(['thread_id' => $build->id, 'repo' => 'acme/app'], ['role' => 'primary', 'sandbox_path' => '/workspace', 'pull_request_number' => 412, 'pull_request_url' => 'https://github.com/acme/app/pull/412', 'pull_request_state' => 'open']);
+    $reader = User::factory()->create();
+    $people = $this->partialMock(RepositoryPeople::class);
+    $people->shouldReceive('canSeeThread')->andReturnUsing(fn (User $user, Thread $thread): bool => $thread->isNot($build));
+
+    expect(($this->builds)($reader)[0])->toMatchArray(['id' => null, 'title' => null, 'text' => 'Done']);
 });
 
 it('links an older thread only when its request is exactly a text of an idea of the same person', function (): void {
