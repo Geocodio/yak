@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\RunnerState;
+use App\Enums\TaskStatus;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
@@ -92,6 +93,21 @@ it('fails the turn with the reason after the last wait', function () {
             'detail' => 'API Error: 529 Overloaded',
         ])
         ->and($this->thread->refresh()->runner_state)->toBe(RunnerState::None);
+});
+
+it('is no orphan right after a wait that was longer than the orphan check allows', function () {
+    $this->run->task->update(['status' => TaskStatus::Running]);
+
+    foreach ([5, 10, 20] as $index => $minutes) {
+        failOnOverload($this->thread, 1 + $index * 2);
+        $this->travel($minutes)->minutes();
+        app(RunnerRecovery::class)->recoverDue();
+    }
+
+    $this->artisan('yak:reap-orphaned-tasks')->assertSuccessful();
+
+    expect($this->run->task->refresh()->status)->toBe(TaskStatus::Running)
+        ->and($this->run->refresh()->turn_state)->toBe(TurnState::Running);
 });
 
 it('tries again at once when a person asks, and only while it waits', function () {
