@@ -6,7 +6,6 @@ use App\DataTransferObjects\SandboxReference;
 use App\Models\ClaudeAccount;
 use App\Models\SandboxServer;
 use App\Services\Settings\EditableSettings;
-use App\Services\Threads\SandboxCapacity;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -73,7 +72,7 @@ class UpdateLimitsRequest extends FormRequest
                     $values[$definition['id']] = $this->input("values.{$definition['id']}", $settings->currentValue($definition));
                 }
 
-                $runners = $this->runnerPlaces();
+                $runners = $this->runnerPlaces((int) $values['awake_cap']);
                 $places = (int) $values['awake_cap'] + array_sum($runners);
 
                 if ((int) $values['person_awake_cap'] > $places) {
@@ -91,14 +90,13 @@ class UpdateLimitsRequest extends FormRequest
 
     /**
      * The places on the other servers that are set to take threads. One that does not answer for a moment counts too,
-     * because the limit is for longer than that.
+     * because the limit is for longer than that. One without a limit of its own follows the submitted one of the main server.
      *
      * @return list<int>
      */
-    private function runnerPlaces(): array
+    private function runnerPlaces(int $mainLimit): array
     {
-        $names = SandboxServer::query()->where('name', '!=', SandboxReference::LOCAL)->where('accepts_threads', true)->pluck('name')->all();
-
-        return array_values(array_map(app(SandboxCapacity::class)->awakeCap(...), $names));
+        return array_values(SandboxServer::query()->where('name', '!=', SandboxReference::LOCAL)->where('accepts_threads', true)->get()
+            ->map(fn (SandboxServer $server): int => $server->awake_cap ?? $mainLimit)->all());
     }
 }
