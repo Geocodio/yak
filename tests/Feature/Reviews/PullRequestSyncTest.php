@@ -2,12 +2,14 @@
 
 use App\Events\PullRequestsChanged;
 use App\Http\Resources\ReviewListData;
+use App\Jobs\Reviews\SyncRepositoryPullRequestsJob;
 use App\Models\GitHubInstallationToken;
 use App\Models\PullRequest;
 use App\Models\Repository;
 use App\Models\User;
 use App\Providers\ChannelServiceProvider;
 use App\Services\Reviews\PullRequestSync;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 
@@ -25,6 +27,7 @@ beforeEach(function (): void {
     (new ChannelServiceProvider(app()))->boot();
     Event::fake([PullRequestsChanged::class]);
     $this->duringRead = fn () => null;
+    $this->errors = [];
     // The other handlers of these deliveries read from GitHub too.
     Http::fake(['api.github.com/repos/*' => Http::response([]), 'api.github.com/graphql' => function () {
         (test()->duringRead)();
@@ -32,7 +35,7 @@ beforeEach(function (): void {
         return Http::response(['data' => ['repository' => [
             'pullRequest' => test()->node,
             'pullRequests' => ['pageInfo' => ['hasNextPage' => false, 'endCursor' => null], 'nodes' => array_filter([test()->node])],
-        ]]]);
+        ]], ...test()->errors]);
     }]);
 });
 
@@ -167,4 +170,16 @@ it('keeps what a newer read stored when a slower one answers late', function ():
     app(PullRequestSync::class)->sync($this->repository, 7);
 
     expect(PullRequest::query()->sole()->state)->toBe('merged');
+});
+
+it('keeps the list and says that GitHub did not answer when a read fails', function (): void {
+    PullRequest::factory()->create(['repo' => 'api', 'number' => 3]);
+    answerWithPullRequestNode([]);
+    $this->errors = ['errors' => [['message' => 'Something went wrong']]];
+
+    expect(fn () => SyncRepositoryPullRequestsJob::dispatchSync($this->repository->id))->toThrow(RuntimeException::class, 'Something went wrong');
+
+    expect(PullRequest::query()->sole()->state)->toBe('open')
+        ->and(Cache::has(PullRequestSync::failedKey($this->repository)))->toBeTrue()
+        ->and($this->repository->refresh()->pull_requests_synced_at)->toBeNull();
 });
