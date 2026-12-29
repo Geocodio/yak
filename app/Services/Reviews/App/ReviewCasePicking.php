@@ -24,24 +24,27 @@ class ReviewCasePicking
 
     public function __construct(private readonly ReviewCopyCases $cases, private readonly AgentJobDispatcher $jobs) {}
 
-    /** Asks GitHub in a job which commit is the head, then picks the cases for it unless they exist. */
-    public function request(Repository $repository, int $number, bool $isAfterCommits = false): void
+    /**
+     * Asks GitHub in a job which commit is the head, then picks the cases for it unless Yak did that already. Every visit
+     * to a review comes here, so only `$isRetry`, a person who asks again, starts over after a failure.
+     */
+    public function request(Repository $repository, int $number, bool $isAfterCommits = false, bool $isRetry = false): void
     {
         if (! ReviewCopies::isEnabled() || ($isAfterCommits && ! ReviewCaseSet::query()->where('repository_id', $repository->id)->where('pr_number', $number)->exists())) {
             return;
         }
 
-        StartReviewCasesJob::dispatch($repository->id, $number)->delay($isAfterCommits ? now()->addMinutes(self::WAIT_AFTER_COMMITS_MINUTES) : null);
+        StartReviewCasesJob::dispatch($repository->id, $number, $isRetry)->delay($isAfterCommits ? now()->addMinutes(self::WAIT_AFTER_COMMITS_MINUTES) : null);
     }
 
     /**
      * Picks the cases for a commit once, or makes the one case that a person asked for.
      */
-    public function pick(Repository $repository, int $number, string $headSha, string $baseSha, ?User $person = null, ?string $request = null): ReviewCaseSet
+    public function pick(Repository $repository, int $number, string $headSha, string $baseSha, ?User $person = null, ?string $request = null, bool $isRetry = false): ReviewCaseSet
     {
-        return Cache::lock("review-cases:{$repository->id}:{$number}", 10)->block(5, function () use ($repository, $number, $headSha, $baseSha, $person, $request): ReviewCaseSet {
+        return Cache::lock("review-cases:{$repository->id}:{$number}", 10)->block(5, function () use ($repository, $number, $headSha, $baseSha, $person, $request, $isRetry): ReviewCaseSet {
             $of = ['repository_id' => $repository->id, 'pr_number' => $number, 'head_sha' => $headSha, 'user_id' => $person?->id];
-            $known = $person === null ? ReviewCaseSet::query()->where($of)->where('status', '!=', 'failed')->latest('id')->first() : null;
+            $known = $person === null ? ReviewCaseSet::query()->where($of)->when($isRetry, fn ($query) => $query->where('status', '!=', 'failed'))->latest('id')->first() : null;
 
             if ($known !== null) {
                 return $known;

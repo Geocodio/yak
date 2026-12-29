@@ -116,6 +116,19 @@ test('cases are picked once for a commit, again after new commits, and never for
     expect(ReviewCaseSet::query()->count())->toBe(0);
 });
 
+test('a visit to the review never starts a failed picking again, and "Try again" does', function (): void {
+    ReviewCaseSet::factory()->create(['repository_id' => $this->repository->id, 'status' => 'failed', 'error' => 'No case works.']);
+    $states = [];
+
+    foreach ([[], ['again' => true]] as $body) {
+        $this->actingAs($this->person)->postJson('/reviews/acme/widgets/7/app', $body)->assertOk();
+        app()->call([Queue::pushed(StartReviewCasesJob::class)->last(), 'handle']);
+        $states[] = ReviewCaseSet::query()->sole()->status;
+    }
+
+    expect($states)->toBe(['failed', 'picking']);
+});
+
 test('a person asks for a case in words, and only that person sees it', function (): void {
     ReviewCopy::factory()->running()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id]);
     $other = User::factory()->create();

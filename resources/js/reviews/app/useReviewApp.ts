@@ -23,6 +23,8 @@ export type ReviewApp = {
     error: string | null;
     /** Starts or wakes the copy. */
     openCopy: () => void;
+    /** Lets Yak pick the cases again after it found none. */
+    pickAgain: () => void;
     /** Takes the new commits, or tries again. */
     restart: () => void;
     choose: (row: ReviewCase, side: Side) => void;
@@ -131,6 +133,7 @@ export function useReviewApp({ repoSlug, number, userId }: { repoSlug: string; n
             setLoad((was) => (was === 'failed' ? 'loading' : was));
             void openCopy();
         },
+        pickAgain: () => void change('open', open.url(place), { again: true }),
         restart: () => void change('restart', restart.url(place)),
         choose: (row, side) => void change('choose', choose.url(place), { set: row.setId, key: row.key, side }),
         request: (words) => change('request', request.url(place), { request: words }),

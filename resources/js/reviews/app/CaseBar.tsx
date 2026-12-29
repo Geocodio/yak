@@ -78,7 +78,7 @@ export function CaseBar({ app, selected, side, hasTrouble, onChoose, onOpenPlace
             {state.picking.state === 'failed' && (
                 <p className="text-[12.5px] break-words text-body" data-testid="review-cases-failed">
                     Yak found no case that works. <span className="text-muted">{state.picking.error}</span>{' '}
-                    <button type="button" className={LINK} onClick={app.openCopy}>Try again</button>
+                    <button type="button" className={LINK} disabled={app.pending !== null} onClick={app.pickAgain}>Try again</button>
                 </p>
             )}
             {isWriting && <OwnCase app={app} onClose={() => setIsWriting(false)} />}

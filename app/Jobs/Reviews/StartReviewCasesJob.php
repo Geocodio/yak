@@ -18,7 +18,7 @@ class StartReviewCasesJob implements ShouldQueue
 
     public int $backoff = 30;
 
-    public function __construct(public int $repositoryId, public int $number) {}
+    public function __construct(public int $repositoryId, public int $number, public bool $isRetry = false) {}
 
     public function handle(ReviewPullRequest $pullRequests, ReviewCasePicking $picking): void
     {
@@ -35,6 +35,6 @@ class StartReviewCasesJob implements ShouldQueue
             return;
         }
 
-        $picking->pick($repository, $this->number, $pullRequest['headSha'], $pullRequest['baseSha']);
+        $picking->pick($repository, $this->number, $pullRequest['headSha'], $pullRequest['baseSha'], isRetry: $this->isRetry);
     }
 }

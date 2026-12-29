@@ -48,7 +48,7 @@ class ReviewAppController extends Controller
     {
         if (ReviewCopies::isEnabled()) {
             $this->copies->open($person, $request->repository(), $request->number());
-            $this->picking->request($request->repository(), $request->number());
+            $this->picking->request($request->repository(), $request->number(), isRetry: $request->boolean('again'));
         }
 
         return $this->state($request, $person);
@@ -114,7 +114,7 @@ class ReviewAppController extends Controller
             }
         }
 
-        $this->picking->request($request->repository(), $request->number());
+        $this->picking->request($request->repository(), $request->number(), isRetry: true);
 
         return $this->state($request, $person);
     }
