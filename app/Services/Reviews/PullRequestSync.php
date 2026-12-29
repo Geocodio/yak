@@ -37,6 +37,8 @@ class PullRequestSync
         $open = [];
         $cursor = null;
         $changed = false;
+        // Only one that was open before the read can have left it: a webhook may store a new one while the pages load.
+        $before = PullRequest::query()->open()->where('repo', $repository->slug)->pluck('number')->all();
 
         do {
             $page = $this->query($repository, 'pullRequests(states: OPEN, first: 50, after: $cursor) { pageInfo { hasNextPage endCursor } nodes { ' . self::FIELDS . ' } }', '$cursor: String', ['cursor' => $cursor])['pullRequests'];
@@ -50,7 +52,7 @@ class PullRequestSync
         } while ($page['pageInfo']['hasNextPage']);
 
         // One that is no longer listed was closed or merged while Yak did not hear of it.
-        $changed = PullRequest::query()->open()->where('repo', $repository->slug)->whereNotIn('number', $open)->update(['state' => 'closed']) > 0 || $changed;
+        $changed = PullRequest::query()->open()->where('repo', $repository->slug)->whereIn('number', array_diff($before, $open))->update(['state' => 'closed']) > 0 || $changed;
 
         $isFirst = $repository->pull_requests_synced_at === null;
         Repository::query()->withoutVisibilityScope()->whereKey($repository->id)->toBase()->update(['pull_requests_synced_at' => now()]);

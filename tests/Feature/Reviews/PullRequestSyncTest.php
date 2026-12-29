@@ -24,11 +24,16 @@ beforeEach(function (): void {
     $this->me = User::factory()->withGitHub(1, 'robin')->create();
     (new ChannelServiceProvider(app()))->boot();
     Event::fake([RemoteDataChanged::class]);
+    $this->duringRead = fn () => null;
     // The other handlers of these deliveries read from GitHub too.
-    Http::fake(['api.github.com/repos/*' => Http::response([]), 'api.github.com/graphql' => fn () => Http::response(['data' => ['repository' => [
-        'pullRequest' => test()->node,
-        'pullRequests' => ['pageInfo' => ['hasNextPage' => false, 'endCursor' => null], 'nodes' => [test()->node]],
-    ]]])]);
+    Http::fake(['api.github.com/repos/*' => Http::response([]), 'api.github.com/graphql' => function () {
+        (test()->duringRead)();
+
+        return Http::response(['data' => ['repository' => [
+            'pullRequest' => test()->node,
+            'pullRequests' => ['pageInfo' => ['hasNextPage' => false, 'endCursor' => null], 'nodes' => array_filter([test()->node])],
+        ]]]);
+    }]);
 });
 
 /**
@@ -144,4 +149,13 @@ it('keeps the pull requests of a deactivated repository fresh', function (): voi
     deliverPullRequestEvent('pull_request', ['action' => 'closed', 'pull_request' => ['number' => 7, 'html_url' => 'https://github.com/acme/api/pull/7', 'head' => ['sha' => 'head', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main']]]);
 
     expect(PullRequest::query()->sole()->state)->toBe('merged');
+});
+
+it('keeps a pull request open that was stored while the list was read', function (): void {
+    answerWithPullRequestNode([]);
+    $this->duringRead = fn () => PullRequest::factory()->create(['repo' => 'api', 'number' => 9]);
+
+    app(PullRequestSync::class)->syncRepository($this->repository);
+
+    expect(PullRequest::query()->sole()->state)->toBe('open');
 });
