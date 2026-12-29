@@ -193,6 +193,18 @@ it('tells Claude to carry on when the restarted runner already has the prompt in
         ->and(ThreadTurns::trackerFor($run)->state()['uuids'])->toBe([$run->prompt_uuid => 'completed', $continuation->uuid => 'sent']);
 });
 
+it('records the start of the turn when Claude starts on the message to carry on instead of the prompt', function () {
+    [$thread, $run, $commands] = startingRunnerTurn();
+    $thread->forceFill(['runner_generation' => 9, 'runner_state' => RunnerState::Busy, 'applied_generation' => 9])->save();
+    $commands->shouldReceive('turn')->once();
+    $uuid = app(RunnerRecovery::class)->sendContinuation($thread, $run);
+    ThreadTurns::trackUuid($run, $uuid);
+
+    app(ThreadDriver::class)->handle(app(BrokerStreams::class)->pushOut('threads:' . $thread->id, 9, 41, ['type' => 'command_lifecycle', 'command_uuid' => $uuid, 'state' => 'started']));
+
+    expect($run->refresh()->agent_started_at)->not->toBeNull();
+});
+
 it('raises an alarm when a runner never says it started', function () {
     Exceptions::fake();
     [$thread, , $commands] = startingRunnerTurn();

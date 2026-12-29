@@ -397,3 +397,12 @@ test('environment note lists gitignored files the conversation touched', functio
 
     expect(end($exec)['stdin'])->toContain('## Missing gitignored files')->toContain('- .env');
 });
+
+test('a failure with a very long message still blocks the thread', function () {
+    $this->mock(TeleportWorktrees::class)->shouldReceive('markMissing')->andThrow(new RuntimeException(str_repeat('é', 40_000)));
+    $thread = destroyedThread();
+
+    expect(app(SandboxRestorer::class)->restore($thread))->toBeFalse()
+        ->and($thread->fresh()->blocked_reason)->toBe(ThreadBlockReason::RestoreFailed)
+        ->and(strlen((string) $thread->restoreSteps()->first()->error))->toBeLessThanOrEqual(65535);
+});

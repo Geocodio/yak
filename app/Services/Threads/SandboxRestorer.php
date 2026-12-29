@@ -36,6 +36,9 @@ class SandboxRestorer
 {
     private const OUTPUT_LIMIT = 65536;
 
+    /** The most bytes the TEXT column of a step's error holds: MariaDB refuses a longer value. */
+    private const ERROR_LIMIT = 65535;
+
     /** @var list<string> */
     private array $secrets = [];
 
@@ -66,7 +69,7 @@ class SandboxRestorer
                 $ran = $this->perform($step, $thread);
                 $step->update(['status' => $ran ? RestoreStepStatus::Succeeded : RestoreStepStatus::Skipped, 'finished_at' => now()]);
             } catch (Throwable $exception) {
-                $step->update(['status' => RestoreStepStatus::Failed, 'error' => $this->scrub($exception->getMessage()), 'finished_at' => now()]);
+                $step->update(['status' => RestoreStepStatus::Failed, 'error' => mb_strcut($this->scrub($exception->getMessage()), 0, self::ERROR_LIMIT), 'finished_at' => now()]);
                 $thread->update(['blocked_reason' => ThreadBlockReason::RestoreFailed, 'blocked_at' => $thread->blocked_at ?? now()]);
 
                 return false;
