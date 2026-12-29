@@ -90,6 +90,10 @@ class SshWake
             : $thread;
         $reference = SandboxReference::of($holder);
 
-        return $holder->sandbox_ip ?? ($reference->isLocal() ? null : $this->containers->resolveContainerIp((string) $reference));
+        if ($holder->sandbox_ip === null && ! $reference->isLocal()) {
+            $holder->forceFill(['sandbox_ip' => $this->containers->resolveContainerIp((string) $reference)])->saveQuietly();
+        }
+
+        return $holder->sandbox_ip;
     }
 }

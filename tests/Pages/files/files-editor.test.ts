@@ -90,6 +90,34 @@ test('keeps the edit and says so when the thread closed meanwhile', async ({ yak
     await expect(page.getByTestId('file-save-state')).toHaveText('Unsaved');
 });
 
+const silent = { status: 503, json: { error: 'server_unreachable', message: 'The server of this sandbox does not answer. Try again in a minute.' } };
+
+test('says in the tree that the server of the sandbox does not answer, also when the sandbox was waking before', async ({ yak, page }) => {
+    let isSilent = false;
+    yak.answer('GET', '/threads/thread01/files', () => (isSilent ? silent : { status: 409, json: { state: 'waking' } }));
+    await yak.open('thread/files/editor', undefined, filesTab);
+    await expect(page.getByTestId('files-state-waking')).toBeVisible();
+
+    isSilent = true;
+    await page.getByTestId('files-scope-sandbox').click();
+
+    await expect(page.getByTestId('files-tree')).toContainText(silent.json.message);
+    await expect(page.getByTestId('files-state-waking')).toHaveCount(0);
+});
+
+test('says that a file did not open because the server of the sandbox does not answer, until it opens', async ({ yak, page }) => {
+    serveFile(yak);
+    yak.answer('GET', '/threads/thread01/files/content', silent);
+    await yak.open('thread/files/editor', undefined, filesTab);
+
+    await page.getByTestId('files-tree-item').click();
+    await expect(page.getByTestId('files-open-error')).toHaveText(silent.json.message);
+
+    serveFile(yak);
+    await openFile(page);
+    await expect(page.getByTestId('files-open-error')).toHaveCount(0);
+});
+
 test('names the file and the real limit when a file is too large', async ({ yak, page }) => {
     serveFile(yak, { ...file, isTooLarge: true, size: 2_000_000, content: null });
     await yak.open('thread/files/editor', undefined, filesTab);

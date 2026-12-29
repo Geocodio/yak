@@ -44,6 +44,9 @@ func TestReplyAddressIsDialedOnlyInsideARunnerNetwork(t *testing.T) {
 		{"unlisted network", str("10.103.0.5"), ""},
 		{"loopback", str("127.0.0.1"), ""},
 		{"IPv6", str("fd00::5"), ""},
+		{"IPv4-mapped runner address", str("::ffff:10.101.0.5"), "10.101.0.5:22"},
+		{"IPv4-mapped runner gateway", str("::ffff:10.101.0.1"), ""},
+		{"IPv4-mapped unlisted address", str("::ffff:127.0.0.1"), ""},
 		{"a name", str("sandbox.example"), ""},
 		{"empty", str(""), ""},
 	}

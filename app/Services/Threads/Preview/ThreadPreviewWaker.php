@@ -50,10 +50,8 @@ class ThreadPreviewWaker
             return $unwakeable;
         }
 
-        // Its address leads nowhere, and the proxy would wait for it.
+        // Its address leads nowhere, and a queued wake would only fail: the next visit asks again.
         if (! $this->servers->isReachable($thread->sandboxServer())) {
-            WakeThreadPreviewJob::dispatch($thread->id, $retryFailure);
-
             return PreviewWakeOutcome::failing(SandboxServerUnreachable::SENTENCE);
         }
 

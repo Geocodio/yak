@@ -9,7 +9,7 @@ use App\Exceptions\DeploymentStartTimeoutException;
 use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\SandboxServerUnreachable;
 use App\Jobs\StartQueuedRequestsAfterWakeJob;
-use App\Jobs\Threads\WakeThreadPreviewJob;
+use App\Jobs\WakeThreadSandboxJob;
 use App\Models\ClaudeAccount;
 use App\Models\ClaudeAccountRoute;
 use App\Models\TaskAttachment;
@@ -161,8 +161,11 @@ describe('the wake answer', function () {
         reachableServer('runner-1');
         Process::fake(['*' => Process::result('yak-thread-5,10.101.0.5 (eth0)')]);
 
-        wakeForProxy(runnerThread(['sandbox_ip' => null]))->assertJson(['state' => 'ready', 'address' => '10.101.0.5']);
-        Process::assertRan('incus list runner-1: yak-thread-5 -c n,4 -f csv');
+        $thread = runnerThread(['sandbox_ip' => null]);
+
+        wakeForProxy($thread)->assertJson(['state' => 'ready', 'address' => '10.101.0.5']);
+        wakeForProxy($thread)->assertJson(['state' => 'ready', 'address' => '10.101.0.5']);
+        Process::assertRanTimes(fn ($process): bool => $process->command === 'incus list runner-1: yak-thread-5 -c n,4 -f csv', 1);
     });
 
     it('lets the proxy wait when the address cannot be found', function () {
@@ -216,13 +219,13 @@ describe('a server that does not answer', function () {
             ->assertStatus(503)->assertJson(['error' => 'server_unreachable']);
     })->with([ThreadSandboxState::Running, ThreadSandboxState::Stopped]);
 
-    it('fails a preview at once and checks again in the background', function () {
+    it('fails a preview at once and queues no wake that would only fail', function () {
         Queue::fake();
 
         $outcome = app(ThreadPreviewWaker::class)->requestWake($this->thread);
 
         expect($outcome->state)->toBe('failing')->and($outcome->error)->toBe(SandboxServerUnreachable::SENTENCE);
-        Queue::assertPushed(WakeThreadPreviewJob::class);
+        Queue::assertNothingPushed();
     });
 
     it('answers the file browser with a sentence', function (string $method, string $path, array $data) {
@@ -231,8 +234,28 @@ describe('a server that does not answer', function () {
     })->with([
         'list' => ['GET', 'files?scope=repo', []],
         'read' => ['GET', 'files/content?scope=repo&path=a.txt', []],
+        'image' => ['GET', 'files/image?scope=repo&path=a.png', []],
         'save' => ['PUT', 'files/content', ['scope' => 'repo', 'path' => 'a.txt', 'content' => 'x', 'base_sha256' => str_repeat('a', 64)]],
     ]);
+
+    it('wakes no sleeping sandbox for the file browser, on the web and in the app', function (ThreadSandboxState $state) {
+        Queue::fake();
+        $user = User::factory()->create();
+        $this->thread->forceFill(['sandbox_state' => $state])->save();
+
+        $this->actingAs($user)->getJson("/threads/{$this->thread->public_id}/files?scope=repo")
+            ->assertStatus(503)->assertExactJson(['error' => 'server_unreachable', 'message' => SandboxServerUnreachable::SENTENCE]);
+        $this->getJson(appThreadPath($this->thread, '/files?scope=repo'), phoneHeadersFor($user))
+            ->assertStatus(503)->assertJson(['error' => 'unavailable']);
+        Queue::assertNotPushed(WakeThreadSandboxJob::class);
+    })->with([ThreadSandboxState::Stopped, ThreadSandboxState::Paused]);
+
+    it('still says that a removed sandbox was removed', function () {
+        $this->thread->forceFill(['sandbox_state' => ThreadSandboxState::Destroyed])->save();
+
+        $this->actingAs(User::factory()->create())->getJson("/threads/{$this->thread->public_id}/files?scope=repo")
+            ->assertStatus(409)->assertJson(['state' => 'destroyed']);
+    });
 
     it('fails a read and a save of a file', function () {
         expect(fn () => app(SandboxFiles::class)->read($this->thread, FileScope::Repository, 'a.txt'))->toThrow(SandboxServerUnreachable::class)
@@ -244,7 +267,8 @@ describe('a server that does not answer', function () {
         $attachment = TaskAttachment::factory()->create();
         Storage::disk('artifacts')->put($attachment->disk_path, 'x');
 
-        expect(fn () => (new TaskAttachmentStager(ThreadShell::for($this->thread)))->stage('ignored', [$attachment]))->toThrow(SandboxServerUnreachable::class);
+        expect(fn () => (new TaskAttachmentStager(ThreadShell::for($this->thread)))->stage('ignored', [$attachment]))
+            ->toThrow(SandboxServerUnreachable::class, SandboxServerUnreachable::SENTENCE);
     });
 
     it('fails the pull of shared files instead of leaving them out', function () {

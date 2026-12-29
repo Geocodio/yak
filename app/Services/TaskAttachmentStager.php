@@ -25,6 +25,8 @@ class TaskAttachmentStager
      * that fails to copy is logged and left out rather than failing the run.
      *
      * @param  array<int, TaskAttachment>  $attachments
+     *
+     * @throws SandboxServerUnreachable when the server of the sandbox does not answer
      */
     public function stage(string $containerName, array $attachments): string
     {
@@ -49,8 +51,8 @@ class TaskAttachmentStager
 
                 $staged[] = ['path' => $remotePath, 'attachment' => $attachment];
             } catch (SandboxServerUnreachable $unreachable) {
-                // Left out here, the files would be missing for good: the message waits for the server instead.
-                throw $unreachable;
+                // No file can be copied, so the start fails instead of going on without them. Its message reaches the person.
+                throw new SandboxServerUnreachable(SandboxServerUnreachable::SENTENCE, previous: $unreachable);
             } catch (\Throwable $e) {
                 Log::channel('yak')->warning('Could not stage attachment into sandbox', [
                     'container' => $containerName,
