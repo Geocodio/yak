@@ -18,6 +18,7 @@ import { routeCount } from '@/components/accounts/routing/routes';
 import { StopBanners } from '@/components/accounts/routing/StopBanners';
 import { useRouting } from '@/components/accounts/routing/useRouting';
 import { TeleportSetupDialog } from '@/components/teleport/TeleportSetupDialog';
+import { AppLayout } from '@/layouts/AppLayout';
 import { SettingsLayout } from '@/layouts/SettingsLayout';
 import { usage } from '@/routes';
 import type { PageProps } from '@/types/shared';
@@ -213,4 +214,4 @@ export default function ClaudeAccounts({ accounts, yakAccounts, routing: savedRo
     );
 }
 
-ClaudeAccounts.layout = (page: ReactNode) => <SettingsLayout slug="claude-accounts">{page}</SettingsLayout>;
+ClaudeAccounts.layout = (page: ReactNode) => <AppLayout><SettingsLayout slug="claude-accounts">{page}</SettingsLayout></AppLayout>;

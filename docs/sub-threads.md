@@ -120,7 +120,7 @@ The parent's conversation shows what was said between the threads: the brief, me
 
 ## Waiting for a place
 
-A thread that waits for a free sandbox says so from the first second: "2nd in line of 3, waiting for 6m", and which threads run now (a thread you cannot open shows no title). **Run next** moves it to the front of the line and keeps the next free place for it. It never stops another thread. Anyone who can drive the thread may press it, and a second press changes nothing.
+A thread that waits for a free sandbox says so from the first second: "2nd in line for a sandbox". Below that it lists the awake sandboxes, the one that frees first on top. Select a row to open its thread (a thread you cannot open shows no title). **Run next** moves it to the front of the line and keeps the next free place for it. It never stops another thread. Anyone who can drive the thread may press it, and a second press changes nothing.
 
 ## Controls
 

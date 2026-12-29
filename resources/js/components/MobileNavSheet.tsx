@@ -3,7 +3,7 @@ import { Link, usePage } from '@inertiajs/react';
 import { LogOut, Smartphone, Sparkles, SquareKanban, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { MobileSectionSwitcher } from '@/components/shell/MobileSectionSwitcher';
-import { SectionPanel } from '@/components/shell/SectionPanel';
+import { SettingsPanel } from '@/components/shell/SettingsPanel';
 import { sectionForUrl, type RailSection } from '@/components/shell/sections';
 import { threadIdOfUrl } from '@/components/shell/threadUrl';
 import { ThreadListPanel } from '@/components/shell/ThreadListPanel';
@@ -25,7 +25,7 @@ import type { SharedProps } from '@/types/shared';
  * swipe-to-dismiss still tracks the right edge). The button in a thread's header and the tab bar's More slot
  * open it. The top padding clears the status bar when Yak runs from the home
  * screen under `viewport-fit=cover`. The sheet holds the same section panels as
- * the desktop sidebar in touch sizing, behind a four-icon switcher; the thread
+ * the desktop sidebar in touch sizing, behind a switcher; the thread
  * list's search field replaces the old standalone search button.
  */
 export function MobileNavSheet() {
@@ -44,7 +44,7 @@ export function MobileNavSheet() {
     useEffect(() => {
         const onOpen = () => {
             // From the tab bar this is "More": the threads have their own tab there.
-            setPicked(threadIdOfUrl(url) === null && sectionForUrl(url) === 'threads' ? 'operations' : null);
+            setPicked(threadIdOfUrl(url) === null && sectionForUrl(url) === 'threads' ? 'settings' : null);
             setOpen(true);
         };
         window.addEventListener('yak:open-nav', onOpen);
@@ -77,7 +77,7 @@ export function MobileNavSheet() {
             </div>
             <MobileSectionSwitcher active={active} onSelect={setPicked} />
             <div className="-mx-2 flex min-h-0 flex-1 flex-col overflow-y-auto">
-                {active === 'threads' ? <ThreadListPanel touch /> : <SectionPanel section={active} touch onNavigate={() => setOpen(false)} />}
+                {active === 'threads' ? <ThreadListPanel touch /> : <SettingsPanel touch onNavigate={() => setOpen(false)} />}
             </div>
             {props.nav?.hasLinearTickets && (
                 // Home on a phone is the thread list, so the tickets are reached on the page of a new thread.

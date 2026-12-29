@@ -1,6 +1,6 @@
 import { Link, usePage } from '@inertiajs/react';
 import { BrandMarkIcon, Menu, Tooltip, cn } from '@geocodio/console-ui';
-import { BookOpen, Eye, House, Layers, Lightbulb, PanelLeftOpen, LayoutList, LogOut, Settings as SettingsIcon, Gauge, Smartphone, Sparkles, Zap } from 'lucide-react';
+import { BookOpen, Eye, House, Lightbulb, PanelLeftOpen, LayoutList, LogOut, Settings as SettingsIcon, Smartphone, Sparkles, Zap } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { YakButton } from '@/ask/YakButton';
 import type { RailPage, RailSection } from '@/components/shell/sections';
@@ -16,8 +16,6 @@ import { useBadgeCount } from '@/components/shell/useThreadList';
 
 export const SECTION_ICONS: Record<RailSection, { label: string; icon: ComponentType<{ size?: number }> }> = {
     threads: { label: 'Threads', icon: LayoutList },
-    operations: { label: 'Operations', icon: Layers },
-    insights: { label: 'Insights', icon: Gauge },
     settings: { label: 'Settings', icon: SettingsIcon },
 };
 
@@ -103,8 +101,6 @@ export function IconRail({ active, railPage = null, onSelect, onShowThreads }: {
             <RailLink href={ideas.url()} label="Ideas" icon={Lightbulb} active={railPage === 'ideas'} dotLabel={props.hasAwakeIdea === true ? 'One is back today' : undefined} testId="rail-ideas" />
             <RailLink href={automationsIndex.url()} label="Automations" icon={Zap} active={railPage === 'automations'} testId="rail-automations" />
             <RailLink href={observations.url()} label="Observations" icon={Eye} active={railPage === 'observations'} testId="rail-observations" />
-            <RailButton section="insights" active={active === 'insights'} onSelect={onSelect} />
-            <RailButton section="operations" active={active === 'operations'} onSelect={onSelect} />
             <div className="mt-auto flex flex-col items-center gap-2">
                 <Tooltip label="What's new" side="right">
                     <Link href={changelog.url()} aria-label="What's new" aria-current={isChangelog ? 'page' : undefined} className={railControl(isChangelog)} data-testid="rail-changelog">

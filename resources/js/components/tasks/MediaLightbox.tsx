@@ -55,6 +55,29 @@ function TextPreview({ url, fileName }: { url: string; fileName: string }) {
     );
 }
 
+function ImagePreview({ item }: { item: MediaItem }) {
+    const [state, setState] = useState<'loading' | 'shown' | 'failed'>('loading');
+
+    if (state === 'failed') {
+        return (
+            <p role="alert" className="m-0 rounded-card border border-hair bg-panel p-5 text-[13px] text-body shadow-overlay" data-testid="media-lightbox-image-failed">
+                This image could not be loaded.
+            </p>
+        );
+    }
+
+    return (
+        <>
+            {state === 'loading' && (
+                <p role="status" className="pointer-events-none absolute m-0 rounded-pill bg-black/40 px-3 py-1 text-[12px] text-white/90" data-testid="media-lightbox-image-loading">
+                    Loading…
+                </p>
+            )}
+            <img src={item.url} alt={item.caption ?? ''} onLoad={() => setState('shown')} onError={() => setState('failed')} className="max-h-full max-w-full rounded-card object-contain shadow-overlay" />
+        </>
+    );
+}
+
 function Preview({ item }: { item: MediaItem }) {
     switch (item.kind) {
         case 'video':
@@ -85,7 +108,7 @@ function Preview({ item }: { item: MediaItem }) {
         case 'text':
             return <TextPreview url={item.url} fileName={item.fileName ?? item.caption ?? 'file.txt'} />;
         default:
-            return <img src={item.url} alt={item.caption ?? ''} className="max-h-full max-w-full rounded-card object-contain shadow-overlay" />;
+            return <ImagePreview item={item} />;
     }
 }
 
@@ -125,8 +148,9 @@ export function MediaLightbox({
                 onIndexChange(Math.max(0, index - 1));
             }
         };
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
+        // The dialog stops arrow keys from bubbling to the window, so this listens on the way down.
+        window.addEventListener('keydown', onKey, true);
+        return () => window.removeEventListener('keydown', onKey, true);
     }, [open, index, media, onIndexChange]);
 
     if (!open || !media) {

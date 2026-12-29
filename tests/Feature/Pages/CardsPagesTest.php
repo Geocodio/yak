@@ -267,15 +267,16 @@ $notices = [
     },
     'waiting-for-sandbox' => function () {
         config(['yak.threads.awake_cap' => 2, 'yak.threads.person_awake_cap' => 5, 'yak.threads.eviction_grace_minutes' => 10]);
-        Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'c-1']);
-        Thread::factory()->paused()->create(['last_activity_at' => now()->subMinutes(3)]);
+        $running = Thread::factory()->create(['public_id' => 'thread02', 'title' => 'Speed up the search', 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'c-1']);
+        TaskRun::factory()->create(['thread_id' => $running->id, 'turn_state' => TurnState::Running, 'started_at' => now()->subMinutes(8)]);
+        Thread::factory()->paused()->create(['public_id' => 'thread03', 'title' => 'Update the billing docs', 'last_activity_at' => now()->subMinutes(3)]);
         Thread::factory()->create(['owner_user_id' => test()->jane->id, 'blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => now()->subMinutes(5)]);
 
         return savedBlockedThread(ThreadBlockReason::WaitingForSandbox, ['claude_account_id' => ClaudeAccount::factory()->create(['name' => 'Work', 'max_concurrent_turns' => 2])->id]);
     },
     'waiting-for-share' => function () {
         config(['yak.threads.awake_cap' => 8, 'yak.threads.person_awake_cap' => 1]);
-        Thread::factory()->paused()->create(['owner_user_id' => test()->jane->id, 'last_activity_at' => now()->subMinutes(2)]);
+        Thread::factory()->paused()->create(['public_id' => 'thread02', 'title' => 'Update the billing docs', 'owner_user_id' => test()->jane->id, 'last_activity_at' => now()->subMinutes(2)]);
 
         Thread::factory()->create(['owner_user_id' => test()->priya->id, 'blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => now()]);
 

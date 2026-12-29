@@ -67,7 +67,7 @@ test.describe('teleport', () => {
             props.queuedMessages = savedPage('thread/queue/waiting').props.queuedMessages;
         });
 
-        await expect(page.getByTestId('teleport-card')).toContainText('They wait until the thread is back.');
+        await expect(page.getByTestId('thread-queued-messages')).toContainText('waits until the thread is back');
         await expect(page.getByTestId('thread-queued-messages')).toContainText('add docs afterwards');
         await page.getByTestId('queued-message-remove-1').click();
         await yak.waitForSent('DELETE', '/threads/thread01/queued-messages/1');
