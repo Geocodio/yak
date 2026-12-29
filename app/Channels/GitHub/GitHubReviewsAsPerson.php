@@ -75,7 +75,7 @@ class GitHubReviewsAsPerson
                 reviewRequests(first: 50) { nodes { requestedReviewer { __typename ... on User { login name avatarUrl } ... on Bot { login avatarUrl } ... on Team { name } } } }
                 mine: reviews(last: 1, author: $login, states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED]) { nodes { state submittedAt url commit { oid } } }
                 commits(last: 100) { nodes { commit { oid messageHeadline committedDate author { name user { login name } } parents(first: 1) { nodes { oid } } } } }
-                head: commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { __typename ... on CheckRun { name status conclusion detailsUrl } ... on StatusContext { context state targetUrl } } } } } } }
+                head: commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { __typename ... on CheckRun { name status conclusion detailsUrl checkSuite { app { slug } workflowRun { event workflow { name } } } } ... on StatusContext { context state targetUrl } } } } } } }
                 ' . self::FILES . ' ' . self::THREADS . '
             } } }', [...$variables, 'login' => $login, 'files' => null, 'threads' => null], 'repository.pullRequest');
         } catch (GitHubRequestFailed $failure) {
@@ -121,8 +121,7 @@ class GitHubReviewsAsPerson
             'additions' => (int) $found['additions'],
             'deletions' => (int) $found['deletions'],
             'fileCount' => (int) $found['changedFiles'],
-            // A check that ran again is in the list twice: the last one counts.
-            'checks' => array_values(array_column(array_map(self::check(...), $found['head']['nodes'][0]['commit']['statusCheckRollup']['contexts']['nodes'] ?? []), null, 'name')),
+            'checks' => self::checks($found['head']['nodes'][0]['commit']['statusCheckRollup']['contexts']['nodes'] ?? []),
             'reviewers' => self::reviewers($found),
             'needsApproval' => ($found['reviewDecision'] ?? null) === 'REVIEW_REQUIRED',
             'commits' => array_values(array_map(fn (array $node): array => [
@@ -324,6 +323,26 @@ class GitHubReviewsAsPerson
         $login = (string) ($actor['login'] ?? 'ghost');
 
         return ['login' => $login, 'name' => (string) ($actor['name'] ?? $login), 'avatarUrl' => $actor['avatarUrl'] ?? null, 'isBot' => ($actor['__typename'] ?? null) === 'Bot'];
+    }
+
+    /**
+     * A check that ran again is in the list twice: the last one counts. Two workflows or apps can each have a check with
+     * the same name, and so can one workflow that runs for two events: those all count.
+     *
+     * @param  list<array<string, mixed>>  $contexts
+     * @return list<array{name: string, state: 'passing'|'failing'|'running'|'skipped', url: ?string}>
+     */
+    private static function checks(array $contexts): array
+    {
+        $checks = [];
+
+        foreach ($contexts as $context) {
+            $suite = $context['checkSuite'] ?? null;
+            $check = self::check($context);
+            $checks[json_encode([$suite['app']['slug'] ?? null, $suite['workflowRun']['workflow']['name'] ?? null, $suite['workflowRun']['event'] ?? null, $check['name']])] = $check;
+        }
+
+        return array_values($checks);
     }
 
     /**
