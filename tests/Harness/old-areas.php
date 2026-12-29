@@ -38,7 +38,6 @@ return [
     'Feature/GitHub',
     'Feature/HealthCheck',
     'Feature/Home',
-    'Feature/Http',
     'Feature/Ideas',
     'Feature/Infra',
     'Feature/Jobs',
