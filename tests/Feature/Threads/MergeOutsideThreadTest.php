@@ -136,7 +136,6 @@ it('keeps the rules for a pull request that no thread holds', function (array $p
 })->with([
     'an approval is required' => [['reviewDecision' => 'REVIEW_REQUIRED', 'viewerCanMergeAsAdmin' => true], 'held', 'approval_needed'],
     'a conflict' => [['mergeStateStatus' => 'DIRTY'], 'held', 'conflicts'],
-    'a comment before the first check' => [['comments' => ['nodes' => [['createdAt' => '2099-01-01T00:00:00Z', 'url' => null, 'bodyText' => 'Wait', 'author' => ['login' => 'sam']]]]], 'paused', 'comment'],
     'already merged' => [['state' => 'MERGED'], 'cancelled', 'merged_elsewhere'],
 ]);
 
@@ -408,4 +407,14 @@ it('goes on with the merge when the thread that holds the pull request is delete
 
     expect(ArmedMerge::query()->sole()->thread_repository_id)->toBeNull()
         ->and(checkOutsideMerge()->state)->toBe('merged');
+});
+
+it('counts a comment from between the request and the first check, which pins the commit', function () {
+    [$thread, $priya] = outsideMergeWorld();
+    askOutsideMerge($thread, $priya, ['repo' => 'acme/web', 'number' => 42]);
+    $comment = ['createdAt' => now()->addMinute()->toIso8601ZuluString(), 'url' => null, 'bodyText' => 'Wait', 'author' => ['login' => 'sam']];
+    Http::fake(['api.github.com/graphql' => Http::response(outsideMergeAnswer(['comments' => ['nodes' => [$comment]]]))]);
+    $this->travel(2)->minutes();
+
+    expect(checkOutsideMerge()->only('state', 'reason'))->toBe(['state' => 'paused', 'reason' => 'comment']);
 });
