@@ -127,6 +127,8 @@ class VisibilityRoutes
         'threads.pull-requests.armed-merge.store' => ['POST', '/threads/{thread}/pull-requests/{row}/armed-merge', ['head_sha' => 'abc1234'], 422],
         'threads.pull-requests.armed-merge.destroy' => ['DELETE', '/threads/{thread}/pull-requests/{row}/armed-merge', [], 404],
         'threads.pull-requests.armed-merge.address' => ['POST', '/threads/{thread}/pull-requests/{row}/armed-merge/address', [], 422],
+        'threads.armed-merges.destroy' => ['DELETE', '/threads/{thread}/armed-merges/1', [], 404],
+        'threads.armed-merges.again' => ['POST', '/threads/{thread}/armed-merges/1/again', ['head_sha' => 'abc1234'], 422],
         'threads.preview.status' => ['GET', '/threads/{thread}/preview/status'],
         'threads.preview.heartbeat' => ['POST', '/threads/{thread}/preview/heartbeat'],
         'threads.preview.restore' => ['POST', '/threads/{thread}/preview/restore', [], 202],

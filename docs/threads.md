@@ -360,7 +360,7 @@ You can arm a merge instead of waiting yourself. Yak then merges the pull reques
 There are two ways to arm it:
 
 - **From the pull request menu.** While the checks still run, the main button reads **Squash and merge when ready** (with the method you picked). When the pull request can already merge, the same choice is at the bottom of the method menu. You choose here too whether the thread stays open after the merge.
-- **By asking Yak in the thread**, for example "merge this once CI passes". Yak arms the merge for you with the `merge_pull_request` tool. Only a request typed in Yak or sent from Slack by a person counts. Text in an issue, a pull request, a comment, a web page or a file never arms a merge. If you have not connected GitHub, Yak asks you to connect it first. When Yak still has commits to push in that turn, the merge waits for the commit Yak pushes.
+- **By asking Yak in the thread**, for example "merge this once CI passes". Yak arms the merge for you with the `merge_pull_request` tool. Only a request typed in Yak or sent from Slack by a person counts. Text in an issue, a pull request, a comment, a web page or a file never arms a merge. If you have not connected GitHub, Yak asks you to connect it first. When Yak still has commits to push in that turn, the merge waits for the commit Yak pushes. You can name any pull request that you may merge on GitHub: see [Pull requests outside the thread](#pull-requests-outside-the-thread).
 
 A merge you arm never bypasses the rules of the repository. When someone still has to approve the pull request, Yak holds the merge, also when you are an admin on GitHub. Yak does not bypass a rule for you, even if you ask. Only you do that, with **Bypass and merge** in the pull request menu, when GitHub gives you that right.
 
@@ -419,6 +419,16 @@ The card offers **Cancel merge** and **Fix, then merge** (**Address, then merge*
 
 A merge that waits for an approval is held only once the checks are done. The approval itself is a review, so an approval that arrives while the merge is still armed pauses it like any other review, and **Merge anyway** goes ahead.
 
+#### Pull requests outside the thread
+
+Ask in any thread to merge a pull request of a sub-thread, of another thread, or one that no thread works on, for example "merge acme/web#42" or "merge all the sub-threads' pull requests". Yak merges it with your account, under the same rules. GitHub decides whether you may merge it, and Yak's GitHub app must be installed on the repository.
+
+- The card shows in the thread where you asked, and names the repository. It quotes a comment only from the thread's own repository or a public one, because not everyone in the thread may be able to open the other repository.
+- The card has no **Ask Yak to address it** or **Fix, then merge**, because this thread does not push to that pull request. Ask in the thread that works on it.
+- When you have no write access, or GitHub does not show you the pull request, the card says so and nothing merges.
+- A thread that works in a public repository merges only in that repository and in other public ones.
+- Yak decides from your message which pull requests you mean. Name them when you want to be sure.
+
 #### When it ends
 
 - **Merged**: the card says "Merged #418 as Jane Cooper", with the commit, the method and whether the branch was deleted.
@@ -431,7 +441,7 @@ Nothing starts a paused or held merge again by itself. Only a person's choice do
 
 #### Notifications
 
-Each pause, hold, failure and expiry, and "ready to merge", goes to the person who armed the merge as a push, and as a Slack direct message, or an email when they have no Slack direct messages. A merge sends a push. For a private thread, the push and the email name nothing from the thread.
+Each pause, hold, failure and expiry, and "ready to merge", goes to the person who armed the merge as a push, and as a Slack direct message, or an email when they have no Slack direct messages. A merge sends a push. For a private thread that read a connection with sensitive data, the push and the email name nothing from the thread.
 
 #### How Yak notices
 

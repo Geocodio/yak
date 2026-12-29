@@ -203,4 +203,21 @@ test.describe('merge when ready', () => {
         await expect(card).toContainText('Merged #418 as Mathias');
         await expect(card.getByRole('button')).toHaveCount(0);
     });
+
+    test('the card of a pull request outside the thread names its repository, and merges anyway or cancels without a row', async ({ yak, page }) => {
+        await yak.open('thread/pull-request-menu/one-clean');
+        const outside = (overrides: Record<string, unknown>) => armed({ rowId: 0, repo: 'acme/web', number: 42, isOutside: true, ...overrides });
+        yak.answer('POST', '/threads/thread01/armed-merges/5/again', () => ({ status: 201, json: outside({ id: 6 }) }));
+        yak.answer('DELETE', '/threads/thread01/armed-merges/5', () => ({ status: 200, json: outside({ state: 'cancelled', reason: 'by_person' }) }));
+
+        yak.append('armed_merge', outside({ state: 'paused', reason: 'comment', detail: { author: 'sam', excerpt: 'Wait', url: null, reviewState: null, count: 1 } }));
+        const card = page.getByTestId('armed-merge-card');
+        await expect(card).toContainText('Merge of acme/web#42 paused');
+        await expect(card.getByTestId('armed-merge-address')).toHaveCount(0);
+        await card.getByTestId('armed-merge-merge_anyway').click();
+        expect((await yak.waitForSent('POST', '/threads/thread01/armed-merges/5/again')).body).toEqual({ head_sha: HEAD });
+
+        await card.getByTestId('armed-merge-cancel').click();
+        await yak.waitForSent('DELETE', '/threads/thread01/armed-merges/5');
+    });
 });

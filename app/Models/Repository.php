@@ -504,6 +504,12 @@ class Repository extends Model
         return $this->github_visibility === null || $this->github_visibility === GitHubVisibility::Public;
     }
 
+    /** Whether GitHub said that the repository is public. An unknown repository or visibility is not enough. */
+    public static function isKnownPublic(string $slug): bool
+    {
+        return self::query()->where('slug', $slug)->first()?->github_visibility === GitHubVisibility::Public;
+    }
+
     /**
      * Whether Yak has not learned the visibility yet, so that the limits of a public repo apply without GitHub saying public.
      */
