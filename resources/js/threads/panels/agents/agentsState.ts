@@ -9,9 +9,14 @@ export type AgentListRow = { agent: AgentRowData; depth: number; parent: AgentRo
 
 /**
  * Whether the page's row is newer than the feed's. Progress is not stored, so a feed that replays its history can still
- * hold the row of the start event while the page was loaded with everything since.
+ * hold the row of the start event while the page was loaded with everything since. A resumed agent starts again under
+ * the same id with a later start time, so a row of an earlier run is always behind.
  */
 function isBehind(live: ThreadAgent, loaded: ThreadAgent): boolean {
+    if ((live.startedAt ?? '') < (loaded.startedAt ?? '')) {
+        return true;
+    }
+
     return (
         live.status === 'running' &&
         live.startedAt === loaded.startedAt &&
