@@ -17,7 +17,7 @@ class PrepareAskSandboxJob implements ShouldQueue
 
     public int $timeout = 600;
 
-    public function __construct(public readonly int $personId, public readonly int $repositoryId)
+    public function __construct(public readonly int $personId, public readonly int $repositoryId, public readonly int $pullRequest = 0, public readonly ?string $headSha = null)
     {
         $this->onQueue('yak-ask');
     }
@@ -28,7 +28,7 @@ class PrepareAskSandboxJob implements ShouldQueue
         $repository = Repository::query()->find($this->repositoryId);
 
         if ($person !== null && $repository !== null) {
-            $sandboxes->sandboxFor($person, $repository);
+            $sandboxes->sandboxFor($person, $repository, $this->pullRequest, $this->headSha);
         }
     }
 }
