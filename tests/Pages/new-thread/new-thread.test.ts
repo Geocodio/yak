@@ -1,7 +1,8 @@
+import type { Page } from 'playwright/test';
 import { expect, test } from '../support/yak.ts';
 
 const placeholder = 'What should Yak do?';
-const description = (page: import('playwright/test').Page) => page.getByTestId('start-thread-description');
+const description = (page: Page) => page.getByTestId('start-thread-description');
 
 test.describe('ready to start', () => {
     test('shows the start controls and no tips under the composer', async ({ yak, page }) => {
@@ -89,6 +90,33 @@ test.describe('ready to start', () => {
         await description(page).press('Meta+Enter');
         expect((await yak.waitForSent('POST', '/threads')).body).toMatchObject({ repo: 'acme/site', mode: 'research', repositories: [{ repo: 'acme/api', role: 'changes' }] });
         await expect.poll(stored).toBeNull();
+    });
+
+    /** What the browser sees when Yak was updated: the page the start leads to answers 409, and Inertia loads it whole. */
+    const updatedAnswer = (path: string) => ({ status: 409, headers: { 'x-inertia-location': `http://yak.test${path}`, 'x-inertia-version': 'new-version' } });
+    const storedPrompt = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('yak.newThreadDraft') ?? '{}').description);
+
+    test('clears the prompt when Yak was updated and the new thread loads as a whole page', async ({ yak, page }) => {
+        await yak.open('new-thread/ready');
+        yak.serve('thread/cards/ready-for-pull-request');
+        yak.answer('POST', '/threads', updatedAnswer('/threads/thread01'));
+        await description(page).fill('Fix the flaky checkout test');
+        await expect.poll(() => storedPrompt(page)).toBe('Fix the flaky checkout test');
+
+        await page.getByTestId('start-thread-submit').click();
+        await page.waitForURL('**/threads/thread01');
+        expect(await storedPrompt(page)).toBeUndefined();
+    });
+
+    test('keeps the prompt when Yak was updated and the start leads to no thread', async ({ yak, page }) => {
+        const saved = await yak.open('new-thread/ready');
+        yak.answer('POST', '/threads', updatedAnswer(saved.url));
+        await description(page).fill('Fix the flaky checkout test');
+
+        const reloaded = page.waitForEvent('load');
+        await page.getByTestId('start-thread-submit').click();
+        await reloaded;
+        await expect(description(page)).toHaveValue('Fix the flaky checkout test');
     });
 
     test('restores a prompt the earlier version saved, and ignores a stored repo that is gone', async ({ yak, page }) => {
