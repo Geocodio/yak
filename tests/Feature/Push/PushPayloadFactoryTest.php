@@ -30,8 +30,8 @@ it('puts the element the page scrolls to on the url as a fragment', function () 
     expect($payload['url'])->toBe("/threads/{$thread->public_id}#card-question");
 });
 
-it('leaks nothing about a private thread', function () {
-    $thread = Thread::factory()->private()->create(['title' => 'Secret migration plan', 'branch' => 'secret-branch']);
+it('leaks nothing about a thread that read a sensitive connection', function () {
+    $thread = readsSensitiveConnection(Thread::factory()->private()->create(['title' => 'Secret migration plan', 'branch' => 'secret-branch']));
 
     $payload = app(PushPayloadFactory::class)->forThread(PushEvent::NeedsYou, $thread, 'Secret body text');
     $serialized = json_encode($payload);

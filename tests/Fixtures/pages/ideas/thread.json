@@ -550,6 +550,7 @@
         "openQuestions": [],
         "waitingForPlace": null,
         "sendRun": null,
+        "claudeWait": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -569,7 +570,8 @@
         "idea": {
             "rest": null,
             "tickets": [],
-            "isLimited": false
+            "isLimited": false,
+            "builds": []
         },
         "isWithoutRepository": true,
         "openLog": null

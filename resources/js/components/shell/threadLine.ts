@@ -8,6 +8,11 @@ import type { ThreadListRow, ViewerState } from '@/types/shell';
 /** The second line of a row. `number` is the pull request that the words are about; they start with a capital without one. */
 export type ThreadLine = { number: number | null; text: string; tone: 'accent' | 'fail' | null };
 
+/** The parts of a row that its line is made of. */
+export type ThreadLineRow = Pick<ThreadListRow, 'status' | 'viewerState' | 'stateLine' | 'needsYouReason' | 'needsYouLabel' | 'needsYouDetail' | 'step' | 'isFailed' | 'isQueued' | 'isPausedForUpdate' | 'isDusty' | 'snoozedUntil' | 'lastActivityAt' | 'pullRequests'> & {
+    children: Pick<ThreadListRow, 'state' | 'stateText'>[];
+};
+
 /** About as many characters as the line has room for. */
 const ROOM = 40;
 
@@ -78,7 +83,7 @@ function shortStep(step: string): string {
 }
 
 /** What a row says that the server gave no line: what works in it, or how it ended. */
-function ownWords(row: ThreadListRow): Pick<ThreadLine, 'text' | 'tone'> {
+function ownWords(row: ThreadLineRow): Pick<ThreadLine, 'text' | 'tone'> {
     const state = stateOf(row);
 
     if (row.isFailed) {
@@ -110,7 +115,7 @@ function ownWords(row: ThreadListRow): Pick<ThreadLine, 'text' | 'tone'> {
 }
 
 /** The line of a thread that goes on: about its pull request while there is one, or else about the thread itself. */
-function currentLine(row: ThreadListRow, state: ViewerState): ThreadLine {
+function currentLine(row: ThreadLineRow, state: ViewerState): ThreadLine {
     const line = row.stateLine || row.needsYouLabel;
     const live = row.pullRequests.filter(isPullRequestLive);
 
@@ -135,7 +140,7 @@ function currentLine(row: ThreadListRow, state: ViewerState): ThreadLine {
  * What a main row says under its title: what happens now, or what it asks of the person. Null for a thread that ended,
  * whose icon says it all, unless a person can claim it. The tooltip has the words of the server.
  */
-export function threadLine(row: ThreadListRow, withNumber = true, isClaimable = false): ThreadLine | null {
+export function threadLine(row: ThreadLineRow, withNumber = true, isClaimable = false): ThreadLine | null {
     const state = stateOf(row);
 
     if (row.snoozedUntil !== undefined) {

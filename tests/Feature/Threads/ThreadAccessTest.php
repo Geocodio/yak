@@ -55,8 +55,8 @@ test('the policy and the notification guard follow ThreadAccess', function () {
         ->and(app(ThreadPolicy::class)->drive($owner, $private))->toBeTrue()
         ->and($guard->mayNotify($other, $private))->toBeFalse()
         ->and($guard->mayNotify($owner, $private))->toBeTrue()
-        ->and($guard->pushTitle($private))->not->toContain('Secret')
-        ->and($guard->pushTitle($team))->toBe('Fix the cache');
+        ->and($guard->liveActivityTitle($private))->not->toContain('Secret')
+        ->and($guard->liveActivityTitle($team))->toBe('Fix the cache');
 });
 
 test('visibleTo keeps only the threads the user may see, children included', function () {

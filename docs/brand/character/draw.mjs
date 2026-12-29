@@ -26,8 +26,8 @@ const {Yak, YAK_VARIATIONS} = globalThis;
 const MOODS = {calm: {}, curious: {near: true}, ponders: {working: true}, 'has-something': {fresh: true}, 'needs-you': {bad: true}, sleeps: {asleep: true}, 'looks-up': {up: true}};
 const FRAME = '-50 -106 100 112'; // room for hats, raised arms and things in hands
 
-function stand(seconds, {mood = {}, pose = {}, parts = [], move} = {}) {
-  const svg = new Element('svg'), yak = new Yak(svg);
+export function stand(seconds, {mood = {}, pose = {}, parts = [], move, quiet = false} = {}) {
+  const svg = new Element('svg'), yak = new Yak(svg, {quiet});
   yak.wake = () => {}; yak.dress(parts); yak.pose(pose); yak.mood(mood); if (move) yak.play(move);
   yak.advance(seconds); svg.setAttribute('viewBox', FRAME); svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); svg.setAttribute('width', 400); svg.setAttribute('height', 448);
   return String(svg).replace(/yak\d+/g, 'yak');
@@ -35,8 +35,9 @@ function stand(seconds, {mood = {}, pose = {}, parts = [], move} = {}) {
 const drawing = name => { if (name in YAK_VARIATIONS) return stand(3, YAK_VARIATIONS[name]); if (name in MOODS) return stand(3.1, {mood: MOODS[name]}); throw new Error(`There is no "${name}". Use: ${[...Object.keys(MOODS), ...Object.keys(YAK_VARIATIONS)].join(', ')}`); };
 const save = (folder, name, svg) => { mkdirSync(folder, {recursive: true}); writeFileSync(join(folder, name + '.svg'), svg); console.log(join(folder, name + '.svg')); };
 
-const [command, ...rest] = process.argv.slice(2);
-if (command === 'check') {
+const [command, ...rest] = process.argv[1] === fileURLToPath(import.meta.url) ? process.argv.slice(2) : ['imported'];
+if (command === 'imported') { // assets.mjs uses stand()
+} else if (command === 'check') {
   const reference = join(here, 'reference'), problems = [];
   for (const name of Object.keys(MOODS)) {
     const file = join(reference, name + '.svg');

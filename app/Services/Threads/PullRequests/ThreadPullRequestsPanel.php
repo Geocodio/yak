@@ -116,7 +116,7 @@ class ThreadPullRequestsPanel
                 'authorIsYak' => $authorIsYak,
                 'canConnectGitHub' => $authorIsYak && $isStarterWithoutToken,
                 ...$this->mergeFacts($row, $thread, $viewer, $login, $repositories->get($row->repo), in_array($reviewStates->get((string) $row->pull_request_url), ['queued', 'reviewing', 'deep_running', 'deep_held'], true), $isOpen ? ++$openPosition : null, $runs),
-                'armedMerge' => $isOpen && ($armed = $armedMerges->get($row->id)) !== null ? ArmedMergeData::for($armed) : null,
+                'armedMerge' => $isOpen && ($armed = $armedMerges->get($row->id)) !== null ? [...ArmedMergeData::for($armed), 'isOutside' => false] : null, // Here it sits on its own pull request, whoever asked.
             ];
 
             $previousOpen = $isOpen ? $row : $previousOpen;
