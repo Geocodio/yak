@@ -269,7 +269,9 @@ it('publishes one change for a value that differs from the stored one, only when
     $publisher = $this->mock(ThreadEventPublisher::class);
     $publisher->shouldReceive('append')->once()->withArgs(fn (int $id, string $type, array $data, bool $isStored = true): bool => $id === $this->thread->id && $type === 'api_requests.changed' && ! $isStored);
 
+    $request = ThreadApiRequest::factory()->create(['thread_id' => $this->thread->id]);
     ($this->take)();
+    $request->delete();
     file_put_contents("{$this->git->workspace}/new.txt", "x\n");
     ($this->take)();
     ThreadApiRequest::factory()->create(['thread_id' => $this->thread->id]);
@@ -393,7 +395,8 @@ kill -0 "$slow" 2>/dev/null && echo alive
 ls -d "$TMPDIR"/yak-fingerprint.* 2>/dev/null | wc -l
 BASH;
 
-    $output = Process::path($this->git->workspace)->env([...$environment, 'TMPDIR' => "{$this->tempDir}/tmp"])
+    // A git that is not stopped would keep the script waiting past this timeout.
+    $output = Process::path($this->git->workspace)->timeout(10)->env([...$environment, 'TMPDIR' => "{$this->tempDir}/tmp"])
         ->run(['bash', '-c', $driver, 'driver', CodeFingerprint::SCRIPT, $pidFile, $signal])->output();
 
     expect(preg_split('/\s+/', trim($output)))->toBe(['1', '0']);

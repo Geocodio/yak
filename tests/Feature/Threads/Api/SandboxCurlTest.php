@@ -354,8 +354,6 @@ it('takes the last header block and tells answers that end early or are not HTTP
     $interim = ($this->send)(($this->raw)('interim'));
     $early = ($this->send)(($this->raw)('early'));
     $garbage = ($this->send)(($this->raw)('garbage'));
-    $nothing = ($this->send)(($this->raw)('nothing'), '/echo', 'POST', '{"a":1}');
-    $folded = ($this->send)(($this->raw)('folded'));
 
     expect($interim->status)->toBe(200)
         ->and($interim->body)->toBe('ok')
@@ -364,8 +362,14 @@ it('takes the last header block and tells answers that end early or are not HTTP
         ->and($early->body)->toBe('abc')
         ->and($early->error)->toBe('incomplete')
         ->and($garbage->status)->toBeNull()
-        ->and($garbage->error)->toBe('incomplete')
-        ->and($nothing->status)->toBeNull()
+        ->and($garbage->error)->toBe('incomplete');
+});
+
+it('takes a closed connection without an answer as incomplete and drops a folded cookie line', function (): void {
+    $nothing = ($this->send)(($this->raw)('nothing'), '/echo', 'POST', '{"a":1}');
+    $folded = ($this->send)(($this->raw)('folded'));
+
+    expect($nothing->status)->toBeNull()
         ->and($nothing->error)->toBe('incomplete')
         ->and(array_column($folded->headers, 'name'))->toBe(['Set-Cookie', 'X-B', 'Content-Length'])
         ->and(json_encode($folded->headers))->not->toContain('hidden');

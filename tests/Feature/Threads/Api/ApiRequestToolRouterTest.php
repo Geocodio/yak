@@ -205,7 +205,7 @@ it('refuses the sixth kept request of a turn, counting a repeated name once and 
 
 it('does not count hidden requests toward the cap of 200', function () {
     $rows = ThreadApiRequest::factory()->count(202)->make(['thread_id' => $this->thread->id])
-        ->map(fn (ThreadApiRequest $request, int $index): array => [...$request->getAttributes(), 'public_id' => (string) Str::ulid(), 'is_kept' => $index < 199, 'created_at' => now(), 'updated_at' => now()]);
+        ->map(fn (ThreadApiRequest $request, int $index): array => [...$request->getAttributes(), 'public_id' => Str::random(8), 'is_kept' => $index < 199, 'created_at' => now(), 'updated_at' => now()]);
     DB::table((new ThreadApiRequest)->getTable())->insert($rows->all());
 
     expect(routeApi($this->thread, ['name' => 'Fits'])[0]->isPending)->toBeTrue()

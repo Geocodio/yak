@@ -8,7 +8,9 @@ use App\Services\Threads\Api\ApiTestKey;
 use App\Services\Threads\Api\TimeLimit;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
+use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
@@ -179,6 +181,31 @@ it('gives up when another request holds the lock of the thread for longer than a
 
     expect(fn () => ($this->value)())->toThrow(TestKeyUnavailable::class, 'The test key could not be made. Another request is still making it.');
     expect($startedAt->diffInSeconds(now()))->toBeGreaterThanOrEqual(89)->toBeLessThan(100);
+});
+
+it('holds the lock for as long as reading, making and keeping the key may take', function (): void {
+    $sandboxes = new class extends FakeSandboxManager
+    {
+        public ?bool $wasLockFree = null;
+
+        public function exec(Thread $thread, array $command, ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResult
+        {
+            if (($command[3] ?? null) === 'yak-time-limit') {
+                Carbon::setTestNow(now()->addSeconds(ApiTestKey::SCRIPT_TIMEOUT_SECONDS * 2 + ApiTestKey::COMMAND_TIMEOUT_SECONDS));
+                $this->wasLockFree = Cache::lock('api-test-key:1', 1)->get();
+
+                return Process::result('made');
+            }
+
+            return parent::exec($thread, $command, $stdin, $env, $timeout);
+        }
+    };
+    app()->instance(SandboxManager::class, $sandboxes);
+    $sandboxes->queueExecResult(Process::result(exitCode: 1));
+    $sandboxes->queueExecResult(Process::result(exitCode: 1));
+
+    expect(($this->value)())->toBe('made')
+        ->and($sandboxes->wasLockFree)->toBeFalse();
 });
 
 it('adds the base64 form and the user and password of a stored Basic key, so every redaction hides them', function (): void {
