@@ -42,9 +42,9 @@ class StoreThreadController extends Controller
         $attachments = TaskAttachment::storeFromRequest($request);
 
         $follows = $this->follows($request);
-        $project = $request->project($follows);
-        // Everyone on the team sees the threads of a project.
-        $visibility = $project !== null ? ThreadVisibility::Team : $this->visibility($validated['visibility'] ?? ($request->isIdea() ? ThreadVisibility::Private->value : null), $follows, $starter);
+        $visibility = $this->visibility($validated['visibility'] ?? ($request->isIdea() ? ThreadVisibility::Private->value : null), $follows, $starter);
+        $project = $request->project($follows, $visibility);
+        $visibility = $project !== null ? ThreadVisibility::Team : $visibility;
         $idea = $this->idea($request);
 
         try {

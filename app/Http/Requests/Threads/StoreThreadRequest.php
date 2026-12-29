@@ -68,15 +68,16 @@ class StoreThreadRequest extends FormRequest
     }
 
     /**
-     * The project the thread starts in: the picked one, else the one of the team thread it goes on from.
+     * The project the thread starts in: the picked one, else the one of the team thread it goes on from. Everyone on the
+     * team sees the threads of a project, so a thread that starts as private never gets one that nobody picked.
      */
-    public function project(?Thread $follows): ?Project
+    public function project(?Thread $follows, ThreadVisibility $visibility): ?Project
     {
         $picked = $this->validated('project');
 
         return match (true) {
             $picked !== null => Project::query()->where('public_id', $picked)->first(),
-            $this->has('project') || $follows === null || $follows->isPrivate() => null,
+            $this->has('project') || $follows === null || $follows->isPrivate() || $visibility === ThreadVisibility::Private => null,
             default => $follows->currentProject(),
         };
     }
