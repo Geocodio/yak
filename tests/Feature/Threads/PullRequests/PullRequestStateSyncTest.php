@@ -32,7 +32,7 @@ function sendPullRequestAction(string $action, bool $merged = false): void
 {
     $payload = [
         'action' => $action,
-        'pull_request' => ['html_url' => SYNC_PR_URL, 'number' => 9, 'merged' => $merged, 'merged_at' => $merged ? now()->toIso8601String() : null, 'closed_at' => now()->toIso8601String(), 'head' => ['ref' => 'yak/x', 'sha' => 'abc'], 'base' => ['ref' => 'main', 'sha' => 'def']],
+        'pull_request' => ['html_url' => SYNC_PR_URL, 'number' => 9, 'merged' => $merged, 'merged_by' => $merged ? ['login' => 'Jane-C'] : null, 'merged_at' => $merged ? now()->toIso8601String() : null, 'closed_at' => now()->toIso8601String(), 'head' => ['ref' => 'yak/x', 'sha' => 'abc'], 'base' => ['ref' => 'main', 'sha' => 'def']],
         'repository' => ['full_name' => 'acme/api'],
     ];
 
@@ -56,10 +56,12 @@ function shownPullRequestStates(Thread $thread): array
     return [$page['state'], $environment];
 }
 
-it('shows a merged pull request as Merged in the header and the sidebar', function () {
+it('shows a merged pull request as Merged in the header and the sidebar, and records the Yak user who merged it', function () {
+    $merger = User::factory()->create(['github_login' => 'jane-c']);
     sendPullRequestAction('closed', merged: true);
 
     expect($this->row->refresh()->pull_request_state)->toBe('merged')
+        ->and($this->row->merged_by_user_id)->toBe($merger->id)
         ->and(shownPullRequestStates($this->thread))->toBe(['merged', 'merged']);
 });
 

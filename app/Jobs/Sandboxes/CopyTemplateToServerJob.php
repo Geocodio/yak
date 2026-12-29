@@ -111,7 +111,7 @@ class CopyTemplateToServerJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        if (! $servers->isReachable($copy->server)) {
+        if (! $servers->isReachable($copy->server) || $servers->isPaused($copy->server)) {
             $run?->fail("{$copy->server} gives no answer.");
 
             return;
@@ -189,14 +189,14 @@ class CopyTemplateToServerJob implements ShouldBeUnique, ShouldQueue
     /** A row that cannot be removed now stays Deleting, and the sync offers the delete again. */
     private function removeRevoked(SandboxTemplateCopy $copy, TemplateTransfer $transfer, SandboxServers $servers): void
     {
-        if (! $servers->isReachable($copy->server)) {
+        if (! $servers->isReachable($copy->server) || $servers->isPaused($copy->server)) {
             return;
         }
 
         try {
             $transfer->delete($copy);
         } catch (Throwable $failure) {
-            DeleteTemplateCopyJob::pause($copy->id);
+            DeleteTemplateCopyJob::pause($copy->id, $failure);
 
             Log::channel('yak')->warning('Removing a revoked template copy failed', [
                 'server' => $copy->server,

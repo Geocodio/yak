@@ -442,8 +442,7 @@
                     }
                 ],
                 "defaultRepository": "acme/app",
-                "isPrivateByDefault": false,
-                "keepDays": 7
+                "isPrivateByDefault": false
             }
         }
     },

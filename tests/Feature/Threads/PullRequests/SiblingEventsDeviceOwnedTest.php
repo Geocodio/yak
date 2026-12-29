@@ -49,14 +49,15 @@ it('holds a sibling comment while a device owns the thread', function () {
     expect($event->kind)->toBe(HeldEventKind::ReviewComment)->and($event->title)->toContain('acme/web#12');
 });
 
-it('keeps the repo name out of the held-event notice of a private thread', function () {
+it('names the repo in the held-event notice of a private thread, unless it read a sensitive connection', function (bool $isSensitive) {
     $owner = User::factory()->create();
     $this->thread->forceFill(['visibility' => ThreadVisibility::Private, 'owner_user_id' => $owner->id])->save();
+    $isSensitive && readsSensitiveConnection($this->thread);
 
     app(RepositoryCiRetry::class)->handleResult($this->web, false, 'lint failed', 'abc');
 
-    Mail::assertSent(ThreadNoticeMail::class, fn (ThreadNoticeMail $mail): bool => ! str_contains($mail->render(), 'acme/web') && ! str_contains($mail->render(), ' #12'));
-});
+    Mail::assertSent(ThreadNoticeMail::class, fn (ThreadNoticeMail $mail): bool => str_contains($mail->render(), 'acme/web#12') !== $isSensitive);
+})->with(['private' => false, 'sensitive' => true]);
 
 it('starts a sibling comment turn as a repository event run', function () {
     $this->thread->forceFill(['owner_side' => ThreadOwnerSide::Yak])->save();

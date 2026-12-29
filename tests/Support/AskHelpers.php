@@ -16,10 +16,10 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 
-/** Turns Ask Yak on, with a shared account, a room that runs and a host where every Incus command works. */
+/** Ask Yak with a shared account, a room that runs and a host where every Incus command works. */
 function askWorld(): void
 {
-    config(['yak.ask.enabled' => true, 'yak.sandbox.runner_bundle_path' => '/nowhere']);
+    config(['yak.sandbox.runner_bundle_path' => '/nowhere']);
     ClaudeAccount::factory()->system()->default()->create(['name' => 'Shared']);
     Queue::fake();
     // The loop keeps one driver for its whole life; each run of the command in a test uses the same one.

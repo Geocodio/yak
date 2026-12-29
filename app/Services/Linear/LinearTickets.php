@@ -30,7 +30,7 @@ use RuntimeException;
  *
  * @phpstan-type LinearTeam array{key: string, name: string, hasCycles: bool, active: ?array{label: string, endsAt: string}, next: ?array{label: string, startsAt: string}}
  * @phpstan-type RawTicket array{id: string, identifier: string, title: string, url: string, priority: int, estimate: int|float|null, teamKey: string, stateName: string, stateType: string, stateColor: string, statePosition: float, stateProgress: float, createdAt: string, updatedAt: string, parentIdentifier: ?string, labels: list<array{name: string, color: string}>, pullRequests: list<array{number: int, title: string, url: string, state: 'open'|'draft'|'merged'|'closed'|null}>, cycleSpan: ?array{label: string, startsAt: string, endsAt: string}, projectName: ?string, cycle: 'active'|'next'|null, isMine: bool, isTeamPrivate: bool}
- * @phpstan-type RawList array{person: ?string, urlKey: string, teams: list<LinearTeam>, tickets: list<RawTicket>, hasMore: bool}
+ * @phpstan-type RawList array{person: ?string, urlKey: string, teams: list<LinearTeam>, tickets: list<RawTicket>, cutOff: list<'mine'|'done'|'free'|'rest'>}
  * @phpstan-type TicketThread array{id: string, state: string, stateLine: ?string, ownerName: ?string}
  * @phpstan-type RelatedTicket array{identifier: string, title: string, url: string, teamKey: string, isTeamPrivate: bool, stateName: string, stateType: string, stateColor: string, stateProgress: float}
  * @phpstan-type ParentTicket array{identifier: string, title: string, url: string, teamKey: string, isTeamPrivate: bool, stateName: string, stateType: string, stateColor: string, stateProgress: float, childCount: int, doneCount: int}
@@ -56,6 +56,17 @@ class LinearTickets
     /** The description of a task is a TEXT column of 64 KB, which also holds up to 10,000 characters of the person. */
     private const MAX_QUOTE_BYTES = 20_000;
 
+    /** Whether this person has a list of tickets at all, or the way to connect one. Calls nothing outside. */
+    public function isOffered(User $viewer): bool
+    {
+        return LinearOauthConnection::query()->exists() || self::canConnect($viewer);
+    }
+
+    private static function canConnect(User $viewer): bool
+    {
+        return $viewer->is_admin && filled(config('yak.channels.linear.oauth_client_id'));
+    }
+
     /**
      * The tickets for the start screen; null when Linear is not connected and this person cannot connect it.
      *
@@ -65,9 +76,9 @@ class LinearTickets
     {
         $connection = LinearOauthConnection::active();
         $isExpired = $connection === null && LinearOauthConnection::query()->exists();
-        $canConnect = $viewer->is_admin && filled(config('yak.channels.linear.oauth_client_id'));
+        $canConnect = self::canConnect($viewer);
 
-        if ($connection === null && ! $isExpired && ! $canConnect) {
+        if (! $this->isOffered($viewer)) {
             return null;
         }
 
@@ -246,7 +257,7 @@ class LinearTickets
         $isPublicOnly = self::seesPublicTeamsOnly($viewer);
 
         return $this->remote(
-            'linear-tickets-2:' . self::listScope($viewer, $connection),
+            'linear-tickets-3:' . self::listScope($viewer, $connection),
             self::LIST_FRESH_SECONDS,
             static fn (): array => app(LinearIssueClient::class)->ticketsOrFail($email, $isPublicOnly),
             RemoteAudience::forUser($viewer, ['linearTickets']),
@@ -323,7 +334,7 @@ class LinearTickets
         }
 
         $openIds = array_map(fn (Thread $thread): int => $thread->id, array_filter($chosen, fn (Thread $thread): bool => $thread->isOpen()));
-        $rows = collect(ThreadList::openRowsFor($viewer, array_values(array_unique($openIds))))->keyBy('id');
+        $rows = collect(ThreadList::rowsFor($viewer, array_values(array_unique($openIds)), 'open'))->keyBy('id');
 
         return [
             ...$list,

@@ -3,6 +3,7 @@
 use App\Channels\GitHub\AppService;
 use App\Enums\RunnerState;
 use App\Enums\StepHoldAnswer;
+use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadSource;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
@@ -10,6 +11,7 @@ use App\Enums\TurnState;
 use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
 use App\Jobs\RefreshRemoteReadJob;
+use App\Jobs\RestartSandboxAfterOutOfMemoryJob;
 use App\Models\Connection;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
@@ -23,6 +25,7 @@ use App\Models\YakTask;
 use App\Services\Connections\ThreadConnections;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\RemoteRead;
+use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\RunnerRecovery;
 use App\Services\Threads\ThreadCommands;
@@ -398,4 +401,68 @@ it('counts the restarts of a runner on a server that does not answer, up to the 
     Process::assertNothingRan();
     expect($run->refresh()->restart_count)->toBe(2)
         ->and($run->turn_state)->toBe(TurnState::Failed);
+});
+
+/**
+ * A lost runner whose container stopped as a whole, while the row still says that it runs.
+ *
+ * @return array{0: Thread, 1: TaskRun, 2: MockInterface}
+ */
+function stoppedSandboxTurn(TurnMessageState $promptState = TurnMessageState::Started): array
+{
+    Queue::fake();
+    [$thread, $run, $commands] = lostRunnerTurn(promptState: $promptState);
+    $thread->forceFill(['sandbox_container' => 'yak-thread-1', 'sandbox_state' => ThreadSandboxState::Running, 'runner_restart_at' => now()])->save();
+    app(SandboxManager::class)->stop($thread, 1);
+
+    return [$thread, $run, $commands];
+}
+
+it('starts a sandbox that stopped in the middle of a turn before it starts the runner', function () {
+    [$thread, $run, $commands] = stoppedSandboxTurn();
+    $commands->shouldNotReceive('startRunner');
+
+    app(RunnerRecovery::class)->recoverDue();
+
+    Queue::assertPushed(RestartSandboxAfterOutOfMemoryJob::class, fn (RestartSandboxAfterOutOfMemoryJob $job): bool => $job->threadId === $thread->id);
+    expect($run->refresh()->restart_count)->toBe(0);
+
+    $commands->shouldReceive('kill', 'startRunner')->once();
+    $commands->shouldReceive('turn')->once()->with(Mockery::any(), Mockery::type('string'), Mockery::pattern('/^The sandbox stopped while you were working/'));
+    app(RunnerRecovery::class)->finishOutOfMemoryRestart($thread->id);
+
+    expect(app(SandboxManager::class)->state($thread))->toBe(ThreadSandboxState::Running)
+        ->and($thread->refresh()->oom_restart)->toBeNull()
+        ->and($run->refresh()->restart_count)->toBe(1)
+        ->and($run->turn_state)->toBe(TurnState::Running);
+});
+
+it('re-sends a prompt that Claude never read after a stopped sandbox started again', function () {
+    [$thread, , $commands] = stoppedSandboxTurn(TurnMessageState::Sent);
+    $commands->shouldReceive('kill', 'startRunner')->once();
+    $commands->shouldReceive('turn')->once()->with(Mockery::any(), '00000000-0000-4000-8000-000000000002', 'Do the thing');
+
+    app(RunnerRecovery::class)->recoverDue();
+    app(RunnerRecovery::class)->finishOutOfMemoryRestart($thread->id);
+});
+
+it('tries again when a stopped sandbox does not start, and fails the turn past the cap', function () {
+    config(['yak.threads.runner_restart_cap' => 1]);
+    [$thread, $run, $commands] = stoppedSandboxTurn();
+    $commands->shouldNotReceive('startRunner');
+
+    app(RunnerRecovery::class)->recoverDue();
+    // The container is gone, so the fake refuses to start it.
+    app(SandboxManager::class)->destroy($thread);
+    app(RunnerRecovery::class)->finishOutOfMemoryRestart($thread->id);
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Running)
+        ->and($run->restart_count)->toBe(1)
+        ->and($thread->refresh()->oom_restart)->toBeNull();
+
+    $this->travel(3)->seconds();
+    app(RunnerRecovery::class)->recoverDue();
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Failed)
+        ->and($run->runner_failure['summary'])->toContain(RunnerRecovery::SANDBOX_STOPPED);
 });

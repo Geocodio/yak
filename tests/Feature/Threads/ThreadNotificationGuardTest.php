@@ -4,16 +4,23 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\ThreadNotificationGuard;
 
-test('a private thread push carries no title or body text', function () {
-    $thread = Thread::factory()->private()->create(['title' => 'Rotate the Stripe key']);
+test('a private thread keeps title and body', function () {
+    $thread = Thread::factory()->private()->create(['title' => 'Fix the batch geocoder']);
+
+    expect(app(ThreadNotificationGuard::class)->pushPayload($thread, 'PR ready'))
+        ->toBe(['title' => 'Fix the batch geocoder', 'body' => 'PR ready']);
+});
+
+test('a private thread that read a sensitive connection carries no title or body text', function () {
+    $thread = readsSensitiveConnection(Thread::factory()->private()->create(['title' => 'Rotate the Stripe key']));
 
     $payload = app(ThreadNotificationGuard::class)->pushPayload($thread, 'Done: key rotated');
 
     expect($payload)->toBe(['title' => 'Private thread', 'body' => 'Open Yak to read it.']);
 });
 
-test('a child of a private thread is generic too', function () {
-    $root = Thread::factory()->private()->create();
+test('a child of a thread that read a sensitive connection is generic too', function () {
+    $root = readsSensitiveConnection(Thread::factory()->private()->create());
     $child = Thread::factory()->child($root)->create(['title' => 'Secret child work']);
 
     expect(app(ThreadNotificationGuard::class)->pushPayload($child, 'body'))

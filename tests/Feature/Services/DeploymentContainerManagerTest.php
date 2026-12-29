@@ -266,8 +266,10 @@ it('injects a fresh installation token before fetching, without logging it', fun
     app(DeploymentContainerManager::class)->applyCheckoutRefresh($deployment, 'sha123');
 
     Process::assertRan(fn ($p) => str_contains($p->command, 'credential.https://github.com.helper')
-        && str_contains($p->command, 'ghs_fresh_token_xyz')
+        && str_contains((string) $p->input, 'ghs_fresh_token_xyz')
     );
+    // An error of a command holds its command line, so the token is not part of any.
+    Process::assertDidntRun(fn ($p) => str_contains(is_array($p->command) ? implode(' ', $p->command) : $p->command, 'ghs_fresh_token_xyz'));
 
     // Token must never end up in deployment_logs
     foreach ($deployment->logs()->get() as $log) {

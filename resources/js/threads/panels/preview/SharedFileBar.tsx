@@ -24,6 +24,8 @@ type Props = {
     picker: ReactNode;
     /** The pointer switch; null while nobody else is on the file. */
     pointerToggle?: ReactNode;
+    /** The switch between fitting a design and its real size; null for any other file. */
+    pageSize?: ReactNode;
     /** The chip that says a teammate is followed; null when nobody is. */
     following?: ReactNode;
     /** The screen of an idea: the page's name in words, its version always there, and the comparison with the version before. */
@@ -33,7 +35,7 @@ type Props = {
 const SEGMENT = 'h-6 max-sm:h-8 cursor-pointer rounded-control px-2 text-[12px] disabled:cursor-default disabled:opacity-50';
 
 /** The bar over a shared file in Preview: the target picker, the version picker, who asked for that version, Formatted and Source for Markdown, Add note, link and new tab. */
-export function SharedFileBar({ file, isLayerOn, isNoteMode, onNoteModeChange, version, onVersionChange, isSource = null, onSourceChange, picker, pointerToggle = null, following = null, idea = null }: Props) {
+export function SharedFileBar({ file, isLayerOn, isNoteMode, onNoteModeChange, version, onVersionChange, isSource = null, onSourceChange, picker, pointerToggle = null, pageSize = null, following = null, idea = null }: Props) {
     const latest = currentVersion(file);
     const versions = railVersions(file, null);
     const askedBy = version === latest ? file.askedBy : (versions.find((entry) => entry.version === version)?.askedBy ?? []);
@@ -88,6 +90,7 @@ export function SharedFileBar({ file, isLayerOn, isNoteMode, onNoteModeChange, v
                 </div>
             )}
 
+            {pageSize}
             {idea?.switches}
             <NoteModeToggle isNoteMode={isNoteMode} onChange={onNoteModeChange} isDisabled={version !== latest || isSource === true} label={idea !== null ? 'Point at something' : undefined} />
             {idea !== null && idea.onCompare !== null && (

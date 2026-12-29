@@ -39,7 +39,7 @@ it('tells the people of the thread about a question once', function (): void {
 
 it('tells them once when the loop is stuck, and not when a person stopped it', function (): void {
     addressFinding($this->review, 'must_fix');
-    ($this->row)()->update(['review_rounds' => 3, 'review_stopped_for' => 'rounds']);
+    ($this->row)()->update(['review_rounds' => 8, 'review_stopped_for' => 'rounds']);
 
     ($this->notify)();
     ($this->notify)();

@@ -441,9 +441,9 @@ Follow-up messages inside the agent session are supported. Once a PR is open, co
 
 #### Start from a ticket
 
-The start screen of the dashboard lists your Linear tickets. Tickets that a thread works on come first, then the tickets that are ready to start, in the order of your Linear states. Work that is under way without a thread, and finished work, is folded: select the line of a group to open it. **Unassigned** has the tickets in your teams that nobody has yet. The menu on the right switches between this cycle, the next cycle and everything that is open. A team without cycles shows all its open tickets.
+The start screen of the dashboard lists your Linear tickets. Tickets that a thread works on come first, then the tickets that are ready to start, in the order of your Linear states. Work that is under way without a thread, and finished work, is folded: select the line of a group to open it. **Unassigned** has the tickets in your teams that nobody has yet. Select the title of the list to switch between this cycle, the next cycle and everything that is open. A team without cycles shows all its open tickets. Yak reads up to about 1,500 tickets, and says so under the list when it could not load them all.
 
-Select the title of the list to filter, group and sort the tickets and to choose what each row shows. Yak keeps these choices on your account, also which groups are folded.
+The same menu filters, groups and sorts the tickets, and sets what each row shows. Yak keeps these choices on your account, also which groups are folded.
 
 Select a ticket to read it. The panel gets wider and shows the text with its images, the properties, sub-issues, related tickets, pull requests and the latest comments. The arrows go to the previous and the next ticket. A ticket that is under way or done has no **Start** button, because there is probably a pull request for it already. To work on it anyway, open the ticket and pick **Start a thread anyway** in its menu.
 

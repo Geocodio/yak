@@ -19,7 +19,7 @@ test('Cmd+Shift+O opens the new thread dialog', async ({ yak, page }) => {
 });
 
 test('the question mark opens a dialog that lists every entry in the table', async ({ yak, page }) => {
-    await yak.open('home/start', (props) => { props.hasAsk = true; });
+    await yak.open('home/start');
 
     await page.keyboard.press('?');
 

@@ -205,6 +205,23 @@ it('saves a thread whose last request failed after the work was done', function 
     SavedPage::thread('thread/cards/later-request-failed', $thread);
 });
 
+it('saves a thread that waits because the API of Claude does not answer', function (): void {
+    cardsRepository();
+    [$thread, $task] = savedCardsThread(['owner_user_id' => test()->jane->id], 'running', ['pr_url' => null, 'started_by_user_id' => test()->jane->id]);
+    TaskRun::factory()->create([
+        'yak_task_id' => $task->id,
+        'thread_id' => $thread->id,
+        'turn_state' => TurnState::Running,
+        'started_at' => now()->subMinutes(4),
+        'finished_at' => null,
+        'claude_wait' => ['cause' => 'overloaded', 'since' => now()->subMinute()->toIso8601String(), 'waits' => 1, 'retryAt' => now()->addMinutes(4)->toIso8601String()],
+    ]);
+
+    $thread->forceFill(['runner_restart_at' => now()->addMinutes(4)])->save();
+
+    SavedPage::thread('thread/cards/claude-wait', $thread);
+});
+
 it('saves connection requests that wait on a person', function (): void {
     [$thread] = savedCardsThread(['owner_user_id' => test()->jane->id], 'running');
     $analytics = Connection::factory()->sensitive()->create(['name' => 'Analytics', 'slug' => 'analytics']);

@@ -155,8 +155,9 @@ export type AutomationProposal = {
     schedule?: Reasoned<null>;
     tell?: Reasoned<null>;
     repos?: Reasoned<{ mode: 'one' | 'list' | 'all'; slugs: string[] }>;
-    steps?: Reasoned<{ step: string; settings: Record<string, unknown>; reason: string | null }[]>;
-    outcomes?: Reasoned<{ level: string; kind: string; mode: 'by_itself' | 'draft' | 'never'; reason: string | null }[]>;
+    steps?: Reasoned<{ step: string; settings?: Record<string, unknown>; reason: string | null }[]>;
+    /** The level is null when only the proposal knew it: the automation keeps the kind and the mode. */
+    outcomes?: Reasoned<{ level: string | null; kind: string; mode: 'by_itself' | 'draft' | 'never'; reason: string | null }[]>;
     write_tools_wanted?: Reasoned<{ name: string; reason: string | null }[]>;
     guardrails?: Reasoned<Record<string, number | string>>;
     memory?: Reasoned<string>;

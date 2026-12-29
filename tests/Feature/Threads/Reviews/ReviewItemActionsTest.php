@@ -108,7 +108,7 @@ it('refuses people who cannot drive the thread and items of another pull request
 it('lifts a stop and starts the loop on fix_all and continue, but refuses continue before a usage limit resets', function (): void {
     pressLoop($this, 'continue')->assertStatus(422)->assertJsonPath('message', 'Yak is not stopped.');
 
-    ($this->row)()->update(['review_stopped_for' => 'rounds', 'review_rounds' => 3]);
+    ($this->row)()->update(['review_stopped_for' => 'rounds', 'review_rounds' => 8]);
     pressLoop($this, 'continue')->assertRedirect();
 
     expect(($this->row)())->review_stopped_for->toBeNull()->review_rounds->toBeNull();
@@ -237,13 +237,37 @@ it('answers and resolves the review thread of a dismissed finding once, with fix
 
 it('keeps a stop when a person dismisses one of several stuck items, and lifts it with the last', function (): void {
     $other = addressFinding($this->review, 'should_fix');
-    ($this->row)()->update(['review_stopped_for' => 'rounds', 'review_rounds' => 3]);
+    ($this->row)()->update(['review_stopped_for' => 'rounds', 'review_rounds' => 8]);
 
     pressItem($this, 'dismiss')->assertRedirect();
-    expect(($this->row)())->review_stopped_for->toBe('rounds')->review_rounds->toBe(3);
+    expect(($this->row)())->review_stopped_for->toBe('rounds')->review_rounds->toBe(8);
 
     pressItem($this, 'dismiss', ['key' => "finding:{$other->id}"])->assertRedirect();
-    expect(($this->row)())->review_stopped_for->toBeNull()->review_rounds->toBe(3);
+    expect(($this->row)())->review_stopped_for->toBeNull()->review_rounds->toBe(8);
+});
+
+it('closes the earlier copies of a dismissed finding with it, and lists the problem once', function (): void {
+    $earlier = addressFinding($this->review, 'should_fix', [], 9001);
+    $later = addressFinding($this->review, 'should_fix', ['repeats_finding_id' => $earlier->id], 9002);
+    useGitHubAppKey();
+    $thread = fn (string $id, int $commentId): array => ['id' => $id, 'isResolved' => false, 'comments' => ['nodes' => [['databaseId' => $commentId]]]];
+    Http::fake([
+        ...gitHubTokenFake(),
+        'api.github.com/repos/acme/app/contents/*' => Http::response(['content' => base64_encode("one\ntwo\nthree\n"), 'encoding' => 'base64']),
+        'api.github.com/repos/acme/app/pulls/214/comments/9002/replies' => Http::response(['id' => 9100]),
+        'api.github.com/graphql' => Http::response(['data' => ['repository' => ['pullRequest' => ['reviewThreads' => ['nodes' => [$thread('T1', 9001), $thread('T2', 9002)], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]]]]),
+    ]);
+    pressItem($this, 'dismiss', ['key' => "finding:{$later->id}"])->assertRedirect();
+
+    app()->call([new DismissReviewItemJob(ReviewAddressItem::query()->sole()->id), 'handle']);
+
+    $items = collect(ThreadReviewTabData::for($this->thread, $this->jane, app(ThreadReviews::class)->forThread($this->thread), false)[0]['items'])->pluck('state', 'key');
+    expect($earlier->refresh())->resolution_status->toBe('wont_fix')->comment->resolution_status->toBe('wont_fix')
+        ->and($later->refresh()->resolution_status)->toBe('wont_fix')
+        ->and($items->all())->toBe([$this->key => 'open', "finding:{$later->id}" => 'wont_fix']);
+    foreach (['T1', 'T2'] as $id) {
+        Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/graphql') && str_contains($request->body(), "\"{$id}\""));
+    }
 });
 
 it('marks the comment of a dismissed finding too when the file cannot be read, so it no longer holds the approval', function (): void {
@@ -261,3 +285,7 @@ it('marks the comment of a dismissed finding too when the file cannot be read, s
 
     expect($finding->refresh()->resolution_status)->toBe('wont_fix')->and($finding->comment->resolution_status)->toBe('wont_fix');
 });
+
+it('says what a press on an item does', function (string $action, string $words): void {
+    pressItem($this, $action)->assertSessionHas('success', $words);
+})->with([['dismiss', 'Yak will not fix it.'], ['fix', 'Yak will take it up.']]);

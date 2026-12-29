@@ -12,6 +12,7 @@ use App\Models\ActionRun;
 use App\Models\TaskAttachment;
 use App\Models\Thread;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Linear\LinearTickets;
 use App\Services\Remote\ActionRuns;
 use App\Services\Threads\ExistingWork\ResolveExistingWork;
@@ -40,6 +41,7 @@ class StoreThreadController extends Controller
         $attachments = TaskAttachment::storeFromRequest($request);
 
         $follows = $this->follows($request);
+        $idea = $this->idea($request);
         $visibility = $this->visibility($validated['visibility'] ?? ($request->isIdea() ? ThreadVisibility::Private->value : null), $follows, $starter);
 
         try {
@@ -60,6 +62,9 @@ class StoreThreadController extends Controller
                 context: ($ticketText['images'] ?? []) === [] ? null : ['linear_images' => $ticketText['images']],
                 isIdea: $request->isIdea(),
                 title: $ticketText['title'] ?? null,
+                claim: $idea === null ? null : function (YakTask $task) use ($idea, $validated): void {
+                    Thread::query()->withoutGlobalScopes()->whereKey($task->thread_id)->update(['idea_thread_id' => $idea->id, 'idea_request' => $validated['idea_request'], 'idea_request_version' => $validated['idea_request_version'] ?? null]);
+                },
             );
         } catch (Throwable $exception) {
             TaskAttachment::discard($attachments);
@@ -130,6 +135,16 @@ class StoreThreadController extends Controller
             ],
             'default_thread_visibility' => $visibility ?? $starter->default_thread_visibility,
         ])->save();
+    }
+
+    /**
+     * The idea whose text this change builds. Research builds nothing, and an idea that is gone stops no start.
+     */
+    private function idea(StoreThreadRequest $request): ?Thread
+    {
+        $publicId = $request->validated('idea');
+
+        return $publicId === null || $request->validated('mode') !== TaskMode::Fix->value ? null : Thread::query()->visibleTo($request->user())->where('public_id', $publicId)->where('is_idea', true)->whereNull('parent_thread_id')->first();
     }
 
     /**
