@@ -89,7 +89,7 @@ it('deletes the template snapshots that no repository and no preview uses', func
 it('keeps the current template of a repository without previews', function () {
     Repository::factory()->create(['slug' => 'foo', 'current_template_version' => 5, 'sandbox_snapshot' => null]);
 
-    expect(infraCollectSnapshots('yak-tpl-foo/ready-v5'))->toBe([]);
+    expect(infraCollectSnapshots('yak-tpl-foo/ready-v4', 'yak-tpl-foo/ready-v5'))->toBe(['yak-tpl-foo/ready-v4']);
 });
 
 it('destroys previews that nobody opened for the set number of days', function () {

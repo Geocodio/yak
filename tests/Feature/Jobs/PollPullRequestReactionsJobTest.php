@@ -39,3 +39,15 @@ it('polls comments of pull requests that are open or closed inside the window', 
     'closed 30 days ago' => [30, true],
     'closed 31 days ago' => [31, false],
 ]);
+
+it('counts a comment back to zero when GitHub has no reactions left', function () {
+    $review = PrReview::factory()->create(['repo' => 'acme/api']);
+    $comment = PrReviewComment::factory()->create(['pr_review_id' => $review->id, 'github_comment_id' => 556, 'thumbs_up' => 1]);
+    PrReviewCommentReaction::create(['pr_review_comment_id' => $comment->id, 'github_reaction_id' => 99, 'github_user_login' => 'gone', 'github_user_id' => 100, 'content' => '+1', 'reacted_at' => now()]);
+    $github = mock(GitHubAppService::class);
+    $github->shouldReceive('listCommentReactions')->once()->andReturn([]);
+
+    (new PollPullRequestReactionsJob)->handle($github);
+
+    expect($comment->fresh()->thumbs_up)->toBe(0)->and(PrReviewCommentReaction::count())->toBe(0);
+});

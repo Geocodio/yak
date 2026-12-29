@@ -71,15 +71,15 @@ it('decides a level 2 re-review on whether the earlier must-fix is still open', 
     'fixed' => [ParsedPriorFinding::STATUS_FIXED, 'APPROVE'],
 ]);
 
-it('holds a level 2 review when the earlier findings cannot be read', function () {
+it('holds a level 2 review while an earlier suggestion is still open', function () {
     $world = (new ReviewJobWorld)->enforceApproval();
     $previous = $world->earlierReview(['dismissed_at' => now()]);
     PrReviewComment::factory()->create(['pr_review_id' => $previous->id, 'github_comment_id' => 777, 'severity' => 'consider']);
-    $world->threads = new RuntimeException('502');
 
     $world->run();
 
-    expect($world->reviews[0][4])->toBe('COMMENT');
+    expect($world->reviews[0][4])->toBe('COMMENT')
+        ->and($world->review()->risk_assessment['reasons'])->toContain('An earlier Yak finding is still open.');
 });
 
 it('promises a second round at level 2 when there are findings', function () {

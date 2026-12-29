@@ -138,6 +138,7 @@ it('lets nobody into a running sandbox until its GitHub tokens match the current
     expect($terminal->outcome)->toBe(TerminalSessionResult::WAITING)->and($terminal->token)->toBeNull()
         ->and(app(SshWake::class)->handle($thread)->state)->toBe('waiting');
     Queue::assertPushed(WakeThreadSandboxJob::class);
+    expect($open($thread->fresh())->outcome)->toBe(TerminalSessionResult::WAITING);
 
     $current = true;
     Cache::put(SandboxShellUser::readyCacheKey($thread), true, 3600);

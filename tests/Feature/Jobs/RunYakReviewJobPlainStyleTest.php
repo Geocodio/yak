@@ -84,7 +84,8 @@ it('says LGTM when the first review has no findings', function (string $style) {
 
     $world->run();
 
-    expect($world->reviews[0][3])->toStartWith('LGTM');
+    expect($world->reviews[0][3])->toStartWith('LGTM')
+        ->and($world->review()->graphics === null)->toBe($style === 'labels');
 })->with(['plain', 'labels']);
 
 it('stores no graphics and posts no table in labels style', function () {

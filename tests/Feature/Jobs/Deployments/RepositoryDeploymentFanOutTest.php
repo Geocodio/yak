@@ -29,13 +29,19 @@ it('creates the missing previews of open pull requests in repositories that can 
     infraPreviewRepository('acme/setting-up', ['setup_status' => 'pending']);
     infraPreviewRepository('acme/without-template', ['current_template_version' => 0]);
     $github = $this->mock(GitHubAppService::class);
-    $github->shouldReceive('listOpenPullRequests')->once()->with(12345, 'acme/failing')->andThrow(new RuntimeException('GitHub 500'));
-    $github->shouldReceive('listOpenPullRequests')->once()->with(12345, 'acme/healthy')->andReturn([infraOpenPullRequest('acme/healthy', 'feature-x')]);
+    // The job catches what GitHub throws, so an unexpected repository has to show up in this list.
+    $asked = new ArrayObject;
+    $github->shouldReceive('listOpenPullRequests')->andReturnUsing(function (int $installation, string $slug) use ($asked): array {
+        $asked[] = [$installation, $slug];
+
+        return $slug === 'acme/failing' ? throw new RuntimeException('GitHub 500') : [infraOpenPullRequest($slug, 'feature-x')];
+    });
 
     app()->call([new BackfillOpenPrDeploymentsJob, 'handle']);
 
     expect(BranchDeployment::get(['repository_id', 'branch_name'])->toArray())->toBe([['repository_id' => $healthy->id, 'branch_name' => 'feature-x']])
-        ->and($failing->id)->toBeLessThan($healthy->id);
+        ->and($failing->id)->toBeLessThan($healthy->id)
+        ->and($asked->getArrayCopy())->toBe([[12345, 'acme/failing'], [12345, 'acme/healthy']]);
     Bus::assertDispatched(DeployBranchJob::class, 1);
 });
 

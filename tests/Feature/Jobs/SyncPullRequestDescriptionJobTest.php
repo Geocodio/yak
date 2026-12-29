@@ -105,6 +105,10 @@ it('writes the risk and changes sections for the current head, then the images i
         'task_id' => $this->task->id, 'root_task_id' => $this->task->id,
         'status' => CoOwnerRequestStatus::Approved, 'decided_by_user_id' => $approver->id,
     ]);
+    // Media that a body without the walkthrough markers must not receive.
+    Artifact::factory()->create(['yak_task_id' => $this->task->id, 'filename' => 'a.png', 'disk_path' => "{$this->task->id}/a.png"]);
+    Artifact::factory()->videoCut()->create(['yak_task_id' => $this->task->id]);
+    Artifact::factory()->videoThumbnail()->create(['yak_task_id' => $this->task->id]);
     $before = mediaSyncBody();
     $github = mediaSyncGitHub($before);
     $github->head = 'cafe1234';

@@ -153,6 +153,7 @@ it('fetches, resets to the pushed head and cleans for a CI retry, then resumes t
         ->and(array_column($context['sent'], 'command'))->toBe(['start_runner', 'turn'])
         ->and($context['sent'][0]['resume'])->toBe('sess_active')
         ->and($context['sent'][1]['text'])->toContain($output)
+        ->and($run->prompt)->toContain($output)
         ->and($context['thread']->refresh()->append_system_prompt)->toContain($rules)
         ->and($context['task']->refresh()->error_log)->toBeNull();
 });

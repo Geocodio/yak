@@ -116,7 +116,8 @@ it('does nothing without a storyboard, an artifact or a video', function (string
     $id = match ($case) {
         'no storyboard' => $raw->id,
         'missing artifact' => 999_999,
-        'screenshot' => Artifact::factory()->for($raw->task, 'task')->create()->id,
+        // Beside the storyboard, so only the artifact type can stop the render.
+        'screenshot' => Artifact::factory()->for($raw->task, 'task')->create(['disk_path' => "{$raw->yak_task_id}/shot.png"])->id,
     };
     $this->mock(VideoRenderer::class)->shouldNotReceive('render');
 

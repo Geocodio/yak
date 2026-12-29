@@ -117,6 +117,7 @@ function mediaFakeRenderPipeline(?WalkthroughTimeline $timeline = null, bool $is
     $renderer->shouldReceive('renderWalkthrough')->andReturnUsing(
         function (string $script, string $manifest, array $clips, ?array $voiceover, array $theme, ?string $origin, string $output) use ($given, $write, $render): string {
             $given->origin = $origin;
+            $given->voiceover = array_keys($voiceover ?? []);
 
             if ($render !== null) {
                 $render($script, $manifest, $clips);
@@ -138,7 +139,9 @@ function mediaFakeRenderPipeline(?WalkthroughTimeline $timeline = null, bool $is
         : $gif->andReturnUsing(fn (string $mp4, string $output): string => $write($output, 'gif-bytes'));
 
     test()->mock(VideoThumbnailer::class)->shouldReceive('generate')->andReturnUsing(fn (string $video, string $output): string => $write($output, 'jpg-bytes'));
-    test()->mock(Mp4ChapterWriter::class)->shouldReceive('write');
+    test()->mock(Mp4ChapterWriter::class)->shouldReceive('write')->atMost()->once()->andReturnUsing(function () use ($given): void {
+        $given->hasChapters = true;
+    });
 
     return $given;
 }
@@ -170,11 +173,12 @@ function mediaMetric(YakTask $task): VideoMetric
 
 it('renders, gates and publishes the walkthrough', function (): void {
     $task = mediaWalkthroughTask();
-    mediaFakeRenderPipeline();
+    $given = mediaFakeRenderPipeline();
     $captured = mediaWalkthroughGitHub();
 
     mediaRenderWalkthrough($task);
 
+    expect($given->hasChapters)->toBeTrue();
     foreach (['cut', 'thumbnail', 'preview', 'chapters'] as $role) {
         expect($task->artifacts()->role($role)->count())->toBe(1);
     }
@@ -293,11 +297,12 @@ it('generates the voiceover before rendering when the task has none', function (
     Http::fake(['api.elevenlabs.io/*' => Http::response('mp3-bytes')]);
     $task = mediaWalkthroughTask(say: 'Welcome to the walkthrough.');
     $task->update(['pr_url' => null]);
-    mediaFakeRenderPipeline();
+    $given = mediaFakeRenderPipeline();
 
     mediaRenderWalkthrough($task);
 
     expect($task->artifacts()->role('voiceover')->count())->toBe(1)
+        ->and($given->voiceover)->toBe(['intro'])
         ->and(mediaMetric($task)->tts_characters)->toBe(strlen('Welcome to the walkthrough.'));
 });
 

@@ -144,13 +144,18 @@ it('posts the first review alone when the deep review cannot be planned, and nev
     expect($world->agent->calls)->toHaveCount(1)
         ->and($world->reviews)->toHaveCount(1)
         ->and($world->reviews[0][4])->toBe($event)
-        ->and($world->reviews[0][3])->not->toContain('deep review is running')
+        ->and($world->reviews[0][3])->not->toContain($approval === 'off' ? 'deep review' : 'deep review is running')
         ->and(str_contains($world->reviews[0][3], 'The deep review could not be planned. Approval is held.'))->toBe($isHeld)
         ->and(in_array('The deep review could not be planned. Approval is held.', $review->risk_assessment['reasons'], true))->toBe($isHeld)
         ->and($review->deep_review)->toBeNull()
         ->and($review->pipeline['decision']['ran'])->toBeFalse()
         ->and($review->pipeline['decision']['skip'])->toBe('planner_failed')
         ->and($world->task->fresh()->status)->toBe(TaskStatus::Success);
+
+    if ($isHeld) {
+        expect($review->risk_assessment['candidate'])->toBe('COMMENT')
+            ->and($world->reviews[0][3])->toContain('Decision: COMMENT.');
+    }
 })->with([
     'would approve' => ['would approve', 'COMMENT'],
     'would ask for changes' => ['would ask for changes', 'REQUEST_CHANGES'],
