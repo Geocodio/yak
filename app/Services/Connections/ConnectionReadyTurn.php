@@ -182,7 +182,9 @@ class ConnectionReadyTurn
                     ->where('kind', TaskRunKind::RepositoryEvent)
                     ->orWhereNotNull('yak_notes')
                     ->orWhereIn('id', ThreadTurnMessage::query()->select('task_run_id')->whereIn('source', PendingSteeringMessage::YAK_SOURCES)))
-                ->doesntExist();
+                ->doesntExist()
+            // A note that waits rides along with the turn that starts.
+            && PendingSteeringMessage::query()->where('root_task_id', $thread->messagesRootTaskOrNull()?->id)->whereIn('source', PendingSteeringMessage::YAK_SOURCES)->unread()->doesntExist();
     }
 
     /**

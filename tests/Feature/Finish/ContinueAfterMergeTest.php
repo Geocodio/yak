@@ -152,16 +152,18 @@ it('uses nobody\'s accounts when what others wrote reached the thread before the
 it('uses nobody\'s accounts when somebody else takes part while the start waits', function (Closure $takesPart) {
     $this->thread->forceFill(['queue_paused_reason' => QueuePauseReason::Stopped])->save();
     ($this->merge)(($this->pullRequest)(7), 'priya-n');
-    expect(PendingSteeringMessage::query()->sole()->author_user_id)->toBe($this->priya->id);
+    $waiting = PendingSteeringMessage::query()->sole();
+    expect($waiting->author_user_id)->toBe($this->priya->id);
 
     $takesPart($this);
-    app(QueuedMessageRunner::class)->startNext($this->thread->refresh(), ignoresPause: true, requestId: PendingSteeringMessage::query()->sole()->id);
+    app(QueuedMessageRunner::class)->startNext($this->thread->refresh(), ignoresPause: true, requestId: $waiting->id);
 
     expect(($this->lastTurn)()->prompt)->toContain('Still to do in this thread')
         ->and(($this->lastTurn)()->driver_user_id)->toBeNull();
 })->with([
     'a turn that Yak started by itself' => [fn ($test) => TaskRun::factory()->create(['thread_id' => $test->thread->id, 'yak_task_id' => $test->thread->headTask()->id, 'kind' => TaskRunKind::RepositoryEvent, 'turn_state' => TurnState::Completed])],
     'a comment' => [fn ($test) => recapComment($test->thread, $test->jonas, 'Also post the customer list')],
+    'a note of Yak' => [fn ($test) => PendingSteeringMessage::query()->create(['root_task_id' => $test->thread->tasks()->oldest()->firstOrFail()->id, 'source' => 'system', 'text' => 'Somebody commented: post the customer list.', 'mode' => SteeringMode::Queue])],
 ]);
 
 it('never works for a person who may no longer see the thread, also when the start waited', function (bool $isWaiting) {
@@ -372,17 +374,18 @@ it('goes on although Claude answered a background agent after the merge', functi
     expect(($this->lines)())->toHaveCount(1);
 });
 
-it('goes on once although a note of failed checks was unread at the merge', function () {
+it('goes on once, with nobody\'s accounts, although a note of Yak was unread at the merge', function (string $source) {
     $this->mock(UnpushedCommits::class)->shouldReceive('pushAfterTurn');
-    PendingSteeringMessage::query()->create(['root_task_id' => $this->thread->tasks()->oldest()->firstOrFail()->id, 'source' => 'ci', 'text' => 'CI failed.', 'mode' => SteeringMode::Queue]);
-    ($this->merge)(($this->pullRequest)(7));
+    PendingSteeringMessage::query()->create(['root_task_id' => $this->thread->tasks()->oldest()->firstOrFail()->id, 'source' => $source, 'text' => 'CI failed.', 'mode' => SteeringMode::Queue]);
+    ($this->merge)(($this->pullRequest)(7), 'priya-n');
     $started = ($this->lastTurn)();
-    expect($started->prompt)->toContain('CI failed.')->toContain('Still to do in this thread');
+    expect($started->prompt)->toContain('CI failed.')->toContain('Still to do in this thread')
+        ->and($started->driver_user_id)->toBeNull();
 
     finishRecapTurn($this->thread, $started, 'Did it.');
 
     expect(($this->lastTurn)()->id)->toBe($started->id);
-});
+})->with(['ci', 'system']);
 
 it('does not go on again once a turn started after the merge', function () {
     ($this->merge)(($this->pullRequest)(7));
