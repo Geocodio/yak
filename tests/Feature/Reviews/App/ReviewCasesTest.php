@@ -263,6 +263,18 @@ test('a copy that a person used before it had cases starts over on the same comm
     $this->getJson('/reviews/acme/widgets/7/app')->assertJsonPath('copies.head.shown.status', 'ready')->assertJsonPath('copies.head.hasNewCommits', true);
 });
 
+test('a copy without a page to open keeps its data at the start, so the first case needs no new copy', function (): void {
+    $set = ReviewCaseSet::factory()->ready([['name' => 'Unit tests', 'kind' => 'test', 'command' => 'php artisan test', 'runs' => 1]])->create(['repository_id' => $this->repository->id]);
+    $copy = ReviewCopy::factory()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id]);
+
+    runReviewCopyJob($copy, 'start');
+    $this->actingAs($this->person)->get('/reviews/acme/widgets/7/app/frame')->assertRedirect();
+    $this->postJson('/reviews/acme/widgets/7/app/case', ['set' => $set->id, 'key' => 'case-1', 'side' => 'head'])->assertJsonPath('copies.head.state', 'running');
+    runReviewCopyJob($copy, 'case');
+
+    expect(array_column($this->caseRuns, 'action'))->toBe(['save', 'prepare'])->and($copy->review_state['case']['status'])->toBe('ready');
+});
+
 test('a used copy also starts over when the person picks its first case while it wakes up', function (bool $isStarted): void {
     $copy = ReviewCopy::factory()->running()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id, 'status' => DeploymentStatus::Hibernated, 'review_state' => ['opened' => true]]);
     $set = ReviewCaseSet::factory()->ready()->create(['repository_id' => $this->repository->id]);

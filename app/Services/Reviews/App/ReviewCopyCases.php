@@ -96,6 +96,9 @@ class ReviewCopyCases
             if ($set !== null && $first !== null) {
                 $copy->putState(['case' => ['set' => $set->id, 'key' => $first['key'], 'status' => 'setting', 'run' => Str::random(8)]]);
                 $isChosen = true;
+            } elseif ($set?->plan !== null) {
+                // No case opens by itself, but the person can use the app before they pick one. A save that fails is tried again then.
+                rescue(fn () => $this->saveData($copy, $set->plan), report: false);
             }
         }
 
