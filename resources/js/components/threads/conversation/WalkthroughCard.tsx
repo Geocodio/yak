@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useNow } from '@/components/activity/Elapsed';
 import { splitFixedStep } from '@/components/threads/board/boardWords';
 import { STATE_WORD } from '@/components/threads/board/StepList';
+import { MediaLightbox } from '@/components/tasks/MediaLightbox';
 import { openingFragment } from '@/lib/initialFragment';
 import { useRouterAction } from '@/lib/useRouterAction';
 import { retryRender, show, stop } from '@/routes/threads';
@@ -59,6 +60,7 @@ function YakAvatar() {
 function WalkthroughMedia({ number, video, screenshots, startAt = null, onPause }: { number: number; video: ThreadWalkthrough['video']; screenshots: ThreadWalkthrough['screenshots']; startAt?: number | null; onPause?: (seconds: number) => void }) {
     const ref = useRef<HTMLVideoElement>(null);
     const hasVideo = video !== null;
+    const [openIndex, setOpenIndex] = useState<number | null>(null);
 
     // A `?walkthrough=<seconds>` link opens the video at that time, once the video is there.
     useEffect(() => {
@@ -109,12 +111,18 @@ function WalkthroughMedia({ number, video, screenshots, startAt = null, onPause 
             )}
             {screenshots.length > 0 && (
                 <div className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2" data-testid="walkthrough-screenshots">
-                    {screenshots.map((shot) => (
-                        <a key={shot.url} href={shot.url} target="_blank" rel="noreferrer" className="overflow-hidden rounded-[8px] border border-hair text-[11.5px] text-muted hover:bg-panel-2">
+                    {screenshots.map((shot, index) => (
+                        <button key={shot.url} type="button" onClick={() => setOpenIndex(index)} aria-label={`Open ${shot.caption ?? `screenshot ${index + 1}`} full size`} className="flex cursor-zoom-in flex-col overflow-hidden rounded-[8px] border border-hair text-left text-[11.5px] text-muted hover:bg-panel-2" data-testid="walkthrough-screenshot">
                             <img src={shot.url} alt={shot.caption ?? 'Screenshot'} className="aspect-[4/3] w-full object-cover object-top" loading="lazy" />
                             {shot.caption !== null && <span className="block px-2 py-1.5">{shot.caption}</span>}
-                        </a>
+                        </button>
                     ))}
+                    <MediaLightbox
+                        media={openIndex === null ? null : screenshots.map((shot, index) => ({ id: index, kind: 'image', url: shot.url, thumbUrl: null, caption: shot.caption ?? 'Screenshot', downloadUrl: shot.url }))}
+                        index={openIndex ?? 0}
+                        onOpenChange={(isOpen) => !isOpen && setOpenIndex(null)}
+                        onIndexChange={setOpenIndex}
+                    />
                 </div>
             )}
         </>
