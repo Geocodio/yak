@@ -5,9 +5,11 @@ use App\DataTransferObjects\ConfigFile;
 use App\DataTransferObjects\ConfigSnapshot;
 use App\Jobs\RecordThreadStatesJob;
 use App\Jobs\RefreshRemoteReadJob;
+use App\Models\Connection;
 use App\Models\Repository;
 use App\Models\TelemetryEvent;
 use App\Models\Thread;
+use App\Models\ThreadConnectionUse;
 use App\Models\User;
 use App\Providers\ChannelServiceProvider;
 use App\Services\PreviewAccess;
@@ -127,6 +129,7 @@ pest()->extend(TestCase::class)
 // Rewritten areas start each test at one moment, never sleep and never reach the network. See tests/README.md.
 pest()
     ->beforeEach(function (): void {
+        $this->processorSecondsAtStart = processorSeconds();
         freezeTestClock();
         Http::swap(new StrictHttpFactory);
         Sleep::fake(syncWithCarbon: true);
@@ -135,12 +138,16 @@ pest()
         $http = Http::getFacadeRoot();
         expect($http instanceof StrictHttpFactory ? $http->unanswered->getArrayCopy() : ['the HTTP client was swapped'])
             ->toBe([], 'The code sent requests that have no fake answer. Add them to Http::fake().');
+        if (getenv('CI') !== false) {
+            failSlowTest(processorSeconds() - $this->processorSecondsAtStart);
+        }
     })
     ->in(...rewrittenTestFolders('Feature'));
 
 // Unit tests have no app to clean up after them, and the next test of the process can be of an area that needs the real clock.
 pest()
     ->beforeEach(function (): void {
+        $this->processorSecondsAtStart = processorSeconds();
         freezeTestClock();
         Sleep::fake(syncWithCarbon: true);
     })
@@ -148,6 +155,9 @@ pest()
         Sleep::fake(false);
         Carbon::setTestNow();
         CarbonImmutable::setTestNow();
+        if (getenv('CI') !== false) {
+            failSlowTest(processorSeconds() - $this->processorSecondsAtStart);
+        }
     })
     ->in(...rewrittenTestFolders('Unit'));
 
@@ -659,6 +669,16 @@ function previewCookie(string $host, ?int $userId = null): string
     preg_match('/=([^;]+);/', app(PreviewAccess::class)->setCookieHeader($host, $userId), $matches);
 
     return $matches[1];
+}
+
+/**
+ * Marks the thread family as one that read a connection with sensitive data.
+ */
+function readsSensitiveConnection(Thread $thread): Thread
+{
+    ThreadConnectionUse::query()->create(['root_thread_id' => $thread->root_thread_id ?? $thread->id, 'connection_id' => Connection::factory()->sensitive()->create()->id]);
+
+    return $thread;
 }
 
 /**

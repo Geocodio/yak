@@ -748,14 +748,15 @@ class ThreadList
     }
 
     /**
-     * The rows of these open main threads, without the ones the viewer may not see.
+     * The rows of these threads, without the ones the viewer may not see. All of them have the given status.
      *
      * @param  list<int>  $threadIds
+     * @param  'open'|'closed'  $status
      * @return list<array<string, mixed>>
      */
-    public static function openRowsFor(User $user, array $threadIds): array
+    public static function rowsFor(User $user, array $threadIds, string $status): array
     {
-        return $threadIds === [] ? [] : array_map(self::withoutListKeys(...), self::rows(self::rootsByKey($user, $threadIds, 'open'), $user));
+        return $threadIds === [] ? [] : array_map(self::withoutListKeys(...), self::rows(self::rootsByKey($user, $threadIds, $status), $user));
     }
 
     /**
@@ -770,14 +771,14 @@ class ThreadList
             ->visibleTo($user)
             ->whereKey($threadIds)
             ->select('threads.*')
-            ->addSelect(['latest_run_id' => self::latestRunId()])
+            ->addSelect(['latest_run_id' => self::latestRunId(), 'plan_part_name' => self::planPartName()])
             ->withExists('shares as is_shared')
             ->with([
                 'creator:id,name,avatar_url',
                 'children.creator:id,name,avatar_url',
-                'tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'mode', 'started_by_user_id', 'dispatched_at', 'completed_at'])->orderBy('id'),
+                'tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'mode', 'started_by_user_id', 'dispatched_at', 'completed_at', DB::raw('SUBSTR(error_log, 1, 300) AS error_log')])->orderBy('id'),
                 'children' => fn (Relation $relation) => self::scopeChildren($relation, $user, $status),
-                'children.tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'started_by_user_id', 'completed_at'])->orderBy('id'),
+                'children.tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'started_by_user_id', 'completed_at', DB::raw('SUBSTR(error_log, 1, 300) AS error_log')])->orderBy('id'),
                 'repositories:' . self::ROW_COLUMNS,
                 'children.repositories:' . self::ROW_COLUMNS,
             ])
@@ -1058,9 +1059,19 @@ class ThreadList
             ->select('threads.*')
             ->addSelect([
                 'latest_run_id' => self::latestRunId(),
-                'plan_part_name' => ThreadPlanPart::query()->select('name')->whereColumn('child_thread_id', 'threads.id')->limit(1),
+                'plan_part_name' => self::planPartName(),
             ])
             ->orderBy('id');
+    }
+
+    /**
+     * The name of a sub-thread's plan part, which `Thread::shortName()` reads.
+     *
+     * @return Builder<ThreadPlanPart>
+     */
+    private static function planPartName(): Builder
+    {
+        return ThreadPlanPart::query()->select('name')->whereColumn('child_thread_id', 'threads.id')->limit(1);
     }
 
     /**

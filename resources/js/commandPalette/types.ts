@@ -1,4 +1,5 @@
-import type { PaletteSearchDoc } from '../types/paletteSearch.ts';
+import type { ThreadLineRow } from '../components/shell/threadLine.ts';
+import type { PaletteSearchDoc, PaletteSearchThread } from '../types/paletteSearch.ts';
 import type { ShortcutId } from './shortcuts.ts';
 
 export type PaletteStep = {
@@ -6,6 +7,8 @@ export type PaletteStep = {
     placeholder: string;
     items: (query: string) => PaletteAction[] | Promise<PaletteAction[]>;
 };
+
+export type ThreadResult = PaletteSearchThread & { listRow: ThreadLineRow };
 
 export type PaletteAction = {
     id: string;
@@ -27,6 +30,8 @@ export type PaletteAction = {
     run?: () => void;
     /** In place of `run`. */
     steps?: PaletteStep;
+    /** The thread of a search result; its row shows where the thread stands. */
+    thread?: ThreadResult;
     /** Child actions of a search result. */
     more?: PaletteStep;
 };

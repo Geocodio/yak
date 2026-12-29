@@ -45,6 +45,7 @@ class StoreThreadController extends Controller
         $project = $request->project($follows);
         // Everyone on the team sees the threads of a project.
         $visibility = $project !== null ? ThreadVisibility::Team : $this->visibility($validated['visibility'] ?? ($request->isIdea() ? ThreadVisibility::Private->value : null), $follows, $starter);
+        $idea = $this->idea($request);
 
         try {
             $thread = $threads->start(
@@ -61,10 +62,18 @@ class StoreThreadController extends Controller
                 pendingExistingWork: $continues,
                 visibility: $visibility,
                 isPublishConfirmed: $visibility === ThreadVisibility::Private && ($follows === null || ! ThreadPublishGuard::waitsForOwner($follows)),
-                claim: $project === null ? null : fn (YakTask $task) => app(ProjectMoves::class)->startIn($task->thread()->firstOrFail(), $project, $starter),
                 context: ($ticketText['images'] ?? []) === [] ? null : ['linear_images' => $ticketText['images']],
                 isIdea: $request->isIdea(),
                 title: $ticketText['title'] ?? null,
+                claim: function (YakTask $task) use ($project, $starter, $idea, $validated): void {
+                    if ($project !== null) {
+                        app(ProjectMoves::class)->startIn($task->thread()->firstOrFail(), $project, $starter);
+                    }
+
+                    if ($idea !== null) {
+                        Thread::query()->withoutGlobalScopes()->whereKey($task->thread_id)->update(['idea_thread_id' => $idea->id, 'idea_request' => $validated['idea_request'], 'idea_request_version' => $validated['idea_request_version'] ?? null]);
+                    }
+                },
             );
         } catch (Throwable $exception) {
             TaskAttachment::discard($attachments);
@@ -135,6 +144,16 @@ class StoreThreadController extends Controller
             ],
             'default_thread_visibility' => $visibility ?? $starter->default_thread_visibility,
         ])->save();
+    }
+
+    /**
+     * The idea whose text this change builds. Research builds nothing, and an idea that is gone stops no start.
+     */
+    private function idea(StoreThreadRequest $request): ?Thread
+    {
+        $publicId = $request->validated('idea');
+
+        return $publicId === null || $request->validated('mode') !== TaskMode::Fix->value ? null : Thread::query()->visibleTo($request->user())->where('public_id', $publicId)->where('is_idea', true)->whereNull('parent_thread_id')->first();
     }
 
     /**

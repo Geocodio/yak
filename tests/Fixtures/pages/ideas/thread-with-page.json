@@ -689,7 +689,8 @@
         "idea": {
             "rest": null,
             "tickets": [],
-            "isLimited": false
+            "isLimited": false,
+            "builds": []
         },
         "isWithoutRepository": true,
         "openLog": null

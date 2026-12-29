@@ -111,7 +111,7 @@ export type ListGroup = {
 };
 
 /** A row's state, also for a row an older server sent without one. */
-export function stateOf(row: ThreadListRow): ViewerState {
+export function stateOf(row: Pick<ThreadListRow, 'viewerState' | 'needsYouReason' | 'status'>): ViewerState {
     if (row.viewerState !== undefined) {
         return row.viewerState;
     }

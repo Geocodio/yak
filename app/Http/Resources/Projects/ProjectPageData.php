@@ -42,7 +42,7 @@ final class ProjectPageData
         $startedThreads = $open->keyBy('public_id');
         $rows = [];
 
-        foreach (ThreadList::openRowsFor($viewer, array_values($open->map(fn (Thread $thread): int => $thread->id)->all())) as $row) {
+        foreach (ThreadList::rowsFor($viewer, array_values($open->map(fn (Thread $thread): int => $thread->id)->all()), 'open') as $row) {
             $thread = $startedThreads->get($row['id']);
 
             if ($thread !== null) {

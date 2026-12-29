@@ -637,6 +637,7 @@
                     "reason": null
                 }
             },
+            "currentRules": null,
             "repositories": [
                 "acme/app"
             ]

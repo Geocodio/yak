@@ -802,6 +802,7 @@
                         "repo": "acme/app",
                         "isPrivate": false
                     },
+                    "threadDraft": null,
                     "pictures": [],
                     "pagePath": null,
                     "pageTitle": null,
@@ -822,6 +823,7 @@
                     "isNew": false,
                     "seconds": 1.4,
                     "thread": null,
+                    "threadDraft": null,
                     "pictures": [],
                     "pagePath": null,
                     "pageTitle": null,
@@ -842,6 +844,7 @@
                     "isNew": false,
                     "seconds": 1.4,
                     "thread": null,
+                    "threadDraft": null,
                     "pictures": [
                         {
                             "id": 1,
@@ -884,6 +887,7 @@
                     "isNew": false,
                     "seconds": 1.4,
                     "thread": null,
+                    "threadDraft": null,
                     "pictures": [],
                     "pagePath": null,
                     "pageTitle": null,

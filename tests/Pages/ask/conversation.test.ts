@@ -9,7 +9,7 @@ const editing = (change: (messages: AskMessage[]) => void) => (saved: SavedPage)
 const open = (yak: Yak, change: (messages: AskMessage[]) => void = () => undefined, name: 'ask/home' | 'ask/thread' = 'ask/home') => yak.open(name, undefined, undefined, editing(change));
 
 function question(text: string, change: Partial<AskMessage> = {}): AskMessage {
-    return { id: 90, state: 'waiting', activity: null, failure: null, isAccountProblem: false, retryAt: null, question: text, answer: null, answerHtml: null, isNew: false, seconds: null, thread: null, pictures: [], pagePath: '/', pageTitle: 'Threads', pageRepository: null, sensitiveConnections: [], askedAt: '2026-03-02T09:30:00Z', ...change };
+    return { id: 90, state: 'waiting', activity: null, failure: null, isAccountProblem: false, retryAt: null, question: text, answer: null, answerHtml: null, isNew: false, seconds: null, thread: null, pictures: [], pagePath: '/', pageTitle: 'Threads', pageRepository: null, threadDraft: null, sensitiveConnections: [], askedAt: '2026-03-02T09:30:00Z', ...change };
 }
 
 /** The server keeps each question it takes. */
@@ -158,11 +158,12 @@ test('the conversation says that it loads, that it did not load, and loads again
         return { status: 422, json: {} };
     });
     await open(yak);
+    // The live connection and the opening each ask for a read. During the held read, the two become one read after it.
+    await expect.poll(() => yak.live.hasSubscriber('private-user.1')).toBe(true);
     await page.keyboard.press('Control+j');
     await expect(page.getByTestId('ask-loading')).toBeVisible();
     release();
     await expect(page.getByTestId('ask-load-failed')).toBeVisible();
-    // The live connection reads once more when it is there.
     await yak.waitForSent('GET', MESSAGES, 2);
     yak.answer('GET', MESSAGES, () => ({ json: yak.answers[MESSAGES] }));
     await page.getByRole('button', { name: 'Try again' }).click();

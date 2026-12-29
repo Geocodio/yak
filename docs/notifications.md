@@ -44,7 +44,7 @@ These switches apply to every device you turned push on for. All start on.
 | Decisions | Your work waits for a decision, or the team made one about it | The people whose requests it is about |
 | Pull requests and checks | Yak opens a pull request, or its checks fail or pass | The thread's owner |
 
-Yak skips a push when you have that thread open at the moment, and for a thread you cannot see. A private thread's push says only "Private thread. Open Yak to read it." A usage limit, an invalid token or an expiring token on one of your Claude accounts also pushes to you, regardless of these toggles (see [Claude accounts](claude-accounts.md)).
+Yak skips a push when you have that thread open at the moment, and for a thread you cannot see. A push about a private thread shows its title and message like any other. Only a private thread that read a connection with [sensitive data](connections.md#sensitive-data) says just "Private thread. Open Yak to read it." A Live Activity on a phone shows no title or step for a private thread. A usage limit, an invalid token or an expiring token on one of your Claude accounts also pushes to you, regardless of these toggles (see [Claude accounts](claude-accounts.md)).
 
 ### Your devices
 
@@ -59,7 +59,7 @@ If a device's last push failed, the row says so.
 ## Slack and email
 
 - **Slack direct messages**: a switch on your Profile page. When on, Yak messages you in Slack when a task you started needs an answer, has a PR ready or failed. It applies to tasks that start from Linear, the dashboard, email and automation. Slack tasks reach you through the Slack thread, and GitHub tasks through the pull request. Mentions in Slack threads are not affected. A direct message about a private thread shows its title and the full message, because it goes only to people who can open the thread. Account problems (usage limit, invalid or expiring token) also use this switch for the Slack message.
-- **Email**: account problems, events waiting on a paired computer, high usage, a sub-thread that hit its usage limit, and "ready for review" for a thread with sub-threads also arrive by email at your sign-in address. Each email links to the thread or the settings page. An email about a private thread never shows its title or content.
+- **Email**: account problems, events waiting on a paired computer, high usage, a sub-thread that hit its usage limit, and "ready for review" for a thread with sub-threads also arrive by email at your sign-in address. Each email links to the thread or the settings page. An email about a private thread shows its title and content like any other, unless the thread read a connection with [sensitive data](connections.md#sensitive-data).
 - **Extra email addresses**: the "Email to Yak" card on your Profile page lists the addresses Yak accepts forwarded email from. Add an address and confirm it from the email Yak sends there. These addresses start tasks. They do not receive notifications. See [Channels](channels.md).
 
 ## Who is told

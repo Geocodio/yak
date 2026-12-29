@@ -143,6 +143,7 @@ class HandleInertiaRequests extends Middleware
                     'connectedAccount' => $request->session()->get('connectedAccount'),
                     ...($request->session()->has('claudeAccountRunKind') ? ['claudeAccountRunKind' => $request->session()->get('claudeAccountRunKind')] : []),
                     ...($request->session()->has('startedRunId') ? ['startedRunId' => $request->session()->get('startedRunId')] : []),
+                    ...($request->session()->has('callUrl') ? ['callUrl' => $request->session()->get('callUrl')] : []),
                     'id' => ($success !== null || $error !== null) ? (string) Str::uuid() : null,
                 ];
             },
