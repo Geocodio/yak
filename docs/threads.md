@@ -150,7 +150,7 @@ The page has these sections:
 | Section | Shows |
 | --- | --- |
 | **Asks a question** | Yak waits for an answer. The row shows the question |
-| **Needs a look** | Yak failed, is blocked, or has work left without a pull request |
+| **Needs a look** | Yak failed, is blocked or paused, has work left without a pull request, or somebody kept the thread open at its merge |
 | **Has a fix** | An open pull request |
 | **Yak works on it** | A turn runs or waits to start |
 | **Fixed today** | The pull request was merged |
@@ -158,7 +158,8 @@ The page has these sections:
 
 - **Claim** makes you the owner. The error stays in the group with **Yours** or the name of its owner, and it is in the owner's own list too.
 - With errors in more than one repository, pick a repository at the top to see only its errors.
-- **Close all** under **Nothing to merge** closes those threads after a confirmation. It leaves the threads that a teammate claimed, and a thread that has work again by then stays open.
+- **Close all** under **Nothing to merge** closes those threads after a confirmation. Yak closes them one after another. It leaves the threads that a teammate claimed, and a thread that has work again by then stays open.
+- Work in a sub-thread counts as work of its error.
 - The page shows the 100 newest errors that need something and the 300 newest with nothing to merge.
 
 ## The conversation
