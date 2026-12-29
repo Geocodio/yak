@@ -3,6 +3,7 @@
 namespace App\Services\Threads;
 
 use App\Enums\TurnState;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Jobs\CreatePullRequestJob;
 use App\Models\Artifact;
 use App\Models\ArtifactVersion;
@@ -120,6 +121,8 @@ class ThreadArtifacts
             foreach ($names as $name) {
                 try {
                     $shell->pullFile($container, "{$workspacePath}/.yak-artifacts/shared/{$name}", "{$localDir}/shared/{$name}");
+                } catch (SandboxServerUnreachable $unreachable) {
+                    throw $unreachable;
                 } catch (RuntimeException) {
                     File::delete("{$localDir}/shared/{$name}");
                 }

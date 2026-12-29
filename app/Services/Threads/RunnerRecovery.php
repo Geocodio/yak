@@ -15,6 +15,7 @@ use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Threads\Holds\SettingsBaseline;
 use App\YakPromptBuilder;
 use Carbon\CarbonImmutable;
@@ -383,10 +384,13 @@ class RunnerRecovery
             ->filter(fn (ThreadTurnMessage $message): bool => $message->state === TurnMessageState::Started)
             ->each(fn (ThreadTurnMessage $message): bool => $message->forceFill(['state' => TurnMessageState::Cancelled])->save());
 
+        // No runner started on a server that does not answer. The messages stay sent, and the recovery that starts one sends them again.
+        $isServerReachable = app(SandboxServers::class)->isReachable($thread->sandboxServer());
+
         foreach ($messages as $message) {
             $steer = $message->pendingSteeringMessage;
 
-            if ($message->kind === TurnMessageKind::Steer && in_array($message->state, [TurnMessageState::Sent, TurnMessageState::Queued], true) && $steer !== null) {
+            if ($isServerReachable && $message->kind === TurnMessageKind::Steer && in_array($message->state, [TurnMessageState::Sent, TurnMessageState::Queued], true) && $steer !== null) {
                 $this->commands->steer($thread, $message->uuid, SteeringText::for($thread, $steer));
             }
         }

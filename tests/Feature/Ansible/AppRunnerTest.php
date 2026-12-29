@@ -71,7 +71,7 @@ it('tells the app about the runners that have a certificate, and about no others
         'content' => $block[0] . '{% for volume in yak_container_base_volumes %}{{ volume }}' . "\n" . '{% endfor %}',
         'dest' => '{{ out }}/rendered',
     ]];
-    $vars = ['yak_servers' => ['runner-1' => ['link' => '10.90.0.2'], 'true' => ['link' => '10.90.0.3']]];
+    $vars = ['yak_servers' => ['runner-1' => ['link' => '10.90.0.2', 'subnet' => '10.101.0.0/24'], 'true' => ['link' => '10.90.0.3', 'subnet' => '10.102.0.0/24']]];
     // Play variables, since extra variables would beat what the tasks set.
     $role = ['yak_container_base_volumes' => ['/data:/data']] + Arr::only($defaults, ['yak_incus_servers', 'yak_container_incus_volumes']);
 
@@ -83,7 +83,8 @@ it('tells the app about the runners that have a certificate, and about no others
         $result = $run();
         expect($result->successful())->toBeTrue($result->output() . $result->errorOutput());
 
-        $env = $reached === [] ? '' : "INCUS_CONF={$dir}/client\nYAK_SANDBOX_SERVERS=" . implode(',', $reached) . "\n";
+        $env = $reached === [] ? '' : "INCUS_CONF={$dir}/client\nYAK_SANDBOX_SERVERS=" . implode(',', $reached)
+            . "\nYAK_SANDBOX_NETWORKS=" . implode(',', array_intersect_key(['runner-1' => 'runner-1=10.101.0.0/24', 'true' => 'true=10.102.0.0/24'], array_flip($reached))) . "\n";
         $mount = $reached === [] ? '' : "{$dir}/client:{$dir}/client:ro\n";
         expect(File::get("{$dir}/rendered"))->toBe("{$env}/data:/data\n{$mount}")
             ->and(collect(File::files("{$dir}/client/servercerts"))->map->getFilename()->sort()->values()->all())
@@ -167,7 +168,7 @@ it('leaves a deploy without runners as it was', function () use ($role, $ansible
 
         $result = $run();
         expect($result->successful())->toBeTrue($result->output() . $result->errorOutput())
-            ->and(File::get("{$dir}/env"))->toBe(File::get("{$dir}/today"))->not->toContain('INCUS_CONF')->not->toContain('YAK_SANDBOX_SERVERS')
+            ->and(File::get("{$dir}/env"))->toBe(File::get("{$dir}/today"))->not->toContain('INCUS_CONF')->not->toContain('YAK_SANDBOX_SERVERS')->not->toContain('YAK_SANDBOX_NETWORKS')
             ->and(File::exists("{$dir}/client/config.yml"))->toBeFalse()
             ->and(json_decode(File::get("{$dir}/volumes"), true))->toBe([
                 '/home/yak/data:/data',

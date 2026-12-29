@@ -4,6 +4,7 @@ namespace App\Services\Sandboxes;
 
 use App\DataTransferObjects\HostReading;
 use App\DataTransferObjects\SandboxReference;
+use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\SandboxServerUnreachable;
 use App\Models\CapacitySample;
 use App\Models\SandboxServer;
@@ -38,6 +39,9 @@ class SandboxServers
     /** @var array<string, true> */
     private array $loggedInvalidNames = [];
 
+    /** @var array<string, true> */
+    private array $loggedMissingNetworks = [];
+
     private int $redisErrorLoggedAt = 0;
 
     /**
@@ -66,6 +70,55 @@ class SandboxServers
         }
 
         return $configured;
+    }
+
+    /**
+     * The address that a server gave for one of its sandboxes, once it can be one. A runner chooses what it answers, so
+     * it could name the sandbox of another server: only an address in its own network counts, and never its gateway.
+     *
+     * @throws SandboxCommandFailed when it cannot be one, or the network of the runner is not known
+     */
+    public function ownAddress(string $server, string $address): string
+    {
+        if ($server === SandboxReference::LOCAL) {
+            return $address;
+        }
+
+        [$network, $size] = $this->network($server) ?? throw new SandboxCommandFailed("The sandbox network of {$server} is not known.");
+        $position = (ip2long($address) ?: 0) - $network;
+
+        // The first address is the network, the second the gateway and the last one the broadcast address.
+        if ($position < 2 || $position > $size - 2) {
+            throw new SandboxCommandFailed("The sandbox server {$server} gave an address outside of its own network.");
+        }
+
+        return $address;
+    }
+
+    /**
+     * The first address and the size of the sandbox network that YAK_SANDBOX_NETWORKS lists for a runner.
+     *
+     * @return array{int, int}|null
+     */
+    private function network(string $server): ?array
+    {
+        foreach (explode(',', (string) config('yak.sandbox.networks', '')) as $entry) {
+            [$name, $cidr] = [...explode('=', trim($entry), 2), ''];
+
+            if ($name === $server && preg_match('#^([0-9.]+)/([0-9]{1,2})$#D', $cidr, $parts) === 1 && ($first = ip2long($parts[1])) !== false && $parts[2] <= 32) {
+                $size = 2 ** (32 - (int) $parts[2]);
+
+                return [$first - $first % $size, $size];
+            }
+        }
+
+        if (! isset($this->loggedMissingNetworks[$server])) {
+            $this->loggedMissingNetworks[$server] = true;
+
+            Log::channel('yak')->warning('YAK_SANDBOX_NETWORKS lists no network for a sandbox server, so Yak uses no address of its sandboxes', ['server' => $server]);
+        }
+
+        return null;
     }
 
     /**

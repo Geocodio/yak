@@ -110,6 +110,20 @@ it('re-sends unstarted steers with original uuids and skips started ones', funct
     expect(ThreadTurnMessage::query()->where('uuid', '00000000-0000-4000-8000-000000000009')->value('state'))->toBe(TurnMessageState::Cancelled);
 });
 
+it('keeps a steer for the next recovery when the server of the sandbox does not answer', function () {
+    [$thread, $run, $commands] = lostRunnerTurn();
+    $thread->forceFill(['sandbox_host' => 'runner-1'])->save();
+    $uuid = (string) Str::uuid();
+    $pending = PendingSteeringMessage::create(['root_task_id' => YakTask::factory()->create()->id, 'text' => 'Go on.', 'source' => 'thread', 'mode' => 'steer', 'uuid' => $uuid]);
+    ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $run->id, 'uuid' => $uuid, 'state' => TurnMessageState::Sent, 'pending_steering_message_id' => $pending->id]);
+    $commands->shouldReceive('kill', 'startRunner', 'turn');
+    $commands->shouldNotReceive('steer');
+
+    app(RunnerRecovery::class)->recover($thread);
+
+    expect(ThreadTurnMessage::query()->where('uuid', $uuid)->value('state'))->toBe(TurnMessageState::Sent);
+});
+
 it('keeps recorded cost and counts the restart', function () {
     [$thread, $run, $commands] = lostRunnerTurn();
     $commands->shouldReceive('kill', 'startRunner', 'turn')->once();

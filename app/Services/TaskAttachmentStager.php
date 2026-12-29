@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Contracts\SandboxShell;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Models\TaskAttachment;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Number;
@@ -47,6 +48,9 @@ class TaskAttachmentStager
                 ));
 
                 $staged[] = ['path' => $remotePath, 'attachment' => $attachment];
+            } catch (SandboxServerUnreachable $unreachable) {
+                // Left out here, the files would be missing for good: the message waits for the server instead.
+                throw $unreachable;
             } catch (\Throwable $e) {
                 Log::channel('yak')->warning('Could not stage attachment into sandbox', [
                     'container' => $containerName,

@@ -291,6 +291,9 @@ class ThreadCommands
      */
     private function containerIp(Thread $thread): string
     {
-        return SandboxAddress::fromIpAddr($this->sandbox->exec($thread, SandboxAddress::COMMAND)->output());
+        return app(SandboxServers::class)->ownAddress(
+            $thread->sandboxServer(),
+            SandboxAddress::fromIpAddr($this->sandbox->exec($thread, SandboxAddress::COMMAND)->output()),
+        );
     }
 }

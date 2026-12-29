@@ -233,6 +233,8 @@ return [
         'cleanup_after_hours' => (int) env('YAK_SANDBOX_CLEANUP_HOURS', 24),
         // Names of the runner servers besides the main one, comma-separated (e.g. "runner-1,runner-2").
         'servers' => env('YAK_SANDBOX_SERVERS', ''),
+        // The sandbox network of each runner, comma-separated (e.g. "runner-1=10.101.0.0/24"). Yak takes no other sandbox address from it.
+        'networks' => env('YAK_SANDBOX_NETWORKS', ''),
         // How old a runner server's host reading may be before the server counts as not answering.
         'server_reading_seconds' => (int) env('YAK_SANDBOX_SERVER_READING_SECONDS', 30),
         // How long a review waits for a runner server that gives no reading before it runs again on another server.

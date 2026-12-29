@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\App\Threads;
 use App\DataTransferObjects\TerminalSessionResult;
 use App\Enums\EvictionReason;
 use App\Exceptions\PushRightNotTaken;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Controllers\Controller;
 use App\Models\Thread;
@@ -24,6 +25,7 @@ class TerminalSessionController extends Controller
         ThreadActionRefused::SANDBOX_DESTROYED => [409, 'The sandbox was removed. Restore it to open a shell.'],
         ThreadActionRefused::NO_SANDBOX => [409, 'This thread has no sandbox yet.'],
         PushRightNotTaken::CODE => [503, PushRightNotTaken::SENTENCE],
+        SandboxServerUnreachable::CODE => [503, SandboxServerUnreachable::SENTENCE],
     ];
 
     /**

@@ -128,6 +128,41 @@ it('gives the sandboxes of a runner only DNS, DHCP and the proxy', function () u
     }
 })->skip($withoutAnsible, 'ansible-playbook is not installed');
 
+it('lets the main server reach the sandboxes of a runner, and no sandbox those of another server', function () use ($renderAcl, $verdict) {
+    $acls = $renderAcl(['yak' => ['198.51.100.11', '10.90.0.1', '10.100.0.1'], 'runner-1' => ['198.51.100.12', '10.90.0.2', '10.101.0.1']], true);
+
+    // What the main server opens arrives from its link address: every port of a sandbox, as on the main server.
+    $fromMain = collect(Yaml::parse($acls['runner-1'])['ingress'])->firstWhere('source', '10.90.0.1/32');
+    expect($fromMain)->toBe(['action' => 'allow', 'state' => 'enabled', 'source' => '10.90.0.1/32']);
+
+    // Out of the sandbox: another runner, the main server and the link are closed in both directions.
+    $closed = [
+        'yak' => ['10.101.0.5', '10.102.0.5', '10.100.0.5', '10.90.0.1', '10.90.0.2'],
+        'runner-1' => ['10.100.0.5', '10.102.0.5', '10.101.0.5', '10.90.0.1', '10.90.0.3'],
+    ];
+    foreach ($closed as $server => $targets) {
+        foreach ($targets as $target) {
+            foreach ([['tcp', 22], ['tcp', 3000], ['tcp', 8787], ['udp', 53], ['icmp']] as $traffic) {
+                expect($verdict($acls[$server], $target, ...$traffic))->toBe('drop', "{$server} to {$target} " . implode(' ', $traffic));
+            }
+        }
+
+        // Into the sandbox: the gateway of its own server, and on a runner the main server.
+        expect(collect(Yaml::parse($acls[$server])['ingress'])->pluck('source')->all())
+            ->toBe($server === 'yak' ? ['10.100.0.1/32'] : ['10.101.0.1/32', '10.90.0.1/32']);
+    }
+
+    // The second barrier: the main server forwards only answers from the link, and a runner takes its address from the link only.
+    $rules = fn (string $path): array => array_map(trim(...), explode("\n", str_replace(
+        ['{{ yak_link_interface }}', '{{ yak_link_main_address }}'], ['wg-yak', '10.90.0.1'], File::get(base_path("ansible/roles/{$path}")),
+    )));
+    $forward = $rules('yak-link/templates/yak-link.nft.j2');
+    $answers = array_search('iifname "wg-yak" ct state established,related accept', $forward);
+    expect($answers)->toBeInt()
+        ->and($forward[$answers + 1])->toBe('iifname "wg-yak" drop')
+        ->and($rules('incus/templates/yak-runner.nft.j2'))->toContain('ip saddr 10.90.0.1 iifname != "wg-yak" drop');
+})->skip($withoutAnsible, 'ansible-playbook is not installed');
+
 it('carves several addresses out of the private ranges', function () use ($role) {
     $result = Process::run(['python3', $role('files/private_ranges.py'), '10.101.0.1', '10.100.0.1']);
     $cidrs = explode(',', trim($result->output()));

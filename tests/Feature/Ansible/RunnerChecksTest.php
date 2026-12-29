@@ -31,6 +31,13 @@ it('accepts a good runner inventory', function () use ($check) {
     expect($check())->toBe('');
 });
 
+it('allows only networks that the access list of the sandboxes drops', function () {
+    $ranges = fn (string $file): array => preg_match('/(?:RANGES|PRIVATE) = .*/', file_get_contents(base_path("ansible/roles/{$file}")), $line) === 1
+        && preg_match_all('/"([0-9.\/]+)"/', $line[0], $cidrs) > 0 ? $cidrs[1] : [];
+
+    expect($ranges('yak-runner-checks/files/networks.py'))->toBe($ranges('incus/files/private_ranges.py'))->toHaveCount(5);
+});
+
 it('takes a disk by its id', function () use ($check) {
     expect($check(['zfs_devices' => ['/dev/disk/by-id/nvme-A_B.1:0-part2', '/dev/sdb'], 'zfs_pool_sizes' => ['250G', ''], 'zfs_arc_maxes' => [8589934592, '']]))->toBe('');
 });
@@ -51,6 +58,7 @@ it('refuses a wrong runner inventory with one sentence', function (array $change
     'link network' => [['subnets' => ['10.90.0.0/24', '10.102.0.0/24']], 'The network 10.90.0.0/24 of runner-1 overlaps the link network (10.90.0.0/24).'],
     'app network' => [['subnets' => ['172.30.0.0/24', '10.102.0.0/24']], 'The network 172.30.0.0/24 of runner-1 overlaps the Yak app network (172.30.0.0/29).'],
     'bad network' => [['subnets' => ['10.101.0.5/24', '10.102.0.0/24']], "The yak_runner_subnet '10.101.0.5/24' of runner-1 is not a network."],
+    'public network' => [['subnets' => ['203.0.113.0/24', '10.102.0.0/24']], 'The network 203.0.113.0/24 of runner-1 is not private, so sandboxes of other servers could reach it.'],
     'address as network' => [['subnets' => ['10.101.0.5', '10.102.0.0/24']], "The yak_runner_subnet '10.101.0.5' of runner-1 is not a network."],
     'no network' => [['subnets' => ['', '10.102.0.0/24']], 'The runner runner-1 has no yak_runner_subnet.'],
     'number as network' => [['subnets' => [10, '10.102.0.0/24']], 'The yak_runner_subnet 10 of runner-1 is not a network.'],
