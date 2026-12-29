@@ -121,7 +121,7 @@ it('starts a second round at level 2 for findings with no comment rows, once for
     expect(startRound())->toBeFalse()->and(queuedRoundReviews())->toBe(0);
 });
 
-it('starts no second round', function (string $reason) {
+it('starts no second round', function (string $reason, string $trigger = 'threads_resolved') {
     fakeRoundGitHub();
     match ($reason) {
         'level 1' => $this->repository->update(['approval_level' => 1]),
@@ -129,8 +129,13 @@ it('starts no second round', function (string $reason) {
         'stopped review' => stoppedReviewTask(),
     };
 
-    expect(startRound())->toBeFalse()->and(queuedRoundReviews())->toBe(0);
-})->with(['level 1', 'no findings', 'stopped review']);
+    expect(startRound($trigger))->toBeFalse()->and(queuedRoundReviews())->toBe(0);
+})->with([
+    'level 1' => ['level 1'],
+    'no findings' => ['no findings'],
+    'stopped review, on resolved threads' => ['stopped review'],
+    'stopped review, after a quiet period' => ['stopped review', 'quiet_period'],
+]);
 
 it('leaves a pull request a thread holds to the address turn, never to a quiet period', function () {
     holdInThread();

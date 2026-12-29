@@ -140,7 +140,7 @@ it('takes /yak review only from a linked Yak user or a writer, written exactly',
     'other text' => ['/yak reviewing this', 'writer', 3003, 'User', 0],
     'stranger with read access' => ['/yak review', 'rando', 4004, 'User', 0],
     'author of the pull request without write access' => ['/yak review', 'dev', 2002, 'User', 0],
-    'bot' => ['/yak review', 'helper[bot]', 5005, 'Bot', 0],
+    'bot, even with write access' => ['/yak review', 'writer', 3003, 'Bot', 0],
     'reused login with another id' => ['/yak review', 'writer', 9999, 'User', 0],
 ]);
 
