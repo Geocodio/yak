@@ -122,23 +122,6 @@ test('start waits until the container answers an exec', function () {
     Sleep::assertSleptTimes(1);
 });
 
-test('start prepares a container that is already running, as after a restart outside Yak', function () {
-    Process::fake(fn ($p) => is_array($p->command) && array_slice($p->command, 0, 2) === ['incus', 'start']
-        ? Process::result('', 'Error: The instance is already running', 1)
-        : Process::result());
-    $thread = Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Stopped]);
-
-    incusManager()->start($thread);
-
-    Process::assertRan(fn ($p) => is_array($p->command) && in_array('cat > ~/.yak-thread.env', $p->command, true));
-});
-
-test('start surfaces other failures', function () {
-    Process::fake(['*' => Process::result('', 'Error: Failed to run: forkstart', 1)]);
-
-    incusManager()->start(Thread::factory()->create());
-})->throws(SandboxCommandFailed::class, 'Sandbox start failed');
-
 test('start polls every 200 milliseconds and gives up after the timeout in seconds', function () {
     Sleep::fake(syncWithCarbon: true);
     config(['yak.sandbox.ready_timeout_seconds' => 2]);

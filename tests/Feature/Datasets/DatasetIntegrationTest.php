@@ -21,6 +21,7 @@ use App\Services\Datasets\DatasetUpdates;
 use App\Services\DeploymentContainerManager;
 use App\Services\PreviewManifestResolver;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\SandboxRestorer;
 use App\Services\Threads\ThreadSandbox;
 use Illuminate\Process\Factory as ProcessFactory;
@@ -483,6 +484,57 @@ it('takes a withheld copy off before a start that only saves work, and gives no 
 
     expect(datasetCommandCount('volume copy'))->toBe(0);
     File::deleteDirectory($directory);
+});
+
+/** Incus runs the container although the thread says stopped, as after a deploy restarted it. */
+function sandboxesWithStartError(string $error, stdClass $incus): FakeSandboxManager
+{
+    $sandboxes = new class($error, $incus) extends FakeSandboxManager
+    {
+        public function __construct(private string $error, private stdClass $incus) {}
+
+        public function start(Thread $thread): void
+        {
+            if ($this->incus->status === 'RUNNING') {
+                throw SandboxCommandFailed::for('start', Process::result(errorOutput: $this->error, exitCode: 1));
+            }
+
+            parent::start($thread);
+        }
+
+        public function stop(Thread $thread, int $timeoutSeconds): void
+        {
+            $this->calls[] = ['operation' => 'stop', 'threadId' => $thread->id, 'arguments' => []];
+            $this->incus->status = 'STOPPED';
+        }
+    };
+    app()->instance(SandboxManager::class, $sandboxes);
+
+    return $sandboxes;
+}
+
+it('wakes a thread whose container runs although it is recorded as stopped, without a withheld copy', function () {
+    $dataset = withReadyDataset($this->repository);
+    $thread = stoppedThreadWithCopy($this->repository);
+    $dataset->update(['secret_names' => ['DATA_TOKEN']]);
+    $this->repository->update(['github_visibility' => GitHubVisibility::Public]);
+    $volume = 'yak-clone-thread-' . $thread->id;
+    $incus = simulateIncus([$volume], $volume, 'RUNNING');
+    $sandboxes = sandboxesWithStartError('Error: The instance is already running', $incus);
+
+    expect(app(ThreadSandbox::class)->ensureAwake($thread)->ready)->toBeTrue()
+        ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running)
+        ->and($incus->disk)->toBeNull()
+        ->and(array_slice(array_column($sandboxes->calls, 'operation'), 0, 2))->toBe(['stop', 'start']);
+});
+
+it('does not stop a container whose start fails for another reason', function () {
+    withReadyDataset($this->repository);
+    $thread = stoppedThreadWithCopy($this->repository);
+    $sandboxes = sandboxesWithStartError('Error: Network not found', simulateIncus(status: 'RUNNING'));
+
+    expect(fn () => app(ThreadSandbox::class)->ensureAwake($thread))->toThrow(SandboxCommandFailed::class, 'Network not found');
+    expect($sandboxes->calls)->toBe([]);
 });
 
 it('sweeps a copy whose owner is gone and goes on with the rest when one copy fails', function () {

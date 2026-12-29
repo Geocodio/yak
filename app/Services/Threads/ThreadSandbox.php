@@ -9,6 +9,7 @@ use App\Enums\RunnerState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
 use App\Exceptions\DatasetCommandFailed;
+use App\Exceptions\SandboxCommandFailed;
 use App\Models\Repository;
 use App\Models\SandboxEviction;
 use App\Models\Thread;
@@ -561,13 +562,26 @@ class ThreadSandbox
      * Every start of a stopped sandbox comes through here, under the sandbox lock of the thread, so nobody starts the
      * container between the status check and the disk change. A copy that the repository may not hold leaves first, and
      * when it cannot leave the start fails. Newer data comes only when `$withNewerData` is set; a start that only saves
-     * work gives none.
+     * work gives none. A container that runs although the thread says stopped, as after a deploy restarted it, is stopped
+     * first: only a stopped container can lose its data copy.
      */
     private function startContainer(Thread $thread, bool $withNewerData): void
     {
         $this->prepareData($thread, $withNewerData);
         Cache::forget($this->dataStuckKey($thread));
-        $this->sandboxes->start($thread);
+
+        try {
+            $this->sandboxes->start($thread);
+        } catch (SandboxCommandFailed $failure) {
+            if (! str_contains(strtolower($failure->getMessage()), 'already running')) {
+                throw $failure;
+            }
+
+            $this->sandboxes->stop($thread, (int) config('yak.threads.stop_timeout_seconds'));
+            $this->prepareData($thread, $withNewerData);
+            $this->sandboxes->start($thread);
+        }
+
         $this->datasetClones->settleStarted($thread, $this->containerOf($thread));
     }
 
