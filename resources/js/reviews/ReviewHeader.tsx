@@ -1,7 +1,7 @@
 import { Popover } from '@base-ui/react/popover';
 import { Badge, IconButton, Spinner, Tooltip, cn, toast } from '@geocodio/console-ui';
 import { Link } from '@inertiajs/react';
-import { ArrowLeft, Check, CircleMinus, Copy, ExternalLink, FileDiff, GitBranch, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, CirclePlay, X } from 'lucide-react';
+import { ArrowLeft, Check, CircleMinus, Copy, ExternalLink, FileDiff, GitBranch, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, CirclePlay, UserPlus, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { REVIEWS_URL } from '@/commandPalette/globalActions';
@@ -99,7 +99,7 @@ function People({ pull, reviewers, asking, open, onOpenChange }: { pull: Reviewe
             testId="review-people"
             open={open}
             onOpenChange={onOpenChange}
-            trigger={pull.reviewers.length === 0 ? 'Ask a reviewer' : (
+            trigger={pull.reviewers.length === 0 ? <><UserPlus size={14} aria-hidden /><span className="@max-[24rem]:hidden">Ask a reviewer</span></> : (
                 <span className="flex shrink-0 -space-x-1.5">
                     {pull.reviewers.slice(0, 4).map(({ person, state }) => (
                         <span key={person.login} className="relative rounded-pill ring-2 ring-panel">
@@ -176,7 +176,7 @@ export function ReviewHeader({ repositoryName, reviewers, asking, isAskOpen, onA
                 <div className="mt-0.5 flex min-w-0 items-center gap-x-3 text-[12.5px] text-muted max-lg:gap-x-2.5">
                     <span className={cn('flex items-center gap-1 font-medium', state.tone)}>{state.icon}{state.label}</span>
                     <a href={pull.url} target="_blank" rel="noreferrer" title="Open on GitHub" className="font-mono text-[12px] whitespace-nowrap hover:text-body hover:underline">{repositoryName} #{pull.number}</a>
-                    {pull.isAuthor && <Badge>Self-review</Badge>}
+                    {pull.isAuthor && <Badge className="shrink-0 whitespace-nowrap @max-[24rem]:hidden">Self-review</Badge>}
                     <span className="flex items-center gap-1.5 whitespace-nowrap @max-[29rem]:hidden">
                         <PersonAvatar name={pull.author.name} avatarUrl={pull.author.avatarUrl} size={18} />
                         {pull.isAuthor ? 'You' : pull.author.name}, {formatAgoLong(pull.createdAt)}

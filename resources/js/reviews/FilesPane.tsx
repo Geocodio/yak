@@ -383,7 +383,7 @@ export function FilesPane({ shown, range, since, onRange, findings, isFull, onFu
             </div>
             {!isPhone && other === null && files !== null && files.length > 0 && (
                 <div className="flex h-11 shrink-0 items-center gap-3 border-t border-hair bg-panel px-4 text-[12.5px] text-muted">
-                    <span className="tnum">{left === 0 ? 'You viewed every file' : `${left} of ${paths.length} files left`}</span>
+                    <span className="tnum">{left === 0 ? 'You viewed every file' : `${left} of ${paths.length} ${paths.length === 1 ? 'file' : 'files'} left`}</span>
                     {next !== null && (
                         <Button className="ml-auto" onClick={goNext}>
                             Next file <kbd className="ml-1 font-mono text-[11px] text-muted">{keycapsFor('nextFile', false).join('')}</kbd>

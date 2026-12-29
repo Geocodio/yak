@@ -246,7 +246,7 @@ export function AboutPane({ tabs, tab, onTab, isFull, onFull, footer }: PaneProp
 
     return (
         <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-panel" aria-label="About this pull request" data-testid="review-about">
-            <div className={cn('flex shrink-0 items-center gap-1 border-b border-hair px-3', isPhone ? 'h-14 overflow-x-auto' : 'h-[45px]')}>
+            <div className={cn('flex shrink-0 items-center gap-1 border-b border-hair px-3', isPhone ? 'h-14 overflow-x-auto' : 'h-[45px]')} data-testid="review-about-tabs">
                 <div role="tablist" aria-label="About" className={cn('flex h-full min-w-0 flex-1 items-center', isPhone ? 'gap-2' : 'gap-1')}>
                     {tabs.map(({ key, icon, label, count }) => {
                         const isCurrent = key === current.key;
