@@ -352,6 +352,40 @@ describe('the first sandbox of a thread', function (): void {
             ->and($thread->fresh()->only('sandbox_host', 'sandbox_container'))->toBe(['sandbox_host' => null, 'sandbox_container' => null]);
     });
 
+    test('a name that an earlier sandbox still has on the runner sends the thread to another server, and the job deletes the old one', function (): void {
+        $thread = threadOf(['sandbox_state' => ThreadSandboxState::Destroyed]);
+        // It shared the earlier sandbox on the runner and still names it there.
+        threadOf(['sandbox_container' => "yak-thread-{$thread->id}", 'sandbox_host' => 'runner-1', 'sandbox_state' => ThreadSandboxState::Destroyed, 'kind' => ThreadKind::Research]);
+        incusAnswers(['incus copy runner-1:' => failsWith('Error: Instance already exists')]);
+
+        expect(app(ThreadSandbox::class)->ensureAwake($thread)->ready)->toBeTrue()
+            ->and($thread->fresh()->only('sandbox_host', 'blocked_reason'))->toBe(['sandbox_host' => 'local', 'blocked_reason' => null])
+            ->and(commandsWith('incus delete'))->toBe([]);
+        Queue::assertPushed(DeleteUnnamedSandboxJob::class, fn (DeleteUnnamedSandboxJob $job): bool => $job->server === 'runner-1' && $job->container === "yak-thread-{$thread->id}");
+    });
+
+    test('a leftover on the runner is replaced when only a row of another server has its name', function (): void {
+        $thread = threadOf(['sandbox_state' => ThreadSandboxState::None]);
+        threadOf(['sandbox_container' => "yak-thread-{$thread->id}", 'sandbox_state' => ThreadSandboxState::Destroyed, 'kind' => ThreadKind::Research]);
+        $copies = 0;
+        incusAnswers(['incus copy runner-1:' => function () use (&$copies) {
+            return $copies++ === 0 ? Process::result(errorOutput: 'Error: Instance already exists', exitCode: 1) : null;
+        }]);
+
+        expect(app(ThreadSandbox::class)->ensureAwake($thread)->ready)->toBeTrue()
+            ->and($thread->fresh()->sandbox_host)->toBe('runner-1')
+            ->and($copies)->toBe(2);
+    });
+
+    test('a copy that is left on a runner takes its place there with it', function (): void {
+        $thread = threadOf(['sandbox_state' => ThreadSandboxState::Destroyed, 'sandbox_host' => 'runner-1', 'sandbox_container' => 'yak-thread-old', 'place_taken_at' => now()]);
+        runnerIsLost('runner-1');
+        app(ThreadSandbox::class)->destroy($thread, preserveWork: false);
+
+        expect($thread->fresh()->only('sandbox_host', 'sandbox_container', 'place_taken_at'))->toBe(['sandbox_host' => null, 'sandbox_container' => null, 'place_taken_at' => null]);
+        Queue::assertPushed(DeleteUnnamedSandboxJob::class);
+    });
+
     test('a stopped sandbox does not move when its runner fails', function (): void {
         $thread = threadOf(['sandbox_state' => ThreadSandboxState::Stopped, 'sandbox_host' => 'runner-1', 'sandbox_container' => 'yak-thread-old']);
         incusAnswers(['incus start' => failsWith()]);
@@ -839,6 +873,51 @@ describe('a container that is gone while its row says that it runs', function ()
             ->and($thread->fresh()->only('sandbox_state', 'sandbox_container'))->toBe(['sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => "yak-thread-{$thread->id}"])
             ->and($thread->restoreSteps()->count())->toBeGreaterThan(0);
     })->with([[null], ['runner-1']]);
+
+    test('a wake of a sandbox that sleeps makes a new one, and nothing offers the lost work any more', function (?string $server, ThreadSandboxState $state): void {
+        $thread = ($this->running)($server);
+        $thread->update(['sandbox_state' => $state, 'unpushed_commits_error' => 'The push failed', 'unpushed_commits_attempts' => 2, 'unpushed_commits_at' => now()]);
+        incusAnswers([...$this->gone, 'yak-thread-old' => failsWith('Error: Instance not found')]);
+
+        expect(app(ThreadSandbox::class)->ensureAwake($thread)->ready)->toBeTrue()
+            ->and(commandsWith('incus copy'))->toHaveCount(1)
+            ->and($thread->fresh()->only('sandbox_state', 'sandbox_container', 'unpushed_commits_error', 'unpushed_commits_attempts'))
+            ->toBe(['sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => "yak-thread-{$thread->id}", 'unpushed_commits_error' => null, 'unpushed_commits_attempts' => 0]);
+    })->with([[null], ['runner-1']])->with([ThreadSandboxState::Paused, ThreadSandboxState::Stopped]);
+
+    test('a wake that fails keeps a sleeping sandbox that is there, or whose server gives no answer', function (ThreadSandboxState $state, Closure $info): void {
+        $thread = ($this->running)('runner-1');
+        $thread->update(['sandbox_state' => $state, 'unpushed_commits_error' => 'The push failed']);
+        incusAnswers(['incus info' => $info, 'yak-thread-old' => failsWith()]);
+
+        rescue(fn () => app(ThreadSandbox::class)->ensureAwake($thread), report: false);
+
+        expect(commandsWith('incus copy'))->toBe([])
+            ->and($thread->fresh()->only('sandbox_host', 'sandbox_container', 'unpushed_commits_error'))->toBe(['sandbox_host' => 'runner-1', 'sandbox_container' => 'yak-thread-old', 'unpushed_commits_error' => 'The push failed']);
+    })->with([ThreadSandboxState::Paused, ThreadSandboxState::Stopped])->with([
+        'it is there' => [fn () => Process::result("Name: x\nStatus: STOPPED\n")],
+        'Incus is away' => [failsWith('Error: connection refused')],
+    ]);
+
+    test('a delete that would save the work first lets go of it', function (?string $server, ThreadSandboxState $state, bool $isStrict): void {
+        $thread = ($this->running)($server);
+        $thread->update(['sandbox_state' => $state]);
+        incusAnswers([...$this->gone, 'yak-thread-old' => failsWith('Error: Instance not found')]);
+
+        app(ThreadSandbox::class)->destroyUnlessHeld($thread, isStrict: $isStrict);
+
+        expect($thread->fresh()->only('sandbox_state', 'sandbox_host'))->toBe(['sandbox_state' => ThreadSandboxState::Destroyed, 'sandbox_host' => null]);
+    })->with([[null], ['runner-1']])->with([ThreadSandboxState::Running, ThreadSandboxState::Paused, ThreadSandboxState::Stopped])->with(['the sweep' => [false], 'the drain' => [true]]);
+
+    test('a restore that failed half way starts again with a new one', function (): void {
+        $thread = ($this->running)('runner-1');
+        $thread->update(['blocked_reason' => ThreadBlockReason::RestoreFailed, 'blocked_at' => now()]);
+        incusAnswers($this->gone);
+
+        expect(app(ThreadSandbox::class)->ensureAwake($thread)->ready)->toBeTrue()
+            ->and(commandsWith('incus copy'))->toHaveCount(1)
+            ->and($thread->fresh()->blocked_reason)->toBeNull();
+    });
 
     test('a wake keeps a sandbox that is there, or whose server gives no answer', function (?string $server, Closure $info): void {
         $thread = ($this->running)($server);

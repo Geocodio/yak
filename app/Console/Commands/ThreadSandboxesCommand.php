@@ -47,8 +47,8 @@ class ThreadSandboxesCommand extends Command
     {
         $this->hangingServers = [];
         $this->reconcile($manager);
-        app(UnpushedCommits::class)->publishReleased();
-        app(UnpushedCommits::class)->retryDue();
+        $this->isolated(fn () => app(UnpushedCommits::class)->publishReleased());
+        $this->isolated(fn () => app(UnpushedCommits::class)->retryDue());
         $this->destroyBusyClosed($sandboxes);
         $this->pauseWokenWithoutTurn($sandboxes);
         $this->stopIdlePaused($sandboxes);
@@ -96,7 +96,10 @@ class ThreadSandboxesCommand extends Command
             'incus' => $actual->value,
         ]);
 
+        // Only the row that was read: a delete can have ended since, or a start.
         Thread::withoutGlobalScopes()->where('sandbox_container', $thread->sandbox_container)
+            ->where('sandbox_state', $thread->sandbox_state->value)
+            ->where('sandbox_host', $thread->sandbox_host)
             ->update(['sandbox_state' => $actual->value, 'sandbox_state_changed_at' => now()]);
     }
 

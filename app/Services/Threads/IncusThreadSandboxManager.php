@@ -19,6 +19,7 @@ use App\Services\Ssh\SandboxShellUser;
 use App\Services\Threads\Contracts\SandboxManager;
 use Closure;
 use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -165,7 +166,7 @@ class IncusThreadSandboxManager implements SandboxManager
         }
 
         if (! $isLeftover) {
-            throw SandboxReference::parse($container)->isLocal() ? $failure : new SandboxNotCreated("{$container} is there already and can hold work.", isServerFault: false);
+            throw SandboxReference::parse($container)->isLocal() ? $failure : new SandboxNotCreated("{$container} is there already and can hold work.", isServerFault: false, isNameTaken: true);
         }
 
         Log::warning('Replacing the container that a start cut off half way left behind', ['thread' => $thread->id, 'container' => $container]);
@@ -179,8 +180,13 @@ class IncusThreadSandboxManager implements SandboxManager
      */
     private function isUnusedLeftover(Thread $thread): bool
     {
+        $reference = SandboxReference::of($thread);
+
         return ($thread->sandbox_state === ThreadSandboxState::None || $thread->hasUndeletedCopy())
-            && ! Thread::query()->withoutGlobalScopes()->where('sandbox_container', SandboxReference::of($thread)->container)->whereKeyNot($thread->id)->exists();
+            && ! Thread::query()->withoutGlobalScopes()->where('sandbox_container', $reference->container)->whereKeyNot($thread->id)
+                // A sub-thread that used an earlier sandbox keeps the name, but only a sandbox on this server can be this one.
+                ->when(! $reference->isLocal(), fn (Builder $query) => $query->where('sandbox_host', $reference->server))
+                ->exists();
     }
 
     /** A runner that hangs must not hold a thread for long: another server can take it. */

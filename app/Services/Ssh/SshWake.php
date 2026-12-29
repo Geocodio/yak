@@ -16,6 +16,7 @@ use App\Models\Thread;
 use App\Services\DeploymentContainerManager;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Threads\ThreadSandbox;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 
 /**
  * Wakes the sandbox behind a wake listener. It only resumes or starts an existing sandbox; a destroyed one is never
@@ -69,7 +70,7 @@ class SshWake
 
         try {
             $address = $this->address($thread);
-        } catch (DeploymentStartTimeoutException) {
+        } catch (DeploymentStartTimeoutException|ProcessTimedOutException) {
             return new SshWakeResult('waiting', message: 'The sandbox is starting.');
         }
 

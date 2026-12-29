@@ -256,10 +256,21 @@ class ThreadSandbox
             // Deleting a thread discards its sandbox as is: nothing is synced or pushed, so the branch stays untouched.
             if ($preserveWork) {
                 $priorState = $thread->sandbox_state;
-                $isWoken = $this->wakeForPreserveUnlessDataStops($thread);
+
+                try {
+                    $isWoken = $this->wakeForPreserveUnlessDataStops($thread);
+                } catch (Throwable $exception) {
+                    if ($this->forgetIfMissing($thread)) {
+                        return true;
+                    }
+
+                    throw $exception;
+                }
 
                 // The data copy cannot leave yet: the wake stopped before the sandbox changed state, so the work stays and the sweep retries.
                 if ($isWoken === null || ($isStrict && ! $isWoken)) {
+                    $this->forgetIfMissing($thread);
+
                     return true;
                 }
 
@@ -282,6 +293,10 @@ class ThreadSandbox
 
                 // Never destroy a sandbox whose work could not be pushed; the sweep retries.
                 if ($isHeld === null) {
+                    if ($this->forgetIfMissing($thread)) {
+                        return true;
+                    }
+
                     $this->restorePriorState($thread, $priorState);
 
                     return true;
@@ -345,6 +360,44 @@ class ThreadSandbox
         }
     }
 
+    /** Whether the row names a sandbox that nobody starts or deletes right now, and Incus has no such container. */
+    private function isMissing(Thread $thread): bool
+    {
+        return in_array($thread->sandbox_state, [ThreadSandboxState::Running, ThreadSandboxState::Paused, ThreadSandboxState::Stopped], true)
+            && $this->isContainerGone($thread);
+    }
+
+    /** Asked after a failure, and before a turn is let into a sandbox that runs. True when the thread has no sandbox any more. */
+    private function forgetIfMissing(Thread $thread): bool
+    {
+        if (! $this->isMissing($thread)) {
+            return false;
+        }
+
+        $this->forgetMissingSandbox($thread);
+
+        return true;
+    }
+
+    /**
+     * The container went away without Yak: somebody deleted it, its server was set up again, or a worker died in a delete.
+     * What was not pushed went with it, so nothing may offer it any more.
+     */
+    private function forgetMissingSandbox(Thread $thread): void
+    {
+        $server = $thread->sandboxServer() === SandboxReference::LOCAL ? 'the main server' : $thread->sandboxServer();
+        Log::warning('The container of a thread sandbox is gone', ['thread' => $thread->id, 'container' => $thread->sandbox_container, 'server' => $server, 'recorded' => $thread->sandbox_state->value]);
+
+        foreach ($this->sharing($thread)->whereNotNull('unpushed_commits_error') as $loser) {
+            $loser->forceFill(['unpushed_commits_error' => null, 'unpushed_commits_attempts' => 0, 'unpushed_commits_at' => null])->save();
+            rescue(fn () => app(ThreadActions::class)->recordByYak($loser, 'changes.lost', $server));
+        }
+
+        $this->wip->forgetFailure($thread);
+        Cache::forget($this->preserveBackoffKey($thread));
+        $this->forgetSandbox($thread->refresh());
+    }
+
     /** What is left to do when the container is gone. */
     private function forgetSandbox(Thread $thread): void
     {
@@ -396,39 +449,56 @@ class ThreadSandbox
                 $this->leaveCopy($thread);
             }
 
-            // A worker that died in a delete leaves the row like this.
-            if ($thread->sandbox_state === ThreadSandboxState::Running && $this->isContainerGone($thread)) {
-                Log::warning('The container of a running thread sandbox is gone, so the thread gets a new one', ['thread' => $thread->id, 'container' => $thread->sandbox_container]);
-                $this->forgetSandbox($thread);
+            if ($thread->sandbox_state === ThreadSandboxState::Running) {
+                $this->forgetIfMissing($thread);
             }
 
             if ($this->isRestoreUnfinished($thread)) {
                 return $this->restoreAwake($thread);
             }
 
-            if ($thread->needs_sandbox_restart) {
-                if (in_array($thread->sandbox_state, [ThreadSandboxState::Running, ThreadSandboxState::Paused], true)) {
-                    $this->restartLocked($thread, null);
+            $isAsleep = in_array($thread->sandbox_state, [ThreadSandboxState::Paused, ThreadSandboxState::Stopped], true);
 
-                    return SandboxWake::ready();
+            try {
+                return $this->wakeRecorded($thread);
+            } catch (Throwable $exception) {
+                // Asked only after a failure, so that a resume stays fast.
+                if (! $isAsleep || ! $this->forgetIfMissing($thread->refresh())) {
+                    throw $exception;
                 }
 
-                if ($thread->sandbox_state === ThreadSandboxState::Stopped) {
-                    $this->sandboxes->setMemoryLimit($thread, (string) config('yak.sandbox.memory_limit', '8GB'));
-                    $thread->forceFill(['needs_sandbox_restart' => false])->save();
-                }
+                report($exception);
+
+                return $this->restoreAwake($thread);
             }
-
-            return match ($thread->sandbox_state) {
-                ThreadSandboxState::Running => SandboxWake::ready(),
-                ThreadSandboxState::Starting => SandboxWake::wakingElsewhere(),
-                ThreadSandboxState::Paused => $this->resume($thread),
-                ThreadSandboxState::Stopped => $this->startStopped($thread),
-                ThreadSandboxState::None, ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed => $this->restoreAwake($thread),
-            };
         } finally {
             $lock->release();
         }
+    }
+
+    /** Wakes the sandbox as its row describes it. */
+    private function wakeRecorded(Thread $thread): SandboxWake
+    {
+        if ($thread->needs_sandbox_restart) {
+            if (in_array($thread->sandbox_state, [ThreadSandboxState::Running, ThreadSandboxState::Paused], true)) {
+                $this->restartLocked($thread, null);
+
+                return SandboxWake::ready();
+            }
+
+            if ($thread->sandbox_state === ThreadSandboxState::Stopped) {
+                $this->sandboxes->setMemoryLimit($thread, (string) config('yak.sandbox.memory_limit', '8GB'));
+                $thread->forceFill(['needs_sandbox_restart' => false])->save();
+            }
+        }
+
+        return match ($thread->sandbox_state) {
+            ThreadSandboxState::Running => SandboxWake::ready(),
+            ThreadSandboxState::Starting => SandboxWake::wakingElsewhere(),
+            ThreadSandboxState::Paused => $this->resume($thread),
+            ThreadSandboxState::Stopped => $this->startStopped($thread),
+            ThreadSandboxState::None, ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed => $this->restoreAwake($thread),
+        };
     }
 
     /**
@@ -629,6 +699,8 @@ class ThreadSandbox
                     return false;
                 }
 
+                // Ending the tokens can take a while, and what follows ends the turns in the sandbox.
+                app(LostServers::class)->assertMayLoseOnlyCopy($thread, $confirmedBy);
                 $this->revokeSharedPlaceholders($thread);
 
                 foreach ($this->sharing($thread) as $sharer) {
@@ -652,7 +724,8 @@ class ThreadSandbox
     private function leaveCopy(Thread $thread): void
     {
         DeleteUnnamedSandboxJob::dispatch($thread->sandboxServer(), (string) $thread->sandbox_container);
-        $thread->forceFill(['sandbox_container' => null, 'sandbox_host' => null, 'sandbox_ip' => null])->save();
+        // The place was on that server too, and would count for the main server without one.
+        $thread->forceFill(['sandbox_container' => null, 'sandbox_host' => null, 'sandbox_ip' => null, 'place_taken_at' => null])->save();
     }
 
     private function letGo(Thread $thread, ?User $confirmedBy): void
@@ -738,6 +811,10 @@ class ThreadSandbox
 
             if ($this->isMadeByItsStarter($thread)) {
                 return null;
+            }
+
+            if ($this->isRestoreUnfinished($thread)) {
+                $this->forgetIfMissing($thread);
             }
 
             $needed = $this->isRestoreUnfinished($thread)

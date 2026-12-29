@@ -2,8 +2,11 @@
 
 namespace App\Exceptions;
 
+use App\DataTransferObjects\SandboxReference;
 use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use RuntimeException;
+use Throwable;
 
 /**
  * An Incus command could not be carried out. The message holds the operation,
@@ -21,6 +24,17 @@ class SandboxCommandFailed extends RuntimeException
     public static function isConnectionError(string $output): bool
     {
         return preg_match(self::CONNECTION_FAILED, $output) === 1;
+    }
+
+    /** What a person reads about a failure. Text that another server wrote, and the command of a timeout there, belong in the log. */
+    public static function sentenceFor(Throwable $failure, string $server): string
+    {
+        return match (true) {
+            $server === SandboxReference::LOCAL, $failure instanceof SandboxNotCreated => $failure->getMessage(),
+            $failure instanceof SandboxServerUnreachable => SandboxServerUnreachable::SENTENCE,
+            $failure instanceof self, $failure instanceof ProcessTimedOutException => self::SENTENCE,
+            default => $failure->getMessage(),
+        };
     }
 
     public static function for(string $operation, ProcessResult $result): self

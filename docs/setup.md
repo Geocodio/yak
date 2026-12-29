@@ -537,6 +537,8 @@ A runner that fails is left out of the rest of the run; the main server and the 
 
 ### Turn on threads
 
+Did you add the runner when it could only run PR reviews? Then run the full playbook once after the update, not only `--tags yak-container`. SSH and the terminal of threads on a runner need it.
+
 A new runner takes no threads. When you trust it, an admin opens **System > Servers**, opens the runner, turns on **Threads** and selects **Save**. The same card sets how many sandboxes can be awake there and how many PR reviews can run there.
 
 A thread can go to a runner only when the runner holds a template copy of its repository. Yak copies the templates by itself, and the runner's page shows how many are ready. Repository setup stays on the main server, so [set up](repositories.md) a repository before you expect its threads elsewhere. Threads of a repository with a [dataset](repo-config.md) start on the main server.

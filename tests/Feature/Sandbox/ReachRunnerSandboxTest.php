@@ -35,11 +35,15 @@ use App\Services\Threads\RunnerDelivery;
 use App\Services\Threads\ThreadArtifacts;
 use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadShell;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
+use Illuminate\Process\ProcessResult;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
+use Symfony\Component\Process\Exception\ProcessTimedOutException as SymfonyTimeout;
+use Symfony\Component\Process\Process as SymfonyProcess;
 use Tests\Support\FakeSandboxManager as FakeTaskSandboxManager;
 
 beforeEach(function () {
@@ -177,6 +181,15 @@ describe('the wake answer', function () {
         Queue::assertNotPushed(StartQueuedRequestsAfterWakeJob::class);
     });
 
+    it('lets the proxy wait when Incus of the runner hangs', function () {
+        reachableServer('runner-1');
+        $process = new SymfonyProcess(['incus', 'list']);
+        $this->mock(DeploymentContainerManager::class)->shouldReceive('resolveContainerIp')->once()
+            ->andThrow(new ProcessTimedOutException(new SymfonyTimeout($process, SymfonyTimeout::TYPE_GENERAL), new ProcessResult($process)));
+
+        wakeForProxy(runnerThread(['sandbox_ip' => null]))->assertJsonPath('state', 'waiting');
+    });
+
     it('gives the address of the parent whose sandbox a sub-thread shares', function () {
         reachableServer('runner-1');
         $parent = runnerThread(['sandbox_ip' => '10.101.0.9']);
@@ -280,6 +293,18 @@ describe('a server that does not answer', function () {
     it('sets no commit author', function () {
         app(CommitAuthor::class)->install($this->thread);
     });
+});
+
+it('shows a person nothing that a runner wrote', function () {
+    $process = new SymfonyProcess(['incus', 'exec', 'secret=1']);
+    $timeout = new ProcessTimedOutException(new SymfonyTimeout($process->setTimeout(1), SymfonyTimeout::TYPE_GENERAL), new ProcessResult($process));
+    $failure = new SandboxCommandFailed('Sandbox exec failed (exit 1): text of the runner');
+
+    expect(SandboxCommandFailed::sentenceFor($failure, 'runner-1'))->toBe(SandboxCommandFailed::SENTENCE)
+        ->and(SandboxCommandFailed::sentenceFor($timeout, 'runner-1'))->toBe(SandboxCommandFailed::SENTENCE)
+        ->and(SandboxCommandFailed::sentenceFor(SandboxServerUnreachable::named('runner-1'), 'runner-1'))->toBe(SandboxServerUnreachable::SENTENCE)
+        ->and(SandboxCommandFailed::sentenceFor(new RuntimeException('Of Yak itself'), 'runner-1'))->toBe('Of Yak itself')
+        ->and(SandboxCommandFailed::sentenceFor($failure, 'local'))->toBe($failure->getMessage());
 });
 
 it('runs the commands of a thread on a runner with the joined name', function () {

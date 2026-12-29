@@ -159,11 +159,21 @@ The branch, the conversation and the shared files come back.
 
 For a private thread with work that is not published, only its owner can rebuild, and has to confirm that the work is lost.
 
-The thread of an automation rebuilds by itself after 10 minutes (`YAK_SANDBOX_AUTOMATION_REBUILD_SECONDS`), except when that would lose unpublished private work, or when the repository became public. Both times count from when Yak itself first finds no answer, so a restart of the main server gives up no sandbox. When the old server comes back after a rebuild, Yak deletes the old sandbox and ignores its output.
+The thread of an automation rebuilds by itself after 10 minutes (`YAK_SANDBOX_AUTOMATION_REBUILD_SECONDS`), except when a private thread has unpublished work or still waits for its owner to confirm that Yak may publish, or when the repository became public. Both times count from when Yak itself first finds no answer, so a restart of the main server gives up no sandbox. When the old server comes back after a rebuild, Yak deletes the old sandbox and ignores its output.
+
+A thread whose sandbox is on a silent server cannot be deleted. Rebuild it first, then delete it.
+
+Yak asks `yak-broker` whether a runner answers. When Incus hangs there while `yak-broker` still runs, the runner does not count as lost: threads there fail to start, and the notice does not show. Restart Incus on the runner. If that does not help, run `sudo systemctl stop yak-broker` there. After 2 minutes the runner counts as lost and its threads can be rebuilt.
 
 ### Go back to one server
 
 [Drain](#drain-a-server) every runner and wait until each says **No sandboxes are left**. Then remove them from the inventory and the vault and run the full playbook (see [Change or remove a runner](setup.md#change-or-remove-a-runner)). Turning **Threads** off is not enough: threads that have a sandbox on a runner stay there.
+
+Before you start an older version of Yak that does not know threads on runners, no thread may wait for a server that does not answer, because the older version cannot open such a thread. Rebuild those threads first, or clear the notice in the database of the main server:
+
+```sql
+UPDATE threads SET blocked_reason = NULL, blocked_at = NULL WHERE blocked_reason = 'server_unreachable';
+```
 
 ## Scheduled Commands
 

@@ -120,7 +120,7 @@ export function DrainCard({ server, drain, sandboxes }: { server: Server; drain:
             <>
                 {hasFailed && <JobFailure title="The drain did not start" message="Yak could not save the change. The server works as before." onRetry={send} isRetrying={isSending} />}
                 <Card data-testid="drain">
-                    <Row label="Drain this server" help="Do this before you restart or remove it. Nothing new starts here, and Yak saves and deletes the sandboxes.">
+                    <Row label="Drain this server" help="Do this before you restart or remove it. No new sandboxes start here, and Yak saves and deletes the sandboxes.">
                         <Button pending={isSending} onClick={() => setIsAsking(true)}>Drain</Button>
                     </Row>
                 </Card>
@@ -147,7 +147,7 @@ export function DrainCard({ server, drain, sandboxes }: { server: Server; drain:
         <Card className="divide-y divide-hair" data-testid="drain">
             <Row
                 label={isEmpty ? 'No sandboxes are left' : 'Yak empties this server'}
-                help={isEmpty ? 'You can restart or remove this server now.' : isSilent ? 'Yak continues when the server answers again.' : 'Nothing new starts here. You can leave this page.'}
+                help={isEmpty ? 'You can restart or remove this server now.' : isSilent ? 'Yak continues when the server answers again.' : 'No new sandboxes start here. You can leave this page.'}
             >
                 <Button pending={isSending} onClick={send}>Use again</Button>
             </Row>

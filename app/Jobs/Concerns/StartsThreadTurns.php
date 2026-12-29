@@ -7,6 +7,7 @@ use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
+use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\SandboxServerUnreachable;
 use App\Models\Repository;
 use App\Models\StepHold;
@@ -181,7 +182,7 @@ trait StartsThreadTurns
             }
 
             Log::error(class_basename($this) . ' could not start its turn', ['task_id' => $this->task->id, 'error' => $e->getMessage()]);
-            $this->handleError($e->getMessage());
+            $this->handleError($held === null ? $e->getMessage() : SandboxCommandFailed::sentenceFor($e, $held->sandboxServer()));
 
             return false;
         } finally {

@@ -139,18 +139,13 @@ class SandboxRestorer
     /** What the person reads. Text that another server wrote stays in the log. */
     private function sentenceFor(Throwable $exception, Thread $thread, string $server): string
     {
-        if ($server === SandboxReference::LOCAL || $exception instanceof SandboxNotCreated
-            || ! ($exception instanceof SandboxCommandFailed || $exception instanceof ProcessTimedOutException)) {
-            return $this->scrub($exception->getMessage());
+        $sentence = SandboxCommandFailed::sentenceFor($exception, $server);
+
+        if ($sentence === SandboxCommandFailed::SENTENCE) {
+            Log::warning('A restore step failed on another server', ['thread' => $thread->id, 'server' => $server, 'error' => $exception instanceof SandboxCommandFailed ? $this->scrub($exception->getMessage()) : $exception::class]);
         }
 
-        if ($exception instanceof SandboxServerUnreachable) {
-            return SandboxServerUnreachable::SENTENCE;
-        }
-
-        Log::warning('A restore step failed on another server', ['thread' => $thread->id, 'server' => $server, 'error' => $exception instanceof SandboxCommandFailed ? $this->scrub($exception->getMessage()) : $exception::class]);
-
-        return SandboxCommandFailed::SENTENCE;
+        return $this->scrub($sentence);
     }
 
     /**
@@ -254,7 +249,9 @@ class SandboxRestorer
             return false;
         }
 
-        $isDeleted = $this->deleteNew($thread);
+        // The container with that name is of an earlier sandbox. The job deletes it once no thread names it there.
+        $isNameTaken = $exception instanceof SandboxNotCreated && $exception->isNameTaken;
+        $isDeleted = ! $isNameTaken && $this->deleteNew($thread);
 
         if (! $isDeleted) {
             $this->leaveContainer($thread);
@@ -265,7 +262,7 @@ class SandboxRestorer
             app(SandboxPlacement::class)->avoid($thread, $reference->server);
         }
 
-        return $isServerFault || ($exception instanceof SandboxNotCreated && $exception->isCopyGone);
+        return $isServerFault || $isNameTaken || ($exception instanceof SandboxNotCreated && $exception->isCopyGone);
     }
 
     /**

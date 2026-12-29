@@ -396,6 +396,53 @@ function incusTimeout(): ProcessTimedOutException
     );
 }
 
+test('a runner that goes silent while a failed push is retried holds up nothing else', function () {
+    Exceptions::fake();
+    config(['yak.threads.memory_floor_gb' => 0]);
+    app()->instance(SandboxManager::class, new IncusThreadSandboxManager(app(IncusSandboxManager::class), app(SandboxServers::class), fn (): ?string => null));
+    reachableServer('runner-1');
+    $flagged = ['unpushed_commits_error' => 'push failed', 'unpushed_commits_attempts' => 1, 'unpushed_commits_at' => now()->subMinutes(10)];
+    Thread::factory()->paused()->create([...$flagged, 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_host' => 'runner-1', 'last_activity_at' => now()->subHours(2)]);
+    $next = Thread::factory()->paused()->create([...$flagged, 'last_activity_at' => now()]);
+    $idle = Thread::factory()->paused()->create(['last_activity_at' => now()->subHours(2)]);
+    $this->mock(EnsurePushedBranch::class)->shouldReceive('pushPrimaryIfBehind')->twice()->andReturnUsing(function (Thread $thread): bool {
+        if ($thread->sandboxServer() === 'runner-1') {
+            app('test.reachable-servers')->offsetUnset('broker:host@runner-1');
+
+            throw new RuntimeException('connection lost');
+        }
+
+        return true;
+    });
+    Process::fake(fn ($process) => Process::result(str_contains(implode(' ', (array) $process->command), 'runner-1')
+        ? "Status: RUNNING\n"
+        : "Status: FROZEN\nspace used: \"0\"\ntotal space: \"100\"\n"));
+
+    sweep();
+
+    expect($next->fresh()->unpushed_commits_error)->toBeNull()
+        ->and($idle->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
+});
+
+test('the sweep does not bring back a sandbox that was deleted while Incus answered', function () {
+    config(['yak.threads.memory_floor_gb' => 0]);
+    app()->instance(SandboxManager::class, new IncusThreadSandboxManager(app(IncusSandboxManager::class), app(SandboxServers::class), fn (): ?string => null));
+    $thread = Thread::factory()->paused()->create(['last_activity_at' => now()]);
+    Process::fake(function ($process) use ($thread) {
+        if (is_array($process->command) && array_slice($process->command, 0, 2) === ['incus', 'info']) {
+            Thread::query()->whereKey($thread->id)->update(['sandbox_state' => ThreadSandboxState::Destroyed]);
+
+            return Process::result("Status: RUNNING\n");
+        }
+
+        return Process::result("space used: \"0\"\ntotal space: \"100\"\n");
+    });
+
+    sweep();
+
+    expect($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed);
+});
+
 test('a server whose lookup times out gets no second command and does not hold up the others', function () {
     Exceptions::fake();
     config(['yak.sandbox.servers' => 'runner-1', 'yak.threads.memory_floor_gb' => 0]);

@@ -10,6 +10,7 @@ use App\Enums\TaskStatus;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
 use App\Exceptions\ClaudeAuthException;
+use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\SandboxServerUnreachable;
 use App\Jobs\Concerns\GuardsTerminalTaskStatus;
 use App\Jobs\RetirePersonGhTokensJob;
@@ -186,8 +187,9 @@ abstract class FinishThreadTurnJob implements ShouldQueue
             } else {
                 Log::error(class_basename($this) . ' failed', ['task_id' => $this->task->id, 'error' => $e->getMessage()]);
 
-                $recorder->failed($e);
-                $this->reportFailure($e->getMessage(), $e);
+                $sentence = SandboxCommandFailed::sentenceFor($e, $thread->sandboxServer());
+                $recorder->failed($sentence, class_basename($e));
+                $this->reportFailure($sentence, $e);
             }
         } finally {
             // The sandbox is awake and its tree final here; once paused, the listener's capture would be skipped.
@@ -214,7 +216,11 @@ abstract class FinishThreadTurnJob implements ShouldQueue
             $threadSandbox->releaseHold($thread);
 
             $this->afterTurn();
-            $this->removeChildSandbox($run, $thread);
+
+            // The next try still needs the sandbox.
+            if (! $isReleased) {
+                $this->removeChildSandbox($run, $thread);
+            }
 
             // A wrong-repository verdict sends the task back to intake: its page continues in a thread that waits for a repository.
             if ($movesToUnknownRepository) {
