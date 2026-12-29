@@ -57,7 +57,8 @@ it('carries a three repo thread from start to close with one retry on the change
 
     $bodies = [];
     $pullNumbers = ['acme/app' => 11, 'acme/web' => 22];
-    Http::fake(function (Request $request) use (&$bodies, $pullNumbers) {
+    // Only GitHub answers: a request to any other address fails the test.
+    Http::fake(['api.github.com/*' => function (Request $request) use (&$bodies, $pullNumbers) {
         $url = $request->url();
 
         if (str_contains($url, '/access_tokens')) {
@@ -98,8 +99,17 @@ it('carries a three repo thread from start to close with one retry on the change
             return Http::response(['permissions' => ['contents' => 'write', 'metadata' => 'read']]);
         }
 
-        return Http::response(['description' => null, 'topics' => []]);
-    });
+        // The description and topics of a repository.
+        if (preg_match('#repos/acme/\w+(/topics)?$#', $url)) {
+            return Http::response(['description' => null, 'topics' => []]);
+        }
+
+        if (preg_match('#repos/acme/\w+/(compare/|actions/runs\?|branches/|commits/)#', $url)) {
+            return Http::response([]);
+        }
+
+        return null;
+    }]);
 
     $user = User::factory()->create();
     $account = ClaudeAccount::factory()->create(['owner_user_id' => $user->id]);

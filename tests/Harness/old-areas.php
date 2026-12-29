@@ -85,7 +85,6 @@ return [
     'Feature/Threads/Api',
     'Feature/Threads/Changes',
     'Feature/Threads/Decisions',
-    'Feature/Threads/Driver',
     'Feature/Threads/ExistingWork',
     'Feature/Threads/Files',
     'Feature/Threads/Holds',

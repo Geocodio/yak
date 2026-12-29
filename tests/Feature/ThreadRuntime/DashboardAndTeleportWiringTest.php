@@ -21,12 +21,12 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\FakeSandboxManager as ShellFake;
 
-require_once __DIR__ . '/Realtime/RealtimeRedis.php';
+require_once __DIR__ . '/../Threads/Realtime/RealtimeRedis.php';
 require_once __DIR__ . '/../Teleport/CliTestHelpers.php';
 
 afterEach(fn () => stopThrowawayRedis());
 
-it('runs a dashboard thread from the start screen to a pull request with realtime events and a captured diff', function () {
+it('runs a dashboard thread from the start screen to a pull request with realtime events and a captured diff', function (): void {
     config(['yak.threads.realtime_key_prefix' => parallelToken() . ':']);
     useThrowawayRedis();
     Event::fake([ThreadEventBroadcast::class]);
@@ -39,7 +39,12 @@ it('runs a dashboard thread from the start screen to a pull request with realtim
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
         'api.github.com/repos/*/compare/*' => Http::response(['files' => [['filename' => 'app/Widget.php']]]),
         ...installationFakes(['contents' => 'write', 'metadata' => 'read', 'pull_requests' => 'write', 'issues' => 'write'], ['org/my-repo'], 99999),
-        '*' => Http::response(['message' => 'Not Found'], 404),
+        // The repository has no setup script, file tree or pull request to read yet.
+        'api.github.com/repos/*/contents/.yak/setup.sh*' => Http::response(['message' => 'Not Found'], 404),
+        'api.github.com/repos/*/git/trees/*' => Http::response(['message' => 'Not Found'], 404),
+        'api.github.com/repos/*/pulls/42' => Http::response(['message' => 'Not Found'], 404),
+        'api.github.com/graphql' => Http::response(['message' => 'Not Found'], 404),
+        'api.github.com/app' => Http::response(['message' => 'Not Found'], 404),
     ]);
 
     $shell = new ShellFake;

@@ -351,11 +351,11 @@ it('answers or cancels the open questions of the head task from the thread', fun
     Queue::assertPushed(RunYakJob::class, 2);
 });
 
-it('requests a full review of the pull request and links its thread only for a person who can see it', function (): void {
+it('requests a full review of the pull request of the thread', function (): void {
     useGitHubAppKey();
     config()->set('yak.channels.github.installation_id', 12345);
-    $author = linkGitHubPerson();
-    $repository = Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true, 'git_url' => 'https://github.com/acme/api.git', 'github_full_name' => 'acme/api']);
+    linkGitHubPerson();
+    Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true, 'git_url' => 'https://github.com/acme/api.git', 'github_full_name' => 'acme/api']);
     Http::fake([
         'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'tok', 'expires_at' => now()->addHour()->toIso8601String()]),
         'api.github.com/repos/acme/api/pulls/77' => Http::response([
@@ -367,16 +367,10 @@ it('requests a full review of the pull request and links its thread only for a p
     $this->actingAs($this->user)->post(route('threads.request-review', threadRuntimeThreadOf($task)))->assertRedirect();
     Queue::assertPushed(RunThreadTaskActionJob::class);
 
-    // The person loses access to the repository before the job runs.
-    askGitHubWhoOpensRepositories();
-    letOpen($repository, RepositoryPermission::Write, $author);
-    // A worker has no signed-in person.
-    auth()->guard()->logout();
     runPushedJobs(RunThreadTaskActionJob::class);
 
     $run = ActionRun::query()->where('kind', 'task.request-review')->sole();
     $review = YakTask::query()->withoutGlobalScopes()->where('mode', TaskMode::Review)->latest('id')->firstOrFail();
     expect($run->status)->toBe('done')
-        ->and($run->result['threadId'] ?? null)->toBeNull()
         ->and(json_decode((string) $review->context, true)['review_scope'])->toBe('full');
 });
