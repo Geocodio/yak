@@ -12,6 +12,7 @@ use App\Jobs\Sandboxes\CopyTemplateToServerJob;
 use App\Jobs\Sandboxes\DrainSandboxJob;
 use App\Jobs\Threads\DeleteWarmSandboxJob;
 use App\Models\ActionRun;
+use App\Models\Repository;
 use App\Models\SandboxServer;
 use App\Models\SandboxTemplateCopy;
 use App\Models\SandboxWarmup;
@@ -267,6 +268,39 @@ it('tells an admin nothing about a private thread of somebody else', function ()
     } finally {
         File::deleteDirectory($directory);
     }
+});
+
+it('keeps the work of a repository that became public, and does not try it each minute', function (): void {
+    $directory = sys_get_temp_dir() . '/yak-drain-' . uniqid();
+    mkdir($directory);
+
+    try {
+        $git = sandboxThatCannotPush($directory);
+        $repository = Repository::factory()->create(['github_visibility' => 'private']);
+        $thread = drainThread(['repo' => $repository->slug, 'branch' => $git->branch]);
+        $repository->update(['github_visibility' => 'public']);
+
+        runDrainJob($thread);
+        advanceDrain();
+
+        expect(array_column($git->calls, 'operation'))->not->toContain('destroy')
+            ->and(queuedToGo())->toBe([])
+            ->and(drainStatus()['held'][0]['reason'])->toBe('Its repository is public now, so Yak does not push its work. Delete the thread when nobody needs that work.');
+    } finally {
+        File::deleteDirectory($directory);
+    }
+});
+
+it('waits with a sandbox that something else holds, so others get their turn', function (): void {
+    $thread = drainThread();
+    $lock = Cache::lock("thread-sandbox:{$thread->id}", 60);
+    $lock->get();
+
+    runDrainJob($thread);
+    $lock->release();
+    advanceDrain();
+
+    expect(queuedToGo())->toBe([])->and(drainStatus())->toMatchArray(['idle' => 1, 'held' => []]);
 });
 
 it('keeps the private work that its owner did not publish', function (): void {
