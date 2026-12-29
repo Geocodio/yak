@@ -268,11 +268,70 @@ test.describe('the fallback Claude account', () => {
         await expect(page.getByTestId('fallback-picker')).toHaveCount(0);
     });
 
-    test('asks for a second shared account while there is only one', async ({ yak, page }) => {
-        await yak.open('settings/claude-accounts');
+    test('takes one of the admin\'s own accounts, and says what runs on it', async ({ yak, page }) => {
+        await yak.open('settings/claude-accounts-routing');
+        const work = yak.props.routing.accounts.find((account: any) => account.name === 'Work');
+        yak.answer('PUT', fallbackUrl, ({ body }: any) => {
+            yak.props.routing.fallbackAccountId = body.account_id;
+        });
 
-        await expect(page.getByTestId('fallback')).toContainText('Add a second shared account to use it as a fallback.');
+        await page.getByTestId('fallback-picker').click();
+        await expect(page.getByRole('menu')).toContainText('Yak Acme (shared)');
+        await page.getByTestId(`fallback-choice-${work.id}`).click();
+
+        expect((await yak.waitForSent('PUT', fallbackUrl)).body).toEqual({ account_id: work.id });
+        await expect(page.getByTestId('fallback-status')).toContainText('New threads of teammates never do');
+    });
+
+    test('names only the owner of another admin\'s account, and offers no undo for it', async ({ yak, page }) => {
+        const JANES = 9;
+        await yak.open('settings/claude-accounts-fallback', (props) => {
+            props.routing.accounts.push({ ...props.routing.accounts[0], id: JANES, name: 'Jane\'s account', isShared: false, isMine: false, canManage: false, fiveHour: null, weekly: null, stop: null, standIn: null });
+            props.routing.accounts.forEach((account: any) => (account.standIn = null));
+            props.routing.fallbackAccountId = JANES;
+        });
+        yak.answer('PUT', fallbackUrl, ({ body }: any) => {
+            yak.props.routing.fallbackAccountId = body.account_id;
+        });
+
+        await expect(page.getByTestId('fallback-picker')).toContainText('Jane\'s account');
+        await page.getByTestId('fallback-picker').click();
+        await expect(page.getByTestId(`fallback-choice-${JANES}`)).toHaveCount(0);
+        await page.getByTestId('fallback-off').click();
+
+        await expect(page.getByText('The fallback is off')).toBeVisible();
+        await expect(page.getByLabel('Notifications').getByRole('button', { name: 'Undo' })).toHaveCount(0);
+    });
+
+    test('asks for another account while there is only one', async ({ yak, page }) => {
+        await yak.open('settings/claude-accounts', (props) => {
+            props.routing.accounts = props.routing.accounts.filter((account: any) => account.isShared);
+        });
+
+        await expect(page.getByTestId('fallback')).toContainText('Add another account, your own or a shared one, to use it as a fallback.');
         await page.getByTestId('fallback-add-account').click();
         await expect(page.getByTestId('account-secret')).toBeVisible();
     });
+});
+
+test('an arrow key takes the focus to the next effort before the account is saved', async ({ yak, page }) => {
+    await yak.open('settings/claude-accounts');
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    yak.answer('PATCH', /^\/settings\/claude-accounts\/\d+$/, async () => held);
+    await page.getByTestId(/^account-row-model-\d+$/).first().click();
+    const checked = page.getByRole('radio', { checked: true });
+    await checked.focus();
+    const start = await checked.getAttribute('data-testid');
+    await page.keyboard.press('ArrowRight');
+
+    await yak.waitForSent('PATCH', /^\/settings\/claude-accounts\/\d+$/);
+    await expect(checked).toHaveAttribute('data-testid', start!);
+    await expect(page.locator(`[data-testid="${start}"] + [role="radio"]`)).toBeFocused();
+
+    // A second press goes on from there, not from the level that is still saved.
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator(`[data-testid="${start}"] + [role="radio"] + [role="radio"]`)).toBeFocused();
+    expect((await yak.waitForSent('PATCH', /^\/settings\/claude-accounts\/\d+$/, 2)).body).toMatchObject({ default_effort: 'medium' });
+    release();
 });

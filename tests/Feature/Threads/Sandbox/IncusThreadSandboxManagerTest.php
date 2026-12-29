@@ -54,6 +54,38 @@ test('create clones the template and leaves it stopped', function () {
         ->and($thread->fresh()->sandbox_host)->toBe('local');
 });
 
+test('create replaces the container that a start cut off half way left behind', function () {
+    Process::fake([
+        '*copy*' => Process::sequence()
+            ->push(Process::result('', 'Error: Instance "yak-warm-acme" already exists', 1))
+            ->push(Process::result()),
+        '*' => Process::result(),
+    ]);
+    Repository::factory()->create(['slug' => 'widgets', 'sandbox_snapshot' => 'yak-tpl-widgets/v3']);
+    $thread = Thread::factory()->create(['repo' => 'widgets', 'sandbox_container' => 'yak-warm-acme']);
+
+    incusManager()->create($thread);
+
+    Process::assertRan(fn ($p) => implode(' ', $p->command) === 'incus delete yak-warm-acme --force');
+    Process::assertRanTimes(fn ($p) => implode(' ', $p->command) === 'incus copy yak-tpl-widgets/v3 yak-warm-acme', 2);
+});
+
+test('create never deletes a container that may hold work', function (Thread $thread) {
+    Process::fake(['*' => Process::result('', 'Error: Instance "yak-thread-acme" already exists', 1)]);
+    Repository::factory()->create(['slug' => 'widgets', 'sandbox_snapshot' => 'yak-tpl-widgets/v3']);
+
+    expect(fn () => incusManager()->create($thread))->toThrow(SandboxCommandFailed::class, 'already exists');
+
+    Process::assertNotRan(fn ($p) => str_contains(implode(' ', $p->command), 'incus delete'));
+})->with([
+    'a sandbox that ran before' => fn () => Thread::factory()->create(['repo' => 'widgets', 'sandbox_container' => 'yak-thread-acme', 'sandbox_state' => ThreadSandboxState::Destroyed]),
+    'the sandbox of another thread' => function () {
+        Thread::factory()->create(['sandbox_container' => 'yak-thread-acme', 'sandbox_state' => ThreadSandboxState::Running]);
+
+        return Thread::factory()->create(['repo' => 'widgets', 'sandbox_container' => 'yak-thread-acme']);
+    },
+]);
+
 test('pause and resume use incus pause and resume', function () {
     Process::fake();
     $thread = Thread::factory()->create();
@@ -97,12 +129,6 @@ test('start finishes the setup of a container that an earlier failed start left 
     Process::assertRan(fn ($p) => is_array($p->command) && in_array('cat > ~/.yak-thread.env', $p->command, true));
 });
 
-test('start surfaces other failures', function () {
-    Process::fake(['*' => Process::result('', 'Error: Failed to run: forkstart', 1)]);
-
-    incusManager()->start(Thread::factory()->create());
-})->throws(SandboxCommandFailed::class, 'Sandbox start failed');
-
 test('start waits until the container answers an exec', function () {
     Sleep::fake();
     Process::fake([
@@ -115,6 +141,23 @@ test('start waits until the container answers an exec', function () {
 
     Sleep::assertSleptTimes(1);
 });
+
+test('start prepares a container that is already running, as after a restart outside Yak', function () {
+    Process::fake(fn ($p) => is_array($p->command) && array_slice($p->command, 0, 2) === ['incus', 'start']
+        ? Process::result('', 'Error: The instance is already running', 1)
+        : Process::result());
+    $thread = Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Stopped]);
+
+    incusManager()->start($thread);
+
+    Process::assertRan(fn ($p) => is_array($p->command) && in_array('cat > ~/.yak-thread.env', $p->command, true));
+});
+
+test('start surfaces other failures', function () {
+    Process::fake(['*' => Process::result('', 'Error: Failed to run: forkstart', 1)]);
+
+    incusManager()->start(Thread::factory()->create());
+})->throws(SandboxCommandFailed::class, 'Sandbox start failed');
 
 test('start polls every 200 milliseconds and gives up after the timeout in seconds', function () {
     Sleep::fake(syncWithCarbon: true);

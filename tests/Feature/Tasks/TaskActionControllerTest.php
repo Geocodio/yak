@@ -338,8 +338,7 @@ test('cancel does nothing for a task that cannot be cancelled', function () {
 test('rerun review dispatches RunYakReviewJob for a review task', function () {
     Queue::fake();
 
-    $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-    openssl_pkey_export($keyPair, $privateKey);
+    $privateKey = testRsaKey();
     config()->set('yak.channels.github.app_id', '999');
     config()->set('yak.channels.github.private_key', $privateKey);
     config()->set('yak.channels.github.installation_id', 12345);
@@ -352,6 +351,7 @@ test('rerun review dispatches RunYakReviewJob for a review task', function () {
         'context' => json_encode(['pr_number' => 7]),
         'pr_body_update' => 'stale description',
         'review_replies' => ['abc' => 'stale reply'],
+        'sandbox_host' => 'local',
     ]);
 
     Http::fake([
@@ -372,9 +372,20 @@ test('rerun review dispatches RunYakReviewJob for a review task', function () {
 
     Queue::assertPushed(RunYakReviewJob::class);
     expect($task->fresh()->status)->toBe(TaskStatus::Pending);
+    expect($task->fresh()->sandbox_host)->toBeNull();
     expect($task->fresh()->pr_body_update)->toBeNull();
     expect($task->fresh()->review_replies)->toBeNull();
 });
+
+test('a retried review or setup holds no place on a server while it waits', function (TaskMode $mode) {
+    Queue::fake();
+    $task = YakTask::factory()->failed()->create(['mode' => $mode, 'sandbox_host' => 'local']);
+
+    app(TaskActions::class)->retry($task);
+
+    expect($task->fresh()->status)->toBe(TaskStatus::Pending)
+        ->and($task->fresh()->sandbox_host)->toBeNull();
+})->with([TaskMode::Review, TaskMode::Setup]);
 
 test('rerun review does nothing for a non-review task', function () {
     Queue::fake();

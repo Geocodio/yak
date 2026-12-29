@@ -173,6 +173,16 @@ final class ThreadRequestStatus
             || ($latestRun->endedInError() && ! app(WalkthroughTurn::class)->isRecording($latestRun) && ! ReviewLoop::isFixTurn($latestRun));
     }
 
+    /**
+     * The run of the request that failed after the work was done, or null when the last request did not fail that way.
+     */
+    public static function failedLaterRun(Thread $thread, ?YakTask $head): ?TaskRun
+    {
+        $latestRun = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first();
+
+        return self::hasLaterRequestFailed($head?->status, $latestRun) && ThreadTurns::activeTurn($thread) === null ? $latestRun : null;
+    }
+
     private static function keyForOpenThread(Thread $thread): string
     {
         $head = ThreadTasks::head($thread);

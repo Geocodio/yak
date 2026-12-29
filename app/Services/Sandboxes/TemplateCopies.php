@@ -154,6 +154,23 @@ class TemplateCopies
     }
 
     /**
+     * What a sandbox on this server clones from, or null when the server has no usable copy. The
+     * repository is read again, because it can change after the caller loaded it.
+     */
+    public function sourceFor(Repository $repository, string $server): ?string
+    {
+        $copy = SandboxTemplateCopy::query()
+            ->where('server', $server)
+            ->where('repository_id', $repository->id)
+            ->where('status', TemplateCopyStatus::Ready)
+            ->whereNull('replaced_at')
+            ->get()
+            ->first(fn (SandboxTemplateCopy $copy): bool => $this->isStillWanted($copy));
+
+        return $copy === null ? null : new SandboxReference($server, $copy->container) . '/' . TemplateTransfer::SNAPSHOT;
+    }
+
+    /**
      * The same question for many rows, answered from one list of templates().
      *
      * @param  array<int|string, Template>  $templates

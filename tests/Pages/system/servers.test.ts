@@ -21,7 +21,7 @@ const staleLine = 'Yak could not load the newest values.';
 
 /** The values, tabs and menu of a server, which need nothing from telemetry. */
 async function showsValues(page: Page): Promise<void> {
-    await expect(page.getByRole('heading', { level: 1, name: 'Servers' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Servers', exact: true })).toBeVisible();
     await expect(page.getByTestId('server-tabs')).toBeVisible();
     await expect(card(page)).toContainText('47%');
     await expect(page.getByTestId('templates')).toContainText('3 of 4 are ready');
@@ -32,7 +32,7 @@ test('one server shows its values, charts and log, without tabs, list or the wor
     const asked = panels(yak);
     await yak.open('system/servers-one');
 
-    await expect(page.getByRole('heading', { level: 1, name: 'Server' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Server', exact: true })).toBeVisible();
     await expect(page.getByTestId('server-card')).toContainText('3 of 10 sandboxes awake');
     await expect(page.getByTestId('server-tabs')).toHaveCount(0);
     await expect(page.getByTestId('server-local')).toHaveCount(0);
@@ -81,12 +81,12 @@ test('a member of an install with one server gets no line about adding one and n
     await expect(page.getByText('How to add a server')).toHaveCount(0);
 });
 
-test('lists all servers, with one chart per measure, and claims no sandbox on a runner', async ({ yak, page }) => {
+test('lists all servers, with one chart per measure, and counts the PR reviews of a runner', async ({ yak, page }) => {
     const asked = panels(yak);
     await yak.open('system/servers');
 
     await expect(page.getByTestId('server-local')).toContainText('3 of 10 sandboxes awake');
-    await expect(page.getByTestId('server-runner-1')).toContainText('Yak does not place sandboxes here yet.');
+    await expect(page.getByTestId('server-runner-1')).toContainText('No PR reviews running');
     await expect(page.getByTestId('server-runner-1')).not.toContainText('awake');
     await expect(page.getByTestId('awake-sandboxes')).toBeVisible();
     await expect.poll(asked).toEqual(['servers-awake', 'servers-cpu', 'servers-disk', 'servers-memory', 'servers-network-in', 'servers-network-out']);

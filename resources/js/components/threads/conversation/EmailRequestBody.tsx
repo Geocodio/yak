@@ -47,7 +47,7 @@ export function EmailRequestBody({ email, className }: { email: EmailRequest; cl
                             onClick={() => setIsExpanded((current) => !current)}
                             aria-expanded={isExpanded}
                             aria-controls={bodyId}
-                            className="mt-1 inline-flex h-11 cursor-pointer items-center gap-1 text-[12.5px] text-accent-text hover:underline focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none sm:h-8"
+                            className="mt-1 inline-flex h-11 cursor-pointer items-center gap-1 text-[12.5px] text-accent-text hover:underline focus-visible:outline-offset-0 sm:h-8"
                             data-testid="email-forwarded-toggle"
                         >
                             <ChevronDown className={cn('size-3.5 transition-transform duration-150 motion-reduce:transition-none', isExpanded && 'rotate-180')} aria-hidden />

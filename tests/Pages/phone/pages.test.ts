@@ -53,13 +53,11 @@ test.describe('the dashboard on a phone', () => {
         await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     });
 
-    test('the skills header folds its secondary action into a menu and keeps the search visible', async ({ yak, page }) => {
+    test('the skills page keeps its buttons and the search visible', async ({ yak, page }) => {
         await yak.open('phone/skills');
         await expect(page.getByTestId('open-install-from-url')).toBeVisible();
         await expect(page.getByTestId('skills-search')).toBeVisible();
-        await expect(page.getByTestId('refresh-marketplaces')).toBeHidden();
-        await page.getByTestId('page-header-overflow-menu').click();
-        await expect(page.getByRole('menuitem', { name: 'Refresh marketplaces' })).toBeVisible();
+        await expect(page.getByTestId('refresh-marketplaces')).toBeVisible();
         await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     });
 });

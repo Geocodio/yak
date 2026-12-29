@@ -453,7 +453,8 @@ class WebhookController extends Controller
                 }
 
                 if (in_array($action, ['review_requested', 'review_request_removed'], true)) {
-                    $facts->recordReviewRequest($repoFullName, $number, (string) $request->input('requested_reviewer.login', ''), $action === 'review_requested');
+                    $isPersonAsked = $action === 'review_requested' && $request->input('requested_reviewer.type') !== 'Bot';
+                    $facts->recordReviewRequest($repoFullName, $number, (string) $request->input('requested_reviewer.login', ''), $isPersonAsked);
                 }
 
                 $rows = $facts->rowsFor($repoFullName, $number);
@@ -1188,6 +1189,7 @@ class WebhookController extends Controller
             closedAt: $request->input('pull_request.closed_at'),
             via: 'webhook',
             mergeCommitSha: $request->input('pull_request.merge_commit_sha'),
+            mergedByLogin: $request->input('pull_request.merged_by.login'),
         );
 
         if (! $recorded) {

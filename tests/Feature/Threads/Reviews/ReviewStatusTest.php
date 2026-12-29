@@ -9,6 +9,7 @@ use App\Enums\TurnState;
 use App\Http\Resources\ReviewStatusData;
 use App\Http\Resources\ThreadReviewsData;
 use App\Jobs\Threads\UpdateReviewCheckJob;
+use App\Models\CiFailureClaim;
 use App\Models\ClaudeAccount;
 use App\Models\PrReview;
 use App\Models\PrReviewFinding;
@@ -25,6 +26,7 @@ use App\Models\YakTask;
 use App\Services\Threads\PullRequests\PullRequestFacts;
 use App\Services\Threads\Reviews\ReviewLoop;
 use App\Support\ReviewWording;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -163,11 +165,11 @@ it('counts a question only while its finding is open, and gives the real number 
     expect(($this->status)()['counts'])->toMatchArray(['questions' => 0, 'round' => 2]);
 });
 
-it('says needs_you after three rounds, with the open items as stuck', function (): void {
+it('says needs_you at the round limit, with the open items as stuck', function (): void {
     addressFinding($this->review, 'must_fix');
-    ($this->row)()->update(['review_rounds' => 3, 'review_stopped_for' => 'rounds']);
+    ($this->row)()->update(['review_rounds' => 8, 'review_stopped_for' => 'rounds']);
 
-    expect(($this->status)())->toMatchArray(['key' => 'needs_you', 'stop' => ['reason' => 'rounds', 'count' => 1, 'rounds' => 3]])
+    expect(($this->status)())->toMatchArray(['key' => 'needs_you', 'stop' => ['reason' => 'rounds', 'count' => 1, 'rounds' => 8]])
         ->and(($this->status)()['counts']['stuck'])->toBe(1);
 });
 
@@ -177,7 +179,7 @@ it('counts a finding that raises an asked one again as waiting for the answer', 
     ReviewQuestionCard::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => $run->id, 'state' => 'open', 'steps' => [reviewStep("finding:{$asked->id}")]]);
     $second = addressFinding($this->review, 'should_fix', ['repeats_finding_id' => $asked->id]);
     addressFinding($this->review, 'should_fix', ['repeats_finding_id' => $second->id]);
-    ($this->row)()->update(['review_rounds' => 3, 'review_stopped_for' => 'rounds']);
+    ($this->row)()->update(['review_rounds' => 8, 'review_stopped_for' => 'rounds']);
 
     expect(($this->status)())->toMatchArray(['key' => 'needs_you', 'stop' => null])
         ->and(($this->status)()['counts'])->toMatchArray(['questions' => 1, 'stuck' => 0]);
@@ -187,7 +189,7 @@ it('leaves what a running turn has taken up out of the count, and counts a probl
     $first = addressFinding($this->review, 'must_fix', ['resolution_status' => 'still_outstanding']);
     $again = addressFinding($this->review, 'must_fix', ['repeats_finding_id' => $first->id]);
     $other = addressFinding($this->review, 'must_fix');
-    ($this->row)()->update(['review_rounds' => 3, 'review_stopped_for' => 'rounds']);
+    ($this->row)()->update(['review_rounds' => 8, 'review_stopped_for' => 'rounds']);
 
     expect(($this->status)()['stop']['count'])->toBe(2)
         ->and(($this->status)()['counts']['stuck'])->toBe(2);
@@ -196,7 +198,7 @@ it('leaves what a running turn has taken up out of the count, and counts a probl
     $takeUp = fn (PrReviewFinding $finding) => ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => $run->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$finding->id}", 'status' => 'fixing']);
     $takeUp($again);
 
-    expect(($this->status)())->toMatchArray(['key' => 'needs_you', 'stop' => ['reason' => 'rounds', 'count' => 1, 'rounds' => 3]]);
+    expect(($this->status)())->toMatchArray(['key' => 'needs_you', 'stop' => ['reason' => 'rounds', 'count' => 1, 'rounds' => 8]]);
 
     $takeUp($other);
 
@@ -269,6 +271,45 @@ it('names each failed check with its page on GitHub, and leaves out the checks t
         ['kind' => 'checks', 'name' => 'tests', 'url' => 'https://github.com/acme/app/actions/runs/1/job/2'],
         ['kind' => 'checks', 'name' => 'phpstan', 'url' => "{$this->url}/checks"],
     ]);
+});
+
+it('names the fix of a failed check in another thread, and links its thread only for a viewer who can open it', function (): void {
+    $fix = YakTask::factory()->running()->create(['repo' => 'acme/app', 'source' => 'ci-failure', 'thread_id' => Thread::factory()->create(['repo' => 'acme/app'])]);
+    CiFailureClaim::factory()->create(['repo' => 'acme/app', 'job_name' => 'audit', 'yak_task_id' => $fix->id]);
+    ($this->row)()->update(['ci_status' => 'failing', 'ci_checks' => [['name' => 'audit', 'state' => 'failing', 'testClasses' => []]]]);
+    $this->actingAs($this->jane);
+    $fixShown = fn (): ?array => ($this->status)()['blockers'][0]['fix'] ?? null;
+
+    expect($fixShown())->toMatchArray(['state' => 'working', 'number' => null, 'isAwaited' => false])
+        ->and($fixShown()['url'])->toContain($fix->thread->public_id);
+
+    $fix->thread->update(['visibility' => 'private', 'owner_user_id' => User::factory()->create()->id]);
+    expect($fixShown())->toMatchArray(['state' => 'working', 'url' => null]);
+
+    $fix->update(['pr_url' => 'https://github.com/acme/app/pull/9', 'pr_number' => 9]);
+    expect($fixShown())->toMatchArray(['state' => 'open', 'number' => 9, 'url' => 'https://github.com/acme/app/pull/9'])
+        ->and(($this->status)()['tone'])->toBe('you');
+
+    ($this->row)()->forceFill(['waiting_on_default_branch_at' => now(), 'awaited_fix_task_ids' => [$fix->id]])->save();
+    $fix->update(['pr_merged_at' => now()]);
+    expect($fixShown())->toMatchArray(['state' => 'merged', 'isAwaited' => true])
+        ->and(($this->status)()['tone'])->toBe('work');
+});
+
+it('reads the link of one fix once, however many checks it covers', function (): void {
+    $fix = YakTask::factory()->running()->create(['repo' => 'acme/app', 'source' => 'ci-failure', 'thread_id' => Thread::factory()->create(['repo' => 'acme/app'])]);
+    CiFailureClaim::factory()->count(5)->sequence(fn ($sequence): array => ['job_name' => "shard {$sequence->index}"])->create(['repo' => 'acme/app', 'yak_task_id' => $fix->id]);
+    $this->actingAs($this->jane);
+    $queries = function (int $shards): int {
+        ($this->row)()->update(['ci_status' => 'failing', 'ci_checks' => array_map(fn (int $shard): array => ['name' => "shard {$shard}", 'state' => 'failing', 'testClasses' => []], range(0, $shards - 1))]);
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        expect(array_filter(array_column(($this->status)()['blockers'], 'fix')))->toHaveCount($shards);
+
+        return count(DB::getQueryLog());
+    };
+
+    expect($queries(5))->toBe($queries(1));
 });
 
 it('stays reviewed while CI runs, and names CI after what a person must fix', function (): void {
@@ -366,7 +407,7 @@ it('queues the check again when only its conclusion changed', function (): void 
 });
 
 it('posts no check for a head nobody reviewed, even when the loop stopped', function (): void {
-    ($this->row)()->update(['review_rounds' => 3, 'review_stopped_for' => 'rounds', 'pull_request_head_sha' => str_repeat('b', 40)]);
+    ($this->row)()->update(['review_rounds' => 8, 'review_stopped_for' => 'rounds', 'pull_request_head_sha' => str_repeat('b', 40)]);
     addressFinding($this->review, 'must_fix');
     useGitHubAppKey();
     Http::fake([...gitHubTokenFake(), 'api.github.com/*' => Http::response(['id' => 1])]);
@@ -386,7 +427,7 @@ it('passes the check only for a clean review', function (): void {
 
     ($this->row)()->update(['ci_status' => 'passing']);
     addressFinding($this->review, 'should_fix');
-    ($this->row)()->update(['review_rounds' => 3, 'review_stopped_for' => 'rounds']);
+    ($this->row)()->update(['review_rounds' => 8, 'review_stopped_for' => 'rounds']);
     $this->review->update(['deep_review' => ['status' => 'failed']]);
     useGitHubAppKey();
     Http::fake([...gitHubTokenFake(), 'api.github.com/*' => Http::response(['id' => 1])]);

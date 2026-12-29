@@ -42,6 +42,8 @@ use Illuminate\Support\Str;
  * @property Carbon|null $previous_pull_request_ended_at when the pull request before the current one was merged or closed
  * @property bool $pull_request_is_draft
  * @property bool|null $merge_keeps_open what the person who merged it in Yak chose for the thread; null leaves it to `threads.remaining_work`
+ * @property int|null $merged_by_user_id who merged it, or whose waiting merge chose what happens to the thread
+ * @property bool $merge_waits_for_message the person who merged it chose to close the thread, and work that the agent named later keeps it open: that work never starts by itself
  * @property array<string, array{state: string, commitSha: string|null}>|null $pull_request_reviews
  * @property list<string>|null $pull_request_requested_reviewers lower-cased logins of the people asked to review
  * @property string|null $pull_request_review_decision what GitHub says of approvals: review_required, approved, changes_requested, or none when it asks for none; null until it was read
@@ -72,9 +74,11 @@ use Illuminate\Support\Str;
  * @property bool $is_context_by_person a person gave it the role context, at the start or later in the thread
  * @property CarbonImmutable|null $setup_started_at
  * @property string|null $ci_status
- * @property array<int, array{name: string, state: string, durationSeconds?: int|null, excerpt?: string|null, url?: string|null}>|null $ci_checks
+ * @property array<int, array{name: string, state: string, durationSeconds?: int|null, excerpt?: string|null, url?: string|null, testClasses?: list<string>}>|null $ci_checks
  * @property CarbonImmutable|null $waiting_on_default_branch_at set while a red branch waits for the default branch to pass the checks that fail on both
  * @property list<string>|null $default_branch_wait_checks
+ * @property list<int>|null $awaited_fix_task_ids the tasks whose fixes the wait is for; it counts only while `waiting_on_default_branch_at` is set
+ * @property list<int>|null $declined_fix_task_ids the tasks whose fixes this branch does not wait for, because a person asked for the fix here
  * @property string|null $last_commit_sha
  * @property string|null $last_pushed_sha
  * @property string|null $merge_reason
@@ -154,6 +158,8 @@ class ThreadRepository extends Model
             'ci_checks' => 'array',
             'waiting_on_default_branch_at' => 'immutable_datetime',
             'default_branch_wait_checks' => 'array',
+            'awaited_fix_task_ids' => 'array',
+            'declined_fix_task_ids' => 'array',
             'pull_request_closed_at' => 'datetime',
             'previous_pull_request_ended_at' => 'datetime',
             'pull_request_head_moved_at' => 'immutable_datetime',
@@ -162,6 +168,7 @@ class ThreadRepository extends Model
             'is_context_by_person' => 'boolean',
             'pull_request_is_draft' => 'boolean',
             'merge_keeps_open' => 'boolean',
+            'merge_waits_for_message' => 'boolean',
             'pull_request_opened_by_yak' => 'boolean',
             'pull_request_reviews' => 'array',
             'pull_request_requested_reviewers' => 'array',
@@ -271,7 +278,7 @@ class ThreadRepository extends Model
     private function leavePullRequest(): void
     {
         YakTask::query()->where('thread_id', $this->thread_id)->where('pr_url', $this->pull_request_url)
-            ->update(['pr_url' => null, 'pr_number' => null, 'pr_merged_at' => null, 'pr_closed_at' => null]);
+            ->update(['previous_pr_merged_at' => DB::raw('coalesce(pr_merged_at, previous_pr_merged_at)'), 'pr_url' => null, 'pr_number' => null, 'pr_merged_at' => null, 'pr_closed_at' => null]);
 
         $this->forceFill([
             'pull_request_url' => null,
@@ -283,6 +290,8 @@ class ThreadRepository extends Model
             'previous_pull_request_ended_at' => $this->pull_request_closed_at ?? now(),
             'pull_request_closed_at' => null,
             'merge_keeps_open' => null,
+            'merged_by_user_id' => null,
+            'merge_waits_for_message' => false,
             'pull_request_opened_at' => null,
             'pull_request_reviews' => null,
             'pull_request_mergeable_state' => null,

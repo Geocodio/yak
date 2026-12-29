@@ -1,14 +1,14 @@
 # Dashboard pages
 
-A short tour of the dashboard pages that other docs do not explain. Threads have their own page: see [Threads](threads.md). Every signed-in user can open every page below except People, and sees there what belongs to the repositories that they can open on GitHub (see [Repositories](repositories.md#who-can-see-a-repository)). The only admin-only controls are the Yak accounts, the account of team work (see [Routing](claude-accounts.md#routing)) and the Awake share cards, which are limited to Yak admins (see [Claude accounts](claude-accounts.md)).
+A short tour of the dashboard pages that other docs do not explain. Threads have their own page: see [Threads](threads.md). Every signed-in user can open every page below except People, Limits and Review rules, which are for Yak admins, and sees there what belongs to the repositories that they can open on GitHub (see [Repositories](repositories.md#who-can-see-a-repository)). On the other pages, the only admin-only controls are the Yak accounts, the account of team work (see [Routing](claude-accounts.md#routing)) and the Awake share cards, which are limited to Yak admins (see [Claude accounts](claude-accounts.md)).
 
-The icon rail on the left has four sections: Threads, Operations, Insights and Settings. Ideas, Automations and Observations have an icon of their own.
+The icon rail on the left has Threads, Ideas, Automations and Observations at the top and Settings at the bottom. Settings holds every other page: repositories, reviews, previews, costs and health are there too.
 
-On a phone, a bar at the bottom edge takes the place of the rail, with **Threads**, **New thread**, **Reviews** and **More**. **More** opens a drawer with all four sections. Tap the tab of the page you are on to go back to its top. A thread uses the whole screen, so it has no bar: the button at the left of its header opens the drawer.
+On a phone, a bar at the bottom edge takes the place of the rail, with **Threads**, **New thread**, **Reviews** and **More**. **More** opens a drawer with Ideas, Automations, Observations and the settings, and a tab for the threads. Tap the tab of the page you are on to go back to its top. A thread uses the whole screen, so it has no bar: the button at the left of its header opens the drawer.
 
 ## Home
 
-The Yak logo and `/` open home (with [Ask Yak](ask-yak.md) on, the yak in the place of the logo opens your conversation, and **Threads** or `G H` opens home), where you start a new thread. On a phone, home is your list of threads as soon as you have one. If you have not connected GitHub yet, home first asks you to connect your GitHub account, because Yak shows you the repositories that you can open there. On a new installation a checklist follows (Add a repository, Add a Claude account, and an optional Connect a channel). Otherwise you get the new thread form. A slim setup bar above the pages says what is left for you: connect your own Claude account, set up [Teleport](teleport.md), replace a token that stopped working, or (for admins) add the shared Yak account. You can dismiss the neutral reminders.
+`/` is home. The house icon in the rail opens it, and so does `G H` or **Home** in the palette. On a phone the **Threads** tab does. The yak at the top left opens your [conversation with Yak](ask-yak.md), and **Threads** in the rail only shows or hides your thread list. At home you start a new thread. On a phone, home is your list of threads as soon as you have one, and **Linear tickets** under **More** opens your tickets on the new thread page. If you have not connected GitHub yet, home first asks you to connect your GitHub account, because Yak shows you the repositories that you can open there. On a new installation a checklist follows (Add a repository, Add a Claude account, and an optional Connect a channel). Otherwise you get the new thread form. A slim setup bar above the pages says what is left for you: connect your own Claude account, set up [Teleport](teleport.md), replace a token that stopped working, or (for admins) add the shared Yak account. You can dismiss the neutral reminders.
 
 When Linear is connected, your tickets stand beside the form, or under it on a narrow screen. See [Start from a ticket](channels.md#start-from-a-ticket).
 
@@ -24,7 +24,7 @@ The command palette runs actions, jumps to pages and finds threads, repositories
 
 ### The empty palette
 
-With nothing typed, the palette lists every action that can run now, in groups. The group for the page you are on comes first (for example **This thread**), then **Create**, **Go to**, **View**, **Settings**, **Look** and **Help**. Threads, repositories and pull requests do not appear until you type. With [Ask Yak](ask-yak.md) on, your conversation is the first row.
+With nothing typed, the palette lists every action that can run now, in groups. The group for the page you are on comes first (for example **This thread**), then **Create**, **Go to**, **View**, **Settings**, **Look** and **Help**. Threads, repositories and pull requests do not appear until you type. Your [conversation with Yak](ask-yak.md) is the first row.
 
 ### What typing finds
 
@@ -97,7 +97,7 @@ Keys written as `G H` are sequences: press `G`, then `H`. The second key must fo
 | Group | Keys | Action |
 | --- | --- | --- |
 | General | `Cmd+K` / `Ctrl+K` | Open the command palette |
-| General | `Cmd+J` / `Ctrl+J` | Open or close your [conversation with Yak](ask-yak.md), if it is on |
+| General | `Cmd+J` / `Ctrl+J` | Open or close your [conversation with Yak](ask-yak.md) |
 | General | `?` | Keyboard shortcuts |
 | General | `Cmd+Shift+O` / `Ctrl+Shift+O` | New thread |
 | General | `[` | Toggle the sidebar |
@@ -121,7 +121,7 @@ Keys inside the open palette:
 | Keys | Action |
 | --- | --- |
 | `Enter` | Run the selected action |
-| `Cmd+Enter` / `Ctrl+Enter` | Ask Yak and open the conversation, if [Ask Yak](ask-yak.md) is on |
+| `Cmd+Enter` / `Ctrl+Enter` | [Ask Yak](ask-yak.md) and open the conversation |
 | `Tab` | More actions for a result |
 | `Backspace` | Go back one step |
 | `Esc` | Close |
@@ -130,7 +130,7 @@ Keys inside the open palette:
 
 ## Ideas
 
-The Ideas page (`/ideas`, the light bulb under Threads) holds the threads that work on an idea (see [Ideas](threads.md#ideas)). On a phone it is in the Operations section. Write one sentence in the box to start one. It runs on your default account and only you can see it. When it cannot start, the start form opens with your text.
+The Ideas page (`/ideas`, the light bulb under Threads) holds the threads that work on an idea (see [Ideas](threads.md#ideas)). On a phone it is under **More**. Write one sentence in the box to start one. It runs on your default account and only you can see it. When it cannot start, the start form opens with your text.
 
 - You see your own ideas and those that are shared with you or with the team. Ideas you asked to see again come first, then the others by latest activity, then the resting ones.
 - A card shows the picture of the idea, its title and one state: Yak is working, it asks something, it rests, or when it was last touched. The card opens the thread.
@@ -139,17 +139,21 @@ The Ideas page (`/ideas`, the light bulb under Threads) holds the threads that w
 
 ## Thread log
 
-The thread log (`/threads/log`, "Thread log" in the sidebar) lists everything that channels and the dashboard asked Yak to do, one row per thread. It is a log: you start work from the thread list, not from here. Each task runs as a turn in a thread (see [Concepts](concepts.md)). Click **All threads** to filter by status, pull request, repository, source or who started it, to group by one or two of these or by last activity, to sort, and to choose the columns. **Needs a co-owner** under **Filter** lists threads waiting for a second person to approve. Your groups and columns are kept on your account. Open a row to see its logs, runs, cost and pull request on the thread, and to retry or cancel from there.
+The thread log (`/threads/log`, "Thread log" in Settings under Insights) lists everything that channels and the dashboard asked Yak to do, one row per thread. It is a log: you start work from the thread list, not from here. Each task runs as a turn in a thread (see [Concepts](concepts.md)). Click **All threads** to filter by status, pull request, repository, source or who started it, to group by one or two of these or by last activity, to sort, and to choose the columns. **Needs a co-owner** under **Filter** lists threads waiting for a second person to approve. Your groups and columns are kept on your account. Open a row to see its logs, runs, cost and pull request on the thread, and to retry or cancel from there.
 
 Old links to the task log and to `/tasks/<id>` redirect to the thread log or the thread. Setup runs and repository research runs are on the repository's Runs tab. Reviews are on the PR reviews pages.
 
-## Operations
+## Code
 
-Operations holds Repositories, Deployments, PR reviews and Observations.
+The Code group of Settings holds Repositories, PR reviews, Review rules and Deployments.
 
 ### Repositories
 
 The repositories Yak can work on, with slug, name, CI system, setup state, base branch, status, default marker, task counts (total and last 7 days) and whether PR review is on. Choose **Add repository** to add one. Click **All repositories** to filter by status, setup, PR review or CI system, and to group, sort and choose the columns. Open a repository to edit its settings, set your Claude account for it, re-run setup or turn it off. See [Repositories](repositories.md) and [Repository config](repo-config.md).
+
+### Review rules
+
+Admins only: when a pull request gets a deep review, and which specialists run it. A repository can override these on its own settings. See [PR review](pr-review.md).
 
 ### Deployments
 
@@ -159,7 +163,7 @@ Every branch preview: repository, branch, status, last accessed and preview URL.
 
 Feedback on the reviews Yak writes on pull requests. View all comments or the totals by reviewer. Click the title **All comments** above the table to filter by severity, category, repository, reviewer, scope or reactions, to group by pull request, severity, category or repository, and to sort and choose the columns. It shows how people rated each comment. Open a pull request to see its review and **Re-run review**. See [PR review](pr-review.md).
 
-### Observations
+## Observations
 
 A timeline of what Yak noticed and what it decided, including the times it took no action. Each entry says what happened, the decision and the reason for it, and where a thread exists, how that thread stands. Entries of one day that repeat the same decision fold into one.
 
@@ -168,6 +172,8 @@ Open an entry to see the checks Yak ran in order and the one that ended them, wh
 Click **Everything** to filter by outcome, repository and source, or search. The summary of the last 7 days filters too: choose a day, a reason, or a thread result. Choose it again to take the filter away. The page refreshes every 30 seconds.
 
 ## Insights
+
+The Insights group of Settings holds Analytics, Costs, Usage, Health, System and the [thread log](#thread-log).
 
 ### Analytics
 
@@ -196,7 +202,7 @@ The values at the top do not need telemetry. The charts and the logs do: they ar
 
 ## Settings
 
-Settings has three groups: Account, Agent and Workspace.
+Settings has five groups: Account, Agent, [Code](#code), Workspace and [Insights](#insights). Type in **Search settings** above the list to find a page or a section of a page, such as "budget" or "voiceover". Press `Enter` to open the first match, or `Esc` to see the whole list again.
 
 ### Account
 
@@ -223,10 +229,12 @@ A look is yours alone. It is saved on your account, so it is the same on all you
 - **Prompts**: the prompt templates Yak builds sessions from. Pick one, edit it, preview it against sample data, view saved versions and reset it to the shipped default. See [Prompting](prompting.md).
 - **Skills**: Claude Code plugins installed for Yak sessions. Filter by All, Installed, Bundled or Available, search, install from a URL or path, update or uninstall, and add or refresh plugin marketplaces.
 - **Connections**: tools and data Yak reads in threads, with who may use each, whose account it uses, what it may do, sensitive data and the last uses. See [Connections](connections.md). Below the list, **Servers outside connections** shows the tool servers available to Yak sessions, with their source and status. A server you added with the command line tool can be removed here. Servers that come from a plugin or the deploy config cannot.
+- **Video walkthroughs**: how the walkthrough attached to each PR looks: fonts, logo, progress bar and, when `ELEVENLABS_API_KEY` is set, voiceover. Changes apply to the next render. See [Video walkthroughs](video-walkthroughs.md).
 
 ### Workspace
 
 - **Linear**: connect Yak to your Linear workspace so comments and issue updates post as the Yak app. Shows the workspace and when the access token expires, and lets you connect, reconnect or disconnect. See [Channels](channels.md).
-- **Video walkthroughs**: how the walkthrough attached to each PR looks: fonts, logo, progress bar and, when `ELEVENLABS_API_KEY` is set, voiceover. Changes apply to the next render. See [Video walkthroughs](video-walkthroughs.md).
 - **People** (admins only): everyone who has signed in, with a role of Admin or Member. Admins change roles here. Nobody changes their own role, and an admin set in the server config is locked. See [Claude accounts](claude-accounts.md#admins).
 - **Channels**: Slack, Linear, Sentry, email, GitHub and Drone CI with their status, a Required badge on GitHub and a link to the setup docs. The email row shows the address to forward mail to. See [Channels](channels.md).
+- **Limits** (admins only): how much Yak runs at once, how long things are kept and how much it may spend.
+- **Automation limits**: the limits that automations follow, and your daily digest. See [Automations](automations.md).

@@ -3,7 +3,7 @@ import type { ThreadRunSummary } from '@/types/threads';
 type Placeable = { type: string; item?: { sequence: number; kind?: string; action?: { kind: string } } };
 
 /** The line of work that comes next, or the new session it starts in: it stays below the footer of the turn before it. */
-const opensNextTurn = (item: NonNullable<Placeable['item']>): boolean => item.kind === 'allowancesEnded' || (item.kind === 'action' && /^(conflicts\.|ci\.fix_requested$)/.test(item.action?.kind ?? ''));
+const opensNextTurn = (item: NonNullable<Placeable['item']>): boolean => item.kind === 'allowancesEnded' || (item.kind === 'action' && /^(conflicts\.|(ci\.fix_requested|merge\.continued)$)/.test(item.action?.kind ?? ''));
 
 /**
  * Where each run's footer (its milestones and "Full log") belongs: after the last event entry at or before the

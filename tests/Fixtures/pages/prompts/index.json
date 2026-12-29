@@ -49,15 +49,26 @@
             "activeTaskCount": 0,
             "needsYouCount": 0
         },
-        "operationsPanel": null,
+        "operationsPanel": {
+            "counts": {
+                "repositories": 1,
+                "deployments": 0,
+                "prReviews": 0,
+                "observations": 0
+            },
+            "deploymentsRunning": 0,
+            "prReviewsOpen": 0,
+            "observationsNew": 0,
+            "tuningSuggestions": 0
+        },
         "setup": {
             "hasOwnAccount": false,
             "brokenAccount": null,
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": true,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -69,7 +80,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -139,6 +150,7 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
@@ -267,7 +279,7 @@
                         "slug": "tasks-retry",
                         "label": "Retry",
                         "type": "task",
-                        "description": "Sent when a task is re-run after its CI checks failed. Gives Claude the original task description, the previous attempt's summary, and the CI failure output so it can diagnose and fix the regression on the same branch.",
+                        "description": "Sent when a task is re-run after its CI checks failed. Gives Claude the original task description, the previous attempt's summary, and the CI failure output so it can diagnose and fix the regression on the same branch. Yak adds a note after this prompt when another thread already fixes one of the failing checks.",
                         "customized": false
                     },
                     {
@@ -475,7 +487,7 @@
         "versions": []
     },
     "url": "/prompts/tasks-risk-profile",
-    "version": "c51119b0b4cfad11c0ee1c37016aa488",
+    "version": "b80457fe6e41ff6fefdae255f9c0c821",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -489,6 +501,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",

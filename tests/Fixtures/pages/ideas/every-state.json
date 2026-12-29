@@ -337,6 +337,7 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "hasAwakeIdea": true,
         "yakUpdate": null,
         "docs": {
@@ -526,6 +527,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "hasAwakeIdea",
         "yakUpdate",
         "docs",

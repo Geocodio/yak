@@ -18,6 +18,7 @@ use App\Models\ThreadListView;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\DeployDrain;
+use App\Services\Linear\LinearTickets;
 use App\Services\Threads\NeedsYouCount;
 use App\Services\Threads\ThreadIdeas;
 use App\Services\Threads\ThreadList;
@@ -31,6 +32,12 @@ use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
 {
+    /** The pages in the list of Settings, whose rows show live counts, and the pages that the phone's drawer lists above them. */
+    private const PAGES_WITH_COUNTS = [
+        'settings/*', 'prompts', 'prompts/*', 'skills', 'channels', 'repos', 'repos/*', 'pr-reviews', 'pr-reviews/*', 'deployments', 'deployments/*',
+        'analytics', 'costs', 'usage', 'health', 'system', 'system/*', 'threads/log', 'ideas', 'automations', 'automations/*', 'observations',
+    ];
+
     /**
      * The root template that's loaded on the first page visit.
      *
@@ -152,15 +159,17 @@ class HandleInertiaRequests extends Middleware
             'nav' => $isEmbed ? null : Inertia::once(fn (): array => [
                 'activeTaskCount' => $user === null ? 0 : YakTask::query()->whereIn('status', TaskStatus::activeValues())->count(),
                 'needsYouCount' => $user instanceof User ? NeedsYouCount::for($user, $threadList()['needsYouCount'] ?? null) : 0,
+                // Present, and true, only for a person with a list of Linear tickets: the phone's drawer links to it.
+                ...($user instanceof User && app(LinearTickets::class)->isOffered($user) ? ['hasLinearTickets' => true] : []),
             ])->fresh($isSidebarSent),
-            'operationsPanel' => fn () => ! $isEmbed && $user instanceof User && $request->is('repos', 'repos/*', 'deployments', 'deployments/*', 'pr-reviews', 'pr-reviews/*', 'observations', 'observations/*', 'automations', 'automations/*', 'ideas')
+            'operationsPanel' => fn () => ! $isEmbed && $user instanceof User && $request->is(...self::PAGES_WITH_COUNTS)
                 ? OperationsPanelData::for($user)
                 : null,
             'setup' => fn () => ! $isEmbed && $user instanceof User ? SetupData::for($user) : null,
             'repositoryAccess' => fn (): ?array => ! $isEmbed && $user instanceof User ? RepositoryAccessData::for($user) : null,
             'version' => fn (): ?array => ! $isEmbed && $user instanceof User ? VersionData::current() : null,
-            // Present, and true, only while Ask Yak is on: the yak, its questions in the palette and the conversation behind the page.
-            ...(! $isEmbed && $user instanceof User && config('yak.ask.enabled') ? ['hasAsk' => true] : []),
+            // Present, and true, only for a signed-in person outside an embed: the yak, its questions in the palette and the conversation behind the page.
+            ...(! $isEmbed && $user instanceof User ? ['hasAsk' => true] : []),
             // Present, and true, only while the newest changelog entry is one this person has not seen.
             ...(! $isEmbed && $user instanceof User && ! $request->hasHeader('X-Inertia-Partial-Data') && self::hasUnreadChangelog($user)
                 ? ['changelogUnread' => true, ...self::changelogPopout($user)]

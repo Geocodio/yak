@@ -288,7 +288,7 @@ it('does not call a sub-thread ready, in the sidebar or on the board, while Yak 
 it('is the turn of the owner when Yak stopped and left findings open, until they are settled', function (string $stop) {
     ['thread' => $thread, 'jane' => $jane, 'review' => $review] = addressScenario();
     $finding = addressFinding($review);
-    $thread->repositories()->whereNotNull('pull_request_url')->sole()->update(['ci_status' => 'passing', 'pull_request_mergeable_state' => 'clean', 'pull_request_reviewed_marks' => ['jane' => $review->commit_sha_reviewed], 'review_stopped_for' => $stop]);
+    $thread->repositories()->whereNotNull('pull_request_url')->sole()->update(['ci_status' => 'passing', 'pull_request_mergeable_state' => 'clean', 'pull_request_reviewed_marks' => ['jane' => $review->commit_sha_reviewed], 'review_stopped_for' => $stop, 'review_rounds' => ReviewLoop::MAX_ROUNDS]);
 
     expect(rowOf($jane, $thread))->toMatchArray(['viewerState' => 'your_turn', 'stateLine' => 'Review findings open']);
 
@@ -315,6 +315,18 @@ it('lists a teammate\'s thread that requests the viewer\'s review on Mine', func
 
     expect(rowOf($reviewer, $thread))->toMatchArray(['viewerState' => 'review_for_you', 'stateLine' => 'Review requested'])
         ->and(rowOf($owner, $thread)['viewerState'])->toBe('review_for_you');
+});
+
+it('waits for the teammate the owner asked, also when GitHub would let the pull request merge', function () {
+    $owner = User::factory()->create(['github_login' => 'Alex']);
+    $thread = Thread::factory()->create(['created_by_user_id' => $owner->id]);
+    $repository = openPullRequest($thread, ['pull_request_reviewed_marks' => ['alex' => 'abc123'], 'pull_request_requested_reviewers' => ['alex', 'ana']]);
+
+    expect(rowOf($owner, $thread))->toMatchArray(['viewerState' => 'waiting_on_others', 'stateLine' => 'Review by ana']);
+
+    $repository->update(['pull_request_requested_reviewers' => ['alex']]);
+
+    expect(rowOf($owner, $thread)['viewerState'])->toBe('ready_to_merge');
 });
 
 it('shows another person\'s thread as waiting on them', function () {

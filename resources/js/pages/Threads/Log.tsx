@@ -1,14 +1,13 @@
 import { Head, InfiniteScroll, router, usePoll } from '@inertiajs/react';
 import type { InfiniteScrollRef } from '@inertiajs/core';
-import { Button, IconButton, PageHeader, Spinner } from '@geocodio/console-ui';
-import { Search } from 'lucide-react';
+import { Button, Spinner } from '@geocodio/console-ui';
 import { useRef, useState, type ReactNode } from 'react';
-import { openPalette } from '@/components/Sidebar';
 import { ThreadLogTable } from '@/components/threads/log/ThreadLogTable';
 import { filterField, filterSubmenu, sortSubmenu } from '@/components/viewMenu/menuSpec';
 import { useListArrangement } from '@/components/viewMenu/useListArrangement';
 import { ViewMenu } from '@/components/viewMenu/ViewMenu';
 import { AppLayout } from '@/layouts/AppLayout';
+import { SettingsLayout, TABLE_CARD } from '@/layouts/SettingsLayout';
 import { pollInfiniteScroll, refreshLoadedPages } from '@/lib/pollInfiniteScroll';
 import { log as threadLog } from '@/routes/threads';
 import type { PageProps } from '@/types/shared';
@@ -165,77 +164,77 @@ export default function Log({ rows, counts, filters, facets, arrangement }: Prop
     return (
         <>
             <Head title="Thread log" />
-            <PageHeader crumbs={['Thread log']}>
-                <span className="hidden text-[12px] text-muted sm:inline" data-testid="thread-log-subtitle">
-                    Every thread, whoever started it. {counts.total} {counts.total === 1 ? 'thread' : 'threads'}.
-                </span>
-                <IconButton label="Search" onClick={openPalette} className="ml-auto h-8 w-8 shrink-0 lg:hidden">
-                    <Search size={16} />
-                </IconButton>
-            </PageHeader>
+            <SettingsLayout
+                slug="thread-log"
+                action={
+                    <span className="text-[12px] text-muted" data-testid="thread-log-total">
+                        {counts.total} {counts.total === 1 ? 'thread' : 'threads'}
+                    </span>
+                }
+            >
+                <div className="-ml-2 mb-2 flex flex-wrap items-center gap-2" data-testid="thread-log-toolbar">
+                    <ViewMenu title="All threads" sections={sections} filters={names} onClearFilters={() => navigate({ ...CLEARED_FILTERS, search: filters.search })} testId="thread-log-view" className="flex-1" />
+                    <SearchField key={filters.search} value={filters.search} onSubmit={(search) => navigate({ search })} />
+                </div>
 
-            <div className="flex flex-wrap items-center gap-2 px-2 py-2 sm:px-3" data-testid="thread-log-toolbar">
-                <ViewMenu title="All threads" sections={sections} filters={names} onClearFilters={() => navigate({ ...CLEARED_FILTERS, search: filters.search })} testId="thread-log-view" className="flex-1" />
-                <SearchField key={filters.search} value={filters.search} onSubmit={(search) => navigate({ search })} />
-            </div>
-
-            <div className="min-h-0 flex-1 overflow-auto" data-testid="thread-log-scroll">
-                {rows.data.length > 0 ? (
-                    <InfiniteScroll
-                        ref={scrollRef}
-                        preserveUrl
-                        // A new filter or sort is a fresh visit; the key remounts the scroll so its next-page cursor restarts.
-                        key={scrollKey}
-                        data="rows"
-                        itemsElement="#thread-log-body"
-                        params={{
-                            onHttpException: () => {
-                                setLoadMoreFailed(true);
-                                return false;
-                            },
-                            onNetworkError: () => {
-                                setLoadMoreFailed(true);
-                                return false;
-                            },
-                            onSuccess: () => setLoadMoreFailed(false),
-                        }}
-                        loading={() => (
-                            <div className="flex items-center justify-center gap-2 py-4 text-[12px] text-muted" data-testid="thread-log-loading">
-                                <Spinner size="sm" />
-                                Loading more threads…
-                            </div>
-                        )}
-                    >
-                        <ThreadLogTable rows={rows.data} sort={filters.sort} direction={filters.direction} onSort={onSort} levels={levels} isShown={isShown} columns={2 + shownColumns.length} />
-                    </InfiniteScroll>
-                ) : isFiltered ? (
-                    <div className="flex flex-col items-center gap-3 px-5 py-16 text-center text-[13px] text-muted" data-testid="thread-log-empty-filtered">
-                        <p className="text-[15px] text-body">No threads match these filters.</p>
-                        <Button variant="secondary" onClick={() => navigate(CLEARED_FILTERS)}>
-                            Clear filters
+                <div className={TABLE_CARD} data-testid="thread-log-card">
+                    {rows.data.length > 0 ? (
+                        <InfiniteScroll
+                            ref={scrollRef}
+                            preserveUrl
+                            // A new filter or sort is a fresh visit; the key remounts the scroll so its next-page cursor restarts.
+                            key={scrollKey}
+                            data="rows"
+                            itemsElement="#thread-log-body"
+                            params={{
+                                onHttpException: () => {
+                                    setLoadMoreFailed(true);
+                                    return false;
+                                },
+                                onNetworkError: () => {
+                                    setLoadMoreFailed(true);
+                                    return false;
+                                },
+                                onSuccess: () => setLoadMoreFailed(false),
+                            }}
+                            loading={() => (
+                                <div className="flex items-center justify-center gap-2 py-4 text-[12px] text-muted" data-testid="thread-log-loading">
+                                    <Spinner size="sm" />
+                                    Loading more threads…
+                                </div>
+                            )}
+                        >
+                            <ThreadLogTable rows={rows.data} sort={filters.sort} direction={filters.direction} onSort={onSort} levels={levels} isShown={isShown} columns={2 + shownColumns.length} />
+                        </InfiniteScroll>
+                    ) : isFiltered ? (
+                        <div className="flex flex-col items-center gap-3 px-5 py-16 text-center text-[13px] text-muted" data-testid="thread-log-empty-filtered">
+                            <p className="text-[15px] text-body">No threads match these filters.</p>
+                            <Button variant="secondary" onClick={() => navigate(CLEARED_FILTERS)}>
+                                Clear filters
+                            </Button>
+                        </div>
+                    ) : (
+                        <div className="px-5 py-16 text-center text-[13px] text-muted" data-testid="thread-log-empty">
+                            <p>No threads yet.</p>
+                        </div>
+                    )}
+                </div>
+                {loadMoreFailed && (
+                    <div className="flex items-center justify-center gap-3 py-4 text-[12px] text-muted" role="alert" data-testid="thread-log-load-failed">
+                        Could not load more threads.
+                        <Button
+                            variant="secondary"
+                            data-testid="thread-log-retry"
+                            onClick={() => {
+                                setLoadMoreFailed(false);
+                                scrollRef.current?.fetchNext();
+                            }}
+                        >
+                            Retry
                         </Button>
                     </div>
-                ) : (
-                    <div className="px-5 py-16 text-center text-[13px] text-muted" data-testid="thread-log-empty">
-                        <p>No threads yet.</p>
-                    </div>
                 )}
-            </div>
-            {loadMoreFailed && (
-                <div className="flex items-center justify-center gap-3 py-4 text-[12px] text-muted" role="alert" data-testid="thread-log-load-failed">
-                    Could not load more threads.
-                    <Button
-                        variant="secondary"
-                        data-testid="thread-log-retry"
-                        onClick={() => {
-                            setLoadMoreFailed(false);
-                            scrollRef.current?.fetchNext();
-                        }}
-                    >
-                        Retry
-                    </Button>
-                </div>
-            )}
+            </SettingsLayout>
         </>
     );
 }

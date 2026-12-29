@@ -139,6 +139,7 @@
             "canConnect": true
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
@@ -173,7 +174,14 @@
                     "status": "active"
                 }
             ],
-            "defaultsByRepo": [],
+            "defaultsByRepo": {
+                "workspace": {
+                    "accountId": 1,
+                    "brokenDefaultAccountId": null,
+                    "model": "sonnet",
+                    "effort": null
+                }
+            },
             "models": [
                 {
                     "family": "opus",
@@ -267,6 +275,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",

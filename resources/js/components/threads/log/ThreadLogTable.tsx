@@ -52,7 +52,7 @@ function SortHeader({ column, label, sort, direction, onSort, className }: { col
 /** The thread log as a table from `md` up and as stacked rows on a phone. Rows are links. */
 export function ThreadLogTable({ rows, sort, direction, onSort, levels, isShown, columns }: { rows: ThreadLogRow[]; sort: ThreadLogSort; direction: 'asc' | 'desc'; onSort: (column: ThreadLogSort) => void; levels: GroupLevel<ThreadLogRow>[]; isShown: (column: string) => boolean; columns: number }) {
     return (
-        <StackedTable className="w-full max-md:px-4" data-testid="thread-log-table">
+        <StackedTable className="w-full" data-testid="thread-log-table">
             <StackedThead>
                 <Tr>
                     <Th className="w-6" />

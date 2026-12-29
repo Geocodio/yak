@@ -10,9 +10,9 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The shared account an admin chose to take new team work while another account that runs team work waits for its usage
- * limit. It starts the same cover a person can start by hand, so the work moves the same way. A thread that ran a turn
- * never moves: its conversation cannot safely go on with the credential of another organization.
+ * The account an admin chose, a shared one or their own, to take new team work while another account that runs team work
+ * waits for its usage limit. It starts the same cover a person can start by hand, so the work moves the same way. A thread
+ * that ran a turn never moves: its conversation cannot safely go on with the credential of another organization.
  */
 class FallbackAccounts
 {
@@ -20,7 +20,7 @@ class FallbackAccounts
 
     public function current(): ?ClaudeAccount
     {
-        return ClaudeAccount::query()->whereNull('owner_user_id')->where('is_fallback', true)->first();
+        return ClaudeAccount::query()->where('is_fallback', true)->first();
     }
 
     /** Whether this account runs work of the whole team: a shared one, or one that team work is routed to. */
@@ -36,7 +36,6 @@ class FallbackAccounts
     public function canTake(ClaudeAccount $account, ClaudeAccount $fallback): bool
     {
         return $account->id !== $fallback->id
-            && $fallback->isSystem()
             && $fallback->isUsable()
             && $this->covers->limitResetsAt($fallback) === null
             && $this->covers->limitResetsAt($account) !== null
@@ -52,6 +51,13 @@ class FallbackAccounts
         $fallback = $this->current();
 
         if ($fallback === null) {
+            return;
+        }
+
+        // Only an admin may put their own account to work for the team.
+        if ($fallback->owner?->isAdmin() === false) {
+            $this->choose(null);
+
             return;
         }
 

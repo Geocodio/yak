@@ -191,6 +191,7 @@ class ThreadStateRule
                 $pr['isReviewedByViewer']
                 && ! $pr['hasChangesRequested']
                 && ! $pr['hasOpenReviewFindings']
+                && $pr['requestedReviewers'] === []
                 && self::hasPassedRequiredChecks($pr)
                 && in_array($pr['mergeableState'], self::MERGEABLE, true)
             )) === [];

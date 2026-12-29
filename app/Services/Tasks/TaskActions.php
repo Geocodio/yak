@@ -291,6 +291,7 @@ class TaskActions
             // transition out of. Lifetime cost/turn totals are kept on purpose.
             DB::table('tasks')->where('id', $locked->id)->update([
                 'status' => TaskStatus::Pending->value,
+                'sandbox_host' => null,
                 'error_log' => null,
                 'stop_kind' => null,
                 'stop_summary' => null,
@@ -536,6 +537,7 @@ class TaskActions
         // for a new task, so the task gets the full CI-retry budget again.
         $task->update([
             'status' => TaskStatus::Pending,
+            'sandbox_host' => null,
             'description' => $description,
             // Stored, as text from outside could hold the line that starts the replies.
             'original_description_length' => $task->original_description_length ?? ($description === $task->description ? null : mb_strlen(trim((string) $task->description))),

@@ -1,10 +1,11 @@
 import { router, usePage } from '@inertiajs/react';
-import { PageHeader, cn } from '@geocodio/console-ui';
+import { cn } from '@geocodio/console-ui';
 import { TelemetryToolbar, TelemetryUiProvider, useBoot } from '@cboxdk/telemetry-ui';
 import '../../../css/telemetry-ui.css';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { SettingsLayout } from '@/layouts/SettingsLayout';
 import { useIsDark, useLookRevision } from '@/look/lookStore';
 
 /** Where the section lives; the package's own paths sit under it unchanged. */
@@ -108,16 +109,19 @@ function PackageNav({ pathname }: { pathname: string }) {
     return <SectionNav pathname={pathname} groups={usePackageGroups()} />;
 }
 
-function Frame({ nav, children }: { nav: ReactNode; children: ReactNode }) {
+/** The toolbar is wider than a phone, so there it scrolls sideways. */
+const TOOLBAR = 'min-w-0 max-w-full max-md:overflow-x-auto';
+
+function Frame({ toolbar, nav, children }: { toolbar: ReactNode; nav: ReactNode; children: ReactNode }) {
     return (
-        <div className="min-h-0 flex-1 overflow-auto">
-            <div className="mx-auto grid max-w-[1400px] gap-6 px-4 py-6 sm:px-8 lg:grid-cols-[180px_minmax(0,1fr)]">
+        <SettingsLayout slug="system" action={toolbar}>
+            <div className="grid gap-6 lg:grid-cols-[180px_minmax(0,1fr)]">
                 {nav}
                 <div className="min-w-0" data-testid="system-body">
                     {children}
                 </div>
             </div>
-        </div>
+        </SettingsLayout>
     );
 }
 
@@ -150,20 +154,14 @@ function SectionProvider({ telemetryBase, pathname, children }: { telemetryBase:
     );
 }
 
-/** The header, the package's toolbar and the section nav around one of the package's pages. */
+/** The title, the package's toolbar and the section nav around one of the package's pages. */
 export function SystemShell({ telemetryBase, pathname, children }: { telemetryBase: string; pathname: string; children: ReactNode }) {
     const lookRevision = useLookRevision();
 
     return (
         // The package's charts read their colors once, when they mount.
         <SectionProvider key={`${pathname}:${lookRevision}`} telemetryBase={telemetryBase} pathname={pathname}>
-            <PageHeader crumbs={['Insights', 'System']}>
-                <div className="ml-4 min-w-0">
-                    <TelemetryToolbar />
-                </div>
-            </PageHeader>
-
-            <Frame nav={<PackageNav pathname={pathname} />}>{children}</Frame>
+            <Frame toolbar={<div className={TOOLBAR}><TelemetryToolbar /></div>} nav={<PackageNav pathname={pathname} />}>{children}</Frame>
         </SectionProvider>
     );
 }
@@ -199,12 +197,8 @@ export function OwnPageShell({ telemetryBase, pathname, telemetryEnabled, childr
     );
 
     return (
-        <>
-            <PageHeader crumbs={['Insights', 'System']}>
-                <div ref={setToolbar} className="ml-4 min-w-0" />
-            </PageHeader>
-
-            <Frame nav={<SectionNav pathname={pathname} groups={groups} />}>{children(charts)}</Frame>
-        </>
+        <Frame toolbar={<div ref={setToolbar} className={TOOLBAR} />} nav={<SectionNav pathname={pathname} groups={groups} />}>
+            {children(charts)}
+        </Frame>
     );
 }

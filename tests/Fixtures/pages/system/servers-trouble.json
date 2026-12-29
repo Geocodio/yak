@@ -25,7 +25,7 @@
             "needsYou": [],
             "threads": [
                 {
-                    "id": "rksvcaq6",
+                    "id": "tfpendw0",
                     "title": "Et autem sint laboriosam.",
                     "repo": "acme/widgets",
                     "workType": "change",
@@ -112,7 +112,18 @@
             "activeTaskCount": 0,
             "needsYouCount": 0
         },
-        "operationsPanel": null,
+        "operationsPanel": {
+            "counts": {
+                "repositories": 3,
+                "deployments": 0,
+                "prReviews": 0,
+                "observations": 0
+            },
+            "deploymentsRunning": 0,
+            "prReviewsOpen": 0,
+            "observationsNew": 0,
+            "tuningSuggestions": 0
+        },
         "setup": {
             "hasOwnAccount": false,
             "brokenAccount": null,
@@ -202,6 +213,7 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/",
@@ -240,7 +252,7 @@
                 "templates": null,
                 "problem": null,
                 "problemCount": 0,
-                "placesSandboxes": true
+                "reviews": 0
             },
             {
                 "name": "runner-1",
@@ -265,9 +277,9 @@
                     "ready": 3,
                     "total": 4
                 },
-                "problem": "1 template copy failed",
+                "problem": "1 template copy failed. The sandbox disk is over 90% full",
                 "problemCount": 2,
-                "placesSandboxes": false
+                "reviews": 0
             },
             {
                 "name": "runner-2",
@@ -285,7 +297,7 @@
                 },
                 "problem": null,
                 "problemCount": 0,
-                "placesSandboxes": false
+                "reviews": 0
             }
         ],
         "selected": null,
@@ -309,7 +321,7 @@
         "copies": null
     },
     "url": "/system/servers",
-    "version": "565749c3ac6025b615c712ccd8278d10",
+    "version": "e1648f45ff42e7894103e7a28ab7fa55",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -323,6 +335,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",

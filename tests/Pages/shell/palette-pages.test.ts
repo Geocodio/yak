@@ -9,6 +9,8 @@ test('Repositories lists Add repository and it goes to the form', async ({ yak, 
     await openPalette(page);
 
     await expect(action(page, 'repositories-add')).toContainText('Add repository');
+    // The conversation is the first row, the action of the page is the next one.
+    await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
 
     await expect.poll(() => yak.sentTo('GET', '/repos/create').length).toBe(1);

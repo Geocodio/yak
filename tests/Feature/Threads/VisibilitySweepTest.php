@@ -41,8 +41,8 @@ dataset('probes', function () {
 });
 
 dataset('strangerProbes', function () {
-    // These two tell a signed-in person that the private thread exists; ThreadAccessRequestTest covers what they reveal.
-    foreach (array_diff(VisibilityRoutes::probeNames(), ['threads.show', 'tasks.show']) as $name) {
+    // These tell a signed-in person that the private thread exists; ThreadAccessRequestTest and FileAccessRequestTest cover what they reveal.
+    foreach (array_diff(VisibilityRoutes::probeNames(), ['threads.show', 'tasks.show', 'artifacts.show', 'artifacts.viewer']) as $name) {
         foreach (['other', 'admin'] as $stranger) {
             yield "{$name} as {$stranger}" => [$name, $stranger];
         }
@@ -65,7 +65,7 @@ it('answers a hidden thread surface exactly like a missing id', function (string
     expect($hidden->getStatusCode())->toBe($missing->getStatusCode())
         ->and($hidden->headers->get('Content-Type'))->toBe($missing->headers->get('Content-Type'))
         ->and($normalise($hidden->headers->get('Location')))->toBe($normalise($missing->headers->get('Location')))
-        ->and($normalise($hidden->getContent()))->toBe($normalise($missing->getContent()));
+        ->and($normalise(withoutPageAddress($hidden->getContent())))->toBe($normalise(withoutPageAddress($missing->getContent())));
 
     // A PR review URL carries the repo slug itself, so the slug is the request, not a leak.
     $secrets = [VisibilityWorld::TITLE, VisibilityWorld::BRANCH, ...(str_contains($probe['uri'], VisibilityWorld::REPO) ? [] : [VisibilityWorld::REPO])];

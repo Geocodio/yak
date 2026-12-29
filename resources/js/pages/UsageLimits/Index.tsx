@@ -1,11 +1,12 @@
 import { Head, Link, router, usePoll } from '@inertiajs/react';
-import { Button, EmptyState, PageHeader } from '@geocodio/console-ui';
+import { Button, EmptyState } from '@geocodio/console-ui';
 import { Gauge, Info, Plus, Settings } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { UsageBreakdown } from '@/components/usageLimits/UsageBreakdown';
 import { UsageCard } from '@/components/usageLimits/UsageCard';
 import { ChartCard, ComparisonTable, ThresholdPicker, WeeksTable } from '@/components/usageLimits/UsageHistory';
 import { AppLayout } from '@/layouts/AppLayout';
+import { SettingsLayout } from '@/layouts/SettingsLayout';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { claudeAccounts } from '@/routes/settings';
 import type { PageProps } from '@/types/shared';
@@ -44,15 +45,13 @@ export default function Index({ now: serverNow, accounts, firstSampleAt, history
     return (
         <>
             <Head title="Usage" />
-            <PageHeader crumbs={['Usage']} actions={(
+            <SettingsLayout slug="usage" action={(
                 <div className="flex items-center gap-4">
                     <span className="flex items-center gap-1.5 text-[12px] text-muted" data-testid="live-status"><span className="size-1.5 rounded-full bg-ok" aria-hidden="true" />Live, updated {clockTime(Date.parse(serverNow))}</span>
                     <Link href={claudeAccounts.url()} className="flex items-center gap-1.5 rounded-[3px] text-[12px] text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" data-testid="manage-accounts"><Settings size={13} aria-hidden="true" />Manage accounts</Link>
                 </div>
-            )} />
-
-            <div className="min-h-0 flex-1 overflow-auto outline-none" tabIndex={0} role="region" aria-label="Usage">
-                <div className="mx-auto flex max-w-[1120px] flex-col gap-9 px-4 pb-14 pt-6 sm:px-8">
+            )}>
+                <div className="flex flex-col gap-9">
                     {accounts.length === 0 ? (
                         <div className="rounded-card border border-hair bg-panel p-4 shadow-card" data-testid="no-accounts">
                             <EmptyState icon={<Gauge size={18} />} title="No accounts to show" body="Limits appear here once an account is connected. Ask an admin to add the shared Yak account, or add your own." action={<Button variant="primary" icon={<Plus size={14} />} onClick={addAccount}>Add an account</Button>} />
@@ -119,7 +118,7 @@ export default function Index({ now: serverNow, accounts, firstSampleAt, history
                         </>
                     )}
                 </div>
-            </div>
+            </SettingsLayout>
         </>
     );
 }
