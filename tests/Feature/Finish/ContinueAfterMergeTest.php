@@ -27,6 +27,7 @@ use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnRequester;
 use App\Services\Threads\UnpushedCommits;
 use App\Services\Threads\YakToolRouter;
+use App\Services\Walkthroughs\WalkthroughTurn;
 use Illuminate\Support\Facades\Queue;
 
 require_once __DIR__ . '/../../Support/RecapHelpers.php';
@@ -124,6 +125,24 @@ it('uses nobody\'s accounts after a turn that Yak started by itself, which can h
 
     expect(($this->lastTurn)()->id)->toBeGreaterThan($turn->id)
         ->and(($this->lastTurn)()->driver_user_id)->toBeNull();
+});
+
+it('keeps the accounts of the person who merged after Yak recorded a walkthrough', function () {
+    $this->mock(UnpushedCommits::class)->shouldReceive('pushAfterTurn');
+    $row = ($this->pullRequest)(7);
+    $this->thread->forceFill(['walkthrough_requested_at' => now()])->save();
+    app(WalkthroughTurn::class)->startAfterPullRequest($this->thread);
+    $recording = ($this->lastTurn)();
+    expect(app(WalkthroughTurn::class)->isRecording($recording))->toBeTrue();
+    ThreadTurnMessage::factory()->create(['task_run_id' => $recording->id, 'kind' => TurnMessageKind::Steer, 'state' => TurnMessageState::Completed, 'source' => 'system', 'intent' => WalkthroughTurn::SKIP_INTENT, 'text' => 'Skip the filming.']);
+    // The recording that was asked for is this one, so no second one starts.
+    $this->thread->forceFill(['walkthrough_requested_at' => null])->save();
+    finishRecapTurn($this->thread, $recording, 'Recorded.');
+
+    ($this->merge)($row, 'priya-n');
+
+    expect(($this->lastTurn)()->id)->toBeGreaterThan($recording->id)
+        ->and(($this->lastTurn)()->driver_user_id)->toBe($this->priya->id);
 });
 
 it('uses nobody\'s accounts when what others wrote reached the thread before the last turn', function (Closure $takesPart) {

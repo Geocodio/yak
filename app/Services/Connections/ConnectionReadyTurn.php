@@ -4,6 +4,7 @@ namespace App\Services\Connections;
 
 use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\TaskRunKind;
+use App\Enums\TurnMessageKind;
 use App\Models\Connection;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
@@ -22,6 +23,7 @@ use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadRequesters;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnRequester;
+use App\Services\Walkthroughs\WalkthroughTurn;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
@@ -166,14 +168,17 @@ class ConnectionReadyTurn
      * Whether the turn after a merge may use the accounts of this person: they may still write in the thread, they asked
      * for its last turn, and nobody else asked or commented in it or its sub-threads. The work that is left can come from
      * anybody who did. An alert, an event on a pull request, a retry with the output of failed checks and a note of
-     * Yak can hold what others wrote, so after one nobody's accounts are used.
+     * Yak can hold what others wrote, so after one nobody's accounts are used. The recording of a
+     * walkthrough that Yak started holds only its fixed text, so it changes nothing.
      */
     public function mayContinueAs(User $person, Thread $thread): bool
     {
         $familyIds = $this->everyone->familyIds($thread);
+        $recordings = ThreadTurnMessage::query()->select('task_run_id')->where('kind', TurnMessageKind::Prompt)->where('source', WalkthroughTurn::SOURCE)->where('intent', WalkthroughTurn::INTENT);
+        $lastTurn = TaskRun::query()->where('thread_id', $thread->id)->whereNotIn('id', $recordings)->latest('id')->first();
 
         return $this->threadAccess->canDrive($person, $thread)
-            && $this->requesters->ofLastTurn($thread)?->id === $person->id
+            && $this->requesters->ofLastTurn($thread, $lastTurn)?->id === $person->id
             && $this->everyone->everyoneWhoAskedIn($thread)->every(fn (array $requester): bool => $requester['user']?->id === $person->id)
             && ThreadComment::query()->whereIn('thread_id', $familyIds)
                 ->where(fn (Builder $comment) => $comment->whereNull('author_user_id')->orWhere('author_user_id', '!=', $person->id))
@@ -185,7 +190,8 @@ class ConnectionReadyTurn
                     // The follow-up task that waiting notes were folded into.
                     ->orWhere('source', 'steering')
                     ->orWhereNotNull('yak_notes')
-                    ->orWhereIn('id', ThreadTurnMessage::query()->select('task_run_id')->whereIn('source', PendingSteeringMessage::YAK_SOURCES)))
+                    ->orWhereIn('id', ThreadTurnMessage::query()->select('task_run_id')->whereIn('source', PendingSteeringMessage::YAK_SOURCES)
+                        ->where(fn (Builder $note) => $note->whereNull('intent')->orWhereNotIn('intent', [WalkthroughTurn::INTENT, WalkthroughTurn::SKIP_INTENT]))))
                 ->doesntExist()
             // A note that waits rides along with the turn that starts.
             && PendingSteeringMessage::query()->where('root_task_id', $thread->messagesRootTaskOrNull()?->id)->whereIn('source', PendingSteeringMessage::YAK_SOURCES)->unread()->doesntExist();
