@@ -228,6 +228,7 @@ it('refuses a turn while the visibility is unknown, keeps the queued message and
         ->and($thread->fresh()->lostPrivateAccess())->toBeTrue()
         ->and(fn () => app(ThreadTurns::class)->startRequest($task, $message->id))->toThrow(ThreadActionRefused::class)
         ->and(app(QueuedMessageRunner::class)->startNext($thread->fresh()))->toBeNull()
+        ->and(app(QueuedMessageRunner::class)->isFree($thread->fresh()))->toBeFalse()
         ->and($message->fresh())->not->toBeNull();
 
     $repository->update(['github_visibility' => GitHubVisibility::Private]);

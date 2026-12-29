@@ -274,3 +274,11 @@ it('records the access it prepared for before the mint, so a repository that tur
     expect($thread->fresh()->lostPrivateAccess())->toBeTrue()
         ->and($credentials->isCurrent($thread->fresh()))->toBeFalse();
 });
+
+it('takes the git token file out of the sandbox of a thread whose repository Yak does not know as private', function () {
+    $this->world->git['box'] = 'write-0';
+
+    app(ThreadGitHubCredentials::class)->install(scopedRunningThread(['repo' => 'acme/unknown']));
+
+    expect($this->world->git)->toBe([]);
+});
