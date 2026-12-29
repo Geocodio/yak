@@ -220,7 +220,10 @@ it('puts a comment on a file that changed since into the text, and one on anothe
     writeComment('code:tests/Feature/InvoiceExportTest.php:RIGHT:9', 'Same line');
 
     expect(array_column($this->github->pending['comments'], 'body'))->toBe(['Same line'])
-        ->and(ReviewDraftComment::query()->sole())->toMatchArray(['body' => 'Old line', 'state' => 'kept']);
+        ->and(ReviewDraftComment::query()->sole())->toMatchArray(['body' => 'Old line', 'state' => 'kept'])
+        ->and(sendReview('APPROVE')['status'])->toBe('done')
+        // The review is of the commit the person read, not of the one that came after it.
+        ->and($this->github->sent[0]['commit'])->toBe(['oid' => $this->head]);
 });
 
 it('marks files as viewed on GitHub and takes marks back', function (): void {

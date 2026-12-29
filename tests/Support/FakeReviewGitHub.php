@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Http;
  */
 final class FakeReviewGitHub
 {
-    /** @var array{id: string, comments: list<array{id: string, path: string, side: string, line: int, startLine: ?int, body: string}>}|null */
+    /** @var array{id: string, commit?: string, comments: list<array{id: string, path: string, side: string, line: int, startLine: ?int, body: string}>}|null */
     public ?array $pending = null;
 
     /** @var list<array{state: string, submittedAt: string, url: string, commit: array{oid: string}, body: string, comments: int}> */
@@ -92,7 +92,7 @@ final class FakeReviewGitHub
                 }
 
                 expect($this->pending)->toBeNull('GitHub allows one pending review per person.');
-                $this->pending = ['id' => 'PRR_pending', 'comments' => []];
+                $this->pending = ['id' => 'PRR_pending', 'commit' => $input['commitOID'], 'comments' => []];
 
                 return ['addPullRequestReview' => ['pullRequestReview' => ['id' => 'PRR_pending']]];
             case 'submitPullRequestReview':
@@ -137,7 +137,7 @@ final class FakeReviewGitHub
     private function send(array $input): string
     {
         $url = 'https://github.com/acme/api/pull/7#pullrequestreview-' . (count($this->sent) + 1);
-        $this->sent[] = ['state' => ['APPROVE' => 'APPROVED', 'COMMENT' => 'COMMENTED', 'REQUEST_CHANGES' => 'CHANGES_REQUESTED'][$input['event']], 'submittedAt' => now()->toIso8601String(), 'url' => $url, 'commit' => ['oid' => $this->pull['headRefOid']], 'body' => $input['body'], 'comments' => count($this->pending['comments'] ?? [])];
+        $this->sent[] = ['state' => ['APPROVE' => 'APPROVED', 'COMMENT' => 'COMMENTED', 'REQUEST_CHANGES' => 'CHANGES_REQUESTED'][$input['event']], 'submittedAt' => now()->toIso8601String(), 'url' => $url, 'commit' => ['oid' => $input['commitOID'] ?? $this->pending['commit'] ?? $this->pull['headRefOid']], 'body' => $input['body'], 'comments' => count($this->pending['comments'] ?? [])];
         $this->pending = null;
 
         return $url;

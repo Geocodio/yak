@@ -268,7 +268,7 @@ final class ReviewDrafts
         $nodeId = array_find($onGitHub['comments'], fn (array $known): bool => [$known['path'], $known['side'], $known['line'], $known['startLine'], $known['body']] === [$place->subject, $side, $place->line, $startLine, $comment->body])['id'] ?? null;
 
         if ($nodeId === null) {
-            $reviewId ??= $this->github->startReview($user, $onGitHub['pullRequestId']);
+            $reviewId ??= $this->github->startReview($user, $onGitHub['pullRequestId'], $comment->head_sha ?? $onGitHub['headSha']);
             $nodeId = $this->github->addComment($user, $reviewId, (string) $place->subject, $side, (int) $place->line, $startLine, $comment->body);
         }
 

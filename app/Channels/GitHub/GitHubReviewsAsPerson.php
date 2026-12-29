@@ -171,12 +171,14 @@ class GitHubReviewsAsPerson
     /**
      * Starts the person's pending review and returns its id.
      *
+     * @param  string  $commitSha  the commit the person had on screen: GitHub takes the newest one otherwise
+     *
      * @throws GitHubNeedsToken
      * @throws GitHubRequestFailed
      */
-    public function startReview(User $user, string $pullRequestId): string
+    public function startReview(User $user, string $pullRequestId, string $commitSha): string
     {
-        return (string) $this->github->ask($user, 'mutation($id: ID!) { addPullRequestReview(input: {pullRequestId: $id}) { pullRequestReview { id } } }', ['id' => $pullRequestId], 'addPullRequestReview.pullRequestReview.id');
+        return (string) $this->github->ask($user, 'mutation($input: AddPullRequestReviewInput!) { addPullRequestReview(input: $input) { pullRequestReview { id } } }', ['input' => ['pullRequestId' => $pullRequestId, 'commitOID' => $commitSha]], 'addPullRequestReview.pullRequestReview.id');
     }
 
     /**
