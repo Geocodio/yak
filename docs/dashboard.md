@@ -196,7 +196,8 @@ It opens on **Servers**:
 - With one server, the page shows its memory, CPU and sandbox disk now, the charts over time, and the log of the machine.
 - With [sandbox servers](setup.md#add-a-sandbox-server) added, the page lists all servers and draws one line per server in each chart. Open a server for its own values, charts and log.
 - A server with templates shows how many are ready. Admins see the list, with the reason when a copy failed and **Try again**.
-- Admins also see which sandboxes are awake.
+- Admins also see which sandboxes are awake, grouped by server when there is more than one.
+- On a runner's page, admins turn on **Threads**, set its limits and [drain it](operations.md#drain-a-server).
 
 The values at the top do not need telemetry. The charts and the logs do: they are off when the server config sets `TELEMETRY_ENABLED=false` or `TELEMETRY_UI_ENABLED=false`.
 

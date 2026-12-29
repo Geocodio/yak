@@ -93,12 +93,77 @@ Queue depth, throughput and worker state show on the System page.
 
 Each PR review and repository setup keeps one `yak-claude-worker` until it ends. The main server runs at most 4 of them together (`YAK_ONE_SHOT_PLACES`). The others wait and start by themselves within about 30 seconds of a free place. Waiting reviews have no fixed order, but a setup that waits gets the next free place before any review. At most 2 repositories are set up at once, and reviews use the free places meanwhile. Deep reviews have a limit of their own per Claude account (2 by default, see [Claude accounts](claude-accounts.md#turn-limit-per-account)).
 
-With [runner servers](setup.md#add-a-sandbox-server), a PR review goes to the least loaded runner that has a current template of the repository and room for it, and to the main server when none has. Setups stay on the main server. **System > Servers** shows the reviews that run on each runner.
+With [runner servers](setup.md#add-a-sandbox-server), a PR review goes to the least loaded runner that has a current template of the repository and room for it, and to the main server when none has. Setups stay on the main server. **System > Servers** shows the reviews that run on each runner. Threads can run there too, see [Sandbox servers](#sandbox-servers).
 
 - **A runner is lost.** When it gives no answer for 120 seconds (`YAK_SANDBOX_SERVER_LOST_SECONDS`), the review starts again on another server. The same happens when its sandbox cannot be made or used there. A shorter gap changes nothing. A review that is already posted is not posted again. A review tries each runner at most once, and then waits for the main server. The Claude usage of a run that was cut off is spent, but the daily cost does not count it.
 - **Incus on a runner does not respond.** An Incus command that reaches its time limit, or a sandbox that Incus could not make, pauses the runner for 5 minutes. It gets no new reviews and no template copies, and the Servers page and Health say so. A sandbox that Incus does not delete there goes with the hourly cleanup.
 - **A worker crashes.** Its review or setup holds its place until `yak:reap-orphaned-tasks` cleans it up, after 15 to 20 minutes.
-- **Take a runner out of use.** Remove it from the inventory and run the full playbook (see [Change or remove a runner](setup.md#change-or-remove-a-runner)). A review that still runs there ends first, or starts again on another server when the runner stops answering.
+- **Take a runner out of use.** [Drain it](#drain-a-server), then remove it from the inventory and run the full playbook (see [Change or remove a runner](setup.md#change-or-remove-a-runner)).
+
+## Sandbox servers
+
+Threads run on a [runner server](setup.md#add-a-sandbox-server) after an admin turns on **Threads** for it (**System > Servers**, then the runner). It is off for a new runner, so adding a server moves no thread.
+
+### Where a thread runs
+
+A new sandbox goes to the least full server that may take it. A runner may take it when all of these hold:
+
+- **Threads** is on and the server is not draining.
+- It answers, its Incus is not paused, and its sandbox disk is below the pool watermark.
+- It holds a ready template copy of the thread's repository.
+- The repository has no dataset. Repositories with a dataset, and threads without a repository, stay on the main server.
+
+The server also needs a free place and free memory above the memory floor. The main server needs only these two. Repository setups, datasets, script steps of automations, branch deployments and Ask Yak stay on the main server.
+
+A thread stays on its server while it has a sandbox there. A sub-thread that copies the sandbox of its parent (same repository) runs on the server of the parent, and a research sub-thread runs in the parent's sandbox. While that server drains, is paused or does not answer, a sub-thread with a pull request of its own starts from the template elsewhere, and any other one waits.
+
+A stopped sandbox ties its thread to a server. When a thread waits for 2 minutes because that server is full, and another one has a free place, Yak pushes the work, deletes the sandbox and starts the thread on the other server. It keeps its place in line. Yak does not do this while the work cannot be saved, a terminal or editor is open, or the repository has no current template.
+
+### Limits
+
+| Limit | Where | Counts |
+|---|---|---|
+| Awake sandboxes of one server | The runner's page. Empty means the same as on the main server (**Settings > Limits** or `YAK_THREADS_AWAKE_CAP`). | Threads on that server |
+| PR reviews of one server | The runner's page. Empty means no limit. | Reviews on that runner |
+| Awake sandboxes per person | **Settings > Limits** or `YAK_THREADS_PERSON_AWAKE_CAP` | All servers together |
+| Awake sandboxes of automation work | **Settings > Limits** or `YAK_THREADS_AWAKE_CAP_AUTOMATION` | All servers together. At least one place always stays for people. |
+
+The per person and automation limits do not grow when you add a server. Raise them yourself to give them more of the new places. As on one server, the limit per person counts only while somebody else waits. The memory floor and the pool watermark apply to each server.
+
+### Drain a server
+
+Drain a runner before you restart or remove it: open it under **System > Servers** and select **Drain**. No new thread or review goes there. Running turns and PR reviews finish, and a thread can work in its sandbox there until Yak deletes it. Yak pushes the work of the idle sandboxes and deletes them, three at a time. A thread gets a new sandbox on another server when it continues. Files that git ignores are lost. When the page says **No sandboxes are left**, restart or remove the server. **Use again** ends the drain at any time, with the earlier settings.
+
+The page lists the threads that keep the server from being empty, with the reason for each:
+
+- A terminal or editor is open in it, or Yak still finishes work in it.
+- Its preview is in use. Yak waits at most 30 minutes.
+- It has work of a private thread that is not published. Its owner publishes it or deletes the thread.
+- It has changed files that are not on a branch. They stay until the thread continues or is deleted. New files count too, files that git ignores do not. A setup script that leaves changed files in the checkout has the same effect.
+- Yak could not push its work, save its conversation or delete its sandbox. Yak tries again.
+- The repository is public now, so Yak does not push the work. Delete the thread when nobody needs it.
+
+### A server that does not answer
+
+A shorter gap than 2 minutes (`YAK_SANDBOX_SERVER_LOST_SECONDS`) changes nothing. After that, each thread that runs a turn or has a waiting message there shows **The server of this sandbox does not answer** and waits. An idle thread shows it when somebody first uses it. PR reviews start again on another server. When the server is back, the threads continue by themselves.
+
+The notice has **Rebuild on another server**, for anyone who can drive the thread. It gives up the sandbox on the silent server and builds a new one from the last saved work, or from the branch on GitHub. The notice says which, with the time. A turn that was running starts again with the same request.
+
+A rebuild loses what exists only in the old sandbox:
+
+- changes that were not pushed since the last saved work,
+- files that git ignores, installed packages, local databases and anything else outside the branch,
+- the changes of a finished turn that was not pushed yet. The thread says so and the task ends as failed.
+
+The branch, the conversation and the shared files come back.
+
+For a private thread with work that is not published, only its owner can rebuild, and has to confirm that the work is lost.
+
+The thread of an automation rebuilds by itself after 10 minutes (`YAK_SANDBOX_AUTOMATION_REBUILD_SECONDS`), except when that would lose unpublished private work, or when the repository became public. Both times count from when Yak itself first finds no answer, so a restart of the main server gives up no sandbox. When the old server comes back after a rebuild, Yak deletes the old sandbox and ignores its output.
+
+### Go back to one server
+
+[Drain](#drain-a-server) every runner and wait until each says **No sandboxes are left**. Then remove them from the inventory and the vault and run the full playbook (see [Change or remove a runner](setup.md#change-or-remove-a-runner)). Turning **Threads** off is not enough: threads that have a sandbox on a runner stay there.
 
 ## Scheduled Commands
 
@@ -167,7 +232,7 @@ Set any of these in `yak_extra_env` in the vault (see [Setup](setup.md#other-set
 
 | Setting | Default | Env var | Config key |
 |---|---|---|---|
-| Sandboxes awake at once, all threads | 8 | `YAK_THREADS_AWAKE_CAP` | `threads.awake_cap` |
+| Sandboxes awake at once, per server | 8 | `YAK_THREADS_AWAKE_CAP` | `threads.awake_cap` |
 | Sandboxes awake at once, per person | 4 | `YAK_THREADS_PERSON_AWAKE_CAP` | `threads.person_awake_cap` |
 | Sandboxes awake at once, automation work | 3 | `YAK_THREADS_AWAKE_CAP_AUTOMATION` | `threads.awake_cap_automation` |
 | Sandboxes of private conversations (Ask Yak), all people | 4 | `YAK_ASK_PLACES` | `ask.places` |
@@ -186,7 +251,7 @@ Set any of these in `yak_extra_env` in the vault (see [Setup](setup.md#other-set
 | Memory per sandbox | 8GB | `YAK_SANDBOX_MEMORY_LIMIT` | `sandbox.memory_limit` |
 | Disk per sandbox | 30GB | `YAK_SANDBOX_DISK_LIMIT` | `sandbox.disk_limit` |
 
-When a thread needs a sandbox and a cap is reached, Yak stops the oldest paused, idle sandbox. If none can be stopped, the thread waits and shows that it is waiting for a sandbox. A sandbox takes its place before it starts, so starts at the same time never go over a cap. A free place goes to the next in line when a sub-thread's sandbox is removed, and at each run of `yak:thread-sandboxes`.
+With [sandbox servers](#sandbox-servers), a runner can have its own limit, and the limits per person and for automation work count over all servers. When a thread needs a sandbox and a cap is reached, Yak stops the oldest paused, idle sandbox. If none can be stopped, the thread waits and shows that it is waiting for a sandbox. A sandbox takes its place before it starts, so starts at the same time never go over a cap. A free place goes to the next in line when a sub-thread's sandbox is removed, and at each run of `yak:thread-sandboxes`.
 
 ### Turns, accounts and stacks
 

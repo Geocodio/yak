@@ -630,6 +630,10 @@ If a step fails, the status becomes **Rebuild failed**, the card shows the faile
 
 ![The rebuild card with the failed step and Retry from this step](screenshot-thread-rebuild.png)
 
+### The server of a sandbox does not answer
+
+With [sandbox servers](operations.md#sandbox-servers), a sandbox can be on a server that stops answering. The thread then says **The server of this sandbox does not answer** and waits. It continues by itself when the server is back. **Rebuild on another server** starts it elsewhere from the last saved work, and loses what exists only in the old sandbox. For a private thread with unpublished work, only the owner can do that. See [A server that does not answer](operations.md#a-server-that-does-not-answer).
+
 ## Capacity limits
 
 Yak runs a limited number of awake sandboxes. A thread that cannot get a slot waits (**Waiting for a sandbox**) and starts when one frees up. Yak stops a paused sandbox after the idle minutes set in `YAK_THREADS_EVICTION_GRACE_MINUTES` (10 by default) to make room. A waiting thread shows its place in line, and **Run next** moves it to the front and keeps the next free place for it.
@@ -641,6 +645,8 @@ Yak runs a limited number of awake sandboxes. A thread that cannot get a slot wa
 | Awake sandboxes, automation work (kept below the cap for all people) | 3 | `YAK_THREADS_AWAKE_CAP_AUTOMATION` |
 | Awake sub-threads of one parent | 0 (as many as fit) | `YAK_THREADS_CHILD_AWAKE_LIMIT` |
 | Turns running at once on one Claude account | 16 | Set per account, from 1 to 64 (see [Claude accounts](claude-accounts.md#turn-limit-per-account)) |
+
+With [sandbox servers](operations.md#sandbox-servers), each server has its own limit of awake sandboxes, and the limits for one person and for automation work count over all servers together.
 
 You see them in the **Environment** panel (**Awake sandboxes**, **Your share** and **Turns on** the account) and on the waiting card in the conversation. The waiting card shows which sandboxes are running and which are paused, with their idle minutes. Admins can change the account limit per account (see [Claude accounts](claude-accounts.md)).
 

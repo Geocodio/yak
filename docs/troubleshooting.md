@@ -156,6 +156,23 @@ Run the full playbook first: its message names the runner and the step. Setup is
 | `The network ... already has a route` | Choose another `yak_runner_subnet`. |
 | `Incus on this server does not respond` | An Incus command on the runner reached its time limit, or Incus could not make a sandbox, so Yak gives it no new work for 5 minutes. If it comes back, run `systemctl status incus` and `journalctl -u incus` on the runner, and check the free space of its storage pool. |
 
+## A thread does not go to the other server
+
+Open the runner under **System > Servers** and check:
+
+1. **Threads** is on and saved, and the server is not draining. It is off for a new runner.
+2. The server answers, and no message says that its Incus does not respond.
+3. It holds a ready template copy of the thread's repository.
+4. The repository has no dataset, and the thread has a repository. Both stay on the main server.
+5. The runner has a free place, free memory above the memory floor (`YAK_THREADS_MEMORY_FLOOR_GB`, 8 GB) and a sandbox disk below the pool watermark (80%).
+6. The thread has no sandbox yet. A thread stays on the server of its sandbox. A sub-thread that copies its parent follows the parent.
+
+A new sandbox goes to the least full server, so the main server is picked while it is the emptier one. After a sandbox could not be made on a runner, that thread avoids it for an hour. The per person and automation limits count over all servers, so a thread can wait while a runner has free places.
+
+## A drain does not finish
+
+The runner's page names each thread that keeps it from being empty, with the reason (see [Drain a server](operations.md#drain-a-server)). The one to know about: changed files that are not on a branch stay until the thread continues or is deleted. A setup script that leaves changed files in the checkout causes this for every thread of its repository that has no branch. Fix the script, or delete the threads that nobody needs.
+
 ## Redis memory is full
 
 Redis runs with `maxmemory-policy noeviction`. When it reaches `maxmemory` (1gb by default, `redis_maxmemory` in Ansible) it refuses writes instead of dropping keys, so queued jobs are safe but new jobs and stream writes fail. Symptoms: `OOM command not allowed` in `docker logs yak`, thread output stops, jobs are not queued.
