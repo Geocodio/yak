@@ -81,6 +81,8 @@ A thread also has a runner state (`RunnerState`: none, starting, idle, busy, sto
 
 **Runner loss.** If the runner exits or the broker restarts mid-turn, `RunnerRecovery` restarts it with the session resumed and re-sends messages that never started. Restarts are capped per turn (`YAK_THREADS_RUNNER_RESTART_CAP`, default 3) and back off; past the cap the turn fails.
 
+**Claude's API is down.** When Claude Code gives up on an overloaded or unreachable API, the turn stays open. `RunnerRecovery::waitForClaude` ends the runner and starts it again after 5, 10 and 20 minutes with the session resumed. These starts do not count toward the restart cap. After the third wait the turn fails with the reason. One-shot runs do not wait: they fail at once with the same reason.
+
 **Yak tools.** The runner exposes an MCP server named `yak`. A call becomes a `yak.tool_call` line on `:out`; `ThreadDriver` routes it through `YakToolRouter` and writes the answer back as a `tool_result` command.
 
 | Tool | Handled by | Does |

@@ -89,6 +89,7 @@ class ThreadCommands
         try {
             $this->launch($thread, $account, $resumeSessionId, $appendSystemPrompt, $workingDirectory);
         } catch (Throwable $exception) {
+            $this->placeholders->revoke($thread);
             $thread->forceFill(['runner_state' => RunnerState::None])->save();
 
             throw $exception;

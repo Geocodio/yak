@@ -1,3 +1,4 @@
+import { ClaudeWaitCard } from '@/components/threads/cards/ClaudeWaitCard';
 import { ConnectionRequestCards } from '@/components/threads/cards/ConnectionRequestCards';
 import { WORKSPACE_SLUG } from '@/threads/workspaceRepository';
 import { AutomationCard } from '@/components/threads/cards/AutomationCard';
@@ -19,7 +20,7 @@ import type { FormStatus } from './answerLineWords';
 import { QuestionPinContext } from './questionPin';
 
 type Props = {
-    page: Pick<ThreadPageData, 'thread' | 'card' | 'repositoryQuestion' | 'earlyWarning' | 'coOwner' | 'stopped' | 'actions' | 'isExpiredCoOwnerStop' | 'ciChecks'> & { linearIssueCheck?: ThreadPageData['linearIssueCheck'] } & { existingWorkRun?: ThreadPageData['existingWorkRun']; request?: ThreadPageData['request']; automationCard?: ThreadPageData['automationCard']; question?: ThreadPageData['question']; composer?: Pick<ThreadPageData['composer'], 'state'> };
+    page: Pick<ThreadPageData, 'thread' | 'card' | 'repositoryQuestion' | 'earlyWarning' | 'coOwner' | 'stopped' | 'actions' | 'isExpiredCoOwnerStop' | 'ciChecks'> & { linearIssueCheck?: ThreadPageData['linearIssueCheck'] } & { existingWorkRun?: ThreadPageData['existingWorkRun']; canDrive?: boolean; claudeWait?: ThreadPageData['claudeWait']; request?: ThreadPageData['request']; automationCard?: ThreadPageData['automationCard']; question?: ThreadPageData['question']; composer?: Pick<ThreadPageData['composer'], 'state'> };
     /** The review bar of the thread's pull requests; it does not pause the turn, so it stands beside whatever other card there is. */
     reviewBar?: ReactNode;
     /** Sub-threads that could not start, above the review. */
@@ -49,7 +50,7 @@ export function isQuestionCard(page: Pick<Props['page'], 'question' | 'existingW
 
 /** The one card of the thread: the questions Yak waits on, the repository question, the early warning, the co-owner decision or the stop. A card above the composer, and a pinned question, scrolls on its own, so a long card (many repositories) never pushes its buttons below the window. */
 export function ThreadCards({ page, reviewBar = null, failedStartBar = null, connectionRequests = [], onOpenChanges, onMove, onShowLog, part, onFormStatusChange, isInline = false }: Props) {
-    const { thread, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks, automationCard, existingWorkRun = null, question = null, composer, linearIssueCheck = null } = page;
+    const { thread, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks, automationCard, existingWorkRun = null, question = null, composer, linearIssueCheck = null, claudeWait = null, canDrive = false } = page;
     const linearCheck = linearIssueCheck === null ? null : <div id="card-linear-check"><LinearIssueCheckCard threadId={thread.id} check={linearIssueCheck} /></div>;
     const proposal = automationCard && (automationCard.isActive || automationCard.canTurnOn) ? <div id="card-automation"><AutomationCard card={automationCard} /></div> : null;
     const reviewCard = reviewBar;
@@ -62,6 +63,9 @@ export function ThreadCards({ page, reviewBar = null, failedStartBar = null, con
     } else if (question !== null && isQuestionShown(page)) {
         const isLive = composer?.state === 'working';
         content = <QuestionsForm key={question.taskId} threadId={thread.id} questions={question.questions} onStatusChange={onFormStatusChange} isLive={isLive} />;
+    } else if (claudeWait !== null) {
+        anchor = 'card-claude-wait';
+        content = <ClaudeWaitCard threadId={thread.id} wait={claudeWait} canDrive={canDrive} />;
     } else if (card === 'repository_question' && repositoryQuestion !== null) {
         anchor = 'card-repository-question';
         content = <RepositoryQuestionCard threadId={thread.id} question={repositoryQuestion} sourceKey={request?.source.key} canCancel={actions.canCancel} />;

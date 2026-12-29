@@ -44,11 +44,15 @@ export type AssistantBlock =
     | { type: 'thinking'; text: string }
     | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> };
 
+/** Why Claude's API did not answer; mirrors `App\Services\ClaudeAccounts\ClaudeApiError`. */
+export type ClaudeApiCause = 'overloaded' | 'rate_limited' | 'server_error' | 'unreachable' | 'yak_connection';
+
 export type TranscriptEntry = (
     | { role: 'assistant'; messageId: string; blocks: AssistantBlock[]; blockIndex?: number; startedAt?: string; cutOff?: boolean; cutReason?: CutReason }
     | { role: 'tool_result'; toolUseId: string; isError: boolean; text: string; truncated?: boolean; images?: StepImage[] }
     | { role: 'system'; subtype: 'init'; model?: string; sessionId?: string }
     | { role: 'system'; subtype: 'compacting' }
+    | { role: 'system'; subtype: 'api_retry'; cause: ClaudeApiCause; attempt: number; maxRetries: number }
     | { role: 'system'; subtype: 'compact_boundary'; trigger: 'manual' | 'auto'; preTokens: number | null; postTokens: number | null; durationMs: number | null }
     | { role: 'user'; uuid?: string; text: string; kind: 'prompt' | 'steer' }
     | {
@@ -182,7 +186,7 @@ export type ApiRequestsCardData = {
     isRedraw?: boolean;
 };
 
-export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'stack.message' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed' | 'api_requests.changed' | 'api_requests.card' | 'decision' | 'public_limit' | 'separate_thread' | 'setup' | 'armed_merge' | 'hold' | 'allowances.ended' | 'allowances.removed' | 'auto_mode.off';
+export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'stack.message' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed' | 'api_requests.changed' | 'api_requests.card' | 'decision' | 'public_limit' | 'separate_thread' | 'setup' | 'armed_merge' | 'hold' | 'allowances.ended' | 'allowances.removed' | 'auto_mode.off' | 'claude.back';
 
 /** One brief, message, question, answer, result or failure between this thread and a sub-thread. */
 export type StackMessageData = {
@@ -239,6 +243,8 @@ export type ThreadEventDataMap = {
     /** The session runs without auto mode, and why; its steps stay held. */
     /** `blocked`: the repository setting stopped the turn before it reached the model. Older events carry only the cause. */
     'auto_mode.off': { cause: string; setting?: string | null; blocked?: boolean; settingsChanged?: boolean };
+    /** Claude writes again after its API did not answer, or after Yak gave the session a new connection (`reconnected`). */
+    'claude.back': { cause: ClaudeApiCause | 'reconnected'; seconds: number };
     'agent.started': ThreadAgent;
     'agent.progress': ThreadAgent;
     'agent.finished': ThreadAgent;
@@ -304,6 +310,8 @@ export type ThreadEventState = {
     endedAllowances: { sequence: number; at: string; data: ThreadEventDataMap['allowances.ended'] }[];
     /** Every report of a session without auto mode, in order. */
     autoModeOff: { sequence: number; at: string; data: ThreadEventDataMap['auto_mode.off'] }[];
+    /** Every time Claude wrote again after a pause that was not its own, in order. */
+    claudeBack: { sequence: number; at: string; data: ThreadEventDataMap['claude.back'] }[];
     /** Every step of the first setup that began, in order, with the time it began. */
     setup: { at: string; data: ThreadEventDataMap['setup'] }[];
     /** Latest event per added repository, keyed by slug, with the sequence of its first event. */

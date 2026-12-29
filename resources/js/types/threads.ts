@@ -345,6 +345,9 @@ export type ThreadMilestone = {
     afterSequence: number;
 };
 
+/** The wait of a running turn while Claude's API does not answer; mirrors `App\Http\Resources\ThreadClaudeWaitData`. */
+export type ThreadClaudeWait = { summary: string; retryAt: string };
+
 /** Why a thread stopped; mirrors `App\Services\Tasks\TaskStopSummary`. `cancelled` is a cancelled head task. */
 export type ThreadStopped = { kind: 'needs_you' | 'yak_retrying' | 'yak_stopped' | 'cancelled'; summary: string; detail: string | null; nextStep: string; isWaitingForSetup: boolean; isSandboxOutOfMemory: boolean; isRestartedForUpdate: boolean; stoppedAt: string | null };
 
@@ -444,6 +447,8 @@ export type ThreadPageData = {
     card: 'question' | 'repository_question' | 'early_warning' | 'co_owner' | 'stopped' | 'ci_checks' | null;
     /** Web only: the GitHub checks behind the `ci_checks` card; null when the thread has none to show. */
     ciChecks: Fetched<ThreadCiChecks> | null;
+    /** Web only: set while the turn waits because Claude's API does not answer. */
+    claudeWait?: ThreadClaudeWait | null;
     /** Web only: the latest run of each action started on this thread, by kind. */
     actionRuns: Record<string, ActionRun>;
     /** Web only: the job that checks with GitHub the pull request or branch the thread continues, while it works or after it failed. */

@@ -135,10 +135,12 @@ it('keeps the placeholder of the new runner when the exit of the one it replaces
 it('leaves the thread without a runner when the start fails half way', function () {
     $thread = commandsThread();
     $thread->forceFill(['runner_state' => RunnerState::Idle, 'runner_generation' => 1])->save();
+    $placeholder = app(AuthProxyPlaceholders::class)->issue($thread, ClaudeAccount::factory()->create(), '10.100.0.7');
     app(SandboxManager::class)->queueExecResult(Process::result('no address'));
 
     expect(fn () => app(ThreadCommands::class)->startRunner($thread, ClaudeAccount::factory()->create(), null, 'Be brief.'))->toThrow(RuntimeException::class)
-        ->and($thread->refresh()->runner_state)->toBe(RunnerState::None);
+        ->and($thread->refresh()->runner_state)->toBe(RunnerState::None)
+        ->and(app(AuthProxyPlaceholders::class)->resolve($placeholder, '10.100.0.7'))->toBeNull();
 });
 
 it('sends the Yak tools of this kind of thread and leaves out the ones that refuse every call', function (Closure $makeThread, array $hidden) {
