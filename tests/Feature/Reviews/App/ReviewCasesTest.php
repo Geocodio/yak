@@ -275,6 +275,20 @@ test('a copy without a page to open keeps its data at the start, so the first ca
     expect(array_column($this->caseRuns, 'action'))->toBe(['save', 'prepare'])->and($copy->review_state['case']['status'])->toBe('ready');
 });
 
+test('a case whose job is lost says so, and one that was picked after it goes on', function (): void {
+    $set = ReviewCaseSet::factory()->ready()->create(['repository_id' => $this->repository->id]);
+    $copy = ReviewCopy::factory()->running()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id]);
+    $pick = fn () => $this->actingAs($this->person)->postJson('/reviews/acme/widgets/7/app/case', ['set' => $set->id, 'key' => 'case-1', 'side' => 'head'])->assertOk();
+    $pick();
+    $pick();
+    [$first, $second] = Queue::pushed(RunReviewCopyJob::class)->all();
+
+    $first->failed(null);
+    $this->getJson('/reviews/acme/widgets/7/app')->assertJsonPath('copies.head.shown.status', 'setting');
+    $second->failed(null);
+    $this->getJson('/reviews/acme/widgets/7/app')->assertJsonPath('copies.head.shown.status', 'failed')->assertJsonPath('copies.head.shown.error', 'Yak took too long to set this case up. Try again.');
+});
+
 test('a used copy also starts over when the person picks its first case while it wakes up', function (bool $isStarted): void {
     $copy = ReviewCopy::factory()->running()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id, 'status' => DeploymentStatus::Hibernated, 'review_state' => ['opened' => true]]);
     $set = ReviewCaseSet::factory()->ready()->create(['repository_id' => $this->repository->id]);

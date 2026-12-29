@@ -30,8 +30,9 @@ class RunReviewCopyJob implements ShouldQueue
 
     /**
      * @param  'case'|'remove'|'restart'|'sleep'|'start'|'wake'  $action
+     * @param  string|null  $caseRun  the setup that a `case` job was made for
      */
-    public function __construct(public int $copyId, public string $action)
+    public function __construct(public int $copyId, public string $action, public ?string $caseRun = null)
     {
         // A start or a case takes minutes. The two workers of `yak-deployments` also wake threads and previews.
         $this->onQueue(in_array($action, ['remove', 'sleep'], true) ? 'yak-deployments' : 'yak-one-shots');
@@ -70,6 +71,10 @@ class RunReviewCopyJob implements ShouldQueue
     public function failed(?Throwable $exception): void
     {
         $copy = ReviewCopy::query()->withoutGlobalScopes()->whereNotNull('review_user_id')->find($this->copyId);
+
+        if ($copy !== null && $this->action === 'case') {
+            app(ReviewCopyCases::class)->giveUp($copy, $this->caseRun);
+        }
 
         if ($copy !== null && in_array($this->action, ['restart', 'start', 'wake'], true) && in_array($copy->status, [DeploymentStatus::Pending, DeploymentStatus::Starting], true)) {
             app(ReviewCopies::class)->fail($copy, 'The start of your copy took too long.');
@@ -132,7 +137,7 @@ class RunReviewCopyJob implements ShouldQueue
 
             // The person can have chosen another case while this one was set up.
             if (($copy->review_state['case']['status'] ?? null) === 'setting') {
-                self::dispatch($copy->id, 'case');
+                self::dispatch($copy->id, 'case', $copy->review_state['case']['run']);
             }
         } catch (ReviewCopyRefused $refused) {
             $copy->putState(['code' => $refused->reason]);

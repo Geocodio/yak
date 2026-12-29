@@ -74,11 +74,12 @@ class ReviewCopyCases
             $this->copies->restart($copy, keepsCommit: true);
         }
 
-        $copy->putState(['case' => ['set' => $set->id, 'key' => $key, 'status' => 'setting', 'run' => Str::random(8)]]);
+        $run = Str::random(8);
+        $copy->putState(['case' => ['set' => $set->id, 'key' => $key, 'status' => 'setting', 'run' => $run]]);
 
         // Read after the write: a copy that becomes ready in between looks for this case itself.
         if ($copy->fresh()?->status === DeploymentStatus::Running) {
-            RunReviewCopyJob::dispatch($copy->id, 'case');
+            RunReviewCopyJob::dispatch($copy->id, 'case', $run);
         }
     }
 
@@ -146,6 +147,16 @@ class ReviewCopyCases
             ]);
         } catch (Throwable $exception) {
             $this->finish($copy, $chosen, ['status' => 'failed', 'error' => Str::limit(SecretRedactor::redact($exception->getMessage()), 500)]);
+        }
+    }
+
+    /** The job of a case was lost. A case that the person chose after it has a job of its own. */
+    public function giveUp(ReviewCopy $copy, ?string $run): void
+    {
+        $chosen = $copy->review_state['case'] ?? null;
+
+        if ($chosen !== null && $chosen['status'] === 'setting' && $chosen['run'] === $run) {
+            $this->finish($copy, $chosen, ['status' => 'failed', 'error' => 'Yak took too long to set this case up. Try again.']);
         }
     }
 
