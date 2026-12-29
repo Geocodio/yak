@@ -12,10 +12,12 @@ use App\Models\ProjectPin;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Projects\LinearProjects;
 use App\Services\Projects\ProjectFiles;
 use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\ThreadList;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Str;
 
 /**
@@ -40,13 +42,14 @@ final class ProjectPageData
         $threads = fn () => Thread::query()->withoutVisibilityScope()->visibleTo($viewer)->whereNull('threads.parent_thread_id')->where('threads.project_id', $project->id);
         $open = $threads()->where('threads.status', ThreadStatus::Open)->orderByDesc('threads.created_at')->orderByDesc('threads.id')->get();
         $startedThreads = $open->keyBy('public_id');
+        $askingIds = self::idsWithQuestion($open);
         $rows = [];
 
         foreach (ThreadList::rowsFor($viewer, array_values($open->map(fn (Thread $thread): int => $thread->id)->all()), 'open') as $row) {
             $thread = $startedThreads->get($row['id']);
 
             if ($thread !== null) {
-                $rows[] = [...$row, 'startedAt' => $thread->created_at?->toIso8601String(), 'ask' => self::ask($thread, $viewer)];
+                $rows[] = [...$row, 'startedAt' => $thread->created_at?->toIso8601String(), 'ask' => isset($askingIds[$thread->id]) ? self::ask($thread, $viewer) : null];
             }
         }
 
@@ -143,6 +146,25 @@ final class ProjectPageData
             'at' => $reopened['at'],
             'thread' => $thread === null ? null : ['id' => $thread->public_id, 'title' => $thread->title],
         ];
+    }
+
+    /**
+     * The threads that can have a question: on their newest task, or at the end of a reply of theirs or of a sub-thread.
+     * Two queries for all of them, because the page is read again and again while it is open.
+     *
+     * @param  Collection<int, Thread>  $threads
+     * @return array<int, true>
+     */
+    private static function idsWithQuestion(Collection $threads): array
+    {
+        $ids = $threads->modelKeys();
+        $newest = YakTask::query()->withoutGlobalScopes()->selectRaw('max(id)')->whereIn('thread_id', $ids)->groupBy('thread_id');
+
+        return array_fill_keys([
+            ...YakTask::query()->withoutGlobalScopes()->whereIn('id', $newest)->get()->filter(fn (YakTask $task): bool => $task->hasOpenQuestion())->pluck('thread_id')->all(),
+            ...$threads->filter(fn (Thread $thread): bool => filled($thread->open_questions))->modelKeys(),
+            ...Thread::query()->withoutGlobalScopes()->whereIn('root_thread_id', $ids)->whereNotNull('open_questions')->pluck('root_thread_id')->all(),
+        ], true);
     }
 
     /**

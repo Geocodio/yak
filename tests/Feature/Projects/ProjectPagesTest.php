@@ -2,6 +2,7 @@
 
 use App\Enums\GitHubVisibility;
 use App\Enums\RepositoryPermission;
+use App\Http\Resources\Projects\ProjectPageData;
 use App\Jobs\Projects\DeliverProjectFilesJob;
 use App\Models\Artifact;
 use App\Models\ClaudeAccount;
@@ -20,6 +21,7 @@ use App\Services\Projects\ProjectFiles;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\ThreadList;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
@@ -76,6 +78,25 @@ it('shows what waits with its question and answers, and only counts what the per
         ->where('decisions.0.thread', null)
         ->where('decisions.0.isFromHiddenThread', true)
         ->where('isLinearConnected', false));
+});
+
+it('reads the page with as many queries for many quiet threads as for one', function (): void {
+    $queriesOf = function (): int {
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        ProjectPageData::for($this->project, $this->person);
+
+        return count(DB::getQueryLog());
+    };
+    YakTask::factory()->create(['thread_id' => threadHere($this->project, $this->person)->id]);
+    $queriesOf();
+    $forOne = $queriesOf();
+
+    foreach (range(1, 4) as $_) {
+        YakTask::factory()->create(['thread_id' => threadHere($this->project, $this->person)->id]);
+    }
+
+    expect($queriesOf())->toBe($forOne);
 });
 
 it('names a project once and points to the one that has the name', function (): void {

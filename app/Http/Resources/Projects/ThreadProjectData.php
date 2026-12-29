@@ -108,23 +108,24 @@ final class ThreadProjectData
     private static function files(Project $project, Thread $root, User $viewer): array
     {
         $files = app(ProjectFiles::class)->readableIn($root);
-        $uses = ProjectFileUse::query()->with('thread')->whereIn('project_file_id', $files->modelKeys())->get()->groupBy('project_file_id');
-        $otherIds = $uses->flatten()->pluck('thread_id')->merge($files->pluck('thread_id'))->filter()->unique();
+        $own = ProjectFileUse::query()->where('thread_id', $root->id)->whereIn('project_file_id', $files->modelKeys())->get()->keyBy('project_file_id');
+        // Who else read a file is shown only for the files that this thread gave.
+        $readers = ProjectFileUse::query()->whereIn('project_file_id', $own->whereNotNull('given_version')->keys())->where('thread_id', '!=', $root->id)->whereNotNull('read_version')->get(['project_file_id', 'thread_id'])->groupBy('project_file_id');
+        $files->whereIn('id', $own->keys())->loadMissing('versions');
+        $otherIds = $readers->flatten()->pluck('thread_id')->merge($files->whereIn('id', $own->keys())->flatMap(fn (ProjectFile $file): array => [$file->thread_id, $file->versions->last()?->thread_id]))->filter()->unique();
         $visible = Thread::query()->withoutVisibilityScope()->visibleTo($viewer)->whereIn('threads.id', $otherIds)->pluck('threads.title', 'threads.id');
-        $files->loadMissing('versions');
         $used = [];
         $gave = [];
 
         foreach ($files as $file) {
-            /** @var Collection<int, ProjectFileUse> $all */
-            $all = $uses->get($file->id, collect());
-            $own = $all->firstWhere('thread_id', $root->id);
+            $use = $own->get($file->id);
 
-            if ($own?->given_version !== null) {
-                $readers = $all->filter(fn (ProjectFileUse $use): bool => $use->thread_id !== $root->id && $use->read_version !== null);
-                $gave[] = [...ProjectFileData::for($file, $project->public_id), 'usedByTitle' => $readers->map(fn (ProjectFileUse $use): ?string => $visible->get($use->thread_id))->filter()->first(), 'usedByCount' => $readers->count()];
-            } elseif ($own !== null && ($own->read_version !== null || $own->failed_at !== null)) {
-                $used[] = self::used($file, $own, $project, $visible);
+            if ($use?->given_version !== null) {
+                /** @var Collection<int, ProjectFileUse> $others */
+                $others = $readers->get($file->id, collect());
+                $gave[] = [...ProjectFileData::for($file, $project->public_id), 'usedByTitle' => $others->map(fn (ProjectFileUse $reader): ?string => $visible->get($reader->thread_id))->filter()->first(), 'usedByCount' => $others->count()];
+            } elseif ($use !== null && ($use->read_version !== null || $use->failed_at !== null)) {
+                $used[] = self::used($file, $use, $project, $visible);
             }
         }
 
