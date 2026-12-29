@@ -32,7 +32,9 @@ export function viewerStateInList(list: ThreadListData | null, threadId: string)
 
         return undefined;
     };
-    const rows = find([...(list?.starred ?? []), ...(list?.needsYou ?? []), ...(list?.needsOwner ?? []), ...(list?.threads ?? []), ...(list?.merged ?? []), ...(list?.snoozed ?? []), ...(list?.errorFixes ?? [])]);
+    // A row that a teammate claimed says what it asks of them, not of this person.
+    const errorFixes = (list?.errorFixes ?? []).filter((row) => row.errorOwner?.isYou !== false);
+    const rows = find([...(list?.starred ?? []), ...(list?.needsYou ?? []), ...(list?.needsOwner ?? []), ...(list?.threads ?? []), ...(list?.merged ?? []), ...(list?.snoozed ?? []), ...errorFixes]);
 
     return rows?.viewerState ?? null;
 }
