@@ -38,6 +38,9 @@ return new class extends Migration
 
     public function down(): void
     {
+        // Without its pull request, a question about a review would join the person's conversation.
+        DB::table('ask_messages')->whereNotNull('review_repository_id')->delete();
+
         // The old index allows one sandbox per repository. The sweep deletes the containers of these rows.
         DB::table('ask_sandboxes')->where('pull_request_number', '>', 0)->delete();
 

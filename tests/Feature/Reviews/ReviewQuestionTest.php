@@ -308,3 +308,15 @@ test('an issue of a private Linear team stays out for a person who is not in it'
 
     expect(askCommandsTo(askSessionOf($this->person), 'turn')[0]['text'])->not->toContain('Make it the morning.');
 });
+
+test('a rollback takes the review questions away and leaves the conversation', function (): void {
+    $conversation = AskMessage::factory()->create(['user_id' => $this->person->id]);
+    AskMessage::factory()->create(['user_id' => $this->person->id, 'review_repository_id' => $this->repository->id, 'review_number' => 7, 'review_place' => 'all']);
+    $migration = require database_path('migrations/2027_01_30_000001_add_review_questions_to_ask.php');
+
+    $migration->down();
+    $left = AskMessage::query()->pluck('id')->all();
+    $migration->up();
+
+    expect($left)->toBe([$conversation->id]);
+});
