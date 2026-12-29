@@ -1,6 +1,6 @@
 <?php
 
-use App\Events\RemoteDataChanged;
+use App\Events\PullRequestsChanged;
 use App\Http\Resources\ReviewListData;
 use App\Models\GitHubInstallationToken;
 use App\Models\PullRequest;
@@ -23,7 +23,7 @@ beforeEach(function (): void {
     $this->repository = Repository::factory()->create(['slug' => 'api', 'github_full_name' => 'acme/api', 'pr_review_enabled' => false]);
     $this->me = User::factory()->withGitHub(1, 'robin')->create();
     (new ChannelServiceProvider(app()))->boot();
-    Event::fake([RemoteDataChanged::class]);
+    Event::fake([PullRequestsChanged::class]);
     $this->duringRead = fn () => null;
     // The other handlers of these deliveries read from GitHub too.
     Http::fake(['api.github.com/repos/*' => Http::response([]), 'api.github.com/graphql' => function () {
@@ -115,7 +115,7 @@ it('follows the webhooks in the list and the number', function (): void {
         }
     }
 
-    Event::assertDispatched(fn (RemoteDataChanged $event): bool => in_array('reviewCount', $event->props, true));
+    Event::assertDispatched(fn (PullRequestsChanged $event): bool => in_array('reviewCount', $event->props, true));
 });
 
 it('keeps an approval that GitHub dismissed, so new commits do not bring the pull request back', function (): void {

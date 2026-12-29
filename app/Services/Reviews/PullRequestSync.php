@@ -3,10 +3,10 @@
 namespace App\Services\Reviews;
 
 use App\Channels\GitHub\AppService;
+use App\Events\PullRequestsChanged;
 use App\Models\PullRequest;
 use App\Models\Repository;
 use App\Models\User;
-use App\Services\Remote\RemoteAudience;
 use App\Services\Repositories\RepositoryPeople;
 use Illuminate\Support\Facades\Cache;
 use RuntimeException;
@@ -214,7 +214,8 @@ class PullRequestSync
         app(RepositoryPeople::class)->scopePeople($people, $repository);
 
         foreach ($people->pluck('id') as $id) {
-            RemoteAudience::forUser((int) $id, ['reviewList', 'reviewCount'])->notify();
+            // A socket server that is down must not fail the sync: the page catches up on its next load.
+            rescue(fn () => PullRequestsChanged::dispatch((int) $id, ['reviewList', 'reviewCount']));
         }
     }
 }

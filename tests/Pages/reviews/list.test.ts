@@ -102,3 +102,14 @@ test('on a phone, Reviews in the bar opens the list with its number, and the men
     await page.getByTestId('reviews-view').click();
     await expect(page.getByTestId('reviews-view-menu')).toContainText('Save as a new view');
 });
+
+test('follows a change on GitHub while it is open', async ({ yak, page }) => {
+    await yak.open('reviews/list');
+    await expect(page.getByTestId('rail-reviews-badge')).toHaveText('7');
+
+    yak.props.reviewCount = 2;
+    await expect(async () => {
+        yak.live.send(`private-user.${yak.props.auth.user.id}`, 'pull-requests.changed', { props: ['reviewList', 'reviewCount'] });
+        await expect(page.getByTestId('rail-reviews-badge')).toHaveText('2', { timeout: 500 });
+    }).toPass();
+});
