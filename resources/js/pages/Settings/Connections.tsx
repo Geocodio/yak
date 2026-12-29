@@ -1,5 +1,5 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { Button, ConfirmDialog, EmptyState, PageHeader } from '@geocodio/console-ui';
+import { Button, ConfirmDialog, EmptyState } from '@geocodio/console-ui';
 import { Lock, Plug, Plus } from 'lucide-react';
 import { useCallback, useState, type ReactNode } from 'react';
 import { FetchedSection } from '@/components/async/FetchedSection';
@@ -10,6 +10,7 @@ import { LegacyServers } from '@/components/connections/LegacyServers';
 import { PeopleDialog } from '@/components/connections/PeopleDialog';
 import { SignInWaitingDialog } from '@/components/connections/SignInWaitingDialog';
 import { AppLayout } from '@/layouts/AppLayout';
+import { SettingsLayout } from '@/layouts/SettingsLayout';
 import { destroy, signIn, update } from '@/routes/connections';
 import mcp from '@/routes/mcp';
 import type { ConnectionRow, ConnectionsPageProps, LegacyMcpServer } from '@/types/connections';
@@ -69,42 +70,35 @@ export default function Connections({ connections, people, canManage, legacyServ
     return (
         <>
             <Head title="Connections" />
-            <PageHeader
-                crumbs={['Settings', 'Connections']}
-                actions={canManage && connections.length > 0 ? <Button variant="primary" icon={<Plus size={13} />} onClick={() => setIsAdding(true)} data-testid="connection-add"><span>Add<span className="hidden sm:inline"> a connection</span></span></Button> : undefined}
-            />
-            <div className="min-h-0 flex-1 overflow-auto">
-                <div className="mx-auto w-full max-w-[980px] px-4 py-6 sm:px-8">
-                    <p className="max-w-prose text-[13px] leading-relaxed text-muted">
-                        Tools and data for your threads.{' '}
-                        {docsUrl !== null && <a href={docsUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-body">How connections work</a>}
-                    </p>
+            <SettingsLayout slug="connections" action={canManage && connections.length > 0 ? <Button variant="primary" icon={<Plus size={13} />} onClick={() => setIsAdding(true)} data-testid="connection-add"><span>Add<span className="hidden sm:inline"> a connection</span></span></Button> : undefined}>
+                <p className="max-w-prose text-[13px] leading-relaxed text-muted">
+                    {docsUrl !== null && <a href={docsUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-body">How connections work</a>}
+                </p>
 
-                    {connections.length === 0 ? (
-                        <div className="mt-4"><EmptyState title="No connections yet" body={canManage ? 'Add a remote MCP server and Yak can read from it in your threads.' : 'An admin can add a remote MCP server for Yak to read from.'} icon={<Plug size={20} />} action={canManage ? <Button variant="primary" icon={<Plus size={13} />} onClick={() => setIsAdding(true)} data-testid="connection-add">Add a connection</Button> : undefined} /></div>
-                    ) : null}
+                {connections.length === 0 ? (
+                    <div className="mt-4"><EmptyState title="No connections yet" body={canManage ? 'Add a remote MCP server and Yak can read from it in your threads.' : 'An admin can add a remote MCP server for Yak to read from.'} icon={<Plug size={20} />} action={canManage ? <Button variant="primary" icon={<Plus size={13} />} onClick={() => setIsAdding(true)} data-testid="connection-add">Add a connection</Button> : undefined} /></div>
+                ) : null}
 
-                    <ul className="mt-4 overflow-hidden rounded-card border border-hair bg-panel shadow-card" aria-label="Connections">
-                        {connections.map((connection) => (
-                            <ConnectionItem key={connection.id} connection={connection} people={people} isOpen={openSlug === connection.slug} onToggle={() => toggle(connection.slug)} onEdit={() => setEditing(connection)} onRemove={() => setRemoving(connection)} onChoosePeople={() => setChoosingFor(connection)} onSignIn={() => startSignIn(connection)} />
-                        ))}
-                        <YakConnectionItem isOpen={openSlug === 'yak'} onToggle={() => toggle('yak')} />
-                    </ul>
+                <ul className="mt-4 overflow-hidden rounded-card border border-hair bg-panel shadow-card" aria-label="Connections">
+                    {connections.map((connection) => (
+                        <ConnectionItem key={connection.id} connection={connection} people={people} isOpen={openSlug === connection.slug} onToggle={() => toggle(connection.slug)} onEdit={() => setEditing(connection)} onRemove={() => setRemoving(connection)} onChoosePeople={() => setChoosingFor(connection)} onSignIn={() => startSignIn(connection)} />
+                    ))}
+                    <YakConnectionItem isOpen={openSlug === 'yak'} onToggle={() => toggle('yak')} />
+                </ul>
 
-                    <p className="mt-3 flex items-center gap-2 text-[12px] text-faint"><Lock className="size-3.5 shrink-0" aria-hidden />Tokens of connections stay in Yak. Sandboxes never get them.</p>
+                <p className="mt-3 flex items-center gap-2 text-[12px] text-faint"><Lock className="size-3.5 shrink-0" aria-hidden />Tokens of connections stay in Yak. Sandboxes never get them.</p>
 
-                    <div className="mt-6">
-                        <FetchedSection fetched={legacyServers} label="Looking for servers outside connections" skeleton={<LegacyServersSkeleton />} source="the Claude command line tool" onRetry={() => router.reload({ only: ['legacyServers'] })} testId="legacy-servers-fetched">
-                            {(data) => (
-                                <>
-                                    {data.warning && <p className="mb-2 text-[12px] text-warn" role="status">{data.warning}</p>}
-                                    <LegacyServers servers={data.servers} onRemove={setRemovingLegacy} removing={removingNames} />
-                                </>
-                            )}
-                        </FetchedSection>
-                    </div>
+                <div className="mt-6">
+                    <FetchedSection fetched={legacyServers} label="Looking for servers outside connections" skeleton={<LegacyServersSkeleton />} source="the Claude command line tool" onRetry={() => router.reload({ only: ['legacyServers'] })} testId="legacy-servers-fetched">
+                        {(data) => (
+                            <>
+                                {data.warning && <p className="mb-2 text-[12px] text-warn" role="status">{data.warning}</p>}
+                                <LegacyServers servers={data.servers} onRemove={setRemovingLegacy} removing={removingNames} />
+                            </>
+                        )}
+                    </FetchedSection>
                 </div>
-            </div>
+            </SettingsLayout>
 
             <ConnectionDialog open={isAdding || editing !== null} onOpenChange={(open) => { if (!open) { setIsAdding(false); setEditing(null); } }} connection={editing} people={people} onSignInNeeded={startSignIn} />
             <SignInWaitingDialog connection={connections.find((connection) => connection.id === waitingForId) ?? null} onClose={stopWaiting} />

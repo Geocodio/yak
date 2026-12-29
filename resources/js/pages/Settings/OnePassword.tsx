@@ -4,6 +4,7 @@ import { CircleAlert, CircleCheck, RefreshCw } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { PendingAction } from '@/components/async/PendingAction';
 import { useUserActionRuns } from '@/components/async/useUserActionRuns';
+import { AppLayout } from '@/layouts/AppLayout';
 import { SettingsLayout } from '@/layouts/SettingsLayout';
 import { check, destroy, store } from '@/routes/settings/one-password';
 import type { PageProps } from '@/types/shared';
@@ -89,4 +90,4 @@ export default function OnePassword({ vault, docsUrl }: Props) {
     );
 }
 
-OnePassword.layout = (page: ReactNode) => <SettingsLayout slug="1password">{page}</SettingsLayout>;
+OnePassword.layout = (page: ReactNode) => <AppLayout><SettingsLayout slug="1password">{page}</SettingsLayout></AppLayout>;

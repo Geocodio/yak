@@ -119,6 +119,20 @@ test('a parked task is not failed by yak:timeout-ci', function () {
     Queue::assertNothingPushed();
 });
 
+test('a retry after the wait limit waits for CI again and is not failed at once', function () {
+    Queue::fake();
+    $this->task->update(['waiting_on_default_branch_at' => now()->subHours(25), 'default_branch_wait_checks' => ['Security Audit']]);
+    $this->artisan('yak:timeout-ci')->assertSuccessful();
+
+    $task = $this->task->fresh();
+    expect($task->status)->toBe(TaskStatus::Failed);
+    $task->update(['status' => TaskStatus::Retrying]);
+    $task->update(['status' => TaskStatus::AwaitingCi, 'completed_at' => null]);
+    $this->artisan('yak:timeout-ci')->assertSuccessful();
+
+    expect($task->fresh()->status)->toBe(TaskStatus::AwaitingCi);
+});
+
 test('a task parked past the wait limit is failed with a clear stop', function () {
     Queue::fake();
     $this->task->update([

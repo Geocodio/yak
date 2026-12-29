@@ -20,6 +20,7 @@ use App\Prompts\IdeaRules;
 use App\Prompts\PlanningRules;
 use App\Prompts\ReviewAddressRules;
 use App\Services\Automations\BuiltInRuns;
+use App\Services\CiFailure\KnownCiFixes;
 use App\Services\Connections\ThreadConnections;
 use App\Services\CoOwner\CoOwnerGate;
 use App\Services\CoOwner\PushHold;
@@ -27,6 +28,7 @@ use App\Services\IncusSandboxManager;
 use App\Services\ThreadBuilder;
 use App\Services\Threads\PublicRepos\PublicRepoConnectionGate;
 use App\Services\Threads\PublicRepos\RepositoryMix;
+use App\Services\Threads\PullRequests\CiCheckDetails;
 use App\Services\Threads\Repos\RepositoryAccess;
 use App\Services\Threads\Repos\ThreadRepositoryPrompt;
 use App\Services\Threads\RunawayGuard;
@@ -624,12 +626,15 @@ class YakPromptBuilder
      */
     public static function retryPrompt(YakTask $task, ?string $failureOutput): string
     {
+        $fixedElsewhere = app(KnownCiFixes::class)->promptNote($task->repo, CiCheckDetails::build([], $failureOutput), $task->thread_id);
+
+        // The note goes after the template, so a template that a person changed gets it too.
         return Prompts::render('tasks-retry', [
             'taskDescription' => self::originalTask($task),
             'previousSummary' => (string) ($task->result_summary ?? ''),
             'failureOutput' => $failureOutput,
             'otherRepositories' => self::otherRepositories($task),
-        ]) . self::answeredRoundsSection($task, includesAwaitingResume: true);
+        ]) . ($fixedElsewhere === null ? '' : "\n\n## Checks that another thread fixes\n\n{$fixedElsewhere}") . self::answeredRoundsSection($task, includesAwaitingResume: true);
     }
 
     /**

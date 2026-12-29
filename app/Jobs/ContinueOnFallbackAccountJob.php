@@ -15,8 +15,10 @@ use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\ClaudeAccounts\FallbackAccounts;
 use App\Services\ClaudeAccounts\StoppedReviews;
 use App\Services\Threads\QueuedMessageRunner;
+use App\Services\Threads\RunawayGuard;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -50,7 +52,7 @@ class ContinueOnFallbackAccountJob implements ShouldQueue
             }
         }
 
-        foreach ($this->waitingThreadIds($account) as $threadId) {
+        foreach ($this->waitingThreadIds($account, $fallback) as $threadId) {
             // A queued turn starts by itself; only a thread blocked at the limit has to be started.
             if ($this->move($threadId, $account, $fallback, $concurrency)) {
                 $runner->startNext(Thread::query()->withoutGlobalScopes()->findOrFail($threadId), resumedBecause: 'moved to the fallback Claude account');
@@ -60,11 +62,11 @@ class ContinueOnFallbackAccountJob implements ShouldQueue
 
     /**
      * The threads Yak opened by itself that have no Claude conversation yet: queued for the account, a sandbox or their
-     * repository. A thread a person started keeps its account.
+     * repository. A thread a person started keeps its account, and a person's own account takes only the observations.
      *
      * @return list<int>
      */
-    private function waitingThreadIds(ClaudeAccount $account): array
+    private function waitingThreadIds(ClaudeAccount $account, ClaudeAccount $fallback): array
     {
         return array_values(Thread::query()->withoutGlobalScopes()
             ->where('claude_account_id', $account->id)
@@ -72,6 +74,7 @@ class ContinueOnFallbackAccountJob implements ShouldQueue
             ->whereNull('created_by_user_id')
             ->where('runner_state', RunnerState::None)
             ->whereDoesntHave('sessions')
+            ->when(! $fallback->isSystem(), fn (Builder $query) => $query->whereHas('tasks', fn (Builder $tasks) => $tasks->withoutGlobalScopes()->whereIn('source', RunawayGuard::SELF_STARTED_SOURCES)))
             ->pluck('id')
             ->all());
     }

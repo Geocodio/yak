@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chipText, failedChecks, reviewStatusText } from './reviewStatus.ts';
+import { chipText, failedChecks, fixesOf, reviewStatusText } from './reviewStatus.ts';
 
 const counts = { done: 0, total: 0, questions: 0, stuck: 0, replies: 0, toFix: 0, newCommits: 0, round: 0 };
 const people = { approvedBy: [], isAsked: false, askedAt: null, approvalsNeeded: null, canAssign: false, replyTo: [], isDecline: false };
@@ -103,4 +103,19 @@ test('names at most three failed checks and counts the rest', () => {
     assert.equal(failing('a', 'b', 'c').more, 0);
     assert.deepEqual([failing('a', 'b', 'c', 'd', 'e').shown.map(({ name }) => name), failing('a', 'b', 'c', 'd', 'e').more], [['a', 'b', 'c'], 2]);
     assert.deepEqual(failedChecks({ blockers: [{ kind: 'checks', name: null }] }), { shown: [], more: 0 });
+});
+
+test('failed checks that Yak fixes in another thread say where, and only when all of them are', () => {
+    const fix = (state, number) => ({ state, number, url: `https://github.test/${number}`, isAwaited: true });
+    const checks = (...fixes) => full({ key: 'reviewed', tone: 'you', blockers: fixes.map((entry, index) => ({ kind: 'checks', name: `check ${index}`, url: '', ...(entry === null ? {} : { fix: entry }) })) });
+    const titleOf = (...fixes) => reviewStatusText(checks(...fixes), String).title;
+
+    assert.equal(titleOf(fix('open', 9)), 'Already fixed in #9');
+    assert.equal(titleOf(fix('open', 9), fix('open', 9)), 'Already fixed in #9');
+    assert.equal(titleOf(fix('open', 9), fix('open', 10)), 'Already fixed in #9 and #10');
+    assert.equal(titleOf(fix('working', null)), 'Yak is fixing this in another thread');
+    assert.equal(titleOf(fix('merged', 9)), 'Updating this branch');
+    assert.equal(titleOf(fix('open', 9), null), 'Checks failed');
+    assert.equal(fixesOf(checks(fix('open', 9), null)), null);
+    assert.equal(chipText(checks(fix('open', 9))), 'Checks failed');
 });

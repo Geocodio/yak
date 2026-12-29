@@ -50,6 +50,9 @@ function hintOf({ account, runsAll, hasMostRoom }: FallbackChoice): string {
     return [account.weekly ? `${account.weekly.percent}% of week used` : 'no readings yet', hasMostRoom ? 'most room' : null].filter(Boolean).join(', ');
 }
 
+/** A person's own accounts and the shared ones are in one menu, so a shared one says so. */
+const nameOf = (account: RoutedAccount): string => (account.isShared ? `${account.name} (shared)` : account.name);
+
 /** The empty place where an account's mark would be. */
 function NoAccount({ size }: { size: number }) {
     return <span className="inline-block shrink-0 rounded-[5px] border border-dashed border-hair-strong" style={{ width: size, height: size }} aria-hidden="true" />;
@@ -70,18 +73,19 @@ function Picker({ routing, pending, onPick }: { routing: Routing; pending: numbe
         return <div className={cn(PICKER, 'border-hair bg-panel-2')} data-testid="fallback-readonly">{face}</div>;
     }
 
+    const choices = fallbackChoices(routing);
     const items: MenuItemSpec[] = [
         { key: 'off', label: 'Off', icon: <NoAccount size={18} />, checked: chosenId === null, onSelect: () => onPick(null), testId: 'fallback-off' },
-        ...fallbackChoices(routing).map((choice, index) => {
+        ...choices.map((choice, index) => {
             const hint = hintOf(choice);
 
             return {
                 key: String(choice.account.id),
-                label: hint ? `${choice.account.name}  ·  ${hint}` : choice.account.name,
+                label: hint ? `${nameOf(choice.account)}  ·  ${hint}` : nameOf(choice.account),
                 icon: <AccountMark appearance={choice.account} size={18} />,
                 checked: chosenId === choice.account.id,
                 disabled: !choice.account.usable,
-                dividerAbove: index === 0,
+                dividerAbove: index === 0 || (choice.account.isShared && !choices[index - 1].account.isShared),
                 onSelect: () => onPick(choice.account.id),
                 testId: `fallback-choice-${choice.account.id}`,
             };
@@ -152,7 +156,7 @@ function Status({ routing }: { routing: Routing }) {
     }
 
     const lines = {
-        standingBy: ['ok', 'Standing by', null],
+        standingBy: ['ok', 'Standing by', fallback.isMine ? 'Reviews, observations and setup of every repository can run on your account. New threads of teammates never do: they wait for the reset.' : null],
         covering: ['warn', 'Covering', null],
         idle: ['idle', 'Nothing to take over', `${fallback.name} already runs all team work. Route some work to another account, or pick another fallback.`],
         limited: ['fail', 'At its limit', `${fallback.name} can't take work until it resets${fallback.stop?.resetsAt ? `, ${formatMoment(fallback.stop.resetsAt)}` : ''}.`],
@@ -177,10 +181,12 @@ function Status({ routing }: { routing: Routing }) {
     );
 }
 
-function Rules() {
+function Rules({ isShared }: { isShared: boolean }) {
     const rules = [
-        ['ok', 'Moves to the fallback until the reset', 'Reviews, repository setup, threads that Yak opens by itself, new threads of people without their own account, and threads that Yak opened and that still wait for their first turn.'],
-        ['warn', 'Waits for the reset', 'Every thread that already ran a turn. Its conversation can\'t safely continue on another account, so it stays where it is.'],
+        ['ok', 'Moves to the fallback until the reset', isShared
+            ? 'Reviews, repository setup, threads that Yak opens by itself, new threads of people without their own account, and threads that Yak opened and that still wait for their first turn.'
+            : 'Reviews, repository setup, and threads that Yak opens by itself, such as Sentry alerts, also when they still wait for their first turn.'],
+        ['warn', 'Waits for the reset', 'Every thread that already ran a turn. Its conversation can\'t safely continue on another account, so it stays where it is.' + (isShared ? '' : ' New threads of people without their own account and automations of the team wait too, because the fallback is a person\'s own account.')],
         ['fail', 'Never moves', 'A thread on a person\'s own account or on an account they picked. The fallback has no fallback of its own.'],
     ] as const;
 
@@ -202,12 +208,13 @@ function Rules() {
     );
 }
 
-/** The shared account that takes new team work while another waits for its usage limit. */
+/** The account, shared or an admin's own, that takes new team work while another waits for its usage limit. */
 export function FallbackCard({ routing, only, onAddShared }: Props) {
     const [pending, setPending] = useState<number | null | undefined>(undefined);
     const [error, setError] = useState<string | null>(null);
-    const shared = routing.accounts.filter((account) => account.isShared);
-    const hasEnough = shared.length > 1 || routing.fallbackAccountId !== null;
+    const choices = routing.accounts.filter((account) => account.isShared || (account.isMine && routing.canRouteTeamWork));
+    const hasEnough = choices.length > 1 || routing.fallbackAccountId !== null;
+    const isPersonal = fallbackOf(routing)?.isShared === false;
     const { status } = fallbackStatus(routing);
     // Reviews start again and threads move shortly after a switch, so the page follows while a cover runs.
     const { start, stop } = usePoll(SWITCHING_POLL_MS, { only, showProgress: false }, { autoStart: false });
@@ -222,11 +229,13 @@ export function FallbackCard({ routing, only, onAddShared }: Props) {
         return stop;
     }, [status, start, stop]);
 
-    if (shared.length === 0 || (!hasEnough && !routing.canRouteTeamWork)) {
+    if (!hasEnough && !routing.canRouteTeamWork) {
         return null;
     }
 
     const save = (accountId: number | null, previous: number | null, isUndo = false) => {
+        // Only its owner can choose a person's own account, so another admin cannot put it back.
+        const canUndo = previous === null || choices.some((account) => account.id === previous && account.usable);
         setPending(accountId);
         setError(null);
         router.put(update.url(), { account_id: accountId }, {
@@ -237,7 +246,7 @@ export function FallbackCard({ routing, only, onAddShared }: Props) {
                 const name = routing.accounts.find((account) => account.id === accountId)?.name;
 
                 if (!isUndo) {
-                    toast.success(name ? `${name} is the fallback` : 'The fallback is off', { action: { label: 'Undo', onClick: () => save(previous, accountId, true) } });
+                    toast.success(name ? `${name} is the fallback` : 'The fallback is off', canUndo ? { action: { label: 'Undo', onClick: () => save(previous, accountId, true) } } : undefined);
                 }
             },
             onError: (errors) => setError(Object.values(errors)[0] ?? 'Could not save the fallback account.'),
@@ -264,7 +273,7 @@ export function FallbackCard({ routing, only, onAddShared }: Props) {
             <Card className="overflow-hidden">
                 <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3.5">
                     <p className="min-w-0 flex-[1_1_300px] text-[13px] leading-relaxed text-muted">
-                        {hasEnough ? 'When an account that runs team work reaches its limit, new team work moves to the fallback until the reset.' : 'Add a second shared account to use it as a fallback. Team work then goes on when the first reaches its limit.'}
+                        {hasEnough ? 'When an account that runs team work reaches its limit, new team work moves to the fallback until the reset.' : choices.length === 0 ? 'Add a Claude account to use it as a fallback.' : 'Add another account, your own or a shared one, to use it as a fallback. Team work then goes on when the first reaches its limit.'}
                     </p>
                     {hasEnough
                         ? <Picker routing={routing} pending={pending} onPick={(accountId) => accountId !== routing.fallbackAccountId && save(accountId, routing.fallbackAccountId)} />
@@ -272,7 +281,7 @@ export function FallbackCard({ routing, only, onAddShared }: Props) {
                 </div>
                 {error && <p role="alert" className="border-t border-hair bg-fail-soft px-4 py-2.5 text-[12.5px]" data-testid="fallback-error">{error}</p>}
                 {hasEnough && <Status routing={routing} />}
-                {hasEnough && <Rules />}
+                {hasEnough && <Rules isShared={!isPersonal} />}
             </Card>
         </section>
     );

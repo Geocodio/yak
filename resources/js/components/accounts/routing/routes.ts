@@ -33,11 +33,11 @@ export function canRoute(routing: Pick<Routing, 'sharedAccountId' | 'canRouteTea
     return slug !== ALL_REPOSITORIES || account.isMine || account.id === routing.sharedAccountId;
 }
 
-/** The account that runs this work while the routed one waits for its limit. A person who covers a shared account lends theirs to reviews and setup only. */
-export function standInOf(routing: Pick<Routing, 'accounts'>, work: RoutedWork, routed: RoutedAccount | undefined): RoutedAccount | undefined {
+/** The account that runs this work while the routed one waits for its limit. A person's own account takes no threads, and observations only as the fallback. */
+export function standInOf(routing: Pick<Routing, 'accounts' | 'fallbackAccountId'>, work: RoutedWork, routed: RoutedAccount | undefined): RoutedAccount | undefined {
     const standIn = routing.accounts.find((account) => account.id === routed?.standIn?.accountId);
 
-    return work === 'threads' || (work === 'observations' && standIn?.isShared === false) ? undefined : standIn;
+    return work === 'threads' || (work === 'observations' && standIn?.isShared === false && standIn.id !== routing.fallbackAccountId) ? undefined : standIn;
 }
 
 /** The grid as it looks once the server has stored the changes. */
@@ -152,13 +152,13 @@ export function runsAllTeamWork(routing: Routing, accountId: number): boolean {
 
 export type FallbackChoice = { account: RoutedAccount; runsAll: boolean; hasMostRoom: boolean };
 
-/** The shared accounts to pick a fallback from, with the one that has most of its week left marked. */
+/** The accounts to pick a fallback from, a person's own first, with the one that has most of its week left marked. */
 export function fallbackChoices(routing: Routing): FallbackChoice[] {
-    const shared = routing.accounts.filter((account) => account.isShared).map((account) => ({ account, runsAll: runsAllTeamWork(routing, account.id) }));
-    const candidates = shared.filter(({ account, runsAll }) => account.usable && account.stop === null && !runsAll && account.weekly !== null);
+    const choices = routing.accounts.filter((account) => account.isMine || account.isShared).sort((a, b) => Number(a.isShared) - Number(b.isShared)).map((account) => ({ account, runsAll: runsAllTeamWork(routing, account.id) }));
+    const candidates = choices.filter(({ account, runsAll }) => account.usable && account.stop === null && !runsAll && account.weekly !== null);
     const least = candidates.length > 1 ? Math.min(...candidates.map(({ account }) => account.weekly?.percent ?? 100)) : null;
 
-    return shared.map(({ account, runsAll }) => ({ account, runsAll, hasMostRoom: least !== null && account.weekly?.percent === least && candidates.some((candidate) => candidate.account.id === account.id) }));
+    return choices.map(({ account, runsAll }) => ({ account, runsAll, hasMostRoom: least !== null && account.weekly?.percent === least && candidates.some((candidate) => candidate.account.id === account.id) }));
 }
 
 export type FallbackStatus = 'off' | 'standingBy' | 'covering' | 'limited' | 'broken' | 'idle';

@@ -415,17 +415,17 @@ it('nginx proxies the Reverb paths with websocket upgrade', function () {
     expect($nginx)->not->toContain('location / {');
 });
 
-it('restarts only running sandboxes, and succeeds when none are running', function () use ($ansibleYaml) {
+it('restarts only running sandboxes, and succeeds when none are running or one stops after the listing', function () use ($ansibleYaml) {
     $tasks = $ansibleYaml('ansible/roles/incus/tasks/main.yml');
     $script = collect($tasks)->firstWhere('name', 'Restart running sandboxes after an ACL or profile change')['ansible.builtin.shell'];
 
-    $run = function (string $listing) use ($script): array {
+    $run = function (string $listing, string $restartError = '') use ($script): array {
         $bin = sys_get_temp_dir() . '/incus-stub-' . bin2hex(random_bytes(6));
         mkdir($bin);
         $log = $bin . '/restarted';
-        file_put_contents($bin . '/incus', "#!/usr/bin/env bash\nif [ \"\$1\" = list ]; then printf '%s' " . escapeshellarg($listing) . '; else echo "$2" >> ' . escapeshellarg($log) . "; fi\n");
+        file_put_contents($bin . '/incus', "#!/usr/bin/env bash\nif [ \"\$1\" = list ]; then printf '%s' " . escapeshellarg($listing) . '; elif [ -n "$RESTART_ERROR" ] && [ "$2" = "$FAILING_SANDBOX" ]; then echo "Error: $RESTART_ERROR" >&2; exit 1; else echo "$2" >> ' . escapeshellarg($log) . "; fi\n");
         chmod($bin . '/incus', 0755);
-        $result = Process::env(['PATH' => $bin . ':' . getenv('PATH')])->run(['bash', '-c', $script]);
+        $result = Process::env(['PATH' => $bin . ':' . getenv('PATH'), 'FAILING_SANDBOX' => 'thread-7', 'RESTART_ERROR' => $restartError])->run(['bash', '-c', $script]);
 
         return [$result->exitCode(), is_file($log) ? trim((string) file_get_contents($log)) : ''];
     };
@@ -433,6 +433,13 @@ it('restarts only running sandboxes, and succeeds when none are running', functi
     expect($run(''))->toBe([0, '']);
     expect($run("yak-base,RUNNING\nyak-tpl-acme,RUNNING\nthread-7,RUNNING\nthread-8,STOPPED\nthread-9,RUNNING\n"))
         ->toBe([0, "thread-7\nthread-9"]);
+
+    foreach (['Instance is not running', 'The instance is already stopped', 'Instance is busy running a "stop" operation', 'Instance not found'] as $gone) {
+        expect($run("thread-7,RUNNING\nthread-9,RUNNING\n", $gone))->toBe([0, 'thread-9'], $gone);
+    }
+
+    // A failed start leaves the sandbox down, so the deploy must report it.
+    expect($run("thread-7,RUNNING\nthread-9,RUNNING\n", 'Failed start validation for device "eth0": Network not found'))->toBe([1, 'thread-9']);
 });
 
 it('keeps sandbox egress working when Docker starts after ufw', function () use ($ansibleYaml) {

@@ -72,9 +72,11 @@ use Illuminate\Support\Str;
  * @property bool $is_context_by_person a person gave it the role context, at the start or later in the thread
  * @property CarbonImmutable|null $setup_started_at
  * @property string|null $ci_status
- * @property array<int, array{name: string, state: string, durationSeconds?: int|null, excerpt?: string|null, url?: string|null}>|null $ci_checks
+ * @property array<int, array{name: string, state: string, durationSeconds?: int|null, excerpt?: string|null, url?: string|null, testClasses?: list<string>}>|null $ci_checks
  * @property CarbonImmutable|null $waiting_on_default_branch_at set while a red branch waits for the default branch to pass the checks that fail on both
  * @property list<string>|null $default_branch_wait_checks
+ * @property list<int>|null $awaited_fix_task_ids the tasks whose fixes the wait is for; it counts only while `waiting_on_default_branch_at` is set
+ * @property list<int>|null $declined_fix_task_ids the tasks whose fixes this branch does not wait for, because a person asked for the fix here
  * @property string|null $last_commit_sha
  * @property string|null $last_pushed_sha
  * @property string|null $merge_reason
@@ -154,6 +156,8 @@ class ThreadRepository extends Model
             'ci_checks' => 'array',
             'waiting_on_default_branch_at' => 'immutable_datetime',
             'default_branch_wait_checks' => 'array',
+            'awaited_fix_task_ids' => 'array',
+            'declined_fix_task_ids' => 'array',
             'pull_request_closed_at' => 'datetime',
             'previous_pull_request_ended_at' => 'datetime',
             'pull_request_head_moved_at' => 'immutable_datetime',
@@ -271,7 +275,7 @@ class ThreadRepository extends Model
     private function leavePullRequest(): void
     {
         YakTask::query()->where('thread_id', $this->thread_id)->where('pr_url', $this->pull_request_url)
-            ->update(['pr_url' => null, 'pr_number' => null, 'pr_merged_at' => null, 'pr_closed_at' => null]);
+            ->update(['previous_pr_merged_at' => DB::raw('coalesce(pr_merged_at, previous_pr_merged_at)'), 'pr_url' => null, 'pr_number' => null, 'pr_merged_at' => null, 'pr_closed_at' => null]);
 
         $this->forceFill([
             'pull_request_url' => null,

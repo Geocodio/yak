@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { repositoryMix } from './repositoryMix.ts';
+import { leadingRepo, repositoryMix } from './repositoryMix.ts';
 
 const priv = (repo) => ({ repo, isPublic: false });
 const pub = (repo) => ({ repo, isPublic: true });
@@ -21,4 +21,12 @@ test('a public repo next to a private one is mixed, whichever comes first', () =
 
 test('two public repos need a thread each', () => {
     assert.deepEqual(repositoryMix([pub('acme/cli'), priv('acme/app'), pub('acme/sdk')]), { kind: 'several_public', publicRepo: 'acme/cli' });
+});
+
+test('the first private repo leads a mixed thread, and every other thread keeps its primary', () => {
+    assert.equal(leadingRepo('acme/cli', [pub('acme/cli'), priv('acme/app'), priv('acme/api')]), 'acme/app');
+    assert.equal(leadingRepo('acme/app', [priv('acme/app'), pub('acme/cli')]), 'acme/app');
+    assert.equal(leadingRepo('acme/cli', [pub('acme/cli')]), 'acme/cli');
+    assert.equal(leadingRepo('acme/cli', [pub('acme/cli'), pub('acme/sdk')]), 'acme/cli');
+    assert.equal(leadingRepo('workspace', [pub('acme/cli'), priv('acme/app')]), 'workspace');
 });
