@@ -1,0 +1,124 @@
+<?php
+
+use App\Events\RemoteDataChanged;
+use App\Http\Resources\ReviewListData;
+use App\Models\GitHubInstallationToken;
+use App\Models\PullRequest;
+use App\Models\Repository;
+use App\Models\User;
+use App\Providers\ChannelServiceProvider;
+use App\Services\Reviews\PullRequestSync;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
+
+beforeEach(function (): void {
+    config([
+        'yak.channels.github.installation_id' => 1,
+        'yak.channels.github.app_id' => '1',
+        'yak.channels.github.private_key' => 'key',
+        'yak.channels.github.webhook_secret' => 'secret',
+        'yak.channels.github.app_bot_login_override' => 'yak[bot]',
+    ]);
+    GitHubInstallationToken::create(['installation_id' => 1, 'token' => 'token', 'expires_at' => now()->addHour()]);
+    $this->repository = Repository::factory()->create(['slug' => 'api', 'github_full_name' => 'acme/api', 'pr_review_enabled' => false]);
+    $this->me = User::factory()->withGitHub(1, 'robin')->create();
+    (new ChannelServiceProvider(app()))->boot();
+    Event::fake([RemoteDataChanged::class]);
+    // The other handlers of these deliveries read from GitHub too.
+    Http::fake(['api.github.com/repos/*' => Http::response([]), 'api.github.com/graphql' => fn () => Http::response(['data' => ['repository' => [
+        'pullRequest' => test()->node,
+        'pullRequests' => ['pageInfo' => ['hasNextPage' => false, 'endCursor' => null], 'nodes' => [test()->node]],
+    ]]])]);
+});
+
+/**
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function pullRequestNode(array $overrides = []): array
+{
+    return [
+        'number' => 7, 'title' => 'ENG-12: Remind people', 'url' => 'https://github.com/acme/api/pull/7', 'state' => 'OPEN', 'isDraft' => false,
+        'isCrossRepository' => false, 'headRefName' => 'robin/eng-13-remind', 'headRefOid' => 'head', 'baseRefName' => 'main',
+        'additions' => 8, 'deletions' => 1, 'changedFiles' => 2, 'body' => 'Fixes ENG-14', 'createdAt' => '2026-01-01T00:00:00Z', 'updatedAt' => '2026-01-02T00:00:00Z',
+        'author' => ['login' => 'noor'],
+        'commits' => ['totalCount' => 3, 'nodes' => [['commit' => ['statusCheckRollup' => ['state' => 'SUCCESS']]]]],
+        'reviewRequests' => ['nodes' => [['requestedReviewer' => ['login' => 'Robin']]]],
+        'assignees' => ['nodes' => []],
+        'reviews' => ['nodes' => []],
+        ...$overrides,
+    ];
+}
+
+/** @param array<string, mixed> $node */
+function fakeGitHubPullRequest(array $node): void
+{
+    test()->node = $node;
+}
+
+/** @param array<string, mixed> $payload */
+function deliverGitHub(string $event, array $payload): void
+{
+    $body = (string) json_encode(['repository' => ['full_name' => 'acme/api'], 'installation' => ['id' => 1], ...$payload]);
+
+    test()->call('POST', '/webhooks/github', content: $body, server: [
+        'CONTENT_TYPE' => 'application/json',
+        'HTTP_X_GITHUB_EVENT' => $event,
+        'HTTP_X_HUB_SIGNATURE_256' => 'sha256=' . hash_hmac('sha256', $body, 'secret'),
+    ])->assertSuccessful();
+}
+
+it('fills the list with the open pull requests and closes the ones that are gone', function (): void {
+    $gone = PullRequest::factory()->create(['repo' => 'api', 'number' => 3]);
+    fakeGitHubPullRequest(pullRequestNode());
+
+    $this->artisan('yak:sync-pull-requests')->assertSuccessful();
+
+    expect(PullRequest::query()->where('number', 7)->sole())->toMatchArray([
+        'repo' => 'api', 'author_login' => 'noor', 'checks' => 'passing', 'requested_reviewers' => ['robin'], 'linear_issues' => ['ENG-12', 'ENG-13', 'ENG-14'],
+    ])
+        ->and($gone->refresh()->state)->toBe('closed')
+        ->and($this->repository->refresh()->pull_requests_synced_at)->not->toBeNull();
+});
+
+it('leaves a fork out', function (): void {
+    fakeGitHubPullRequest(pullRequestNode(['isCrossRepository' => true]));
+
+    app(PullRequestSync::class)->syncRepository($this->repository);
+
+    expect(PullRequest::query()->count())->toBe(0);
+});
+
+it('follows the webhooks in the list and the number', function (): void {
+    $steps = [
+        ['pull_request', ['action' => 'opened'], ['reviewRequests' => ['nodes' => []]], 0, 'open'],
+        ['pull_request', ['action' => 'review_requested'], [], 1, 'open'],
+        ['pull_request_review', ['action' => 'submitted'], ['reviewRequests' => ['nodes' => []], 'reviews' => ['nodes' => [['state' => 'COMMENTED', 'author' => ['login' => 'robin'], 'commit' => ['oid' => 'head'], 'submittedAt' => null]]]], 0, 'open'],
+        ['pull_request', ['action' => 'synchronize'], ['reviewRequests' => ['nodes' => []], 'headRefOid' => 'next', 'commits' => ['totalCount' => 4, 'nodes' => []], 'reviews' => ['nodes' => [['state' => 'COMMENTED', 'author' => ['login' => 'robin'], 'commit' => ['oid' => 'head'], 'submittedAt' => null]]]], 1, 'open'],
+        ['pull_request', ['action' => 'closed'], ['state' => 'CLOSED'], 0, 'closed'],
+        ['pull_request', ['action' => 'closed'], ['state' => 'MERGED'], 0, 'merged'],
+    ];
+
+    foreach ($steps as [$event, $payload, $node, $count, $state]) {
+        fakeGitHubPullRequest(pullRequestNode($node));
+        deliverGitHub($event, [...$payload, 'pull_request' => ['number' => 7, 'html_url' => 'https://github.com/acme/api/pull/7', 'head' => ['sha' => 'head', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main']]]);
+
+        expect([PullRequest::query()->sole()->state, ReviewListData::countFor($this->me)])->toBe([$state, $count]);
+
+        if ($payload['action'] === 'synchronize') {
+            expect(ReviewListData::for($this->me)['rows'][0]['since'])->toBe('1 new commit since your review');
+        }
+    }
+
+    Event::assertDispatched(fn (RemoteDataChanged $event): bool => in_array('reviewCount', $event->props, true));
+});
+
+it('keeps an approval that GitHub dismissed, so new commits do not bring the pull request back', function (): void {
+    $review = fn (string $state): array => ['reviews' => ['nodes' => [['state' => $state, 'author' => ['login' => 'robin'], 'commit' => ['oid' => 'head'], 'submittedAt' => null]]], 'reviewRequests' => ['nodes' => []]];
+    fakeGitHubPullRequest(pullRequestNode($review('APPROVED')));
+    app(PullRequestSync::class)->sync($this->repository, 7);
+    fakeGitHubPullRequest(pullRequestNode([...$review('DISMISSED'), 'headRefOid' => 'next']));
+    app(PullRequestSync::class)->sync($this->repository, 7);
+
+    expect(PullRequest::query()->sole()->isWaitingFor('robin', 'yak'))->toBeFalse();
+});

@@ -91,6 +91,9 @@ use App\Http\Controllers\Repositories\RepositorySettingsController;
 use App\Http\Controllers\Repositories\SentryAlertController;
 use App\Http\Controllers\RetryTemplateCopyController;
 use App\Http\Controllers\ReviewPillController;
+use App\Http\Controllers\Reviews\ReviewListController;
+use App\Http\Controllers\Reviews\ReviewShowController;
+use App\Http\Controllers\Reviews\ReviewViewController;
 use App\Http\Controllers\ServersController;
 use App\Http\Controllers\Settings\ConnectionController;
 use App\Http\Controllers\Settings\ConnectionSignInController;
@@ -449,6 +452,14 @@ Route::middleware(['auth'])->group(function () {
         Route::post('threads', AskThreadController::class)->middleware('throttle:30,1')->name('threads.store');
         Route::post('messages/{message}/stop', [AskController::class, 'stop'])->whereNumber('message')->name('stop');
     });
+    Route::get('reviews', [ReviewListController::class, 'index'])->name('reviews');
+    Route::post('reviews/sync', [ReviewListController::class, 'retry'])->middleware('throttle:6,1')->name('reviews.sync');
+    Route::post('reviews/views', [ReviewViewController::class, 'store'])->name('reviews.views.store');
+    Route::delete('reviews/views/{view}', [ReviewViewController::class, 'destroy'])->name('reviews.views.destroy');
+    Route::get('reviews/{repoSlug}/{number}', ReviewShowController::class)
+        ->where(['repoSlug' => '.+', 'number' => '[0-9]{1,10}'])
+        ->name('reviews.show');
+
     Route::get('pr-reviews', PrReviewFeedbackController::class)->name('pr-reviews');
     Route::post('pr-reviews/suggestions/apply-prompts', [ReviewTuningSuggestionController::class, 'applyAllPrompts'])->middleware('can:manageYak')->name('pr-reviews.suggestions.apply-prompts');
     Route::post('pr-reviews/suggestions/{suggestion}/apply', [ReviewTuningSuggestionController::class, 'apply'])->middleware('can:manageYak')->name('pr-reviews.suggestions.apply');

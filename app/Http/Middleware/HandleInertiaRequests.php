@@ -9,6 +9,7 @@ use App\Http\Resources\LookData;
 use App\Http\Resources\NewThreadData;
 use App\Http\Resources\OperationsPanelData;
 use App\Http\Resources\RepositoryAccessData;
+use App\Http\Resources\ReviewListData;
 use App\Http\Resources\SetupData;
 use App\Http\Resources\UserActionRunsData;
 use App\Http\Resources\VersionData;
@@ -163,6 +164,8 @@ class HandleInertiaRequests extends Middleware
                 // Present, and true, only for a person with a list of Linear tickets: the phone's drawer links to it.
                 ...($user instanceof User && app(LinearTickets::class)->isOffered($user) ? ['hasLinearTickets' => true] : []),
             ])->fresh($isSidebarSent),
+            // How many pull requests wait for the person's review, on the Reviews item.
+            'reviewCount' => fn (): int => ! $isEmbed && $user instanceof User ? ReviewListData::countFor($user) : 0,
             'operationsPanel' => fn () => ! $isEmbed && $user instanceof User && $request->is(...self::PAGES_WITH_COUNTS)
                 ? OperationsPanelData::for($user)
                 : null,
