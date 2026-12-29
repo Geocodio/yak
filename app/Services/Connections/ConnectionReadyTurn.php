@@ -164,8 +164,8 @@ class ConnectionReadyTurn
     /**
      * Whether the turn after a merge may use the accounts of this person: they may still write in the thread, they asked
      * for its last turn, and nobody else asked or commented in it or its sub-threads. The work that is left can come from
-     * anybody who did. An event on a pull request and a note of Yak can hold what others wrote, so after one nobody's
-     * accounts are used.
+     * anybody who did. An event on a pull request, a retry with the output of failed checks and a note of
+     * Yak can hold what others wrote, so after one nobody's accounts are used.
      */
     public function mayContinueAs(User $person, Thread $thread): bool
     {
@@ -179,7 +179,7 @@ class ConnectionReadyTurn
                 ->doesntExist()
             && TaskRun::query()->withoutGlobalScopes()->whereIn('thread_id', $familyIds)
                 ->where(fn (Builder $run) => $run
-                    ->where('kind', TaskRunKind::RepositoryEvent)
+                    ->whereIn('kind', [TaskRunKind::RepositoryEvent, TaskRunKind::Retry])
                     ->orWhereNotNull('yak_notes')
                     ->orWhereIn('id', ThreadTurnMessage::query()->select('task_run_id')->whereIn('source', PendingSteeringMessage::YAK_SOURCES)))
                 ->doesntExist()
