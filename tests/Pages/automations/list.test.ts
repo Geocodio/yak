@@ -113,17 +113,21 @@ test.describe('a team that has made no automation', () => {
         await yak.open('automations/empty');
         const goal = page.getByRole('button', { name: 'Reliability and cost' });
         const picture = goal.getByTestId('herd-yak');
-        const still = await picture.getAttribute('src');
+        const drawing = () => picture.innerHTML();
+        await expect.poll(drawing).not.toBe('');
+        const still = await drawing();
 
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await goal.hover();
         await page.getByTestId('automation-text').hover();
-        await expect(picture).toHaveAttribute('src', still as string);
+        await expect(picture).not.toHaveAttribute('data-moving');
+        expect(await drawing()).toBe(still);
 
         await page.emulateMedia({ reducedMotion: 'no-preference' });
         await goal.hover();
         await expect(picture).toHaveAttribute('data-moving', 'true');
-        await expect(picture).toHaveAttribute('src', /^blob:/);
+        await expect.poll(drawing).not.toBe(still);
+        await expect(picture).not.toHaveAttribute('data-moving');
     });
 
     test('draws the board while the request waits, and sends the sentence with the time zone', async ({ yak, page }) => {
