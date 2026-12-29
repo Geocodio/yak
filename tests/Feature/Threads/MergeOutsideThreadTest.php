@@ -446,3 +446,31 @@ it('still waits for the push when the row of the pull request is deleted', funct
 
     expect(checkOutsideMerge()->only('thread_repository_id', 'state', 'head_sha'))->toBe(['thread_repository_id' => null, 'state' => 'armed', 'head_sha' => null]);
 });
+
+it('still finds the merge a person asked for after the thread of the pull request became private', function () {
+    [$thread, $priya] = outsideMergeWorld();
+    $holder = Thread::factory()->create(['repo' => 'acme/api']);
+    ThreadRepository::factory()->for($holder)->withPullRequest(42)->create(['repo' => 'acme/api', 'pull_request_url' => 'https://github.com/acme/api/pull/42', 'pull_request_head_sha' => 'fed456abc']);
+    askOutsideMerge($thread, $priya, ['number' => 42]);
+    $early = ArmedMerge::query()->sole();
+    expect($early->thread_repository_id)->not->toBeNull();
+    $holder->forceFill(['visibility' => 'private', 'owner_user_id' => User::factory()->create()->id])->save();
+
+    askOutsideMerge($thread, $priya, ['number' => 42]);
+    expect($early->refresh()->reason)->toBe('replaced');
+    $early->update(['state' => 'armed']);
+
+    expect(askOutsideMerge($thread, $priya, ['number' => 42, 'cancel' => true])->isError())->toBeFalse()
+        ->and(ArmedMerge::query()->open()->count())->toBe(0);
+});
+
+it('leaves the merge of another thread that holds the same pull request alone when somebody arms one', function () {
+    [$thread, $priya] = outsideMergeWorld();
+    $other = Thread::factory()->create(['repo' => 'acme/api']);
+    $theirRow = ThreadRepository::factory()->for($other)->withPullRequest(598)->create(['repo' => 'acme/api', 'pull_request_head_sha' => 'abc123def']);
+    $theirs = app(ArmedMerges::class)->arm($other, $theirRow, User::factory()->create(), 'abc123def', 'squash', 'menu');
+
+    askOutsideMerge($thread, $priya, []);
+
+    expect($theirs->refresh()->state)->toBe('armed');
+});

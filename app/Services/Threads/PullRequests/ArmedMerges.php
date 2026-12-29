@@ -11,6 +11,7 @@ use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Threads\ThreadEventPublisher;
 use App\Services\Threads\ThreadPageRevision;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
@@ -55,7 +56,7 @@ class ArmedMerges
 
         $waitsForReview = false;
 
-        $replaced = $this->waitingOn($row)->filter(fn (ArmedMerge $waiting): bool => $waiting->user_id === $user->id || (! $isOutside && ! $waiting->isOutside()));
+        $replaced = $this->waitingOn($row)->filter(fn (ArmedMerge $waiting): bool => $waiting->user_id === $user->id || (! $isOutside && $waiting->thread_repository_id === $row->id && ! $waiting->isOutside()));
 
         foreach ($replaced as $previous) {
             // A merge that goes on with the next push keeps waiting for the review it waited for.
@@ -105,13 +106,18 @@ class ArmedMerges
     }
 
     /**
+     * Every open merge of the pull request, whichever thread's row it is linked to: another thread can hold the same
+     * pull request, or can have become private since.
+     *
      * @return Collection<int, ArmedMerge>
      */
     private function waitingOn(ThreadRepository $row): Collection
     {
-        return collect([$row, ArmedMerge::rowWithoutThread($row->repo, (int) $row->pull_request_number)])
-            ->flatMap(fn (ThreadRepository $named) => ArmedMerge::query()->open()->ofPullRequest($named)->get())
-            ->unique('id')->values();
+        return ArmedMerge::query()->open()
+            ->where(fn (Builder $query) => $query
+                ->where(fn (Builder $named) => $named->where('repo', $row->repo)->where('pull_request_number', $row->pull_request_number))
+                ->when($row->exists, fn (Builder $linked) => $linked->orWhere('thread_repository_id', $row->id)))
+            ->get();
     }
 
     /**
