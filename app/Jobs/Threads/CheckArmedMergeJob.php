@@ -24,8 +24,9 @@ use Illuminate\Support\Facades\Cache;
  * Looks at one armed merge and decides: wait, pause, hold, or merge. It reads the pull request as the person who armed
  * the merge, so the merge happens under their rights, and in this order:
  *
- * 1. closed or merged elsewhere, or armed more than a day ago: cancelled
- * 2. waiting for a push: pins to the new head once it moved, or to the same head when the turn ended without a push
+ * 1. closed or merged elsewhere, or armed more than a day ago: cancelled. The person may not merge there: failed
+ * 2. waiting for a push: pins to the new head once it moved, or to the same head when the turn ended without a push. A
+ *    pull request that no thread holds is pinned to its head at the first check, which then goes on
  * 3. a comment or a review after the merge was armed, or a head other than the pinned one: paused. While Yak fixes
  *    review feedback, its own replies, reviews and fix commits do not pause it, and the merge waits until the review
  *    is done
@@ -67,7 +68,7 @@ class CheckArmedMergeJob implements ShouldQueue
     private function check(GitHubAsPerson $github, PullRequestMerger $merger, ArmedMerges $armedMerges): void
     {
         $armed = ArmedMerge::query()->with(['user', 'threadRepository', 'thread'])->find($this->armedMergeId);
-        $row = $armed?->threadRepository;
+        $row = $armed?->pullRequest();
         $user = $armed?->user;
 
         if ($armed === null || $armed->state !== 'armed' || $row === null || $user === null) {
@@ -94,6 +95,13 @@ class CheckArmedMergeJob implements ShouldQueue
             return; // The next check tries again.
         }
 
+        if ($state === null && ! $row->exists) {
+            $repoName = Repository::githubNameFor($row->repo);
+            $armedMerges->move($armed, 'failed', 'refused', ['message' => "GitHub does not show {$repoName}#{$row->pull_request_number} to {$user->name}, or Yak's GitHub app is not installed there."]);
+
+            return;
+        }
+
         if ($state === null || $state['state'] !== 'OPEN') {
             // The webhook about the merge can come after this check, which ends the armed merge that holds the choice. A merge
             // in Yak can write who merged while GitHub answers, so the database decides whether the row is still free.
@@ -105,6 +113,16 @@ class CheckArmedMergeJob implements ShouldQueue
             $armedMerges->move($armed, 'cancelled', $state !== null && $state['state'] === 'MERGED' ? 'merged_elsewhere' : 'closed', notify: false);
 
             return;
+        }
+
+        if (! $armed->tells_only && in_array($state['viewerPermission'], ['READ', 'TRIAGE'], true)) {
+            $armedMerges->move($armed, 'failed', 'refused', ['message' => "{$user->name} may not merge in " . Repository::githubNameFor($row->repo) . '.']);
+
+            return;
+        }
+
+        if ($armed->head_sha === null && ! $row->exists) {
+            $armedMerges->pin($armed, $state['headSha']);
         }
 
         if ($armed->head_sha === null) {
@@ -209,6 +227,10 @@ class CheckArmedMergeJob implements ShouldQueue
     {
         if ($armed->waits_for_review || $armed->tells_only) {
             return true;
+        }
+
+        if (! $row->exists) {
+            return false;
         }
 
         $status = ReviewStatusData::for($row);

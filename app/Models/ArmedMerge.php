@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Threads\PullRequests\MergeOrder;
 use Carbon\CarbonImmutable;
 use Database\Factories\ArmedMergeFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -18,9 +19,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * passed) wait for the person. `merged`, `cancelled` and
  * `failed` are final.
  *
+ * A pull request that no thread holds has no `thread_repository_id`; `repo` and `pull_request_number` name it instead. Its
+ * `head_sha` is null until the first check, which pins it to the head it finds.
+ *
  * @property int $id
  * @property int $thread_id
- * @property int $thread_repository_id
+ * @property int|null $thread_repository_id
+ * @property string|null $repo set only without a `thread_repository_id`
+ * @property int|null $pull_request_number set only without a `thread_repository_id`
  * @property int $user_id
  * @property 'menu'|'thread' $source
  * @property string|null $head_sha
@@ -70,6 +76,46 @@ class ArmedMerge extends Model
     public function scopeOpen(Builder $query): void
     {
         $query->whereIn('state', self::OPEN_STATES);
+    }
+
+    /**
+     * The merges of one pull request, which may be one that no thread holds ({@see self::rowWithoutThread()}).
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeOfPullRequest(Builder $query, ThreadRepository $row): void
+    {
+        $row->exists
+            ? $query->where('thread_repository_id', $row->id)
+            : $query->whereNull('thread_repository_id')->where('repo', $row->repo)->where('pull_request_number', $row->pull_request_number);
+    }
+
+    /** An unsaved row that stands for a pull request no thread holds. It must never be saved. */
+    public static function rowWithoutThread(string $repo, int $number): ThreadRepository
+    {
+        return new ThreadRepository([
+            'repo' => $repo,
+            'pull_request_number' => $number,
+            'pull_request_url' => 'https://github.com/' . Repository::githubNameFor($repo) . "/pull/{$number}",
+            'pull_request_state' => 'open',
+        ]);
+    }
+
+    public function pullRequest(): ?ThreadRepository
+    {
+        return $this->threadRepository ?? ($this->repo === null ? null : self::rowWithoutThread($this->repo, (int) $this->pull_request_number));
+    }
+
+    /** Whether the pull request is not one of the thread that asked: it is of a sub-thread, of another thread, or of none. */
+    public function isOutside(): bool
+    {
+        $row = $this->threadRepository;
+
+        if ($row === null) {
+            return true;
+        }
+
+        return $row->thread_id !== $this->thread_id && ! app(MergeOrder::class)->isInSet(Thread::query()->withoutGlobalScopes()->findOrFail($this->thread_id), $row);
     }
 
     public function isOpen(): bool

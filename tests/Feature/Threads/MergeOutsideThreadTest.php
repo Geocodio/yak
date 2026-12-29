@@ -1,0 +1,194 @@
+<?php
+
+use App\Enums\ToolSource;
+use App\Events\ThreadEventBroadcast;
+use App\Jobs\RefreshPullRequestMergeabilityJob;
+use App\Jobs\Threads\CheckArmedMergeJob;
+use App\Jobs\Threads\CloseEndedThreadJob;
+use App\Jobs\Threads\RefreshSiblingBlocksJob;
+use App\Mcp\ToolCaller;
+use App\Mcp\Tools\MergePullRequest;
+use App\Models\ArmedMerge;
+use App\Models\Thread;
+use App\Models\ThreadEvent;
+use App\Models\ThreadRepository;
+use App\Models\User;
+use App\Services\Remote\RemoteRead;
+use App\Services\Threads\PullRequests\ArmedMerges;
+use App\Services\Threads\PullRequests\ThreadPullRequestsPanel;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
+use Laravel\Mcp\Request;
+use Laravel\Mcp\Response;
+
+require_once __DIR__ . '/../../Support/ConnectionHelpers.php';
+require_once __DIR__ . '/../../Support/RecapHelpers.php';
+
+/** @return array{0: Thread, 1: User} a thread in acme/api whose running turn Priya asked for */
+function outsideMergeWorld(): array
+{
+    [$thread, $priya] = recapWorld();
+    $thread->forceFill(['repo' => 'acme/api'])->save();
+    $priya->forceFill(['github_id' => 77, 'github_login' => 'priya', 'github_access_token' => 'ghu_token', 'github_refresh_token' => 'ghr_token', 'github_access_token_expires_at' => null, 'github_linked_at' => now()])->save();
+    ThreadRepository::factory()->for($thread)->withPullRequest(598)->create(['repo' => 'acme/api', 'pull_request_head_sha' => 'abc123def']);
+    startRecapTurn($thread, recapAsk($thread, $priya, 'Merge the others too'));
+
+    foreach (['acme/api', 'acme/web'] as $repo) {
+        RemoteRead::put("merge-settings:{$repo}", ['squash' => true, 'merge' => true, 'rebase' => false, 'deletesBranchOnMerge' => false]);
+    }
+
+    return [$thread, $priya];
+}
+
+/** @param  array<string, mixed>  $input */
+function askOutsideMerge(Thread $thread, User $person, array $input): Response
+{
+    return app(MergePullRequest::class)->handle(new Request($input), new ToolCaller($person, $thread, ToolSource::Thread));
+}
+
+/** @param  array<string, mixed>  $pullRequest */
+function outsideMergeAnswer(array $pullRequest = [], string $permission = 'WRITE'): array
+{
+    return ['data' => ['repository' => ['viewerPermission' => $permission, 'pullRequest' => [
+        'id' => 'PR_42', 'state' => 'OPEN', 'isDraft' => false, 'headRefOid' => 'fed456abc', 'mergeStateStatus' => 'CLEAN', 'reviewDecision' => null, 'viewerCanMergeAsAdmin' => false,
+        'baseRef' => ['branchProtectionRule' => null],
+        'latestOpinionatedReviews' => ['nodes' => []],
+        'comments' => ['nodes' => []],
+        'reviews' => ['nodes' => []],
+        'commits' => ['nodes' => [['commit' => ['statusCheckRollup' => ['contexts' => ['nodes' => [
+            ['__typename' => 'CheckRun', 'name' => 'tests', 'status' => 'COMPLETED', 'conclusion' => 'SUCCESS', 'detailsUrl' => 'https://ci.example/1', 'isRequired' => true],
+        ]]]]]]],
+        ...$pullRequest,
+    ]]]];
+}
+
+function checkOutsideMerge(): ArmedMerge
+{
+    $armed = ArmedMerge::query()->latest('id')->firstOrFail();
+    app()->call([new CheckArmedMergeJob($armed->id), 'handle']);
+
+    return $armed->refresh();
+}
+
+beforeEach(function () {
+    Http::preventStrayRequests();
+    Event::fake([ThreadEventBroadcast::class]);
+    Mail::fake();
+    Queue::fake([CheckArmedMergeJob::class, CloseEndedThreadJob::class, RefreshPullRequestMergeabilityJob::class, RefreshSiblingBlocksJob::class]);
+});
+
+it('merges the pull request of another thread as the person, and shows the card where they asked', function (bool $isSubThread) {
+    [$thread, $priya] = outsideMergeWorld();
+    $other = Thread::factory()->create(['repo' => 'acme/api', ...($isSubThread ? ['parent_thread_id' => $thread->id, 'root_thread_id' => $thread->id] : [])]);
+    $row = ThreadRepository::factory()->for($other)->withPullRequest(42)->create(['repo' => 'acme/api', 'pull_request_url' => 'https://github.com/acme/api/pull/42', 'pull_request_head_sha' => 'fed456abc']);
+
+    $response = askOutsideMerge($thread, $priya, ['number' => 42]);
+
+    expect((string) $response->content())->toContain('for acme/api#42 as Priya Nair, on commit fed456a')
+        ->and(ArmedMerge::query()->sole()->only('thread_id', 'thread_repository_id', 'head_sha', 'user_id'))->toBe(['thread_id' => $thread->id, 'thread_repository_id' => $row->id, 'head_sha' => 'fed456abc', 'user_id' => $priya->id])
+        ->and(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'armed_merge')->latest('id')->first()->payload)->toMatchArray(['isOutside' => true, 'repo' => 'acme/api', 'number' => 42]);
+
+    $menu = collect(app(ThreadPullRequestsPanel::class)->build($other, $priya)['pullRequests'])->firstWhere('number', 42);
+    expect($menu['armedMerge'])->toMatchArray(['state' => 'armed', 'isOutside' => false]);
+
+    Http::fake(['api.github.com/graphql' => Http::response(outsideMergeAnswer()), 'api.github.com/repos/acme/api/pulls/42/merge' => Http::response(['merged' => true])]);
+
+    expect(checkOutsideMerge()->state)->toBe('merged')
+        ->and($row->refresh()->pull_request_state)->toBe('merged')
+        ->and($row->merged_by_user_id)->toBe($priya->id);
+    Queue::assertPushed(CloseEndedThreadJob::class);
+})->with(['a sub-thread' => true, 'a thread of its own' => false]);
+
+it('merges a pull request that no thread holds, at the head the first check finds', function () {
+    [$thread, $priya] = outsideMergeWorld();
+    $rows = ThreadRepository::query()->count();
+
+    expect((string) askOutsideMerge($thread, $priya, ['repo' => 'acme/web', 'number' => 42])->content())->toContain('for acme/web#42 as Priya Nair, on its current commit');
+    expect(ThreadEvent::query()->where('type', 'armed_merge')->latest('id')->first()->payload)->toMatchArray(['rowId' => 0, 'waitsForPush' => false, 'isOutside' => true, 'url' => 'https://github.com/acme/web/pull/42']);
+    Http::assertNothingSent();
+
+    Http::fake(['api.github.com/graphql' => Http::response(outsideMergeAnswer()), 'api.github.com/repos/acme/web/pulls/42/merge' => Http::response(['merged' => true])]);
+    $armed = checkOutsideMerge();
+
+    expect($armed->only('state', 'head_sha'))->toBe(['state' => 'merged', 'head_sha' => 'fed456abc'])
+        ->and(ThreadRepository::query()->count())->toBe($rows);
+    Http::assertSent(fn (HttpRequest $request): bool => $request->method() === 'PUT' && $request['sha'] === 'fed456abc' && $request->hasHeader('Authorization', 'Bearer ghu_token'));
+});
+
+it('keeps the rules for a pull request that no thread holds', function (array $pullRequest, string $state, string $reason) {
+    [$thread, $priya] = outsideMergeWorld();
+    askOutsideMerge($thread, $priya, ['repo' => 'acme/web', 'number' => 42]);
+    Http::fake(['api.github.com/graphql' => Http::response(outsideMergeAnswer($pullRequest))]);
+
+    $armed = checkOutsideMerge();
+
+    expect($armed->only('state', 'reason'))->toBe(['state' => $state, 'reason' => $reason]);
+    Http::assertNotSent(fn (HttpRequest $request): bool => $request->method() === 'PUT');
+})->with([
+    'an approval is required' => [['reviewDecision' => 'REVIEW_REQUIRED', 'viewerCanMergeAsAdmin' => true], 'held', 'approval_needed'],
+    'a conflict' => [['mergeStateStatus' => 'DIRTY'], 'held', 'conflicts'],
+    'a comment before the first check' => [['comments' => ['nodes' => [['createdAt' => '2099-01-01T00:00:00Z', 'url' => null, 'bodyText' => 'Wait', 'author' => ['login' => 'sam']]]]], 'paused', 'comment'],
+    'already merged' => [['state' => 'MERGED'], 'cancelled', 'merged_elsewhere'],
+]);
+
+it('says so when the person may not merge there or GitHub does not show it', function (array $answer, string $message) {
+    [$thread, $priya] = outsideMergeWorld();
+    askOutsideMerge($thread, $priya, ['repo' => 'acme/web', 'number' => 42]);
+    Http::fake(['api.github.com/graphql' => Http::response($answer)]);
+
+    $armed = checkOutsideMerge();
+
+    expect($armed->state)->toBe('failed')->and($armed->detail['message'])->toBe($message);
+    Http::assertNotSent(fn (HttpRequest $request): bool => $request->method() === 'PUT');
+})->with([
+    'read access' => [fn () => outsideMergeAnswer(permission: 'READ'), 'Priya Nair may not merge in acme/web.'],
+    'not found' => [fn () => ['data' => ['repository' => null], 'errors' => [['type' => 'NOT_FOUND', 'message' => 'Could not resolve']]], "GitHub does not show acme/web#42 to Priya Nair, or Yak's GitHub app is not installed there."],
+]);
+
+it('keeps merges of different pull requests without a thread apart', function () {
+    [$thread, $priya] = outsideMergeWorld();
+    askOutsideMerge($thread, $priya, ['repo' => 'acme/web', 'number' => 42]);
+    askOutsideMerge($thread, $priya, ['repo' => 'acme/web', 'number' => 43]);
+    askOutsideMerge($thread, $priya, ['repo' => 'acme/web', 'number' => 42]);
+    expect(ArmedMerge::query()->open()->pluck('pull_request_number')->sort()->values()->all())->toBe([42, 43]);
+
+    expect((string) askOutsideMerge($thread, $priya, ['repo' => 'acme/web', 'number' => 42, 'cancel' => true])->content())->toBe('Cancelled the merge of acme/web#42.')
+        ->and(ArmedMerge::query()->open()->sole()->pull_request_number)->toBe(43);
+});
+
+it('does not cancel a merge that somebody else asked for in another thread', function () {
+    [$thread, $priya] = outsideMergeWorld();
+    app(ArmedMerges::class)->arm(Thread::factory()->create(), ArmedMerge::rowWithoutThread('acme/web', 42), User::factory()->create(), null, null, 'thread');
+
+    expect(askOutsideMerge($thread, $priya, ['repo' => 'acme/web', 'number' => 42, 'cancel' => true])->isError())->toBeTrue()
+        ->and(ArmedMerge::query()->open()->count())->toBe(1);
+});
+
+it('refuses a repository that is not owner/name, and a push that cannot reach the pull request', function (array $input) {
+    [$thread, $priya] = outsideMergeWorld();
+
+    expect(askOutsideMerge($thread, $priya, $input)->isError())->toBeTrue()
+        ->and(ArmedMerge::query()->count())->toBe(0);
+})->with([
+    'a path' => [['repo' => 'acme/web/../../user', 'number' => 42]],
+    'dots' => [['repo' => 'acme/..', 'number' => 42]],
+    'no number' => [['number' => 0]],
+    'after a push' => [['repo' => 'acme/web', 'number' => 42, 'after_push' => true]],
+]);
+
+it('cancels from the card, and merges anyway at the commit the card showed', function () {
+    [$thread, $priya] = outsideMergeWorld();
+    $armed = ArmedMerge::factory()->paused()->create(['thread_id' => $thread->id, 'thread_repository_id' => null, 'repo' => 'acme/web', 'pull_request_number' => 42, 'user_id' => $priya->id]);
+
+    $again = $this->actingAs($priya)
+        ->postJson(route('threads.armed-merges.again', ['thread' => $thread, 'armedMerge' => $armed->id]), ['head_sha' => 'fed456abc'])
+        ->assertCreated()->assertJsonPath('headSha', 'fed456abc')->assertJsonPath('state', 'armed')->json('id');
+    expect($armed->refresh()->reason)->toBe('replaced');
+
+    $elsewhere = Thread::factory()->create(['owner_user_id' => $priya->id, 'created_by_user_id' => $priya->id]);
+    $this->deleteJson(route('threads.armed-merges.destroy', ['thread' => $elsewhere, 'armedMerge' => $again]))->assertNotFound();
+    $this->deleteJson(route('threads.armed-merges.destroy', ['thread' => $thread, 'armedMerge' => $again]))->assertOk()->assertJsonPath('state', 'cancelled');
+});

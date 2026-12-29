@@ -4,6 +4,7 @@ namespace App\Services\Threads\PullRequests;
 
 use App\Channels\Slack\UserLookup;
 use App\Models\ArmedMerge;
+use App\Models\Repository;
 use App\Services\Push\PushEvent;
 use App\Services\Push\ThreadPush;
 use App\Services\Threads\ThreadNotificationGuard;
@@ -64,7 +65,8 @@ class ArmedMergeNotice
     /** One line about the state of an armed merge, for a push, a message or a tool answer. */
     public static function text(ArmedMerge $armed): string
     {
-        $pullRequest = '#' . ($armed->threadRepository->pull_request_number ?? '?');
+        $row = $armed->pullRequest();
+        $pullRequest = ($row !== null && $armed->isOutside() ? Repository::githubNameFor($row->repo) : '') . '#' . ($row->pull_request_number ?? '?');
         $detail = $armed->detail ?? [];
 
         return match ($armed->state) {

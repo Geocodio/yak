@@ -32,7 +32,8 @@ class ArmedMerges
      * the one the row knows, which is how Yak merges what it is about to push. An open merge of the same pull request
      * is replaced. Queues the first check at once. With `$tellsOnly` it never merges: it says when the pull request is
      * ready. `$keepsOpen` is what the person chose for the thread after the merge, null when they did not say:
-     * the choice of the merge it replaces then stays.
+     * the choice of the merge it replaces then stays. `$row` can be unsaved, for a pull request that no thread holds
+     * ({@see ArmedMerge::rowWithoutThread()}).
      *
      * @param  'menu'|'thread'  $source
      */
@@ -41,11 +42,13 @@ class ArmedMerges
         $method ??= RepositoryMergeSettings::defaultMethod(RepositoryMergeSettings::forPage($row->repo, $thread), $user);
 
         // A merge attempt whose answer was lost can leave its choice on the row; this newer request replaces it.
-        $row->forceFill(['merge_keeps_open' => null, 'merged_by_user_id' => null])->save();
+        if ($row->exists) {
+            $row->forceFill(['merge_keeps_open' => null, 'merged_by_user_id' => null])->save();
+        }
 
         $waitsForReview = false;
 
-        foreach (ArmedMerge::query()->open()->where('thread_repository_id', $row->id)->get() as $previous) {
+        foreach (ArmedMerge::query()->open()->ofPullRequest($row)->get() as $previous) {
             // A merge that goes on with the next push keeps waiting for the review it waited for.
             $waitsForReview = $waitsForReview || ($headSha === null && $previous->waits_for_review);
             $keepsOpen ??= $previous->keeps_open;
@@ -55,6 +58,8 @@ class ArmedMerges
         $armed = ArmedMerge::query()->create([
             'thread_id' => $thread->id,
             'thread_repository_id' => $row->id,
+            'repo' => $row->exists ? null : $row->repo,
+            'pull_request_number' => $row->exists ? null : $row->pull_request_number,
             'user_id' => $user->id,
             'source' => $source,
             'head_sha' => $headSha,
@@ -116,10 +121,13 @@ class ArmedMerges
         }
     }
 
-    /** Pins a merge that waited for a push to the commit that was pushed; comments before now no longer count. */
+    /**
+     * Pins a merge that waited for a push to the commit that was pushed; comments before now no longer count. A pull
+     * request that no thread holds waited only for its first check, so there every comment since the request counts.
+     */
     public function pin(ArmedMerge $armed, string $headSha): void
     {
-        $armed->forceFill(['head_sha' => $headSha, 'waits_for_push_from' => null, 'armed_at' => now()])->save();
+        $armed->forceFill(['head_sha' => $headSha, 'waits_for_push_from' => null, 'armed_at' => $armed->thread_repository_id === null ? $armed->armed_at : now()])->save();
         $this->publish($armed);
     }
 
@@ -156,5 +164,12 @@ class ArmedMerges
     {
         $this->events->append($armed->thread_id, 'armed_merge', ArmedMergeData::for($armed));
         ThreadPageRevision::bump($armed->thread_id);
+
+        // The thread that holds the pull request shows the merge in its menu.
+        $holderId = $armed->threadRepository?->thread_id;
+
+        if ($holderId !== null && $holderId !== $armed->thread_id) {
+            ThreadPageRevision::bump($holderId);
+        }
     }
 }
