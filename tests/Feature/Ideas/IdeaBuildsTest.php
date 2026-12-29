@@ -163,6 +163,17 @@ it('keeps the version of the text that a build got, also when it was saved after
     expect($text())->toContain(', the text changed since');
 });
 
+it('counts a build that names two texts as one of the first, whichever is newer', function (): void {
+    ($this->share)('build-api.md', 'The API');
+    ($this->share)('build-site.md', 'The site');
+    ($this->build)(['files' => ['build-api.md', 'build-site.md']]);
+    $child = Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $this->idea->id)->sole();
+
+    app(BriefFiles::class)->copyTo($child, $this->idea, $child->tasks()->sole());
+
+    expect($child->refresh()->idea_request)->toBe('build-api.md');
+});
+
 it('takes single file names only', function (mixed $files): void {
     $result = ($this->build)(['files' => $files]);
 

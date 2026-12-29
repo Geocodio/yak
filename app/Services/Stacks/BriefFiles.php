@@ -73,7 +73,9 @@ final class BriefFiles
         $copied = $this->copy($child->brief_files ?? [], $parent, $task);
 
         // Read after the copy, which first saves what the parent wrote in this turn.
-        $request = $parent->is_idea ? collect(IdeaPages::requestsOf($parent))->first(fn (Artifact $file): bool => in_array($file->filename, $child->brief_files ?? [], true)) : null;
+        // The first text that the brief names counts, as in ThreadIdeaBuildsData.
+        $name = $parent->is_idea ? collect($child->brief_files ?? [])->first(fn (string $file): bool => IdeaPages::isRequest($file)) : null;
+        $request = $name === null ? null : collect(IdeaPages::requestsOf($parent))->firstWhere('filename', $name);
 
         if ($request !== null) {
             $child->forceFill(['idea_request' => $request->filename, 'idea_request_version' => $request->currentVersion()])->save();
