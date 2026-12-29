@@ -35,6 +35,15 @@ export function usageLine(server: Pick<Server, 'name' | 'awake' | 'awakeCap' | '
     return `${awake}, ${server.reviews === 0 ? 'no PR reviews' : plural(server.reviews, 'PR review', 'PR reviews')} running`;
 }
 
+/** The heading of one server's slots on the awake sandboxes card. */
+export function awakeGroupLabel(server: { name: string; takesThreads: boolean; reviews: number }): string {
+    return [
+        server.name === 'local' ? 'Main server' : server.name,
+        server.reviews === 0 ? null : plural(server.reviews, 'PR review', 'PR reviews'),
+        server.takesThreads ? null : 'takes no new threads',
+    ].filter((part) => part !== null).join(' · ');
+}
+
 function noAnswer(server: Pick<Server, 'unreachableSince'>, now?: Date): string {
     return server.unreachableSince === null ? 'No answer' : `No answer since ${formatWhen(server.unreachableSince, now)}`;
 }

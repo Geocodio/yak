@@ -716,6 +716,8 @@ export type ThreadWaiting = {
     ownSlotsCap: number | null;
     stoppableThreadId: string | null;
     awakeCap: number;
+    /** Set when the thread's next sandbox may go to more than one server. */
+    servers?: number;
     idleGraceMinutes: number;
     reason: 'person_share' | 'global_cap' | 'memory_floor' | null;
 };

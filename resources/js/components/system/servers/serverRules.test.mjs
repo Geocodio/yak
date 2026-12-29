@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cardMessage, copyWhen, drainParts, drainQuestion, failedNote, listLine, meterTone, shortList, stateBadge } from './serverRules.ts';
+import { awakeGroupLabel, cardMessage, copyWhen, drainParts, drainQuestion, failedNote, listLine, meterTone, shortList, stateBadge } from './serverRules.ts';
 
 const now = Date.parse('2026-03-02T09:30:00+00:00');
 const copy = (id, state, hour) => ({ id, state, at: `2026-03-02T${String(hour).padStart(2, '0')}:00:00+00:00` });
@@ -74,4 +74,10 @@ test('a drain says what it waits for, and nothing that is zero', () => {
     assert.deepEqual(drainParts({ working: 2, reviews: 1, idle: 5, held: [] }), ['2 turns still run', '1 PR review still runs', 'Yak saves and deletes 5 idle sandboxes']);
     assert.deepEqual(drainParts({ working: 1, reviews: 2, idle: 1, held: [] }), ['1 turn still runs', '2 PR reviews still run', 'Yak saves and deletes 1 idle sandbox']);
     assert.deepEqual(drainParts({ working: 0, reviews: 0, idle: 0, held: [] }), []);
+});
+
+test('the heading of a server on the awake card says when it takes no threads', () => {
+    assert.equal(awakeGroupLabel({ name: 'local', takesThreads: true, reviews: 0 }), 'Main server');
+    assert.equal(awakeGroupLabel({ name: 'runner-1', takesThreads: true, reviews: 1 }), 'runner-1 · 1 PR review');
+    assert.equal(awakeGroupLabel({ name: 'runner-2', takesThreads: false, reviews: 0 }), 'runner-2 · takes no new threads');
 });

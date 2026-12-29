@@ -108,7 +108,7 @@ export default function Servers({ telemetryBase, telemetryEnabled, mainService, 
                         )}
                         {hasOne && isAdmin && (
                             <p className="text-muted">
-                                You can add a server that only runs sandboxes. Yak runs PR reviews there.{' '}
+                                You can add a server that only runs sandboxes. Yak can run PR reviews and threads there.{' '}
                                 <a href={docs.addServer} target="_blank" rel="noopener noreferrer" className="text-accent-text underline">How to add a server</a>
                             </p>
                         )}

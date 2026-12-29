@@ -8,10 +8,12 @@ use App\Enums\SandboxServerState;
 use App\Enums\SandboxWarmupState;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
+use App\Enums\TemplateCopyStatus;
 use App\Enums\ThreadSandboxState;
 use App\Jobs\Middleware\LimitsConcurrentSetups;
 use App\Models\Repository;
 use App\Models\SandboxServer;
+use App\Models\SandboxTemplateCopy;
 use App\Models\SandboxWarmup;
 use App\Models\Thread;
 use App\Models\YakTask;
@@ -171,6 +173,27 @@ class SandboxPlacement
         usort($servers, fn (string $a, string $b): int => [$fullness[$a], $a === SandboxReference::LOCAL, $a] <=> [$fullness[$b], $b === SandboxReference::LOCAL, $b]);
 
         return $servers;
+    }
+
+    /**
+     * The servers that take new threads now, the main server first. A runner without a copy of any repository that may go
+     * there takes none yet.
+     *
+     * @return non-empty-list<string>
+     */
+    public function serversTakingThreads(): array
+    {
+        $runners = array_filter(array_keys($this->openRunners()), $this->holdsThreadTemplate(...));
+
+        return [SandboxReference::LOCAL, ...array_values($runners)];
+    }
+
+    private function holdsThreadTemplate(string $server): bool
+    {
+        $copied = SandboxTemplateCopy::query()->where('server', $server)->where('status', TemplateCopyStatus::Ready)->whereNotNull('repository_id')->pluck('repository_id');
+
+        return Repository::query()->withoutVisibilityScope()->whereKey($copied)->get()
+            ->contains(fn (Repository $repository): bool => ! $repository->hasDatasetVersion() && $this->copies->sourceFor($repository, $server) !== null);
     }
 
     /** Writes the chosen server to the task. Null when every server that may take it is full. */
@@ -396,13 +419,9 @@ class SandboxPlacement
      */
     private function threadRunners(string $repo): array
     {
-        $names = SandboxServer::query()
-            ->where('name', '!=', SandboxReference::LOCAL)
-            ->where('state', SandboxServerState::Active)
-            ->where('accepts_threads', true)
-            ->pluck('name');
+        $readings = $this->openRunners();
 
-        if ($names->isEmpty()) {
+        if ($readings === []) {
             return [];
         }
 
@@ -412,15 +431,28 @@ class SandboxPlacement
             return [];
         }
 
+        return array_filter($readings, fn (string $server): bool => $this->copies->sourceFor($repository, $server) !== null, ARRAY_FILTER_USE_KEY);
+    }
+
+    /**
+     * The runners that take new threads, whatever the repository, with their readings.
+     *
+     * @return array<string, HostReading>
+     */
+    private function openRunners(): array
+    {
+        $names = SandboxServer::query()
+            ->where('name', '!=', SandboxReference::LOCAL)
+            ->where('state', SandboxServerState::Active)
+            ->where('accepts_threads', true)
+            ->pluck('name');
+
         $readings = [];
 
         foreach ($names as $name) {
             $reading = $this->servers->reading($name);
 
-            if ($reading !== null
-                && ! $this->servers->isPaused($name)
-                && ! $this->capacity->isPoolUseOverWatermark($reading->poolUsedPercent())
-                && $this->copies->sourceFor($repository, $name) !== null) {
+            if ($reading !== null && ! $this->servers->isPaused($name) && ! $this->capacity->isPoolUseOverWatermark($reading->poolUsedPercent())) {
                 $readings[$name] = $reading;
             }
         }

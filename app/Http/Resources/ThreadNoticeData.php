@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\DataTransferObjects\SandboxReference;
 use App\Enums\EvictionReason;
 use App\Enums\RestoreStepName;
 use App\Enums\RestoreStepStatus;
@@ -20,6 +21,7 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\AccountConcurrency;
+use App\Services\Sandboxes\SandboxPlacement;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\PullRequests\HeldWork;
 use App\Services\Threads\Repos\RepositorySetupProgress;
@@ -89,7 +91,7 @@ final class ThreadNoticeData
                 ThreadBlockReason::AccountInvalid, ThreadBlockReason::AccountExpired => self::accountProblem($thread->blocked_reason, $accountName, $isOwnerOfAccount, $ownerFirstName),
                 ThreadBlockReason::UsageLimit => ['Usage limit reached', "{$sentenceAccountName} has used its Claude limit for now. Messages you send now start when the limit resets." . self::fallbackSentence($thread, $viewer)],
                 ThreadBlockReason::WaitingForAccount => ['Waiting for the account', "{$sentenceAccountName} is running its maximum number of turns. " . self::queuePositionSentence($thread) . 'Yak starts this one as soon as a slot frees up. Your message is saved and nothing needs doing.'],
-                ThreadBlockReason::WaitingForSandbox => ['Waiting for a free sandbox', 'All ' . (int) config('yak.threads.awake_cap') . ' thread sandboxes are in use. Yak stops a paused one after ' . (int) config('yak.threads.eviction_grace_minutes') . ' idle minutes and starts this one soon. Your message is saved and nothing needs doing.'],
+                ThreadBlockReason::WaitingForSandbox => ['Waiting for a free sandbox', self::allInUseSentence($thread) . ' Yak stops a paused one after ' . (int) config('yak.threads.eviction_grace_minutes') . ' idle minutes and starts this one soon. Your message is saved and nothing needs doing.'],
                 ThreadBlockReason::WaitingForRepository, ThreadBlockReason::RepositorySetupFailed => ['Waiting for repository setup', RepositorySetupProgress::waitingNotice(Repository::query()->where('slug', $thread->repo)->first(), $thread->repo)],
                 ThreadBlockReason::RepositoryBecamePublic => RepositoryMix::isRefusedSubThread($thread)
                     ? ['This sub-thread cannot work here', RepositoryMix::SUB_THREADS_STAY]
@@ -430,7 +432,15 @@ final class ThreadNoticeData
         }
 
         $capacity = app(SandboxCapacity::class);
-        $awake = $capacity->awakeSlots();
+        $servers = app(SandboxPlacement::class)->serversFor($thread);
+        $ownerId = $thread->effectiveOwnerUserId();
+        $ownCap = (int) config('yak.threads.person_awake_cap');
+        $ownUsed = $ownerId !== null ? $capacity->awakeCountFor($ownerId) : null;
+        $reason = $capacity->needsEviction($thread);
+        $isShareFull = $reason === EvictionReason::PersonShare && $ownUsed !== null && $ownCap > 0 && $ownUsed >= $ownCap;
+        // A share counts over all servers, so its card also lists the sandboxes of the owner on the other ones.
+        $awake = $capacity->awakeSlots()->filter(fn (Thread $slot): bool => in_array($slot->sandboxServer(), $servers, true)
+            || ($isShareFull && (int) $slot->getAttribute('effective_owner_id') === $ownerId));
         $startedAt = TaskRun::query()->withoutGlobalScope(VisibleTaskRunScope::class)->whereIn('thread_id', $awake->pluck('id'))->where('turn_state', TurnState::Running)->pluck('started_at', 'thread_id');
         $slots = [];
 
@@ -443,14 +453,30 @@ final class ThreadNoticeData
             ->where('blocked_at', '<=', $thread->blocked_at)
             ->count();
 
-        $ownerId = $thread->effectiveOwnerUserId();
-        $ownCap = (int) config('yak.threads.person_awake_cap');
-        $ownUsed = $ownerId !== null ? $capacity->awakeCountFor($ownerId) : null;
-        $reason = $capacity->needsEviction($thread);
-        $isShareFull = $reason === EvictionReason::PersonShare && $ownUsed !== null && $ownCap > 0 && $ownUsed >= $ownCap;
         $stoppable = $isShareFull && $viewer !== null && $ownerId === $viewer->id ? $capacity->evictionCandidate($thread, EvictionReason::PersonShare) : null;
 
-        return self::waitingProps($position, $turnsRunning, $turnsLimit, $accountName, $slots, $isShareFull ? $ownUsed : null, $isShareFull ? $ownCap : null, $stoppable?->public_id, $reason);
+        return [
+            ...self::waitingProps($position, $turnsRunning, $turnsLimit, $accountName, $slots, $isShareFull ? $ownUsed : null, $isShareFull ? $ownCap : null, $stoppable?->public_id, $reason),
+            'awakeCap' => $capacity->awakeCapFor($thread),
+            ...(count($servers) > 1 ? ['servers' => count($servers)] : []),
+        ];
+    }
+
+    /** Names the servers only when more than one of them takes threads, or the thread is tied to another one. */
+    private static function allInUseSentence(Thread $thread): string
+    {
+        $placement = app(SandboxPlacement::class);
+        $servers = $placement->serversFor($thread);
+        $places = app(SandboxCapacity::class)->awakeCapFor($thread);
+
+        $where = match (true) {
+            count($servers) > 1 => ' sandboxes on ' . count($servers) . ' servers',
+            $servers[0] !== SandboxReference::LOCAL => " sandboxes on {$servers[0]}",
+            count($placement->serversTakingThreads()) > 1 => ' sandboxes on the main server',
+            default => ' thread sandboxes',
+        };
+
+        return "All {$places}{$where} are in use.";
     }
 
     /**

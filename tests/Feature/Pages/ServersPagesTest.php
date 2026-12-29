@@ -104,6 +104,8 @@ it('saves the page of one server', function (): void {
 it('saves all servers', function (): void {
     savedCopies('runner-1');
     savedCopies('runner-2');
+    SandboxServer::factory()->create(['name' => 'runner-1', 'accepts_threads' => true, 'awake_cap' => 14]);
+    Thread::factory()->create(['owner_user_id' => $this->jane->id, 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_host' => 'runner-1', 'sandbox_container' => 'yak-thread-9']);
 
     savedServers('servers');
 });

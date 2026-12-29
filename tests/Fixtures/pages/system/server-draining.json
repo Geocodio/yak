@@ -25,7 +25,7 @@
             "needsYou": [],
             "threads": [
                 {
-                    "id": "rtrmb9wa",
+                    "id": "gtr1md3e",
                     "title": "Et autem sint laboriosam.",
                     "repo": "acme/widgets",
                     "workType": "change",
@@ -311,7 +311,7 @@
         ],
         "selected": "runner-1",
         "awakeSlots": {
-            "total": 10,
+            "total": 13,
             "used": 6,
             "perPersonCap": 5,
             "people": [
@@ -324,6 +324,28 @@
                     "name": "Jane Cooper",
                     "initials": "JC",
                     "awake": 1
+                }
+            ],
+            "servers": [
+                {
+                    "name": "local",
+                    "places": 10,
+                    "used": 3,
+                    "takesThreads": true,
+                    "reviews": 0,
+                    "tiles": [
+                        0,
+                        0,
+                        1
+                    ]
+                },
+                {
+                    "name": "runner-1",
+                    "places": 3,
+                    "used": 3,
+                    "takesThreads": false,
+                    "reviews": 1,
+                    "tiles": []
                 }
             ]
         },
@@ -390,7 +412,7 @@
                     {
                         "id": 7,
                         "title": "Fix the invoice export",
-                        "url": "/threads/a08tcd6s",
+                        "url": "/threads/yfewtfr2",
                         "reason": "Yak could not push its work: the branch is protected. Yak tries again every hour."
                     }
                 ]
@@ -398,7 +420,7 @@
         }
     },
     "url": "/system/servers/runner-1",
-    "version": "57678265f49b9e1c038d7fb28bd33233",
+    "version": "b1bbd3c9ffd26e4e4e00e0b404e3583d",
     "sharedProps": [
         "errors",
         "userActionRuns",

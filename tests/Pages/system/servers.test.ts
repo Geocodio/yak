@@ -37,6 +37,7 @@ test('one server shows its values, charts and log, without tabs, list or the wor
     await expect(page.getByTestId('server-tabs')).toHaveCount(0);
     await expect(page.getByTestId('server-local')).toHaveCount(0);
     await expect(page.getByTestId('awake-sandboxes')).toBeVisible();
+    await expect(card(page)).toContainText('You can add a server that only runs sandboxes. Yak can run PR reviews and threads there.');
     await expect(card(page).getByRole('link', { name: 'How to add a server' })).toHaveAttribute('href', /#add-a-sandbox-server$/);
     await expect.poll(asked).toEqual(['main-server-log', 'server-cpu local', 'server-disk local', 'server-memory local', 'server-network local', 'system-filesystem Yak', 'system-memory Yak', 'yak-app-disk']);
     expect(await page.locator('body').innerText()).not.toMatch(/runner/i);
@@ -50,6 +51,18 @@ test('the awake sandboxes card says who holds the slots and who is at their shar
     await expect(page.getByTestId('awake-sandboxes-summary')).toContainText('3 of 10 slots in use, 7 free');
     await expect(page.getByTestId('awake-sandboxes-at-share')).toContainText('Their next sandbox waits');
     await expect(page.getByTestId('awake-sandboxes-cap')).toContainText('Admins only');
+});
+
+test('the awake sandboxes card groups the slots by server', async ({ yak, page }) => {
+    await yak.open('system/servers', (props) => {
+        Object.assign(props.awakeSlots.servers[1], { reviews: 3 });
+    });
+
+    await expect(page.getByTestId('awake-server-local')).toContainText('Main server');
+    await expect(page.getByTestId('awake-server-local').getByTestId('slot-used')).toHaveCount(3);
+    await expect(page.getByTestId('awake-server-runner-1')).toContainText('runner-1 · 3 PR reviews');
+    await expect(page.getByTestId('awake-server-runner-1').getByTestId('slot-free')).toHaveCount(13);
+    await expect(page.getByTestId('awake-sandboxes-summary')).toHaveText('4 of 24 places in use, 20 free');
 });
 
 test('a tab keeps the time window', async ({ yak, page }) => {
@@ -86,7 +99,7 @@ test('lists all servers, with one chart per measure, and counts the PR reviews o
     await yak.open('system/servers');
 
     await expect(page.getByTestId('server-local')).toContainText('3 of 10 sandboxes awake');
-    await expect(page.getByTestId('server-runner-1')).toContainText('0 of 10 sandboxes awake, no PR reviews running');
+    await expect(page.getByTestId('server-runner-1')).toContainText('1 of 14 sandboxes awake, no PR reviews running');
     await expect(page.getByTestId('awake-sandboxes')).toBeVisible();
     await expect.poll(asked).toEqual(['servers-awake', 'servers-cpu', 'servers-disk', 'servers-memory', 'servers-network-in', 'servers-network-out']);
     await expect(page.locator('[data-testid="system-nav"] a[href="/system/servers"]')).toHaveAttribute('aria-current', 'page');
