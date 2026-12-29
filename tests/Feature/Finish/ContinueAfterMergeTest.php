@@ -254,6 +254,28 @@ it('starts nothing after the person chose to close the thread, also when the run
         ->and(($this->lines)())->toBe([]);
 });
 
+it('goes on after the last merge although another pull request was closed without a merge before it', function () {
+    $closed = ($this->pullRequest)(8);
+    $last = ($this->pullRequest)(7);
+    app(RecordPullRequestOutcome::class)->record((string) $closed->pull_request_url, merged: false);
+
+    ($this->merge)($last);
+
+    expect(($this->lines)())->toHaveCount(1);
+});
+
+it('goes on after the merge of the next pull request, although the person closed the thread at the one before it', function () {
+    $row = ($this->pullRequest)(7, ['merge_keeps_open' => null, 'merge_waits_for_message' => true, 'pull_request_state' => 'merged', 'pull_request_closed_at' => now(), 'last_pushed_sha' => 'aaa111']);
+    $this->travel(5)->seconds();
+
+    $row->recordPush($this->thread, 'bbb222');
+    expect($row->refresh()->pull_request_number)->toBeNull();
+    $row->forceFill(['pull_request_url' => 'https://github.com/acme/repo-7/pull/9', 'pull_request_number' => 9, 'pull_request_state' => 'open'])->save();
+    ($this->merge)($row);
+
+    expect(($this->lines)())->toHaveCount(1);
+});
+
 it('starts nothing for a merge of an earlier release, which promised to wait for a message', function () {
     $child = Thread::factory()->child($this->thread)->create();
     ($this->pullRequest)(7, ['merge_keeps_open' => true, 'pull_request_state' => 'merged', 'pull_request_closed_at' => now()]);
