@@ -1,0 +1,41 @@
+<?php
+
+use App\Enums\RepositoryPermission;
+use App\Models\Repository;
+use App\Models\User;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+
+test('a review of a repository that the person cannot open answers like a missing one', function (string $method, string $name, array $parameters = [], array $payload = []): void {
+    Queue::fake();
+    config(['yak.review_app.enabled' => true, 'yak.channels.github.installation_id' => 7]);
+    askGitHubWhoOpensRepositories();
+    $secret = Repository::factory()->create(['slug' => 'acme/secret']);
+    $member = User::factory()->create();
+    $stranger = User::factory()->create();
+    letOpen($secret, RepositoryPermission::Write, $member);
+    letOpen(Repository::factory()->create(['slug' => 'acme/open']), RepositoryPermission::Write, $stranger);
+
+    $this->actingAs($member)->getJson(route('reviews.questions.index', ['repoSlug' => 'acme/secret', 'number' => 7]))->assertOk();
+
+    $answers = collect(['acme/secret', 'acme/missing'])->map(fn (string $slug) => $this->actingAs($stranger)
+        ->json($method, route("reviews.{$name}", ['repoSlug' => $slug, 'number' => 7, ...$parameters]), $payload)
+        ->assertNotFound()->json('message'));
+
+    expect($answers[0])->toBe($answers[1]);
+    Queue::assertNothingPushed();
+})->with([
+    ['GET', 'questions.index'],
+    ['POST', 'questions.store', [], ['question' => 'Why?', 'place' => 'all', 'send_key' => (string) Str::uuid()]],
+    ['POST', 'comments.store', [], ['body' => 'Rename this.', 'place' => 'code:app/Remind.php:RIGHT:4']],
+    ['GET', 'comments.show', ['run' => 1]],
+    ['GET', 'app.show'],
+    ['POST', 'app.open'],
+    ['POST', 'app.restart'],
+    ['GET', 'app.frame'],
+    ['POST', 'app.choose', [], ['set' => 1, 'key' => 'one', 'side' => 'head']],
+    ['POST', 'app.cases.store', [], ['request' => 'An empty cart']],
+    ['DELETE', 'app.cases.destroy', ['set' => 1]],
+    ['POST', 'app.fix'],
+    ['POST', 'video.record'],
+]);
