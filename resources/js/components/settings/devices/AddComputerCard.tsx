@@ -7,7 +7,7 @@ export function AddComputerCard({ heading }: { heading: string }) {
     const guideUrl = useDocsUrl('teleport/');
 
     return (
-        <Card className="p-5" data-testid="add-computer">
+        <Card id="add-computer" className="p-5" data-testid="add-computer">
             <div className="flex flex-col gap-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>

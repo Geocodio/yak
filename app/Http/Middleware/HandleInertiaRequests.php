@@ -31,6 +31,12 @@ use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
 {
+    /** The pages in the list of Settings, whose rows show live counts, and the pages that the phone's drawer lists above them. */
+    private const PAGES_WITH_COUNTS = [
+        'settings/*', 'prompts', 'prompts/*', 'skills', 'channels', 'repos', 'repos/*', 'pr-reviews', 'pr-reviews/*', 'deployments', 'deployments/*',
+        'analytics', 'costs', 'usage', 'health', 'system', 'system/*', 'threads/log', 'ideas', 'automations', 'automations/*', 'observations',
+    ];
+
     /**
      * The root template that's loaded on the first page visit.
      *
@@ -153,7 +159,7 @@ class HandleInertiaRequests extends Middleware
                 'activeTaskCount' => $user === null ? 0 : YakTask::query()->whereIn('status', TaskStatus::activeValues())->count(),
                 'needsYouCount' => $user instanceof User ? NeedsYouCount::for($user, $threadList()['needsYouCount'] ?? null) : 0,
             ])->fresh($isSidebarSent),
-            'operationsPanel' => fn () => ! $isEmbed && $user instanceof User && $request->is('repos', 'repos/*', 'deployments', 'deployments/*', 'pr-reviews', 'pr-reviews/*', 'observations', 'observations/*', 'automations', 'automations/*', 'ideas')
+            'operationsPanel' => fn () => ! $isEmbed && $user instanceof User && $request->is(...self::PAGES_WITH_COUNTS)
                 ? OperationsPanelData::for($user)
                 : null,
             'setup' => fn () => ! $isEmbed && $user instanceof User ? SetupData::for($user) : null,

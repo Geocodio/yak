@@ -184,7 +184,7 @@ test.describe('on a phone', () => {
         await yak.open(everyState);
         await page.getByTestId('mobile-nav-trigger').click();
 
-        await expect(page.getByTestId('section-panel-operations').getByRole('link', { name: 'Ideas' })).toHaveAttribute('href', '/ideas');
+        await expect(page.getByTestId('section-panel-settings').getByRole('link', { name: 'Ideas' })).toHaveAttribute('href', '/ideas');
     });
 });
 

@@ -3,6 +3,7 @@ import { Button } from '@geocodio/console-ui';
 import type { ReactNode } from 'react';
 import { Card } from '@/components/accounts/AccountsSection';
 import { DeepReviewFields } from '@/components/settings/DeepReviewFields';
+import { AppLayout } from '@/layouts/AppLayout';
 import { SettingsLayout } from '@/layouts/SettingsLayout';
 import prReview from '@/routes/settings/pr-review';
 import type { PageProps } from '@/types/shared';
@@ -16,7 +17,7 @@ export default function PrReview({ deepReview }: Props) {
 
     return (
         <>
-            <Head title="PR review settings" />
+            <Head title="Review rules" />
             <form
                 className="flex flex-col gap-4 text-[13px]"
                 onSubmit={(event) => {
@@ -49,4 +50,4 @@ export default function PrReview({ deepReview }: Props) {
     );
 }
 
-PrReview.layout = (page: ReactNode) => <SettingsLayout slug="pr-review">{page}</SettingsLayout>;
+PrReview.layout = (page: ReactNode) => <AppLayout><SettingsLayout slug="pr-review">{page}</SettingsLayout></AppLayout>;

@@ -1,6 +1,6 @@
 # Automations
 
-An automation is work that Yak starts by itself: at a time, when another tool calls it, or when a number from a connection looks wrong. You get a thread only when it matters. Use the Automations page (Operations > Automations) to set one up, turn it on and off, and see what it did.
+An automation is work that Yak starts by itself: at a time, when another tool calls it, or when a number from a connection looks wrong. You get a thread only when it matters. Use the Automations page (the lightning bolt in the sidebar) to set one up, turn it on and off, and see what it did.
 
 ![The Automations page with the built-in jobs and the automations that people set up](screenshot-automations.png)
 
