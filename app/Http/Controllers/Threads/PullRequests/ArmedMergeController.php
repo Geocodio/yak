@@ -21,7 +21,8 @@ use Illuminate\Support\Facades\Gate;
 
 /**
  * "Merge when ready" of the PR menu and the armed merge card: arm, cancel, and "Ask Yak to address it". None of
- * them calls GitHub; the check runs in a queued job as the person who armed the merge.
+ * them calls GitHub; the check runs in a queued job as the person who armed the merge. The card of a pull request outside
+ * the thread names the armed merge instead of a row of the thread.
  */
 class ArmedMergeController extends Controller
 {
@@ -37,10 +38,32 @@ class ArmedMergeController extends Controller
     public function destroy(Request $request, Thread $thread, int $row, MergeOrder $mergeOrder, ArmedMerges $armedMerges): JsonResponse
     {
         [$user, $pullRequest] = $this->start($request, $thread, $row, $mergeOrder, needsToken: false);
-        $armed = $this->openOf($pullRequest);
+        $armed = $armedMerges->openFor([$pullRequest->id])->get($pullRequest->id) ?? abort(404);
+        $armedMerges->cancelAll($pullRequest, $user);
+
+        return response()->json(ArmedMergeData::for($armed->refresh()));
+    }
+
+    public function destroyOutside(Request $request, Thread $thread, int $armedMerge, ArmedMerges $armedMerges): JsonResponse
+    {
+        $user = $this->driver($request, $thread);
+        $armed = $this->outside($thread, $armedMerge);
         $armedMerges->cancel($armed, $user);
 
         return response()->json(ArmedMergeData::for($armed->refresh()));
+    }
+
+    /** "Merge anyway" on a pull request outside the thread. */
+    public function rearmOutside(ArmMergeRequest $request, Thread $thread, int $armedMerge, ArmedMerges $armedMerges): JsonResponse
+    {
+        $user = $this->driver($request, $thread);
+        $this->requireToken($user);
+        $armed = $this->outside($thread, $armedMerge);
+        $row = $armed->pullRequest() ?? abort(404);
+        // The click is about this card, whoever asked for its merge.
+        $armedMerges->move($armed, 'cancelled', 'replaced', by: $user, notify: false);
+
+        return response()->json(ArmedMergeData::for($armedMerges->arm($thread, $row, $user, (string) $request->validated('head_sha'), $armed->method, 'thread', keepsOpen: $armed->keeps_open)), 201);
     }
 
     /**
@@ -50,7 +73,7 @@ class ArmedMergeController extends Controller
     public function address(Request $request, Thread $thread, int $row, MergeOrder $mergeOrder, ArmedMerges $armedMerges, ThreadMessageSender $sender): JsonResponse
     {
         [$user, $pullRequest] = $this->start($request, $thread, $row, $mergeOrder);
-        $armed = $this->openOf($pullRequest);
+        $armed = $armedMerges->openFor([$pullRequest->id])->get($pullRequest->id) ?? abort(404);
         abort_if($armed->state === 'armed', 422, 'This merge is not paused or held.');
 
         try {
@@ -91,9 +114,26 @@ class ArmedMergeController extends Controller
         return "{$ask} Yak merges the commit you push next as me once its checks pass. If nothing needs to change, say so and push nothing: the merge then goes ahead on the current commit.";
     }
 
-    private function openOf(ThreadRepository $row): ArmedMerge
+    private function outside(Thread $thread, int $id): ArmedMerge
     {
-        return ArmedMerge::query()->open()->where('thread_repository_id', $row->id)->latest('id')->first() ?? abort(404);
+        $armed = ArmedMerge::query()->open()->where('thread_id', $thread->id)->find($id) ?? abort(404);
+        abort_unless($armed->isOutside(), 404);
+
+        return $armed;
+    }
+
+    private function driver(Request $request, Thread $thread): User
+    {
+        // A hidden thread answers exactly like a missing one.
+        abort_unless(Gate::allows('view', $thread), 404);
+        Gate::authorize('drive', $thread);
+
+        return $request->user() ?? abort(401);
+    }
+
+    private function requireToken(User $user): void
+    {
+        abort_if($user->github_access_token === null, 422, 'Connect your GitHub account first: Yak merges as you.');
     }
 
     /**
@@ -101,14 +141,13 @@ class ArmedMergeController extends Controller
      */
     private function start(Request $request, Thread $thread, int $row, MergeOrder $mergeOrder, bool $needsToken = true): array
     {
-        // A hidden thread answers exactly like a missing one.
-        abort_unless(Gate::allows('view', $thread), 404);
-        Gate::authorize('drive', $thread);
-
-        $user = $request->user() ?? abort(401);
+        $user = $this->driver($request, $thread);
         $pullRequest = $mergeOrder->forThread($thread)->first(fn (ThreadRepository $candidate): bool => $candidate->id === $row && $candidate->hasOpenPullRequest());
         abort_if($pullRequest === null, 404);
-        abort_if($needsToken && $user->github_access_token === null, 422, 'Connect your GitHub account first: Yak merges as you.');
+
+        if ($needsToken) {
+            $this->requireToken($user);
+        }
 
         return [$user, $pullRequest];
     }
