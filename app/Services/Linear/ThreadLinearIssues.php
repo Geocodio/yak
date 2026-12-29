@@ -3,6 +3,7 @@
 namespace App\Services\Linear;
 
 use App\DataTransferObjects\LinearIssueSnapshot;
+use App\Jobs\Projects\FollowLinearProjectJob;
 use App\Models\Thread;
 use App\Models\ThreadLinearIssue;
 use App\Models\User;
@@ -40,7 +41,7 @@ class ThreadLinearIssues
      */
     public function link(Thread $thread, LinearIssueSnapshot $issue, string $origin, ?User $by, ?string $agentSessionId = null, array $extraAttributes = []): ThreadLinearIssue
     {
-        return ThreadLinearIssue::query()->firstOrCreate(
+        $row = ThreadLinearIssue::query()->firstOrCreate(
             ['thread_id' => $thread->rootThread()->id, 'linear_issue_id' => $issue->id],
             [
                 'identifier' => $issue->identifier,
@@ -55,9 +56,18 @@ class ThreadLinearIssues
                 'origin' => $origin,
                 'linked_by_user_id' => $by?->id,
                 'refreshed_at' => now(),
+                'is_project_unread' => true,
                 ...$extraAttributes,
             ],
         );
+
+        // The project of the newest ticket is the project of the thread. A queue that is down never loses the ticket:
+        // the regular look at Linear finds the row unread.
+        if ($row->wasRecentlyCreated) {
+            rescue(fn () => FollowLinearProjectJob::dispatch($row->id)->afterCommit());
+        }
+
+        return $row;
     }
 
     public function unlink(ThreadLinearIssue $row): void

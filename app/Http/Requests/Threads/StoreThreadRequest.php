@@ -6,6 +6,7 @@ use App\Enums\EffortLevel;
 use App\Enums\RepositoryRole;
 use App\Enums\ThreadStatus;
 use App\Enums\ThreadVisibility;
+use App\Models\Project;
 use App\Models\Repository;
 use App\Models\TaskAttachment;
 use App\Models\Thread;
@@ -52,8 +53,28 @@ class StoreThreadRequest extends FormRequest
                     $fail('Only a closed thread that you can see can be followed up.');
                 }
             }],
+            'project' => ['nullable', 'string', 'size:8', 'exists:projects,public_id', function (string $attribute, mixed $value, Closure $fail): void {
+                // Such a thread carries a private conversation forward, and a project is for the whole team.
+                if (Thread::query()->visibleTo($this->user())->where('public_id', (string) $this->input('follows'))->first()?->isPrivate() === true) {
+                    $fail('A thread that goes on from a private one stays private, so it cannot start in a project.');
+                }
+            }],
             ...TaskAttachment::rules(),
         ];
+    }
+
+    /**
+     * The project the thread starts in: the picked one, else the one of the team thread it goes on from.
+     */
+    public function project(?Thread $follows): ?Project
+    {
+        $picked = $this->validated('project');
+
+        return match (true) {
+            $picked !== null => Project::query()->where('public_id', $picked)->first(),
+            $this->has('project') || $follows === null || $follows->isPrivate() => null,
+            default => $follows->currentProject(),
+        };
     }
 
     public function isIdea(): bool
@@ -78,6 +99,6 @@ class StoreThreadRequest extends FormRequest
     /** @return array<string, string> */
     public function messages(): array
     {
-        return TaskAttachment::messages();
+        return [...TaskAttachment::messages(), 'project.exists' => 'That project does not exist any more. Pick another one.'];
     }
 }

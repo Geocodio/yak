@@ -21,6 +21,8 @@ use App\Enums\ThreadState;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
+use App\Http\Resources\Projects\ProjectRefData;
+use App\Http\Resources\Projects\SidebarProjectsData;
 use App\Http\Resources\Redesign\PullRequestLinkData;
 use App\Http\Resources\ThreadOriginData;
 use App\Http\Resources\ThreadReviewsData;
@@ -70,6 +72,8 @@ use Illuminate\Support\Str;
  * `takenOver: bool` and `canClose: bool` (whether the sub-thread is open and the viewer may close it, as the close route decides); a root row has none of them.
  *
  * An open root row the viewer snoozed also has `snoozedUntil: string`. With `withSidebarExtras` those rows are in `snoozed`, soonest back first, instead of the other lists, and the badge leaves them out; elsewhere they stay where they were.
+ *
+ * A root row in a project also has `project`: the project as {@see ProjectRefData} says it. With `withSidebarExtras` the response has `projects`: the viewer's own ones for the sidebar, {@see SidebarProjectsData}.
  *
  * With `withSidebarExtras`, each pull request of a row also has `review`: the glyph of its review (`array{tone: 'fail'|'warn'|'ok'|null, mustFix: int, activity: 'running'|'held'|'limit'|null}`), or null when there is nothing to show. An open root row also has `startedAt: ?string`, which open threads are sorted by.
  *
@@ -166,11 +170,12 @@ class ThreadList
         // Only the web sidebar has a place for snoozed threads, so only there they leave the lists and the badge.
         $isAwake = fn (array $row): bool => ! $withSidebarExtras || ! isset($row['snoozedUntil']);
         // The badge counts the viewer's whole Mine set, whatever tab, search or filter is showing.
-        $attentionCount = match (true) {
-            ! $isOtherTab => self::attentionCountOf($rows, $isAwake),
-            $mineRoots !== null => self::attentionCountOf(self::withFailuresGrouped(self::mineRowsOf($builtRows, $roots->concat($extraRoots), $mineRoots)), $isAwake),
-            default => self::attentionCountOf(self::withFailuresGrouped(self::rows(self::mineRoots($user, $quietIdeaIds), $user)), $isAwake),
+        $mineRows = match (true) {
+            ! $isOtherTab => $rows,
+            $mineRoots !== null => self::mineRowsOf($builtRows, $roots->concat($extraRoots), $mineRoots),
+            default => self::rows(self::mineRoots($user, $quietIdeaIds), $user),
         };
+        $attentionCount = self::attentionCountOf($isOtherTab ? self::withFailuresGrouped($mineRows) : $mineRows, $isAwake);
         // They wait for anybody, so neither count includes them.
         $needsOwner = $hasOwnerGroup ? self::needsOwnerRows(array_slice($builtRows, $roots->count()), $extraRoots, $user) : [];
         $facets = self::withPickedKeys(self::facets([...$rows, ...$needsOwner], $user, withNoOwner: $withSidebarExtras), $sources, $starters, $repos);
@@ -241,6 +246,10 @@ class ThreadList
         if ($withSidebarExtras && $filter === ThreadListFilter::Mine && $searchText === '') {
             $response['merged'] = array_values(array_map(self::withoutListKeys(...), array_filter(self::rows(self::recentlyMergedRoots($user), $user), $isPicked)));
             $response['unthreadedPullRequests'] = self::unthreadedPullRequests($user);
+        }
+
+        if ($withSidebarExtras) {
+            $response['projects'] = SidebarProjectsData::for($user, array_filter($mineRows, $isAwake));
         }
 
         if ($needsOwner !== []) {
@@ -593,7 +602,7 @@ class ThreadList
         }
 
         $all = $roots->concat($roots->flatMap(fn (Thread $root) => $root->children));
-        (new EloquentCollection($all->all()))->loadMissing(['ownerDevice.user:id,name', 'owner:id,name']);
+        (new EloquentCollection($all->all()))->loadMissing(['ownerDevice.user:id,name', 'owner:id,name', 'project']);
         $runs = self::runsFor($all);
         $seen = ThreadView::query()
             ->where('user_id', $user->id)
@@ -679,6 +688,10 @@ class ThreadList
             } elseif ($isBackFromSnooze) {
                 $row['isUnread'] = true;
                 $row['stateLine'] = $row['needsYouReason'] === null ? 'Back from snooze' : $row['stateLine'];
+            }
+
+            if ($root->project !== null) {
+                $row['project'] = ProjectRefData::for($root->project);
             }
 
             if ($withSidebarExtras && $root->isOpen()) {

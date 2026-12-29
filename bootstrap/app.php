@@ -176,7 +176,7 @@ return Application::configure(basePath: dirname(__DIR__))
         });
         $exceptions->render(function (ThreadActionRefused $e, Request $request) {
             if (ClientApi::for($request) === null) {
-                if (! $request->routeIs('threads.*')) {
+                if (! $request->routeIs('threads.*', 'projects.*')) {
                     return null;
                 }
 

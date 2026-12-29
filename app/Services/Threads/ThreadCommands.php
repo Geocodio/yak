@@ -8,6 +8,7 @@ use App\Enums\ThreadKind;
 use App\Mcp\YakToolCatalog;
 use App\Models\ClaudeAccount;
 use App\Models\Thread;
+use App\Prompts\ProjectRules;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\Connections\ThreadConnections;
 use App\Services\IncusSandboxManager;
@@ -145,6 +146,8 @@ class ThreadCommands
             'append_system_prompt' => $appendSystemPrompt,
             'runner_pushable_repositories' => $thread->prompt_pushable_repositories ?? [],
             'runner_connections_fingerprint' => app(ThreadConnections::class)->fingerprint($thread, $connections),
+            // A sub-thread keeps the prompt it was given, so what its session was told of the project stays as recorded.
+            ...$thread->isChild() ? [] : ['runner_project_fingerprint' => ProjectRules::fingerprint(ProjectRules::text($thread))],
         ])->save();
     }
 

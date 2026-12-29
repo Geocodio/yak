@@ -13,6 +13,7 @@ use App\Models\ThreadConnectionUse;
 use App\Models\ThreadParticipant;
 use App\Models\ThreadShare;
 use App\Models\User;
+use App\Services\Projects\ProjectMoves;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadSharing;
@@ -301,6 +302,7 @@ class ConnectionSensitivity
 
         $keep = $this->peopleWhoKeep($root, $connection, $person);
         $root->forceFill(['visibility' => ThreadVisibility::Private, 'owner_user_id' => $ownerId])->save();
+        app(ProjectMoves::class)->leaveBecausePrivate($root);
 
         foreach ($keep->where('id', '!=', $ownerId) as $member) {
             ThreadShare::query()->firstOrCreate(['thread_id' => $root->id, 'user_id' => $member->id]);

@@ -76,6 +76,8 @@ use Illuminate\Support\Str;
  * @property array{memory_limit: ?string, note: string, occurrence: int, stopped?: bool}|null $oom_restart
  * @property string|null $sandbox_ip
  * @property int|null $owner_user_id
+ * @property int|null $project_id the project of a main thread; a sub-thread is in the project of its main thread
+ * @property string|null $runner_project_fingerprint what the live runner knows of the project, see ProjectRules::fingerprint()
  * @property int|null $parent_thread_id
  * @property string|null $spawn_key
  * @property int|null $root_thread_id
@@ -1028,6 +1030,24 @@ class Thread extends Model
     }
 
     /**
+     * @return BelongsTo<Project, $this>
+     */
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class);
+    }
+
+    /**
+     * The project of the whole family, which hangs on the main thread.
+     */
+    public function currentProject(): ?Project
+    {
+        $projectId = $this->rootThread()->project_id;
+
+        return $projectId === null ? null : Project::query()->find($projectId);
+    }
+
+    /**
      * The top of this thread's stack; the thread itself when it has no parent.
      */
     public function rootThread(): self
@@ -1070,7 +1090,7 @@ class Thread extends Model
      */
     protected function threadStateColumns(): array
     {
-        return ['status', 'owner_side', 'owner_device_id', 'blocked_reason', 'sandbox_state', 'last_activity_at', 'last_pull_request_event_at', 'closed_at', 'close_reason', 'current_step', 'title', 'owner_user_id', 'queued_for_slot_at', 'start_requested_at', 'stack_stopped_at', 'queue_paused_reason', 'unpushed_commits_error', 'publish_acknowledged_at', 'idea_let_go_at', 'idea_rested_at', 'idea_wakes_at'];
+        return ['status', 'owner_side', 'owner_device_id', 'blocked_reason', 'sandbox_state', 'last_activity_at', 'last_pull_request_event_at', 'closed_at', 'close_reason', 'current_step', 'title', 'owner_user_id', 'queued_for_slot_at', 'start_requested_at', 'stack_stopped_at', 'queue_paused_reason', 'unpushed_commits_error', 'publish_acknowledged_at', 'idea_let_go_at', 'idea_rested_at', 'idea_wakes_at', 'project_id'];
     }
 
     protected function threadIdForStates(): ?int

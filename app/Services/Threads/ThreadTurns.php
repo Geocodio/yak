@@ -30,12 +30,14 @@ use App\Models\ThreadComment;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Prompts\ProjectRules;
 use App\Services\Automations\AutomationOutcomes;
 use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Connections\ConnectionReadyTurn;
 use App\Services\Connections\ThreadConnections;
 use App\Services\Devices\ShortLockWait;
+use App\Services\Projects\ProjectSandbox;
 use App\Services\Remote\ActionRuns;
 use App\Services\Stacks\ResearchChildRunner;
 use App\Services\TaskAttachmentStager;
@@ -622,9 +624,19 @@ class ThreadTurns
     }
 
     /**
-     * The run's prompt followed by the files its message carried, pushed into the sandbox.
+     * What changed in the project since the session last heard of it, the run's prompt, and the files its message
+     * carried, pushed into the sandbox. The caller saves the thread.
      */
     private function promptWithAttachments(Thread $thread, TaskRun $run): string
+    {
+        $fileNews = app(ProjectSandbox::class)->bringUpToDate($thread);
+        $news = array_filter([ProjectRules::update($thread), $fileNews === null ? null : "[Yak: {$fileNews}]"]);
+        $prompt = $this->ownPromptWithAttachments($thread, $run);
+
+        return $news === [] ? $prompt : implode("\n\n", [...$news, $prompt]);
+    }
+
+    private function ownPromptWithAttachments(Thread $thread, TaskRun $run): string
     {
         $attachments = ThreadTurnMessage::query()->where('uuid', $run->prompt_uuid)->first()?->attachments->all() ?? [];
         $prompt = (string) $run->prompt;
