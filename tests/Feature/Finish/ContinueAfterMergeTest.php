@@ -7,6 +7,8 @@ use App\Enums\RepositoryRole;
 use App\Enums\SteeringMode;
 use App\Enums\TaskRunKind;
 use App\Enums\ThreadOwnerSide;
+use App\Enums\TurnMessageKind;
+use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Jobs\Threads\RefreshSiblingBlocksJob;
 use App\Models\ArmedMerge;
@@ -252,6 +254,21 @@ it('says nothing in a thread that works on a computer, where no turn starts', fu
 
     expect(($this->turns)())->toBe($before)->and(($this->lines)())->toBe([]);
 });
+
+it('goes on after an answer or a note of Yak that reached the running turn after the merge', function (array $message) {
+    $this->mock(UnpushedCommits::class)->shouldReceive('pushAfterTurn');
+    $turn = recapAsk($this->thread, $this->priya, 'Check the page');
+    ($this->merge)(($this->pullRequest)(7));
+    $this->travel(5)->seconds();
+    ThreadTurnMessage::factory()->create(['task_run_id' => $turn->id, 'kind' => TurnMessageKind::Steer, 'state' => TurnMessageState::Completed, ...$message]);
+
+    finishRecapTurn($this->thread, $turn, 'It works.');
+
+    expect(($this->lines)())->toHaveCount(1);
+})->with([
+    'an answer to a question' => [['source' => 'thread', 'text' => 'Blue', 'answered_questions' => ['questions' => []]]],
+    'a note of failed checks' => [['source' => 'ci', 'text' => 'CI failed.']],
+]);
 
 it('waits for a person when the turn that ran at the merge fails', function () {
     $turn = recapAsk($this->thread, $this->priya, 'Check the page');
