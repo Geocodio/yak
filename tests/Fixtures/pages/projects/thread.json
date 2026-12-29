@@ -606,12 +606,13 @@
             "canRetryRender": false
         },
         "card": null,
+        "claudeWait": null,
         "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "ac3gspsj": "message-9c1fa689-6f6e-3a49-b2b3-c2e56d181c74"
+            "ma12zmw9": "message-9c1fa689-6f6e-3a49-b2b3-c2e56d181c74"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -736,7 +737,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "13a2acd31c738e2f039ae601cb06c5a9",
+    "version": "d7ef63e9df8e237aedb2f11121eeaa63",
     "sharedProps": [
         "errors",
         "userActionRuns",
