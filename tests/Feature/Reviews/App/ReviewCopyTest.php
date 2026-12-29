@@ -85,6 +85,15 @@ test('a copy says why it cannot start', function (Closure $arrange, string $code
     'a start command that fails' => [fn (object $test): mixed => $test->commandFailures = ['start-the-app' => 'migration 12 failed'], 'start_failed', 'migration 12 failed'],
 ]);
 
+test('a start that takes too long stops the sandbox', function (): void {
+    $copy = ReviewCopy::factory()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id, 'status' => DeploymentStatus::Starting]);
+
+    (new RunReviewCopyJob($copy->id, 'start'))->failed(null);
+
+    expect($copy->refresh()->status)->toBe(DeploymentStatus::Failed)
+        ->and(implode("\n", $this->ran))->toContain("incus stop {$copy->container_name} --force");
+});
+
 test('the code of a fork never reaches a sandbox', function (): void {
     $this->pullRequest = array_replace_recursive($this->pullRequest, ['head' => ['repo' => ['full_name' => 'stranger/widgets']]]);
 

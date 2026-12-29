@@ -72,6 +72,7 @@ class RunReviewCopyJob implements ShouldQueue
 
         if ($copy !== null && in_array($this->action, ['restart', 'start', 'wake'], true) && in_array($copy->status, [DeploymentStatus::Pending, DeploymentStatus::Starting], true)) {
             app(ReviewCopies::class)->fail($copy, 'The start of your copy took too long.');
+            $this->stopFailed($copy);
         }
     }
 
@@ -129,9 +130,14 @@ class RunReviewCopyJob implements ShouldQueue
             Log::channel('yak')->log($exception instanceof PreviewCommandFailed ? 'info' : 'warning', 'A review copy did not start', ['copy' => $copy->id, 'error' => $exception->getMessage()]);
             $copy->putState(['code' => 'start_failed']);
             $copies->fail($copy, SecretRedactor::redact($exception->getMessage()));
-            // It holds no place while nobody can use it.
-            Process::timeout(60)->run("incus stop {$copy->container_name} --force 2>/dev/null");
+            $this->stopFailed($copy);
         }
+    }
+
+    /** A copy that failed is in no place, so it may use no memory either. */
+    private function stopFailed(ReviewCopy $copy): void
+    {
+        Process::timeout(60)->run("incus stop {$copy->container_name} --force 2>/dev/null");
     }
 
     private function commit(ReviewCopy $copy, ReviewPullRequest $pullRequests): string
