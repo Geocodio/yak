@@ -181,8 +181,11 @@ it('never wakes the automation or chain that caused the event, and stops a chain
         $second = eventsAreaListener();
         $third = eventsAreaListener();
 
-        expect(eventsAreaRecord(eventsAreaMerged(), originAutomationId: $second->id, triggerDepth: 2, originChain: [$first->id, $second->id]))->toBe(1)
-            ->and(eventsAreaRecord(eventsAreaMerged(), 'pr-8', originAutomationId: $second->id, originChain: [$first->id]))->toBe(1)
+        expect(eventsAreaRecord(eventsAreaMerged(), originAutomationId: $second->id, triggerDepth: 2, originChain: [$first->id, $second->id]))->toBe(1);
+        // The owner hears of the loop at the first refusal, not only at a later one.
+        Queue::assertPushed(TellAutomationCreatorJob::class, 1);
+
+        expect(eventsAreaRecord(eventsAreaMerged(), 'pr-8', originAutomationId: $second->id, originChain: [$first->id]))->toBe(1)
             ->and($third->events()->orderBy('id')->first()->origin_chain)->toBe([$first->id, $second->id])
             ->and($first->events()->count())->toBe(0)
             ->and($first->refresh()->events_dropped)->toBe(2)

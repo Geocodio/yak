@@ -54,7 +54,11 @@ it('builds the digest of a person and signs its links', function (): void {
             expect($content['quiet'])->toBe(['Weekly look' => 3])
                 ->and($content['dropped'])->toBe(['Weekly look' => 1])
                 ->and($texts['needsYou'])->toBe('Waiting for your answer.|Draft waiting: Fix the flaky test|Suggests a change to runs per day: It hit the limit.|Paused. Two runs failed.|A run failed. The build broke.')
-                ->and($texts['happened'])->toEqualCanonicalizing(['Invites rose by a fifth', 'Started a thread', 'Added a label (2 times)']);
+                ->and($texts['happened'])->toEqualCanonicalizing(['Invites rose by a fifth', 'Started a thread', 'Added a label (2 times)'])
+                // Each line names its automation and links to it.
+                ->and(array_column($content['needsYou'], 'url'))->toHaveCount(5)
+                ->and(array_column($content['happened'], 'url'))->toHaveCount(3)
+                ->and(array_column($content['happened'], 'automation'))->toBe(['Weekly look', 'Weekly look', 'Weekly look']);
         }],
 
         'leaves out what the person may not read or is not told about, and hides a thread they cannot open' => [function (): void {

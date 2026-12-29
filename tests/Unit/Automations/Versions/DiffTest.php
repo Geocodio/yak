@@ -37,6 +37,7 @@ it('says each changed setting in words', function (array $from, array $to, array
     'steps added and removed' => [['steps' => [['step' => 'ci_timing']]], ['steps' => [['step' => 'flaky_tests']]], ['Steps added: flaky_tests', 'Steps removed: ci_timing']],
     'step settings' => [['steps' => [['step' => 'ci_timing']]], ['steps' => [['step' => 'ci_timing', 'settings' => ['limit' => 2]]]], ['Step settings changed']],
     'steps reordered' => [['steps' => [['step' => 'a'], ['step' => 'b']]], ['steps' => [['step' => 'b'], ['step' => 'a']]], ['Steps reordered']],
+    'repositories where there were none' => [['repositories' => null], ['repositories' => ['a/one']], ['Repositories added: a/one']],
     'repositories' => [['repositories' => ['a/one']], ['repositories' => ['a/two']], ['Repositories added: a/two', 'Repositories removed: a/one']],
     'an outcome' => [['outcomes' => null], ['outcomes' => ['threads' => 'draft']], ['Threads outcome: team default to draft']],
     'a limit back to the team default' => [['guardrails' => ['runs_per_day' => 6]], ['guardrails' => null], ['Runs per day: 6 to team default']],
