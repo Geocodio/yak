@@ -298,7 +298,7 @@ class AskSessions
 
         if ($message?->state === AskMessageState::Running) {
             if ($message->attempts < self::ATTEMPTS) {
-                $message->update(['state' => AskMessageState::Waiting, 'answer' => null, 'activity' => null]);
+                $message->update(['state' => AskMessageState::Waiting, 'answer' => null, 'thread_draft' => null, 'activity' => null]);
                 AskMessageChanged::dispatch($message);
             } else {
                 $this->fail($message, AskFailure::Broke);
@@ -408,7 +408,9 @@ class AskSessions
         foreach ($person->askMessages()->where('id', '<', $before->id)->with('thread')->latest('id')->lazy(50) as $message) {
             $thread = $this->threadLink($person, $message);
             $became = $thread === null ? null : "(This became the thread {$thread}.)";
-            $part = "Person: {$message->question}\nYak: " . (implode("\n", array_filter([$message->answer, $became])) ?: '(no answer)');
+            $draft = $message->thread_draft;
+            $prepared = $draft === null ? null : "(You prepared a thread that the person did not start: {$draft['title']}\n{$draft['description']})";
+            $part = "Person: {$message->question}\nYak: " . (implode("\n", array_filter([$message->answer, $prepared, $became])) ?: '(no answer)');
             $length += mb_strlen($part);
 
             if ($length > self::CARRIED_CHARACTERS) {
