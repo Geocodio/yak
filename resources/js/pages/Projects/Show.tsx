@@ -116,7 +116,7 @@ export default function Show(page: PageProps<ProjectPage>) {
                 menu={
                     <span ref={menu} className="inline-flex shrink-0">
                         <Menu trigger={<Ellipsis size={16} aria-hidden />} aria-label="More for this project" align="end" items={items} className="flex size-9 cursor-pointer items-center justify-center rounded-control border border-hair bg-panel text-muted hover:text-body data-[popup-open]:text-body max-sm:size-11" data-testid="project-more" />
-                        <ProjectMenu label="Link to a project in Linear" open={isLinking} onOpenChange={setIsLinking} anchor={menu} align="end" yourIds={[]} onPickLinear={(linear) => act('link', 'post', link.url(project.id), { linear_project: linear.id })} />
+                        <ProjectMenu label="Link to a project in Linear" open={isLinking} onOpenChange={setIsLinking} anchor={menu} align="end" yourIds={[]} onPickLinear={(linear) => act('link', 'put', link.url(project.id), { linear_project: linear.id })} />
                     </span>
                 }
             >

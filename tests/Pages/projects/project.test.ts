@@ -18,6 +18,15 @@ test.describe('a project', () => {
         expect((await yak.waitForSent('POST', '/threads')).body).toMatchObject({ description: 'Add gift cards', project: 'prjct001' });
     });
 
+    test('links to the Linear project that a person picks', async ({ yak, page }) => {
+        yak.answer('GET', '/projects/list', { json: { projects: [], linear: { state: 'fresh', data: [{ id: 'lin-3', name: 'Newsletter', number: null, statusType: 'started' }], updatedAt: null, error: null } } });
+        await yak.open('projects/full');
+
+        await page.getByTestId('project-link-linear').click();
+        await page.getByTestId('project-menu-row-linear:lin-3').click();
+        expect((await yak.waitForSent('PUT', `${project}/linear`)).body).toMatchObject({ linear_project: 'lin-3' });
+    });
+
     test('says only how many threads and files of closed repositories there are', async ({ yak, page }) => {
         await yak.open('projects/full');
 
