@@ -68,7 +68,7 @@ const SOURCE_LINK = /\[((?:[^[\]]|\[[^\]]*\])*)\]\(#(?:code|pr|issue):(?:[^()]|\
 export function commentFrom(answer: string): string {
     const lines = answer.trim().split('\n');
     const last = lines[lines.length - 1];
-    const rest = last.replace(SOURCE_LINK, '').replace(/^\W*(sources?|from)\b/i, '').replace(/\band\b|[\s,;.()*_|-]/gi, '');
+    const rest = last.replace(SOURCE_LINK, '').replace(/^\W*(sources?|from)\b/i, '').replace(/\band\b|[\s,;:.()*_|-]/gi, '');
 
     if (lines.length > 1 && rest === '' && last.search(SOURCE_LINK) !== -1) {
         lines.pop();
