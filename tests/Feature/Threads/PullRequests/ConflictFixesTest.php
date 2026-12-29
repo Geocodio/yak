@@ -6,9 +6,11 @@ use App\Enums\ConflictFixState;
 use App\Enums\QueuePauseReason;
 use App\Enums\StepHoldAnswer;
 use App\Enums\TaskRunKind;
+use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
+use App\Exceptions\ThreadActionRefused;
 use App\Http\Resources\ThreadComposerData;
 use App\Http\Resources\ThreadMilestonesData;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
@@ -30,6 +32,7 @@ use App\Services\Threads\PullRequests\PullRequestFacts;
 use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\QueuedMessages;
+use App\Services\Threads\ThreadBusy;
 use App\Services\Threads\ThreadEventPublisher;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
@@ -50,7 +53,7 @@ beforeEach(function () {
     ]);
 });
 
-function gitHubSaysMergeable(?bool $mergeable, string $state, string $head = 'aaaaaaa1', string $base = 'main'): void
+function conflictGitHub(?bool $mergeable, string $state, string $head = 'aaaaaaa1', string $base = 'main'): void
 {
     $github = Mockery::mock(AppService::class);
     $github->shouldReceive('getPullRequest')->andReturn(['mergeable' => $mergeable, 'mergeable_state' => $state, 'head' => ['sha' => $head], 'base' => ['ref' => $base]]);
@@ -59,12 +62,15 @@ function gitHubSaysMergeable(?bool $mergeable, string $state, string $head = 'aa
     app()->instance(AppService::class, $github);
 }
 
-function refreshMergeability(): void
+function refreshConflicted(): void
 {
-    (new RefreshPullRequestMergeabilityJob('acme/web', 214))->withFakeQueueInteractions()->handle(app(AppService::class), app(PullRequestFacts::class));
+    $facts = Mockery::mock(PullRequestFacts::class, [app(AppService::class)])->makePartial();
+    $facts->shouldReceive('refreshReviewDecision');
+
+    (new RefreshPullRequestMergeabilityJob('acme/web', 214))->withFakeQueueInteractions()->handle(app(AppService::class), $facts);
 }
 
-function runConflictJob(ThreadRepository $row): FixMergeConflictsJob
+function runFixJob(ThreadRepository $row): FixMergeConflictsJob
 {
     $job = (new FixMergeConflictsJob($row->id))->withFakeQueueInteractions();
     $job->handle(app(ThreadTurns::class), app(ThreadSandbox::class), app(AppService::class), app(PullRequestFacts::class), app(ConflictFixes::class));
@@ -73,23 +79,29 @@ function runConflictJob(ThreadRepository $row): FixMergeConflictsJob
 }
 
 /** @return list<array{kind: string, actor: string, text: ?string}> */
-function conflictLines(Thread $thread): array
+function actionLines(Thread $thread): array
 {
     return ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'action')->orderBy('sequence')->get()
         ->map(fn (ThreadEvent $event): array => ['kind' => $event->payload['kind'], 'actor' => $event->payload['actor']['firstName'], 'text' => $event->payload['text']])->all();
 }
 
-function sandboxIsReady(bool $isHeld = false): void
+function fixSandbox(bool $isHeld = false, ?SandboxWake $wake = null): void
 {
     $sandbox = test()->mock(ThreadSandbox::class);
     $sandbox->shouldReceive('isHeld')->andReturn($isHeld);
-    $sandbox->shouldReceive('ensureAwake')->andReturn(SandboxWake::ready());
+    $sandbox->shouldReceive('ensureAwake')->andReturn($wake ?? SandboxWake::ready());
 }
 
-it('queues a fix by itself when GitHub reports conflicts on an open thread', function () {
-    gitHubSaysMergeable(false, 'dirty', base: 'release/2');
+function completedRun(): TaskRun
+{
+    return TaskRun::factory()->create(['yak_task_id' => test()->task->id, 'thread_id' => test()->thread->id, 'turn_state' => TurnState::Completed, 'finished_at' => now()]);
+}
 
-    refreshMergeability();
+it('queues a fix by itself when GitHub reports conflicts, also for a head that moved on since the last try', function () {
+    $this->row->forceFill(['conflict_fix_head_sha' => 'aaaaaaa1'])->save();
+    conflictGitHub(false, 'dirty', head: 'bbbbbbb2', base: 'release/2');
+
+    refreshConflicted();
 
     expect($this->row->refresh())->pull_request_mergeable_state->toBe('dirty')->pull_request_base_branch->toBe('release/2')->conflict_fix_state->toBe(ConflictFixState::Noticed);
     Queue::assertPushed(FixMergeConflictsJob::class, fn (FixMergeConflictsJob $job): bool => $job->threadRepositoryId === $this->row->id);
@@ -97,28 +109,26 @@ it('queues a fix by itself when GitHub reports conflicts on an open thread', fun
 
 it('leaves the conflicts to a person', function (Closure $change) {
     $change($this);
-    gitHubSaysMergeable(false, 'dirty');
 
-    refreshMergeability();
+    app(ConflictFixes::class)->notice($this->row->refresh());
 
-    expect($this->row->refresh())->pull_request_mergeable_state->toBe('dirty')->conflict_fix_state->toBeNull();
+    expect($this->row->refresh()->conflict_fix_state)->not->toBe(ConflictFixState::Noticed);
     Queue::assertNotPushed(FixMergeConflictsJob::class);
 })->with([
     'the thread is closed' => [fn ($test) => $test->thread->forceFill(Thread::factory()->closed()->make()->only(['status', 'closed_at', 'close_reason']))->save()],
     'a computer drives the thread' => [fn ($test) => $test->thread->forceFill(['owner_side' => ThreadOwnerSide::Device])->save()],
     'somebody stopped the thread' => [fn ($test) => $test->thread->forceFill(['queue_paused_reason' => QueuePauseReason::Stopped])->save()],
+    'a legacy thread' => [fn ($test) => $test->thread->forceFill(['is_legacy' => true])->save()],
+    'a blocked thread' => [fn ($test) => $test->thread->forceFill(['blocked_reason' => ThreadBlockReason::cases()[0]])->save()],
+    'an open question' => [fn ($test) => $test->thread->forceFill(['open_questions' => [['question' => 'Which one?']]])->save()],
     'Yak tried this commit already' => [fn ($test) => $test->row->forceFill(['conflict_fix_head_sha' => 'aaaaaaa1'])->save()],
+    'no known commit' => [fn ($test) => $test->row->forceFill(['pull_request_head_sha' => null, 'last_pushed_sha' => null])->save()],
+    'no branch' => [fn ($test) => $test->row->forceFill(['branch' => null])->save()],
+    'a context row' => [fn ($test) => $test->row->forceFill(['role' => 'context'])->save()],
+    'the pull request is merged' => [fn ($test) => $test->row->forceFill(['pull_request_state' => 'merged'])->save()],
     'the task works on the pull request of somebody else' => [fn ($test) => $test->task->forceFill(['targets_external_pr' => true])->save()],
+    'the fix already runs' => [fn ($test) => $test->row->forceFill(['conflict_fix_state' => ConflictFixState::Fixing, 'conflict_fix_run_id' => TaskRun::factory()->create(['thread_id' => $test->thread->id, 'turn_state' => TurnState::Running])->id])->save()],
 ]);
-
-it('tries again once the branch has another commit', function () {
-    $this->row->forceFill(['conflict_fix_head_sha' => 'aaaaaaa1'])->save();
-    gitHubSaysMergeable(false, 'dirty', head: 'bbbbbbb2');
-
-    refreshMergeability();
-
-    expect($this->row->refresh()->conflict_fix_state)->toBe(ConflictFixState::Noticed);
-});
 
 it('leaves a line and queues the fix when a person asks, once', function () {
     $this->row->forceFill(['pull_request_mergeable_state' => 'dirty', 'conflict_fix_head_sha' => 'aaaaaaa1'])->save();
@@ -127,50 +137,71 @@ it('leaves a line and queues the fix when a person asks, once', function () {
     app(AskToFix::class)->request($this->thread, $this->row->id, $this->jane);
 
     expect($this->row->refresh()->conflict_fix_state)->toBe(ConflictFixState::Asked)
-        ->and(conflictLines($this->thread))->toBe([['kind' => 'conflicts.fix_requested', 'actor' => 'Jane', 'text' => null]]);
+        ->and(actionLines($this->thread))->toBe([['kind' => 'conflicts.fix_requested', 'actor' => 'Jane', 'text' => null]]);
     Queue::assertPushed(FixMergeConflictsJob::class, 1);
 });
 
 it('starts a turn that merges the base branch, and says that Yak found the conflicts', function () {
     $this->row->forceFill(['conflict_fix_state' => ConflictFixState::Noticed])->save();
-    gitHubSaysMergeable(false, 'dirty', base: 'release/2');
-    sandboxIsReady();
-    $run = TaskRun::factory()->create(['yak_task_id' => $this->task->id, 'thread_id' => $this->thread->id, 'turn_state' => TurnState::Completed]);
+    conflictGitHub(false, 'dirty', base: 'release/2');
+    fixSandbox();
+    $run = completedRun();
     $this->mock(ThreadTurns::class)->shouldReceive('start')->once()
         ->withArgs(fn ($task, $prompt, $driver, $model, $kind): bool => $kind === TaskRunKind::RepositoryEvent && str_contains($prompt, 'merge origin/release/2') && str_contains($prompt, 'acme/web#214') && RepositoryTurnPrompts::isMergeConflicts($prompt))
         ->andReturn($run);
 
-    runConflictJob($this->row);
+    runFixJob($this->row);
 
     expect($this->row->refresh())->conflict_fix_state->toBe(ConflictFixState::Fixing)->conflict_fix_run_id->toBe($run->id)->conflict_fix_head_sha->toBe('aaaaaaa1')
-        ->and(conflictLines($this->thread))->toBe([['kind' => 'conflicts.found', 'actor' => 'Yak', 'text' => 'release/2']]);
+        ->and(actionLines($this->thread))->toBe([['kind' => 'conflicts.found', 'actor' => 'Yak', 'text' => 'release/2']]);
 });
 
-it('waits for the turn before it, its push and the answer of GitHub', function (?TurnState $turn, bool $isHeld, ?bool $mergeable, int $seconds) {
+it('waits for the turn before it, its push, the answer of GitHub and the sandbox', function (?TurnState $turn, bool $isHeld, ?bool $mergeable, bool $isReady, int $seconds) {
     $this->row->forceFill(['conflict_fix_state' => ConflictFixState::Asked])->save();
     $turn === null ?: TaskRun::factory()->create(['yak_task_id' => $this->task->id, 'thread_id' => $this->thread->id, 'turn_state' => $turn]);
-    gitHubSaysMergeable($mergeable, 'unknown');
-    sandboxIsReady($isHeld);
+    conflictGitHub($mergeable, 'dirty');
+    fixSandbox($isHeld, $isReady ? null : SandboxWake::waitingForSlot());
 
-    runConflictJob($this->row)->assertReleased($seconds);
+    runFixJob($this->row)->assertReleased($seconds);
 
     expect($this->row->refresh()->conflict_fix_state)->toBe(ConflictFixState::Asked);
 })->with([
-    'a turn runs' => [TurnState::Running, false, false, 10],
-    'the last turn is being pushed' => [null, true, false, 10],
-    'GitHub is still working it out' => [null, false, null, 15],
+    'a turn runs' => [TurnState::Running, false, false, true, 10],
+    'the last turn is being pushed' => [null, true, false, true, 10],
+    'GitHub is still working it out' => [null, false, null, true, 15],
+    'the sandbox is not ready' => [null, false, false, false, 60],
 ]);
+
+it('waits for a busy thread, and drops the fix that is refused or whose job fails', function () {
+    $this->row->forceFill(['conflict_fix_state' => ConflictFixState::Asked])->save();
+    conflictGitHub(false, 'dirty');
+    fixSandbox();
+    $turns = $this->mock(ThreadTurns::class);
+    $turns->shouldReceive('start')->once()->andThrow(new ThreadBusy('busy'));
+    $turns->shouldReceive('start')->once()->andThrow(ThreadActionRefused::because(ThreadActionRefused::THREAD_CLOSED, 'No.'));
+
+    runFixJob($this->row)->assertReleased(10);
+    expect($this->row->refresh()->conflict_fix_state)->toBe(ConflictFixState::Asked);
+
+    runFixJob($this->row)->assertNotReleased();
+    expect($this->row->refresh()->conflict_fix_state)->toBeNull();
+
+    $this->row->forceFill(['conflict_fix_state' => ConflictFixState::Noticed])->save();
+    (new FixMergeConflictsJob($this->row->id))->failed(new RuntimeException('boom'));
+
+    expect($this->row->refresh()->conflict_fix_state)->toBeNull();
+});
 
 it('starts nothing when the conflicts are gone, and tells only the person who asked', function (ConflictFixState $state, array $lines) {
     $this->row->forceFill(['conflict_fix_state' => $state, 'pull_request_mergeable_state' => 'dirty'])->save();
-    gitHubSaysMergeable(true, 'clean');
-    sandboxIsReady();
+    conflictGitHub(true, 'clean');
+    fixSandbox();
     $this->mock(ThreadTurns::class)->shouldNotReceive('start');
 
-    runConflictJob($this->row);
+    runFixJob($this->row);
 
     expect($this->row->refresh())->conflict_fix_state->toBeNull()->pull_request_mergeable_state->toBe('clean')
-        ->and(conflictLines($this->thread))->toBe($lines);
+        ->and(actionLines($this->thread))->toBe($lines);
 })->with([
     'asked' => [ConflictFixState::Asked, [['kind' => 'conflicts.none_left', 'actor' => 'Yak', 'text' => 'main']]],
     'noticed' => [ConflictFixState::Noticed, []],
@@ -224,20 +255,18 @@ it('ends the turn of a conflict fix soon after its reply', function () {
 });
 
 /** A step is held in the thread, and the fix a person asked for met it. */
-function parkedConflictFix(): StepHold
+function parkFixBehindHeldStep(): void
 {
     test()->row->forceFill(['conflict_fix_state' => ConflictFixState::Asked])->save();
-    $hold = StepHold::factory()->create(['thread_id' => test()->thread->id]);
+    StepHold::factory()->create(['thread_id' => test()->thread->id]);
     $sandbox = test()->mock(ThreadSandbox::class);
     $sandbox->shouldReceive('isHeld')->andReturn(false);
     $sandbox->shouldNotReceive('ensureAwake');
-    gitHubSaysMergeable(false, 'dirty');
-    runConflictJob(test()->row)->assertNotReleased();
-
-    return $hold;
+    conflictGitHub(false, 'dirty');
+    runFixJob(test()->row)->assertNotReleased();
 }
 
-function answerHeldStep(Thread $thread): void
+function allowHeldStep(Thread $thread): void
 {
     app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowOnce, null, null, '0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a01');
     StepHold::markSentBy('0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a01');
@@ -245,10 +274,10 @@ function answerHeldStep(Thread $thread): void
 }
 
 it('keeps a fix that a held step blocks, however long it takes, and starts it once after the answer', function () {
-    parkedConflictFix();
+    parkFixBehindHeldStep();
     $this->travel(2)->days();
     // GitHub reports the conflicts again meanwhile, which runs the job a second time.
-    runConflictJob($this->row)->assertNotReleased();
+    runFixJob($this->row)->assertNotReleased();
 
     expect($this->row->refresh()->conflict_fix_state)->toBe(ConflictFixState::Asked)
         ->and(PendingSteeringMessage::queuedRequestsFor($this->thread)->whereNotNull('held_job')->count())->toBe(1);
@@ -256,33 +285,33 @@ it('keeps a fix that a held step blocks, however long it takes, and starts it on
 
     // The run that parked the job is still letting go of its unique lock.
     (new UniqueLock(Cache::driver()))->acquire(new FixMergeConflictsJob($this->row->id));
-    answerHeldStep($this->thread);
-    answerHeldStep($this->thread);
+    allowHeldStep($this->thread);
+    allowHeldStep($this->thread);
     Queue::assertPushed(FixMergeConflictsJob::class, 1);
 
-    sandboxIsReady();
-    $this->mock(ThreadTurns::class)->shouldReceive('start')->once()->andReturn(TaskRun::factory()->create(['yak_task_id' => $this->task->id, 'thread_id' => $this->thread->id, 'turn_state' => TurnState::Completed]));
-    runConflictJob($this->row);
-    runConflictJob($this->row);
+    fixSandbox();
+    $this->mock(ThreadTurns::class)->shouldReceive('start')->once()->andReturn(completedRun());
+    runFixJob($this->row);
+    runFixJob($this->row);
 
     expect($this->row->refresh()->conflict_fix_state)->toBe(ConflictFixState::Fixing);
 });
 
 it('drops a parked fix that is no longer needed, when the job goes on or a person removes it', function (Closure $change) {
-    parkedConflictFix();
+    parkFixBehindHeldStep();
     $change($this);
 
     if ($this->row->refresh()->conflict_fix_state !== null) {
-        answerHeldStep($this->thread);
-        sandboxIsReady();
-        runConflictJob($this->row);
+        allowHeldStep($this->thread);
+        fixSandbox();
+        runFixJob($this->row);
     }
 
     expect($this->row->refresh()->conflict_fix_state)->toBeNull()
         ->and(PendingSteeringMessage::queuedRequestsFor($this->thread)->exists())->toBeFalse()
         ->and(TaskRun::query()->where('thread_id', $this->thread->id)->exists())->toBeFalse();
 })->with([
-    'the conflicts are gone' => [fn () => gitHubSaysMergeable(true, 'clean')],
+    'the conflicts are gone' => [fn () => conflictGitHub(true, 'clean')],
     'the thread is closed' => [fn ($test) => $test->thread->forceFill(['status' => ThreadStatus::Closed])->save()],
     'removed from the queue' => [fn ($test) => app(QueuedMessages::class)->withdraw($test->thread->messagesRootTask(), PendingSteeringMessage::queuedRequestsFor($test->thread)->sole()->id, $test->jane)],
 ]);
