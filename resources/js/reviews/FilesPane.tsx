@@ -232,9 +232,13 @@ export function FilesPane({ shown, range, since, onRange, findings, isFull, onFu
     }, [address, headSha, closeSpot]);
 
     const findFile = useCallback(() => {
-        if (!isWide) {
-            setIsTreeOpen(true);
+        if (isWide) {
+            filter.current?.focus();
+
+            return;
         }
+
+        setIsTreeOpen(true);
         // In the sheet the field is there after it opened.
         requestAnimationFrame(() => requestAnimationFrame(() => filter.current?.focus()));
     }, [isWide]);
@@ -327,7 +331,7 @@ export function FilesPane({ shown, range, since, onRange, findings, isFull, onFu
     }
 
     return (
-        <section ref={paneRef} className={cn('flex min-h-0 min-w-0 flex-1 flex-col', isFull && 'fixed inset-0 z-30 bg-app pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]')} aria-label="Files" data-testid="review-files">
+        <section ref={paneRef} className={cn('@container flex min-h-0 min-w-0 flex-1 flex-col', isFull && 'fixed inset-0 z-30 bg-app pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]')} aria-label="Files" data-testid="review-files">
             <div className="flex min-h-[45px] shrink-0 items-center gap-x-3 border-b border-hair px-3 max-lg:min-h-14">
                 {!isWide && (
                     <IconButton label="List of files" onClick={() => setIsTreeOpen(true)}>
@@ -336,7 +340,7 @@ export function FilesPane({ shown, range, since, onRange, findings, isFull, onFu
                 )}
                 <ViewedProgress viewed={viewedCount} total={paths.length} />
                 {draft.viewedError === null && !isPhone && files !== null && (
-                    <span className="flex min-w-0 items-center gap-1.5 text-[12px] whitespace-nowrap text-muted max-xl:hidden" data-testid="review-viewed-state">
+                    <span className="flex min-w-0 items-center gap-1.5 text-[12px] whitespace-nowrap text-muted @max-[44rem]:hidden" data-testid="review-viewed-state">
                         {isOnGitHub ? <CheckCheck size={13} aria-hidden /> : isOnline ? <Spinner size="sm" /> : null}
                         {isOnGitHub ? 'Same as on GitHub' : isOnline ? 'Saving' : 'Saved in this browser'}
                     </span>
@@ -344,7 +348,7 @@ export function FilesPane({ shown, range, since, onRange, findings, isFull, onFu
                 <div className="ml-auto flex min-w-0 items-center gap-2">
                     <CommitMenu commits={pull.commits} range={range} since={since} onRange={onRange} buttonRef={commitButton} />
                     {!isPhone && (
-                        <div role="group" aria-label="How the diff shows" className="grid shrink-0 grid-cols-2 gap-0.5 rounded-control bg-panel-2 p-0.5">
+                        <div role="group" aria-label="How the diff shows" className="grid @max-[27rem]:hidden shrink-0 grid-cols-2 gap-0.5 rounded-control bg-panel-2 p-0.5">
                             {(['unified', 'split'] as const).map((key) => (
                                 <button key={key} type="button" aria-pressed={mode === key} onClick={() => setMode(key)} className={cn('h-7 cursor-pointer rounded-[6px] px-2.5 text-[12.5px] capitalize', mode === key ? 'bg-panel font-semibold shadow-sm' : 'text-muted hover:text-body')}>
                                     {key}
@@ -373,7 +377,7 @@ export function FilesPane({ shown, range, since, onRange, findings, isFull, onFu
             )}
             <div className="flex min-h-0 flex-1">
                 {isWide && files !== null && <div className="flex w-[17.5rem] shrink-0 flex-col border-r border-hair bg-panel">{tree}</div>}
-                <div ref={scroller} className="min-w-0 flex-1 overflow-y-auto overscroll-contain" data-testid="review-diffs">
+                <div ref={scroller} className="min-w-0 flex-1 overflow-y-auto overscroll-contain" data-review-scroller data-testid="review-diffs">
                     {body}
                 </div>
             </div>

@@ -170,7 +170,7 @@ function NumberCell({ line, side, ui }: { line: Line; side: DiffSide; ui?: DiffN
     }
 
     return (
-        <button type="button" className={cn(className, 'cursor-pointer hover:text-accent-text')} aria-label={`Select line ${number}`} data-testid={`diff-line-${side}-${number}`} onClick={(event) => ui.onSelect(side, number, event.shiftKey)}>
+        <button type="button" className={cn(className, 'flex items-start justify-end cursor-pointer hover:text-accent-text')} aria-label={`Select line ${number}`} data-testid={`diff-line-${side}-${number}`} onClick={(event) => ui.onSelect(side, number, event.shiftKey)}>
             {number}
         </button>
     );

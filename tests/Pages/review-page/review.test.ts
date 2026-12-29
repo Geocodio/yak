@@ -1,0 +1,394 @@
+import type { Page } from 'playwright/test';
+import { expect, test, type Yak } from '../support/yak.ts';
+
+type Props = Record<string, any>;
+
+const address = '/reviews/acme/plants-web/41';
+const head = 'c3f0a1b2c3d4e5f60718293a4b5c6d7e8f901234';
+const middle = 'b2e0a1b2c3d4e5f60718293a4b5c6d7e8f901234';
+const service = 'app/Services/WateringSchedule.php';
+
+const pullOf = (props: Props): Props => props.pull.data.pull;
+const file = (page: Page, path: string) => page.locator(`[data-review-file="${path}"]`);
+const line = (page: Page, path: string, number: number) => file(page, path).getByTestId(`diff-line-new-${number}`);
+
+/** The server keeps the draft as the real one does: each answer is the whole draft, and a reload has it too. */
+function keepDraft(yak: Yak, state = 'saved'): void {
+    const draft = (): Props => yak.props.draft;
+    yak.answer('PUT', new RegExp(`^${address}/comments/[^/]+$`), ({ path, body }) => {
+        const id = path.split('/').at(-1);
+        const comment = { id, place: body.place, startLine: body.start_line, body: body.body, quote: body.quote, state: body.is_kept || !body.place.startsWith('code:') ? 'kept' : state, error: null };
+        draft().comments = [...draft().comments.filter((one: Props) => one.id !== id), comment];
+
+        return { json: draft() };
+    });
+    yak.answer('DELETE', new RegExp(`^${address}/comments/[^/]+$`), ({ path }) => {
+        draft().comments = draft().comments.filter(({ id }: Props) => id !== path.split('/').at(-1));
+
+        return { json: draft() };
+    });
+    yak.answer('PUT', `${address}/viewed`, ({ body }) => {
+        const viewed = { ...draft().viewed };
+        body.paths.forEach((path: string) => (body.is_viewed ? (viewed[path] = 'viewed') : delete viewed[path]));
+        draft().viewed = viewed;
+
+        return { json: draft() };
+    });
+}
+
+/** A job that is over by the time the page reads it. */
+function finishRun(yak: Yak, path: string, kind: string, run: Props): void {
+    yak.answer('POST', `${address}/${path}`, () => {
+        const started = { id: 900, kind, status: 'pending', message: null, result: null, startedAt: '2026-03-02T09:30:00Z', finishedAt: null };
+        yak.props.actionRuns = { ...yak.props.actionRuns, [kind]: { ...started, ...run } };
+
+        return { status: 202, json: started };
+    });
+}
+
+/** What changed since a commit has its own answer. */
+function serveRanges(yak: Yak): void {
+    yak.answer('GET', `${address}/files`, ({ query }) => ({ json: yak.answers[query.from === undefined ? `${address}/files` : `${address}/range`] }));
+}
+
+test('several lines, a description line and an outcome become one review', async ({ yak, page }) => {
+    await yak.open('review-page/change', (props: Props) => {
+        props.next = { title: 'Return the next watering date', repo: 'acme/plants-api', number: 17, url: '/reviews/acme/plants-api/17' };
+    });
+    keepDraft(yak);
+    finishRun(yak, 'submit', 'submit', { status: 'done', result: { event: 'REQUEST_CHANGES', url: 'https://github.com/acme/plants-web/pull/41#pullrequestreview-1', comments: 2 } });
+
+    await line(page, service, 15).click();
+    await line(page, service, 17).click({ modifiers: ['Shift'] });
+    await expect(page.getByTestId('review-spot')).toContainText('Lines 15 to 17');
+    await page.keyboard.type('Use the time zone of the owner.');
+    await page.keyboard.press('Control+Enter');
+    expect((await yak.waitForSent('PUT', new RegExp('/comments/'))).body).toMatchObject({ place: `code:${service}:RIGHT:17`, start_line: 15, head_sha: head, is_kept: false });
+    await expect(file(page, service).getByTestId('review-draft-comment')).toContainText('Also in your draft on GitHub');
+
+    await page.getByTestId('review-about-tab-pr').click();
+    await page.getByTestId('annotated-text').getByText('Text messages.').click();
+    await page.keyboard.type('Say when they come.');
+    await page.getByRole('button', { name: 'Add to review' }).first().click();
+    expect((await yak.waitForSent('PUT', new RegExp('/comments/'), 2)).body).toMatchObject({ place: 'pr:8', quote: 'Text messages.', is_kept: true });
+
+    await page.getByTestId('review-finish-button').click();
+    await expect(page.getByTestId('review-finish-comments').getByRole('listitem')).toHaveCount(2);
+    await page.getByLabel('A message for Noor').fill('Almost there.');
+    await page.getByText('Request changes', { exact: true }).click();
+    await page.keyboard.press('Control+Shift+Enter');
+    expect((await yak.waitForSent('POST', `${address}/submit`)).body).toEqual({ event: 'REQUEST_CHANGES', message: 'Almost there.', head_sha: head });
+    await expect(page.getByTestId('review-sent')).toContainText('Changes requested');
+    await expect(page.getByTestId('review-sent')).toContainText('Noor sees it on GitHub, with 2 comments.');
+    await expect(page.getByRole('link', { name: 'Next: Return the next watering date' })).toHaveAttribute('href', '/reviews/acme/plants-api/17');
+});
+
+test('a review that GitHub refuses keeps everything, and goes out on the next try', async ({ yak, page }) => {
+    await yak.open('review-page/change', (props: Props) => {
+        props.draft.comments = [{ id: 'PRRC_1', place: `code:${service}:RIGHT:18`, startLine: null, body: 'Started on GitHub.', quote: null, state: 'saved', error: null }];
+    });
+    finishRun(yak, 'submit', 'submit', { status: 'failed', message: 'GitHub is down.' });
+    await expect(file(page, service).getByTestId('review-draft-comment')).toContainText('Started on GitHub.');
+
+    await page.getByTestId('review-finish-button').click();
+    await page.getByLabel('A message for Noor').fill('Please look again.');
+    await page.getByTestId('review-send').click();
+    await expect(page.getByTestId('job-failure')).toContainText('GitHub is down.');
+    await expect(page.getByLabel('A message for Noor')).toHaveValue('Please look again.');
+    await expect(page.getByTestId('review-finish-comments')).toContainText('Started on GitHub.');
+
+    finishRun(yak, 'submit', 'submit', { id: 900, status: 'done', result: { event: 'COMMENT', url: null, comments: 1 } });
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await expect(page.getByTestId('review-sent')).toContainText('Comments sent');
+});
+
+test('without a connection a comment waits in the browser, also through a reload', async ({ yak, page, context }) => {
+    await yak.open('review-page/change');
+    keepDraft(yak);
+    await line(page, service, 17).click();
+    await context.setOffline(true);
+    await expect(page.getByTestId('review-offline')).toBeVisible();
+    await page.keyboard.type('Which time zone?');
+    await page.keyboard.press('Control+Enter');
+    await expect(file(page, service).getByTestId('review-draft-comment')).toHaveAttribute('data-state', 'saving');
+    expect(yak.sentTo('PUT', new RegExp('/comments/'))).toHaveLength(0);
+    await page.getByTestId('review-finish-button').click();
+    await expect(page.getByTestId('review-send')).toBeDisabled();
+
+    await context.setOffline(false);
+    await yak.waitForSent('PUT', new RegExp('/comments/'));
+    await expect(file(page, service).getByTestId('review-draft-comment')).toHaveAttribute('data-state', 'saved');
+});
+
+test('a comment can change and go, and a refused one says why', async ({ yak, page }) => {
+    await yak.open('review-page/change', (props: Props) => {
+        props.draft.comments = [{ id: 'PRRC_1', place: `code:${service}:RIGHT:18`, startLine: null, body: 'Old words', quote: null, state: 'saved', error: null }];
+    });
+    keepDraft(yak);
+    const comment = file(page, service).getByTestId('review-draft-comment');
+    await comment.getByRole('button', { name: 'Change this comment' }).click();
+    await page.getByLabel('Comment', { exact: true }).fill('New words');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    expect(await yak.waitForSent('PUT', `${address}/comments/PRRC_1`)).toMatchObject({ body: { body: 'New words' } });
+
+    yak.answer('PUT', `${address}/comments/PRRC_1`, { status: 422, json: { message: 'This comment is too long.' } });
+    await comment.getByRole('button', { name: 'Change this comment' }).click();
+    await page.getByLabel('Comment', { exact: true }).fill('Longer words');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(comment.getByRole('alert')).toContainText('This comment is too long.');
+    await expect(comment).toContainText('Longer words');
+
+    await comment.getByRole('button', { name: 'Delete this comment' }).click();
+    await yak.waitForSent('DELETE', `${address}/comments/PRRC_1`);
+    await expect(comment).toHaveCount(0);
+});
+
+test('V and N go through the files, and stay letters in a text field', async ({ yak, page }) => {
+    await yak.open('review-page/change');
+    keepDraft(yak);
+    const first = page.getByTestId('review-file').first();
+    await expect(first).toBeVisible();
+    await page.keyboard.press('v');
+    expect((await yak.waitForSent('PUT', `${address}/viewed`)).body).toEqual({ paths: ['app/Console/Commands/SendWateringRemindersCommand.php'], is_viewed: true });
+    await expect(page.getByTestId('changes-viewed-progress')).toContainText('1 of 8 viewed');
+    await expect(first.getByRole('button', { name: /^Open/ })).toBeVisible();
+
+    await page.keyboard.press('n');
+    await expect(page.locator('[data-testid="review-tree-file"][aria-current]')).toHaveAttribute('title', 'app/Models/Plant.php');
+
+    await page.keyboard.press('/');
+    await page.keyboard.type('nv');
+    await expect(page.getByLabel('Filter files')).toHaveValue('nv');
+    expect(yak.sentTo('PUT', `${address}/viewed`)).toHaveLength(1);
+});
+
+test('a whole group is viewed at once, and a failure on GitHub offers another try', async ({ yak, page }) => {
+    await yak.open('review-page/change');
+    keepDraft(yak);
+    await page.getByRole('checkbox', { name: 'App code: mark as viewed' }).click();
+    expect((await yak.waitForSent('PUT', `${address}/viewed`)).body.paths).toHaveLength(3);
+
+    yak.props.draft.viewedError = 'GitHub is down.';
+    await page.clock.runFor(31_000);
+    await expect(page.getByText('GitHub did not save which files you viewed.')).toBeVisible();
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await yak.waitForSent('PUT', `${address}/viewed`, 2);
+});
+
+test('after an earlier review only the new commits show, with everything one click away', async ({ yak, page }) => {
+    serveRanges(yak);
+    await yak.open('review-page/change', (props: Props) => {
+        pullOf(props).lastReview = { sha: middle, state: 'changes_requested', at: '2026-02-27T09:30:00Z', url: 'https://github.com/acme/plants-web/pull/41#pullrequestreview-1' };
+    });
+    await expect(page.getByTestId('review-before')).toContainText('You asked for changes 3 days ago. 1 new commit since then.');
+    await expect(page.getByTestId('review-file')).toHaveCount(1);
+    expect((await yak.waitForSent('GET', `${address}/files`, 2)).query).toMatchObject({ head, from: middle });
+
+    await page.getByRole('button', { name: 'Show everything' }).click();
+    await expect(page.getByTestId('review-file')).toHaveCount(8);
+
+    await page.keyboard.press('c');
+    await page.getByRole('menuitemcheckbox', { name: /Show the next watering/ }).or(page.getByRole('menuitem', { name: /Show the next watering/ })).click();
+    await expect(page.getByTestId('review-commits')).toContainText('Show the next watering');
+});
+
+test('after a force push the page says so and shows everything', async ({ yak, page }) => {
+    await yak.open('review-page/change', (props: Props) => {
+        pullOf(props).lastReview = { sha: 'd'.repeat(40), state: 'approved', at: '2026-02-27T09:30:00Z', url: 'https://github.com/acme/plants-web/pull/41' };
+    });
+    await expect(page.getByTestId('review-rewritten')).toBeVisible();
+    await expect(page.getByTestId('review-file')).toHaveCount(8);
+});
+
+test('new commits and a merge while reading change nothing until the person asks', async ({ yak, page }) => {
+    await yak.open('review-page/change');
+    await line(page, service, 17).click();
+    await page.keyboard.type('Half a comment');
+    const pull = pullOf(yak.props);
+    pull.commits = [...pull.commits, { sha: 'e'.repeat(40), title: 'Fix the day', at: '2026-03-02T09:00:00Z', author: 'Noor Sand', parentSha: head }];
+    pull.headSha = 'e'.repeat(40);
+    pull.state = 'merged';
+    await page.clock.runFor(31_000);
+    await expect(page.getByTestId('review-new-commits')).toContainText('Noor pushed 1 commit while you read. Your comments are kept.');
+    await expect(page.getByTestId('review-closed')).toContainText('This pull request was merged while you read.');
+    await expect(page.getByLabel('Comment', { exact: true })).toHaveValue('Half a comment');
+    expect(yak.sentTo('GET', `${address}/files`).every(({ query }) => query.head === head)).toBe(true);
+
+    await page.getByRole('button', { name: 'Show them' }).click();
+    await expect.poll(() => yak.sentTo('GET', `${address}/files`).at(-1)?.query.head).toBe('e'.repeat(40));
+    await line(page, service, 17).click();
+    await expect(page.getByLabel('Comment', { exact: true })).toHaveValue('Half a comment');
+});
+
+test('a finding of Yak goes into the review or away', async ({ yak, page }) => {
+    await yak.open('review-page/change');
+    keepDraft(yak);
+    await page.getByTestId('review-about-tab-yak').click();
+    await page.getByTestId('review-yak').getByRole('button', { name: /another time zone/ }).click();
+    const finding = page.getByTestId('review-finding');
+    await expect(finding).toBeInViewport();
+    await finding.getByRole('button', { name: 'Add to review' }).click();
+    expect((await yak.waitForSent('PUT', new RegExp('/comments/'))).body).toMatchObject({ place: `code:${service}:RIGHT:17`, body: 'People in another time zone get it on the wrong day.\n\nThe day is compared in the time zone of the server.' });
+
+    yak.answer('POST', new RegExp('/rating$'), () => {
+        yak.props.yakReview.findings[0].isOpen = false;
+    });
+    await finding.getByRole('button', { name: 'Not a problem' }).click();
+    await expect(finding).toHaveCount(0);
+    await expect(page.getByTestId('review-yak')).toContainText('Settled');
+});
+
+test('a suggestion starts from the lines, and hidden lines open with a key', async ({ yak, page }) => {
+    await yak.open('review-page/change');
+    keepDraft(yak);
+    await line(page, service, 17).click();
+    await page.keyboard.press('Control+g');
+    await expect(page.getByLabel('Comment', { exact: true })).toHaveValue(/^```suggestion\n.*isSameDay.*\n```$/s);
+    await page.getByRole('button', { name: 'Cancel' }).click();
+
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await expect(line(page, 'app/Models/Plant.php', 1)).toHaveCount(0);
+    await page.keyboard.press('Alt+e');
+    await expect(line(page, 'app/Models/Plant.php', 1)).toBeVisible();
+    await page.keyboard.press('i');
+    await expect(page.getByTestId('review-finding')).toHaveCount(0);
+    await page.keyboard.press('.');
+    await expect(page.getByTestId('review-files').getByRole('button', { name: 'Leave the full window' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'Leave the full window' })).toHaveCount(0);
+});
+
+test('a file outside the change opens from Everything and takes a comment', async ({ yak, page }) => {
+    await yak.open('review-page/change');
+    keepDraft(yak);
+    await page.getByRole('button', { name: 'Everything' }).click();
+    await page.getByLabel('Filter files').fill('Owner');
+    await page.getByRole('button', { name: 'Owner.php' }).click();
+    await expect(page.getByText('This pull request does not change this file.')).toBeVisible();
+    await line(page, 'app/Models/Owner.php', 3).click();
+    await page.keyboard.type('This needs the time zone.');
+    await page.keyboard.press('Control+Enter');
+    expect((await yak.waitForSent('PUT', new RegExp('/comments/'))).body).toMatchObject({ place: 'code:app/Models/Owner.php:RIGHT:3', is_kept: true });
+    await page.getByRole('button', { name: 'Back to the changes' }).click();
+    await expect(page.getByTestId('review-file')).toHaveCount(8);
+});
+
+test('a self-review saves the commit and asks who is next', async ({ yak, page }) => {
+    await yak.open('review-page/own', (props: Props) => {
+        pullOf(props).needsApproval = true;
+        pullOf(props).reviewers = [];
+        props.reviewers = [{ login: 'ida-berg', name: 'Ida Berg', avatarUrl: null, recentCommits: 12, waitingReviews: 1 }];
+    });
+    const at = new URL(page.url()).pathname;
+    const sha = pullOf(yak.props).headSha;
+    yak.answer('POST', `${at}/self-review`, () => {
+        yak.props.draft.selfReview = { sha, at: '2026-03-02T09:30:00Z' };
+
+        return { json: yak.props.draft };
+    });
+    yak.answer('POST', `${at}/reviewers`, () => {
+        yak.props.actionRuns = { ask: { id: 7, kind: 'ask', status: 'done', message: null, result: { login: 'ida-berg' }, startedAt: '2026-03-02T09:30:00Z', finishedAt: '2026-03-02T09:30:01Z' } };
+
+        return { status: 202, json: { ...yak.props.actionRuns.ask, status: 'pending' } };
+    });
+
+    await page.getByRole('button', { name: 'Finish self-review' }).click();
+    await page.getByRole('button', { name: 'It is good' }).click();
+    expect((await yak.waitForSent('POST', `${at}/self-review`)).body).toEqual({ head_sha: sha });
+    const next = page.getByTestId('review-next-step');
+    await expect(next).toContainText('Self-review saved');
+    await expect(next).toContainText('needs the approval of another person before it can merge.');
+    await expect(next.getByRole('button', { name: 'Merge it now' })).toHaveCount(0);
+    await next.getByText('Ida Berg').click();
+    await next.getByRole('button', { name: 'Ask Ida for a review' }).click();
+    await expect(next).toContainText('Ida Berg gets the question on GitHub.');
+});
+
+test('the fixes of a self-review go to the thread of the pull request', async ({ yak, page }) => {
+    await yak.open('review-page/own');
+    const at = new URL(page.url()).pathname;
+    yak.answer('POST', `${at}/fixes`, { status: 422, json: { message: 'The thread is archived.' } });
+    await page.getByRole('button', { name: 'Finish self-review' }).click();
+    await expect(page.getByRole('button', { name: 'Ask Yak to fix this' })).toBeDisabled();
+    await page.getByLabel('Something to fix').fill('Use bigger photos.');
+    await page.getByRole('button', { name: 'Ask Yak to fix this' }).click();
+    await expect(page.getByTestId('job-failure')).toContainText('The thread is archived.');
+    await expect(page.getByLabel('Something to fix')).toHaveValue('Use bigger photos.');
+    expect((await yak.waitForSent('POST', `${at}/fixes`)).body).toMatchObject({ message: 'Use bigger photos.', send_key: expect.any(String) });
+});
+
+for (const [name, change, words] of [
+    ['a person without GitHub', { state: 'ready', data: { access: 'needs_token', pull: null } }, 'Connect GitHub to review'],
+    ['a pull request that is not there', { state: 'ready', data: { access: 'missing', pull: null } }, 'plants-web #41 is not there'],
+    ['GitHub that does not answer', { state: 'unreachable', data: null }, 'The pull request did not load'],
+] as const) {
+    test(`${name} gets words and a way on`, async ({ yak, page }) => {
+        await yak.open('review-page/change', (props: Props) => Object.assign(props.pull, change));
+        await expect(page.getByTestId('review-unavailable')).toContainText(words);
+    });
+}
+
+test('the page shows its shape until GitHub answered', async ({ yak, page }) => {
+    let ready: Props | null = null;
+    await yak.open('review-page/change', (props: Props) => {
+        ready = { ...props.pull };
+        Object.assign(props.pull, { state: 'loading', data: null });
+    });
+    await expect(page.getByTestId('review-loading')).toBeVisible();
+    yak.props.pull = ready;
+    await page.clock.runFor(2500);
+    await expect(page.getByTestId('review-page')).toBeVisible();
+});
+
+test('a change without a thread, an issue or a description still opens, and takes an issue', async ({ yak, page }) => {
+    await yak.open('review-page/change', (props: Props) => {
+        props.issues.items = [];
+        props.yakReview = null;
+        props.video = null;
+        pullOf(props).bodyHtml = '';
+    });
+    yak.answer('GET', `${address}/linear-issues`, { json: { state: 'ready', data: [{ identifier: 'PLANT-12', title: 'Remind people', url: '', stateName: 'In Review', stateType: 'started' }], updatedAt: null, error: null } });
+    finishRun(yak, 'issue', 'link-issue', { status: 'failed', message: 'Linear refused it.' });
+    await expect(page.getByTestId('review-about')).toContainText('Noor wrote nothing here.');
+    await expect(page.getByTestId('review-tab-video')).toHaveCount(0);
+    await page.getByTestId('review-about-tab-link').click();
+    await page.getByLabel('Find a Linear issue').fill('remind');
+    await page.clock.runFor(500);
+    await page.getByRole('button', { name: /PLANT-12/ }).click();
+    expect((await yak.waitForSent('POST', `${address}/issue`)).body).toEqual({ identifier: 'PLANT-12' });
+    await expect(page.getByTestId('job-failure')).toContainText('Linear refused it.');
+});
+
+test('300 files open without drawing them all', async ({ yak, page }) => {
+    await yak.open('review-page/change', undefined, undefined, (saved) => {
+        const { data } = saved.answers?.[`${address}/files`] ?? {};
+        const sample = data.files[0];
+        data.files = Array.from({ length: 300 }, (_, index) => ({ ...sample, path: `app/Part${index % 12}/File${index}.php` }));
+    });
+    await expect(page.getByTestId('review-file')).toHaveCount(300);
+    expect(await page.getByTestId('changes-diff-viewer').count()).toBeLessThan(30);
+    await page.getByLabel('Filter files').fill('File299');
+    await page.getByTestId('review-tree-file').click();
+    await expect(line(page, 'app/Part11/File299.php', 1)).toBeInViewport();
+});
+
+test('a phone opens on About and reviews from sheets', async ({ yak, page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await yak.open('review-page/change');
+    keepDraft(yak);
+    await expect(page.getByTestId('review-tab-about')).toHaveAttribute('aria-selected', 'true');
+    await page.getByTestId('annotated-text').getByText('Off by default').click();
+    await expect(page.getByRole('dialog', { name: 'PLANT-12' })).toBeVisible();
+    await page.getByLabel('Comment', { exact: true }).fill('And for all plants?');
+    await page.getByRole('button', { name: 'Add to review' }).click();
+    expect((await yak.waitForSent('PUT', new RegExp('/comments/'))).body.place).toBe('issue:PLANT-12:6');
+
+    await page.getByTestId('review-tab-files').click();
+    await page.getByRole('button', { name: 'Next file' }).click();
+    await page.getByRole('button', { name: 'List of files' }).click();
+    await expect(page.getByRole('dialog', { name: 'Files' })).toBeVisible();
+    await page.getByRole('dialog').getByTestId('review-tree-file').filter({ hasText: 'WateringSchedule.php' }).click();
+    await expect(file(page, service)).toBeInViewport();
+    await page.getByTestId('review-finish-button').click();
+    await expect(page.getByRole('dialog', { name: 'Your review' })).toContainText('And for all plants?');
+});

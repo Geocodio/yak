@@ -110,7 +110,7 @@ export function SpotEditor({ spot }: { spot: Spot }) {
     if (isPhone) {
         return (
             <Sheet open onOpenChange={(isOpen) => !isOpen && closeSpot()} title={label} side="bottom">
-                <div className="flex flex-col gap-3 px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+                <div className="flex flex-col gap-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
                     {spot.quote !== null && <pre className="m-0 max-h-32 overflow-auto rounded-control bg-panel-2 px-3 py-2 font-mono text-[12px] whitespace-pre-wrap" tabIndex={0} aria-label="The lines">{spot.quote}</pre>}
                     {editor}
                 </div>

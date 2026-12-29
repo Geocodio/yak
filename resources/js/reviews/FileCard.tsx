@@ -15,7 +15,7 @@ import { asDiffFile, loadFile } from './reviewFiles';
 import { useReview } from './ReviewContext';
 
 const LINE_HEIGHT = 20;
-/** How far outside the window a diff is drawn already, so a person never scrolls into an empty file. */
+/** How far outside the scrolling box a diff is drawn already, so a person never scrolls into an empty file. */
 const EARLY = '1200px 0px';
 
 /** True once the element came near the window. A change with hundreds of files then draws only what somebody looks at. */
@@ -28,7 +28,7 @@ function useIsNear(): [React.RefObject<HTMLDivElement | null>, boolean] {
             return undefined;
         }
 
-        const observer = new IntersectionObserver((entries) => entries.some((entry) => entry.isIntersecting) && setIsNear(true), { rootMargin: EARLY });
+        const observer = new IntersectionObserver((entries) => entries.some((entry) => entry.isIntersecting) && setIsNear(true), { root: ref.current.closest('[data-review-scroller]'), rootMargin: EARLY });
         observer.observe(ref.current);
 
         return () => observer.disconnect();
@@ -117,7 +117,7 @@ export const FileCard = memo(function FileCard({ file, range, mode, isOpen, onTo
                 </div>
                 {isChanged && (
                     <>
-                        <span className="tnum shrink-0 font-mono text-[12px] max-sm:hidden"><span className="text-ok">+{file.additions}</span> <span className="text-fail">-{file.deletions}</span></span>
+                        <span className={cn('tnum shrink-0 font-mono text-[12px] max-sm:hidden', file.additions + file.deletions === 0 && 'hidden')}><span className="text-ok">+{file.additions}</span> <span className="text-fail">-{file.deletions}</span></span>
                         {viewed === 'changed' && <span className="shrink-0 rounded-chip bg-info-soft px-1.5 py-0.5 text-[11.5px] text-info">New changes</span>}
                         <Checkbox checked={viewed === 'viewed'} onCheckedChange={(isViewed) => onViewed(file.path, isViewed)} label="Viewed" className="shrink-0 text-[12.5px] text-muted" />
                     </>

@@ -60,7 +60,7 @@ function Checks({ checks }: { checks: ReviewCheck[] }) {
     const { tone, label } = checksSummary(checks);
 
     return (
-        <FactMenu label={`Checks: ${label}`} testId="review-checks" trigger={<><span aria-hidden className={cn('size-2 shrink-0 rounded-pill', DOT[tone])} /><span className="max-w-48 truncate">{label}</span></>}>
+        <FactMenu label={`Checks: ${label}`} testId="review-checks" trigger={<><span aria-hidden className={cn('size-2 shrink-0 rounded-pill', DOT[tone])} /><span className="max-w-48 truncate @max-[18rem]:sr-only">{label}</span></>}>
             {checks.length === 0 && <p className="m-0 px-2 py-1.5 text-muted">No checks ran for this commit.</p>}
             <ul className="m-0 list-none p-0">
                 {[...checks].sort((first, next) => CHECK_ORDER.indexOf(first.state) - CHECK_ORDER.indexOf(next.state)).map((check, index) => (
@@ -100,7 +100,7 @@ function People({ pull, reviewers, asking, open, onOpenChange }: { pull: Reviewe
             open={open}
             onOpenChange={onOpenChange}
             trigger={pull.reviewers.length === 0 ? 'Ask a reviewer' : (
-                <span className="flex -space-x-1.5">
+                <span className="flex shrink-0 -space-x-1.5">
                     {pull.reviewers.slice(0, 4).map(({ person, state }) => (
                         <span key={person.login} className="relative rounded-pill ring-2 ring-panel">
                             <PersonAvatar name={person.name} avatarUrl={person.avatarUrl} size={20} />
@@ -171,18 +171,18 @@ export function ReviewHeader({ repositoryName, reviewers, asking, isAskOpen, onA
             <Link href={REVIEWS_URL} aria-label="All reviews" className="grid size-8 shrink-0 place-items-center rounded-control text-muted hover:bg-panel-2 hover:text-body max-lg:size-10">
                 <ArrowLeft size={16} aria-hidden />
             </Link>
-            <div className="min-w-0 flex-1">
+            <div className="@container min-w-0 flex-1">
                 <h1 className="m-0 truncate text-[15.5px] leading-snug font-semibold" title={pull.title} dangerouslySetInnerHTML={{ __html: pull.titleHtml }} />
-                <div className="mt-0.5 flex min-w-0 items-center gap-x-3 overflow-hidden px-1 -mx-1 text-[12.5px] text-muted max-lg:flex-wrap max-lg:gap-y-0.5">
+                <div className="mt-0.5 flex min-w-0 items-center gap-x-3 text-[12.5px] text-muted max-lg:gap-x-2.5">
                     <span className={cn('flex items-center gap-1 font-medium', state.tone)}>{state.icon}{state.label}</span>
                     <a href={pull.url} target="_blank" rel="noreferrer" title="Open on GitHub" className="font-mono text-[12px] whitespace-nowrap hover:text-body hover:underline">{repositoryName} #{pull.number}</a>
                     {pull.isAuthor && <Badge>Self-review</Badge>}
-                    <span className="flex items-center gap-1.5 whitespace-nowrap max-lg:hidden">
+                    <span className="flex items-center gap-1.5 whitespace-nowrap @max-[29rem]:hidden">
                         <PersonAvatar name={pull.author.name} avatarUrl={pull.author.avatarUrl} size={18} />
                         {pull.isAuthor ? 'You' : pull.author.name}, {formatAgoLong(pull.createdAt)}
                     </span>
                     {!isPhone && (
-                        <FactMenu label={`Branch ${pull.headBranch}`} testId="review-branch" className="shrink font-mono text-[12px]" trigger={<><GitBranch size={13} aria-hidden className="shrink-0" /><span className="max-w-56 truncate">{pull.headBranch}</span></>}>
+                        <FactMenu label={`Branch ${pull.headBranch}`} testId="review-branch" className="shrink font-mono text-[12px] @max-[38rem]:hidden" trigger={<><GitBranch size={13} aria-hidden className="shrink-0" /><span className="max-w-56 truncate">{pull.headBranch}</span></>}>
                             <p className="m-0 px-2 py-1.5 text-muted">
                                 <span className="font-mono text-[12px] break-all text-body">{pull.headBranch}</span> goes into <span className="font-mono text-[12px] text-body">{pull.baseBranch}</span>
                             </p>
@@ -194,7 +194,7 @@ export function ReviewHeader({ repositoryName, reviewers, asking, isAskOpen, onA
                             </a>
                         </FactMenu>
                     )}
-                    <span className="tnum font-mono text-[12px] whitespace-nowrap max-lg:hidden"><span className="text-ok">+{pull.additions}</span> <span className="text-fail">-{pull.deletions}</span></span>
+                    <span className="tnum font-mono text-[12px] whitespace-nowrap @max-[23rem]:hidden"><span className="text-ok">+{pull.additions}</span> <span className="text-fail">-{pull.deletions}</span></span>
                     <Checks checks={pull.checks} />
                     <People pull={pull} reviewers={reviewers} asking={asking} open={isAskOpen} onOpenChange={onAskOpen} />
                 </div>

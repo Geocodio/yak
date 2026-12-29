@@ -131,7 +131,7 @@ export function FinishPanel({ title, isOpen, onOpen, isPhone, anchor, children }
     if (isPhone) {
         return (
             <Sheet open={isOpen} onOpenChange={onOpen} title={title} side="bottom">
-                <div className="max-h-[78dvh] overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">{children}</div>
+                <div className="max-h-[78dvh] overflow-y-auto pb-[calc(1rem+env(safe-area-inset-bottom))]">{children}</div>
             </Sheet>
         );
     }

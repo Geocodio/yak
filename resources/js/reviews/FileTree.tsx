@@ -122,7 +122,7 @@ export function FileTree({ sections, marked, current, onPick, onPickAny, groupBy
 
     return (
         <div className="flex min-h-0 flex-1 flex-col" data-testid="review-tree">
-            <div className="flex shrink-0 flex-col gap-2.5 px-2.5 pt-2.5 pb-2">
+            <div className="flex shrink-0 flex-col gap-2.5 px-2.5 pt-2.5 pb-2 in-[[role=dialog]]:px-0">
                 <div role="group" aria-label="Which files" className="grid grid-cols-2 gap-0.5 rounded-control bg-panel-2 p-0.5">
                     {([['changed', `Changed ${files.length}`], ['all', 'Everything']] as const).map(([key, label]) => (
                         <button key={key} type="button" aria-pressed={scope === key} onClick={() => setScope(key)} className={cn('h-7 cursor-pointer rounded-[6px] text-[12.5px] max-lg:h-10', scope === key ? 'bg-panel font-semibold shadow-sm' : 'text-muted hover:text-body')}>
@@ -130,7 +130,7 @@ export function FileTree({ sections, marked, current, onPick, onPickAny, groupBy
                         </button>
                     ))}
                 </div>
-                <div className="flex"><FilterInput ref={filterRef} value={filter} onChange={setFilter} /></div>
+                <div className="flex [&_input]:w-full [&_input]:max-w-none"><FilterInput ref={filterRef} value={filter} onChange={setFilter} /></div>
                 {scope === 'changed' && (
                     <div className="flex items-center gap-1.5 text-[12px] text-muted">
                         Group by
@@ -146,7 +146,7 @@ export function FileTree({ sections, marked, current, onPick, onPickAny, groupBy
                     </div>
                 )}
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 pb-6">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 pb-6 in-[[role=dialog]]:px-0">
                 {scope === 'all' && <AllFiles filter={wanted} changed={changed} current={current} onPick={(path) => (changed.has(path) ? onPick(path) : onPickAny(path))} />}
                 {scope === 'changed' && shown.length === 0 && <p className="text-[12.5px] text-muted">{files.length === 0 ? 'No files here.' : 'No changed file with that name.'}</p>}
                 {scope === 'changed' && shown.map((section) => {
