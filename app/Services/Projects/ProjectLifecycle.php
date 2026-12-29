@@ -76,14 +76,14 @@ class ProjectLifecycle
     public function followLinear(Project $project, LinearProjectSnapshot $linear, ?string $number = null): Project
     {
         return $this->change($project, function (Project $locked) use ($linear, $number): void {
-            // A project that only a private team sees keeps its new name to itself.
+            // A project that only a private team sees keeps its new name to itself, and its address, which holds the name.
             $isRenamed = $linear->isPublic && $linear->name !== $locked->linear_name;
             $hasNewStatus = $linear->statusType !== null && $linear->statusType !== $locked->linear_status_type;
             $locked->fill([
                 // A name that somebody changed in Yak is theirs.
                 ...$isRenamed && $locked->name === $locked->linear_name ? ['name' => $linear->name] : [],
                 'linear_name' => $isRenamed ? $linear->name : $locked->linear_name,
-                'linear_url' => $linear->url ?? $locked->linear_url,
+                'linear_url' => $linear->isPublic && $linear->url !== null ? $linear->url : $locked->linear_url,
                 'linear_number' => $number ?? $locked->linear_number,
                 'linear_status_type' => $linear->statusType ?? $locked->linear_status_type,
             ]);
