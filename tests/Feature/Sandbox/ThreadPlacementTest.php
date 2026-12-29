@@ -279,7 +279,7 @@ test('a place that expired no longer keeps the server', function (): void {
     threadRunner('runner-1');
     $thread = newThread();
     takesPlace($thread);
-    $this->travel(6)->minutes();
+    $this->travel(11)->minutes();
     runnerReading('runner-1', load: 9.0);
 
     expect(serversOf($thread->refresh()))->toBe(['local', 'runner-1']);

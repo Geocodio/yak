@@ -230,7 +230,7 @@ class IncusSandboxManager implements SandboxShell
             // The copy can be revoked while Incus clones it, for example when the repository becomes public,
             // so ask again before anything starts or gets a secret.
             if ($server !== SandboxReference::LOCAL && $this->sourceOn($server, $repository, $isLimited) !== $source) {
-                throw new SandboxNotCreated("The template copy on {$server} changed during the clone.", isServerFault: false);
+                throw new SandboxNotCreated("The template copy on {$server} changed during the clone.", isServerFault: false, isCopyGone: true);
             }
 
             if ($prepare !== null) {
@@ -271,7 +271,7 @@ class IncusSandboxManager implements SandboxShell
 
         // Resolved here, because TemplateCopies takes this manager in its constructor.
         return app(TemplateCopies::class)->sourceFor($repository, $server)
-            ?? throw new SandboxNotCreated("No template copy of {$repository->slug} is ready on {$server}.", isServerFault: false);
+            ?? throw new SandboxNotCreated("No template copy of {$repository->slug} is ready on {$server}.", isServerFault: false, isCopyGone: true);
     }
 
     /** A person can read the message, so what Incus wrote on another server stays in the log and the previous exception. */
@@ -283,7 +283,7 @@ class IncusSandboxManager implements SandboxShell
 
         Log::channel('yak')->warning('Could not make a sandbox', [
             'container' => $containerName,
-            'error' => mb_substr($exception->getMessage(), 0, self::ERROR_MAX_LENGTH),
+            'error' => mb_substr(($exception->getPrevious() ?? $exception)->getMessage(), 0, self::ERROR_MAX_LENGTH),
         ]);
 
         return new SandboxNotCreated(

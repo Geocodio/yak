@@ -8,13 +8,15 @@ use App\Models\Thread;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
+use App\Services\Threads\SandboxCapacity;
 use DateTimeInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Cache;
 
 /**
- * Deletes a container that could not be deleted because its server did not answer, after the thread let go of it. It
- * tries for a day. A container that a row names on that server again stays.
+ * Deletes a container that its server did not delete, after the thread let go of it. It tries for a day. A container
+ * that a row names on that server again stays.
  */
 class DeleteUnnamedSandboxJob implements ShouldQueue
 {
@@ -43,7 +45,38 @@ class DeleteUnnamedSandboxJob implements ShouldQueue
 
     public function handle(SandboxManager $sandboxes, SandboxServers $servers): void
     {
-        if (! $sandboxes instanceof IncusThreadSandboxManager || $this->isNamed()) {
+        if (! $sandboxes instanceof IncusThreadSandboxManager) {
+            return;
+        }
+
+        $thread = $this->thread();
+
+        if ($thread === null) {
+            $this->deleteUnlessNamed($sandboxes, $servers);
+
+            return;
+        }
+
+        // A new sandbox of the thread can take the name again, so none starts between the check and the delete.
+        $lock = Cache::lock(SandboxCapacity::sandboxLockName($thread), $this->timeout + 30);
+
+        if (! $lock->get()) {
+            $this->release(self::RETRY_SECONDS);
+
+            return;
+        }
+
+        try {
+            // A copy of the parent is made under a lock of its own.
+            SandboxCapacity::isChildStarting($thread) ? $this->release(self::RETRY_SECONDS) : $this->deleteUnlessNamed($sandboxes, $servers);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function deleteUnlessNamed(IncusThreadSandboxManager $sandboxes, SandboxServers $servers): void
+    {
+        if ($this->isNamed()) {
             return;
         }
 
@@ -54,6 +87,14 @@ class DeleteUnnamedSandboxJob implements ShouldQueue
         }
 
         $sandboxes->deleteContainer((string) new SandboxReference($this->server, $this->container));
+    }
+
+    /** The thread whose sandboxes get this name. A warm sandbox has a name of its own, which nothing takes again. */
+    private function thread(): ?Thread
+    {
+        return preg_match('/^yak-thread-(\d+)$/D', $this->container, $match) === 1
+            ? Thread::query()->withoutGlobalScopes()->find((int) $match[1])
+            : null;
     }
 
     private function isNamed(): bool

@@ -37,6 +37,9 @@ class SandboxCapacity
     /** Longer than creating and starting a container takes. A place whose worker died is free again after this. */
     private const PLACE_MINUTES = 5;
 
+    /** On another server the time limits of the commands that make a sandbox add up to more than that. */
+    private const RUNNER_PLACE_MINUTES = 10;
+
     public function __construct(private SandboxManager $sandboxes) {}
 
     /** Used places: distinct awake containers, where a shared research sandbox counts once, and places taken for a start. Null counts every server. */
@@ -202,7 +205,10 @@ class SandboxCapacity
      */
     public static function tookPlace(): Closure
     {
-        return fn (Builder $query): Builder => $query->where('threads.place_taken_at', '>', now()->subMinutes(self::PLACE_MINUTES))
+        return fn (Builder $query): Builder => $query
+            ->where(fn (Builder $held) => $held->where('threads.place_taken_at', '>', now()->subMinutes(self::PLACE_MINUTES))
+                ->orWhere(fn (Builder $onRunner) => $onRunner->where('threads.place_taken_at', '>', now()->subMinutes(self::RUNNER_PLACE_MINUTES))
+                    ->whereNotIn('threads.sandbox_host', ['', SandboxReference::LOCAL])))
             ->where(fn (Builder $asleep) => $asleep->whereNull('threads.sandbox_container')->orWhereNotIn('threads.sandbox_state', self::AWAKE_STATES));
     }
 

@@ -9,6 +9,7 @@ use App\Enums\SandboxWarmupState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadStatus;
 use App\Exceptions\SandboxNotCreated;
+use App\Exceptions\SandboxNotReady;
 use App\Exceptions\SandboxServerUnreachable;
 use App\Jobs\Threads\DeleteWarmSandboxJob;
 use App\Jobs\Threads\ExpireWarmSandboxJob;
@@ -266,7 +267,11 @@ class WarmSandboxes
             $isReady = SandboxWarmup::query()->whereKey($warmup->id)->where('state', SandboxWarmupState::Starting)->update(['state' => SandboxWarmupState::Ready]) === 1;
         } catch (Throwable $exception) {
             Log::warning('Warming a sandbox failed', ['warmup' => $warmup->id, 'container' => (string) $warmup->reference(), 'error' => $exception->getMessage()]);
-            $this->pauseWhenFailing($warmup->sandboxServer(), $exception);
+            // A thread finds out by itself whether a slow server still works, and a template that does not boot is no fault of it.
+            if (! ($exception instanceof SandboxNotCreated && ($exception->isTimeout || $exception->getPrevious() instanceof SandboxNotReady))) {
+                $this->pauseWhenFailing($warmup->sandboxServer(), $exception);
+            }
+
             SandboxWarmup::query()->whereKey($warmup->id)->where('state', SandboxWarmupState::Starting)->update(['state' => SandboxWarmupState::Failed]);
             $isReady = false;
         }

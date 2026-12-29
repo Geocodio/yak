@@ -8,6 +8,7 @@ use App\Exceptions\DeploymentStartTimeoutException;
 use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\SandboxFrozen;
 use App\Exceptions\SandboxNotCreated;
+use App\Exceptions\SandboxNotReady;
 use App\Exceptions\SandboxServerUnreachable;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -18,11 +19,13 @@ use App\Services\Ssh\SandboxShellUser;
 use App\Services\Threads\Contracts\SandboxManager;
 use Closure;
 use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Sleep;
 use RuntimeException;
+use Throwable;
 
 /**
  * Real thread sandboxes on Incus, one container per thread. The sandbox state
@@ -32,8 +35,10 @@ class IncusThreadSandboxManager implements SandboxManager
 {
     private const COMMAND_TIMEOUT = 600;
 
-    /** For each command that makes a sandbox on a runner. Below the 120 seconds of WarmSandboxJob. */
+    /** For each command that makes a sandbox on a runner, but the copy for a thread. Below the 120 seconds of WarmSandboxJob. */
     private const RUNNER_CREATION_TIMEOUT = 90;
+
+    private const RUNNER_THREAD_COPY_TIMEOUT = 300;
 
     private const DELETE_TIMEOUT = 300;
 
@@ -100,13 +105,17 @@ class IncusThreadSandboxManager implements SandboxManager
             }
 
             $this->recordContainer($thread, $reference);
-            $this->taskSandboxes->cloneTemplate($container, $repository, $thread->hasPublicRepoLimits(), function (string $source) use ($thread, $container, $isLeftover): void {
+            $this->taskSandboxes->cloneTemplate($container, $repository, $thread->hasPublicRepoLimits(), function (string $source) use ($thread, $container, $reference, $isLeftover, $nameBefore): void {
                 try {
                     $this->copyTemplate($thread, $source, $container, $isLeftover);
                 } catch (SandboxNotCreated $exception) {
-                    $thread->update(['sandbox_container' => null]);
+                    // A thread without a sandbox lets go of a container that is not its own.
+                    $thread->update(['sandbox_container' => $thread->isWithoutSandbox() ? null : $nameBefore]);
 
                     throw $exception;
+                } catch (Throwable $exception) {
+                    // Whatever has the name can be the sandbox that the row says runs, so the clean-up must not delete it.
+                    throw $thread->isWithoutSandbox() ? $exception : new SandboxNotCreated("The sandbox could not be copied on {$reference->server}.", isTimeout: $exception instanceof ProcessTimedOutException, previous: $exception);
                 }
 
                 $this->applyLimits($container);
@@ -142,7 +151,8 @@ class IncusThreadSandboxManager implements SandboxManager
     private function copyTemplate(Thread $thread, string $source, string $container, bool $isLeftover): void
     {
         $copy = ['incus', 'copy', $source, $container];
-        $result = Process::timeout(self::creationSeconds($container))->run($copy);
+        $seconds = SandboxReference::parse($container)->isLocal() ? self::COMMAND_TIMEOUT : self::RUNNER_THREAD_COPY_TIMEOUT;
+        $result = Process::timeout($seconds)->run($copy);
 
         if ($result->successful()) {
             return;
@@ -160,7 +170,7 @@ class IncusThreadSandboxManager implements SandboxManager
 
         Log::warning('Replacing the container that a start cut off half way left behind', ['thread' => $thread->id, 'container' => $container]);
         $this->destroy($thread);
-        $this->mustRun('create', $copy, self::creationSeconds($container));
+        $this->mustRun('create', $copy, $seconds);
     }
 
     /**
@@ -228,7 +238,7 @@ class IncusThreadSandboxManager implements SandboxManager
             Sleep::for(self::READY_POLL_MILLISECONDS)->milliseconds();
         } while (now()->lt($deadline));
 
-        throw SandboxCommandFailed::for('start (not ready within ' . $timeout . 's)', $probe);
+        throw SandboxNotReady::in('start (not ready within ' . $timeout . 's)', $probe);
     }
 
     /** A shell setup that fails here is retried by the job; the shell and the person token refuse an unprepared sandbox. */
@@ -238,7 +248,7 @@ class IncusThreadSandboxManager implements SandboxManager
 
         try {
             SandboxShellUser::ensureReady($this, $thread);
-        } catch (\Throwable $exception) {
+        } catch (Throwable $exception) {
             Log::warning('Preparing the sandbox for shells failed', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
         }
     }
@@ -427,7 +437,7 @@ class IncusThreadSandboxManager implements SandboxManager
             Sleep::for(self::READY_POLL_MILLISECONDS)->milliseconds();
         } while (now()->lt($deadline));
 
-        throw SandboxCommandFailed::for('warm (not ready in time)', $probe);
+        throw SandboxNotReady::in('warm (not ready in time)', $probe);
     }
 
     /**

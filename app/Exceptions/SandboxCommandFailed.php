@@ -12,6 +12,9 @@ use RuntimeException;
  */
 class SandboxCommandFailed extends RuntimeException
 {
+    /** Safe to show to the person when another server wrote the message. */
+    public const string SENTENCE = 'The server of this sandbox could not run a command. Try again in a minute.';
+
     public static function for(string $operation, ProcessResult $result): self
     {
         $stderr = mb_substr(trim($result->errorOutput()), 0, 500);

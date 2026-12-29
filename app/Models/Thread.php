@@ -385,7 +385,7 @@ class Thread extends Model
             && $this->sandboxServer() !== SandboxReference::LOCAL;
     }
 
-    private function isWithoutSandbox(): bool
+    public function isWithoutSandbox(): bool
     {
         return in_array($this->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed], true);
     }
