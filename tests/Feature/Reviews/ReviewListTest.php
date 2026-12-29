@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Repositories\RenameRepositorySlug;
 use App\Http\Resources\ReviewListData;
 use App\Jobs\Reviews\SyncRepositoryPullRequestsJob;
 use App\Models\PrReview;
@@ -136,4 +137,12 @@ it('saves and removes a view of the person', function (): void {
     $this->actingAs($this->me)->delete("/reviews/views/{$saved[0]['id']}");
 
     expect($this->me->refresh()->review_list_views)->toBe([]);
+});
+
+it('keeps a saved view on its repository when the repository is renamed', function (): void {
+    $this->me->forceFill(['review_list_views' => [['id' => 'a', 'name' => 'Mine', 'view' => 'all', 'filters' => ['repo' => ['acme/api', 'other']], 'group' => 'step', 'order' => 'oldest']]])->save();
+
+    app(RenameRepositorySlug::class)->handle(Repository::query()->where('slug', 'acme/api')->sole(), 'acme/core');
+
+    expect($this->me->refresh()->review_list_views[0]['filters']['repo'])->toBe(['acme/core', 'other']);
 });
