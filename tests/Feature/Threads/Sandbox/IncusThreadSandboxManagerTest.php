@@ -300,11 +300,11 @@ test('reconcile maps incus status to state', function (string $status, ThreadSan
 
 test('start records the sandbox address and destroy clears it', function () {
     Sleep::fake();
+    $thread = Thread::factory()->create();
     Process::fake([
-        '*incus list*' => Process::result("yak-thread-1,10.0.0.9 (eth0)\n172.17.0.1 (docker0)\n"),
+        '*incus list*' => Process::result("yak-thread-{$thread->id},10.0.0.9 (eth0)\n172.17.0.1 (docker0)\n"),
         '*' => Process::result(),
     ]);
-    $thread = Thread::factory()->create();
 
     incusManager()->start($thread);
     expect($thread->fresh()->sandbox_ip)->toBe('10.0.0.9');
@@ -314,11 +314,11 @@ test('start records the sandbox address and destroy clears it', function () {
 });
 
 test('resume records the sandbox address', function () {
+    $thread = Thread::factory()->create();
     Process::fake([
-        '*incus list*' => Process::result("yak-thread-1,10.0.0.11 (eth0)\n"),
+        '*incus list*' => Process::result("yak-thread-{$thread->id},10.0.0.11 (eth0)\n"),
         '*' => Process::result(),
     ]);
-    $thread = Thread::factory()->create();
 
     incusManager()->resume($thread);
 
