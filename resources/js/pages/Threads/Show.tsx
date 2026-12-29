@@ -847,7 +847,6 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
         onShowConversation: showConversation,
         onCloseRail: isDesktop && isOverlayRail ? () => setIsRailOpen(false) : undefined,
         onAddSubThread: canAddSubThread ? () => setIsAddingSubThread(true) : undefined,
-        onTeleport: () => setIsTeleportOpen(true),
         follow: followedPerson === null || followed === null || followed === 'gone' ? null : { person: followedPerson, scrollY: followed.scrollY, onStop: () => setFollowing(null) },
         onPersonNavigate: (target, isPinned) => {
             setFollowing(null);
@@ -958,6 +957,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
                 onToggleRail={() => setIsRailOpen((value) => !value)}
                 onOpenChanges={() => openChanges()}
                 onMove={() => setIsMoving(true)}
+                onTeleport={() => setIsTeleportOpen(true)}
                 isQueued={isQueued}
                 ownRequest={ownState?.state === 'merged' ? null : ownRequest}
                 takenOver={takenOver}

@@ -4,8 +4,8 @@ test.describe('teleport', () => {
     test('shows the dialog with the command for a thread that Yak owns', async ({ yak, page }) => {
         await yak.open('thread/cards/teleport-from-yak');
 
-        await page.getByTestId('overview-fold-summary').click();
-        await page.getByTestId('teleport-button').click();
+        await page.getByTestId('thread-menu').click();
+        await page.getByTestId('thread-menu-teleport').click();
 
         const dialog = page.getByTestId('teleport-dialog');
         await expect(dialog).toContainText('Only committed work travels');
@@ -22,8 +22,8 @@ test.describe('teleport', () => {
             setup!.hasDevice = false;
         });
 
-        await page.getByTestId('overview-fold-summary').click();
-        await page.getByTestId('teleport-button').click();
+        await page.getByTestId('thread-menu').click();
+        await page.getByTestId('thread-menu-teleport').click();
 
         await expect(page.getByTestId('teleport-dialog')).toBeVisible();
         await expect(page.getByTestId('teleport-install-command')).toBeVisible();
@@ -35,8 +35,8 @@ test.describe('teleport', () => {
             props.publishWarning = true;
         });
 
-        await page.getByTestId('overview-fold-summary').click();
-        await page.getByTestId('teleport-button').click();
+        await page.getByTestId('thread-menu').click();
+        await page.getByTestId('thread-menu-teleport').click();
         await page.getByTestId('teleport-done').click();
 
         expect((await yak.waitForSent('POST', '/threads/thread01/teleport-request')).body).toMatchObject({ acknowledged_private_publish: true });
@@ -53,8 +53,9 @@ test.describe('teleport', () => {
         await expect(page.getByTestId('thread-group-teleported')).toContainText('On Work Mac');
         await expect(page.getByTestId('held-event-card')).toContainText('CI failed on the pull request');
 
-        await page.getByTestId('overview-fold-summary').click();
-        await page.getByTestId('teleport-up').click();
+        await page.getByTestId('thread-menu').click();
+        await expect(page.getByTestId('thread-menu-teleport')).toHaveText('Teleport to Yak');
+        await page.getByTestId('thread-menu-teleport').click();
 
         await expect(page.getByTestId('teleport-dialog')).toBeVisible();
         await expect(page.getByTestId('teleport-command')).toContainText('/yak:yak teleport');
@@ -85,13 +86,17 @@ test.describe('teleport', () => {
         await page.getByTestId('overview-fold-summary').click();
         await expect(page.getByTestId('environment-sandbox-state')).toContainText("This thread is on Priya's computer");
         await expect(page.getByTestId('environment-sandbox-state')).not.toContainText('your computer');
+
+        await page.getByTestId('thread-menu').click();
+        await expect(page.getByTestId('thread-menu-copy-link')).toBeVisible();
+        await expect(page.getByTestId('thread-menu-teleport')).toHaveCount(0);
     });
 
     test('the open dialog follows the thread to the computer, says so and closes itself', async ({ yak, page, live }) => {
         await yak.open('thread/cards/teleport-from-yak');
         await expect.poll(() => live.hasSubscriber('private-thread.thread01')).toBe(true);
-        await page.getByTestId('overview-fold-summary').click();
-        await page.getByTestId('teleport-button').click();
+        await page.getByTestId('thread-menu').click();
+        await page.getByTestId('thread-menu-teleport').click();
         const dialog = page.getByTestId('teleport-dialog');
         await expect(dialog.getByTestId('teleport-live-line')).toContainText('Waiting for your computer');
 
@@ -170,8 +175,8 @@ test.describe('teleport', () => {
     test('Cancel teleport in the dialog cancels a move that is under way, and closes the dialog', async ({ yak, page, live }) => {
         await yak.open('thread/cards/teleport-from-yak');
         await expect.poll(() => live.hasSubscriber('private-thread.thread01')).toBe(true);
-        await page.getByTestId('overview-fold-summary').click();
-        await page.getByTestId('teleport-button').click();
+        await page.getByTestId('thread-menu').click();
+        await page.getByTestId('thread-menu-teleport').click();
         yak.props.teleport.state = 'teleporting';
         yak.append('thread', { status: 'open', sandboxState: 'running', runnerState: 'idle', blockedReason: null, showKey: 'move-1' });
         await expect(page.getByTestId('teleport-moving')).toBeVisible();
