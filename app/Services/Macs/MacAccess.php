@@ -247,15 +247,16 @@ class MacAccess
     }
 
     /**
-     * The task that holds the thread's request: the oldest one, also of those that a move took along. Null when the
+     * The task that holds the thread's request: the oldest one, also of those that left for another thread. Null when the
      * thread it moved to is not known, because nothing else says where the request came from.
      */
     private function firstTask(Thread $thread): ?YakTask
     {
         $own = YakTask::query()->withoutGlobalScopes()->where('thread_id', $thread->id)->oldest('id')->first();
 
-        if ($thread->close_reason !== 'moved') {
-            return $own;
+        // A moved thread without the link could have held anything.
+        if ($thread->moved_to_thread_id === null) {
+            return $thread->close_reason === 'moved' ? null : $own;
         }
 
         // Ids only grow along moves, so this ends.

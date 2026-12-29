@@ -25,10 +25,13 @@ use App\Models\ThreadFileEdit;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\FollowUpTaskFactory;
 use App\Services\Macs\MacAccess;
 use App\Services\Repositories\RepositoryPeople;
 use App\Services\Ssh\SandboxSshAddress;
 use App\Services\Ssh\TerminalTokens;
+use App\Services\Threads\ClearCommand;
+use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\ThreadFactory;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadReopener;
@@ -784,3 +787,116 @@ test('the opening request of a research thread made with create_thread is allowe
     expect(TaskRun::query()->where('thread_id', $thread->id)->sole()->kind)->toBe(TaskRunKind::Research)
         ->and(macRefusal($thread))->toBeNull();
 });
+
+/**
+ * A request with an open pull request, in the thread that Yak itself makes for it.
+ *
+ * @return array{Thread, YakTask}
+ */
+function requestedThread(?Thread $from = null): array
+{
+    $task = YakTask::factory()->create([
+        'repo' => 'acme/widgets',
+        'source' => 'dashboard',
+        'started_by_user_id' => test()->jane->id,
+        'pr_url' => 'https://github.com/acme/widgets/pull/7',
+        'context' => $from === null ? null : json_encode([YakTask::STARTED_FROM_THREAD => $from->id]),
+    ]);
+    $thread = Thread::query()->findOrFail($task->fresh()->thread_id);
+    $thread->forceFill(['source' => ThreadSource::Dashboard, 'created_by_user_id' => test()->jane->id])->save();
+
+    return [$thread, $task->fresh()];
+}
+
+function followedUp(YakTask $task): YakTask
+{
+    $child = app(FollowUpTaskFactory::class)->create($task, 'Also the empty state', 'dashboard', replier: test()->jane);
+    app(ThreadFactory::class)->forTask($child);
+
+    return $child->fresh();
+}
+
+function closedThenFollowedUp(Thread $thread, YakTask $task): Thread
+{
+    app(ThreadCloser::class)->close($thread, 'manual');
+
+    return Thread::query()->findOrFail(followedUp($task)->thread_id);
+}
+
+function reopenedMacRefusal(Thread $thread): ?string
+{
+    app(ThreadReopener::class)->reopen($thread->fresh());
+    macTurn($thread);
+
+    return macRefusal($thread);
+}
+
+test('a thread that was closed and followed up may use a Mac, and so may the closed one once reopened', function () {
+    [$old, $task] = requestedThread();
+    $new = closedThenFollowedUp($old, $task);
+    macTurn($new);
+
+    expect($new->id)->not->toBe($old->id)
+        ->and($old->tasks()->withoutGlobalScopes()->count())->toBe(0)
+        ->and(macRefusal($new))->toBeNull()
+        ->and(reopenedMacRefusal($old))->toBeNull();
+});
+
+test('a closed thread that was followed up keeps the origin of its request', function (Closure $from, string $refusal) {
+    [$old, $task] = requestedThread($from());
+    followedUp($task);
+    $new = closedThenFollowedUp($old, $task);
+    macTurn($new);
+
+    expect($old->tasks()->withoutGlobalScopes()->count())->toBe(1)
+        ->and(macRefusal($new))->toBe($refusal)
+        ->and(reopenedMacRefusal($old))->toBe($refusal);
+})->with('refused origins');
+
+test('a thread that was followed up after a close and then moved keeps the origin of its request', function (Closure $from, ?string $refusal) {
+    letOpen(Repository::factory()->create(['slug' => 'acme/docs', 'mac_builds_enabled' => true]), RepositoryPermission::Write, $this->jane);
+    [$old, $task] = requestedThread($from());
+    $new = closedThenFollowedUp($old, $task);
+    $moved = app(ThreadFactory::class)->moved($new, $task->fresh(), 'acme/docs');
+    macTurn($moved);
+
+    expect(macRefusal($moved))->toBe($refusal)
+        ->and(reopenedMacRefusal($old))->toBe($refusal);
+})->with('refused origins');
+
+test('a thread cleared while it held only its request keeps the origin', function (Closure $from, ?string $refusal) {
+    [$old, $task] = requestedThread($from());
+    $cleared = ClearCommand::apply($old, $task);
+    macTurn($cleared);
+
+    expect(macRefusal($cleared))->toBe($refusal);
+})->with('refused origins');
+
+test('a writer may use a Mac after a clear and after a move that followed a close', function () {
+    letOpen(Repository::factory()->create(['slug' => 'acme/docs', 'mac_builds_enabled' => true]), RepositoryPermission::Write, $this->jane);
+    [$old, $task] = requestedThread();
+    $cleared = ClearCommand::apply($old, $task);
+    macTurn($cleared);
+
+    expect(macRefusal($cleared))->toBeNull();
+
+    endMacTurn($cleared);
+    $new = closedThenFollowedUp($cleared, $task->fresh());
+    $moved = app(ThreadFactory::class)->moved($new, $task->fresh(), 'acme/docs');
+    macTurn($moved);
+
+    expect(macRefusal($moved))->toBeNull();
+});
+
+dataset('refused origins', [
+    'a reader' => [fn () => macShellThreadOf(test()->priya), MAC_PRIYA_READS],
+    'an automation' => [fn () => automationThread(), MAC_NOT_A_PERSON],
+]);
+
+function macShellThreadOf(User $user): Thread
+{
+    $thread = macThread();
+    usedShell($thread, $user);
+
+    return $thread;
+}

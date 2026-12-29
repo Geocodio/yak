@@ -13,7 +13,7 @@ return new class extends Migration
      * `threads.records_shells` says whether the thread has had its shells recorded all its life. It is false for every
      * thread that exists already, and for one that the previous release creates during a deploy: the model sets it.
      *
-     * `threads.moved_to_thread_id` names the thread that a moved thread's request went to.
+     * `threads.moved_to_thread_id` names the thread that a thread's request went to when the task that holds it left.
      *
      * Every step is guarded on its own, so a rerun after a cut-off run creates what is missing.
      */
