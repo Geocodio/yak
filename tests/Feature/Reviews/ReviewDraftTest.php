@@ -150,6 +150,16 @@ it('loses nothing when GitHub refuses the review', function (): void {
         ->and($this->github->sent)->toHaveCount(1);
 });
 
+it('takes an earlier review for no proof that a refused one was sent', function (): void {
+    sendReview('COMMENT', 'An earlier review.');
+    writeComment('code:' . REVIEWED_FILE . ':RIGHT:4', 'On a line');
+    writeComment('all', 'In general');
+    $this->github->refuse('submitPullRequestReview', 'Review cannot be submitted.');
+
+    expect(sendReview('APPROVE'))->toMatchArray(['status' => 'failed', 'message' => 'Review cannot be submitted.'])
+        ->and(array_column(reviewDraft()['draft']['comments'], 'body'))->toBe(['On a line', 'In general']);
+});
+
 it('keeps what the person writes while the review goes out', function (): void {
     writeComment('all', 'Goes out');
     writeComment('pr:1', 'Old words');
