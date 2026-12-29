@@ -9,6 +9,8 @@ use App\Enums\ThreadVisibility;
 use App\Exceptions\ThreadActionRefused;
 use App\Jobs\Projects\TellProjectMoveJob;
 use App\Models\Project;
+use App\Models\ProjectFile;
+use App\Models\ProjectFileVersion;
 use App\Models\ProjectMove;
 use App\Models\Thread;
 use App\Models\User;
@@ -416,7 +418,11 @@ class ProjectMoves
             && blank($locked->instructions)
             && ! $locked->decisions()->exists()
             && ! Thread::query()->withoutGlobalScopes()->where('project_id', $locked->id)->exists()
-            && ! $locked->files()->where(fn ($others) => $others->whereNull('thread_id')->orWhere('thread_id', '!=', $move->thread_id))->exists();
+            // Also a file of this thread can hold versions of others.
+            && ! ProjectFileVersion::query()
+                ->whereIn('project_file_id', ProjectFile::query()->where('project_id', $locked->id)->select('id'))
+                ->where(fn ($others) => $others->whereNull('thread_id')->orWhere('thread_id', '!=', $move->thread_id))
+                ->exists();
 
         if ($isUntouched) {
             $locked->delete();

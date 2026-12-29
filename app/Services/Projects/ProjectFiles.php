@@ -4,6 +4,7 @@ namespace App\Services\Projects;
 
 use App\Exceptions\ThreadActionRefused;
 use App\Models\Artifact;
+use App\Models\Connection;
 use App\Models\Project;
 use App\Models\ProjectFile;
 use App\Models\ProjectFileUse;
@@ -12,6 +13,8 @@ use App\Models\ProjectMove;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Connections\ConnectionAccess;
+use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\ThreadActions;
 use App\Services\Threads\ThreadPageRevision;
@@ -31,7 +34,7 @@ class ProjectFiles
 
     public const string NAME_PATTERN = '/^[A-Za-z0-9_][A-Za-z0-9._ -]*$/';
 
-    public function __construct(private readonly RepositoryPeople $people, private readonly ThreadActions $actions) {}
+    public function __construct(private readonly RepositoryPeople $people, private readonly ThreadActions $actions, private readonly ConnectionAccess $connectionAccess, private readonly ConnectionSensitivity $sensitivity) {}
 
     /**
      * Puts a shared file of the thread into its project, as a new file or as the next version of the one it has there.
@@ -126,23 +129,33 @@ class ProjectFiles
     }
 
     /**
-     * A person adds a file on the project page. A name that is taken gets a number, so nothing is overwritten.
+     * A person adds files on the project page. A name that is taken gets a number, so nothing is overwritten.
+     *
+     * @param  array<UploadedFile>  $uploads
+     * @return list<ProjectFile>
      *
      * @throws ThreadActionRefused when the project is full
      */
-    public function upload(Project $project, UploadedFile $upload, User $user): ProjectFile
+    public function upload(Project $project, array $uploads, User $user): array
+    {
+        try {
+            return array_values(array_map(fn (UploadedFile $upload): ProjectFile => $this->uploadOne($project, $upload, $user), $uploads));
+        } finally {
+            // Also when the project got full on the way: the files before that are in.
+            $this->reloadThreads($project);
+        }
+    }
+
+    private function uploadOne(Project $project, UploadedFile $upload, User $user): ProjectFile
     {
         $path = (string) $upload->getRealPath();
         $name = self::cleanName($upload->getClientOriginalName());
 
-        $file = DB::transaction(function () use ($project, $name, $user, $path): ProjectFile {
+        return DB::transaction(function () use ($project, $name, $user, $path): ProjectFile {
             $locked = Project::query()->lockForUpdate()->findOrFail($project->id);
 
             return $this->create($locked, $this->freeName($locked, $name), null, $user, $path, (string) hash_file('sha256', $path));
         });
-        $this->reloadThreads($project);
-
-        return $file;
     }
 
     public function remove(ProjectFile $file): void
@@ -184,17 +197,45 @@ class ProjectFiles
             } elseif ($latest->version < $file->current_version) {
                 // The version before comes back under a new number, so a sandbox that holds the withdrawn one gets it.
                 $latest->update(['version' => $file->current_version + 1]);
-                $file->update(['current_version' => $latest->version]);
+                $file->update(['current_version' => $latest->version, 'repositories' => $latest->repositories]);
             }
         }
 
         DB::afterCommit(fn () => Storage::disk('artifacts')->delete($versions->pluck('path')->all()));
     }
 
-    /** A file that came from repositories the person cannot open stays closed to them. */
-    public function canOpen(?User $user, ProjectFile $file): bool
+    /**
+     * The files that the person may open. One from a repository that they cannot open stays closed to them, and so does one
+     * of a thread that read a sensitive connection which they may not use.
+     *
+     * @param  Collection<int, ProjectFile>  $files
+     * @return Collection<int, ProjectFile>
+     */
+    public function openableBy(User $user, Collection $files): Collection
     {
-        return $user !== null && array_all($file->repositories, fn (string $slug): bool => $this->people->canSeeSlug($user, $slug));
+        $closed = $this->idsWithConnection($files, fn (Connection $connection): bool => ! $this->connectionAccess->isFor($user, $connection));
+
+        return $files->filter(fn (ProjectFile $file): bool => ! isset($closed[$file->id]) && array_all($file->repositories, fn (string $slug): bool => $this->people->canSeeSlug($user, $slug)));
+    }
+
+    /**
+     * The files of threads that read a sensitive connection for which the check says yes.
+     *
+     * @param  Collection<int, ProjectFile>  $files
+     * @param  callable(Connection): bool  $isClosed
+     * @return array<int, true> by file id
+     */
+    private function idsWithConnection(Collection $files, callable $isClosed): array
+    {
+        $rows = DB::table('project_file_versions')
+            ->join('thread_connection_uses', 'thread_connection_uses.root_thread_id', '=', 'project_file_versions.thread_id')
+            ->join('connections', 'connections.id', '=', 'thread_connection_uses.connection_id')
+            ->where('connections.is_sensitive', true)
+            ->whereIn('project_file_versions.project_file_id', $files->modelKeys())
+            ->distinct()->get(['project_file_versions.project_file_id', 'thread_connection_uses.connection_id']);
+        $closed = Connection::withTrashed()->whereKey($rows->pluck('connection_id')->unique())->get()->filter($isClosed)->modelKeys();
+
+        return array_fill_keys($rows->whereIn('connection_id', $closed)->pluck('project_file_id')->map(fn (mixed $id): int => (int) $id)->all(), true);
     }
 
     /**
@@ -211,6 +252,10 @@ class ProjectFiles
         }
 
         $files = $project->files()->get();
+
+        $root = $thread->rootThread();
+        $closed = $this->idsWithConnection($files, fn (Connection $connection): bool => ! $this->sensitivity->mayAllUse($root, $connection));
+        $files = $files->reject(fn (ProjectFile $file): bool => isset($closed[$file->id]))->values();
 
         if ($files->every(fn (ProjectFile $file): bool => $file->repositories === [])) {
             return $files;
@@ -272,11 +317,9 @@ class ProjectFiles
             throw ThreadActionRefused::because('file_not_saved', "Yak could not save {$file->name}. Try again.");
         }
 
-        $file->versions()->create(['version' => $version, 'path' => $copy, 'hash' => $hash, 'bytes' => (int) filesize($path), 'thread_id' => $root?->id, 'user_id' => $by?->id]);
-        $file->update([
-            'current_version' => $version,
-            'repositories' => $root === null ? $file->repositories : array_values(array_unique([...$file->repositories, ...$this->people->repositoriesOfFamily($root)])),
-        ]);
+        $repositories = $root === null ? $file->repositories : array_values(array_unique([...$file->repositories, ...$this->people->repositoriesOfFamily($root)]));
+        $file->versions()->create(['version' => $version, 'path' => $copy, 'hash' => $hash, 'bytes' => (int) filesize($path), 'thread_id' => $root?->id, 'user_id' => $by?->id, 'repositories' => $repositories]);
+        $file->update(['current_version' => $version, 'repositories' => $repositories]);
     }
 
     private function remember(ProjectFile $file, Thread $root, Artifact $artifact): void

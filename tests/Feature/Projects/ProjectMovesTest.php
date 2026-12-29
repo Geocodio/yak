@@ -98,8 +98,8 @@ it('takes the files that a private thread gave out again when Undo makes it priv
     $thread = threadOf($this->owner, ['visibility' => ThreadVisibility::Private]);
     $move = $this->moves->move($thread, $this->project, $this->owner);
     ProjectFile::factory()->containing('secret')->create(['project_id' => $this->project->id, 'thread_id' => $thread->id]);
-    $kept->versions()->create(['version' => 2, 'path' => 'projects/second', 'hash' => 'b', 'bytes' => 1, 'thread_id' => $thread->id]);
-    $kept->update(['current_version' => 2]);
+    $kept->versions()->create(['version' => 2, 'path' => 'projects/second', 'hash' => 'b', 'bytes' => 1, 'thread_id' => $thread->id, 'repositories' => ['acme/secret']]);
+    $kept->update(['current_version' => 2, 'repositories' => ['acme/secret']]);
     ProjectFile::factory()->containing('given elsewhere')->create(['thread_id' => $thread->id]);
 
     $this->moves->undo($move, $this->owner);
@@ -107,6 +107,7 @@ it('takes the files that a private thread gave out again when Undo makes it priv
     // The first version comes back as the third, so a thread that read the second gets another one.
     expect(ProjectFile::query()->pluck('id')->all())->toBe([$kept->id])
         ->and($kept->refresh()->current_version)->toBe(3)
+        ->and($kept->repositories)->toBe([])
         ->and($kept->versions()->pluck('version')->all())->toBe([3])
         ->and($kept->versions()->sole()->path)->not->toBe('projects/second');
 });
@@ -263,7 +264,7 @@ it('closes and opens with Linear, but never against a person', function (): void
         ->and($thread->refresh()->isOpen())->toBeTrue();
 
     $lifecycle->followLinear($project, new LinearProjectSnapshot('lin-1', 'Secret things', 'https://linear.app/secret', 'canceled', isPublic: false));
-    expect($project->refresh())->name->toBe('Find things')->linear_name->toBe('Find things');
+    expect($project->refresh())->name->toBe('Find things')->linear_name->toBe('Find things')->linear_url->toBe('https://linear.app/acme/project/lin-1');
 
     $lifecycle->followLinear($project, $is('started', 'Find things'));
     expect($project->refresh()->isClosed())->toBeFalse()->and($project->reopened['cause'])->toBe('linear');

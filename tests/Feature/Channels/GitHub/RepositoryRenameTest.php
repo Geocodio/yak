@@ -7,6 +7,7 @@ use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\Automation;
 use App\Models\AutomationDraft;
 use App\Models\AutomationMemoryVersion;
+use App\Models\ProjectFile;
 use App\Models\Repository;
 use App\Models\RepositorySlugAlias;
 use App\Models\ReviewTuningSuggestion;
@@ -17,6 +18,7 @@ use App\Providers\ChannelServiceProvider;
 use App\Services\Automations\AutomationVersions;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 
 beforeEach(function () {
@@ -191,6 +193,8 @@ it('renames the slug and moves tasks, threads and the old URL to the new slug', 
     $task = YakTask::factory()->create(['repo' => 'acme/old-name']);
     $thread = Thread::factory()->create(['repo' => 'acme/old-name']);
     $suggestion = ReviewTuningSuggestion::factory()->create(['scope' => 'acme/old-name']);
+    Storage::fake('artifacts');
+    $file = ProjectFile::factory()->containing('x')->create(['repositories' => ['acme/app', 'acme/old-name']]);
 
     postGitHubEvent(renamePayload('acme/new-name'), 'repository')->assertOk();
 
@@ -198,6 +202,8 @@ it('renames the slug and moves tasks, threads and the old URL to the new slug', 
         ->and($task->refresh()->repo)->toBe('acme/new-name')
         ->and($suggestion->refresh()->scope)->toBe('acme/new-name')
         ->and($thread->refresh()->repo)->toBe('acme/new-name')
+        ->and($file->refresh()->repositories)->toBe(['acme/app', 'acme/new-name'])
+        ->and($file->versions()->sole()->repositories)->toBe(['acme/app', 'acme/new-name'])
         ->and(RepositorySlugAlias::where('slug', 'acme/old-name')->value('repository_id'))->toBe($repo->id)
         ->and(Repository::findBySlugOrAlias('acme/old-name')?->id)->toBe($repo->id);
 

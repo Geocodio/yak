@@ -76,6 +76,8 @@ return new class extends Migration
             $table->unsignedBigInteger('bytes');
             $table->foreignId('thread_id')->nullable()->constrained()->nullOnDelete();
             $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();
+            // The repositories of the file at this version, so taking back a later version gives the file back to everyone who had it.
+            $table->json('repositories');
             $table->timestamps();
 
             $table->unique(['project_file_id', 'version']);

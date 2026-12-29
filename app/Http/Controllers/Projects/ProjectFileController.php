@@ -8,6 +8,7 @@ use App\Models\ProjectFile;
 use App\Services\Projects\ProjectFiles;
 use App\Services\SharedFiles\MarkdownDocument;
 use App\Support\ServedFile;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
@@ -34,11 +35,9 @@ class ProjectFileController extends Controller
             'files.*' => 'This file did not arrive. Try again.',
         ])->validate();
 
-        foreach ((array) $request->file('files') as $upload) {
-            $names[] = $this->files->upload($project, $upload, $this->person($request))->name;
-        }
+        $added = $this->files->upload($project, (array) $request->file('files'), $this->person($request));
 
-        return $this->done(count($names ?? []) === 1 ? "{$names[0]} is in the project now." : count($names ?? []) . ' files are in the project now.');
+        return $this->done(count($added) === 1 ? "{$added[0]->name} is in the project now." : count($added) . ' files are in the project now.');
     }
 
     /**
@@ -85,6 +84,6 @@ class ProjectFileController extends Controller
 
     private function assertOpen(Request $request, Project $project, ProjectFile $file): void
     {
-        abort_unless($file->project_id === $project->id && $this->files->canOpen($this->person($request), $file), 404);
+        abort_unless($file->project_id === $project->id && $this->files->openableBy($this->person($request), new Collection([$file]))->isNotEmpty(), 404);
     }
 }

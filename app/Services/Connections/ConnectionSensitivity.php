@@ -194,12 +194,18 @@ class ConnectionSensitivity
     public function mayCarryInto(Thread $currentRoot, Thread $source): bool
     {
         foreach ($this->sensitiveUsesOf($source) as $connection) {
-            if ($this->blocked($currentRoot, $connection)->isNotEmpty()) {
+            if (! $this->mayAllUse($currentRoot, $connection)) {
                 return false;
             }
         }
 
         return true;
+    }
+
+    /** Whether everybody who can see the thread may use the connection. */
+    public function mayAllUse(Thread $root, Connection $connection): bool
+    {
+        return $this->blocked($root, $connection)->isEmpty();
     }
 
     /**

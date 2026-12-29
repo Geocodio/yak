@@ -1,16 +1,19 @@
 <?php
 
 use App\DataTransferObjects\YakToolCall;
+use App\Enums\ConnectionAccess;
 use App\Enums\GitHubVisibility;
 use App\Enums\RepositoryPermission;
 use App\Enums\ThreadSandboxState;
 use App\Models\Artifact;
+use App\Models\Connection;
 use App\Models\Project;
 use App\Models\ProjectFile;
 use App\Models\ProjectFileUse;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadConnectionUse;
 use App\Models\ThreadEvent;
 use App\Models\User;
 use App\Models\YakTask;
@@ -197,18 +200,34 @@ it('keeps a file from a closed repository away from threads and people that cann
     $secret = projectThread($this->project, 'acme/secret');
     sharedByThread($secret, 'findings.md', 'secret');
     givesFile($secret, 'findings.md');
-    $file = $this->project->files()->sole();
     $files = app(ProjectFiles::class);
 
-    expect($files->canOpen($insider, $file))->toBeTrue()
-        ->and($files->canOpen($outsider, $file))->toBeFalse()
+    expect($files->openableBy($insider, $this->project->files()->get()))->toHaveCount(1)
+        ->and($files->openableBy($outsider, $this->project->files()->get()))->toHaveCount(0)
         ->and($files->readableIn($this->reader)->all())->toBe([])
         ->and($files->readableIn(projectThread($this->project, 'acme/secret')))->toHaveCount(1);
 });
 
+it('closes a file to people and threads once the connection that its thread read is no longer for them', function (): void {
+    [$chosen, $other] = User::factory()->count(2)->create();
+    $connection = Connection::factory()->sensitive()->create(['access' => ConnectionAccess::Everyone]);
+    ThreadConnectionUse::query()->create(['root_thread_id' => $this->giver->id, 'connection_id' => $connection->id]);
+    sharedByThread($this->giver, 'findings.md', 'numbers');
+    givesFile($this->giver, 'findings.md');
+    $all = $this->project->files()->get();
+    expect($this->files->openableBy($other, $all))->toHaveCount(1)->and($this->files->readableIn($this->reader))->toHaveCount(1);
+
+    $connection->update(['access' => ConnectionAccess::Chosen]);
+    $connection->users()->attach($chosen);
+
+    expect($this->files->openableBy($chosen, $all))->toHaveCount(1)
+        ->and($this->files->openableBy($other, $all))->toHaveCount(0)
+        ->and($this->files->readableIn($this->reader))->toHaveCount(0);
+});
+
 it('gives an uploaded file a free name, and puts a removed one back beside a newer one', function (): void {
     $person = User::factory()->create();
-    $upload = fn (string $name): ProjectFile => $this->files->upload($this->project, UploadedFile::fake()->createWithContent($name, 'text'), $person);
+    $upload = fn (string $name): ProjectFile => $this->files->upload($this->project, [UploadedFile::fake()->createWithContent($name, 'text')], $person)[0];
     $first = $upload('Où/plan (v1).MD');
     $second = $upload('Où/plan (v1).MD');
 

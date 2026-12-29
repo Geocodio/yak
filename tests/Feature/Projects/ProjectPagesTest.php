@@ -16,6 +16,7 @@ use App\Models\Thread;
 use App\Models\ThreadLinearIssue;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Projects\ProjectFiles;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\ThreadList;
 use Illuminate\Http\UploadedFile;
@@ -83,7 +84,7 @@ it('names a project once and points to the one that has the name', function (): 
     $this->post(route('projects.store'), ['name' => ' '])->assertInvalid(['name' => 'Give the project a name.']);
 });
 
-it('makes a thread a project with its files, and Undo takes both back', function (): void {
+it('makes a thread a project with its files, and Undo takes both back unless another thread saved a version', function (bool $hasOtherVersion): void {
     $thread = threadHere(null, $this->person);
     $task = YakTask::factory()->create(['thread_id' => $thread->id]);
     Storage::disk('artifacts')->put('1/shared/plan.md', 'the plan');
@@ -95,11 +96,15 @@ it('makes a thread a project with its files, and Undo takes both back', function
     expect($thread->refresh()->project_id)->toBe($project->id)
         ->and($project->files()->pluck('name')->all())->toBe(['plan.md']);
 
+    if ($hasOtherVersion) {
+        $project->files()->sole()->versions()->create(['version' => 2, 'path' => 'projects/second', 'hash' => 'b', 'bytes' => 1, 'thread_id' => threadHere(null, $this->teammate)->id, 'repositories' => []]);
+    }
+
     pressUndo();
 
     expect($thread->refresh()->project_id)->toBeNull()
-        ->and(Project::query()->whereKey($project->id)->exists())->toBeFalse();
-});
+        ->and(Project::query()->whereKey($project->id)->exists())->toBe($hasOtherVersion);
+})->with(['alone' => [false], 'with a version of another thread' => [true]]);
 
 it('moves a thread by hand and says when somebody was faster', function (): void {
     $thread = threadHere(null, $this->person);
@@ -200,6 +205,20 @@ it('takes files, serves them in a sandbox to who may open them, and takes one ou
     $this->get(route('projects.files.show', [Project::factory()->create(), $file]))->assertNotFound();
 });
 
+it('reloads the threads once for several files, also when the project gets full on the way', function (): void {
+    $thread = threadHere($this->project, $this->person);
+    ProjectFile::factory()->count(ProjectFiles::MAX_FILES - 2)->for($this->project)->create();
+    $revision = $thread->refresh()->page_revision;
+    $upload = fn (string ...$names) => $this->post(route('projects.files.store', $this->project), ['files' => array_map(fn (string $name) => UploadedFile::fake()->createWithContent($name, 'x'), $names)]);
+
+    $upload('one.md', 'two.md')->assertSessionHas('success', '2 files are in the project now.');
+    expect($thread->refresh()->page_revision)->toBe($revision + 1);
+
+    $this->project->files()->where('name', 'one.md')->sole()->delete();
+    $upload('three.md', 'four.md')->assertSessionHas('error');
+    expect($thread->refresh()->page_revision)->toBe($revision + 2)->and($this->project->files()->where('name', 'three.md')->exists())->toBeTrue();
+});
+
 it('does not open a removed file until somebody puts it back', function (): void {
     askGitHubWhoOpensRepositories();
     $file = ProjectFile::factory()->containing('text')->create(['project_id' => $this->project->id, 'removed_at' => now()]);
@@ -256,7 +275,7 @@ it('says on the thread what it uses and gave, and asks for a file again', functi
     $writer = threadHere($this->project, $this->person, ['title' => 'Pictures']);
     $thread = threadHere($this->project, $this->person);
     $used = ProjectFile::factory()->for($this->project)->containing('two')->create(['name' => 'pictures.html', 'thread_id' => $writer->id]);
-    $used->versions()->create(['version' => 2, 'path' => 'x', 'hash' => str_repeat('a', 64), 'bytes' => 1, 'thread_id' => $writer->id]);
+    $used->versions()->create(['version' => 2, 'path' => 'x', 'hash' => str_repeat('a', 64), 'bytes' => 1, 'thread_id' => $writer->id, 'repositories' => []]);
     $used->update(['current_version' => 2]);
     $given = ProjectFile::factory()->for($this->project)->containing('three')->create(['name' => 'speed.md', 'thread_id' => $thread->id]);
     ProjectFile::factory()->for($this->project)->containing('four')->create();

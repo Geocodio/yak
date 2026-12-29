@@ -54,7 +54,7 @@ final class ProjectPageData
         $closed = fn () => $threads()->where('threads.status', ThreadStatus::Closed);
         $totalCount = Thread::query()->withoutGlobalScopes()->where('project_id', $project->id)->whereNull('parent_thread_id')->count();
         $files = $project->files()->with('thread')->get();
-        $openFiles = $files->filter(fn (ProjectFile $file): bool => app(ProjectFiles::class)->canOpen($viewer, $file));
+        $openFiles = app(ProjectFiles::class)->openableBy($viewer, $files);
         $visibleIds = $threads()->pluck('threads.id')->flip();
         $closedCount = $closed()->count();
 

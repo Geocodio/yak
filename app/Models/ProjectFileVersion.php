@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $bytes
  * @property int|null $thread_id
  * @property int|null $user_id
+ * @property list<string> $repositories the repositories of the threads that wrote this version and the ones before it
  * @property CarbonImmutable $created_at
  */
 class ProjectFileVersion extends Model
@@ -27,7 +28,7 @@ class ProjectFileVersion extends Model
      */
     protected function casts(): array
     {
-        return ['created_at' => 'immutable_datetime'];
+        return ['repositories' => 'array', 'created_at' => 'immutable_datetime'];
     }
 
     /**

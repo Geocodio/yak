@@ -87,7 +87,7 @@ it('saves a project with threads in every group, files, instructions and decisio
     SavedPage::matches('projects/full', $this->get(route('projects.show', $project)));
 
     // The thread reads the sketch, which changed since, and gave its notes.
-    $sketch->versions()->create(['version' => 2, 'path' => $sketch->versions()->sole()->path, 'hash' => 'b', 'bytes' => 9, 'thread_id' => $turn->id]);
+    $sketch->versions()->create(['version' => 2, 'path' => $sketch->versions()->sole()->path, 'hash' => 'b', 'bytes' => 9, 'thread_id' => $turn->id, 'repositories' => []]);
     $sketch->update(['current_version' => 2]);
     ProjectFileUse::query()->create(['project_file_id' => $sketch->id, 'thread_id' => $asks->id, 'delivered_version' => 1, 'read_version' => 1]);
     $artifact = Artifact::factory()->shared('notes.md')->create(['yak_task_id' => $asks->tasks()->withoutGlobalScopes()->sole()->id]);

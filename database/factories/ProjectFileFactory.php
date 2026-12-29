@@ -29,7 +29,7 @@ class ProjectFileFactory extends Factory
         return $this->afterCreating(function (ProjectFile $file) use ($text): void {
             $path = "projects/{$file->project_id}/{$file->public_id}/1";
             Storage::disk('artifacts')->put($path, $text);
-            ProjectFileVersion::query()->create(['project_file_id' => $file->id, 'version' => 1, 'path' => $path, 'hash' => hash('sha256', $text), 'bytes' => strlen($text), 'thread_id' => $file->thread_id, 'user_id' => $file->user_id]);
+            ProjectFileVersion::query()->create(['project_file_id' => $file->id, 'version' => 1, 'path' => $path, 'hash' => hash('sha256', $text), 'bytes' => strlen($text), 'thread_id' => $file->thread_id, 'user_id' => $file->user_id, 'repositories' => $file->repositories]);
         });
     }
 }
