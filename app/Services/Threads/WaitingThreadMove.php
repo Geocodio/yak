@@ -48,22 +48,26 @@ class WaitingThreadMove
         // Two runs at once would both count the free places.
         Cache::lock('waiting-move:queue', 60)->get(function (): void {
             $line = $this->places->line();
-            $free = null;
+            $markable = null;
 
             foreach ($line as $thread) {
                 if (! $this->mayMove($thread, $line)) {
                     continue;
                 }
 
-                $free ??= $this->marks->free($this->markable());
+                $markable ??= $this->markable();
 
-                if ($free <= 0) {
+                if ($this->marks->free($markable) <= 0) {
                     return;
+                }
+
+                // One at a time for each server: the save starts a sandbox above the limit of the server.
+                if ($this->marks->marked($markable)->contains(fn (Thread $moving): bool => $moving->sandboxServer() === $thread->sandboxServer())) {
+                    continue;
                 }
 
                 if (($mark = $this->marks->add($thread->id)) !== null) {
                     MoveWaitingThreadJob::dispatch($thread->id, $mark);
-                    $free--;
                 }
             }
         });
@@ -86,20 +90,24 @@ class WaitingThreadMove
 
             // Before the start of the sandbox, so that a worker that dies does not start it again and again.
             Cache::put(self::triedKey($threadId), true, now()->addMinutes(self::RETRY_MINUTES));
-            $changedAt = $thread->sandbox_state_changed_at;
-            $this->sandboxes->destroy($thread, isStrict: true);
-            $thread->refresh();
 
-            if (! $thread->isBoundToServer()) {
-                // Under the mark, so no other move counts on the same place.
-                $this->places->handOut();
-            } elseif ($thread->sandbox_state === ThreadSandboxState::Stopped && $thread->sandbox_state_changed_at == $changedAt) {
+            if (! $this->sandboxes->destroyUnlessHeld($thread, isStrict: true, isStillWanted: fn (): bool => $this->isStillUseful($thread))) {
                 // Something else had the sandbox for a moment, so nothing was tried.
                 Cache::forget(self::triedKey($threadId));
+            } elseif (! $thread->refresh()->isBoundToServer()) {
+                // Under the mark, so no other move counts on the same place.
+                $this->places->handOut();
             }
         } finally {
             $this->marks->remove($threadId, $mark);
         }
+    }
+
+    /** While its work was saved, somebody can have stopped the turn, and its own server can have got a place. */
+    private function isStillUseful(Thread $thread): bool
+    {
+        return $this->places->line()->contains(fn (Thread $waiting): bool => $waiting->id === $thread->id)
+            && $this->capacity->hasNoPlaceToStay($thread);
     }
 
     /** @param  Collection<int, Thread>  $line */
@@ -117,7 +125,7 @@ class WaitingThreadMove
             && ! $this->sandboxes->isHeld($thread)
             && ! $this->isNeededByAnother($thread)
             && $this->canStartElsewhere($thread)
-            && $this->capacity->helpsToMove($thread, $line->filter(fn (Thread $other): bool => $other->id !== $thread->id && $this->marks->isMarked($other->id)));
+            && $this->capacity->helpsToMove($thread, $this->marks->marked($line->filter(fn (Thread $other): bool => $other->id !== $thread->id)));
     }
 
     /** A data copy is on the main server only, and without a current template no server makes a new sandbox. */
@@ -156,7 +164,7 @@ class WaitingThreadMove
         return Thread::query()->withoutGlobalScopes()
             ->whereIn('sandbox_state', [ThreadSandboxState::Stopped->value, ThreadSandboxState::Running->value])
             ->whereNotNull('sandbox_container')
-            ->get(['id'])
+            ->get(['id', 'sandbox_host'])
             ->toBase();
     }
 

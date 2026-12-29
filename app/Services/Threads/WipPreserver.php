@@ -33,6 +33,9 @@ class WipPreserver
     /** {@see lastFailure()} for work in another repository that may be public, so Yak does not push it. */
     public const string NOT_FOR_PUBLIC = 'There is work for another repository that is public.';
 
+    /** {@see lastFailure()} for the files of the Claude session, which {@see ThreadSandbox} saves. */
+    public const string CONVERSATION_NOT_SAVED = 'The conversation could not be saved.';
+
     /** {@see lastFailure()} for an error whose own text can hold a command with its values. */
     private const string UNEXPECTED = 'an unexpected error stopped it';
 
@@ -101,6 +104,11 @@ class WipPreserver
         }
 
         return $isHeld;
+    }
+
+    public function rememberUnsavedConversation(Thread $thread): void
+    {
+        $this->rememberFailure($thread, self::CONVERSATION_NOT_SAVED, [0]);
     }
 
     /** @param  list<int>  $failedRows  the repositories of the thread that failed, 0 for what no row stands for */

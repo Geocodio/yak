@@ -793,3 +793,60 @@ describe('a thread whose sandbox runs on the runner', function (): void {
         'a later step' => [['git fetch' => failsWith('Error: connection lost, visit evil.example')], 'The server of this sandbox could not run a command. Try again in a minute.'],
     ]);
 });
+
+describe('a container that is gone while its row says that it runs', function (): void {
+    beforeEach(function (): void {
+        $this->gone = ['incus info' => failsWith('Error: Instance not found')];
+        $this->running = fn (?string $server): Thread => threadOf(['sandbox_container' => 'yak-thread-old', 'sandbox_host' => $server, 'sandbox_state' => ThreadSandboxState::Running]);
+    });
+
+    test('a delete that ends with an error counts when the container is gone', function (?string $server, Closure $failure): void {
+        $thread = ($this->running)($server);
+        incusAnswers(['incus delete' => $failure, ...$this->gone]);
+
+        app(ThreadSandbox::class)->destroy($thread, preserveWork: false);
+
+        expect($thread->fresh()->only('sandbox_state', 'sandbox_host'))->toBe(['sandbox_state' => ThreadSandboxState::Destroyed, 'sandbox_host' => null]);
+    })->with([[null], ['runner-1']])->with(['it hangs' => [hangsForever()], 'it fails' => [failsWith()]]);
+
+    test('a delete that failed leaves the row when the container is there, or when nobody can say', function (?string $server, Closure $info): void {
+        $thread = ($this->running)($server);
+        incusAnswers(['incus delete' => failsWith('Error: boom'), 'incus info' => $info]);
+
+        expect(fn () => app(ThreadSandbox::class)->destroy($thread, preserveWork: false))->toThrow(SandboxCommandFailed::class, 'boom')
+            ->and($thread->fresh()->only('sandbox_state', 'sandbox_host'))->toBe(['sandbox_state' => ThreadSandboxState::Running, 'sandbox_host' => $server]);
+    })->with([[null], ['runner-1']])->with([
+        'it is there' => [fn () => Process::result("Name: x\nStatus: RUNNING\n")],
+        'Incus is away' => [failsWith('Error: Get "http://unix.socket/1.0": connect: connection refused')],
+        'something else is not found' => [failsWith('Error: Storage pool not found')],
+        'Incus hangs' => [hangsForever()],
+        'the server went silent' => [function () {
+            app('test.reachable-servers')->offsetUnset('broker:host@runner-1');
+
+            return Process::result(errorOutput: 'Error: connection lost', exitCode: 1);
+        }],
+    ]);
+
+    test('the next wake makes a new sandbox', function (?string $server): void {
+        $thread = ($this->running)($server);
+        incusAnswers($this->gone);
+
+        expect(app(ThreadSandbox::class)->ensureAwake($thread)->ready)->toBeTrue()
+            ->and(commandsWith('incus copy'))->toHaveCount(1)
+            ->and($thread->fresh()->only('sandbox_state', 'sandbox_container'))->toBe(['sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => "yak-thread-{$thread->id}"])
+            ->and($thread->restoreSteps()->count())->toBeGreaterThan(0);
+    })->with([[null], ['runner-1']]);
+
+    test('a wake keeps a sandbox that is there, or whose server gives no answer', function (?string $server, Closure $info): void {
+        $thread = ($this->running)($server);
+        incusAnswers(['incus info' => $info]);
+
+        expect(app(ThreadSandbox::class)->ensureAwake($thread)->ready)->toBeTrue()
+            ->and(commandsWith('incus copy'))->toBe([])
+            ->and($thread->fresh()->only('sandbox_state', 'sandbox_host', 'sandbox_container'))->toBe(['sandbox_state' => ThreadSandboxState::Running, 'sandbox_host' => $server, 'sandbox_container' => 'yak-thread-old']);
+    })->with([[null], ['runner-1']])->with([
+        'it is there' => [fn () => Process::result("Name: x\nStatus: RUNNING\n")],
+        'Incus is away' => [failsWith('Error: connection refused')],
+        'Incus hangs' => [hangsForever()],
+    ]);
+});

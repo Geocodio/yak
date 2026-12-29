@@ -170,6 +170,19 @@ test('a strict destroy leaves a sandbox that somebody opens while its work is sa
     expect(keepWorkOperations($this->git))->toBe(['resume', 'pause'])->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Paused);
 });
 
+test('a conversation that cannot be saved keeps the sandbox from a strict destroy only', function () {
+    $thread = keepWorkThread($this->git, ThreadSandboxState::Paused);
+    $this->mock(SessionFileSync::class)->shouldReceive('syncFromSandbox')->twice()->andThrow(new RuntimeException('no store'));
+
+    app(ThreadSandbox::class)->destroy($thread, isStrict: true);
+
+    expect(keepWorkOperations($this->git))->toBe(['resume', 'pause'])->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Paused);
+
+    app(ThreadSandbox::class)->destroy($thread);
+
+    expect($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed);
+});
+
 test('a strict destroy never deletes a sandbox that could not be checked for work', function () {
     $thread = keepWorkThread($this->git, ThreadSandboxState::Stopped);
     Repository::query()->where('slug', $thread->repo)->exists() || Repository::factory()->create(['slug' => $thread->repo]);

@@ -5,7 +5,9 @@ use App\Enums\ThreadKind;
 use App\Enums\ThreadLockHolder;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
+use App\Exceptions\SandboxCommandFailed;
 use App\Jobs\Sandboxes\MoveWaitingThreadJob;
+use App\Models\ClaudeAccount;
 use App\Models\Dataset;
 use App\Models\Repository;
 use App\Models\SandboxServer;
@@ -16,12 +18,14 @@ use App\Models\User;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Sandboxes\TemplateCopies;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\WaitingPlace;
 use App\Services\Threads\WaitingThreadMove;
+use App\Services\Threads\WipPreserver;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -311,23 +315,134 @@ test('a sandbox that something else works on stays, and is tried again in the ne
     expect(queuedMoves())->toHaveCount(2);
 });
 
-test('three moves at most work together, one for each thread', function (): void {
-    moveRunner('runner-1', cap: 10);
+/** Runs a step while the sandbox is awake to save its work, as another worker would. */
+function whileSaving(Closure $step): void
+{
+    test()->mock(SessionFileSync::class)->shouldReceive('syncFromSandbox')->once()->andReturnUsing($step);
+}
+
+test('a refusal without a try costs the 30 minutes too', function (): void {
+    moveRunner('runner-1');
     fillServer(null);
-    $threads = collect(range(1, 5))->map(fn (int $minutes): Thread => waitsOn(null, ['blocked_at' => now()->subMinutes(20 - $minutes)]));
+    $thread = waitsOn(null);
+    // Nothing that the move looks at, so only the sandbox itself refuses.
+    Cache::put("thread-sandbox:preserve-backoff:{$thread->id}", true, 3600);
+
+    foreach (range(1, 10) as $minute) {
+        queueMoves();
+        runMove($thread);
+        $this->travel(1)->minutes();
+        moveReading('runner-1');
+    }
+
+    expect(moveOperations())->toBe([])->and(queuedMoves())->toHaveCount(1);
+});
+
+test('the sandbox goes back to sleep when the move has no use any more after the save', function (Closure $change): void {
+    moveRunner('runner-1');
+    $busy = fillServer(null);
+    $thread = waitsOn(null);
+    file_put_contents("{$this->git->workspace}/work.txt", 'precious');
+    queueMoves();
+    whileSaving(fn () => $change($thread, $busy));
+
+    runMove($thread);
+
+    expect(moveOperations())->toBe(['start', 'stop'])
+        ->and($thread->refresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped)
+        ->and($thread->sandbox_container)->not->toBeNull()
+        ->and($this->git->git(['show', "{$this->git->branch}:work.txt"]))->toBe('precious');
+})->with([
+    'the turn is stopped' => fn (Thread $thread) => app(ThreadTurns::class)->stop($thread->refresh()),
+    'the thread is closed' => fn (Thread $thread) => Thread::query()->whereKey($thread->id)->update(['status' => 'closed']),
+    'its own server has a place again' => fn (Thread $thread, Thread $busy) => $busy->update(['sandbox_state' => ThreadSandboxState::Stopped]),
+]);
+
+test('a turn that asks for its sandbox during the save waits on with its rank', function (): void {
+    moveRunner('runner-1');
+    fillServer(null);
+    $thread = waitsOn(null);
+    TaskRun::query()->where('thread_id', $thread->id)->update(['claude_account_id' => ClaudeAccount::factory()->create()->id]);
+    queueMoves();
+    $during = null;
+    whileSaving(function () use ($thread, &$during): void {
+        app(ThreadTurns::class)->resumeWaiting();
+        app(WaitingPlace::class)->handOut();
+        $during = $thread->fresh();
+    });
+
+    runMove($thread);
+
+    expect($during->blocked_reason)->toBe(ThreadBlockReason::WaitingForSandbox)
+        ->and($during->blocked_at->equalTo(now()->subMinutes(2)))->toBeTrue()
+        ->and($during->sandbox_state)->toBe(ThreadSandboxState::Running)
+        ->and(TaskRun::query()->where('thread_id', $thread->id)->sole()->turn_state)->toBe(TurnState::WaitingForSandbox)
+        ->and(moveOperations())->toBe(['start', 'destroy'])
+        ->and($thread->refresh()->sandbox_host)->toBe('runner-1');
+});
+
+test('a conversation that cannot be saved keeps the sandbox', function (): void {
+    moveRunner('runner-1');
+    fillServer(null);
+    $thread = waitsOn(null);
+    queueMoves();
+    whileSaving(fn () => throw new RuntimeException('no store'));
+
+    runMove($thread);
+
+    expect(moveOperations())->toBe(['start', 'stop'])
+        ->and($thread->refresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped)
+        ->and($thread->blocked_reason)->toBe(ThreadBlockReason::WaitingForSandbox)
+        ->and(WipPreserver::lastFailure($thread))->toBe(WipPreserver::CONVERSATION_NOT_SAVED);
+});
+
+test('a delete that throws gives the mark back, and the sandbox stays with its thread', function (): void {
+    moveRunner('runner-1');
+    fillServer(null);
+    $thread = waitsOn(null);
+    queueMoves();
+    $this->git->failNextDestroy();
+
+    expect(fn () => runMove($thread))->toThrow(SandboxCommandFailed::class)
+        ->and($thread->refresh()->sandbox_state)->toBe(ThreadSandboxState::Running)
+        ->and($thread->sandbox_container)->not->toBeNull()
+        ->and(Cache::has("waiting-move:mark:{$thread->id}"))->toBeFalse()
+        // The turn goes on in the sandbox that the save left awake.
+        ->and(app(ThreadSandbox::class)->ensureAwake($thread)->ready)->toBeTrue()
+        ->and(moveOperations())->not->toContain('create');
+});
+
+test('three moves at most work together, one for each server they leave', function (): void {
+    moveRunner('runner-9', cap: 20);
+    $threads = collect(['runner-1', 'runner-1', 'runner-2', null, 'runner-3'])->map(function (?string $server): Thread {
+        if ($server !== null && SandboxServer::query()->where('name', $server)->doesntExist()) {
+            moveRunner($server);
+        }
+
+        Thread::query()->where('sandbox_host', $server)->where('sandbox_state', ThreadSandboxState::Running)->exists() || fillServer($server);
+        test()->travel(1)->seconds();
+
+        return waitsOn($server);
+    });
+    $ids = $threads->pluck('id')->all();
 
     queueMoves();
     queueMoves();
-    expect(queuedMoves())->toBe($threads->take(3)->pluck('id')->all());
+    expect(queuedMoves())->toBe([$ids[0], $ids[2], $ids[3]]);
 
     // A thread whose turn was stopped left the line, but its job still counts.
-    $threads[0]->update(['blocked_reason' => null]);
+    $threads[2]->update(['blocked_reason' => null]);
     queueMoves();
     expect(queuedMoves())->toHaveCount(3);
 
+    runMove($threads[2]);
+    expect($threads[2]->refresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
+    queueMoves();
+    expect(queuedMoves())->toBe([$ids[0], $ids[2], $ids[3], $ids[4]]);
+
     runMove($threads[0]);
     queueMoves();
-    expect(queuedMoves())->toHaveCount(4)->and($threads[0]->refresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
+    expect(queuedMoves())->toHaveCount(5)->and(queuedMoves()[4])->toBe($ids[1]);
 });
 
 test('two threads do not move for one free place', function (): void {

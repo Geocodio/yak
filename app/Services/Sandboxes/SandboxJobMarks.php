@@ -31,10 +31,19 @@ class SandboxJobMarks
      */
     public function free(Collection $threads): int
     {
-        return self::AT_ONCE - $threads->filter(fn (Thread $thread): bool => $this->isMarked($thread->id))->count();
+        return self::AT_ONCE - $this->marked($threads)->count();
     }
 
-    public function isMarked(int $threadId): bool
+    /**
+     * @param  Collection<int, Thread>  $threads
+     * @return Collection<int, Thread>
+     */
+    public function marked(Collection $threads): Collection
+    {
+        return $threads->filter(fn (Thread $thread): bool => $this->isMarked($thread->id));
+    }
+
+    private function isMarked(int $threadId): bool
     {
         return Cache::has($this->key($threadId));
     }

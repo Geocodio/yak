@@ -242,11 +242,20 @@ class SandboxCapacity
         return $server instanceof EvictionReason ? $server : null;
     }
 
-    /** The first server that may take the thread's sandbox now, or the reason why none does. */
-    private function serverWithRoom(Thread $thread): EvictionReason|string
+    /** Whether the own server has no place for the thread, whose sandbox is awake only to save its work. */
+    public function hasNoPlaceToStay(Thread $thread): bool
     {
-        // The place that this thread took already is its own.
-        $ownServer = $this->placeServer($thread);
+        return $this->serverWithRoom($thread, $thread->sandboxServer()) instanceof EvictionReason;
+    }
+
+    /**
+     * The first server that may take the thread's sandbox now, or the reason why none does.
+     *
+     * @param  string|null  $ownServer  where a used place is the thread's own, by default the place that it took already
+     */
+    private function serverWithRoom(Thread $thread, ?string $ownServer = null): EvictionReason|string
+    {
+        $ownServer ??= $this->placeServer($thread);
         $own = $ownServer === null ? 0 : 1;
 
         if ($this->isOverShare($thread->effectiveOwnerUserId(), $own)) {

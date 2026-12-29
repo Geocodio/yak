@@ -281,6 +281,7 @@ class ServerDrain
             WipPreserver::isPushedSinceFailure($thread) => 'Its work is pushed now. Yak tries again within an hour to delete its sandbox.',
             $failure === WipPreserver::WITHOUT_BRANCH => 'It has changed files that are not on a branch. They stay until the thread continues or is deleted.',
             $failure === WipPreserver::NOT_FOR_PUBLIC => 'It has work for another repository that is public, so Yak does not push that work. Delete the thread when nobody needs it.',
+            $failure === WipPreserver::CONVERSATION_NOT_SAVED => 'Yak could not save its conversation. Yak tries again every hour.',
             // The error can name the branch, which says what a private thread is about.
             default => 'Yak could not push its work' . ($canSee ? $this->pushError($failure) : '') . '. Yak tries again every hour.',
         };

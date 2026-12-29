@@ -195,16 +195,26 @@ class ThreadSandbox
      */
     public function destroy(Thread $thread, bool $preserveWork = true, bool $isStrict = false): void
     {
+        $this->destroyUnlessHeld($thread, $preserveWork, $isStrict);
+    }
+
+    /**
+     * The same as {@see destroy()}. False when something else holds the sandbox, so nothing was looked at.
+     *
+     * @param  (Closure(): bool)|null  $isStillWanted  Asked right before the delete, because saving takes minutes. When it says no, the sandbox goes back to the state it was in.
+     */
+    public function destroyUnlessHeld(Thread $thread, bool $preserveWork = true, bool $isStrict = false, ?Closure $isStillWanted = null): bool
+    {
         if ($thread->sharesParentSandbox()) {
             $this->releaseResearchChild($thread);
 
-            return;
+            return true;
         }
 
         $lock = Cache::lock(SandboxCapacity::sandboxLockName($thread), self::LOCK_SECONDS);
 
         if (! $lock->get()) {
-            return;
+            return false;
         }
 
         try {
@@ -221,20 +231,20 @@ class ThreadSandbox
 
                 $this->recordDestroyed($thread);
 
-                return;
+                return true;
             }
 
             if ($thread->isSandboxBusy(ignoresWaitingTurn: $isStrict) || ! $this->exists($thread) || ($preserveWork && Cache::has($this->preserveBackoffKey($thread)))) {
-                return;
+                return true;
             }
 
             if ($isStrict && $this->isUsedOutsideTurns($thread)) {
-                return;
+                return true;
             }
 
             // A stopped sandbox that waits for the owner of a private thread is not woken to find that out again.
             if ($preserveWork && $thread->sandbox_state === ThreadSandboxState::Stopped && ThreadPublishGuard::hasHeldWork($thread)) {
-                return;
+                return true;
             }
 
             $isWoken = null;
@@ -246,7 +256,7 @@ class ThreadSandbox
 
                 // The data copy cannot leave yet: the wake stopped before the sandbox changed state, so the work stays and the sweep retries.
                 if ($isWoken === null || ($isStrict && ! $isWoken)) {
-                    return;
+                    return true;
                 }
 
                 if ($isWoken) {
@@ -254,6 +264,13 @@ class ThreadSandbox
                         $this->syncSession($thread);
                     } catch (Throwable $exception) {
                         Log::warning('Session sync failed while destroying a thread sandbox', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
+
+                        if ($isStrict) {
+                            $this->wip->rememberUnsavedConversation($thread);
+                            $this->restorePriorState($thread, $priorState);
+
+                            return true;
+                        }
                     }
                 }
 
@@ -263,7 +280,7 @@ class ThreadSandbox
                 if ($isHeld === null) {
                     $this->restorePriorState($thread, $priorState);
 
-                    return;
+                    return true;
                 }
 
                 // The only copy of the work waits here, stopped, until the owner publishes it or deletes the thread.
@@ -271,32 +288,66 @@ class ThreadSandbox
                     $this->restorePriorState($thread, ThreadSandboxState::Stopped);
                     $thread->update(['runner_state' => RunnerState::None]);
 
-                    return;
+                    return true;
                 }
 
                 // Saving takes minutes, and somebody can have come in since.
-                if ($isStrict && $this->isUsedOutsideTurns($thread)) {
+                if (($isStrict && $this->isUsedOutsideTurns($thread)) || ($isStillWanted !== null && ! $isStillWanted())) {
                     $this->restorePriorState($thread, $priorState);
 
-                    return;
+                    return true;
                 }
             }
 
             // The reasons come from the copy, so they are read before the copy is deleted.
             $uncheckedNote = $isWoken === false ? $this->uncheckedNote($thread) : null;
 
-            $this->sandboxes->destroy($thread);
-            $this->datasetClones->destroyFor($thread);
-            $this->recordDestroyed($thread);
-            $this->revokeSharedPlaceholders($thread);
-            Cache::forget($this->dataStuckKey($thread));
+            $this->deleteContainer($thread);
+            $this->forgetSandbox($thread);
 
             if ($uncheckedNote !== null) {
                 Thread::withoutGlobalScopes()->whereKey($thread->id)->update(['sandbox_deleted_unchecked_reason' => $uncheckedNote]);
             }
+
+            return true;
         } finally {
             $lock->release();
         }
+    }
+
+    /** A delete can end with an error, or too late, after Incus deleted the container. */
+    private function deleteContainer(Thread $thread): void
+    {
+        try {
+            $this->sandboxes->destroy($thread);
+        } catch (Throwable $exception) {
+            if (! $this->isContainerGone($thread)) {
+                throw $exception;
+            }
+
+            report($exception);
+        }
+    }
+
+    /** Whether Incus says that there is no such container. False when it gives no answer. */
+    private function isContainerGone(Thread $thread): bool
+    {
+        try {
+            return $this->sandboxes->reconcile($thread) === ThreadSandboxState::Destroyed;
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return false;
+        }
+    }
+
+    /** What is left to do when the container is gone. */
+    private function forgetSandbox(Thread $thread): void
+    {
+        $this->datasetClones->destroyFor($thread);
+        $this->recordDestroyed($thread);
+        $this->revokeSharedPlaceholders($thread);
+        Cache::forget($this->dataStuckKey($thread));
     }
 
     /**
@@ -339,6 +390,12 @@ class ThreadSandbox
             // A first sandbox that was never finished holds no work, so its silent server does not hold the thread up.
             if ($thread->hasUndeletedCopy() && ! app(SandboxServers::class)->isReachable($thread->sandboxServer())) {
                 $this->leaveCopy($thread);
+            }
+
+            // A worker that died in a delete leaves the row like this.
+            if ($thread->sandbox_state === ThreadSandboxState::Running && $this->isContainerGone($thread)) {
+                Log::warning('The container of a running thread sandbox is gone, so the thread gets a new one', ['thread' => $thread->id, 'container' => $thread->sandbox_container]);
+                $this->forgetSandbox($thread);
             }
 
             if ($this->isRestoreUnfinished($thread)) {

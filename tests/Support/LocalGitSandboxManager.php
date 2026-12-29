@@ -2,6 +2,7 @@
 
 namespace Tests\Support;
 
+use App\Exceptions\SandboxCommandFailed;
 use App\Models\Thread;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
@@ -26,6 +27,8 @@ class LocalGitSandboxManager extends FakeSandboxManager
 
     /** @var list<string> */
     private array $failingWords = [];
+
+    private bool $destroyShouldFail = false;
 
     public static function withRepository(string $tempDir): static
     {
@@ -57,6 +60,23 @@ class LocalGitSandboxManager extends FakeSandboxManager
         $hook = "{$this->bare}/hooks/pre-receive";
         file_put_contents($hook, "#!/bin/sh\necho rejected >&2\nexit 1\n");
         chmod($hook, 0755);
+    }
+
+    /** Makes the next delete fail and leaves the sandbox as it is. */
+    public function failNextDestroy(): void
+    {
+        $this->destroyShouldFail = true;
+    }
+
+    public function destroy(Thread $thread): void
+    {
+        if ($this->destroyShouldFail) {
+            $this->destroyShouldFail = false;
+
+            throw new SandboxCommandFailed('Sandbox destroy failed.', 1);
+        }
+
+        parent::destroy($thread);
     }
 
     /** Checks out a new branch at origin/main in the workspace; nothing is pushed. */

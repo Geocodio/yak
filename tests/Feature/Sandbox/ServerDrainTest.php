@@ -26,6 +26,7 @@ use App\Services\Sandboxes\ServerDrain;
 use App\Services\Sandboxes\TemplateCopies;
 use App\Services\Sandboxes\TemplateTransfer;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadSandbox;
@@ -341,6 +342,23 @@ it('starts no job whose mark ran out', function (): void {
     (new DrainSandboxJob($thread->id, 'runner-1', 'gone'))->handle(app(ServerDrain::class));
 
     expect($thread->refresh()->sandbox_state)->toBe(ThreadSandboxState::Paused);
+});
+
+it('keeps a sandbox whose conversation cannot be saved, says why, and tries again after an hour', function (): void {
+    $thread = drainThread();
+    $this->mock(SessionFileSync::class)->shouldReceive('syncFromSandbox')->once()->andThrow(new RuntimeException('no store'));
+
+    runDrainJob($thread);
+    advanceDrain();
+
+    expect($thread->refresh()->sandbox_state)->toBe(ThreadSandboxState::Paused)
+        ->and(array_column(drainStatus()['held'], 'reason'))->toBe(['Yak could not save its conversation. Yak tries again every hour.'])
+        ->and(queuedToGo())->toBe([]);
+
+    $this->travel(62)->minutes();
+    reachableServer('runner-1');
+    advanceDrain();
+    expect(queuedToGo())->toBe([$thread->id]);
 });
 
 it('keeps a sandbox whose work cannot be pushed, says why, and lets others go first', function (): void {
