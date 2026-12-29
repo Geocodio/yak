@@ -367,7 +367,7 @@ it('keeps an answer for the next try when the fix turn could not start', functio
         ->and(ReviewQuestionCard::query()->sole()->steps[0]['deliveredAt'] ?? null)->toBeNull();
 });
 
-it('says fix when an answer waits, also after three rounds', function (): void {
+it('says fix when an answer waits, also at the round limit', function (): void {
     endFirstFixTurnWithoutFinishing($this);
     ($this->row)()->update(['review_fix_run_id' => null, 'review_rounds' => ReviewLoop::MAX_ROUNDS]);
     ReviewAddressItem::query()->update(['status' => 'skipped']);
@@ -506,13 +506,13 @@ it('leaves a press made while the turn starts to the next turn', function (): vo
 });
 
 it('lifts the stop of the answered pull request only', function (): void {
-    addressPullRequest($this->thread, 215, 'acme/web')->update(['review_stopped_for' => 'rounds', 'review_rounds' => 3]);
-    ($this->row)()->update(['review_stopped_for' => 'rounds', 'review_rounds' => 3]);
+    addressPullRequest($this->thread, 215, 'acme/web')->update(['review_stopped_for' => 'rounds', 'review_rounds' => 8]);
+    ($this->row)()->update(['review_stopped_for' => 'rounds', 'review_rounds' => 8]);
 
     sendAnswerDuringFixTurn($this);
 
     expect(($this->row)()->review_stopped_for)->toBeNull()
-        ->and(ThreadRepository::query()->where('pull_request_number', 215)->sole())->review_stopped_for->toBe('rounds')->review_rounds->toBe(3);
+        ->and(ThreadRepository::query()->where('pull_request_number', 215)->sole())->review_stopped_for->toBe('rounds')->review_rounds->toBe(8);
 });
 
 it('stores no pushed commits when the branch was rewritten during the turn', function (): void {
@@ -674,7 +674,7 @@ it('stores the commit GitHub shows when the agent named another one', function (
 it('gives Yak its rounds again for an answer in a person\'s own words too', function (): void {
     $this->run->update(['turn_state' => TurnState::Completed, 'finished_at' => now()]);
     $this->thread->update(['lock_holder' => ThreadLockHolder::None]);
-    ($this->row)()->update(['review_rounds' => 3, 'review_stopped_for' => 'rounds', 'review_fix_run_id' => null]);
+    ($this->row)()->update(['review_rounds' => 8, 'review_stopped_for' => 'rounds', 'review_fix_run_id' => null]);
 
     sendAnswerDuringFixTurn($this, ['choices' => [], 'other' => 'Call it usage.csv']);
 

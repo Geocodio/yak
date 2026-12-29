@@ -727,7 +727,9 @@
                             "replies": 0,
                             "toFix": 2,
                             "newCommits": 0,
-                            "round": 3
+                            "round": 3,
+                            "retries": 0,
+                            "asked": 0
                         },
                         "at": null,
                         "reason": null,
@@ -745,7 +747,7 @@
                         "stop": {
                             "reason": "rounds",
                             "count": 2,
-                            "rounds": 3
+                            "rounds": 8
                         }
                     }
                 }
@@ -1523,7 +1525,9 @@
                             "replies": 0,
                             "toFix": 2,
                             "newCommits": 0,
-                            "round": 3
+                            "round": 3,
+                            "retries": 0,
+                            "asked": 0
                         },
                         "at": null,
                         "reason": null,
@@ -1541,7 +1545,7 @@
                         "stop": {
                             "reason": "rounds",
                             "count": 2,
-                            "rounds": 3
+                            "rounds": 8
                         }
                     }
                 }

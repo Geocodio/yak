@@ -107,17 +107,14 @@ it('fixes a nit that a person pressed Fix it on', function (): void {
     expect(($this->loop)()->advance($this->url))->toBe('fix');
 });
 
-it('starts a third round for a must-fix only, and lists open should-fix findings for a person', function (string $severity, ?string $started, ?string $stopped): void {
+it('keeps fixing new findings after many rounds, whatever their severity', function (string $severity): void {
     addressFinding($this->review, $severity);
-    ($this->row)()->update(['review_rounds' => 2]);
+    ($this->row)()->update(['review_rounds' => ReviewLoop::MAX_ROUNDS - 1]);
     Http::fake([...gitHubTokenFake(), 'api.github.com/repos/acme/app/pulls/214' => fn () => Http::response(($this->pullRequest)())]);
 
-    expect(($this->loop)()->advance($this->url))->toBe($started)
-        ->and(($this->row)()->review_stopped_for)->toBe($stopped);
-})->with([
-    'must-fix' => ['must_fix', 'fix', null],
-    'should-fix' => ['should_fix', null, 'rounds'],
-]);
+    expect(($this->loop)()->advance($this->url))->toBe('fix')
+        ->and(($this->row)()->review_stopped_for)->toBeNull();
+})->with(['must_fix', 'should_fix']);
 
 it('reviews nothing when the commits since a clean review only merge main', function (bool $isBranchChange): void {
     $branch = $isBranchChange ? moneyFile([0 => 'branch']) : moneyFile();
