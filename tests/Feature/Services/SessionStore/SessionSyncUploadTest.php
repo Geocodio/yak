@@ -143,6 +143,13 @@ it('throws when reading a sandbox file fails', function () {
     app(SessionSync::class)->syncFromSandbox($this->thread);
 })->throws(RuntimeException::class, 'disk gone');
 
+it('throws when the sandbox cannot list its session files', function () {
+    $this->sandboxes->disks[$this->thread->id] = ["{$this->dir}/{$this->rel}" => "one\n"];
+    $this->sandboxes->failures['-type f -printf'] = 'no answer';
+
+    app(SessionSync::class)->syncFromSandbox($this->thread);
+})->throws(RuntimeException::class, 'Listing the session files');
+
 it('syncs a research child transcript written under its worktree project directory', function () {
     $parent = Thread::factory()->create(['sandbox_container' => 'yak-shared']);
     $child = Thread::factory()->child($parent)->create(['kind' => ThreadKind::Research, 'name' => 'scan', 'sandbox_container' => 'yak-shared', 'claude_config_dir' => '/home/yak/.claude-child']);

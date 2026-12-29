@@ -34,7 +34,7 @@ class FilesystemSandboxManager extends FakeSandboxManager
             }
         }
 
-        if (preg_match("/^find '(.+)' -type f/", $shell, $matches) === 1) {
+        if (preg_match("/; find '(.+)' -type f/", $shell, $matches) === 1) {
             $prefix = $matches[1] . '/';
             $lines = '';
             foreach ($files as $path => $bytes) {
