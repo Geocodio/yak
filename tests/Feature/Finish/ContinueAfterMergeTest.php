@@ -1,7 +1,10 @@
 <?php
 
 use App\Actions\RecordPullRequestOutcome;
+use App\Enums\QueuePauseReason;
 use App\Enums\RepositoryRole;
+use App\Enums\TaskRunKind;
+use App\Enums\TurnMessageKind;
 use App\Jobs\Threads\RefreshSiblingBlocksJob;
 use App\Models\ArmedMerge;
 use App\Models\PendingSteeringMessage;
@@ -10,6 +13,7 @@ use App\Models\Thread;
 use App\Models\ThreadEvent;
 use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
+use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnRequester;
@@ -38,8 +42,8 @@ beforeEach(function () {
     $this->lastTurn = fn (): TaskRun => TaskRun::query()->where('thread_id', $this->thread->id)->latest('id')->firstOrFail();
 });
 
-it('starts one turn on the recorded work, in the name of the person who chose to go on', function () {
-    $row = ($this->pullRequest)(7, ['merge_keeps_open' => true, 'merged_by_user_id' => $this->jonas->id]);
+it('starts one turn on the recorded work, in the name of the person who asked last and merged', function () {
+    $row = ($this->pullRequest)(7, ['merge_keeps_open' => true, 'merged_by_user_id' => $this->priya->id]);
     $before = ($this->turns)();
 
     ($this->merge)($row);
@@ -48,7 +52,7 @@ it('starts one turn on the recorded work, in the name of the person who chose to
 
     $turn = ($this->lastTurn)();
     expect(($this->turns)())->toBe($before + 1)
-        ->and($turn->driver_user_id)->toBe($this->jonas->id)
+        ->and($turn->driver_user_id)->toBe($this->priya->id)
         ->and($turn->prompt)->toContain('Still to do in this thread: the settings page')
         ->and(TurnRequester::stackLineOf(ThreadTurnMessage::query()->where('task_run_id', $turn->id)->orderBy('id')->get()))->toBe('Continues after the merge: the settings page')
         ->and(($this->lines)())->toBe([['actor' => 'Yak', 'text' => 'the settings page']]);
@@ -80,17 +84,20 @@ it('goes on after a merge on GitHub, with the accounts of the person who merged 
     'no Yak account' => ['stranger', false],
 ]);
 
-it('works for the person whose waiting merge chose to go on when somebody else merges on GitHub', function () {
+it('works for the person whose waiting merge chose to go on, when somebody else merges on GitHub, only if the last request was theirs', function (string $armedBy, bool $isInTheirName) {
     $row = ($this->pullRequest)(7);
-    ArmedMerge::factory()->create(['thread_id' => $this->thread->id, 'thread_repository_id' => $row->id, 'user_id' => $this->jonas->id, 'keeps_open' => true]);
+    ArmedMerge::factory()->create(['thread_id' => $this->thread->id, 'thread_repository_id' => $row->id, 'user_id' => $this->{$armedBy}->id, 'keeps_open' => true]);
 
-    ($this->merge)($row, 'priya-n');
+    ($this->merge)($row, $armedBy === 'priya' ? 'jonas' : 'priya-n');
 
-    expect(($this->lastTurn)()->driver_user_id)->toBe($this->jonas->id);
-});
+    expect(($this->lastTurn)()->driver_user_id)->toBe($isInTheirName ? $this->priya->id : null);
+})->with([
+    'the last request was theirs' => ['priya', true],
+    'somebody else asked later' => ['jonas', false],
+]);
 
-it('never lends the accounts of a person who merged without a choice to the choice that waits with another merge', function () {
-    $row = ($this->pullRequest)(7, ['merged_by_user_id' => $this->jonas->id]);
+it('never lends the accounts of a person who chose to go on with the work of somebody else', function (bool $isMergedInYak) {
+    $row = ($this->pullRequest)(7, $isMergedInYak ? ['merged_by_user_id' => $this->jonas->id, 'merge_keeps_open' => true] : ['merged_by_user_id' => $this->jonas->id]);
     ArmedMerge::factory()->create(['thread_id' => $this->thread->id, 'thread_repository_id' => $row->id, 'user_id' => $this->priya->id, 'keeps_open' => true]);
     $before = ($this->turns)();
 
@@ -98,7 +105,40 @@ it('never lends the accounts of a person who merged without a choice to the choi
 
     expect(($this->turns)())->toBe($before + 1)
         ->and(($this->lastTurn)()->driver_user_id)->toBeNull();
-});
+})->with(['with a choice' => [true], 'without a choice' => [false]]);
+
+it('goes on in the name of the person who asked last after a turn that Yak started by itself, unless somebody wrote into it', function (bool $isWrittenInto) {
+    $turn = app(ThreadTurns::class)->start($this->thread->headTask(), 'CI failed. Fix it.', null, null, TaskRunKind::RepositoryEvent);
+    finishRecapTurn($this->thread, $turn, 'Fixed.');
+
+    if ($isWrittenInto) {
+        ThreadTurnMessage::factory()->create(['task_run_id' => $turn->id, 'kind' => TurnMessageKind::Steer, 'text' => 'Delete the old rows too', 'source' => 'thread', 'author_user_id' => $this->jonas->id]);
+    }
+
+    ($this->merge)(($this->pullRequest)(7), 'priya-n');
+
+    expect(($this->lastTurn)()->id)->toBeGreaterThan($turn->id)
+        ->and(($this->lastTurn)()->driver_user_id)->toBe($isWrittenInto ? null : $this->priya->id);
+})->with(['nobody wrote into it' => [false], 'somebody wrote into it' => [true]]);
+
+it('never works for a person who may no longer see the thread, also when the start waited', function (bool $isWaiting) {
+    $close = fn () => $this->thread->forceFill(['visibility' => 'private', 'owner_user_id' => $this->jonas->id, 'created_by_user_id' => $this->jonas->id])->save();
+
+    if ($isWaiting) {
+        // A paused queue keeps the start waiting.
+        $this->thread->forceFill(['queue_paused_reason' => QueuePauseReason::Stopped])->save();
+        ($this->merge)(($this->pullRequest)(7), 'priya-n');
+        expect(PendingSteeringMessage::query()->sole()->author_user_id)->toBe($this->priya->id);
+        $close();
+        app(QueuedMessageRunner::class)->startNext($this->thread->refresh(), ignoresPause: true);
+    } else {
+        $close();
+        ($this->merge)(($this->pullRequest)(7), 'priya-n');
+    }
+
+    expect(($this->lastTurn)()->prompt)->toContain('Still to do in this thread')
+        ->and(($this->lastTurn)()->driver_user_id)->toBeNull();
+})->with(['at the merge' => [false], 'while the start waited' => [true]]);
 
 it('waits for the last open pull request', function () {
     $first = ($this->pullRequest)(7);

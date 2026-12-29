@@ -302,7 +302,8 @@ it('keeps the thread open when somebody merges on GitHub before the armed merge 
     Http::fake(['api.github.com/graphql' => Http::response(armedMergePullRequest(['state' => 'MERGED']))]);
 
     if ($isCheckedFirst) {
-        expect(runArmedCheck($armed)->reason)->toBe('merged_elsewhere');
+        expect(runArmedCheck($armed)->reason)->toBe('merged_elsewhere')
+            ->and($world['row']->refresh()->merged_by_user_id)->toBe($world['user']->id);
     }
 
     app(RecordPullRequestOutcome::class)->record($world['row']->pull_request_url, merged: true);

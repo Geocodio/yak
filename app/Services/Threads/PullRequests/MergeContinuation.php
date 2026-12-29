@@ -10,8 +10,6 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\Connections\ConnectionReadyTurn;
 use App\Services\Stacks\StackText;
-use App\Services\Threads\ActiveRequester;
-use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadActions;
 use App\Services\Threads\ThreadFamilyWork;
 use Illuminate\Support\Facades\Cache;
@@ -25,8 +23,6 @@ class MergeContinuation
     public function __construct(
         private readonly ThreadFamilyWork $familyWork,
         private readonly ConnectionReadyTurn $turn,
-        private readonly ActiveRequester $requesters,
-        private readonly ThreadAccess $access,
         private readonly ThreadActions $actions,
     ) {}
 
@@ -59,7 +55,7 @@ class MergeContinuation
 
         // The text of the turn is Yak's own and stays out of the conversation, so this line says why the turn starts.
         $this->actions->recordByYak($root, 'merge.continued', $root->remaining_work);
-        $this->turn->continueFor($root, $this->personOf($merged, $root), StackText::afterMerge((string) $root->remaining_work), "after-merge-{$merged->id}-{$merged->pull_request_number}");
+        $this->turn->continueFor($root, $this->personOf($merged, $root), StackText::afterMerge((string) $root->remaining_work), ConnectionReadyTurn::AFTER_MERGE_SEND_KEY . "{$merged->id}-{$merged->pull_request_number}");
     }
 
     /**
@@ -76,17 +72,13 @@ class MergeContinuation
     }
 
     /**
-     * The person who merged, when they chose in Yak to go on or asked for the last turn themselves. Any other merge, such
-     * as one of a teammate on GitHub, never lends their accounts to work that somebody else asked for.
+     * The person who merged, or whose waiting merge chose to go on, when the last request in the thread was theirs too. A
+     * choice in the menu never lends their accounts: somebody else can have asked for the work, also after they chose.
      */
     private function personOf(ThreadRepository $merged, Thread $root): ?User
     {
         $person = $merged->merged_by_user_id === null ? null : User::query()->find($merged->merged_by_user_id);
 
-        if ($person === null || ! $this->access->canDrive($person, $root)) {
-            return null;
-        }
-
-        return $merged->merge_keeps_open === true || $this->requesters->ofLastTurn($root)?->id === $person->id ? $person : null;
+        return $person !== null && $this->turn->mayContinueAs($person, $root) ? $person : null;
     }
 }

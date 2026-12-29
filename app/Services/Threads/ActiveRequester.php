@@ -55,6 +55,25 @@ class ActiveRequester
     }
 
     /**
+     * Whether the last request in a main thread was this person's. Turns that Yak started by itself after it, such as a CI
+     * fix, go on with that request, unless somebody else wrote into them.
+     */
+    public function askedLast(User $person, Thread $thread): bool
+    {
+        foreach (TaskRun::query()->where('thread_id', $thread->id)->lazyByIdDesc(20) as $turn) {
+            if (self::writerOf($turn, $person)?->id !== $person->id) {
+                return false;
+            }
+
+            if (self::writerOf($turn, null)?->id === $person->id) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * The person who wrote the text that a turn of a sub-thread works from. Yak's own text (a new try, red checks) goes
      * on with the brief, and so does a turn that is about to start (no `$turn`): they work for the author of the brief.
      * Text of a person without a Yak account, or of a thread that worked for nobody, has no person. Who started the

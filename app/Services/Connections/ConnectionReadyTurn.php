@@ -28,6 +28,8 @@ use Illuminate\Support\Str;
  */
 class ConnectionReadyTurn
 {
+    public const string AFTER_MERGE_SEND_KEY = 'after-merge-';
+
     private const string SEND_KEY = 'connection-ready-';
 
     private const string GITHUB_LINK_SEND_KEY = 'github-link-';
@@ -121,10 +123,17 @@ class ConnectionReadyTurn
 
     /**
      * Whether a waiting request still speaks for its author at the moment it starts: what was true when the card was
-     * answered can change while the text waits. True for every request that does not come from a card.
+     * answered can change while the text waits, and so can the last request before the text after a merge. True for every
+     * request that is neither.
      */
     public function speaksForItsAuthor(PendingSteeringMessage $request, Thread $thread): bool
     {
+        if ($request->author_user_id !== null && $request->source === PendingSteeringMessage::STACK_SOURCE && str_starts_with((string) $request->send_key, self::AFTER_MERGE_SEND_KEY)) {
+            $person = User::query()->find($request->author_user_id);
+
+            return $person !== null && $this->mayContinueAs($person, $thread);
+        }
+
         if ($request->author_user_id === null || ! self::isFor($request)) {
             return true;
         }
@@ -138,6 +147,15 @@ class ConnectionReadyTurn
         $card = ThreadConnectionRequest::query()->where('thread_id', $thread->id)->find(Str::after((string) $request->send_key, self::SEND_KEY));
 
         return $card !== null && $this->personOf($card, $thread)?->id === $request->author_user_id;
+    }
+
+    /**
+     * Whether the turn after a merge may use the accounts of this person: they may still write in the thread, and its last
+     * request was theirs.
+     */
+    public function mayContinueAs(User $person, Thread $thread): bool
+    {
+        return $this->threadAccess->canDrive($person, $thread) && $this->requesters->askedLast($person, $thread);
     }
 
     /**
