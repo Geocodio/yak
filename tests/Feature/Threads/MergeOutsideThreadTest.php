@@ -418,3 +418,13 @@ it('counts a comment from between the request and the first check, which pins th
 
     expect(checkOutsideMerge()->only('state', 'reason'))->toBe(['state' => 'paused', 'reason' => 'comment']);
 });
+
+it('does not cancel the merge that somebody asked for in the thread that holds the pull request', function () {
+    [$thread, $priya] = outsideMergeWorld();
+    $other = Thread::factory()->create(['repo' => 'acme/api']);
+    $row = ThreadRepository::factory()->for($other)->withPullRequest(42)->create(['repo' => 'acme/api', 'pull_request_url' => 'https://github.com/acme/api/pull/42', 'pull_request_head_sha' => 'fed456abc']);
+    $theirs = app(ArmedMerges::class)->arm($other, $row, User::factory()->create(), 'fed456abc', 'squash', 'menu');
+
+    expect(askOutsideMerge($thread, $priya, ['number' => 42, 'cancel' => true])->isError())->toBeTrue()
+        ->and($theirs->refresh()->state)->toBe('armed');
+});
