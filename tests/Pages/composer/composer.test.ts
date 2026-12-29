@@ -36,6 +36,18 @@ test.describe('sending', () => {
         expect(sent.body).toMatchObject({ message: 'first line\nsecond line' });
     });
 
+    test('the arrow keys take the focus to the effort they pick', async ({ yak, page }) => {
+        await yak.open('thread/composer/idle');
+        await page.getByTestId('composer-model').click();
+        await page.getByTestId('composer-model-effort-high').click();
+        await page.keyboard.press('ArrowLeft');
+
+        const medium = page.getByTestId('composer-model-effort-medium');
+        await expect(medium).toHaveAttribute('aria-checked', 'true');
+        await expect(medium).toBeFocused();
+        await expect(medium).toHaveCSS('outline-style', 'solid');
+    });
+
     test('picks a family, then pins an older version from the expanded family', async ({ yak, page }) => {
         await yak.open('thread/composer/idle');
 

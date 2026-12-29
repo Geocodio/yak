@@ -168,7 +168,7 @@ export function ReviewQuestion({ threadId, questions, stepId, onSelectStep, diff
                     </nav>
                 )}
                 <fieldset aria-labelledby={`review-question-${step.id}-label`} className="min-w-0">
-                    <div id={`review-question-${step.id}-label`} tabIndex={-1} className="mt-2.5 mb-3 flex flex-col gap-1.5 rounded-control outline-none focus-visible:ring-2 focus-visible:ring-accent" data-testid="review-question-label">
+                    <div id={`review-question-${step.id}-label`} tabIndex={-1} className="mt-2.5 mb-3 flex flex-col gap-1.5 rounded-control outline-none" data-testid="review-question-label">
                         <span className="flex items-center gap-2">
                             <span className="rounded-chip bg-accent-soft px-1.5 py-0.5 text-[11px] font-semibold text-accent-text">{header}</span>
                             <span className="text-[11px] text-muted">Question {steps.indexOf(step) + 1} of {steps.length}</span>
