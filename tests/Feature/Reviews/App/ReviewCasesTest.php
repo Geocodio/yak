@@ -110,18 +110,34 @@ test('the work leaves nothing on GitHub, and Claude gets the text of the pull re
 
 test('cases are picked once for a commit, again after new commits, and never for a pull request that nobody has cases for', function (): void {
     $picking = app(ReviewCasePicking::class);
-    $picking->request($this->repository, 7, isAfterCommits: true);
+    $picking->request($this->repository, 7, pushedSha: REVIEW_HEAD);
     Queue::assertNotPushed(StartReviewCasesJob::class);
 
     app()->call([new StartReviewCasesJob($this->repository->id, 7), 'handle']);
     app()->call([new StartReviewCasesJob($this->repository->id, 7), 'handle']);
     expect(ReviewCaseSet::query()->count())->toBe(1);
 
-    $picking->request($this->repository, 7, isAfterCommits: true);
+    $picking->request($this->repository, 7, pushedSha: REVIEW_HEAD);
     Queue::assertPushed(StartReviewCasesJob::class, 1);
 
     app(ReviewCopies::class)->removeForPullRequest($this->repository, 7);
     expect(ReviewCaseSet::query()->count())->toBe(0);
+});
+
+test('commits that come in a row get their cases once, for the last one', function (): void {
+    ReviewCaseSet::factory()->ready()->create(['repository_id' => $this->repository->id]);
+    $last = str_repeat('d', 40);
+
+    foreach ([str_repeat('c', 40), $last] as $sha) {
+        app(ReviewCasePicking::class)->request($this->repository, 7, pushedSha: $sha);
+        $this->pullRequest = array_replace_recursive($this->pullRequest, ['head' => ['sha' => $sha]]);
+    }
+
+    $jobs = Queue::pushed(StartReviewCasesJob::class);
+    app()->call([$jobs[0], 'handle']);
+    expect(ReviewCaseSet::query()->where('status', 'picking')->count())->toBe(0);
+    app()->call([$jobs[1], 'handle']);
+    expect(ReviewCaseSet::query()->where('status', 'picking')->sole()->head_sha)->toBe($last);
 });
 
 test('a visit to the review never starts a failed picking again, and "Try again" does', function (): void {

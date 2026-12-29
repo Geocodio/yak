@@ -1240,8 +1240,9 @@ class WebhookController extends Controller
             return;
         }
 
-        app(ReviewCopies::class)->recordNewCommits($repository, $number, (string) $request->input('pull_request.head.sha'));
-        app(ReviewCasePicking::class)->request($repository, $number, isAfterCommits: true);
+        $headSha = (string) $request->input('pull_request.head.sha');
+        app(ReviewCopies::class)->recordNewCommits($repository, $number, $headSha);
+        app(ReviewCasePicking::class)->request($repository, $number, pushedSha: $headSha);
     }
 
     private function maybeDispatchConfigCheck(Request $request, string $action): void

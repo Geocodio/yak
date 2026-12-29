@@ -18,7 +18,7 @@ class StartReviewCasesJob implements ShouldQueue
 
     public int $backoff = 30;
 
-    public function __construct(public int $repositoryId, public int $number, public bool $isRetry = false) {}
+    public function __construct(public int $repositoryId, public int $number, public bool $isRetry = false, public ?string $pushedSha = null) {}
 
     public function handle(ReviewPullRequest $pullRequests, ReviewCasePicking $picking): void
     {
@@ -32,6 +32,11 @@ class StartReviewCasesJob implements ShouldQueue
             $pullRequest = $pullRequests->read($repository, $this->number);
         } catch (ReviewCopyRefused) {
             // The copy of the person says why.
+            return;
+        }
+
+        // A later push has a job of its own.
+        if ($this->pushedSha !== null && $this->pushedSha !== $pullRequest['headSha']) {
             return;
         }
 

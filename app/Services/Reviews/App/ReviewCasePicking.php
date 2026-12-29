@@ -27,14 +27,16 @@ class ReviewCasePicking
     /**
      * Asks GitHub in a job which commit is the head, then picks the cases for it unless Yak did that already. Every visit
      * to a review comes here, so only `$isRetry`, a person who asks again, starts over after a failure.
+     *
+     * @param  string|null  $pushedSha  the head after new commits; the cases then wait, and are picked if it is still the head
      */
-    public function request(Repository $repository, int $number, bool $isAfterCommits = false, bool $isRetry = false): void
+    public function request(Repository $repository, int $number, ?string $pushedSha = null, bool $isRetry = false): void
     {
-        if (! ReviewCopies::isEnabled() || ($isAfterCommits && ! ReviewCaseSet::query()->where('repository_id', $repository->id)->where('pr_number', $number)->exists())) {
+        if (! ReviewCopies::isEnabled() || ($pushedSha !== null && ! ReviewCaseSet::query()->where('repository_id', $repository->id)->where('pr_number', $number)->exists())) {
             return;
         }
 
-        StartReviewCasesJob::dispatch($repository->id, $number, $isRetry)->delay($isAfterCommits ? now()->addMinutes(self::WAIT_AFTER_COMMITS_MINUTES) : null);
+        StartReviewCasesJob::dispatch($repository->id, $number, $isRetry, $pushedSha)->delay($pushedSha !== null ? now()->addMinutes(self::WAIT_AFTER_COMMITS_MINUTES) : null);
     }
 
     /**
