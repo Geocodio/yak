@@ -5,9 +5,11 @@ use App\DataTransferObjects\ConfigFile;
 use App\DataTransferObjects\ConfigSnapshot;
 use App\Jobs\RecordThreadStatesJob;
 use App\Jobs\RefreshRemoteReadJob;
+use App\Models\Connection;
 use App\Models\Repository;
 use App\Models\TelemetryEvent;
 use App\Models\Thread;
+use App\Models\ThreadConnectionUse;
 use App\Models\User;
 use App\Providers\ChannelServiceProvider;
 use App\Services\PreviewAccess;
@@ -659,6 +661,16 @@ function previewCookie(string $host, ?int $userId = null): string
     preg_match('/=([^;]+);/', app(PreviewAccess::class)->setCookieHeader($host, $userId), $matches);
 
     return $matches[1];
+}
+
+/**
+ * Marks the thread family as one that read a connection with sensitive data.
+ */
+function readsSensitiveConnection(Thread $thread): Thread
+{
+    ThreadConnectionUse::query()->create(['root_thread_id' => $thread->root_thread_id ?? $thread->id, 'connection_id' => Connection::factory()->sensitive()->create()->id]);
+
+    return $thread;
 }
 
 /**
