@@ -126,10 +126,12 @@ test('a full house puts the copy to sleep that nobody looks at, and never one in
 test('one person keeps no more than their share of the places', function (): void {
     config(['yak.review_app.per_person_cap' => 1]);
     $earlier = ReviewCopy::factory()->running()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id, 'pr_number' => 6]);
+    $before = ReviewCopy::factory()->running()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id, 'pr_number' => 6, 'review_side' => 'base']);
     $copy = ReviewCopy::factory()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id]);
 
     expect(runReviewCopyJob($copy, 'start')->status)->toBe(DeploymentStatus::Running)
-        ->and($earlier->refresh()->status)->toBe(DeploymentStatus::Hibernated);
+        ->and($earlier->refresh()->status)->toBe(DeploymentStatus::Hibernated)
+        ->and($before->refresh()->status)->toBe(DeploymentStatus::Hibernated);
 });
 
 test('new commits change nothing until the person takes them', function (): void {

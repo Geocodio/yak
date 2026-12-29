@@ -141,8 +141,11 @@ class ReviewCopies
             if ($others->unique(fn (ReviewCopy $other): string => "{$other->repository_id}:{$other->pr_number}")->count() >= max(1, (int) config('yak.review_app.per_person_cap'))) {
                 $oldest = $others->firstWhere('status', DeploymentStatus::Running);
 
-                if ($oldest !== null && $this->sleep($oldest)) {
-                    $awake = $awake->except([$oldest->id]);
+                // Both sides of that pull request: with one still awake, the person keeps the place.
+                foreach ($others->where('status', DeploymentStatus::Running)->where('repository_id', $oldest?->repository_id)->where('pr_number', $oldest?->pr_number) as $side) {
+                    if ($this->sleep($side)) {
+                        $awake = $awake->except([$side->id]);
+                    }
                 }
             }
 
