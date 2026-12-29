@@ -59,13 +59,14 @@ final class SelfReviews
     public function askForFixes(ReviewDraft $draft, User $user, Repository $repository, array $pull, array $comments, string $message, string $sendKey): Thread
     {
         $text = self::request($pull['number'], $comments, $message);
-        $thread = $this->holder($user, $repository, $draft->number);
+        // The thread that an earlier try started can hold the pull request by now: it has the points already.
+        $thread = Thread::query()->where('created_by_user_id', $user->id)->where('send_key', $sendKey)->first();
 
-        if ($thread !== null) {
-            $this->sender->send($thread, $user, new ThreadMessageInput($text, null, null, $sendKey, MessageDelivery::AfterTurn, null));
-        } else {
-            $thread = Thread::query()->where('created_by_user_id', $user->id)->where('send_key', $sendKey)->first()
-                ?? $this->start($user, $repository, $draft->number, $text, $sendKey);
+        if ($thread === null) {
+            $thread = $this->holder($user, $repository, $draft->number);
+            $thread === null
+                ? $thread = $this->start($user, $repository, $draft->number, $text, $sendKey)
+                : $this->sender->send($thread, $user, new ThreadMessageInput($text, null, null, $sendKey, MessageDelivery::AfterTurn, null));
         }
 
         foreach ($comments as $comment) {

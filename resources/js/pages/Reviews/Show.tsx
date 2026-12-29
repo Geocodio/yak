@@ -213,6 +213,7 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
             .catch((error: Error) => setProblem(error.message))
             .finally(() => setSelfPending(null));
     };
+    const fixesTry = useRef<{ key: string; message: string; comments: string[] } | null>(null);
     const askForFixes = () => {
         if (draft.waiting > 0 || draft.refused > 0) {
             setProblem(draft.refused > 0 ? 'One of your comments is not saved. Change it, delete it or try again.' : 'Yak still saves your comments. Try again in a moment.');
@@ -221,7 +222,14 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
         }
         setProblem(null);
         setSelfPending('fixes');
-        sendReviewRequest<{ threadUrl: string }>(fixes(address), { message, send_key: crypto.randomUUID() })
+        const comments = draft.comments.map(({ place, body }) => `${place}\n${body}`);
+        const last = fixesTry.current;
+        // The answer to an earlier try can be lost: the same points then keep their key, so no second thread starts. The server
+        // took the comments away by then, so fewer comments are the same points too.
+        const isSame = last !== null && last.message === message && comments.every((comment) => last.comments.includes(comment));
+        const tried = isSame ? last : { key: crypto.randomUUID(), message, comments };
+        fixesTry.current = tried;
+        sendReviewRequest<{ threadUrl: string }>(fixes(address), { message, send_key: tried.key })
             .then(({ threadUrl: url }) => {
                 setMessage('');
                 router.visit(url);

@@ -426,7 +426,15 @@ test('the fixes of a self-review go to the thread of the pull request', async ({
     await page.getByRole('button', { name: 'Ask Yak to fix this' }).click();
     await expect(page.getByTestId('job-failure')).toContainText('The thread is archived.');
     await expect(page.getByLabel('Something to fix')).toHaveValue('Use bigger photos.');
-    expect((await yak.waitForSent('POST', `${at}/fixes`)).body).toMatchObject({ message: 'Use bigger photos.', send_key: expect.any(String) });
+    const first = (await yak.waitForSent('POST', `${at}/fixes`)).body;
+    expect(first).toMatchObject({ message: 'Use bigger photos.', send_key: expect.any(String) });
+
+    await page.getByRole('button', { name: 'Ask Yak to fix this' }).click();
+    expect((await yak.waitForSent('POST', `${at}/fixes`, 2)).body, 'the same points are the same request').toEqual(first);
+    await expect(page.getByRole('button', { name: 'Ask Yak to fix this' })).toBeEnabled();
+    await page.getByLabel('Something to fix').fill('Use bigger photos, please.');
+    await page.getByRole('button', { name: 'Ask Yak to fix this' }).click();
+    expect((await yak.waitForSent('POST', `${at}/fixes`, 3)).body.send_key).not.toBe(first.send_key);
 });
 
 for (const [name, change, words] of [

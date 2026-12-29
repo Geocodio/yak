@@ -11,6 +11,7 @@ use App\DataTransferObjects\ThreadMessageResult;
 use App\Jobs\Reviews\AskForReviewJob;
 use App\Jobs\Reviews\LinkReviewIssueJob;
 use App\Models\ActionRun;
+use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\ReviewDraft;
 use App\Models\Thread;
@@ -23,6 +24,7 @@ use GuzzleHttp\Psr7\Response;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response as ClientResponse;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Tests\Support\FakeReviewGitHub;
@@ -167,6 +169,21 @@ it('gives the fixes of an author to the thread that made the pull request', func
 
     expect(ReviewDraft::query()->sole()->comments()->exists())->toBeFalse()
         ->and($this->github->mutations)->toBe([]);
+});
+
+it('starts one thread for the fixes, also when the answer got lost and the person tries again', function (): void {
+    $this->github->pull['viewerDidAuthor'] = true;
+    $this->get(route('reviews.show', ['acme/api', 7]));
+    Queue::fake();
+    $this->mock(ThreadMessageSender::class)->shouldNotReceive('send');
+    ClaudeAccount::factory()->system()->default()->create();
+    $request = ['message' => 'Use the time zone of the owner.', 'send_key' => (string) Str::uuid()];
+
+    $first = $this->postJson(route('reviews.fixes', ['acme/api', 7]), $request)->assertOk()->json('threadUrl');
+    ThreadRepository::query()->sole()->forceFill(['pull_request_number' => 7])->save();
+
+    expect($this->postJson(route('reviews.fixes', ['acme/api', 7]), $request)->assertOk()->json('threadUrl'))->toBe($first)
+        ->and(Thread::query()->count())->toBe(1);
 });
 
 it('keeps the words of a private issue out of the thread that gets the fixes', function (bool $isPrivate, string $point): void {
