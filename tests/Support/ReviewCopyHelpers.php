@@ -19,9 +19,10 @@ function reviewWorld(object $test, array $pullRequest = []): void
     $test->person = User::factory()->create();
     $test->repository = Repository::factory()->create(['slug' => 'acme/widgets', 'github_full_name' => 'acme/widgets', 'current_template_version' => 4, 'sandbox_snapshot' => 'yak-tpl-widgets/ready-v4', 'preview_manifest' => ['port' => 8000, 'health_probe_path' => '/up', 'cold_start' => 'start-the-app']]);
     $test->pullRequest = [...['number' => 7, 'state' => 'open', 'title' => 'Totals', 'body' => 'Shows the total.', 'user' => ['login' => 'sam', 'type' => 'User', 'id' => 5], 'head' => ['sha' => REVIEW_HEAD, 'ref' => 'totals', 'repo' => ['full_name' => 'acme/widgets']], 'base' => ['sha' => REVIEW_BASE, 'ref' => 'main', 'repo' => ['full_name' => 'acme/widgets']]], ...$pullRequest];
+    $test->authorRole = 'write';
     app()->instance(AppService::class, Mockery::mock(AppService::class, function ($mock) use ($test): void {
         $mock->shouldReceive('getPullRequestOrFail')->andReturnUsing(fn (): array => $test->pullRequest);
-        $mock->shouldReceive('collaboratorPermission')->andReturn(['role_name' => 'write', 'user' => ['id' => 5]]);
+        $mock->shouldReceive('collaboratorPermission')->andReturnUsing(fn (): array => ['role_name' => $test->authorRole, 'user' => ['id' => 5]]);
         $mock->shouldReceive('installationAccountLogin')->andReturn('acme');
         $mock->shouldReceive('listPullRequestFilesOrFail')->andReturn([]);
         $mock->shouldReceive('listCheckRuns')->andReturn([]);

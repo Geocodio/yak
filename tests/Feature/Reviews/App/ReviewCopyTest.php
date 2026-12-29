@@ -79,6 +79,7 @@ test('a copy says why it cannot start', function (Closure $arrange, string $code
     'a fork' => [function (object $test): void {
         $test->pullRequest = array_replace_recursive($test->pullRequest, ['head' => ['repo' => ['full_name' => 'stranger/widgets']]]);
     }, 'refused', 'fork'],
+    'an author who cannot write to the repository' => [fn (object $test): string => $test->authorRole = 'read', 'refused', 'people who can write'],
     'closed' => [function (object $test): void {
         $test->pullRequest = [...$test->pullRequest, 'state' => 'closed'];
     }, 'closed', 'closed'],
@@ -98,13 +99,18 @@ test('a start that takes too long stops the sandbox', function (): void {
         ->and(implode("\n", $this->ran))->toContain("incus stop {$copy->container_name} --force");
 });
 
-test('the code of a fork never reaches a sandbox', function (): void {
-    $this->pullRequest = array_replace_recursive($this->pullRequest, ['head' => ['repo' => ['full_name' => 'stranger/widgets']]]);
+test('the code of a stranger never reaches a sandbox', function (Closure $arrange): void {
+    $arrange($this);
 
     runReviewCopyJob(ReviewCopy::factory()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id]), 'start');
 
     expect($this->ran)->toBe([]);
-});
+})->with([
+    'a fork' => [function (object $test): void {
+        $test->pullRequest = array_replace_recursive($test->pullRequest, ['head' => ['repo' => ['full_name' => 'stranger/widgets']]]);
+    }],
+    'an author who cannot write to the repository' => [fn (object $test): string => $test->authorRole = 'triage'],
+]);
 
 test('a full house puts the copy to sleep that nobody looks at, and never one in use', function (): void {
     config(['yak.review_app.running_cap' => 2, 'yak.review_app.grace_minutes' => 3]);
