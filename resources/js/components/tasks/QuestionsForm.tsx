@@ -16,14 +16,13 @@ type Props = {
     threadId: string;
     questions: QuestionData[];
     who?: string;
-    footer?: string;
     isLive?: boolean;
     /** Told how far the person is, for the line that stands in for the form while it is out of view. */
     onStatusChange?: (status: FormStatus) => void;
 };
 
 /** The questions Yak waits on: answers at the left, the picture that helps to decide at the right. Only the answers scroll, so the picture and the buttons stay in view. */
-export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Your answers are sent as your next message.', isLive = false, onStatusChange }: Props) {
+export function QuestionsForm({ threadId, questions, who = 'Yak', isLive = false, onStatusChange }: Props) {
     const form = useForm<{ answers: Record<string, { choices: string[]; other: string | null }>; note: string }>({ answers: {}, note: '' });
     // The questions are part of the key, so a new round never starts with the answers of the one before.
     const draft = (field: string) => cardDraftKey(threadId, 'question', `${questions.map((question) => `${question.id}=${question.question}`).join('|')}:${field}`);
@@ -147,7 +146,7 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Your
                     </nav>
                 )}
                 <div className="ml-auto flex items-center gap-1">
-                    <span className="whitespace-nowrap text-[12px] text-muted @max-[480px]:hidden">{answeredCount} of {questions.length} answered</span>
+                    {questions.length > 1 && <span className="whitespace-nowrap text-[12px] text-muted @max-[480px]:hidden">{answeredCount} of {questions.length} answered</span>}
                     <PinButton className="max-lg:h-10" />
                 </div>
             </div>
@@ -202,7 +201,7 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Your
                 <Button variant="tertiary" onClick={cancel} pending={form.processing && isCancelling} disabled={form.processing} className="-ml-2 px-2" data-testid="questions-cancel">
                     Cancel questions
                 </Button>
-                <span className="min-w-0 flex-1 text-[12px] text-muted @max-[720px]:hidden">{footer}</span>
+                {!isLive && <span className="min-w-0 flex-1 text-[12px] text-muted @max-[720px]:hidden">Your answers are sent as your next message.</span>}
                 <div className="ml-auto flex items-center gap-2">
                     {step > 0 && (
                         <Button variant="secondary" onClick={() => setStep(step - 1)} disabled={form.processing} data-testid="questions-back">
