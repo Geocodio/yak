@@ -10,7 +10,7 @@ export const plural = (count: number, one: string): string => `${count} ${one}${
  * What the family of a main thread does now, in one short sentence with its colour; null when the repository says more.
  * The order is the one of the thread's header: a failure, work, checks, what waits, then what is ready.
  */
-export function familyState(row: Pick<ThreadListRow, 'status' | 'children' | 'pullRequests'>): { text: string; tone: BoardTone } | null {
+export function familyState(row: Pick<ThreadListRow, 'status' | 'pullRequests'> & { children: Pick<ThreadListRow, 'state' | 'stateText'>[] }): { text: string; tone: BoardTone } | null {
     const count = (state: string): number => row.children.filter((child) => child.state === state).length;
     const live = row.pullRequests.filter(isPullRequestLive);
     const pending = live.filter(({ ciStatus }) => ciStatus === 'pending').length;
