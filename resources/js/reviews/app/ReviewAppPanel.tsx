@@ -57,12 +57,18 @@ export function ReviewAppPanel({ app, review, onOpenPlace, onReadCode, onWatchVi
     const copy = side === 'base' ? state.copies.base : head;
     const selected = shownCase(state, copy) ?? shownCase(state, head);
     const others = state.cases.filter((row) => row.kind !== 'page');
+    const show = async (row: ReviewCase, on: Side): Promise<void> => {
+        // Without a copy of the old code there is nothing to wait for on that side.
+        if (!(await app.choose(row, on)) && on === 'base' && state.copies.base === null) {
+            setSide('head');
+        }
+    };
     const choose = (row: ReviewCase, on: Side): void => {
         setTrouble(null);
         // A case without a page shows both answers at once, so it runs on the branch only.
         const target = row.kind === 'page' ? on : 'head';
         setSide(target);
-        app.choose(row, target);
+        void show(row, target);
     };
     const changeSide = (next: Side): void => {
         const there = next === 'base' ? state.copies.base : head;
@@ -70,7 +76,7 @@ export function ReviewAppPanel({ app, review, onOpenPlace, onReadCode, onWatchVi
         setTrouble(null);
 
         if (selected !== null && (there?.shown?.setId !== selected.setId || there.shown.key !== selected.key || there.state !== 'running')) {
-            app.choose(selected, next);
+            void show(selected, next);
         }
     };
 
@@ -87,6 +93,11 @@ export function ReviewAppPanel({ app, review, onOpenPlace, onReadCode, onWatchVi
             {head !== null && (head.state !== 'failed' || others.length > 0) && head.code !== 'refused' && head.code !== 'closed' && head.code !== 'no_recipe' && (
                 <CaseBar app={app} selected={selected} side={side} hasTrouble={trouble !== null || copy?.shown?.status === 'failed'} onChoose={(row) => choose(row, side)} onOpenPlace={onOpenPlace} onWatchVideo={onWatchVideo} />
             )}
+            {side === 'base' && copy?.state !== 'running' && (
+                <div className="flex shrink-0 border-b border-hair bg-panel px-3 py-2">
+                    <SideSwitch side={side} hasCase={selected !== null} isBusy={app.pending === 'choose'} onSide={changeSide} />
+                </div>
+            )}
             {copy === null && side === 'base'
                 ? <Setting name={selected?.name ?? null} />
                 : copy?.state !== 'running'
@@ -95,6 +106,15 @@ export function ReviewAppPanel({ app, review, onOpenPlace, onReadCode, onWatchVi
                     ? <CheckView copy={copy} row={selected} notes={state.picking.notes} />
                     : <AppView key={side} app={app} copy={copy} row={selected} side={side} review={review} onSide={changeSide} onOpenPlace={onOpenPlace} trouble={trouble} onTrouble={setTrouble} onAgain={() => selected !== null && choose(selected, side)} />}
         </div>
+    );
+}
+
+/** "Before" is a second copy that opens at the same case, so it needs one. */
+function SideSwitch({ side, hasCase, isBusy, onSide }: { side: Side; hasCase: boolean; isBusy: boolean; onSide: (side: Side) => void }) {
+    return (
+        <span className="inline-flex shrink-0" title={hasCase ? undefined : 'Pick a case to see it before this change'}>
+            <Segmented label="Before or after this change" value={side} options={[{ value: 'base', label: 'Before', disabled: !hasCase }, { value: 'head', label: 'After' }]} onChange={onSide} disabled={isBusy} />
+        </span>
     );
 }
 
@@ -253,7 +273,7 @@ function AppView({ app, copy, row, side, review, onSide, onOpenPlace, trouble, o
     return (
         <div className="@container flex min-h-0 flex-1 flex-col" onKeyDown={(event) => event.key === 'Escape' && setIsAsking(false)}>
             <div className="flex shrink-0 items-center gap-2 border-b border-hair bg-panel px-3 py-2">
-                <Segmented label="Before or after this change" value={side} options={[{ value: 'base', label: 'Before' }, { value: 'head', label: 'After' }]} onChange={onSide} disabled={app.pending === 'choose'} />
+                <SideSwitch side={side} hasCase={row !== null} isBusy={app.pending === 'choose'} onSide={onSide} />
                 <div className="hidden h-8 min-w-0 flex-1 items-center gap-2 rounded-control border border-hair bg-panel-2 px-2.5 font-mono text-[12px] text-muted @min-[30rem]:flex" title={`${copy.host}${frame.location ?? shown?.page ?? '/'}`} data-testid="review-app-address">
                     <Lock size={12} className="shrink-0" aria-hidden />
                     <span className="truncate">{frame.location ?? shown?.page ?? '/'}</span>

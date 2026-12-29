@@ -27,7 +27,8 @@ export type ReviewApp = {
     pickAgain: () => void;
     /** Takes the new commits, or tries again. */
     restart: () => void;
-    choose: (row: ReviewCase, side: Side) => void;
+    /** Resolves to false when Yak did not take it. */
+    choose: (row: ReviewCase, side: Side) => Promise<boolean>;
     /** Resolves to true when Yak took the case. */
     request: (words: string) => Promise<boolean>;
     forget: (setId: number) => void;
@@ -135,7 +136,7 @@ export function useReviewApp({ repoSlug, number, userId }: { repoSlug: string; n
         },
         pickAgain: () => void change('open', open.url(place), { again: true }),
         restart: () => void change('restart', restart.url(place)),
-        choose: (row, side) => void change('choose', choose.url(place), { set: row.setId, key: row.key, side }),
+        choose: (row, side) => change('choose', choose.url(place), { set: row.setId, key: row.key, side }),
         request: (words) => change('request', request.url(place), { request: words }),
         forget: (setId) => void change('forget', forget.url({ ...place, set: setId }), {}, 'DELETE'),
         record: () => void change('record', record.url(place)),
