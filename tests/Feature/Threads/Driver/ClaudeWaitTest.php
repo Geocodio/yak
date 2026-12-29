@@ -105,6 +105,19 @@ it('tries again at once when a person asks, and only while it waits', function (
     expect($this->thread->refresh()->runner_state)->toBe(RunnerState::Busy);
 });
 
+it('uses none of the automatic waits for a try that a person asked for, also not on a double click', function () {
+    foreach ([1, 3, 5, 7] as $firstSequence) {
+        failOnOverload($this->thread, $firstSequence);
+        expect($this->run->refresh()->claude_wait['waits'])->toBe(1);
+
+        app(RunnerRecovery::class)->tryClaudeNow($this->thread);
+        app(RunnerRecovery::class)->tryClaudeNow($this->thread);
+        app(RunnerRecovery::class)->recoverDue();
+    }
+
+    expect($this->run->refresh()->turn_state)->toBe(TurnState::Running);
+});
+
 it('hides the action of a private thread from other people', function () {
     $this->thread->forceFill(['visibility' => ThreadVisibility::Private])->save();
     failOnOverload($this->thread, 1);

@@ -253,11 +253,15 @@ class RunnerRecovery
             $locked = Thread::query()->lockForUpdate()->findOrFail($thread->id);
             $run = ThreadTurns::runningTurn($locked);
 
-            if ($run === null || ($run->claude_wait['retryAt'] ?? null) === null) {
+            $wait = $run?->claude_wait;
+
+            // A second click finds the try already due.
+            if ($run === null || ($wait['retryAt'] ?? null) === null || ! CarbonImmutable::parse($wait['retryAt'])->isFuture()) {
                 return false;
             }
 
-            $run->forceFill(['claude_wait' => [...$run->claude_wait, 'retryAt' => now()->toIso8601String()]])->save();
+            // A try that a person asked for uses none of the automatic waits: when it fails too, the wait it cut short comes again.
+            $run->forceFill(['claude_wait' => [...$wait, 'waits' => max(0, $wait['waits'] - 1), 'retryAt' => now()->toIso8601String()]])->save();
             $locked->forceFill(['runner_restart_at' => now()])->save();
 
             return true;
