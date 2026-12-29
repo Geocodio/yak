@@ -96,3 +96,18 @@ export function isPlaceGone(place: string, quote: string | null, lines: string[]
 
     return words !== '' && !lines.some((line) => line.includes(words));
 }
+
+/**
+ * Whether a live event calls for a read of the questions. The events of a person cover every pull request, so a question
+ * that is not in this list is read for once: it was asked in another tab, or it belongs to another pull request.
+ */
+export function isWorthReading(id: number, known: { id: number }[], asked: Set<number>): boolean {
+    if (known.some((question) => question.id === id)) {
+        return true;
+    }
+
+    const isFirst = !asked.has(id);
+    asked.add(id);
+
+    return isFirst;
+}

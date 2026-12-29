@@ -8,6 +8,7 @@ import { index, store } from '@/routes/reviews/questions';
 import { getEcho } from '@/threads/realtime/echo';
 import { pollWhileVisible } from '@/threads/realtime/pollWhileVisible';
 import type { AskProgress } from '@/types/ask';
+import { isWorthReading } from './places';
 import type { ReviewQuestion, ReviewSpot } from './types';
 
 const POLL_MS = 5_000;
@@ -156,8 +157,9 @@ export function useReviewQuestions({ repoSlug, number, userId }: { repoSlug: str
                 void read();
             }
         };
-        const onChanged = (progress: AskProgress) => apply(withProgress(current.current, progress));
-        const onGrew = (growth: { id: number; offset: number; text: string }) => apply(withGrowth(current.current, growth));
+        const asked = new Set<number>();
+        const onChanged = (progress: AskProgress) => isWorthReading(progress.id, current.current, asked) && apply(withProgress(current.current, progress));
+        const onGrew = (growth: { id: number; offset: number; text: string }) => isWorthReading(growth.id, current.current, asked) && apply(withGrowth(current.current, growth));
         const onSubscribed = () => void read();
         const subscription = getEcho()?.private(channel).listen('.pusher:subscription_succeeded', onSubscribed).listen('.review-question.changed', onChanged).listen('.review-question.grew', onGrew);
         const release = subscription === undefined ? null : holdChannel(channel);
