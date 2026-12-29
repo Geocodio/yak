@@ -5,7 +5,7 @@
     :title="$failed ? 'Preview unavailable' : 'Waking preview'"
     :failed="$failed"
     :sleeping="! $failed"
-    :mascot="$failed ? 'mascot.png' : 'mascot-sleeping.png'"
+    :mascot="$failed ? 'mascot-failed.png' : 'mascot-sleeping.png'"
     :auto-refresh="! $failed"
 >
     @if ($outcome->state === 'destroyed')

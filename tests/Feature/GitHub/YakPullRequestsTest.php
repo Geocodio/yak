@@ -9,62 +9,28 @@ use Illuminate\Support\Facades\Bus;
 
 beforeEach(function () {
     config()->set('yak.channels.github.app_bot_login', 'yak-bot[bot]');
+    Bus::fake();
 });
 
-it('knows the bot author', function () {
-    expect(YakPullRequests::isYaks('acme/api', 7, 'Yak-Bot[bot]'))->toBeTrue();
-});
+function isYaksPullRequest(int $number, string $author = 'alice', string $repository = 'acme/api'): bool
+{
+    return YakPullRequests::isYaks($repository, $number, $author);
+}
 
-it('knows a person authored pull request recorded on a thread', function () {
+it('claims a pull request the bot wrote, or a thread or task opened', function () {
     ThreadRepository::factory()->create(['repo' => 'acme/api', 'pull_request_number' => 7, 'pull_request_url' => 'https://github.com/acme/api/pull/7', 'pull_request_opened_by_yak' => true]);
+    app(ThreadPullRequestSync::class)->recordOpened(ThreadRepository::factory()->create(['repo' => 'acme/api']), 8, 'https://github.com/acme/api/pull/8', 'Opened');
+    YakTask::factory()->create(['pr_opened_at' => now(), 'pr_url' => 'https://github.com/acme/api/pull/9']);
 
-    expect(YakPullRequests::isYaks('acme/api', 7, 'alice'))->toBeTrue();
+    expect([isYaksPullRequest(1, 'Yak-Bot[bot]'), isYaksPullRequest(7), isYaksPullRequest(8), isYaksPullRequest(9)])->toBe([true, true, true, true])
+        ->and([isYaksPullRequest(17), isYaksPullRequest(7, repository: 'acme/web'), isYaksPullRequest(1)])->toBe([false, false, false]);
 });
 
-it('knows a person authored pull request recorded on a task', function () {
-    YakTask::factory()->create(['pr_opened_at' => now(), 'pr_url' => 'https://github.com/acme/api/pull/7']);
-
-    expect(YakPullRequests::isYaks('acme/api', 7, 'alice'))->toBeTrue();
-});
-
-it('does not claim a pull request that only a review task records', function () {
+it('does not claim a pull request of a person that Yak only reviews, targets, started from or links', function () {
     YakTask::factory()->create(['mode' => TaskMode::Review, 'pr_opened_at' => now(), 'pr_url' => 'https://github.com/acme/api/pull/7']);
+    YakTask::factory()->create(['targets_external_pr' => true, 'pr_opened_at' => now(), 'pr_url' => 'https://github.com/acme/api/pull/8']);
+    YakTask::factory()->create(['pr_url' => 'https://github.com/acme/api/pull/9', 'pr_opened_at' => null]);
+    app(ThreadPullRequestSync::class)->recordLinked(ThreadRepository::factory()->create(['repo' => 'acme/api']), ['number' => 10, 'html_url' => 'https://github.com/acme/api/pull/10', 'title' => 'By hand']);
 
-    expect(YakPullRequests::isYaks('acme/api', 7, 'alice'))->toBeFalse();
-});
-
-it('does not claim an unrecorded pull request', function () {
-    ThreadRepository::factory()->create(['repo' => 'acme/api', 'pull_request_number' => 7, 'pull_request_url' => 'https://github.com/acme/api/pull/7', 'pull_request_opened_by_yak' => true]);
-
-    expect(YakPullRequests::isYaks('acme/api', 8, 'alice'))->toBeFalse()
-        ->and(YakPullRequests::isYaks('acme/web', 7, 'alice'))->toBeFalse()
-        ->and(YakPullRequests::isYaks('acme/api', 17, 'alice'))->toBeFalse();
-});
-
-it('does not claim a pull request a person opened that a thread only links', function () {
-    Bus::fake();
-    $row = ThreadRepository::factory()->create(['repo' => 'acme/api']);
-    app(ThreadPullRequestSync::class)->recordLinked($row, ['number' => 9, 'html_url' => 'https://github.com/acme/api/pull/9', 'title' => 'By hand']);
-
-    expect(YakPullRequests::isYaks('acme/api', 9, 'alice'))->toBeFalse();
-});
-
-it('claims a pull request a thread opened', function () {
-    Bus::fake();
-    $row = ThreadRepository::factory()->create(['repo' => 'acme/api']);
-    app(ThreadPullRequestSync::class)->recordOpened($row, 9, 'https://github.com/acme/api/pull/9', 'Opened');
-
-    expect(YakPullRequests::isYaks('acme/api', 9, 'alice'))->toBeTrue();
-});
-
-it('does not claim a person\'s pull request that a task only targets', function () {
-    YakTask::factory()->create(['targets_external_pr' => true, 'pr_opened_at' => now(), 'pr_url' => 'https://github.com/acme/api/pull/7']);
-
-    expect(YakPullRequests::isYaks('acme/api', 7, 'alice'))->toBeFalse();
-});
-
-it('does not claim a pull request a task was only started from', function () {
-    YakTask::factory()->create(['pr_url' => 'https://github.com/acme/api/pull/7', 'pr_opened_at' => null]);
-
-    expect(YakPullRequests::isYaks('acme/api', 7, 'alice'))->toBeFalse();
+    expect(array_map(fn (int $number): bool => isYaksPullRequest($number), [7, 8, 9, 10]))->toBe([false, false, false, false]);
 });
