@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\TaskStatus;
 use App\Jobs\RefreshRemoteReadJob;
 use App\Models\GitHubInstallationToken;
 use App\Models\PrReview;
@@ -8,6 +9,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\ThreadShare;
 use App\Models\User;
+use App\Models\YakTask;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -216,6 +218,14 @@ test('says where each thread stands, with the pull requests of an open and a clo
         ->and($rows['stand sub']['viewerState'])->not->toBe('closed')
         ->and($rows['stand closed'])->toMatchArray(['status' => 'closed', 'viewerState' => 'closed'])
         ->and($rows['stand closed'])->not->toHaveKeys(['isPrivate', 'isShared']);
+});
+
+test('says why a thread failed', function () {
+    $failed = Thread::factory()->create(['title' => 'broken import', 'created_by_user_id' => $this->user->id]);
+    YakTask::factory()->create(['thread_id' => $failed->id, 'status' => TaskStatus::Failed, 'started_by_user_id' => $this->user->id, 'error_log' => 'The sandbox ran out of memory']);
+
+    expect(paletteSearch('broken')->assertOk()->json('threads.0.listRow'))
+        ->toMatchArray(['isFailed' => true, 'needsYouLabel' => 'Failed', 'needsYouDetail' => 'The sandbox ran out of memory']);
 });
 
 test('never returns the reviewed pull request of a thread the viewer cannot see', function () {
