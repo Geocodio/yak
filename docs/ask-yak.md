@@ -36,7 +36,9 @@ Yak looks at a screenshot before it shows it. Pictures from other websites never
 
 ## Make it a thread
 
-**Make this a thread** under an answer opens a form.
+Ask for it in your own words, such as "make a thread for that", or say what you want changed. Yak writes the title and the description, picks the repository and opens the form under its answer. Nothing starts until you select **Start**. To change the text, edit it in the form or tell Yak what to change.
+
+**Make this a thread** under any other answer opens the same form with the lines of that answer.
 
 1. Change the title if you want.
 2. Pick **Team** or **Only me**. The form starts with your default.
@@ -46,7 +48,7 @@ Yak looks at a screenshot before it shows it. Pictures from other websites never
 
 If the conversation read a connection with sensitive data, the thread is always private. You can share it later with people who may use that connection.
 
-The readers of the thread see the title, the ticked lines and pictures and your own words, and nothing else of the conversation. `Esc` closes the form and keeps what you typed until you reload the page.
+The readers of the thread see the title, the ticked lines and pictures and the text in the form, and nothing else of the conversation. `Esc` closes the form and keeps what you typed until you reload the page.
 
 ## Who can see it
 
