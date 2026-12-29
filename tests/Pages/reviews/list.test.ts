@@ -41,6 +41,21 @@ test('picks a view, filters it with the keyboard and takes the filter off', asyn
     await expect(titles(page)).not.toHaveCount(2);
 });
 
+test('a view starts from its own grouping and filters', async ({ yak, page }) => {
+    await yak.open('reviews/list');
+
+    await page.getByTestId('reviews-view').click();
+    await page.getByTestId('view-group').click();
+    await page.getByTestId('view-group-repo').click();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('review-section-asked')).toHaveCount(0);
+    await page.getByTestId('reviews-view').click();
+    await page.getByTestId('review-view-for-me').click();
+
+    await expect(page.getByTestId('review-section-asked')).toBeVisible();
+});
+
 test('saves a view with what it shows', async ({ yak, page }) => {
     await yak.open('reviews/list');
     yak.answer('POST', '/reviews/views', () => {

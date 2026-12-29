@@ -69,7 +69,7 @@ export default function Index({ reviewList, savedViews }: Props) {
             key: 'views',
             picks: 'one',
             entries: [
-                ...VIEWS.map(({ key, label, holds }) => ({ kind: 'choice' as const, key, label, count: rows.filter(holds).length, isPicked: saved === undefined && view === key, onSelect: () => change({ view: key }), closes: true, testId: `review-view-${key}` })),
+                ...VIEWS.map(({ key, label, holds }) => ({ kind: 'choice' as const, key, label, count: rows.filter(holds).length, isPicked: saved === undefined && view === key, onSelect: () => setPicked({ ...DEFAULT_ARRANGEMENT, view: key, savedId: null }), closes: true, testId: `review-view-${key}` })),
                 ...savedViews.map(({ id, name, ...stored }) => ({ kind: 'choice' as const, key: id, label: name, isPicked: picked.savedId === id, onSelect: () => setPicked({ ...stored, savedId: id }), closes: true, testId: `review-saved-view-${name}` })),
             ],
         },
