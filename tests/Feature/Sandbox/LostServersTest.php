@@ -1071,6 +1071,21 @@ describe('a research sub-thread that works in the sandbox of its parent', functi
         expect(ThreadNoticeData::for($child->fresh())['server']['savedAt'])->toBe($parent->fresh()->work_saved_at->toIso8601String());
     });
 
+    test('the task of a sub-thread is not ended as lost while the server of its parent is silent', function (): void {
+        [$parent, , $run] = parentWithBusyResearch();
+        goesSilent(seconds: 3600);
+        app(LostServers::class)->sweep();
+
+        $this->artisan('yak:reap-orphaned-tasks', ['--minutes' => 30])->assertSuccessful();
+        expect($run->task->fresh()->status)->toBe(TaskStatus::Running)
+            ->and($run->fresh()->turn_state)->toBe(TurnState::Running);
+
+        // The same silence without a lost server is a dead worker.
+        $parent->fresh()->update(['blocked_reason' => null]);
+        $this->artisan('yak:reap-orphaned-tasks', ['--minutes' => 30])->assertSuccessful();
+        expect($run->task->fresh()->status)->toBe(TaskStatus::Failed);
+    });
+
     test('its page says so while its turn runs, and the lost time does not count for that turn', function (): void {
         [$parent, $child, $run] = parentWithBusyResearch();
         goesSilent(seconds: 3600);
