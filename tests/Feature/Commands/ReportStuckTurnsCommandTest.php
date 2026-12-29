@@ -23,41 +23,51 @@ function waitingTurn(array $run = [], array $thread = []): TaskRun
     ]);
 }
 
+/** Runs the check the way the scheduler does, once a minute. */
+function checkEveryMinute(int $minutes): void
+{
+    foreach (range(1, $minutes) as $minute) {
+        test()->artisan('yak:report-stuck-turns')->assertSuccessful();
+        test()->travel(1)->minutes();
+    }
+}
+
 it('reports a turn that Claude has not started on, once', function (TurnState $state) {
     waitingTurn(['turn_state' => $state]);
 
-    $this->artisan('yak:report-stuck-turns')->assertSuccessful();
-    $this->artisan('yak:report-stuck-turns')->assertSuccessful();
+    checkEveryMinute(3);
+    Exceptions::assertNothingReported();
 
+    checkEveryMinute(5);
     Exceptions::assertReported(TurnStuck::class);
     Exceptions::assertReportedCount(1);
 })->with([TurnState::Pending, TurnState::Running]);
 
-it('leaves a turn alone that is new, started, ended or waits for a known reason', function (array $run, array $thread) {
+it('leaves a turn alone that started, ended or waits for a known reason', function (array $run, array $thread) {
     waitingTurn($run, $thread);
 
-    $this->artisan('yak:report-stuck-turns')->assertSuccessful();
+    checkEveryMinute(5);
 
     Exceptions::assertNothingReported();
 })->with([
-    'new' => [fn () => ['created_at' => now()->subMinutes(2)], []],
     'started' => [fn () => ['agent_started_at' => now()], []],
     'ended' => [['turn_state' => TurnState::Failed], []],
     'blocked' => [[], ['blocked_reason' => ThreadBlockReason::UsageLimit]],
 ]);
 
-it('counts from the end of a known wait', function () {
-    $run = waitingTurn(['turn_state' => TurnState::Pending, 'created_at' => now()->subHours(2)], ['blocked_reason' => ThreadBlockReason::UsageLimit]);
-    $this->artisan('yak:report-stuck-turns')->assertSuccessful();
-    $run->thread->update(['blocked_reason' => null]);
+it('counts only the minutes since the last block ended', function () {
+    $thread = waitingTurn()->thread;
+    checkEveryMinute(2);
 
-    $this->travel(2)->minutes();
-    $this->artisan('yak:report-stuck-turns')->assertSuccessful();
+    $thread->forceFill(['blocked_reason' => ThreadBlockReason::WaitingForSandbox])->save();
+    checkEveryMinute(5);
+
+    $thread->forceFill(['blocked_reason' => null])->save();
+    checkEveryMinute(3);
     Exceptions::assertNothingReported();
 
-    $this->travel(2)->minutes();
-    $this->artisan('yak:report-stuck-turns')->assertSuccessful();
-    Exceptions::assertReported(TurnStuck::class);
+    checkEveryMinute(1);
+    Exceptions::assertReportedCount(1);
 });
 
 it('leaves a turn alone while its sandbox is built, until the step hangs', function (bool $isResearch) {
@@ -71,10 +81,9 @@ it('leaves a turn alone while its sandbox is built, until the step hangs', funct
 
     $builds->restoreSteps()->create(['position' => 3, 'step' => RestoreStepName::RunSetupScript, 'status' => RestoreStepStatus::Running, 'started_at' => now()]);
 
-    $this->artisan('yak:report-stuck-turns')->assertSuccessful();
+    checkEveryMinute(10);
     Exceptions::assertNothingReported();
 
-    $this->travel(11)->minutes();
-    $this->artisan('yak:report-stuck-turns')->assertSuccessful();
-    Exceptions::assertReported(TurnStuck::class);
+    checkEveryMinute(5);
+    Exceptions::assertReportedCount(1);
 })->with(['its own sandbox' => false, 'the sandbox of its parent' => true]);

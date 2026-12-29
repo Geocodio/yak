@@ -20,6 +20,7 @@ use App\Exceptions\SettingsBaselineUnavailable;
 use App\Exceptions\ThreadActionRefused;
 use App\Jobs\AfterTurn\FinishStoppedRecordingJob;
 use App\Jobs\Threads\PrepareThreadTurnJob;
+use App\Jobs\Threads\ResumeWaitingTurnJob;
 use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
 use App\Models\StepHold;
@@ -60,6 +61,7 @@ use Closure;
 use Illuminate\Bus\UniqueLock;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Cache;
@@ -639,57 +641,74 @@ class ThreadTurns
     }
 
     /**
-     * Retries the account slot and sandbox wake for turns that could not start,
-     * oldest first. A pending turn counts once its thread is unblocked and
-     * start() has had ten seconds to advance it. A failing turn does not hold
-     * up the others.
+     * Queues another try for every turn that could not start, oldest first. Each turn has its own job, so a slow
+     * sandbox holds up neither the caller nor the other turns.
      */
     public function resumeWaiting(): void
     {
-        foreach ([TurnState::Pending, TurnState::WaitingForAccount, TurnState::WaitingForSandbox] as $state) {
-            TaskRun::query()
-                ->whereNotNull('thread_id')
-                ->where('turn_state', $state)
-                ->when($state === TurnState::Pending, fn ($query) => $query
+        $this->resumableTurns()->oldest('id')->pluck('id')->each(fn (int $runId) => ResumeWaitingTurnJob::dispatch($runId));
+    }
+
+    /**
+     * The turns that wait on open threads or on none. A pending turn counts once its thread is unblocked and start()
+     * has had ten seconds to advance it.
+     *
+     * @return Builder<TaskRun>
+     */
+    private function resumableTurns(): Builder
+    {
+        return TaskRun::query()
+            ->whereNotNull('thread_id')
+            ->whereNotIn('thread_id', Thread::query()->withoutGlobalScopes()->where('status', '!=', ThreadStatus::Open)->select('id'))
+            ->where(fn (Builder $waiting) => $waiting
+                ->whereIn('turn_state', [TurnState::WaitingForAccount, TurnState::WaitingForSandbox])
+                ->orWhere(fn (Builder $pending) => $pending
+                    ->where('turn_state', TurnState::Pending)
                     ->where('started_at', '<=', now()->subSeconds(10))
-                    ->whereIn('thread_id', Thread::query()->withoutGlobalScopes()->unblocked()->select('id')))
-                ->oldest('id')
-                ->get()
-                ->each(function (TaskRun $waiting): void {
-                    $thread = Thread::query()->withoutGlobalScopes()->find($waiting->thread_id);
+                    ->whereIn('thread_id', Thread::query()->withoutGlobalScopes()->unblocked()->select('id'))));
+    }
 
-                    if ($thread === null) {
-                        $this->failWaiter($waiting);
+    /**
+     * Retries the account slot and sandbox wake of one waiting turn, and fails the turn after its last try. The turn
+     * is read again: it can have ended, or its thread can be blocked, since it was queued.
+     */
+    public function resume(int $runId): void
+    {
+        $waiting = $this->resumableTurns()->find($runId);
 
-                        return;
-                    }
+        if ($waiting === null) {
+            return;
+        }
 
-                    if ($thread->status !== ThreadStatus::Open) {
-                        return;
-                    }
+        $thread = Thread::query()->withoutGlobalScopes()->find($waiting->thread_id);
 
-                    $failureKey = "thread-turns:advance-failures:{$waiting->id}";
+        if ($thread === null) {
+            $this->failWaiter($waiting);
 
-                    try {
-                        $this->advance($thread, $waiting, ClaudeAccount::query()->findOrFail($waiting->claude_account_id));
+            return;
+        }
 
-                        Cache::forget($failureKey);
-                    } catch (Throwable $exception) {
-                        report($exception);
+        $failureKey = "thread-turns:advance-failures:{$waiting->id}";
 
-                        Cache::add($failureKey, 0, now()->addDay());
+        try {
+            // The failures count on while another worker tries, or a sandbox that fails slowly would be tried forever.
+            if ($this->advance($thread, $waiting, ClaudeAccount::query()->findOrFail($waiting->claude_account_id))) {
+                Cache::forget($failureKey);
+            }
+        } catch (Throwable $exception) {
+            report($exception);
 
-                        if ($exception instanceof ModelNotFoundException || Cache::increment($failureKey) >= self::MAX_ADVANCE_FAILURES) {
-                            if ($exception instanceof SettingsBaselineUnavailable) {
-                                // The turn never ran: the settings it would be judged by could not be read from GitHub.
-                                rescue(fn () => app(ThreadEventPublisher::class)->append($thread->id, 'auto_mode.off', ['cause' => 'the settings could not be read from GitHub', 'setting' => null, 'blocked' => true]));
-                            }
+            Cache::add($failureKey, 0, now()->addDay());
 
-                            $this->failWaiter($waiting);
-                            Cache::forget($failureKey);
-                        }
-                    }
-                });
+            if ($exception instanceof ModelNotFoundException || Cache::increment($failureKey) >= self::MAX_ADVANCE_FAILURES) {
+                if ($exception instanceof SettingsBaselineUnavailable) {
+                    // The turn never ran: the settings it would be judged by could not be read from GitHub.
+                    rescue(fn () => app(ThreadEventPublisher::class)->append($thread->id, 'auto_mode.off', ['cause' => 'the settings could not be read from GitHub', 'setting' => null, 'blocked' => true]));
+                }
+
+                $this->failWaiter($waiting);
+                Cache::forget($failureKey);
+            }
         }
     }
 
@@ -1131,14 +1150,14 @@ class ThreadTurns
     /**
      * Moves a turn on that has not started. Waking a sandbox can take minutes, so this runs in no transaction: no row
      * stays locked meanwhile, and other workers see the place that the sandbox takes. The lock keeps a second worker
-     * off the same turn.
+     * off the same turn. False when another worker holds it, so nothing was tried.
      */
-    private function advance(Thread $thread, TaskRun $run, ClaudeAccount $account): void
+    private function advance(Thread $thread, TaskRun $run, ClaudeAccount $account): bool
     {
         $lock = Cache::lock("thread-turns:advance:{$run->id}", self::ADVANCE_LOCK_SECONDS);
 
         if (! $lock->get()) {
-            return;
+            return false;
         }
 
         try {
@@ -1151,6 +1170,8 @@ class ThreadTurns
                 $this->advanceLocked($thread->refresh(), $run, $account);
                 $this->joinWaitingMessages($run);
             }
+
+            return true;
         } catch (Throwable $exception) {
             // The next try takes a slot again. Only a turn that waits for its sandbox keeps the one it has.
             if ($run->refresh()->account_slot_held_at !== null && $run->getAttribute('turn_state') !== TurnState::WaitingForSandbox) {

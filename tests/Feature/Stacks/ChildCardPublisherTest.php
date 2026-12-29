@@ -68,6 +68,16 @@ it('records the tool name as the step of a child and throttles the card', functi
         ->and(childEvents($this->parent)[0]['step'])->toBe('Grep');
 });
 
+it('records the tool of a connection or of Yak in words', function (string $tool, string $step) {
+    event(new ThreadActivity($this->child, 1, 1, childToolUseLine($tool)));
+
+    expect($this->child->fresh()->current_step)->toBe($step)
+        ->and(childEvents($this->parent)[0]['step'])->toBe($step);
+})->with([
+    'own tool' => ['mcp__yak__update_steps', 'Update steps'],
+    'connection' => ['mcp__linear__save_comment', 'Linear: save comment'],
+]);
+
 it('ignores lines that are not tool calls and threads that are not children', function () {
     event(new ThreadActivity($this->child, 1, 1, ['type' => 'assistant', 'message' => ['id' => 'm', 'content' => [['type' => 'text', 'text' => 'hi']]]]));
     event(new ThreadActivity($this->parent, 1, 1, childToolUseLine('Grep')));

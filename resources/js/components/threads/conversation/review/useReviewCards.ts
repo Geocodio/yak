@@ -1,48 +1,30 @@
-import { useEffect, useState } from 'react';
-import { useMediaQuery } from '@/lib/useMediaQuery';
+import { useState } from 'react';
 import { viewsOf, type ReviewView } from '@/threads/panels/review/reviewTab';
 import type { ThreadReviews } from '@/types/reviews';
-import { loadClip } from './clips';
-import { cardEventOf, clipFor, firstMoment, nextMoment, type CardMoment, type Clip } from './reviewCard';
+import { cardOf } from './reviewCard';
 
-export type PlayedClip = { name: Clip; id: number };
-export type ReviewCardState = { view: ReviewView; clip: PlayedClip | null };
-type Known = { reviews: ThreadReviews | undefined; moments: Map<string, CardMoment>; cards: Map<string, ReviewCardState>; clips: number };
+export type ReviewCardState = { view: ReviewView; isNew: boolean };
+type Known = { reviews: ThreadReviews | undefined; newest: Map<string, string | null>; cards: Map<string, ReviewCardState> };
 
 function advance(before: Known, reviews: ThreadReviews | undefined): Known {
-    const next: Known = { reviews, moments: new Map(before.moments), cards: new Map(), clips: before.clips };
+    const next: Known = { reviews, newest: new Map(before.newest), cards: new Map() };
 
     for (const view of viewsOf(reviews)) {
         const { url } = view.review.pullRequest;
-        const events = reviews?.events ?? [];
-        const event = cardEventOf(events, view.review);
-        const last = before.moments.get(url) ?? null;
-        const moment = last === null ? firstMoment(events, view.review) : nextMoment(last, event, view.status.key);
-        const name = clipFor(last, moment, event !== null);
-        next.moments.set(url, moment);
+        const { eventKey, isNew, newest } = cardOf(before.newest.get(url), reviews?.events ?? [], view.review);
+        next.newest.set(url, newest);
 
-        if (event !== null) {
-            next.cards.set(event.key, { view, clip: name === null ? null : { name, id: ++next.clips } });
+        if (eventKey !== null) {
+            next.cards.set(eventKey, { view, isNew });
         }
     }
 
     return next;
 }
 
-/** The reviews that stand in the conversation as a card, by event key, with the clip that their latest change plays. */
+/** The reviews that stand in the conversation as a card, by event key, and whether each came in while the page was open. */
 export function useReviewCards(reviews: ThreadReviews | undefined): Map<string, ReviewCardState> {
-    const [known, setKnown] = useState<Known>(() => advance({ reviews: undefined, moments: new Map(), cards: new Map(), clips: 0 }, reviews));
-    const isStill = useMediaQuery('(prefers-reduced-motion: reduce)');
-    const statuses = known.reviews?.pullRequests.map((review) => review.status.key) ?? [];
-    const isReviewing = statuses.some((key) => key === 'reviewing' || key === 'checking');
-    const isWaiting = [...known.cards.values()].some(({ view }) => view.status.key === 'reviewed');
-
-    // The clips that can come next are in memory before they are needed.
-    useEffect(() => {
-        if (!isStill) {
-            [...(isReviewing ? (['stamp', 'only'] as const) : []), ...(isWaiting ? (['gate'] as const) : [])].forEach((name) => void loadClip(name).catch(() => undefined));
-        }
-    }, [isStill, isReviewing, isWaiting]);
+    const [known, setKnown] = useState<Known>(() => advance({ reviews: undefined, newest: new Map(), cards: new Map() }, reviews));
 
     if (known.reviews !== reviews) {
         setKnown(advance(known, reviews));

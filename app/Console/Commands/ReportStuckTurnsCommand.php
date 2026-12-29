@@ -10,7 +10,6 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRestoreStep;
 use App\Services\Threads\Preview\ThreadPreviewRestore;
-use App\Services\Threads\ThreadTurns;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -28,35 +27,34 @@ class ReportStuckTurnsCommand extends Command
 {
     private const int STUCK_AFTER_MINUTES = 3;
 
+    /** Turn id => when this check first saw it wait for no known reason. */
+    private const string WAITING_SINCE_KEY = 'stuck-turns:waiting-since';
+
     public function handle(): int
     {
-        $turns = TaskRun::query()
-            ->whereNotNull('thread_id')
-            ->whereIn('turn_state', ThreadTurns::ACTIVE_STATES)
+        $seenBefore = Cache::get(self::WAITING_SINCE_KEY, []);
+        $now = now()->getTimestamp();
+
+        $waiting = TaskRun::query()
+            ->whereIn('turn_state', [TurnState::Pending, TurnState::Running])
             ->whereNull('agent_started_at')
-            ->where('created_at', '<=', now()->subMinutes(self::STUCK_AFTER_MINUTES))
+            ->whereIn('thread_id', Thread::query()->withoutGlobalScopes()->unblocked()
+                ->whereDoesntHave('restoreSteps', $this->isRunning(...))
+                // A research sub-thread works in the sandbox of its parent.
+                ->whereNot(fn (Builder $research) => $research
+                    ->where('kind', ThreadKind::Research)
+                    ->whereHas('parent', fn (Builder $parent) => $parent->withoutGlobalScopes()->whereHas('restoreSteps', $this->isRunning(...))))
+                ->select('id'))
             ->get();
 
-        $readyThreadIds = Thread::query()->withoutGlobalScopes()
-            ->whereKey($turns->pluck('thread_id')->unique())
-            ->unblocked()
-            ->whereDoesntHave('restoreSteps', $this->isRunning(...))
-            // A research sub-thread works in the sandbox of its parent.
-            ->whereNot(fn (Builder $research) => $research
-                ->where('kind', ThreadKind::Research)
-                ->whereHas('parent', fn (Builder $parent) => $parent->withoutGlobalScopes()->whereHas('restoreSteps', $this->isRunning(...))))
-            ->pluck('id');
+        // A turn that is blocked, started or whose sandbox is being built drops out, so the time it waited for a known reason never counts.
+        $waitingSince = $waiting->mapWithKeys(fn (TaskRun $run): array => [$run->id => $seenBefore[$run->id] ?? $now])->all();
+        Cache::put(self::WAITING_SINCE_KEY, $waitingSince, now()->addHour());
 
-        foreach ($turns as $run) {
-            $waitKey = "stuck-turn-waits:{$run->id}";
-
-            // The minutes count from the last time the turn was seen waiting for a known reason.
-            if (! in_array($run->turn_state, [TurnState::Pending, TurnState::Running], true) || ! $readyThreadIds->contains($run->thread_id)) {
-                Cache::put($waitKey, true, now()->addMinutes(self::STUCK_AFTER_MINUTES));
-            } elseif (! Cache::has($waitKey) && Cache::add("stuck-turn-reported:{$run->id}", true, now()->addDay())) {
-                report(new TurnStuck("Claude has not started on turn {$run->id} of thread {$run->thread_id} after " . self::STUCK_AFTER_MINUTES . ' minutes.'));
-            }
-        }
+        $waiting
+            ->filter(fn (TaskRun $run): bool => $now - $waitingSince[$run->id] >= self::STUCK_AFTER_MINUTES * 60)
+            ->filter(fn (TaskRun $run): bool => Cache::add("stuck-turn-reported:{$run->id}", true, now()->addDay()))
+            ->each(fn (TaskRun $run) => report(new TurnStuck("Claude has not started on turn {$run->id} of thread {$run->thread_id} after " . self::STUCK_AFTER_MINUTES . ' minutes.')));
 
         return self::SUCCESS;
     }
