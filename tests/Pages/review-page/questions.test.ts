@@ -204,6 +204,20 @@ test('the page asks as this person only, and shows none of the questions that th
     expect(person).toBe(String(yak.props.auth.user.id));
 });
 
+test('a change of the review goes out in the name of the person whose page it is', async ({ yak, page }) => {
+    let person: string | undefined;
+    keepQuestions(yak);
+    yak.answer('PUT', new RegExp(`^${address}/viewed$`), (_sent, headers) => {
+        person = headers['x-ask-person'];
+
+        return { json: yak.props.draft };
+    });
+    await yak.open('review-page/change');
+    await file(page, service).getByRole('checkbox', { name: 'Viewed' }).check();
+
+    await expect.poll(() => person).toBe(String(yak.props.auth.user.id));
+});
+
 test('questions that did not load can be read again', async ({ yak, page }) => {
     yak.answer('GET', `${address}/questions`, { status: 422, json: {} });
     await yak.open('review-page/change');

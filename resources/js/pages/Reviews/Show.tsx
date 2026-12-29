@@ -209,7 +209,7 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
     const callItGood = () => {
         setProblem(null);
         setSelfPending('good');
-        sendReviewRequest<ReviewDraft>(selfReview(address), { head_sha: headSha })
+        sendReviewRequest<ReviewDraft>(selfReview(address), userId, { head_sha: headSha })
             .then(() => {
                 setIsFinishOpen(false);
                 setMessage('');
@@ -235,7 +235,7 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
         const isSame = last !== null && last.message === message && comments.every((comment) => last.comments.includes(comment));
         const tried = isSame ? last : { key: crypto.randomUUID(), message, comments };
         fixesTry.current = tried;
-        sendReviewRequest<{ threadUrl: string }>(fixes(address), { message, send_key: tried.key })
+        sendReviewRequest<{ threadUrl: string }>(fixes(address), userId, { message, send_key: tried.key })
             .then(({ threadUrl: url }) => {
                 setMessage('');
                 router.visit(url);
@@ -477,7 +477,7 @@ export default function Show(page: ReviewPageProps) {
     const userId = auth.user?.id ?? 0;
     const pull = page.pull.data?.pull ?? null;
 
-    return pull === null ? <Waiting page={page} userId={userId} /> : <ReviewScreen key={`${page.repository.slug}#${page.number}`} live={pull} page={page} userId={userId} />;
+    return pull === null ? <Waiting page={page} userId={userId} /> : <ReviewScreen key={`${userId}:${page.repository.slug}#${page.number}`} live={pull} page={page} userId={userId} />;
 }
 
 Show.layout = (page: ReactNode) => <AppLayout>{page}</AppLayout>;

@@ -467,7 +467,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('reviews/sync', [ReviewListController::class, 'retry'])->middleware('throttle:6,1')->name('reviews.sync');
     Route::post('reviews/views', [ReviewViewController::class, 'store'])->name('reviews.views.store');
     Route::delete('reviews/views/{view}', [ReviewViewController::class, 'destroy'])->name('reviews.views.destroy');
-    Route::prefix('reviews/{repoSlug}/{number}')->name('reviews.')->where(['repoSlug' => '.+', 'number' => '[0-9]{1,10}'])->group(function (): void {
+    Route::middleware(EnsureAskPerson::class)->prefix('reviews/{repoSlug}/{number}')->name('reviews.')->where(['repoSlug' => '.+', 'number' => '[0-9]{1,10}'])->group(function (): void {
         Route::get('/', [ReviewController::class, 'show'])->name('show');
         Route::get('files', [ReviewCodeController::class, 'files'])->name('files');
         Route::get('tree', [ReviewCodeController::class, 'tree'])->name('tree');

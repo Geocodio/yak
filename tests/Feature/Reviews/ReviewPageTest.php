@@ -10,6 +10,7 @@ use App\DataTransferObjects\ThreadMessageInput;
 use App\DataTransferObjects\ThreadMessageResult;
 use App\Enums\ConnectionAccess;
 use App\Enums\ConnectionKind;
+use App\Http\Middleware\EnsureAskPerson;
 use App\Jobs\Reviews\AskForReviewJob;
 use App\Jobs\Reviews\LinkReviewIssueJob;
 use App\Models\ActionRun;
@@ -233,4 +234,8 @@ it('knows the private teams of a person whose ticket list Yak has not read yet',
     $this->mock(LinearIssueClient::class)->shouldReceive('ticketsOrFail')->once()->andReturn(['person' => 'Jane', 'urlKey' => 'acme', 'cutOff' => [], 'teams' => [['key' => 'SEC', 'name' => 'Security', 'hasCycles' => false, 'active' => null, 'next' => null]], 'tickets' => []]);
 
     expect(app(LinearTickets::class)->canSee($this->jane, new LinearIssueSnapshot('issue-1', 'SEC-3', 'Rotate the keys', 'https://linear.app/acme/issue/SEC-3', teamKey: 'SEC', isTeamPrivate: true)))->toBeTrue();
+});
+
+it('takes no change from a page that another person opened', function (): void {
+    $this->putJson(route('reviews.viewed', ['acme/api', 7]), ['paths' => ['a.php'], 'is_viewed' => true], [EnsureAskPerson::PERSON_HEADER => (string) ($this->jane->id + 1)])->assertStatus(409);
 });

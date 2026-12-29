@@ -82,10 +82,10 @@ export function useReviewDraft({ address, userId, server, isOnline }: { address:
         isSending.current = true;
         const request =
             change.kind === 'viewed'
-                ? sendReviewRequest<ReviewDraft>(viewedRoute({ repoSlug, number }), { paths: change.paths, is_viewed: change.isViewed })
+                ? sendReviewRequest<ReviewDraft>(viewedRoute({ repoSlug, number }), userId, { paths: change.paths, is_viewed: change.isViewed })
                 : change.kind === 'delete'
-                  ? sendReviewRequest<ReviewDraft>(deleteComment({ repoSlug, number, comment: change.id }))
-                  : sendReviewRequest<ReviewDraft>(saveComment({ repoSlug, number, comment: change.id }), { place: change.place, start_line: change.startLine, head_sha: change.headSha, page_sha: change.pageSha, body: change.body, quote: change.quote, is_kept: change.isKept });
+                  ? sendReviewRequest<ReviewDraft>(deleteComment({ repoSlug, number, comment: change.id }), userId)
+                  : sendReviewRequest<ReviewDraft>(saveComment({ repoSlug, number, comment: change.id }), userId, { place: change.place, start_line: change.startLine, head_sha: change.headSha, page_sha: change.pageSha, body: change.body, quote: change.quote, is_kept: change.isKept });
 
         request
             .then((answer) => {
@@ -105,7 +105,7 @@ export function useReviewDraft({ address, userId, server, isOnline }: { address:
                     setTimeout(() => setAttempt((value) => value + 1), RETRY_MS);
                 }
             });
-    }, [change, isOnline, attempt, repoSlug, number]);
+    }, [change, isOnline, attempt, repoSlug, number, userId]);
 
     return useMemo((): ReviewDraftHandle => {
         const put = (next: DraftChange) => setChanges((current) => addChange(current, next));
