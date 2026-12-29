@@ -3,129 +3,192 @@
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
+use Symfony\Component\Process\ExecutableFinder;
 
 beforeEach(function () {
     config(['app.url' => 'https://yak.example.com/', 'yak.teleport.marketplace' => 'Acme/yak-fork']);
     $this->sandbox = sys_get_temp_dir() . '/yak-install-' . bin2hex(random_bytes(4));
     File::ensureDirectoryExists($this->sandbox . '/fakes');
     File::ensureDirectoryExists($this->sandbox . '/home');
-    $this->writeExecutable = function (string $path, string $contents): void {
-        File::put($path, $contents);
-        chmod($path, 0755);
-    };
 });
 
 afterEach(function () {
     File::deleteDirectory($this->sandbox);
 });
 
-/**
- * Renders the script and runs it with a PATH that holds only the fakes plus system tools.
- */
-function runInstallScript(string $sandbox, string $script): ProcessResult
+function writeInstallExecutable(string $path, string $contents): void
 {
-    File::put($sandbox . '/install.sh', $script);
-
-    return Process::env(['PATH' => $sandbox . '/fakes:/usr/bin:/bin', 'HOME' => $sandbox . '/home'])
-        ->run(['/bin/sh', $sandbox . '/install.sh']);
+    File::ensureDirectoryExists(dirname($path));
+    File::put($path, $contents);
+    chmod($path, 0755);
 }
 
-it('serves a plain text shell script to guests', function () {
-    $response = $this->get(route('install'));
+/**
+ * Runs a command that sees only the fakes and links to the system tools the scripts need, never the programs or the
+ * Claude Code settings of this machine.
+ *
+ * @param  list<string>  $command
+ * @param  array<string, string>  $environment
+ * @param  list<string>  $without  system tools to leave out
+ */
+function runInInstallSandbox(string $sandbox, array $command, array $environment = [], array $without = []): ProcessResult
+{
+    File::deleteDirectory($sandbox . '/tools');
+    File::ensureDirectoryExists($sandbox . '/tools');
+    $tools = ['cat', 'chmod', 'cp', 'cut', 'dirname', 'head', 'ls', 'mkdir', 'mktemp', 'mv', 'readlink', 'rm', 'sed', 'sha256sum', 'shasum', 'uname'];
+    foreach (array_diff($tools, $without) as $tool) {
+        $path = (new ExecutableFinder)->find($tool);
+        if ($path !== null) {
+            symlink($path, "{$sandbox}/tools/{$tool}");
+        }
+    }
 
-    $response->assertOk();
-    expect($response->headers->get('Content-Type'))->toStartWith('text/plain');
-    $response->assertSee('https://yak.example.com', false)
-        ->assertSee('Acme/yak-fork', false)
-        ->assertSee('yak login --url', false)
+    return Process::env([
+        'PATH' => "{$sandbox}/fakes:{$sandbox}/tools",
+        'HOME' => $sandbox . '/home',
+        'CLAUDE_CONFIG_DIR' => false,
+        'CLAUDE_CODE_PLUGIN_CACHE_DIR' => false,
+        'FAKE_SANDBOX' => $sandbox,
+        ...$environment,
+    ])->run($command);
+}
+
+/** @param  array<string, string>  $environment */
+function runInstallScript(string $sandbox, array $environment = []): ProcessResult
+{
+    File::put($sandbox . '/install.sh', test()->get(route('install'))->getContent());
+
+    return runInInstallSandbox($sandbox, ['/bin/sh', $sandbox . '/install.sh'], $environment);
+}
+
+/** A claude that logs its calls and, on install, puts a plugin with its own logging yak where Claude Code would. */
+function fakeClaude(string $sandbox): void
+{
+    writeInstallExecutable($sandbox . '/fakes/claude', <<<'SH'
+#!/bin/sh
+echo "claude $*" >> "$FAKE_SANDBOX/calls.log"
+if [ "$1 $2" = "plugin install" ]; then
+  root=${CLAUDE_CODE_PLUGIN_CACHE_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins}
+  mkdir -p "$root/cache/yak/yak/0.1.0/bin"
+  printf '#!/bin/sh\necho "yak $*" >> "$FAKE_SANDBOX/calls.log"\n' > "$root/cache/yak/yak/0.1.0/bin/yak"
+  chmod +x "$root/cache/yak/yak/0.1.0/bin/yak"
+fi
+SH);
+}
+
+it('serves a plain shell script to guests', function () {
+    $response = $this->get(route('install'))
+        ->assertOk()
+        ->assertHeader('Content-Type', 'text/plain; charset=utf-8')
         ->assertDontSee('&#039;', false)
         ->assertDontSee('&quot;', false)
         ->assertDontSee('&amp;', false);
+
     expect($response->getContent())->toStartWith('#!/bin/sh');
-});
 
-it('renders a script that passes a shell syntax check', function () {
-    File::put($this->sandbox . '/install.sh', $this->get(route('install'))->getContent());
-
+    File::put($this->sandbox . '/install.sh', $response->getContent());
     expect(Process::run(['/bin/sh', '-n', $this->sandbox . '/install.sh'])->successful())->toBeTrue();
 });
 
-it('shell-quotes configured values so they cannot inject commands', function () {
-    config(['yak.teleport.marketplace' => "x'; touch {$this->sandbox}/pwned; '"]);
+it('runs configured values as literal text', function () {
+    $marketplace = "x'; echo pwned > '{$this->sandbox}/pwned'; '";
+    $url = 'https://yak.example.com/$(echo sub)';
+    config(['yak.teleport.marketplace' => $marketplace, 'app.url' => $url . '/']);
+    fakeClaude($this->sandbox);
 
-    $result = runInstallScript($this->sandbox, $this->get(route('install'))->getContent());
+    runInstallScript($this->sandbox);
 
-    expect(file_exists($this->sandbox . '/pwned'))->toBeFalse();
+    expect(file_exists($this->sandbox . '/pwned'))->toBeFalse()
+        ->and(File::get($this->sandbox . '/calls.log'))
+        ->toContain("claude plugin marketplace add {$marketplace}\n")
+        ->toContain("yak login --url {$url}\n");
 });
 
-it('adds the marketplace, installs the plugin, links yak and logs in', function () {
-    ($this->writeExecutable)($this->sandbox . '/fakes/claude', <<<'SH'
-#!/bin/sh
-echo "claude $*" >> "$HOME/calls.log"
-if [ "$1 $2" = "plugin install" ]; then
-  mkdir -p "$HOME/.claude/plugins/cache/yak/yak/0.1.0/bin"
-  printf '#!/bin/sh\necho "yak $*" >> "$HOME/calls.log"\n' > "$HOME/.claude/plugins/cache/yak/yak/0.1.0/bin/yak"
-  chmod +x "$HOME/.claude/plugins/cache/yak/yak/0.1.0/bin/yak"
-fi
-SH);
+it('adds the marketplace, installs the plugin, links yak and logs in', function (bool $isOnPath) {
+    fakeClaude($this->sandbox);
+    $path = "{$this->sandbox}/fakes:{$this->sandbox}/tools" . ($isOnPath ? ":{$this->sandbox}/home/.local/bin" : '');
 
-    $result = runInstallScript($this->sandbox, $this->get(route('install'))->getContent());
+    $result = runInstallScript($this->sandbox, ['PATH' => $path]);
 
-    expect($result->successful())->toBeTrue($result->output() . $result->errorOutput());
-    expect(trim(file_get_contents($this->sandbox . '/home/calls.log')))->toBe(implode("\n", [
-        'claude plugin marketplace add Acme/yak-fork',
-        'claude plugin install yak@yak',
-        'yak login --url https://yak.example.com',
-    ]));
-    expect(is_executable($this->sandbox . '/home/.local/bin/yak'))->toBeTrue();
-    expect($result->output())->toContain('export PATH=');
-});
+    expect($result->successful())->toBeTrue($result->output() . $result->errorOutput())
+        ->and(File::get($this->sandbox . '/calls.log'))->toBe(implode("\n", [
+            'claude plugin marketplace add Acme/yak-fork',
+            'claude plugin install yak@yak',
+            'yak login --url https://yak.example.com',
+        ]) . "\n")
+        ->and(is_executable($this->sandbox . '/home/.local/bin/yak'))->toBeTrue()
+        ->and(str_contains($result->output(), 'export PATH='))->toBe(! $isOnPath);
+})->with(['not on the path yet' => false, 'already on the path' => true]);
 
-it('keeps yak working after a plugin update moves the install directory', function () {
-    ($this->writeExecutable)($this->sandbox . '/fakes/claude', "#!/bin/sh\nexit 0\n");
+it('looks for the plugin where Claude Code keeps it', function (array $environment, string $directory) {
+    $environment = array_map(fn (string $value): string => $this->sandbox . $value, $environment);
+    fakeClaude($this->sandbox);
+
+    $result = runInstallScript($this->sandbox, $environment);
+
+    expect($result->successful())->toBeTrue($result->errorOutput())
+        ->and(file_exists($this->sandbox . $directory . '/cache/yak/yak/0.1.0/bin/yak'))->toBeTrue()
+        ->and(File::get($this->sandbox . '/calls.log'))->toEndWith("yak login --url https://yak.example.com\n");
+})->with([
+    'default' => [[], '/home/.claude/plugins'],
+    'config directory with a quote' => [['CLAUDE_CONFIG_DIR' => "/it's here"], "/it's here/plugins"],
+    'plugin cache directory wins' => [['CLAUDE_CONFIG_DIR' => '/config', 'CLAUDE_CODE_PLUGIN_CACHE_DIR' => '/plugins'], '/plugins'],
+]);
+
+it('runs the newest plugin version that is still in use', function () {
+    writeInstallExecutable($this->sandbox . '/fakes/claude', "#!/bin/sh\nexit 0\n");
     $cache = $this->sandbox . '/home/.claude/plugins/cache/yak/yak';
-    foreach (['0.1.0' => 'old', '0.2.0' => 'new'] as $version => $label) {
-        File::ensureDirectoryExists("{$cache}/{$version}/bin");
-        ($this->writeExecutable)("{$cache}/{$version}/bin/yak", "#!/bin/sh\necho {$label}\n");
+    foreach (['0.1.0' => 'old', '0.2.0' => 'new', '0.3.0' => 'orphaned'] as $version => $label) {
+        writeInstallExecutable("{$cache}/{$version}/bin/yak", "#!/bin/sh\necho {$label}\n");
     }
-    touch("{$cache}/0.1.0", time() - 100);
-    touch("{$cache}/0.1.0/.orphaned_at", time());
-    touch("{$cache}/0.2.0", time() - 50);
-    runInstallScript($this->sandbox, $this->get(route('install'))->getContent());
+    File::put("{$cache}/0.3.0/.orphaned_at", '');
+    foreach (['0.1.0' => 100, '0.2.0' => 200, '0.3.0' => 300] as $version => $modified) {
+        touch("{$cache}/{$version}", $modified);
+    }
+    runInstallScript($this->sandbox);
+    $yak = [$this->sandbox . '/home/.local/bin/yak'];
 
-    $result = Process::env(['PATH' => '/usr/bin:/bin', 'HOME' => $this->sandbox . '/home'])->run([$this->sandbox . '/home/.local/bin/yak']);
+    expect(trim(runInInstallSandbox($this->sandbox, $yak)->output()))->toBe('new');
 
-    expect(trim($result->output()))->toBe('new');
+    File::deleteDirectory($cache);
+    $result = runInInstallSandbox($this->sandbox, $yak);
+
+    expect($result->exitCode())->toBe(1)
+        ->and($result->errorOutput())->toContain('The Yak plugin is not installed. Run: claude plugin install yak@yak');
 });
 
 it('stops before changing anything when claude is not installed', function () {
-    $result = runInstallScript($this->sandbox, $this->get(route('install'))->getContent());
+    $result = runInstallScript($this->sandbox);
 
-    expect($result->successful())->toBeFalse();
-    expect($result->errorOutput() . $result->output())->toContain('Claude Code is not installed. Install it first: https://code.claude.com/docs/en/setup');
-    expect(file_exists($this->sandbox . '/home/calls.log'))->toBeFalse();
-    expect(file_exists($this->sandbox . '/home/.local'))->toBeFalse();
+    expect($result->exitCode())->toBe(1)
+        ->and($result->errorOutput())->toContain('Claude Code is not installed. Install it first: https://code.claude.com/docs/en/setup')
+        ->and(File::allFiles($this->sandbox . '/home', true))->toBe([])
+        ->and(File::directories($this->sandbox . '/home'))->toBe([]);
+});
+
+it('stops when the plugin cannot be installed', function () {
+    writeInstallExecutable($this->sandbox . '/fakes/claude', "#!/bin/sh\n[ \"\$2\" = install ] && exit 3\nexit 0\n");
+
+    $result = runInstallScript($this->sandbox);
+
+    expect($result->exitCode())->toBe(3)
+        ->and(file_exists($this->sandbox . '/home/.local'))->toBeFalse()
+        ->and($result->output())->not->toContain('Signing in');
 });
 
 /**
- * Builds a plugin directory with the real launcher and a fake curl that serves a known binary.
+ * A plugin directory with the real launcher, a fixed platform, and a fake curl that serves a known binary.
  */
-function launcherSandbox(string $sandbox, string $sumsMode): void
+function launcherSandbox(string $sandbox, string $manifest = '{"name": "yak", "version": "9.9.9"}', string $system = 'Linux', string $machine = 'x86_64'): string
 {
     $binary = "#!/bin/sh\necho downloaded \"\$@\"\n";
-    File::ensureDirectoryExists($sandbox . '/plugin/bin');
+    writeInstallExecutable($sandbox . '/plugin/bin/yak', File::get(base_path('plugin/bin/yak')));
     File::ensureDirectoryExists($sandbox . '/plugin/.claude-plugin');
-    File::copy(base_path('plugin/bin/yak'), $sandbox . '/plugin/bin/yak');
-    chmod($sandbox . '/plugin/bin/yak', 0755);
-    File::put($sandbox . '/plugin/.claude-plugin/plugin.json', '{"name": "yak", "version": "9.9.9"}');
+    File::put($sandbox . '/plugin/.claude-plugin/plugin.json', $manifest);
     File::put($sandbox . '/binary', $binary);
-    $hash = $sumsMode === 'match' ? hash('sha256', $binary) : str_repeat('0', 64);
-    $sums = '';
-    foreach (['yak-darwin-arm64', 'yak-darwin-x86_64', 'yak-linux-x86_64'] as $name) {
-        $sums .= "{$hash}  {$name}\n";
-    }
-    File::put($sandbox . '/sums', $sums);
-    File::put($sandbox . '/fakes/curl', <<<'SH'
+    File::put($sandbox . '/sums', hash('sha256', $binary) . "  yak-linux-x86_64\n" . hash('sha256', $binary) . "  yak-darwin-arm64\n");
+    writeInstallExecutable($sandbox . '/fakes/uname', "#!/bin/sh\n[ \"\$1\" = -s ] && echo {$system} || echo {$machine}\n");
+    writeInstallExecutable($sandbox . '/fakes/curl', <<<'SH'
 #!/bin/sh
 out=""; url=""
 while [ $# -gt 0 ]; do
@@ -137,30 +200,77 @@ case $url in
   *) cp "$FAKE_SANDBOX/binary" "$out" ;;
 esac
 SH);
-    chmod($sandbox . '/fakes/curl', 0755);
+
+    return $sandbox . '/plugin/bin/yak';
 }
 
-it('downloads the platform binary on first run, verifies it and runs it', function () {
-    launcherSandbox($this->sandbox, 'match');
+it('downloads the platform binary once, verifies it and runs it', function (string $system, string $machine, string $name) {
+    $launcher = launcherSandbox($this->sandbox, system: $system, machine: $machine);
+    symlink('plugin/bin/yak', $this->sandbox . '/link');
 
-    $result = Process::env(['PATH' => $this->sandbox . '/fakes:/usr/bin:/bin', 'FAKE_SANDBOX' => $this->sandbox])
-        ->run([$this->sandbox . '/plugin/bin/yak', 'hello']);
+    foreach ([$this->sandbox . '/link', $launcher] as $path) {
+        $result = runInInstallSandbox($this->sandbox, [$path, 'hello', 'two words']);
 
-    expect($result->successful())->toBeTrue($result->errorOutput());
-    expect(trim($result->output()))->toBe('downloaded hello');
-    expect(file_get_contents($this->sandbox . '/curl.log'))
-        ->toContain('https://github.com/Geocodio/yak/releases/download/cli-v9.9.9/yak-')
-        ->toContain('/cli-v9.9.9/SHA256SUMS');
+        expect($result->successful())->toBeTrue($result->errorOutput())
+            ->and(trim($result->output()))->toBe('downloaded hello two words');
+    }
+
+    $release = 'https://github.com/Geocodio/yak/releases/download/cli-v9.9.9';
+    expect(File::get($this->sandbox . '/curl.log'))->toBe("{$release}/{$name}\n{$release}/SHA256SUMS\n")
+        ->and(glob($this->sandbox . '/plugin/bin/{,.}yak*', GLOB_BRACE))->toBe([$launcher, $this->sandbox . "/plugin/bin/{$name}"]);
+})->with([
+    ['Linux', 'amd64', 'yak-linux-x86_64'],
+    ['Darwin', 'aarch64', 'yak-darwin-arm64'],
+]);
+
+it('discards a download it cannot trust', function (Closure $sabotage, string $message) {
+    $launcher = launcherSandbox($this->sandbox);
+    $sabotage($this->sandbox);
+
+    $result = runInInstallSandbox($this->sandbox, [$launcher, 'hello']);
+
+    expect($result->exitCode())->toBe(1)
+        ->and($result->output())->toBe('')
+        ->and($result->errorOutput())->toContain($message)
+        ->and(array_values(array_diff(scandir($this->sandbox . '/plugin/bin'), ['.', '..'])))->toBe(['yak']);
+})->with([
+    'wrong checksum' => [fn (string $sandbox) => File::put($sandbox . '/sums', str_repeat('0', 64) . "  yak-linux-x86_64\n"), 'failed its checksum check'],
+    'no checksum listed' => [fn (string $sandbox) => File::put($sandbox . '/sums', ''), 'failed its checksum check'],
+    'failed download' => [fn (string $sandbox) => File::delete($sandbox . '/binary'), 'Could not download yak 9.9.9 from https://github.com/Geocodio/yak/releases/download/cli-v9.9.9.'],
+]);
+
+it('refuses a platform without a binary', function () {
+    $launcher = launcherSandbox($this->sandbox, system: 'SunOS', machine: 'sparc');
+
+    $result = runInInstallSandbox($this->sandbox, [$launcher]);
+
+    expect($result->exitCode())->toBe(1)
+        ->and($result->errorOutput())->toContain('yak does not support SunOS/sparc')
+        ->and(file_exists($this->sandbox . '/curl.log'))->toBeFalse();
 });
 
-it('refuses a binary whose checksum does not match and leaves no file behind', function () {
-    launcherSandbox($this->sandbox, 'mismatch');
+it('reads the release place from the plugin manifest', function () {
+    $launcher = launcherSandbox($this->sandbox, '{"version": "1.2.3", "repository": "https://github.com/Acme/yak-fork"}');
 
-    $result = Process::env(['PATH' => $this->sandbox . '/fakes:/usr/bin:/bin', 'FAKE_SANDBOX' => $this->sandbox])
-        ->run([$this->sandbox . '/plugin/bin/yak', 'hello']);
+    expect(runInInstallSandbox($this->sandbox, [$launcher])->successful())->toBeTrue()
+        ->and(File::get($this->sandbox . '/curl.log'))->toStartWith('https://github.com/Acme/yak-fork/releases/download/cli-v1.2.3/yak-linux-x86_64');
 
-    expect($result->exitCode())->toBe(1);
-    expect($result->errorOutput())->toContain('checksum');
-    expect(glob($this->sandbox . '/plugin/bin/*'))->toBe([$this->sandbox . '/plugin/bin/yak']);
-    expect(glob($this->sandbox . '/plugin/bin/.yak*'))->toBe([]);
+    File::delete([$this->sandbox . '/curl.log', $this->sandbox . '/plugin/bin/yak-linux-x86_64']);
+    File::put($this->sandbox . '/plugin/.claude-plugin/plugin.json', '{}');
+    $result = runInInstallSandbox($this->sandbox, [$launcher]);
+
+    expect($result->exitCode())->toBe(1)
+        ->and($result->errorOutput())->toContain('Cannot read the plugin version from')
+        ->and(file_exists($this->sandbox . '/curl.log'))->toBeFalse();
+});
+
+it('checks the download with shasum where sha256sum is missing', function () {
+    $launcher = launcherSandbox($this->sandbox);
+    $hash = hash_file('sha256', $this->sandbox . '/binary');
+    writeInstallExecutable($this->sandbox . '/fakes/shasum', "#!/bin/sh\n[ \"\$1 \$2\" = '-a 256' ] && echo \"{$hash}  \$3\"\n");
+
+    $result = runInInstallSandbox($this->sandbox, [$launcher, 'ok'], without: ['sha256sum', 'shasum']);
+
+    expect($result->successful())->toBeTrue($result->errorOutput())
+        ->and(trim($result->output()))->toBe('downloaded ok');
 });

@@ -1,108 +1,102 @@
 <?php
 
 use App\Models\BranchDeployment;
+use App\Services\DeploymentContainerManager;
 use App\Services\DeploymentShareTokens;
-use App\Services\DeploymentWaker;
 use App\Services\PreviewAccess;
+use Illuminate\Testing\TestResponse;
 use Tests\Support\VisibilityWorld;
 
-beforeEach(function () {
-    config()->set('yak.deployments.internal.ingress_ip_cidr', '0.0.0.0/0');
-});
+function visitSharedPreview(string $uri, ?string $cookie = null, string $host = 'share.yak.example.com'): TestResponse
+{
+    if ($cookie !== null) {
+        test()->withCookie('yak_share_session', $cookie);
+    }
 
-it('redirects + sets share_session cookie for the first share-link hit', function () {
-    $deployment = BranchDeployment::factory()->running()->create(['hostname' => 'share.yak.example.com']);
+    return test()->get('/internal/deployments/wake', ['X-Forwarded-Host' => $host, 'X-Forwarded-Uri' => $uri]);
+}
+
+/**
+ * @return array{BranchDeployment, string}
+ */
+function sharedDeployment(string $host = 'share.yak.example.com'): array
+{
+    $deployment = BranchDeployment::factory()->running()->create(['hostname' => $host, 'preview_manifest' => ['port' => 80]]);
     $token = app(DeploymentShareTokens::class)->mint($deployment, expiresInDays: 7);
 
-    $response = $this->withHeaders([
-        'X-Forwarded-Host' => 'share.yak.example.com',
-        'X-Forwarded-Uri' => "/_share/{$token}/dashboard",
-    ])->get('/internal/deployments/wake');
+    return [$deployment, $token];
+}
 
-    $response->assertStatus(302);
-    $response->assertHeader('Location', '/dashboard');
-    $cookies = $response->headers->getCookies();
-    $names = array_map(fn ($c) => $c->getName(), $cookies);
-    expect($names)->toContain('yak_share_session');
+it('trades a share link for a share cookie that serves the preview', function () {
+    $this->mock(DeploymentContainerManager::class)->shouldReceive('resolveContainerIp')->andReturn('10.0.0.1');
+    [$deployment, $token] = sharedDeployment();
+    $response = visitSharedPreview("/_share/{$token}/dashboard?tab=2")
+        ->assertStatus(302)
+        ->assertHeader('Location', '/dashboard?tab=2');
+    $cookie = collect($response->headers->getCookies())->firstOrFail(fn ($cookie) => $cookie->getName() === 'yak_share_session');
+    expect([$cookie->getPath(), $cookie->getDomain(), $cookie->isSecure(), $cookie->isHttpOnly(), $cookie->getSameSite(), $cookie->getExpiresTime()])
+        ->toBe(['/', null, true, true, 'lax', $deployment->fresh()->public_share_expires_at->getTimestamp()]);
+    visitSharedPreview("/_share/{$token}")->assertStatus(302)->assertHeader('Location', '/');
+
+    // The browser sends back exactly what it was given.
+    $this->withUnencryptedCookie('yak_share_session', $cookie->getValue());
+    visitSharedPreview('/users')->assertOk()->assertHeader('X-Upstream-Host', '10.0.0.1');
 });
 
-it('accepts a subsequent request with the cookie (no share prefix)', function () {
-    $deployment = BranchDeployment::factory()->running()->create(['hostname' => 'share.yak.example.com']);
-    app(DeploymentShareTokens::class)->mint($deployment->fresh(), expiresInDays: 7);
-    $deployment->refresh();
+it('refuses a share link that does not fit', function () {
+    [, $token] = sharedDeployment();
+    [, $otherToken] = sharedDeployment('other.yak.example.com');
 
-    $waker = Mockery::mock(DeploymentWaker::class);
-    $this->app->instance(DeploymentWaker::class, $waker);
-    $waker->shouldReceive('ensureReady')->andReturn(['state' => 'ready', 'host' => '10.0.0.1', 'port' => 80]);
+    foreach (['bogus', $otherToken] as $wrong) {
+        visitSharedPreview("/_share/{$wrong}/dashboard")
+            ->assertUnauthorized()
+            ->assertSee("share link isn't valid", false)
+            ->assertSee('share.yak.example.com')
+            ->assertCookieMissing('yak_share_session');
+    }
 
-    $cookieValue = app(DeploymentShareTokens::class)->cookieValue($deployment);
+    $this->travel(7)->days();
+    $this->travel(1)->seconds();
 
-    $this->withHeaders([
-        'X-Forwarded-Host' => 'share.yak.example.com',
-        'X-Forwarded-Uri' => '/users',
-    ])
-        ->withCookie('yak_share_session', $cookieValue)
-        ->get('/internal/deployments/wake')
-        ->assertOk()
-        ->assertHeader('X-Upstream-Host', '10.0.0.1');
+    visitSharedPreview("/_share/{$token}/dashboard")->assertUnauthorized();
 });
 
-it('rejects an anonymous request with an invalid share token', function () {
-    BranchDeployment::factory()->running()->create(['hostname' => 'share.yak.example.com']);
+it('stops honouring the share cookie when the link expires or is revoked', function () {
+    $this->mock(DeploymentContainerManager::class)->shouldReceive('resolveContainerIp')->andReturn('10.0.0.1');
+    [$deployment] = sharedDeployment();
+    $cookie = app(DeploymentShareTokens::class)->cookieValue($deployment);
 
-    $this->withHeaders([
-        'X-Forwarded-Host' => 'share.yak.example.com',
-        'X-Forwarded-Uri' => '/_share/bogus/dashboard',
-    ])->get('/internal/deployments/wake')
-        ->assertStatus(401);
+    $this->travel(7)->days();
+    visitSharedPreview('/', $cookie)->assertOk();
+
+    $this->travel(1)->seconds();
+    visitSharedPreview('/', $cookie)->assertRedirectContains('/deployments/auth-bounce');
+
+    app(DeploymentShareTokens::class)->mint($deployment, expiresInDays: 7);
+    $fresh = app(DeploymentShareTokens::class)->cookieValue($deployment);
+    app(DeploymentShareTokens::class)->revoke($deployment);
+
+    visitSharedPreview('/', $fresh)->assertRedirectContains('/deployments/auth-bounce');
 });
 
-it('redirects anonymous without share prefix and without cookie to auth-bounce', function () {
-    BranchDeployment::factory()->running()->create(['hostname' => 'share.yak.example.com']);
-
-    $response = $this->withHeaders([
-        'X-Forwarded-Host' => 'share.yak.example.com',
-        'X-Forwarded-Uri' => '/dashboard',
-    ])->get('/internal/deployments/wake');
-
-    $response->assertRedirectContains('/deployments/auth-bounce');
-    $response->assertRedirectContains('signature=');
-});
-
-it('still allows authenticated OAuth users (backwards compatible)', function () {
-    $deployment = BranchDeployment::factory()->running()->create(['hostname' => 'share.yak.example.com']);
-
-    $waker = Mockery::mock(DeploymentWaker::class);
-    $this->app->instance(DeploymentWaker::class, $waker);
-    $waker->shouldReceive('ensureReady')->andReturn(['state' => 'ready', 'host' => '10.0.0.1', 'port' => 80]);
-
-    $this->withUnencryptedCookie(PreviewAccess::COOKIE_NAME, previewCookie('share.yak.example.com'))
-        ->withHeaders([
-            'X-Forwarded-Host' => 'share.yak.example.com',
-            'X-Forwarded-Uri' => '/',
-        ])->get('/internal/deployments/wake')
-        ->assertOk();
-});
-
-it('refuses share tokens and share cookies on a deployment of a private thread', function () {
+it('refuses share credentials and strangers on a private thread', function () {
     $world = VisibilityWorld::build();
     $tokens = app(DeploymentShareTokens::class);
     $token = $tokens->mint($world->deployment, expiresInDays: 7);
-    $world->deployment->refresh();
-    $headers = ['X-Forwarded-Host' => VisibilityWorld::HOSTNAME];
+    $host = VisibilityWorld::HOSTNAME;
 
-    $this->withHeaders($headers + ['X-Forwarded-Uri' => "/_share/{$token}/x"])
-        ->get('/internal/deployments/wake')->assertNotFound();
+    visitSharedPreview("/_share/{$token}/x", host: $host)->assertNotFound()->assertCookieMissing('yak_share_session');
+    visitSharedPreview('/x', $tokens->cookieValue($world->deployment), $host)->assertRedirectContains('/deployments/auth-bounce');
 
-    $this->withHeaders($headers + ['X-Forwarded-Uri' => '/x'])
-        ->withCookie('yak_share_session', $tokens->cookieValue($world->deployment))
-        ->get('/internal/deployments/wake')->assertStatus(302);
+    // A genuine preview cookie whose person lost the right to see the thread.
+    preg_match('/=([^;]+);/', app(PreviewAccess::class)->setCookieHeader($host, $world->other->id), $cookie);
+    $this->withUnencryptedCookie(PreviewAccess::COOKIE_NAME, $cookie[1]);
+    visitSharedPreview('/x', host: $host)->assertNotFound()->assertSee('No preview here');
 });
 
-it('still honours share tokens on a team thread deployment', function () {
+it('honours share links on a team thread', function () {
     $world = VisibilityWorld::forTeamControl();
     $token = app(DeploymentShareTokens::class)->mint($world->deployment, expiresInDays: 7);
 
-    $this->withHeaders(['X-Forwarded-Host' => VisibilityWorld::HOSTNAME, 'X-Forwarded-Uri' => "/_share/{$token}/x"])
-        ->get('/internal/deployments/wake')->assertStatus(302)->assertHeader('Location', '/x');
+    visitSharedPreview("/_share/{$token}/x", host: VisibilityWorld::HOSTNAME)->assertStatus(302)->assertHeader('Location', '/x');
 });

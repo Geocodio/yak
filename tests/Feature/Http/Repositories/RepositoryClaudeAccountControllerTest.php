@@ -4,6 +4,7 @@ use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\User;
 use App\Models\UserRepositorySetting;
+use App\Support\Docs;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -12,56 +13,60 @@ beforeEach(function () {
     $this->repository = Repository::factory()->create();
 });
 
-function checkedAccount(array $state = [], ?User $owner = null): ClaudeAccount
-{
-    $factory = $owner === null ? ClaudeAccount::factory()->system() : ClaudeAccount::factory()->for($owner, 'owner');
+it('saves, replaces and clears the setting of the person for one repository', function () {
+    $mine = ClaudeAccount::factory()->for($this->user, 'owner')->create(['validated_at' => now()]);
+    $shared = ClaudeAccount::factory()->system()->create(['validated_at' => now()]);
+    $save = fn (array $form) => $this->put(route('repos.claude-account.update', $this->repository), $form);
 
-    return $factory->create(['validated_at' => now(), ...$state]);
-}
+    $save(['claude_account_id' => $mine->id, 'model' => 'haiku'])->assertRedirect()->assertSessionHas('success', 'Saved.');
+    $save(['claude_account_id' => $shared->id, 'model' => 'opus', 'effort' => 'xhigh'])->assertSessionHasNoErrors();
 
-it('upserts and clears my setting', function () {
-    $mine = checkedAccount(owner: $this->user);
+    expect(UserRepositorySetting::query()->sole()->only(['user_id', 'repo', 'claude_account_id', 'model', 'effort']))
+        ->toBe(['user_id' => $this->user->id, 'repo' => $this->repository->slug, 'claude_account_id' => $shared->id, 'model' => 'opus', 'effort' => 'xhigh']);
 
-    $this->put(route('repos.claude-account.update', $this->repository), ['claude_account_id' => $mine->id, 'model' => 'haiku'])->assertRedirect();
-    $this->put(route('repos.claude-account.update', $this->repository), ['claude_account_id' => $mine->id, 'model' => 'opus']);
-
-    expect(UserRepositorySetting::query()->count())->toBe(1)
-        ->and(UserRepositorySetting::query()->first()->model)->toBe('opus');
-
-    $this->put(route('repos.claude-account.update', $this->repository), ['claude_account_id' => null]);
+    $save(['claude_account_id' => null]);
     expect(UserRepositorySetting::query()->count())->toBe(0);
 });
 
-it('stores my effort with the setting and rejects an unknown level', function () {
-    $mine = checkedAccount(owner: $this->user);
-
-    $this->put(route('repos.claude-account.update', $this->repository), ['claude_account_id' => $mine->id, 'model' => 'opus', 'effort' => 'xhigh'])->assertSessionHasNoErrors();
-    expect(UserRepositorySetting::query()->first()->effort)->toBe('xhigh');
-
-    $this->put(route('repos.claude-account.update', $this->repository), ['claude_account_id' => $mine->id, 'effort' => 'extreme'])->assertSessionHasErrors('effort');
-});
-
-it('lets me pick a system account but not another person account', function () {
-    $system = checkedAccount();
-    $theirs = checkedAccount(owner: User::factory()->create());
-
-    $this->put(route('repos.claude-account.update', $this->repository), ['claude_account_id' => $theirs->id])->assertSessionHasErrors('claude_account_id');
-    $this->put(route('repos.claude-account.update', $this->repository), ['claude_account_id' => $system->id])->assertSessionHasNoErrors();
-});
-
-it('rejects an unusable account', function () {
+it('refuses an account that the person cannot use and unknown model and effort', function () {
+    $mine = ClaudeAccount::factory()->for($this->user, 'owner')->create(['validated_at' => now()]);
+    $theirs = ClaudeAccount::factory()->create(['validated_at' => now()]);
     $expired = ClaudeAccount::factory()->for($this->user, 'owner')->expired()->create(['validated_at' => now()]);
+    $unchecked = ClaudeAccount::factory()->for($this->user, 'owner')->create(['validated_at' => null]);
+    $save = fn (array $form) => $this->put(route('repos.claude-account.update', $this->repository), $form);
 
-    $this->put(route('repos.claude-account.update', $this->repository), ['claude_account_id' => $expired->id])->assertSessionHasErrors('claude_account_id');
+    foreach ([$theirs, $expired, $unchecked] as $account) {
+        $save(['claude_account_id' => $account->id])->assertSessionHasErrors('claude_account_id');
+    }
+
+    $save(['claude_account_id' => $mine->id, 'model' => 'gpt'])->assertSessionHasErrors('model');
+    $save(['claude_account_id' => $mine->id, 'effort' => 'extreme'])->assertSessionHasErrors('effort');
+    expect(UserRepositorySetting::query()->count())->toBe(0);
 });
 
-it('shares the repository section props on the edit page', function () {
-    $system = checkedAccount(['is_default' => true]);
+it('shows the accounts section with the own choice, flags a broken account and hides what belongs to others', function () {
+    $shared = ClaudeAccount::factory()->system()->default()->create(['name' => 'B shared', 'validated_at' => now()]);
+    $broken = ClaudeAccount::factory()->for($this->user, 'owner')->expired()->create(['name' => 'A broken', 'validated_at' => now()]);
+    ClaudeAccount::factory()->create(['validated_at' => now()]);
+    UserRepositorySetting::query()->create(['user_id' => $this->user->id, 'repo' => $this->repository->slug, 'claude_account_id' => $broken->id, 'model' => 'opus']);
+    $section = route('repos.settings.show', ['repository' => $this->repository, 'section' => 'accounts']);
 
-    $this->get(route('repos.settings.show', ['repository' => $this->repository, 'section' => 'accounts']))->assertInertia(fn (Assert $page) => $page
+    $this->get($section)->assertInertia(fn (Assert $page) => $page
         ->component('Repositories/Settings/Accounts')
-        ->where('claudeAccounts.routing.repositories.0.cells.reviews', ['accountId' => $system->id, 'routeId' => null])
+        ->where('claudeAccounts.mySetting', ['accountId' => $broken->id, 'model' => 'opus', 'effort' => null])
+        ->has('claudeAccounts.accounts', 2)
+        ->where('claudeAccounts.accounts.0.id', $broken->id)
+        ->where('claudeAccounts.accounts.0.usable', false)
+        ->where('claudeAccounts.accounts.0.status', 'expired')
+        ->missing('claudeAccounts.accounts.0.secret')
+        ->where('claudeAccounts.accounts.1.id', $shared->id)
+        ->where('claudeAccounts.globalSystemAccountId', $shared->id)
         ->where('claudeAccounts.routing.canRouteTeamWork', false)
-        ->has('claudeAccounts.accounts', 1)
-        ->where('claudeAccounts.mySetting', ['accountId' => null, 'model' => null, 'effort' => null]));
+        ->where('claudeAccounts.routing.repositories.0.cells.reviews', ['accountId' => $shared->id, 'routeId' => null])
+        ->where('claudeAccounts.docsUrl', Docs::url('accounts')));
+
+    config(['claude-accounts.admin_user_ids' => [$this->user->id]]);
+
+    $this->get($section)->assertInertia(fn (Assert $page) => $page->where('claudeAccounts.routing.canRouteTeamWork', true));
+    $this->get(route('repos.create'))->assertInertia(fn (Assert $page) => $page->missing('claudeAccounts'));
 });

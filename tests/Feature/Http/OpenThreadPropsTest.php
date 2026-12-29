@@ -9,7 +9,6 @@ beforeEach(function () {
     $this->withoutVite();
     $this->user = User::factory()->create(['has_seen_setup_card_at' => now()]);
     $this->thread = Thread::factory()->create(['created_by_user_id' => $this->user->id]);
-    Thread::factory()->count(5)->create(['created_by_user_id' => $this->user->id]);
     $this->actingAs($this->user);
 
     // What Inertia sends when a page that has the sidebar opens another page.
@@ -17,53 +16,68 @@ beforeEach(function () {
     $this->opening = [...$this->visitHeaders, HandleInertiaRequests::KEEPS_SIDEBAR_HEADER => '1'];
 });
 
-function queriesOf(Closure $request): int
-{
-    DB::flushQueryLog();
-    DB::enableQueryLog();
-    $request();
-    DB::disableQueryLog();
-
-    return count(DB::getQueryLog());
-}
-
 it('opens a thread without building the sidebar that the browser already has', function () {
-    $opening = fn () => $this->get(route('threads.show', $this->thread), $this->opening)->assertOk();
-    $whole = fn () => $this->get(route('threads.show', $this->thread), $this->visitHeaders)->assertOk();
+    $queries = function (array $headers): array {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $response = $this->get(route('threads.show', $this->thread), $headers)->assertOk();
+        DB::disableQueryLog();
 
-    $props = $opening()->json('props');
+        return [$response->json(), count(DB::getQueryLog())];
+    };
 
-    expect($props)->not->toHaveKeys(['threadList', 'nav'])
-        ->and($props['thread']['id'])->toBe($this->thread->public_id)
-        ->and($opening()->json('onceProps'))->toHaveKeys(['threadList', 'nav'])
-        ->and(queriesOf($opening))->toBeLessThan(queriesOf($whole));
+    // The first request of a test fills caches that the two compared requests then share.
+    $queries($this->opening);
+    [$opened, $openingCount] = $queries($this->opening);
+    [, $wholeCount] = $queries($this->visitHeaders);
+
+    expect($opened['props'])->not->toHaveKeys(['threadList', 'nav'])
+        ->and($opened['props']['thread']['id'])->toBe($this->thread->public_id)
+        ->and($opened['onceProps'])->toHaveKeys(['threadList', 'nav'])
+        ->and($openingCount)->toBeLessThan($wholeCount);
 });
 
 it('sends the sidebar with every other answer', function (string $path, array $headers) {
-    $this->get(str_replace('{thread}', $this->thread->public_id, $path), [...$this->visitHeaders, ...$headers])
+    $this->get(str_replace('{thread}', $this->thread->public_id, $path), [...$this->visitHeaders, HandleInertiaRequests::KEEPS_SIDEBAR_HEADER => '1', ...$headers])
         ->assertOk()
         ->assertJsonPath('props.nav.needsYouCount', 0)
-        ->assertJsonCount(6, 'props.threadList.threads');
+        ->assertJsonCount(1, 'props.threadList.threads');
 })->with([
-    'a reload of the open thread' => ['/threads/{thread}', []],
-    'another page' => ['/threads/log', [HandleInertiaRequests::KEEPS_SIDEBAR_HEADER => '1']],
+    'a browser that does not have it' => ['/threads/{thread}', ['X-Inertia-Except-Once-Props' => '']],
+    'another page' => ['/threads/log', []],
 ]);
 
-it('sends the sidebar to a browser that does not have it', function () {
-    $this->get(route('threads.show', $this->thread), [...$this->opening, 'X-Inertia-Except-Once-Props' => ''])
-        ->assertJsonCount(6, 'props.threadList.threads');
+it('sends the sidebar again when the open thread is reloaded', function () {
+    $this->get(route('threads.show', $this->thread), $this->visitHeaders)->assertJsonCount(1, 'props.threadList.threads');
 });
 
-it('keeps a flashed message for the page the person opens when another page is loaded ahead of it', function () {
+it('keeps a flashed message for the page the person opens when another request comes ahead of it', function (array $headers) {
     // A message that has had its one request, so only the reflash keeps it.
     $this->withSession(['_flash' => ['old' => ['success'], 'new' => []], 'success' => 'Saved.']);
 
-    $this->get(route('threads.show', $this->thread), [...$this->opening, 'Purpose' => 'prefetch'])->assertJsonPath('props.flash.success', null);
-    $this->get(route('threads.log'), $this->visitHeaders)->assertJsonPath('props.flash.success', 'Saved.');
-});
+    $ahead = $this->get(route('threads.show', $this->thread), $headers);
+    if (isset($headers['Purpose'])) {
+        $ahead->assertJsonPath('props.flash.success', null)->assertJsonPath('props.flash.id', null);
+    }
+
+    $opened = $this->get(route('threads.log'), $this->visitHeaders)->assertJsonPath('props.flash.success', 'Saved.');
+    expect($opened->json('props.flash.id'))->toBeString();
+})->with([
+    'a page loaded ahead of a click' => [fn () => [...$this->opening, 'Purpose' => 'prefetch']],
+    'a background fetch' => [['Sec-Fetch-Mode' => 'cors']],
+]);
 
 it('does not mark a thread as seen when it is loaded ahead', function () {
     $this->get(route('threads.show', $this->thread), [...$this->opening, 'Purpose' => 'prefetch'])->assertOk();
 
     $this->assertDatabaseCount('thread_views', 0);
+});
+
+it('reloads a page of an older release, except for the answer to a form on that page', function () {
+    $stale = [...$this->visitHeaders, 'X-Inertia-Version' => 'previous-release', 'Referer' => route('threads.log')];
+
+    $this->get(route('threads.log'), $stale)->assertStatus(409)->assertHeader('X-Inertia-Location', route('threads.log'));
+
+    $this->withSession(['_flash' => ['old' => ['success'], 'new' => []], 'success' => 'Saved.'])
+        ->get(route('threads.log'), $stale)->assertOk()->assertJsonPath('version', 'previous-release');
 });
