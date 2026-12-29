@@ -89,7 +89,8 @@ function useRealtimeReverb(): mixed
 
 /**
  * Signs in as the person (in the light or the dark theme), opens the thread page and waits until its presence subscription succeeded.
- * The browser runs the app in the test's own process, so the next call signs the next person in.
+ * The browser runs the app in the test's own process, so the next call signs the next person in. A request of this page that is
+ * still open then is answered as that person, and the page reloads as them, so this also waits until the page is quiet.
  *
  * @param  array<string, mixed>  $options  Playwright page options, such as `['reducedMotion' => 'reduce']`.
  */
@@ -103,6 +104,8 @@ function joinAs(User $user, string $url, string $theme = 'light', array $options
         $isSubscribed = $page->script("window.Echo?.connector?.channels?.['presence-thread-presence.{$threadId}']?.subscription?.subscribed === true");
 
         if ($isSubscribed === true) {
+            waitUntilQuiet($page);
+
             return $page;
         }
 

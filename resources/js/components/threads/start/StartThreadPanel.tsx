@@ -12,7 +12,7 @@ import { edit as editRepository } from '@/routes/repos';
 import { repositorySetup } from '@/routes/threads';
 import type { PickedTicket } from '@/types/linear';
 import type { SharedProps } from '@/types/shared';
-import type { NewThreadPageData, RepositorySetupState, SharedFile } from '@/types/threads';
+import type { IdeaStart, NewThreadPageData, RepositorySetupState } from '@/types/threads';
 import { NO_REPOSITORY } from './RepositoryPicker';
 import type { StartMode } from './startDraft';
 import { StartThreadForm } from './StartThreadForm';
@@ -43,8 +43,8 @@ type Props = Omit<NewThreadPageData, 'emailToYakAddress'> & {
     initialPullRequest?: { repo: string; number: number };
     /** The repository the composer opened for; it wins over the saved draft's repository. */
     initialRepository?: string;
-    /** The description is the text of an idea, which names these files. */
-    ideaFiles?: SharedFile[];
+    /** The description is the text of this idea. */
+    idea?: IdeaStart;
 };
 
 type SetupSnapshot = { status: RepositorySetupState; step: string | null; failure: string | null };

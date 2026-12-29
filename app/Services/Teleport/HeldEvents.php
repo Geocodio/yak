@@ -88,7 +88,7 @@ class HeldEvents
     }
 
     /**
-     * Slack and email only. A private thread's email carries no event content and no link.
+     * Slack and email only.
      */
     private function notify(Thread $thread, HeldThreadEvent $event): void
     {

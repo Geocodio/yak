@@ -10,7 +10,10 @@ import { isMacPlatform } from '@/commandPalette/platform';
 import { KeyboardShortcutsDialog } from '@/commandPalette/KeyboardShortcutsDialog';
 import { PALETTE_ATTRIBUTE, ShortcutListener } from '@/commandPalette/ShortcutListener';
 import { boostFor, pickedFirst, recordPick } from '@/commandPalette/rankingMemory';
-import { gitHubPullRequestResultAction, pullRequestResultAction, repositoryResultAction, threadResultAction, type ResultEnvironment } from '@/commandPalette/resultActions';
+import { DocResultLabel } from '@/commandPalette/DocResultLabel';
+import { docResultAction, gitHubPullRequestResultAction, pullRequestResultAction, repositoryResultAction, threadResultAction, type ResultEnvironment } from '@/commandPalette/resultActions';
+import { ThreadResultEnd, ThreadResultLabel } from '@/commandPalette/ThreadResult';
+import { searchStatusSection } from '@/commandPalette/searchStatus';
 import { usePaletteSearch } from '@/commandPalette/usePaletteSearch';
 import { show as showThread } from '@/routes/threads';
 import { buildSections, placeResults } from '@/commandPalette/sections';
@@ -156,15 +159,15 @@ export function AppCommandPalette() {
         };
     }, [open, close]);
 
-    const buildItems = (): { actionSections: TitledSection[]; resultSections: TitledSection[] } => {
+    const buildItems = (): { actionSections: TitledSection[]; resultSections: TitledSection[]; docsSections: TitledSection[] } => {
         const toItem = ({ action, disabledReason }: { action: PaletteAction; disabledReason?: string }) => {
             const more = action.more;
 
             return {
             id: action.id,
             testId: `palette-action-${action.id}`,
-            label: action.label,
-            hint: action.hint,
+            label: action.thread ? <ThreadResultLabel thread={action.thread} /> : action.doc ? <DocResultLabel doc={action.doc} /> : action.label,
+            hint: action.thread ? <ThreadResultEnd thread={action.thread} /> : action.hint,
             href: action.href,
             destructive: action.destructive,
             shortcut: action.shortcut && isWide ? keycapsFor(action.shortcut, isMac) : undefined,
@@ -176,7 +179,7 @@ export function AppCommandPalette() {
         };
 
         if (step !== null) {
-            return { actionSections: [{ title: '', items: stepActions.map((action) => toItem({ action, disabledReason: action.unavailable })) }], resultSections: [] };
+            return { actionSections: [{ title: '', items: stepActions.map((action) => toItem({ action, disabledReason: action.unavailable })) }], resultSections: [], docsSections: [] };
         }
 
         const pinned = newThreadSplit ? { id: NEW_THREAD_ID, query: query.trim().split(/\s+/)[0] } : null;
@@ -190,10 +193,12 @@ export function AppCommandPalette() {
             .filter((section) => section.rows.length > 0)
             .map((section) => ({ title: section.title, items: pickedFirst(section.rows, boostFor).map((action) => toItem({ action })) }));
 
-        return { actionSections, resultSections };
+        const docs = searchResults.docs.map((row) => toItem({ action: docResultAction(row) }));
+
+        return { actionSections, resultSections, docsSections: docs.length > 0 ? [{ title: 'Docs', items: docs }] : [] };
     };
 
-    const { actionSections, resultSections } = buildItems();
+    const { actionSections, resultSections, docsSections } = buildItems();
     const found = placeResults(actionSections, resultSections);
     const askPalette = usePaletteAsk({
         isOn: hasAsk && step === null,
@@ -204,7 +209,10 @@ export function AppCommandPalette() {
         input: () => inputRef.current,
         close,
     });
-    const sections = askPalette.order === 'results' ? [...found, ...askPalette.sections] : [...askPalette.sections, ...found];
+    // Only without results: those of the previous query stay until the next answer. It stands last, because a row that moves under a still pointer gets selected.
+    const status = resultSections.length === 0 ? searchStatusSection(searchResults) : [];
+    // Almost any text matches something in the docs, so they stand after the rest and are no reason to put the results before Ask Yak.
+    const sections = [...(askPalette.order === 'results' ? [...found, ...askPalette.sections] : [...askPalette.sections, ...found]), ...docsSections, ...status];
 
     // Enter on words that the search still looks up waits for the answer, so a name typed fast never becomes a question.
     const isUndecided = hasAsk && step === null && askPalette.order === 'results' && found.length === 0 && searchResults.isPending;

@@ -189,6 +189,7 @@ use App\Http\Controllers\Threads\ThreadTaskActionController;
 use App\Http\Controllers\Threads\ThreadTeleportRequestController;
 use App\Http\Controllers\Threads\ThreadTitleController;
 use App\Http\Controllers\Threads\ThreadUsageLimitCheckController;
+use App\Http\Controllers\Threads\TryClaudeNowController;
 use App\Http\Controllers\Threads\WipRescueDismissController;
 use App\Http\Controllers\UsageCoverController;
 use App\Http\Controllers\UsageLimitsController;
@@ -506,6 +507,7 @@ Route::middleware(['auth'])->group(function () {
         ->middleware('thread.drive')
         ->name('threads.stop');
     Route::middleware('thread.drive')->group(function (): void {
+        Route::post('threads/{thread}/claude/try-now', TryClaudeNowController::class)->name('threads.claude.try-now');
         Route::get('threads/{thread}/people', ThreadPeopleController::class)->name('threads.people.index');
         Route::post('threads/{thread}/comments', [ThreadCommentController::class, 'store'])->name('threads.comments.store');
         Route::get('threads/{thread}/notes', [ThreadNoteController::class, 'index'])->name('threads.notes.index');
@@ -877,6 +879,12 @@ Route::middleware(['auth'])->group(function () {
     Route::post('threads/{thread}/pull-requests/{row}/armed-merge/address', [ArmedMergeController::class, 'address'])
         ->name('threads.pull-requests.armed-merge.address')
         ->whereNumber('row');
+    Route::delete('threads/{thread}/armed-merges/{armedMerge}', [ArmedMergeController::class, 'destroyOutside'])
+        ->name('threads.armed-merges.destroy')
+        ->whereNumber('armedMerge');
+    Route::post('threads/{thread}/armed-merges/{armedMerge}/again', [ArmedMergeController::class, 'rearmOutside'])
+        ->name('threads.armed-merges.again')
+        ->whereNumber('armedMerge');
 
     // A thread link that lost part of its id. Stays last, so every real address under threads/ wins.
     Route::get('threads/{unknownThread}', fn () => abort(404))->name('threads.unknown');

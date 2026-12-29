@@ -52,6 +52,10 @@ class StoreThreadRequest extends FormRequest
                     $fail('Only a closed thread that you can see can be followed up.');
                 }
             }],
+            // The idea that this thread builds, and the file of the text it starts from.
+            'idea' => ['nullable', 'string', 'max:16'],
+            'idea_request' => ['nullable', 'required_with:idea', 'string', 'max:255', 'regex:/^build(-[a-z0-9-]+)?\.md$/'],
+            'idea_request_version' => ['nullable', 'integer', 'min:1', 'max:2147483647'],
             ...TaskAttachment::rules(),
         ];
     }

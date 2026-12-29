@@ -59,7 +59,17 @@ it('does not alert twice for the same mark', function () {
     expect($alerts->check($this->root->fresh()))->toHaveCount(1);
 });
 
-it('uses a generic title for a private stack', function () {
+it('names a private stack in the email', function () {
+    stackRuns($this->root, 50);
+
+    app(StackUsageAlerts::class)->check($this->root);
+
+    Mail::assertSent(ThreadNoticeMail::class, fn (ThreadNoticeMail $mail) => $mail->envelope()->subject === '50 turns so far: Secret migration'
+        && str_contains($mail->render(), 'have run 50 turns'));
+});
+
+it('uses a generic title for a stack that read a sensitive connection', function () {
+    readsSensitiveConnection($this->root);
     stackRuns($this->root, 50);
 
     app(StackUsageAlerts::class)->check($this->root);

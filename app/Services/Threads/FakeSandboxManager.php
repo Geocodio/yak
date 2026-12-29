@@ -152,6 +152,11 @@ class FakeSandboxManager implements SandboxManager
         return $this->states[$thread->id] ??= $thread->sandbox_state;
     }
 
+    public function reconcile(Thread $thread): ThreadSandboxState
+    {
+        return $this->state($thread);
+    }
+
     public function availableMemoryBytes(): int
     {
         return $this->memoryBytes;

@@ -516,6 +516,7 @@
         "openQuestions": [],
         "waitingForPlace": null,
         "sendRun": null,
+        "claudeWait": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": {
@@ -633,6 +634,7 @@
                     "reason": null
                 }
             },
+            "currentRules": null,
             "repositories": [
                 "acme/app"
             ]
