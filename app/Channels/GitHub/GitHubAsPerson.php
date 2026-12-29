@@ -366,46 +366,29 @@ GRAPHQL;
     }
 
     /**
-     * Adds a comment to the person's pending review of the pull request, and starts one when there is none. Without a
-     * line it is added to the text of the review. Nothing is visible to others until the person sends the review.
+     * The value at `$path` in the answer to a GraphQL operation; null when GitHub answered without one. An answer that has
+     * the value counts, also when GitHub refused a field beside it.
      *
-     * @param  array{path: string, side: 'LEFT'|'RIGHT', line: int}|null  $line
-     * @return string|null why GitHub did not take it
+     * @param  array<string, mixed>  $variables
      *
      * @throws GitHubNeedsToken
+     * @throws GitHubRequestFailed
      */
-    public function addPendingComment(User $user, string $repoFullName, int $number, ?array $line, string $body): ?string
+    public function ask(User $user, string $query, array $variables, string $path): mixed
     {
-        [$owner, $name] = explode('/', $repoFullName, 2) + [1 => ''];
-        // GitHub shows a pending review to its author only, so one that this finds is the person's own.
-        $found = $this->graphql($user, 'query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { id reviews(first: 1, states: PENDING) { nodes { id body } } } } }', ['owner' => $owner, 'name' => $name, 'number' => $number]);
-        $pullRequest = $found->json('data.repository.pullRequest');
+        $response = $this->graphql($user, $query, $variables);
+        $json = $response->json();
+        $value = data_get($json, "data.{$path}");
+        $error = $json['errors'][0] ?? null;
 
-        if (! is_array($pullRequest)) {
-            return (string) ($found->json('errors.0.message') ?? 'GitHub did not show this pull request.');
+        if ($value === null && ($error !== null || ! $response->successful())) {
+            $message = $error['message'] ?? $json['message'] ?? null;
+            $type = $error['type'] ?? null;
+
+            throw new GitHubRequestFailed(is_string($message) ? $message : 'GitHub did not answer (HTTP ' . $response->status() . ').', isForbidden: $type === 'FORBIDDEN', type: is_string($type) ? $type : null);
         }
 
-        $review = $pullRequest['reviews']['nodes'][0] ?? null;
-
-        if ($review === null) {
-            $created = $this->graphql($user, 'mutation($id: ID!) { addPullRequestReview(input: {pullRequestId: $id}) { pullRequestReview { id body } } }', ['id' => $pullRequest['id']]);
-            $review = $created->json('data.addPullRequestReview.pullRequestReview');
-
-            if (! is_array($review)) {
-                return (string) ($created->json('errors.0.message') ?? 'GitHub did not start a review.');
-            }
-        }
-
-        if ($line === null) {
-            $response = $this->graphql($user, 'mutation($id: ID!, $body: String!) { updatePullRequestReview(input: {pullRequestReviewId: $id, body: $body}) { pullRequestReview { id } } }', ['id' => $review['id'], 'body' => trim("{$review['body']}\n\n{$body}")]);
-
-            return $response->json('data.updatePullRequestReview.pullRequestReview') === null ? (string) ($response->json('errors.0.message') ?? 'GitHub did not take the comment.') : null;
-        }
-
-        $response = $this->graphql($user, 'mutation($input: AddPullRequestReviewThreadInput!) { addPullRequestReviewThread(input: $input) { thread { id } } }', ['input' => ['pullRequestReviewId' => $review['id'], 'body' => $body, 'path' => $line['path'], 'line' => $line['line'], 'side' => $line['side']]]);
-
-        // GitHub answers with no thread and no error for a line outside of the diff.
-        return $response->json('data.addPullRequestReviewThread.thread') === null ? (string) ($response->json('errors.0.message') ?? 'GitHub takes comments only on lines of the diff.') : null;
+        return $value;
     }
 
     /**

@@ -1,29 +1,30 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../wayfinder'
 /**
-* @see \App\Http\Controllers\ReviewQuestionController::store
-* @see app/Http/Controllers/ReviewQuestionController.php:40
-* @route '/reviews/{repoSlug}/{number}/comments'
+* @see \App\Http\Controllers\Reviews\ReviewDraftController::save
+* @see app/Http/Controllers/Reviews/ReviewDraftController.php:24
+* @route '/reviews/{repoSlug}/{number}/comments/{comment}'
 */
-export const store = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
-    url: store.url(args, options),
-    method: 'post',
+export const save = (args: { repoSlug: string | number, number: string | number, comment: string | number } | [repoSlug: string | number, number: string | number, comment: string | number ], options?: RouteQueryOptions): RouteDefinition<'put'> => ({
+    url: save.url(args, options),
+    method: 'put',
 })
 
-store.definition = {
-    methods: ["post"],
-    url: '/reviews/{repoSlug}/{number}/comments',
-} satisfies RouteDefinition<["post"]>
+save.definition = {
+    methods: ["put"],
+    url: '/reviews/{repoSlug}/{number}/comments/{comment}',
+} satisfies RouteDefinition<["put"]>
 
 /**
-* @see \App\Http\Controllers\ReviewQuestionController::store
-* @see app/Http/Controllers/ReviewQuestionController.php:40
-* @route '/reviews/{repoSlug}/{number}/comments'
+* @see \App\Http\Controllers\Reviews\ReviewDraftController::save
+* @see app/Http/Controllers/Reviews/ReviewDraftController.php:24
+* @route '/reviews/{repoSlug}/{number}/comments/{comment}'
 */
-store.url = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions) => {
+save.url = (args: { repoSlug: string | number, number: string | number, comment: string | number } | [repoSlug: string | number, number: string | number, comment: string | number ], options?: RouteQueryOptions) => {
     if (Array.isArray(args)) {
         args = {
             repoSlug: args[0],
             number: args[1],
+            comment: args[2],
         }
     }
 
@@ -32,50 +33,52 @@ store.url = (args: { repoSlug: string | number, number: string | number } | [rep
     const parsedArgs = {
         repoSlug: args.repoSlug,
         number: args.number,
+        comment: args.comment,
     }
 
-    return store.definition.url
+    return save.definition.url
             .replace('{repoSlug}', parsedArgs.repoSlug.toString())
             .replace('{number}', parsedArgs.number.toString())
+            .replace('{comment}', parsedArgs.comment.toString())
             .replace(/\/+$/, '') + queryParams(options)
 }
 
 /**
-* @see \App\Http\Controllers\ReviewQuestionController::store
-* @see app/Http/Controllers/ReviewQuestionController.php:40
-* @route '/reviews/{repoSlug}/{number}/comments'
+* @see \App\Http\Controllers\Reviews\ReviewDraftController::save
+* @see app/Http/Controllers/Reviews/ReviewDraftController.php:24
+* @route '/reviews/{repoSlug}/{number}/comments/{comment}'
 */
-store.post = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
-    url: store.url(args, options),
-    method: 'post',
+save.put = (args: { repoSlug: string | number, number: string | number, comment: string | number } | [repoSlug: string | number, number: string | number, comment: string | number ], options?: RouteQueryOptions): RouteDefinition<'put'> => ({
+    url: save.url(args, options),
+    method: 'put',
 })
 
 /**
-* @see \App\Http\Controllers\ReviewQuestionController::show
-* @see app/Http/Controllers/ReviewQuestionController.php:51
-* @route '/reviews/{repoSlug}/{number}/comments/{run}'
+* @see \App\Http\Controllers\Reviews\ReviewDraftController::deleteMethod
+* @see app/Http/Controllers/Reviews/ReviewDraftController.php:38
+* @route '/reviews/{repoSlug}/{number}/comments/{comment}'
 */
-export const show = (args: { repoSlug: string | number, number: string | number, run: string | number } | [repoSlug: string | number, number: string | number, run: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
-    url: show.url(args, options),
-    method: 'get',
+export const deleteMethod = (args: { repoSlug: string | number, number: string | number, comment: string | number } | [repoSlug: string | number, number: string | number, comment: string | number ], options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
+    url: deleteMethod.url(args, options),
+    method: 'delete',
 })
 
-show.definition = {
-    methods: ["get","head"],
-    url: '/reviews/{repoSlug}/{number}/comments/{run}',
-} satisfies RouteDefinition<["get","head"]>
+deleteMethod.definition = {
+    methods: ["delete"],
+    url: '/reviews/{repoSlug}/{number}/comments/{comment}',
+} satisfies RouteDefinition<["delete"]>
 
 /**
-* @see \App\Http\Controllers\ReviewQuestionController::show
-* @see app/Http/Controllers/ReviewQuestionController.php:51
-* @route '/reviews/{repoSlug}/{number}/comments/{run}'
+* @see \App\Http\Controllers\Reviews\ReviewDraftController::deleteMethod
+* @see app/Http/Controllers/Reviews/ReviewDraftController.php:38
+* @route '/reviews/{repoSlug}/{number}/comments/{comment}'
 */
-show.url = (args: { repoSlug: string | number, number: string | number, run: string | number } | [repoSlug: string | number, number: string | number, run: string | number ], options?: RouteQueryOptions) => {
+deleteMethod.url = (args: { repoSlug: string | number, number: string | number, comment: string | number } | [repoSlug: string | number, number: string | number, comment: string | number ], options?: RouteQueryOptions) => {
     if (Array.isArray(args)) {
         args = {
             repoSlug: args[0],
             number: args[1],
-            run: args[2],
+            comment: args[2],
         }
     }
 
@@ -84,39 +87,29 @@ show.url = (args: { repoSlug: string | number, number: string | number, run: str
     const parsedArgs = {
         repoSlug: args.repoSlug,
         number: args.number,
-        run: args.run,
+        comment: args.comment,
     }
 
-    return show.definition.url
+    return deleteMethod.definition.url
             .replace('{repoSlug}', parsedArgs.repoSlug.toString())
             .replace('{number}', parsedArgs.number.toString())
-            .replace('{run}', parsedArgs.run.toString())
+            .replace('{comment}', parsedArgs.comment.toString())
             .replace(/\/+$/, '') + queryParams(options)
 }
 
 /**
-* @see \App\Http\Controllers\ReviewQuestionController::show
-* @see app/Http/Controllers/ReviewQuestionController.php:51
-* @route '/reviews/{repoSlug}/{number}/comments/{run}'
+* @see \App\Http\Controllers\Reviews\ReviewDraftController::deleteMethod
+* @see app/Http/Controllers/Reviews/ReviewDraftController.php:38
+* @route '/reviews/{repoSlug}/{number}/comments/{comment}'
 */
-show.get = (args: { repoSlug: string | number, number: string | number, run: string | number } | [repoSlug: string | number, number: string | number, run: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
-    url: show.url(args, options),
-    method: 'get',
-})
-
-/**
-* @see \App\Http\Controllers\ReviewQuestionController::show
-* @see app/Http/Controllers/ReviewQuestionController.php:51
-* @route '/reviews/{repoSlug}/{number}/comments/{run}'
-*/
-show.head = (args: { repoSlug: string | number, number: string | number, run: string | number } | [repoSlug: string | number, number: string | number, run: string | number ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({
-    url: show.url(args, options),
-    method: 'head',
+deleteMethod.delete = (args: { repoSlug: string | number, number: string | number, comment: string | number } | [repoSlug: string | number, number: string | number, comment: string | number ], options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
+    url: deleteMethod.url(args, options),
+    method: 'delete',
 })
 
 const comments = {
-    store: Object.assign(store, store),
-    show: Object.assign(show, show),
+    save: Object.assign(save, save),
+    delete: Object.assign(deleteMethod, deleteMethod),
 }
 
 export default comments

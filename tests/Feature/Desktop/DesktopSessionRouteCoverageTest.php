@@ -116,7 +116,6 @@ function desktopCoverageAllowed(): array
         ],
         'Asks a question about a pull request, in a sandbox without network, or adds a comment to the pending review that only the person sees; issues no credential' => [
             'reviews.questions.store',
-            'reviews.comments.store',
         ],
         'Runs, changes or removes the running copy, a case or the video of a pull request, or starts a thread as the person; issues no credential' => [
             'reviews.app.open',
@@ -209,7 +208,6 @@ function desktopCoverageAllowed(): array
             'threads.pull-requests.armed-merge.address',
             'threads.armed-merges.destroy',
             'threads.armed-merges.again',
-            'threads.pull-requests.mark-reviewed',
             'threads.pull-requests.order',
             'threads.queue.order',
             'threads.queue.resume',
@@ -264,6 +262,17 @@ function desktopCoverageAllowed(): array
         'Starts or ends a sandbox for a thread the person is typing; it holds no credential' => [
             'sandbox-warmups.release',
             'sandbox-warmups.store',
+        ],
+        'Writes, sends or merges on GitHub as the person who clicked, like the pull request menu of a thread; hands out no access' => [
+            'reviews.viewed',
+            'reviews.comments.save',
+            'reviews.comments.delete',
+            'reviews.submit',
+            'reviews.ask',
+            'reviews.merge',
+            'reviews.link-issue',
+            'reviews.self-review',
+            'reviews.fixes',
         ],
         'Repository and deployment settings and actions; issues no credential' => [
             'deployments.destroy',

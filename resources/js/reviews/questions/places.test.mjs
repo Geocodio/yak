@@ -1,17 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { commentFrom, isPlaceGone, isWorthReading, parsePlace, placeLabel, readyQuestions } from './places.ts';
-
-test('a place is read, also when the path has a colon', () => {
-    assert.deepEqual(parsePlace('code:a:b/File.php:RIGHT:12'), { kind: 'code', path: 'a:b/File.php', side: 'RIGHT', line: 12 });
-    assert.deepEqual(parsePlace('issue:ABC-1:3'), { kind: 'issue', identifier: 'ABC-1', line: 3 });
-    assert.equal(placeLabel('video:75'), 'Video at 1:15');
-    assert.equal(placeLabel('app:next-watering'), 'In the running app');
-});
+import { codeStanding, commentFrom, isWorthReading, readyQuestions, startLineOf, textStanding } from './places.ts';
 
 test('the ready questions fit the place', () => {
     assert.equal(readyQuestions('code:a.php:RIGHT:1')[0], 'Why is this needed?');
-    assert.deepEqual(readyQuestions('all', 'tests'), ['Why does this check fail?']);
+    assert.equal(readyQuestions('all')[0], 'What does this change do?');
 });
 
 test('a comment from an answer has no line of sources and no links', () => {
@@ -28,14 +21,39 @@ test('a path with parentheses leaves nothing of its link', () => {
     assert.equal(commentFrom('See [page](#code:app/(auth)/page.tsx:RIGHT:4) here.'), 'See page here.');
 });
 
-test('a line that moved is still there, a changed or removed one is gone', () => {
-    assert.equal(isPlaceGone('code:a.php:RIGHT:1', 'return true;', ['x', '    return true;']), false);
-    assert.equal(isPlaceGone('code:a.php:RIGHT:1', 'return true;', ['return false;']), true);
-    assert.equal(isPlaceGone('code:a.php:RIGHT:1', 'return true;', null), true);
-    assert.equal(isPlaceGone('all', null, null), false);
+const patch = '@@ -1,2 +1,3 @@\n first\n-old\n+return true;\n+last';
+
+test('code that moved is still there, changed or removed code is gone', () => {
+    assert.equal(codeStanding(patch, 'new', 2, 'return true;', true), 'there');
+    assert.equal(codeStanding(patch, 'new', 3, 'return true;\nlast', true), 'there');
+    assert.equal(codeStanding(patch, 'old', 2, 'old', true), 'there');
+    assert.equal(codeStanding(patch, 'new', 1, 'return true;', true), 'moved');
+    assert.equal(codeStanding(patch, 'new', 2, 'return false;', true), 'gone');
+    assert.equal(codeStanding(patch, 'new', 2, 'return false;', false), 'unknown');
+    assert.equal(codeStanding(patch, 'new', 40, 'never shown', true), 'unknown');
+    assert.equal(startLineOf('code:a.php:RIGHT:3', 'return true;\nlast'), 2);
+    assert.equal(startLineOf('pr:3', 'a\nb'), null);
+});
+
+test('words of a text are followed to another line', () => {
+    assert.equal(textStanding('Text messages.', 'Text messages.', 'Text messages.'), 'there');
+    assert.equal(textStanding('New line.', 'New line. Text messages.', 'Text messages.'), 'moved');
+    assert.equal(textStanding(null, 'Nothing of it.', 'Text messages.'), 'gone');
 });
 
 test('a question of another pull request is read for once, a known one every time', () => {
     const asked = new Set();
     assert.deepEqual([9, 9, 1, 1].map((id) => isWorthReading(id, [{ id: 1 }], asked)), [true, false, true, true]);
+});
+
+test('a comment from an answer loads nothing and links nowhere', () => {
+    const answer = [
+        '![x](https://evil.example/?code=1) [here](https://evil.example/a_(b)) <https://evil.example> www.evil.example',
+        '<img src="https://evil.example/a"> <a href=//evil.example>go</a> ![y][ref] ![z](//evil.example/z)',
+        '[ref]: https&#58;//evil.example',
+    ].join('\n');
+    const comment = commentFrom(answer);
+
+    assert.doesNotMatch(comment, /!\[|\]\(|\]:|\]\[|<img|<a |:\/\/|&#|www\.evil/);
+    assert.match(comment, /x here/);
 });

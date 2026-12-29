@@ -1,7 +1,10 @@
 <?php
 
 use App\Channels\Linear\IssueFetcher;
+use App\Channels\Linear\LinearIssueClient;
+use App\Channels\Linear\LinearIssueLookup;
 use App\DataTransferObjects\AgentRunResult;
+use App\DataTransferObjects\LinearIssueSnapshot;
 use App\DataTransferObjects\TaskStop;
 use App\Enums\NotificationType;
 use App\Enums\ReviewFailureKind;
@@ -132,6 +135,8 @@ it('gives the reviewer the Linear ticket only when the pull request names one an
     $fetcher->shouldReceive('fetch')->times($isFetched ? 1 : 0)->with('GEO-99')
         ->andReturn(['identifier' => 'GEO-99', 'title' => 'Charges run twice', 'description' => 'Retry safely.', 'url' => 'https://linear.app/acme/issue/GEO-99']);
     app()->instance(IssueFetcher::class, $fetcher);
+    // The ticket reaches the reviewer also when its comments cannot be read.
+    $this->mock(LinearIssueClient::class)->shouldReceive('lookup')->andReturn(LinearIssueLookup::failed());
 
     $world->run();
 
@@ -142,6 +147,22 @@ it('gives the reviewer the Linear ticket only when the pull request names one an
     'named, not connected' => ['Fixes GEO-99', false, false],
     'connected, nothing named' => ['no ticket here', true, false],
 ]);
+
+it('gives the reviewer the comments of the ticket only when the team in Linear is public', function (bool $isTeamPrivate) {
+    $world = new ReviewJobWorld(context: ['body' => 'Fixes ACME-7']);
+    LinearOauthConnection::factory()->create();
+    $this->mock(IssueFetcher::class, function ($fetcher) {
+        $fetcher->shouldReceive('fetch')->andReturn(['identifier' => 'ACME-7', 'title' => 'Docs', 'description' => 'Write the guide.', 'url' => 'https://linear.app/acme/issue/ACME-7']);
+        $fetcher->shouldReceive('fetchWithComments')->andReturn(['title' => 'Docs', 'description' => '', 'comments' => [['author' => 'Noor Sand', 'createdAt' => '2026-07-01T10:00:00Z', 'body' => 'Leave out the old guide.']]]);
+    });
+    $this->mock(LinearIssueClient::class)->shouldReceive('lookup')->with('ACME-7')
+        ->andReturn(LinearIssueLookup::found(new LinearIssueSnapshot(id: '1', identifier: 'ACME-7', title: 'Docs', url: 'https://linear.app/acme/issue/ACME-7', isTeamPrivate: $isTeamPrivate)));
+
+    $world->run();
+
+    expect($world->agent->calls[0]->prompt)->toContain('Write the guide.')
+        ->and(str_contains($world->agent->calls[0]->prompt, 'Leave out the old guide.'))->toBe(! $isTeamPrivate);
+})->with(['private' => true, 'public' => false]);
 
 it('does not review again when no commit arrived since the last review', function () {
     $world = new ReviewJobWorld(context: ['review_scope' => 'incremental', 'incremental_base_sha' => 'abc123']);

@@ -1,0 +1,153 @@
+<?php
+
+use App\Channels\GitHub\AppService;
+use App\Channels\GitHub\GitHubAsPerson;
+use App\Channels\GitHub\GitHubReviewsAsPerson;
+use App\Channels\Linear\LinearIssueClient;
+use App\Channels\Linear\LinearIssueLookup;
+use App\DataTransferObjects\LinearIssueSnapshot;
+use App\DataTransferObjects\ThreadMessageInput;
+use App\DataTransferObjects\ThreadMessageResult;
+use App\Jobs\Reviews\AskForReviewJob;
+use App\Jobs\Reviews\LinkReviewIssueJob;
+use App\Models\ActionRun;
+use App\Models\Repository;
+use App\Models\ReviewDraft;
+use App\Models\Thread;
+use App\Models\ThreadRepository;
+use App\Models\User;
+use App\Services\Remote\ActionRuns;
+use App\Services\Threads\ThreadMessageSender;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use Tests\Support\FakeReviewGitHub;
+
+/*
+ * What the review page reads besides the review itself, and what an author does with their own pull request.
+ */
+beforeEach(function (): void {
+    config(['yak.channels.github.installation_id' => 1]);
+    $this->head = str_repeat('a', 40);
+    $this->older = str_repeat('b', 40);
+    $this->jane = User::factory()->withGitHub(4242, 'jane')->create(['github_access_token' => 'gho_jane', 'email' => 'jane@example.com']);
+    $this->repository = Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api']);
+    $this->github = FakeReviewGitHub::start($this->head);
+    $this->actingAs($this->jane);
+});
+
+/** The first read queues the job, which the sync queue runs at once; the second one has its answer. */
+function readTwice(string $route, array $query): array
+{
+    test()->getJson(route($route, ['acme/api', 7, ...$query]))->assertOk();
+
+    return test()->getJson(route($route, ['acme/api', 7, ...$query]))->assertOk()->json();
+}
+
+function changedFile(string $path): array
+{
+    return ['path' => $path, 'oldPath' => null, 'status' => 'modified', 'additions' => 1, 'deletions' => 0, 'patch' => '@@ -1 +1,2 @@'];
+}
+
+it('shows the files of the commit on screen, also when GitHub already lists the ones of a newer commit', function (string $newestCommit, string $shown): void {
+    $app = $this->mock(AppService::class);
+    $app->shouldReceive('listPullRequestFilesOrFail')->andReturn([['filename' => 'newest.php', 'status' => 'added', 'additions' => 1, 'deletions' => 0]]);
+    $app->shouldReceive('getPullRequestOrFail')->andReturn(['head' => ['sha' => $newestCommit], 'base' => ['ref' => 'main']]);
+    $app->shouldReceive('compareForReview')->with(1, 'acme/api', 'main', $this->head)->andReturn(['commits' => [], 'files' => [changedFile('on-screen.php')], 'isTruncated' => false]);
+
+    expect(readTwice('reviews.files', ['head' => $this->head, 'base' => 'main'])['data'])->toMatchArray(['isRewritten' => false])
+        ->and(readTwice('reviews.files', ['head' => $this->head, 'base' => 'main'])['data']['files'][0]['path'])->toBe($shown);
+})->with([
+    'nothing was pushed' => [str_repeat('a', 40), 'newest.php'],
+    'a push came in between' => [str_repeat('c', 40), 'on-screen.php'],
+]);
+
+it('counts the last run of a check, and each of two checks that only share a name', function (): void {
+    $check = fn (string $workflow, string $event, string $conclusion): array => ['__typename' => 'CheckRun', 'name' => 'build', 'status' => 'COMPLETED', 'conclusion' => $conclusion, 'detailsUrl' => null,
+        'checkSuite' => ['app' => ['slug' => 'github-actions'], 'workflowRun' => ['event' => $event, 'workflow' => ['name' => $workflow]]]];
+    $this->github->pull['head'] = ['nodes' => [['commit' => ['statusCheckRollup' => ['contexts' => ['nodes' => [
+        $check('App', 'push', 'FAILURE'), $check('App', 'push', 'SUCCESS'), $check('App', 'pull_request', 'FAILURE'), $check('Docs', 'push', 'FAILURE'), $check('Docs', 'pull_request', 'SUCCESS'),
+    ]]]]]]];
+
+    expect(array_column(app(GitHubReviewsAsPerson::class)->pullRequest($this->jane, 'acme/api', 7)['checks'], 'state'))->toBe(['passing', 'failing', 'failing', 'passing']);
+});
+
+it('shows what changed since a commit, and says when a force push took that commit away', function (bool $isPartOfBranch): void {
+    $app = $this->mock(AppService::class);
+    $app->shouldReceive('isAncestor')->andReturn($isPartOfBranch);
+    $app->shouldReceive('compareForReview')->andReturn(['commits' => [], 'files' => [changedFile('since.php')], 'isTruncated' => false]);
+
+    $data = readTwice('reviews.files', ['head' => $this->head, 'base' => 'main', 'from' => $this->older])['data'];
+
+    expect($data['isRewritten'])->toBe(! $isPartOfBranch)
+        ->and(array_column($data['files'], 'path'))->toBe($isPartOfBranch ? ['since.php'] : []);
+})->with([true, false]);
+
+it('reads no file outside of the repository', function (string $path): void {
+    $this->getJson(route('reviews.content', ['acme/api', 7, 'head' => $this->head, 'path' => $path]))->assertJsonValidationErrors('path');
+
+    Http::assertNothingSent();
+})->with(['../../../other/contents/.env', 'app/../../../../other', './a', '/etc', 'a//b', 'a/..']);
+
+it('finds and links only the issues that the person can see in Linear', function (bool $isPrivate): void {
+    linearConnection();
+    $issue = new LinearIssueSnapshot('issue-1', 'SEC-3', 'Rotate the keys', 'https://linear.app/acme/issue/SEC-3', teamKey: 'SEC', isTeamPrivate: $isPrivate);
+    $linear = $this->mock(LinearIssueClient::class);
+    $linear->shouldReceive('isReference')->andReturn(false);
+    $linear->shouldReceive('searchOrFail')->andReturn([$issue]);
+    $linear->shouldReceive('lookup')->andReturn(LinearIssueLookup::found($issue));
+    $linear->shouldReceive('ticketsOrFail')->andReturn(['person' => 'Jane', 'urlKey' => 'acme', 'cutOff' => [], 'teams' => [['key' => 'ENG', 'name' => 'Engineering', 'hasCycles' => false, 'active' => null, 'next' => null]], 'tickets' => []]);
+    $linear->shouldReceive('ticketsOfPullRequestOrFail')->andReturn([]);
+    $linear->shouldReceive('addThreadAttachment')->times($isPrivate ? 0 : 1)->andReturn('attachment-1');
+
+    expect(array_column(readTwice('reviews.linear-issues', ['q' => 'keys'])['data'], 'identifier'))->toBe($isPrivate ? [] : ['SEC-3']);
+
+    $this->get(route('reviews.show', ['acme/api', 7]))->assertOk();
+    $this->postJson(route('reviews.link-issue', ['acme/api', 7]), ['identifier' => 'SEC-3'])->assertStatus(202);
+    expect(ActionRun::query()->where('kind', LinkReviewIssueJob::kindFor($this->repository->id, 7))->sole()->status)->toBe($isPrivate ? 'failed' : 'done');
+})->with([true, false]);
+
+it('keeps the commit that an author calls good, and the thread list knows it too', function (): void {
+    $this->github->pull['viewerDidAuthor'] = true;
+    $row = ThreadRepository::factory()->for(Thread::factory()->create(['repo' => 'acme/api']))->changes()->withPullRequest(7)->create(['repo' => 'acme/api']);
+    $this->get(route('reviews.show', ['acme/api', 7]));
+
+    $this->postJson(route('reviews.self-review', ['acme/api', 7]), ['head_sha' => $this->head])->assertOk()->assertJsonPath('selfReview.sha', $this->head);
+
+    expect($row->refresh()->pull_request_reviewed_marks)->toBe(['jane' => $this->head])
+        ->and($this->github->sent)->toBe([]);
+});
+
+it('does not take a self-review of the pull request of somebody else', function (): void {
+    $this->get(route('reviews.show', ['acme/api', 7]));
+
+    $this->postJson(route('reviews.self-review', ['acme/api', 7]), ['head_sha' => $this->head])->assertForbidden();
+    $this->postJson(route('reviews.fixes', ['acme/api', 7]), ['send_key' => (string) Str::uuid()])->assertForbidden();
+    expect(ReviewDraft::query()->whereNotNull('self_reviewed_sha')->exists())->toBeFalse();
+});
+
+it('gives the fixes of an author to the thread that made the pull request', function (): void {
+    $this->github->pull['viewerDidAuthor'] = true;
+    $thread = Thread::factory()->create(['repo' => 'acme/api', 'created_by_user_id' => $this->jane->id, 'owner_user_id' => $this->jane->id]);
+    ThreadRepository::factory()->for($thread)->changes()->withPullRequest(7)->create(['repo' => 'acme/api']);
+    $this->get(route('reviews.show', ['acme/api', 7]));
+    $comment = ['place' => 'code:app/Export.php:RIGHT:18', 'body' => 'Compare the days in the time zone of the owner.', 'head_sha' => $this->head];
+    $this->putJson(route('reviews.comments.save', ['acme/api', 7, (string) Str::uuid()]), $comment)->assertOk()->assertJsonPath('comments.0.state', 'kept');
+    $sendKey = (string) Str::uuid();
+    $text = "Fix these points from my review of pull request #7.\n\nTwo things.\n\n1. On `app/Export.php`, line 18:\n   Compare the days in the time zone of the owner.";
+    $this->mock(ThreadMessageSender::class)->shouldReceive('send')->once()->andReturn(new ThreadMessageResult('sent', null, $thread->public_id))->withArgs(fn (Thread $to, User $user, ThreadMessageInput $input): bool => $to->is($thread) && $user->is($this->jane) && $input->text === $text && $input->sendKey === $sendKey);
+
+    $this->postJson(route('reviews.fixes', ['acme/api', 7]), ['message' => 'Two things.', 'send_key' => $sendKey])->assertOk()->assertJsonPath('threadUrl', route('threads.show', $thread, absolute: false));
+
+    expect(ReviewDraft::query()->sole()->comments()->exists())->toBeFalse()
+        ->and($this->github->mutations)->toBe([]);
+});
+
+it('asks somebody for a review as the person, and shows why GitHub refused', function (bool $isTaken): void {
+    $this->mock(GitHubAsPerson::class)->shouldReceive('requestReviewers')->with(Mockery::on(fn (User $user): bool => $user->is($this->jane)), 'acme/api', 7, ['noor'])->andReturn(['ok' => $isTaken, 'status' => $isTaken ? 201 : 422, 'message' => $isTaken ? null : 'Reviews may only be requested from collaborators.']);
+    $run = ActionRuns::start($this->jane, AskForReviewJob::kindFor($this->repository->id, 7), $this->jane);
+
+    AskForReviewJob::dispatchSync($run->id, $this->jane->id, $this->repository->id, 7, 'noor');
+
+    expect($run->refresh()->status)->toBe($isTaken ? 'done' : 'failed')
+        ->and($run->message)->toBe($isTaken ? null : 'Reviews may only be requested from collaborators.');
+})->with([true, false]);

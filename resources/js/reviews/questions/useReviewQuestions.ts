@@ -3,7 +3,6 @@ import { isOpen, withGrowth, withProgress, withRead } from '@/ask/progress';
 import { holdChannel } from '@/components/async/useLiveProps';
 import { csrfToken } from '@/lib/csrfToken';
 import { fetchJsonWithRetry } from '@/lib/fetchJsonWithRetry';
-import { show as commentState, store as storeComment } from '@/routes/reviews/comments';
 import { index, store } from '@/routes/reviews/questions';
 import { getEcho } from '@/threads/realtime/echo';
 import { pollWhileVisible } from '@/threads/realtime/pollWhileVisible';
@@ -13,7 +12,6 @@ import type { ReviewQuestion, ReviewSpot } from './types';
 
 const POLL_MS = 5_000;
 const SEND_TIMEOUT_MS = 20_000;
-const COMMENT_POLL_MS = 1_000;
 const RETRY_OFFLINE_MS = 15_000;
 
 /** A question the server does not have yet. */
@@ -24,14 +22,10 @@ export type ReviewQuestions = {
     questions: ReviewQuestion[];
     unsent: UnsentQuestion[];
     isOnline: boolean;
-    /** Where this person's drafts of this pull request are kept in the browser. */
-    draftKey: string;
     ask: (spot: ReviewSpot, question: string) => void;
     askAgain: (question: ReviewQuestion) => void;
     sendAgain: (unsent: UnsentQuestion) => void;
     readAgain: () => void;
-    /** Adds a comment to the pending review on GitHub. Resolves when it is there and throws the reason when it is not. */
-    addToReview: (spot: ReviewSpot, body: string) => Promise<void>;
 };
 
 // The server takes a UUID only; `randomUUID` is missing on a page without https.
@@ -75,9 +69,7 @@ export async function post<T>(url: string, body: Record<string, unknown>, ofPers
 
 export class Refused extends Error {}
 
-type CommentRun = { id: number; status: 'pending' | 'done' | 'failed'; message: string | null };
-
-/** The questions of one person about one pull request: read, ask, the growing answer and the comments made of them. */
+/** The questions of one person about one pull request: read, ask and the growing answer. */
 export function useReviewQuestions({ repoSlug, number, userId }: { repoSlug: string; number: number; userId: number }): ReviewQuestions {
     const [load, setLoad] = useState<ReviewQuestions['load']>('loading');
     const [questions, setQuestions] = useState<ReviewQuestion[]>([]);
@@ -88,7 +80,6 @@ export function useReviewQuestions({ repoSlug, number, userId }: { repoSlug: str
     const lastEventAt = useRef(0);
     current.current = questions;
     waiting.current = unsent;
-    const draftKey = `yak:review-draft:${userId}:${repoSlug}#${number}`;
     // Says whose page this is. The server refuses it when somebody else is logged in by now.
     const ofPerson = useMemo(() => ({ 'X-Ask-Person': String(userId) }), [userId]);
 
@@ -106,6 +97,13 @@ export function useReviewQuestions({ repoSlug, number, userId }: { repoSlug: str
     const send = useCallback(
         async (entry: UnsentQuestion): Promise<void> => {
             const change = (next: Partial<UnsentQuestion>) => setUnsent((all) => all.map((other) => (other.key === entry.key ? { ...other, ...next } : other)));
+
+            // It waits here; the effect below sends it when the connection is back.
+            if (!navigator.onLine) {
+                change({ status: 'offline', error: null });
+
+                return;
+            }
 
             try {
                 const answer = await post<{ question: ReviewQuestion }>(store.url({ repoSlug, number }), { send_key: entry.key, place: entry.place, quote: entry.quote?.slice(0, 2000) ?? null, question: entry.question, instead_of: entry.insteadOf ?? null }, ofPerson);
@@ -181,40 +179,20 @@ export function useReviewQuestions({ repoSlug, number, userId }: { repoSlug: str
         };
     }, [userId, read]);
 
-    const addToReview = useCallback(
-        async (spot: ReviewSpot, body: string): Promise<void> => {
-            let { run } = await post<{ run: CommentRun }>(storeComment.url({ repoSlug, number }), { place: spot.place, quote: spot.quote?.slice(0, 2000) ?? null, body }, ofPerson);
-
-            while (run.status === 'pending') {
-                await new Promise((resolve) => setTimeout(resolve, COMMENT_POLL_MS));
-                ({ run } = await fetchJsonWithRetry<{ run: CommentRun }>(commentState.url({ repoSlug, number, run: run.id }), { headers: ofPerson }));
-            }
-
-            if (run.status === 'failed') {
-                throw new Error(run.message ?? 'Yak could not add the comment. Try again.');
-            }
-        },
-        [repoSlug, number, ofPerson],
-    );
-
-    return {
-        load,
-        questions,
-        unsent,
-        isOnline,
-        draftKey,
-        ask: (spot, question) => start({ ...spot, question }),
-        askAgain: (question) => {
+    const ask = useCallback((spot: ReviewSpot, question: string) => start({ ...spot, question }), [start]);
+    const askAgain = useCallback(
+        (question: ReviewQuestion) => {
             // A second click adds nothing while the first one is on its way.
             if (!waiting.current.some((entry) => entry.insteadOf === question.id)) {
                 start({ place: question.place, quote: question.quote, question: question.question, insteadOf: question.id });
             }
         },
-        sendAgain,
-        readAgain: () => {
-            setLoad('loading');
-            void read();
-        },
-        addToReview,
-    };
+        [start],
+    );
+    const readAgain = useCallback(() => {
+        setLoad('loading');
+        void read();
+    }, [read]);
+
+    return useMemo(() => ({ load, questions, unsent, isOnline, ask, askAgain, sendAgain, readAgain }), [load, questions, unsent, isOnline, ask, askAgain, sendAgain, readAgain]);
 }

@@ -1267,6 +1267,55 @@ details[open] > summary > .activity-chevron {
     background: color-mix(in srgb, var(--note-ink, var(--accent)) 5%, transparent);
 }
 
+/* A text of a review whose lines take comments. The button of a line sits in the margin and shows for a pointer or the keyboard. */
+.annotated-text [data-line] {
+    position: relative;
+    cursor: pointer;
+    border-radius: 4px;
+}
+
+.annotated-text [data-line]:hover:not(:has([data-line]:hover, .text-line-notes:hover)),
+.annotated-text [data-line][data-picked] {
+    background: color-mix(in srgb, var(--accent) 7%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+.annotated-text .text-line-button {
+    position: absolute;
+    top: 0.15em;
+    left: -23px;
+    display: grid;
+    width: 18px;
+    height: 18px;
+    place-items: center;
+    border-radius: 5px;
+    background: var(--accent);
+    color: var(--accent-ink);
+    font: 600 13px/1 var(--font-sans, inherit);
+    cursor: pointer;
+    opacity: 0;
+}
+
+.annotated-text li > .text-line-button {
+    left: -43px;
+}
+
+.annotated-text [data-line]:hover:not(:has([data-line]:hover)) > .text-line-button,
+.annotated-text .text-line-button:focus-visible {
+    opacity: 1;
+}
+
+.annotated-text .text-line-notes {
+    cursor: auto;
+}
+
+/* A finger has no hover, and a tap on the text itself opens the editor. */
+@media (hover: none) {
+    .annotated-text .text-line-button:not(:focus-visible) {
+        opacity: 0;
+    }
+}
+
 .note-range-selected {
     background: color-mix(in srgb, var(--accent) 9%, transparent);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent);

@@ -2,8 +2,8 @@
 
 namespace App\Services\Reviews\App;
 
-use App\Http\Requests\Reviews\ReviewPlaceRequest;
 use App\Services\PreviewAccess;
+use App\Services\Reviews\ReviewPlace;
 use App\Support\SecretRedactor;
 use Illuminate\Support\Str;
 
@@ -80,7 +80,7 @@ class ReviewCasePlan
         }
 
         $source = is_array($row['source'] ?? null) ? $row['source'] : [];
-        $place = is_string($source['place'] ?? null) && preg_match(ReviewPlaceRequest::PLACE, $source['place']) === 1 ? Str::limit($source['place'], 500, '') : null;
+        $place = is_string($source['place'] ?? null) && preg_match(ReviewPlace::PATTERN, $source['place']) === 1 ? Str::limit($source['place'], 500, '') : null;
 
         return [
             'key' => "case-{$position}",

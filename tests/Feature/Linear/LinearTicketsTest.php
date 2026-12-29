@@ -53,7 +53,7 @@ function fakeLinearTickets(array $tickets, ?array $issue = null, array $people =
             str_contains($query, 'mine:') => ['mine' => $page('mine'), 'done' => $page('done'), 'free' => $page('free'), 'rest' => $page('rest')],
             str_contains($query, 'users(first: 250') => ['users' => ['nodes' => $people]],
             str_contains($query, '$filter: IssueFilter!') => ['issues' => ['nodes' => $linked]],
-            default => ['issue' => $issue],
+            default => ['issue' => $issue === null ? null : ['state' => ['name' => 'Todo', 'type' => 'unstarted'], ...$issue]],
         }]);
     }]);
 }

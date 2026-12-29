@@ -93,6 +93,12 @@ use App\Http\Controllers\RetryTemplateCopyController;
 use App\Http\Controllers\ReviewAppController;
 use App\Http\Controllers\ReviewPillController;
 use App\Http\Controllers\ReviewQuestionController;
+use App\Http\Controllers\Reviews\ReviewActionController;
+use App\Http\Controllers\Reviews\ReviewCodeController;
+use App\Http\Controllers\Reviews\ReviewController;
+use App\Http\Controllers\Reviews\ReviewDraftController;
+use App\Http\Controllers\Reviews\ReviewImageController;
+use App\Http\Controllers\Reviews\ReviewIssueSearchController;
 use App\Http\Controllers\ServersController;
 use App\Http\Controllers\Settings\ConnectionController;
 use App\Http\Controllers\Settings\ConnectionSignInController;
@@ -117,7 +123,6 @@ use App\Http\Controllers\Threads\Preview\ThreadPreviewStatusController;
 use App\Http\Controllers\Threads\Preview\ThreadPreviewWarmController;
 use App\Http\Controllers\Threads\PullRequests\ArmedMergeController;
 use App\Http\Controllers\Threads\PullRequests\AskToFixController;
-use App\Http\Controllers\Threads\PullRequests\MarkReviewedController;
 use App\Http\Controllers\Threads\PullRequests\MergeOrderController;
 use App\Http\Controllers\Threads\PullRequests\PullRequestActionsController;
 use App\Http\Controllers\Threads\PullRequests\PullRequestsShowController;
@@ -447,8 +452,6 @@ Route::middleware(['auth'])->group(function () {
     Route::middleware(EnsureAskPerson::class)->prefix('reviews/{repoSlug}/{number}')->name('reviews.')->where(['repoSlug' => '.+', 'number' => '[0-9]{1,10}'])->group(function (): void {
         Route::get('questions', [ReviewQuestionController::class, 'index'])->name('questions.index');
         Route::post('questions', [ReviewQuestionController::class, 'store'])->middleware('throttle:30,1')->name('questions.store');
-        Route::post('comments', [ReviewQuestionController::class, 'comment'])->middleware('throttle:30,1')->name('comments.store');
-        Route::get('comments/{run}', [ReviewQuestionController::class, 'commentState'])->whereNumber('run')->name('comments.show');
         Route::get('app', [ReviewAppController::class, 'show'])->name('app.show');
         Route::post('app', [ReviewAppController::class, 'open'])->middleware('throttle:30,1')->name('app.open');
         Route::post('app/restart', [ReviewAppController::class, 'restart'])->middleware('throttle:10,1')->name('app.restart');
@@ -473,6 +476,23 @@ Route::middleware(['auth'])->group(function () {
     Route::post('pr-reviews/suggestions/{suggestion}/apply', [ReviewTuningSuggestionController::class, 'apply'])->middleware('can:manageYak')->name('pr-reviews.suggestions.apply');
     Route::post('pr-reviews/suggestions/{suggestion}/dismiss', [ReviewTuningSuggestionController::class, 'dismiss'])->middleware('can:manageYak')->name('pr-reviews.suggestions.dismiss');
     Route::post('pr-reviews/suggestions/{suggestion}/open-pull-request', [ReviewTuningSuggestionController::class, 'openPullRequest'])->middleware('can:manageYak')->name('pr-reviews.suggestions.open-pull-request');
+    Route::prefix('reviews/{repoSlug}/{number}')->name('reviews.')->where(['repoSlug' => '.+', 'number' => '[0-9]+'])->group(function (): void {
+        Route::get('/', [ReviewController::class, 'show'])->name('show');
+        Route::get('files', [ReviewCodeController::class, 'files'])->name('files');
+        Route::get('tree', [ReviewCodeController::class, 'tree'])->name('tree');
+        Route::get('content', [ReviewCodeController::class, 'content'])->name('content');
+        Route::get('images/{asset}', ReviewImageController::class)->name('images.show')->whereUuid('asset');
+        Route::get('linear-issues', ReviewIssueSearchController::class)->name('linear-issues');
+        Route::put('viewed', [ReviewDraftController::class, 'markViewed'])->name('viewed');
+        Route::put('comments/{comment}', [ReviewDraftController::class, 'saveComment'])->name('comments.save');
+        Route::delete('comments/{comment}', [ReviewDraftController::class, 'deleteComment'])->name('comments.delete');
+        Route::post('submit', [ReviewActionController::class, 'submit'])->name('submit');
+        Route::post('reviewers', [ReviewActionController::class, 'askForReview'])->name('ask');
+        Route::post('merge', [ReviewActionController::class, 'merge'])->name('merge');
+        Route::post('issue', [ReviewActionController::class, 'linkIssue'])->name('link-issue');
+        Route::post('self-review', [ReviewActionController::class, 'approveOwn'])->name('self-review');
+        Route::post('fixes', [ReviewActionController::class, 'askForFixes'])->name('fixes');
+    });
     Route::post('review-findings/{finding}/rating', [FindingRatingController::class, 'store'])->name('review-findings.rating');
     Route::get('pr-reviews/for/{repoSlug}/{prNumber}', [PrReviewForPrController::class, 'show'])
         ->name('pr-reviews.for-pr')
@@ -865,9 +885,6 @@ Route::middleware(['auth'])->group(function () {
         ->name('threads.pull-requests.show');
     Route::put('threads/{thread}/pull-requests/order', MergeOrderController::class)
         ->name('threads.pull-requests.order');
-    Route::post('threads/{thread}/pull-requests/{number}/mark-reviewed', MarkReviewedController::class)
-        ->name('threads.pull-requests.mark-reviewed')
-        ->whereNumber('number');
     Route::post('threads/{thread}/pull-requests/{repository}/fix', AskToFixController::class)
         ->name('threads.pull-requests.fix')
         ->where(['repository' => '[0-9]+']);
