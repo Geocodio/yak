@@ -170,6 +170,27 @@ test.describe('the proposed automation in a long thread', () => {
         await expect(line(page)).toContainText('Automation ready to check · Trim CI again');
     });
 
+    test('drops the reason when Yak draws only the steps again, and keeps it while the draft stays the same', async ({ yak, page }) => {
+        await openLong(yak);
+        yak.answer('POST', `/automations/${yak.props.automationCard!.id}/proposal/turn-on`, () => {
+            yak.props.errors = { automation: 'Connect your Claude account first.' };
+        });
+        await page.getByTestId('thread-automation-turn-on').click();
+        await expect(page.getByTestId('thread-automation-error')).toHaveText('Connect your Claude account first.');
+
+        yak.props.errors = {};
+        yak.props.automationCard!.tellsOthers = ['Priya'];
+        yak.append('thread', { status: 'open', sandboxState: 'none', runnerState: 'idle', blockedReason: null, showKey: 'same-draft' });
+        await expect(card(page)).toContainText('You and Priya');
+        await expect(page.getByTestId('thread-automation-error')).toBeVisible();
+
+        // The revision leaves the proposal out, so it stays the same here.
+        yak.props.automationCard!.proposal!.steps = { value: [{ step: 'read_the_logs', settings: {}, reason: null }], reason: null };
+        yak.append('thread', { status: 'open', sandboxState: 'none', runnerState: 'idle', blockedReason: null, showKey: 'other-steps' });
+        await expect(card(page)).toContainText('Read the logs');
+        await expect(page.getByTestId('thread-automation-error')).toHaveCount(0);
+    });
+
     test('allows only the write tools that the card still shows after Yak draws it again', async ({ yak, page }) => {
         await openLong(yak);
         await page.getByTestId('draft-wanted-writes').getByRole('checkbox', { name: /Rerun job in GitHub/ }).click();
