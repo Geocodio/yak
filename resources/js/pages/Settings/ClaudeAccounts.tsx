@@ -29,7 +29,7 @@ type Props = PageProps<{
     accounts?: ClaudeAccount[];
     yakAccounts?: ClaudeAccount[];
     routing?: Routing;
-    /** Absent while Ask Yak is off. */
+    /** Deferred, so absent until it arrives. */
     conversation?: AskAccount;
     canManageYakAccounts: boolean;
     awakeShare: AwakeShareRow[] | null;

@@ -59,7 +59,7 @@ test.describe('merge when ready', () => {
         });
         await page.getByTestId('view-pull-request-menu').click();
 
-        await expect(page.getByTestId('arm-button')).toHaveText('Merge when ready, keep open');
+        await expect(page.getByTestId('arm-button')).toHaveText('Merge when ready and continue');
         await expect(page.getByTestId('arm-other')).toHaveText('Merge when ready, close thread');
         await page.getByTestId('arm-button').click();
         expect((await yak.waitForSent('POST', '/threads/thread01/pull-requests/1/armed-merge')).body).toMatchObject({ keep_open: true });

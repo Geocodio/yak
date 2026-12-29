@@ -235,8 +235,12 @@ return [
         'servers' => env('YAK_SANDBOX_SERVERS', ''),
         // How old a runner server's host reading may be before the server counts as not answering.
         'server_reading_seconds' => (int) env('YAK_SANDBOX_SERVER_READING_SECONDS', 30),
+        // How long a review waits for a runner server that gives no reading before it runs again on another server.
+        'server_lost_seconds' => (int) (env('YAK_SANDBOX_SERVER_LOST_SECONDS') ?: 120),
         'incus_pool' => env('YAK_SANDBOX_INCUS_POOL', 'default'),
         'ready_timeout_seconds' => (int) env('YAK_SANDBOX_READY_TIMEOUT_SECONDS', 60),
+        // How many PR reviews and repository setups run on the main server at the same time.
+        'one_shot_places' => max(1, (int) (env('YAK_ONE_SHOT_PLACES', 4) === '' ? 4 : env('YAK_ONE_SHOT_PLACES', 4))),
     ],
 
     /*
@@ -952,7 +956,6 @@ return [
     */
 
     'ask' => [
-        'enabled' => (bool) env('YAK_ASK_ENABLED', false),
         // A family alias, resolved to the newest model of that family when a session starts.
         'model' => env('YAK_ASK_MODEL', 'sonnet'),
         'keep_days' => 7,

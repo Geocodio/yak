@@ -70,3 +70,12 @@ it('lets the container of a private repo write only when it pushes', function (b
     'a turn that pushes' => [true, ['contents' => 'write', 'metadata' => 'read', 'workflows' => 'write']],
     'setup, a review or a preview' => [false, ['contents' => 'read', 'metadata' => 'read']],
 ]);
+
+it('gives a sandbox on a runner a gh token that only reads', function (string $container, string $issues): void {
+    app(IncusSandboxManager::class)->injectGitCredentials($container, Repository::where('slug', 'acme/app')->first(), needsWrite: false);
+
+    expect(mintedPermissions()[1]['issues'])->toBe($issues);
+})->with([
+    'the main server' => ['yak-task-1', 'write'],
+    'a runner' => ['runner-1:yak-task-1', 'read'],
+]);

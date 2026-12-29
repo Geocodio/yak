@@ -4,7 +4,9 @@ A test is worth keeping when it fails because the behavior changed, and for no o
 
 ## Rules
 
-`tests/Unit/TestRulesTest.php` checks the first five rules in every folder that is not in `tests/Harness/old-areas.php`. A new folder follows them from the start.
+`tests/Unit/TestRulesTest.php` checks the first five rules in everything that is not listed as old. A new folder or file follows them from the start.
+
+`tests/Harness/old-areas.php` lists old folders, also subfolders such as `Feature/Threads/Reviews`. `tests/Harness/old-files.php` lists the old loose files of a split folder, in named groups. An area is one line of the first file or one group of the second.
 
 1. **Time stands still.** Each test starts at `TEST_NOW`. Move the clock with `$this->travel()`, or with `freezeTestClock(now()->addHour())` in a unit test. Never read the real clock.
 2. **Nothing sleeps.** `Sleep` is faked and moves the test clock.
@@ -34,7 +36,7 @@ php tests/Harness/mutate.php app/Services/CoOwner --tests=tests/Feature/CoOwner 
 
 1. **Measure** the old tests with both tools. Keep the JSON files.
 2. **List** every behavior that the old tests check, one line each, with exact values and the negative checks. Give each line an ID.
-3. **Replace.** Delete the old tests, remove the folder from `tests/Harness/old-areas.php`, and write new tests from the list. Do not change the code under test.
+3. **Replace.** Delete the old tests, remove the line from `tests/Harness/old-areas.php` or the group from `tests/Harness/old-files.php`, and write new tests from the list. Do not change the code under test.
 4. **Compare.** Every line of the list has a test. The mutation score is the same or higher, and no bug that the old tests caught is missed now without a reason. All reruns pass. The area is faster. If one of these fails, keep the old tests.
 5. **Load everything once:** `./vendor/bin/pest tests/Unit/TestRulesTest.php tests/Unit/TestHelpersAreSharedTest.php`. Two test files with a function of the same name stop the whole suite.
 6. **Review** by someone who did not write the new tests: list against tests, line by line.

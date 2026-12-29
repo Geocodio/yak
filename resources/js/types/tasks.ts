@@ -126,10 +126,12 @@ export type StopData = {
 
 export type MediaItem = {
     id: number;
-    kind: 'video' | 'image' | 'audio' | 'pdf' | 'text' | 'report';
+    kind: 'video' | 'image' | 'audio' | 'pdf' | 'text' | 'report' | 'diagram';
     url: string;
     thumbUrl: string | null;
     caption: string | null;
+    /** The width at which the text of a diagram has its normal size. */
+    width?: number;
     /** Offered as a download button in the lightbox when set. */
     downloadUrl?: string | null;
     /** File name for the download, when it differs from the URL's. */

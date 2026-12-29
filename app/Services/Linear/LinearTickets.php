@@ -56,6 +56,17 @@ class LinearTickets
     /** The description of a task is a TEXT column of 64 KB, which also holds up to 10,000 characters of the person. */
     private const MAX_QUOTE_BYTES = 20_000;
 
+    /** Whether this person has a list of tickets at all, or the way to connect one. Calls nothing outside. */
+    public function isOffered(User $viewer): bool
+    {
+        return LinearOauthConnection::query()->exists() || self::canConnect($viewer);
+    }
+
+    private static function canConnect(User $viewer): bool
+    {
+        return $viewer->is_admin && filled(config('yak.channels.linear.oauth_client_id'));
+    }
+
     /**
      * The tickets for the start screen; null when Linear is not connected and this person cannot connect it.
      *
@@ -65,9 +76,9 @@ class LinearTickets
     {
         $connection = LinearOauthConnection::active();
         $isExpired = $connection === null && LinearOauthConnection::query()->exists();
-        $canConnect = $viewer->is_admin && filled(config('yak.channels.linear.oauth_client_id'));
+        $canConnect = self::canConnect($viewer);
 
-        if ($connection === null && ! $isExpired && ! $canConnect) {
+        if (! $this->isOffered($viewer)) {
             return null;
         }
 

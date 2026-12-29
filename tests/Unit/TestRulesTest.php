@@ -3,7 +3,7 @@
 /**
  * The rules of tests/README.md. Each message names the replacement.
  *
- * @param  list<string>  $folders
+ * @param  list<string>  $folders  folders or single files below tests/
  * @param  array<string, string>  $rules  pattern => what to do instead
  * @return list<string>
  */
@@ -11,14 +11,16 @@ function brokenTestRules(array $folders, array $rules): array
 {
     $broken = [];
     foreach ($folders as $folder) {
-        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(dirname(__DIR__) . '/' . $folder, FilesystemIterator::SKIP_DOTS)) as $file) {
+        $path = dirname(__DIR__) . '/' . $folder;
+        $files = is_file($path) ? [new SplFileInfo($path)] : new RecursiveIteratorIterator(new RecursiveDirectoryIterator($path, FilesystemIterator::SKIP_DOTS));
+        foreach ($files as $file) {
             if ($file->getExtension() !== 'php') {
                 continue;
             }
             foreach (file($file->getPathname()) ?: [] as $index => $line) {
                 foreach ($rules as $pattern => $replacement) {
                     if (preg_match($pattern, $line) === 1) {
-                        $broken[] = "{$folder}/{$file->getFilename()}:" . ($index + 1) . " {$replacement}";
+                        $broken[] = substr($file->getPathname(), strlen(dirname(__DIR__)) + 1) . ':' . ($index + 1) . " {$replacement}";
                     }
                 }
             }
