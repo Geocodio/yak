@@ -19,6 +19,9 @@ class ReviewCaseRunner
 {
     public const string TOOL = '/usr/local/bin/yak-case';
 
+    /** For the plan and the saved data. Outside /tmp, which is empty again after a sandbox slept. */
+    public const string DIRECTORY = '/var/lib/yak-cases';
+
     private const string MARKER = '@@yak-case-result@@';
 
     private const int OUTPUT_CHARACTERS = 6000;
@@ -28,7 +31,7 @@ class ReviewCaseRunner
     public function install(string $container): void
     {
         $this->sandbox->pushFile($container, base_path('sandbox-tools/yak-case/yak-case.mjs'), self::TOOL);
-        $this->sandbox->run($container, 'chmod 755 ' . self::TOOL, timeout: 10, asRoot: true)->throw();
+        $this->sandbox->run($container, 'chmod 755 ' . self::TOOL . ' && install -d -o yak -g yak ' . self::DIRECTORY, timeout: 10, asRoot: true)->throw();
     }
 
     /** Lets Claude check its own plan with `yak-case try` against the app that runs in the sandbox. */

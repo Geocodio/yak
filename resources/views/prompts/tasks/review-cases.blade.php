@@ -32,8 +32,8 @@ Write JSON like this:
 
 ```json
 {
-  "save": "cp database/database.sqlite /tmp/yak-cases/saved.sqlite",
-  "restore": "cp /tmp/yak-cases/saved.sqlite database/database.sqlite",
+  "save": "cp database/database.sqlite {{ $dataPath }}/saved.sqlite",
+  "restore": "cp {{ $dataPath }}/saved.sqlite database/database.sqlite",
   "notes": ["No test covers the empty list."],
   "cases": [
     {
@@ -62,7 +62,7 @@ Rules for every case:
 - `kind` is `page` (a page of the app), `request` (`"request": {"method", "path", "headers", "body"}`, sent to the app), `command` (`"command"` prints something a person can read, for example a dry run), `email` (`"command"` prints one email as HTML), or `test` (`"command"` runs tests, with `"runs": 5` to run them many times when the change is about a flaky or random result). Yak runs a `request`, `command`, `email` or `test` case on the old code too and shows both answers next to each other.
 - `name` is 1 to 4 plain words. `reason` is one sentence that says why this case matters. `source.place` is where you read it: `code:{path}:RIGHT:{line}`, `pr:{line}` for a line of the description, or `issue:{identifier}:{line}`. Use the line numbers of the texts above. Leave `source` out when there is no such place.
 - All data is made up. Never use a real name, address, email or key. Never call a service outside this sandbox. When the change needs one, let a fake or a stand-in of the repository's own tests answer, and name it in `stand_ins`.
-- `save` keeps the data of the app and `restore` puts it back exactly. Yak runs `save` once and `restore` before every case. They work while the app runs, take a few seconds, and use only this sandbox (a copy of a file, `mysqldump`, `pg_dump`). Restore the cache and the sessions too when the app would show old values.
+- `save` keeps the data of the app and `restore` puts it back exactly. Yak runs `save` once and `restore` before every case. They work while the app runs, take a few seconds, and use only this sandbox (a copy of a file, `mysqldump`, `pg_dump`). Keep the saved copy in {{ $dataPath }}: it exists in every sandbox of a reviewer, and `/tmp` is empty again after a sandbox slept. Restore the cache and the sessions too when the app would show old values.
 - `setup` runs in the repository after `restore`, on its own, with nothing to answer. It must work on the first and the tenth run. An id can be different each time, so never write one down: print `YAK_SET name=value` and use `@{{name}}` in `page`, `sign_in`, `steps`, `expect`, `command` and `request`. A dry run or a second factor works the same way: create the secret in `setup`, and print the code that is valid now.
 - Dates are relative to today, never fixed, because the case is opened days later.
 - `sign_in` signs the reviewer in. `steps` bring them to the place that matters: `open`, `click`, `type`, `select`, `press`, `scroll`, `wait`, `cookie`. `selector` is plain CSS; `text` finds an element by the words on it.

@@ -26,7 +26,7 @@ use Throwable;
  */
 class PickReviewCasesJob extends ReviewSandboxJob
 {
-    private const string PLAN = '/tmp/yak-cases/plan.json';
+    private const string PLAN = ReviewCaseRunner::DIRECTORY . '/plan.json';
 
     protected function work(AgentRunner $agent, RunRecorder $recorder, Repository $repository): string
     {
@@ -44,6 +44,7 @@ class PickReviewCasesJob extends ReviewSandboxJob
             'pullRequest' => app(ReviewQuestionContext::class)->of($set->user_id === null ? null : User::query()->find($set->user_id), $repository, $set->pr_number)['text'],
             'baseSha' => $set->base_sha,
             'planPath' => self::PLAN,
+            'dataPath' => ReviewCaseRunner::DIRECTORY,
             'appUrl' => $app['url'],
             'appError' => $app['error'],
             'request' => $set->request,

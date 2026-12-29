@@ -168,7 +168,7 @@ class PromptDefinitions
                 'description' => 'Sent when Yak picks the cases that a reviewer opens in their own running copy of a pull request, after a review, after new commits, and when a reviewer asks for a case in words. Yak runs each case twice itself and drops the wrong ones.',
                 'category' => 'advanced',
                 'type' => 'task',
-                'variables' => ['pullRequest', 'baseSha', 'planPath', 'appUrl', 'appError', 'request', 'earlierPlan'],
+                'variables' => ['pullRequest', 'baseSha', 'planPath', 'dataPath', 'appUrl', 'appError', 'request', 'earlierPlan'],
             ],
             'tasks-review-video' => [
                 'view' => 'prompts.tasks.review-video',
