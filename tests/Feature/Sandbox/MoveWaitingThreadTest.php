@@ -7,6 +7,7 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
 use App\Exceptions\SandboxCommandFailed;
 use App\Jobs\Sandboxes\MoveWaitingThreadJob;
+use App\Jobs\Threads\ResumeWaitingTurnJob;
 use App\Models\ClaudeAccount;
 use App\Models\Dataset;
 use App\Models\Repository;
@@ -36,7 +37,7 @@ use Tests\Support\LocalGitSandboxManager;
 const MOVE_GB = 1024 ** 3;
 
 beforeEach(function (): void {
-    Queue::fake();
+    Queue::fake()->except(ResumeWaitingTurnJob::class);
     Sleep::fake();
     $this->freezeSecond();
     config()->set([

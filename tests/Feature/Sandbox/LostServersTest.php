@@ -25,6 +25,7 @@ use App\Jobs\RunYakJob;
 use App\Jobs\Sandboxes\DeleteUnnamedSandboxJob;
 use App\Jobs\Threads\EndLostSandboxTokensJob;
 use App\Jobs\Threads\RebuildElsewhereJob;
+use App\Jobs\Threads\ResumeWaitingTurnJob;
 use App\Models\ActionRun;
 use App\Models\AutomationRun;
 use App\Models\ClaudeAccount;
@@ -82,7 +83,7 @@ use Tests\Support\FakeSessionFileSync;
 const LOST_GB = 1024 ** 3;
 
 beforeEach(function (): void {
-    Queue::fake();
+    Queue::fake()->except(ResumeWaitingTurnJob::class);
     Http::preventStrayRequests();
     Sleep::fake(syncWithCarbon: true);
     $this->freezeSecond();
