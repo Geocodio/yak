@@ -203,6 +203,22 @@ it('does not send a review twice when only the answer of GitHub was lost', funct
         ->and($this->github->sent)->toHaveCount(1);
 });
 
+it('shows a review as on its way for as long as its job can run, also after a wait in the queue', function (): void {
+    Queue::fake();
+    $this->postJson(route('reviews.submit', ['acme/api', 7]), ['event' => 'APPROVE', 'head_sha' => $this->head])->assertStatus(202);
+    $this->travel(140)->seconds();
+    $whileSending = null;
+    $this->github->during = function () use (&$whileSending): void {
+        $this->travel(SubmitReviewJob::TIMEOUT_SECONDS)->seconds();
+        $whileSending = reviewDraft()['actionRuns']['submit']['status'];
+    };
+
+    Queue::pushed(SubmitReviewJob::class)->sole()->handle();
+
+    expect($whileSending)->toBe('pending')
+        ->and(reviewDraft()['actionRuns']['submit']['status'])->toBe('done');
+});
+
 it('keeps a comment GitHub refused, with the reason, and sends it on the next try without a duplicate', function (): void {
     $id = (string) Str::uuid();
     $place = 'code:' . REVIEWED_FILE . ':RIGHT:4';

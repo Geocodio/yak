@@ -37,6 +37,7 @@ class MergeReviewedPullRequestJob extends ThreadActionJob
 
     protected function perform(ActionRun $run): void
     {
+        $run->heartbeat();
         $user = User::query()->findOrFail($this->userId);
         $repository = Repository::query()->withoutGlobalScopes()->findOrFail($this->repositoryId);
         // The merger also takes a row that is not stored, for a pull request that no thread holds.
