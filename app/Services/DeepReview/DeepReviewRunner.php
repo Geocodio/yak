@@ -7,16 +7,19 @@ use App\Contracts\AgentRunner;
 use App\DataTransferObjects\AgentRunRequest;
 use App\DataTransferObjects\DeepReviewPlan;
 use App\DataTransferObjects\DeepReviewResult;
+use App\DataTransferObjects\SandboxReference;
 use App\DataTransferObjects\TaskStop;
 use App\Enums\ClaudeAccountWork;
 use App\Enums\ReviewFailureKind;
 use App\Enums\TaskRunKind;
+use App\Enums\TaskStatus;
 use App\Enums\UsageWindow;
 use App\Exceptions\AccountSlotUnavailable;
 use App\Exceptions\ClaudeAuthException;
 use App\Exceptions\DeepReviewFailed;
 use App\Exceptions\DeepReviewHeld;
 use App\Exceptions\InvalidDeepReviewResult;
+use App\Exceptions\SandboxCommandFailed;
 use App\Jobs\RunYakReviewJob;
 use App\Models\ClaudeAccountUsageSample;
 use App\Models\DailyCost;
@@ -26,6 +29,8 @@ use App\Models\TaskRun;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\IncusSandboxManager;
+use App\Services\Sandboxes\RunnerFault;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\TaskLogger;
 use App\Services\TaskMetricsAccumulator;
 use App\Services\Telemetry\RunRecorder;
@@ -38,8 +43,8 @@ use Carbon\CarbonImmutable;
 /**
  * Runs the second review pass in the sandbox the fast pass used: the lead
  * agent with its specialists, then reads the result from the agent's reply and posts it. Every
- * failure except a busy Claude account is contained here, so the fast review
- * and the task are never affected.
+ * failure except a busy Claude account and a lost runner server is contained here,
+ * so the fast review and the task are never affected.
  */
 class DeepReviewRunner
 {
@@ -53,6 +58,7 @@ class DeepReviewRunner
      * @param  bool  $isLimited  the visibility answer the sandbox was created with
      *
      * @throws AccountSlotUnavailable when no turn slot of the Claude account is free; the plan goes back to pending
+     * @throws SandboxCommandFailed when a runner server failed the run; the plan goes back to pending
      * @throws DeepReviewHeld when the Claude account is near its 5-hour limit; the plan stays pending until the reset
      */
     public function run(
@@ -74,11 +80,16 @@ class DeepReviewRunner
             return;
         }
 
+        // A person let this deep review past the usage cap; that also holds for its next try.
+        $waitingAgain = ['status' => 'pending', ...(($review->deep_review['usage_override'] ?? null) === true ? ['usage_override' => true] : [])];
         $this->holdNearUsageLimit($task, $review);
 
         $recorder = RunRecorder::start($task, TaskRunKind::ReviewDeep, RunYakReviewJob::class, null);
         $progress = null;
         $costUsd = null;
+        $server = SandboxReference::parse($containerName)->server;
+        $hasAgentAnswered = false;
+        $isPosted = false;
 
         try {
             $this->setPlanState($review, ['status' => 'running', 'task_run_id' => $recorder->id(), 'held' => null]);
@@ -109,12 +120,18 @@ class DeepReviewRunner
 
             $recorder->agentStarted($request);
             $result = $agent->run($request);
+            $hasAgentAnswered = true;
             $recorder->agentFinished($result);
             $recorder->partUsage($progress->partUsage());
             $costUsd = $result->costUsd;
 
             TaskMetricsAccumulator::record($task, $result, keepSession: true);
             DailyCost::accumulate($result->costUsd);
+            app(SandboxServers::class)->waitForAnswer($server);
+
+            if ($task->isTakenOver() || $task->fresh()?->status === TaskStatus::Cancelled) {
+                throw DeepReviewFailed::of(ReviewFailureKind::Other, 'The review was cancelled.');
+            }
 
             if ($result->isError) {
                 if (TaskStop::isAccountStop($result->stop())) {
@@ -133,19 +150,39 @@ class DeepReviewRunner
             $deepResult = $this->readResult($result->resultSummary, $task);
 
             app(DeepReviewPublisher::class)->publish($review, $repository, $task, $plan, $deepResult, $metadata, $readFileAtHead, $footer);
+            $isPosted = true;
             $progress->finish('done', null, $costUsd);
             app(FirstReviewStatus::class)->finish($review, $repository, 'posted');
             app(ReviewCheck::class)->complete($task, $review->refresh());
             $recorder->mark('post_agent');
             rescue(fn () => app(ReviewAddressFlow::class)->deepReviewFinished((string) $review->pr_url));
         } catch (AccountSlotUnavailable $exception) {
-            $this->setPlanState($review, ['status' => 'pending']);
+            $this->setPlanState($review, $waitingAgain);
             $progress?->discard();
             $recorder->failed($exception, 'account_slot_unavailable');
 
             throw $exception;
         } catch (\Throwable $exception) {
+            // A cancelled task does not run again, and a posted review is never posted twice.
+            $fault = $isPosted || $task->fresh()?->status !== TaskStatus::Running ? null : RunnerFault::from($exception, $server, $hasAgentAnswered);
+
+            if ($fault !== null) {
+                $this->setPlanState($review, $waitingAgain);
+                $progress?->discard();
+                $recorder->failed($fault, RunnerFault::category($fault));
+
+                throw $fault;
+            }
+
             $recorder->failed($exception);
+
+            // The newer run does the deep review itself, so nothing is said about this one.
+            if ($task->isTakenOver()) {
+                $progress?->discard();
+
+                return;
+            }
+
             $this->fail($task, $repository, $review, $metadata, $exception, $progress, $costUsd);
         } finally {
             $recorder->finish();

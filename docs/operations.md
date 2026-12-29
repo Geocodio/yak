@@ -71,7 +71,7 @@ All queues use Redis. The workers run inside the container under cbox-init, the 
 
 | Queue | Program | Processes | Timeout | Tries | Runs |
 |---|---|---|---|---|---|
-| `yak-claude`, `yak-one-shots` | `yak-claude-worker` | 4 | 3600s | 3 | Turn starts, finishers after a turn; setup and PR review runs on `yak-one-shots`. |
+| `yak-claude`, `yak-one-shots` | `yak-claude-worker` | 8 | 3600s | 3 | Turn starts, finishers after a turn; setup and PR review runs on `yak-one-shots`. |
 | `yak-claude` | `yak-thread-worker` | 2 | 3600s | 3 | Thread work only, so reviews and setup never take every worker a thread needs. |
 | `default` | `default-worker` | 3 | 30s | 3 | Webhooks, PR creation, CI results, notifications, follow-up batches. |
 | `yak-render` | `yak-render-worker` | 1 | 900s | 2 | Walkthrough video renders, and copies of sandbox templates to runner servers. |
@@ -86,9 +86,20 @@ Every worker gets the stop signal at the same moment and finishes its current jo
 
 The image can also run as two containers: `web` (nginx, php-fpm, Reverb, the scheduler, thread drivers, credential socket) and `worker` (every queue worker), with `migrate` as a one-off command before they start. With no command it runs everything, migrating first.
 
-The workers on `yak-claude` only start and finish turns. The turn itself runs in the sandbox, so four workers do not cap the number of live threads. The caps below do.
+The workers on `yak-claude` only start and finish turns. The turn itself runs in the sandbox, so eight workers do not cap the number of live threads. The caps below do.
 
 Queue depth, throughput and worker state show on the System page.
+
+## PR reviews and setups
+
+Each PR review and repository setup keeps one `yak-claude-worker` until it ends. The main server runs at most 4 of them together (`YAK_ONE_SHOT_PLACES`). The others wait and start by themselves within about 30 seconds of a free place. Waiting reviews have no fixed order, but a setup that waits gets the next free place before any review. At most 2 repositories are set up at once, and reviews use the free places meanwhile. Deep reviews have a limit of their own per Claude account (2 by default, see [Claude accounts](claude-accounts.md#turn-limit-per-account)).
+
+With [runner servers](setup.md#add-a-sandbox-server), a PR review goes to the least loaded runner that has a current template of the repository and room for it, and to the main server when none has. Setups stay on the main server. **System > Servers** shows the reviews that run on each runner.
+
+- **A runner is lost.** When it gives no answer for 120 seconds (`YAK_SANDBOX_SERVER_LOST_SECONDS`), the review starts again on another server. The same happens when its sandbox cannot be made or used there. A shorter gap changes nothing. A review that is already posted is not posted again. A review tries each runner at most once, and then waits for the main server. The Claude usage of a run that was cut off is spent, but the daily cost does not count it.
+- **Incus on a runner does not respond.** An Incus command that reaches its time limit, or a sandbox that Incus could not make, pauses the runner for 5 minutes. It gets no new reviews and no template copies, and the Servers page and Health say so. A sandbox that Incus does not delete there goes with the hourly cleanup.
+- **A worker crashes.** Its review or setup holds its place until `yak:reap-orphaned-tasks` cleans it up, after 15 to 20 minutes.
+- **Take a runner out of use.** Remove it from the inventory and run the full playbook (see [Change or remove a runner](setup.md#change-or-remove-a-runner)). A review that still runs there ends first, or starts again on another server when the runner stops answering.
 
 ## Scheduled Commands
 
@@ -183,6 +194,8 @@ When a thread needs a sandbox and a cap is reached, Yak stops the oldest paused,
 | Setting | Default | Env var | Config key |
 |---|---|---|---|
 | Concurrent turns per Claude account | 16 (set per account, 1 to 64) | Settings > Claude accounts | none |
+| PR reviews and setups at once on the main server | 4 | `YAK_ONE_SHOT_PLACES` | `sandbox.one_shot_places` |
+| Seconds without an answer before a review leaves a runner | 120 | `YAK_SANDBOX_SERVER_LOST_SECONDS` | `sandbox.server_lost_seconds` |
 | Deep reviews at once per Claude account | 2 (set per account, 1 to 64) | Settings > Claude accounts | none |
 | Runaway guard: assistant steps in one turn | 300 | `YAK_MAX_TURNS` | `max_turns` |
 | Runaway guard: wall clock per turn, minutes | 240 | `YAK_THREADS_TURN_WALL_CLOCK_MINUTES` | `threads.turn_wall_clock_minutes` |

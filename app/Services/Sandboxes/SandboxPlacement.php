@@ -1,0 +1,250 @@
+<?php
+
+namespace App\Services\Sandboxes;
+
+use App\DataTransferObjects\SandboxReference;
+use App\Enums\SandboxServerState;
+use App\Enums\TaskMode;
+use App\Enums\TaskStatus;
+use App\Jobs\Middleware\LimitsConcurrentSetups;
+use App\Models\Repository;
+use App\Models\SandboxServer;
+use App\Models\YakTask;
+use App\Services\Threads\SandboxCapacity;
+use Closure;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Cache;
+
+/**
+ * Chooses the server of a PR review and counts the places of reviews and repository setups. It shares the
+ * lock of the thread sandboxes, so two starts never take the same place.
+ */
+class SandboxPlacement
+{
+    /** The waiting setups: task id to the time its mark ends. Read and written under the lock only. */
+    private const string WAITING_SETUPS_KEY = 'sandbox-placement:waiting-setups';
+
+    /** Each refusal renews the mark. */
+    private const int WAITING_SETUP_MINUTES = 30;
+
+    /** The number of queue workers, so a runner without a limit still gets a share of a burst. */
+    private const int WORKERS = 8;
+
+    /** Longer than the day a review job may wait and retry, so a review tries each runner at most once. */
+    private const int AVOID_HOURS = 25;
+
+    public function __construct(
+        private readonly SandboxServers $servers,
+        private readonly TemplateCopies $copies,
+        private readonly SandboxCapacity $capacity,
+    ) {}
+
+    /** Writes the chosen server to the task. Null when every server that may take it is full. */
+    public function placeReview(YakTask $task, Repository $repository): ?string
+    {
+        return $this->locked(function () use ($task, $repository): ?string {
+            $server = $this->bestRunner($task, $repository);
+
+            if ($server === null && $this->hasLocalReviewPlace($task)) {
+                $server = SandboxReference::LOCAL;
+            }
+
+            if ($server !== null) {
+                $task->forceFill(['sandbox_host' => $server])->saveQuietly();
+            }
+
+            return $server;
+        });
+    }
+
+    /** The same question without the lock. It takes no place, so the answer can be old a moment later. */
+    public function hasReviewPlace(YakTask $task, Repository $repository): bool
+    {
+        return $this->hasLocalReviewPlace($task) || $this->bestRunner($task, $repository) !== null;
+    }
+
+    /** A setup that gets no place keeps reviews off the main server, so the next free place is its own. */
+    public function placeSetup(YakTask $task): bool
+    {
+        return $this->locked(function () use ($task): bool {
+            $waiting = $this->waitingSetups();
+            unset($waiting[$task->id]);
+
+            $hasPlace = $this->hasLocalPlace($task);
+
+            if (! $hasPlace) {
+                $waiting[$task->id] = now()->addMinutes(self::WAITING_SETUP_MINUTES)->getTimestamp();
+            }
+
+            Cache::put(self::WAITING_SETUPS_KEY, $waiting, now()->addMinutes(self::WAITING_SETUP_MINUTES));
+
+            if (! $hasPlace) {
+                return false;
+            }
+
+            return $task->forceFill(['sandbox_host' => SandboxReference::LOCAL])->saveQuietly();
+        }) ?? false;
+    }
+
+    /** This task does not go to this server again. */
+    public function avoid(YakTask $task, string $server): void
+    {
+        Cache::put($this->avoidKey($task, $server), true, now()->addHours(self::AVOID_HOURS));
+    }
+
+    /** The reviews and setups that run on the server. A task without a host has no place yet. */
+    public function oneShotCount(string $server, ?YakTask $except = null): int
+    {
+        return YakTask::query()
+            ->withoutGlobalScopes()
+            ->whereIn('mode', [TaskMode::Review, TaskMode::Setup])
+            ->where('status', TaskStatus::Running)
+            ->where('sandbox_host', $server)
+            ->when($except !== null, fn (Builder $query) => $query->whereKeyNot($except?->id))
+            ->count();
+    }
+
+    /**
+     * The running PR reviews of each server that has one, in one query for all of them.
+     *
+     * @return array<string, int>
+     */
+    public function reviewCounts(): array
+    {
+        /** @var array<string, int> */
+        return YakTask::query()
+            ->withoutGlobalScopes()
+            ->where('mode', TaskMode::Review)
+            ->where('status', TaskStatus::Running)
+            ->whereNotNull('sandbox_host')
+            ->pluck('sandbox_host')
+            ->countBy()
+            ->all();
+    }
+
+    /**
+     * Null when the lock stays taken: there is no place now, and the caller asks again later.
+     *
+     * @template TResult
+     *
+     * @param  Closure(): TResult  $take
+     * @return TResult|null
+     */
+    private function locked(Closure $take): mixed
+    {
+        try {
+            return Cache::lock('sandbox-places', 30)->block(20, $take);
+        } catch (LockTimeoutException) {
+            return null;
+        }
+    }
+
+    /** @return array<int, int> */
+    private function waitingSetups(): array
+    {
+        /** @var array<int, int> $waiting */
+        $waiting = Cache::get(self::WAITING_SETUPS_KEY, []);
+
+        return array_filter($waiting, fn (int $until): bool => $until > now()->getTimestamp());
+    }
+
+    private function hasLocalReviewPlace(YakTask $task): bool
+    {
+        return ! $this->isSetupWaiting() && $this->hasLocalPlace($task);
+    }
+
+    /**
+     * A mark counts only while its task still waits, so a cancelled or failed setup blocks nobody. It does not
+     * count either while LimitsConcurrentSetups holds that setup back: it could not take the place it keeps free.
+     */
+    private function isSetupWaiting(): bool
+    {
+        $waiting = $this->waitingSetups();
+
+        return $waiting !== [] && $this->setUpRepositoryCount() < LimitsConcurrentSetups::MAX_RUNNING && YakTask::query()
+            ->withoutGlobalScopes()
+            ->whereKey(array_keys($waiting))
+            ->where(fn (Builder $query) => $query
+                ->where('status', TaskStatus::Pending)
+                ->orWhere(fn (Builder $unplaced) => $unplaced
+                    ->where('status', TaskStatus::Running)
+                    ->where(fn (Builder $host) => $host->whereNull('sandbox_host')->orWhere('sandbox_host', '!=', SandboxReference::LOCAL))))
+            ->exists();
+    }
+
+    /** The repositories whose setup has its place. One that is only asking does not count yet. */
+    private function setUpRepositoryCount(): int
+    {
+        return YakTask::query()
+            ->withoutGlobalScopes()
+            ->where('mode', TaskMode::Setup)
+            ->where('status', TaskStatus::Running)
+            ->where('sandbox_host', SandboxReference::LOCAL)
+            ->distinct()
+            ->count('repo');
+    }
+
+    /** The task is Running already when it asks, so it does not count itself. */
+    private function hasLocalPlace(YakTask $task): bool
+    {
+        return $this->oneShotCount(SandboxReference::LOCAL, $task) < (int) config('yak.sandbox.one_shot_places');
+    }
+
+    /** The allowed runner with the least load. Equal runners go by name. */
+    private function bestRunner(YakTask $task, Repository $repository): ?string
+    {
+        $runners = SandboxServer::query()
+            ->where('name', '!=', SandboxReference::LOCAL)
+            ->where('state', SandboxServerState::Active)
+            ->where('accepts_reviews', true)
+            ->orderBy('name')
+            ->get();
+
+        $best = null;
+        $bestScore = INF;
+
+        foreach ($runners as $runner) {
+            $score = $this->score($runner, $task, $repository);
+
+            if ($score !== null && $score < $bestScore) {
+                [$best, $bestScore] = [$runner->name, $score];
+            }
+        }
+
+        return $best;
+    }
+
+    /** How full the runner is, or null when it may not take this review. */
+    private function score(SandboxServer $runner, YakTask $task, Repository $repository): ?float
+    {
+        $server = $runner->name;
+        $reading = $this->servers->reading($server);
+
+        if ($reading === null || $this->servers->isPaused($server) || Cache::has($this->avoidKey($task, $server))) {
+            return null;
+        }
+
+        $count = $this->oneShotCount($server, $task);
+
+        if ($runner->review_cap !== null && $count >= $runner->review_cap) {
+            return null;
+        }
+
+        if (! $this->capacity->hasRoom($reading) || $this->copies->sourceFor($repository, $server) === null) {
+            return null;
+        }
+
+        // A runner writes its own reading, so no number in it is safe to divide by.
+        return max(
+            $count / ($runner->review_cap ?? self::WORKERS),
+            $reading->load1 / max(1, $reading->cpuThreads),
+            ($reading->memoryTotal - $reading->memoryAvailable) / max(1, $reading->memoryTotal),
+        );
+    }
+
+    private function avoidKey(YakTask $task, string $server): string
+    {
+        return "sandbox-placement:avoid:{$task->id}:{$server}";
+    }
+}

@@ -475,7 +475,7 @@ See [Repositories](repositories.md#re-running-setup).
 
 ## Add a sandbox server
 
-An additional server, called a runner, only runs sandboxes. The app, the database and every secret of the app stay on the main server. The current version links a runner and lets the app reach it, but does not place new sandboxes there yet.
+An additional server, called a runner, only runs sandboxes. The app, the database and every secret of the app stay on the main server. Yak runs PR reviews there. Every other sandbox stays on the main server. A runner does get what a review needs: the code, the values you give to sandboxes, and GitHub tokens that only read and end after an hour. For a private repository those tokens reach every repository of the installation that is not public. A review also takes its answer from the runner, and that answer can approve a pull request where you allow it. So use only a machine that you control.
 
 ### What it needs
 
@@ -547,7 +547,7 @@ A runner that fails is left out of the rest of the run; the main server and the 
   incus network delete yak-sandbox
   ```
 
-- Remove: delete the runner from the inventory and its password from the vault, then run the full playbook. The main server stops trusting it and closes its ports to it. The runner itself is not cleaned up. It still holds copies of the templates of your repositories, private ones included, with their checked-out code, so wipe it before you give it up or use it for something else. The copies also hold the values of `agent_extra_env`, the MCP config and the Docker registry login, so replace those tokens if you do not trust the machine any more.
+- Remove: delete the runner from the inventory and its password from the vault, then run the full playbook. The main server stops trusting it and closes its ports to it. The runner itself is not cleaned up. It still holds copies of the templates of your repositories, private ones included, with their checked-out code, so wipe it before you give it up or use it for something else. The copies also hold the values of `agent_extra_env`, the MCP config and the Docker registry login, so replace those tokens if you do not trust the machine any more. The GitHub tokens of its last reviews end by themselves within an hour.
 - Then delete the keys that the removed runner left in Redis. This is good practice, and a must if the runner filled Redis: its keys stay and Redis keeps refusing writes. On the main server, with the name of the runner in the last line:
 
   ```bash
