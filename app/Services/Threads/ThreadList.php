@@ -347,10 +347,25 @@ class ThreadList
             ->orderByDesc('id')
             ->limit(ErrorFixes::LIMIT)
             ->get()
-            ->each(function (Thread $root) use ($user): void {
-                $root->setRelation('errorOwner', $root->owner);
-                self::showAsOwnedBy($root, $user);
-            });
+            ->each(fn (Thread $root) => self::showErrorAsOwnedBy($root, $user));
+    }
+
+    private static function showErrorAsOwnedBy(Thread $root, User $user): void
+    {
+        $root->setRelation('errorOwner', $root->owner);
+        self::showAsOwnedBy($root, $user);
+    }
+
+    /**
+     * Whether the Error fixes page puts this open thread under "Nothing to merge" now, also while its close is queued.
+     */
+    public static function hasNothingToMerge(Thread $thread, User $user): bool
+    {
+        $roots = self::rootsQuery($user, 'open')->whereKey($thread->id)->with('owner:id,name')->get()
+            ->each(fn (Thread $root) => self::showErrorAsOwnedBy($root, $user));
+        $built = self::errorFixRows([], collect(), $user, self::rows($roots, $user, withSidebarExtras: true), $roots);
+
+        return ($built[0]['section'] ?? null) === ErrorFixSection::Nothing->value;
     }
 
     /**

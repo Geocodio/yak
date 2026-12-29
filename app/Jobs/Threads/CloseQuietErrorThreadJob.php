@@ -6,6 +6,7 @@ use App\Exceptions\ThreadActionRefused;
 use App\Models\ActionRun;
 use App\Models\Thread;
 use App\Services\Threads\ThreadFamilyWork;
+use App\Services\Threads\ThreadList;
 
 /**
  * Closes one of the error threads that a person closed together. They did not look at each thread, so one that has work
@@ -22,6 +23,11 @@ class CloseQuietErrorThreadJob extends CloseThreadJob
             $familyWork->isKeptOpenAfterMerge($thread) => 'More work is planned.',
             default => $familyWork->reasonToStayOpen($thread),
         };
+
+        // The rule of the page itself, for all that can come up while the close waits, such as a held step or a paused turn.
+        if ($reason === null && $thread->isOpen() && ($run->startedBy === null || ! ThreadList::hasNothingToMerge($thread, $run->startedBy))) {
+            $reason = 'Something in it needs a look.';
+        }
 
         if ($reason !== null) {
             throw new ThreadActionRefused('has_work', $reason . ' The thread stays open.');

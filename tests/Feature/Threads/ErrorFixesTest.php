@@ -312,6 +312,12 @@ test('a thread that changed when its turn to close comes stays open', function (
     'claimed by a teammate' => [fn (Thread $thread, object $test) => $thread->update(['owner_user_id' => $test->priya->id]), 'Somebody else claimed this thread. The thread stays open.'],
     'a pull request' => [fn (Thread $thread) => withFix($thread), 'A pull request is still open. The thread stays open.'],
     'planned work' => [fn (Thread $thread) => $thread->update(['remaining_work' => 'the second import']), 'More work is planned. The thread stays open.'],
+    'a held step' => [fn (Thread $thread) => StepHold::factory()->create(['thread_id' => $thread->id]), 'Something in it needs a look. The thread stays open.'],
+    'a connection' => [fn (Thread $thread) => ThreadConnectionRequest::factory()->create(['thread_id' => $thread->id]), 'Something in it needs a look. The thread stays open.'],
+    'a paused turn' => [fn (Thread $thread) => TaskRun::query()->where('thread_id', $thread->id)->update(['turn_state' => TurnState::StoppedByGuard]), 'Something in it needs a look. The thread stays open.'],
+    'a move to a computer' => [fn (Thread $thread) => $thread->update(['owner_side' => ThreadOwnerSide::Device]), 'Something in it needs a look. The thread stays open.'],
+    'a held step in a sub-thread' => [fn (Thread $thread) => StepHold::factory()->create(['thread_id' => Thread::factory()->child($thread)->create()->id]), 'Something in it needs a look. The thread stays open.'],
+    'a close by hand' => [fn (Thread $thread) => $thread->update(['status' => ThreadStatus::Closed]), null],
 ]);
 
 test('many threads close one in each turn of the queue, and the ones that wait stay out of the list', function () {
