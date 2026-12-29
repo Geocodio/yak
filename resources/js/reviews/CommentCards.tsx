@@ -23,6 +23,9 @@ export function draftCommentState({ state, place }: Pick<DraftComment, 'state' |
     if (state === 'failed') {
         return 'Not saved';
     }
+    if (state === 'delete_failed') {
+        return 'Not deleted';
+    }
     if (isAuthor) {
         return 'Only you see it';
     }
@@ -34,9 +37,19 @@ export function draftCommentState({ state, place }: Pick<DraftComment, 'state' |
 export function DraftCard({ comment, label }: { comment: DraftComment; label?: string }) {
     const { draft, headSha, pull } = useReview();
     const [isEditing, setIsEditing] = useState(false);
+    const hasFailed = comment.state === 'failed' || comment.state === 'delete_failed';
+    const tryAgain = () => {
+        if (comment.state === 'delete_failed') {
+            draft.removeComment(comment);
+        } else if (draft.refused > 0) {
+            draft.retry();
+        } else {
+            draft.changeComment(comment, comment.body, headSha);
+        }
+    };
 
     return (
-        <article className={cn(CARD, comment.state === 'failed' && 'bg-fail-soft')} aria-label="Your comment" data-testid="review-draft-comment" data-state={comment.state}>
+        <article className={cn(CARD, hasFailed && 'bg-fail-soft')} aria-label="Your comment" data-testid="review-draft-comment" data-state={comment.state}>
             <header className="flex items-center gap-2 text-[12px] text-muted">
                 {comment.state === 'saving' && <Spinner size="sm" />}
                 <span className="min-w-0 flex-1">{label !== undefined && <><span className="font-medium">{label}</span> · </>}{draftCommentState(comment, pull.isAuthor)}</span>
@@ -65,10 +78,10 @@ export function DraftCard({ comment, label }: { comment: DraftComment; label?: s
             ) : (
                 <p className="m-0 mt-1 whitespace-pre-wrap wrap-anywhere">{comment.body}</p>
             )}
-            {comment.state === 'failed' && !isEditing && (
+            {hasFailed && !isEditing && (
                 <div className="mt-2 flex flex-wrap items-center gap-2" role="alert">
                     <span className="min-w-0 flex-1 text-fail">{comment.error ?? 'GitHub did not take this comment.'}</span>
-                    <Button onClick={() => (draft.refused > 0 ? draft.retry() : draft.changeComment(comment, comment.body, headSha))}>Try again</Button>
+                    <Button onClick={tryAgain}>Try again</Button>
                 </div>
             )}
         </article>

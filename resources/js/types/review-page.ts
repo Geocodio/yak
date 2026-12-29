@@ -47,7 +47,7 @@ export type ReviewedPull = {
     threads: ReviewThread[];
 };
 
-export type DraftComment = { id: string; place: string; startLine: number | null; body: string; quote: string | null; state: 'saved' | 'saving' | 'failed' | 'kept'; error: string | null };
+export type DraftComment = { id: string; place: string; startLine: number | null; body: string; quote: string | null; state: 'saved' | 'saving' | 'failed' | 'delete_failed' | 'kept'; error: string | null };
 
 /** `viewed` holds only the files with a mark: `changed` is a file with new changes since the person viewed it. */
 export type ReviewDraft = { comments: DraftComment[]; viewed: Record<string, 'viewed' | 'changed'>; viewedError: string | null; selfReview: { sha: string; at: string } | null };

@@ -41,7 +41,7 @@ export function applyChanges(draft: ReviewDraft, changes: DraftChange[]): Review
         }
 
         if (change.kind === 'delete') {
-            const comments = change.error === undefined ? current.comments.filter(({ id }) => id !== change.id) : current.comments.map((comment) => (comment.id === change.id ? { ...comment, state: 'failed' as const, error: change.error ?? null } : comment));
+            const comments = change.error === undefined ? current.comments.filter(({ id }) => id !== change.id) : current.comments.map((comment) => (comment.id === change.id ? { ...comment, state: 'delete_failed' as const, error: change.error ?? null } : comment));
 
             return { ...current, comments };
         }

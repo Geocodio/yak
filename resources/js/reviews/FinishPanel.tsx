@@ -38,7 +38,7 @@ function CommentList({ comments }: { comments: DraftComment[] }) {
                     <div className="min-w-0 flex-1">
                         <p className="m-0 truncate text-[12px] font-medium text-muted">{placeLabel(comment.place, comment.startLine)}</p>
                         <p className="m-0 line-clamp-3 whitespace-pre-wrap wrap-anywhere">{comment.body}</p>
-                        <p className={cn('m-0 text-[12px] text-muted', comment.state === 'failed' && 'text-fail')}>{comment.error ?? draftCommentState(comment, pull.isAuthor)}</p>
+                        <p className={cn('m-0 text-[12px] text-muted', comment.error !== null && 'text-fail')}>{comment.error ?? draftCommentState(comment, pull.isAuthor)}</p>
                     </div>
                     <IconButton label={`Delete the comment on ${placeLabel(comment.place, comment.startLine)}`} onClick={() => draft.removeComment(comment)}>
                         <X size={14} aria-hidden />
