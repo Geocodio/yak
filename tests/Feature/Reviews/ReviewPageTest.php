@@ -19,6 +19,9 @@ use App\Models\User;
 use App\Services\Linear\LinearTickets;
 use App\Services\Remote\ActionRuns;
 use App\Services\Threads\ThreadMessageSender;
+use GuzzleHttp\Psr7\Response;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\Response as ClientResponse;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Tests\Support\FakeReviewGitHub;
@@ -72,16 +75,24 @@ it('counts the last run of a check, and each of two checks that only share a nam
     expect(array_column(app(GitHubReviewsAsPerson::class)->pullRequest($this->jane, 'acme/api', 7)['checks'], 'state'))->toBe(['passing', 'failing', 'failing', 'passing']);
 });
 
-it('shows what changed since a commit, and says when a force push took that commit away', function (bool $isPartOfBranch): void {
+it('shows what changed since a commit, and says when a force push took that commit away', function (bool $isPartOfBranch, ?int $status): void {
     $app = $this->mock(AppService::class);
-    $app->shouldReceive('isAncestor')->andReturn($isPartOfBranch);
+    $status === null
+        ? $app->shouldReceive('isAncestor')->andReturn($isPartOfBranch)
+        : $app->shouldReceive('isAncestor')->andThrow(new RequestException(new ClientResponse(new Response($status))));
     $app->shouldReceive('compareForReview')->andReturn(['commits' => [], 'files' => [changedFile('since.php')], 'isTruncated' => false]);
 
     $data = readTwice('reviews.files', ['head' => $this->head, 'base' => 'main', 'from' => $this->older])['data'];
 
     expect($data['isRewritten'])->toBe(! $isPartOfBranch)
         ->and(array_column($data['files'], 'path'))->toBe($isPartOfBranch ? ['since.php'] : []);
-})->with([true, false]);
+})->with(['still part of the branch' => [true, null], 'on another line of history' => [false, null], 'gone from GitHub' => [false, 404]]);
+
+it('takes a server error of GitHub for no force push', function (): void {
+    $this->mock(AppService::class)->shouldReceive('isAncestor')->andThrow(new RequestException(new ClientResponse(new Response(502))));
+
+    expect(readTwice('reviews.files', ['head' => $this->head, 'base' => 'main', 'from' => $this->older]))->toMatchArray(['state' => 'unreachable', 'data' => null]);
+});
 
 it('reads no file outside of the repository', function (string $path): void {
     $this->getJson(route('reviews.content', ['acme/api', 7, 'head' => $this->head, 'path' => $path]))->assertJsonValidationErrors('path');
