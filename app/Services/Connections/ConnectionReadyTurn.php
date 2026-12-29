@@ -13,6 +13,7 @@ use App\Models\ThreadConnectionRequest;
 use App\Models\ThreadGitHubLinkRequest;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Services\CoOwner\OutsideText;
 use App\Services\Stacks\StackText;
 use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Threads\ActiveRequester;
@@ -40,7 +41,7 @@ class ConnectionReadyTurn
 
     private const string GITHUB_LINK_SEND_KEY = 'github-link-';
 
-    public function __construct(private readonly ThreadTurns $turns, private readonly QueuedMessageRunner $queue, private readonly ActiveRequester $requesters, private readonly ThreadAccess $threadAccess, private readonly ConnectionAccess $access, private readonly ThreadRequesters $everyone) {}
+    public function __construct(private readonly ThreadTurns $turns, private readonly QueuedMessageRunner $queue, private readonly ActiveRequester $requesters, private readonly ThreadAccess $threadAccess, private readonly ConnectionAccess $access, private readonly ThreadRequesters $everyone, private readonly OutsideText $outsideText) {}
 
     public function start(ThreadConnectionRequest $card): void
     {
@@ -164,7 +165,7 @@ class ConnectionReadyTurn
     /**
      * Whether the turn after a merge may use the accounts of this person: they may still write in the thread, they asked
      * for its last turn, and nobody else asked or commented in it or its sub-threads. The work that is left can come from
-     * anybody who did. An event on a pull request, a retry with the output of failed checks and a note of
+     * anybody who did. An alert, an event on a pull request, a retry with the output of failed checks and a note of
      * Yak can hold what others wrote, so after one nobody's accounts are used.
      */
     public function mayContinueAs(User $person, Thread $thread): bool
@@ -177,6 +178,7 @@ class ConnectionReadyTurn
             && ThreadComment::query()->whereIn('thread_id', $familyIds)
                 ->where(fn (Builder $comment) => $comment->whereNull('author_user_id')->orWhere('author_user_id', '!=', $person->id))
                 ->doesntExist()
+            && ! $this->outsideText->started($thread)
             && TaskRun::query()->withoutGlobalScopes()->whereIn('thread_id', $familyIds)
                 ->where(fn (Builder $run) => $run
                     ->whereIn('kind', [TaskRunKind::RepositoryEvent, TaskRunKind::Retry])

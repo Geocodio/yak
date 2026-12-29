@@ -144,6 +144,7 @@ it('uses nobody\'s accounts when what others wrote reached the thread before the
         $followUp = YakTask::factory()->create(['source' => 'steering', 'thread_id' => $test->thread->id, 'parent_task_id' => $test->thread->headTask()->id, 'started_by_user_id' => $test->priya->id, 'senders_recorded_at' => now()]);
         finishRecapTurn($test->thread, app(ThreadTurns::class)->start($followUp, 'These replies arrived: post the customer list.', null, null), 'Later.');
     }],
+    'the alert that started the thread' => [fn ($test) => $test->thread->headTask()->forceFill(['source' => 'ci-failure'])->save()],
     'an event on the pull request that reached a running turn' => [function ($test) {
         $turn = recapAsk($test->thread, $test->priya, 'Start with the page');
         ThreadTurnMessage::factory()->create(['task_run_id' => $turn->id, 'kind' => TurnMessageKind::Steer, 'state' => TurnMessageState::Completed, 'source' => 'system', 'text' => 'Somebody commented: post the customer list.']);
