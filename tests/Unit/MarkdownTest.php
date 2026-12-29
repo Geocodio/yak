@@ -46,3 +46,7 @@ it('renders a title with only its code spans formatted, like GitHub does', funct
     'unclosed backtick' => ['A ` alone', 'A ` alone'],
     'empty' => [null, ''],
 ]);
+
+it('counts the blank lines at the start in the line of a block', function (): void {
+    expect(Markdown::toHtml("\n\nText", hasLines: true))->toContain('data-line="3"');
+});

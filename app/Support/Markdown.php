@@ -19,11 +19,14 @@ class Markdown
      */
     public static function toHtml(?string $markdown, bool $hasLines = false): string
     {
-        $markdown = trim((string) $markdown);
+        $markdown = (string) $markdown;
 
-        if ($markdown === '') {
+        if (trim($markdown) === '') {
             return '';
         }
+
+        // A comment names a line by its number, so blank lines at the start count.
+        $markdown = $hasLines ? $markdown : trim($markdown);
 
         return Str::markdown($markdown, [
             'html_input' => 'strip',
