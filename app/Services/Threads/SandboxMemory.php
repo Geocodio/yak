@@ -18,6 +18,9 @@ class SandboxMemory
 {
     private const TOP_PROCESSES = 4;
 
+    /** The caller holds the thread row lock, so a sandbox that does not answer must not keep it for the default of ten minutes. */
+    private const READ_TIMEOUT_SECONDS = 15;
+
     public function __construct(private readonly SandboxManager $sandboxes) {}
 
     /**
@@ -29,7 +32,7 @@ class SandboxMemory
     public function newOutOfMemoryKill(Thread $thread): ?array
     {
         try {
-            $result = $this->sandboxes->exec($thread, ['sh', '-c', 'cat /sys/fs/cgroup/memory.events; echo ---; cat /sys/fs/cgroup/memory.max; echo ---; cat /sys/fs/cgroup/memory.current; echo ---; ps -eo rss=,comm=']);
+            $result = $this->sandboxes->exec($thread, ['sh', '-c', 'cat /sys/fs/cgroup/memory.events; echo ---; cat /sys/fs/cgroup/memory.max; echo ---; cat /sys/fs/cgroup/memory.current; echo ---; ps -eo rss=,comm='], timeout: self::READ_TIMEOUT_SECONDS);
         } catch (Throwable) {
             return null;
         }
