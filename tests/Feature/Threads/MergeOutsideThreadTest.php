@@ -271,3 +271,19 @@ it('neither replaces nor takes over the merge of somebody who cannot see the thr
 
     expect($theirs->refresh()->state)->toBe('armed');
 });
+
+it('still replaces and cancels the merge a person asked for before a thread held the pull request', function () {
+    [$thread, $priya] = outsideMergeWorld();
+    askOutsideMerge($thread, $priya, ['number' => 42]);
+    $early = ArmedMerge::query()->sole();
+    ThreadRepository::factory()->for(Thread::factory()->create(['repo' => 'acme/api']))->withPullRequest(42)->create(['repo' => 'acme/api', 'pull_request_url' => 'https://github.com/acme/api/pull/42', 'pull_request_head_sha' => 'fed456abc']);
+
+    expect(askOutsideMerge($thread, $priya, ['number' => 42, 'cancel' => true])->isError())->toBeFalse()
+        ->and($early->refresh()->state)->toBe('cancelled');
+
+    $early->update(['state' => 'armed']);
+    askOutsideMerge($thread, $priya, ['number' => 42]);
+
+    expect($early->refresh()->reason)->toBe('replaced')
+        ->and(ArmedMerge::query()->open()->count())->toBe(1);
+});

@@ -53,7 +53,13 @@ class ArmedMerges
 
         $waitsForReview = false;
 
-        foreach (ArmedMerge::query()->open()->ofPullRequest($row)->when($isOutside, fn ($query) => $query->askedBy($thread, $user))->get() as $previous) {
+        $replaced = $this->askedBy($row, $thread, $user);
+
+        if (! $isOutside) {
+            $replaced = $replaced->concat(ArmedMerge::query()->open()->ofPullRequest($row)->get())->unique('id');
+        }
+
+        foreach ($replaced as $previous) {
             // A merge that goes on with the next push keeps waiting for the review it waited for.
             $waitsForReview = $waitsForReview || ($headSha === null && $previous->waits_for_review);
             $keepsOpen ??= $previous->keeps_open;
@@ -88,6 +94,18 @@ class ArmedMerges
         if ($armed->isOpen()) {
             $this->move($armed, 'cancelled', 'by_person', null, $by, notify: false);
         }
+    }
+
+    /**
+     * The open merges of the pull request that this thread or person asked for, also from before a thread held it.
+     *
+     * @return Collection<int, ArmedMerge>
+     */
+    public function askedBy(ThreadRepository $row, Thread $thread, User $person): Collection
+    {
+        return collect([$row, ArmedMerge::rowWithoutThread($row->repo, (int) $row->pull_request_number)])
+            ->flatMap(fn (ThreadRepository $named) => ArmedMerge::query()->open()->ofPullRequest($named)->askedBy($thread, $person)->get())
+            ->unique('id')->values();
     }
 
     /**

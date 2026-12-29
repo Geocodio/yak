@@ -73,11 +73,11 @@ class MergePullRequest extends YakTool
         $label = ($isOutside ? Repository::githubNameFor($row->repo) : '') . "#{$row->pull_request_number}";
 
         if ($request->get('cancel') === true) {
-            $armed = $isOutside ? ArmedMerge::query()->open()->ofPullRequest($row)->askedBy($thread, $person)->latest('id')->first() : null;
+            $cancelled = $isOutside
+                ? $this->armedMerges->askedBy($row, $thread, $person)->each(fn (ArmedMerge $armed) => $this->armedMerges->cancel($armed, $person))->count()
+                : $this->armedMerges->cancelAll($row, $person);
 
-            if ($armed !== null) {
-                $this->armedMerges->cancel($armed, $person);
-            } elseif ($isOutside || $this->armedMerges->cancelAll($row, $person) === 0) {
+            if ($cancelled === 0) {
                 throw new ToolRefused('No merge of that pull request is waiting.');
             }
 
