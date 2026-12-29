@@ -46,6 +46,7 @@ use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadDriver;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
+use App\Services\Threads\TurnFinisher;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -624,6 +625,34 @@ test('a server that just went away does not count as one that lost the sandbox',
     ['Error: Get "https://10.9.0.2:8443": connection refused', ThreadSandboxState::Running],
     ['Error: Instance not found', ThreadSandboxState::Destroyed],
 ]);
+
+test('a turn that ends while its server is silent leaves its files to a later job', function (): void {
+    [$thread, $run] = busyThreadOn();
+    goesSilent();
+    $events = [];
+
+    app(TurnFinisher::class)->finish($thread, $run, TurnState::Completed, $events);
+    app(TurnFinisher::class)->dispatch($events);
+
+    Queue::assertPushed(CollectTurnArtifactsJob::class, fn (CollectTurnArtifactsJob $job): bool => $job->taskRunId === $run->id);
+});
+
+test('a restart after a memory stop waits for the server', function (): void {
+    [$thread, $run] = busyThreadOn(attributes: ['runner_state' => RunnerState::None, 'oom_restart' => ['memory_limit' => null, 'note' => 'Go on.', 'occurrence' => 1]]);
+    goesSilent();
+
+    app(RunnerRecovery::class)->finishOutOfMemoryRestart($thread->id);
+
+    expect($thread->fresh()->oom_restart)->not->toBeNull()
+        ->and($run->fresh()->turn_state)->toBe(TurnState::Running);
+
+    returns();
+    app(RunnerRecovery::class)->finishOutOfMemoryRestart($thread->id);
+
+    expect($thread->fresh()->oom_restart)->toBeNull()
+        ->and($run->fresh()->turn_state)->toBe(TurnState::Running)
+        ->and(saidToRunners($thread, 'start_runner'))->toHaveCount(1);
+});
 
 test('files of a turn that ended before the silence are collected when the server is back', function (): void {
     [$thread, $run] = busyThreadOn();

@@ -5,6 +5,8 @@ use App\DataTransferObjects\AgentRunResult;
 use App\DataTransferObjects\SandboxWake;
 use App\Enums\TaskStatus;
 use App\Enums\TurnState;
+use App\Exceptions\SandboxCommandFailed;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Jobs\AfterTurn\FinishThreadTurnJob;
 use App\Models\Repository;
 use App\Models\TaskRun;
@@ -202,3 +204,26 @@ it('keeps the wait while it cannot start, and ends it when it fails for good', f
 
     expect($run->refresh()->saving_since)->toBeNull();
 });
+
+it('waits for a server that went silent, and gives a failed command there one more try', function (Closure $failure, bool $isSilent) {
+    fakeAfterTurnCollaborators();
+    [, $run, $thread] = endedTurn();
+    $thread->update(['sandbox_host' => 'runner-1']);
+    RecordingFinishJob::$throws = $failure();
+
+    $try = function () use ($run): RecordingFinishJob {
+        $job = (new RecordingFinishJob($run->id))->withFakeQueueInteractions();
+        app()->call([$job, 'handle']);
+
+        return $job;
+    };
+
+    $try()->assertReleased(60);
+    expect(RecordingFinishJob::$events)->not->toContain('reportFailure:boom', 'afterTurn');
+
+    $isSilent ? $try()->assertReleased(60) : $try()->assertNotReleased();
+    expect(in_array('reportFailure:boom', RecordingFinishJob::$events, true))->toBe(! $isSilent);
+})->with([
+    'silent' => [fn () => SandboxServerUnreachable::named('runner-1'), true],
+    'a failed command' => [fn () => new SandboxCommandFailed('boom'), false],
+]);
