@@ -15,6 +15,13 @@ require_once __DIR__ . '/../../vendor/autoload.php';
 
 const ROOT = __DIR__ . '/../..';
 
+/** Ends the script as failed: exit() with a text would report success. */
+function stop(string $message): never
+{
+    fwrite(STDERR, $message);
+    exit(1);
+}
+
 /**
  * Splits `path path --name=value --flag` into paths and options.
  *

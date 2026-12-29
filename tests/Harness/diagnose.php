@@ -14,7 +14,7 @@ const SLOW_SECONDS = 0.1;
 
 [$paths, $options] = readArguments($argv);
 if ($paths === []) {
-    exit("Name at least one test file or folder.\n");
+    stop("Name at least one test file or folder.\n");
 }
 
 /** @return list<string> */

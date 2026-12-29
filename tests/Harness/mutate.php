@@ -27,10 +27,10 @@ require __DIR__ . '/support.php';
 [$paths, $options] = readArguments($argv);
 $testPaths = array_filter(explode(',', $options['tests'] ?? ''));
 if ($paths === [] || $testPaths === []) {
-    exit("Name the source and --tests=path,path.\n");
+    stop("Name the source and --tests=path,path.\n");
 }
 if (! extension_loaded('pcov')) {
-    exit("Mutation tests need the pcov extension (apt package php8.5-pcov).\n");
+    stop("Mutation tests need the pcov extension (apt package php8.5-pcov).\n");
 }
 ini_set('memory_limit', '2G');
 chdir(ROOT);
@@ -61,7 +61,7 @@ $run->run();
 $timeout = 30 + 2 * (microtime(true) - $start);
 if (! $run->isSuccessful()) {
     unlink($coverageFile);
-    exit("The tests must pass before bugs are planted.\n" . $run->getOutput());
+    stop("The tests must pass before bugs are planted.\n" . $run->getOutput());
 }
 /** @var CodeCoverage $coverage */
 $coverage = require $coverageFile;
@@ -126,7 +126,7 @@ while ($waiting !== [] || $running !== []) {
         }
         if (! $process->isRunning()) {
             if (str_contains($process->getOutput(), 'No tests found')) {
-                exit("The filter found no test for {$mutation->file->getFilename()}:{$mutation->startLine}. Fix testsFor.\n");
+                stop("The filter found no test for {$mutation->file->getFilename()}:{$mutation->startLine}. Fix testsFor.\n");
             }
             $results[$mutation->id] = match (true) {
                 $process->isSuccessful() => 'missed',
