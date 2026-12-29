@@ -105,6 +105,11 @@ class PullRequestSync
         }
 
         $pullRequest = PullRequest::query()->firstOrNew(['repo' => $repository->slug, 'number' => (int) $node['number']]);
+        // A slower read can answer after a newer one was stored, and must not reopen or rewind the pull request.
+        if ($pullRequest->github_updated_at?->greaterThan($node['updatedAt'])) {
+            return false;
+        }
+
         $commits = (int) data_get($node, 'commits.totalCount', 0);
 
         $pullRequest->fill([

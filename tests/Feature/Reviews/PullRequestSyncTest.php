@@ -143,7 +143,7 @@ it('keeps an approval as it was when a comment follows it', function (string $ap
 
 it('keeps the pull requests of a deactivated repository fresh', function (): void {
     $this->repository->update(['is_active' => false]);
-    PullRequest::factory()->create(['repo' => 'api', 'number' => 7]);
+    PullRequest::factory()->create(['repo' => 'api', 'number' => 7, 'github_updated_at' => '2026-01-01T00:00:00Z']);
     answerWithPullRequestNode(githubPullRequestNode(['state' => 'MERGED']));
 
     deliverPullRequestEvent('pull_request', ['action' => 'closed', 'pull_request' => ['number' => 7, 'html_url' => 'https://github.com/acme/api/pull/7', 'head' => ['sha' => 'head', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main']]]);
@@ -158,4 +158,13 @@ it('keeps a pull request open that was stored while the list was read', function
     app(PullRequestSync::class)->syncRepository($this->repository);
 
     expect(PullRequest::query()->sole()->state)->toBe('open');
+});
+
+it('keeps what a newer read stored when a slower one answers late', function (): void {
+    answerWithPullRequestNode(githubPullRequestNode(['state' => 'MERGED', 'updatedAt' => '2026-01-03T00:00:00Z']));
+    app(PullRequestSync::class)->sync($this->repository, 7);
+    answerWithPullRequestNode(githubPullRequestNode());
+    app(PullRequestSync::class)->sync($this->repository, 7);
+
+    expect(PullRequest::query()->sole()->state)->toBe('merged');
 });
