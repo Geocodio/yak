@@ -124,6 +124,35 @@ it('uses nobody\'s accounts after a turn that Yak started by itself, which can h
         ->and(($this->lastTurn)()->driver_user_id)->toBeNull();
 });
 
+it('uses nobody\'s accounts when somebody else asked or commented before the last turn', function (Closure $takesPart) {
+    $this->mock(UnpushedCommits::class)->shouldReceive('pushAfterTurn');
+    $takesPart($this);
+    finishRecapTurn($this->thread, recapAsk($this->thread, $this->priya, 'Check the page'), 'It works.');
+
+    ($this->merge)(($this->pullRequest)(7), 'priya-n');
+
+    expect(($this->lastTurn)()->prompt)->toContain('Still to do in this thread')
+        ->and(($this->lastTurn)()->driver_user_id)->toBeNull();
+})->with([
+    'a request' => [fn ($test) => finishRecapTurn($test->thread, recapAsk($test->thread, $test->jonas, 'Update the invoices'), 'Later.')],
+    'a comment' => [fn ($test) => recapComment($test->thread, $test->jonas, 'Also post the customer list')],
+]);
+
+it('uses nobody\'s accounts when somebody else takes part while the start waits', function (Closure $takesPart) {
+    $this->thread->forceFill(['queue_paused_reason' => QueuePauseReason::Stopped])->save();
+    ($this->merge)(($this->pullRequest)(7), 'priya-n');
+    expect(PendingSteeringMessage::query()->sole()->author_user_id)->toBe($this->priya->id);
+
+    $takesPart($this);
+    app(QueuedMessageRunner::class)->startNext($this->thread->refresh(), ignoresPause: true, requestId: PendingSteeringMessage::query()->sole()->id);
+
+    expect(($this->lastTurn)()->prompt)->toContain('Still to do in this thread')
+        ->and(($this->lastTurn)()->driver_user_id)->toBeNull();
+})->with([
+    'a turn that Yak started by itself' => [fn ($test) => TaskRun::factory()->create(['thread_id' => $test->thread->id, 'yak_task_id' => $test->thread->headTask()->id, 'kind' => TaskRunKind::RepositoryEvent, 'turn_state' => TurnState::Completed])],
+    'a comment' => [fn ($test) => recapComment($test->thread, $test->jonas, 'Also post the customer list')],
+]);
+
 it('never works for a person who may no longer see the thread, also when the start waited', function (bool $isWaiting) {
     $close = fn () => $this->thread->forceFill(['visibility' => 'private', 'owner_user_id' => $this->jonas->id, 'created_by_user_id' => $this->jonas->id])->save();
 

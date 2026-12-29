@@ -6,6 +6,7 @@ use App\DataTransferObjects\TurnSpeaker;
 use App\Models\Connection;
 use App\Models\PendingSteeringMessage;
 use App\Models\Thread;
+use App\Models\ThreadComment;
 use App\Models\ThreadConnectionRequest;
 use App\Models\ThreadGitHubLinkRequest;
 use App\Models\ThreadTurnMessage;
@@ -15,9 +16,11 @@ use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadAccess;
+use App\Services\Threads\ThreadRequesters;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnRequester;
 use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
 /**
@@ -35,7 +38,7 @@ class ConnectionReadyTurn
 
     private const string GITHUB_LINK_SEND_KEY = 'github-link-';
 
-    public function __construct(private readonly ThreadTurns $turns, private readonly QueuedMessageRunner $queue, private readonly ActiveRequester $requesters, private readonly ThreadAccess $threadAccess, private readonly ConnectionAccess $access) {}
+    public function __construct(private readonly ThreadTurns $turns, private readonly QueuedMessageRunner $queue, private readonly ActiveRequester $requesters, private readonly ThreadAccess $threadAccess, private readonly ConnectionAccess $access, private readonly ThreadRequesters $everyone) {}
 
     public function start(ThreadConnectionRequest $card): void
     {
@@ -157,12 +160,18 @@ class ConnectionReadyTurn
     }
 
     /**
-     * Whether the turn after a merge may use the accounts of this person: they may still write in the thread, and its last
-     * turn was theirs. A turn that Yak started by itself can hold what others wrote, so after one nobody's accounts are used.
+     * Whether the turn after a merge may use the accounts of this person: they may still write in the thread, they asked
+     * for its last turn, and nobody else asked or commented in it or its sub-threads. The work that is left can come from
+     * anybody who did. A turn that Yak started by itself can hold what others wrote, so after one nobody's accounts are used.
      */
     public function mayContinueAs(User $person, Thread $thread): bool
     {
-        return $this->threadAccess->canDrive($person, $thread) && $this->requesters->ofLastTurn($thread)?->id === $person->id;
+        return $this->threadAccess->canDrive($person, $thread)
+            && $this->requesters->ofLastTurn($thread)?->id === $person->id
+            && $this->everyone->everyoneWhoAskedIn($thread)->every(fn (array $requester): bool => $requester['user']?->id === $person->id)
+            && ThreadComment::query()->whereIn('thread_id', $this->everyone->familyIds($thread))
+                ->where(fn (Builder $comment) => $comment->whereNull('author_user_id')->orWhere('author_user_id', '!=', $person->id))
+                ->doesntExist();
     }
 
     /**
