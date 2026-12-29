@@ -167,7 +167,7 @@ class AskSessions
 
         $this->streams->command($session->channel(), ['type' => 'turn', 'uuid' => (string) Str::uuid(), 'text' => $review === null ? $this->textFor($person, $session, $message, $isNew) : $this->reviewTextFor($person, $message, $review, $isNew)]);
         AskMessageChanged::dispatch($message->refresh());
-        rescue(fn () => $this->sandboxes->prepareFor($person, $message));
+        rescue(fn () => $this->sandboxes->prepareFor($person, $message, $review['headSha'] ?? null));
 
         return true;
     }

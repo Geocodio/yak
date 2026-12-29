@@ -28,7 +28,7 @@ beforeEach(function (): void {
     $this->headSha = 'aaa111';
     $this->description = "Adds a reminder.\nIt is off by default. ABC-12";
     $this->mock(AppService::class, function ($mock): void {
-        $mock->shouldReceive('getPullRequestOrFail')->andReturnUsing(fn (): array => ['title' => 'Remind people', 'body' => $this->description, 'head' => ['sha' => $this->headSha, 'ref' => 'reminders'], 'base' => ['ref' => 'main']]);
+        $mock->shouldReceive('getPullRequestOrFail')->andReturnUsing(fn (): array => ['title' => 'Remind people', 'body' => $this->description, 'head' => ['sha' => $this->headSha, 'ref' => 'reminders'], 'base' => ['ref' => 'main', 'sha' => 'base000']]);
         $mock->shouldReceive('listCheckRuns')->andReturn([['name' => 'tests', 'conclusion' => 'failure', 'status' => 'completed']]);
         $mock->shouldReceive('getScopedInstallationToken')->andReturn('ghs_readonlytoken');
         $mock->shouldReceive('revokeInstallationToken');
@@ -130,7 +130,8 @@ test('code is read at the head of the pull request, in its own sandbox', functio
     expect($sandbox->pull_request_number)->toBe(7)
         ->and($sandbox->head_sha)->toBe('aaa111')
         ->and($sandbox->repository_id)->toBe($this->repository->id)
-        ->and($scripts[0])->toContain('refs/pull/7/head main');
+        // The commit the session was told about, against the commit of the base: a later push or merge changes neither.
+        ->and($scripts[0])->toEndWith('.git aaa111 base000');
 });
 
 test('a question that fails stays with its reason, and asking again replaces it', function (): void {

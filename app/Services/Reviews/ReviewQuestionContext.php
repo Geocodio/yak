@@ -24,7 +24,7 @@ class ReviewQuestionContext
     public function __construct(private readonly AppService $github, private readonly IssueFetcher $issues) {}
 
     /**
-     * @return array{text: string, headSha: string, baseBranch: string}
+     * @return array{text: string, headSha: string}
      */
     public function of(Repository $repository, int $number): array
     {
@@ -58,7 +58,6 @@ class ReviewQuestionContext
         return [
             'text' => SecretRedactor::redact(implode("\n\n", array_filter($parts))),
             'headSha' => $headSha,
-            'baseBranch' => (string) data_get($pullRequest, 'base.ref', $repository->default_branch),
         ];
     }
 
