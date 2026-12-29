@@ -22,7 +22,6 @@ return [
     'Feature/Artifacts',
     'Feature/Ask',
     'Feature/Auth',
-    'Feature/Automations',
     'Feature/Changelog',
     'Feature/Channels/Drone',
     'Feature/Channels/Email',
