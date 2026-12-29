@@ -1171,10 +1171,32 @@ test('a setup without a free place waits and leaves the old template alone', fun
         ->and($task->fresh()->sandbox_host)->toBeNull()
         ->and($sandbox->invalidatedTemplates)->toBe([])
         ->and($sandbox->createdContainers)->toBe([])
+        ->and($task->fresh()->attempts)->toBe(0)
         ->and($repository->fresh()->setup_status)->toBe('pending')
         ->and(TaskRun::where('yak_task_id', $task->id)->count())->toBe(0)
         ->and(TaskLog::where('yak_task_id', $task->id)->count())->toBe(0);
     $job->assertReleased(30);
+});
+
+test('a retried setup that waited for a place runs, also when an earlier run reached the agent', function () {
+    config()->set('yak.sandbox.one_shot_places', 1);
+    $this->app->instance(IncusSandboxManager::class, new FakeSandboxManager);
+    $review = YakTask::factory()->running()->create(['mode' => TaskMode::Review, 'sandbox_host' => 'local']);
+    Repository::factory()->create(['slug' => 'retried-repo']);
+    $task = YakTask::factory()->pending()->create(['repo' => 'retried-repo', 'mode' => TaskMode::Setup]);
+    TaskLogger::info($task, 'Starting Claude agent');
+    $this->travel(5)->minutes();
+    $agent = (new FakeAgentRunner)->queueException(new AccountSlotUnavailable('busy'));
+    $job = new SetupYakJob($task);
+
+    foreach ([1, 2] as $attempt) {
+        $try = unserialize(serialize($job))->withFakeQueueInteractions();
+        $try->job->attempts = $attempt;
+        $try->handle($agent);
+        expect($task->fresh()->status)->toBe(TaskStatus::Pending)
+            ->and($agent->calls)->toHaveCount($attempt - 1);
+        $review->update(['status' => TaskStatus::Success]);
+    }
 });
 
 test('a setup that waits for the Claude account gives its place back after its sandbox is gone', function () {

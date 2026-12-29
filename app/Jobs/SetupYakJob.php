@@ -484,13 +484,15 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
      * agent budget. `TaskLog` rows are stamped with the attempt they were
      * logged under (see TaskLogger::log()), and 'Starting Claude agent' is
      * logged immediately before `$agent->run()` -- the point past which a
-     * hard kill discards real work rather than an idle queue wait.
+     * hard kill discards real work rather than an idle queue wait. Only
+     * a row since this job was queued counts: a retry by a person is a new job.
      */
     private function agentAlreadyRanOnPreviousAttempt(): bool
     {
         return TaskLog::query()
             ->where('yak_task_id', $this->task->id)
             ->where('message', 'Starting Claude agent')
+            ->where('created_at', '>=', $this->queuedAt->startOfSecond())
             ->exists();
     }
 

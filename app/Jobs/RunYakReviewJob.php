@@ -485,7 +485,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
     private function runOnAnotherServer(string $server, SandboxCommandFailed $fault): void
     {
         // First of all, so that no error below leaves the task Running without a worker.
-        if (! $this->returnToQueue(5)) {
+        if (! $this->returnToQueue(5, isAttempt: true)) {
             return;
         }
 
