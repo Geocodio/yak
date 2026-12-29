@@ -1295,6 +1295,8 @@ class ThreadTurns
             'agent_started_at' => null,
             'started_at' => now(),
             'restart_count' => 0,
+            // No runner is left to wait for Claude, and a stop would take the new one for missing.
+            'claude_wait' => null,
         ])->save();
     }
 

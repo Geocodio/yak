@@ -51,7 +51,7 @@ export async function pickThreadFilter(page: Page, field: string, value: string)
 }
 
 /** Opens a view that has no tab in the thread's header, from the menu of the thread. */
-export async function openFromMenu(page: Page, view: 'files' | 'terminal' | 'agents' | 'review'): Promise<void> {
+export async function openFromMenu(page: Page, view: 'files' | 'agents' | 'review'): Promise<void> {
     await page.getByTestId('thread-menu').click();
     await page.getByTestId(`thread-menu-view-${view}`).click();
     await expect(page.getByTestId(`thread-dock-toggle-${view}`)).toHaveAttribute('aria-pressed', 'true');

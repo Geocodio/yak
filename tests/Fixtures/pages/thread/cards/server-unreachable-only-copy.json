@@ -238,8 +238,8 @@
             "sharedWorkStartedAt": null,
             "preview": {
                 "state": "starting_dev_server",
-                "url": "https://t-ro9hjowrru.yak.example.com/",
-                "host": "t-ro9hjowrru.yak.example.com",
+                "url": "https://t-nmxbakpp9o.yak.example.com/",
+                "host": "t-nmxbakpp9o.yak.example.com",
                 "repoLabel": "acme/app",
                 "canRestore": false,
                 "safariFallback": true,
@@ -248,13 +248,13 @@
                         "threadId": "thread01",
                         "title": "Add rate limit headers",
                         "kind": "general",
-                        "url": "https://t-ro9hjowrru.yak.example.com/",
+                        "url": "https://t-nmxbakpp9o.yak.example.com/",
                         "state": "starting_dev_server",
                         "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
-                                "url": "https://t-ro9hjowrru.yak.example.com/",
+                                "url": "https://t-nmxbakpp9o.yak.example.com/",
                                 "path": "/",
                                 "isDefault": true,
                                 "hasApi": false
@@ -269,7 +269,7 @@
                 "apps": [
                     {
                         "name": "default",
-                        "url": "https://t-ro9hjowrru.yak.example.com/",
+                        "url": "https://t-nmxbakpp9o.yak.example.com/",
                         "path": "/",
                         "isDefault": true,
                         "hasApi": false
@@ -548,6 +548,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "claudeWait": null,
         "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
@@ -607,7 +608,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "b1bbd3c9ffd26e4e4e00e0b404e3583d",
+    "version": "bbcd9035d7ede925c15107f2d37d57e8",
     "sharedProps": [
         "errors",
         "userActionRuns",

@@ -417,6 +417,26 @@ it('neither starts nor counts a runner on a server that does not answer', functi
         ->and($thread->fresh()->runner_restart_at)->not->toBeNull();
 });
 
+it('keeps the planned wait for Claude while the server of the sandbox does not answer', function () {
+    Process::fake();
+    $this->freezeSecond();
+    [$thread, $run] = runningTurnFor(['prompt_uuid' => '00000000-0000-4000-8000-000000000002', 'prompt' => 'Do the thing']);
+    $retryAt = now()->addMinutes(5);
+    $thread->forceFill(['runner_state' => RunnerState::None, 'runner_restart_at' => $retryAt, 'sandbox_container' => 'yak-thread-1', 'sandbox_host' => 'runner-1', 'sandbox_state' => 'running'])->save();
+    $wait = ['cause' => 'overloaded', 'since' => now()->toIso8601String(), 'waits' => 1, 'retryAt' => $retryAt->toIso8601String()];
+    $run->forceFill(['claude_wait' => $wait])->save();
+
+    app(RunnerRecovery::class)->recover($thread);
+    expect($thread->runner_restart_at->equalTo($retryAt))->toBeTrue();
+
+    $this->travelTo($retryAt->copy()->addSecond());
+    app(RunnerRecovery::class)->recover($thread);
+
+    Process::assertNothingRan();
+    expect($thread->runner_restart_at->isFuture())->toBeTrue()
+        ->and($run->fresh()->claude_wait)->toBe($wait);
+});
+
 /**
  * A lost runner whose container stopped as a whole, while the row still says that it runs.
  *

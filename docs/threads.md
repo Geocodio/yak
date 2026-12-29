@@ -67,6 +67,7 @@ An idea is a thread for something you do not know enough about to ask for as a c
 - When the idea is ready, use **Linear ticket** or **Build it** at the top. They show once the idea has a page. Both start from the same text, the shared file `build.md`: the goal, what was decided and tested, what is still open, which repositories it needs and how to check the result. While there is no text, **Write the text** asks Yak for it. An idea that needs more than one build has a text for each, `build-<name>.md`, and both buttons list them.
 - **Linear ticket** shows the text first. **Create ticket** then has Yak make the ticket from exactly that text. When no ticket comes back, **Try again** first looks for one that the last try made. Where Yak cannot create tickets, you can copy the text.
 - **Build it** opens the **New thread** form with the text and the repository it names. Nothing starts until you start it, and the build of a private idea is private unless you change that. A thread starts with at most 10,000 characters, so the form asks you to shorten a longer text. The shared files that the text names, such as a page to follow, come along as attachments, and the form names each file that cannot. The new thread sees nothing else of the idea, and it works like any other thread.
+- Once a build started, the idea shows **1 build** at the top (on a phone in its menu). It lists every build with its state and a link to its thread, also the ones that Yak started when you asked in the talk. **Build it** then offers only the texts that have no build. When all of them have one, **Build again** in the list starts another. A build that closed without a merge stays in the list, and its text can be built again. The list also says when a text changed after its build started.
 - You can also ask in the talk: "build this". Yak then starts a [sub-thread](sub-threads.md) for each build, in the repository it belongs to. It does that only when a person in the idea asks for it. Each sub-thread opens its own pull request, and people review and merge it.
 
 ### Let an idea rest
@@ -250,12 +251,12 @@ When a limit is hit the status becomes **Stopped** and the conversation shows a 
 
 ## The thread page
 
-The header shows the title, the status and who can see the thread: **Only you**, **Team** or **Shared with 2 people**. Select that to change it. Next to it stands only what helps now, such as the pull request once there is one. The **…** menu has the rest: **Star thread**, **Snooze**, **Rename**, **Link a Linear ticket**, the links to copy and the ways to close the thread. A linked ticket gets a button of its own.
+The header shows the title, the status and who can see the thread: **Only you**, **Team** or **Shared with 2 people**. Select that to change it. Next to it stands only what helps now, such as the pull request once there is one. The **…** menu has the rest: **Star thread**, **Snooze**, **Rename**, **Link a Linear ticket**, **Teleport to your computer** (or **Teleport to Yak**), the links to copy and the ways to close the thread. A linked ticket gets a button of its own.
 
 Panels sit in two places.
 
 - The right sidebar has **Environment**, **Stack**, **Changes**, **PRs** and **Details**.
-- The dock opens beside the conversation. **Preview** always has a tab in the header. **Files** gets its tab with the first changed file, and **Review** with the first review. **Terminal**, **Subagents** and the views without a tab open from the **…** menu, and have a tab until you close them.
+- The dock opens beside the conversation. **Preview** and **Terminal** always have a tab in the header. **Files** gets its tab with the first changed file, and **Review** with the first review. **Subagents** and the views without a tab open from the **…** menu, and have a tab until you close them.
 
 Drag the line between the conversation and the open view to share out the room. With the keyboard, move the focus to the line and use the left and right arrow keys. Double-click the line to go back to 380 px. This browser remembers the width, for every thread and idea. `Esc` during a drag puts the line back. The conversation keeps at least 320 px and the view at least 400 px. In a smaller window the conversation gives way first, and your width comes back when there is room. Where even both minimums do not fit, such as at 900 px beside the thread list, the two share the room.
 
@@ -285,7 +286,7 @@ Appears only when the thread has more than one repository or more than one pull 
 
 ### Details
 
-Shows who owns the thread (**Owner**), since when, the **Account**, any **Held events** waiting while the thread is away, and the buttons **Teleport to your computer** and **Teleport to Yak**. See [Teleport](teleport.md).
+Shows who owns the thread (**Owner**), since when, the **Account**, and any **Held events** waiting while the thread is away. Teleport is in the **…** menu of the header. See [Teleport](teleport.md).
 
 ### Stack
 

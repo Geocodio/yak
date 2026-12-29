@@ -448,6 +448,17 @@ describe('the rebuild on another server', function (): void {
             ->and($thread->fresh()->sandbox_host)->toBe('local');
     });
 
+    test('a turn that waited for Claude starts over at once on the other server', function (): void {
+        [$thread, $run] = busyThreadOn(attributes: ['runner_state' => RunnerState::None, 'runner_restart_at' => now()->addMinutes(20)]);
+        $run->forceFill(['claude_wait' => ['cause' => 'overloaded', 'since' => now()->toIso8601String(), 'waits' => 3, 'retryAt' => now()->addMinutes(20)->toIso8601String()]])->save();
+        goesSilent();
+        app(LostServers::class)->sweep();
+
+        expect(rebuildsElsewhere($thread)->status)->toBe('done')
+            ->and($run->fresh()->only('turn_state', 'claude_wait'))->toBe(['turn_state' => TurnState::Running, 'claude_wait' => null])
+            ->and(saidToRunners($thread, 'turn'))->toHaveCount(1);
+    });
+
     test('a second press joins the pending one', function (): void {
         [$thread] = busyThreadOn();
         goesSilent();
