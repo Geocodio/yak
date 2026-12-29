@@ -39,6 +39,7 @@ it('puts each pull request in its view and in the number', function (Closure $ma
     'a person assigned me, which does not count' => [fn () => PullRequest::factory()->create(['assignees' => ['robin']]), ['isNobodys'], 'nobody'],
     'nobody' => [fn () => PullRequest::factory()->create(), ['isNobodys'], 'nobody'],
     'asked from others' => [fn () => PullRequest::factory()->asking('ida')->create(), ['isOthers'], 'others'],
+    'approved by me, made by Yak and assigned to me' => [fn () => PullRequest::factory()->reviewedBy('robin')->create(['author_login' => 'yak', 'assignees' => ['robin']]), ['isReviewed'], 'reviewed'],
     'approved by me' => [fn () => PullRequest::factory()->reviewedBy('robin')->create(), ['isReviewed'], 'reviewed'],
     'a draft' => [fn () => PullRequest::factory()->draft()->asking('robin')->create(), ['isAsked'], 'asked'],
     'my own' => [fn () => PullRequest::factory()->create(['author_login' => 'robin']), ['isMine'], 'to-self-review'],
