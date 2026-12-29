@@ -102,7 +102,8 @@ it('runs the three state queries once per list, however many sub-threads there a
 
     $root = Thread::factory()->create(['created_by_user_id' => $user->id]);
     $withoutChildren = $stateQueries();
-    Thread::factory()->child($root)->count(2)->create(['created_by_user_id' => $user->id]);
+    $two = Thread::factory()->child($root)->count(2)->create(['created_by_user_id' => $user->id]);
+    $two->each(fn (Thread $child) => startTurnFor($child, TurnState::Running));
     $withTwo = $stateQueries();
 
     $more = Thread::factory()->child($root)->count(4)->create(['created_by_user_id' => $user->id]);

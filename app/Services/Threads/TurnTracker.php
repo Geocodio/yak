@@ -7,6 +7,7 @@ use App\Enums\TurnMessageState;
 use App\Services\ClaudeAccounts\AccountFailure;
 use App\Services\ClaudeAccounts\AccountFailureClassifier;
 use App\Services\ClaudeAccounts\AccountFailureKind;
+use App\Services\ClaudeAccounts\ClaudeApiError;
 use Carbon\CarbonImmutable;
 
 /**
@@ -140,6 +141,7 @@ class TurnTracker
         $costDelta = 0.0;
         $modelUsage = [];
         $failure = null;
+        $apiError = null;
         $ends = false;
         $type = $line['type'] ?? null;
 
@@ -196,6 +198,8 @@ class TurnTracker
                     $this->failure = $failure;
                     $ends = true;
                 }
+                $apiError = ClaudeApiError::fromLine($line);
+                $ends = $ends || $apiError !== null;
                 break;
             case $type === 'runner' && ($line['event'] ?? null) === 'memory_pressure':
                 $this->ignore((string) ($line['uuid'] ?? ''));
@@ -226,6 +230,7 @@ class TurnTracker
             failure: $failure,
             costDeltaUsd: $costDelta,
             modelUsage: $modelUsage,
+            apiError: $apiError,
             waitingOnBackgroundTask: ! $ends && $this->isWaitingOnBackgroundTask($at),
         );
     }

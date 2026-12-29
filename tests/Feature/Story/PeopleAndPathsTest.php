@@ -231,7 +231,7 @@ it('lets a person take over a part that failed, and the plan still ends with eve
     planByEmail($this, ['site' => 'acme/site', 'docs' => 'acme/docs']);
     array_map(fn () => $world->claude('main', fn (): string => 'Noted.'), range(1, 6));
     $world->claude('docs', commits('report.md'));
-    array_map(fn () => $world->claude('site', fn (): string => 'API Error: 529 overloaded'), range(1, 3));
+    array_map(fn () => $world->claude('site', fn (): string => 'API Error: 400 invalid_request_error'), range(1, 3));
     $world->settle();
     $world->minutes(5);
 
