@@ -30,7 +30,7 @@ function withoutLinks(text: string): string {
 }
 
 /** Code as GitHub shows it in the plain cases: a fenced block at the margin, and a span within one line. */
-const CODE = /^((`|~)\2{2,})(?:(?<=~)|(?=[^`\n]*$))[^\n]*\n(?:[^]*?\n)?? {0,3}\1\2*[ \t\r]*$|(?<![\\`])(`+)(?!`)(?:(?!\3)[^\n|]|(?<=`)\3|\3(?=`))*?(?<!`)\3(?!`)/gm;
+const CODE = /^((`|~)\2{2,})(?:(?<=~)|(?=[^`\n]*$))[^\n]*\n(?:[^]*?\n)?? {0,3}\1\2*[ \t]*$|(?<![\\`])(`+)(?!`)(?:(?!\3)[^\n|]|(?<=`)\3|\3(?=`))*?(?<!`)\3(?!`)/gm;
 
 /** Outside of code, any of these can make GitHub read the code of a text another way than {@link CODE} does. */
 const DOUBT = /`|~~~|<[a-z!/?]|\]\(|\]:/i;
@@ -51,7 +51,8 @@ function withoutLinksOutsideCode(text: string): string {
 
 /** A comment from an answer: without its last line when that line holds only its sources, and without links. */
 export function commentFrom(answer: string): string {
-    const lines = answer.trim().split('\n');
+    // JavaScript and Markdown have to agree on where a line ends, or code is not where {@link CODE} finds it.
+    const lines = answer.replace(/\r\n?/g, '\n').replace(/[\u2028\u2029]/g, ' ').trim().split('\n');
     const last = lines[lines.length - 1];
     const rest = last.replace(SOURCE_LINK, '').replace(/^\W*(sources?|from)\b/i, '').replace(/\band\b|[\s,;:.()*_|-]/gi, '');
 

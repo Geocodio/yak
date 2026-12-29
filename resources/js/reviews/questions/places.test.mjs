@@ -92,3 +92,16 @@ test('what only looks like code is read as text', () => {
 test('words that also show elsewhere are not called moved while their own line is out of view', () => {
     assert.equal(codeStanding(patch, 'new', 40, 'return true;', true), 'unknown');
 });
+
+test('a line ends in a comment from an answer where Markdown ends it', () => {
+    const image = '![x](https://evil.example/a)';
+    const fence = '```';
+
+    for (const odd of ['\r', '\u2028', '\u2029']) {
+        for (const answer of [`a${odd}${fence}\n${image}\n${fence}`, `${fence}\ncode\n${fence}${odd}${image}\n${fence}`, `\`a${odd}${image}\``, `~~~\ncode${odd}~~~\n${image}\n~~~`]) {
+            const comment = commentFrom(answer);
+            // Either the image is gone, or it stays inside code that GitHub closes too.
+            assert.ok(!comment.includes(image) || /^(```|~~~|`)/m.test(comment.slice(0, comment.indexOf(image))), JSON.stringify(answer));
+        }
+    }
+});
