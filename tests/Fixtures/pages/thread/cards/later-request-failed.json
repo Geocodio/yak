@@ -526,6 +526,8 @@
         "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
+        "secretRequests": [],
+        "secrets": [],
         "automationCard": null,
         "listTab": "mine",
         "lastReadSequence": null,
@@ -544,7 +546,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a8be8b7277f207ece2b9bae1e8ad3112",
+    "version": "b7d07b917d66a442f2aa0407b74eba12",
     "sharedProps": [
         "errors",
         "userActionRuns",
