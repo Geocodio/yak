@@ -13,7 +13,7 @@ import swift from 'highlight.js/lib/languages/swift';
 import typescript from 'highlight.js/lib/languages/typescript';
 import xml from 'highlight.js/lib/languages/xml';
 import yaml from 'highlight.js/lib/languages/yaml';
-import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { Fragment, memo, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import type { ThreadDiffFile, ThreadDiffFilePatch } from '@/types/thread-changes';
 import { FloatingBox } from '@/threads/notes/FloatingBox';
 import { LineDraft } from '@/threads/notes/DraftBubble';
@@ -139,7 +139,8 @@ const SIGN_TINT: Record<Line['kind'], string> = { context: '', added: 'text-ok',
 const WORD_TINT: Record<'added' | 'removed', string> = { added: 'bg-ok/25', removed: 'bg-fail/25' };
 const MARKER: Record<Line['kind'], string> = { context: ' ', added: '+', removed: '−' };
 
-function Code({ line, language }: { line: Line; language: string | null }) {
+/** Kept between renders: the colours of a long file cost more than all the rest of its diff. */
+const Code = memo(function Code({ line, language }: { line: Line; language: string | null }) {
     if (line.segments !== null && line.kind !== 'context') {
         return (
             <>
@@ -155,7 +156,7 @@ function Code({ line, language }: { line: Line; language: string | null }) {
         return <span dangerouslySetInnerHTML={{ __html: hljs.highlight(line.text, { language, ignoreIllegals: true }).value }} />;
     }
     return <>{line.text}</>;
-}
+});
 
 const NUMBER_CLASS = 'select-none px-1.5 text-right tabular-nums';
 

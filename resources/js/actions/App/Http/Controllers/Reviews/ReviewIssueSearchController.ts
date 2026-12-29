@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Reviews\ReviewIssueSearchController::__invoke
-* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:18
+* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:19
 * @route '/reviews/{repoSlug}/{number}/linear-issues'
 */
 const ReviewIssueSearchController = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ ReviewIssueSearchController.definition = {
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewIssueSearchController::__invoke
-* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:18
+* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:19
 * @route '/reviews/{repoSlug}/{number}/linear-issues'
 */
 ReviewIssueSearchController.url = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions) => {
@@ -42,7 +42,7 @@ ReviewIssueSearchController.url = (args: { repoSlug: string | number, number: st
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewIssueSearchController::__invoke
-* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:18
+* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:19
 * @route '/reviews/{repoSlug}/{number}/linear-issues'
 */
 ReviewIssueSearchController.get = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -52,7 +52,7 @@ ReviewIssueSearchController.get = (args: { repoSlug: string | number, number: st
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewIssueSearchController::__invoke
-* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:18
+* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:19
 * @route '/reviews/{repoSlug}/{number}/linear-issues'
 */
 ReviewIssueSearchController.head = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({

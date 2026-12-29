@@ -702,7 +702,8 @@ it('reports a review on a repository with review turned off as a failure', funct
         && $notification->stop?->detail === 'Repository missing or PR review not enabled');
 });
 
-function approvalHardeningSetup(): array
+/** `$prompt` receives the prompt of the review. */
+function approvalHardeningSetup(?string &$prompt = null): array
 {
     config(['ai.providers.anthropic.key' => 'sk-ant-test']);
     Ai::fakeAgent(ConcernClassifier::class, array_fill(0, 2, ['touched_concerns' => [], 'change_kind' => 'no_runtime_change', 'is_uncertain' => false]));
@@ -719,8 +720,11 @@ function approvalHardeningSetup(): array
     $sandbox->shouldReceive('run')->andReturn(Process::result(output: "docs/guide.md\n", exitCode: 0));
     app()->instance(IncusSandboxManager::class, $sandbox);
     $agent = mock(AgentRunner::class);
-    $agent->shouldReceive('run')->once()->andReturn(new AgentRunResult(sessionId: 'a', resultSummary: 'review', costUsd: 0.01,
-        numTurns: 1, durationMs: 10, isError: false, rawOutput: ''));
+    $agent->shouldReceive('run')->once()->andReturnUsing(function (AgentRunRequest $request) use (&$prompt): AgentRunResult {
+        $prompt = $request->prompt;
+
+        return new AgentRunResult(sessionId: 'a', resultSummary: 'review', costUsd: 0.01, numTurns: 1, durationMs: 10, isError: false, rawOutput: '');
+    });
     $parser = mock(ReviewOutputParser::class);
     $parser->shouldReceive('parse')->andReturn(new ParsedReview('Docs.', 'Approve', 'Verified.', [], risk: 'low'));
     app()->instance(ReviewOutputParser::class, $parser);
@@ -878,7 +882,7 @@ it('holds a level 2 review when hydrating prior findings fails', function () {
 });
 
 it('reviews with the comments of the ticket only when the team in Linear is public', function (bool $isTeamPrivate) {
-    [$task, $agent, $github] = approvalHardeningSetup();
+    [$task, $agent, $github] = approvalHardeningSetup($prompt);
     $task->update(['context' => json_encode([...json_decode($task->context, true), 'body' => 'Closes ACME-7'])]);
     LinearOauthConnection::factory()->create();
     $this->mock(LinearIssueFetcher::class, function ($fetcher) {
@@ -891,6 +895,6 @@ it('reviews with the comments of the ticket only when the team in Linear is publ
     app()->instance(GitHubAppService::class, $github);
     (new RunYakReviewJob($task))->handle($agent);
 
-    $agent->shouldHaveReceived('run')->withArgs(fn (AgentRunRequest $request): bool => str_contains($request->prompt, 'Write the guide.')
-        && str_contains($request->prompt, 'Leave out the old guide.') !== $isTeamPrivate);
+    expect($prompt)->toContain('Write the guide.')
+        ->and(str_contains($prompt, 'Leave out the old guide.'))->toBe(! $isTeamPrivate);
 })->with(['private' => true, 'public' => false]);

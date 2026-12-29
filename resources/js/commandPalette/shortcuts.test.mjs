@@ -116,6 +116,7 @@ const KEYDOWN_LISTENER_ALLOWLIST = [
     'components/tasks/MediaLightbox.tsx',
     'components/threads/conversation/useStickToBottom.ts',
     'lib/pointerFocus.ts',
+    'pages/Reviews/Show.tsx',
     'threads/dock/ConversationResizeHandle.tsx',
     'threads/dock/PanelFrameBridge.tsx',
     'threads/notes/NotesTray.tsx',

@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Channels\GitHub\GitHubReviewsAsPerson;
 use App\Models\PrReview;
 use App\Models\PrReviewFinding;
+use App\Models\PrReviewRating;
 use App\Models\Repository;
 use App\Models\ReviewDraft;
 use App\Models\ReviewDraftComment;
@@ -120,7 +121,7 @@ final class ReviewPageData
      *
      * @return array{summaryHtml: string, sha: ?string, submittedAt: ?string, url: string, findings: list<array<string, mixed>>}|null
      */
-    public static function yakReview(Repository $repository, int $number): ?array
+    public static function yakReview(User $user, Repository $repository, int $number): ?array
     {
         $review = PrReview::query()->where('repo', $repository->slug)->where('pr_number', $number)->whereNull('dismissed_at')->latest('id')->first();
 
@@ -129,6 +130,8 @@ final class ReviewPageData
         }
 
         $findings = app(ThreadReviews::class)->findingsThatCount($review->pr_url);
+        // "Not a problem" closes a finding for the person who said so.
+        $dismissed = PrReviewRating::query()->where('user_id', $user->id)->where('value', 'down')->whereIn('pr_review_finding_id', $findings->pluck('id'))->pluck('pr_review_finding_id')->all();
         $titles = $findings->mapWithKeys(fn (PrReviewFinding $finding): array => [$finding->id => ThreadReviewsData::sentence($finding->body)]);
 
         return [
@@ -137,7 +140,8 @@ final class ReviewPageData
             'submittedAt' => $review->submitted_at?->toIso8601String(),
             'url' => route('pr-reviews.for-pr', [$repository->slug, $number], absolute: false),
             'findings' => array_map(fn (array $finding): array => [
-                ...array_intersect_key($finding, array_flip(['id', 'isOpen', 'severity', 'isQuestion', 'file', 'line', 'startLine', 'restHtml', 'change'])),
+                ...array_intersect_key($finding, array_flip(['id', 'severity', 'isQuestion', 'file', 'line', 'startLine', 'restHtml', 'change'])),
+                'isOpen' => $finding['isOpen'] && ! in_array($finding['id'], $dismissed, true),
                 'title' => $titles[$finding['id']] ?? '',
                 'titleHtml' => Markdown::titleToHtml($titles[$finding['id']] ?? ''),
             ], ThreadReviewFindingsData::for($review->pr_url, $findings)['findings']),

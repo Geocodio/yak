@@ -36,7 +36,7 @@ class ReviewController extends Controller
             'pull' => fn (): array => ReviewPageData::pull($user, $repository, $number, $isRetry),
             'draft' => fn (): array => ReviewPageData::draft($user, $repository, $number, ReviewDrafts::find($user, $repository, $number)),
             'issues' => fn (): array => $issues->for($user, $repository, $number, ReviewReads::knownPull($user, $repository, $number), $isRetry),
-            'yakReview' => fn (): ?array => ReviewPageData::yakReview($repository, $number),
+            'yakReview' => fn (): ?array => ReviewPageData::yakReview($user, $repository, $number),
             'video' => fn (): ?array => ReviewVideoData::for($user, $repository, $url),
             'reviewers' => fn (): array => ReviewQueue::reviewers($user, $repository, array_values(array_filter([ReviewReads::knownPull($user, $repository, $number)['author']['login'] ?? null, $user->github_login]))),
             'next' => fn (): ?array => ReviewQueue::next($user, $repository, $number),

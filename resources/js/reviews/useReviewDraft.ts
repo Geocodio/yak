@@ -1,0 +1,118 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { viewed as viewedRoute } from '@/routes/reviews';
+import { deleteMethod as deleteComment, save as saveComment } from '@/routes/reviews/comments';
+import type { DraftComment, ReviewDraft } from '@/types/review-page';
+import { addChange, applyChanges, nextChange, type DraftChange } from './draftChanges';
+import { ReviewRequestFailed, sendReviewRequest } from './reviewRequest';
+
+export type PullAddress = { repoSlug: string; number: number };
+
+export type NewComment = { place: string; startLine: number | null; headSha: string; body: string; quote: string | null; isKept?: boolean };
+
+/** The review of the person as they left it, and the only way to change it. */
+export type ReviewDraftHandle = ReviewDraft & {
+    /** Adds a comment to the pending review of the person. */
+    addComment: (comment: NewComment) => void;
+    changeComment: (comment: DraftComment, body: string, headSha: string) => void;
+    removeComment: (comment: DraftComment) => void;
+    setViewed: (paths: string[], isViewed: boolean) => void;
+    /** Sends the changes that the server refused once more. */
+    retry: () => void;
+    /** Changes that Yak does not have yet. */
+    waiting: number;
+    /** Changes that Yak or GitHub did not take. */
+    refused: number;
+};
+
+const RETRY_MS = 5000;
+
+function read(key: string): DraftChange[] {
+    try {
+        const stored: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
+
+        return Array.isArray(stored) ? (stored as DraftChange[]) : [];
+    } catch {
+        return [];
+    }
+}
+
+/** Keeps a value in the browser; null takes it out. */
+export function keep(key: string, value: string | null): void {
+    try {
+        if (value === null) {
+            localStorage.removeItem(key);
+        } else {
+            localStorage.setItem(key, value);
+        }
+    } catch {
+        // A browser without room for it still has the value in memory.
+    }
+}
+
+export const reviewKey = (userId: number, { repoSlug, number }: PullAddress): string => `yak:review:${userId}:${repoSlug}:${number}`;
+
+/**
+ * Every change shows at once and waits in the browser until the server has it, so a lost connection or a reload loses
+ * nothing. The changes go one after the other, because GitHub allows one pending review for each person.
+ */
+export function useReviewDraft({ address, userId, server, isOnline }: { address: PullAddress; userId: number; server: ReviewDraft; isOnline: boolean }): ReviewDraftHandle {
+    const { repoSlug, number } = address;
+    const storageKey = reviewKey(userId, address);
+    const [known, setKnown] = useState(server);
+    const [changes, setChanges] = useState<DraftChange[]>(() => read(storageKey));
+    const [attempt, setAttempt] = useState(0);
+    const isSending = useRef(false);
+
+    useEffect(() => setKnown(server), [server]);
+    useEffect(() => keep(storageKey, changes.length === 0 ? null : JSON.stringify(changes)), [storageKey, changes]);
+
+    const change = nextChange(changes);
+
+    useEffect(() => {
+        if (change === null || !isOnline || isSending.current) {
+            return;
+        }
+
+        isSending.current = true;
+        const request =
+            change.kind === 'viewed'
+                ? sendReviewRequest<ReviewDraft>(viewedRoute({ repoSlug, number }), { paths: change.paths, is_viewed: change.isViewed })
+                : change.kind === 'delete'
+                  ? sendReviewRequest<ReviewDraft>(deleteComment({ repoSlug, number, comment: change.id }))
+                  : sendReviewRequest<ReviewDraft>(saveComment({ repoSlug, number, comment: change.id }), { place: change.place, start_line: change.startLine, head_sha: change.headSha, body: change.body, quote: change.quote, is_kept: change.isKept });
+
+        request
+            .then((answer) => {
+                isSending.current = false;
+                setKnown(answer);
+                setChanges((current) => current.filter((one) => one !== change));
+                // A change that came in meanwhile waited for this answer.
+                setAttempt((value) => value + 1);
+            })
+            .catch((failure: unknown) => {
+                isSending.current = false;
+
+                if (failure instanceof ReviewRequestFailed && !failure.isTemporary) {
+                    setChanges((current) => current.map((one) => (one === change ? { ...one, error: failure.message } : one)));
+                    setAttempt((value) => value + 1);
+                } else {
+                    setTimeout(() => setAttempt((value) => value + 1), RETRY_MS);
+                }
+            });
+    }, [change, isOnline, attempt, repoSlug, number]);
+
+    return useMemo((): ReviewDraftHandle => {
+        const put = (next: DraftChange) => setChanges((current) => addChange(current, next));
+
+        return {
+            ...applyChanges(known, changes),
+            addComment: (comment) => put({ kind: 'save', id: crypto.randomUUID(), ...comment, isKept: comment.isKept ?? false }),
+            changeComment: (comment, body, headSha) => put({ kind: 'save', id: comment.id, place: comment.place, startLine: comment.startLine, headSha, body, quote: comment.quote, isKept: comment.state === 'kept' }),
+            removeComment: (comment) => put({ kind: 'delete', id: comment.id }),
+            setViewed: (paths, isViewed) => paths.length > 0 && put({ kind: 'viewed', paths, isViewed }),
+            retry: () => setChanges((current) => current.map(({ error: _error, ...one }) => one as DraftChange)),
+            waiting: changes.filter(({ error }) => error === undefined).length,
+            refused: changes.filter(({ error }) => error !== undefined).length,
+        };
+    }, [known, changes]);
+}

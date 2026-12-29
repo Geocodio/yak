@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Threads\Preview\ThreadPreviewStatusController::__invoke
-* @see app/Http/Controllers/Threads/Preview/ThreadPreviewStatusController.php:14
+* @see app/Http/Controllers/Threads/Preview/ThreadPreviewStatusController.php:15
 * @route '/threads/{thread}/preview/status'
 */
 export const status = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ status.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\Preview\ThreadPreviewStatusController::__invoke
-* @see app/Http/Controllers/Threads/Preview/ThreadPreviewStatusController.php:14
+* @see app/Http/Controllers/Threads/Preview/ThreadPreviewStatusController.php:15
 * @route '/threads/{thread}/preview/status'
 */
 status.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ status.url = (args: { thread: string | { public_id: string } } | [thread: string
 
 /**
 * @see \App\Http\Controllers\Threads\Preview\ThreadPreviewStatusController::__invoke
-* @see app/Http/Controllers/Threads/Preview/ThreadPreviewStatusController.php:14
+* @see app/Http/Controllers/Threads/Preview/ThreadPreviewStatusController.php:15
 * @route '/threads/{thread}/preview/status'
 */
 status.get = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -59,7 +59,7 @@ status.get = (args: { thread: string | { public_id: string } } | [thread: string
 
 /**
 * @see \App\Http\Controllers\Threads\Preview\ThreadPreviewStatusController::__invoke
-* @see app/Http/Controllers/Threads/Preview/ThreadPreviewStatusController.php:14
+* @see app/Http/Controllers/Threads/Preview/ThreadPreviewStatusController.php:15
 * @route '/threads/{thread}/preview/status'
 */
 status.head = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({

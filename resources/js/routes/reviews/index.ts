@@ -247,7 +247,7 @@ content.head = (args: { repoSlug: string | number, number: string | number } | [
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewIssueSearchController::__invoke
-* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:18
+* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:19
 * @route '/reviews/{repoSlug}/{number}/linear-issues'
 */
 export const linearIssues = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -262,7 +262,7 @@ linearIssues.definition = {
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewIssueSearchController::__invoke
-* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:18
+* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:19
 * @route '/reviews/{repoSlug}/{number}/linear-issues'
 */
 linearIssues.url = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions) => {
@@ -288,7 +288,7 @@ linearIssues.url = (args: { repoSlug: string | number, number: string | number }
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewIssueSearchController::__invoke
-* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:18
+* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:19
 * @route '/reviews/{repoSlug}/{number}/linear-issues'
 */
 linearIssues.get = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -298,7 +298,7 @@ linearIssues.get = (args: { repoSlug: string | number, number: string | number }
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewIssueSearchController::__invoke
-* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:18
+* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:19
 * @route '/reviews/{repoSlug}/{number}/linear-issues'
 */
 linearIssues.head = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({
