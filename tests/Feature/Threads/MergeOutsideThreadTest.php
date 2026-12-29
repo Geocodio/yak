@@ -224,14 +224,15 @@ it('ends every waiting merge when somebody cancels in the thread of the pull req
     $row = ThreadRepository::query()->where('thread_id', $thread->id)->sole();
     app(ArmedMerges::class)->arm($thread, $row, $priya, 'abc123def', 'squash', 'menu');
     app(ArmedMerges::class)->arm(Thread::factory()->create(), $row, User::factory()->create(), 'abc123def', 'squash', 'thread');
-    app(ArmedMerges::class)->arm(Thread::factory()->create(), ArmedMerge::rowWithoutThread('acme/api', 598), User::factory()->create(), null, 'squash', 'thread');
+    $unlinked = app(ArmedMerges::class)->arm(Thread::factory()->create(), ArmedMerge::rowWithoutThread('acme/api', 598), User::factory()->create(), null, 'squash', 'thread');
     expect(ArmedMerge::query()->open()->count())->toBe(3);
 
     $isByTool
         ? askOutsideMerge($thread, $priya, ['cancel' => true])
         : $this->actingAs($priya)->deleteJson(route('threads.pull-requests.armed-merge.destroy', ['thread' => $thread, 'row' => $row->id]))->assertOk();
 
-    expect(ArmedMerge::query()->open()->count())->toBe(0);
+    expect(ArmedMerge::query()->open()->count())->toBe(0)
+        ->and($unlinked->refresh()->resolved_by_user_id)->toBeNull();
 })->with(['from the menu' => false, 'by asking' => true]);
 
 it('keeps the choice for the thread when somebody outside it asks for the merge later', function () {
@@ -258,4 +259,15 @@ it('waits for the review that a hidden thread works on', function () {
 
     expect(checkOutsideMerge()->only('state', 'waits_for_review'))->toBe(['state' => 'armed', 'waits_for_review' => true]);
     Http::assertNotSent(fn (HttpRequest $request): bool => $request->method() === 'PUT');
+});
+
+it('neither replaces nor takes over the merge of somebody who cannot see the thread', function () {
+    [$thread, $priya] = outsideMergeWorld();
+    $row = ThreadRepository::query()->where('thread_id', $thread->id)->sole();
+    $theirs = app(ArmedMerges::class)->arm(Thread::factory()->create(), ArmedMerge::rowWithoutThread('acme/api', 598), User::factory()->create(), null, 'squash', 'thread');
+    $this->actingAs($priya)->postJson(route('threads.pull-requests.armed-merge.address', ['thread' => $thread, 'row' => $row->id]))->assertNotFound();
+
+    app(ArmedMerges::class)->arm($thread, $row, $priya, 'abc123def', 'squash', 'menu');
+
+    expect($theirs->refresh()->state)->toBe('armed');
 });

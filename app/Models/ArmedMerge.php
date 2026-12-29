@@ -79,16 +79,15 @@ class ArmedMerge extends Model
     }
 
     /**
-     * The merges of one pull request, which may be one that no thread holds ({@see self::rowWithoutThread()}). A row finds
-     * the merges that name its pull request too: those of people who cannot see its thread.
+     * The merges of one pull request, which may be one that no thread holds ({@see self::rowWithoutThread()}).
      *
      * @param  Builder<self>  $query
      */
     public function scopeOfPullRequest(Builder $query, ThreadRepository $row): void
     {
-        $query->where(fn (Builder $merges) => $merges
-            ->where(fn (Builder $named) => $named->whereNull('thread_repository_id')->where('repo', $row->repo)->where('pull_request_number', $row->pull_request_number))
-            ->when($row->exists, fn (Builder $held) => $held->orWhere('thread_repository_id', $row->id)));
+        $row->exists
+            ? $query->where('thread_repository_id', $row->id)
+            : $query->whereNull('thread_repository_id')->where('repo', $row->repo)->where('pull_request_number', $row->pull_request_number);
     }
 
     /**
