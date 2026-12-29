@@ -110,8 +110,10 @@ class ProjectMoves
     }
 
     /**
-     * The threads whose newest issue is in the Linear project of `$project` join it. A private one of somebody else
-     * asks its owner. The moves share the batch, so one Undo takes them all back.
+     * The threads whose newest issue is in the Linear project of `$project` join it. A private one joins only when its
+     * owner makes the link, and the answer to the press says that the team sees it now; the owner of any other private
+     * one is asked. A thread that the person cannot open stays where it is. The moves share the batch, so one Undo takes
+     * them all back.
      */
     public function joinByLink(Thread $thread, Project $project, User $actor, string $issueIdentifier, string $batch): ?ProjectMove
     {
@@ -122,6 +124,10 @@ class ProjectMoves
 
             if ($root->visibility === ThreadVisibility::Private && (! $this->access->isOwner($actor, $root) || ! $this->isShareable($root))) {
                 return $this->ask($root, $project, null, ProjectMoveCause::Link, $actor, $issueIdentifier, $batch);
+            }
+
+            if (! $this->access->canDrive($actor, $root)) {
+                return null;
             }
 
             return $this->apply($root, $project, ProjectMoveCause::Link, $actor, ['issue_identifier' => $issueIdentifier, 'batch' => $batch]);
@@ -226,7 +232,8 @@ class ProjectMoves
     }
 
     /**
-     * Takes back every move of one press that still can be.
+     * Takes back every move of one press that still can be, the last one first, so the move that made the project finds
+     * it empty and takes it away.
      *
      * @return array{undone: int, skipped: int}
      */
@@ -234,7 +241,7 @@ class ProjectMoves
     {
         $counts = ['undone' => 0, 'skipped' => 0];
 
-        foreach (ProjectMove::query()->where('batch', $batch)->whereIn('state', [ProjectMoveState::Done, ProjectMoveState::Asking])->orderBy('id')->get() as $move) {
+        foreach (ProjectMove::query()->where('batch', $batch)->whereIn('state', [ProjectMoveState::Done, ProjectMoveState::Asking])->orderByDesc('id')->get() as $move) {
             if ($move->state === ProjectMoveState::Asking) {
                 $move->update(['state' => ProjectMoveState::Overtaken]);
                 ThreadPageRevision::bump($move->thread_id);

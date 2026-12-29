@@ -22,6 +22,7 @@ use App\Services\Remote\ActionRuns;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * The project of one thread: a person moves it, takes the move back, or answers whether their private thread may move.
@@ -148,13 +149,13 @@ class ThreadProjectController extends Controller
         return DB::transaction(function () use ($snapshot, $thread, $user, $linear, $seen): RedirectResponse {
             $project = $this->projects->forLinear($snapshot, $user);
             $isNew = $project->wasRecentlyCreated;
-            $move = $this->moves->move($thread, $project, $user, $seen, hasCreatedProject: $isNew);
+            $batch = $isNew ? (string) Str::uuid() : null;
+            $move = $this->moves->move($thread, $project, $user, $seen, batch: $batch, hasCreatedProject: $isNew);
+            $joined = $batch === null ? null : $linear->bringThreadsIn($project, $user, $batch);
 
-            if ($isNew) {
-                $linear->bringThreadsIn($project, $user);
-            }
-
-            return $this->moved($move, $project);
+            return $joined === null || $joined['joined'] === 0
+                ? $this->moved($move, $project)
+                : $this->done($this->movedSentence($move, $project) . ' ' . $this->joinedSentence($joined, 'more'), route('projects.moves.undo-batch', $batch));
         });
     }
 
@@ -166,10 +167,15 @@ class ThreadProjectController extends Controller
 
     private function moved(ProjectMove $move, ?Project $target): RedirectResponse
     {
-        return $this->done(match (true) {
+        return $this->done($this->movedSentence($move, $target), route('projects.moves.undo', $move));
+    }
+
+    private function movedSentence(ProjectMove $move, ?Project $target): string
+    {
+        return match (true) {
             $target === null => 'The thread is in no project now.',
             $move->was_private => "Now in {$target->name}. Everyone on the team sees the thread.",
             default => "Now in {$target->name}.",
-        }, route('projects.moves.undo', $move));
+        };
     }
 }

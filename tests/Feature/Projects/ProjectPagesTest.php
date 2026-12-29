@@ -275,11 +275,42 @@ it('offers the Linear project of the newest ticket, and uses it with the other t
     }
 
     $this->get(route('threads.show', $thread))->assertInertia(fn (AssertableInertia $inertia) => $inertia->where('project.offer', ['issueKey' => 'ENG-0', 'name' => 'Search'])->where('project.current', null));
-    $this->post(route('threads.project.linear', $thread))->assertSessionHas('success', 'Now in Search.');
+    $this->post(route('threads.project.linear', $thread))->assertSessionHas('success', 'Now in Search. 1 more thread joined.');
 
     $project = Project::query()->where('linear_project_id', 'lin-9')->sole();
     expect($thread->refresh()->project_id)->toBe($project->id)->and($other->refresh()->project_id)->toBe($project->id);
+    pressUndo();
+    expect($thread->refresh()->project_id)->toBeNull()->and($other->refresh()->project_id)->toBeNull()->and(Project::query()->whereKey($project->id)->exists())->toBeFalse();
 });
+
+it('links to Linear with the threads that the person may move, says which of them were private, and unlinks', function (bool $isUseInYak): void {
+    askGitHubWhoOpensRepositories();
+    $connection = LinearOauthConnection::factory()->create();
+    RemoteRead::put("linear-projects:{$connection->id}", [['id' => 'lin-7', 'name' => 'Newsletter', 'url' => null, 'statusType' => 'started']]);
+    $team = threadHere(null, $this->teammate, ['repo' => Repository::WORKSPACE_SLUG]);
+    $own = threadHere(null, $this->person, ['repo' => Repository::WORKSPACE_SLUG, 'visibility' => 'private']);
+    $private = threadHere(null, $this->teammate, ['repo' => Repository::WORKSPACE_SLUG, 'visibility' => 'private']);
+    $hidden = threadHere(null, $this->teammate, ['repo' => 'acme/secret']);
+
+    foreach ([$team, $own, $private, $hidden] as $thread) {
+        ThreadLinearIssue::factory()->create(['thread_id' => $thread->id, 'linear_project_id' => 'lin-7']);
+    }
+
+    $response = $isUseInYak ? $this->post(route('projects.linear.use'), ['linear_project' => 'lin-7']) : $this->put(route('projects.linear.link', $this->project), ['linear_project' => 'lin-7']);
+
+    $project = Project::query()->where('linear_project_id', 'lin-7')->sole();
+    $response->assertSessionHas('success', ($isUseInYak ? '' : 'Linked to Newsletter in Linear. ') . '2 open threads joined. One of yours was private. Everyone on the team sees it now.');
+    expect($project->is($this->project))->toBe(! $isUseInYak)
+        ->and($project->threads()->withoutGlobalScopes()->pluck('id')->sort()->values()->all())->toBe([$team->id, $own->id])
+        ->and($private->refresh()->visibility->value)->toBe('private')
+        ->and($hidden->refresh()->project_id)->toBeNull();
+
+    pressUndo();
+    expect($own->refresh()->visibility->value)->toBe('private')->and($project->threads()->withoutGlobalScopes()->exists())->toBeFalse();
+
+    $this->delete(route('projects.linear.unlink', $project))->assertSessionHas('success');
+    expect($project->refresh()->linear_project_id)->toBeNull();
+})->with(['Use in Yak' => true, 'Link to Linear' => false]);
 
 it('asks only the owner about their private thread, and nobody else can move it', function (): void {
     $thread = threadHere(null, $this->person, ['visibility' => 'private']);

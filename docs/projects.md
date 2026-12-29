@@ -74,7 +74,7 @@ This part needs the Linear channel (see [Linear](channels.md#linear-optional)). 
 A project can belong to one project in Linear. Choose **Link to Linear** in the menu of the project, or **Use in Yak** beside a Linear project on **All projects**.
 
 - A thread whose ticket is in the Linear project joins by itself. When Yak does not have that project yet, its first thread starts it. A thread from before that offers **Use it in Yak** instead.
-- Open team threads without a project join at once when you make the link, with one **Undo** for all of them. Threads in another project stay there.
+- Open threads without a project join at once when you make the link, with one **Undo** for all of them: the team threads that you can open, and your own private ones. Yak says how many of yours were private, because the whole team sees them now. The owner of any other private thread is asked first. Threads in another project stay there.
 - When somebody moves the ticket to another project in Linear, the thread follows. A thread with several tickets follows the one that was added last.
 - A private thread follows at once only when its owner moved the ticket. Otherwise the thread asks its owner first. After a no, the thread stays private and the ticket stays where it is.
 - A thread that you moved by hand stays where you put it until its ticket moves again.

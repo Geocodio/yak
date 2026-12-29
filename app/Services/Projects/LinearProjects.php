@@ -24,6 +24,7 @@ use Illuminate\Support\Str;
  *
  * @phpstan-import-type FetchedData from RemoteRead
  *
+ * @phpstan-type JoinedThreads array{batch: string, joined: int, opened: int} `opened` were private before
  * @phpstan-type LinearProjectRow array{id: string, name: string, url: string|null, statusType: string|null}
  */
 class LinearProjects
@@ -98,10 +99,10 @@ class LinearProjects
     }
 
     /**
-     * Links the project to a Linear project. The open team threads without a project whose newest ticket is in it join
-     * at once; the owner of a private one is asked.
+     * Links the project to a Linear project. The open threads without a project whose newest ticket is in it join, as
+     * {@see ProjectMoves::joinByLink()} says.
      *
-     * @return array{batch: string, joined: int}
+     * @return JoinedThreads
      *
      * @throws ThreadActionRefused when either side has another link
      */
@@ -128,12 +129,14 @@ class LinearProjects
     }
 
     /**
-     * @return array{batch: string, joined: int}
+     * @param  string|null  $batch  the batch of a move that belongs to the same press
+     * @return JoinedThreads
      */
-    public function bringThreadsIn(Project $project, User $actor): array
+    public function bringThreadsIn(Project $project, User $actor, ?string $batch = null): array
     {
-        $batch = (string) Str::uuid();
+        $batch ??= (string) Str::uuid();
         $joined = 0;
+        $opened = 0;
 
         $rows = ThreadLinearIssue::query()
             ->where('linear_project_id', $project->linear_project_id)
@@ -145,8 +148,9 @@ class LinearProjects
         foreach ($rows as $row) {
             $move = $this->moves->joinByLink($row->threadOrFail(), $project, $actor, $row->identifier, $batch);
             $joined += $move?->state === ProjectMoveState::Done ? 1 : 0;
+            $opened += $move?->state === ProjectMoveState::Done && $move->was_private ? 1 : 0;
         }
 
-        return ['batch' => $batch, 'joined' => $joined];
+        return ['batch' => $batch, 'joined' => $joined, 'opened' => $opened];
     }
 }

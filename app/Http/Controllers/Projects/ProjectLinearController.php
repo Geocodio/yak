@@ -11,7 +11,6 @@ use App\Services\Projects\ProjectCreator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 /**
  * The link between a project and a project in Linear. Linear itself is only read by jobs.
@@ -30,12 +29,12 @@ class ProjectLinearController extends Controller
         [$project, $joined] = DB::transaction(function () use ($projects, $linear, $user): array {
             $project = $projects->forLinear($linear, $user);
 
-            return [$project, $project->wasRecentlyCreated ? $this->linear->bringThreadsIn($project, $user) : ['batch' => '', 'joined' => 0]];
+            return [$project, $project->wasRecentlyCreated ? $this->linear->bringThreadsIn($project, $user) : ['batch' => '', 'joined' => 0, 'opened' => 0]];
         });
 
         $response = redirect()->route('projects.show', $project);
 
-        return $joined['joined'] === 0 ? $response : $response->with('success', $this->joinedSentence($joined['joined']))->with('flashUndo', route('projects.moves.undo-batch', $joined['batch']));
+        return $joined['joined'] === 0 ? $response : $response->with('success', $this->joinedSentence($joined))->with('flashUndo', route('projects.moves.undo-batch', $joined['batch']));
     }
 
     public function link(Request $request, Project $project): RedirectResponse
@@ -45,7 +44,7 @@ class ProjectLinearController extends Controller
         $joined = $this->linear->link($project, $linear, $user);
 
         return $this->done(
-            "Linked to {$linear->name} in Linear." . ($joined['joined'] === 0 ? '' : ' ' . $this->joinedSentence($joined['joined'])),
+            "Linked to {$linear->name} in Linear." . ($joined['joined'] === 0 ? '' : ' ' . $this->joinedSentence($joined)),
             $joined['joined'] === 0 ? null : route('projects.moves.undo-batch', $joined['batch']),
         );
     }
@@ -63,11 +62,6 @@ class ProjectLinearController extends Controller
         CatchUpLinearProjectsJob::dispatch();
 
         return $this->done('Yak asks Linear again now.');
-    }
-
-    private function joinedSentence(int $count): string
-    {
-        return $count . ' open ' . Str::plural('thread', $count) . ' joined.';
     }
 
     private function unknown(): ThreadActionRefused
