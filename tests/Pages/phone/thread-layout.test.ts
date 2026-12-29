@@ -149,6 +149,11 @@ test.describe('the thread page on a desktop', () => {
         await expect(page.getByTestId('files-tab-acme/widgets')).toBeVisible();
         await page.getByTestId('files-tab-acme/site').click();
         await expect(page.getByTestId('files-tab-acme/site')).toHaveAttribute('aria-selected', 'true');
+
+        // The arrow keys take the focus along, also when the panel loads the other repository.
+        await page.getByTestId('files-tab-acme/site').press('ArrowRight');
+        await expect(page.getByTestId('files-tab-acme/widgets')).toHaveAttribute('aria-selected', 'true');
+        await expect(page.getByTestId('files-tab-acme/widgets')).toBeFocused();
     });
 
     test('Files opens in Everything mode when the thread has no changes, and Changed says so', async ({ yak, page }) => {
