@@ -30,7 +30,6 @@ use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\PullRequests\ThreadRepositoryPullRequests;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\YakPersonality;
-use Illuminate\Support\Facades\Log;
 
 /**
  * What happens after an agent run has returned its result: error handling,
@@ -59,18 +58,7 @@ trait FinishesAgentRuns
     {
         if ($result->isError) {
             TaskMetricsAccumulator::record($this->task, $result);
-
-            $errorMessage = $result->failureMessage();
-
-            Log::channel('yak')->error('Agent error details', [
-                'task_id' => $this->task->id,
-                'error' => $errorMessage,
-                'num_turns' => $result->numTurns,
-                'cost_usd' => $result->costUsd,
-                'duration_ms' => $result->durationMs,
-            ]);
-
-            $this->handleError($errorMessage, stop: $result->stop());
+            $this->handleError($result->failureMessage(), stop: $result->stop());
 
             return;
         }
