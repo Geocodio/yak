@@ -83,7 +83,12 @@ class TurnFinisher
             'lock_holder' => ThreadLockHolder::None,
             'lock_turn_id' => null,
             'last_activity_at' => now(),
-        ] + ($wasRunning ? ['runner_state' => RunnerState::Idle] : [])
+        ] + match (true) {
+            ! $wasRunning => [],
+            // A turn that waited for Claude had no runner, so the next turn starts one.
+            ($run->claude_wait['retryAt'] ?? null) !== null => ['runner_state' => RunnerState::None, 'runner_restart_at' => null],
+            default => ['runner_state' => RunnerState::Idle],
+        }
             // A sandbox that ran with a raised memory limit starts again at the normal limit the next time it wakes.
             + (in_array('raised', array_column($run->oom_events ?? [], 'action'), true) ? ['needs_sandbox_restart' => true] : []));
 

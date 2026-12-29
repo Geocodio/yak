@@ -41,6 +41,10 @@ class ThreadFamilyWork
     {
         $rootIds = $roots->map(fn (Thread $root): int => $root->id)->all();
 
+        if ($rootIds === []) {
+            return [];
+        }
+
         return array_values(ThreadRepository::query()
             ->join('threads as members', 'members.id', '=', 'thread_repositories.thread_id')
             ->where(fn (Builder $family) => $family->whereIn('members.id', $rootIds)->orWhereIn('members.root_thread_id', $rootIds))

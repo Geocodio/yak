@@ -138,6 +138,7 @@ function desktopCoverageAllowed(): array
             'threads.usage-limit.check',
             'threads.clarification-answers.store',
             'error-fixes.close',
+            'threads.claude.try-now',
             'threads.close',
             'threads.holds.answer',
             'threads.settings.accept',

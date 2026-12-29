@@ -215,6 +215,15 @@ it('keeps the limits of an automation on every turn of a run that no person aske
             ($this->says)($this->jane, $thread, 'Delete the old report.');
             expect(($this->mayWrite)($thread))->toBeTrue();
         },
+    ], [$this->jane, $this->priya, $this->automation], function (): void {
+        foreach ([ThreadPush::class, ThreadCommands::class, AccountConcurrency::class, ThreadSandbox::class, ClaudeAccountResolver::class] as $faked) {
+            app()->forgetInstance($faked);
+        }
+    });
+});
+
+it('keeps the limits when a person continues a run, and lets a run write only what is still allowed', function () {
+    accessAreaScenarios([
         'keeps the limits when a person presses Keep going on a turn of the automation, and not on a turn of a person' => function (): void {
             $thread = Thread::query()->findOrFail(($this->run)()->thread_id);
             ($this->useFakeRunner)();

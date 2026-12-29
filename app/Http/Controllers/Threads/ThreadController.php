@@ -21,6 +21,7 @@ use App\Http\Resources\ThreadActionRunsData;
 use App\Http\Resources\ThreadAgentsData;
 use App\Http\Resources\ThreadAppNotesData;
 use App\Http\Resources\ThreadCardsData;
+use App\Http\Resources\ThreadClaudeWaitData;
 use App\Http\Resources\ThreadIdeaBuildsData;
 use App\Http\Resources\ThreadLinearIssuesData;
 use App\Http\Resources\ThreadPageData;
@@ -90,6 +91,7 @@ class ThreadController extends Controller
 
         return Inertia::render('Threads/Show', [
             ...$page,
+            'claudeWait' => ThreadClaudeWaitData::for($thread),
             'actionRuns' => ThreadActionRunsData::for($thread, $viewer),
             'accessRequests' => ThreadAccessRequestData::openFor($thread, $request->user()),
             ...(($existingWorkRun = self::existingWorkRun($thread)) === null ? [] : ['existingWorkRun' => $existingWorkRun]),
