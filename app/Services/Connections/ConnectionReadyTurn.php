@@ -180,6 +180,8 @@ class ConnectionReadyTurn
             && TaskRun::query()->withoutGlobalScopes()->whereIn('thread_id', $familyIds)
                 ->where(fn (Builder $run) => $run
                     ->whereIn('kind', [TaskRunKind::RepositoryEvent, TaskRunKind::Retry])
+                    // The follow-up task that waiting notes were folded into.
+                    ->orWhere('source', 'steering')
                     ->orWhereNotNull('yak_notes')
                     ->orWhereIn('id', ThreadTurnMessage::query()->select('task_run_id')->whereIn('source', PendingSteeringMessage::YAK_SOURCES)))
                 ->doesntExist()
