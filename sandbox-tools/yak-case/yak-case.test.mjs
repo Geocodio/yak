@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -54,4 +54,16 @@ test('a test that runs many times says how often it passed', async () => {
 
 test('a setup that fails stops the case', async () => {
     await assert.rejects(runner({ restore: '' }).run({ ...definition, setup: 'echo broken; exit 1' }, { isProof: true }), /exit code 1.*broken/);
+});
+
+test('a page is right only when it shows every text of the case', async () => {
+    // Evaluates what the tool sends to the page, as the browser would, and does nothing for the other commands.
+    const file = join(workspace, 'browser.mjs');
+    writeFileSync(file, "const [, , , , command, expression] = process.argv; if (command === 'eval') { console.log(JSON.stringify(await (0, eval)(expression))); }");
+    const script = "const caseSteps = { expectTexts: async (texts) => texts.find((text) => !'Order 12, Total 40'.includes(text)) ?? null };";
+    const run = runner({ restore: '', script, browser: [process.execPath, file] });
+    const page = { ...definition, kind: 'page', page: '/orders/12', command: null };
+
+    assert.equal((await run.run({ ...page, expect: ['Order 12', 'Total'] }, { isProof: true })).ok, true);
+    await assert.rejects(run.run({ ...page, expect: ['Order 12', 'Discount'] }, { isProof: true }), /The page does not show "Discount"/);
 });
