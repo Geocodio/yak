@@ -217,6 +217,8 @@ it('saves a thread that waits because the API of Claude does not answer', functi
         'claude_wait' => ['cause' => 'overloaded', 'since' => now()->subMinute()->toIso8601String(), 'waits' => 1, 'retryAt' => now()->addMinutes(4)->toIso8601String()],
     ]);
 
+    $thread->forceFill(['runner_restart_at' => now()->addMinutes(4)])->save();
+
     SavedPage::thread('thread/cards/claude-wait', $thread);
 });
 

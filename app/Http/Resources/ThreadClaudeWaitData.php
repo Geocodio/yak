@@ -17,6 +17,11 @@ final class ThreadClaudeWaitData
      */
     public static function for(Thread $thread): ?array
     {
+        // A wait always has a planned restart, so a thread without one needs no query.
+        if ($thread->runner_restart_at === null) {
+            return null;
+        }
+
         $wait = ThreadTurns::runningTurn($thread)?->claude_wait;
         $error = ClaudeApiError::tryFrom($wait['cause'] ?? '');
 
