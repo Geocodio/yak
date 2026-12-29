@@ -11,6 +11,7 @@ use App\Enums\TurnState;
 use App\Events\AccountSlotFreed;
 use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
+use App\Models\Scopes\VisibleTaskRunScope;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Services\Threads\TurnRequester;
@@ -51,9 +52,10 @@ class AccountConcurrency
         });
     }
 
+    /** Counts the runs of every thread, also of a private one that the signed-in person cannot see. */
     public function heldCount(ClaudeAccount $account): int
     {
-        return TaskRun::query()
+        return TaskRun::query()->withoutGlobalScope(VisibleTaskRunScope::class)
             ->where('claude_account_id', $account->id)
             ->whereNotNull('account_slot_held_at')
             ->count();
@@ -137,13 +139,14 @@ class AccountConcurrency
     /**
      * Waiting runs that can still advance: one-shot runs, or runs on an open
      * thread that is unblocked or only waiting for capacity. Waiters on closed
-     * or blocked threads keep their turn but do not hold the queue.
+     * or blocked threads keep their turn but do not hold the queue. Private
+     * threads that the signed-in person cannot see count too.
      *
      * @return Builder<TaskRun>
      */
     public function healthyWaiters(int $claudeAccountId): Builder
     {
-        return TaskRun::query()
+        return TaskRun::query()->withoutGlobalScope(VisibleTaskRunScope::class)
             ->where('claude_account_id', $claudeAccountId)
             ->where('turn_state', TurnState::WaitingForAccount)
             ->where(function (Builder $query): void {

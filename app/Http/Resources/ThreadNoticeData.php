@@ -11,7 +11,9 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
 use App\Exceptions\ThreadActionRefused;
 use App\GitOperations;
+use App\Models\ClaudeAccount;
 use App\Models\Repository;
+use App\Models\Scopes\VisibleTaskRunScope;
 use App\Models\TaskLog;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -28,14 +30,16 @@ use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\UnpushedCommits;
 use App\Support\SecretRedactor;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 
 /**
  * The one notice shown above the composer: a block on the thread's account or
  * sandbox, a guard stop, or a restore in progress. Null when nothing needs saying.
  *
- * @phpstan-type Notice array{kind: 'account_invalid'|'account_expired'|'usage_limit'|'waiting_for_account'|'waiting_for_sandbox'|'waiting_for_repository'|'repository_setup_failed'|'repository_became_public'|'credential_exposure'|'restore_failed'|'guard_turns'|'guard_time'|'restoring'|'moved'|'push_failed'|'sandbox_deleted'|'publish_held'|'work_rescued', title: string, body: string, resetsAt: ?string, isOwnerOfAccount: bool, canContinue: bool, accountSettingsUrl: ?string, startOnOwnAccountUrl: ?string, repositoryUrl?: ?string, rescueCompareUrl?: ?string, canContinueAfterSetup?: bool, failedSetupRunUrl?: ?string, canPublish?: bool, repo?: ?string, branch?: ?string, threadId?: ?string, threadTitle?: ?string, restoreSteps: list<array{key: string, label: string, detail: string, status: 'pending'|'running'|'done'|'failed', error: ?string, durationSeconds: ?float, outputTail: list<string>, exitCode: ?int}>, waiting: ?array{position: ?int, turnsRunning: int, turnsLimit: int, accountName: string, slots: list<array{state: 'running'|'paused', idleMinutes: ?int, isMine: bool, isThis: bool}>, ownSlotsUsed: ?int, ownSlotsCap: ?int, stoppableThreadId: ?string, awakeCap: int, idleGraceMinutes: int, reason: 'person_share'|'global_cap'|'memory_floor'|null}}
+ * @phpstan-type Notice array{kind: 'account_invalid'|'account_expired'|'usage_limit'|'waiting_for_account'|'waiting_for_sandbox'|'waiting_for_repository'|'repository_setup_failed'|'repository_became_public'|'credential_exposure'|'restore_failed'|'guard_turns'|'guard_time'|'restoring'|'moved'|'push_failed'|'sandbox_deleted'|'publish_held'|'work_rescued', title: string, body: string, resetsAt: ?string, isOwnerOfAccount: bool, canContinue: bool, accountSettingsUrl: ?string, startOnOwnAccountUrl: ?string, repositoryUrl?: ?string, rescueCompareUrl?: ?string, canContinueAfterSetup?: bool, failedSetupRunUrl?: ?string, canPublish?: bool, repo?: ?string, branch?: ?string, threadId?: ?string, threadTitle?: ?string, restoreSteps: list<array{key: string, label: string, detail: string, status: 'pending'|'running'|'done'|'failed', error: ?string, durationSeconds: ?float, outputTail: list<string>, exitCode: ?int}>, waiting: ?array{position: ?int, turnsRunning: int, turnsLimit: int, accountName: string, slots: list<array{state: 'running'|'paused', idleMinutes: ?int, isMine: bool, isThis: bool, isOfOwner: bool, threadId: ?string, title: ?string, runningSeconds: ?int}>, ownSlotsUsed: ?int, ownSlotsCap: ?int, stoppableThreadId: ?string, awakeCap: int, idleGraceMinutes: int, reason: 'person_share'|'global_cap'|'memory_floor'|null}}
  */
 final class ThreadNoticeData
 {
@@ -287,8 +291,8 @@ final class ThreadNoticeData
 
     /**
      * @param  list<array{key: string, label: string, detail: string, status: 'pending'|'running'|'done'|'failed', error: ?string, durationSeconds: ?float, outputTail: list<string>, exitCode: ?int}>  $steps
-     * @param  array{position: ?int, turnsRunning: int, turnsLimit: int, accountName: string, slots: list<array{state: 'running'|'paused', idleMinutes: ?int, isMine: bool, isThis: bool}>, ownSlotsUsed: ?int, ownSlotsCap: ?int, stoppableThreadId: ?string, awakeCap: int, idleGraceMinutes: int, reason: 'person_share'|'global_cap'|'memory_floor'|null}|null  $waiting
-     * @return array{kind: 'account_invalid'|'account_expired'|'usage_limit'|'waiting_for_account'|'waiting_for_sandbox'|'waiting_for_repository'|'repository_setup_failed'|'repository_became_public'|'credential_exposure'|'restore_failed'|'guard_turns'|'guard_time'|'restoring'|'moved'|'push_failed'|'sandbox_deleted'|'publish_held'|'work_rescued', title: string, body: string, resetsAt: ?string, isOwnerOfAccount: bool, canContinue: bool, accountSettingsUrl: ?string, startOnOwnAccountUrl: ?string, repo?: ?string, branch?: ?string, threadId?: ?string, threadTitle?: ?string, restoreSteps: list<array{key: string, label: string, detail: string, status: 'pending'|'running'|'done'|'failed', error: ?string, durationSeconds: ?float, outputTail: list<string>, exitCode: ?int}>, waiting: ?array{position: ?int, turnsRunning: int, turnsLimit: int, accountName: string, slots: list<array{state: 'running'|'paused', idleMinutes: ?int, isMine: bool, isThis: bool}>, ownSlotsUsed: ?int, ownSlotsCap: ?int, stoppableThreadId: ?string, awakeCap: int, idleGraceMinutes: int, reason: 'person_share'|'global_cap'|'memory_floor'|null}}
+     * @param  array{position: ?int, turnsRunning: int, turnsLimit: int, accountName: string, slots: list<array{state: 'running'|'paused', idleMinutes: ?int, isMine: bool, isThis: bool, isOfOwner: bool, threadId: ?string, title: ?string, runningSeconds: ?int}>, ownSlotsUsed: ?int, ownSlotsCap: ?int, stoppableThreadId: ?string, awakeCap: int, idleGraceMinutes: int, reason: 'person_share'|'global_cap'|'memory_floor'|null}|null  $waiting
+     * @return array{kind: 'account_invalid'|'account_expired'|'usage_limit'|'waiting_for_account'|'waiting_for_sandbox'|'waiting_for_repository'|'repository_setup_failed'|'repository_became_public'|'credential_exposure'|'restore_failed'|'guard_turns'|'guard_time'|'restoring'|'moved'|'push_failed'|'sandbox_deleted'|'publish_held'|'work_rescued', title: string, body: string, resetsAt: ?string, isOwnerOfAccount: bool, canContinue: bool, accountSettingsUrl: ?string, startOnOwnAccountUrl: ?string, repo?: ?string, branch?: ?string, threadId?: ?string, threadTitle?: ?string, restoreSteps: list<array{key: string, label: string, detail: string, status: 'pending'|'running'|'done'|'failed', error: ?string, durationSeconds: ?float, outputTail: list<string>, exitCode: ?int}>, waiting: ?array{position: ?int, turnsRunning: int, turnsLimit: int, accountName: string, slots: list<array{state: 'running'|'paused', idleMinutes: ?int, isMine: bool, isThis: bool, isOfOwner: bool, threadId: ?string, title: ?string, runningSeconds: ?int}>, ownSlotsUsed: ?int, ownSlotsCap: ?int, stoppableThreadId: ?string, awakeCap: int, idleGraceMinutes: int, reason: 'person_share'|'global_cap'|'memory_floor'|null}}
      */
     private static function notice(string $kind, string $title, string $body, bool $isOwnerOfAccount, bool $canContinue, array $steps, ?string $resetsAt = null, ?array $waiting = null): array
     {
@@ -371,7 +375,7 @@ final class ThreadNoticeData
     /**
      * Queue position and capacity behind a waiting notice; null for every other notice.
      *
-     * @return array{position: ?int, turnsRunning: int, turnsLimit: int, accountName: string, slots: list<array{state: 'running'|'paused', idleMinutes: ?int, isMine: bool, isThis: bool}>, ownSlotsUsed: ?int, ownSlotsCap: ?int, stoppableThreadId: ?string, awakeCap: int, idleGraceMinutes: int, reason: 'person_share'|'global_cap'|'memory_floor'|null}|null
+     * @return array{position: ?int, turnsRunning: int, turnsLimit: int, accountName: string, slots: list<array{state: 'running'|'paused', idleMinutes: ?int, isMine: bool, isThis: bool, isOfOwner: bool, threadId: ?string, title: ?string, runningSeconds: ?int}>, ownSlotsUsed: ?int, ownSlotsCap: ?int, stoppableThreadId: ?string, awakeCap: int, idleGraceMinutes: int, reason: 'person_share'|'global_cap'|'memory_floor'|null}|null
      */
     private static function waiting(Thread $thread, ?User $viewer, string $accountName): ?array
     {
@@ -384,7 +388,7 @@ final class ThreadNoticeData
             $run = TaskRun::query()->where('thread_id', $thread->id)->where('turn_state', TurnState::WaitingForAccount)->latest('id')->first();
             $position = $run !== null ? $concurrency->position($run) : 0;
 
-            return self::waitingProps($position > 0 ? $position : null, $turnsRunning, $turnsLimit, $accountName, [], null, null, null);
+            return self::waitingProps($position > 0 ? $position : null, $turnsRunning, $turnsLimit, $accountName, $account === null ? [] : self::accountSlots($account, $thread, $viewer), null, null, null);
         }
 
         if ($thread->blocked_reason !== ThreadBlockReason::WaitingForSandbox) {
@@ -392,16 +396,12 @@ final class ThreadNoticeData
         }
 
         $capacity = app(SandboxCapacity::class);
+        $awake = $capacity->awakeSlots();
+        $startedAt = TaskRun::query()->withoutGlobalScope(VisibleTaskRunScope::class)->whereIn('thread_id', $awake->pluck('id'))->where('turn_state', TurnState::Running)->pluck('started_at', 'thread_id');
         $slots = [];
 
-        foreach ($capacity->awakeSlots() as $slot) {
-            $paused = $slot->sandbox_state === ThreadSandboxState::Paused;
-            $slots[] = [
-                'state' => $paused ? 'paused' : 'running',
-                'idleMinutes' => $paused && $slot->last_activity_at !== null ? (int) $slot->last_activity_at->diffInMinutes(now(), true) : null,
-                'isMine' => $viewer !== null && (int) $slot->getAttribute('effective_owner_id') === $viewer->id,
-                'isThis' => $slot->id === $thread->id,
-            ];
+        foreach ($awake as $slot) {
+            $slots[] = self::slot($slot, (int) $slot->getAttribute('effective_owner_id'), $startedAt->get($slot->id), $thread, $viewer);
         }
 
         $position = $thread->blocked_at === null ? null : Thread::query()->withoutGlobalScopes()
@@ -420,8 +420,48 @@ final class ThreadNoticeData
     }
 
     /**
-     * @param  list<array{state: 'running'|'paused', idleMinutes: ?int, isMine: bool, isThis: bool}>  $slots
-     * @return array{position: ?int, turnsRunning: int, turnsLimit: int, accountName: string, slots: list<array{state: 'running'|'paused', idleMinutes: ?int, isMine: bool, isThis: bool}>, ownSlotsUsed: ?int, ownSlotsCap: ?int, stoppableThreadId: ?string, awakeCap: int, idleGraceMinutes: int, reason: 'person_share'|'global_cap'|'memory_floor'|null}
+     * The threads whose turns run on the account now. They fill the same list as the awake sandboxes.
+     *
+     * @return list<array{state: 'running'|'paused', idleMinutes: ?int, isMine: bool, isThis: bool, isOfOwner: bool, threadId: ?string, title: ?string, runningSeconds: ?int}>
+     */
+    private static function accountSlots(ClaudeAccount $account, Thread $thread, ?User $viewer): array
+    {
+        $startedAt = TaskRun::query()->withoutGlobalScope(VisibleTaskRunScope::class)->where('claude_account_id', $account->id)->whereNotNull('account_slot_held_at')->whereNotNull('thread_id')->pluck('started_at', 'thread_id');
+
+        $slots = [];
+
+        foreach (Thread::query()->withoutGlobalScopes()->whereIn('id', $startedAt->keys())->orderBy('id')->get() as $slot) {
+            $slots[] = [...self::slot($slot, (int) $slot->effectiveOwnerUserId(), $startedAt->get($slot->id), $thread, $viewer), 'state' => 'running', 'idleMinutes' => null];
+        }
+
+        return $slots;
+    }
+
+    /**
+     * One row of the waiting card. A thread the viewer cannot open has no id and no title here.
+     *
+     * @return array{state: 'running'|'paused', idleMinutes: ?int, isMine: bool, isThis: bool, isOfOwner: bool, threadId: ?string, title: ?string, runningSeconds: ?int}
+     */
+    private static function slot(Thread $slot, int $ownerId, ?CarbonInterface $startedAt, Thread $thread, ?User $viewer): array
+    {
+        $isPaused = $slot->sandbox_state === ThreadSandboxState::Paused;
+        $canOpen = $viewer !== null && Gate::forUser($viewer)->allows('view', $slot);
+
+        return [
+            'state' => $isPaused ? 'paused' : 'running',
+            'idleMinutes' => $isPaused && $slot->last_activity_at !== null ? (int) $slot->last_activity_at->diffInMinutes(now(), true) : null,
+            'isMine' => $viewer !== null && $ownerId === $viewer->id,
+            'isThis' => $slot->id === $thread->id,
+            'isOfOwner' => $ownerId !== 0 && $ownerId === $thread->effectiveOwnerUserId(),
+            'threadId' => $canOpen ? $slot->public_id : null,
+            'title' => $canOpen ? $slot->title : null,
+            'runningSeconds' => $startedAt === null ? null : (int) $startedAt->diffInSeconds(now(), true),
+        ];
+    }
+
+    /**
+     * @param  list<array{state: 'running'|'paused', idleMinutes: ?int, isMine: bool, isThis: bool, isOfOwner: bool, threadId: ?string, title: ?string, runningSeconds: ?int}>  $slots
+     * @return array{position: ?int, turnsRunning: int, turnsLimit: int, accountName: string, slots: list<array{state: 'running'|'paused', idleMinutes: ?int, isMine: bool, isThis: bool, isOfOwner: bool, threadId: ?string, title: ?string, runningSeconds: ?int}>, ownSlotsUsed: ?int, ownSlotsCap: ?int, stoppableThreadId: ?string, awakeCap: int, idleGraceMinutes: int, reason: 'person_share'|'global_cap'|'memory_floor'|null}
      */
     private static function waitingProps(?int $position, int $turnsRunning, int $turnsLimit, string $accountName, array $slots, ?int $ownSlotsUsed, ?int $ownSlotsCap, ?string $stoppableThreadId, ?EvictionReason $reason = null): array
     {
