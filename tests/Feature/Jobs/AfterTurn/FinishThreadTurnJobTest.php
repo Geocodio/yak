@@ -221,7 +221,8 @@ it('waits for a server that went silent, and gives a failed command there one mo
     };
 
     $try()->assertReleased(60);
-    expect(RecordingFinishJob::$events)->not->toContain('reportFailure:boom', 'afterTurn');
+    // The clean-up after a turn runs on each try, and the person hears nothing yet.
+    expect(RecordingFinishJob::$events)->toBe(['finishTurn:yak-thread-test', 'afterTurn']);
 
     $isSilent ? $try()->assertReleased(60) : $try()->assertNotReleased();
     expect(in_array('reportFailure:' . SandboxCommandFailed::SENTENCE, RecordingFinishJob::$events, true))->toBe(! $isSilent)

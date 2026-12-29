@@ -103,8 +103,8 @@ class SyncSandboxServersCommand extends Command
             $servers->noteSilence($server);
 
             if ($row->unreachable_since === null) {
-                $answeredAt = Cache::get($answeredKey);
-                $row->update(['unreachable_since' => is_int($answeredAt) ? now()->setTimestamp($answeredAt) : now()]);
+                $answeredAt = $servers->answeredAt($server);
+                $row->update(['unreachable_since' => $answeredAt !== null ? now()->setTimestamp($answeredAt) : now()]);
             }
 
             return false;
@@ -224,7 +224,11 @@ class SyncSandboxServersCommand extends Command
             $firstSeen[$name] = (int) ($seen[$name] ?? $now);
 
             if ($now - $firstSeen[$name] >= self::UNNAMED_MIN_SECONDS) {
-                DeleteUnnamedSandboxJob::dispatch($server, $name);
+                // The job tries for a day.
+                if (Cache::add("sandbox-server-unnamed-queued:{$server}:{$name}", true, now()->addDay())) {
+                    DeleteUnnamedSandboxJob::dispatch($server, $name);
+                }
+
                 unset($firstSeen[$name]);
             }
         }

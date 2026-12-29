@@ -10,6 +10,7 @@ use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
+use App\Enums\ThreadStatus;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
@@ -18,6 +19,7 @@ use App\Http\Resources\ThreadActionRunsData;
 use App\Http\Resources\ThreadNoticeData;
 use App\Jobs\AfterTurn\CollectTurnArtifactsJob;
 use App\Jobs\AfterTurn\FinishRunYakTurnJob;
+use App\Jobs\CreatePullRequestJob;
 use App\Jobs\RetryThreadRestoreJob;
 use App\Jobs\RunYakJob;
 use App\Jobs\Sandboxes\DeleteUnnamedSandboxJob;
@@ -31,6 +33,7 @@ use App\Models\Repository;
 use App\Models\SandboxServer;
 use App\Models\SandboxTemplateCopy;
 use App\Models\SandboxWarmup;
+use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
@@ -56,6 +59,7 @@ use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadChannel;
 use App\Services\Threads\ThreadCommands;
+use App\Services\Threads\ThreadDeleter;
 use App\Services\Threads\ThreadDriver;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadSandbox;
@@ -283,7 +287,8 @@ describe('while the server does not answer', function (): void {
         Queue::assertPushed(RebuildElsewhereJob::class, 1);
     });
 
-    test('a normal loss blocks after two minutes and moves an automation after ten, with one missed look in between', function (): void {
+    test('a normal loss blocks after two minutes and moves an automation after ten, with one missed look in between', function (bool $isRedis): void {
+        $isRedis && cacheNumbersAsRedisDoes();
         [$thread] = busyThreadOn(attributes: ['automation_run_id' => AutomationRun::factory()->create()->id]);
         $this->travel(31)->seconds();
         $blockedAfter = $movedAfter = null;
@@ -299,7 +304,7 @@ describe('while the server does not answer', function (): void {
         }
 
         expect([$blockedAfter, $movedAfter])->toBe([2, 10]);
-    });
+    })->with(['another cache' => false, 'a Redis cache' => true]);
 
     test('an idle thread is blocked by its first wake, without a command', function (): void {
         $thread = Thread::factory()->create(['repo' => 'widgets', 'sandbox_host' => 'runner-1', 'sandbox_container' => 'yak-thread-idle', 'sandbox_state' => ThreadSandboxState::Stopped]);
@@ -551,6 +556,22 @@ describe('the rebuild on another server', function (): void {
             ->and(ThreadTurnMessage::query()->where('task_run_id', $run->id)->pluck('uuid')->all())->toBe([$run->fresh()->prompt_uuid]);
     });
 
+    test('a turn with a step that waits for a person ends, and nothing is sent again', function (): void {
+        [$thread, $run] = busyThreadOn();
+        StepHold::factory()->create(['thread_id' => $thread->id]);
+        $uuid = $run->prompt_uuid;
+        goesSilent();
+        app(LostServers::class)->sweep();
+
+        expect(rebuildsElsewhere($thread)->status)->toBe('done');
+        app(ThreadDriver::class)->tick();
+
+        expect($run->fresh()->only('turn_state', 'prompt_uuid'))->toBe(['turn_state' => TurnState::Interrupted, 'prompt_uuid' => $uuid])
+            ->and($thread->fresh()->runner_state)->toBe(RunnerState::None)
+            ->and(StepHold::isOpenIn($thread->id))->toBeTrue()
+            ->and(saidToRunners($thread, 'turn'))->toBe([]);
+    });
+
     test('all that share the sandbox leave with it', function (): void {
         [$parent] = busyThreadOn();
         [$child, $childRun] = busyThreadOn(attributes: ['sandbox_container' => $parent->sandbox_container, 'parent_thread_id' => $parent->id, 'root_thread_id' => $parent->id, 'kind' => ThreadKind::Research]);
@@ -585,6 +606,25 @@ describe('the rebuild on another server', function (): void {
             ->and(saidToRunners($thread, 'turn'))->toHaveCount(1);
     });
 });
+
+test('a thread on a server that never comes back can be deleted with its sub-threads, also one that is closed or holds private work', function (ThreadStatus $status): void {
+    [$thread] = busyThreadOn(attributes: ['status' => $status, 'visibility' => ThreadVisibility::Private, 'unpushed_commits_error' => ThreadPublishGuard::HELD_MESSAGE]);
+    $child = ['parent_thread_id' => $thread->id, 'root_thread_id' => $thread->id];
+    [$research] = busyThreadOn(attributes: [...$child, 'kind' => ThreadKind::Research, 'sandbox_container' => $thread->sandbox_container]);
+    [$implement] = busyThreadOn(attributes: [...$child, 'kind' => ThreadKind::Implement]);
+    $containers = [$thread->sandbox_container, $implement->sandbox_container];
+    goesSilent();
+    test()->commands = [];
+
+    app(ThreadDeleter::class)->delete($thread);
+
+    expect(Thread::query()->withoutGlobalScopes()->whereKey([$thread->id, $research->id, $implement->id])->count())->toBe(0)
+        ->and(ranFor('runner-1:'))->toBe([]);
+
+    foreach ($containers as $container) {
+        Queue::assertPushed(DeleteUnnamedSandboxJob::class, fn (DeleteUnnamedSandboxJob $job): bool => $job->server === 'runner-1' && $job->container === $container);
+    }
+})->with([ThreadStatus::Open, ThreadStatus::Closed]);
 
 describe('what the old sandbox leaves behind', function (): void {
     /** @return list<string> the tokens that GitHub was asked to end */
@@ -963,6 +1003,22 @@ describe('a finished turn whose changes were not pushed yet', function (): void 
             ->and(saidToRunners($thread, 'turn'))->toBe([]);
     })->with(['a person rebuilds' => [false], 'an automation rebuilds' => [true]]);
 
+    test('its task ends as failed too when the container went away without Yak', function (bool $isFoundEarlier): void {
+        [$thread, $run] = unsavedTurn(['last_activity_at' => now()]);
+        $this->failsWith = ['incus info' => 'Error: Instance not found'];
+
+        if ($isFoundEarlier) {
+            app(ThreadSandbox::class)->ensureAwake($thread);
+        }
+
+        app()->call([(new FinishRunYakTurnJob($run->id))->withFakeQueueInteractions(), 'handle']);
+
+        expect($run->task->fresh()->only('status', 'error_log'))->toBe(['status' => TaskStatus::Failed, 'error_log' => 'The changes of the last turn were in a sandbox on runner-1. That sandbox is gone, so they are lost.'])
+            ->and(lostChangesLines($thread))->toBe(['runner-1'])
+            ->and($run->fresh()->saving_since)->toBeNull()
+            ->and(ranFor('git push'))->toBe([]);
+    })->with(['the finisher finds out' => [false], 'a wake before it found out' => [true]]);
+
     test('the thread says so too when the push had failed, and says nothing when all was saved', function (?string $error, array $lines): void {
         [$thread, $run] = unsavedTurn(['unpushed_commits_error' => $error]);
         $run->forceFill(['saving_since' => null])->save();
@@ -981,7 +1037,7 @@ describe('a finished turn whose changes were not pushed yet', function (): void 
         $this->travel(1)->minutes();
         $run->refresh()->forceFill(['turn_state' => TurnState::Completed, 'finished_at' => now(), 'saving_since' => now()])->save();
 
-        expect(LostServers::serverOfLostChanges($run))->toBeNull();
+        expect(LostServers::lostChangesSentence($run))->toBeNull();
     });
 });
 
@@ -1018,6 +1074,24 @@ describe('a research sub-thread that works in the sandbox of its parent', functi
             ->and($run->fresh()->turn_state)->toBe(TurnState::Pending);
     });
 
+    test('an idle main thread is blocked and rebuilds for a sub-thread that still waits to start from its sandbox', function (array $child, bool $isBlocked): void {
+        [$parent] = parentWithBusyResearch(['automation_run_id' => AutomationRun::factory()->create()->id]);
+        TaskRun::query()->update(['turn_state' => TurnState::Completed]);
+        Thread::factory()->child($parent)->create(['repo' => 'widgets', 'queued_for_slot_at' => now(), ...$child]);
+        goesSilent(seconds: 610);
+
+        app(LostServers::class)->sweep();
+
+        expect($parent->fresh()->blocked_reason)->toBe($isBlocked ? ThreadBlockReason::ServerUnreachable : null);
+        Queue::assertPushed(RebuildElsewhereJob::class, $isBlocked ? 1 : 0);
+    })->with([
+        'research' => [['kind' => ThreadKind::Research], true],
+        'a copy of the sandbox' => [['kind' => ThreadKind::Implement], true],
+        'its own pull request, which starts elsewhere' => [['kind' => ThreadKind::Implement, 'opens_pull_request' => true], false],
+        'it does not wait' => [['kind' => ThreadKind::Implement, 'queued_for_slot_at' => null], false],
+        'it is closed' => [['kind' => ThreadKind::Implement, 'status' => ThreadStatus::Closed], false],
+    ]);
+
     test('the saved work in its notice is that of the thread the sandbox belongs to', function (): void {
         [$parent, $child] = parentWithBusyResearch(['work_saved_at' => now()->subHour()]);
         $child->update(['work_saved_at' => null]);
@@ -1025,6 +1099,37 @@ describe('a research sub-thread that works in the sandbox of its parent', functi
         app(LostServers::class)->sweep();
 
         expect(ThreadNoticeData::for($child->fresh())['server']['savedAt'])->toBe($parent->fresh()->work_saved_at->toIso8601String());
+    });
+
+    test('the task of a sub-thread is not ended as lost while the server of its parent is silent', function (): void {
+        [$parent, , $run] = parentWithBusyResearch();
+        goesSilent(seconds: 3600);
+        app(LostServers::class)->sweep();
+
+        $this->artisan('yak:reap-orphaned-tasks', ['--minutes' => 30])->assertSuccessful();
+        expect($run->task->fresh()->status)->toBe(TaskStatus::Running)
+            ->and($run->fresh()->turn_state)->toBe(TurnState::Running);
+
+        // The same silence without a lost server is a dead worker.
+        $parent->fresh()->update(['blocked_reason' => null]);
+        $this->artisan('yak:reap-orphaned-tasks', ['--minutes' => 30])->assertSuccessful();
+        expect($run->task->fresh()->status)->toBe(TaskStatus::Failed);
+    });
+
+    test('its first turn runs again in the new sandbox, with its worktree made again', function (): void {
+        [$parent, $child, $run] = parentWithBusyResearch();
+        goesSilent();
+        app(LostServers::class)->sweep();
+
+        expect(rebuildsElsewhere($parent)->status)->toBe('done');
+        $this->travel(11)->seconds();
+        app(ThreadTurns::class)->resumeWaiting();
+
+        expect($child->fresh()->only('sandbox_host', 'sandbox_container'))->toBe($parent->fresh()->only('sandbox_host', 'sandbox_container'))
+            ->and($child->fresh()->sandbox_host)->toBe('local')
+            ->and(ranFor('worktree add'))->toHaveCount(1)
+            ->and($run->fresh()->turn_state)->toBe(TurnState::Running)
+            ->and(array_column(saidToRunners($child, 'turn'), 'uuid'))->toBe([$run->fresh()->prompt_uuid]);
     });
 
     test('its page says so while its turn runs, and the lost time does not count for that turn', function (): void {
@@ -1095,6 +1200,26 @@ describe('a message to a thread on a silent server', function (): void {
         expect($thread->fresh()->blocked_reason)->toBeNull()
             ->and(saidToRunners($thread, 'turn'))->toHaveCount(1);
     })->with([RunnerState::None, RunnerState::Idle]);
+
+    test('a turn whose server goes silent after its sandbox was found awake waits without its account slot', function (): void {
+        [$thread, $run] = busyThreadOn(attributes: ['runner_state' => RunnerState::None]);
+        $run->forceFill(['turn_state' => TurnState::Pending, 'agent_started_at' => null])->save();
+        // A recording starts with a command in the sandbox.
+        ThreadTurnMessage::query()->where('task_run_id', $run->id)->update(['intent' => 'record_walkthrough']);
+        $held = null;
+
+        app(ThreadTurns::class)->prepare($run, function (string $step) use ($run, &$held): void {
+            if ($step === ThreadTurns::STEP_TURN) {
+                $held = $run->fresh()->account_slot_held_at;
+                app('test.reachable-servers')->offsetUnset('broker:host@runner-1');
+            }
+        });
+
+        expect($held)->not->toBeNull()
+            ->and($thread->fresh()->blocked_reason)->toBe(ThreadBlockReason::ServerUnreachable)
+            ->and($run->fresh()->only('turn_state', 'account_slot_held_at'))->toBe(['turn_state' => TurnState::Pending, 'account_slot_held_at' => null])
+            ->and(saidToRunners($thread, 'turn'))->toBe([]);
+    });
 
     test('a job that starts a turn waits too, and so does one whose command fails in the first half minute', function (bool $isKnownSilent): void {
         $thread = Thread::factory()->create(['repo' => 'widgets', 'branch' => 'yak/work', 'claude_account_id' => ClaudeAccount::factory()->create()->id, 'sandbox_host' => 'runner-1', 'sandbox_container' => 'yak-thread-5', 'sandbox_state' => ThreadSandboxState::Stopped]);
@@ -1211,6 +1336,20 @@ test('files of a turn that ended before the silence are collected when the serve
     $job->assertNotReleased();
     expect(ranFor('.yak-artifacts'))->not->toBe([]);
 });
+
+test('a turn that ended on a silent server opens its requested pull request when the server is back', function (TurnState $state, int $pullRequests): void {
+    [, $run] = busyThreadOn();
+    $run->forceFill(['turn_state' => $state, 'finished_at' => now()])->save();
+    ThreadTurnMessage::query()->where('task_run_id', $run->id)->update(['intent' => 'record_walkthrough_and_open_pr']);
+    goesSilent();
+    app()->call([(new CollectTurnArtifactsJob($run->id))->withFakeQueueInteractions(), 'handle']);
+    Queue::assertNotPushed(CreatePullRequestJob::class);
+
+    returns();
+    app()->call([(new CollectTurnArtifactsJob($run->id))->withFakeQueueInteractions(), 'handle']);
+
+    Queue::assertPushed(CreatePullRequestJob::class, $pullRequests);
+})->with([[TurnState::Completed, 1], [TurnState::Failed, 0]]);
 
 describe('a restore whose server goes away', function (): void {
     /** A thread on the runner whose restore made the sandbox and has the other steps to do. */
@@ -1330,6 +1469,12 @@ describe('sandboxes that no thread names', function (): void {
 
         expect(Queue::pushed(DeleteUnnamedSandboxJob::class)->map(fn (DeleteUnnamedSandboxJob $job): string => "{$job->server}:{$job->container}")->sort()->values()->all())->toBe(['runner-1:yak-thread-900', 'runner-1:yak-warm-left'])
             ->and(array_filter(ranFor('incus list'), fn (string $command): bool => preg_match('/^incus list runner-1: /', $command) !== 1 && str_contains($command, 'runner')))->toBe([]);
+
+        // The jobs try for a day, so nothing is queued twice meanwhile.
+        $listEachHour(20);
+        Queue::assertPushed(DeleteUnnamedSandboxJob::class, 2);
+        $listEachHour(6);
+        Queue::assertPushed(DeleteUnnamedSandboxJob::class, 4);
     });
 
     test('a first sandbox that could be neither started nor deleted is deleted once its server answers', function (string $server, ThreadSandboxState $state, bool $becomesPublic): void {

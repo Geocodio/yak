@@ -116,7 +116,10 @@ it('keeps a steer for the next recovery when the server of the sandbox does not 
     $uuid = (string) Str::uuid();
     $pending = PendingSteeringMessage::create(['root_task_id' => YakTask::factory()->create()->id, 'text' => 'Go on.', 'source' => 'thread', 'mode' => 'steer', 'uuid' => $uuid]);
     ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $run->id, 'uuid' => $uuid, 'state' => TurnMessageState::Sent, 'pending_steering_message_id' => $pending->id]);
-    $commands->shouldReceive('kill', 'startRunner', 'turn');
+    // The server answers when the recovery starts, and goes silent before the runner is there.
+    reachableServer('runner-1');
+    $commands->shouldReceive('kill', 'turn');
+    $commands->shouldReceive('startRunner')->once()->andReturnUsing(fn () => app('test.reachable-servers')->offsetUnset('broker:host@runner-1'));
     $commands->shouldNotReceive('steer');
 
     app(RunnerRecovery::class)->recover($thread);

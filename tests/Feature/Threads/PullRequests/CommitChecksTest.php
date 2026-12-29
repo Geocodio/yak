@@ -52,6 +52,37 @@ it('makes the checks unknown again when the branch gets another commit, and only
     expect($this->row->refresh())->ci_status->toBe('running')->ci_checks->toBeNull()->ci_finished_at->toBeNull()->hasGreenChecks()->toBeFalse();
 });
 
+it('keeps the time of the last push of the thread, which a commit of somebody else does not move', function () {
+    $this->freezeSecond();
+    $savedAt = now();
+    $this->row->recordPush($this->thread, 'bbb');
+    $this->travel(20)->minutes();
+    workflowRunsOnGitHub([], head: 'ccc');
+
+    expect(app(CommitChecks::class)->isAboutBranchHead($this->row, 'ccc'))->toBeTrue()
+        ->and($this->row->fresh()->last_pushed_sha)->toBe('ccc')
+        ->and($this->thread->fresh()->work_saved_at->equalTo($savedAt))->toBeTrue();
+
+    // The end of the pull request looks at the commit too, and saves nothing of the sandbox.
+    app(ThreadPullRequestSync::class)->recordOutcome($this->row->refresh(), merged: false);
+    expect($this->thread->fresh()->work_saved_at->equalTo($savedAt))->toBeTrue();
+});
+
+it('counts a push of the thread that GitHub told about first from the moment it came', function () {
+    $this->freezeSecond();
+    $this->row->recordPush($this->thread, 'bbb');
+    $this->travel(20)->minutes();
+    $cameAt = now();
+    workflowRunsOnGitHub([], head: 'ccc');
+    app(CommitChecks::class)->isAboutBranchHead($this->row, 'ccc');
+    $this->row->recordChecks('passing', 'ccc');
+    $this->travel(10)->minutes();
+
+    // The turn ended, and the sandbox has the commit.
+    $this->row->recordPush($this->thread, 'ccc');
+    expect($this->thread->fresh()->work_saved_at->equalTo($cameAt))->toBeTrue();
+});
+
 it('does not carry the choice for the thread of a merged pull request into the next one', function () {
     $this->row->forceFill(['merge_keeps_open' => true, 'pull_request_state' => 'merged', 'pull_request_closed_at' => now()])->save();
 

@@ -388,7 +388,11 @@ class ThreadSandbox
         $server = $thread->sandboxServer() === SandboxReference::LOCAL ? 'the main server' : $thread->sandboxServer();
         Log::warning('The container of a thread sandbox is gone', ['thread' => $thread->id, 'container' => $thread->sandbox_container, 'server' => $server, 'recorded' => $thread->sandbox_state->value]);
 
-        foreach ($this->sharing($thread)->whereNotNull('unpushed_commits_error') as $loser) {
+        foreach ($this->sharing($thread) as $loser) {
+            if (! LostServers::noteMissingSandbox($loser, $server) && $loser->unpushed_commits_error === null) {
+                continue;
+            }
+
             $loser->forceFill(['unpushed_commits_error' => null, 'unpushed_commits_attempts' => 0, 'unpushed_commits_at' => null])->save();
             rescue(fn () => app(ThreadActions::class)->recordByYak($loser, 'changes.lost', $server));
         }
@@ -659,10 +663,11 @@ class ThreadSandbox
      * can run twice. False when something else holds the sandbox.
      *
      * @param  User|null  $confirmedBy  who said that the only copy of unpublished work may go
+     * @param  bool  $isRemoval  the thread itself is deleted, which discards its work anyway
      *
      * @throws ThreadActionRefused when the server answers after all, or the sandbox has the only copy of work that nobody gave up
      */
-    public function abandon(Thread $thread, ?User $confirmedBy = null): bool
+    public function abandon(Thread $thread, ?User $confirmedBy = null, bool $isRemoval = false): bool
     {
         $lock = Cache::lock(SandboxCapacity::sandboxLockName($thread), self::LOCK_SECONDS);
 
@@ -679,7 +684,12 @@ class ThreadSandbox
                     throw ThreadActionRefused::because(ThreadActionRefused::SERVER_ANSWERS, ThreadActionRefused::SERVER_ANSWERS_SENTENCE);
                 }
 
-                app(LostServers::class)->assertMayLoseOnlyCopy($thread, $confirmedBy);
+                $assertMayGo = function () use ($thread, $confirmedBy, $isRemoval): void {
+                    if (! $isRemoval) {
+                        app(LostServers::class)->assertMayLoseOnlyCopy($thread, $confirmedBy);
+                    }
+                };
+                $assertMayGo();
 
                 // A worker that starts a turn in this sandbox right now would write into rows that change under it.
                 foreach ($this->sharing($thread) as $sharer) {
@@ -700,14 +710,14 @@ class ThreadSandbox
                 }
 
                 // Ending the tokens can take a while, and what follows ends the turns in the sandbox.
-                app(LostServers::class)->assertMayLoseOnlyCopy($thread, $confirmedBy);
+                $assertMayGo();
                 $this->revokeSharedPlaceholders($thread);
 
                 foreach ($this->sharing($thread) as $sharer) {
                     $this->streams->unregister(ThreadChannel::for($sharer));
                 }
 
-                $this->letGo($thread, $confirmedBy);
+                $this->letGo($thread, $assertMayGo);
             }
 
             return true;
@@ -728,7 +738,8 @@ class ThreadSandbox
         $thread->forceFill(['sandbox_container' => null, 'sandbox_host' => null, 'sandbox_ip' => null, 'place_taken_at' => null])->save();
     }
 
-    private function letGo(Thread $thread, ?User $confirmedBy): void
+    /** @param  Closure(): void  $assertMayGo  throws when the sandbox has work that nobody gave up */
+    private function letGo(Thread $thread, Closure $assertMayGo): void
     {
         $old = SandboxReference::of($thread);
         $ids = $this->sharing($thread)->pluck('id');
@@ -743,9 +754,9 @@ class ThreadSandbox
 
         $leftAt = now()->getTimestamp();
 
-        DB::transaction(function () use ($thread, $confirmedBy, $old, $ids, $leftAt, &$events, &$losers): void {
+        DB::transaction(function () use ($assertMayGo, $thread, $old, $ids, $leftAt, &$events, &$losers): void {
             $sharers = Thread::withoutGlobalScopes()->whereKey($ids)->orderBy('id')->lockForUpdate()->get();
-            app(LostServers::class)->assertMayLoseOnlyCopy($thread, $confirmedBy);
+            $assertMayGo();
 
             foreach ($sharers as $sharer) {
                 if ($sharer->unpushed_commits_error !== null || TaskRun::query()->where('thread_id', $sharer->id)->whereNotNull('saving_since')->exists()) {
@@ -783,7 +794,7 @@ class ThreadSandbox
         $this->wip->forgetFailure($thread);
         Cache::forget($this->preserveBackoffKey($thread));
         app(TurnFinisher::class)->dispatch($events);
-        // The finisher of the turn ends its task as failed, see LostServers::serverOfLostChanges().
+        // The finisher of the turn ends its task as failed, see LostServers::lostChangesSentence().
         collect($losers)->each(fn (Thread $loser) => rescue(fn () => app(ThreadActions::class)->recordByYak($loser, 'changes.lost', $old->server)));
         $ids->each(fn (int $id) => ThreadShowChanged::publish($id));
     }

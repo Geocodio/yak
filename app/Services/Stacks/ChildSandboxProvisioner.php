@@ -196,6 +196,11 @@ class ChildSandboxProvisioner
             return false;
         }
 
+        // Only the server of the parent will do, so a failed start there is tried there again.
+        if (! $child->opens_pull_request && Thread::query()->withoutGlobalScopes()->whereKey($child->parent_thread_id)->where('repo', $child->repo)->exists()) {
+            $this->placement->stopAvoiding($child);
+        }
+
         if ($this->hasLeftover($child) && ($reason = $this->whyLeftoverStays($child)) !== null) {
             $this->wait($child, $reason);
 

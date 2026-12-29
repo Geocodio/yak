@@ -23,6 +23,7 @@ use App\Services\Threads\ThreadRecovery;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use DateTimeInterface;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -186,10 +187,10 @@ class LostServers
     }
 
     /**
-     * The server that had the only copy of what a finished turn changed, once its sandbox there was given up. Null when
-     * the changes are saved, or still wait to be.
+     * What a person reads when the only copy of what a finished turn changed is gone, with a sandbox that was given up or
+     * whose container went away. Null when the changes are saved, or still wait to be.
      */
-    public static function serverOfLostChanges(TaskRun $run): ?string
+    public static function lostChangesSentence(TaskRun $run): ?string
     {
         if ($run->saving_since === null) {
             return null;
@@ -197,7 +198,28 @@ class LostServers
 
         $leftSince = array_filter($run->thread->left_sandbox_servers ?? [], fn (int $leftAt): bool => $leftAt >= $run->saving_since->getTimestamp());
 
-        return array_key_last($leftSince);
+        $server = array_key_last($leftSince);
+
+        return $server === null
+            ? Cache::get(self::missingSandboxKey($run->id))
+            : "The changes of the last turn were on {$server}. That server stopped answering, so they are lost.";
+    }
+
+    /** The container of the thread is gone, and with it what its finished turns did not save yet. True when there was any. */
+    public static function noteMissingSandbox(Thread $thread, string $server): bool
+    {
+        $unsaved = TaskRun::query()->where('thread_id', $thread->id)->whereNotNull('saving_since')->pluck('id');
+
+        foreach ($unsaved as $runId) {
+            Cache::put(self::missingSandboxKey($runId), "The changes of the last turn were in a sandbox on {$server}. That sandbox is gone, so they are lost.", now()->addWeek());
+        }
+
+        return $unsaved->isNotEmpty();
+    }
+
+    private static function missingSandboxKey(int $runId): string
+    {
+        return "missing-sandbox-of-run:{$runId}";
     }
 
     /** @throws ThreadActionRefused */
@@ -289,10 +311,16 @@ class LostServers
         return $since !== null && $since <= now()->getTimestamp() - $seconds;
     }
 
-    /** Whether a thread works or waits in the sandbox of the holder. */
+    /** Whether a thread works or waits in the sandbox of the holder, or a sub-thread waits to start from it. */
     private function isInUse(Thread $holder): bool
     {
-        return $holder->sandboxUsers()->contains(fn (Thread $user): bool => ThreadTurns::activeTurn($user) !== null || PendingSteeringMessage::queuedRequestsFor($user)->exists());
+        return $holder->sandboxUsers()->contains(fn (Thread $user): bool => ThreadTurns::activeTurn($user) !== null || PendingSteeringMessage::queuedRequestsFor($user)->exists())
+            || ($holder->rootThread()->stack_stopped_at === null && Thread::query()->withoutGlobalScopes()
+                ->where('parent_thread_id', $holder->id)
+                ->where('status', ThreadStatus::Open)
+                ->whereNotNull('queued_for_slot_at')
+                ->get()
+                ->contains(fn (Thread $child): bool => app(SandboxPlacement::class)->waitsForParentServer($child)));
     }
 
     /** When the server answered last. Only the text shows it: no limit counts from it. */

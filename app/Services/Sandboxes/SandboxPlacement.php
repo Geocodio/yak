@@ -83,11 +83,17 @@ class SandboxPlacement
     {
         $copied = $this->parentToCopy($thread);
 
+        $mayTry = fn (string $server): bool => $server === SandboxReference::LOCAL || ! Cache::has($this->avoidKey($thread, $server));
+
         if ($copied !== null && $this->canBeCopied($copied)) {
-            return $this->serversFor($copied);
+            $servers = array_values(array_filter($this->serversFor($copied), $mayTry));
+
+            if ($servers !== []) {
+                return $servers;
+            }
         }
 
-        $readings = array_filter($this->threadRunners($thread->repo), fn (string $server): bool => ! Cache::has($this->avoidKey($thread, $server)), ARRAY_FILTER_USE_KEY);
+        $readings = array_filter($this->threadRunners($thread->repo), $mayTry, ARRAY_FILTER_USE_KEY);
 
         if ($readings === []) {
             return [SandboxReference::LOCAL];
@@ -247,6 +253,12 @@ class SandboxPlacement
     public function avoid(YakTask|Thread $work, string $server): void
     {
         Cache::put($this->avoidKey($work, $server), true, now()->addHours($work instanceof Thread ? self::THREAD_AVOID_HOURS : self::AVOID_HOURS));
+    }
+
+    /** The thread has its sandbox, so its next one may go anywhere again. */
+    public function stopAvoiding(Thread $thread): void
+    {
+        Cache::deleteMultiple(SandboxServer::query()->pluck('name')->map(fn (string $server): string => $this->avoidKey($thread, $server))->all());
     }
 
     /** The reviews and setups that run on the server. A task without a host has no place yet. */

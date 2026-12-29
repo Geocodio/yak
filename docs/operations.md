@@ -70,11 +70,11 @@ All queues use Redis. The workers run inside the container under cbox-init, the 
 
 | Queue | Program | Processes | Timeout | Tries | Runs |
 |---|---|---|---|---|---|
-| `yak-claude`, `yak-one-shots` | `yak-claude-worker` | 8 | 3600s | 3 | Turn starts, finishers after a turn; setup and PR review runs on `yak-one-shots`. |
+| `yak-claude`, `yak-one-shots` | `yak-claude-worker` | 8 | 3600s | 3 | Turn starts, finishers after a turn; setup, PR review runs, moves of sandboxes between servers and deletes of old sandboxes on runner servers on `yak-one-shots`. |
 | `yak-claude` | `yak-thread-worker` | 2 | 3600s | 3 | Thread work only, so reviews and setup never take every worker a thread needs. |
 | `default` | `default-worker` | 3 | 30s | 3 | Webhooks, PR creation, CI results, notifications, follow-up batches. |
 | `yak-render` | `yak-render-worker` | 1 | 900s | 2 | Walkthrough video renders, and copies of sandbox templates to runner servers. |
-| `yak-deployments` | `yak-deployments-worker` | 2 | 900s | 3 | Branch deployments: build, wake, rebuild, destroy. |
+| `yak-deployments` | `yak-deployments-worker` | 2 | 900s | 3 | Branch deployments: build, wake, rebuild, destroy. Deletes of old template copies on runner servers. |
 | `yak-scripts` | `yak-scripts-worker` | 1 | 900s | 1 | Script steps of automations: a sandbox, the script, its removal. The stop window lets a running script finish. |
 | `yak-interactive` | `yak-interactive-worker` | 4 | 900s | 1 | Work a person waits on: preparing a message's turn, thread and repository actions (close, delete, open PR, arm approvals), skill installs, Claude account checks. |
 | `yak-ask` | `yak-ask-worker` | 6 | 900s | 1 | Private conversations (Ask Yak): handing over questions, and the sandboxes and connection calls they need. Apart from `yak-interactive`, so a long command there never holds up a thread. |
@@ -161,7 +161,7 @@ For a private thread with work that is not published, only its owner can rebuild
 
 The thread of an automation rebuilds by itself after 10 minutes (`YAK_SANDBOX_AUTOMATION_REBUILD_SECONDS`), except when a private thread has unpublished work or still waits for its owner to confirm that Yak may publish, or when the repository became public. Both times count from when Yak itself first finds no answer, so a restart of the main server gives up no sandbox. When the old server comes back after a rebuild, Yak deletes the old sandbox and ignores its output.
 
-A thread whose sandbox is on a silent server cannot be deleted. Rebuild it first, then delete it.
+A thread whose sandbox is on a silent server can be deleted, open or closed. Its sandbox goes when the server is back.
 
 Yak asks `yak-broker` whether a runner answers. When Incus hangs there while `yak-broker` still runs, the runner does not count as lost: threads there fail to start, and the notice does not show. Restart Incus on the runner. If that does not help, run `sudo systemctl stop yak-broker` there. After 2 minutes the runner counts as lost and its threads can be rebuilt.
 

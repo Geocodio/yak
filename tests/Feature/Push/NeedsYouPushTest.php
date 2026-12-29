@@ -23,7 +23,7 @@ it('pushes the owner when a thread hits a credential exposure or restore failure
     $this->thread->update(['blocked_reason' => $reason, 'blocked_at' => now()]);
 
     $this->push->assertSentTo($this->device->endpoint);
-})->with([ThreadBlockReason::CredentialExposure, ThreadBlockReason::RestoreFailed]);
+})->with([ThreadBlockReason::CredentialExposure, ThreadBlockReason::RestoreFailed, ThreadBlockReason::ServerUnreachable]);
 
 it('stays silent for waiting states', function (ThreadBlockReason $reason) {
     $this->thread->update(['blocked_reason' => $reason, 'blocked_at' => now()]);

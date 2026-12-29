@@ -463,7 +463,7 @@ class SandboxCapacity
     {
         $reading = app(SandboxServers::class)->reading($server);
 
-        return $reading !== null && Cache::get("sandbox-memory-freed:{$server}") === $reading->at;
+        return $reading !== null && (int) Cache::get("sandbox-memory-freed:{$server}") === $reading->at;
     }
 
     /**

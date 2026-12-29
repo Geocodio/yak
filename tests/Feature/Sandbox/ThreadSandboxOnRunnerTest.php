@@ -448,9 +448,44 @@ describe('a sub-thread', function (): void {
         'room on the main server' => [2, true, false, 'local'],
         'no room' => [1, false, true, null],
     ]);
+
+    test('a wake before its first turn goes to another server when the one of its parent cannot make it', function (Closure $prepare, array $answers): void {
+        $parent = threadOf(['sandbox_container' => 'yak-thread-parent', 'sandbox_host' => 'runner-1', 'sandbox_state' => ThreadSandboxState::Running]);
+        $child = Thread::factory()->child($parent)->create(['repo' => 'widgets', 'branch' => 'yak/child']);
+        incusAnswers($answers);
+        $prepare();
+
+        expect(app(ThreadSandbox::class)->ensureAwake($child)->ready)->toBeTrue()
+            ->and($child->fresh()->sandbox_host)->toBe('local')
+            // Its starter may copy the parent again.
+            ->and(Cache::has("sandbox-placement:avoid:thread-{$child->id}:runner-1"))->toBeFalse();
+    })->with([
+        'it has no copy of the template' => [fn () => SandboxTemplateCopy::query()->delete(), []],
+        'the new sandbox does not get ready' => [fn () => null, ['incus exec runner-1:' => failsWith()]],
+        'the name is taken' => [fn () => null, ['incus copy runner-1:' => failsWith('Error: Instance already exists')]],
+    ]);
 });
 
 describe('the later delete', function (): void {
+    test('one that hangs holds up neither a wake nor the deletes on other servers', function (): void {
+        $second = (new DeleteUnnamedSandboxJob('runner-1', 'yak-thread-6'))->withFakeQueueInteractions();
+        $elsewhere = (new DeleteUnnamedSandboxJob('runner-2', 'yak-thread-7'))->withFakeQueueInteractions();
+        $ran = [];
+        $run = fn (DeleteUnnamedSandboxJob $job, Closure $handle) => $job->middleware()[0]->handle($job, $handle);
+
+        $run(new DeleteUnnamedSandboxJob('runner-1', 'yak-thread-5'), function () use ($run, $second, $elsewhere, &$ran): void {
+            $run($second, function () use (&$ran): void {
+                $ran[] = 'second';
+            });
+            $run($elsewhere, function () use (&$ran): void {
+                $ran[] = 'elsewhere';
+            });
+        });
+
+        $second->assertReleased(60);
+        expect($ran)->toBe(['elsewhere'])->and($second->queue)->toBe('yak-one-shots');
+    });
+
     test('it deletes a container that no row names on that server', function (): void {
         // The same name on another server is a different container.
         threadOf(['sandbox_container' => 'yak-thread-5', 'sandbox_host' => 'local', 'sandbox_state' => ThreadSandboxState::Running]);

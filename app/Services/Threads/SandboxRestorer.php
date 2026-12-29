@@ -24,6 +24,7 @@ use App\Services\IncusSandboxManager;
 use App\Services\Sandboxes\LostServers;
 use App\Services\Sandboxes\SandboxPlacement;
 use App\Services\Sandboxes\SandboxServers;
+use App\Services\Sandboxes\TemplateCopies;
 use App\Services\Teleport\TeleportWorktrees;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
@@ -257,8 +258,12 @@ class SandboxRestorer
             $this->leaveContainer($thread);
         }
 
+        // A sub-thread is offered the server of its parent also without a template copy there.
+        $hasNoCopy = $exception instanceof SandboxNotCreated && $exception->isCopyGone
+            && app(TemplateCopies::class)->sourceFor(Repository::query()->withoutVisibilityScope()->where('slug', $thread->repo)->firstOrFail(), $reference->server) === null;
+
         // Where the old container is still there its name is taken too.
-        if ($isServerFault || ! $isDeleted) {
+        if ($isServerFault || ! $isDeleted || $hasNoCopy) {
             app(SandboxPlacement::class)->avoid($thread, $reference->server);
         }
 
@@ -319,6 +324,7 @@ class SandboxRestorer
 
         $thread->forceFill($values)->save();
         $thread->refresh();
+        app(SandboxPlacement::class)->stopAvoiding($thread);
 
         return true;
     }
