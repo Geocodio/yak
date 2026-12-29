@@ -155,6 +155,14 @@ it('goes on in the project of the thread it follows, unless the person starts it
         ->and($started->visibility->value)->toBe($isInProject ? 'team' : 'private');
 })->with(['team' => ['team', 'private', true], 'private' => ['private', 'team', false], 'private by default' => [null, 'private', false]]);
 
+it('starts no thread in a project that goes on from a private one', function (): void {
+    $private = threadHere(null, $this->person, ['visibility' => 'private', 'status' => 'closed', 'closed_at' => now()]);
+
+    $this->post(route('threads.store'), ['repo' => 'acme/app', 'mode' => 'fix', 'description' => 'Shorten the address step', 'follows' => $private->public_id, 'project' => $this->project->public_id])->assertSessionHasErrors('project');
+
+    expect(Thread::query()->withoutGlobalScopes()->where('project_id', $this->project->id)->exists())->toBeFalse();
+});
+
 it('asks Yak for a roadmap in a thread of the project', function (): void {
     $this->post(route('projects.roadmap', $this->project))->assertSessionHas('success', 'Yak makes the roadmap now. It comes to the files of this project.');
 

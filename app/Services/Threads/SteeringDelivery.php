@@ -93,7 +93,7 @@ class SteeringDelivery
             // recorded before the command goes out, so a sent steer always has its author as a participant.
             app(ThreadParticipants::class)->record($locked, $message->author_user_id === null ? null : User::query()->find($message->author_user_id));
 
-            $projectNews = ProjectRules::update($locked);
+            $projectNews = ProjectRules::update($locked, isMidTurn: true);
             $this->commands->steer($locked, $uuid, ($projectNews === null ? '' : "{$projectNews}\n\n") . SteeringText::for($locked, $message));
 
             if ($projectNews !== null) {

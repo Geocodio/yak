@@ -629,11 +629,17 @@ class ThreadTurns
      */
     private function promptWithAttachments(Thread $thread, TaskRun $run): string
     {
+        // Claude reads what follows `/compact` as wishes for the summary, so the news waits for the next message.
+        if (preg_match('#^\s*/compact(\s|$)#', (string) $run->prompt) === 1) {
+            return $this->ownPromptWithAttachments($thread, $run);
+        }
+
         $fileNews = app(ProjectSandbox::class)->bringUpToDate($thread);
         $news = array_filter([ProjectRules::update($thread), $fileNews === null ? null : "[Yak: {$fileNews}]"]);
         $prompt = $this->ownPromptWithAttachments($thread, $run);
 
-        return $news === [] ? $prompt : implode("\n\n", [...$news, $prompt]);
+        // A slash command works only as the first word.
+        return implode("\n\n", app(SlashCommands::class)->startsWithKnownCommand($thread, (string) $run->prompt) ? [$prompt, ...$news] : [...$news, $prompt]);
     }
 
     private function ownPromptWithAttachments(Thread $thread, TaskRun $run): string
