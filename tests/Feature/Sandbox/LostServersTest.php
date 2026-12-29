@@ -19,6 +19,7 @@ use App\Http\Resources\ThreadActionRunsData;
 use App\Http\Resources\ThreadNoticeData;
 use App\Jobs\AfterTurn\CollectTurnArtifactsJob;
 use App\Jobs\AfterTurn\FinishRunYakTurnJob;
+use App\Jobs\CreatePullRequestJob;
 use App\Jobs\RetryThreadRestoreJob;
 use App\Jobs\RunYakJob;
 use App\Jobs\Sandboxes\DeleteUnnamedSandboxJob;
@@ -32,6 +33,7 @@ use App\Models\Repository;
 use App\Models\SandboxServer;
 use App\Models\SandboxTemplateCopy;
 use App\Models\SandboxWarmup;
+use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
@@ -551,6 +553,22 @@ describe('the rebuild on another server', function (): void {
 
         expect(PendingSteeringMessage::queuedRequestsFor($thread)->pluck('id')->all())->toBe([$steer->id])
             ->and(ThreadTurnMessage::query()->where('task_run_id', $run->id)->pluck('uuid')->all())->toBe([$run->fresh()->prompt_uuid]);
+    });
+
+    test('a turn with a step that waits for a person ends, and nothing is sent again', function (): void {
+        [$thread, $run] = busyThreadOn();
+        StepHold::factory()->create(['thread_id' => $thread->id]);
+        $uuid = $run->prompt_uuid;
+        goesSilent();
+        app(LostServers::class)->sweep();
+
+        expect(rebuildsElsewhere($thread)->status)->toBe('done');
+        app(ThreadDriver::class)->tick();
+
+        expect($run->fresh()->only('turn_state', 'prompt_uuid'))->toBe(['turn_state' => TurnState::Interrupted, 'prompt_uuid' => $uuid])
+            ->and($thread->fresh()->runner_state)->toBe(RunnerState::None)
+            ->and(StepHold::isOpenIn($thread->id))->toBeTrue()
+            ->and(saidToRunners($thread, 'turn'))->toBe([]);
     });
 
     test('all that share the sandbox leave with it', function (): void {
@@ -1086,6 +1104,22 @@ describe('a research sub-thread that works in the sandbox of its parent', functi
         expect($run->task->fresh()->status)->toBe(TaskStatus::Failed);
     });
 
+    test('its first turn runs again in the new sandbox, with its worktree made again', function (): void {
+        [$parent, $child, $run] = parentWithBusyResearch();
+        goesSilent();
+        app(LostServers::class)->sweep();
+
+        expect(rebuildsElsewhere($parent)->status)->toBe('done');
+        $this->travel(11)->seconds();
+        app(ThreadTurns::class)->resumeWaiting();
+
+        expect($child->fresh()->only('sandbox_host', 'sandbox_container'))->toBe($parent->fresh()->only('sandbox_host', 'sandbox_container'))
+            ->and($child->fresh()->sandbox_host)->toBe('local')
+            ->and(ranFor('worktree add'))->toHaveCount(1)
+            ->and($run->fresh()->turn_state)->toBe(TurnState::Running)
+            ->and(array_column(saidToRunners($child, 'turn'), 'uuid'))->toBe([$run->fresh()->prompt_uuid]);
+    });
+
     test('its page says so while its turn runs, and the lost time does not count for that turn', function (): void {
         [$parent, $child, $run] = parentWithBusyResearch();
         goesSilent(seconds: 3600);
@@ -1154,6 +1188,26 @@ describe('a message to a thread on a silent server', function (): void {
         expect($thread->fresh()->blocked_reason)->toBeNull()
             ->and(saidToRunners($thread, 'turn'))->toHaveCount(1);
     })->with([RunnerState::None, RunnerState::Idle]);
+
+    test('a turn whose server goes silent after its sandbox was found awake waits without its account slot', function (): void {
+        [$thread, $run] = busyThreadOn(attributes: ['runner_state' => RunnerState::None]);
+        $run->forceFill(['turn_state' => TurnState::Pending, 'agent_started_at' => null])->save();
+        // A recording starts with a command in the sandbox.
+        ThreadTurnMessage::query()->where('task_run_id', $run->id)->update(['intent' => 'record_walkthrough']);
+        $held = null;
+
+        app(ThreadTurns::class)->prepare($run, function (string $step) use ($run, &$held): void {
+            if ($step === ThreadTurns::STEP_TURN) {
+                $held = $run->fresh()->account_slot_held_at;
+                app('test.reachable-servers')->offsetUnset('broker:host@runner-1');
+            }
+        });
+
+        expect($held)->not->toBeNull()
+            ->and($thread->fresh()->blocked_reason)->toBe(ThreadBlockReason::ServerUnreachable)
+            ->and($run->fresh()->only('turn_state', 'account_slot_held_at'))->toBe(['turn_state' => TurnState::Pending, 'account_slot_held_at' => null])
+            ->and(saidToRunners($thread, 'turn'))->toBe([]);
+    });
 
     test('a job that starts a turn waits too, and so does one whose command fails in the first half minute', function (bool $isKnownSilent): void {
         $thread = Thread::factory()->create(['repo' => 'widgets', 'branch' => 'yak/work', 'claude_account_id' => ClaudeAccount::factory()->create()->id, 'sandbox_host' => 'runner-1', 'sandbox_container' => 'yak-thread-5', 'sandbox_state' => ThreadSandboxState::Stopped]);
@@ -1270,6 +1324,20 @@ test('files of a turn that ended before the silence are collected when the serve
     $job->assertNotReleased();
     expect(ranFor('.yak-artifacts'))->not->toBe([]);
 });
+
+test('a turn that ended on a silent server opens its requested pull request when the server is back', function (TurnState $state, int $pullRequests): void {
+    [, $run] = busyThreadOn();
+    $run->forceFill(['turn_state' => $state, 'finished_at' => now()])->save();
+    ThreadTurnMessage::query()->where('task_run_id', $run->id)->update(['intent' => 'record_walkthrough_and_open_pr']);
+    goesSilent();
+    app()->call([(new CollectTurnArtifactsJob($run->id))->withFakeQueueInteractions(), 'handle']);
+    Queue::assertNotPushed(CreatePullRequestJob::class);
+
+    returns();
+    app()->call([(new CollectTurnArtifactsJob($run->id))->withFakeQueueInteractions(), 'handle']);
+
+    Queue::assertPushed(CreatePullRequestJob::class, $pullRequests);
+})->with([[TurnState::Completed, 1], [TurnState::Failed, 0]]);
 
 describe('a restore whose server goes away', function (): void {
     /** A thread on the runner whose restore made the sandbox and has the other steps to do. */
