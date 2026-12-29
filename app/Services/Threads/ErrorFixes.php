@@ -101,16 +101,17 @@ final class ErrorFixes
     public static function section(array $row, Thread $thread): ErrorFixSection
     {
         $state = ThreadState::from($row['viewerState']);
+        // The work of a sub-thread is work of the error too.
+        $members = collect([$thread])->concat($thread->children);
         $pullRequestStates = array_column($row['pullRequests'], 'state');
 
         return match (true) {
             $row['isAsking'] || ! in_array($row['needsYouReason'], [null, NeedsYouReason::Blocked->value], true) => ErrorFixSection::Asks,
             array_diff($pullRequestStates, ['merged', 'closed']) !== [] => ErrorFixSection::Ready,
-            in_array($state, [ThreadState::Working, ThreadState::ChecksRunning], true) || $thread->owner_side === ThreadOwnerSide::Device => ErrorFixSection::Working,
-            $row['needsYouReason'] !== null || $row['isFailed'] || $row['status'] === ThreadListStatus::Blocked->value,
-            $row['lastTurnState'] === TurnState::StoppedByGuard,
-            filled($thread->remaining_work) || $thread->unpushed_commits_error !== null,
-            $thread->repositories->contains(fn (ThreadRepository $repository): bool => $repository->hasPushWithoutPullRequest()) => ErrorFixSection::Look,
+            in_array($state, [ThreadState::Working, ThreadState::ChecksRunning], true) || $members->contains('owner_side', ThreadOwnerSide::Device) => ErrorFixSection::Working,
+            $row['needsYouReason'] !== null || filled($thread->remaining_work),
+            array_any([$row, ...$row['children']], fn (array $member): bool => $member['isFailed'] || $member['status'] === ThreadListStatus::Blocked->value || $member['lastTurnState'] === TurnState::StoppedByGuard),
+            $members->contains(fn (Thread $member): bool => $member->unpushed_commits_error !== null || $member->repositories->contains(fn (ThreadRepository $repository): bool => $repository->hasPushWithoutPullRequest())) => ErrorFixSection::Look,
             $thread->getAttribute('latest_run_id') === null && $thread->created_at?->greaterThan(now()->subDay()) === true => ErrorFixSection::Working,
             in_array('merged', $pullRequestStates, true) && ($row['idleDays'] ?? 0) < 1 => ErrorFixSection::Done,
             default => ErrorFixSection::Nothing,

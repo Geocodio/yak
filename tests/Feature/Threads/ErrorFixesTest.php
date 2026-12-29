@@ -3,6 +3,7 @@
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadListFilter;
+use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSource;
 use App\Enums\ThreadStatus;
 use App\Enums\ThreadVisibility;
@@ -108,7 +109,6 @@ test('an error that still waits for somebody after days does not count as nothin
     'a held step' => [fn (Thread $thread) => StepHold::factory()->create(['thread_id' => $thread->id])],
     'a connection' => [fn (Thread $thread) => ThreadConnectionRequest::factory()->create(['thread_id' => $thread->id])],
     'a plan' => [fn (Thread $thread) => ThreadPlanPart::factory()->create(['thread_plan_id' => ThreadPlan::factory()->create(['thread_id' => $thread->id])->id])],
-    'a question of a sub-thread' => [fn (Thread $thread) => Thread::factory()->child($thread)->create(['open_questions' => [['id' => 'q1', 'userId' => null, 'runId' => null, 'questions' => [['text' => 'Which address?', 'options' => []]]]]])],
 ]);
 
 test('an error that Yak paused after a long run needs a look, also when it is fresh', function (int $days) {
@@ -116,6 +116,21 @@ test('an error that Yak paused after a long run needs a look, also when it is fr
 
     expect(errorSections($this->jane))->toBe([$thread->public_id => 'look']);
 })->with(['today' => 0, 'days ago' => 3]);
+
+test('work that is left in the thread or in a sub-thread keeps an error out of nothing to merge', function (string $section, array $attributes, ?Closure $work, bool $isInSubThread) {
+    $error = errorThread($isInSubThread ? [] : $attributes);
+    $thread = $isInSubThread ? Thread::factory()->child($error)->create($attributes) : $error;
+    $work === null || $work($thread);
+
+    expect(errorSections($this->jane))->toBe([$error->public_id => $section]);
+})->with([
+    'commits that did not push' => ['look', ['unpushed_commits_error' => 'The push was refused.'], null],
+    'a push without a pull request' => ['look', [], fn (Thread $thread) => withFix($thread, ['pull_request_state' => null, 'pull_request_url' => null, 'pull_request_number' => null, 'last_pushed_sha' => 'abc123'])],
+    'a failed task' => ['look', [], fn (Thread $thread) => YakTask::factory()->create(['thread_id' => $thread->id, 'started_by_user_id' => null, 'status' => TaskStatus::Failed])],
+    'a paused turn' => ['look', [], fn (Thread $thread) => TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => YakTask::factory()->create(['thread_id' => $thread->id, 'started_by_user_id' => null, 'status' => TaskStatus::Success])->id, 'turn_state' => TurnState::StoppedByGuard])],
+    'work on a computer' => ['working', ['owner_side' => ThreadOwnerSide::Device], null],
+    'an open question' => ['asks', ['open_questions' => [['id' => 'q1', 'userId' => null, 'runId' => null, 'questions' => [['text' => 'Which address?', 'options' => []]]]]], null],
+])->with(['main thread' => false, 'sub-thread' => true]);
 
 test('an error whose last turn failed after the work was done still needs a look after days', function (TurnState $turn, array $run) {
     $thread = errorThread(turn: $turn);
