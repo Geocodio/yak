@@ -18,10 +18,14 @@ use App\Services\Threads\Repos\RepositorySetupProgress;
 use App\Services\Threads\Repos\RepositoryTemplateDrift;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\SandboxCapacity;
+use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadSandbox;
+use App\Services\Threads\WipPreserver;
 use App\Support\SecretFilePatterns;
 use App\Support\SecretRedactor;
+use Closure;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use LogicException;
 use RuntimeException;
@@ -38,6 +42,11 @@ use Throwable;
  */
 class ChildSandboxProvisioner
 {
+    /** As long as one whole start of a sub-thread may take. */
+    private const int LOCK_SECONDS = 900;
+
+    private const string OLD_SANDBOX_STAYS = 'Waits until its old sandbox can be deleted';
+
     public function __construct(
         private readonly SandboxManager $sandboxes,
         private readonly ThreadSandbox $lifecycle,
@@ -107,7 +116,9 @@ class ChildSandboxProvisioner
             return;
         }
 
-        $this->recordContainer($child, $parent);
+        if (! $this->underSandboxLock($child, fn () => $this->recordContainer($child, $parent))) {
+            return;
+        }
 
         try {
             $this->sandboxes->copyFrom($parent, $child);
@@ -173,50 +184,157 @@ class ChildSandboxProvisioner
     }
 
     /**
-     * Removes a leftover on a server that the next start does not use, because it would keep the child there. Any other
-     * leftover stays until the child has a place, since the start may have to wait for one. False when the child waits.
+     * Prepares the row for a place. Removes a leftover on a server that the next start does not use, because it would keep
+     * the child there. Any other leftover stays until the child has a place, since the start may have to wait for one.
+     * False when the child waits, also for a leftover that cannot go: a place for the child could stop the sandbox of
+     * somebody else for nothing.
      */
-    public function removeLeftoverElsewhere(Thread $child): bool
+    public function makeWay(Thread $child): bool
     {
+        // A wake that began before this start writes its own server and place to the row. A later one waits for this start.
+        if (! $this->underSandboxLock($child, fn () => $child->refresh())) {
+            return false;
+        }
+
+        if ($this->hasLeftover($child) && ($reason = $this->whyLeftoverStays($child)) !== null) {
+            $this->wait($child, $reason);
+
+            return false;
+        }
+
         return ! $child->isBoundToServer()
             || in_array($child->sandboxServer(), $this->placement->serversForNew($child), true)
             || $this->removeLeftover($child);
     }
 
     /**
-     * A start that failed leaves its container behind, and Incus copies nothing onto a name that exists. The name is recorded
-     * before the copy, so a copy that was cut off is found too. Only a child that never had a turn is provisioned, so the
-     * container holds no work, unless a person took the child over.
+     * An earlier start or a wake, such as that of a terminal, leaves a container behind, and Incus copies nothing onto a
+     * name that exists. The name is recorded before the copy, so a copy that was cut off is found too. Only a child that
+     * never had a turn is provisioned, so a failed start holds no work. A person can have worked in a sandbox that a wake
+     * built, so it goes only after its work is saved.
      *
-     * False when a server that answers could not delete its copy. It can hold the parent's private files, and only the
-     * child's row says where it is, so the row stays as it is and the child waits in the queue, which tries again. A job
-     * deletes the copy on a server that does not answer. A place that the child holds stays on its server.
+     * False when the child has to wait for the leftover, which then stays on the row.
      */
     private function removeLeftover(Thread $child): bool
     {
-        if ($child->sandbox_container === null || $child->taken_over_at !== null || $child->runs()->exists() || $this->isSharedContainer($child)) {
+        if (! $this->hasLeftover($child)) {
             return true;
         }
 
-        $reference = SandboxReference::of($child);
-        $failure = $this->destroyOwnCopy($child);
+        $reason = $this->whyLeftoverStays($child);
 
-        if ($failure !== null && ! $reference->isLocal()) {
-            if (! $failure instanceof SandboxServerUnreachable && ! $failure instanceof ProcessTimedOutException) {
-                $this->wait($child);
+        if ($reason !== null) {
+            $this->wait($child, $reason);
 
-                return false;
-            }
-
-            DeleteUnnamedSandboxJob::dispatch($reference->server, $reference->container);
+            return false;
         }
 
-        $child->restoreSteps()->delete();
-        $child->forceFill(['sandbox_container' => null, 'sandbox_state' => ThreadSandboxState::None, 'sandbox_state_changed_at' => now(), 'settings_changed_at' => null])->save();
-        // Only a row without a sandbox shows the place that it holds.
-        $child->forceFill(['sandbox_host' => $this->capacity->placeServer($child)])->save();
+        return $this->isBuiltByWake($child) ? $this->removeUsedSandbox($child) : $this->removeFailedStart($child);
+    }
+
+    private function hasLeftover(Thread $child): bool
+    {
+        return $child->sandbox_container !== null && $child->taken_over_at === null && ! $child->runs()->exists() && ! $this->isSharedContainer($child);
+    }
+
+    /** A wake restores with steps. The starter deletes the steps of its own builds, and one that failed is unfinished. */
+    private function isBuiltByWake(Thread $child): bool
+    {
+        return $child->restoreSteps()->exists() && ! $child->hasUnfinishedRestore();
+    }
+
+    /** What a person reads while the sub-thread waits. Null while nothing is known to keep its old sandbox. */
+    private function whyLeftoverStays(Thread $child): ?string
+    {
+        $failure = WipPreserver::lastFailure($child);
+
+        return match (true) {
+            $this->lifecycle->hasOpenSession($child) => 'Waits until the terminal or editor in its sandbox is closed',
+            $this->lifecycle->isHeld($child) => 'Waits while Yak finishes work in its sandbox',
+            ThreadPublishGuard::hasHeldWork($child) => 'Waits until the work in its sandbox is published',
+            $failure === WipPreserver::WITHOUT_BRANCH => 'Waits because its sandbox has changed files that are not on a branch',
+            $failure === WipPreserver::NOT_FOR_PUBLIC => 'Waits because its sandbox has work for another repository that is public',
+            $failure !== null => 'Waits because Yak could not save the work in its sandbox. Yak tries again every hour',
+            default => null,
+        };
+    }
+
+    private function removeUsedSandbox(Thread $child): bool
+    {
+        $server = $child->sandboxServer();
+
+        try {
+            $this->lifecycle->destroy($child, isStrict: true);
+        } catch (Throwable $failure) {
+            report($failure);
+        }
+
+        if ($child->refresh()->isBoundToServer()) {
+            $this->wait($child, $this->whyLeftoverStays($child) ?? self::OLD_SANDBOX_STAYS);
+
+            return false;
+        }
+
+        $this->forgetSandbox($child, $server);
 
         return true;
+    }
+
+    /**
+     * When a server that answers could not delete its copy, the child waits. The copy can hold the parent's private files,
+     * and only the child's row says where it is. A job deletes the copy on a server that does not answer.
+     */
+    private function removeFailedStart(Thread $child): bool
+    {
+        $isRemoved = false;
+
+        $hadLock = $this->underSandboxLock($child, function () use ($child, &$isRemoved): void {
+            $reference = SandboxReference::of($child);
+            $failure = $this->destroyOwnCopy($child);
+
+            if ($failure !== null && ! $reference->isLocal()) {
+                if (! $failure instanceof SandboxServerUnreachable && ! $failure instanceof ProcessTimedOutException) {
+                    $this->wait($child, self::OLD_SANDBOX_STAYS);
+
+                    return;
+                }
+
+                DeleteUnnamedSandboxJob::dispatch($reference->server, $reference->container);
+            }
+
+            $this->forgetSandbox($child, $reference->server);
+            $isRemoved = true;
+        });
+
+        return $hadLock && $isRemoved;
+    }
+
+    /** A place that the child holds stays on the server. Only a row without a sandbox shows that place. */
+    private function forgetSandbox(Thread $child, string $server): void
+    {
+        $child->restoreSteps()->delete();
+        $child->forceFill(['sandbox_container' => null, 'sandbox_host' => $server, 'sandbox_state' => ThreadSandboxState::None, 'sandbox_state_changed_at' => now(), 'settings_changed_at' => null])->save();
+        $child->forceFill(['sandbox_host' => $this->capacity->placeServer($child)])->save();
+    }
+
+    /** False when a wake or a removal holds the lock: the child waits and the next try asks again. */
+    private function underSandboxLock(Thread $child, Closure $step): bool
+    {
+        $lock = Cache::lock(SandboxCapacity::sandboxLockName($child), self::LOCK_SECONDS);
+
+        if (! $lock->get()) {
+            $this->wait($child->refresh(), 'Waits while its sandbox is started or deleted');
+
+            return false;
+        }
+
+        try {
+            $step();
+
+            return true;
+        } finally {
+            $lock->release();
+        }
     }
 
     /**
@@ -326,14 +444,17 @@ class ChildSandboxProvisioner
             throw new RuntimeException("Could not build the sandbox of sub-thread {$child->name}.");
         }
 
+        // The steps would say that somebody else built it, and could have work in it.
+        $child->restoreSteps()->delete();
         $this->recordContainer($child);
 
         return true;
     }
 
-    private function wait(Thread $child): void
+    /** The reason is for a person. Without one the child waits for a free place. */
+    private function wait(Thread $child, ?string $reason = null): void
     {
-        $child->forceFill(['queued_for_slot_at' => $child->queued_for_slot_at ?? now()])->save();
+        $child->forceFill(['queued_for_slot_at' => $child->queued_for_slot_at ?? now(), 'current_step' => $reason])->save();
     }
 
     private function checkoutBranch(Thread $child): void

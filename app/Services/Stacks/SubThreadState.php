@@ -132,7 +132,8 @@ final class SubThreadState
             $child->rootThread()->stack_stopped_at !== null && in_array($stackState, ['closed', 'waiting', 'queued', 'starting'], true) => ['stopped', 'Stopped'],
             $stackState === 'closed' => ['closed', 'Closed'],
             $wait !== null && $wait['isForViewer'] => ['needs_you', $wait['text']],
-            $isQueued, $stackState === 'queued' => ['waiting', 'Waits for a free place'],
+            $isQueued => ['waiting', 'Waits for a free place'],
+            $stackState === 'queued' => ['waiting', $child->current_step ?: 'Waits for a free place'],
             // The turn stands still until somebody answers the question that it holds open.
             $wait !== null && $headTask?->hasOpenQuestion() === true => ['waiting', $wait['text']],
             $isWorking => ['working', $child->current_step ?: 'Working'],

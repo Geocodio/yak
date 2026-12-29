@@ -15,6 +15,7 @@ use App\Models\SandboxServer;
 use App\Models\SandboxTemplateCopy;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadEvent;
 use App\Models\ThreadRepository;
 use App\Models\ThreadRestoreStep;
 use App\Models\User;
@@ -24,16 +25,21 @@ use App\Services\Sandboxes\TemplateCopies;
 use App\Services\Stacks\ChildAwakeLimit;
 use App\Services\Stacks\ChildSpawner;
 use App\Services\Stacks\ResearchChildRunner;
+use App\Services\Stacks\SubThreadState;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadChannel;
+use App\Services\Threads\ThreadSandbox;
+use Illuminate\Process\Factory;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
 use Tests\Support\FakeSessionFileSync;
+use Tests\Support\LocalGitSandboxManager;
 
 const CHILD_GB = 1024 ** 3;
 
@@ -413,6 +419,148 @@ describe('the server of the parent takes nothing new', function (): void {
         // The fake names no container, so only the servers are compared.
         expect($this->sandboxes->made)->toBe(['template on runner-2, place on runner-2', 'copy on runner-2, place on runner-2'])
             ->and($child->sandbox_host)->toBe($parent->fresh()->sandbox_host);
+    });
+});
+
+describe('the sandbox that a person opened before the first turn', function (): void {
+    beforeEach(function (): void {
+        childRunner('runner-1');
+        childRunner('runner-2');
+    });
+
+    dataset('servers of the parent and of the terminal', [
+        'only the main server' => [null, null],
+        'the same runner' => ['runner-1', 'runner-1'],
+        'two runners' => ['runner-1', 'runner-2'],
+    ]);
+
+    test('it stays while a terminal is open, and the sub-thread says so', function (?string $parentServer, ?string $server): void {
+        config(['yak.threads.awake_cap' => 3]);
+        SandboxServer::query()->where('name', '!=', 'local')->update(['awake_cap' => 3]);
+        $child = childOf(parentOn($parentServer));
+        builtByTerminal($child, $server);
+        // With this one the server of the parent is full, so a place would stop it.
+        $idle = Thread::factory()->create(['sandbox_container' => 'yak-thread-idle', 'sandbox_host' => $parentServer, 'sandbox_state' => ThreadSandboxState::Paused, 'last_activity_at' => now()->subHours(9)]);
+        $other = Thread::factory()->create(['sandbox_container' => 'yak-thread-other', 'sandbox_host' => $parentServer, 'sandbox_state' => ThreadSandboxState::Running, 'last_activity_at' => now()]);
+        app(ThreadSandbox::class)->markSessionOpen($child);
+        $cards = fn (): array => ThreadEvent::query()->where('thread_id', $child->parent_thread_id)->where('type', 'child')->get()->map(fn (ThreadEvent $event): ?string => $event->payload['step'])->all();
+        $before = count($cards());
+
+        startChild($child);
+        sweepChildren();
+
+        $reason = 'Waits until the terminal or editor in its sandbox is closed';
+        expect(hasStarted($child))->toBeFalse()
+            ->and($this->sandboxes->calls)->toBe([])
+            ->and($idle->fresh()->sandbox_state)->toBe(ThreadSandboxState::Paused)
+            ->and($child->refresh()->only('sandbox_container', 'sandbox_host', 'sandbox_state', 'place_taken_at', 'current_step'))
+            ->toBe(['sandbox_container' => "yak-thread-{$child->id}", 'sandbox_host' => $server, 'sandbox_state' => ThreadSandboxState::Running, 'place_taken_at' => null, 'current_step' => $reason])
+            ->and(array_slice($cards(), $before))->toBe([$reason])
+            ->and(SubThreadState::for(Thread::query()->withoutGlobalScopes()->whereKey($child->id)->get(), User::factory()->create())[$child->id]['text'])->toBe($reason);
+
+        $idle->delete();
+        $other->delete();
+        $this->travel((int) config('yak.threads.session_activity_seconds') + 1)->seconds();
+        foreach (['runner-1', 'runner-2'] as $runner) {
+            childRunnerAnswers($runner);
+        }
+        sweepChildren();
+
+        $where = $parentServer ?? 'local';
+        expect(hasStarted($child))->toBeTrue()
+            ->and($this->sandboxes->deleted)->toBe([$server ?? 'local'])
+            ->and($this->sandboxes->made)->toBe(["copy on {$where}, place on {$where}"])
+            ->and($child->fresh()->current_step)->toBeNull();
+    })->with('servers of the parent and of the terminal');
+
+    test('a start that finds the sandbox lock taken touches nothing and is tried again', function (?string $parentServer, ?string $server): void {
+        $child = childOf(parentOn($parentServer));
+        // The restore of the terminal took its place and has not named its container yet.
+        $child->forceFill(['sandbox_host' => $server, 'place_taken_at' => now()])->save();
+        $lock = Cache::lock(SandboxCapacity::sandboxLockName($child), 60);
+        $lock->get();
+
+        startChild($child);
+
+        expect(hasStarted($child))->toBeFalse()
+            ->and($child->queued_for_slot_at)->not->toBeNull()
+            ->and($child->only('sandbox_host', 'current_step'))->toBe(['sandbox_host' => $server, 'current_step' => 'Waits while its sandbox is started or deleted'])
+            ->and($child->place_taken_at)->not->toBeNull()
+            ->and($this->sandboxes->calls)->toBe([]);
+
+        builtByTerminal($child, $server);
+        $child->forceFill(['place_taken_at' => null])->save();
+        $lock->release();
+        sweepChildren();
+
+        expect(hasStarted($child))->toBeTrue()
+            ->and($this->sandboxes->deleted)->toBe([$server ?? 'local'])
+            ->and($child->fresh()->sandbox_host)->toBe($parentServer ?? 'local');
+    })->with('servers of the parent and of the terminal');
+
+    test('a lock that is taken after the place keeps the copy away', function (): void {
+        $child = childOf(parentOn('runner-1'));
+        Thread::saved(function (Thread $saved) use ($child): void {
+            if ($saved->is($child) && $saved->wasChanged('place_taken_at') && $saved->place_taken_at !== null) {
+                Cache::lock(SandboxCapacity::sandboxLockName($child), 60)->get();
+            }
+        });
+
+        startChild($child);
+
+        expect(hasStarted($child))->toBeFalse()
+            ->and($this->sandboxes->made)->toBe([])
+            ->and($child->only('sandbox_container', 'sandbox_host', 'place_taken_at'))->toBe(['sandbox_container' => null, 'sandbox_host' => null, 'place_taken_at' => null]);
+    });
+
+    test('its work is pushed before it goes, and it stays while that fails', function (?string $parentServer, ?string $server): void {
+        // Git runs for real in a local repository, and nothing else does.
+        Process::swap(new Factory);
+        Process::fake(['*incus*' => Process::result()]);
+        $directory = sys_get_temp_dir() . '/yak-child-' . uniqid();
+        File::makeDirectory($directory);
+        $git = LocalGitSandboxManager::withRepository($directory);
+        app()->instance(SandboxManager::class, $git);
+        $child = childOf(parentOn($parentServer));
+        $child->forceFill(['branch' => $git->branch])->save();
+        builtByTerminal($child, $server);
+        file_put_contents("{$git->workspace}/work.txt", 'precious');
+        $git->rejectPushes();
+        $destroyed = fn (): int => count(array_filter($git->calls, fn (array $call): bool => $call['operation'] === 'destroy'));
+
+        startChild($child);
+
+        expect(hasStarted($child))->toBeFalse()
+            ->and($destroyed())->toBe(0)
+            ->and($child->sandboxServer())->toBe($server ?? 'local')
+            ->and($child->only('sandbox_container', 'sandbox_state', 'place_taken_at', 'current_step'))
+            ->toBe(['sandbox_container' => "yak-thread-{$child->id}", 'sandbox_state' => ThreadSandboxState::Running, 'place_taken_at' => null, 'current_step' => 'Waits because Yak could not save the work in its sandbox. Yak tries again every hour']);
+
+        unlink("{$git->bare}/hooks/pre-receive");
+        $this->travel(62)->minutes();
+        foreach (['runner-1', 'runner-2'] as $runner) {
+            childRunnerAnswers($runner);
+        }
+        sweepChildren();
+
+        expect($git->git(['show', "{$git->branch}:work.txt"]))->toBe('precious')
+            ->and($destroyed())->toBe(1)
+            ->and(hasStarted($child))->toBeTrue()
+            ->and($child->fresh()->sandbox_host)->toBe($parentServer ?? 'local');
+        File::deleteDirectory($directory);
+    })->with('servers of the parent and of the terminal');
+
+    test('a sandbox that its server cannot delete stays on the row', function (): void {
+        $child = childOf(parentOn('runner-1'));
+        builtByTerminal($child, 'runner-2');
+        $this->sandboxes->deleteFailure = SandboxServerUnreachable::named('runner-2');
+
+        startChild($child);
+
+        Queue::assertNotPushed(DeleteUnnamedSandboxJob::class);
+        expect(hasStarted($child))->toBeFalse()
+            ->and($this->sandboxes->made)->toBe([])
+            ->and($child->only('sandbox_host', 'sandbox_state', 'current_step'))->toBe(['sandbox_host' => 'runner-2', 'sandbox_state' => ThreadSandboxState::Running, 'current_step' => 'Waits until its old sandbox can be deleted']);
     });
 });
 

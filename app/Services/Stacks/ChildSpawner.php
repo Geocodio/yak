@@ -262,11 +262,14 @@ class ChildSpawner
         }
 
         $wasQueued = $child->queued_for_slot_at !== null;
+        $reason = $child->current_step;
 
         if (! $this->giveSandbox($child)) {
-            // The card says once that it waits, not at every new try.
-            if (! $wasQueued) {
-                $child->forceFill(['queued_for_slot_at' => $child->fresh()->queued_for_slot_at ?? now()])->save();
+            $child->refresh();
+
+            // The card says once that it waits and why, not at every new try.
+            if (! $wasQueued || $child->current_step !== $reason) {
+                $child->forceFill(['queued_for_slot_at' => $child->queued_for_slot_at ?? now()])->save();
                 $this->cards->publish($child);
             }
 
@@ -345,7 +348,10 @@ class ChildSpawner
             return $child->refresh()->queued_for_slot_at === null;
         }
 
-        if (! $this->provisioner->canCopyParent($child) || ! $this->provisioner->removeLeftoverElsewhere($child) || ! $this->sandbox->takePlace($child)) {
+        // The reason that the last try waited for can be over.
+        $child->forceFill(['current_step' => null])->save();
+
+        if (! $this->provisioner->canCopyParent($child) || ! $this->provisioner->makeWay($child) || ! $this->sandbox->takePlace($child)) {
             return false;
         }
 
