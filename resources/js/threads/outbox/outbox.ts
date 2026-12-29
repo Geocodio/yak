@@ -4,7 +4,7 @@ export type MessageDelivery = 'steer' | 'after_turn';
 export type UnsentStatus = 'queued' | 'sending' | 'slow' | 'waiting' | 'refused';
 
 /** A message the person sent that the server has not confirmed yet. */
-export type UnsentMessage = { key: string; text: string; model: string | null; effort: string | null; files: File[]; refs: string[]; kind: 'ask' | 'comment'; delivery?: MessageDelivery; /** The open held steps the page showed when the person sent it: a reply answers only steps its sender saw. */ holdIds?: string[]; status: UnsentStatus; reason: string | null; createdAt: string };
+export type UnsentMessage = { key: string; text: string; model: string | null; effort: string | null; files: File[]; refs: string[]; kind: 'ask' | 'comment'; delivery?: MessageDelivery; /** The open held steps the page showed when the person sent it: a reply answers only steps its sender saw. */ holdIds?: string[]; status: UnsentStatus; /** An earlier send of it failed. */ isRetry?: boolean; reason: string | null; createdAt: string };
 
 export type PostOutcome = { kind: 'sent'; redirect?: string } | { kind: 'refused'; reason: string } | { kind: 'unreachable' };
 
@@ -93,7 +93,7 @@ export function createOutbox(options: OutboxOptions) {
     };
 
     const retry = (threadId: string, key: string): void => {
-        patch(threadId, key, { status: 'queued', reason: null });
+        patch(threadId, key, { status: 'queued', isRetry: true, reason: null });
         void pump(threadId);
     };
 
