@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Projects;
 use App\Http\Controllers\Controller;
 use App\Models\Project;
 use App\Models\ProjectFile;
-use App\Models\Thread;
 use App\Services\Projects\ProjectFiles;
 use App\Services\SharedFiles\MarkdownDocument;
 use App\Support\ServedFile;
@@ -86,10 +85,6 @@ class ProjectFileController extends Controller
 
     private function assertOpen(Request $request, Project $project, ProjectFile $file): void
     {
-        $user = $this->person($request);
-        abort_unless($file->project_id === $project->id && $this->files->canOpen($user, $file), 404);
-
-        // A file that went out because its thread turned private again belongs to who can see that thread.
-        abort_if($file->removed_at !== null && $file->thread_id !== null && Thread::query()->withoutVisibilityScope()->visibleTo($user)->whereKey($file->thread_id)->doesntExist(), 404);
+        abort_unless($file->project_id === $project->id && $this->files->canOpen($this->person($request), $file), 404);
     }
 }

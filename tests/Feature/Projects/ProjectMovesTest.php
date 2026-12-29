@@ -25,6 +25,7 @@ use App\Services\Projects\ProjectMoves;
 use App\Services\Threads\ThreadSharing;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 beforeEach(function (): void {
@@ -92,14 +93,21 @@ it('opens a private thread to the team only when its owner moves it, and Undo ma
 });
 
 it('takes the files that a private thread gave out again when Undo makes it private', function (): void {
-    $kept = ProjectFile::factory()->create(['project_id' => $this->project->id]);
+    Storage::fake('artifacts');
+    $kept = ProjectFile::factory()->containing('first')->create(['project_id' => $this->project->id]);
     $thread = threadOf($this->owner, ['visibility' => ThreadVisibility::Private]);
     $move = $this->moves->move($thread, $this->project, $this->owner);
-    ProjectFile::factory()->create(['project_id' => $this->project->id, 'thread_id' => $thread->id]);
+    ProjectFile::factory()->containing('secret')->create(['project_id' => $this->project->id, 'thread_id' => $thread->id]);
+    $kept->versions()->create(['version' => 2, 'path' => 'projects/second', 'hash' => 'b', 'bytes' => 1, 'thread_id' => $thread->id]);
+    $kept->update(['current_version' => 2]);
 
     $this->moves->undo($move, $this->owner);
 
-    expect($this->project->files()->pluck('id')->all())->toBe([$kept->id]);
+    // The first version comes back as the third, so a thread that read the second gets another one.
+    expect(ProjectFile::query()->pluck('id')->all())->toBe([$kept->id])
+        ->and($kept->refresh()->current_version)->toBe(3)
+        ->and($kept->versions()->pluck('version')->all())->toBe([3])
+        ->and($kept->versions()->sole()->path)->not->toBe('projects/second');
 });
 
 it('does not put a thread back into a project after it turned private', function (): void {

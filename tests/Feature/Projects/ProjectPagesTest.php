@@ -187,15 +187,13 @@ it('takes files, serves them in a sandbox to who may open them, and takes one ou
     $this->get(route('projects.files.show', [Project::factory()->create(), $file]))->assertNotFound();
 });
 
-it('closes a file that left with its private thread to everyone but the people of that thread', function (): void {
+it('does not open a removed file until somebody puts it back', function (): void {
     askGitHubWhoOpensRepositories();
-    $thread = threadHere(null, $this->person, ['visibility' => 'private']);
-    $file = ProjectFile::factory()->containing('secret')->create(['project_id' => $this->project->id, 'thread_id' => $thread->id, 'removed_at' => now()]);
+    $file = ProjectFile::factory()->containing('text')->create(['project_id' => $this->project->id, 'removed_at' => now()]);
 
     $this->get(route('projects.files.show', [$this->project, $file]))->assertNotFound();
-    $this->actingAs($this->teammate)->post(route('projects.files.restore', [$this->project, $file]))->assertNotFound();
-    $this->actingAs($this->person)->post(route('projects.files.restore', [$this->project, $file]))->assertRedirect();
-    expect($file->refresh()->removed_at)->toBeNull();
+    $this->post(route('projects.files.restore', [$this->project, $file]))->assertRedirect();
+    $this->get(route('projects.files.show', [$this->project, $file]))->assertOk();
 });
 
 it('moves a thread to a project that is only in Linear, and makes that project', function (): void {

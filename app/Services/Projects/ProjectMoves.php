@@ -33,6 +33,7 @@ class ProjectMoves
         private readonly ConnectionSensitivity $sensitivity,
         private readonly ThreadActions $actions,
         private readonly ThreadSharing $sharing,
+        private readonly ProjectFiles $files,
     ) {}
 
     /**
@@ -203,10 +204,7 @@ class ProjectMoves
             // A thread of a project is for the team, so it only turns private again when it goes back to no project.
             if ($done->was_private && $from === null) {
                 $root->visibility = ThreadVisibility::Private;
-                // What the thread gave since then was for the team only because the thread was.
-                $target?->files()->where('thread_id', $root->id)->where('created_at', '>=', $done->created_at)
-                    ->whereDoesntHave('versions', fn ($versions) => $versions->whereNull('thread_id')->orWhere('thread_id', '!=', $root->id))
-                    ->update(['removed_at' => now()]);
+                $this->files->withdraw($root, $done);
             }
 
             $root->save();

@@ -8,6 +8,7 @@ use App\Models\Project;
 use App\Models\ProjectFile;
 use App\Models\ProjectFileUse;
 use App\Models\ProjectFileVersion;
+use App\Models\ProjectMove;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
@@ -159,6 +160,34 @@ class ProjectFiles
             }
         });
         $this->reloadThreads($file->project()->firstOrFail());
+    }
+
+    /**
+     * The thread is private again: what it gave since the move goes out for good, also the versions of a file that others
+     * gave. It was for the team only because the thread was. The thread keeps its own files.
+     */
+    public function withdraw(Thread $root, ProjectMove $move): void
+    {
+        $versions = ProjectFileVersion::query()
+            ->where('thread_id', $root->id)
+            ->where('created_at', '>=', $move->created_at)
+            ->whereIn('project_file_id', ProjectFile::query()->where('project_id', $move->to_project_id)->select('id'))
+            ->get();
+        ProjectFileVersion::query()->whereKey($versions->modelKeys())->delete();
+
+        foreach (ProjectFile::query()->whereKey($versions->pluck('project_file_id')->unique())->get() as $file) {
+            $latest = $file->versions()->reorder()->latest('version')->first();
+
+            if ($latest === null) {
+                $file->delete();
+            } elseif ($latest->version < $file->current_version) {
+                // The version before comes back under a new number, so a sandbox that holds the withdrawn one gets it.
+                $latest->update(['version' => $file->current_version + 1]);
+                $file->update(['current_version' => $latest->version]);
+            }
+        }
+
+        DB::afterCommit(fn () => Storage::disk('artifacts')->delete($versions->pluck('path')->all()));
     }
 
     /** A file that came from repositories the person cannot open stays closed to them. */
