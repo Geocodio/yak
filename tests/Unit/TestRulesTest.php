@@ -1,6 +1,26 @@
 <?php
 
 /**
+ * @param  list<string>  $folders  folders or single files below tests/
+ * @return array<string, string> the path below tests/ => the full path, for each PHP file
+ */
+function testRulePhpFiles(array $folders): array
+{
+    $files = [];
+    foreach ($folders as $folder) {
+        $path = dirname(__DIR__) . '/' . $folder;
+        $found = is_file($path) ? [new SplFileInfo($path)] : new RecursiveIteratorIterator(new RecursiveDirectoryIterator($path, FilesystemIterator::SKIP_DOTS));
+        foreach ($found as $file) {
+            if ($file->getExtension() === 'php') {
+                $files[substr($file->getPathname(), strlen(dirname(__DIR__)) + 1)] = $file->getPathname();
+            }
+        }
+    }
+
+    return $files;
+}
+
+/**
  * The rules of tests/README.md. Each message names the replacement.
  *
  * @param  list<string>  $folders  folders or single files below tests/
@@ -10,18 +30,11 @@
 function brokenTestRules(array $folders, array $rules): array
 {
     $broken = [];
-    foreach ($folders as $folder) {
-        $path = dirname(__DIR__) . '/' . $folder;
-        $files = is_file($path) ? [new SplFileInfo($path)] : new RecursiveIteratorIterator(new RecursiveDirectoryIterator($path, FilesystemIterator::SKIP_DOTS));
-        foreach ($files as $file) {
-            if ($file->getExtension() !== 'php') {
-                continue;
-            }
-            foreach (file($file->getPathname()) ?: [] as $index => $line) {
-                foreach ($rules as $pattern => $replacement) {
-                    if (preg_match($pattern, $line) === 1) {
-                        $broken[] = substr($file->getPathname(), strlen(dirname(__DIR__)) + 1) . ':' . ($index + 1) . " {$replacement}";
-                    }
+    foreach (testRulePhpFiles($folders) as $name => $path) {
+        foreach (file($path) ?: [] as $index => $line) {
+            foreach ($rules as $pattern => $replacement) {
+                if (preg_match($pattern, $line) === 1) {
+                    $broken[] = "{$name}:" . ($index + 1) . " {$replacement}";
                 }
             }
         }
@@ -101,14 +114,9 @@ it('finds a negated expectation of several values, also over several lines', fun
 
 it('checks each value on its own after not in rewritten tests', function (): void {
     $broken = [];
-    foreach ([...rewrittenTestFolders('Feature'), ...rewrittenTestFolders('Unit')] as $folder) {
-        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(dirname(__DIR__) . '/' . $folder, FilesystemIterator::SKIP_DOTS)) as $file) {
-            if ($file->getExtension() !== 'php') {
-                continue;
-            }
-            foreach (negationsOfSeveralValues((string) file_get_contents($file->getPathname())) as $line) {
-                $broken[] = "{$folder}/{$file->getFilename()}:{$line} passes when only one value is missing, because `not` denies that all are there. Write one ->not-> check for each value.";
-            }
+    foreach (testRulePhpFiles([...rewrittenTestFolders('Feature'), ...rewrittenTestFolders('Unit')]) as $name => $path) {
+        foreach (negationsOfSeveralValues((string) file_get_contents($path)) as $line) {
+            $broken[] = "{$name}:{$line} passes when only one value is missing, because `not` denies that all are there. Write one ->not-> check for each value.";
         }
     }
 
