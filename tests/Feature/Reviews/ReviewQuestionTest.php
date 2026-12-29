@@ -251,3 +251,11 @@ test('a person whom the Linear connection leaves out gets no issue', function ()
     expect($without)->not->toContain('Make it the morning.')
         ->and(askCommandsTo(askSessionOf($this->person), 'turn')[0]['text'])->toContain('Make it the morning.');
 });
+
+test('a page of another person neither reads nor asks', function (): void {
+    $beside = ['X-Ask-Person' => (string) User::factory()->create()->id];
+
+    $this->actingAs($this->person)->getJson('/reviews/acme/widgets/7/questions', $beside)->assertStatus(409);
+    $this->actingAs($this->person)->postJson('/reviews/acme/widgets/7/questions', ['question' => 'Why?', 'place' => 'all', 'send_key' => (string) Str::uuid()], $beside)->assertStatus(409);
+    expect(AskMessage::query()->count())->toBe(0);
+});

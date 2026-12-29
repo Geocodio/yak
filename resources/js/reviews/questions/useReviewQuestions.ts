@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { isOpen, withGrowth, withProgress, withRead } from '@/ask/progress';
 import { holdChannel } from '@/components/async/useLiveProps';
 import { csrfToken } from '@/lib/csrfToken';
@@ -44,10 +44,10 @@ const watchOnline = (listener: () => void): (() => void) => {
     };
 };
 
-async function post<T>(url: string, body: Record<string, unknown>): Promise<T> {
+async function post<T>(url: string, body: Record<string, unknown>, ofPerson: Record<string, string>): Promise<T> {
     const response = await fetch(url, {
         method: 'POST',
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrfToken(), 'X-Requested-With': 'XMLHttpRequest' },
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...ofPerson, 'X-XSRF-TOKEN': csrfToken(), 'X-Requested-With': 'XMLHttpRequest' },
         credentials: 'same-origin',
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
@@ -59,6 +59,10 @@ async function post<T>(url: string, body: Record<string, unknown>): Promise<T> {
 
     if (response.status === 401 || response.status === 419) {
         throw new Refused('You are logged out. Reload the page and log in again.');
+    }
+
+    if (response.status === 409) {
+        throw new Refused('Somebody else is logged in here now. Reload the page.');
     }
 
     if (response.status === 429) {
@@ -86,31 +90,33 @@ export function useReviewQuestions({ repoSlug, number, userId }: { repoSlug: str
     current.current = questions;
     waiting.current = unsent;
     const draftKey = `yak:review-draft:${userId}:${repoSlug}#${number}`;
+    // Says whose page this is. The server refuses it when somebody else is logged in by now.
+    const ofPerson = useMemo(() => ({ 'X-Ask-Person': String(userId) }), [userId]);
 
     const read = useCallback(async (): Promise<void> => {
         try {
-            const answer = await fetchJsonWithRetry<{ questions: ReviewQuestion[] }>(index.url({ repoSlug, number }));
+            const answer = await fetchJsonWithRetry<{ questions: ReviewQuestion[] }>(index.url({ repoSlug, number }), { headers: ofPerson });
             setQuestions((shown) => withRead(shown, answer.questions));
             setLoad('ready');
         } catch {
             // What the page shows already stays; the next event or poll reads again.
             setLoad((was) => (was === 'ready' ? was : 'failed'));
         }
-    }, [repoSlug, number]);
+    }, [repoSlug, number, ofPerson]);
 
     const send = useCallback(
         async (entry: UnsentQuestion): Promise<void> => {
             const change = (next: Partial<UnsentQuestion>) => setUnsent((all) => all.map((other) => (other.key === entry.key ? { ...other, ...next } : other)));
 
             try {
-                const answer = await post<{ question: ReviewQuestion }>(store.url({ repoSlug, number }), { send_key: entry.key, place: entry.place, quote: entry.quote?.slice(0, 2000) ?? null, question: entry.question, instead_of: entry.insteadOf ?? null });
+                const answer = await post<{ question: ReviewQuestion }>(store.url({ repoSlug, number }), { send_key: entry.key, place: entry.place, quote: entry.quote?.slice(0, 2000) ?? null, question: entry.question, instead_of: entry.insteadOf ?? null }, ofPerson);
                 setQuestions((shown) => [...shown.filter((other) => other.id !== answer.question.id && other.id !== entry.insteadOf), answer.question]);
                 setUnsent((all) => all.filter((other) => other.key !== entry.key));
             } catch (failure) {
                 change(failure instanceof Refused ? { status: 'failed', error: failure.message } : { status: 'offline', error: null });
             }
         },
-        [repoSlug, number],
+        [repoSlug, number, ofPerson],
     );
 
     const start = useCallback(
@@ -169,18 +175,18 @@ export function useReviewQuestions({ repoSlug, number, userId }: { repoSlug: str
 
     const addToReview = useCallback(
         async (spot: ReviewSpot, body: string): Promise<void> => {
-            let { run } = await post<{ run: CommentRun }>(storeComment.url({ repoSlug, number }), { place: spot.place, quote: spot.quote?.slice(0, 2000) ?? null, body });
+            let { run } = await post<{ run: CommentRun }>(storeComment.url({ repoSlug, number }), { place: spot.place, quote: spot.quote?.slice(0, 2000) ?? null, body }, ofPerson);
 
             while (run.status === 'pending') {
                 await new Promise((resolve) => setTimeout(resolve, COMMENT_POLL_MS));
-                ({ run } = await fetchJsonWithRetry<{ run: CommentRun }>(commentState.url({ repoSlug, number, run: run.id })));
+                ({ run } = await fetchJsonWithRetry<{ run: CommentRun }>(commentState.url({ repoSlug, number, run: run.id }), { headers: ofPerson }));
             }
 
             if (run.status === 'failed') {
                 throw new Error(run.message ?? 'Yak could not add the comment. Try again.');
             }
         },
-        [repoSlug, number],
+        [repoSlug, number, ofPerson],
     );
 
     return {
