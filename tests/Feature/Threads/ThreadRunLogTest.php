@@ -400,3 +400,13 @@ it('names a compaction in the run log instead of calling it a session start', fu
         'Compacted automatically',
     ]);
 });
+
+it('says that Claude Code tries again, not that a session started', function () {
+    $thread = Thread::factory()->create();
+    $run = logRun($thread, 1);
+    logEntry($thread, 2, ['role' => 'system', 'subtype' => 'api_retry', 'cause' => 'overloaded', 'attempt' => 4, 'maxRetries' => 10]);
+
+    $response = $this->actingAs(User::factory()->create())->getJson("/threads/{$thread->public_id}/runs/{$run->id}/log")->assertOk();
+
+    expect($response->json('entries.0.text'))->toBe("Claude's API is overloaded. Trying again (4 of 10)");
+});

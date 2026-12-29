@@ -13,6 +13,7 @@ use App\Models\ThreadEvent;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\ClaudeAccounts\ClaudeApiError;
 use App\Services\Threads\ThreadTasks;
 use App\Services\Threads\ThreadTurns;
 use App\Support\Markdown;
@@ -369,6 +370,7 @@ final class ThreadRunLogData
             ($payload['role'] ?? null) === 'user' => [...$base, 'badge' => 'prompt', 'kind' => 'prompt', 'text' => Str::limit(Markdown::toPlainText((string) ($payload['text'] ?? '')), 200), 'prompt' => ['user' => (string) ($payload['text'] ?? ''), 'system' => '', 'meta' => []]],
             ($payload['role'] ?? null) === 'result' => self::resultEntry($base, $payload),
             ($payload['role'] ?? null) === 'tool_result' => [...$base, 'badge' => 'output', 'text' => Str::limit(Str::before((string) ($payload['text'] ?? ''), "\n"), 200), 'error' => (bool) ($payload['isError'] ?? false), 'details' => [['label' => 'Output', 'value' => (string) ($payload['text'] ?? ''), 'error' => (bool) ($payload['isError'] ?? false)]]],
+            ($payload['subtype'] ?? null) === 'api_retry' => [...$base, 'badge' => 'system', 'text' => (ClaudeApiError::tryFrom((string) ($payload['cause'] ?? ''))?->problem() ?? "Claude's API did not answer") . '. Trying again (' . (int) ($payload['attempt'] ?? 0) . ' of ' . (int) ($payload['maxRetries'] ?? 0) . ')'],
             ($payload['subtype'] ?? null) === 'compacting' => [...$base, 'badge' => 'system', 'text' => 'Compacting conversation'],
             ($payload['subtype'] ?? null) === 'compact_boundary' => self::compactionEntry($base, $payload),
             default => [...$base, 'badge' => 'system', 'text' => 'Session started', 'details' => self::details(['Model' => $payload['model'] ?? null, 'Session' => $payload['sessionId'] ?? null])],
