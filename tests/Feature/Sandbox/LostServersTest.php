@@ -1374,6 +1374,12 @@ describe('sandboxes that no thread names', function (): void {
 
         expect(Queue::pushed(DeleteUnnamedSandboxJob::class)->map(fn (DeleteUnnamedSandboxJob $job): string => "{$job->server}:{$job->container}")->sort()->values()->all())->toBe(['runner-1:yak-thread-900', 'runner-1:yak-warm-left'])
             ->and(array_filter(ranFor('incus list'), fn (string $command): bool => preg_match('/^incus list runner-1: /', $command) !== 1 && str_contains($command, 'runner')))->toBe([]);
+
+        // The jobs try for a day, so nothing is queued twice meanwhile.
+        $listEachHour(20);
+        Queue::assertPushed(DeleteUnnamedSandboxJob::class, 2);
+        $listEachHour(6);
+        Queue::assertPushed(DeleteUnnamedSandboxJob::class, 4);
     });
 
     test('a first sandbox that could be neither started nor deleted is deleted once its server answers', function (string $server, ThreadSandboxState $state, bool $becomesPublic): void {

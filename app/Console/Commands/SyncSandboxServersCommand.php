@@ -224,7 +224,11 @@ class SyncSandboxServersCommand extends Command
             $firstSeen[$name] = (int) ($seen[$name] ?? $now);
 
             if ($now - $firstSeen[$name] >= self::UNNAMED_MIN_SECONDS) {
-                DeleteUnnamedSandboxJob::dispatch($server, $name);
+                // The job tries for a day.
+                if (Cache::add("sandbox-server-unnamed-queued:{$server}:{$name}", true, now()->addDay())) {
+                    DeleteUnnamedSandboxJob::dispatch($server, $name);
+                }
+
                 unset($firstSeen[$name]);
             }
         }
