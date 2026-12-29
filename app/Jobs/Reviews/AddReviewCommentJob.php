@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 /** Adds one comment to the person's pending review on GitHub, which only they see until they send it. */
@@ -38,6 +39,17 @@ class AddReviewCommentJob implements ShouldBeEncrypted, ShouldQueue
         $repository = Repository::query()->withoutVisibilityScope()->find($this->repositoryId);
 
         if ($run === null || $person === null || $repository === null) {
+            return;
+        }
+
+        // One comment of a person on a pull request at a time: a comment without a line rewrites the text of the review.
+        Cache::lock("review-comment:{$person->id}:{$repository->id}:{$this->number}", $this->timeout)->block(60, fn () => $this->add($github, $run, $person, $repository));
+    }
+
+    private function add(GitHubAsPerson $github, ActionRun $run, User $person, Repository $repository): void
+    {
+        // A run that ended, or that the page shows as failed, is not posted: the person adds it again.
+        if ($run->refresh()->status !== 'pending' || $run->isStale()) {
             return;
         }
 

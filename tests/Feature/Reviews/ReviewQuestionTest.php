@@ -263,3 +263,14 @@ test('a page of another person neither reads nor asks', function (): void {
 test('a send key that is no UUID is refused', function (): void {
     $this->actingAs($this->person)->postJson('/reviews/acme/widgets/7/questions', ['question' => 'Why?', 'place' => 'all', 'send_key' => 'abc'])->assertJsonValidationErrorFor('send_key');
 });
+
+test('a comment whose run already ended is not posted', function (): void {
+    Http::preventStrayRequests();
+    Http::fake();
+
+    $this->actingAs($this->person)->postJson('/reviews/acme/widgets/7/comments', ['body' => 'Hm.', 'place' => 'all'])->assertStatus(202);
+    ActionRun::query()->sole()->fail('Yak stopped hearing from this job. Try again.');
+    app()->call([Queue::pushed(AddReviewCommentJob::class)->sole(), 'handle']);
+
+    Http::assertNothingSent();
+});
