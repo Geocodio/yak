@@ -404,7 +404,7 @@ test('a thread task on a repository that is still being set up waits and starts 
     Queue::fake();
     $repository = Repository::factory()->pendingSetup()->create(['slug' => 'acme/building', 'setup_status' => 'running']);
     $thread = Thread::factory()->create(['repo' => $repository->slug]);
-    $task = YakTask::factory()->pending()->create(['repo' => $repository->slug, 'thread_id' => $thread->id]);
+    $task = YakTask::factory()->pending()->create(['repo' => $repository->slug, 'thread_id' => $thread->id, 'sandbox_host' => 'local']);
 
     $job = makeTestJobDouble();
     $job->task = $task;
@@ -417,6 +417,7 @@ test('a thread task on a repository that is still being set up waits and starts 
     expect($called)->toBeFalse()
         ->and($job->failed)->toBeFalse()
         ->and($task->fresh()->status)->toBe(TaskStatus::Pending)
+        ->and($task->fresh()->sandbox_host)->toBeNull()
         ->and($thread->fresh()->blocked_reason)->toBe(ThreadBlockReason::WaitingForRepository);
     Queue::assertPushed(SendNotificationJob::class, 1);
 

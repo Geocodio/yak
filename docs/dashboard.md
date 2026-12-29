@@ -8,7 +8,7 @@ On a phone, a bar at the bottom edge takes the place of the rail, with **Threads
 
 ## Home
 
-The Yak logo and `/` open home (with [Ask Yak](ask-yak.md) on, the yak in the place of the logo opens your conversation, and **Threads** or `G H` opens home), where you start a new thread. On a phone, home is your list of threads as soon as you have one. If you have not connected GitHub yet, home first asks you to connect your GitHub account, because Yak shows you the repositories that you can open there. On a new installation a checklist follows (Add a repository, Add a Claude account, and an optional Connect a channel). Otherwise you get the new thread form. A slim setup bar above the pages says what is left for you: connect your own Claude account, set up [Teleport](teleport.md), replace a token that stopped working, or (for admins) add the shared Yak account. You can dismiss the neutral reminders.
+`/` is home. The house icon in the rail opens it, and so does `G H` or **Home** in the palette. On a phone the **Threads** tab does. The yak at the top left opens your [conversation with Yak](ask-yak.md), and **Threads** in the rail only shows or hides your thread list. At home you start a new thread. On a phone, home is your list of threads as soon as you have one, and **Linear tickets** under **More** opens your tickets on the new thread page. If you have not connected GitHub yet, home first asks you to connect your GitHub account, because Yak shows you the repositories that you can open there. On a new installation a checklist follows (Add a repository, Add a Claude account, and an optional Connect a channel). Otherwise you get the new thread form. A slim setup bar above the pages says what is left for you: connect your own Claude account, set up [Teleport](teleport.md), replace a token that stopped working, or (for admins) add the shared Yak account. You can dismiss the neutral reminders.
 
 When Linear is connected, your tickets stand beside the form, or under it on a narrow screen. See [Start from a ticket](channels.md#start-from-a-ticket).
 
@@ -24,7 +24,7 @@ The command palette runs actions, jumps to pages and finds threads, repositories
 
 ### The empty palette
 
-With nothing typed, the palette lists every action that can run now, in groups. The group for the page you are on comes first (for example **This thread**), then **Create**, **Go to**, **View**, **Settings**, **Look** and **Help**. Threads, repositories and pull requests do not appear until you type. With [Ask Yak](ask-yak.md) on, your conversation is the first row.
+With nothing typed, the palette lists every action that can run now, in groups. The group for the page you are on comes first (for example **This thread**), then **Create**, **Go to**, **View**, **Settings**, **Look** and **Help**. Threads, repositories and pull requests do not appear until you type. Your [conversation with Yak](ask-yak.md) is the first row.
 
 ### What typing finds
 
@@ -97,7 +97,7 @@ Keys written as `G H` are sequences: press `G`, then `H`. The second key must fo
 | Group | Keys | Action |
 | --- | --- | --- |
 | General | `Cmd+K` / `Ctrl+K` | Open the command palette |
-| General | `Cmd+J` / `Ctrl+J` | Open or close your [conversation with Yak](ask-yak.md), if it is on |
+| General | `Cmd+J` / `Ctrl+J` | Open or close your [conversation with Yak](ask-yak.md) |
 | General | `?` | Keyboard shortcuts |
 | General | `Cmd+Shift+O` / `Ctrl+Shift+O` | New thread |
 | General | `[` | Toggle the sidebar |
@@ -121,7 +121,7 @@ Keys inside the open palette:
 | Keys | Action |
 | --- | --- |
 | `Enter` | Run the selected action |
-| `Cmd+Enter` / `Ctrl+Enter` | Ask Yak and open the conversation, if [Ask Yak](ask-yak.md) is on |
+| `Cmd+Enter` / `Ctrl+Enter` | [Ask Yak](ask-yak.md) and open the conversation |
 | `Tab` | More actions for a result |
 | `Backspace` | Go back one step |
 | `Esc` | Close |

@@ -4,10 +4,12 @@ namespace Tests\Support;
 
 use App\Ai\Agents\ConcernClassifier;
 use App\Channels\GitHub\AppService as GitHubAppService;
+use App\Contracts\AgentRunner;
 use App\DataTransferObjects\AgentRunResult;
 use App\DataTransferObjects\ParsedPriorFinding;
 use App\DataTransferObjects\ParsedReview;
 use App\DataTransferObjects\ReviewFinding;
+use App\DataTransferObjects\SandboxReference;
 use App\Enums\TaskMode;
 use App\Jobs\AddReviewGraphicsJob;
 use App\Jobs\DismissYakApprovalJob;
@@ -18,6 +20,7 @@ use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
 use App\Services\ReviewOutputParser;
+use Closure;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Laravel\Ai\Ai;
@@ -102,6 +105,17 @@ class ReviewJobWorld
     public int $sandboxesCreated = 0;
 
     public int $sandboxesDestroyed = 0;
+
+    /** @var list<string> the server each sandbox was asked for */
+    public array $servers = [];
+
+    /** Runs with the server name while a sandbox is made. */
+    public ?Closure $onCreate = null;
+
+    /** Runs with the container and command; a non-null return is the answer of the command. */
+    public ?Closure $onRun = null;
+
+    public ?Closure $onDestroy = null;
 
     /** @var list<array<int, mixed>> [installation, repository, pr, body, event, comments, commit] */
     public array $reviews = [];
@@ -227,6 +241,17 @@ class ReviewJobWorld
         return new RunYakReviewJob($this->task);
     }
 
+    /** One try of the job, as the queue starts it: a new job object on the task as it is stored. */
+    public function attempt(?AgentRunner $agent = null): RunYakReviewJob
+    {
+        $this->job();
+        $job = new RunYakReviewJob($this->task->fresh());
+        $job->withFakeQueueInteractions();
+        $job->handle($agent ?? $this->agent);
+
+        return $job;
+    }
+
     public function run(): void
     {
         $this->job()->handle($this->agent);
@@ -289,18 +314,23 @@ class ReviewJobWorld
     private function bindSandbox(): void
     {
         $sandbox = Mockery::mock(IncusSandboxManager::class)->shouldIgnoreMissing();
-        $sandbox->shouldReceive('create')->andReturnUsing(function (): string {
+        $sandbox->shouldReceive('create')->andReturnUsing(function (YakTask $task, Repository $repository, ?bool $isLimited, string $server = 'local'): string {
+            $this->servers[] = $server;
+            $this->onCreate?->__invoke($server);
             if ($this->sandboxFails !== null) {
                 throw $this->sandboxFails;
             }
             $this->sandboxesCreated++;
 
-            return 'yak-task-' . $this->task->id;
+            return (string) new SandboxReference($server, 'yak-task-' . $this->task->id);
         });
+        $sandbox->shouldReceive('containerName')->andReturnUsing(fn (YakTask $task): string => (string) new SandboxReference($task->sandbox_host ?: SandboxReference::LOCAL, 'yak-task-' . $task->id));
         $sandbox->shouldReceive('run')->andReturnUsing(function (string $container, string $command) {
             $this->commands[] = $command;
+            $answer = $this->onRun?->__invoke($container, $command);
 
             return match (true) {
+                $answer !== null => $answer,
                 $this->failingCommand !== null && str_contains($command, $this->failingCommand) => Process::result(errorOutput: 'fatal', exitCode: 1),
                 str_contains($command, '--numstat') => Process::result(output: $this->numstat),
                 str_contains($command, 'git show') => Process::result(output: $this->fileAtHead),
@@ -309,6 +339,7 @@ class ReviewJobWorld
         });
         $sandbox->shouldReceive('destroy')->andReturnUsing(function (): void {
             $this->sandboxesDestroyed++;
+            $this->onDestroy?->__invoke();
         });
         app()->instance(IncusSandboxManager::class, $sandbox);
     }

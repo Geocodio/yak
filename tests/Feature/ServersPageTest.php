@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\RepositoryPermission;
+use App\Enums\TaskMode;
 use App\Enums\TemplateCopyStatus;
 use App\Http\Resources\ServersData;
 use App\Jobs\Sandboxes\CopyTemplateToServerJob;
@@ -10,6 +11,7 @@ use App\Models\Repository;
 use App\Models\SandboxServer;
 use App\Models\SandboxTemplateCopy;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\HealthCheck\HealthStatus;
 use App\Services\HealthCheck\Registry;
 use App\Services\Sandboxes\SandboxServers;
@@ -85,14 +87,14 @@ it('shows the values of the main server and of a runner', function (): void {
         ->where('servers.0.state', 'active')
         ->where('servers.0.disk', ['percent' => 18, 'total' => 100])
         ->where('servers.0.templates', null)
-        ->where('servers.0.placesSandboxes', true)
+        ->where('servers.0.reviews', 0)
         ->where('servers.1.name', 'runner-1')
         ->where('servers.1.state', 'active')
         ->where('servers.1.memory', ['percent' => 60, 'total' => 100])
         ->where('servers.1.cpu', ['percent' => 6, 'threads' => 8])
         ->where('servers.1.disk', ['percent' => 25, 'total' => 100])
         ->where('servers.1.templates', ['ready' => 1, 'total' => 1])
-        ->where('servers.1.placesSandboxes', false));
+        ->where('servers.1.reviews', 0));
 });
 
 it('says preparing while copies are missing, and counts wanted copies only', function (): void {
@@ -336,6 +338,47 @@ it('treats a reading with impossible numbers as no answer', function (string $fi
         ->where('servers.1.disk', null));
 })->with(['at', 'memory_total', 'memory_available', 'load1', 'cpu_threads', 'pool_used', 'pool_total'])
     ->with([PHP_INT_MAX, -PHP_INT_MAX]);
+
+it('counts the running PR reviews of each server', function (): void {
+    foreach (['local', 'runner-1', 'runner-1'] as $server) {
+        YakTask::factory()->running()->create(['mode' => TaskMode::Review, 'sandbox_host' => $server]);
+    }
+    YakTask::factory()->running()->create(['mode' => TaskMode::Setup, 'sandbox_host' => 'local']);
+    YakTask::factory()->pending()->create(['mode' => TaskMode::Review, 'sandbox_host' => 'runner-1']);
+
+    $this->actingAs($this->admin)->get(route('servers.index'))->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('servers.0.reviews', 1)
+        ->where('servers.1.reviews', 2));
+});
+
+it('names a runner whose Incus does not respond as a problem, with any other', function (): void {
+    pageCopy(null, TemplateCopyStatus::Ready);
+    app(SandboxServers::class)->pause('runner-1');
+    $sentence = 'Incus on this server does not respond. Yak tries again in a few minutes.';
+
+    runnerProps(fn (Assert $page) => $page
+        ->where('servers.1.state', 'problem')
+        ->where('servers.1.problem', $sentence)
+        ->where('servers.1.problemCount', 1));
+
+    $check = app(Registry::class)->get('sandbox-servers')->run();
+    expect($check->status)->toBe(HealthStatus::Warn)
+        ->and($check->detail)->toBe('Incus on runner-1 does not respond');
+
+    pageCopy(pageRepository(), TemplateCopyStatus::Failed);
+
+    runnerProps(fn (Assert $page) => $page
+        ->where('servers.1.problem', "1 template copy failed. {$sentence}")
+        ->where('servers.1.problemCount', 2));
+
+    runnerGivesNoAnswer();
+    Cache::forever('sandbox-server-answered:runner-1', now()->getTimestamp());
+
+    runnerProps(fn (Assert $page) => $page
+        ->where('servers.1.state', 'unreachable')
+        ->where('servers.1.problemCount', 1));
+    expect(app(Registry::class)->get('sandbox-servers')->run()->detail)->not->toContain('does not respond');
+});
 
 it('has a health line only with runners', function (): void {
     expect(app(Registry::class)->ids())->toContain('sandbox-servers');

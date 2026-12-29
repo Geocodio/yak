@@ -3,7 +3,6 @@
 namespace App\Console\Commands;
 
 use App\Models\AskMessage;
-use App\Models\AskSandbox;
 use App\Models\AskSession;
 use App\Services\Ask\AskRoom;
 use App\Services\Ask\AskSandboxes;
@@ -20,11 +19,6 @@ class AskSweepCommand extends Command
     {
         AskMessage::query()->where('created_at', '<=', now()->subDays((int) config('yak.ask.keep_days')))->delete();
         AskSession::query()->where('ended_at', '<=', now()->subDay())->delete();
-
-        // After it is turned off, this goes on until everything that it left on the host is gone.
-        if (! config('yak.ask.enabled') && AskSession::query()->doesntExist() && AskSandbox::query()->doesntExist()) {
-            return self::SUCCESS;
-        }
 
         rescue(fn () => $sessions->sweep());
         rescue(fn () => $sandboxes->sweep());

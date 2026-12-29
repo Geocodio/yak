@@ -7,7 +7,7 @@ import type { MergeMethod, PullRequestRow } from '@/types/thread-pull-requests';
 import { armedTitle, armLabel, isYakWorking, prefersArming } from './armedMerge';
 import { ArmedMergeBox } from './ArmedMergeBox';
 import { usePullRequestFlow, runOf, type PullRequestFlow } from './PullRequestFlow';
-import { blockerCount, commonMethods, defaultCommonMethod, defaultMethod, holdReason, mergeAllPlan, mergeChoices, methodLabel, othersOpen } from './mergeFlow';
+import { blockerCount, commonMethods, defaultCommonMethod, defaultMethod, holdReason, mergeAllPlan, mergeChoices, methodLabel, othersOpen, type MergeLabels } from './mergeFlow';
 import { rowSummary, statusLines, type StatusLine } from './statusRows';
 import { ActionButton, ActionLink, Chip, Spinner } from './ui';
 
@@ -109,7 +109,7 @@ function MergeSplit({ label, methods, method, onMethod, onMerge, testId, icon, a
     );
 }
 
-/** What Claude says is still to do after the merge, which is why the thread stays open. */
+/** What Claude says is still to do after the merge, which Yak starts on then. */
 function RemainingWork({ text }: { text: string }) {
     return (
         <div className="flex items-start gap-2 rounded-[7px] bg-info-soft px-2.5 py-2 text-[12px] leading-[17px] text-body max-lg:text-[14px] max-lg:leading-5" data-testid="remaining-work">
@@ -123,6 +123,11 @@ function RemainingWork({ text }: { text: string }) {
 
 function Caption({ children, testId }: { children: ReactNode; testId?: string }) {
     return <div className="text-[11.5px] text-muted max-lg:text-[13px]" data-testid={testId}>{children}</div>;
+}
+
+/** Under the green button: what its merge does beside the merge itself. */
+function ContinueCaption() {
+    return <Caption testId="continue-after-merge">Yak starts on this right after the merge.</Caption>;
 }
 
 /** The merge control of one open pull request, in the state the person finds it. */
@@ -169,13 +174,13 @@ function MergeControl({ row, flow }: { row: PullRequestRow; flow: PullRequestFlo
     }
 
     const usualArm = armLabel(methodLabel(row, method));
-    const armChoices = mergeChoices(remainingWork, { usual: usualArm, keep: 'Merge when ready, keep open', close: 'Merge when ready, close thread' });
+    const armChoices = mergeChoices(remainingWork, { usual: usualArm, keep: 'Merge when ready, keep open', continue: 'Merge when ready and continue', close: 'Merge when ready, close thread' });
     const others = flow.data === null ? null : othersOpen(flow.data, [row.rowId]);
 
     if (prefersArming(row) && isYakWorking(row)) {
         // The turn that works on the review stops with the merge, so only another pull request takes the choice away.
         const closeNow = 'Merge now, close thread';
-        const now = others !== null ? [{ label: 'Merge now', keepsOpen: null }] : mergeChoices(remainingWork, { usual: closeNow, keep: 'Merge now, keep open', close: closeNow });
+        const now = others !== null ? [{ label: 'Merge now', keepsOpen: null }] : mergeChoices(remainingWork, { usual: closeNow, keep: 'Merge now, keep open', continue: 'Merge now and continue', close: closeNow });
 
         return (
             <div className="flex flex-col gap-1.5">
@@ -199,10 +204,11 @@ function MergeControl({ row, flow }: { row: PullRequestRow; flow: PullRequestFlo
             <div className="flex flex-col gap-1.5">
                 {note}
                 <MergeSplit label={main.label} icon={<Clock size={13} strokeWidth={2.4} aria-hidden />} methods={row.merge.methods} method={method} onMethod={setMethod} onMerge={() => flow.armMerge(row, method, false, main.keepsOpen)} testId="arm-button" />
+                {remainingWork !== null && <ContinueCaption />}
                 <ActionButton className="w-full" onClick={() => flow.armMerge(row, method, false, other.keepsOpen)} data-testid="arm-other">
                     {other.label}
                 </ActionButton>
-                {remainingWork === null && <Caption testId="after-merge">{usualArm} also closes this thread.</Caption>}
+                {remainingWork === null && <Caption testId="after-merge">{usualArm} also closes this thread. If you keep it open, Yak waits for your message.</Caption>}
             </div>
         );
     }
@@ -223,7 +229,7 @@ function MergeControl({ row, flow }: { row: PullRequestRow; flow: PullRequestFlo
         <MergePair
             flow={flow}
             rowIds={[row.rowId]}
-            labels={{ usual: methodLabel(row, method), keep: 'Merge and keep open', close: 'Merge and close thread' }}
+            labels={{ usual: methodLabel(row, method), keep: 'Merge and keep open', continue: 'Merge and continue', close: 'Merge and close thread' }}
             methods={row.merge.methods}
             method={method}
             onMethod={setMethod}
@@ -235,7 +241,7 @@ function MergeControl({ row, flow }: { row: PullRequestRow; flow: PullRequestFlo
     );
 }
 
-type MergePairProps = Omit<Parameters<typeof MergeSplit>[0], 'label' | 'onMerge'> & { flow: PullRequestFlow; /** The pull requests that the click merges. */ rowIds: number[]; labels: { usual: string; keep: string; close: string }; onMerge: (keepsOpen: boolean | null, trigger: Element) => void };
+type MergePairProps = Omit<Parameters<typeof MergeSplit>[0], 'label' | 'onMerge'> & { flow: PullRequestFlow; /** The pull requests that the click merges. */ rowIds: number[]; labels: MergeLabels; onMerge: (keepsOpen: boolean | null, trigger: Element) => void };
 
 /**
  * The merge button and, under it, the other choice for the thread. What Claude recorded picks the green one. When other
@@ -249,7 +255,7 @@ function MergePair({ flow, rowIds, labels, onMerge, testId, ...split }: MergePai
         return (
             <div className="flex flex-col gap-1.5">
                 <MergeSplit {...split} label={labels.usual} onMerge={(trigger) => onMerge(null, trigger)} testId={testId} />
-                <Caption testId="after-merge">The thread stays open: {held}.</Caption>
+                <Caption testId="after-merge">The thread stays open: {held}.{remainingWork !== null && othersOpen(flow.data!, rowIds) !== null && ' Yak continues after the last merge.'}</Caption>
             </div>
         );
     }
@@ -260,10 +266,11 @@ function MergePair({ flow, rowIds, labels, onMerge, testId, ...split }: MergePai
         <div className="flex flex-col gap-1.5">
             {remainingWork !== null && <RemainingWork text={remainingWork} />}
             <MergeSplit {...split} label={main.label} onMerge={(trigger) => onMerge(main.keepsOpen, trigger)} testId={testId} />
+            {remainingWork !== null && <ContinueCaption />}
             <ActionButton className="w-full" onClick={(event) => onMerge(other.keepsOpen, event.currentTarget)} data-testid={`${testId}-other`}>
                 {other.label}
             </ActionButton>
-            {remainingWork === null && <Caption testId="after-merge">{rowIds.length > 1 ? 'Merging them' : labels.usual} also closes this thread.</Caption>}
+            {remainingWork === null && <Caption testId="after-merge">{rowIds.length > 1 ? 'Merging them' : labels.usual} also closes this thread. If you keep it open, Yak waits for your message.</Caption>}
         </div>
     );
 }
@@ -468,7 +475,7 @@ export function SeveralPullRequestsList({ rows, canDrive, showRepository }: { ro
                         <MergePair
                             flow={flow}
                             rowIds={plan.toMerge.map((row) => row.rowId)}
-                            labels={{ usual: plan.button, keep: `${plan.button}, keep open`, close: `${plan.button}, close thread` }}
+                            labels={{ usual: plan.button, keep: `${plan.button}, keep open`, continue: `${plan.button} and continue`, close: `${plan.button}, close thread` }}
                             methods={common === null ? null : commonMethods(open)}
                             method={common === null ? null : method}
                             onMethod={setMethod}
