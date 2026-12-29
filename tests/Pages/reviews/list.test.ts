@@ -102,3 +102,47 @@ test('on a phone, Reviews in the bar opens the list with its number, and the men
     await page.getByTestId('reviews-view').click();
     await expect(page.getByTestId('reviews-view-menu')).toContainText('Save as a new view');
 });
+
+test('a row opens its review, and every way back leads to the same view', async ({ yak, page }) => {
+    const address = '/reviews/acme/plants-web/41';
+    await yak.open('reviews/list', (props) => {
+        props.reviewList.rows.find((row: { number: number }) => row.number === 41).href = address;
+    });
+    yak.serve('review-page/change', (props) => {
+        props.reviewCount = 7;
+    });
+
+    await page.getByTestId('reviews-view').click();
+    await page.getByTestId('review-view-all').click();
+    await page.getByTestId('reviews-view').click();
+    await page.getByTestId('view-group').click();
+    await page.getByTestId('view-group-none').click();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+
+    const isBack = async () => {
+        await expect(page).toHaveURL(/\/reviews$/);
+        await expect(page.getByTestId('reviews-view')).toContainText('All open');
+        await expect(page.getByTestId('review-section-asked')).toHaveCount(0);
+    };
+    const row = page.locator(`a[href="${address}"]`);
+
+    await row.click();
+    await expect(page).toHaveURL(address);
+    await expect(page.getByTestId('rail-reviews-badge')).toHaveText('7');
+    yak.props.reviewCount = 6;
+    yak.live.send('private-user.1', 'remote.changed', { props: ['reviewList', 'reviewCount'] });
+    await expect(page.getByTestId('rail-reviews-badge')).toHaveText('6');
+
+    await page.getByRole('link', { name: 'All reviews' }).click();
+    await isBack();
+    await row.click();
+    await expect(page.getByTestId('review-page')).toBeVisible();
+    await page.keyboard.press('g');
+    await page.keyboard.press('r');
+    await isBack();
+    await row.click();
+    await expect(page).toHaveURL(address);
+    await page.goBack();
+    await isBack();
+});

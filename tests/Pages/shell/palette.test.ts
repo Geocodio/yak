@@ -79,6 +79,7 @@ test.describe('the palette on any page', () => {
             await expect(action(page, 'go-repositories')).toBeVisible();
             const rows = await page.getByTestId(/^palette-action-go-/).evaluateAll((elements) => elements.map((element) => element.getAttribute('data-testid')));
             const goTo = [`palette-action-${first}`, `palette-action-${first === 'go-reviews' ? 'go-repositories' : 'go-reviews'}`];
+            expect(rows).toEqual([...new Set(rows)]);
             expect(rows.indexOf(goTo[0])).toBeLessThan(rows.indexOf(goTo[1]));
         });
     }

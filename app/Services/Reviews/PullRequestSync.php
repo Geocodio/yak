@@ -3,6 +3,7 @@
 namespace App\Services\Reviews;
 
 use App\Channels\GitHub\AppService;
+use App\Jobs\Reviews\SyncPullRequestJob;
 use App\Models\PullRequest;
 use App\Models\Repository;
 use App\Models\User;
@@ -10,6 +11,7 @@ use App\Services\Remote\RemoteAudience;
 use App\Services\Repositories\RepositoryPeople;
 use Illuminate\Support\Facades\Cache;
 use RuntimeException;
+use Throwable;
 
 /**
  * Keeps the `pull_requests` table in step with GitHub. A webhook only says which pull request changed: its facts are
@@ -67,6 +69,28 @@ class PullRequestSync
 
         if (is_array($node) && $this->store($repository, $node)) {
             $this->tellPeople($repository);
+        }
+    }
+
+    /**
+     * Reads a pull request again right after somebody changed it from Yak, so the list and the number do not wait for a
+     * delivery of GitHub. For a job.
+     */
+    public static function syncNow(Repository $repository, int $number): void
+    {
+        try {
+            app(self::class)->sync($repository, $number);
+        } catch (Throwable) {
+            // What the person did worked. Only the list is late, and the job tries again.
+            SyncPullRequestJob::dispatch($repository->id, $number);
+        }
+    }
+
+    /** Queues a read when the list does not know the commit that somebody looked at. */
+    public static function followHead(Repository $repository, int $number, string $headSha): void
+    {
+        if (PullRequest::query()->withoutGlobalScopes()->where('repo', $repository->slug)->where('number', $number)->value('head_sha') !== $headSha) {
+            SyncPullRequestJob::dispatch($repository->id, $number);
         }
     }
 
@@ -138,6 +162,7 @@ class PullRequestSync
 
         $changed = ! $pullRequest->exists || $pullRequest->isDirty();
         $pullRequest->save();
+        $this->readUnsentComments($pullRequest);
 
         return $changed;
     }
@@ -195,6 +220,18 @@ class PullRequestSync
         preg_match_all('~(?:linear\.app/[\w-]+/issue/|\b(?i:fixes|closes|resolves|part of)\s+)([A-Z]{2,6}-\d+)\b~', $body, $inBody);
 
         return array_values(array_unique(array_map(strtoupper(...), [...$inTitle[1], ...$inBranch[1], ...$inBody[1]])));
+    }
+
+    /** Somebody with comments that they did not send yet can have sent them on GitHub. */
+    private function readUnsentComments(PullRequest $pullRequest): void
+    {
+        $logins = array_keys($pullRequest->unsent_comments ?? []);
+
+        if ($logins !== []) {
+            User::query()->whereNotNull('github_login')->get()
+                ->filter(fn (User $person): bool => in_array(PullRequest::login($person->github_login), $logins, true))
+                ->each(fn (User $person) => UnsentComments::read($person, hasNews: true));
+        }
     }
 
     /** Open pages of everyone who can open the repository load their list and their number again. */

@@ -9,6 +9,7 @@ use App\Models\Repository;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Remote\RemoteAudience;
+use App\Services\Reviews\PullRequestSync;
 use App\Services\Reviews\ReviewReads;
 use App\Services\Threads\PullRequests\PullRequestMerger;
 
@@ -55,6 +56,7 @@ class MergeReviewedPullRequestJob extends ThreadActionJob
             });
         }
 
+        PullRequestSync::syncNow($repository, $this->number);
         $run->succeed(['method' => $result['method']]);
     }
 }

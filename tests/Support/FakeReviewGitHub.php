@@ -2,20 +2,22 @@
 
 namespace Tests\Support;
 
+use App\Models\GitHubInstallationToken;
 use Closure;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 
 /**
- * GitHub for the tests of the review page: one pull request with the pending review and the viewed files of one person,
- * which change the way GitHub changes them. `refuse()` makes one mutation fail.
+ * GitHub for the tests of the review page: one pull request with the pending review of each person and the viewed files,
+ * which change the way GitHub changes them. The app reads the same pull request for the reviews list. `refuse()` makes one mutation fail.
  */
 final class FakeReviewGitHub
 {
     /** @var array{id: string, commit?: string, comments: list<array{id: string, path: string, side: string, line: int, startLine: ?int, body: string}>}|null */
     public ?array $pending = null;
 
-    /** @var list<array{state: string, submittedAt: string, url: string, commit: array{oid: string}, body: string, comments: int}> */
+    /** @var list<array{login: string, state: string, submittedAt: string, url: string, commit: array{oid: string}, body: string, comments: int}> */
     public array $sent = [];
 
     /** @var array<string, string> */
@@ -30,6 +32,12 @@ final class FakeReviewGitHub
     /** @var list<int> lines the diff does not have */
     public array $missingLines = [];
 
+    /** @var array<string, array<string, mixed>|null> the pending reviews of the people who do not ask now */
+    private array $pendingOf = [];
+
+    /** Who asks now, with their `pending`. The token of a person is `gho_` and their login. */
+    private ?string $person = null;
+
     /** Runs with the name of a mutation while GitHub works on it. */
     public ?Closure $during = null;
 
@@ -40,9 +48,55 @@ final class FakeReviewGitHub
     {
         $github = new self;
         $github->pull = ['headRefOid' => $headSha];
-        Http::fake(['api.github.com/graphql' => fn (Request $request) => $github->answer((string) $request['query'], (array) $request['variables'])]);
+        GitHubInstallationToken::query()->updateOrCreate(['installation_id' => 1], ['token' => 'app', 'expires_at' => now()->addHour()]);
+        config(['yak.channels.github.installation_id' => 1]);
+        Http::fake(['api.github.com/repos/*/commits*' => Http::response([]), 'api.github.com/graphql' => function (Request $request) use ($github) {
+            $token = Str::after($request->header('Authorization')[0] ?? '', 'Bearer ');
+
+            return str_starts_with($token, 'gho_')
+                ? $github->ask(Str::after($token, 'gho_'))->answer((string) $request['query'], (array) $request['variables'])
+                : Http::response(['data' => ['repository' => ['pullRequest' => $github->listed()]]]);
+        }]);
 
         return $github;
+    }
+
+    /** Makes this person the one who asks: `pending` is then theirs. */
+    public function ask(string $login): self
+    {
+        if ($this->person !== null && $this->person !== $login) {
+            $this->pendingOf[$this->person] = $this->pending;
+            $this->pending = $this->pendingOf[$login] ?? null;
+        }
+
+        $this->person = $login;
+
+        return $this;
+    }
+
+    /** The person sends their pending review on GitHub. */
+    public function sendOnGitHub(string $login): void
+    {
+        $this->ask($login)->send(['event' => 'COMMENT', 'body' => '']);
+    }
+
+    /**
+     * The pull request as the app reads it for the reviews list, without what only one person sees.
+     *
+     * @return array<string, mixed>
+     */
+    private function listed(): array
+    {
+        $pull = $this->read();
+        $senders = array_column($this->sent, 'login');
+
+        return [
+            ...$pull, 'isCrossRepository' => false, 'updatedAt' => now()->toIso8601String(), 'assignees' => ['nodes' => []],
+            'commits' => ['totalCount' => count($pull['commits']['nodes']), 'nodes' => [['commit' => ['statusCheckRollup' => ['state' => 'SUCCESS']]]]],
+            // Who sent a review is not asked any more.
+            'reviewRequests' => ['nodes' => array_values(array_filter($pull['reviewRequests']['nodes'], fn (array $request): bool => ! in_array($request['requestedReviewer']['login'], $senders, true)))],
+            'reviews' => ['nodes' => array_map(fn (array $review): array => ['state' => $review['state'], 'submittedAt' => $review['submittedAt'], 'commit' => $review['commit'], 'author' => ['login' => $review['login'], 'name' => $review['login']]], $this->sent)],
+        ];
     }
 
     /**
@@ -63,6 +117,18 @@ final class FakeReviewGitHub
      */
     private function answer(string $query, array $variables): mixed
     {
+        if (str_contains($query, 'repository0:')) {
+            preg_match_all('/pull(\d+):/', $query, $numbers);
+            $pulls = [];
+
+            foreach ($numbers[1] as $number) {
+                $isPending = $this->pending !== null && (int) $number === $this->read()['number'];
+                $pulls["pull{$number}"] = ['reviews' => ['nodes' => $isPending ? [['comments' => ['nodes' => array_map(fn (array $comment): array => ['id' => $comment['id']], $this->pending['comments'])]]] : []]];
+            }
+
+            return Http::response(['data' => ['repository0' => $pulls]]);
+        }
+
         if (preg_match('/^mutation.*?\{ (?:\w+: )?(\w+)\(/s', $query, $match) !== 1) {
             return Http::response(['data' => ['repository' => ['pullRequest' => $this->read()]]]);
         }
@@ -137,7 +203,7 @@ final class FakeReviewGitHub
     private function send(array $input): string
     {
         $url = 'https://github.com/acme/api/pull/7#pullrequestreview-' . (count($this->sent) + 1);
-        $this->sent[] = ['state' => ['APPROVE' => 'APPROVED', 'COMMENT' => 'COMMENTED', 'REQUEST_CHANGES' => 'CHANGES_REQUESTED'][$input['event']], 'submittedAt' => now()->toIso8601String(), 'url' => $url, 'commit' => ['oid' => $input['commitOID'] ?? $this->pending['commit'] ?? $this->pull['headRefOid']], 'body' => $input['body'], 'comments' => count($this->pending['comments'] ?? [])];
+        $this->sent[] = ['login' => (string) $this->person, 'state' => ['APPROVE' => 'APPROVED', 'COMMENT' => 'COMMENTED', 'REQUEST_CHANGES' => 'CHANGES_REQUESTED'][$input['event']], 'submittedAt' => now()->toIso8601String(), 'url' => $url, 'commit' => ['oid' => $input['commitOID'] ?? $this->pending['commit'] ?? $this->pull['headRefOid']], 'body' => $input['body'], 'comments' => count($this->pending['comments'] ?? [])];
         $this->pending = null;
 
         return $url;

@@ -64,6 +64,7 @@ final class ReviewDrafts
             'error' => null,
         ]);
 
+        self::countUnsent($draft);
         self::sync($draft);
     }
 
@@ -77,6 +78,7 @@ final class ReviewDrafts
             // The job that sends it now finds the row gone and takes it off GitHub again.
             $comment?->delete();
             Cache::put(self::deletedKey($draft, $id), true, self::ID_SECONDS);
+            self::countUnsent($draft);
 
             return;
         }
@@ -88,7 +90,18 @@ final class ReviewDrafts
             'error' => null,
         ]);
 
+        self::countUnsent($draft);
         self::sync($draft);
+    }
+
+    /**
+     * @param  list<string>|null  $pendingIds  the pending comments on GitHub, when the caller knows them
+     */
+    public static function countUnsent(ReviewDraft $draft, ?array $pendingIds = null): void
+    {
+        if ($draft->user !== null && $draft->repository !== null) {
+            UnsentComments::count($draft->user, $draft->repository, $draft->number, $pendingIds);
+        }
     }
 
     /**
@@ -148,7 +161,7 @@ final class ReviewDrafts
 
             $kept = $draft->comments()->where('state', ReviewDraftComment::KEPT)->orderBy('id')->get();
             $body = self::text($message, $kept, $repository->isPublicOnGitHub());
-            $pending = count(self::pendingIds($before));
+            $pending = count(UnsentComments::pendingIds($before));
 
             if ($event === 'COMMENT' && $body === '' && $pending === 0) {
                 throw new ThreadActionRefused('empty_review', 'Write a comment or a message first.');
@@ -169,6 +182,8 @@ final class ReviewDrafts
 
             // A comment the person added or changed while GitHub took the review was not in it.
             $kept->each(fn (ReviewDraftComment $comment) => $draft->comments()->whereKey($comment->id)->where('body', $comment->body)->delete());
+            // GitHub has no pending comment of this person any more, also when the next read fails.
+            self::countUnsent($draft, []);
             rescue(fn () => ReviewReads::refreshPull($user, $repository, $draft->number));
 
             return ['url' => $url, 'comments' => $pending + $kept->count()];
@@ -224,7 +239,7 @@ final class ReviewDrafts
 
         if ($pull !== null) {
             // GitHub can delete a comment and lose only its answer.
-            $draft->comments()->where('state', ReviewDraftComment::DELETE_FAILED)->whereNotIn('github_node_id', self::pendingIds($pull))->delete();
+            $draft->comments()->where('state', ReviewDraftComment::DELETE_FAILED)->whereNotIn('github_node_id', UnsentComments::pendingIds($pull))->delete();
         }
 
         if ($viewedError !== null) {
@@ -329,15 +344,6 @@ final class ReviewDrafts
         if ($isSame === 0 && isset($attributes['github_node_id'])) {
             ReviewDraftComment::query()->whereKey($comment->id)->update(['github_node_id' => $attributes['github_node_id']]);
         }
-    }
-
-    /**
-     * @param  ReviewedPullRequest|null  $pull
-     * @return list<string>
-     */
-    private static function pendingIds(?array $pull): array
-    {
-        return array_column(array_filter(array_merge(...array_column($pull['threads'] ?? [], 'comments')), fn (array $comment): bool => $comment['isPending']), 'id');
     }
 
     /**

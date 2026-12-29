@@ -9,6 +9,7 @@ use App\Jobs\Threads\ThreadActionJob;
 use App\Models\ActionRun;
 use App\Models\ReviewDraft;
 use App\Services\Remote\RemoteAudience;
+use App\Services\Reviews\PullRequestSync;
 use App\Services\Reviews\ReviewDrafts;
 
 /**
@@ -49,6 +50,10 @@ class SubmitReviewJob extends ThreadActionJob
             throw new ThreadActionRefused('refused', $exception->getMessage());
         } finally {
             RemoteAudience::forUser($draft->user_id, ['pull', 'draft'])->notify();
+        }
+
+        if ($draft->repository !== null) {
+            PullRequestSync::syncNow($draft->repository, $draft->number);
         }
 
         $run->succeed(['event' => $this->event, ...$sent]);

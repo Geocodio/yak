@@ -213,6 +213,7 @@ it('puts a comment on a file that changed since into the text, and one on anothe
     $this->github->pull['headRefOid'] = str_repeat('b', 40);
     $this->mock(AppService::class, function ($github): void {
         $github->shouldReceive('isAncestor')->andReturn(true);
+        $github->shouldReceive('installationClient')->andReturnUsing(fn () => Http::withToken('app'));
         $github->shouldReceive('compareForReview')->andReturn(['commits' => [], 'files' => [['path' => REVIEWED_FILE, 'oldPath' => null, 'status' => 'modified', 'additions' => 1, 'deletions' => 0, 'patch' => null]], 'isTruncated' => false]);
     });
 

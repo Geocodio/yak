@@ -889,7 +889,7 @@ prompts.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewListController::reviews
-* @see app/Http/Controllers/Reviews/ReviewListController.php:19
+* @see app/Http/Controllers/Reviews/ReviewListController.php:20
 * @route '/reviews'
 */
 export const reviews = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -904,7 +904,7 @@ reviews.definition = {
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewListController::reviews
-* @see app/Http/Controllers/Reviews/ReviewListController.php:19
+* @see app/Http/Controllers/Reviews/ReviewListController.php:20
 * @route '/reviews'
 */
 reviews.url = (options?: RouteQueryOptions) => {
@@ -913,7 +913,7 @@ reviews.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewListController::reviews
-* @see app/Http/Controllers/Reviews/ReviewListController.php:19
+* @see app/Http/Controllers/Reviews/ReviewListController.php:20
 * @route '/reviews'
 */
 reviews.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -923,7 +923,7 @@ reviews.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewListController::reviews
-* @see app/Http/Controllers/Reviews/ReviewListController.php:19
+* @see app/Http/Controllers/Reviews/ReviewListController.php:20
 * @route '/reviews'
 */
 reviews.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({

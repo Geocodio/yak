@@ -1,18 +1,36 @@
-import { Head, router, usePage, useRemember } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { Button } from '@geocodio/console-ui';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useLiveProps } from '@/components/async/useLiveProps';
 import { ReviewListEmpty, ReviewListSkeleton, ReviewSections } from '@/components/reviews/ReviewRows';
 import { SaveViewDialog } from '@/components/reviews/SaveViewDialog';
 import { filterField, type MenuSection, type MenuSubmenu, type Option } from '@/components/viewMenu/menuSpec';
 import { ViewMenu } from '@/components/viewMenu/ViewMenu';
 import { AppLayout } from '@/layouts/AppLayout';
+import { browserStorage } from '@/lib/openInMacApp';
 import { DEFAULT_ARRANGEMENT, GROUPS, ORDERS, VIEWS, YAK_REVIEWS, arrange } from '@/lib/reviewList';
 import { sync } from '@/routes/reviews';
 import { destroy } from '@/routes/reviews/views';
 import { connect as githubConnect } from '@/routes/settings/github';
+import { pollWhileVisible } from '@/threads/realtime/pollWhileVisible';
 import type { ReviewArrangement, ReviewFilterKey, ReviewListState, ReviewRow, SavedReviewView } from '@/types/reviewList';
 import type { PageProps } from '@/types/shared';
+
+type Picked = ReviewArrangement & { savedId: string | null };
+
+/** Nothing tells Yak that somebody changed their pending review on GitHub, so the open list asks. */
+const POLL_MS = 60_000;
+
+/** The view that the person had in this tab, so the way back from a review leads to it. */
+function lastPicked(key: string): Picked {
+    const fallback: Picked = { ...DEFAULT_ARRANGEMENT, savedId: null };
+
+    try {
+        return { ...fallback, ...(JSON.parse(browserStorage('sessionStorage')?.getItem(key) ?? '{}') as Partial<Picked>) };
+    } catch {
+        return fallback;
+    }
+}
 
 type Props = PageProps<{ reviewList: ReviewListState; savedViews: SavedReviewView[] }>;
 
@@ -40,7 +58,8 @@ function optionsOf(rows: ReviewRow[], valueOf: (row: ReviewRow) => [string, stri
 
 export default function Index({ reviewList, savedViews }: Props) {
     const userId = usePage<Props>().props.auth.user?.id;
-    const [picked, setPicked] = useRemember<ReviewArrangement & { savedId: string | null }>({ ...DEFAULT_ARRANGEMENT, savedId: null }, 'reviews');
+    const storageKey = `yak:reviews:${userId ?? ''}`;
+    const [picked, setPicked] = useState<Picked>(() => lastPicked(storageKey));
     const [isSaving, setIsSaving] = useState(false);
     const [isRetrying, setIsRetrying] = useState(false);
     const { view, filters, group, order } = picked;
@@ -48,6 +67,15 @@ export default function Index({ reviewList, savedViews }: Props) {
     const sections = useMemo(() => arrange(rows, { view, filters, group, order }), [rows, view, filters, group, order]);
 
     useLiveProps({ channel: userId === undefined ? null : `user.${userId}`, props: ['reviewList', 'reviewCount'], isWaiting: reviewList.state === 'loading' });
+
+    useEffect(() => {
+        try {
+            browserStorage('sessionStorage')?.setItem(storageKey, JSON.stringify(picked));
+        } catch {
+            // A browser without room for it opens the first view next time.
+        }
+    }, [storageKey, picked]);
+    useEffect(() => pollWhileVisible(() => router.reload({ only: ['reviewList', 'reviewCount'] }), { intervalMs: POLL_MS }), []);
 
     const change = (patch: Partial<ReviewArrangement>) => setPicked({ ...picked, ...patch, savedId: null });
     const saved = savedViews.find((candidate) => candidate.id === picked.savedId);

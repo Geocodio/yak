@@ -35,6 +35,8 @@ final class SelfReviews
     {
         $draft->forceFill(['self_reviewed_sha' => $headSha, 'self_reviewed_at' => now()])->save();
         $draft->comments()->where('state', ReviewDraftComment::KEPT)->delete();
+        UnsentComments::count($user, $repository, $draft->number);
+        PullRequestSync::followHead($repository, $draft->number, $headSha);
         $login = strtolower((string) $user->github_login);
 
         if ($login === '') {

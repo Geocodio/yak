@@ -2,14 +2,15 @@
 
 namespace App\Http\Resources;
 
-use App\Channels\GitHub\AppService;
 use App\Models\PrReview;
 use App\Models\PrReviewFinding;
 use App\Models\PullRequest;
 use App\Models\Repository;
+use App\Models\ReviewDraft;
 use App\Models\User;
 use App\Services\Repositories\RepositoryPeople;
 use App\Services\Reviews\PullRequestSync;
+use App\Services\Reviews\ReviewQueue;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
 
@@ -68,37 +69,7 @@ class ReviewListData
     /** How many pull requests wait for this person's review. */
     public static function countFor(User $user): int
     {
-        if (! $user->hasLinkedGitHub()) {
-            return 0;
-        }
-
-        // shortcut: reads every open pull request on each page; store the waiting logins in a table once there are thousands.
-        $open = self::open($user);
-
-        if ($open->isEmpty()) {
-            return 0;
-        }
-
-        $login = PullRequest::login($user->github_login);
-        $bot = self::bot();
-
-        return $open->filter(fn (PullRequest $pullRequest): bool => $pullRequest->isWaitingFor($login, $bot))->count();
-    }
-
-    private static function bot(): string
-    {
-        return PullRequest::login(app(AppService::class)->knownAppBotLogin());
-    }
-
-    /**
-     * @return Collection<int, PullRequest>
-     */
-    private static function open(User $user): Collection
-    {
-        $query = PullRequest::query()->withoutGlobalScopes()->open();
-        app(RepositoryPeople::class)->scopeSlugColumn($query, 'pull_requests.repo', $user);
-
-        return $query->orderBy('opened_at')->orderBy('id')->get();
+        return ReviewQueue::waitingFor($user)->count();
     }
 
     /**
@@ -106,14 +77,14 @@ class ReviewListData
      */
     private static function rows(User $user): array
     {
-        $pullRequests = self::open($user);
+        $pullRequests = ReviewQueue::open($user);
 
         if ($pullRequests->isEmpty()) {
             return [];
         }
 
         $login = PullRequest::login($user->github_login);
-        $bot = self::bot();
+        $bot = ReviewQueue::bot();
         $people = User::query()->whereNotNull('github_login')->get(['name', 'github_login'])
             ->mapWithKeys(fn (User $person): array => [PullRequest::login($person->github_login) => $person->name])->all();
         $repos = $pullRequests->pluck('repo')->unique()->values()->all();
@@ -124,6 +95,10 @@ class ReviewListData
             ->mapWithKeys(fn (PrReview $review): array => [$key($review->repo, (int) $review->pr_number) => (string) $review->verdict])->all();
         $withFindings = PrReviewFinding::query()->withoutGlobalScopes()->open()->where('placement', '!=', PrReviewFinding::PLACEMENT_CAPPED)->whereIn('repo', $repos)->whereIn('pr_number', $numbers)->get(['repo', 'pr_number'])
             ->mapWithKeys(fn (PrReviewFinding $finding): array => [$key($finding->repo, $finding->pr_number) => true])->all();
+
+        $slugs = Repository::query()->withoutGlobalScopes()->whereIn('slug', $repos)->pluck('slug', 'id');
+        $selfReviewed = ReviewDraft::query()->where('user_id', $user->id)->whereIn('repository_id', $slugs->keys())->whereNotNull('self_reviewed_sha')->get()
+            ->mapWithKeys(fn (ReviewDraft $draft): array => [$key($slugs[$draft->repository_id], $draft->number) => $draft->self_reviewed_sha])->all();
 
         $rows = [];
 
@@ -169,7 +144,7 @@ class ReviewListData
                 'isOthers' => $isOthers,
                 'isReviewed' => $isReviewed,
                 'since' => $isReviewed ? self::since($pullRequest, $login) : null,
-                'step' => $isMine ? self::selfStep($pullRequest, $login, $others, $approvedBy) : self::otherStep($isAsked, $isReviewed, $isOthers),
+                'step' => $isMine ? self::selfStep($pullRequest, array_filter([$selfReviewed[$at] ?? null, $review['commitSha'] ?? null]), $others, $approvedBy) : self::otherStep($isAsked, $isReviewed, $isOthers),
             ];
         }
 
@@ -224,19 +199,20 @@ class ReviewListData
     /**
      * The next step of the person's own pull request.
      *
+     * @param  array<int, string>  $reviewedCommits  what the person looked at last, on the review page and on GitHub
      * @param  array<string, array{state: string, commitSha: string|null, commits: int|null, dismissed: bool, name: string}>  $others
      * @param  list<string>  $approvedBy
      * @return 'new-commits'|'changes-requested'|'ready'|'waiting'|'ask-reviewer'|'to-self-review'
      */
-    private static function selfStep(PullRequest $pullRequest, string $login, array $others, array $approvedBy): string
+    private static function selfStep(PullRequest $pullRequest, array $reviewedCommits, array $others, array $approvedBy): string
     {
         $asksForChanges = array_any($others, fn (array $review): bool => $review['state'] === 'changes_requested');
 
         return match (true) {
-            $pullRequest->hasNewCommitsSince($login) => 'new-commits',
+            $reviewedCommits !== [] && ! in_array($pullRequest->head_sha, $reviewedCommits, true) => 'new-commits',
             $asksForChanges => 'changes-requested',
             $approvedBy !== [] && ! $pullRequest->is_draft && $pullRequest->checks !== 'failing' => 'ready',
-            $pullRequest->reviewOf($login) === null => 'to-self-review',
+            $reviewedCommits === [] => 'to-self-review',
             ($pullRequest->requested_reviewers ?? []) === [] && $others === [] => 'ask-reviewer',
             default => 'waiting',
         };

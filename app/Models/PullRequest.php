@@ -46,6 +46,9 @@ class PullRequest extends Model
 
     protected $guarded = [];
 
+    /** One person never gets the number of another. */
+    protected $hidden = ['unsent_comments'];
+
     /**
      * @return array<string, string>
      */

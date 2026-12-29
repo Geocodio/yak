@@ -38,9 +38,9 @@ final class ReviewReads
     public static function pull(User $user, Repository $repository, int $number, bool $isRetry = false): array
     {
         $userId = $user->id;
-        $repoFullName = $repository->github_full_name;
+        $repositoryId = $repository->id;
 
-        return self::read(self::pullKey($user, $repository, $number), self::PULL_FRESH_SECONDS, static fn (): array => self::fetchPull(User::query()->findOrFail($userId), $repoFullName, $number), $user, ['pull', 'draft'], $isRetry);
+        return self::read(self::pullKey($user, $repository, $number), self::PULL_FRESH_SECONDS, static fn (): array => self::fetchPull(User::query()->findOrFail($userId), Repository::query()->withoutGlobalScopes()->findOrFail($repositoryId), $number), $user, ['pull', 'draft'], $isRetry);
     }
 
     /**
@@ -60,7 +60,7 @@ final class ReviewReads
      */
     public static function refreshPull(User $user, Repository $repository, int $number): ?array
     {
-        $answer = self::fetchPull($user, $repository->github_full_name, $number);
+        $answer = self::fetchPull($user, $repository, $number);
         RemoteRead::put(self::pullKey($user, $repository, $number), $answer);
 
         return $answer['pull'];
@@ -183,12 +183,16 @@ final class ReviewReads
     /**
      * @return PullAnswer
      */
-    private static function fetchPull(User $user, string $repoFullName, int $number): array
+    private static function fetchPull(User $user, Repository $repository, int $number): array
     {
         try {
-            $pull = app(GitHubReviewsAsPerson::class)->pullRequest($user, $repoFullName, $number);
+            $pull = app(GitHubReviewsAsPerson::class)->pullRequest($user, $repository->github_full_name, $number);
         } catch (GitHubNeedsToken) {
             return ['access' => 'needs_token', 'pull' => null];
+        }
+
+        if ($pull !== null) {
+            UnsentComments::count($user, $repository, $number, UnsentComments::pendingIds($pull));
         }
 
         return ['access' => $pull === null ? 'missing' : 'ready', 'pull' => $pull];
