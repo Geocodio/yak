@@ -11,7 +11,7 @@ class AddReviewCommentRequest extends ReviewPlaceRequest
     {
         return [
             'body' => ['required', 'string', 'max:20000'],
-            'place' => ['required', 'string', 'max:600', 'regex:' . self::PLACE],
+            'place' => ['required', 'string', 'max:1000', 'regex:' . self::PLACE],
             'quote' => ['nullable', 'string', 'max:2000'],
         ];
     }
