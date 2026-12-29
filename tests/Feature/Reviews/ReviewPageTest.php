@@ -24,6 +24,7 @@ use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response as ClientResponse;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia;
 use Tests\Support\FakeReviewGitHub;
 
 /*
@@ -64,6 +65,12 @@ it('shows the files of the commit on screen, also when GitHub already lists the 
     'nothing was pushed' => [str_repeat('a', 40), 'newest.php'],
     'a push came in between' => [str_repeat('c', 40), 'on-screen.php'],
 ]);
+
+it('opens under the name on GitHub when the slug differs from it', function (): void {
+    $this->repository->update(['slug' => 'billing']);
+
+    $this->get(route('reviews.show', ['acme/api', 7]))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->where('repository.slug', 'billing'));
+});
 
 it('counts the last run of a check, and each of two checks that only share a name', function (): void {
     $check = fn (string $workflow, string $event, string $conclusion): array => ['__typename' => 'CheckRun', 'name' => 'build', 'status' => 'COMPLETED', 'conclusion' => $conclusion, 'detailsUrl' => null,
