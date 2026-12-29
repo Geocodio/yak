@@ -154,11 +154,14 @@ final class ThreadReviewTabData
         $roundOf = $reviews->values()->mapWithKeys(fn (PrReview $review, int $index): array => [$review->id => $index + 1]);
 
         $repeats = $findings->whereNotNull('repeats_finding_id')->mapWithKeys(fn (PrReviewFinding $finding): array => [$finding->id => (int) $finding->repeats_finding_id])->all();
-        // What a later open finding raises again is the same problem, so the list has it once.
-        $raisedAgain = array_merge(...$live->filter(fn (PrReviewFinding $finding): bool => $finding->isOpen())->map(fn (PrReviewFinding $finding): array => PrReviewFinding::earlierIds($finding->id, $repeats))->values()->all());
+        // What a later finding raises again is the same problem, so the list has it once while both are open or both dismissed.
+        $isDismissed = fn (PrReviewFinding $finding): bool => $finding->resolution_status === PrReviewFinding::STATUS_WONT_FIX;
+        $earlierOf = fn (Collection $later): array => array_merge(...$later->map(fn (PrReviewFinding $finding): array => PrReviewFinding::earlierIds($finding->id, $repeats))->values()->all());
+        $raisedAgain = $earlierOf($live->filter(fn (PrReviewFinding $finding): bool => $finding->isOpen()));
+        $dismissedAgain = $earlierOf($live->filter($isDismissed));
         $items = [];
 
-        foreach ($live->reject(fn (PrReviewFinding $finding): bool => $finding->isOpen() && in_array($finding->id, $raisedAgain, true)) as $finding) {
+        foreach ($live->reject(fn (PrReviewFinding $finding): bool => in_array($finding->id, $finding->isOpen() ? $raisedAgain : ($isDismissed($finding) ? $dismissedAgain : []), true)) as $finding) {
             $key = "finding:{$finding->id}";
             $earlierIds = PrReviewFinding::earlierIds($finding->id, $repeats);
             $earlierKeys = array_map(fn (int $id): string => "finding:{$id}", $earlierIds);

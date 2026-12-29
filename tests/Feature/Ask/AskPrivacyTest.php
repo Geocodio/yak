@@ -139,14 +139,6 @@ test('its tools read only the threads that the person can open', function (): vo
         ->and($results['c2'])->is_error->toBeTrue()->content->toContain('no tool close_thread');
 });
 
-test('while it is off, its addresses do not exist', function (): void {
-    config(['yak.ask.enabled' => false]);
-    $this->actingAs($this->person);
-
-    $this->getJson('/ask/messages')->assertNotFound();
-    $this->postJson('/ask/messages', ['question' => 'Hello?'])->assertNotFound();
-});
-
 test('a guest gets nothing', function (): void {
     $this->getJson('/ask/messages')->assertUnauthorized();
 });

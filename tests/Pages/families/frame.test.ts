@@ -86,10 +86,10 @@ test('Cmd+Shift+O in the composer of a sub-thread panel opens the new thread dia
 });
 
 for (const hasAsk of [true, false]) {
-    test(`Cmd+J in a sub-thread panel ${hasAsk ? 'opens the conversation of the page' : 'stays with the browser while Ask Yak is off'}`, async ({ yak, page }) => {
+    test(`Cmd+J in a sub-thread panel ${hasAsk ? 'opens the conversation of the page' : 'stays with the browser on a page without Ask Yak'}`, async ({ yak, page }) => {
         const turnOn = (props: { hasAsk?: true }): void => {
-            if (hasAsk) {
-                props.hasAsk = true;
+            if (!hasAsk) {
+                delete props.hasAsk;
             }
         };
         await page.setViewportSize({ width: 1440, height: 900 });

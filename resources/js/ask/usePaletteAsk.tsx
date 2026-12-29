@@ -9,7 +9,7 @@ import { isOpen } from './progress';
 import { YakHead } from './YakHead';
 
 type Input = {
-    /** False while Ask Yak is off, and inside a step of the palette. */
+    /** False on a page without Ask Yak, and inside a step of the palette. */
     isOn: boolean;
     query: string;
     commandLabels: string[];

@@ -24,7 +24,7 @@ use App\Http\Controllers\Settings\SshKeyController;
 use App\Http\Controllers\Settings\ThreadListPreferenceController;
 use App\Http\Controllers\Settings\VideoThemeController;
 use App\Http\Controllers\Settings\WritingStyleController;
-use App\Http\Middleware\EnsureAskIsOn;
+use App\Http\Middleware\EnsureAskPerson;
 use App\Support\ListArrangement;
 use Illuminate\Support\Facades\Route;
 
@@ -80,7 +80,7 @@ Route::middleware(['auth'])->group(function () {
     // Claude accounts, devices and ssh keys.
     Route::get('settings/claude-accounts', [ClaudeAccountController::class, 'index'])->name('settings.claude-accounts');
     Route::put('settings/claude-accounts/routes', [ClaudeAccountRouteController::class, 'update'])->name('settings.claude-accounts.routes.update');
-    Route::put('settings/claude-accounts/conversation', [AskAccountController::class, 'update'])->middleware(EnsureAskIsOn::class)->name('settings.claude-accounts.conversation.update');
+    Route::put('settings/claude-accounts/conversation', [AskAccountController::class, 'update'])->middleware(EnsureAskPerson::class)->name('settings.claude-accounts.conversation.update');
     Route::put('settings/claude-accounts/fallback', [ClaudeAccountRouteController::class, 'fallback'])->name('settings.claude-accounts.fallback.update');
     Route::post('settings/claude-accounts/{account}/stand-in', [ClaudeAccountRouteController::class, 'standIn'])->name('settings.claude-accounts.stand-in.store');
     Route::delete('settings/claude-accounts/{account}/stand-in', [ClaudeAccountRouteController::class, 'endStandIn'])->name('settings.claude-accounts.stand-in.destroy');

@@ -243,7 +243,7 @@ Use **Re-run review** on the review page to retry. See [PR review](pr-review.md)
 The status in the thread's header says where the review stands. Check these:
 
 1. **Does a thread hold the pull request?** Without one, Yak only reviews.
-2. **Does it need you?** After 3 rounds (2 when only should-fix findings are left), or when the same finding comes back, Yak stops until you press **Try again** or **Don't fix**. The same holds after you stopped a fix turn.
+2. **Does it need you?** When two fixes did not solve a finding, Yak leaves that one to you: press **Try again** or **Don't fix**. After 8 rounds Yak stops until you press **Keep fixing**. The same holds after you stopped a fix turn.
 3. **Is the thread free?** Yak waits while a turn runs, a request waits, the queue is paused, a question to you is open, or the thread is on a paired computer.
 4. **Is it a usage limit?** After the reset, press **Continue**.
 5. **Who wrote the comment?** Yak takes comments only from people who may start it (see [Public repos](public-repos.md)).

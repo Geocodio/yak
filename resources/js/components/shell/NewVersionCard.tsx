@@ -122,7 +122,7 @@ export function NewVersionCard({ className }: { className?: string }) {
                             data-testid="new-version-reload"
                             onClick={reload}
                             aria-disabled={isReloading}
-                            className="group h-[34px] min-w-28 focus-visible:shadow-[0_0_0_2px_var(--panel),0_0_0_4px_var(--accent-ring)] focus-visible:outline-none max-sm:h-11"
+                            className="group h-[34px] min-w-28 max-sm:h-11"
                             icon={
                                 isReloading ? (
                                     <LoaderCircle className="motion-safe:animate-spin" strokeWidth={2.4} />
