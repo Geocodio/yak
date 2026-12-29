@@ -294,7 +294,9 @@ it('passes the rules of a sensitive connection on to what a thread gives after i
     ThreadConnectionUse::query()->create(['root_thread_id' => $this->giver->id, 'connection_id' => $connection->id]);
     sharedByThread($this->giver, 'findings.md', 'numbers');
     givesFile($this->giver, 'findings.md');
+    $this->reader->update(['publish_acknowledged_at' => now()]);
     app(ProjectSandbox::class)->bringUpToDate($this->reader);
+    expect($this->reader->refresh()->publish_acknowledged_at)->toBeNull();
     $this->project->files()->sole()->delete();
     sharedByThread($this->reader, 'summary.md', 'numbers in short');
     givesFile($this->reader, 'summary.md');

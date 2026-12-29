@@ -238,6 +238,28 @@ class ConnectionSensitivity
     }
 
     /**
+     * The thread got files that can hold data of these connections, so it keeps their rules from now on. Data that is new to
+     * a thread needs the confirmation of its owner again before a private thread publishes.
+     *
+     * @param  Collection<int, int>  $connectionIds
+     */
+    public function recordReceived(Thread $root, Collection $connectionIds): void
+    {
+        if ($connectionIds->isEmpty()) {
+            return;
+        }
+
+        DB::transaction(function () use ($root, $connectionIds): void {
+            $new = Connection::withTrashed()->whereKey($connectionIds)->get()
+                ->filter(fn (Connection $connection): bool => ThreadConnectionUse::query()->firstOrCreate(['root_thread_id' => $root->id, 'connection_id' => $connection->id])->wasRecentlyCreated);
+
+            if ($new->contains(fn (Connection $connection): bool => $connection->is_sensitive)) {
+                Thread::query()->withoutGlobalScopes()->whereKey($this->familyIds($root))->update(['publish_acknowledged_at' => null]);
+            }
+        });
+    }
+
+    /**
      * The sensitive connections that the family of the thread read.
      *
      * @return Collection<int, Connection>

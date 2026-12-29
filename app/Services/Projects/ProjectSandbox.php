@@ -7,8 +7,8 @@ use App\Models\ProjectFile;
 use App\Models\ProjectFileUse;
 use App\Models\TaskRun;
 use App\Models\Thread;
-use App\Models\ThreadConnectionUse;
 use App\Models\ThreadEvent;
+use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Threads\ThreadActions;
 use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadShell;
@@ -28,7 +28,7 @@ class ProjectSandbox
 
     private const string LIST = self::DIRECTORY . '/.yak-versions.json';
 
-    public function __construct(private readonly ProjectFiles $files, private readonly ThreadActions $actions) {}
+    public function __construct(private readonly ProjectFiles $files, private readonly ThreadActions $actions, private readonly ConnectionSensitivity $sensitivity) {}
 
     /**
      * Brings the folder up to date before a turn.
@@ -116,6 +116,9 @@ class ProjectSandbox
             }
         }
 
+        // From here on the thread can hold what these files hold, also when only some of them arrive or their project goes away.
+        $this->sensitivity->recordReceived($root, $wanted->flatMap(fn (ProjectFile $file): array => $file->connection_ids)->unique());
+
         foreach ($wanted as $publicId => $file) {
             $use = $uses->get($file->id);
 
@@ -133,7 +136,7 @@ class ProjectSandbox
             $outdated[$publicId] = $file;
         }
 
-        $delivered = $this->push($shell, $container, $root, $outdated);
+        $delivered = $this->push($shell, $container, $outdated);
 
         foreach ($outdated as $publicId => $file) {
             $use = $uses->get($file->id);
@@ -183,7 +186,7 @@ class ProjectSandbox
      * @param  array<string, ProjectFile>  $files  by public id
      * @return list<string> the public ids of the ones that arrived
      */
-    private function push(SandboxShell $shell, string $container, Thread $root, array $files): array
+    private function push(SandboxShell $shell, string $container, array $files): array
     {
         $paths = array_filter(array_map(fn (ProjectFile $file): ?string => ProjectFiles::pathOf($file, $file->current_version), $files));
 
@@ -193,11 +196,6 @@ class ProjectSandbox
 
         if ($paths === []) {
             return [];
-        }
-
-        // From here on the thread can hold what these files hold, also when only some of them arrive or their project goes away.
-        foreach (collect($files)->flatMap(fn (ProjectFile $file): array => $file->connection_ids)->unique() as $connectionId) {
-            ThreadConnectionUse::query()->firstOrCreate(['root_thread_id' => $root->id, 'connection_id' => $connectionId]);
         }
 
         $names = array_map(fn (string $publicId): string => "./{$files[$publicId]->name}", array_keys($paths));
