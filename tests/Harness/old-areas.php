@@ -34,7 +34,6 @@ return [
     'Feature/Commands',
     'Feature/Console',
     'Feature/DataTransferObjects',
-    'Feature/Datasets',
     'Feature/DeepReview',
     'Feature/Deployments',
     'Feature/Desktop',

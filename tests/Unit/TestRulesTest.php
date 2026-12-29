@@ -49,3 +49,15 @@ it('makes one RSA key for all tests of a process', function (): void {
         '/OPENSSL_KEYTYPE_RSA/' => 'makes an RSA key, which takes about 150 ms. Use testRsaKey() instead.',
     ]))->toBe([]);
 });
+
+it('keeps test files out of folders that Pest loads as datasets', function (): void {
+    $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(dirname(__DIR__), FilesystemIterator::SKIP_DOTS));
+    $broken = [];
+    foreach ($files as $file) {
+        if (basename($file->getPath()) === 'Datasets' && str_ends_with($file->getFilename(), 'Test.php')) {
+            $broken[] = $file->getPathname() . ' sits in a folder named Datasets. Pest includes every file there when it starts, so its classes load before mutation testing can replace them. Rename the folder.';
+        }
+    }
+
+    expect($broken)->toBe([]);
+});
