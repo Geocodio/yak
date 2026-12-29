@@ -30,7 +30,7 @@ function brokenTestRules(array $folders, array $rules): array
 
 /**
  * The lines where `not` stands before several values. `->not->toContain('a', 'b')` passes when only one of them is missing,
- * so a leak of the other gets through.
+ * so a leak of the other gets through. `toHaveKeys` is safe: Pest gives it a negation of its own that checks each key.
  *
  * @return list<int>
  */
@@ -40,7 +40,7 @@ function negationsOfSeveralValues(string $code): array
     $lines = [];
     foreach ($tokens as $index => $token) {
         $name = $token->text;
-        if (! in_array($name, ['toContain', 'toHaveKeys'], true)) {
+        if (! in_array($name, ['toContain', 'toContainEqual', 'toHaveProperties'], true)) {
             continue;
         }
         // Both `->not->name(` and `->not()->name(`.
@@ -48,8 +48,9 @@ function negationsOfSeveralValues(string $code): array
         if (array_slice($before, -2) !== ['not', '->'] && $before !== ['not', '(', ')', '->']) {
             continue;
         }
-        // toContain takes the values as its arguments, toHaveKeys as the items of its first argument.
-        $valueDepth = $name === 'toContain' ? 1 : 2;
+        // toHaveProperties takes the values as the items of its first argument, the others as their arguments.
+        $isList = $name === 'toHaveProperties';
+        $valueDepth = $isList ? 2 : 1;
         $depth = 0;
         $values = 1;
         for ($position = $index + 1; isset($tokens[$position]); $position++) {
@@ -65,7 +66,7 @@ function negationsOfSeveralValues(string $code): array
             }
         }
         // A spread or a list in a variable can hold any number of values.
-        $isUnknownList = $tokens[$index + 2]->is(T_ELLIPSIS) || ($name === 'toHaveKeys' && $tokens[$index + 2]->text !== '[');
+        $isUnknownList = $tokens[$index + 2]->is(T_ELLIPSIS) || ($isList && $tokens[$index + 2]->text !== '[');
         if ($values > 1 || $isUnknownList) {
             $lines[] = $token->line;
         }
@@ -81,16 +82,18 @@ it('finds a negated expectation of several values, also over several lines', fun
             'first',
             'second',
         );
-        expect($card)->not()->toHaveKeys(['branch', 'pullRequest']);
+        expect($card)->not()->toHaveProperties(['branch', 'pullRequest']);
         expect($text)->not->toContain(...$secrets);
+        expect($rows)->not->toContainEqual(['id' => 1], ['id' => 2]);
         PHP;
     $good = <<<'PHP'
         <?php
         expect($text)->toContain('first', 'second')->not->toContain(implode(', ', [$first, $second]),);
-        expect($card)->toHaveKeys(['branch', 'pullRequest'])->not->toHaveKeys(['title'])->not->toHaveKey('branch', 'main');
+        expect($card)->toHaveProperties(['branch', 'pullRequest'])->not->toHaveProperties(['title'])->not->toHaveKeys(['branch', 'title']);
+        expect($rows)->not->toContainEqual(['id' => 1, 'name' => 'first']);
         PHP;
 
-    expect(negationsOfSeveralValues($bad))->toBe([2, 6, 7])
+    expect(negationsOfSeveralValues($bad))->toBe([2, 6, 7, 8])
         ->and(negationsOfSeveralValues($good))->toBe([]);
 });
 
