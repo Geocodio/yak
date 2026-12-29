@@ -145,6 +145,27 @@ test.describe('the proposed automation in a long thread', () => {
         await expect(page.getByTestId('thread-automation-error')).toHaveText('Yak could not turn it on. Try again.');
     });
 
+    /** Yak draws the draft again, and the open page reloads. */
+    const redraw = async (yak: Yak, page: Page, change: (automation: NonNullable<Yak['props']['automationCard']>) => void) => {
+        Object.assign(yak.props.automationCard!, { revision: 'redrawn', name: 'Trim CI again' });
+        change(yak.props.automationCard!);
+        yak.append('thread', { status: 'open', sandboxState: 'none', runnerState: 'idle', blockedReason: null, showKey: 'redrawn' });
+        await expect(card(page).getByRole('heading', { name: 'Trim CI again' })).toBeVisible();
+    };
+
+    test('allows only the write tools that the card still shows after Yak draws it again', async ({ yak, page }) => {
+        await openLong(yak);
+        await page.getByTestId('draft-wanted-writes').getByRole('checkbox', { name: /Rerun job in GitHub/ }).click();
+        await redraw(yak, page, (automation) => {
+            delete automation.proposal!.write_tools_wanted;
+        });
+        await expect(page.getByTestId('draft-wanted-writes')).toHaveCount(0);
+
+        await page.getByTestId('thread-automation-turn-on').click();
+
+        expect((await yak.waitForSent('POST', `/automations/${yak.props.automationCard!.id}/proposal/turn-on`)).body).toMatchObject({ revision: 'redrawn', allowedWrites: [] });
+    });
+
     test('Ask for changes goes to the message field and keeps what is typed there', async ({ yak, page }) => {
         await openLong(yak);
         const field = page.getByTestId('thread-composer-input');

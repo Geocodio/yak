@@ -45,11 +45,13 @@ export function DraftCard({ card, onAskForChanges, onFailedChange, onCallUrl }: 
     const isRefusedHere = isDesktopSession === true && card.trigger === 'call';
 
     const turnOn = () => {
+        // Yak can draw the draft again without a tool that was ticked: only what the card shows is allowed.
+        const shownWrites = (proposal === null ? card.writeTools : wanted).map((tool) => tool.name);
         setIsTurningOn(true);
         setFailure(null);
         turnOnFromCard(
             { id: card.id, hasProposal: proposal !== null },
-            { revision: card.revision, allowedWrites: allowed, ...(proposal !== null || card.isDraft ? { isPrivate } : {}) },
+            { revision: card.revision, allowedWrites: allowed.filter((name) => shownWrites.includes(name)), ...(proposal !== null || card.isDraft ? { isPrivate } : {}) },
             { onDone: () => setIsTurningOn(false), onFailed: setFailure, onCallUrl },
         );
     };
