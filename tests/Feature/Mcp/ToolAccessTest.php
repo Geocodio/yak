@@ -97,7 +97,7 @@ it('lists a limited thread its parent by role only, and only its limited sub-thr
     $unlimited = mcpAccessThread(['title' => 'unlimited-child', 'parent_thread_id' => $main->id, 'root_thread_id' => $main->id]);
 
     expect($list($main))->toContain($child->name, 'this thread')->not->toContain($unlimited->name)
-        ->and($list($child))->toContain('- this thread (', '- parent (')->not->toContain($main->name)->not->toContain($unlimited->name);
+        ->and($list($child))->toMatch('/^- this thread \(/m')->toMatch('/^- parent \(/m')->not->toContain($main->name)->not->toContain($unlimited->name);
 });
 
 it('merges only for a person who asked and connected GitHub, and only a pull request of the thread', function () {
