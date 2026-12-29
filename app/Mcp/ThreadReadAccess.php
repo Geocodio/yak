@@ -2,7 +2,6 @@
 
 namespace App\Mcp;
 
-use App\Models\ProjectMove;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Connections\ConnectionSensitivity;
@@ -51,8 +50,6 @@ class ThreadReadAccess
         $rootId = $thread->root_thread_id ?? $thread->id;
 
         return $thread->rootThread()->holds_text_of_another_thread
-            || $thread->rootThread()->project_id !== null
-            || ProjectMove::query()->where('thread_id', $rootId)->exists()
             || DB::table('thread_tool_calls')
                 ->whereIn('tool', ['connection_call', 'find_threads', 'read_thread'])
                 ->whereIn('thread_id', Thread::query()->withoutGlobalScopes()->whereKey($rootId)->orWhere('root_thread_id', $rootId)->select('id'))

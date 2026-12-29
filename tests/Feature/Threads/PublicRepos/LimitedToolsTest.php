@@ -319,14 +319,18 @@ it('reads no separate thread, which text of another thread started, unless a per
     expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $target->public_id])->content)->toContain('Fixed the parser.');
 });
 
-it('reads no thread that is or was in a project, unless a person asked', function (bool $isOut): void {
+it('reads no thread that is or was in a project, unless a person asked', function (?string $wayOut): void {
     $thread = limitedToolsThread();
     $project = Project::factory()->create();
-    $target = limitedToolsThread(['result_summary' => 'Fixed the parser.', 'project_id' => $project->id]);
+    $target = limitedToolsThread(['result_summary' => 'Fixed the parser.']);
+    app(ProjectMoves::class)->startIn($target, $project, User::factory()->create());
 
-    if ($isOut) {
-        app(ProjectMoves::class)->move($target, null, User::factory()->create());
-    }
+    match ($wayOut) {
+        'moved' => app(ProjectMoves::class)->move($target, null, User::factory()->create()),
+        'private' => app(ProjectMoves::class)->leaveBecausePrivate($target),
+        default => null,
+    };
+    expect($target->refresh()->project_id)->toBe($wayOut === null ? $project->id : null);
 
     actAs(null);
     expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $target->public_id])->content)->toBe(ThreadTarget::NOT_FOUND)
@@ -334,7 +338,7 @@ it('reads no thread that is or was in a project, unless a person asked', functio
 
     actAs(User::factory()->create());
     expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $target->public_id])->content)->toContain('Fixed the parser.');
-})->with(['in it now' => [false], 'taken out' => [true]]);
+})->with(['in it now' => [null], 'moved out' => ['moved'], 'was private for a while' => ['private']]);
 
 it('reads no thread that goes on from a separate thread, also when a thread between them is deleted', function (): void {
     $thread = limitedToolsThread();
