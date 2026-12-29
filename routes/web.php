@@ -97,6 +97,8 @@ use App\Http\Controllers\Reviews\ReviewController;
 use App\Http\Controllers\Reviews\ReviewDraftController;
 use App\Http\Controllers\Reviews\ReviewImageController;
 use App\Http\Controllers\Reviews\ReviewIssueSearchController;
+use App\Http\Controllers\Reviews\ReviewListController;
+use App\Http\Controllers\Reviews\ReviewViewController;
 use App\Http\Controllers\ServersController;
 use App\Http\Controllers\Settings\ConnectionController;
 use App\Http\Controllers\Settings\ConnectionSignInController;
@@ -455,12 +457,11 @@ Route::middleware(['auth'])->group(function () {
         Route::post('threads', AskThreadController::class)->middleware('throttle:30,1')->name('threads.store');
         Route::post('messages/{message}/stop', [AskController::class, 'stop'])->whereNumber('message')->name('stop');
     });
-    Route::get('pr-reviews', PrReviewFeedbackController::class)->name('pr-reviews');
-    Route::post('pr-reviews/suggestions/apply-prompts', [ReviewTuningSuggestionController::class, 'applyAllPrompts'])->middleware('can:manageYak')->name('pr-reviews.suggestions.apply-prompts');
-    Route::post('pr-reviews/suggestions/{suggestion}/apply', [ReviewTuningSuggestionController::class, 'apply'])->middleware('can:manageYak')->name('pr-reviews.suggestions.apply');
-    Route::post('pr-reviews/suggestions/{suggestion}/dismiss', [ReviewTuningSuggestionController::class, 'dismiss'])->middleware('can:manageYak')->name('pr-reviews.suggestions.dismiss');
-    Route::post('pr-reviews/suggestions/{suggestion}/open-pull-request', [ReviewTuningSuggestionController::class, 'openPullRequest'])->middleware('can:manageYak')->name('pr-reviews.suggestions.open-pull-request');
-    Route::prefix('reviews/{repoSlug}/{number}')->name('reviews.')->where(['repoSlug' => '.+', 'number' => '[0-9]+'])->group(function (): void {
+    Route::get('reviews', [ReviewListController::class, 'index'])->name('reviews');
+    Route::post('reviews/sync', [ReviewListController::class, 'retry'])->middleware('throttle:6,1')->name('reviews.sync');
+    Route::post('reviews/views', [ReviewViewController::class, 'store'])->name('reviews.views.store');
+    Route::delete('reviews/views/{view}', [ReviewViewController::class, 'destroy'])->name('reviews.views.destroy');
+    Route::prefix('reviews/{repoSlug}/{number}')->name('reviews.')->where(['repoSlug' => '.+', 'number' => '[0-9]{1,10}'])->group(function (): void {
         Route::get('/', [ReviewController::class, 'show'])->name('show');
         Route::get('files', [ReviewCodeController::class, 'files'])->name('files');
         Route::get('tree', [ReviewCodeController::class, 'tree'])->name('tree');
@@ -477,6 +478,12 @@ Route::middleware(['auth'])->group(function () {
         Route::post('self-review', [ReviewActionController::class, 'approveOwn'])->name('self-review');
         Route::post('fixes', [ReviewActionController::class, 'askForFixes'])->name('fixes');
     });
+
+    Route::get('pr-reviews', PrReviewFeedbackController::class)->name('pr-reviews');
+    Route::post('pr-reviews/suggestions/apply-prompts', [ReviewTuningSuggestionController::class, 'applyAllPrompts'])->middleware('can:manageYak')->name('pr-reviews.suggestions.apply-prompts');
+    Route::post('pr-reviews/suggestions/{suggestion}/apply', [ReviewTuningSuggestionController::class, 'apply'])->middleware('can:manageYak')->name('pr-reviews.suggestions.apply');
+    Route::post('pr-reviews/suggestions/{suggestion}/dismiss', [ReviewTuningSuggestionController::class, 'dismiss'])->middleware('can:manageYak')->name('pr-reviews.suggestions.dismiss');
+    Route::post('pr-reviews/suggestions/{suggestion}/open-pull-request', [ReviewTuningSuggestionController::class, 'openPullRequest'])->middleware('can:manageYak')->name('pr-reviews.suggestions.open-pull-request');
     Route::post('review-findings/{finding}/rating', [FindingRatingController::class, 'store'])->name('review-findings.rating');
     Route::get('pr-reviews/for/{repoSlug}/{prNumber}', [PrReviewForPrController::class, 'show'])
         ->name('pr-reviews.for-pr')

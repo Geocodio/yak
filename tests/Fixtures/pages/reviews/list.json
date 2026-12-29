@@ -1,0 +1,566 @@
+{
+    "component": "Reviews/Index",
+    "props": {
+        "errors": [],
+        "userActionRuns": null,
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": true,
+            "facets": {
+                "sources": [],
+                "starters": [],
+                "repos": []
+            },
+            "attentionCount": 0,
+            "grouping": "state",
+            "arrangement": [],
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "loading",
+                "items": []
+            },
+            "views": []
+        },
+        "nav": {
+            "activeTaskCount": 3,
+            "needsYouCount": 0
+        },
+        "reviewCount": 7,
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "hasLinkedGitHub": true,
+            "opensPullRequestsAsYou": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.6",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": "jane",
+            "readAt": null,
+            "canConnect": false
+        },
+        "version": null,
+        "hasAsk": true,
+        "yakUpdate": null,
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "reviewList": {
+            "state": "ready",
+            "rows": [
+                {
+                    "id": 9,
+                    "repo": "plants-api",
+                    "number": 15,
+                    "title": "Match the plants inside a radius",
+                    "href": "/reviews/plants-api/15",
+                    "issues": [],
+                    "isDraft": false,
+                    "author": {
+                        "login": "jane",
+                        "name": "Jane Cooper",
+                        "isYou": true,
+                        "isYak": false
+                    },
+                    "approvedBy": [],
+                    "unsentComments": 0,
+                    "yakReview": "none",
+                    "additions": 20,
+                    "deletions": 4,
+                    "openedAt": "2026-02-05T09:30:00+00:00",
+                    "updatedAt": "2026-03-01T08:30:00+00:00",
+                    "isAsked": false,
+                    "isMine": true,
+                    "isNobodys": false,
+                    "isOthers": false,
+                    "isReviewed": false,
+                    "since": null,
+                    "step": "ask-reviewer"
+                },
+                {
+                    "id": 10,
+                    "repo": "plants-web",
+                    "number": 36,
+                    "title": "Stop showing the first photo twice",
+                    "href": "/reviews/plants-web/36",
+                    "issues": [],
+                    "isDraft": false,
+                    "author": {
+                        "login": "jane",
+                        "name": "Jane Cooper",
+                        "isYou": true,
+                        "isYak": false
+                    },
+                    "approvedBy": [
+                        "Noor"
+                    ],
+                    "unsentComments": 0,
+                    "yakReview": "none",
+                    "additions": 20,
+                    "deletions": 4,
+                    "openedAt": "2026-02-18T09:30:00+00:00",
+                    "updatedAt": "2026-03-01T21:30:00+00:00",
+                    "isAsked": false,
+                    "isMine": true,
+                    "isNobodys": false,
+                    "isOthers": false,
+                    "isReviewed": false,
+                    "since": null,
+                    "step": "ready"
+                },
+                {
+                    "id": 12,
+                    "repo": "plants-api",
+                    "number": 9,
+                    "title": "Count the leaves",
+                    "href": "/reviews/plants-api/9",
+                    "issues": [],
+                    "isDraft": false,
+                    "author": {
+                        "login": "noor",
+                        "name": "noor",
+                        "isYou": false,
+                        "isYak": false
+                    },
+                    "approvedBy": [],
+                    "unsentComments": 0,
+                    "yakReview": "none",
+                    "additions": 20,
+                    "deletions": 4,
+                    "openedAt": "2026-02-21T09:30:00+00:00",
+                    "updatedAt": "2026-03-02T00:30:00+00:00",
+                    "isAsked": false,
+                    "isMine": false,
+                    "isNobodys": true,
+                    "isOthers": false,
+                    "isReviewed": false,
+                    "since": null,
+                    "step": "nobody"
+                },
+                {
+                    "id": 13,
+                    "repo": "plants-api",
+                    "number": 8,
+                    "title": "Repot the cactus",
+                    "href": "/reviews/plants-api/8",
+                    "issues": [],
+                    "isDraft": true,
+                    "author": {
+                        "login": "noor",
+                        "name": "noor",
+                        "isYou": false,
+                        "isYak": false
+                    },
+                    "approvedBy": [],
+                    "unsentComments": 0,
+                    "yakReview": "none",
+                    "additions": 20,
+                    "deletions": 4,
+                    "openedAt": "2026-02-22T09:30:00+00:00",
+                    "updatedAt": "2026-03-02T01:30:00+00:00",
+                    "isAsked": false,
+                    "isMine": false,
+                    "isNobodys": false,
+                    "isOthers": true,
+                    "isReviewed": false,
+                    "since": null,
+                    "step": "others"
+                },
+                {
+                    "id": 1,
+                    "repo": "plants-web",
+                    "number": 41,
+                    "title": "PLANT-12: Remind people before a plant needs water",
+                    "href": "/reviews/plants-web/41",
+                    "issues": [
+                        "PLANT-12"
+                    ],
+                    "isDraft": false,
+                    "author": {
+                        "login": "noor",
+                        "name": "noor",
+                        "isYou": false,
+                        "isYak": false
+                    },
+                    "approvedBy": [],
+                    "unsentComments": 0,
+                    "yakReview": "notes",
+                    "additions": 83,
+                    "deletions": 1,
+                    "openedAt": "2026-02-24T09:30:00+00:00",
+                    "updatedAt": "2026-03-02T03:30:00+00:00",
+                    "isAsked": true,
+                    "isMine": false,
+                    "isNobodys": false,
+                    "isOthers": false,
+                    "isReviewed": false,
+                    "since": null,
+                    "step": "asked"
+                },
+                {
+                    "id": 2,
+                    "repo": "plants-api",
+                    "number": 17,
+                    "title": "PLANT-31 Return the next watering date",
+                    "href": "/reviews/plants-api/17",
+                    "issues": [
+                        "PLANT-31"
+                    ],
+                    "isDraft": false,
+                    "author": {
+                        "login": "noor",
+                        "name": "noor",
+                        "isYou": false,
+                        "isYak": false
+                    },
+                    "approvedBy": [],
+                    "unsentComments": 0,
+                    "yakReview": "ok",
+                    "additions": 20,
+                    "deletions": 4,
+                    "openedAt": "2026-02-25T09:30:00+00:00",
+                    "updatedAt": "2026-03-02T04:30:00+00:00",
+                    "isAsked": true,
+                    "isMine": false,
+                    "isNobodys": false,
+                    "isOthers": false,
+                    "isReviewed": true,
+                    "since": "2 new commits since your review",
+                    "step": "asked"
+                },
+                {
+                    "id": 3,
+                    "repo": "plants-web",
+                    "number": 44,
+                    "title": "PLANT-28 Say when a plant had water last",
+                    "href": "/reviews/plants-web/44",
+                    "issues": [],
+                    "isDraft": false,
+                    "author": {
+                        "login": "ida",
+                        "name": "ida",
+                        "isYou": false,
+                        "isYak": false
+                    },
+                    "approvedBy": [],
+                    "unsentComments": 1,
+                    "yakReview": "none",
+                    "additions": 20,
+                    "deletions": 4,
+                    "openedAt": "2026-02-26T09:30:00+00:00",
+                    "updatedAt": "2026-03-02T05:30:00+00:00",
+                    "isAsked": true,
+                    "isMine": false,
+                    "isNobodys": false,
+                    "isOthers": false,
+                    "isReviewed": false,
+                    "since": null,
+                    "step": "asked"
+                },
+                {
+                    "id": 8,
+                    "repo": "plants-web",
+                    "number": 39,
+                    "title": "Move the plant picker into a dropdown",
+                    "href": "/reviews/plants-web/39",
+                    "issues": [],
+                    "isDraft": false,
+                    "author": {
+                        "login": "jane",
+                        "name": "Jane Cooper",
+                        "isYou": true,
+                        "isYak": false
+                    },
+                    "approvedBy": [],
+                    "unsentComments": 0,
+                    "yakReview": "none",
+                    "additions": 20,
+                    "deletions": 4,
+                    "openedAt": "2026-02-28T09:30:00+00:00",
+                    "updatedAt": "2026-03-02T07:30:00+00:00",
+                    "isAsked": false,
+                    "isMine": true,
+                    "isNobodys": false,
+                    "isOthers": false,
+                    "isReviewed": false,
+                    "since": null,
+                    "step": "new-commits"
+                },
+                {
+                    "id": 4,
+                    "repo": "plants-web",
+                    "number": 12,
+                    "title": "Show when a plant needs water today",
+                    "href": "/reviews/plants-web/12",
+                    "issues": [],
+                    "isDraft": false,
+                    "author": {
+                        "login": "yak",
+                        "name": "Yak",
+                        "isYou": false,
+                        "isYak": true
+                    },
+                    "approvedBy": [],
+                    "unsentComments": 0,
+                    "yakReview": "none",
+                    "additions": 20,
+                    "deletions": 4,
+                    "openedAt": "2026-03-01T09:30:00+00:00",
+                    "updatedAt": "2026-03-02T08:30:00+00:00",
+                    "isAsked": true,
+                    "isMine": false,
+                    "isNobodys": false,
+                    "isOthers": false,
+                    "isReviewed": false,
+                    "since": null,
+                    "step": "asked"
+                },
+                {
+                    "id": 11,
+                    "repo": "plants-web",
+                    "number": 45,
+                    "title": "Show photos of a plant in a grid",
+                    "href": "/reviews/plants-web/45",
+                    "issues": [],
+                    "isDraft": true,
+                    "author": {
+                        "login": "jane",
+                        "name": "Jane Cooper",
+                        "isYou": true,
+                        "isYak": false
+                    },
+                    "approvedBy": [],
+                    "unsentComments": 0,
+                    "yakReview": "none",
+                    "additions": 20,
+                    "deletions": 4,
+                    "openedAt": "2026-03-01T09:30:00+00:00",
+                    "updatedAt": "2026-03-02T08:30:00+00:00",
+                    "isAsked": false,
+                    "isMine": true,
+                    "isNobodys": false,
+                    "isOthers": false,
+                    "isReviewed": false,
+                    "since": null,
+                    "step": "to-self-review"
+                },
+                {
+                    "id": 5,
+                    "repo": "plants-api",
+                    "number": 50,
+                    "title": "Name the watering cans",
+                    "href": "/reviews/plants-api/50",
+                    "issues": [],
+                    "isDraft": false,
+                    "author": {
+                        "login": "noor",
+                        "name": "noor",
+                        "isYou": false,
+                        "isYak": false
+                    },
+                    "approvedBy": [],
+                    "unsentComments": 0,
+                    "yakReview": "none",
+                    "additions": 20,
+                    "deletions": 4,
+                    "openedAt": "2026-03-02T06:30:00+00:00",
+                    "updatedAt": "2026-03-02T08:30:00+00:00",
+                    "isAsked": true,
+                    "isMine": false,
+                    "isNobodys": false,
+                    "isOthers": false,
+                    "isReviewed": false,
+                    "since": null,
+                    "step": "asked"
+                },
+                {
+                    "id": 6,
+                    "repo": "plants-api",
+                    "number": 51,
+                    "title": "Water the fern on Sundays",
+                    "href": "/reviews/plants-api/51",
+                    "issues": [],
+                    "isDraft": false,
+                    "author": {
+                        "login": "noor",
+                        "name": "noor",
+                        "isYou": false,
+                        "isYak": false
+                    },
+                    "approvedBy": [],
+                    "unsentComments": 0,
+                    "yakReview": "none",
+                    "additions": 20,
+                    "deletions": 4,
+                    "openedAt": "2026-03-02T07:30:00+00:00",
+                    "updatedAt": "2026-03-02T08:30:00+00:00",
+                    "isAsked": true,
+                    "isMine": false,
+                    "isNobodys": false,
+                    "isOthers": false,
+                    "isReviewed": false,
+                    "since": null,
+                    "step": "asked"
+                },
+                {
+                    "id": 7,
+                    "repo": "plants-api",
+                    "number": 52,
+                    "title": "Sort the shelf by light",
+                    "href": "/reviews/plants-api/52",
+                    "issues": [],
+                    "isDraft": false,
+                    "author": {
+                        "login": "noor",
+                        "name": "noor",
+                        "isYou": false,
+                        "isYak": false
+                    },
+                    "approvedBy": [],
+                    "unsentComments": 0,
+                    "yakReview": "none",
+                    "additions": 20,
+                    "deletions": 4,
+                    "openedAt": "2026-03-02T08:30:00+00:00",
+                    "updatedAt": "2026-03-02T08:30:00+00:00",
+                    "isAsked": true,
+                    "isMine": false,
+                    "isNobodys": false,
+                    "isOthers": false,
+                    "isReviewed": false,
+                    "since": null,
+                    "step": "asked"
+                }
+            ]
+        },
+        "savedViews": []
+    },
+    "url": "/reviews",
+    "version": "5f457a7925c8cb315278c15ac0ea7678",
+    "sharedProps": [
+        "errors",
+        "userActionRuns",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "reviewCount",
+        "operationsPanel",
+        "setup",
+        "repositoryAccess",
+        "version",
+        "hasAsk",
+        "yakUpdate",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "savedAt": "2026-03-02T09:30:00Z"
+}

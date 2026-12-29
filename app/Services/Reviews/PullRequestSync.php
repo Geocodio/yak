@@ -1,0 +1,210 @@
+<?php
+
+namespace App\Services\Reviews;
+
+use App\Channels\GitHub\AppService;
+use App\Models\PullRequest;
+use App\Models\Repository;
+use App\Models\User;
+use App\Services\Remote\RemoteAudience;
+use App\Services\Repositories\RepositoryPeople;
+use Illuminate\Support\Facades\Cache;
+use RuntimeException;
+
+/**
+ * Keeps the `pull_requests` table in step with GitHub. A webhook only says which pull request changed: its facts are
+ * read from GitHub here, so a late or repeated delivery cannot bring back an older state. Calls GitHub, so only queued
+ * jobs use it.
+ */
+class PullRequestSync
+{
+    private const string FIELDS = 'number title url state isDraft isCrossRepository headRefName headRefOid baseRefName additions deletions changedFiles body createdAt updatedAt
+        author { login }
+        commits(last: 1) { totalCount nodes { commit { statusCheckRollup { state } } } }
+        reviewRequests(first: 50) { nodes { requestedReviewer { ... on User { login } ... on Mannequin { login } ... on Team { slug } } } }
+        assignees(first: 20) { nodes { login } }
+        reviews(last: 100) { nodes { state submittedAt commit { oid } author { login ... on User { name } } } }';
+
+    public function __construct(private readonly AppService $github) {}
+
+    public static function failedKey(Repository $repository): string
+    {
+        return "pull-requests:failed:{$repository->id}";
+    }
+
+    public function syncRepository(Repository $repository): void
+    {
+        $open = [];
+        $cursor = null;
+        $changed = false;
+
+        do {
+            $page = $this->query($repository, 'pullRequests(states: OPEN, first: 50, after: $cursor) { pageInfo { hasNextPage endCursor } nodes { ' . self::FIELDS . ' } }', '$cursor: String', ['cursor' => $cursor])['pullRequests'];
+
+            foreach ($page['nodes'] as $node) {
+                $open[] = (int) $node['number'];
+                $changed = $this->store($repository, $node) || $changed;
+            }
+
+            $cursor = $page['pageInfo']['endCursor'];
+        } while ($page['pageInfo']['hasNextPage']);
+
+        // One that is no longer listed was closed or merged while Yak did not hear of it.
+        $changed = PullRequest::query()->open()->where('repo', $repository->slug)->whereNotIn('number', $open)->update(['state' => 'closed']) > 0 || $changed;
+
+        $isFirst = $repository->pull_requests_synced_at === null;
+        Repository::query()->withoutVisibilityScope()->whereKey($repository->id)->toBase()->update(['pull_requests_synced_at' => now()]);
+        Cache::forget(self::failedKey($repository));
+
+        if ($changed || $isFirst) {
+            $this->tellPeople($repository);
+        }
+    }
+
+    public function sync(Repository $repository, int $number): void
+    {
+        $node = $this->query($repository, 'pullRequest(number: $number) { ' . self::FIELDS . ' }', '$number: Int!', ['number' => $number])['pullRequest'];
+
+        if (is_array($node) && $this->store($repository, $node)) {
+            $this->tellPeople($repository);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $variables
+     * @return array<string, mixed>
+     */
+    private function query(Repository $repository, string $selection, string $declared, array $variables): array
+    {
+        [$owner, $name] = explode('/', $repository->github_full_name, 2) + [1 => ''];
+        $installationId = Repository::installationIdFor($repository->github_full_name, (int) config('yak.channels.github.installation_id'));
+        $response = $this->github->installationClient($installationId)->post('https://api.github.com/graphql', [
+            'query' => "query(\$owner: String!, \$name: String!, {$declared}) { repository(owner: \$owner, name: \$name) { {$selection} } }",
+            'variables' => ['owner' => $owner, 'name' => $name, ...$variables],
+        ])->throw();
+        $data = $response->json('data.repository');
+
+        if (! is_array($data) || $response->json('errors') !== null) {
+            throw new RuntimeException("GitHub did not list the pull requests of {$repository->github_full_name}: " . $response->json('errors.0.message', 'no answer'));
+        }
+
+        return $data;
+    }
+
+    /**
+     * Stores one pull request and says whether anything that a list shows changed. Forks are not supported.
+     *
+     * @param  array<string, mixed>  $node
+     */
+    private function store(Repository $repository, array $node): bool
+    {
+        if ($node['isCrossRepository']) {
+            return false;
+        }
+
+        $pullRequest = PullRequest::query()->firstOrNew(['repo' => $repository->slug, 'number' => (int) $node['number']]);
+        $commits = (int) data_get($node, 'commits.totalCount', 0);
+
+        $pullRequest->fill([
+            'title' => mb_substr((string) $node['title'], 0, 1024),
+            'url' => $node['url'],
+            'author_login' => PullRequest::login(data_get($node, 'author.login', 'ghost')),
+            'state' => strtolower((string) $node['state']),
+            'is_draft' => (bool) $node['isDraft'],
+            'head_ref' => $node['headRefName'],
+            'head_sha' => $node['headRefOid'],
+            'base_ref' => $node['baseRefName'],
+            'additions' => (int) $node['additions'],
+            'deletions' => (int) $node['deletions'],
+            'changed_files' => (int) $node['changedFiles'],
+            'commits' => $commits,
+            'checks' => match (data_get($node, 'commits.nodes.0.commit.statusCheckRollup.state')) {
+                'SUCCESS' => 'passing',
+                'FAILURE', 'ERROR' => 'failing',
+                'PENDING', 'EXPECTED' => 'pending',
+                default => null,
+            },
+            'requested_reviewers' => array_values(array_filter(array_map(function (array $request): ?string {
+                $reviewer = $request['requestedReviewer'] ?? [];
+
+                return isset($reviewer['slug']) ? 'team:' . $reviewer['slug'] : (isset($reviewer['login']) ? PullRequest::login($reviewer['login']) : null);
+            }, data_get($node, 'reviewRequests.nodes', [])))),
+            'assignees' => array_map(fn (array $assignee): string => PullRequest::login($assignee['login']), data_get($node, 'assignees.nodes', [])),
+            'reviews' => $this->reviews($pullRequest, data_get($node, 'reviews.nodes', []), (string) $node['headRefOid'], $commits),
+            'linear_issues' => $this->linearIssues((string) $node['title'], (string) $node['headRefName'], (string) ($node['body'] ?? '')),
+            'opened_at' => $node['createdAt'],
+            'github_updated_at' => $node['updatedAt'],
+        ]);
+
+        $changed = ! $pullRequest->exists || $pullRequest->isDirty();
+        $pullRequest->save();
+
+        return $changed;
+    }
+
+    /**
+     * Each person's latest word. A comment never replaces an approval or a change request, and a dismissed approval is
+     * remembered as one, so new commits alone do not bring the pull request back.
+     *
+     * @param  list<array<string, mixed>>  $nodes  oldest first
+     * @return array<string, array{state: string, commitSha: string|null, commits: int|null, dismissed: bool, name: string}>
+     */
+    private function reviews(PullRequest $pullRequest, array $nodes, string $headSha, int $commits): array
+    {
+        $reviews = [];
+
+        foreach ($nodes as $node) {
+            $login = PullRequest::login(data_get($node, 'author.login'));
+            $state = strtolower((string) $node['state']);
+
+            if ($login === '' || $state === 'pending') {
+                continue;
+            }
+
+            $before = $reviews[$login] ?? null;
+            $stored = $pullRequest->reviewOf($login);
+            $sha = data_get($node, 'commit.oid');
+            $isDismissed = $state === 'dismissed';
+
+            if ($isDismissed) {
+                $state = $stored !== null && $stored['state'] === 'approved' && $stored['commitSha'] === $sha ? 'approved' : 'dismissed';
+            } elseif ($state === 'commented' && in_array($before['state'] ?? null, ['approved', 'changes_requested'], true)) {
+                $state = $before['state'];
+            }
+
+            $reviews[$login] = [
+                'state' => $state,
+                'commitSha' => $sha,
+                // How many commits there were then, known only when Yak saw the review while its commit was the head.
+                'commits' => $sha === $headSha ? $commits : ($stored !== null && $stored['commitSha'] === $sha ? $stored['commits'] : null),
+                'dismissed' => $isDismissed,
+                'name' => (string) (data_get($node, 'author.name') ?: data_get($node, 'author.login')),
+            ];
+        }
+
+        return $reviews;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function linearIssues(string $title, string $branch, string $body): array
+    {
+        preg_match_all('/\b([A-Z]{2,6}-\d+)\b/', $title, $inTitle);
+        preg_match_all('~(?:^|/)([a-z]{2,6}-\d+)(?=-|$)~i', $branch, $inBranch);
+        preg_match_all('~(?:linear\.app/[\w-]+/issue/|\b(?i:fixes|closes|resolves|part of)\s+)([A-Z]{2,6}-\d+)\b~', $body, $inBody);
+
+        return array_values(array_unique(array_map(strtoupper(...), [...$inTitle[1], ...$inBranch[1], ...$inBody[1]])));
+    }
+
+    /** Open pages of everyone who can open the repository load their list and their number again. */
+    private function tellPeople(Repository $repository): void
+    {
+        $people = User::query();
+        app(RepositoryPeople::class)->scopePeople($people, $repository);
+
+        foreach ($people->pluck('id') as $id) {
+            RemoteAudience::forUser((int) $id, ['reviewList', 'reviewCount'])->notify();
+        }
+    }
+}
