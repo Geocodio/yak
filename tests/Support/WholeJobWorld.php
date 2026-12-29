@@ -109,6 +109,11 @@ class WholeJobSandboxes extends FakeSandboxManager
         }
 
         $line = implode(' ', $command) . ' ' . $stdin;
+        // The memory of the machine that runs the tests says nothing about this sandbox: one process it stopped would end the turn.
+        if (str_contains($line, '/sys/fs/cgroup/memory.events')) {
+            return Process::result("oom_kill 0\n---\nmax\n---\n0\n---\n");
+        }
+
         $isShell = in_array($command[0], ['bash', 'sh'], true)
             && preg_match('#\bgit\b|^bash -lc (test -e|tar |dd if=|if \[ -f|mkdir -p|rm -f .?/tmp/yak-)|^sh -c (mkdir -p|cat) #', $line) === 1
             && preg_match('/\b(pkill|kill|killall|sudo|systemctl|docker|chown|shutdown|curl|wget|npm|npx|node|composer|python3?|crontab)\b/', $line) !== 1;
