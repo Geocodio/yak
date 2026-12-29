@@ -2,12 +2,29 @@
 
 use App\Http\Resources\Redesign\ThreadAutomationData;
 use App\Models\Automation;
+use App\Models\Connection;
 use App\Models\Thread;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 beforeEach(function (): void {
-    $this->person = User::factory()->create(['name' => 'Ada']);
-    $this->thread = Thread::factory()->create(['owner_user_id' => $this->person->id, 'created_by_user_id' => $this->person->id]);
+    $this->setUpScenario = function (): void {
+        $this->person = User::factory()->create(['name' => 'Ada']);
+        $this->thread = Thread::factory()->create(['owner_user_id' => $this->person->id, 'created_by_user_id' => $this->person->id]);
+    };
+    ($this->setUpScenario)();
+
+    // Each scenario of a test starts from the same empty state, without the cost of another app start.
+    $this->nextScenario = function (): void {
+        DB::rollBack();
+        DB::beginTransaction();
+        Cache::flush();
+        auth()->forgetGuards();
+        session()->flush();
+        freezeTestClock();
+        ($this->setUpScenario)();
+    };
 });
 
 function boardAreaProposed(array $attributes = []): Automation
@@ -15,47 +32,63 @@ function boardAreaProposed(array $attributes = []): Automation
     return Automation::factory()->create(['thread_id' => test()->thread->id, 'created_by_user_id' => test()->person->id, ...$attributes]);
 }
 
-it('sends the proposal with its reasons to the person who may turn it on', function (): void {
-    $proposal = ['repos' => ['value' => ['mode' => 'one', 'slugs' => ['acme/app']], 'reason' => 'It has the CI.']];
-    $other = User::factory()->create(['name' => 'Grace']);
-    $automation = boardAreaProposed(['proposal' => $proposal, 'repositories' => ['acme/app'], 'tell_user_ids' => [$this->person->id, $other->id], 'is_private' => false]);
+it('sends the proposal only to who may turn it on, and only that a private one is on to others', function (): void {
+    (function (): void {
+        $proposal = ['repos' => ['value' => ['mode' => 'one', 'slugs' => ['acme/app']], 'reason' => 'It has the CI.']];
+        $other = User::factory()->create(['name' => 'Grace']);
+        $automation = boardAreaProposed(['proposal' => $proposal, 'repositories' => ['acme/app'], 'tell_user_ids' => [$this->person->id, $other->id], 'is_private' => false]);
 
-    $card = ThreadAutomationData::for($this->thread, $this->person);
+        $card = ThreadAutomationData::for($this->thread, $this->person);
 
-    expect($card['proposal'])->toBe($proposal)
-        ->and($card['repositories'])->toBe(['acme/app'])
-        ->and($card['url'])->toBe(route('automations.show', $automation))
-        ->and($card['canTurnOn'])->toBeTrue()
-        ->and($card['tellsOthers'])->toBe(['Grace'])
-        ->and($card['hasTeamAccount'])->toBeFalse();
-});
+        expect($card['proposal'])->toBe($proposal)
+            ->and($card['repositories'])->toBe(['acme/app'])
+            ->and($card['url'])->toBe(route('automations.show', $automation))
+            ->and($card['canTurnOn'])->toBeTrue()
+            ->and($card['tellsOthers'])->toBe(['Grace'])
+            ->and($card['hasTeamAccount'])->toBeFalse()
+            ->and($card['triggerText'])->toBeNull()
+            ->and($card['writeTools'])->toBe([]);
 
-it('sends no proposal for a draft from before the reasons existed', function (): void {
-    boardAreaProposed(['repository' => 'acme/app']);
+        $connection = Connection::factory()->create(['name' => 'Tracker', 'slug' => 'tracker', 'tools' => [['name' => 'read_report', 'annotations' => ['readOnlyHint' => true]], ['name' => 'create_issue']]]);
+        $automation->update(['trigger' => 'call', 'allowed_writes' => ['tracker.create_issue']]);
+        $card = ThreadAutomationData::for($this->thread, $this->person);
 
-    $card = ThreadAutomationData::for($this->thread, $this->person);
+        expect($card['triggerText'])->toBe('When another tool calls')
+            ->and($card['writeTools'])->toBe([['name' => 'tracker.create_issue', 'label' => 'Create issue', 'connection' => $connection->name, 'isAllowed' => true]]);
+    })->call($this);
 
-    expect($card['proposal'])->toBeNull()->and($card['repositories'])->toBe(['acme/app']);
-});
+    ($this->nextScenario)();
+    (function (): void {
+        boardAreaProposed(['repository' => 'acme/app']);
 
-it('offers to turn on again what was paused, and sends no proposal once it is on', function (bool $isActive, ?string $pausedReason, bool $canTurnOn): void {
-    boardAreaProposed(['is_draft' => false, 'is_active' => $isActive, 'paused_reason' => $pausedReason, 'proposal' => ['memory' => ['value' => 'Baseline 14m']]]);
+        $card = ThreadAutomationData::for($this->thread, $this->person);
 
-    $card = ThreadAutomationData::for($this->thread, $this->person);
+        expect($card['proposal'])->toBeNull()->and($card['repositories'])->toBe(['acme/app']);
+    })->call($this);
 
-    expect($card['canTurnOn'])->toBe($canTurnOn)->and($card['proposal'] !== null)->toBe($canTurnOn);
-})->with(['on' => [true, null, false], 'paused' => [false, 'left', true], 'off' => [false, null, false]]);
+    foreach (['on' => [true, null, false], 'paused' => [false, 'left', true], 'off' => [false, null, false]] as $row) {
+        ($this->nextScenario)();
+        (function (bool $isActive, ?string $pausedReason, bool $canTurnOn): void {
+            boardAreaProposed(['is_draft' => false, 'is_active' => $isActive, 'paused_reason' => $pausedReason, 'proposal' => ['memory' => ['value' => 'Baseline 14m']]]);
 
-it('sends nothing without an automation, and only that a private one is on to somebody else', function (): void {
-    expect(ThreadAutomationData::for($this->thread, $this->person))->toBeNull();
+            $card = ThreadAutomationData::for($this->thread, $this->person);
 
-    $automation = boardAreaProposed(['is_private' => true, 'is_draft' => false, 'is_active' => true, 'name' => 'Mine']);
-    $admin = User::factory()->admin()->create();
+            expect($card['canTurnOn'])->toBe($canTurnOn)->and($card['proposal'] !== null)->toBe($canTurnOn);
+        })->call($this, ...array_values(is_array($row) ? $row : [$row]));
+    }
 
-    expect(ThreadAutomationData::for($this->thread, $admin))->toBe(['id' => $automation->public_id, 'name' => 'Mine', 'isActive' => true, 'url' => route('automations.index')])
-        ->and(ThreadAutomationData::for($this->thread, User::factory()->create()))->toBeNull();
+    ($this->nextScenario)();
+    (function (): void {
+        expect(ThreadAutomationData::for($this->thread, $this->person))->toBeNull();
 
-    $automation->update(['is_active' => false]);
+        $automation = boardAreaProposed(['is_private' => true, 'is_draft' => false, 'is_active' => true, 'name' => 'Mine']);
+        $admin = User::factory()->admin()->create();
 
-    expect(ThreadAutomationData::for($this->thread, $admin))->toBeNull();
+        expect(ThreadAutomationData::for($this->thread, $admin))->toBe(['id' => $automation->public_id, 'name' => 'Mine', 'isActive' => true, 'url' => route('automations.index')])
+            ->and(ThreadAutomationData::for($this->thread, User::factory()->create()))->toBeNull();
+
+        $automation->update(['is_active' => false]);
+
+        expect(ThreadAutomationData::for($this->thread, $admin))->toBeNull();
+    })->call($this);
 });

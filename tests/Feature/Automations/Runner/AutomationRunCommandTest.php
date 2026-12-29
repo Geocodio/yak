@@ -11,6 +11,8 @@ use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 
+require_once __DIR__ . '/../Access/Scenarios.php';
+
 beforeEach(function () {
     Queue::fake();
     Repository::factory()->create(['slug' => 'acme/app']);
@@ -38,50 +40,52 @@ it('saves the next time before the run starts, and runs a missed time once', fun
         ->and($this->automation->refresh()->next_run_at->isFuture())->toBeTrue();
 });
 
-it('leaves an automation that is off or not due alone', function () {
-    $this->automation->update(['next_run_at' => now()->addSecond()]);
-    $off = Automation::factory()->time()->create(['next_run_at' => now()->subHour(), 'is_active' => false]);
+it('starts what is due and tidies what never finished', function () {
+    accessAreaScenarios([
+        'leaves an automation that is off or not due alone' => function (): void {
+            $this->automation->update(['next_run_at' => now()->addSecond()]);
+            $off = Automation::factory()->time()->create(['next_run_at' => now()->subHour(), 'is_active' => false]);
 
-    ($this->command)();
+            ($this->command)();
 
-    expect($this->automation->runs()->count())->toBe(0)->and($off->runs()->count())->toBe(0);
-});
+            expect($this->automation->runs()->count())->toBe(0)->and($off->runs()->count())->toBe(0);
+        },
+        'queues the code steps of a scheduled run, so the scheduler never waits on GitHub' => function (): void {
+            $this->automation->update(['next_run_at' => now(), 'steps' => [['step' => 'flaky_tests', 'settings' => []]]]);
 
-it('queues the code steps of a scheduled run, so the scheduler never waits on GitHub', function () {
-    $this->automation->update(['next_run_at' => now(), 'steps' => [['step' => 'flaky_tests', 'settings' => []]]]);
+            ($this->command)();
 
-    ($this->command)();
+            Queue::assertPushed(ProceedAutomationRunJob::class, 1);
+            expect($this->automation->runs()->sole()->state)->toBe(AutomationRunState::Waiting);
+        },
+        ...accessAreaRows('fails a run whose steps never finished and leaves the others alone', [
+            'its job started 76 minutes ago' => [fn () => ['started_at' => now()->subHours(3)], 76, AutomationRunState::Failed],
+            'its job started 74 minutes ago' => [fn () => ['started_at' => now()->subHours(3)], 74, AutomationRunState::Waiting],
+            'its job waits in the queue' => [fn () => ['started_at' => now()->subHours(24)], null, AutomationRunState::Waiting],
+            'no job took it for more than a day' => [fn () => ['started_at' => now()->subHours(25)], null, AutomationRunState::Failed],
+            'it has a thread' => [fn () => ['started_at' => now()->subHours(30), 'thread_id' => Thread::factory()->create()->id], null, AutomationRunState::Waiting],
+        ], function (Closure $attributes, ?int $jobStartedMinutesAgo, AutomationRunState $state): void {
+            $attributes = $attributes();
+            $run = AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'state' => AutomationRunState::Waiting, 'thread_id' => null, ...$attributes]);
+            $jobStartedMinutesAgo === null || Cache::put("automation-run:{$run->id}:steps-started", now()->subMinutes($jobStartedMinutesAgo)->getTimestamp());
 
-    Queue::assertPushed(ProceedAutomationRunJob::class, 1);
-    expect($this->automation->runs()->sole()->state)->toBe(AutomationRunState::Waiting);
-});
+            ($this->command)();
 
-it('fails a run whose steps never finished and leaves the others alone', function (array $attributes, ?int $jobStartedMinutesAgo, AutomationRunState $state) {
-    $run = AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'state' => AutomationRunState::Waiting, 'thread_id' => null, ...$attributes]);
-    $jobStartedMinutesAgo === null || Cache::put("automation-run:{$run->id}:steps-started", now()->subMinutes($jobStartedMinutesAgo)->getTimestamp());
+            expect($run->refresh()->state)->toBe($state)
+                ->and($run->headline)->toBe($state === AutomationRunState::Failed ? 'The steps before the agent did not finish.' : null);
+        }),
+        'deletes quiet runs without a thread after 30 days, and nothing else' => function (): void {
+            $run = fn (array $attributes) => AutomationRun::factory()->quiet()->create(['automation_id' => $this->automation->id, ...$attributes])->id;
+            $run(['created_at' => now()->subDays(30)->subMinute()]);
+            $kept = [
+                $run(['created_at' => now()->subDays(30)->addMinute()]),
+                $run(['created_at' => now()->subDays(40), 'thread_id' => Thread::factory()->create()->id]),
+                $run(['created_at' => now()->subDays(40), 'state' => AutomationRunState::Failed]),
+            ];
 
-    ($this->command)();
+            ($this->command)();
 
-    expect($run->refresh()->state)->toBe($state)
-        ->and($run->headline)->toBe($state === AutomationRunState::Failed ? 'The steps before the agent did not finish.' : null);
-})->with([
-    'its job started 76 minutes ago' => [fn () => ['started_at' => now()->subHours(3)], 76, AutomationRunState::Failed],
-    'its job started 74 minutes ago' => [fn () => ['started_at' => now()->subHours(3)], 74, AutomationRunState::Waiting],
-    'its job waits in the queue' => [fn () => ['started_at' => now()->subHours(24)], null, AutomationRunState::Waiting],
-    'no job took it for more than a day' => [fn () => ['started_at' => now()->subHours(25)], null, AutomationRunState::Failed],
-    'it has a thread' => [fn () => ['started_at' => now()->subHours(30), 'thread_id' => Thread::factory()->create()->id], null, AutomationRunState::Waiting],
-]);
-
-it('deletes quiet runs without a thread after 30 days, and nothing else', function () {
-    $run = fn (array $attributes) => AutomationRun::factory()->quiet()->create(['automation_id' => $this->automation->id, ...$attributes])->id;
-    $run(['created_at' => now()->subDays(30)->subMinute()]);
-    $kept = [
-        $run(['created_at' => now()->subDays(30)->addMinute()]),
-        $run(['created_at' => now()->subDays(40), 'thread_id' => Thread::factory()->create()->id]),
-        $run(['created_at' => now()->subDays(40), 'state' => AutomationRunState::Failed]),
-    ];
-
-    ($this->command)();
-
-    expect(AutomationRun::query()->orderBy('id')->pluck('id')->all())->toBe($kept);
+            expect(AutomationRun::query()->orderBy('id')->pluck('id')->all())->toBe($kept);
+        },
+    ], [$this->automation]);
 });

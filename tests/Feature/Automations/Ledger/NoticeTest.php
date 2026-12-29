@@ -12,6 +12,8 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 
+require_once __DIR__ . '/../BuiltIns/cases.php';
+
 /**
  * Collects the emails by address, as `[text, subject]`.
  *
@@ -45,77 +47,81 @@ function ledgerAreaCaptureMail(array &$sent): void
     });
 }
 
-it('tells the right people right away', function (): void {
-    $creator = User::factory()->create(['email' => 'creator@example.com', 'direct_messages_enabled' => false]);
-    $teammate = User::factory()->create(['email' => 'teammate@example.com', 'direct_messages_enabled' => false]);
-    $automation = Automation::factory()->active()->create(['name' => 'Weekly look', 'created_by_user_id' => $creator->id, 'tell_user_ids' => []]);
-    $told = Automation::factory()->active()->create(['name' => 'Told', 'created_by_user_id' => $creator->id, 'tell_user_ids' => [$teammate->id]]);
-    $run = AutomationRun::factory()->create(['automation_id' => $automation->id, 'acts_for_user_id' => $creator->id]);
-    $sent = [];
-    ledgerAreaCaptureMail($sent);
-    $notice = app(AutomationNotice::class);
+it('tells the right people about an automation', function (): void {
+    builtInsAreaCases($this, [
+        'tells the right people right away' => [function (): void {
+            $creator = User::factory()->create(['email' => 'creator@example.com', 'direct_messages_enabled' => false]);
+            $teammate = User::factory()->create(['email' => 'teammate@example.com', 'direct_messages_enabled' => false]);
+            $automation = Automation::factory()->active()->create(['name' => 'Weekly look', 'created_by_user_id' => $creator->id, 'tell_user_ids' => []]);
+            $told = Automation::factory()->active()->create(['name' => 'Told', 'created_by_user_id' => $creator->id, 'tell_user_ids' => [$teammate->id]]);
+            $run = AutomationRun::factory()->create(['automation_id' => $automation->id, 'acts_for_user_id' => $creator->id]);
+            $sent = [];
+            ledgerAreaCaptureMail($sent);
+            $notice = app(AutomationNotice::class);
 
-    $notice->questionAsked($run, Thread::factory()->create(), '  ' . str_repeat('q', 141));
-    $notice->draftWaiting($told, AutomationDraft::factory()->create(['automation_id' => $told->id, 'title' => 'Fix the flaky test']));
-    $notice->suggestion($automation, AutomationSuggestion::factory()->create(['automation_id' => $automation->id, 'why' => 'It hit the limit.']));
-    $notice->paused($automation, 'Two runs failed in a row.');
-    $notice->failed($run, 'The sandbox did not start.');
-    $notice->finishedItself($run, ' The migration is done. ');
-    $notice->finishedItself($run);
-    $notice->tellResult($run, Thread::factory()->create(), 'Found three.');
-    $notice->tellCreator($automation, 'It needs you.');
-    $notice->tellUser($teammate, $automation, 'You too.');
+            $notice->questionAsked($run, Thread::factory()->create(), '  ' . str_repeat('q', 141));
+            $notice->draftWaiting($told, AutomationDraft::factory()->create(['automation_id' => $told->id, 'title' => 'Fix the flaky test']));
+            $notice->suggestion($automation, AutomationSuggestion::factory()->create(['automation_id' => $automation->id, 'why' => 'It hit the limit.']));
+            $notice->paused($automation, 'Two runs failed in a row.');
+            $notice->failed($run, 'The sandbox did not start.');
+            $notice->finishedItself($run, ' The migration is done. ');
+            $notice->finishedItself($run);
+            $notice->tellResult($run, Thread::factory()->create(), 'Found three.');
+            $notice->tellCreator($automation, 'It needs you.');
+            $notice->tellUser($teammate, $automation, 'You too.');
 
-    expect(array_column($sent['creator@example.com'], 0))->toBe([
-        'Weekly look has a question: ' . str_repeat('q', 140) . '...',
-        'Weekly look suggests a change to runs_per_day: It hit the limit.',
-        'Weekly look paused. Two runs failed in a row.',
-        'Weekly look failed. The sandbox did not start.',
-        'Weekly look finished itself. The migration is done.',
-        'Weekly look finished itself.',
-        'Weekly look: Found three.',
-        'Weekly look: It needs you.',
-    ])
-        ->and(array_column($sent['teammate@example.com'], 0))->toBe(['Told has a draft waiting: Fix the flaky test', 'Weekly look: You too.'])
-        ->and($sent['creator@example.com'][0][1])->toBe('Yak automation');
-});
+            expect(array_column($sent['creator@example.com'], 0))->toBe([
+                'Weekly look has a question: ' . str_repeat('q', 140) . '...',
+                'Weekly look suggests a change to runs_per_day: It hit the limit.',
+                'Weekly look paused. Two runs failed in a row.',
+                'Weekly look failed. The sandbox did not start.',
+                'Weekly look finished itself. The migration is done.',
+                'Weekly look finished itself.',
+                'Weekly look: Found three.',
+                'Weekly look: It needs you.',
+            ])
+                ->and(array_column($sent['teammate@example.com'], 0))->toBe(['Told has a draft waiting: Fix the flaky test', 'Weekly look: You too.'])
+                ->and($sent['creator@example.com'][0][1])->toBe('Yak automation');
+        }],
 
-it('shows the text of a private thread in a push and a Slack message, not in an email, and tells nobody who may not open it', function (): void {
-    config()->set('yak.channels.slack.bot_token', 'xoxb-test');
-    Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
-    $onSlack = User::factory()->create(['slack_user_id' => 'U123', 'direct_messages_enabled' => true]);
-    $onEmail = User::factory()->create(['direct_messages_enabled' => false]);
-    $this->mock(ThreadPush::class)->shouldReceive('send')->twice();
-    Mail::shouldReceive('raw')->once()->withArgs(fn (string $text): bool => $text === 'An automation has something for you. Open Yak to read it.');
-    $notice = app(AutomationNotice::class);
-    $ask = function (User $person, Thread $thread) use ($notice): void {
-        $automation = Automation::factory()->active()->create(['name' => 'Weekly look', 'created_by_user_id' => $person->id, 'tell_user_ids' => []]);
-        $notice->questionAsked(AutomationRun::factory()->create(['automation_id' => $automation->id, 'acts_for_user_id' => $person->id]), $thread, 'Which repository first?');
-    };
+        'shows the text of a private thread in a push and a Slack message, not in an email, and tells nobody who may not open it' => [function (): void {
+            config()->set('yak.channels.slack.bot_token', 'xoxb-test');
+            Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
+            $onSlack = User::factory()->create(['slack_user_id' => 'U123', 'direct_messages_enabled' => true]);
+            $onEmail = User::factory()->create(['direct_messages_enabled' => false]);
+            $this->mock(ThreadPush::class)->shouldReceive('send')->twice();
+            Mail::shouldReceive('raw')->once()->withArgs(fn (string $text): bool => $text === 'An automation has something for you. Open Yak to read it.');
+            $notice = app(AutomationNotice::class);
+            $ask = function (User $person, Thread $thread) use ($notice): void {
+                $automation = Automation::factory()->active()->create(['name' => 'Weekly look', 'created_by_user_id' => $person->id, 'tell_user_ids' => []]);
+                $notice->questionAsked(AutomationRun::factory()->create(['automation_id' => $automation->id, 'acts_for_user_id' => $person->id]), $thread, 'Which repository first?');
+            };
 
-    $ask($onSlack, Thread::factory()->private($onSlack)->create());
-    $ask($onEmail, Thread::factory()->private($onEmail)->create());
-    $ask($onEmail, Thread::factory()->private($onSlack)->create());
+            $ask($onSlack, Thread::factory()->private($onSlack)->create());
+            $ask($onEmail, Thread::factory()->private($onEmail)->create());
+            $ask($onEmail, Thread::factory()->private($onSlack)->create());
 
-    Http::assertSentCount(1);
-    Http::assertSent(fn (Request $request): bool => $request['channel'] === 'U123' && $request['text'] === 'Weekly look has a question: Which repository first?');
-});
+            Http::assertSentCount(1);
+            Http::assertSent(fn (Request $request): bool => $request['channel'] === 'U123' && $request['text'] === 'Weekly look has a question: Which repository first?');
+        }],
 
-it('delivers a digest by email only for the email channel and for Slack without a direct message', function (): void {
-    $person = User::factory()->create(['direct_messages_enabled' => false]);
-    $sent = [];
-    ledgerAreaCaptureMail($sent);
-    $notice = app(AutomationNotice::class);
+        'delivers a digest by email only for the email channel and for Slack without a direct message' => [function (): void {
+            $person = User::factory()->create(['direct_messages_enabled' => false]);
+            $sent = [];
+            ledgerAreaCaptureMail($sent);
+            $notice = app(AutomationNotice::class);
 
-    $notice->deliverDigest($person, 'Yak only', null, 'yak');
-    $notice->deliverDigest($person, 'By email', null, 'email');
-    $notice->deliverDigest($person, 'Slack falls back to email', null, 'slack');
+            $notice->deliverDigest($person, 'Yak only', null, 'yak');
+            $notice->deliverDigest($person, 'By email', null, 'email');
+            $notice->deliverDigest($person, 'Slack falls back to email', null, 'slack');
 
-    expect(array_column($sent[$person->email], 0))->toBe(['By email', 'Slack falls back to email']);
-});
+            expect(array_column($sent[$person->email], 0))->toBe(['By email', 'Slack falls back to email']);
+        }],
 
-it('does not fail when a message cannot be sent', function (): void {
-    Mail::shouldReceive('raw')->once()->andThrow(new RuntimeException('down'));
+        'does not fail when a message cannot be sent' => [function (): void {
+            Mail::shouldReceive('raw')->once()->andThrow(new RuntimeException('down'));
 
-    app(AutomationNotice::class)->deliverDigest(User::factory()->create(['direct_messages_enabled' => false]), 'By email', null, 'email');
+            app(AutomationNotice::class)->deliverDigest(User::factory()->create(['direct_messages_enabled' => false]), 'By email', null, 'email');
+        }],
+    ]);
 });
