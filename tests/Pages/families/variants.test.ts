@@ -1,5 +1,5 @@
 import type { Page } from 'playwright/test';
-import { answerNoteStore, serveFrames } from '../files/helpers.ts';
+import { answerNoteStore, pickCard, serveFrames, showFromList } from '../files/helpers.ts';
 import { expect, test } from '../support/yak.ts';
 
 const compare = (page: Page) => page.getByTestId('compare-window');
@@ -171,4 +171,27 @@ test('waits with Compare until both designs are there', async ({ yak, page }) =>
     await expect(page.locator('[data-testid^="variants-missing-"]')).toHaveCount(1);
     await expect(page.getByTestId('variants-compare-open')).toBeDisabled();
     await expect(page.getByTestId('variants-mix')).toBeDisabled();
+});
+
+test('brings the pin of a note into view when a design at its real size is wider than its room', async ({ yak, page }) => {
+    await page.setViewportSize({ width: 1400, height: 900 });
+    serveFrames(yak);
+    answerNoteStore(yak);
+    await yak.open('thread/families/variants');
+    yak.answers['/threads/thread01/notes'] = { notes: [], waitingSendKeys: [] };
+    const event = structuredClone(yak.answers['/threads/thread01/events'].events[0].data);
+    yak.append('decision', { ...event, pick: 'b', state: 'settled', pickedBy: event.raisedBy, pickedAt: '2026-03-02T09:31:00+00:00' });
+    await expect(page.getByTestId('decision-outcome')).toBeVisible();
+    await page.getByTestId('decision-outcome-view').click();
+    const stage = page.getByTestId('shared-file-view').getByTestId('output-stage');
+    await pickCard(page);
+    await page.getByTestId('note-editor-body').fill('Make this wider.');
+    await page.getByTestId('note-editor-save').click();
+    await expect(stage.getByTestId('note-pin')).toBeVisible();
+
+    await page.getByTestId('page-size-real').click();
+    await expect(stage.getByTestId('note-pin')).not.toBeInViewport();
+    await showFromList(page, 1);
+    await expect(stage.getByTestId('note-pin')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('note-pin-bubble')).toBeVisible();
 });

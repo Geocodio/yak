@@ -139,6 +139,12 @@ export function OutputStage({ src, title, target, sandbox = 'allow-scripts', ref
     const [justDone, setJustDone] = useState<Set<number>>(new Set());
     const [draftSlot, setDraftSlot] = useState<HTMLElement | null>(null);
     const [measureStage, stageWidth] = useElementWidth<HTMLDivElement>();
+    const stage = useRef<HTMLDivElement | null>(null);
+    const setStage = useCallback((element: HTMLDivElement | null) => {
+        stage.current = element;
+
+        return measureStage(element);
+    }, [measureStage]);
     const layout = pageLayout(stageWidth, pageWidth, isFit);
     const framed = useOutputFrame(frame, shown.src, origin);
     const { scale } = layout;
@@ -305,6 +311,12 @@ export function OutputStage({ src, title, target, sandbox = 'allow-scripts', ref
 
         handledFocus.current = key;
         scrollTo(focusedRect.x, Math.max(0, focusedRect.y - SCROLL_MARGIN));
+        // At its real size a page can be wider than the stage, which then scrolls sideways itself. A pin sits on the right edge of its element.
+        const pinX = focusedRect.x + focusedRect.width;
+        const view = stage.current;
+        if (view !== null && (pinX < view.scrollLeft + SCROLL_MARGIN || pinX > view.scrollLeft + view.clientWidth - SCROLL_MARGIN)) {
+            view.scrollTo({ left: pinX - view.clientWidth / 2 });
+        }
         setOpenNumber(focusedNote.number);
     }, [focusNoteNumber, focusToken, focusedNote, focusedRect, width, scrollTo]);
 
@@ -336,7 +348,7 @@ export function OutputStage({ src, title, target, sandbox = 'allow-scripts', ref
     };
 
     return (
-        <div ref={measureStage} className={cn('relative min-h-0 flex-1 bg-white', !isFit && 'overflow-x-auto overflow-y-hidden')} data-testid="output-stage">
+        <div ref={setStage} className={cn('relative min-h-0 flex-1 bg-white', !isFit && 'overflow-x-auto overflow-y-hidden')} data-testid="output-stage">
             <div className="relative size-full" style={isFit || layout.width === null ? undefined : { width: layout.width }}>
             {/* The notes script reads the name before the page runs, and the Mac app finds the running app's frame by it. */}
             <iframe key={shown.loadCount} ref={setFrame} name={isIdea ? 'yak-idea-page' : target.kind === 'app' ? 'yak-preview' : undefined} src={shown.src} title={title} sandbox={sandbox} referrerPolicy={referrerPolicy} onLoad={onFrameLoad} className="absolute top-0 left-0 size-full origin-top-left border-0 bg-white" style={layout.width === null ? undefined : { width: layout.width, height: `${100 / scale}%`, transform: `scale(${scale})` }} data-testid="output-frame" />
