@@ -50,9 +50,7 @@ test.describe('the palette on any page', () => {
 
         await palette(page).fill('next');
         await expect(action(page, 'next-needs-you')).toContainText('Nothing needs you');
-        await page.keyboard.press('Enter');
-
-        await expect(palette(page)).toBeVisible();
+        await expect(action(page, 'next-needs-you')).toHaveAttribute('aria-disabled', 'true');
     });
 
     test('Escape closes the palette and the query is gone when it opens again', async ({ yak, page }) => {
@@ -222,7 +220,6 @@ test.describe('search results', () => {
         await page.clock.fastForward(1000);
 
         await expect(action(page, 'github-pull-request:acme/app#695')).toContainText('acme/app #695 · no thread');
-        await page.keyboard.press('ArrowDown');
         await page.keyboard.press('Enter');
 
         await expect(page.getByTestId('new-thread-dialog')).toBeVisible();

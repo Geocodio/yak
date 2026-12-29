@@ -9,6 +9,7 @@ use App\Models\ReviewAddressItem;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Services\Threads\Reviews\ReviewReplyBody;
+use App\Services\Threads\Reviews\WontFixFinding;
 use App\Services\Threads\ThreadPageRevision;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -17,7 +18,7 @@ use Throwable;
 
 /**
  * The GitHub side of a person's "Don't fix" on a finding: the finding stays settled for the lines it was raised on, and
- * its review thread gets a reply and is resolved. A teammate's item needs nothing here: a won't-fix answer to a teammate
+ * its review thread gets a reply and is resolved. The earlier findings that raised the same problem close with it. A teammate's item needs nothing here: a won't-fix answer to a teammate
  * waits for a person to write it.
  */
 class DismissReviewItemJob implements ShouldQueue
@@ -43,14 +44,12 @@ class DismissReviewItemJob implements ShouldQueue
         $installationId = (int) config('yak.channels.github.installation_id');
         $repoFullName = Repository::githubNameFor($item->repo);
         $sha = ThreadRepository::query()->where('thread_id', $item->thread_id)->where('pull_request_url', $item->pr_url)->value('pull_request_head_sha');
-        $content = $sha === null ? null : rescue(fn (): ?string => $github->getFileContents($installationId, $repoFullName, $finding->file_path, (string) $sha), null, false);
-        $content === null ? $finding->update(['resolution_status' => PrReviewFinding::STATUS_WONT_FIX]) : $finding->markWontFix($content);
-
+        app(WontFixFinding::class)->close($finding, $installationId, $repoFullName, $sha);
         $comment = $finding->comment;
-        // An open comment holds Yak's approval, also when the file could not be read.
-        $comment?->update(['resolution_status' => PrReviewFinding::STATUS_WONT_FIX]);
 
         if ($comment === null || $item->reply_status === 'posted') {
+            ThreadPageRevision::bump($item->thread_id);
+
             return;
         }
 

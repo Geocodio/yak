@@ -21,13 +21,17 @@ use App\Services\Sandboxes\TemplateCopyQueue;
 use App\Services\SandboxPoolUsage;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Eloquent\Factories\Sequence;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Process\PendingProcess;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
+use Symfony\Component\Process\Exception\ProcessTimedOutException as SymfonyProcessTimedOutException;
+use Symfony\Component\Process\Process as SymfonyProcess;
 use Tests\Support\FakeAgentRunner;
 use Tests\Support\FakeSandboxManager;
 
@@ -592,6 +596,37 @@ test('a failed listing leaves ready copies ready', function (): void {
     runSandboxServersSync();
 
     expect($copy->refresh()->status)->toBe(TemplateCopyStatus::Ready);
+});
+
+test('a listing that reaches its time limit pauses the server, and it is scanned again after the pause', function (): void {
+    Queue::fake();
+    Exceptions::fake();
+    $listings = 0;
+    fakeSyncIncus(function (string $command) use (&$listings): void {
+        if (str_starts_with($command, 'incus list ') && ++$listings === 1) {
+            $process = new SymfonyProcess(['incus']);
+            $process->setTimeout(30);
+
+            throw new ProcessTimedOutException(new SymfonyProcessTimedOutException($process, SymfonyProcessTimedOutException::TYPE_GENERAL), Process::result());
+        }
+    });
+    reachableServer('runner-1');
+
+    runSandboxServersSync();
+
+    expect(app(SandboxServers::class)->isPaused('runner-1'))->toBeTrue()
+        ->and($listings)->toBe(1);
+
+    // Added again during the pause, which asks for a scan at once.
+    Cache::forget('sandbox-server-scan:runner-1');
+    runSandboxServersSync();
+    expect($listings)->toBe(1);
+
+    $this->travel(6)->minutes();
+    reachableServer('runner-1');
+    runSandboxServersSync();
+
+    expect($listings)->toBe(2);
 });
 
 test('a server that is back or added again is scanned at once', function (bool $isRemoved): void {

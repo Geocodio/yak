@@ -19,6 +19,7 @@ use App\Models\YakTask;
 use App\Prompts\ReviewAddressRules;
 use App\Services\Threads\Reviews\ReviewAddressFlow;
 use App\Services\Threads\Reviews\ReviewAddressItems;
+use App\Services\Threads\Reviews\ReviewFixTurn;
 use App\Services\Threads\Reviews\ReviewQuestionCards;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadTurns;
@@ -104,6 +105,24 @@ it('lets late deep review results join the running plan and withdraws their ques
         ->and(app(ReviewQuestionCards::class)->open($this->thread)->steps[0]['removedReason'])->toBe('Deep review withdrew this finding.')
         ->and($steered[0])->toContain("New on the plan: finding:{$added->id}")
         ->and($steered[0])->toContain("Off the plan, do not work on them: finding:{$withdrawn->id}");
+});
+
+it('keeps a finding that two fixes did not solve out of a running fix turn when a late review brings it back', function (): void {
+    $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'running']);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt, 'source' => ReviewFixTurn::SOURCE, 'intent' => ReviewAddressFlow::INTENT_ADDRESS]);
+    $planned = addressFinding($this->review, 'must_fix');
+    app(ReviewAddressItems::class)->syncPlan($this->thread, $run, app(ReviewAddressItems::class)->openItems($this->thread));
+    foreach ([1, 2] as $try) {
+        ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->review->pr_url, 'item_key' => 'finding:9001', 'status' => 'fixed', 'task_run_id' => TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'completed'])->id]);
+    }
+    $returned = addressFinding($this->review, 'must_fix', ['repeats_finding_id' => 9001]);
+    $new = addressFinding($this->review, 'must_fix');
+    $this->partialMock(ThreadTurns::class)->shouldReceive('steer')->andReturn(new PendingSteeringMessage);
+
+    app(ReviewAddressFlow::class)->deepReviewFinished($this->review->pr_url);
+
+    $keys = ReviewAddressItem::query()->where('task_run_id', $run->id)->pluck('item_key');
+    expect($keys)->toContain("finding:{$planned->id}", "finding:{$new->id}")->not->toContain("finding:{$returned->id}");
 });
 
 it('stops the address turn when the pull request merges, drops the cards and says what is left', function (): void {

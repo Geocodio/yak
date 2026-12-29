@@ -350,3 +350,39 @@ test('does not offer a stuck copy again right after it was queued', function ():
 
     expect(containersOf(templateCopies()->sync('runner-1')))->not->toContain($copy->container);
 });
+
+test('gives the ready copy of a runner as the source of a sandbox', function (): void {
+    $repository = repositoryWithTemplate();
+    copyOf($repository);
+
+    expect(templateCopies()->sourceFor($repository, 'runner-1'))->toBe("runner-1:yak-tpl-app-r{$repository->id}-v1/ready")
+        ->and(templateCopies()->sourceFor($repository, 'runner-2'))->toBeNull();
+});
+
+test('gives no source for a copy that is not usable', function (Closure $arrange): void {
+    $repository = repositoryWithTemplate();
+    $arrange($repository);
+
+    expect(templateCopies()->sourceFor($repository, 'runner-1'))->toBeNull();
+})->with([
+    'no row' => [fn () => null],
+    'pending' => [fn (Repository $repository) => copyOf($repository, status: TemplateCopyStatus::Pending)],
+    'failed' => [fn (Repository $repository) => copyOf($repository, status: TemplateCopyStatus::Failed)],
+    'deleting' => [fn (Repository $repository) => copyOf($repository, status: TemplateCopyStatus::Deleting)],
+    'replaced' => [fn (Repository $repository) => copyOf($repository, attributes: ['replaced_at' => now()])],
+    'another repository' => [fn () => copyOf(repositoryWithTemplate('other'))],
+    'another version' => [fn (Repository $repository) => copyOf($repository, 2)],
+    'out of date template' => [function (Repository $repository): void {
+        copyOf($repository);
+        config()->set('yak.sandbox.base_version', 16);
+    }],
+]);
+
+test('reads the repository again, as it can become public after it was loaded', function (): void {
+    $repository = repositoryWithTemplate();
+    copyOf($repository);
+
+    Repository::query()->withoutVisibilityScope()->whereKey($repository->id)->update(['github_visibility' => GitHubVisibility::Public]);
+
+    expect(templateCopies()->sourceFor($repository, 'runner-1'))->toBeNull();
+});

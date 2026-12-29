@@ -42,7 +42,7 @@ processes:
 
   yak-claude-worker:
     command: ["run-logged", "--worker", "yak-claude-worker.log", "yak-claude-worker-error.log", "php", "/app/artisan", "queue:work", "redis", "--queue=yak-claude,yak-one-shots", "--timeout=3600", "--memory=8192", "--tries=3", "--sleep=3"]
-    scale: 4
+    scale: 8
     working_dir: /app
     restart: always
     shutdown:

@@ -1189,6 +1189,7 @@ class WebhookController extends Controller
             closedAt: $request->input('pull_request.closed_at'),
             via: 'webhook',
             mergeCommitSha: $request->input('pull_request.merge_commit_sha'),
+            mergedByLogin: $request->input('pull_request.merged_by.login'),
         );
 
         if (! $recorded) {

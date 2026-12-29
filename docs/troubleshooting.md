@@ -72,6 +72,12 @@ free -g
 
 `yak:thread-sandboxes` runs every minute and releases waiting threads when room appears. If the pool is full of stale sandboxes, stop them from the Environment panel or raise the caps.
 
+## A PR review or setup waits
+
+The task stays queued while every place is taken. The main server runs at most 4 reviews and setups together (`YAK_ONE_SHOT_PLACES`), and a waiting setup goes before any review. A crashed worker holds its place for 15 to 20 minutes, until `yak:reap-orphaned-tasks` cleans it up.
+
+A review goes to a runner only when the runner answers, is not paused, did not already fail this review, has a current template copy of the repository, and has enough free memory and disk. **System > Servers** shows the state of each runner, its values and its template copies. A review that still has no place after a day fails and says so; run it again. A deep review can also wait for its Claude account: each account runs 2 at once unless you change it.
+
 ## "Token problem"
 
 The pill means the thread's Claude account was rejected, has expired, or (rarely) a credential was exposed. The thread page says which. Only the account's owner can replace the secret; see [Invalid and expired tokens](claude-accounts.md#invalid-and-expired-tokens). Yak never switches the thread to another account.
@@ -148,6 +154,7 @@ Run the full playbook first: its message names the runner and the step. Setup is
 | `... is left out of the app` | The main server holds no certificate of the runner. Run the full playbook and read the first failure of that runner. |
 | `The Yak container does not reach the Incus of ...` | Run the full playbook. On the runner, check `systemctl status incus` and `ufw status` for port 8443. |
 | `The network ... already has a route` | Choose another `yak_runner_subnet`. |
+| `Incus on this server does not respond` | An Incus command on the runner reached its time limit, or Incus could not make a sandbox, so Yak gives it no new work for 5 minutes. If it comes back, run `systemctl status incus` and `journalctl -u incus` on the runner, and check the free space of its storage pool. |
 
 ## Redis memory is full
 
@@ -243,7 +250,7 @@ Use **Re-run review** on the review page to retry. See [PR review](pr-review.md)
 The status in the thread's header says where the review stands. Check these:
 
 1. **Does a thread hold the pull request?** Without one, Yak only reviews.
-2. **Does it need you?** After 3 rounds (2 when only should-fix findings are left), or when the same finding comes back, Yak stops until you press **Try again** or **Don't fix**. The same holds after you stopped a fix turn.
+2. **Does it need you?** When two fixes did not solve a finding, Yak leaves that one to you: press **Try again** or **Don't fix**. After 8 rounds Yak stops until you press **Keep fixing**. The same holds after you stopped a fix turn.
 3. **Is the thread free?** Yak waits while a turn runs, a request waits, the queue is paused, a question to you is open, or the thread is on a paired computer.
 4. **Is it a usage limit?** After the reset, press **Continue**.
 5. **Who wrote the comment?** Yak takes comments only from people who may start it (see [Public repos](public-repos.md)).
