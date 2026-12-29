@@ -19,6 +19,7 @@ use App\Services\Stacks\StackText;
 use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\QueuedMessageRunner;
+use App\Services\Threads\RunnerRecovery;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadRequesters;
 use App\Services\Threads\ThreadTurns;
@@ -174,7 +175,10 @@ class ConnectionReadyTurn
     public function mayContinueAs(User $person, Thread $thread): bool
     {
         $familyIds = $this->everyone->familyIds($thread);
-        $recordings = ThreadTurnMessage::query()->select('task_run_id')->where('kind', TurnMessageKind::Prompt)->where('source', WalkthroughTurn::SOURCE)->where('intent', WalkthroughTurn::INTENT);
+        $recordings = ThreadTurnMessage::query()->select('task_run_id')->where('kind', TurnMessageKind::Prompt)->where('source', WalkthroughTurn::SOURCE)->where('intent', WalkthroughTurn::INTENT)
+            // A report between threads can join a recording that runs. Who wrote with a name is checked below.
+            ->whereNotIn('task_run_id', ThreadTurnMessage::query()->select('task_run_id')->whereNull('author_user_id')
+                ->where(fn (Builder $other) => $other->whereNull('intent')->orWhereNotIn('intent', [WalkthroughTurn::INTENT, WalkthroughTurn::SKIP_INTENT, RunnerRecovery::INTENT])));
         $lastTurn = TaskRun::query()->where('thread_id', $thread->id)->whereNotIn('id', $recordings)->latest('id')->first();
 
         return $this->threadAccess->canDrive($person, $thread)

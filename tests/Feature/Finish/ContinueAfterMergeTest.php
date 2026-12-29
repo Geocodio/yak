@@ -129,7 +129,7 @@ it('uses nobody\'s accounts after a turn that Yak started by itself, which can h
         ->and(($this->lastTurn)()->driver_user_id)->toBeNull();
 });
 
-it('keeps the accounts of the person who merged after Yak recorded a walkthrough', function () {
+it('keeps the accounts of the person who merged after Yak recorded a walkthrough, unless a report without a person joined it', function (?string $joined, bool $isInTheirName) {
     $this->mock(UnpushedCommits::class)->shouldReceive('pushAfterTurn');
     $row = ($this->pullRequest)(7);
     $this->thread->forceFill(['walkthrough_requested_at' => now()])->save();
@@ -137,6 +137,10 @@ it('keeps the accounts of the person who merged after Yak recorded a walkthrough
     $recording = ($this->lastTurn)();
     expect(app(WalkthroughTurn::class)->isRecording($recording))->toBeTrue();
     ThreadTurnMessage::factory()->create(['task_run_id' => $recording->id, 'kind' => TurnMessageKind::Steer, 'state' => TurnMessageState::Completed, 'source' => 'system', 'intent' => WalkthroughTurn::SKIP_INTENT, 'text' => 'Skip the filming.']);
+    if ($joined !== null) {
+        ThreadTurnMessage::factory()->create(['task_run_id' => $recording->id, 'kind' => TurnMessageKind::Steer, 'state' => TurnMessageState::Completed, 'source' => $joined, 'author_user_id' => null, 'text' => 'The sub-thread is done.']);
+    }
+
     // The recording that was asked for is this one, so no second one starts.
     $this->thread->forceFill(['walkthrough_requested_at' => null])->save();
     finishRecapTurn($this->thread, $recording, 'Recorded.');
@@ -144,8 +148,8 @@ it('keeps the accounts of the person who merged after Yak recorded a walkthrough
     ($this->merge)($row, 'priya-n');
 
     expect(($this->lastTurn)()->id)->toBeGreaterThan($recording->id)
-        ->and(($this->lastTurn)()->driver_user_id)->toBe($this->priya->id);
-});
+        ->and(($this->lastTurn)()->driver_user_id)->toBe($isInTheirName ? $this->priya->id : null);
+})->with(['only the recording' => [null, true], 'a report' => [PendingSteeringMessage::STACK_SOURCE, false]]);
 
 it('uses nobody\'s accounts when what others wrote reached the thread before the last turn', function (Closure $takesPart) {
     $this->mock(UnpushedCommits::class)->shouldReceive('pushAfterTurn');
