@@ -735,14 +735,15 @@ class ThreadList
     }
 
     /**
-     * The rows of these open main threads, without the ones the viewer may not see.
+     * The rows of these threads, without the ones the viewer may not see. All of them have the given status.
      *
      * @param  list<int>  $threadIds
+     * @param  'open'|'closed'  $status
      * @return list<array<string, mixed>>
      */
-    public static function openRowsFor(User $user, array $threadIds): array
+    public static function rowsFor(User $user, array $threadIds, string $status): array
     {
-        return $threadIds === [] ? [] : array_map(self::withoutListKeys(...), self::rows(self::rootsByKey($user, $threadIds, 'open'), $user));
+        return $threadIds === [] ? [] : array_map(self::withoutListKeys(...), self::rows(self::rootsByKey($user, $threadIds, $status), $user));
     }
 
     /**

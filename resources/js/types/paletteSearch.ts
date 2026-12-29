@@ -1,3 +1,5 @@
+import type { ThreadLineRow } from '../components/shell/threadLine';
+
 /** Mirrors the array shape documented on App\Http\Resources\PaletteSearchData. */
 export type PaletteSearchThread = {
     id: string;
@@ -8,6 +10,8 @@ export type PaletteSearchThread = {
     previewUrl: string | null;
     pullRequestUrl: string | null;
     lastActivityAt: string | null;
+    /** Where the thread stands for the viewer, as its sidebar row says it. Absent from an older server. */
+    listRow?: ThreadLineRow;
 };
 
 export type PaletteSearchRepository = {

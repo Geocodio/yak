@@ -20,7 +20,7 @@ export function threadResultAction(row: PaletteSearchThread, environment: Result
         id: `thread:${row.id}`,
         label: row.title,
         keywords: [],
-        hint: row.status === 'closed' ? `${row.repo} · closed` : row.repo,
+        ...(row.listRow === undefined ? { hint: row.repo } : { thread: { ...row, listRow: row.listRow } }),
         href,
         more: moreStep(row.title, [{ id: 'thread-open', label: 'Open thread', keywords: [], href }, ...threadDataActions(row).map(({ shortcut: _shortcut, ...action }) => action)]),
     };

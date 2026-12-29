@@ -201,6 +201,23 @@ test('runs a fixed number of queries for 10 thread rows', function () {
     expect($ten)->toBe($one);
 });
 
+test('says where each thread stands, with the pull requests of an open and a closed thread', function () {
+    $merged = Thread::factory()->create(['title' => 'stand merged']);
+    ThreadRepository::factory()->withPullRequest(12)->create(['thread_id' => $merged->id, 'pull_request_state' => 'merged']);
+    $parent = Thread::factory()->create(['title' => 'main work']);
+    Thread::factory()->child($parent)->create(['title' => 'stand sub']);
+    Thread::factory()->closed()->create(['title' => 'stand closed']);
+
+    $rows = collect(paletteSearch('stand')->assertOk()->json('threads'))->pluck('listRow', 'title');
+
+    expect($rows)->toHaveCount(3)
+        ->and($rows['stand merged'])->toMatchArray(['status' => 'stopped', 'viewerState' => 'merged'])
+        ->and($rows['stand merged']['pullRequests'][0])->toMatchArray(['number' => 12, 'state' => 'merged'])
+        ->and($rows['stand sub']['viewerState'])->not->toBe('closed')
+        ->and($rows['stand closed'])->toMatchArray(['status' => 'closed', 'viewerState' => 'closed'])
+        ->and($rows['stand closed'])->not->toHaveKeys(['isPrivate', 'isShared']);
+});
+
 test('never returns the reviewed pull request of a thread the viewer cannot see', function () {
     $hidden = Thread::factory()->private(User::factory()->create())->create(['title' => 'hidden work']);
     ThreadRepository::factory()->withPullRequest(555)->create(['thread_id' => $hidden->id, 'repo' => 'acme/secret', 'pull_request_url' => 'https://github.com/acme/secret/pull/555']);
