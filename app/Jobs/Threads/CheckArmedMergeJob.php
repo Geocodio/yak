@@ -98,22 +98,22 @@ class CheckArmedMergeJob implements ShouldQueue
             return; // The next check tries again.
         }
 
-        if ($state === null && ! $row->exists) {
+        if ($state === null) {
             $repoName = Repository::githubNameFor($row->repo);
             $armedMerges->move($armed, 'failed', 'refused', ['message' => "GitHub does not show {$repoName}#{$row->pull_request_number} to {$user->name}, or Yak's GitHub app is not installed there."]);
 
             return;
         }
 
-        if ($state === null || $state['state'] !== 'OPEN') {
+        if ($state['state'] !== 'OPEN') {
             // The webhook about the merge can come after this check, which ends the armed merge that holds the choice. A merge
             // in Yak can write who merged while GitHub answers, so the database decides whether the row is still free.
-            if ($state !== null && $state['state'] === 'MERGED' && $armed->keeps_open !== null) {
+            if ($state['state'] === 'MERGED' && $armed->keeps_open !== null) {
                 ThreadRepository::query()->whereKey($row->id)->whereNull('merge_keeps_open')->whereNull('merged_by_user_id')
                     ->update(['merge_keeps_open' => $armed->keeps_open, 'merged_by_user_id' => $armed->user_id]);
             }
 
-            $armedMerges->move($armed, 'cancelled', $state !== null && $state['state'] === 'MERGED' ? 'merged_elsewhere' : 'closed', notify: false);
+            $armedMerges->move($armed, 'cancelled', $state['state'] === 'MERGED' ? 'merged_elsewhere' : 'closed', notify: false);
 
             return;
         }

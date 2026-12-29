@@ -356,3 +356,16 @@ it('ends a stopped merge of a pull request without a thread when GitHub says it 
 
     expect($armed->refresh()->only('state', 'reason'))->toBe(['state' => 'cancelled', 'reason' => 'merged_elsewhere']);
 });
+
+it('does not call a pull request of another thread closed when GitHub hides it from the person', function () {
+    [$thread, $priya] = outsideMergeWorld();
+    ThreadRepository::factory()->for(Thread::factory()->create(['repo' => 'acme/web']))->withPullRequest(42)->create(['repo' => 'acme/web', 'pull_request_head_sha' => 'fed456abc']);
+    askOutsideMerge($thread, $priya, ['repo' => 'acme/web', 'number' => 42]);
+    Http::fake(['api.github.com/graphql' => Http::response(['data' => ['repository' => null], 'errors' => [['type' => 'NOT_FOUND', 'message' => 'Could not resolve']]])]);
+
+    $armed = checkOutsideMerge();
+
+    expect($armed->thread_repository_id)->not->toBeNull()
+        ->and($armed->only('state', 'reason'))->toBe(['state' => 'failed', 'reason' => 'refused'])
+        ->and($armed->detail['message'])->toContain('GitHub does not show acme/web#42 to Priya Nair');
+});
