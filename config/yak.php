@@ -956,7 +956,6 @@ return [
     */
 
     'ask' => [
-        'enabled' => (bool) env('YAK_ASK_ENABLED', false),
         // A family alias, resolved to the newest model of that family when a session starts.
         'model' => env('YAK_ASK_MODEL', 'sonnet'),
         'keep_days' => 7,

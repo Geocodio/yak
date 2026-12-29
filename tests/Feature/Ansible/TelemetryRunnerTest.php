@@ -86,6 +86,14 @@ it('publishes telemetryd on loopback only while there are runners', function (ar
     'two' => [['runner-1', 'runner-2'], ['127.0.0.1:4319:4319']],
 ])->skip($withoutAnsible);
 
+it('raises the swap limit of telemetryd together with its memory limit', function () use ($run, $main) {
+    $container = collect(Yaml::parseFile($main('tasks/main.yml')))->firstWhere('name', 'Run telemetryd container')['community.docker.docker_container'];
+    $result = $run('yak', [['ansible.builtin.copy' => ['content' => $container['memory'] . ' ' . $container['memory_swap'], 'dest' => '{{ out }}/limits']]], ['telemetryd_memory_limit' => '3g']);
+
+    expect($result['ok'])->toBeTrue($result['output'])
+        ->and($result['files']['limits'])->toBe('3g 6442450944');
+})->skip($withoutAnsible);
+
 it('offers telemetryd on the link only with runners', function () use ($main) {
     $offer = collect(Yaml::parseFile($main('tasks/main.yml')))->firstWhere('name', 'Offer telemetryd to the runners over the link');
 

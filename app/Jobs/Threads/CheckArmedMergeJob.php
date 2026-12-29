@@ -95,9 +95,11 @@ class CheckArmedMergeJob implements ShouldQueue
         }
 
         if ($state === null || $state['state'] !== 'OPEN') {
-            // The webhook about the merge can come after this check, which ends the armed merge that holds the choice.
-            if ($state !== null && $state['state'] === 'MERGED' && $row->merge_keeps_open === null && $armed->keeps_open !== null) {
-                $row->forceFill(['merge_keeps_open' => $armed->keeps_open])->save();
+            // The webhook about the merge can come after this check, which ends the armed merge that holds the choice. A merge
+            // in Yak can write who merged while GitHub answers, so the database decides whether the row is still free.
+            if ($state !== null && $state['state'] === 'MERGED' && $armed->keeps_open !== null) {
+                ThreadRepository::query()->whereKey($row->id)->whereNull('merge_keeps_open')->whereNull('merged_by_user_id')
+                    ->update(['merge_keeps_open' => $armed->keeps_open, 'merged_by_user_id' => $armed->user_id]);
             }
 
             $armedMerges->move($armed, 'cancelled', $state !== null && $state['state'] === 'MERGED' ? 'merged_elsewhere' : 'closed', notify: false);

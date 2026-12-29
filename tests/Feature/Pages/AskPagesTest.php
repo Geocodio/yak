@@ -12,11 +12,10 @@ use App\Models\YakTask;
 use Tests\Support\SavedPage;
 
 /*
- * Pages with Ask Yak on, for the page tests in tests/Pages/ask. UPDATE_PAGE_FIXTURES=1 saves them again.
+ * Pages of Ask Yak, for the page tests in tests/Pages/ask. UPDATE_PAGE_FIXTURES=1 saves them again.
  */
 beforeEach(function (): void {
     SavedPage::start();
-    config(['yak.ask.enabled' => true]);
     $this->jane = User::factory()->create(['name' => 'Jane Cooper', 'email' => 'jane@example.com']);
     Repository::factory()->create(['slug' => 'acme/app', 'name' => 'app', 'is_default' => true]);
     Repository::factory()->create(['slug' => 'acme/billing', 'name' => 'billing']);

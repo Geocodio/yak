@@ -15,7 +15,8 @@ export function FilesRepositoryTabs({ repositories, primary, selected, onSelect 
         const index = repositories.findIndex((entry) => entry.repo === current);
         const next = repositories[(index + step + repositories.length) % repositories.length];
         onSelect(next.repo === primary ? null : next.repo);
-        requestAnimationFrame(() => event.currentTarget.querySelector<HTMLElement>(`[data-repo="${CSS.escape(next.repo)}"]`)?.focus());
+        // The panel builds its tabs again for another repository, so the new tab is looked up in the page.
+        requestAnimationFrame(() => document.querySelector<HTMLElement>(`[role="tab"][data-repo="${CSS.escape(next.repo)}"]`)?.focus());
     };
 
     return (

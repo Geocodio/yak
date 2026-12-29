@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answeredLabel, askStatus, raisedByLabel, showsVariantsFor, variantsHead, choiceLabel, clashTitle, openDecisionOf, outcomeSentence, preferenceLabel, variantFiles, variantTitle, withdrawnLabel } from './decisionWords.ts';
+import { answeredLabel, askStatus, raisedByLabel, showsVariantsFor, variantsHead, choiceLabel, clashTitle, openDecisionOf, outcomeSentence, preferenceLabel, variantFiles, variantTitle, waitingDesign, isVariantShown, withdrawnLabel, isOfferedDesign } from './decisionWords.ts';
 
 const person = (firstName, id) => ({ id, name: `${firstName} Example`, firstName, initials: firstName[0], avatarUrl: null, colour: id });
 const priya = person('Priya', 1);
@@ -113,4 +113,28 @@ test('the pick of a choice names the page, and the person only once the work is 
     assert.deepEqual(outcomeSentence(choice({ pick: 'b', pickedBy: sam }), false), { text: 'Picked B: Three short steps.', viewVariant: 'a' });
     assert.deepEqual(outcomeSentence(choice({ pick: 'a', pickedBy: sam })), { text: 'Sam picked A: One long page.', viewVariant: 'b' });
     assert.deepEqual(outcomeSentence(choice({ pick: 'mix', mixText: 'A with the steps of B', pickedBy: sam }), false), { text: 'Asked for a mix: “A with the steps of B”.', viewVariant: null });
+});
+
+test('a file of a waiting choice has a letter and a title, any other file has none', () => {
+    const waiting = decision({ kind: 'choice', state: 'variants', titles: { a: 'One list', b: 'Five areas' }, variants: { a: 'one.html', b: 'five.html' } });
+
+    assert.deepEqual([waitingDesign([waiting], 'one.html')?.variant, waitingDesign([waiting], 'one.html')?.title], ['a', 'One list']);
+    assert.deepEqual([waitingDesign([waiting], 'five.html')?.variant, waitingDesign([waiting], 'five.html')?.title], ['b', 'Five areas']);
+    assert.equal(waitingDesign([waiting], 'report.html'), null);
+    assert.equal(waitingDesign([{ ...waiting, state: 'settled' }], 'one.html'), null);
+});
+
+test('a file stays an offered design after the pick', () => {
+    const settled = decision({ kind: 'choice', state: 'settled', variants: { a: 'one.html', b: 'five.html' } });
+
+    assert.equal(isOfferedDesign([settled], 'five.html'), true);
+    assert.equal(isOfferedDesign([settled], 'report.html'), false);
+    assert.equal(isOfferedDesign([], 'one.html'), false);
+});
+
+test('a variant is on screen by itself or next to the other one, and only for its own decision', () => {
+    assert.equal(isVariantShown({ decisionId: 7, segment: 'both' }, 7, 'b'), true);
+    assert.equal(isVariantShown({ decisionId: 7, segment: 'a' }, 7, 'b'), false);
+    assert.equal(isVariantShown({ decisionId: 8, segment: 'both' }, 7, 'a'), false);
+    assert.equal(isVariantShown(null, 7, 'a'), false);
 });

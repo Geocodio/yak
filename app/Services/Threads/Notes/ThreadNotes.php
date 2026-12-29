@@ -216,15 +216,18 @@ class ThreadNotes
      * Sends every ready note of the thread, a teammate's too, as one request that waits for its turn: a note set never
      * steers Claude, never answers its question and never clears the sender's draft. Under the thread lock a send key
      * that was seen before moves no note, so a repeat never marks a note readied in between as sent; a send the thread
-     * refuses, or one that stored no request, puts its notes back to ready. With `$only` the set is that one note: "Send now".
+     * refuses, or one that stored no request, puts its notes back to ready. With `$onlyIds` the set is those notes: one for "Send now",
+     * the ones of a failed turn for Retry.
      * The files of the notes go with the request, labelled after the conversation's earlier files.
+     *
+     * @param  list<int>|null  $onlyIds
      *
      * @throws ThreadActionRefused
      */
-    public function send(Thread $thread, User $sender, string $sendKey, ?ThreadNote $only = null): ThreadMessageResult
+    public function send(Thread $thread, User $sender, string $sendKey, ?array $onlyIds = null): ThreadMessageResult
     {
         $attachmentIds = [];
-        $card = ShortLockWait::threadTransaction(function () use ($thread, $sendKey, $only, &$attachmentIds): ?array {
+        $card = ShortLockWait::threadTransaction(function () use ($thread, $sendKey, $onlyIds, &$attachmentIds): ?array {
             Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($thread->id);
 
             if (ThreadNote::query()->where('thread_id', $thread->id)->where('send_key', $sendKey)->exists() || $this->requestExists($thread, $sendKey)) {
@@ -233,7 +236,7 @@ class ThreadNotes
 
             $this->giveBackUnstoredSets($thread);
 
-            $ready = ThreadNote::query()->where('thread_id', $thread->id)->where('state', NoteState::Ready)->when($only !== null, fn ($query) => $query->whereKey($only?->id))->orderBy('number')->lockForUpdate()->get();
+            $ready = ThreadNote::query()->where('thread_id', $thread->id)->where('state', NoteState::Ready)->when($onlyIds !== null, fn ($query) => $query->whereKey($onlyIds))->orderBy('number')->lockForUpdate()->get();
 
             if ($ready->isEmpty()) {
                 throw new ThreadActionRefused('nothing_to_send', 'There are no notes to send.', [], 409);
@@ -392,8 +395,8 @@ class ThreadNotes
 
     /**
      * Settles the notes of the set a turn read when the turn ends. A completed turn answers every note Claude did not
-     * report on (done, with no outcome), any other end gives them back so a person can send them again. A turn that
-     * read no note set costs no query.
+     * report on (done, with no outcome). Any other end, also one on an error of the API, gives them back so a person can
+     * send them again. A turn that read no note set costs no query.
      */
     public function settleAtTurnEnd(TaskRun $run, TurnState $to): void
     {
@@ -408,13 +411,23 @@ class ThreadNotes
             return;
         }
 
-        if ($to === TurnState::Completed) {
+        if ($to === TurnState::Completed && ! $run->endedInError()) {
             $sent->update(['state' => NoteState::Done, 'answered_at' => now()]);
         } else {
             $sent->update(['state' => NoteState::Ready, 'send_key' => null, 'sent_at' => null]);
         }
 
         $this->publishAfterCommit($threadIds);
+    }
+
+    /**
+     * The notes that the run read as a set and that are ready again because it failed.
+     *
+     * @return list<int>
+     */
+    public function readyIdsOf(Thread $thread, TaskRun $run): array
+    {
+        return array_values(ThreadNote::query()->where('thread_id', $thread->id)->whereKey($this->noteIdsOf($run))->where('state', NoteState::Ready)->pluck('id')->all());
     }
 
     /**

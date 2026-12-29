@@ -81,7 +81,7 @@ it('renders the thread page for the phone user on the embed guard', function () 
 
     actingAsEmbed($session);
     $this->get('/app/embed/threads/' . $thread->public_id)->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page->component('Threads/Show')->where('auth.user.id', $user->id));
+        ->assertInertia(fn (AssertableInertia $page) => $page->component('Threads/Show')->where('auth.user.id', $user->id)->missing('hasAsk'));
 
     expect(Auth::getDefaultDriver())->toBe('web');
 });

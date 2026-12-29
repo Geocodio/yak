@@ -32,7 +32,7 @@ export type SharedProps = {
     isDesktopSession?: boolean;
     /** Present, and true, only on a full page load in a browser of a person with the Mac app. */
     hasMacApp?: true;
-    nav: { activeTaskCount: number; needsYouCount: number; attentionCount?: number } | null;
+    nav: { activeTaskCount: number; needsYouCount: number; attentionCount?: number; hasLinearTickets?: true } | null;
     threadList: ThreadListData | null;
     /** Present only while the person's look is not the default. */
     look?: LookView;
@@ -43,7 +43,7 @@ export type SharedProps = {
     repositoryAccess: RepositoryAccess | null;
     /** Null when an admin hides it and on an install without a built image. */
     version: { commit: string; url: string; deployedAt: string | null } | null;
-    /** Present, and true, only while Ask Yak is on. */
+    /** Present, and true, only for a signed-in person outside an embed. */
     hasAsk?: true;
     /** Present, and true, only when the newest changelog entry is newer than this person's last visit. */
     changelogUnread?: true;

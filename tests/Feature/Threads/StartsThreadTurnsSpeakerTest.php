@@ -23,6 +23,7 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadCommands;
+use App\Services\Threads\ThreadComments;
 use App\Services\Threads\ThreadLiveQuestions;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadShell;
@@ -172,6 +173,18 @@ it('names the person who answered a parked question', function () {
     $turn = startedTurn($context);
     expect($turn['text'])->toContain('[Yak: request from Jonas Lund]')->not->toContain('Priya Nair')
         ->and($turn['message']->author_user_id)->toBe($jonas->id);
+});
+
+it('takes the comments of everybody along when a teammate answers a parked question', function () {
+    $jonas = User::factory()->create(['name' => 'Jonas Lund']);
+    $context = pendingRunYak(['source' => 'dashboard', 'started_by_user_id' => $this->priya->id, 'author_user_id' => $this->priya->id]);
+    $context['task']->recordClarificationRound([], 'Which database?');
+    app(ThreadComments::class)->add($context['thread'], $this->priya, 'The replica is slow today');
+    $context['task']->recordClarificationAnswers([], 'Use the replica.', 'Jonas Lund', $jonas->id);
+
+    (new RunYakJob($context['task']->refresh()))->handle();
+
+    expect(startedTurn($context)['text'])->toContain('The replica is slow today');
 });
 
 it('keeps the speaker on a retry', function () {

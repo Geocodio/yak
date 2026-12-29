@@ -87,16 +87,21 @@ test('a longer conversation with more threads needs no more queries', function (
     $this->getJson('/ask/messages')->assertJsonPath('messages.2.thread.label', 'Done');
 });
 
-test('while Ask Yak is off, no address answers and no page knows about it', function (): void {
-    config(['yak.ask.enabled' => false]);
-
-    $this->getJson('/ask/messages')->assertNotFound();
-    $this->postJson('/ask/seen', ['up_to' => 1])->assertNotFound();
-    $this->postJson('/ask/threads', [])->assertNotFound();
-    $this->put(route('settings.claude-accounts.conversation.update'), ['account_id' => null])->assertNotFound();
-    $this->get(route('home'))->assertInertia(fn (Assert $page) => $page->missing('hasAsk'));
-    config(['yak.ask.enabled' => true]);
+test('every signed-in person has Ask Yak without any setting', function (): void {
     $this->get(route('home'))->assertInertia(fn (Assert $page) => $page->where('hasAsk', true));
+});
+
+test('a page of another person cannot write into this conversation', function (): void {
+    $this->postJson('/ask/messages', ['question' => 'Hello?'], ['X-Ask-Person' => (string) ($this->person->id + 1)])->assertConflict();
+});
+
+test('a question with no Claude account at all says where to pick one', function (): void {
+    ClaudeAccount::query()->delete();
+
+    $this->postJson('/ask/messages', ['question' => 'Hello?'])->assertSuccessful();
+    askNext($this->person);
+
+    $this->getJson('/ask/messages')->assertOk()->assertJsonPath('messages.0.failure', AskFailure::NoAccount->sentence())->assertJsonPath('setup.accountName', null);
 });
 
 test('an answer is new until the person saw it, in every window', function (): void {
@@ -229,7 +234,7 @@ describe('a thread from the conversation', function (): void {
         $thread = Thread::query()->sole();
         expect($thread)->visibility->toBe(ThreadVisibility::Private)->publish_acknowledged_at->toBeNull()
             ->and(ThreadConnectionUse::query()->sole())->root_thread_id->toBe($thread->id)->connection_id->toBe($connection->id);
-        $this->actingAs(User::factory()->create())->get(route('threads.show', $thread))->assertForbidden()->assertDontSee('900');
+        $this->actingAs(User::factory()->create())->get(route('threads.show', $thread))->assertForbidden()->assertDontSee(['900 is a lot', '900 a month']);
     });
 
     test('from an answer that read a thread with sensitive data is private too, also when the question was asked again', function (string $tool): void {
