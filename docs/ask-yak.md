@@ -2,7 +2,7 @@
 
 Ask Yak is one private conversation between you and Yak. Ask a quick question from any page, keep working, and look at the answer when it suits you. Work that changes code goes to a [thread](threads.md), which you can start from the conversation.
 
-Ask Yak is off until an operator turns it on. See [Turn it on](#turn-it-on).
+Everybody who is signed in has Ask Yak. See [Setup](#setup) for what it needs.
 
 ## Ask a question
 
@@ -36,7 +36,9 @@ Yak looks at a screenshot before it shows it. Pictures from other websites never
 
 ## Make it a thread
 
-**Make this a thread** under an answer opens a form.
+Ask for it in your own words, such as "make a thread for that", or say what you want changed. Yak writes the title and the description, picks the repository and opens the form under its answer. Nothing starts until you select **Start**. To change the text, edit it in the form or tell Yak what to change.
+
+**Make this a thread** under any other answer opens the same form with the lines of that answer.
 
 1. Change the title if you want.
 2. Pick **Team** or **Only me**. The form starts with your default.
@@ -46,7 +48,7 @@ Yak looks at a screenshot before it shows it. Pictures from other websites never
 
 If the conversation read a connection with sensitive data, the thread is always private. You can share it later with people who may use that connection.
 
-The readers of the thread see the title, the ticked lines and pictures and your own words, and nothing else of the conversation. `Esc` closes the form and keeps what you typed until you reload the page.
+The readers of the thread see the title, the ticked lines and pictures and the text in the form, and nothing else of the conversation. `Esc` closes the form and keeps what you typed until you reload the page.
 
 ## Who can see it
 
@@ -56,13 +58,12 @@ Only you. Teammates and admins cannot open the conversation or its pictures, fin
 
 Pick the account under **Settings > Claude accounts > Your conversation**. The default is the shared Yak account. The next question runs on the account you pick, and the conversation stays. When the account is at its limit or its token expired, the question stays with the reason. Yak never moves it to another account by itself.
 
-## Turn it on
+## Setup
 
-Set `YAK_ASK_ENABLED=true` and restart Yak. Ask Yak needs a shared Claude account, or an account of your own that you picked for it.
+Ask Yak needs a shared Claude account, or an account of your own that you picked for it. Without one, a question stays in the conversation and says so.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `YAK_ASK_ENABLED` | `false` | Turns Ask Yak on for everyone |
 | `YAK_ASK_MODEL` | `sonnet` | The model family that answers |
 
 Limits on sandboxes, memory and conversations at the same time are in [Operations](operations.md). `php artisan yak:ask-measure {email} {file}` measures how fast Yak answers a list of questions, one per line of the file. Add `--model=haiku` to compare a model.

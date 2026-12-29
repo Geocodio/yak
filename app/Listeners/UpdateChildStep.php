@@ -7,6 +7,7 @@ use App\Events\TurnStarted;
 use App\Models\Thread;
 use App\Services\Push\LiveActivities\LiveActivitySteps;
 use App\Services\Stacks\ChildCardPublisher;
+use App\Support\ToolCallText;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -27,7 +28,7 @@ class UpdateChildStep
             return;
         }
 
-        $event->thread->forceFill(['current_step' => $tool])->saveQuietly();
+        $event->thread->forceFill(['current_step' => ToolCallText::name($tool)])->saveQuietly();
 
         if (Cache::add('stack:child-card:' . $event->thread->id, true, self::CARD_SECONDS)) {
             $this->cards->publish($event->thread);

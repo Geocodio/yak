@@ -4,6 +4,7 @@ namespace App\Services\Threads;
 
 use App\Agents\ClaudeCodeOutputParser;
 use App\Services\CiFailure\CiFailureOutcome;
+use App\Services\ClaudeAccounts\ClaudeApiError;
 use App\Services\FollowUpSummaryParser;
 use App\Services\WorkSummaryParser;
 use App\Support\Markdown;
@@ -16,6 +17,8 @@ use App\Support\ReplyTrailers;
 class ThreadEventProjector
 {
     public const MAX_TOOL_RESULT_CHARACTERS = 4000;
+
+    private const int FIRST_SHOWN_RETRY = 3;
 
     /** The page draws the rows of a query result as a chart or a table, so it keeps more of them. */
     public const MAX_QUERY_RESULT_CHARACTERS = 20000;
@@ -46,20 +49,29 @@ class ThreadEventProjector
     private function projectLine(array $line, bool $hasOpenBlock): array
     {
         return match ($line['type'] ?? null) {
-            'assistant' => $this->assistant($line),
+            'assistant' => ! $this->isAgentLine($line) && ClaudeApiError::isToldByYak($line) ? [] : $this->assistant($line),
             'user' => $this->user($line, $hasOpenBlock),
             'system' => $this->system($line),
             'result' => [$this->entry($this->withHtml([
                 'role' => 'result',
                 'subtype' => $line['subtype'] ?? null,
                 'isError' => ($line['is_error'] ?? false) === true,
-                'text' => is_string($line['result'] ?? null) ? $line['result'] : null,
+                'text' => is_string($line['result'] ?? null) && ! ClaudeApiError::isToldByYak($line) ? $line['result'] : null,
+                ...(($apiError = ClaudeApiError::fromLine($line)) === null ? [] : ['cause' => $apiError->value]),
                 'costUsd' => $line['total_cost_usd'] ?? null,
                 'durationMs' => $line['duration_ms'] ?? null,
                 'numTurns' => $line['num_turns'] ?? null,
             ]))],
             default => [],
         };
+    }
+
+    /**
+     * @param  array<string, mixed>  $line
+     */
+    private function isAgentLine(array $line): bool
+    {
+        return ($line['parent_tool_use_id'] ?? null) !== null || ($line['agent_id'] ?? null) !== null;
     }
 
     /**
@@ -71,7 +83,8 @@ class ThreadEventProjector
      */
     private function system(array $line): array
     {
-        $isAgentLine = ($line['parent_tool_use_id'] ?? null) !== null || ($line['agent_id'] ?? null) !== null;
+        $isAgentLine = $this->isAgentLine($line);
+        $apiError = ClaudeApiError::fromLine($line);
         $metadata = (array) ($line['compact_metadata'] ?? []);
 
         return match (true) {
@@ -82,6 +95,14 @@ class ThreadEventProjector
                 'sessionId' => $line['session_id'] ?? null,
             ], fn (mixed $value): bool => $value !== null))],
             $isAgentLine => [],
+            // The first tries take a second or two together, too short to tell anyone.
+            $apiError !== null => (int) ($line['attempt'] ?? 0) < self::FIRST_SHOWN_RETRY ? [] : [$this->entry([
+                'role' => 'system',
+                'subtype' => 'api_retry',
+                'cause' => $apiError->value,
+                'attempt' => (int) $line['attempt'],
+                'maxRetries' => (int) ($line['max_retries'] ?? 0),
+            ])],
             ($line['subtype'] ?? null) === 'status' && ($line['status'] ?? null) === 'compacting' => [$this->entry(['role' => 'system', 'subtype' => 'compacting'])],
             ($line['subtype'] ?? null) === 'compact_boundary' => [$this->entry([
                 'role' => 'system',

@@ -62,9 +62,14 @@ final class IdeaPages
     public static function requestsOf(Thread $idea): array
     {
         return array_values(Artifact::query()->shared()->whereIn('yak_task_id', $idea->tasks()->select('id'))->where('filename', 'like', 'build%')->with('versions')->latest('id')->get()
-            ->filter(fn (Artifact $file): bool => preg_match('/^build(-[a-z0-9-]+)?\.md$/', (string) $file->filename) === 1)
+            ->filter(fn (Artifact $file): bool => self::isRequest((string) $file->filename))
             ->unique('filename')
             ->all());
+    }
+
+    public static function isRequest(string $filename): bool
+    {
+        return preg_match('/^build(-[a-z0-9-]+)?\.md$/', $filename) === 1;
     }
 
     public static function text(Artifact $file): ?string

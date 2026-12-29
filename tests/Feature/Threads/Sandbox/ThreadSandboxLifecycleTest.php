@@ -479,3 +479,12 @@ test('a failing config read still stops the sandbox', function () {
     expect($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped)
         ->and(operations())->toContain('stop');
 });
+
+test('a container that an unfinished start left running is stopped and started again', function () {
+    $thread = runningSandboxThread(['sandbox_state' => ThreadSandboxState::Stopped]);
+    app(SandboxManager::class)->leaveRunning($thread);
+
+    expect(app(ThreadSandbox::class)->ensureAwake($thread)->ready)->toBeTrue()
+        ->and(array_slice(operations(), 0, 2))->toBe(['stop', 'start'])
+        ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running);
+});

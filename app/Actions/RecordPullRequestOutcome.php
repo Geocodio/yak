@@ -12,6 +12,7 @@ use App\Models\PreviewRepair;
 use App\Models\PrReview;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Automations\AutomationMergeRate;
 use App\Services\CiFailure\CiFailureOutcome;
@@ -42,6 +43,7 @@ class RecordPullRequestOutcome
         string $via = 'webhook',
         ?int $humanCommits = null,
         ?string $mergeCommitSha = null,
+        ?string $mergedByLogin = null,
     ): bool {
         if ($prUrl === '') {
             return false;
@@ -100,7 +102,8 @@ class RecordPullRequestOutcome
             $review->update($updates);
         }
 
-        $this->closeThreads($tasks, $rows, $merged, $closedAt);
+        $mergedByUserId = blank($mergedByLogin) ? null : User::query()->whereRaw('lower(github_login) = ?', [strtolower($mergedByLogin)])->value('id');
+        $this->closeThreads($tasks, $rows, $merged, $closedAt, $mergedByUserId);
         rescue(fn () => app(AutomationMergeRate::class)->checkAfterOutcome($rows));
         rescue(fn () => app(ReviewAddressFlow::class)->pullRequestEnded($prUrl, $merged));
 
@@ -162,12 +165,12 @@ class RecordPullRequestOutcome
      * @param  Collection<int, YakTask>  $tasks
      * @param  Collection<int, ThreadRepository>  $rows
      */
-    private function closeThreads(Collection $tasks, Collection $rows, bool $merged, CarbonInterface $closedAt): void
+    private function closeThreads(Collection $tasks, Collection $rows, bool $merged, CarbonInterface $closedAt, ?int $mergedByUserId): void
     {
         $sync = app(ThreadPullRequestSync::class);
 
         foreach ($rows as $row) {
-            $sync->recordOutcome($row, $merged, $closedAt);
+            $sync->recordOutcome($row, $merged, $closedAt, $mergedByUserId);
         }
 
         $rowThreadIds = $rows->pluck('thread_id');

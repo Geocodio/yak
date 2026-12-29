@@ -32,6 +32,9 @@ class FakeSandboxManager implements SandboxManager
 
     private bool $copyShouldFail = false;
 
+    /** @var array<int, true> */
+    private array $leftRunning = [];
+
     /** @var array<int, ThreadSandboxState> */
     private array $states = [];
 
@@ -42,6 +45,13 @@ class FakeSandboxManager implements SandboxManager
     public function failNextCopy(): void
     {
         $this->copyShouldFail = true;
+    }
+
+    /** The container runs although the thread's row says stopped, as after a start that ended half way. */
+    public function leaveRunning(Thread $thread): void
+    {
+        $this->states[$thread->id] = ThreadSandboxState::Running;
+        $this->leftRunning[$thread->id] = true;
     }
 
     public function queueExecResult(ProcessResult|Throwable $result): void
@@ -56,6 +66,12 @@ class FakeSandboxManager implements SandboxManager
 
     public function start(Thread $thread): void
     {
+        if (isset($this->leftRunning[$thread->id])) {
+            unset($this->leftRunning[$thread->id]);
+
+            throw SandboxCommandFailed::for('start', Process::result(errorOutput: 'Error: The instance is already running', exitCode: 1));
+        }
+
         $this->move($thread, 'start', [ThreadSandboxState::Stopped], ThreadSandboxState::Running);
     }
 
@@ -134,6 +150,11 @@ class FakeSandboxManager implements SandboxManager
     public function state(Thread $thread): ThreadSandboxState
     {
         return $this->states[$thread->id] ??= $thread->sandbox_state;
+    }
+
+    public function reconcile(Thread $thread): ThreadSandboxState
+    {
+        return $this->state($thread);
     }
 
     public function availableMemoryBytes(): int

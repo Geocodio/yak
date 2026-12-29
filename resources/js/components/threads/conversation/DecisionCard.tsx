@@ -1,12 +1,15 @@
 import { Button, TextInput, cn } from '@geocodio/console-ui';
-import { CircleCheck, Columns2, GitMerge, PanelRight, Split, Users } from 'lucide-react';
+import { CircleCheck, Columns2, GitMerge, Loader2, PanelRight, Split, Users } from 'lucide-react';
 import { useState } from 'react';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { PersonChip } from '@/components/threads/people/PersonChip';
-import { answeredLabel, askStatus, choiceLabel, clashTitle, outcomeSentence, preferenceLabel, raisedByLabel, variantPerson, variantsHead, variantTitle, withdrawnLabel } from '@/threads/decisions/decisionWords';
+import { answeredLabel, askStatus, choiceLabel, clashTitle, isVariantShown, outcomeSentence, preferenceLabel, raisedByLabel, variantPerson, variantsHead, variantTitle, withdrawnLabel } from '@/threads/decisions/decisionWords';
+import { useMediaQuery } from '@/lib/useMediaQuery';
+import { SIDE_BY_SIDE_QUERY } from '@/threads/output/pageScale';
 import type { PersonRef } from '@/types/people';
-import type { DecisionChoiceKey, ThreadDecision, VariantKey } from '@/types/thread-decisions';
+import type { DecisionChoiceKey, ShownVariants, ThreadDecision, VariantKey } from '@/types/thread-decisions';
 import type { SharedFile } from '@/types/threads';
+import { DesignPicture } from './DesignPicture';
 import { Timestamp } from './Timestamp';
 
 /** Settles to the sentence that refused the answer, or null when it went through. */
@@ -153,10 +156,10 @@ function PreferenceChip({ person, variant, where }: { person: PersonRef; variant
 export { PreferenceChip };
 
 /** The tag of a variant, tinted with the colour of the person it was built for; a page of a choice was built for nobody in particular. */
-export function VariantTag({ variant, person, large = false }: { variant: VariantKey; person: PersonRef | null; large?: boolean }) {
+export function VariantTag({ variant, person, large = false, isActive = false }: { variant: VariantKey; person: PersonRef | null; large?: boolean; /** Filled while this variant is on screen. */ isActive?: boolean }) {
     return (
         <span
-            className={cn('inline-grid shrink-0 place-items-center rounded-control font-mono font-semibold', person === null ? 'bg-panel-2 text-body' : 'bg-[var(--person-soft)] text-[var(--person)]', large ? 'size-[22px] text-[12px]' : 'size-[18px] text-[11px]')}
+            className={cn('inline-grid shrink-0 place-items-center rounded-control font-mono font-semibold transition-colors duration-200', isActive ? 'bg-[var(--text)] text-[var(--panel)]' : person === null ? 'bg-panel-2 text-body' : 'bg-[var(--person-soft)] text-[var(--person)]', large ? 'size-[22px] text-[12px]' : 'size-[18px] text-[11px]')}
             data-person-colour={person?.colour ?? undefined}
             data-testid={`variants-tag-${variant}`}
         >
@@ -165,14 +168,63 @@ export function VariantTag({ variant, person, large = false }: { variant: Varian
     );
 }
 
-/** Both variants of a shared file, who asked for each, who prefers which, and how to settle: a pick or a mix. */
-export function VariantsCard({ decision, files, canAnswer, isWorking, onPick, onShowVariant }: { decision: ThreadDecision; files: { a: SharedFile | null; b: SharedFile | null }; canAnswer: boolean; isWorking: boolean; onPick: (kind: VariantKey | 'mix', text?: string) => Promise<string | null>; onShowVariant?: (fileId: string) => void }) {
+/** One variant on the card: its picture, which opens only this variant, over its letter, its title and who is behind it. */
+function VariantTile({ decision, variant, file, isWorking, isShown, onShow }: { decision: ThreadDecision; variant: VariantKey; file: SharedFile | null; isWorking: boolean; isShown: boolean; /** Absent in the phone app's conversation, which can show no page and so no picture. */ onShow?: (fileId: string) => void }) {
+    const isChoice = decision.kind === 'choice';
+    const person = variantPerson(decision, variant);
+    const title = variantTitle(decision, variant);
+    const letter = variant.toUpperCase();
+
+    return (
+        <div className="flex min-w-0 flex-col gap-2" data-testid={`variants-row-${variant}`} data-shown={isShown}>
+            {onShow !== undefined && (file !== null ? (
+                <button
+                    type="button"
+                    onClick={() => onShow(file.id)}
+                    aria-label={`Show only ${letter}: ${title}`}
+                    title={`Show only ${letter}`}
+                    className={cn('group relative aspect-[8/5] w-full cursor-pointer overflow-hidden rounded-control border bg-panel-2 transition-[border-color,box-shadow] duration-200', isShown ? 'border-[var(--text)] shadow-[0_0_0_1px_var(--text)]' : 'border-hair-strong hover:border-[var(--text-3)]')}
+                    data-testid={`variants-open-${variant}`}
+                >
+                    <DesignPicture file={file} />
+                    <span className="absolute top-1.5 right-1.5 inline-flex size-[26px] items-center justify-center rounded-control border border-hair-strong bg-panel text-muted group-hover:text-body">
+                        <PanelRight size={14} aria-hidden />
+                    </span>
+                </button>
+            ) : (
+                <span className="flex aspect-[8/5] w-full items-center justify-center gap-1.5 rounded-control border border-hair bg-panel-2 px-3 text-center text-[12px] text-muted" data-testid={`variants-missing-${variant}`}>
+                    {isWorking && <Loader2 size={13} className="shrink-0 animate-spin" aria-hidden />}
+                    {isWorking ? 'Yak is building this' : 'Yak did not build this'}
+                </span>
+            ))}
+            <div className="flex items-start gap-2">
+                <VariantTag variant={variant} person={isChoice ? null : person} large isActive={isShown} />
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <b className="text-[13px] leading-[22px] font-medium wrap-break-word text-body">{title}</b>
+                    <span className="flex flex-wrap items-center gap-1.5 empty:hidden">
+                        {!isChoice && <PersonChip person={person} label="asked by" />}
+                        {decision.preferences
+                            .filter((preference) => preference.variant === variant)
+                            .map((preference) => (
+                                <PreferenceChip key={preference.person.id ?? preference.person.name} person={preference.person} variant={variant} where="card" />
+                            ))}
+                    </span>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+/** Both variants of a shared file as pictures, one button that opens them together, and how to settle: a pick or a mix. */
+export function VariantsCard({ decision, files, canAnswer, isWorking, shown = null, onPick, onShowVariant, onCompare }: { decision: ThreadDecision; files: { a: SharedFile | null; b: SharedFile | null }; canAnswer: boolean; isWorking: boolean; shown?: ShownVariants | null; onPick: (kind: VariantKey | 'mix', text?: string) => Promise<string | null>; onShowVariant?: (fileId: string) => void; onCompare?: () => void }) {
+    const hasRoomForBoth = useMediaQuery(SIDE_BY_SIDE_QUERY);
     const [isMixing, setIsMixing] = useState(false);
     const [mixText, setMixText] = useState('');
     const [pending, setPending] = useState<VariantKey | 'mix' | null>(null);
     const [error, setError] = useState<string | null>(null);
     const isSettled = decision.state === 'settled';
     const isChoice = decision.kind === 'choice';
+    const isMissingOne = files.a === null || files.b === null;
     const answer = async (kind: VariantKey | 'mix', text?: string) => {
         setPending(kind);
         setError(null);
@@ -184,86 +236,71 @@ export function VariantsCard({ decision, files, canAnswer, isWorking, onPick, on
     };
 
     return (
-        <div className="row-enter overflow-hidden rounded-card border border-hair bg-panel shadow-card @min-[34rem]:ml-9" data-testid="variants-card" data-decision-id={decision.id}>
-            <div className="flex items-center gap-2 px-3.5 py-3 text-[13px] font-semibold text-body">
-                <Columns2 size={14} className="shrink-0 text-muted" aria-hidden />
+        <div className="row-enter @container overflow-hidden rounded-card border border-hair bg-panel shadow-card @min-[34rem]:ml-9" data-testid="variants-card" data-decision-id={decision.id}>
+            <div className="flex items-start gap-3 px-3.5 pt-3 pb-3 text-[13px] font-semibold text-body">
                 <span className={cn('min-w-0 flex-1', isChoice ? 'wrap-break-word' : 'truncate')} data-testid="variants-head">{variantsHead(decision)}</span>
                 <span className="inline-flex h-5 shrink-0 items-center rounded-pill bg-panel-2 px-2 text-[11px] font-medium text-muted" data-testid="variants-status">
-                    {isSettled ? 'Decided' : 'Waiting for a pick'}
+                    {isSettled ? 'Decided' : isMissingOne && isWorking ? 'Building' : 'Waiting for a pick'}
                 </span>
             </div>
-            {(['a', 'b'] as const).map((variant) => {
-                const person = variantPerson(decision, variant);
-                const file = files[variant];
-
-                return (
-                    <div key={variant} className={cn('flex gap-2.5 border-t border-hair px-3.5 py-2.5', isChoice ? 'items-center' : 'items-start')} data-testid={`variants-row-${variant}`}>
-                        <VariantTag variant={variant} person={isChoice ? null : person} large />
-                        <div className={cn('flex min-w-0 flex-1 flex-col gap-1', isChoice && 'min-h-[22px] justify-center')}>
-                            {file !== null && onShowVariant !== undefined ? (
-                                <button type="button" onClick={() => onShowVariant(file.id)} title="Open it beside the conversation" className="group -my-1 flex min-h-[30px] min-w-0 cursor-pointer items-center gap-2 text-left text-[13px] font-medium text-body max-sm:min-h-10" data-testid={`variants-open-${variant}`}>
-                                    <span className="min-w-0 flex-1 truncate group-hover:underline">{variantTitle(decision, variant)}</span>
-                                    <PanelRight size={14} className="shrink-0 text-muted group-hover:text-body" aria-hidden />
-                                </button>
-                            ) : (
-                                <b className="truncate text-[13px] font-medium text-body">{variantTitle(decision, variant)}</b>
-                            )}
-                            <span className="flex flex-wrap items-center gap-1.5 empty:hidden">
-                                {!isChoice && <PersonChip person={person} label="asked by" />}
-                                {decision.preferences
-                                    .filter((preference) => preference.variant === variant)
-                                    .map((preference) => (
-                                        <PreferenceChip key={preference.person.id ?? preference.person.name} person={preference.person} variant={variant} where="card" />
-                                    ))}
-                            </span>
-                        </div>
-                    </div>
-                );
-            })}
+            <div className="grid grid-cols-2 gap-3 px-3.5 pb-3">
+                {(['a', 'b'] as const).map((variant) => (
+                    <VariantTile key={variant} decision={decision} variant={variant} file={files[variant]} isWorking={isWorking} isShown={isVariantShown(shown, decision.id, variant)} onShow={onShowVariant} />
+                ))}
+            </div>
             {!canAnswer && !isSettled && isChoice && (
                 <p className="border-t border-hair px-3.5 py-2.5 text-[12.5px] text-muted" data-testid="variants-answer-hint">
                     Write A or B in a message to pick.
                 </p>
             )}
-            {canAnswer && !isSettled && (
-                <>
-                    <div className="flex flex-wrap gap-2 border-t border-hair px-3.5 py-2.5">
-                        {(['a', 'b'] as const).map((variant) => (
-                            <Button
-                                key={variant}
-                                variant="secondary"
-                                onClick={() => answer(variant)}
-                                pending={pending === variant}
-                                disabled={pending !== null || files[variant] === null}
-                                title={files[variant] === null ? (isWorking ? 'Yak is still building this variant.' : 'That variant is not ready yet.') : undefined}
-                                aria-label={isChoice ? `Pick ${variant.toUpperCase()}: ${variantTitle(decision, variant)}` : undefined}
-                                data-testid={`variants-pick-${variant}`}
-                            >
-                                Pick {variant.toUpperCase()}
-                            </Button>
-                        ))}
-                        <Button variant="secondary" onClick={() => setIsMixing(true)} disabled={pending !== null} aria-expanded={isMixing} data-testid="variants-mix">
-                            <GitMerge size={13} aria-hidden />
-                            Mix the two
+            {!isSettled && (canAnswer || onCompare !== undefined) && (
+                <div className="flex flex-wrap items-center gap-2 border-t border-hair px-3.5 py-2.5">
+                    {onCompare !== undefined && (
+                        <Button variant="primary" onClick={onCompare} disabled={isMissingOne} className="mr-auto max-sm:h-10 @max-[31rem]:w-full" data-testid="variants-compare-open">
+                            <Columns2 size={13} aria-hidden />
+                            {hasRoomForBoth ? 'Compare side by side' : 'Compare A and B'}
                         </Button>
-                    </div>
-                    {isMixing && (
-                        <form
-                            className="flex items-center gap-2 border-t border-hair px-3.5 py-2.5"
-                            onSubmit={(event) => {
-                                event.preventDefault();
-                                if (mixText.trim() !== '') {
-                                    void answer('mix', mixText.trim());
-                                }
-                            }}
-                        >
-                            <TextInput autoFocus value={mixText} onChange={(event) => setMixText(event.target.value)} placeholder="Say how to mix them" maxLength={2000} aria-label="Say how to mix them" className="min-w-0 flex-1" data-testid="variants-mix-input" />
-                            <Button type="submit" variant="primary" pending={pending === 'mix'} disabled={mixText.trim() === '' || pending !== null} data-testid="variants-mix-apply">
-                                Apply
-                            </Button>
-                        </form>
                     )}
-                </>
+                    {canAnswer && (
+                        <>
+                            {(['a', 'b'] as const).map((variant) => (
+                                <Button
+                                    key={variant}
+                                    variant="secondary"
+                                    className="max-sm:h-10"
+                                    onClick={() => answer(variant)}
+                                    pending={pending === variant}
+                                    disabled={pending !== null || files[variant] === null}
+                                    title={files[variant] === null ? (isWorking ? 'Yak is still building this variant.' : 'That variant is not ready yet.') : undefined}
+                                    aria-label={isChoice ? `Pick ${variant.toUpperCase()}: ${variantTitle(decision, variant)}` : undefined}
+                                    data-testid={`variants-pick-${variant}`}
+                                >
+                                    Pick {variant.toUpperCase()}
+                                </Button>
+                            ))}
+                            <Button variant="tertiary" className="max-sm:h-10" onClick={() => setIsMixing(true)} disabled={pending !== null || isMissingOne} aria-label="Mix the two" title="Mix the two" aria-expanded={isMixing} data-testid="variants-mix">
+                                <GitMerge size={13} aria-hidden />
+                                Mix
+                            </Button>
+                        </>
+                    )}
+                </div>
+            )}
+            {canAnswer && !isSettled && isMixing && (
+                <form
+                    className="flex items-center gap-2 border-t border-hair px-3.5 py-2.5"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        if (mixText.trim() !== '') {
+                            void answer('mix', mixText.trim());
+                        }
+                    }}
+                >
+                    <TextInput autoFocus value={mixText} onChange={(event) => setMixText(event.target.value)} placeholder="Say how to mix them" maxLength={2000} aria-label="Say how to mix them" className="min-w-0 flex-1" data-testid="variants-mix-input" />
+                    <Button type="submit" variant="primary" pending={pending === 'mix'} disabled={mixText.trim() === '' || pending !== null} data-testid="variants-mix-apply">
+                        Apply
+                    </Button>
+                </form>
             )}
             {error !== null && (
                 <p className="border-t border-hair px-3.5 py-2 text-[12px] text-fail" role="alert" data-testid="variants-error">

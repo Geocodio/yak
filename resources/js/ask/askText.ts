@@ -3,6 +3,8 @@ import type { AskMessage, AskPicture, AskRepository } from '@/types/ask';
 /** The rules that read what a person typed. No component, so `node --test` runs them. */
 
 const WORK = /^(please |can you |could you )?(add|fix|build|change|make|remove|update|write|create|refactor|migrate|implement|rename|delete|investigate|research)\b/i;
+/** "Make a thread for that" is about the conversation, so Yak has to read it and write the thread. "Make a thread filter" is work. */
+const THREAD_REQUEST = /^(please |can you |could you )?(make|create|start|open|write|add)\s+((me|us|this|that|it|into)\s+)*(a|an|another|one|its own)\s+((new|separate|private|public|shared|team|research|quick|small|second|single|different)\s+)*thread(?=\s*([.,!?:]|$)|\s+(for|about|on|in|at|of|by|as|to|from|out|with|without|using|based|that|this|these|those|it|where|when|which|who|while|if|because|since|so|and|or|but|then|now|today|here|again|too|instead|first|please)\b)/i;
 const QUESTION = /\?|^(how|what|why|who|when|where|which|did|does|do|is|are|was|has|have|can|could|should|would|idea|tell|explain)\b/i;
 /** Words that say nothing about what an earlier question was about. */
 const SMALL_WORDS = new Set(['the', 'this', 'that', 'what', 'which', 'thread', 'does', 'did', 'how', 'our', 'and', 'for', 'with', 'you', 'can', 'are', 'long', 'have', 'was', 'why', 'who', 'when', 'where']);
@@ -30,10 +32,10 @@ export function paletteOrder(text: string, commandLabels: string[], hasResults: 
         return 'thread';
     }
 
-    return QUESTION.test(typed) || !hasResults ? 'ask' : 'results';
+    return THREAD_REQUEST.test(typed) || QUESTION.test(typed) || !hasResults ? 'ask' : 'results';
 }
 
-export const isWork = (text: string): boolean => WORK.test(text.trim()) && wordsOf(text).length > 2;
+export const isWork = (text: string): boolean => WORK.test(text.trim()) && !THREAD_REQUEST.test(text.trim()) && wordsOf(text).length > 2;
 
 /** Up to three earlier questions that share a telling word with the text, newest first. */
 export function askedBefore(messages: AskMessage[], text: string): AskMessage[] {

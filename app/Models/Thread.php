@@ -73,7 +73,7 @@ use Illuminate\Support\Str;
  * @property array{file: string|null, content: string|null, isAbsent: bool, isTooLarge: bool, isRedacted?: bool, toolUseId: string|null, stepLabel?: string|null, isChangedInSession?: bool, threadId: int, at: string, inspection: array{variant: string, changedInCommit: array{sha: string, message: string, branch: string, url: string}|null, mainChangedIn: array{prNumber: int|null, title: string, mergedAt: string|null}|null}|null}|null $settings_stop
  * @property int $sandbox_oom_kills_seen
  * @property bool $needs_sandbox_restart
- * @property array{memory_limit: ?string, note: string, occurrence: int}|null $oom_restart
+ * @property array{memory_limit: ?string, note: string, occurrence: int, stopped?: bool}|null $oom_restart
  * @property string|null $sandbox_ip
  * @property int|null $owner_user_id
  * @property int|null $parent_thread_id
@@ -169,6 +169,9 @@ use Illuminate\Support\Str;
  * @property bool $has_public_repo_limits
  * @property bool $holds_text_of_another_thread Claude wrote its first request in another thread, or it goes on from a thread that may hold private text.
  * @property bool $is_idea
+ * @property int|null $idea_thread_id the idea that this thread builds, when a person started it from the text of one
+ * @property string|null $idea_request the file of that text, such as `build.md`
+ * @property int|null $idea_request_version the version of that file that the thread was started with; null when nobody knows
  * @property CarbonImmutable|null $idea_let_go_at
  * @property CarbonImmutable|null $idea_rested_at since when it rests; kept after its day came until somebody opens it or writes in it
  * @property int|null $idea_rested_by_user_id

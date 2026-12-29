@@ -130,3 +130,14 @@ it('has pr_review config defaults', function () {
 it('has github app_bot_login config key', function () {
     expect(config('yak.channels.github.app_bot_login'))->not->toBeNull();
 });
+
+it('reads the number of places on the main server', function (?string $value, int $places) {
+    $before = getenv('YAK_ONE_SHOT_PLACES');
+    putenv($value === null ? 'YAK_ONE_SHOT_PLACES' : "YAK_ONE_SHOT_PLACES={$value}");
+
+    try {
+        expect((require config_path('yak.php'))['sandbox']['one_shot_places'])->toBe($places);
+    } finally {
+        putenv($before === false ? 'YAK_ONE_SHOT_PLACES' : "YAK_ONE_SHOT_PLACES={$before}");
+    }
+})->with([[null, 4], ['', 4], ['0', 1], ['7', 7]]);

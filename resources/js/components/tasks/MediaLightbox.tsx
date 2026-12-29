@@ -107,6 +107,13 @@ function Preview({ item }: { item: MediaItem }) {
             return <iframe src={item.url} sandbox="allow-scripts" title={item.caption ?? 'Page'} className="h-full w-full rounded-card border border-hair bg-white shadow-overlay" data-testid="media-lightbox-page" />;
         case 'text':
             return <TextPreview url={item.url} fileName={item.fileName ?? item.caption ?? 'file.txt'} />;
+        case 'diagram':
+            // At its own size, not fitted: on a phone a fitted diagram is as small here as it was in the text.
+            return (
+                <div tabIndex={0} role="region" aria-label="Diagram" className="max-h-full max-w-full overflow-auto rounded-card border border-hair bg-panel p-4 shadow-overlay" data-testid="media-lightbox-diagram">
+                    <img src={item.url} alt="Diagram" style={{ width: item.width }} className="block h-auto max-w-none" />
+                </div>
+            );
         default:
             return <ImagePreview item={item} />;
     }
@@ -179,7 +186,7 @@ export function MediaLightbox({
         >
             <div className="flex h-full flex-col" onClick={closeOnBackdrop}>
                 <div className="flex shrink-0 items-center justify-end gap-2 p-3" onClick={closeOnBackdrop}>
-                    {(item.downloadUrl ?? item.kind !== 'image') && (
+                    {(item.downloadUrl ?? (item.kind !== 'image' && item.kind !== 'diagram')) && (
                         <a
                             href={item.downloadUrl ?? item.url}
                             download={item.downloadName ?? ''}

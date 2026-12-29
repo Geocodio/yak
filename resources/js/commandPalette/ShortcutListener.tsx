@@ -28,7 +28,7 @@ export function ShortcutListener({ hasAsk }: { hasAsk: boolean }) {
 
         const onKeyDown = (event: KeyboardEvent) => {
             const modified = modifierShortcut(event);
-            // While Ask Yak is off the key stays with the browser.
+            // On a page without Ask Yak the key stays with the browser.
             if (modified !== null && (modified !== 'askYak' || hasAsk)) {
                 event.preventDefault();
                 if (event.repeat) {

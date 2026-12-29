@@ -41,7 +41,7 @@ it('saves the new-thread page with Linear tickets', function (): void {
         $client->shouldReceive('ticketsOrFail')->andReturn([
             'person' => 'Jane Cooper',
             'urlKey' => 'acme',
-            'hasMore' => false,
+            'cutOff' => [],
             'teams' => [
                 ['key' => 'ENG', 'name' => 'Engineering', 'hasCycles' => true, 'active' => ['label' => 'Cycle 9', 'endsAt' => '2026-03-05T12:00:00Z'], 'next' => ['label' => 'Cycle 10', 'startsAt' => '2026-03-05T12:00:00Z']],
                 ['key' => 'WEB', 'name' => 'Website', 'hasCycles' => true, 'active' => ['label' => 'Cycle 9', 'endsAt' => '2026-03-05T12:00:00Z'], 'next' => null],

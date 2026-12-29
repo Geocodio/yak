@@ -255,16 +255,19 @@ it('sends a stop to the person who armed it by Slack direct message', function (
     Http::assertSent(fn (HttpRequest $request): bool => str_contains($request->url(), 'chat.postMessage') && $request['channel'] === 'U123' && str_contains($request['text'], 'Holding the merge of #598: tests failed. Address it first?'));
 })->with(['team', 'private']);
 
-it('names nothing from a private thread in the email about a stop', function () {
+it('says in the email what stopped the merge of a private thread, unless it read a sensitive connection', function (bool $isSensitive) {
     $world = armedMergeWorld();
+    $isSensitive && readsSensitiveConnection($world['thread']);
     $world['thread']->forceFill(['visibility' => 'private'])->save();
     $world['user']->forceFill(['direct_messages_enabled' => false])->save();
     $armed = armIt($world);
     Http::fake(['api.github.com/graphql' => Http::response(armedMergePullRequest([], [armedMergeCheck('tests', 'COMPLETED', 'FAILURE')]))]);
-    Mail::shouldReceive('raw')->once()->withArgs(fn (string $text): bool => $text === 'A merge you asked Yak for needs you. ' . route('threads.show', $world['thread']));
+    Mail::shouldReceive('raw')->once()->withArgs(fn (string $text): bool => $isSensitive
+        ? $text === 'A merge you asked Yak for needs you. ' . route('threads.show', $world['thread'])
+        : str_contains($text, 'tests failed'));
 
     runArmedCheck($armed);
-});
+})->with(['private' => false, 'sensitive' => true]);
 
 it('waits for the next push, pins to it, and ignores what was said before it', function () {
     $world = armedMergeWorld();
@@ -302,7 +305,8 @@ it('keeps the thread open when somebody merges on GitHub before the armed merge 
     Http::fake(['api.github.com/graphql' => Http::response(armedMergePullRequest(['state' => 'MERGED']))]);
 
     if ($isCheckedFirst) {
-        expect(runArmedCheck($armed)->reason)->toBe('merged_elsewhere');
+        expect(runArmedCheck($armed)->reason)->toBe('merged_elsewhere')
+            ->and($world['row']->refresh()->merged_by_user_id)->toBe($world['user']->id);
     }
 
     app(RecordPullRequestOutcome::class)->record($world['row']->pull_request_url, merged: true);
@@ -313,6 +317,21 @@ it('keeps the thread open when somebody merges on GitHub before the armed merge 
     'the check comes first' => [true, true, true],
     'no choice' => [false, null, false],
 ]);
+
+it('leaves the row to a person who merges in Yak while GitHub answers the check', function () {
+    $world = armedMergeWorld();
+    $other = User::factory()->create();
+    $armed = app(ArmedMerges::class)->arm($world['thread'], $world['row'], $world['user'], 'abc123def', null, 'menu', keepsOpen: true);
+    Http::fake(['api.github.com/graphql' => function () use ($world, $other) {
+        ThreadRepository::query()->whereKey($world['row']->id)->update(['merged_by_user_id' => $other->id]);
+
+        return Http::response(armedMergePullRequest(['state' => 'MERGED']));
+    }]);
+
+    expect(runArmedCheck($armed)->reason)->toBe('merged_elsewhere')
+        ->and($world['row']->refresh()->merged_by_user_id)->toBe($other->id)
+        ->and($world['row']->merge_keeps_open)->toBeNull();
+});
 
 it('ends a merge that waits for the person when its pull request ends, so its choice does not reach the next one', function (string $state) {
     $world = armedMergeWorld(['last_pushed_sha' => 'abc123def']);

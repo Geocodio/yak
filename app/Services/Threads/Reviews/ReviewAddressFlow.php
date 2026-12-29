@@ -147,7 +147,8 @@ class ReviewAddressFlow
 
             // The loop's own turn takes only what the loop would: nothing a person took off or must answer first.
             if (ReviewLoop::isFixTurn($run) && ($row = ThreadRepository::query()->where('thread_id', $thread->id)->where('pull_request_url', $prUrl)->first()) !== null) {
-                $allowed = [...$before->pluck('item_key')->all(), ...array_column(app(ReviewLoop::class)->itemsToFix($row), 'key')];
+                $loop = app(ReviewLoop::class);
+                $allowed = [...$before->pluck('item_key')->all(), ...array_column($loop->fixableItems($row, $loop->itemsToFix($row)), 'key')];
                 $fresh = array_values(array_filter($fresh, fn (array $item): bool => in_array($item['key'], $allowed, true)));
             }
 

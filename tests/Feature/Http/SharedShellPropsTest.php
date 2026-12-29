@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\CoOwnerRequestStatus;
+use App\Enums\TaskStatus;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\CoOwnerRequest;
 use App\Models\Thread;
@@ -11,55 +12,57 @@ use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(fn () => $this->withoutVite());
 
-test('shares the mine list and needsYouCount', function () {
-    $user = User::factory()->create(['has_seen_setup_card_at' => now()]);
+it('shares the person, their threads, the counts and the upload limits', function () {
+    $user = User::factory()->create(['name' => 'Priya Nair', 'has_seen_setup_card_at' => now()]);
     $thread = Thread::factory()->create(['created_by_user_id' => $user->id]);
+    Thread::factory()->private()->create(['title' => 'Secret plan']);
+    YakTask::factory()->create(['status' => TaskStatus::Running]);
+    YakTask::factory()->create(['status' => TaskStatus::Success]);
+    config(['yak.attachments.max_files' => 3, 'yak.attachments.max_file_kb' => 2]);
 
-    $this->actingAs($user)->get(route('threads.log'))
-        ->assertInertia(fn (Assert $page) => $page
-            ->where('threadList.threads.0.id', $thread->public_id)
-            ->where('nav.needsYouCount', 0)
-            ->has('nav.activeTaskCount'));
-});
-
-test('does not share a private thread of another user', function () {
-    $user = User::factory()->create(['has_seen_setup_card_at' => now()]);
-    $secret = Thread::factory()->private(User::factory()->create())->create(['title' => 'Secret plan']);
-
-    $response = $this->actingAs($user)->get(route('threads.log'));
+    $response = $this->actingAs($user)->get(route('threads.log'))->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('auth.user', ['id' => $user->id, 'name' => 'Priya Nair', 'email' => $user->email, 'initials' => 'PN', 'isAdmin' => false])
+        ->has('threadList.threads', 1)
+        ->where('threadList.threads.0.id', $thread->public_id)
+        ->where('nav.needsYouCount', 0)
+        ->where('nav.activeTaskCount', 1)
+        ->where('attachmentLimits', ['maxFiles' => 3, 'maxFileBytes' => 2048])
+        ->where('flash.success', null)
+        ->where('flash.id', null)
+        ->where('embed', null)
+        ->whereNot('operationsPanel', null));
 
     expect($response->getContent())->not->toContain('Secret plan');
-    $response->assertInertia(fn (Assert $page) => $page->where('threadList.threads', []));
+    $this->get(route('threads.new'))->assertInertia(fn (Assert $page) => $page->where('operationsPanel', null));
 });
 
-test('guests get null', function () {
+it('shares nothing about people or threads with a guest', function () {
     $shared = (new HandleInertiaRequests)->share(Request::create('/login'));
 
-    expect($shared['threadList']())->toBeNull()
-        ->and($shared['nav']()['needsYouCount'])->toBe(0);
+    expect($shared['auth']['user'])->toBeNull()
+        ->and(value($shared['setup']))->toBeNull()
+        ->and($shared['threadList']())->toBeNull()
+        ->and($shared['nav']())->toBe(['activeTaskCount' => 0, 'needsYouCount' => 0]);
 });
 
-test('the header count is the shared needs-you count, threads plus tasks', function () {
+it('counts the threads and tasks that need the person in the header', function () {
     $user = User::factory()->create(['has_seen_setup_card_at' => now()]);
     needyTask($user, 'Retry failed uploads', Thread::factory()->create(['created_by_user_id' => $user->id]));
     needyTask($user, 'Pick a retry policy');
 
-    $this->actingAs($user)->get(route('threads.log'))
-        ->assertInertia(fn (Assert $page) => $page->where('nav.needsYouCount', 2));
+    $this->actingAs($user)->get(route('threads.log'))->assertInertia(fn (Assert $page) => $page->where('nav.needsYouCount', 2));
 });
 
-test('a task inside an open thread is counted once in the header', function () {
+it('counts a task inside an open thread once', function () {
     ['user' => $user] = needsYouWorld();
 
-    $this->actingAs($user)->get(route('threads.log'))
-        ->assertInertia(fn (Assert $page) => $page->where('nav.needsYouCount', 5));
+    $this->actingAs($user)->get(route('threads.log'))->assertInertia(fn (Assert $page) => $page->where('nav.needsYouCount', 5));
 });
 
-test('shares a needsYouCount of one for a co-owner request on a task with an open thread', function () {
+it('counts a co-owner request once for the person who was asked', function () {
     $user = User::factory()->create(['has_seen_setup_card_at' => now()]);
     $task = YakTask::factory()->awaitingCoOwner()->create(['repo' => 'Acme/acme']);
     CoOwnerRequest::factory()->create(['task_id' => $task->id, 'asked_user_ids' => [$user->id], 'status' => CoOwnerRequestStatus::Pending]);
 
-    $this->actingAs($user)->get(route('threads.log'))
-        ->assertInertia(fn (Assert $page) => $page->where('nav.needsYouCount', 1));
+    $this->actingAs($user)->get(route('threads.log'))->assertInertia(fn (Assert $page) => $page->where('nav.needsYouCount', 1));
 });

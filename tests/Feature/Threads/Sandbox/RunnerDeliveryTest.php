@@ -14,6 +14,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Tests\Support\FakeSandboxManager;
@@ -32,6 +33,10 @@ class DeliverySandbox extends FakeSandboxManager
     public bool $pushFails = false;
 
     public bool $runnerIntact = true;
+
+    public bool $isStopped = false;
+
+    public bool $stopsAfterPush = false;
 
     /** @var list<bool> whether the container's delivery lock was held at each check and push */
     public array $lockHeld = [];
@@ -52,6 +57,12 @@ class DeliverySandbox extends FakeSandboxManager
 
     public function run(string $containerName, string $command, ?int $timeout = null, bool $asRoot = false, ?string $input = null, ?callable $output = null, array $env = []): ProcessResult
     {
+        if ($this->isStopped) {
+            $this->commands[] = $command;
+
+            return Process::result('', 'Error: Instance is not running', 1);
+        }
+
         if (str_contains($command, '.deps-version 2>/dev/null')) {
             $this->commands[] = $command;
             $this->recordLock($containerName);
@@ -82,7 +93,9 @@ class DeliverySandbox extends FakeSandboxManager
 
         $this->recordLock($containerName);
 
+        // Incus also pushes files into a stopped container, so a push never fails for that.
         $this->pushed[] = "{$containerName}:{$remotePath}";
+        $this->isStopped = $this->isStopped || $this->stopsAfterPush;
     }
 }
 
@@ -198,6 +211,25 @@ it('logs and reports a failed push instead of throwing, and tries again next tim
     expect($reported)->toBe(['incus file push failed'])
         ->and(Cache::get('runner-delivery:yak-thread-1'))->toBeNull();
 });
+
+it('leaves a stopped sandbox to recovery without a report, and delivers once it runs', function (bool $stopsAfterPush, int $pushes) {
+    Exceptions::fake();
+    $this->sandbox->isStopped = ! $stopsAfterPush;
+    $this->sandbox->stopsAfterPush = $stopsAfterPush;
+
+    expect($this->delivery->ensure('yak-thread-1'))->toBeFalse()
+        ->and($this->sandbox->pushed)->toHaveCount($pushes)
+        ->and($this->sandbox->commandsMatching('test -d /opt/yak-runner/node_modules'))->toBe([]);
+    Exceptions::assertNothingReported();
+
+    $this->sandbox->isStopped = $this->sandbox->stopsAfterPush = false;
+
+    expect($this->delivery->ensure('yak-thread-1'))->toBeTrue()
+        ->and(Cache::get('runner-delivery:yak-thread-1'))->toBe('dep111:src111');
+})->with([
+    'stopped before the check' => [false, 0],
+    'stopped before the unpack' => [true, 2],
+]);
 
 it('does nothing when the image carries no bundle', function () {
     config(['yak.sandbox.runner_bundle_path' => $this->bundle . '/missing']);
