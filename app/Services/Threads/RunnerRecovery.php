@@ -15,6 +15,7 @@ use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
+use App\Services\ClaudeAccounts\ClaudeApiError;
 use App\Services\Threads\Holds\SettingsBaseline;
 use App\YakPromptBuilder;
 use Carbon\CarbonImmutable;
@@ -35,12 +36,18 @@ class RunnerRecovery
     /** The intent of a message Yak re-sends to a restarted runner; the conversation does not show it as a request. */
     public const INTENT = 'recovery';
 
+    /** How long a turn waits before each new try while Claude's API does not answer. After the last one the turn fails. */
+    private const array CLAUDE_WAIT_MINUTES = [5, 10, 20];
+
     private const OUT_OF_MEMORY_RESTART_SECONDS = 300;
 
     public const CONTINUATION_TEXT = 'Yak restarted while you were working. Continue the task from where you left off.';
 
     /** The runner error recorded when Yak's auth proxy refuses the sandbox's placeholder. */
     public const REFUSED_CREDENTIALS = "Yak's auth proxy refused the sandbox's Claude credentials";
+
+    /** The cause of a `claude_wait` that was no outage: Yak gave the session a new connection to Claude. */
+    public const RECONNECTED = 'reconnected';
 
     /** The runner error recorded when a restart needs the default branch's settings file and GitHub does not answer. */
     public const NO_BASELINE = 'The settings could not be read from GitHub';
@@ -88,7 +95,9 @@ class RunnerRecovery
             return;
         }
 
-        $isOverCap = (int) $run->getAttribute('restart_count') >= (int) config('yak.threads.runner_restart_cap');
+        // The runner did not break, so the restart after a wait for Claude neither needs nor uses one of the turn's restarts.
+        $isAfterWait = ($run->claude_wait['retryAt'] ?? null) !== null;
+        $isOverCap = ! $isAfterWait && (int) $run->getAttribute('restart_count') >= (int) config('yak.threads.runner_restart_cap');
 
         if ($isOverCap) {
             $kill = $this->memory->newOutOfMemoryKill($thread);
@@ -116,6 +125,13 @@ class RunnerRecovery
             return;
         }
 
+        if ($isAfterWait) {
+            // The wait was silent, and `yak:reap-orphaned-tasks` must count from the new start.
+            $run->task?->touch();
+            $run->forceFill(['claude_wait' => [...(array) $run->claude_wait, 'retryAt' => null]])->save();
+            $events[] = fn () => ThreadPageRevision::bump($thread->id);
+        }
+
         $kill = $this->memory->newOutOfMemoryKill($thread);
 
         if ($kill !== null) {
@@ -131,7 +147,7 @@ class RunnerRecovery
             return;
         }
 
-        $this->restartRunner($thread, $run, $account, null, $events, countsTowardCap: true);
+        $this->restartRunner($thread, $run, $account, null, $events, countsTowardCap: ! $isAfterWait);
     }
 
     /**
@@ -172,7 +188,91 @@ class RunnerRecovery
             return;
         }
 
+        if ($run->claude_wait === null) {
+            $run->forceFill(['claude_wait' => ['cause' => self::RECONNECTED, 'since' => now()->toIso8601String(), 'waits' => 0, 'retryAt' => null]])->save();
+        }
+
         $this->recover($thread, $events);
+    }
+
+    /**
+     * Claude's API did not answer, also not after the tries Claude Code makes by itself. The turn stays open without a
+     * runner, and recoverDue() resumes its session after the wait. After the last wait the turn fails.
+     *
+     * @param  list<object>  $events
+     */
+    public function waitForClaude(Thread $thread, TaskRun $run, ClaudeApiError $error, array &$events): void
+    {
+        $this->commands->kill($thread);
+        $wait = $run->claude_wait;
+        $isSameOutage = $wait !== null && $wait['cause'] !== self::RECONNECTED;
+        $since = $isSameOutage ? $wait['since'] : now()->toIso8601String();
+        $waits = $isSameOutage ? $wait['waits'] : 0;
+        $minutes = self::CLAUDE_WAIT_MINUTES[$waits] ?? null;
+
+        if ($minutes === null) {
+            $duration = self::minutes((int) CarbonImmutable::parse($since)->diffInMinutes(now(), true));
+            $this->fail($thread, $run, [
+                'category' => 'claude_unavailable',
+                'summary' => "{$error->pastProblem()} for {$duration}, and Yak tried again {$waits} times. {$error->whoseFault()}",
+                'detail' => is_string($run->last_result_event['result'] ?? null) ? $run->last_result_event['result'] : $error->problem(),
+            ], $events);
+
+            return;
+        }
+
+        // The turn keeps its place on the account during the wait, but no runner is left that needs the key.
+        $this->commands->revokePlaceholder($thread);
+        $retryAt = now()->addMinutes($minutes);
+        $run->forceFill(['claude_wait' => ['cause' => $error->value, 'since' => $since, 'waits' => $waits + 1, 'retryAt' => $retryAt->toIso8601String()]])->save();
+        $thread->forceFill(['runner_state' => RunnerState::None, 'runner_restart_at' => $retryAt]);
+        app(ThreadAgents::class)->failRunning($thread, $events);
+        $events[] = fn () => ThreadPageRevision::bump($thread->id);
+    }
+
+    /**
+     * Claude writes again after a wait or a new connection: the thread says so once, where the pause was.
+     *
+     * @param  list<object>  $events
+     */
+    public function claudeIsBack(Thread $thread, TaskRun $run, array &$events): void
+    {
+        $wait = $run->claude_wait;
+
+        if ($wait === null) {
+            return;
+        }
+
+        $run->forceFill(['claude_wait' => null])->save();
+        $payload = ['cause' => $wait['cause'], 'seconds' => (int) CarbonImmutable::parse($wait['since'])->diffInSeconds(now(), true)];
+        $events[] = fn () => app(ThreadEventPublisher::class)->append($thread->id, 'claude.back', $payload);
+    }
+
+    /** Ends the wait of a turn now; the driver starts the runner at its next tick. False when nothing waits. */
+    public function tryClaudeNow(Thread $thread): bool
+    {
+        return DB::transaction(function () use ($thread): bool {
+            $locked = Thread::query()->lockForUpdate()->findOrFail($thread->id);
+            $run = ThreadTurns::runningTurn($locked);
+
+            $wait = $run?->claude_wait;
+
+            // A second click finds the try already due.
+            if ($run === null || ($wait['retryAt'] ?? null) === null || ! CarbonImmutable::parse($wait['retryAt'])->isFuture()) {
+                return false;
+            }
+
+            // A try that a person asked for uses none of the automatic waits: when it fails too, the wait it cut short comes again.
+            $run->forceFill(['claude_wait' => [...$wait, 'waits' => max(0, $wait['waits'] - 1), 'retryAt' => now()->toIso8601String()]])->save();
+            $locked->forceFill(['runner_restart_at' => now()])->save();
+
+            return true;
+        });
+    }
+
+    private static function minutes(int $minutes): string
+    {
+        return $minutes === 1 ? '1 minute' : "{$minutes} minutes";
     }
 
     /**
