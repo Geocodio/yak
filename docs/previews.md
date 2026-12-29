@@ -132,7 +132,7 @@ Each deployment's page has a timestamped activity log. Every command Yak runs in
 
 ## Running copies for a review
 
-A running copy is a sandbox with the code of a pull request for one reviewer. It opens at a case that shows the change, with made-up data that Yak prepared. The review page shows it. Until that page exists, this is off: turn it on with `YAK_REVIEW_APP_ENABLED=true`.
+A running copy is a sandbox with the code of a pull request for one reviewer. It opens at a case that shows the change, with made-up data that Yak prepared. The review page shows it. Until that page exists, this is off: turn it on with `YAK_REVIEW_APP_ENABLED=true`. Turn on the Ansible variable `yak_thread_app_notes` too, which is off by default, and run the playbook. It puts the script in the app that takes the steps of a case and lets a reviewer ask about a place. Without it, a case opens at its page, but Yak cannot take its steps there.
 
 - **One copy per person.** Two people who review the same pull request never see each other's data. The address of a copy opens only for its own person.
 - **The same start as a branch deployment.** A copy uses the repository's template and `.yak/preview.yml`, and gets no more access than a branch deployment. Yak is told to keep mail inside the sandbox, and shows a mail as a case of its own. There is no separate mailbox page.
@@ -144,7 +144,7 @@ Yak runs only pull requests from the repository itself, by people who can write 
 
 ### Cases
 
-Yak picks up to 5 cases when it has reviewed the pull request, and again after new commits. A case is a page, an API request, a command, an email or a test run, with the commands that make its data. Yak runs every case twice in a row and shows only the ones that were right both times. Before each case, the data goes back to how it was when the copy started, so a case also works after you changed things by hand.
+Yak picks up to 5 cases when it has reviewed the pull request, and again after new commits. A case is a page, an API request, a command, an email or a test run, with the commands that make its data. Yak runs every case twice in a row and shows only the ones that were right both times. Before each case, the data goes back to how it was when the copy started, so a case also works after you changed things by hand. If you used the app before Yak had any case ready, the copy starts over once, at the first case you pick.
 
 A reviewer can describe a case in words. Only that person sees it.
 
