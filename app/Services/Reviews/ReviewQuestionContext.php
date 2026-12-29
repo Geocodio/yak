@@ -28,7 +28,7 @@ class ReviewQuestionContext
 
     private const int ISSUES = 5;
 
-    public function __construct(private readonly AppService $github, private readonly IssueFetcher $issues, private readonly ConnectionAccess $access, private readonly LinearIssueClient $linear, private readonly LinearTickets $tickets) {}
+    public function __construct(private readonly AppService $github, private readonly IssueFetcher $issues, private readonly ConnectionAccess $access, private readonly LinearIssueClient $linear, private readonly LinearTickets $tickets, private readonly ReviewIssues $shown) {}
 
     /**
      * @param  string|null  $place  where the question was asked; its issue is read too
@@ -48,7 +48,7 @@ class ReviewQuestionContext
             $this->block('description', $this->numbered($body)),
         ];
 
-        foreach ($this->issuesFor($person, $pullRequest, $place) as $identifier) {
+        foreach ($this->issuesFor($person, $repository, $number, $pullRequest, $place) as $identifier) {
             $issue = $this->issues->fetchWithComments($identifier);
 
             if ($issue !== null) {
@@ -79,7 +79,7 @@ class ReviewQuestionContext
      * @param  array<string, mixed>  $pullRequest
      * @return list<string>
      */
-    private function issuesFor(User $person, array $pullRequest, ?string $place): array
+    private function issuesFor(User $person, Repository $repository, int $number, array $pullRequest, ?string $place): array
     {
         if (LinearOauthConnection::active() === null || ! $this->mayReadLinear($person)) {
             return [];
@@ -90,7 +90,7 @@ class ReviewQuestionContext
         $asked = $place === null ? null : ReviewPlace::parse($place);
 
         return array_values(array_filter(
-            array_slice(array_values(array_unique([...($asked?->kind === 'issue' ? [(string) $asked->subject] : []), ...$found])), 0, self::ISSUES),
+            array_slice(array_values(array_unique([...($asked?->kind === 'issue' ? [(string) $asked->subject] : []), ...$this->shown->ofThreads($person, $repository, $number, isSharedOnly: true), ...$found])), 0, self::ISSUES),
             function (string $identifier) use ($person): bool {
                 $issue = $this->linear->lookup($identifier)->snapshot;
 

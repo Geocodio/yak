@@ -9,6 +9,7 @@ use App\Enums\AskFailure;
 use App\Enums\AskMessageState;
 use App\Enums\ConnectionAccess;
 use App\Enums\ConnectionKind;
+use App\Enums\ThreadVisibility;
 use App\Jobs\Ask\AdvanceAskJob;
 use App\Jobs\Ask\AnswerAskToolCallJob;
 use App\Jobs\Ask\PrepareAskSandboxJob;
@@ -17,6 +18,9 @@ use App\Models\AskSandbox;
 use App\Models\Connection;
 use App\Models\LinearOauthConnection;
 use App\Models\Repository;
+use App\Models\Thread;
+use App\Models\ThreadLinearIssue;
+use App\Models\ThreadRepository;
 use App\Models\User;
 use Illuminate\Contracts\Queue\Job;
 use Illuminate\Support\Facades\Http;
@@ -268,3 +272,20 @@ test('a long selection is quoted whole, so its lines can still be counted', func
 
     expect(askReviewQuestion($this, with: ['quote' => $quote])->review_quote)->toBe($quote);
 });
+
+test('an issue linked to the thread of the pull request is read, but not one of a private thread', function (ThreadVisibility $visibility, bool $isRead): void {
+    $this->mock(LinearIssueClient::class, function ($mock): void {
+        $mock->shouldReceive('ticketsOfPullRequestOrFail')->andReturn([]);
+        $mock->shouldReceive('lookup')->andReturn(LinearIssueLookup::found(LinearIssueSnapshot::fromGraphql(['id' => 'uuid', 'identifier' => 'ABC-12', 'title' => 'Reminders', 'url' => 'https://linear.app/x/issue/ABC-12', 'team' => ['id' => 't', 'key' => 'ABC', 'visibility' => 'public']])));
+    });
+    $thread = Thread::factory()->create(['created_by_user_id' => $this->person->id, 'visibility' => $visibility]);
+    ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/widgets', 'pull_request_number' => 7]);
+    ThreadLinearIssue::factory()->create(['thread_id' => $thread->id, 'identifier' => 'ABC-12']);
+
+    askReviewQuestion($this);
+
+    expect(str_contains(askCommandsTo(askSessionOf($this->person), 'turn')[0]['text'], 'Make it the morning.'))->toBe($isRead);
+})->with([
+    'a team thread' => [ThreadVisibility::Team, true],
+    'a private thread' => [ThreadVisibility::Private, false],
+]);
