@@ -944,7 +944,8 @@ class ThreadSandbox
     private function recordDestroyed(Thread $thread): void
     {
         foreach ($this->sharing($thread) as $sharer) {
-            $this->streams->unregister(ThreadChannel::for($sharer));
+            // The container is gone, so the row has to say that also when a channel stays behind.
+            rescue(fn () => $this->streams->unregister(ThreadChannel::for($sharer)));
         }
 
         $this->record($thread, ThreadSandboxState::Destroyed, ['sandbox_host' => null, 'sandbox_ip' => null, 'runner_state' => RunnerState::None]);

@@ -26,6 +26,7 @@ use App\Services\Stacks\ChildAwakeLimit;
 use App\Services\Threads\AuthProxyPlaceholders;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\FakeBrokerStreams;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadActions;
 use App\Services\Threads\ThreadCloser;
@@ -36,6 +37,7 @@ use App\Services\Threads\WarmSandboxes;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
@@ -490,6 +492,29 @@ test('a destroyed sandbox leaves its server, its channel and its placeholder beh
     $thread->update(['sandbox_state' => ThreadSandboxState::Running]);
     expect(app(AuthProxyPlaceholders::class)->resolve($placeholder, '10.101.0.5'))->toBeNull();
 })->with(['a runner' => ['runner-1', '@runner-1'], 'the main server' => [null, '']]);
+
+test('a sandbox that is gone is recorded as gone when a channel cannot be cleared', function (): void {
+    $thread = runningOn('runner-1', ['sandbox_state' => ThreadSandboxState::Stopped]);
+    $child = Thread::factory()->child($thread)->create(['kind' => ThreadKind::Research, 'sandbox_container' => $thread->sandbox_container, 'sandbox_host' => 'runner-1', 'sandbox_state' => ThreadSandboxState::Stopped]);
+    $streams = Mockery::mock(FakeBrokerStreams::class)->makePartial();
+    $cleared = [];
+    $streams->shouldReceive('unregister')->twice()->andReturnUsing(function (string $channel) use (&$cleared): void {
+        $cleared[] = $channel;
+
+        if (count($cleared) === 1) {
+            throw new RuntimeException('Redis went away.');
+        }
+    });
+    app()->instance(BrokerStreams::class, $streams);
+    Exceptions::fake();
+
+    app(ThreadSandbox::class)->destroy($thread);
+
+    Exceptions::assertReported(fn (RuntimeException $failure): bool => $failure->getMessage() === 'Redis went away.');
+    expect($cleared)->toEqualCanonicalizing(["threads:{$thread->id}@runner-1", "threads:{$child->id}@runner-1"])
+        ->and($thread->refresh()->only('sandbox_state', 'sandbox_host'))->toBe(['sandbox_state' => ThreadSandboxState::Destroyed, 'sandbox_host' => null])
+        ->and($child->refresh()->only('sandbox_state', 'sandbox_host'))->toBe(['sandbox_state' => ThreadSandboxState::Destroyed, 'sandbox_host' => null]);
+});
 
 test('a sandbox that is kept keeps its server and its channel', function (): void {
     $thread = runningOn('runner-1');
