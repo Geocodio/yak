@@ -65,6 +65,23 @@ test('a case that is not right twice in a row is dropped', function (): void {
         ->and(array_map(fn (array $run): string => $run['case']['name'] ?? $run['action'], $this->caseRuns))->toBe(['save', 'Lucky once', 'Lucky once', 'Right', 'Right']);
 });
 
+test('slow cases never cost the ones that are right', function (): void {
+    $this->caseAnswers['Slow'] = function (array $input): array {
+        $input['isBase'] ? $this->statusBefore = ReviewCaseSet::query()->sole()->status : $this->travel(1600)->seconds();
+
+        return ['output' => 'done', 'exitCode' => 0];
+    };
+
+    $set = pickReviewCases($this, [
+        ['name' => 'Slow', 'kind' => 'command', 'command' => 'php artisan slow', 'expect' => ['done']],
+        ['name' => 'Too late', 'kind' => 'command', 'command' => 'php artisan late', 'expect' => ['done']],
+    ]);
+
+    expect(array_column($set->plan['cases'], 'name'))->toBe(['Slow'])
+        ->and($this->statusBefore)->toBe('ready')
+        ->and($set->plan['cases'][0]['before']['output'])->toBe('done');
+});
+
 test('a command has the answer of the old code next to the new one', function (): void {
     $this->caseAnswers['Dry run'] = fn (array $input): array => ['output' => $input['isBase'] ? 'would mail 0 people' : 'would mail 2 people', 'exitCode' => 0];
 

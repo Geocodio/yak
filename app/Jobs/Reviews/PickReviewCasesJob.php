@@ -64,9 +64,10 @@ class PickReviewCasesJob extends ReviewSandboxJob
             throw new RuntimeException($lastError ?? 'Yak found no case that shows this change.');
         }
 
-        $plan['cases'] = $this->withBefore($runner, $repository, $set, $plan);
+        // The cases are right already, so a timeout below costs only the answers of the old code.
         $set->update(['plan' => $plan, 'status' => 'ready', 'error' => null]);
         app(ReviewCasePicking::class)->showIn($set);
+        $set->update(['plan' => [...$plan, 'cases' => $this->withBefore($runner, $repository, $set, $plan)]]);
 
         return count($plan['cases']) . ' ' . Str::plural('case', count($plan['cases'])) . " for PR #{$set->pr_number}";
     }
@@ -91,6 +92,13 @@ class PickReviewCasesJob extends ReviewSandboxJob
         }
 
         foreach ($plan['cases'] as $case) {
+            // The most important cases come first, and the ones that are right must be saved before the time is over.
+            if ($right !== [] && $this->secondsLeft() < 2 * (int) config('yak.review_app.case_timeout_seconds') + 60) {
+                TaskLogger::warning($this->task, 'No time was left to run every case', ['case' => $case['name']]);
+
+                break;
+            }
+
             $error = ! $hasApp && in_array($case['kind'], ['page', 'request'], true) ? 'The app does not run.' : null;
             $result = null;
 

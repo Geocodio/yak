@@ -230,7 +230,7 @@ abstract class ReviewSandboxJob implements ShouldBeUnique, ShouldQueue
             prompt: $prompt,
             systemPrompt: YakPromptBuilder::systemPrompt($this->task),
             containerName: $this->container,
-            timeoutSeconds: max(300, $this->timeout - self::AFTER_AGENT_SECONDS - (now()->getTimestamp() - $this->startedAt)),
+            timeoutSeconds: max(300, $this->secondsLeft() - self::AFTER_AGENT_SECONDS),
             maxBudgetUsd: (float) config('yak.max_budget_per_task'),
             maxTurns: (int) config('yak.max_turns'),
             model: (string) config('yak.default_model'),
@@ -253,6 +253,12 @@ abstract class ReviewSandboxJob implements ShouldBeUnique, ShouldQueue
         }
 
         return $result;
+    }
+
+    /** Before the worker stops this job. */
+    protected function secondsLeft(): int
+    {
+        return $this->timeout - (now()->getTimestamp() - $this->startedAt);
     }
 
     protected function inWorkspace(string $command, int $timeoutSeconds): ProcessResult
