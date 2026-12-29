@@ -5,6 +5,8 @@ use App\Channels\GitHub\GitHubUserTokens;
 use App\Channels\Linear\IssueFetcher;
 use App\Enums\AskFailure;
 use App\Enums\AskMessageState;
+use App\Enums\ConnectionAccess;
+use App\Enums\ConnectionKind;
 use App\Jobs\Ask\AdvanceAskJob;
 use App\Jobs\Ask\AnswerAskToolCallJob;
 use App\Jobs\Ask\PrepareAskSandboxJob;
@@ -12,6 +14,7 @@ use App\Jobs\Reviews\AddReviewCommentJob;
 use App\Models\ActionRun;
 use App\Models\AskMessage;
 use App\Models\AskSandbox;
+use App\Models\Connection;
 use App\Models\Repository;
 use App\Models\User;
 use Illuminate\Contracts\Queue\Job;
@@ -234,4 +237,17 @@ test('a pull request that Yak cannot read fails its question and lets the next o
 
     expect($question->refresh()->failure)->toBe(AskFailure::PullRequestUnreadable)
         ->and($next->refresh()->state)->toBe(AskMessageState::Running);
+});
+
+test('a person whom the Linear connection leaves out gets no issue', function (): void {
+    $linear = Connection::factory()->create(['kind' => ConnectionKind::Linear, 'access' => ConnectionAccess::Chosen, 'is_sensitive' => true]);
+
+    askAboutReview($this);
+    $without = askCommandsTo(askSessionOf($this->person), 'turn')[0]['text'];
+    $linear->users()->attach($this->person);
+    askClaudeSays(askSessionOf($this->person), askClaudeAnswers('One.'));
+    askAboutReview($this);
+
+    expect($without)->not->toContain('Make it the morning.')
+        ->and(askCommandsTo(askSessionOf($this->person), 'turn')[0]['text'])->toContain('Make it the morning.');
 });
