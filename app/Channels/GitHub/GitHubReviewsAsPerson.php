@@ -142,26 +142,29 @@ class GitHubReviewsAsPerson
      * The person's own pending review with its comments; null when they have none. GitHub shows nobody the pending review of
      * somebody else.
      *
-     * @return array{pullRequestId: string, headSha: string, reviewId: ?string, comments: list<array{id: string, path: string, body: string}>}|null null when GitHub has no such pull request
+     * @return array{pullRequestId: string, headSha: string, reviewId: ?string, comments: list<array{id: string, path: string, side: 'new'|'old', line: ?int, startLine: ?int, body: string}>}|null null when GitHub has no such pull request
      *
      * @throws GitHubNeedsToken
      * @throws GitHubRequestFailed
      */
     public function pendingReview(User $user, string $repoFullName, int $number): ?array
     {
-        $found = $this->github->ask($user, 'query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { id headRefOid reviews(first: 1, states: [PENDING]) { nodes { id comments(first: 100) { nodes { id path body } } } } } } }', $this->variables($repoFullName, $number), 'repository.pullRequest');
+        $variables = $this->variables($repoFullName, $number);
+        // Only the thread of a comment says on which side of the diff it is.
+        $found = $this->github->ask($user, 'query($owner: String!, $name: String!, $number: Int!, $threads: String) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { id headRefOid reviews(first: 1, states: [PENDING]) { nodes { id } } ' . self::THREADS . ' } } }', [...$variables, 'threads' => null], 'repository.pullRequest');
 
         if (! is_array($found)) {
             return null;
         }
 
-        $review = $found['reviews']['nodes'][0] ?? null;
+        $threads = array_map(self::thread(...), [...$found['reviewThreads']['nodes'] ?? [], ...$this->otherPages($user, $variables, 'threads', self::THREADS, $found['reviewThreads']['pageInfo'] ?? [])]);
+        $pending = array_filter($threads, fn (array $thread): bool => $thread['comments'][0]['isPending'] ?? false);
 
         return [
             'pullRequestId' => (string) $found['id'],
             'headSha' => (string) $found['headRefOid'],
-            'reviewId' => $review['id'] ?? null,
-            'comments' => array_values(array_map(fn (array $comment): array => ['id' => (string) $comment['id'], 'path' => (string) $comment['path'], 'body' => (string) $comment['body']], $review['comments']['nodes'] ?? [])),
+            'reviewId' => $found['reviews']['nodes'][0]['id'] ?? null,
+            'comments' => array_values(array_map(fn (array $thread): array => ['id' => $thread['comments'][0]['id'], 'path' => $thread['path'], 'side' => $thread['side'], 'line' => $thread['line'] ?? $thread['originalLine'], 'startLine' => $thread['startLine'], 'body' => $thread['comments'][0]['body']], $pending)),
         ];
     }
 

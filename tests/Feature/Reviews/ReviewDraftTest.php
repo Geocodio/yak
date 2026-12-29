@@ -62,6 +62,15 @@ it('puts a comment on a line into the one pending review on GitHub', function ()
         ]);
 });
 
+it('sends the same words again for another line of the same file', function (): void {
+    foreach (['RIGHT:4', 'RIGHT:9', 'LEFT:9'] as $line) {
+        writeComment('code:' . REVIEWED_FILE . ":{$line}", 'Same here');
+    }
+
+    expect(array_map(fn (array $comment): string => "{$comment['side']}:{$comment['line']}", $this->github->pending['comments']))->toBe(['RIGHT:4', 'RIGHT:9', 'LEFT:9'])
+        ->and(reviewDraft()['draft']['comments'])->toHaveCount(3);
+});
+
 it('uses the pending review a person started on GitHub, and changes and deletes its comments', function (): void {
     $this->github->pending = ['id' => 'PRR_theirs', 'comments' => [
         ['id' => 'PRRC_a', 'path' => REVIEWED_FILE, 'side' => 'RIGHT', 'line' => 4, 'startLine' => null, 'body' => 'From GitHub'],

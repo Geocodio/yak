@@ -229,7 +229,7 @@ final class ReviewDrafts
     }
 
     /**
-     * @param  array{pullRequestId: string, headSha: string, reviewId: ?string, comments: list<array{id: string, path: string, body: string}>}  $onGitHub
+     * @param  array{pullRequestId: string, headSha: string, reviewId: ?string, comments: list<array{id: string, path: string, side: 'new'|'old', line: ?int, startLine: ?int, body: string}>}  $onGitHub
      * @return string|null the pending review, which the first comment starts
      */
     private function pushComment(User $user, string $repoFullName, array $onGitHub, ?string $reviewId, ReviewDraftComment $comment): ?string
@@ -256,12 +256,14 @@ final class ReviewDrafts
             return $reviewId;
         }
 
+        $side = $place->side === 'LEFT' ? 'old' : 'new';
+        $startLine = $comment->start_line === $place->line ? null : $comment->start_line;
         // The answer to an earlier try can be lost: GitHub then has the comment already.
-        $nodeId = array_find($onGitHub['comments'], fn (array $known): bool => $known['path'] === $place->subject && $known['body'] === $comment->body)['id'] ?? null;
+        $nodeId = array_find($onGitHub['comments'], fn (array $known): bool => [$known['path'], $known['side'], $known['line'], $known['startLine'], $known['body']] === [$place->subject, $side, $place->line, $startLine, $comment->body])['id'] ?? null;
 
         if ($nodeId === null) {
             $reviewId ??= $this->github->startReview($user, $onGitHub['pullRequestId']);
-            $nodeId = $this->github->addComment($user, $reviewId, (string) $place->subject, $place->side === 'LEFT' ? 'old' : 'new', (int) $place->line, $comment->start_line, $comment->body);
+            $nodeId = $this->github->addComment($user, $reviewId, (string) $place->subject, $side, (int) $place->line, $startLine, $comment->body);
         }
 
         if ($nodeId === null) {
