@@ -4,7 +4,6 @@ namespace App\Jobs\Reviews;
 
 use App\Contracts\AgentRunner;
 use App\Facades\Prompts;
-use App\Models\Artifact;
 use App\Models\Repository;
 use App\Models\ReviewCaseSet;
 use App\Services\ArtifactPersister;
@@ -45,9 +44,10 @@ class RecordReviewVideoJob extends ReviewSandboxJob
 
         $this->atStep('render');
         SandboxArtifactCollector::collect(app(IncusSandboxManager::class), $this->container, $this->task);
-        $files = SandboxArtifactCollector::exclusive($this->task, fn (): array => ArtifactPersister::persist($this->task));
+        SandboxArtifactCollector::exclusive($this->task, fn (): array => ArtifactPersister::persist($this->task));
 
-        if (! collect($files)->contains(fn (Artifact $file): bool => $file->role === 'manifest')) {
+        // The render needs both, and starts for neither of them alone.
+        if ($this->task->artifacts()->whereIn('role', ['manifest', 'script'])->distinct()->count('role') < 2) {
             throw new RuntimeException('Yak filmed nothing. ' . Str::limit(SecretRedactor::redact($result->resultSummary), 600));
         }
 

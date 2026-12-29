@@ -21,8 +21,13 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Reviews\App\ReviewCasePicking;
 use App\Services\Reviews\App\ReviewCopies;
+use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\Support\FakeAgentRunner;
 
 require_once __DIR__ . '/../../../Support/ReviewCopyHelpers.php';
@@ -242,6 +247,27 @@ test('a video of a pull request from outside Yak shows only in Yak', function ()
     Artifact::factory()->create(['yak_task_id' => $again->id, 'role' => 'cut', 'filename' => 'walkthrough.mp4']);
     $this->getJson('/reviews/acme/widgets/7/app')->assertJsonPath('video.state', 'ready')->assertJsonPath('video.url', route('walkthroughs.video', $again));
 });
+
+test('a recording that no video can be made from fails with a reason', function (array $files, string $state): void {
+    Storage::fake('artifacts');
+    ReviewCopy::factory()->running()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id]);
+    $this->commandAnswers['incus file pull'] = function (string $command) use ($files): ProcessResult {
+        $folder = trim(Str::afterLast($command, ' '), "'") . '/.yak-artifacts';
+        File::makeDirectory($folder);
+        array_map(fn (string $file) => File::put("{$folder}/{$file}", '{}'), $files);
+
+        return Process::result('');
+    };
+    $this->agent->queueResult(new AgentRunResult(sessionId: 's', resultSummary: 'Done.', costUsd: 1.0, numTurns: 3, durationMs: 10, isError: false, rawOutput: ''));
+
+    $task = app(ReviewCasePicking::class)->record($this->repository, 7, REVIEW_HEAD, REVIEW_BASE);
+    app()->call([new RecordReviewVideoJob($task), 'handle']);
+
+    $this->actingAs($this->person)->getJson('/reviews/acme/widgets/7/app')->assertJsonPath('video.state', $state);
+})->with([
+    'only a manifest' => [['manifest.json'], 'failed'],
+    'a manifest and a script' => [['manifest.json', 'script.json'], 'recording'],
+]);
 
 test('the work stops when the pull request is no longer one that Yak may run', function (): void {
     $this->pullRequest['state'] = 'closed';
