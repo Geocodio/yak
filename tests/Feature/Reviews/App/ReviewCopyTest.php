@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Providers\ChannelServiceProvider;
 use App\Services\IncusSandboxManager;
 use App\Services\Repositories\RepositoryPeople;
+use App\Services\Reviews\App\ReviewCasePicking;
 use App\Services\Reviews\App\ReviewCopies;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
@@ -246,6 +247,20 @@ test('a second try after a failure starts over, and a thread can look for the ca
 test('a repository that the person cannot open does not exist here', function (): void {
     $this->actingAs($this->person)->postJson('/reviews/acme/secret/7/app')->assertNotFound();
     $this->getJson('/reviews/acme/secret/7/app')->assertNotFound();
+});
+
+test('while running copies are off, nothing starts and Claude does no work', function (): void {
+    config(['yak.review_app.enabled' => false]);
+    ReviewCaseSet::factory()->ready()->create(['repository_id' => $this->repository->id]);
+
+    $this->actingAs($this->person)->postJson('/reviews/acme/widgets/7/app')->assertOk()->assertJsonPath('isEnabled', false)->assertJsonPath('copies.head', null);
+    $this->postJson('/reviews/acme/widgets/7/app/restart')->assertConflict();
+    $this->postJson('/reviews/acme/widgets/7/app/cases', ['request' => 'An empty order'])->assertConflict();
+    $this->postJson('/reviews/acme/widgets/7/video')->assertConflict();
+    app(ReviewCasePicking::class)->request($this->repository, 7);
+    app(ReviewCasePicking::class)->request($this->repository, 7, pushedSha: REVIEW_HEAD);
+
+    Queue::assertNothingPushed();
 });
 
 test('a push only marks the copy, and a merge removes it with its cases', function (): void {
