@@ -222,6 +222,27 @@ test.describe('the proposed automation in a long thread', () => {
         await expect(page.getByTestId('thread-automation-ask')).toHaveCount(0);
     });
 
+    test('a paused automation shows its rules of now, and turns on again with the write tools it had', async ({ yak, page }) => {
+        await openLong(yak, (automation) => Object.assign(automation, {
+            isDraft: false,
+            proposal: null,
+            currentRules: { steps: { value: [{ step: 'read_the_logs', reason: null }], reason: null }, guardrails: { value: { runs_per_day: 2 }, reason: null } },
+            writeTools: [
+                { name: 'github.rerun_job', label: 'Rerun job', connection: 'GitHub', isAllowed: true },
+                { name: 'github.add_label', label: 'Add label', connection: 'GitHub', isAllowed: false },
+            ],
+        }));
+        const { id, revision } = yak.props.automationCard!;
+
+        await expect(card(page).getByTestId('draft-row-steps')).toContainText('Read the logs');
+        await expect(card(page).getByTestId('draft-row-limits')).toContainText('Runs at most 2 times a day');
+        await expect(page.getByTestId('write-picker')).toBeVisible();
+        await page.getByTestId('thread-automation-turn-on').click();
+
+        expect((await yak.waitForSent('POST', `/automations/${id}/toggle`)).body).toEqual({ on: true, revision, allowedWrites: ['github.rerun_job'], timezone: 'UTC' });
+        expect(yak.sentTo('POST', `/automations/${id}/proposal/turn-on`)).toHaveLength(0);
+    });
+
     test('a call automation turns on here, and its address stays when the page reloads its parts', async ({ yak, page }) => {
         await openLong(yak, (automation) => Object.assign(automation, { trigger: 'call', triggerText: 'When it is called' }));
         const callUrl = 'https://yak.test/webhooks/automations/secret';
