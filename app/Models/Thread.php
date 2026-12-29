@@ -155,6 +155,8 @@ use Illuminate\Support\Str;
  * @property int $failure_retries
  * @property CarbonImmutable|null $waiting_priority_at
  * @property CarbonImmutable|null $place_taken_at
+ * @property CarbonImmutable|null $work_saved_at the last push of its work to GitHub
+ * @property array<string, int>|null $left_sandbox_servers when a sandbox on a lost server was given up (Unix time), by server
  * @property CarbonImmutable|null $walkthrough_requested_at
  * @property int $walkthrough_interruptions
  * @property CarbonImmutable|null $walkthrough_filming_skipped_at A person chose screenshots without a video for the recording in progress.
@@ -280,6 +282,8 @@ class Thread extends Model
             'open_questions' => 'array',
             'waiting_priority_at' => 'immutable_datetime',
             'place_taken_at' => 'immutable_datetime',
+            'work_saved_at' => 'immutable_datetime',
+            'left_sandbox_servers' => 'array',
             'walkthrough_requested_at' => 'immutable_datetime',
             'walkthrough_filming_skipped_at' => 'immutable_datetime',
             'all_ready_notified_at' => 'immutable_datetime',
@@ -458,8 +462,11 @@ class Thread extends Model
         return $query->withoutGlobalScope(VisibleThreadScope::class);
     }
 
+    /** The blocks of a sandbox that keep a turn from its start, also the turn of a research sub-thread that works in it. */
+    public const SANDBOX_BLOCKS = [ThreadBlockReason::RestoreFailed, ThreadBlockReason::ServerUnreachable];
+
     /**
-     * Keeps the threads that nothing blocks. A research sub-thread waits too while the sandbox of its parent needs a Retry.
+     * Keeps the threads that nothing blocks. A research sub-thread waits too while the sandbox of its parent is blocked.
      *
      * @param  Builder<covariant Thread>  $query
      * @return Builder<covariant Thread>
@@ -468,7 +475,7 @@ class Thread extends Model
     {
         return $query->whereNull('blocked_reason')->whereNot(fn (Builder $waiting) => $waiting
             ->where('kind', ThreadKind::Research)
-            ->whereHas('parent', fn (Builder $parent) => $parent->withoutGlobalScopes()->where('blocked_reason', ThreadBlockReason::RestoreFailed)));
+            ->whereHas('parent', fn (Builder $parent) => $parent->withoutGlobalScopes()->whereIn('blocked_reason', self::SANDBOX_BLOCKS)));
     }
 
     /**

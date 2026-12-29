@@ -7,12 +7,14 @@ use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Models\Repository;
 use App\Models\StepHold;
 use App\Models\TaskAttachment;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\TaskAttachmentStager;
 use App\Services\ThreadBuilder;
 use App\Services\Threads\HeldStepWaits;
@@ -147,6 +149,12 @@ trait StartsThreadTurns
             app(ThreadTurns::class)->queueHeldStart($thread, $this, Str::headline($kind->value), TurnSpeaker::forTask($this->task));
 
             return false;
+        } catch (SandboxServerUnreachable) {
+            // The server went silent after the sandbox was found awake. The next try blocks the thread while it stays so.
+            $this->task->update(['status' => $statusWhileWaiting]);
+            $this->release(60);
+
+            return false;
         } catch (ThreadBusy) {
             // Another turn is starting or running on this thread: wait for it instead of working on the same tree.
             $this->task->update(['status' => $statusWhileWaiting]);
@@ -156,6 +164,14 @@ trait StartsThreadTurns
         } catch (\Throwable $e) {
             if ($this->isMissingAccountFailure($e)) {
                 $this->handleError(self::MISSING_ACCOUNT_MESSAGE);
+
+                return false;
+            }
+
+            if ($held !== null && ThreadTurns::activeTurn($held) === null && app(SandboxServers::class)->deservesSecondTry($held->sandboxServer(), "start:{$this->task->id}")) {
+                report($e);
+                $this->task->update(['status' => $statusWhileWaiting]);
+                $this->release(60);
 
                 return false;
             }

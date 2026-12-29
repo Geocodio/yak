@@ -28,6 +28,8 @@ class SandboxServers
 
     private const int ANSWER_POLL_SECONDS = 5;
 
+    private const int SECOND_TRY_MINUTES = 5;
+
     /** A runner decides what its reading holds, so a longer one is not read and not used. */
     private const int READING_MAX_BYTES = 4096;
 
@@ -218,6 +220,16 @@ class SandboxServers
         if (! $this->isReachable($server)) {
             throw SandboxServerUnreachable::named($server);
         }
+    }
+
+    /**
+     * Whether a failure on the server deserves one more try: a server that just went away fails its commands while its
+     * last reading still counts. By the next try it is known to be silent, so the work waits for it. True once per key
+     * for a while, and never for the main server.
+     */
+    public function deservesSecondTry(string $server, string $key): bool
+    {
+        return $server !== SandboxReference::LOCAL && Cache::add("sandbox-server-second-try:{$key}", true, now()->addMinutes(self::SECOND_TRY_MINUTES));
     }
 
     /**

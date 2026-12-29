@@ -279,7 +279,10 @@ class ThreadCommands
         // The broker numbers a new channel from 1. The thread's own numbers come from a channel that was deleted,
         // for example when the thread was closed, and would make the driver drop every line as already handled.
         if ($this->streams->register($channel) && $thread->runner_state === RunnerState::None) {
-            $thread->forceFill(['runner_generation' => 0, 'applied_generation' => 0, 'applied_sequence' => 0])->save();
+            // A generation starts at the clock of the broker, so the runner of a sandbox that was given up on this server
+            // has a lower one than this: its late lines count as old.
+            $floor = $thread->left_sandbox_servers[$thread->sandboxServer()] ?? 0;
+            $thread->forceFill(['runner_generation' => $floor, 'applied_generation' => $floor, 'applied_sequence' => 0])->save();
         }
 
         // The runner's first request redeems the placeholder over another connection, which sees only committed rows.

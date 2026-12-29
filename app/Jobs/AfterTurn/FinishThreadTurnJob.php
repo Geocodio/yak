@@ -10,6 +10,7 @@ use App\Enums\TaskStatus;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
 use App\Exceptions\ClaudeAuthException;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Jobs\Concerns\GuardsTerminalTaskStatus;
 use App\Jobs\RetirePersonGhTokensJob;
 use App\Models\Repository;
@@ -17,6 +18,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\Push\LiveActivities\LiveActivities;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Stacks\ChildOutcomeRecorder;
 use App\Services\Stacks\StackProgress;
 use App\Services\Telemetry\RunRecorder;
@@ -153,14 +155,25 @@ abstract class FinishThreadTurnJob implements ShouldQueue
             $this->finishTurn($repository, $result, ThreadShell::for($thread), $container, $recorder);
 
             $movesToUnknownRepository = $thread->hasRepository() && $this->task->refresh()->repo === Thread::UNKNOWN_REPOSITORY;
+        } catch (SandboxServerUnreachable $e) {
+            // The work is still in the sandbox, so it is saved when the server is back.
+            Log::warning(class_basename($this) . ' waits for a sandbox server', ['task_id' => $this->task->id, 'error' => $e->getMessage()]);
+            $this->release(60);
+            $isReleased = true;
         } catch (ClaudeAuthException $e) {
             $recorder->failed($e, 'claude_auth');
             $this->reportFailure($e->getMessage());
         } catch (\Throwable $e) {
-            Log::error(class_basename($this) . ' failed', ['task_id' => $this->task->id, 'error' => $e->getMessage()]);
+            if (app(SandboxServers::class)->deservesSecondTry($thread->sandboxServer(), "finish:{$run->id}")) {
+                report($e);
+                $this->release(60);
+                $isReleased = true;
+            } else {
+                Log::error(class_basename($this) . ' failed', ['task_id' => $this->task->id, 'error' => $e->getMessage()]);
 
-            $recorder->failed($e);
-            $this->reportFailure($e->getMessage(), $e);
+                $recorder->failed($e);
+                $this->reportFailure($e->getMessage(), $e);
+            }
         } finally {
             // The sandbox is awake and its tree final here; once paused, the listener's capture would be skipped.
             $this->captureDiff($thread->refresh());

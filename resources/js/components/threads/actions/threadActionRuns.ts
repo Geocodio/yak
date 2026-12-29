@@ -18,6 +18,7 @@ export const RUN_KIND = {
     decline: 'early-warning.decline',
     resetSettings: 'settings.reset',
     acceptSettings: 'settings.accept',
+    rebuildElsewhere: 'thread.rebuild-elsewhere',
 } as const;
 
 export function deleteRunKind(publicId: string): string {

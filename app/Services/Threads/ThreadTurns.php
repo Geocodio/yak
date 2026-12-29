@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\DataTransferObjects\SandboxReference;
 use App\DataTransferObjects\SandboxWake;
 use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\QueuePauseReason;
@@ -16,6 +17,7 @@ use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Events\TurnFailed;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Exceptions\SettingsBaselineUnavailable;
 use App\Exceptions\ThreadActionRefused;
 use App\Jobs\AfterTurn\FinishStoppedRecordingJob;
@@ -37,6 +39,7 @@ use App\Services\Connections\ConnectionReadyTurn;
 use App\Services\Connections\ThreadConnections;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Remote\ActionRuns;
+use App\Services\Sandboxes\LostServers;
 use App\Services\Stacks\ResearchChildRunner;
 use App\Services\TaskAttachmentStager;
 use App\Services\Teleport\ThreadNotOwnedByYak;
@@ -677,6 +680,12 @@ class ThreadTurns
                     } catch (Throwable $exception) {
                         report($exception);
 
+                        // A runner server that is gone fails each command until its last reading is too old. The tries of
+                        // that time count as one, so the turn waits for the server instead of ending.
+                        if ($thread->sandboxServer() !== SandboxReference::LOCAL && ! Cache::add("{$failureKey}:counted", true, (int) config('yak.sandbox.server_reading_seconds'))) {
+                            return;
+                        }
+
                         Cache::add($failureKey, 0, now()->addDay());
 
                         if ($exception instanceof ModelNotFoundException || Cache::increment($failureKey) >= self::MAX_ADVANCE_FAILURES) {
@@ -1151,6 +1160,10 @@ class ThreadTurns
                 $this->advanceLocked($thread->refresh(), $run, $account);
                 $this->joinWaitingMessages($run);
             }
+        } catch (SandboxServerUnreachable) {
+            // The server went silent after the sandbox was found awake.
+            app(LostServers::class)->block($thread->sandboxParent() ?? $thread);
+            $this->park($thread->refresh(), $run);
         } catch (Throwable $exception) {
             // The next try takes a slot again. Only a turn that waits for its sandbox keeps the one it has.
             if ($run->refresh()->account_slot_held_at !== null && $run->getAttribute('turn_state') !== TurnState::WaitingForSandbox) {
@@ -1178,21 +1191,12 @@ class ThreadTurns
         $this->reportStep(self::STEP_SANDBOX);
         $wake = $this->wake($thread, $run);
 
-        // A failed restore needs a person's Retry, so its block stays for them to see, and the turn waits for that
-        // without its account slot. A research sub-thread works in the sandbox of its parent, which carries the block.
+        // A failed restore needs a person's Retry, and a silent server has to come back or be left. The block stays for
+        // them to see, and the turn waits for that. A research sub-thread works in the sandbox of its parent, which carries the block.
         $parent = $thread->sandboxParent();
 
-        if (($parent ?? $thread)->blocked_reason === ThreadBlockReason::RestoreFailed) {
-            if ($this->moveWaiting($run, TurnState::Pending) && $run->account_slot_held_at !== null) {
-                $this->concurrency->releaseRun($run);
-            }
-
-            $this->leaveLine($thread)->save();
-
-            // Nothing on the sub-thread itself changed, so its open page would not show the notice.
-            if ($parent !== null) {
-                ThreadPageRevision::bump($thread->id);
-            }
+        if (in_array(($parent ?? $thread)->blocked_reason, Thread::SANDBOX_BLOCKS, true)) {
+            $this->park($thread, $run);
 
             return;
         }
@@ -1217,13 +1221,84 @@ class ThreadTurns
         $this->dispatchTurn($thread, $run);
     }
 
+    /** The turn waits for its sandbox to be unblocked, without its account slot. */
+    private function park(Thread $thread, TaskRun $run): void
+    {
+        if ($this->moveWaiting($run, TurnState::Pending) && $run->account_slot_held_at !== null) {
+            $this->concurrency->releaseRun($run);
+        }
+
+        $this->leaveLine($thread)->save();
+
+        // Nothing on a sub-thread itself changed, so its open page would not show the notice.
+        if ($thread->isResearchChild()) {
+            ThreadPageRevision::bump($thread->id);
+        }
+    }
+
     /**
-     * A later turn of a research sub-thread reads its parent's work as it is now, so its worktree is made again first.
+     * Puts a turn whose sandbox is gone back to its start, so its prompt is sent once more, to a new runner. What Claude
+     * read meanwhile is gone with the old session, so the messages sent into the turn wait for it again. The caller holds
+     * the thread row lock and saves the thread.
+     *
+     * @param  list<object>  $events
+     */
+    public function startOver(Thread $thread, array &$events): void
+    {
+        app(ThreadAgents::class)->failRunning($thread, $events);
+        $run = self::runningTurn($thread);
+
+        if ($run === null) {
+            return;
+        }
+
+        app(ThreadLiveQuestions::class)->abandonForThread($thread);
+
+        // A held step waits for a person, and its answer starts the next turn: nothing may reach Claude before.
+        if (StepHold::gateClosedFor($thread->id)) {
+            app(TurnFinisher::class)->finish($thread, $run, TurnState::Interrupted, $events);
+            $thread->forceFill(['runner_state' => RunnerState::None]);
+
+            return;
+        }
+
+        // A session file that already names the uuid would make Claude skip the prompt.
+        $oldUuid = (string) $run->prompt_uuid;
+        $uuid = (string) Str::uuid();
+        $messages = ThreadTurnMessage::query()->where('task_run_id', $run->id)->get();
+
+        foreach ($messages as $message) {
+            if ($message->uuid === $oldUuid) {
+                $message->forceFill(['uuid' => $uuid, 'state' => TurnMessageState::Sent])->save();
+            } elseif ($message->pending_steering_message_id !== null) {
+                PendingSteeringMessage::query()->whereKey($message->pending_steering_message_id)
+                    ->update(['mode' => SteeringMode::Queue, 'joins_task_run_id' => $run->id, 'delivered_at' => null, 'absorbed_at' => null]);
+                $message->delete();
+            } elseif ($message->intent === RunnerRecovery::INTENT) {
+                $message->forceFill(['state' => TurnMessageState::Cancelled])->save();
+            }
+        }
+
+        StepHold::query()->where('reply_message_uuid', $oldUuid)->update(['reply_message_uuid' => $uuid]);
+        $this->concurrency->releaseRun($run);
+        $run->forceFill([
+            'turn_state' => TurnState::Pending,
+            'prompt_uuid' => $uuid,
+            'tracker_state' => null,
+            'agent_started_at' => null,
+            'started_at' => now(),
+            'restart_count' => 0,
+        ])->save();
+    }
+
+    /**
+     * A later turn of a research sub-thread reads its parent's work as it is now, so its worktree is made again first. So
+     * does its first one when the sandbox with its worktree is gone.
      */
     private function wake(Thread $thread, TaskRun $run): SandboxWake
     {
         if ($thread->isResearchChild()
-            && TaskRun::query()->where('thread_id', $thread->id)->where('id', '<', $run->id)->exists()
+            && ($thread->sandbox_container === null || TaskRun::query()->where('thread_id', $thread->id)->where('id', '<', $run->id)->exists())
             && ! app(ResearchChildRunner::class)->refreshWorktree($thread)) {
             return SandboxWake::waitingForSlot();
         }

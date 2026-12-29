@@ -7,6 +7,7 @@ use App\Enums\RunnerState;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Exceptions\ThreadActionRefused;
 use App\Exceptions\TurnStuck;
 use App\Jobs\RestartSandboxAfterOutOfMemoryJob;
@@ -53,6 +54,8 @@ class RunnerRecovery
 
     private const SANDBOX_STOPPED_TEXT = 'The sandbox stopped while you were working, which ended every process in it. Yak started it again and resumed your session. ' . self::START_SERVICES_AGAIN . ' Then continue the task from where you left off.';
 
+    private const SILENT_SERVER_RETRY_SECONDS = 5;
+
     public function __construct(
         private readonly ThreadCommands $commands,
         private readonly TurnFinisher $finisher,
@@ -86,6 +89,13 @@ class RunnerRecovery
 
         // The restart of the sandbox is under way outside this lock.
         if ($thread->oom_restart !== null) {
+            return;
+        }
+
+        // Nothing can start there now, and that is no failure of the runner: the turn waits for the server.
+        if (! app(SandboxServers::class)->isReachable($thread->sandboxServer())) {
+            $thread->forceFill(['runner_restart_at' => now()->addSeconds(self::SILENT_SERVER_RETRY_SECONDS)]);
+
             return;
         }
 
@@ -248,7 +258,11 @@ class RunnerRecovery
             $restarted = false;
 
             try {
+                app(SandboxServers::class)->assertReachable($thread->sandboxServer());
                 $restarted = $this->sandbox->restart($thread, $pending['memory_limit']);
+            } catch (SandboxServerUnreachable) {
+                // The marker stays, so recoverDue() tries again, also when the server stopped answering half way.
+                return;
             } catch (Throwable $exception) {
                 report($exception);
             }
@@ -496,6 +510,8 @@ class RunnerRecovery
     private function startTimedOut(Thread $thread): bool
     {
         return $thread->runner_state === RunnerState::Starting
-            && ($thread->runner_started_at === null || $thread->runner_started_at->lessThanOrEqualTo($this->startDeadline()));
+            && ($thread->runner_started_at === null || $thread->runner_started_at->lessThanOrEqualTo($this->startDeadline()))
+            // A silent server cannot pass on what the runner said.
+            && app(SandboxServers::class)->isReachable($thread->sandboxServer());
     }
 }

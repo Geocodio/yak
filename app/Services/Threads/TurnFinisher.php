@@ -8,6 +8,8 @@ use App\Enums\ThreadLockHolder;
 use App\Enums\TurnState;
 use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
+use App\Exceptions\SandboxServerUnreachable;
+use App\Jobs\AfterTurn\CollectTurnArtifactsJob;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Services\ClaudeAccounts\AccountConcurrency;
@@ -95,7 +97,16 @@ class TurnFinisher
         if ($wasRunning) {
             $events[] = function () use ($thread, $run, $to): void {
                 $this->isolated(fn () => $this->sessions->syncFromSandbox($thread));
-                $this->isolated(fn () => $this->artifacts->collect($thread, $run));
+
+                try {
+                    $this->artifacts->collect($thread, $run);
+                } catch (SandboxServerUnreachable) {
+                    CollectTurnArtifactsJob::dispatch($run->id);
+
+                    return;
+                } catch (Throwable $exception) {
+                    report($exception);
+                }
 
                 if ($to === TurnState::Completed) {
                     $this->isolated(fn () => $this->artifacts->openPullRequestIfRequested($thread, $run));

@@ -529,7 +529,10 @@ class IncusThreadSandboxManager implements SandboxManager
         $result = Process::timeout(self::QUERY_TIMEOUT)->run(['incus', 'info', $this->containerName($thread)]);
 
         if ($result->failed()) {
-            return ThreadSandboxState::Destroyed;
+            // A runner that just went away fails this too, and its sandbox is not gone.
+            return $thread->sandboxServer() === SandboxReference::LOCAL || str_contains(strtolower($result->errorOutput()), 'not found')
+                ? ThreadSandboxState::Destroyed
+                : $thread->sandbox_state;
         }
 
         preg_match('/^Status:\s*(\w+)/mi', $result->output(), $match);

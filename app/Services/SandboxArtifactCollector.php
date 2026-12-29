@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Contracts\SandboxShell;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Models\YakTask;
 use FilesystemIterator;
 use Illuminate\Support\Facades\Cache;
@@ -79,6 +80,9 @@ class SandboxArtifactCollector
                 'container' => $containerName,
                 'local_dir' => $localDir,
             ]);
+        } catch (SandboxServerUnreachable $unreachable) {
+            // The files are still in the sandbox. The caller collects them when the server is back.
+            throw $unreachable;
         } catch (\Throwable $e) {
             Log::channel('yak')->warning('Failed to collect artifacts from sandbox', [
                 'task_id' => $task->id,

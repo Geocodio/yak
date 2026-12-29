@@ -1,6 +1,7 @@
 import type { ThreadNotice as ThreadNoticeData } from '@/types/threads';
 import { AccountProblemCard } from './AccountProblemCard';
 import { GuardStopCard } from './GuardStopCard';
+import { LostServerCard } from './LostServerCard';
 import { MovedCard } from './MovedCard';
 import { PublishHeldCard } from './PublishHeldCard';
 import { RepositorySetupCard } from './RepositorySetupCard';
@@ -24,6 +25,10 @@ export function ThreadNotice({ notice, threadId, repo, branch, readonly = false 
 
     if (notice.kind === 'restoring' || notice.kind === 'restore_failed') {
         return <RebuildCard notice={notice} threadId={threadId} repo={repo} branch={branch} readonly={readonly} />;
+    }
+
+    if (notice.kind === 'server_unreachable') {
+        return <LostServerCard notice={notice} threadId={threadId} readonly={readonly} />;
     }
 
     if (notice.kind === 'waiting_for_repository' || notice.kind === 'repository_setup_failed') {

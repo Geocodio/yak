@@ -121,6 +121,7 @@ use App\Http\Controllers\Threads\PullRequests\MarkReviewedController;
 use App\Http\Controllers\Threads\PullRequests\MergeOrderController;
 use App\Http\Controllers\Threads\PullRequests\PullRequestActionsController;
 use App\Http\Controllers\Threads\PullRequests\PullRequestsShowController;
+use App\Http\Controllers\Threads\RebuildElsewhereController;
 use App\Http\Controllers\Threads\RepositoryAccessController;
 use App\Http\Controllers\Threads\RepositorySetupStatusController;
 use App\Http\Controllers\Threads\RestoreRetryController;
@@ -593,6 +594,8 @@ Route::middleware(['auth'])->group(function () {
         ->name('threads.wip-rescue.dismiss');
     Route::post('threads/{thread}/restore/retry', RestoreRetryController::class)
         ->name('threads.restore.retry');
+    Route::post('threads/{thread}/rebuild-elsewhere', RebuildElsewhereController::class)
+        ->name('threads.rebuild-elsewhere');
     Route::get('threads/log', ThreadLogController::class)->name('threads.log');
     Route::get('threads/new', NewThreadController::class)->name('threads.new');
     Route::get('threads/new/form', NewThreadFormController::class)->name('threads.new.form');

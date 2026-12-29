@@ -11,11 +11,16 @@ use App\Enums\ThreadSandboxState;
 use App\Exceptions\DatasetCommandFailed;
 use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\SandboxNotCreated;
+use App\Exceptions\ThreadActionRefused;
+use App\Jobs\Sandboxes\DeleteUnnamedSandboxJob;
 use App\Models\Repository;
 use App\Models\SandboxEviction;
 use App\Models\Thread;
 use App\Services\Ask\AskSandboxes;
 use App\Services\Datasets\DatasetClones;
+use App\Services\Sandboxes\LostServers;
+use App\Services\Sandboxes\SandboxPlacement;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Stacks\ResearchChildRunner;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -29,6 +34,7 @@ use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
 use Throwable;
@@ -204,8 +210,15 @@ class ThreadSandbox
         try {
             $thread->refresh();
 
-            if ($thread->hasUndeletedCopy()) {
-                $this->sandboxes->destroy($thread);
+            // Also on the main server: a first start that was cut off left a container there that nothing else deletes.
+            if ($thread->hasUndeletedCopy() || ($thread->sandbox_state === ThreadSandboxState::None && $thread->sandbox_container !== null)) {
+                try {
+                    $this->sandboxes->destroy($thread);
+                } catch (Throwable $exception) {
+                    report($exception);
+                    $this->leaveCopy($thread);
+                }
+
                 $this->recordDestroyed($thread);
 
                 return;
@@ -315,6 +328,18 @@ class ThreadSandbox
 
         try {
             $thread->refresh();
+            $lost = app(LostServers::class);
+
+            if ($lost->isLost($thread)) {
+                $lost->block($thread);
+
+                return SandboxWake::serverUnreachable();
+            }
+
+            // A first sandbox that was never finished holds no work, so its silent server does not hold the thread up.
+            if ($thread->hasUndeletedCopy() && ! app(SandboxServers::class)->isReachable($thread->sandboxServer())) {
+                $this->leaveCopy($thread);
+            }
 
             if ($this->isRestoreUnfinished($thread)) {
                 return $this->restoreAwake($thread);
@@ -495,6 +520,95 @@ class ThreadSandbox
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * Gives up the sandbox of a thread whose server gives no answer, with everything in it that is not on GitHub: the
+     * thread and all that share the sandbox have none after it, and their turns start again from the prompt. Each step
+     * can run twice. False when something else holds the sandbox.
+     *
+     * @throws ThreadActionRefused when the server answers after all
+     */
+    public function abandon(Thread $thread): bool
+    {
+        $lock = Cache::lock(SandboxCapacity::sandboxLockName($thread), self::LOCK_SECONDS);
+
+        if (! $lock->get()) {
+            return false;
+        }
+
+        try {
+            if (! $thread->refresh()->isWithoutSandbox()) {
+                if (! app(LostServers::class)->isLost($thread)) {
+                    throw ThreadActionRefused::because(ThreadActionRefused::SERVER_ANSWERS, ThreadActionRefused::SERVER_ANSWERS_SENTENCE);
+                }
+
+                $this->revokeSharedPlaceholders($thread);
+
+                foreach ($this->sharing($thread) as $sharer) {
+                    $this->streams->unregister(ThreadChannel::for($sharer));
+                }
+
+                $this->letGo($thread);
+            }
+
+            // Without a sandbox to write to, this ends the tokens at GitHub.
+            rescue(fn () => app(ThreadGitHubCredentials::class)->takeTokensBack($thread));
+
+            return true;
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /** The thread lets go of a container that could not be deleted. A job deletes it, because it can hold private files. */
+    private function leaveCopy(Thread $thread): void
+    {
+        DeleteUnnamedSandboxJob::dispatch($thread->sandboxServer(), (string) $thread->sandbox_container);
+        $thread->forceFill(['sandbox_container' => null, 'sandbox_host' => null, 'sandbox_ip' => null])->save();
+    }
+
+    private function letGo(Thread $thread): void
+    {
+        $old = SandboxReference::of($thread);
+        $ids = $this->sharing($thread)->pluck('id');
+        /** @var list<object> $events */
+        $events = [];
+
+        // Before the rows change, so a crash in between leaves a job that finds the name in use, and no lost container.
+        DeleteUnnamedSandboxJob::dispatch($old->server, $old->container);
+        app(SandboxPlacement::class)->avoid($thread, $old->server);
+
+        $leftAt = now()->getTimestamp();
+
+        DB::transaction(function () use ($thread, $old, $ids, $leftAt, &$events): void {
+            foreach (Thread::withoutGlobalScopes()->whereKey($ids)->orderBy('id')->lockForUpdate()->get() as $sharer) {
+                $sharer->forceFill([
+                    'sandbox_container' => null,
+                    'sandbox_host' => null,
+                    'sandbox_ip' => null,
+                    'sandbox_state' => ThreadSandboxState::Destroyed,
+                    'sandbox_state_changed_at' => now(),
+                    'runner_state' => RunnerState::None,
+                    'runner_restart_at' => null,
+                    'oom_restart' => null,
+                    'needs_sandbox_restart' => false,
+                    'left_sandbox_servers' => [...$sharer->left_sandbox_servers ?? [], $old->server => $leftAt],
+                    // Above every generation of the old runner, so its late lines count as old, also with a new sandbox there.
+                    'runner_generation' => $leftAt,
+                    'applied_generation' => $leftAt,
+                    'applied_sequence' => 0,
+                ]);
+                app(ThreadTurns::class)->startOver($sharer, $events);
+                $sharer->save();
+            }
+
+            $thread->restoreSteps()->delete();
+        });
+
+        $thread->refresh();
+        app(TurnFinisher::class)->dispatch($events);
+        $ids->each(fn (int $id) => ThreadShowChanged::publish($id));
     }
 
     /** Rebuilds the sandbox, or resumes a restore that failed part way. True when the sandbox runs after it. */

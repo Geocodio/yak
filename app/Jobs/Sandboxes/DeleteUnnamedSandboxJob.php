@@ -99,7 +99,10 @@ class DeleteUnnamedSandboxJob implements ShouldQueue
 
     private function isNamed(): bool
     {
-        return Thread::query()->withoutGlobalScopes()->where('sandbox_container', $this->container)->where('sandbox_host', $this->server)->exists()
-            || SandboxWarmup::query()->where('container', $this->container)->where('sandbox_host', $this->server)->exists();
+        // A row without a server means the main one.
+        $hosts = $this->server === SandboxReference::LOCAL ? [null, '', $this->server] : [$this->server];
+
+        return Thread::query()->withoutGlobalScopes()->where('sandbox_container', $this->container)->pluck('sandbox_host')->intersect($hosts)->isNotEmpty()
+            || SandboxWarmup::query()->where('container', $this->container)->pluck('sandbox_host')->intersect($hosts)->isNotEmpty();
     }
 }

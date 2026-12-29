@@ -237,8 +237,10 @@ return [
         'networks' => env('YAK_SANDBOX_NETWORKS', ''),
         // How old a runner server's host reading may be before the server counts as not answering.
         'server_reading_seconds' => (int) env('YAK_SANDBOX_SERVER_READING_SECONDS', 30),
-        // How long a review waits for a runner server that gives no reading before it runs again on another server.
+        // How long a runner server gives no reading before it counts as lost: a review runs again on another server, and a thread says so.
         'server_lost_seconds' => (int) (env('YAK_SANDBOX_SERVER_LOST_SECONDS') ?: 120),
+        // How long the thread of an automation waits for its server before Yak rebuilds the sandbox on another one. Nobody is there to press the button.
+        'automation_rebuild_seconds' => (int) (env('YAK_SANDBOX_AUTOMATION_REBUILD_SECONDS') ?: 600),
         'incus_pool' => env('YAK_SANDBOX_INCUS_POOL', 'default'),
         'ready_timeout_seconds' => (int) env('YAK_SANDBOX_READY_TIMEOUT_SECONDS', 60),
         // How many PR reviews and repository setups run on the main server at the same time.

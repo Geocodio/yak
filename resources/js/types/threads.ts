@@ -695,6 +695,7 @@ export type ThreadNoticeKind =
     | 'repository_became_public'
     | 'credential_exposure'
     | 'restore_failed'
+    | 'server_unreachable'
     | 'guard_turns'
     | 'guard_time'
     | 'restoring'
@@ -743,6 +744,8 @@ export type ThreadNotice = {
     failedSetupRunUrl?: string | null;
     /** The viewer's confirmation on this thread publishes the waiting commits; set with `kind: 'publish_held'`. */
     canPublish?: boolean;
+    /** The server that gives no answer: when it answered last, and the last push of the thread's work. Set with `kind: 'server_unreachable'`. */
+    server?: { name: string; lostAt: string; savedAt: string | null };
     /** The repository a moved request continues in; null while it waits for one. Set with `kind: 'moved'`, and with `restore_failed` when the sandbox is the main thread's. */
     repo?: string | null;
     /** The branch of the main thread whose sandbox failed to rebuild; set beside `repo` on a research sub-thread. */

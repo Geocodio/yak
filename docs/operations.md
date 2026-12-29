@@ -194,7 +194,8 @@ When a thread needs a sandbox and a cap is reached, Yak stops the oldest paused,
 |---|---|---|---|
 | Concurrent turns per Claude account | 16 (set per account, 1 to 64) | Settings > Claude accounts | none |
 | PR reviews and setups at once on the main server | 4 | `YAK_ONE_SHOT_PLACES` | `sandbox.one_shot_places` |
-| Seconds without an answer before a review leaves a runner | 120 | `YAK_SANDBOX_SERVER_LOST_SECONDS` | `sandbox.server_lost_seconds` |
+| Seconds without an answer before a runner counts as lost for a review or a thread | 120 | `YAK_SANDBOX_SERVER_LOST_SECONDS` | `sandbox.server_lost_seconds` |
+| Seconds without an answer before Yak rebuilds the sandbox of an automation's thread on another server | 600 | `YAK_SANDBOX_AUTOMATION_REBUILD_SECONDS` | `sandbox.automation_rebuild_seconds` |
 | Deep reviews at once per Claude account | 2 (set per account, 1 to 64) | Settings > Claude accounts | none |
 | Runaway guard: assistant steps in one turn | 300 | `YAK_MAX_TURNS` | `max_turns` |
 | Runaway guard: wall clock per turn, minutes | 240 | `YAK_THREADS_TURN_WALL_CLOCK_MINUTES` | `threads.turn_wall_clock_minutes` |

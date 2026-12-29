@@ -1526,6 +1526,7 @@ class ThreadList
                 ThreadBlockReason::UsageLimit => 'Usage limit reached',
                 ThreadBlockReason::CredentialExposure => 'A credential was exposed',
                 ThreadBlockReason::RestoreFailed => 'Rebuilding the sandbox stopped',
+                ThreadBlockReason::ServerUnreachable => 'The server of the sandbox does not answer',
                 ThreadBlockReason::RepositoryBecamePublic => 'The repository is public now',
                 default => null,
             },

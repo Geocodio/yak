@@ -36,6 +36,10 @@ final class ThreadActionRefused extends RuntimeException
 
     public const NOTHING_TO_RESTORE = 'nothing_to_restore';
 
+    public const SERVER_ANSWERS = 'server_answers';
+
+    public const SERVER_ANSWERS_SENTENCE = 'The server of this sandbox answers again. Nothing is lost, and the thread continues.';
+
     public const NOT_YOUR_MESSAGE = 'not_your_message';
 
     public const QUESTION_CLOSED = 'question_closed';

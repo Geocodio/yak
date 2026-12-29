@@ -148,6 +148,7 @@ final class SubThreadState
                 default => 'Failed',
             }],
             $child->blocked_reason === ThreadBlockReason::WaitingForRepository => ['waiting', 'Waits for the repository setup'],
+            $child->blocked_reason === ThreadBlockReason::ServerUnreachable => ['waiting', 'Waits for its server'],
             $child->blocked_reason !== null => ['failed', $child->blocked_reason === ThreadBlockReason::RepositorySetupFailed ? 'Repository setup failed' : 'Blocked'],
             $wait !== null => ['waiting', $wait['text']],
             $live->contains('ciStatus', 'failing') => ['failed', 'Checks failed'],

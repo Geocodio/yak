@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\DataTransferObjects\TaskStop;
 use App\Enums\TaskStatus;
+use App\Enums\ThreadBlockReason;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\YakTask;
@@ -71,6 +72,11 @@ class ReapOrphanedTasksCommand extends Command
         $reaped = 0;
         foreach ($candidates as $task) {
             if (ThreadLiveQuestions::isOpen($task)) {
+                continue;
+            }
+
+            // Its sandbox is on a server that gives no answer, so nothing can log. LostServers moves the thread on.
+            if ($task->thread?->blocked_reason === ThreadBlockReason::ServerUnreachable || $task->thread?->sandboxParent()?->blocked_reason === ThreadBlockReason::ServerUnreachable) {
                 continue;
             }
 

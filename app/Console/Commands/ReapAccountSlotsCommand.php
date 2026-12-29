@@ -7,6 +7,7 @@ use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
 use App\Models\TaskRun;
 use App\Services\ClaudeAccounts\AccountConcurrency;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Threads\AuthProxyPlaceholders;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Console\Attributes\Description;
@@ -98,6 +99,8 @@ class ReapAccountSlotsCommand extends Command
             return true;
         }
 
-        return $run->turn_state === TurnState::Running && $thread->runner_state === RunnerState::None;
+        // The turn of a server that gives no answer waits for it, and goes on with what it holds.
+        return $run->turn_state === TurnState::Running && $thread->runner_state === RunnerState::None
+            && app(SandboxServers::class)->isReachable($thread->sandboxServer());
     }
 }

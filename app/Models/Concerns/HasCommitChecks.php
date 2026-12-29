@@ -57,6 +57,10 @@ trait HasCommitChecks
         });
 
         static::saved(function (self $row): void {
+            if ($row->last_pushed_sha !== null && $row->wasChanged('last_pushed_sha')) {
+                self::recordSavedWork($row->thread_id);
+            }
+
             if ($row->ci_status === 'running' && $row->last_pushed_sha !== null && $row->wasChanged(['ci_started_at', 'last_pushed_sha'])) {
                 CheckCommitChecksStartedJob::dispatch($row->id, $row->last_pushed_sha)->afterCommit();
             }
@@ -69,7 +73,13 @@ trait HasCommitChecks
      */
     public function recordPush(Thread $thread, string $commitSha): void
     {
-        if ($commitSha === '' || ($this->isPrimary() && $thread->isChild() && ! $thread->opens_pull_request)) {
+        if ($commitSha === '') {
+            return;
+        }
+
+        if ($this->isPrimary() && $thread->isChild() && ! $thread->opens_pull_request) {
+            self::recordSavedWork($thread->id);
+
             return;
         }
 
@@ -78,6 +88,12 @@ trait HasCommitChecks
         }
 
         $this->forceFill(['last_pushed_sha' => $commitSha])->save();
+    }
+
+    /** The thread names this time when its server is lost, as the state that a new sandbox starts from. */
+    private static function recordSavedWork(int $threadId): void
+    {
+        Thread::query()->withoutGlobalScopes()->whereKey($threadId)->update(['work_saved_at' => now()]);
     }
 
     /**

@@ -32,6 +32,7 @@ import ThreadIdeaController from './ThreadIdeaController'
 import ContinueTurnController from './ContinueTurnController'
 import WipRescueDismissController from './WipRescueDismissController'
 import RestoreRetryController from './RestoreRetryController'
+import RebuildElsewhereController from './RebuildElsewhereController'
 import ThreadLogController from './ThreadLogController'
 import NewThreadController from './NewThreadController'
 import NewThreadFormController from './NewThreadFormController'
@@ -109,6 +110,7 @@ const Threads = {
     ContinueTurnController: Object.assign(ContinueTurnController, ContinueTurnController),
     WipRescueDismissController: Object.assign(WipRescueDismissController, WipRescueDismissController),
     RestoreRetryController: Object.assign(RestoreRetryController, RestoreRetryController),
+    RebuildElsewhereController: Object.assign(RebuildElsewhereController, RebuildElsewhereController),
     ThreadLogController: Object.assign(ThreadLogController, ThreadLogController),
     NewThreadController: Object.assign(NewThreadController, NewThreadController),
     NewThreadFormController: Object.assign(NewThreadFormController, NewThreadFormController),
