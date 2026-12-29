@@ -49,6 +49,7 @@ use App\Http\Controllers\Deployments\DeploymentController;
 use App\Http\Controllers\Deployments\ShareLinkController;
 use App\Http\Controllers\Desktop\SessionController as DesktopSessionController;
 use App\Http\Controllers\Devices\DeviceApprovalController;
+use App\Http\Controllers\ErrorFixController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\Home\HomeController;
 use App\Http\Controllers\Ideas\IdeaController;
@@ -374,6 +375,8 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get('observations', ObservationController::class)->name('observations');
     Route::get('ideas', IdeaController::class)->name('ideas');
+    Route::get('error-fixes', [ErrorFixController::class, 'index'])->name('error-fixes');
+    Route::post('error-fixes/close', [ErrorFixController::class, 'close'])->name('error-fixes.close');
 
     Route::get('yak-update', YakUpdateController::class)->name('yak-update');
     Route::get('changelog', [ChangelogController::class, 'index'])->name('changelog');

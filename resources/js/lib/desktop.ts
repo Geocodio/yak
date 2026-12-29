@@ -32,7 +32,7 @@ export function viewerStateInList(list: ThreadListData | null, threadId: string)
 
         return undefined;
     };
-    const rows = find([...(list?.starred ?? []), ...(list?.needsYou ?? []), ...(list?.needsOwner ?? []), ...(list?.threads ?? []), ...(list?.merged ?? []), ...(list?.snoozed ?? [])]);
+    const rows = find([...(list?.starred ?? []), ...(list?.needsYou ?? []), ...(list?.needsOwner ?? []), ...(list?.threads ?? []), ...(list?.merged ?? []), ...(list?.snoozed ?? []), ...(list?.errorFixes ?? [])]);
 
     return rows?.viewerState ?? null;
 }

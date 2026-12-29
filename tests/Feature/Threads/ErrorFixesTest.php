@@ -1,0 +1,218 @@
+<?php
+
+use App\Enums\TaskStatus;
+use App\Enums\ThreadBlockReason;
+use App\Enums\ThreadListFilter;
+use App\Enums\ThreadSource;
+use App\Enums\ThreadStatus;
+use App\Enums\ThreadVisibility;
+use App\Enums\TurnState;
+use App\Jobs\Threads\CloseQuietErrorThreadJob;
+use App\Models\ActionRun;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\ThreadRepository;
+use App\Models\User;
+use App\Models\YakTask;
+use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\ErrorFixes;
+use App\Services\Threads\FakeSandboxManager;
+use App\Services\Threads\ThreadList;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Inertia\Testing\AssertableInertia;
+
+/*
+ * The threads that Yak started for an error: their group in the sidebar, the Error fixes page, and closing those with
+ * nothing to merge.
+ */
+
+/**
+ * @param  array<string, mixed>  $thread
+ * @param  array<string, mixed>  $task
+ */
+function errorThread(array $thread = [], array $task = [], TurnState $turn = TurnState::Completed): Thread
+{
+    $created = Thread::factory()->create(['source' => ThreadSource::Sentry, 'created_at' => now()->subDays(3), 'last_activity_at' => now()->subDays(3), ...$thread]);
+    $request = YakTask::factory()->create(['thread_id' => $created->id, 'started_by_user_id' => null, 'source' => 'sentry', 'status' => TaskStatus::Success, ...$task]);
+    TaskRun::factory()->create(['yak_task_id' => $request->id, 'thread_id' => $created->id, 'turn_state' => $turn, 'driver_user_id' => null, 'finished_at' => $turn === TurnState::Completed ? now()->subDays(3) : null]);
+
+    return $created;
+}
+
+/** @param  array<string, mixed>  $pullRequest */
+function withFix(Thread $thread, array $pullRequest = []): Thread
+{
+    ThreadRepository::factory()->create([
+        'thread_id' => $thread->id, 'repo' => $thread->repo, 'pull_request_number' => $thread->id, 'pull_request_url' => "https://github.com/acme/widgets/pull/{$thread->id}",
+        'pull_request_state' => 'open', 'ci_status' => 'passing', 'pull_request_mergeable_state' => 'clean', ...$pullRequest,
+    ]);
+
+    return $thread;
+}
+
+/** @return array<string, string> the section of each thread on the page, by thread id */
+function errorSections(User $user): array
+{
+    $errors = ThreadList::errorFixesFor($user);
+
+    return [...array_column($errors['rows'], 'section', 'id'), ...array_fill_keys(array_column($errors['quiet'], 'id'), 'nothing')];
+}
+
+beforeEach(function (): void {
+    $this->jane = User::factory()->create(['name' => 'Jane Cooper']);
+    $this->priya = User::factory()->create(['name' => 'Priya Shah']);
+});
+
+test('each error stands in one section, and the sidebar counts the ones with nothing to merge', function () {
+    $expected = [
+        errorThread(task: ['status' => TaskStatus::AwaitingClarification])->public_id => 'asks',
+        errorThread(task: ['status' => TaskStatus::Failed], turn: TurnState::Failed)->public_id => 'look',
+        errorThread(['blocked_reason' => ThreadBlockReason::UsageLimit])->public_id => 'look',
+        errorThread(['remaining_work' => 'the second import'])->public_id => 'look',
+        withFix(errorThread())->public_id => 'ready',
+        withFix(errorThread(), ['ci_status' => 'failing'])->public_id => 'ready',
+        errorThread(turn: TurnState::Running)->public_id => 'working',
+    ];
+    $quiet = [
+        errorThread()->public_id => 'nothing',
+        errorThread(['created_at' => now()->subHour(), 'last_activity_at' => now()->subHour()])->public_id => 'nothing',
+        withFix(errorThread(), ['pull_request_state' => 'closed'])->public_id => 'nothing',
+    ];
+    $merged = withFix(errorThread(['status' => ThreadStatus::Closed, 'close_reason' => 'pr_merged', 'closed_at' => now()->subHour()]), ['pull_request_state' => 'merged', 'pull_request_closed_at' => now()->subHour()]);
+    withFix(errorThread(['status' => ThreadStatus::Closed, 'close_reason' => 'pr_merged', 'closed_at' => now()->subDays(2)]), ['pull_request_state' => 'merged']);
+
+    $sidebar = ThreadList::for($this->jane, withSidebarExtras: true);
+
+    expect(errorSections($this->jane))->toEqualCanonicalizing([...$expected, ...$quiet, $merged->public_id => 'done'])
+        ->and(ThreadList::errorFixesFor($this->jane)['quietCount'])->toBe(3)
+        ->and(array_column($sidebar['errorFixes'], 'section', 'id'))->toEqualCanonicalizing($expected)
+        ->and($sidebar['quietErrorCount'])->toBe(3)
+        ->and($sidebar)->not->toHaveKey('needsOwner')
+        ->and($sidebar['attentionCount'])->toBe(0);
+});
+
+test('an error is a Sentry alert, a failed check or a preview that did not start, and no other thread is one', function () {
+    $errors = [
+        errorThread()->public_id => 'alert',
+        errorThread(['source' => ThreadSource::Github], ['source' => 'ci-failure'])->public_id => 'check',
+        errorThread(['source' => ThreadSource::Github], ['source' => 'flaky-test'])->public_id => 'check',
+        errorThread(['source' => ThreadSource::PreviewRepair], ['source' => 'preview-repair'])->public_id => 'preview',
+    ];
+    errorThread(['source' => ThreadSource::Github], ['source' => 'github']);
+    errorThread(['source' => ThreadSource::Automation], ['source' => 'automation']);
+    errorThread(['created_by_user_id' => $this->priya->id]);
+    errorThread(['visibility' => ThreadVisibility::Private, 'owner_user_id' => $this->jane->id]);
+
+    expect(array_column(ThreadList::errorFixesFor($this->jane)['quiet'], 'kind', 'id'))->toEqualCanonicalizing($errors);
+});
+
+test('a claimed error stays in the group with the name of its owner, and shows in their own list too', function () {
+    $asks = errorThread(task: ['status' => TaskStatus::AwaitingClarification]);
+    $this->actingAs($this->priya)->post(route('threads.claim', $asks));
+
+    $forJane = ThreadList::for($this->jane, withSidebarExtras: true);
+    $forPriya = ThreadList::for($this->priya->refresh(), withSidebarExtras: true);
+
+    expect($forJane['errorFixes'][0])->toMatchArray(['id' => $asks->public_id, 'section' => 'asks', 'errorOwner' => ['name' => 'Priya Shah', 'isYou' => false], 'stateLine' => 'Asks a question'])
+        ->and($forJane['needsYou'])->toBe([])
+        ->and($forPriya['errorFixes'][0])->toMatchArray(['id' => $asks->public_id, 'section' => 'asks', 'errorOwner' => ['name' => 'Priya Shah', 'isYou' => true]])
+        ->and(array_column($forPriya['needsYou'], 'id'))->toBe([$asks->public_id])
+        ->and($asks->refresh()->owner_user_id)->toBe($this->priya->id);
+});
+
+test('an error of a teammate that the person worked in keeps its section in both places', function () {
+    $asks = errorThread(['owner_user_id' => $this->priya->id], ['status' => TaskStatus::AwaitingClarification]);
+    TaskRun::query()->where('thread_id', $asks->id)->update(['driver_user_id' => $this->jane->id]);
+
+    $sidebar = ThreadList::for($this->jane, withSidebarExtras: true);
+
+    expect($sidebar['errorFixes'][0])->toMatchArray(['section' => 'asks', 'errorOwner' => ['name' => 'Priya Shah', 'isYou' => false]])
+        ->and(errorSections($this->jane))->toBe([$asks->public_id => 'asks']);
+});
+
+test('the group is only in Mine without a search, and follows its filters', function () {
+    $fix = withFix(errorThread(['repo' => 'acme/api']));
+    withFix(errorThread(['repo' => 'acme/web']));
+
+    expect(ThreadList::for($this->jane, ThreadListFilter::Everyone, withSidebarExtras: true))->not->toHaveKey('errorFixes')
+        ->and(ThreadList::for($this->jane))->not->toHaveKey('errorFixes')
+        ->and(array_column(ThreadList::for($this->jane, repos: ['acme/api'], withSidebarExtras: true)['errorFixes'], 'id'))->toBe([$fix->public_id]);
+});
+
+test('the list and the page cost the same number of queries for 1 error and for 20', function (Closure $read) {
+    $count = function () use ($read): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $read($this->jane);
+
+        return count(DB::getQueryLog());
+    };
+    withFix(errorThread());
+    errorThread();
+    $one = $count();
+    collect(range(1, 19))->each(fn () => [withFix(errorThread()), errorThread()]);
+
+    expect($count())->toBe($one);
+})->with([
+    'sidebar' => [fn (User $user) => ThreadList::for($user, withSidebarExtras: true)],
+    'page' => [fn (User $user) => ThreadList::errorFixesFor($user)],
+]);
+
+test('with more errors than the group shows, the rest is not counted as nothing to merge', function () {
+    collect(range(1, ErrorFixes::LIMIT + 2))->each(fn () => withFix(errorThread()));
+    errorThread();
+
+    $sidebar = ThreadList::for($this->jane, withSidebarExtras: true);
+
+    expect($sidebar['errorFixes'])->toHaveCount(ErrorFixes::LIMIT)
+        ->and($sidebar['quietErrorCount'])->toBe(1)
+        ->and(ThreadList::errorFixesFor($this->jane)['quietCount'])->toBe(1);
+});
+
+test('the page loads its errors after the first paint', function () {
+    withFix(errorThread(['title' => 'Fix the import']));
+
+    $this->actingAs($this->jane)->get(route('error-fixes'))->assertInertia(fn (AssertableInertia $page) => $page
+        ->component('ErrorFixes/Index')
+        ->where('isSentryDown', false)
+        ->missing('errorFixes')
+        ->loadDeferredProps(fn (AssertableInertia $reload) => $reload->where('errorFixes.rows.0.title', 'Fix the import')->where('errorFixes.quietCount', 0)));
+});
+
+test('closing takes only the threads with nothing to merge that nobody else claimed', function () {
+    Queue::fake([CloseQuietErrorThreadJob::class]);
+    $quiet = errorThread();
+    $mine = errorThread(['owner_user_id' => $this->jane->id]);
+    $priyas = errorThread(['owner_user_id' => $this->priya->id]);
+    $fix = withFix(errorThread());
+    $asks = errorThread(task: ['status' => TaskStatus::AwaitingClarification]);
+    $noError = Thread::factory()->create(['source' => ThreadSource::Automation]);
+    $notSent = errorThread();
+    $ids = array_map(fn (Thread $thread): string => $thread->public_id, [$quiet, $mine, $priyas, $fix, $asks, $noError]);
+
+    $this->actingAs($this->jane)->from(route('error-fixes'))->post(route('error-fixes.close'), ['threads' => $ids])
+        ->assertRedirect(route('error-fixes'))->assertSessionHas('success', 'Yak closes 2 threads.');
+
+    Queue::assertPushed(CloseQuietErrorThreadJob::class, 2);
+    // The rows go at once, while the sandboxes stop.
+    expect(array_keys(errorSections($this->jane)))->not->toContain($quiet->public_id, $mine->public_id)->toContain($priyas->public_id, $notSent->public_id);
+
+    $this->actingAs($this->jane)->post(route('error-fixes.close'), ['threads' => $ids])->assertSessionHas('error');
+    Queue::assertPushed(CloseQuietErrorThreadJob::class, 2);
+});
+
+test('a thread that has work again when its turn to close comes stays open', function (bool $hasWork) {
+    app()->instance(SandboxManager::class, new FakeSandboxManager);
+    Queue::fake([CloseQuietErrorThreadJob::class]);
+    $thread = errorThread();
+    $this->actingAs($this->jane)->post(route('error-fixes.close'), ['threads' => [$thread->public_id]]);
+    $hasWork && withFix($thread);
+
+    app()->call([Queue::pushed(CloseQuietErrorThreadJob::class)->sole(), 'handle']);
+
+    $run = ActionRun::query()->where('kind', 'thread.close')->sole();
+    expect($thread->refresh()->status)->toBe($hasWork ? ThreadStatus::Open : ThreadStatus::Closed)
+        ->and($run->status)->toBe($hasWork ? 'failed' : 'done')
+        ->and($run->message)->toBe($hasWork ? 'A pull request is still open. The thread stays open.' : null);
+})->with(['work again' => true, 'still nothing' => false]);

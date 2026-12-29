@@ -3,6 +3,7 @@
 namespace App\Services\Threads;
 
 use App\Enums\CoOwnerRequestStatus;
+use App\Enums\ErrorFixSection;
 use App\Enums\IdeaState;
 use App\Enums\NeedsYouReason;
 use App\Enums\RepositoryRole;
@@ -120,7 +121,7 @@ class ThreadList
      * @param  bool  $withReviewCount  false for callers that discard `reviewCount`, which skips its queries
      * @param  bool  $withSidebarExtras  true only for the web sidebar, which alone shows `merged` and `unthreadedPullRequests`
      * @param  bool  $withReviewWork  false for callers that read neither `viewerState`, `attentionCount` nor the `state` of a sub-thread, which skips the queries behind them
-     * @return array{starred: list<array<string, mixed>>, needsYou: list<array<string, mixed>>, threads: list<array<string, mixed>>, needsOwner?: list<array<string, mixed>>, snoozed?: list<array<string, mixed>>, needsYouCount: int, reviewCount: int, review?: array{needsGitHubLink: bool, backToYou: list<array<string, mixed>>, notReviewed: list<array<string, mixed>>, withYak: list<array<string, mixed>>, approved: list<array<string, mixed>>}, hasAnyThreads: bool, facets: array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>, repos: list<array{key: string, count: int, workingCount: int}>}, attentionCount: int, grouping: string, arrangement: object, collapsedGroups: list<string>, merged?: list<array<string, mixed>>, unthreadedPullRequests?: array<string, mixed>}
+     * @return array{starred: list<array<string, mixed>>, needsYou: list<array<string, mixed>>, threads: list<array<string, mixed>>, needsOwner?: list<array<string, mixed>>, errorFixes?: list<array<string, mixed>>, quietErrorCount?: int, snoozed?: list<array<string, mixed>>, needsYouCount: int, reviewCount: int, review?: array{needsGitHubLink: bool, backToYou: list<array<string, mixed>>, notReviewed: list<array<string, mixed>>, withYak: list<array<string, mixed>>, approved: list<array<string, mixed>>}, hasAnyThreads: bool, facets: array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>, repos: list<array{key: string, count: int, workingCount: int}>}, attentionCount: int, grouping: string, arrangement: object, collapsedGroups: list<string>, merged?: list<array<string, mixed>>, unthreadedPullRequests?: array<string, mixed>}
      */
     public static function for(User $user, ThreadListFilter $filter = ThreadListFilter::Mine, ?string $search = null, array $sources = [], array $starters = [], bool $withReviewCount = true, array $repos = [], bool $withSidebarExtras = false, bool $withReviewWork = true): array
     {
@@ -155,10 +156,18 @@ class ThreadList
 
         if ($hasOwnerGroup) {
             $extraRoots = self::rootsWithoutOwner($user, $roots, $quietIdeaIds);
+            $errorRoots = self::errorRoots($user, $roots);
         }
 
-        $builtRows = self::rows($extraRoots->isEmpty() ? $roots : $roots->concat($extraRoots), $user, withSidebarExtras: $withSidebarExtras, withReviewWork: $withReviewWork);
+        $errorRoots ??= collect();
+
+        $builtRows = self::rows($extraRoots->isEmpty() && $errorRoots->isEmpty() ? $roots : $roots->concat($extraRoots)->concat($errorRoots), $user, withSidebarExtras: $withSidebarExtras, withReviewWork: $withReviewWork);
         $rows = array_slice($builtRows, 0, $roots->count());
+        $ownerlessRows = array_slice($builtRows, $roots->count(), $extraRoots->count());
+        $errorFixes = $hasOwnerGroup ? self::errorFixRows($rows, $roots, $user, array_slice($builtRows, $roots->count() + $extraRoots->count()), $errorRoots) : [];
+        // A filter picks among the rows, and these have none.
+        $quietErrorCount = $hasOwnerGroup && $sources === [] && $starters === [] && $repos === [] ? self::quietErrorCount($user, $errorFixes, $errorRoots) : 0;
+        $errorFixes = array_values(array_filter($errorFixes, fn (array $row): bool => ErrorFixSection::from($row['section'])->isOpenError()));
         $rows = $filter === ThreadListFilter::Review ? $rows : self::withFailuresGrouped($rows);
         $summaries = $filter === ThreadListFilter::Review ? self::reviewSummaries($roots, $user) : [];
 
@@ -172,8 +181,8 @@ class ThreadList
             default => self::attentionCountOf(self::withFailuresGrouped(self::rows(self::mineRoots($user, $quietIdeaIds), $user)), $isAwake),
         };
         // They wait for anybody, so neither count includes them.
-        $needsOwner = $hasOwnerGroup ? self::needsOwnerRows(array_slice($builtRows, $roots->count()), $extraRoots, $user) : [];
-        $facets = self::withPickedKeys(self::facets([...$rows, ...$needsOwner], $user, withNoOwner: $withSidebarExtras), $sources, $starters, $repos);
+        $needsOwner = $hasOwnerGroup ? self::needsOwnerRows($ownerlessRows, $extraRoots, $user) : [];
+        $facets = self::withPickedKeys(self::facets(array_values(array_column([...$rows, ...$needsOwner, ...$errorFixes], null, 'id')), $user, withNoOwner: $withSidebarExtras), $sources, $starters, $repos);
         $isWithoutOwnerOnly = in_array(self::NO_OWNER_KEY, $starters, true);
         $starters = array_values(array_diff($starters, [self::NO_OWNER_KEY]));
 
@@ -184,10 +193,12 @@ class ThreadList
             && ($repos === [] || array_intersect(array_keys($row['repoWork']), $repos) !== []);
         $rows = array_map(self::withoutListKeys(...), array_filter($rows, $isPicked));
         $needsOwner = array_values(array_map(self::withoutListKeys(...), array_filter($needsOwner, $isPicked)));
-        $snoozed = array_values(array_filter([...$rows, ...$needsOwner], fn (array $row): bool => ! $isAwake($row)));
+        $errorFixes = array_values(array_map(self::withoutListKeys(...), array_filter($errorFixes, $isPicked)));
+        $snoozed = array_values(array_filter(array_column([...$errorFixes, ...$rows, ...$needsOwner], null, 'id'), fn (array $row): bool => ! $isAwake($row)));
         usort($snoozed, fn (array $a, array $b): int => $a['snoozedUntil'] <=> $b['snoozedUntil']);
         $rows = array_filter($rows, $isAwake);
         $needsOwner = array_values(array_filter($needsOwner, $isAwake));
+        $errorFixes = array_values(array_filter($errorFixes, $isAwake));
 
         $reviewCountFromSummaries = count(array_filter($summaries, fn (array $summary): bool => in_array($summary['state'], [ReviewState::BackToYou->value, ReviewState::NotReviewed->value], true)));
         $starred = [];
@@ -247,6 +258,11 @@ class ThreadList
             $response['needsOwner'] = $needsOwner;
         }
 
+        if ($errorFixes !== [] || $quietErrorCount > 0) {
+            $response['errorFixes'] = $errorFixes;
+            $response['quietErrorCount'] = $quietErrorCount;
+        }
+
         if ($snoozed !== []) {
             $response['snoozed'] = $snoozed;
         }
@@ -286,6 +302,8 @@ class ThreadList
                 ->orWhereIn('threads.id', StackThreadMessage::query()->where('kind', StackThreadMessageKind::Question)->select('root_thread_id'))))
             ->whereNull('owner_user_id')
             ->whereNull('created_by_user_id')
+            // Those have a group of their own.
+            ->whereNot(ErrorFixes::startedByError(...))
             // A private thread loses its owner when their account is deleted, and nobody can claim it.
             ->where('visibility', ThreadVisibility::Team)
             // A review ends on its pull request, and that has an author.
@@ -297,11 +315,141 @@ class ThreadList
             // Without a dust setting nothing leaves by itself.
             ->limit(self::NEEDS_OWNER_LIMIT)
             ->get()
+            ->each(fn (Thread $root) => self::showAsOwnedBy($root, $user));
+    }
+
+    /**
+     * Gives the loaded thread the viewer as its owner, so that its row says what it would ask of them. Never saved.
+     */
+    private static function showAsOwnedBy(Thread $root, User $user): void
+    {
+        $root->owner_user_id = $user->id;
+        $root->unsetRelation('owner');
+        // A sub-thread asks its main thread who the owner is, and must hear of this one.
+        $root->children->each(fn (Thread $child) => $child->setRelation('root', $root));
+    }
+
+    /**
+     * The open error threads that may ask for something and that the list does not have yet, each shown as the viewer's
+     * own. Its real owner is in the relation `errorOwner`.
+     *
+     * @param  Collection<int, Thread>  $listed
+     * @return EloquentCollection<int, Thread>
+     */
+    private static function errorRoots(User $user, Collection $listed): EloquentCollection
+    {
+        return self::withoutClosing(self::rootsQuery($user, 'open'))
+            ->where(ErrorFixes::startedByError(...))
+            ->where(ErrorFixes::mayAskForSomething(...))
+            ->whereKeyNot($listed->pluck('id')->all())
+            ->with('owner:id,name')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(ErrorFixes::LIMIT)
+            ->get()
             ->each(function (Thread $root) use ($user): void {
-                $root->owner_user_id = $user->id;
-                // A sub-thread asks its main thread who the owner is, and must hear of this one.
-                $root->children->each(fn (Thread $child) => $child->setRelation('root', $root));
+                $root->setRelation('errorOwner', $root->owner);
+                self::showAsOwnedBy($root, $user);
             });
+    }
+
+    /**
+     * The rows of the error threads, those of the viewer's own list included, each with its section, its kind and its
+     * owner. They are for everybody, so a row that is not the viewer's says what it asks of anybody.
+     *
+     * @param  list<array<string, mixed>>  $listedRows  one per root in `$listed`
+     * @param  Collection<int, Thread>  $listed
+     * @param  list<array<string, mixed>>  $rows  one per root in `$roots`
+     * @param  Collection<int, Thread>  $roots
+     * @return list<array<string, mixed>>
+     */
+    private static function errorFixRows(array $listedRows, Collection $listed, User $user, array $rows, Collection $roots): array
+    {
+        $candidateIds = $listed->whereNull('created_by_user_id')->pluck('id')->all();
+        $listedIds = $candidateIds === [] ? [] : ErrorFixes::open($user)->whereKey($candidateIds)->pluck('threads.id')->all();
+        $errorRows = [];
+
+        foreach ($listed->values() as $index => $root) {
+            if (in_array($root->id, $listedIds, true)) {
+                $errorRows[] = self::errorFixRow($listedRows[$index], $root, $root->owner, $user);
+            }
+        }
+
+        foreach ($roots->values() as $index => $root) {
+            $owner = $root->getRelation('errorOwner');
+            $errorRows[] = [...self::errorFixRow($rows[$index], $root, $owner, $user), 'stateLine' => self::lineForAnybody($rows[$index])];
+        }
+
+        return $errorRows;
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>
+     */
+    private static function errorFixRow(array $row, Thread $root, ?User $owner, User $viewer): array
+    {
+        return [
+            ...$row,
+            'section' => ErrorFixes::section($row, $root)->value,
+            'errorKind' => ErrorFixes::kind($root),
+            'errorOwner' => ErrorFixes::ownerOf($owner, $viewer),
+            'hasNoOwner' => $owner === null,
+        ];
+    }
+
+    /**
+     * How many open error threads led to nothing: all of them but the ones a row says something else about.
+     *
+     * @param  list<array<string, mixed>>  $errorRows
+     * @param  Collection<int, Thread>  $roots
+     */
+    private static function quietErrorCount(User $user, array $errorRows, Collection $roots): int
+    {
+        $other = count(array_filter($errorRows, fn (array $row): bool => $row['section'] !== ErrorFixSection::Nothing->value));
+        $left = $roots->count() < ErrorFixes::LIMIT ? 0 : ErrorFixes::open($user)->where(ErrorFixes::mayAskForSomething(...))->count() - $roots->count();
+
+        return max(0, ErrorFixes::openCount($user) - $other - max(0, $left));
+    }
+
+    /**
+     * Every error thread for the Error fixes page: the open ones, and those that closed because their pull request merged
+     * within the Merged window.
+     *
+     * @return array{rows: list<array<string, mixed>>, quiet: list<array<string, mixed>>, quietCount: int}
+     */
+    public static function errorFixesFor(User $user): array
+    {
+        $roots = self::errorRoots($user, collect());
+        $merged = self::rootsQuery($user, 'closed')
+            ->where(ErrorFixes::startedByError(...))
+            ->with('owner:id,name')
+            ->where('close_reason', 'pr_merged')
+            ->where('closed_at', '>=', now()->subHours(ThreadStateRule::MERGED_HOURS))
+            ->orderByDesc('closed_at')
+            ->limit(ErrorFixes::LIMIT)
+            ->get();
+        $built = self::errorFixRows([], collect(), $user, self::rows($roots, $user, withSidebarExtras: true), $roots);
+        $rows = [];
+        $quiet = [];
+
+        foreach ($roots->values() as $index => $root) {
+            if ($built[$index]['section'] === ErrorFixSection::Nothing->value) {
+                $quiet[] = ErrorFixes::quietRow($root, $user, $root->getRelation('errorOwner'));
+            } else {
+                $rows[] = self::withoutListKeys($built[$index]);
+            }
+        }
+
+        $mergedRows = self::rows($merged, $user);
+
+        foreach ($merged->values() as $index => $root) {
+            $rows[] = self::withoutListKeys([...self::errorFixRow($mergedRows[$index], $root, $root->owner, $user), 'section' => ErrorFixSection::Done->value]);
+        }
+
+        $older = ErrorFixes::quiet($user);
+
+        return ['rows' => $rows, 'quiet' => array_slice([...$quiet, ...$older['threads']], 0, ErrorFixes::QUIET_LIMIT), 'quietCount' => count($quiet) + $older['count']];
     }
 
     /**
@@ -325,16 +473,26 @@ class ThreadList
             $state = ThreadState::from($row['viewerState']);
 
             if ($isAsking || ($hasStarted && ! $isQuiet && ($state->isImportant() || $state === ThreadState::Merged))) {
-                $waiting[] = [...$row, 'hasNoOwner' => true, 'stateLine' => match (true) {
-                    $row['needsYouReason'] === NeedsYouReason::Question->value => 'Asks a question',
-                    str_ends_with((string) $row['needsYouLabel'], self::TOKEN_LABEL) => 'Blocked',
-                    $state === ThreadState::ReviewForYou => 'To review',
-                    default => $row['stateLine'] ?? 'Finished',
-                }];
+                $waiting[] = [...$row, 'hasNoOwner' => true, 'stateLine' => self::lineForAnybody($row) ?? 'Finished'];
             }
         }
 
         return $waiting;
+    }
+
+    /**
+     * What a row that is not the viewer's asks of anybody.
+     *
+     * @param  array<string, mixed>  $row
+     */
+    private static function lineForAnybody(array $row): ?string
+    {
+        return match (true) {
+            $row['needsYouReason'] === NeedsYouReason::Question->value => 'Asks a question',
+            str_ends_with((string) $row['needsYouLabel'], self::TOKEN_LABEL) => 'Blocked',
+            $row['viewerState'] === ThreadState::ReviewForYou->value => 'To review',
+            default => $row['stateLine'],
+        };
     }
 
     /**
@@ -667,6 +825,7 @@ class ThreadList
             $snoozedUntil = $root->isOpen() ? $snoozes->get($root->id) : null;
             $isBackFromSnooze = $snoozedUntil !== null && ! $snoozedUntil->greaterThan($now) && ! $seen->get($root->id)?->greaterThanOrEqualTo($snoozedUntil);
 
+            $row['isAsking'] = $waits[$root->id] !== null || $root->children->contains(fn (Thread $child): bool => $waits[$child->id] !== null);
             $row['isUnread'] = $row['isUnread'] || in_array(true, array_column($children, 'isUnread'), true);
             // An idle sub-thread that is not the viewer's waits for no answer, so for its main thread it counts as closed.
             $childStates = array_values($root->children->values()->map(fn (Thread $child, int $index): ThreadState => $children[$index]['viewerState'] === ThreadState::WaitingOnOthers->value && $waits[$child->id] === null
@@ -884,7 +1043,7 @@ class ThreadList
      */
     private static function withoutListKeys(array $row): array
     {
-        unset($row['repoWork'], $row['hasNoOwner'], $row['newReplyAt'], $row['lastTurnState']);
+        unset($row['repoWork'], $row['hasNoOwner'], $row['newReplyAt'], $row['lastTurnState'], $row['isAsking']);
 
         if (isset($row['children']) && is_array($row['children'])) {
             $row['children'] = array_map(self::withoutListKeys(...), $row['children']);
@@ -1020,7 +1179,7 @@ class ThreadList
      * @param  Builder<Thread>  $query
      * @return Builder<Thread>
      */
-    private static function withoutClosing(Builder $query): Builder
+    public static function withoutClosing(Builder $query): Builder
     {
         $kind = 'thread.close';
         $aliveSince = now()->subSeconds(ActionRun::staleAfterSeconds($kind));
