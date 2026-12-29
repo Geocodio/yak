@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -22,6 +23,34 @@ test('a text that is cut never ends or starts with half a word', () => {
     assert.equal(cut('login secret-1234 done', 12), 'login ');
     assert.equal(cut('login secret-1234 done', 10, 'end'), ' done');
     assert.equal(cut('short', 10), 'short');
+});
+
+test('a long text without spaces keeps what is around the word at the cut', () => {
+    assert.equal(cut('{"id":1,"token":"secret-1234"}', 24), '{"id":1,"token":"');
+    assert.equal(cut('{"token":"secret-1234","id":1}', 14, 'end'), '","id":1}');
+    assert.equal(cut('x'.repeat(30_000), 24_000).length, 23_500);
+    assert.equal(cut('x'.repeat(30_000), 24_000, 'end').length, 23_500);
+});
+
+test('the output of a command and of a request never shows half a word where it is cut', async () => {
+    const secret = `secret-${'9'.repeat(40)}`;
+    // The word lies across the cut: the end of a command stays, and the start of an answer.
+    const print = `printf '%s ' first; printf %s ${secret}; printf ' %0${24_000 - 20}d last' 0`;
+    const server = createServer((_, response) => response.end(`${'a '.repeat(11_985)}${secret} last`)).listen(0, '127.0.0.1');
+    await new Promise((resolve) => server.once('listening', resolve));
+
+    try {
+        const run = runner({ restore: '', url: `http://127.0.0.1:${server.address().port}` });
+        const command = await run.run({ ...definition, command: print }, { isProof: true });
+        const answer = await run.run({ ...definition, kind: 'request', command: null, request: { method: 'GET', path: '/', headers: {}, body: null } }, { isProof: true });
+
+        for (const output of [command.output, run.ran[0].output, answer.output]) {
+            assert.ok(output.length > 20_000);
+            assert.doesNotMatch(output, /secret|99/);
+        }
+    } finally {
+        server.close();
+    }
 });
 
 test('a case is right again after the data was changed by hand', async () => {
