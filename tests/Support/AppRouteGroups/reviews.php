@@ -1,0 +1,6 @@
+<?php
+
+// Questions, running copies and videos of a pull request read no thread: a person reaches only their own questions and copies, and only of a repository they can open.
+return [
+    'classified' => ['reviews.questions.index', 'reviews.questions.store', 'reviews.comments.store', 'reviews.comments.show', 'reviews.app.show', 'reviews.app.open', 'reviews.app.restart', 'reviews.app.frame', 'reviews.app.choose', 'reviews.app.cases.store', 'reviews.app.cases.destroy', 'reviews.app.fix', 'reviews.video.record'],
+];

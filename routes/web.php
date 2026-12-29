@@ -444,7 +444,7 @@ Route::middleware(['auth'])->group(function () {
         ->where('version', '[0-9]+');
     Route::get('palette/search', PaletteSearchController::class)->name('palette.search');
 
-    Route::prefix('reviews/{repoSlug}/{number}')->name('reviews.')->where(['repoSlug' => '.+', 'number' => '[0-9]{1,10}'])->group(function (): void {
+    Route::middleware(EnsureAskPerson::class)->prefix('reviews/{repoSlug}/{number}')->name('reviews.')->where(['repoSlug' => '.+', 'number' => '[0-9]{1,10}'])->group(function (): void {
         Route::get('questions', [ReviewQuestionController::class, 'index'])->name('questions.index');
         Route::post('questions', [ReviewQuestionController::class, 'store'])->middleware('throttle:30,1')->name('questions.store');
         Route::post('comments', [ReviewQuestionController::class, 'comment'])->middleware('throttle:30,1')->name('comments.store');

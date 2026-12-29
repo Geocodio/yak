@@ -4,9 +4,13 @@ namespace App\Services\Reviews;
 
 use App\Channels\GitHub\AppService;
 use App\Channels\Linear\IssueFetcher;
+use App\Enums\ConnectionKind;
+use App\Models\Connection;
 use App\Models\PrReview;
 use App\Models\PrReviewFinding;
 use App\Models\Repository;
+use App\Models\User;
+use App\Services\Connections\ConnectionAccess;
 use App\Support\SecretRedactor;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -21,12 +25,13 @@ class ReviewQuestionContext
 
     private const int ISSUES = 5;
 
-    public function __construct(private readonly AppService $github, private readonly IssueFetcher $issues) {}
+    public function __construct(private readonly AppService $github, private readonly IssueFetcher $issues, private readonly ConnectionAccess $access) {}
 
     /**
-     * @return array{text: string, headSha: string, baseBranch: string}
+     * @param  User|null  $person  who asks; null for work that everybody who opens the pull request sees
+     * @return array{text: string, headSha: string}
      */
-    public function of(Repository $repository, int $number): array
+    public function of(?User $person, Repository $repository, int $number): array
     {
         $name = Repository::githubNameFor($repository->slug);
         $installationId = (int) config('yak.channels.github.installation_id');
@@ -42,7 +47,7 @@ class ReviewQuestionContext
 
         preg_match_all('/\b[A-Z][A-Z0-9]*-\d+\b/', $title . "\n" . $body . "\n" . strtoupper((string) data_get($pullRequest, 'head.ref')), $found);
 
-        foreach (array_slice(array_unique($found[0]), 0, self::ISSUES) as $identifier) {
+        foreach ($this->mayReadLinear($person) ? array_slice(array_unique($found[0]), 0, self::ISSUES) : [] as $identifier) {
             $issue = $this->issues->fetchWithComments($identifier);
 
             if ($issue !== null) {
@@ -58,8 +63,13 @@ class ReviewQuestionContext
         return [
             'text' => SecretRedactor::redact(implode("\n\n", array_filter($parts))),
             'headSha' => $headSha,
-            'baseBranch' => (string) data_get($pullRequest, 'base.ref', $repository->default_branch),
         ];
+    }
+
+    /** Yak reads with its own sign-in, so the rule of the Linear connection for who may use it is checked here. */
+    private function mayReadLinear(?User $person): bool
+    {
+        return Connection::query()->where('kind', ConnectionKind::Linear)->get()->every(fn (Connection $linear): bool => $this->access->mayUse($person, $linear));
     }
 
     private function yakReview(Repository $repository, int $number): string

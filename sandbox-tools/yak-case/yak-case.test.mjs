@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { createRunner, fill, namesIn } from './yak-case.mjs';
+import { createRunner, cut, fill, namesIn } from './yak-case.mjs';
 
 const workspace = mkdtempSync(join(tmpdir(), 'yak-case-test-'));
 after(() => rmSync(workspace, { recursive: true, force: true }));
@@ -16,6 +16,12 @@ test('values of the setup go in every text of a case, and an unknown name stays'
 
     assert.deepEqual(names, { id: '12', email: 'a@b.c' });
     assert.deepEqual(fill({ page: '/orders/{{id}}', steps: [{ value: '{{ email }}' }], runs: 2, none: null, other: '{{nope}}' }, names), { page: '/orders/12', steps: [{ value: 'a@b.c' }], runs: 2, none: null, other: '{{nope}}' });
+});
+
+test('a text that is cut never ends or starts with half a word', () => {
+    assert.equal(cut('login secret-1234 done', 12), 'login ');
+    assert.equal(cut('login secret-1234 done', 10, 'end'), ' done');
+    assert.equal(cut('short', 10), 'short');
 });
 
 test('a case is right again after the data was changed by hand', async () => {

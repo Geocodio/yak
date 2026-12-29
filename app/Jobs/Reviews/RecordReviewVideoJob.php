@@ -37,7 +37,7 @@ class RecordReviewVideoJob extends ReviewSandboxJob
         $plan = ReviewCaseSet::query()->where('repository_id', $repository->id)->where('pr_number', $number)->whereNull('user_id')->where('status', 'ready')->latest('id')->first()?->plan;
 
         $result = $this->runAgent($agent, $recorder, Prompts::render('tasks-review-video', [
-            'pullRequest' => app(ReviewQuestionContext::class)->of($repository, $number)['text'],
+            'pullRequest' => app(ReviewQuestionContext::class)->of(null, $repository, $number)['text'],
             'baseSha' => (string) $context['base_sha'],
             'appUrl' => $app['url'],
             'cases' => $plan === null ? null : json_encode($plan, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES),

@@ -61,15 +61,20 @@ export function readyQuestions(place: string, check?: string): string[] {
     return place === 'all' ? WHOLE_QUESTIONS : ['Why is this needed?', 'What breaks if this is wrong?', 'Is this done?'];
 }
 
-/** A comment from an answer: without its last line when that only says where the answer comes from. */
+/** A link to a place. A path can hold parentheses, such as `app/(auth)/page.tsx`. */
+const SOURCE_LINK = /\[((?:[^[\]]|\[[^\]]*\])*)\]\(#(?:code|pr|issue):(?:[^()]|\([^()]*\))*\)/g;
+
+/** A comment from an answer: without its last line when that line holds only its sources, and without links. */
 export function commentFrom(answer: string): string {
     const lines = answer.trim().split('\n');
+    const last = lines[lines.length - 1];
+    const rest = last.replace(SOURCE_LINK, '').replace(/^\W*(sources?|from)\b/i, '').replace(/\band\b|[\s,;:.()*_|-]/gi, '');
 
-    if (lines.length > 1 && /\]\(#(code|pr|issue):/.test(lines[lines.length - 1])) {
+    if (lines.length > 1 && rest === '' && last.search(SOURCE_LINK) !== -1) {
         lines.pop();
     }
 
-    return lines.join('\n').replace(/\[([^\]]*)\]\(#(?:code|pr|issue):[^)]*\)/g, '$1').trim();
+    return lines.join('\n').replace(SOURCE_LINK, '$1').trim();
 }
 
 /**
@@ -90,4 +95,19 @@ export function isPlaceGone(place: string, quote: string | null, lines: string[]
     const words = quote?.trim() ?? '';
 
     return words !== '' && !lines.some((line) => line.includes(words));
+}
+
+/**
+ * Whether a live event calls for a read of the questions. The events of a person cover every pull request, so a question
+ * that is not in this list is read for once: it was asked in another tab, or it belongs to another pull request.
+ */
+export function isWorthReading(id: number, known: { id: number }[], asked: Set<number>): boolean {
+    if (known.some((question) => question.id === id)) {
+        return true;
+    }
+
+    const isFirst = !asked.has(id);
+    asked.add(id);
+
+    return isFirst;
 }

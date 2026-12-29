@@ -6,6 +6,7 @@ use App\Contracts\AgentRunner;
 use App\Facades\Prompts;
 use App\Models\Repository;
 use App\Models\ReviewCaseSet;
+use App\Models\User;
 use App\Services\Reviews\App\ReviewCasePicking;
 use App\Services\Reviews\App\ReviewCasePlan;
 use App\Services\Reviews\App\ReviewCaseRunner;
@@ -40,7 +41,7 @@ class PickReviewCasesJob extends ReviewSandboxJob
         $runner->configure($this->container, $url);
 
         $this->runAgent($agent, $recorder, Prompts::render('tasks-review-cases', [
-            'pullRequest' => app(ReviewQuestionContext::class)->of($repository, $set->pr_number)['text'],
+            'pullRequest' => app(ReviewQuestionContext::class)->of($set->user_id === null ? null : User::query()->find($set->user_id), $repository, $set->pr_number)['text'],
             'baseSha' => $set->base_sha,
             'planPath' => self::PLAN,
             'appUrl' => $app['url'],

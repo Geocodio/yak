@@ -17,8 +17,15 @@ class PrepareAskSandboxJob implements ShouldQueue
 
     public int $timeout = 600;
 
-    public function __construct(public readonly int $personId, public readonly int $repositoryId, public readonly int $pullRequest = 0, public readonly ?string $headSha = null)
+    // Not promoted: a job of the previous release has neither, and unserialize skips the constructor and its defaults.
+    public int $pullRequest = 0;
+
+    public ?string $headSha = null;
+
+    public function __construct(public readonly int $personId, public readonly int $repositoryId, int $pullRequest = 0, ?string $headSha = null)
     {
+        $this->pullRequest = $pullRequest;
+        $this->headSha = $headSha;
         $this->onQueue('yak-ask');
     }
 

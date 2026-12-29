@@ -30,6 +30,18 @@ export function namesIn(output) {
     return Object.fromEntries([...output.matchAll(/^YAK_SET ([\w.-]+)=(.*)$/gm)].map(([, name, value]) => [name, value.trim()]));
 }
 
+/**
+ * Cuts a long text to one end and drops the word at the cut. Yak hides secrets after this, and it does not recognize half
+ * of one.
+ */
+export function cut(text, limit, end = 'start') {
+    if (text.length <= limit) {
+        return text;
+    }
+
+    return end === 'start' ? text.slice(0, limit).replace(/\S*$/, '') : text.slice(-limit).replace(/^\S*/, '');
+}
+
 class CaseFailed extends Error {}
 
 export function createRunner({ url, workspace, save, restore, script, timeoutSeconds = 110, browser = ['agent-browser'] }) {
@@ -39,25 +51,25 @@ export function createRunner({ url, workspace, save, restore, script, timeoutSec
 
     function shell(command, { isShown = true, mayFail = false } = {}) {
         const result = spawnSync('bash', ['-lc', command], { cwd: workspace, encoding: 'utf8', timeout: left(), maxBuffer: 32 * 1024 * 1024 });
-        const output = `${result.stdout ?? ''}${result.stderr ?? ''}`.trim().slice(-OUTPUT_LIMIT);
+        const output = `${result.stdout ?? ''}${result.stderr ?? ''}`.trim();
         const isOk = result.status === 0;
 
         if (isShown) {
-            ran.push({ command, output: output.replace(/^YAK_SET .*$/gm, '').trim(), ok: isOk });
+            ran.push({ command, output: cut(output.replace(/^YAK_SET .*$/gm, '').trim(), OUTPUT_LIMIT, 'end'), ok: isOk });
         }
 
         if (!isOk && !mayFail) {
-            throw new CaseFailed(`A command failed (exit code ${result.status ?? 'none, it took too long'}): ${output.slice(-600) || command.slice(0, 200)}`);
+            throw new CaseFailed(`A command failed (exit code ${result.status ?? 'none, it took too long'}): ${cut(output, 600, 'end') || cut(command, 200)}`);
         }
 
-        return { output, exitCode: result.status ?? 124 };
+        return { output: cut(output, OUTPUT_LIMIT, 'end'), exitCode: result.status ?? 124 };
     }
 
     function browse(...words) {
         const result = spawnSync(browser[0], [...browser.slice(1), '--session', SESSION, ...words], { encoding: 'utf8', timeout: Math.min(left(), 40_000) });
 
         if (result.status !== 0) {
-            throw new CaseFailed((result.stderr || result.stdout || 'The browser did not answer.').trim().slice(0, 500));
+            throw new CaseFailed(cut((result.stderr || result.stdout || 'The browser did not answer.').trim(), 500));
         }
 
         return result.stdout.trim();
@@ -121,7 +133,7 @@ export function createRunner({ url, workspace, save, restore, script, timeoutSec
             // Not JSON: the text stays as the app sent it.
         }
 
-        return { output: `${response.status} ${response.statusText}\n${shown}`.trim().slice(0, OUTPUT_LIMIT), exitCode: response.status >= 500 ? 1 : 0 };
+        return { output: cut(`${response.status} ${response.statusText}\n${shown}`.trim(), OUTPUT_LIMIT), exitCode: response.status >= 500 ? 1 : 0 };
     }
 
     function test(command, runs) {

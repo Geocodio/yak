@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { fetchJsonWithRetry } from '@/lib/fetchJsonWithRetry';
 import { choose, fix, open, restart, show } from '@/routes/reviews/app';
 import { destroy as forget, store as request } from '@/routes/reviews/app/cases';
@@ -35,13 +35,15 @@ export type ReviewApp = {
 };
 
 /** The person's own copy of a pull request with its cases and its video. The copy starts as soon as this is on the page, so use it where the review opens. */
-export function useReviewApp({ repoSlug, number }: { repoSlug: string; number: number }): ReviewApp {
+export function useReviewApp({ repoSlug, number, userId }: { repoSlug: string; number: number; userId: number }): ReviewApp {
     const [load, setLoad] = useState<ReviewApp['load']>('loading');
     const [state, setState] = useState<ReviewAppState | null>(null);
     const [pending, setPending] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const isOnline = useSyncExternalStore(watchOnline, () => navigator.onLine);
     const place = { repoSlug, number };
+    // Another person can log in beside this page in the same browser; the server then refuses what it still sends.
+    const ofPerson = useMemo(() => ({ 'X-Ask-Person': String(userId) }), [userId]);
     // An answer that was asked for before a later action would show the state from before that action.
     const actions = useRef(0);
 
@@ -69,7 +71,7 @@ export function useReviewApp({ repoSlug, number }: { repoSlug: string; number: n
 
     const change = useCallback(
         async (name: string, url: string, body: Record<string, unknown> = {}, method: 'POST' | 'DELETE' = 'POST'): Promise<boolean> => {
-            const next = await act(name, () => post<ReviewAppState>(url, body, method));
+            const next = await act(name, () => post<ReviewAppState>(url, body, ofPerson, method));
 
             if (next !== null) {
                 setState(next);
@@ -78,7 +80,7 @@ export function useReviewApp({ repoSlug, number }: { repoSlug: string; number: n
 
             return next !== null;
         },
-        [act],
+        [act, ofPerson],
     );
 
     const openCopy = useCallback(async (): Promise<void> => {
@@ -110,12 +112,12 @@ export function useReviewApp({ repoSlug, number }: { repoSlug: string; number: n
             }
 
             const asked = actions.current;
-            fetchJsonWithRetry<ReviewAppState>(show.url({ repoSlug, number }), { retryDelaysMs: [] })
+            fetchJsonWithRetry<ReviewAppState>(show.url({ repoSlug, number }), { headers: ofPerson, retryDelaysMs: [] })
                 .then((next) => asked === actions.current && setState(next))
                 // The page keeps what it shows; the next poll asks again.
                 .catch(() => undefined);
         }, { intervalMs: interval });
-    }, [load, interval, isAsleep, openCopy, repoSlug, number]);
+    }, [load, interval, isAsleep, openCopy, repoSlug, number, ofPerson]);
 
     return {
         repoSlug,
@@ -134,6 +136,6 @@ export function useReviewApp({ repoSlug, number }: { repoSlug: string; number: n
         request: (words) => change('request', request.url(place), { request: words }),
         forget: (setId) => void change('forget', forget.url({ ...place, set: setId }), {}, 'DELETE'),
         record: () => void change('record', record.url(place)),
-        askForFix: async () => (await act('fix', () => post<{ url: string }>(fix.url(place), {})))?.url ?? null,
+        askForFix: async () => (await act('fix', () => post<{ url: string }>(fix.url(place), {}, ofPerson)))?.url ?? null,
     };
 }

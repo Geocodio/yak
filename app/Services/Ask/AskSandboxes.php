@@ -162,14 +162,14 @@ class AskSandboxes
     }
 
     /** Starts the sandbox early when the page or the question names a repository, but only when a place is free anyway. */
-    public function prepareFor(User $person, AskMessage $message): void
+    public function prepareFor(User $person, AskMessage $message, ?string $headSha = null): void
     {
         $repository = $message->isAboutReview() ? $this->repositoriesFor($person)->firstWhere('id', $message->review_repository_id) : $this->repositoryOf($person, $message);
 
         if ($repository !== null
             && AskSandbox::query()->count() < (int) config('yak.ask.places')
             && AskSandbox::query()->where('user_id', $person->id)->where('repository_id', $repository->id)->where('pull_request_number', (int) $message->review_number)->doesntExist()) {
-            PrepareAskSandboxJob::dispatch($person->id, $repository->id, (int) $message->review_number);
+            PrepareAskSandboxJob::dispatch($person->id, $repository->id, (int) $message->review_number, $headSha);
         }
     }
 
@@ -223,7 +223,7 @@ class AskSandboxes
         }
 
         if ($sandbox->wasRecentlyCreated) {
-            $this->make($sandbox, $repository);
+            $this->make($sandbox, $repository, $headSha);
         }
 
         return $sandbox;
@@ -240,13 +240,13 @@ class AskSandboxes
         return ! $this->capacity->ramBelowFloor();
     }
 
-    private function make(AskSandbox $sandbox, Repository $repository): void
+    private function make(AskSandbox $sandbox, Repository $repository, ?string $headSha): void
     {
         try {
             // A template can hold shared credentials from its setup, so every copy is treated like one of a public repo.
             $this->incus->warm($this->taskSandboxes->resolveSource($repository), $sandbox->container, isLimited: true);
             $this->mustRun(['incus', 'config', 'set', $sandbox->container, 'limits.memory=' . config('yak.ask.sandbox_memory')]);
-            $headSha = $this->fetchCode($sandbox->container, $repository, $sandbox->pull_request_number);
+            $headSha = $this->fetchCode($sandbox->container, $repository, $sandbox->pull_request_number, $headSha);
             $this->cutNetwork($sandbox->container);
             $sandbox->update(['state' => AskSandboxState::Awake, 'head_sha' => $headSha, 'last_used_at' => now()]);
         } catch (Throwable $exception) {
@@ -259,10 +259,11 @@ class AskSandboxes
     }
 
     /**
-     * Brings the newest default branch into the workspace, or the head of a pull request with its base at `refs/yak/base`.
+     * Brings the newest default branch into the workspace, or a commit of a pull request (its head when `$headSha` is
+     * null) with the base commit at `refs/yak/base`. A base branch would hold the head after a merge.
      * The token only reads this repository and is revoked right after. Returns the commit of a pull request.
      */
-    private function fetchCode(string $container, Repository $repository, int $pullRequest): ?string
+    private function fetchCode(string $container, Repository $repository, int $pullRequest, ?string $headSha): ?string
     {
         $githubName = Repository::githubNameFor($repository->slug);
         $installationId = Repository::installationIdFor($repository->slug);
@@ -278,7 +279,7 @@ class AskSandboxes
                 sleep 1
             done
             [ -n "${fetched:-}" ] || exit 1
-            if [ -n "${3:-}" ]; then run_git fetch --quiet "$2" "+refs/heads/$4:refs/yak/base" && run_git fetch --quiet "$2" "$3" || exit 1; fi
+            if [ -n "${3:-}" ]; then run_git fetch --quiet "$2" "+$4:refs/yak/base" && run_git fetch --quiet "$2" "$3" || exit 1; fi
             if git rev-parse --quiet --verify FETCH_HEAD >/dev/null; then unset YAK_FETCH_TOKEN; run_git checkout --quiet --force --detach FETCH_HEAD; fi
             if [ -n "${3:-}" ]; then git rev-parse HEAD; fi
             SH;
@@ -286,8 +287,8 @@ class AskSandboxes
         $pull = [];
 
         if ($pullRequest > 0) {
-            $base = (string) data_get($this->github->getPullRequestOrFail($installationId, $githubName, $pullRequest), 'base.ref', $repository->default_branch);
-            $pull = ["refs/pull/{$pullRequest}/head", $base];
+            $base = (string) data_get($this->github->getPullRequestOrFail($installationId, $githubName, $pullRequest), 'base.sha');
+            $pull = [$headSha ?? "refs/pull/{$pullRequest}/head", $base];
         }
 
         try {

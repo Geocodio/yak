@@ -109,6 +109,13 @@ class AskSessions
 
         $review = null;
 
+        // Before the reads of GitHub and Linear, which a waiting question would else repeat every time it is tried.
+        if ($session === null && $message->isAboutReview() && ! $this->hasPlace()) {
+            $this->showWaiting($message);
+
+            return true;
+        }
+
         if ($message->isAboutReview()) {
             try {
                 $review = $this->reviewOf($person, $message);
@@ -167,7 +174,7 @@ class AskSessions
 
         $this->streams->command($session->channel(), ['type' => 'turn', 'uuid' => (string) Str::uuid(), 'text' => $review === null ? $this->textFor($person, $session, $message, $isNew) : $this->reviewTextFor($person, $message, $review, $isNew)]);
         AskMessageChanged::dispatch($message->refresh());
-        rescue(fn () => $this->sandboxes->prepareFor($person, $message));
+        rescue(fn () => $this->sandboxes->prepareFor($person, $message, $review['headSha'] ?? null));
 
         return true;
     }
@@ -182,7 +189,7 @@ class AskSessions
     {
         $repository = $this->sandboxes->repositoriesFor($person)->firstWhere('id', $message->review_repository_id)
             ?? throw new RuntimeException('The person cannot open the repository any more.');
-        $context = $this->reviews->of($repository, (int) $message->review_number);
+        $context = $this->reviews->of($person, $repository, (int) $message->review_number);
 
         return [
             'key' => sha1("{$repository->id}\0{$context['headSha']}\0{$context['text']}"),
@@ -248,6 +255,12 @@ class AskSessions
                 'last_used_at' => now(),
             ]);
         });
+    }
+
+    private function hasPlace(): bool
+    {
+        return AskSession::query()->live()->count() < (int) config('yak.ask.sessions')
+            || AskSession::query()->live()->whereNull('ask_message_id')->exists();
     }
 
     private function endOneQuiet(): bool

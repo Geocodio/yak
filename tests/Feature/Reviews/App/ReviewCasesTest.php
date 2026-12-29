@@ -1,7 +1,10 @@
 <?php
 
+use App\Channels\Linear\IssueFetcher;
 use App\Contracts\AgentRunner;
 use App\DataTransferObjects\AgentRunResult;
+use App\Enums\ConnectionAccess;
+use App\Enums\ConnectionKind;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Jobs\Reviews\PickReviewCasesJob;
@@ -9,6 +12,7 @@ use App\Jobs\Reviews\RecordReviewVideoJob;
 use App\Jobs\Reviews\RunReviewCopyJob;
 use App\Jobs\Reviews\StartReviewCasesJob;
 use App\Models\Artifact;
+use App\Models\Connection;
 use App\Models\ReviewCaseSet;
 use App\Models\ReviewCopy;
 use App\Models\User;
@@ -185,4 +189,24 @@ test('an error of the branch never shows a secret', function (): void {
 
     expect($set->error)->toContain('no login with')->not->toContain('ghp_abcdefghij')
         ->and($set->yakTask()->withoutGlobalScopes()->first()->error_log)->not->toContain('ghp_abcdefghij');
+});
+
+test('shared cases read a Linear issue only when everybody may use Linear, and an own case follows its person', function (): void {
+    $this->pullRequest['title'] = 'ABC-12 Totals';
+    $this->mock(IssueFetcher::class)->shouldReceive('fetchWithComments')->andReturn(['title' => 'Secret plan', 'description' => 'x', 'comments' => []]);
+    $linear = Connection::factory()->create(['kind' => ConnectionKind::Linear, 'access' => ConnectionAccess::Chosen]);
+    $linear->users()->attach($this->person);
+    $cases = [['name' => 'Right', 'kind' => 'page', 'page' => '/a', 'expect' => ['Total']]];
+
+    pickReviewCases($this, $cases);
+    pickReviewCases($this, $cases, $this->person, 'An empty order');
+
+    expect($this->agent->calls[0]->prompt)->not->toContain('Secret plan')
+        ->and($this->agent->calls[1]->prompt)->toContain('Secret plan');
+});
+
+test('a page of another person cannot start a copy', function (): void {
+    $this->actingAs($this->person)->postJson('/reviews/acme/widgets/7/app', [], ['X-Ask-Person' => (string) User::factory()->create()->id])->assertConflict();
+
+    expect(ReviewCopy::query()->withoutGlobalScopes()->whereNotNull('review_user_id')->count())->toBe(0);
 });
