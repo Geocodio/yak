@@ -483,22 +483,10 @@ class ThreadSandbox
         }
     }
 
-    /** Rebuilds the sandbox, or resumes a restore that failed part way. */
+    /** Rebuilds the sandbox, or resumes a restore that failed part way. True when the sandbox runs after it. */
     public function restore(Thread $thread): bool
     {
-        $lock = Cache::lock(SandboxCapacity::sandboxLockName($thread), self::LOCK_SECONDS);
-
-        if (! $lock->get()) {
-            return false;
-        }
-
-        try {
-            $thread->refresh();
-
-            return $this->restoreAwake($thread)->ready;
-        } finally {
-            $lock->release();
-        }
+        return $this->restoreIfNeeded($thread)?->ready === true && $thread->sandbox_state === ThreadSandboxState::Running;
     }
 
     /**

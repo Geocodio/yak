@@ -656,3 +656,22 @@ describe('a runner that stops answering during the restore', function (): void {
             ->and(ran('incus copy'))->toHaveCount(1);
     });
 });
+
+describe('a thread whose sandbox runs on the runner', function (): void {
+    beforeEach(function (): void {
+        $this->thread = threadOf(['sandbox_state' => ThreadSandboxState::Running, 'sandbox_host' => 'runner-1', 'sandbox_ip' => '10.0.0.5']);
+        $this->thread->update(['sandbox_container' => "yak-thread-{$this->thread->id}"]);
+        $this->row = fn (): array => $this->thread->fresh()->only('sandbox_state', 'sandbox_host', 'sandbox_container', 'sandbox_ip');
+        $this->before = ($this->row)();
+    });
+
+    test('a restore that is not needed any more runs nothing', function (ThreadSandboxState $state, bool $isReady): void {
+        $this->thread->update(['sandbox_state' => $state]);
+        $before = ($this->row)();
+
+        expect(app(ThreadSandbox::class)->restore($this->thread))->toBe($isReady)
+            ->and($this->commands)->toBe([])
+            ->and(($this->row)())->toBe($before)
+            ->and($this->thread->restoreSteps()->count())->toBe(0);
+    })->with([[ThreadSandboxState::Running, true], [ThreadSandboxState::Stopped, false]]);
+});
