@@ -1,96 +1,82 @@
 <?php
 
+use App\DataTransferObjects\ConfigSnapshot;
 use App\Models\Repository;
 use App\Models\User;
 use App\Services\CoOwner\CoOwnerGateStatus;
 use App\Services\CoOwner\GitHubWriteAccess;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Http;
+use App\Services\Remote\RemoteRead;
 
-beforeEach(function () {
-    Cache::flush();
-    $this->repository = Repository::factory()->create(['github_full_name' => 'acme/api', 'default_branch' => 'main']);
-    $GLOBALS['gateStatusAccess'] = [];
-    $this->mock(GitHubWriteAccess::class, function ($mock) {
-        $mock->shouldReceive('check')->andReturnUsing(fn ($repository, User $user): string => $GLOBALS['gateStatusAccess'][$user->github_login] ?? 'read');
-        $mock->shouldReceive('hasWriteAccess')->andReturnUsing(fn ($repository, User $user): bool => ($GLOBALS['gateStatusAccess'][$user->github_login] ?? 'read') === 'write');
-    });
+beforeEach(function (): void {
+    $this->repository = Repository::factory()->create();
 });
 
-function gateStatusUser(int $id, string $login, string $name, string $access = 'write'): User
-{
-    $GLOBALS['gateStatusAccess'][$login] = $access;
-
-    return User::factory()->withGitHub($id, $login)->create(['name' => $name]);
-}
-
-function fakeGateStatus(string $mode, bool $withProfile = true): void
+function fakeGateStatusFiles(string $mode, bool $hasProfile = true, string $sha = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'): void
 {
     $files = ['config.yml' => "version: 1\nco_owner_gate:\n  mode: {$mode}\n"];
-    if ($withProfile) {
-        $files['risk-profile.yml'] = "version: 2\nconcerns:\n" . implode('', array_map(
-            fn (int $number): string => "  - name: Concern {$number}\n    approval: always_human\n    description: Code in area {$number}.\n",
-            range(1, 6),
-        ));
+    if ($hasProfile) {
+        $files['risk-profile.yml'] = concernsYaml();
     }
-    fakeYakFiles($files);
-    fakeRiskMapGitHub([]);
+    fakeYakFiles($files, $sha);
 }
 
-it('reports an enforced gate with a resolving fallback owner', function () {
-    $this->repository->update(['default_responsible_user_id' => gateStatusUser(3, 'dana', 'Dana Whitfield')->id]);
-    fakeGateStatus('enforce');
+function gateStatusFallback(Repository $repository, string $access): void
+{
+    $user = User::factory()->withGitHub()->create(['name' => 'Dana Whitfield']);
+    $repository->update(['default_responsible_user_id' => $user->id]);
+    $repository->unsetRelation('defaultResponsibleUser');
+    RemoteRead::put(GitHubWriteAccess::readKey($repository, $user), $access);
+}
 
-    $status = app(CoOwnerGateStatus::class)->for($this->repository);
+it('reports the mode, the concerns file and whether the fallback owner can write', function (string $mode, string $access, bool $resolves): void {
+    fakeGateStatusFiles($mode);
+    gateStatusFallback($this->repository, $access);
 
-    expect($status)->toBe([
-        'mode' => 'enforce',
+    expect(app(CoOwnerGateStatus::class)->for($this->repository))->toBe([
+        'mode' => $mode,
         'source' => 'file',
-        'profile' => ['path' => '.yak/risk-profile.yml', 'concernCount' => 6],
-        'fallbackOwner' => ['name' => 'Dana Whitfield', 'resolves' => true],
+        'profile' => ['path' => '.yak/risk-profile.yml', 'concernCount' => 2],
+        'fallbackOwner' => ['name' => 'Dana Whitfield', 'resolves' => $resolves],
+    ]);
+})->with([
+    'enforced, a writer' => ['enforce', 'write', true],
+    'off, a reader' => ['off', 'read', false],
+]);
+
+it('reports no profile and no fallback owner when there are none', function (): void {
+    fakeGateStatusFiles('enforce', hasProfile: false);
+
+    expect(app(CoOwnerGateStatus::class)->for($this->repository))->toBe([
+        'mode' => 'enforce', 'source' => 'none', 'profile' => null, 'fallbackOwner' => null,
     ]);
 });
 
-it('reports no profile and a none source without a concerns file', function () {
-    fakeGateStatus('enforce', withProfile: false);
-
-    $status = app(CoOwnerGateStatus::class)->for($this->repository);
-
-    expect($status['profile'])->toBeNull()->and($status['source'])->toBe('none');
-});
-
-it('reports an enforced gate with no fallback owner', function () {
-    fakeGateStatus('enforce');
-
-    $status = app(CoOwnerGateStatus::class)->for($this->repository);
-
-    expect($status['mode'])->toBe('enforce')->and($status['fallbackOwner'])->toBeNull();
-});
-
-it('reports an off gate with its concerns', function () {
-    fakeGateStatus('off');
-
-    $status = app(CoOwnerGateStatus::class)->for($this->repository);
-
-    expect($status['mode'])->toBe('off')->and($status['profile']['concernCount'])->toBe(6);
-});
-
-it('serves the status from the cache for the same default-branch commit', function () {
-    fakeGateStatus('enforce');
-
-    app(CoOwnerGateStatus::class)->for($this->repository);
-    $recorded = count(Http::recorded());
+it('caches per repository and commit for ten minutes, but reads the fallback owner fresh', function (): void {
+    fakeGateStatusFiles('enforce');
     app(CoOwnerGateStatus::class)->for($this->repository);
 
-    expect(count(Http::recorded()))->toBe($recorded);
+    fakeGateStatusFiles('off');
+    gateStatusFallback($this->repository, 'write');
+
+    expect(app(CoOwnerGateStatus::class)->for($this->repository))->toMatchArray(['mode' => 'enforce', 'fallbackOwner' => ['name' => 'Dana Whitfield', 'resolves' => true]])
+        ->and(app(CoOwnerGateStatus::class)->for(Repository::factory()->create())['mode'])->toBe('off');
+
+    $this->travel(599)->seconds();
+    expect(app(CoOwnerGateStatus::class)->for($this->repository)['mode'])->toBe('enforce');
+
+    $this->travel(1)->seconds();
+    expect(app(CoOwnerGateStatus::class)->for($this->repository)['mode'])->toBe('off');
+
+    fakeGateStatusFiles('enforce', sha: str_repeat('b', 40));
+    expect(app(CoOwnerGateStatus::class)->for($this->repository)['mode'])->toBe('enforce');
 });
 
-it('reads the fallback owner fresh even when the rest of the status is cached', function () {
-    fakeGateStatus('enforce');
+it('does not cache a status read without a commit', function (): void {
+    bindConfigSnapshot(new ConfigSnapshot('unreachable', null, null, 'GitHub is down', []));
+    $status = app(CoOwnerGateStatus::class);
 
-    expect(app(CoOwnerGateStatus::class)->for($this->repository)['fallbackOwner'])->toBeNull();
+    expect($status->for($this->repository)['mode'])->toBe('off');
+    config(['yak.co_owner_gate.default_mode' => 'enforce']);
 
-    $this->repository->update(['default_responsible_user_id' => gateStatusUser(3, 'dana', 'Dana Whitfield')->id]);
-
-    expect(app(CoOwnerGateStatus::class)->for($this->repository->fresh())['fallbackOwner'])->toBe(['name' => 'Dana Whitfield', 'resolves' => true]);
+    expect($status->for($this->repository)['mode'])->toBe('enforce');
 });
