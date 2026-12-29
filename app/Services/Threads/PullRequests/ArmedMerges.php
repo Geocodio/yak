@@ -122,18 +122,14 @@ class ArmedMerges
 
     /**
      * Cancels every merge that waits on the pull request of a thread, so none that another thread asked for goes ahead
-     * unseen. One without a row was asked for by somebody who may not see this thread, so its card does not say who
-     * cancelled it. Returns how many it cancelled.
+     * unseen. One that is not linked to this row was asked for by somebody who may not see this thread, so its card does
+     * not say who cancelled it. Returns how many it cancelled.
      */
     public function cancelAll(ThreadRepository $row, User $by): int
     {
-        $linked = ArmedMerge::query()->open()->ofPullRequest($row)->get();
-        $named = ArmedMerge::query()->open()->ofPullRequest(ArmedMerge::rowWithoutThread($row->repo, (int) $row->pull_request_number))->get();
-
-        $linked->each(fn (ArmedMerge $armed) => $this->cancel($armed, $by));
-        $named->each(fn (ArmedMerge $armed) => $this->move($armed, 'cancelled', 'by_person', notify: false));
-
-        return $linked->count() + $named->count();
+        return $this->waitingOn($row)
+            ->each(fn (ArmedMerge $armed) => $this->move($armed, 'cancelled', 'by_person', by: $armed->thread_repository_id === $row->id ? $by : null, notify: false))
+            ->count();
     }
 
     /**

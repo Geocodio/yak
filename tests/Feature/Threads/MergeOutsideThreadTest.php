@@ -492,3 +492,13 @@ it('addresses what stopped the merge of the thread, also when somebody outside i
     expect($own->refresh()->reason)->toBe('replaced')
         ->and($outside->refresh()->state)->toBe('armed');
 });
+
+it('cancels also the merge linked to another thread that holds the same pull request', function () {
+    [$thread, $priya] = outsideMergeWorld();
+    $other = Thread::factory()->create(['repo' => 'acme/api']);
+    $theirRow = ThreadRepository::factory()->for($other)->withPullRequest(598)->create(['repo' => 'acme/api', 'pull_request_head_sha' => 'abc123def']);
+    $theirs = app(ArmedMerges::class)->arm($other, $theirRow, User::factory()->create(), 'abc123def', 'squash', 'menu');
+
+    expect(askOutsideMerge($thread, $priya, ['cancel' => true])->isError())->toBeFalse()
+        ->and($theirs->refresh()->only('state', 'resolved_by_user_id'))->toBe(['state' => 'cancelled', 'resolved_by_user_id' => null]);
+});
