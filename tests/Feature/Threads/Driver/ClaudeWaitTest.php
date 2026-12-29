@@ -110,6 +110,17 @@ it('is no orphan right after a wait that was longer than the orphan check allows
         ->and($this->run->refresh()->turn_state)->toBe(TurnState::Running);
 });
 
+it('goes on after a wait also when the turn used all its restarts', function () {
+    $this->run->update(['restart_count' => (int) config('yak.threads.runner_restart_cap')]);
+    failOnOverload($this->thread, 1);
+
+    $this->travel(5)->minutes();
+    app(RunnerRecovery::class)->recoverDue();
+
+    expect($this->run->refresh()->turn_state)->toBe(TurnState::Running)
+        ->and($this->thread->refresh()->runner_state)->toBe(RunnerState::Busy);
+});
+
 it('tries again at once when a person asks, and only while it waits', function () {
     $this->actingAs($this->owner)->post("/threads/{$this->thread->public_id}/claude/try-now")->assertRedirect();
     expect($this->thread->refresh()->runner_restart_at)->toBeNull();
