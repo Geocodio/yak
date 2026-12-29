@@ -18,6 +18,18 @@ test('words that find something still pick the match, also when Enter is faster 
     expect(yak.sentTo('POST', '/ask/messages')).toEqual([]);
 });
 
+test('Enter still asks Yak when only the docs match', async ({ yak, page }) => {
+    await yak.open('ask/home');
+    yak.answer('GET', '/palette/search', () => ({ json: { threads: [], repositories: [], pullRequests: [], docs: [{ title: 'Troubleshooting', heading: 'Usage limit', url: 'https://docs.example.com/troubleshooting/#usage-limit', snippet: [] }] } }));
+    yak.answer('POST', '/ask/messages', () => ({ status: 500, json: {} }));
+    await page.keyboard.press('Control+k');
+    await page.getByTestId('app-palette').fill('zebra limit');
+    await expect(page.getByTestId(/^palette-action-doc:/)).toContainText('Troubleshooting › Usage limit');
+    await expect(page.getByTestId('palette-ask')).toHaveAttribute('data-selected', 'true');
+    await page.getByTestId('app-palette').press('Enter');
+    await yak.waitForSent('POST', '/ask/messages');
+});
+
 test('Cmd+J in the open palette closes it and opens the conversation, ready to type', async ({ yak, page }) => {
     await yak.open('ask/home');
     await page.keyboard.press('Control+k');

@@ -102,8 +102,8 @@ class ThreadPullRequestSync
     {
         // Merged on GitHub before Yak did it: what the person chose with their waiting merge still counts. A merge in Yak
         // names who merged, and the choice that waits is not theirs.
-        $waiting = $merged && $row->merge_keeps_open === null && $row->merged_by_user_id === null ? ArmedMerge::query()->open()->where('thread_repository_id', $row->id)->latest('id')->first() : null;
-        $chosenBy = $waiting?->keeps_open === null ? null : $waiting->user_id;
+        $waiting = $merged && $row->merge_keeps_open === null && $row->merged_by_user_id === null ? ArmedMerge::query()->open()->where('thread_repository_id', $row->id)->whereNotNull('keeps_open')->latest('id')->first() : null;
+        $chosenBy = $waiting?->user_id;
 
         $row->forceFill([
             'merge_keeps_open' => $merged ? $row->merge_keeps_open ?? $waiting?->keeps_open : null,

@@ -78,7 +78,7 @@ it('puts the tickets on both start screens without asking Linear in the request'
 
     $this->get(route($route))->assertOk()->assertInertia(fn ($page) => $page->where('linearTickets.connection', 'connected')->where('linearTickets.fetched.state', 'loading'));
 
-    Queue::assertPushed(RefreshRemoteReadJob::class, fn (RefreshRemoteReadJob $job): bool => str_starts_with($job->key, 'linear-tickets-2:'));
+    Queue::assertPushed(RefreshRemoteReadJob::class, fn (RefreshRemoteReadJob $job): bool => str_starts_with($job->key, 'linear-tickets-3:'));
 })->with(['home', 'threads.new']);
 
 it('lists own, finished and unassigned tickets with the cycle of each team', function (): void {
@@ -100,6 +100,50 @@ it('lists own, finished and unassigned tickets with the cycle of each team', fun
     // Unassigned tickets of a past or a later cycle come with the ones that have no cycle.
     Http::assertSent(fn (Request $request): bool => str_contains((string) $request['query'], 'or: [{ cycle: { null: true } }, { cycle: { isActive: { eq: false }, isNext: { eq: false } } }]'));
 });
+
+/** Linear with a backlog of more than one page: `$morePages` has the answer for each cursor, and anything else fails. */
+function fakeLongBacklog(array $morePages): void
+{
+    $page = fn (array $identifiers, ?string $next): array => ['pageInfo' => ['hasNextPage' => $next !== null, 'endCursor' => $next], 'nodes' => array_map(fn (string $identifier): array => ticketNode($identifier), $identifiers)];
+
+    Http::fake(['api.linear.app/graphql' => function (Request $request) use ($page, $morePages) {
+        $query = (string) $request['query'];
+        $after = $request['variables']['after'] ?? null;
+
+        return match (true) {
+            str_contains($query, 'organization') => Http::response(['data' => ['organization' => ['urlKey' => 'acme'], 'users' => ['nodes' => [['id' => 'person-1', 'name' => 'Jane Cooper', 'teams' => ['nodes' => [['id' => 'team-ENG', 'key' => 'ENG', 'name' => 'ENG', 'visibility' => 'public', 'cyclesEnabled' => false]]]]]]]]),
+            $after === null => Http::response(['data' => ['mine' => $page([], null), 'done' => $page([], null), 'free' => $page([], null), 'rest' => $page(['ENG-1'], 'page-2')]]),
+            isset($morePages[$after]) => Http::response(['data' => ['rest' => $page(...$morePages[$after])]]),
+            default => Http::response([], 502),
+        };
+    }]);
+}
+
+it('reads a long backlog page by page', function (): void {
+    linearConnection();
+    fakeLongBacklog(['page-2' => [['ENG-1', 'ENG-2'], 'page-3'], 'page-3' => [['ENG-3'], null]]);
+
+    $list = linearTickets()['fetched']['data'];
+
+    // ENG-1 changed between the two pages, so Linear gave it twice.
+    expect(array_column($list['tickets'], 'identifier'))->toBe(['ENG-1', 'ENG-2', 'ENG-3'])
+        ->and($list['cutOff'])->toBe([]);
+    Http::assertSent(fn (Request $request): bool => ($request['variables']['after'] ?? null) === 'page-2' && ! str_contains((string) $request['query'], '$user'));
+});
+
+it('keeps what it has and says which part is missing', function (array $morePages, int $requests): void {
+    linearConnection();
+    fakeLongBacklog($morePages);
+
+    $list = linearTickets()['fetched']['data'];
+
+    expect(array_column($list['tickets'], 'identifier'))->toBe(['ENG-1', 'ENG-2'])
+        ->and($list['cutOff'])->toBe(['rest']);
+    Http::assertSentCount($requests);
+})->with([
+    'a later page fails' => [['page-2' => [['ENG-2'], 'page-3']], 4],
+    'a backlog without an end' => [['page-2' => [['ENG-2'], 'page-2']], 8],
+]);
 
 it('keeps the last list when Linear fails, and asks again at once after a retry', function (): void {
     linearConnection();

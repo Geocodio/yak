@@ -13,6 +13,7 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnOrigin;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Laravel\Mcp\Request;
 
@@ -37,10 +38,10 @@ beforeEach(function () {
 });
 
 it('starts a thread from a local session and answers with its link', function () {
-    [$device, $token] = makeDevice();
+    [$device, $token] = makeDevice($this->person);
     ClaudeAccount::factory()->default()->create(['validated_at' => now(), 'owner_user_id' => $device->user_id]);
 
-    $text = test()->postJson('/api/cli/v1/mcp', [
+    $text = $this->postJson('/api/cli/v1/mcp', [
         'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
         'params' => ['name' => 'create_thread', 'arguments' => ['repo' => 'acme/widgets', 'description' => 'Fix the login bug']],
     ], cliHeaders($token) + ['Accept' => 'application/json, text/event-stream'])->assertOk()->json('result.content.0.text');
@@ -53,7 +54,7 @@ it('starts a thread from a local session and answers with its link', function ()
         ->and($thread->tasks()->sole()->mode)->toBe(TaskMode::Fix);
 });
 
-it('takes the options of the new-thread form', function () {
+it('takes the options of the new-thread form and counts the first turn as asked by the person', function () {
     $account = ClaudeAccount::factory()->create(['validated_at' => now(), 'owner_user_id' => $this->person->id, 'name' => 'Work Max']);
 
     [$isError, $text] = createThreadTool([
@@ -63,17 +64,29 @@ it('takes the options of the new-thread form', function () {
     ], $this->person);
 
     $thread = Thread::query()->sole();
+    $task = $thread->tasks()->sole();
 
     expect($isError)->toBeFalse($text)
         ->and($thread->claude_account_id)->toBe($account->id)
         ->and($thread->model)->toBe('haiku')
         ->and($thread->effort)->toBe('high')
         ->and($thread->visibility)->toBe(ThreadVisibility::Private)
-        ->and($thread->tasks()->sole()->mode)->toBe(TaskMode::Research)
+        ->and($task->mode)->toBe(TaskMode::Research)
         ->and($thread->repositories()->pluck('repo')->all())->toContain('acme/docs');
+
+    fakeTurnCollaborators()['commands']->shouldIgnoreMissing();
+    fakeSettingsBaselineGitHub();
+    Http::fake(['api.github.com/repos/*/git/trees/*' => Http::response(['tree' => []])]);
+    app(ThreadTurns::class)->start($task, 'Look into the slow export', $this->person, null, speaker: TurnSpeaker::forTask($task));
+
+    expect(TurnOrigin::for($thread)->isPerson())->toBeTrue()
+        ->and(TurnOrigin::for($thread)->authorIds())->toBe([$this->person->id]);
 });
 
-it('answers an unknown repo or account with the ones the person may pick', function () {
+it('refuses without an account, and names only the repositories and accounts that the person may pick', function () {
+    [$isError, $text] = createThreadTool(['repo' => 'acme/widgets', 'description' => 'Fix it'], $this->person);
+    expect($isError)->toBeTrue()->and($text)->toContain('No usable Claude account');
+
     ClaudeAccount::factory()->create(['validated_at' => now(), 'owner_user_id' => $this->person->id, 'name' => 'Work Max']);
     ClaudeAccount::factory()->create(['validated_at' => now(), 'owner_user_id' => User::factory()->create()->id, 'name' => 'Someone Else']);
 
@@ -84,25 +97,4 @@ it('answers an unknown repo or account with the ones the person may pick', funct
     expect($isError)->toBeTrue()->and($text)->toContain('Work Max')->not->toContain('Someone Else (');
 
     expect(Thread::query()->count())->toBe(0);
-});
-
-it('refuses without a usable Claude account', function () {
-    [$isError, $text] = createThreadTool(['repo' => 'acme/widgets', 'description' => 'Fix it'], $this->person);
-
-    expect($isError)->toBeTrue()->and($text)->toContain('No usable Claude account');
-});
-
-it('counts the first turn as one the person asked for', function () {
-    ClaudeAccount::factory()->default()->create(['validated_at' => now(), 'owner_user_id' => $this->person->id]);
-    [$isError, $text] = createThreadTool(['repo' => 'acme/widgets', 'description' => 'Fix it'], $this->person);
-    expect($isError)->toBeFalse($text);
-    $thread = Thread::query()->sole();
-
-    $task = $thread->tasks()->sole();
-    fakeTurnCollaborators()['commands']->shouldIgnoreMissing();
-    fakeSettingsBaselineGitHub();
-    app(ThreadTurns::class)->start($task, 'Fix it', $this->person, null, speaker: TurnSpeaker::forTask($task));
-
-    expect(TurnOrigin::for($thread)->isPerson())->toBeTrue()
-        ->and(TurnOrigin::for($thread)->authorIds())->toBe([$this->person->id]);
 });

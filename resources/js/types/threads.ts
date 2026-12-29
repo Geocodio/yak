@@ -811,7 +811,13 @@ export type LinearIssueCheck = { rowId: number; identifier: string; stateName: s
 export type LinearIssueSearchResult = Pick<LinearIssueLink, 'identifier' | 'title' | 'url' | 'stateName' | 'stateType'>;
 
 /** `ticket` is how the last try to make a ticket from the text ended; `isLimited` says that a public repository keeps Linear out. */
-export type ThreadIdea = { rest: IdeaRest | null; /** Where the ticket of each request stands, by file name; no entry while nobody asked for one. */ tickets: Record<string, 'running' | 'missing' | 'linked'>; isLimited: boolean };
+export type ThreadIdea = { rest: IdeaRest | null; /** Where the ticket of each request stands, by file name; no entry while nobody asked for one. */ tickets: Record<string, 'running' | 'missing' | 'linked'>; isLimited: boolean; builds: IdeaBuild[] };
+
+/** A build that was started from an idea. `isOver`: it or its pull request closed without a merge, so its request can be built again. */
+export type IdeaBuild = { key: string; /** Null when the viewer cannot open it. */ id: string | null; /** Null when it works in a repository the viewer cannot open. */ title: string | null; text: string; tone: string; /** The file it was started from, such as `build.md`. */ request: string | null; isOver: boolean };
+
+/** What the New thread form needs to know of the idea whose text it opens with. */
+export type IdeaStart = { id: string; request: string; /** The version of that file that the form opened with. */ version: number; isPrivate: boolean; files: SharedFile[] };
 
 /** The answer of a Linear route: a remote read the page polls until it is `ready`. */
 export type LinearAnswer<Data> = { state: 'loading' | 'ready' | 'refreshing' | 'unreachable'; data: Data | null; updatedAt: string | null; error: string | null };

@@ -30,7 +30,7 @@ use RuntimeException;
  *
  * @phpstan-type LinearTeam array{key: string, name: string, hasCycles: bool, active: ?array{label: string, endsAt: string}, next: ?array{label: string, startsAt: string}}
  * @phpstan-type RawTicket array{id: string, identifier: string, title: string, url: string, priority: int, estimate: int|float|null, teamKey: string, stateName: string, stateType: string, stateColor: string, statePosition: float, stateProgress: float, createdAt: string, updatedAt: string, parentIdentifier: ?string, labels: list<array{name: string, color: string}>, pullRequests: list<array{number: int, title: string, url: string, state: 'open'|'draft'|'merged'|'closed'|null}>, cycleSpan: ?array{label: string, startsAt: string, endsAt: string}, projectName: ?string, cycle: 'active'|'next'|null, isMine: bool, isTeamPrivate: bool}
- * @phpstan-type RawList array{person: ?string, urlKey: string, teams: list<LinearTeam>, tickets: list<RawTicket>, hasMore: bool}
+ * @phpstan-type RawList array{person: ?string, urlKey: string, teams: list<LinearTeam>, tickets: list<RawTicket>, cutOff: list<'mine'|'done'|'free'|'rest'>}
  * @phpstan-type TicketThread array{id: string, state: string, stateLine: ?string, ownerName: ?string}
  * @phpstan-type RelatedTicket array{identifier: string, title: string, url: string, teamKey: string, isTeamPrivate: bool, stateName: string, stateType: string, stateColor: string, stateProgress: float}
  * @phpstan-type ParentTicket array{identifier: string, title: string, url: string, teamKey: string, isTeamPrivate: bool, stateName: string, stateType: string, stateColor: string, stateProgress: float, childCount: int, doneCount: int}
@@ -257,7 +257,7 @@ class LinearTickets
         $isPublicOnly = self::seesPublicTeamsOnly($viewer);
 
         return $this->remote(
-            'linear-tickets-2:' . self::listScope($viewer, $connection),
+            'linear-tickets-3:' . self::listScope($viewer, $connection),
             self::LIST_FRESH_SECONDS,
             static fn (): array => app(LinearIssueClient::class)->ticketsOrFail($email, $isPublicOnly),
             RemoteAudience::forUser($viewer, ['linearTickets']),
@@ -334,7 +334,7 @@ class LinearTickets
         }
 
         $openIds = array_map(fn (Thread $thread): int => $thread->id, array_filter($chosen, fn (Thread $thread): bool => $thread->isOpen()));
-        $rows = collect(ThreadList::openRowsFor($viewer, array_values(array_unique($openIds))))->keyBy('id');
+        $rows = collect(ThreadList::rowsFor($viewer, array_values(array_unique($openIds)), 'open'))->keyBy('id');
 
         return [
             ...$list,

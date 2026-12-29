@@ -139,12 +139,14 @@ test.describe("Claude's live question", () => {
         await expect(page.getByTestId('question-q2').getByRole('radio').first()).toHaveAttribute('aria-checked', 'true');
     });
 
-    test('shows a single question without a stepper', async ({ yak, page }) => {
+    test('shows a single question without a stepper or a count, and no text beside the buttons', async ({ yak, page }) => {
         await yak.open('thread/questions/live', keepWidthQuestion);
 
         await expect(page.getByTestId('question-q2')).toBeVisible();
         await expect(page.getByTestId('questions-stepper')).toHaveCount(0);
         await expect(page.getByTestId('questions-next')).toHaveCount(0);
+        await expect(form(page).getByText(/\d+ of \d+ answered/)).toHaveCount(0);
+        await expect(form(page)).not.toContainText('The time limit pauses');
     });
 
     test('sends an optional note with the picked answer, and the note follows a changed pick', async ({ yak, page }) => {

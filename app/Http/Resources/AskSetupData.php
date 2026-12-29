@@ -13,7 +13,7 @@ use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 final class AskSetupData
 {
     /**
-     * @return array{accountName: ?string, repositories: list<array{slug: string, name: string, isPublic: bool}>, defaultRepository: ?string, isPrivateByDefault: bool, keepDays: int}
+     * @return array{accountName: ?string, repositories: list<array{slug: string, name: string, isPublic: bool}>, defaultRepository: ?string, isPrivateByDefault: bool}
      */
     public static function for(User $person): array
     {
@@ -26,7 +26,6 @@ final class AskSetupData
             'repositories' => array_values($repositories->map(fn (Repository $repository): array => ['slug' => (string) $repository->slug, 'name' => (string) $repository->name, 'isPublic' => $repository->isPublicOnGitHub()])->all()),
             'defaultRepository' => $default?->slug,
             'isPrivateByDefault' => $person->default_thread_visibility->value === 'private',
-            'keepDays' => (int) config('yak.ask.keep_days'),
         ];
     }
 
