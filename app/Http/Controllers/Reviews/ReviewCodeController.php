@@ -13,7 +13,7 @@ use Illuminate\Http\Request;
  */
 class ReviewCodeController extends Controller
 {
-    private const SHA = ['required', 'string', 'regex:/^[0-9a-f]{7,64}$/i'];
+    private const SHA = ['required', 'string', 'regex:/^[0-9a-f]{40,64}$/i'];
 
     /** The files of the whole pull request, or with `from` only what changed since that commit. */
     public function files(Request $request, string $repoSlug, int $number): JsonResponse
@@ -38,7 +38,7 @@ class ReviewCodeController extends Controller
     {
         [$user, $repository] = ReviewController::resolve($request, $repoSlug);
         /** @var array{head: string, path: string} $input */
-        $input = $request->validate(['head' => self::SHA, 'path' => ['required', 'string', 'max:4096']]);
+        $input = $request->validate(['head' => self::SHA, 'path' => ['required', 'string', 'max:4096', 'not_regex:#(^|/)\.{0,2}(/|$)#']]);
 
         return response()->json(ReviewReads::content($user, $repository, $input['head'], $input['path'], $request->boolean('retry')));
     }

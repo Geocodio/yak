@@ -196,7 +196,6 @@ function desktopCoverageAllowed(): array
             'threads.pull-requests.armed-merge.address',
             'threads.armed-merges.destroy',
             'threads.armed-merges.again',
-            'threads.pull-requests.mark-reviewed',
             'threads.pull-requests.order',
             'threads.queue.order',
             'threads.queue.resume',
@@ -251,6 +250,17 @@ function desktopCoverageAllowed(): array
         'Starts or ends a sandbox for a thread the person is typing; it holds no credential' => [
             'sandbox-warmups.release',
             'sandbox-warmups.store',
+        ],
+        'Writes, sends or merges on GitHub as the person who clicked, like the pull request menu of a thread; hands out no access' => [
+            'reviews.viewed',
+            'reviews.comments.save',
+            'reviews.comments.delete',
+            'reviews.submit',
+            'reviews.ask',
+            'reviews.merge',
+            'reviews.link-issue',
+            'reviews.self-review',
+            'reviews.fixes',
         ],
         'Repository and deployment settings and actions; issues no credential' => [
             'deployments.destroy',

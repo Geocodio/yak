@@ -884,10 +884,15 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 return null;
             }
 
+            $comments = array_map(
+                fn (array $comment): string => "{$comment['author']}, " . substr($comment['createdAt'], 0, 10) . ":\n" . trim($comment['body']),
+                app(LinearIssueFetcher::class)->fetchWithComments($identifier)['comments'] ?? [],
+            );
+
             return [
                 'identifier' => (string) $issue['identifier'],
                 'title' => (string) $issue['title'],
-                'description' => (string) $issue['description'],
+                'description' => implode("\n\n", [(string) $issue['description'], ...($comments === [] ? [] : ['Comments on the ticket, the newest last:', ...$comments])]),
                 'url' => (string) $issue['url'],
             ];
         } catch (\Throwable $e) {

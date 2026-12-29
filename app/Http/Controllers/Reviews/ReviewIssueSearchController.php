@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Reviews;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ThreadLinearIssuesData;
 use App\Models\LinearOauthConnection;
+use App\Models\User;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Remote\RemoteRead;
 use Illuminate\Http\JsonResponse;
@@ -26,7 +27,8 @@ class ReviewIssueSearchController extends Controller
         }
 
         $key = "review-issue-search:{$user->id}:" . md5(mb_strtolower($query));
-        $fetch = static fn (): array => ThreadLinearIssuesData::search($query);
+        $userId = $user->id;
+        $fetch = static fn (): array => ThreadLinearIssuesData::search($query, User::query()->findOrFail($userId));
         $audience = RemoteAudience::forUser($user, ['issueSearch']);
         $fetched = RemoteRead::read($key, 60, $fetch, $audience);
 

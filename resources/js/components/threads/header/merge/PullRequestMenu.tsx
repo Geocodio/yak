@@ -3,6 +3,7 @@ import { cn } from '@geocodio/console-ui';
 import { Check, ChevronDown, CircleMinus, Clock, ExternalLink, GitMerge, GitPullRequestDraft, ListChecks, MoreHorizontal, TriangleAlert, Video, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { formatAgo } from '@/lib/format';
+import { show } from '@/routes/reviews';
 import type { MergeMethod, PullRequestRow } from '@/types/thread-pull-requests';
 import { armedTitle, armLabel, isYakWorking, prefersArming } from './armedMerge';
 import { ArmedMergeBox } from './ArmedMergeBox';
@@ -48,10 +49,10 @@ function Stat({ line, flow, row }: { line: StatusLine; flow: PullRequestFlow; ro
             <span className="min-w-0 flex-1">{line.label}</span>
             {line.note !== undefined && <span className="tnum text-[11.5px] text-muted max-lg:text-[13px] max-lg:leading-6">{line.note}</span>}
             {line.chip !== undefined && <span className="flex h-[18px] items-center max-lg:h-6"><Chip tone="muted">{line.chip}</Chip></span>}
-            {line.action === 'mark_reviewed' && (
-                <ActionButton size="sm" className="-my-[3px] max-lg:-my-2" onClick={() => flow.markReviewed(row)} data-testid="mark-reviewed">
-                    Mark reviewed
-                </ActionButton>
+            {line.action === 'self_review' && row.number !== null && (
+                <ActionLink size="sm" className="-my-[3px] max-lg:-my-2" href={show.url({ repoSlug: row.repo, number: row.number })} data-testid="self-review">
+                    Self-review
+                </ActionLink>
             )}
         </div>
     );

@@ -46,7 +46,7 @@ The full diff is at `{{ $diffPath }}`, without the excluded paths. It can be lon
 Title: {{ $linearTicket['title'] }}
 {{ $linearTicket['description'] }}
 
-The ticket was picked up only because its identifier appears in the PR title or description. Treat it as context only when the PR is clearly meant to deliver it. Otherwise ignore it.
+The ticket was picked up only because its identifier appears in the PR title or description. Treat it as context only when the PR is clearly meant to deliver it. Otherwise ignore it. When the ticket and the PR description differ, the ticket is right. When a comment on the ticket differs from the text above it, the newest comment is right.
 
 @endif
 **PR description:**

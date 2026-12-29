@@ -81,7 +81,7 @@ final class ReviewPageData
                 $line = $thread['line'] ?? $thread['originalLine'];
                 $comments[] = [
                     'id' => $comment['id'],
-                    'place' => $line === null ? 'all' : "code:{$thread['path']}:{$thread['side']}:{$line}",
+                    'place' => $line === null ? 'all' : "code:{$thread['path']}:" . ($thread['side'] === 'old' ? 'LEFT' : 'RIGHT') . ":{$line}",
                     'startLine' => $thread['startLine'],
                     'body' => $row === null || $row->body === '' ? $comment['body'] : $row->body,
                     'quote' => null,

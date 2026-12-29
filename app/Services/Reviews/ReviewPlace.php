@@ -4,12 +4,12 @@ namespace App\Services\Reviews;
 
 /**
  * Where a comment of a review belongs, as one string that every part of the review page shares:
- * `code:{path}:{side}:{line}` (side `new` or `old`), `pr:{line}`, `issue:{identifier}:{line}`, `video:{second}`,
+ * `code:{path}:{side}:{line}` (side `LEFT` for the old file, `RIGHT` for the new one), `pr:{line}`, `issue:{identifier}:{line}`, `video:{second}`,
  * `app:{element}` or `all`. The same grammar is in resources/js/reviews/place.ts.
  */
 final readonly class ReviewPlace
 {
-    public const string PATTERN = '/^(?:code:(?<path>.+):(?<side>new|old):(?<line>[1-9]\d*)|pr:(?<prLine>\d+)|issue:(?<identifier>[A-Z][A-Z0-9]*-\d+):(?<issueLine>\d+)|video:(?<second>\d+)|app:(?<element>.+)|all)$/s';
+    public const string PATTERN = '/^(?:code:(?<path>.+):(?<side>LEFT|RIGHT):(?<line>[1-9]\d*)|pr:(?<prLine>\d+)|issue:(?<identifier>[A-Z][A-Z0-9]*-\d+):(?<issueLine>\d+)|video:(?<second>\d+)|app:(?<element>.+)|all)$/s';
 
     /**
      * @param  'code'|'pr'|'issue'|'video'|'app'|'all'  $kind
@@ -42,7 +42,7 @@ final readonly class ReviewPlace
         $lines = $startLine === null || $startLine === $this->line ? "line {$this->line}" : "lines {$startLine} to {$this->line}";
 
         return match ($this->kind) {
-            'code' => "On `{$this->subject}`, {$lines}" . ($this->side === 'old' ? ' of the old file' : ''),
+            'code' => "On `{$this->subject}`, {$lines}" . ($this->side === 'LEFT' ? ' of the old file' : ''),
             'pr' => "On the description, {$lines}",
             'issue' => 'On ' . ($isPublic ? 'the issue' : $this->subject) . ", {$lines}",
             'video' => sprintf('On the video at %d:%02d', intdiv((int) $this->line, 60), (int) $this->line % 60),

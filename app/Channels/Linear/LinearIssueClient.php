@@ -50,7 +50,7 @@ class LinearIssueClient
     /** A ticket that another one names: enough to show it as Linear does, and to say who may see it. */
     private const RELATED_FIELDS = 'identifier title url team { key visibility } state { name type color }';
 
-    private const ISSUE_FIELDS = 'id identifier title url createdAt team { id } state { name type } assignee { name email }';
+    private const ISSUE_FIELDS = 'id identifier title url createdAt team { id key visibility } state { name type } assignee { name email }';
 
     /**
      * Find a ticket by UUID, identifier (ENG-42) or Linear issue link.

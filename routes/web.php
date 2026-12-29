@@ -121,7 +121,6 @@ use App\Http\Controllers\Threads\Preview\ThreadPreviewStatusController;
 use App\Http\Controllers\Threads\Preview\ThreadPreviewWarmController;
 use App\Http\Controllers\Threads\PullRequests\ArmedMergeController;
 use App\Http\Controllers\Threads\PullRequests\AskToFixController;
-use App\Http\Controllers\Threads\PullRequests\MarkReviewedController;
 use App\Http\Controllers\Threads\PullRequests\MergeOrderController;
 use App\Http\Controllers\Threads\PullRequests\PullRequestActionsController;
 use App\Http\Controllers\Threads\PullRequests\PullRequestsShowController;
@@ -870,9 +869,6 @@ Route::middleware(['auth'])->group(function () {
         ->name('threads.pull-requests.show');
     Route::put('threads/{thread}/pull-requests/order', MergeOrderController::class)
         ->name('threads.pull-requests.order');
-    Route::post('threads/{thread}/pull-requests/{number}/mark-reviewed', MarkReviewedController::class)
-        ->name('threads.pull-requests.mark-reviewed')
-        ->whereNumber('number');
     Route::post('threads/{thread}/pull-requests/{repository}/fix', AskToFixController::class)
         ->name('threads.pull-requests.fix')
         ->where(['repository' => '[0-9]+']);

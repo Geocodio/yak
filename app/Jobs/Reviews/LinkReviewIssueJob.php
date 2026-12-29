@@ -8,6 +8,7 @@ use App\Jobs\Threads\ThreadActionJob;
 use App\Models\ActionRun;
 use App\Models\Repository;
 use App\Models\User;
+use App\Services\Linear\LinearTickets;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Reviews\ReviewIssues;
 use App\Services\Reviews\ReviewReads;
@@ -40,7 +41,11 @@ class LinkReviewIssueJob extends ThreadActionJob
         $repository = Repository::query()->withoutGlobalScopes()->findOrFail($this->repositoryId);
         $pull = ReviewReads::knownPull($user, $repository, $this->number) ?? throw new ThreadActionRefused('pull_unknown', 'Yak does not know this pull request yet. Try again in a moment.');
         $client = app(LinearIssueClient::class);
-        $issue = $client->lookup($this->identifier)->snapshot ?? throw new ThreadActionRefused('issue_unknown', 'Linear did not find this issue.');
+        $issue = $client->lookup($this->identifier)->snapshot;
+
+        if ($issue === null || ! app(LinearTickets::class)->canSee($user, $issue)) {
+            throw new ThreadActionRefused('issue_unknown', 'Linear did not find this issue.');
+        }
 
         if ($client->addThreadAttachment($issue->id, "{$pull['title']} (#{$this->number})", $pull['url']) === null) {
             throw new ThreadActionRefused('refused', 'Linear did not take the link.');

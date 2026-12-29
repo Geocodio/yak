@@ -261,7 +261,7 @@ final class ReviewDrafts
 
         if ($nodeId === null) {
             $reviewId ??= $this->github->startReview($user, $onGitHub['pullRequestId']);
-            $nodeId = $this->github->addComment($user, $reviewId, (string) $place->subject, $place->side === 'old' ? 'old' : 'new', (int) $place->line, $comment->start_line, $comment->body);
+            $nodeId = $this->github->addComment($user, $reviewId, (string) $place->subject, $place->side === 'LEFT' ? 'old' : 'new', (int) $place->line, $comment->start_line, $comment->body);
         }
 
         if ($nodeId === null) {

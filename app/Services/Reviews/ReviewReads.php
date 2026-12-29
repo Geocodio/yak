@@ -75,17 +75,25 @@ final class ReviewReads
     {
         $repoFullName = $repository->github_full_name;
 
-        return self::read("review-files:{$repoFullName}:{$number}:{$headSha}:" . sha1($baseBranch), self::COMMIT_FRESH_SECONDS, static fn (): array => [
-            'files' => array_values(array_map(fn (array $file): array => [
+        return self::read("review-files:{$repoFullName}:{$number}:{$headSha}:" . sha1($baseBranch), self::COMMIT_FRESH_SECONDS, static function () use ($repoFullName, $number, $headSha, $baseBranch): array {
+            $github = app(AppService::class);
+            $files = $github->listPullRequestFilesOrFail(self::installationId(), $repoFullName, $number);
+            $pull = $github->getPullRequestOrFail(self::installationId(), $repoFullName, $number);
+
+            // GitHub lists the files of the newest commit only. After a push that is not the commit on screen any more.
+            if (data_get($pull, 'head.sha') !== $headSha || data_get($pull, 'base.ref') !== $baseBranch) {
+                return ['files' => $github->compareForReview(self::installationId(), $repoFullName, $baseBranch, $headSha)['files'], 'isRewritten' => false];
+            }
+
+            return ['files' => array_values(array_map(fn (array $file): array => [
                 'path' => (string) $file['filename'],
                 'oldPath' => $file['previous_filename'] ?? null,
                 'status' => (string) $file['status'],
                 'additions' => (int) $file['additions'],
                 'deletions' => (int) $file['deletions'],
                 'patch' => $file['patch'] ?? null,
-            ], app(AppService::class)->listPullRequestFilesOrFail(self::installationId(), $repoFullName, $number))),
-            'isRewritten' => false,
-        ], $user, [], $isRetry);
+            ], $files)), 'isRewritten' => false];
+        }, $user, [], $isRetry);
     }
 
     /**

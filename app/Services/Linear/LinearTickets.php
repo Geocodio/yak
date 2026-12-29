@@ -4,6 +4,7 @@ namespace App\Services\Linear;
 
 use App\Channels\Linear\IssueImages;
 use App\Channels\Linear\LinearIssueClient;
+use App\DataTransferObjects\LinearIssueSnapshot;
 use App\Models\LinearOauthConnection;
 use App\Models\Thread;
 use App\Models\ThreadLinearIssue;
@@ -139,6 +140,16 @@ class LinearTickets
         Cache::put(self::reviewKey($viewer, $identifier), true, self::REVIEW_IMAGES_SECONDS);
 
         return $fetched;
+    }
+
+    /**
+     * Whether this person can see an issue in Linear: every public team, and the private teams they are in.
+     */
+    public function canSee(User $viewer, LinearIssueSnapshot $issue): bool
+    {
+        $connection = LinearOauthConnection::active();
+
+        return ! $issue->isTeamPrivate || ($connection !== null && in_array($issue->teamKey, $this->ownTeams($viewer, $connection), true));
     }
 
     /**
