@@ -5,8 +5,7 @@ namespace App\Http\Controllers;
 use App\Channels\ChannelRegistry;
 use App\Http\Controllers\Threads\ThreadCloseController;
 use App\Http\Requests\CloseErrorFixesRequest;
-use App\Jobs\Threads\CloseQuietErrorThreadJob;
-use App\Models\ActionRun;
+use App\Jobs\Threads\CloseQuietErrorThreadsJob;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\HealthCheck\HealthResults;
@@ -15,7 +14,7 @@ use App\Services\Remote\RemoteAudience;
 use App\Services\Threads\ThreadList;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -40,15 +39,18 @@ class ErrorFixController extends Controller
     {
         /** @var User $viewer */
         $viewer = $request->user();
-        $quietIds = array_column(array_filter(ThreadList::errorFixesFor($viewer)['quiet'], fn (array $row): bool => $row['owner'] === null || $row['owner']['isYou']), 'id');
-        $threads = Thread::query()->withoutVisibilityScope()->whereIn('public_id', array_intersect($request->validated('threads'), $quietIds))->get()
-            ->filter(fn (Thread $thread): bool => Gate::allows('drive', $thread));
+        // The second of two clicks at once finds the threads of the first one closing.
+        $count = Cache::lock('error-fixes-close', 30)->block(10, function () use ($request, $viewer): int {
+            // The list holds only what the viewer may see, and whoever sees a thread may close it.
+            $quietIds = array_column(array_filter(ThreadList::errorFixesFor($viewer)['quiet'], fn (array $row): bool => $row['owner'] === null || $row['owner']['isYou']), 'id');
+            $threadIds = array_values(array_map(intval(...), Thread::query()->withoutVisibilityScope()->whereIn('public_id', array_intersect($request->validated('threads'), $quietIds))->orderBy('id')->pluck('id')->all()));
 
-        foreach ($threads as $thread) {
-            ActionRuns::startAndDispatch($thread, ThreadCloseController::KIND, $viewer, fn (ActionRun $run) => CloseQuietErrorThreadJob::dispatch($run->id, $thread->id, null));
-        }
+            if ($threadIds !== []) {
+                CloseQuietErrorThreadsJob::dispatch(ActionRuns::startMany(Thread::class, $threadIds, ThreadCloseController::KIND, $viewer));
+            }
 
-        $count = $threads->count();
+            return count($threadIds);
+        });
 
         return $count === 0
             ? back()->with('error', 'These threads changed or are closed already. The list is up to date now.')

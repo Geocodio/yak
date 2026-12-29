@@ -8,7 +8,7 @@ use App\Enums\ThreadSource;
 use App\Enums\ThreadStatus;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
-use App\Jobs\Threads\CloseQuietErrorThreadJob;
+use App\Jobs\Threads\CloseQuietErrorThreadsJob;
 use App\Models\ActionRun;
 use App\Models\CoOwnerRequest;
 use App\Models\StepHold;
@@ -243,7 +243,7 @@ test('the page loads its errors after the first paint', function () {
 });
 
 test('closing takes only the threads with nothing to merge that nobody else claimed', function () {
-    Queue::fake([CloseQuietErrorThreadJob::class]);
+    Queue::fake([CloseQuietErrorThreadsJob::class]);
     $quiet = errorThread();
     $mine = errorThread(['owner_user_id' => $this->jane->id]);
     $priyas = errorThread(['owner_user_id' => $this->priya->id]);
@@ -256,22 +256,22 @@ test('closing takes only the threads with nothing to merge that nobody else clai
     $this->actingAs($this->jane)->from(route('error-fixes'))->post(route('error-fixes.close'), ['threads' => $ids])
         ->assertRedirect(route('error-fixes'))->assertSessionHas('success', 'Yak closes 2 threads.');
 
-    Queue::assertPushed(CloseQuietErrorThreadJob::class, 2);
+    Queue::assertPushed(CloseQuietErrorThreadsJob::class, fn (CloseQuietErrorThreadsJob $job): bool => count($job->actionRunIds) === 2);
     // The rows go at once, while the sandboxes stop.
     expect(array_keys(errorSections($this->jane)))->not->toContain($quiet->public_id, $mine->public_id)->toContain($priyas->public_id, $notSent->public_id);
 
     $this->actingAs($this->jane)->post(route('error-fixes.close'), ['threads' => $ids])->assertSessionHas('error');
-    Queue::assertPushed(CloseQuietErrorThreadJob::class, 2);
+    Queue::assertPushed(CloseQuietErrorThreadsJob::class, 1);
 });
 
 test('a thread that changed when its turn to close comes stays open', function (Closure $change, ?string $reason) {
     app()->instance(SandboxManager::class, new FakeSandboxManager);
-    Queue::fake([CloseQuietErrorThreadJob::class]);
+    Queue::fake([CloseQuietErrorThreadsJob::class]);
     $thread = errorThread();
     $this->actingAs($this->jane)->post(route('error-fixes.close'), ['threads' => [$thread->public_id]]);
     $change($thread, $this);
 
-    app()->call([Queue::pushed(CloseQuietErrorThreadJob::class)->sole(), 'handle']);
+    app()->call([Queue::pushed(CloseQuietErrorThreadsJob::class)->sole(), 'handle']);
 
     $run = ActionRun::query()->where('kind', 'thread.close')->sole();
     expect($thread->refresh()->status)->toBe($reason === null ? ThreadStatus::Closed : ThreadStatus::Open)
@@ -284,3 +284,52 @@ test('a thread that changed when its turn to close comes stays open', function (
     'a pull request' => [fn (Thread $thread) => withFix($thread), 'A pull request is still open. The thread stays open.'],
     'planned work' => [fn (Thread $thread) => $thread->update(['remaining_work' => 'the second import']), 'More work is planned. The thread stays open.'],
 ]);
+
+test('many threads close one in each turn of the queue, and the ones that wait stay out of the list', function () {
+    app()->instance(SandboxManager::class, new FakeSandboxManager);
+    Queue::fake([CloseQuietErrorThreadsJob::class]);
+    $threads = [errorThread(), errorThread()];
+    $this->actingAs($this->jane)->post(route('error-fixes.close'), ['threads' => array_column($threads, 'public_id')]);
+    $job = Queue::pushed(CloseQuietErrorThreadsJob::class)->sole();
+
+    // The queue was busy for almost as long as a run may be silent.
+    $this->travel(10)->minutes();
+    $job->handle();
+    $this->travel(10)->minutes();
+
+    expect($threads[0]->refresh()->status)->toBe(ThreadStatus::Closed)
+        ->and($threads[1]->refresh()->status)->toBe(ThreadStatus::Open)
+        ->and(errorSections($this->jane))->toBe([]);
+
+    Queue::pushed(CloseQuietErrorThreadsJob::class)->last()->handle();
+
+    expect($threads[1]->refresh()->status)->toBe(ThreadStatus::Closed);
+    Queue::assertPushed(CloseQuietErrorThreadsJob::class, 2);
+});
+
+test('a close that takes too long does not stop the ones after it', function () {
+    Queue::fake([CloseQuietErrorThreadsJob::class]);
+    $threads = [errorThread(), errorThread()];
+    $this->actingAs($this->jane)->post(route('error-fixes.close'), ['threads' => array_column($threads, 'public_id')]);
+
+    Queue::pushed(CloseQuietErrorThreadsJob::class)->sole()->failed(null);
+
+    expect(ActionRun::query()->orderBy('id')->pluck('status')->all())->toBe(['failed', 'pending'])
+        ->and(errorSections($this->jane))->toBe([$threads[0]->public_id => 'nothing']);
+    Queue::assertPushed(CloseQuietErrorThreadsJob::class, 2);
+});
+
+test('closing costs the same number of queries for 1 error and for 10', function () {
+    Queue::fake([CloseQuietErrorThreadsJob::class]);
+    $count = function (int $threads): int {
+        $ids = array_map(fn (): string => errorThread()->public_id, range(1, $threads));
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->actingAs($this->jane)->post(route('error-fixes.close'), ['threads' => $ids])->assertSessionHas('success');
+
+        return count(DB::getQueryLog());
+    };
+    $count(1);
+
+    expect($count(10))->toBe($count(1));
+});
