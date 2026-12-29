@@ -4,7 +4,7 @@ import { addChange, applyChanges, nextChange, withKeys } from './draftChanges.ts
 
 const comment = (id, body, more = {}) => ({ id, place: 'code:a.php:RIGHT:1', startLine: null, body, quote: null, state: 'saved', error: null, ...more });
 const draft = (more = {}) => ({ comments: [comment('one', 'First')], viewed: { 'a.php': 'viewed' }, viewedError: null, selfReview: null, ...more });
-const save = (id, body, more = {}) => ({ kind: 'save', id, place: 'code:a.php:RIGHT:1', startLine: null, headSha: 'a', body, quote: null, isKept: false, ...more });
+const save = (id, body, more = {}) => ({ kind: 'save', id, place: 'code:a.php:RIGHT:1', startLine: null, headSha: 'a', pageSha: 'a', body, quote: null, isKept: false, ...more });
 
 test('changes show on top of the draft of the server until it knows them', () => {
     const shown = applyChanges(draft(), [save('one', 'Changed'), save('two', 'New'), { kind: 'viewed', paths: ['b.php'], isViewed: true }, { kind: 'viewed', paths: ['a.php'], isViewed: false }]);

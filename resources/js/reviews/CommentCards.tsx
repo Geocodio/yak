@@ -36,7 +36,7 @@ export function draftCommentState({ state, place }: Pick<DraftComment, 'state' |
 
 /** A comment of the person that nobody else sees yet. */
 export function DraftCard({ comment, label }: { comment: ShownComment; label?: string }) {
-    const { draft, pull } = useReview();
+    const { draft, headSha, pull } = useReview();
     const [isEditing, setIsEditing] = useState(false);
     const hasFailed = comment.state === 'failed' || comment.state === 'delete_failed';
     const tryAgain = () => {
@@ -45,7 +45,7 @@ export function DraftCard({ comment, label }: { comment: ShownComment; label?: s
         } else if (draft.refused > 0) {
             draft.retry();
         } else {
-            draft.changeComment(comment, comment.body);
+            draft.changeComment(comment, comment.body, headSha);
         }
     };
 
@@ -70,7 +70,7 @@ export function DraftCard({ comment, label }: { comment: ShownComment; label?: s
                         saveLabel="Save"
                         suggestFrom={null}
                         onSave={(body) => {
-                            draft.changeComment(comment, body);
+                            draft.changeComment(comment, body, headSha);
                             setIsEditing(false);
                         }}
                         onCancel={() => setIsEditing(false)}
@@ -134,7 +134,7 @@ export function FindingCard({ finding }: { finding: YakFinding }) {
     const [isDismissing, setIsDismissing] = useState(false);
     const add = () => {
         const change = finding.change === null || finding.change.original.length === 0 ? null : suggestionBlock(finding.change.replacement.join('\n'));
-        draft.addComment({ place: codePlace(finding.file, 'new', finding.line), startLine: finding.startLine, headSha: finding.sha ?? headSha, body: [finding.title, plainText(finding.restHtml), change].filter(Boolean).join('\n\n'), quote: null });
+        draft.addComment({ place: codePlace(finding.file, 'new', finding.line), startLine: finding.startLine, headSha: finding.sha ?? headSha, pageSha: headSha, body: [finding.title, plainText(finding.restHtml), change].filter(Boolean).join('\n\n'), quote: null });
     };
     const dismiss = () =>
         router.post(rating.url(finding.id), { value: 'down' }, {

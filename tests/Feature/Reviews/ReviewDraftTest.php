@@ -227,6 +227,19 @@ it('puts a comment on a file that changed since into the text, and one on anothe
         ->and($this->github->sent[0]['commit'])->toBe(['oid' => $this->head]);
 });
 
+it('starts the review on the newest commit on screen, also for a comment on an older one', function (): void {
+    $older = str_repeat('b', 40);
+    $this->mock(AppService::class, function ($github): void {
+        $github->shouldReceive('isAncestor')->andReturn(true);
+        $github->shouldReceive('compareForReview')->andReturn(['commits' => [], 'files' => [], 'isTruncated' => false]);
+    });
+
+    writeComment('code:' . REVIEWED_FILE . ':RIGHT:4', 'On an older commit', more: ['head_sha' => $older, 'page_sha' => $this->head]);
+
+    expect($this->github->pending)->toMatchArray(['commit' => $this->head])
+        ->and(array_column($this->github->pending['comments'], 'body'))->toBe(['On an older commit']);
+});
+
 it('marks files as viewed on GitHub and takes marks back', function (): void {
     $this->putJson(route('reviews.viewed', ['acme/api', 7]), ['paths' => [REVIEWED_FILE], 'is_viewed' => true])->assertOk()->assertJsonPath('viewed', [REVIEWED_FILE => 'viewed', 'tests/Feature/InvoiceExportTest.php' => 'viewed']);
     $this->putJson(route('reviews.viewed', ['acme/api', 7]), ['paths' => ['tests/Feature/InvoiceExportTest.php'], 'is_viewed' => false])->assertOk();

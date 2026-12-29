@@ -195,7 +195,7 @@ test('a comment keeps its commit and whether GitHub has its line, when it is cha
     keepDraft(yak);
     const comment = file(page, service).getByTestId('review-draft-comment');
     await comment.getByRole('button', { name: 'Try again' }).click();
-    expect((await yak.waitForSent('PUT', `${address}/comments/own-1`)).body).toMatchObject({ head_sha: middle, is_kept: false });
+    expect((await yak.waitForSent('PUT', `${address}/comments/own-1`)).body).toMatchObject({ head_sha: middle, page_sha: head, is_kept: false });
     await expect(comment).toHaveAttribute('data-state', 'saved');
     await comment.getByRole('button', { name: 'Change this comment' }).click();
     await page.getByLabel('Comment', { exact: true }).fill('Other words');

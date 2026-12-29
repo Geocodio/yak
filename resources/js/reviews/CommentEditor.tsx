@@ -87,11 +87,11 @@ export function CommentEditor({ initialText = '', saveLabel, suggestFrom, onSave
  * pending review. Other things to do with a line belong here too.
  */
 export function SpotEditor({ spot }: { spot: Spot }) {
-    const { draft, closeSpot, texts, isPhone } = useReview();
+    const { draft, headSha, closeSpot, texts, isPhone } = useReview();
     const place = parsePlace(spot.place);
     const label = placeLabel(spot.place, spot.startLine);
     const save = (body: string) => {
-        draft.addComment({ place: spot.place, startLine: spot.startLine, headSha: spot.headSha, body, quote: spot.quote, isKept: spot.isKept });
+        draft.addComment({ place: spot.place, startLine: spot.startLine, headSha: spot.headSha, pageSha: headSha, body, quote: spot.quote, isKept: spot.isKept });
         texts.set(spot.textKey, '');
         closeSpot();
     };

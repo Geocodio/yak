@@ -24,13 +24,13 @@ class ReviewDraftController extends Controller
     public function saveComment(SaveReviewCommentRequest $request, string $repoSlug, int $number, string $comment): JsonResponse
     {
         [$user, $repository] = ReviewController::resolve($request, $repoSlug);
-        /** @var array{place: string, start_line?: int|null, head_sha?: string|null, body: string, quote?: string|null} $input */
+        /** @var array{place: string, start_line?: int|null, head_sha?: string|null, page_sha?: string|null, body: string, quote?: string|null} $input */
         $input = $request->validated();
         // An author's comments on their own pull request are for them and for Yak, not for GitHub.
         $isKept = $request->boolean('is_kept') || ReviewPlace::parse($input['place'])?->kind !== 'code' || (ReviewReads::knownPull($user, $repository, $number)['isAuthor'] ?? false);
         $draft = ReviewDrafts::open($user, $repository, $number);
 
-        ReviewDrafts::saveComment($draft, $comment, $input['place'], $input['start_line'] ?? null, $input['head_sha'] ?? null, $input['body'], $input['quote'] ?? null, $isKept);
+        ReviewDrafts::saveComment($draft, $comment, $input['place'], $input['start_line'] ?? null, $input['head_sha'] ?? null, $input['body'], $input['quote'] ?? null, $isKept, $input['page_sha'] ?? null);
 
         return self::answer($user, $repository, $draft);
     }

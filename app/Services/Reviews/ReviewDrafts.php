@@ -47,9 +47,14 @@ final class ReviewDrafts
      * Stores a comment, or a change to one. `$id` is the uuid the page gave it, or its id on GitHub.
      *
      * @param  bool  $isKept  true for a comment GitHub has no line for, and for every comment of a self-review
+     * @param  string|null  $pageSha  the newest commit on screen, where `$headSha` can be the older one the line belongs to
      */
-    public static function saveComment(ReviewDraft $draft, string $id, string $place, ?int $startLine, ?string $headSha, string $body, ?string $quote, bool $isKept): void
+    public static function saveComment(ReviewDraft $draft, string $id, string $place, ?int $startLine, ?string $headSha, string $body, ?string $quote, bool $isKept, ?string $pageSha = null): void
     {
+        if ($pageSha !== null && $pageSha !== $draft->head_sha) {
+            $draft->forceFill(['head_sha' => $pageSha])->save();
+        }
+
         $keys = self::keys($draft, $id);
         $nodeId = $keys['github_node_id'] ?? null;
 
@@ -283,7 +288,7 @@ final class ReviewDrafts
         $nodeId = array_find($onGitHub['comments'], fn (array $known): bool => [$known['path'], $known['side'], $known['line'], $known['startLine'], $known['body']] === [$place->subject, $side, $place->line, $startLine, $comment->body])['id'] ?? null;
 
         if ($nodeId === null) {
-            $reviewId ??= $this->github->startReview($user, $onGitHub['pullRequestId'], $comment->head_sha ?? $onGitHub['headSha']);
+            $reviewId ??= $this->github->startReview($user, $onGitHub['pullRequestId'], $comment->draft->head_sha ?? $comment->head_sha ?? $onGitHub['headSha']);
             $nodeId = $this->github->addComment($user, $reviewId, (string) $place->subject, $side, (int) $place->line, $startLine, $comment->body);
         }
 

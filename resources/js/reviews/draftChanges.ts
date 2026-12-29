@@ -5,7 +5,7 @@ import type { DraftComment, ReviewDraft } from '../types/review-page.ts';
  * server, and keeps them in the browser, so nothing gets lost without a connection.
  */
 export type DraftChange =
-    | { kind: 'save'; id: string; place: string; startLine: number | null; headSha: string | null; body: string; quote: string | null; isKept: boolean; error?: string }
+    | { kind: 'save'; id: string; place: string; startLine: number | null; headSha: string | null; pageSha: string; body: string; quote: string | null; isKept: boolean; error?: string }
     | { kind: 'delete'; id: string; error?: string }
     | { kind: 'viewed'; paths: string[]; isViewed: boolean; error?: string };
 

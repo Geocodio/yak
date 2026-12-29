@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $user_id
  * @property int $repository_id
  * @property int $number
+ * @property string|null $head_sha the newest commit on the person's screen when they last wrote a comment
  * @property array<string, bool>|null $viewed_changes by path, what the person marked and GitHub does not know yet
  * @property string|null $viewed_error why GitHub did not take those marks
  * @property string|null $self_reviewed_sha the head commit the person said is good, on their own pull request

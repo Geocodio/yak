@@ -7,7 +7,8 @@ import { ReviewRequestFailed, sendReviewRequest } from './reviewRequest';
 
 export type PullAddress = { repoSlug: string; number: number };
 
-export type NewComment = { place: string; startLine: number | null; headSha: string; body: string; quote: string | null; isKept?: boolean };
+/** `headSha` is the commit of the diff with the line, and `pageSha` the newest commit on screen: the review is about that one. */
+export type NewComment = { place: string; startLine: number | null; headSha: string; pageSha: string; body: string; quote: string | null; isKept?: boolean };
 
 /** The review of the person as they left it, and the only way to change it. */
 export type ReviewDraftHandle = Omit<ReviewDraft, 'comments'> & {
@@ -15,7 +16,7 @@ export type ReviewDraftHandle = Omit<ReviewDraft, 'comments'> & {
     /** Adds a comment to the pending review of the person. */
     addComment: (comment: NewComment) => void;
     /** Other words for the same lines: the comment keeps the commit it was written on. */
-    changeComment: (comment: ShownComment, body: string) => void;
+    changeComment: (comment: ShownComment, body: string, pageSha: string) => void;
     removeComment: (comment: DraftComment) => void;
     setViewed: (paths: string[], isViewed: boolean) => void;
     /** Sends the changes that the server refused once more. */
@@ -82,7 +83,7 @@ export function useReviewDraft({ address, userId, server, isOnline }: { address:
                 ? sendReviewRequest<ReviewDraft>(viewedRoute({ repoSlug, number }), { paths: change.paths, is_viewed: change.isViewed })
                 : change.kind === 'delete'
                   ? sendReviewRequest<ReviewDraft>(deleteComment({ repoSlug, number, comment: change.id }))
-                  : sendReviewRequest<ReviewDraft>(saveComment({ repoSlug, number, comment: change.id }), { place: change.place, start_line: change.startLine, head_sha: change.headSha, body: change.body, quote: change.quote, is_kept: change.isKept });
+                  : sendReviewRequest<ReviewDraft>(saveComment({ repoSlug, number, comment: change.id }), { place: change.place, start_line: change.startLine, head_sha: change.headSha, page_sha: change.pageSha, body: change.body, quote: change.quote, is_kept: change.isKept });
 
         request
             .then((answer) => {
@@ -113,7 +114,7 @@ export function useReviewDraft({ address, userId, server, isOnline }: { address:
             ...shown,
             comments: shownBefore.current,
             addComment: (comment) => put({ kind: 'save', id: crypto.randomUUID(), ...comment, isKept: comment.isKept ?? false }),
-            changeComment: (comment, body) => put({ kind: 'save', id: comment.id, place: comment.place, startLine: comment.startLine, headSha: comment.headSha, body, quote: comment.quote, isKept: comment.isKept ?? comment.state === 'kept' }),
+            changeComment: (comment, body, pageSha) => put({ kind: 'save', id: comment.id, place: comment.place, startLine: comment.startLine, headSha: comment.headSha, pageSha, body, quote: comment.quote, isKept: comment.isKept ?? comment.state === 'kept' }),
             removeComment: (comment) => put({ kind: 'delete', id: comment.id }),
             setViewed: (paths, isViewed) => paths.length > 0 && put({ kind: 'viewed', paths, isViewed }),
             retry: () => setChanges((current) => current.map(({ error: _error, ...one }) => one as DraftChange)),
