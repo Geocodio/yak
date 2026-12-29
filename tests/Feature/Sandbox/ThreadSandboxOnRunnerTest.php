@@ -467,6 +467,25 @@ describe('a sub-thread', function (): void {
 });
 
 describe('the later delete', function (): void {
+    test('one that hangs holds up neither the short jobs nor the deletes on other servers', function (): void {
+        $second = (new DeleteUnnamedSandboxJob('runner-1', 'yak-thread-6'))->withFakeQueueInteractions();
+        $elsewhere = (new DeleteUnnamedSandboxJob('runner-2', 'yak-thread-7'))->withFakeQueueInteractions();
+        $ran = [];
+        $run = fn (DeleteUnnamedSandboxJob $job, Closure $handle) => $job->middleware()[0]->handle($job, $handle);
+
+        $run(new DeleteUnnamedSandboxJob('runner-1', 'yak-thread-5'), function () use ($run, $second, $elsewhere, &$ran): void {
+            $run($second, function () use (&$ran): void {
+                $ran[] = 'second';
+            });
+            $run($elsewhere, function () use (&$ran): void {
+                $ran[] = 'elsewhere';
+            });
+        });
+
+        $second->assertReleased(60);
+        expect($ran)->toBe(['elsewhere'])->and($second->queue)->toBe('yak-deployments');
+    });
+
     test('it deletes a container that no row names on that server', function (): void {
         // The same name on another server is a different container.
         threadOf(['sandbox_container' => 'yak-thread-5', 'sandbox_host' => 'local', 'sandbox_state' => ThreadSandboxState::Running]);

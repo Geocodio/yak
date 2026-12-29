@@ -12,6 +12,7 @@ use App\Services\Threads\SandboxCapacity;
 use DateTimeInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -34,8 +35,16 @@ class DeleteUnnamedSandboxJob implements ShouldQueue
 
     public function __construct(public readonly string $server, public readonly string $container)
     {
+        // Not with the short jobs of the default queue: a delete can take minutes.
+        $this->onQueue('yak-deployments');
         // The caller clears its row after it queued this.
         $this->delay(60);
+    }
+
+    /** @return list<WithoutOverlapping> one delete at a time on each server, so one that hangs holds one worker only */
+    public function middleware(): array
+    {
+        return [(new WithoutOverlapping($this->server))->releaseAfter(60)->expireAfter($this->timeout + 30)];
     }
 
     public function retryUntil(): DateTimeInterface
