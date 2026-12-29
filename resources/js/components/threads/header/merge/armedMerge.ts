@@ -43,8 +43,8 @@ function short(sha: string | null | undefined): string {
     return (sha ?? '').slice(0, 7);
 }
 
-function pullRequest(armed: Pick<ArmedMerge, 'number'>): string {
-    return armed.number === null ? 'the pull request' : `#${armed.number}`;
+function pullRequest(armed: Pick<ArmedMerge, 'number' | 'repo' | 'isOutside'>): string {
+    return armed.number === null ? 'the pull request' : `${armed.isOutside === true ? armed.repo : ''}#${armed.number}`;
 }
 
 /** The look and the one-line title of an armed merge, in the menu and in the thread. */
@@ -81,7 +81,7 @@ export function armedBody(armed: ArmedMerge): string {
                 return `Asked by ${who}. Yak does not merge it.`;
             }
 
-            return (armed.waitsForPush ? `Waits for the next push, then for its checks. Merges as ${who}.` : `Armed by ${who} · commit ${short(armed.headSha)}. Merges as ${who} once the checks pass.`) + (armed.keepsOpen == null ? '' : armed.keepsOpen ? ' The thread stays open.' : ' The thread closes after it.');
+            return (armed.waitsForPush ? `Waits for the next push, then for its checks. Merges as ${who}.` : `Armed by ${who}${armed.headSha === null ? '' : ` · commit ${short(armed.headSha)}`}. Merges as ${who} once the checks pass.`) + (armed.keepsOpen == null ? '' : armed.keepsOpen ? ' The thread stays open.' : ' The thread closes after it.');
         case 'paused':
             if (armed.reason === 'commit') {
                 return `New commits came in after ${who} asked to merge (${short(detail.fromSha)} → ${short(detail.toSha)}), so Yak has not merged.`;
@@ -91,13 +91,13 @@ export function armedBody(armed: ArmedMerge): string {
         case 'held':
             switch (armed.reason) {
                 case 'check_failed':
-                    return `${(detail.checks ?? []).join(', ') || 'A check'} failed on ${short(armed.headSha)}. Address it before Yak merges?`;
+                    return `${(detail.checks ?? []).join(', ') || 'A check'} failed on ${short(armed.headSha)}.${armed.isOutside === true ? '' : ' Address it before Yak merges?'}`;
                 case 'changes_requested':
-                    return `${(detail.by ?? []).join(', ') || 'A reviewer'} requested changes. Address them before Yak merges?`;
+                    return `${(detail.by ?? []).join(', ') || 'A reviewer'} requested changes.${armed.isOutside === true ? '' : ' Address them before Yak merges?'}`;
                 case 'conflicts':
-                    return 'The branch conflicts with its base. Fix it before Yak merges?';
+                    return `The branch conflicts with its base.${armed.isOutside === true ? '' : ' Fix it before Yak merges?'}`;
                 case 'behind':
-                    return 'The branch is behind its base. Bring it up to date before Yak merges?';
+                    return `The branch is behind its base.${armed.isOutside === true ? '' : ' Bring it up to date before Yak merges?'}`;
                 case 'approval_needed':
                     return 'Checks passed, but the repository needs an approval first. Request a review, then merge or arm it again.';
                 case 'blocked':
@@ -124,8 +124,12 @@ export function armedBody(armed: ArmedMerge): string {
     }
 }
 
-/** The buttons of an open armed merge, the main one last. */
-export function armedActions(armed: Pick<ArmedMerge, 'state' | 'reason'> & Partial<Pick<ArmedMerge, 'tellsOnly'>>): ArmedAction[] {
+/** The buttons of an open armed merge, the main one last. The thread cannot push to a pull request outside it, so there Yak offers no fix. */
+export function armedActions(armed: Pick<ArmedMerge, 'state' | 'reason'> & Partial<Pick<ArmedMerge, 'tellsOnly' | 'isOutside'>>): ArmedAction[] {
+    return openActions(armed).filter(({ key }) => key !== 'address' || armed.isOutside !== true);
+}
+
+function openActions(armed: Pick<ArmedMerge, 'state' | 'reason'> & Partial<Pick<ArmedMerge, 'tellsOnly'>>): ArmedAction[] {
     switch (armed.state) {
         case 'armed':
             return [{ key: 'cancel', label: armed.tellsOnly === true ? 'Cancel' : 'Cancel merge' }];

@@ -457,6 +457,10 @@ class WebhookController extends Controller
                     $facts->recordReviewRequest($repoFullName, $number, (string) $request->input('requested_reviewer.login', ''), $isPersonAsked);
                 }
 
+                if ($action === 'closed') {
+                    app(ArmedMerges::class)->pullRequestWithoutThreadEnded($repoFullName, $number, (bool) $request->input('pull_request.merged'));
+                }
+
                 $rows = $facts->rowsFor($repoFullName, $number);
                 $facts->touchThreads($rows);
                 app(ArmedMerges::class)->nudge($rows);

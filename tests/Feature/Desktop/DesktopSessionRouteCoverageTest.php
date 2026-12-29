@@ -194,6 +194,8 @@ function desktopCoverageAllowed(): array
             'threads.pull-requests.armed-merge.store',
             'threads.pull-requests.armed-merge.destroy',
             'threads.pull-requests.armed-merge.address',
+            'threads.armed-merges.destroy',
+            'threads.armed-merges.again',
             'threads.pull-requests.mark-reviewed',
             'threads.pull-requests.order',
             'threads.queue.order',

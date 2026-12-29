@@ -28,7 +28,7 @@ test.describe('on a desktop', () => {
             props.thread.runnerState = 'busy';
         });
 
-        await openFromMenu(page, 'terminal');
+        await page.getByTestId('thread-dock-toggle-terminal').click();
 
         await expect(status(page)).toHaveAttribute('data-state', 'connected');
         await expect(page.getByTestId('terminal-keyrow')).toHaveCount(0);
@@ -38,7 +38,7 @@ test.describe('on a desktop', () => {
     test('answers a refused session with the refused state and does not connect again', async ({ yak, page }) => {
         const record = await bridge(yak, page);
         await yak.open('thread/changes/terminal');
-        await openFromMenu(page, 'terminal');
+        await page.getByTestId('thread-dock-toggle-terminal').click();
         await expect(status(page)).toHaveAttribute('data-state', 'connected');
 
         await record.sockets[0].close({ code: 4403 });
@@ -52,19 +52,19 @@ test.describe('on a desktop', () => {
     test('keeps the shell and its history across a switch to another view and a closed dock', async ({ yak, page }) => {
         const record = await bridge(yak, page);
         await yak.open('thread/changes/terminal');
-        await openFromMenu(page, 'terminal');
+        await page.getByTestId('thread-dock-toggle-terminal').click();
         await expect(status(page)).toHaveAttribute('data-state', 'connected');
         record.sockets[0].send(Buffer.from('kept-history-line\r\n'));
         await expect(page.getByTestId('terminal-view')).toContainText('kept-history-line');
 
         await openFromMenu(page, 'files');
         await expect(page.getByTestId('terminal-panel')).toHaveCount(0);
-        await openFromMenu(page, 'terminal');
+        await page.getByTestId('thread-dock-toggle-terminal').click();
         await expect(page.getByTestId('terminal-view')).toContainText('kept-history-line');
 
         await page.getByTestId('thread-dock-close').click();
         await expect(page.getByTestId('thread-dock')).toHaveCount(0);
-        await openFromMenu(page, 'terminal');
+        await page.getByTestId('thread-dock-toggle-terminal').click();
 
         await expect(page.getByTestId('terminal-view')).toContainText('kept-history-line');
         await expect(status(page)).toHaveAttribute('data-state', 'connected');
@@ -77,7 +77,7 @@ test.describe('on a desktop', () => {
         await yak.open('thread/changes/terminal', (props) => {
             props.thread.preview.port = 3000;
         });
-        await openFromMenu(page, 'terminal');
+        await page.getByTestId('thread-dock-toggle-terminal').click();
         await expect(status(page)).toHaveAttribute('data-state', 'connected');
 
         await page.getByTestId('terminal-tab-add').click();
@@ -90,7 +90,7 @@ test.describe('on a desktop', () => {
     test('opens extra tabs as plain shells when the preview has no port', async ({ yak, page }) => {
         await bridge(yak, page);
         await yak.open('thread/changes/terminal');
-        await openFromMenu(page, 'terminal');
+        await page.getByTestId('thread-dock-toggle-terminal').click();
         await expect(status(page)).toHaveAttribute('data-state', 'connected');
 
         await page.getByTestId('terminal-tab-add').click();
@@ -102,7 +102,7 @@ test.describe('on a desktop', () => {
         yak.answer('POST', '/threads/thread01/terminal-sessions', { status: 202, json: { state: 'waiting', limit: 'person_share' } });
         await yak.open('thread/changes/terminal');
 
-        await openFromMenu(page, 'terminal');
+        await page.getByTestId('thread-dock-toggle-terminal').click();
 
         await expect(status(page)).toHaveAttribute('data-state', 'waiting');
         await expect(page.getByTestId('terminal-limit')).toContainText('You have reached your limit of');
@@ -112,7 +112,7 @@ test.describe('on a desktop', () => {
     test('shows a restore as restoring, not as a wait for a slot, however long it takes', async ({ yak, page }) => {
         yak.answer('POST', '/threads/thread01/terminal-sessions', { status: 202, json: { state: 'waiting', limit: null, restoring: true } });
         await yak.open('thread/changes/terminal');
-        await openFromMenu(page, 'terminal');
+        await page.getByTestId('thread-dock-toggle-terminal').click();
         await expect(page.getByTestId('terminal-waiting')).toContainText('Restoring the sandbox');
 
         await page.clock.fastForward(130_000);
@@ -126,7 +126,7 @@ test.describe('on a desktop', () => {
     test('reports that no slot became free when a wait without a restore runs past the cap', async ({ yak, page }) => {
         yak.answer('POST', '/threads/thread01/terminal-sessions', { status: 202, json: { state: 'waiting', limit: null, restoring: false } });
         await yak.open('thread/changes/terminal');
-        await openFromMenu(page, 'terminal');
+        await page.getByTestId('thread-dock-toggle-terminal').click();
         await expect(status(page)).toHaveAttribute('data-state', 'waiting');
 
         await page.clock.fastForward(130_000);
@@ -139,7 +139,7 @@ test.describe('on a desktop', () => {
             props.thread.ownerSide = 'device';
             props.teleport.command = '/yak:yak teleport';
         });
-        await openFromMenu(page, 'terminal');
+        await page.getByTestId('thread-dock-toggle-terminal').click();
 
         await expect(page.getByTestId('terminal-device')).toBeVisible();
         await expect(page.getByTestId('terminal-teleport-command')).toBeVisible();
@@ -150,7 +150,7 @@ test.describe('on a desktop', () => {
             props.thread.ownerSide = 'device';
             props.teleport.command = '';
         });
-        await openFromMenu(page, 'terminal');
+        await page.getByTestId('thread-dock-toggle-terminal').click();
 
         await expect(page.getByTestId('terminal-device')).toBeVisible();
         await expect(page.getByTestId('terminal-teleport-command')).toHaveCount(0);

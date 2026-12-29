@@ -84,3 +84,14 @@ test('an armed merge says what happens to the thread when the person chose it', 
     assert.match(armedBody(armed({ keepsOpen: false })), /The thread closes after it\.$/);
     assert.match(armedBody(armed({ keepsOpen: null })), /once the checks pass\.$/);
 });
+
+test('a pull request outside the thread is named with its repository, and Yak offers no fix for it', () => {
+    const outside = (overrides) => armed({ isOutside: true, ...overrides });
+    assert.equal(armedTitle(outside()).title, 'Squash and merge when ready: acme/api#598');
+    assert.equal(armedBody(outside({ headSha: null })), 'Armed by Mathias. Merges as Mathias once the checks pass.');
+
+    const failing = outside({ state: 'held', reason: 'check_failed', detail: { checks: ['tests'] } });
+    assert.equal(armedBody(failing), 'tests failed on a1f93c2.');
+    assert.deepEqual(armedActions(failing).map(({ key }) => key), ['cancel']);
+    assert.deepEqual(armedActions(outside({ state: 'paused', reason: 'comment' })).map(({ key }) => key), ['cancel', 'merge_anyway']);
+});
