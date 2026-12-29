@@ -304,19 +304,20 @@
                     "restHtml": "<p>The day is compared in the time zone of the server.</p>\n",
                     "change": null,
                     "isOpen": true,
+                    "sha": "c3f0a1b2c3d4e5f60718293a4b5c6d7e8f901234",
                     "title": "People in another time zone get it on the wrong day.",
                     "titleHtml": "People in another time zone get it on the wrong day."
                 }
             ]
         },
         "video": {
-            "url": "/walkthroughs/k72fw102/video",
+            "url": "/walkthroughs/rpb8dzw9/video",
             "posterUrl": null,
             "durationSeconds": 22,
             "chapters": [],
             "screenshots": [
                 {
-                    "url": "/artifacts/k72fw102/plant.png?expires=1773050400&signature=78d8f57c13eae40b7fb86b62af4543226d25247aabe607eb2fa113c513a60b35",
+                    "url": "/artifacts/rpb8dzw9/plant.png?expires=1773050400&signature=30463637126320d58fc8c8e2b43af4d935bbe30edafd2b7dc671f53430daaaad",
                     "caption": "The page with the switch"
                 }
             ]
@@ -425,7 +426,8 @@
                         "patch": "@@ -0,0 +1,8 @@\n+it('reminds the owner the evening before', function (): void {\n+    Notification::fake();\n+    $plant = Plant::factory()->dueTomorrow()->create();\n+\n+    $this->artisan('plants:send-reminders')->assertSuccessful();\n+\n+    Notification::assertSentTo($plant->owner, PlantNeedsWater::class);\n+});"
                     }
                 ],
-                "isRewritten": false
+                "isRewritten": false,
+                "isTruncated": false
             },
             "updatedAt": "2026-03-02T09:30:00+00:00",
             "error": null
@@ -443,7 +445,8 @@
                         "patch": "@@ -14,6 +14,6 @@ class WateringSchedule\n \n     public function isDueTomorrow(Plant $plant): bool\n     {\n-        return $this->nextWatering($plant)->isTomorrow();\n+        return $this->nextWatering($plant)->isSameDay(now()->addDay());\n     }\n }"
                     }
                 ],
-                "isRewritten": false
+                "isRewritten": false,
+                "isTruncated": false
             },
             "updatedAt": "2026-03-02T09:30:00+00:00",
             "error": null

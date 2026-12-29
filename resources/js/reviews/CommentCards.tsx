@@ -10,6 +10,7 @@ import { rating } from '@/routes/review-findings';
 import { formatAgoLong } from '@/lib/format';
 import type { DraftComment, ReviewThread, YakFinding } from '@/types/review-page';
 import { CommentEditor, suggestionBlock } from './CommentEditor';
+import type { ShownComment } from './draftChanges';
 import { codePlace, parsePlace } from './place';
 import { useReview } from './ReviewContext';
 
@@ -34,7 +35,7 @@ export function draftCommentState({ state, place }: Pick<DraftComment, 'state' |
 }
 
 /** A comment of the person that nobody else sees yet. */
-export function DraftCard({ comment, label }: { comment: DraftComment; label?: string }) {
+export function DraftCard({ comment, label }: { comment: ShownComment; label?: string }) {
     const { draft, headSha, pull } = useReview();
     const [isEditing, setIsEditing] = useState(false);
     const hasFailed = comment.state === 'failed' || comment.state === 'delete_failed';
@@ -133,7 +134,7 @@ export function FindingCard({ finding }: { finding: YakFinding }) {
     const [isDismissing, setIsDismissing] = useState(false);
     const add = () => {
         const change = finding.change === null || finding.change.original.length === 0 ? null : suggestionBlock(finding.change.replacement.join('\n'));
-        draft.addComment({ place: codePlace(finding.file, 'new', finding.line), startLine: finding.startLine, headSha, body: [finding.title, plainText(finding.restHtml), change].filter(Boolean).join('\n\n'), quote: null });
+        draft.addComment({ place: codePlace(finding.file, 'new', finding.line), startLine: finding.startLine, headSha: finding.sha ?? headSha, pageSha: headSha, body: [finding.title, plainText(finding.restHtml), change].filter(Boolean).join('\n\n'), quote: null });
     };
     const dismiss = () =>
         router.post(rating.url(finding.id), { value: 'down' }, {

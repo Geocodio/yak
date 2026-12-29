@@ -50,7 +50,8 @@ class ReviewController extends Controller
      */
     public static function resolve(Request $request, string $repoSlug): array
     {
-        $repository = Repository::findBySlugOrAlias($repoSlug);
+        // Pages about a pull request know the name on GitHub, which can differ from the slug.
+        $repository = Repository::findBySlugOrAlias($repoSlug) ?? Repository::query()->where('github_full_name', $repoSlug)->first();
         abort_if($repository === null || $repository->is_workspace, 404);
 
         return [$request->user() ?? abort(401), $repository];

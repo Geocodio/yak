@@ -122,7 +122,7 @@ install.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 })
 
 /**
-* @see routes/web.php:224
+* @see routes/web.php:226
 * @route '/letmein'
 */
 export const letmein = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -136,7 +136,7 @@ letmein.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:224
+* @see routes/web.php:226
 * @route '/letmein'
 */
 letmein.url = (options?: RouteQueryOptions) => {
@@ -144,7 +144,7 @@ letmein.url = (options?: RouteQueryOptions) => {
 }
 
 /**
-* @see routes/web.php:224
+* @see routes/web.php:226
 * @route '/letmein'
 */
 letmein.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -153,7 +153,7 @@ letmein.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 })
 
 /**
-* @see routes/web.php:224
+* @see routes/web.php:226
 * @route '/letmein'
 */
 letmein.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -884,6 +884,50 @@ prompts.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 */
 prompts.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: prompts.url(options),
+    method: 'head',
+})
+
+/**
+* @see \App\Http\Controllers\Reviews\ReviewListController::reviews
+* @see app/Http/Controllers/Reviews/ReviewListController.php:20
+* @route '/reviews'
+*/
+export const reviews = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: reviews.url(options),
+    method: 'get',
+})
+
+reviews.definition = {
+    methods: ["get","head"],
+    url: '/reviews',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+* @see \App\Http\Controllers\Reviews\ReviewListController::reviews
+* @see app/Http/Controllers/Reviews/ReviewListController.php:20
+* @route '/reviews'
+*/
+reviews.url = (options?: RouteQueryOptions) => {
+    return reviews.definition.url + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Reviews\ReviewListController::reviews
+* @see app/Http/Controllers/Reviews/ReviewListController.php:20
+* @route '/reviews'
+*/
+reviews.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: reviews.url(options),
+    method: 'get',
+})
+
+/**
+* @see \App\Http\Controllers\Reviews\ReviewListController::reviews
+* @see app/Http/Controllers/Reviews/ReviewListController.php:20
+* @route '/reviews'
+*/
+reviews.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: reviews.url(options),
     method: 'head',
 })
 

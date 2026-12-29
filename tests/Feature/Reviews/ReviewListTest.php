@@ -1,0 +1,132 @@
+<?php
+
+use App\Http\Resources\ReviewListData;
+use App\Jobs\Reviews\SyncRepositoryPullRequestsJob;
+use App\Models\PrReview;
+use App\Models\PrReviewFinding;
+use App\Models\PullRequest;
+use App\Models\Repository;
+use App\Models\User;
+use App\Services\Reviews\PullRequestSync;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Inertia\Testing\AssertableInertia;
+
+beforeEach(function (): void {
+    config(['yak.channels.github.installation_id' => 1, 'yak.channels.github.app_bot_login_override' => 'yak[bot]']);
+    Repository::factory()->create(['slug' => 'acme/api', 'pull_requests_synced_at' => now()]);
+    $this->me = User::factory()->withGitHub(1, 'Robin')->create(['name' => 'Robin Vale']);
+});
+
+/** @return array<string, mixed> */
+function listedReviewRow(PullRequest $pullRequest): array
+{
+    return collect(ReviewListData::for(test()->me)['rows'])->firstWhere('id', $pullRequest->id);
+}
+
+it('puts each pull request in its view and in the number', function (Closure $make, array $flags, string $step): void {
+    $pullRequest = $make();
+    $row = listedReviewRow($pullRequest);
+
+    expect(array_keys(array_filter(Arr::only($row, ['isAsked', 'isMine', 'isNobodys', 'isOthers', 'isReviewed']))))->toBe($flags)
+        ->and($row['step'])->toBe($step)
+        ->and(ReviewListData::countFor($this->me))->toBe((int) in_array('isAsked', $flags, true));
+})->with([
+    'asked' => [fn () => PullRequest::factory()->asking('robin')->create(), ['isAsked'], 'asked'],
+    'made by Yak and assigned to me' => [fn () => PullRequest::factory()->create(['author_login' => 'yak', 'assignees' => ['robin']]), ['isAsked'], 'asked'],
+    'a person assigned me, which does not count' => [fn () => PullRequest::factory()->create(['assignees' => ['robin']]), ['isNobodys'], 'nobody'],
+    'nobody' => [fn () => PullRequest::factory()->create(), ['isNobodys'], 'nobody'],
+    'asked from others' => [fn () => PullRequest::factory()->asking('ida')->create(), ['isOthers'], 'others'],
+    'approved by me' => [fn () => PullRequest::factory()->reviewedBy('robin')->create(), ['isReviewed'], 'reviewed'],
+    'a draft' => [fn () => PullRequest::factory()->draft()->asking('robin')->create(), ['isAsked'], 'asked'],
+    'my own' => [fn () => PullRequest::factory()->create(['author_login' => 'robin']), ['isMine'], 'to-self-review'],
+    'my own after a self-review' => [fn () => PullRequest::factory()->reviewedBy('robin', 'commented')->create(['author_login' => 'robin']), ['isMine'], 'ask-reviewer'],
+    'my own with new commits' => [fn () => PullRequest::factory()->reviewedBy('robin', 'commented', 'old')->create(['author_login' => 'robin']), ['isMine'], 'new-commits'],
+    'my own that is approved' => [fn () => PullRequest::factory()->reviewedBy('noor')->create(['author_login' => 'robin']), ['isMine'], 'ready'],
+    'my own with changes requested' => [fn () => PullRequest::factory()->reviewedBy('noor', 'changes_requested')->create(['author_login' => 'robin']), ['isMine'], 'changes-requested'],
+    'my own that waits' => [fn () => PullRequest::factory()->reviewedBy('robin', 'commented')->asking('noor')->create(['author_login' => 'robin']), ['isMine'], 'waiting'],
+]);
+
+it('brings a reviewed pull request back after new commits unless it was approved', function (string $state, bool $comesBack): void {
+    $pullRequest = PullRequest::factory()->reviewedBy('robin', $state, 'old', commits: 2)->create(['commits' => 4]);
+
+    expect(listedReviewRow($pullRequest)['isAsked'])->toBe($comesBack)
+        ->and(listedReviewRow($pullRequest)['since'])->toBe('2 new commits since your review');
+
+    $pullRequest->update(['requested_reviewers' => ['robin']]);
+
+    expect(listedReviewRow($pullRequest)['isAsked'])->toBeTrue()
+        ->and(ReviewListData::countFor($this->me))->toBe(1);
+})->with([['approved', false], ['commented', true], ['changes_requested', true]]);
+
+it('says what the list says about a pull request', function (): void {
+    User::factory()->withGitHub(2, 'noor')->create(['name' => 'Noor Sand']);
+    $pullRequest = PullRequest::factory()->reviewedBy('noor')->asking('robin')->create(['author_login' => 'noor-bot', 'unsent_comments' => ['robin' => 2, 'ida' => 9]]);
+    PrReview::factory()->create(['repo' => 'acme/api', 'pr_number' => $pullRequest->number]);
+
+    expect(listedReviewRow($pullRequest))->toMatchArray(['approvedBy' => ['Noor Sand'], 'unsentComments' => 2, 'yakReview' => 'ok']);
+
+    PrReviewFinding::factory()->create(['repo' => 'acme/api', 'pr_number' => $pullRequest->number]);
+
+    expect(listedReviewRow($pullRequest)['yakReview'])->toBe('notes');
+});
+
+it('leaves out a closed pull request and a repository that the person cannot open', function (): void {
+    askGitHubWhoOpensRepositories();
+    PullRequest::factory()->asking('robin')->create(['state' => 'merged']);
+    Repository::factory()->create(['slug' => 'acme/secret', 'pull_requests_synced_at' => now()]);
+    PullRequest::factory()->asking('robin')->create(['repo' => 'acme/secret']);
+    $mine = PullRequest::factory()->asking('robin')->create();
+    Repository::query()->withoutVisibilityScope()->where('slug', 'acme/api')->sole()->people()->create(['github_id' => 1, 'permission' => 'read']);
+    Repository::query()->withoutVisibilityScope()->where('slug', 'acme/api')->update(['people_read_at' => now()]);
+
+    expect(array_column(ReviewListData::for($this->me)['rows'], 'id'))->toBe([$mine->id])
+        ->and(ReviewListData::countFor($this->me))->toBe(1);
+
+    $this->actingAs($this->me)->get('/reviews/acme/secret/' . PullRequest::query()->withoutGlobalScopes()->where('repo', 'acme/secret')->value('number'))->assertNotFound();
+});
+
+it('shows the page without asking GitHub and reads an unread repository in a job', function (): void {
+    Queue::fake();
+    Http::preventStrayRequests();
+    Repository::factory()->create(['slug' => 'acme/new']);
+
+    $this->actingAs($this->me)->get('/reviews')->assertInertia(fn (AssertableInertia $page) => $page
+        ->component('Reviews/Index')
+        ->where('reviewList.state', 'loading')
+        ->missing('reviewCount'));
+
+    Queue::assertPushed(SyncRepositoryPullRequestsJob::class, 1);
+});
+
+it('says when GitHub did not answer and tries again', function (): void {
+    Queue::fake();
+    $repository = Repository::factory()->create(['slug' => 'acme/new']);
+    Cache::put(PullRequestSync::failedKey($repository), true);
+
+    expect(ReviewListData::for($this->me)['state'])->toBe('unreachable');
+
+    $this->actingAs($this->me)->post('/reviews/sync')->assertRedirect();
+
+    Queue::assertPushed(SyncRepositoryPullRequestsJob::class);
+    expect(ReviewListData::for($this->me)['state'])->toBe('loading');
+});
+
+it('asks a person without GitHub to connect it', function (): void {
+    expect(ReviewListData::for(User::factory()->create())['state'])->toBe('not_connected');
+});
+
+it('saves and removes a view of the person', function (): void {
+    $view = ['name' => 'Drafts', 'view' => 'all', 'filters' => ['state' => ['draft']], 'group' => 'repo', 'order' => 'newest'];
+
+    $this->actingAs($this->me)->post('/reviews/views', $view)->assertSessionHasNoErrors();
+    $saved = $this->me->refresh()->review_list_views;
+
+    expect($saved)->toHaveCount(1)->and($saved[0])->toMatchArray($view);
+
+    $this->actingAs($this->me)->delete("/reviews/views/{$saved[0]['id']}");
+
+    expect($this->me->refresh()->review_list_views)->toBe([]);
+});

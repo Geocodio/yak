@@ -21,7 +21,7 @@ use App\Support\Markdown;
  * @phpstan-import-type FetchedData from RemoteRead
  * @phpstan-import-type ReviewedPullRequest from GitHubReviewsAsPerson
  *
- * @phpstan-type DraftComment array{id: string, place: string, startLine: ?int, body: string, quote: ?string, state: 'saved'|'saving'|'failed'|'kept', error: ?string}
+ * @phpstan-type DraftComment array{id: string, place: string, startLine: ?int, headSha: ?string, body: string, quote: ?string, state: 'saved'|'saving'|'failed'|'kept', error: ?string}
  */
 final class ReviewPageData
 {
@@ -84,6 +84,7 @@ final class ReviewPageData
                     'id' => $comment['id'],
                     'place' => $line === null ? 'all' : "code:{$thread['path']}:" . ($thread['side'] === 'old' ? 'LEFT' : 'RIGHT') . ":{$line}",
                     'startLine' => $thread['startLine'],
+                    'headSha' => $row->head_sha ?? $pull['headSha'],
                     'body' => $row === null || $row->body === '' ? $comment['body'] : $row->body,
                     'quote' => null,
                     'state' => $row === null ? 'saved' : $row->state,
@@ -97,7 +98,7 @@ final class ReviewPageData
                 || ($byNode->has($row->github_node_id) && $row->body !== '' && ! in_array($row->state, [ReviewDraftComment::DELETING, ReviewDraftComment::DELETED], true));
 
             if ($isShown) {
-                $comments[] = ['id' => $row->github_node_id ?? $row->uuid, 'place' => $row->place, 'startLine' => $row->start_line, 'body' => $row->body, 'quote' => $row->quote, 'state' => $row->state, 'error' => $row->error];
+                $comments[] = ['id' => $row->github_node_id ?? $row->uuid, 'place' => $row->place, 'startLine' => $row->start_line, 'headSha' => $row->head_sha, 'body' => $row->body, 'quote' => $row->quote, 'state' => $row->state, 'error' => $row->error];
             }
         }
 
@@ -132,6 +133,9 @@ final class ReviewPageData
         $findings = app(ThreadReviews::class)->findingsThatCount($review->pr_url);
         // "Not a problem" closes a finding for the person who said so.
         $dismissed = PrReviewRating::query()->where('user_id', $user->id)->where('value', 'down')->whereIn('pr_review_finding_id', $findings->pluck('id'))->pluck('pr_review_finding_id')->all();
+        $details = ThreadReviewFindingsData::for($review->pr_url, $findings)['findings'];
+        // Findings of an earlier review still count, with the lines of the commit that review read.
+        $commits = $findings->mapWithKeys(fn (PrReviewFinding $finding): array => [$finding->id => $finding->review?->commit_sha_reviewed]);
         $titles = $findings->mapWithKeys(fn (PrReviewFinding $finding): array => [$finding->id => ThreadReviewsData::sentence($finding->body)]);
 
         return [
@@ -142,9 +146,10 @@ final class ReviewPageData
             'findings' => array_map(fn (array $finding): array => [
                 ...array_intersect_key($finding, array_flip(['id', 'severity', 'isQuestion', 'file', 'line', 'startLine', 'restHtml', 'change'])),
                 'isOpen' => $finding['isOpen'] && ! in_array($finding['id'], $dismissed, true),
+                'sha' => $commits[$finding['id']] ?? null,
                 'title' => $titles[$finding['id']] ?? '',
                 'titleHtml' => Markdown::titleToHtml($titles[$finding['id']] ?? ''),
-            ], ThreadReviewFindingsData::for($review->pr_url, $findings)['findings']),
+            ], $details),
         ];
     }
 

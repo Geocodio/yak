@@ -56,7 +56,7 @@ export function VideoPane({ video }: { video: ReviewVideo }) {
                 ))}
                 {comments.length > 0 && (
                     <div className="flex flex-col gap-2">
-                        {comments.map(({ comment: one, second: at }, index) => <DraftCard key={index} comment={one} label={`Video at ${videoTime(at)}`} />)}
+                        {comments.map(({ comment: one, second: at }) => <DraftCard key={one.key} comment={one} label={`Video at ${videoTime(at)}`} />)}
                     </div>
                 )}
                 {asked.map((place) => (

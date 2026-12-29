@@ -66,19 +66,20 @@ test.describe('the palette on any page', () => {
     });
 
     for (const { name, picks, first } of [
-        { name: 'without a pick, PR reviews come first', picks: [], first: 'go-pr-reviews' },
-        { name: 'an action that was picked before ranks first among equal matches', picks: [['go-prompts', 1]], first: 'go-prompts' },
+        { name: 'without a pick, Reviews comes first', picks: [], first: 'go-reviews' },
+        { name: 'an action that was picked before ranks first among equal matches', picks: [['go-repositories', 1]], first: 'go-repositories' },
     ]) {
         test(name, async ({ yak, page }) => {
             await page.addInitScript((stored) => localStorage.setItem('yak:palette:picks', JSON.stringify(stored)), picks);
             await yak.open('shell/palette');
             await openPalette(page);
 
-            await palette(page).fill('p');
+            await palette(page).fill('re');
 
-            await expect(action(page, 'go-prompts')).toBeVisible();
+            await expect(action(page, 'go-repositories')).toBeVisible();
             const rows = await page.getByTestId(/^palette-action-go-/).evaluateAll((elements) => elements.map((element) => element.getAttribute('data-testid')));
-            const goTo = [first === 'go-prompts' ? 'palette-action-go-prompts' : 'palette-action-go-pr-reviews', first === 'go-prompts' ? 'palette-action-go-pr-reviews' : 'palette-action-go-prompts'];
+            const goTo = [`palette-action-${first}`, `palette-action-${first === 'go-reviews' ? 'go-repositories' : 'go-reviews'}`];
+            expect(rows).toEqual([...new Set(rows)]);
             expect(rows.indexOf(goTo[0])).toBeLessThan(rows.indexOf(goTo[1]));
         });
     }

@@ -93,7 +93,7 @@ function AnswerComment({ question }: { question: ReviewQuestion }) {
     const add = (body: string) => {
         // GitHub takes a line only while the words are still on it. Everything else goes into the text of the review.
         const isKept = parsePlace(question.place).kind !== 'code' || standing(question) !== 'there';
-        draft.addComment({ place: question.place, startLine: startLineOf(question.place, question.quote), headSha, body, quote: question.quote, isKept });
+        draft.addComment({ place: question.place, startLine: startLineOf(question.place, question.quote), headSha, pageSha: headSha, body, quote: question.quote, isKept });
         setState('added');
     };
 

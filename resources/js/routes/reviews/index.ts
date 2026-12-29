@@ -1,7 +1,41 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../wayfinder'
-import questions from './questions'
+import views from './views'
 import images from './images'
 import comments from './comments'
+/**
+* @see \App\Http\Controllers\Reviews\ReviewListController::sync
+* @see app/Http/Controllers/Reviews/ReviewListController.php:36
+* @route '/reviews/sync'
+*/
+export const sync = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: sync.url(options),
+    method: 'post',
+})
+
+sync.definition = {
+    methods: ["post"],
+    url: '/reviews/sync',
+} satisfies RouteDefinition<["post"]>
+
+/**
+* @see \App\Http\Controllers\Reviews\ReviewListController::sync
+* @see app/Http/Controllers/Reviews/ReviewListController.php:36
+* @route '/reviews/sync'
+*/
+sync.url = (options?: RouteQueryOptions) => {
+    return sync.definition.url + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Reviews\ReviewListController::sync
+* @see app/Http/Controllers/Reviews/ReviewListController.php:36
+* @route '/reviews/sync'
+*/
+sync.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: sync.url(options),
+    method: 'post',
+})
+
 /**
 * @see \App\Http\Controllers\Reviews\ReviewController::show
 * @see app/Http/Controllers/Reviews/ReviewController.php:26
@@ -665,7 +699,8 @@ fixes.post = (args: { repoSlug: string | number, number: string | number } | [re
 })
 
 const reviews = {
-    questions: Object.assign(questions, questions),
+    sync: Object.assign(sync, sync),
+    views: Object.assign(views, views),
     show: Object.assign(show, show),
     files: Object.assign(files, files),
     tree: Object.assign(tree, tree),

@@ -33,6 +33,7 @@ class RenameRepositorySlug
         'pr_review_skips',
         'pr_teammate_reviews',
         'pr_teammate_review_threads',
+        'pull_requests',
         'review_address_items',
         'review_address_rounds',
         'user_repository_settings',

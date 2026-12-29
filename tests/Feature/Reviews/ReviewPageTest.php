@@ -11,15 +11,22 @@ use App\DataTransferObjects\ThreadMessageResult;
 use App\Jobs\Reviews\AskForReviewJob;
 use App\Jobs\Reviews\LinkReviewIssueJob;
 use App\Models\ActionRun;
+use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\ReviewDraft;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Services\Linear\LinearTickets;
 use App\Services\Remote\ActionRuns;
 use App\Services\Threads\ThreadMessageSender;
+use GuzzleHttp\Psr7\Response;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\Response as ClientResponse;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia;
 use Tests\Support\FakeReviewGitHub;
 
 /*
@@ -61,6 +68,12 @@ it('shows the files of the commit on screen, also when GitHub already lists the 
     'a push came in between' => [str_repeat('c', 40), 'on-screen.php'],
 ]);
 
+it('opens under the name on GitHub when the slug differs from it', function (): void {
+    $this->repository->update(['slug' => 'billing']);
+
+    $this->get(route('reviews.show', ['acme/api', 7]))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->where('repository.slug', 'billing'));
+});
+
 it('counts the last run of a check, and each of two checks that only share a name', function (): void {
     $check = fn (string $workflow, string $event, string $conclusion): array => ['__typename' => 'CheckRun', 'name' => 'build', 'status' => 'COMPLETED', 'conclusion' => $conclusion, 'detailsUrl' => null,
         'checkSuite' => ['app' => ['slug' => 'github-actions'], 'workflowRun' => ['event' => $event, 'workflow' => ['name' => $workflow]]]];
@@ -71,16 +84,32 @@ it('counts the last run of a check, and each of two checks that only share a nam
     expect(array_column(app(GitHubReviewsAsPerson::class)->pullRequest($this->jane, 'acme/api', 7)['checks'], 'state'))->toBe(['passing', 'failing', 'failing', 'passing']);
 });
 
-it('shows what changed since a commit, and says when a force push took that commit away', function (bool $isPartOfBranch): void {
+it('shows what changed since a commit, and says when a force push took that commit away', function (bool $isPartOfBranch, ?int $status): void {
     $app = $this->mock(AppService::class);
-    $app->shouldReceive('isAncestor')->andReturn($isPartOfBranch);
+    $status === null
+        ? $app->shouldReceive('isAncestor')->andReturn($isPartOfBranch)
+        : $app->shouldReceive('isAncestor')->andThrow(new RequestException(new ClientResponse(new Response($status))));
     $app->shouldReceive('compareForReview')->andReturn(['commits' => [], 'files' => [changedFile('since.php')], 'isTruncated' => false]);
 
     $data = readTwice('reviews.files', ['head' => $this->head, 'base' => 'main', 'from' => $this->older])['data'];
 
     expect($data['isRewritten'])->toBe(! $isPartOfBranch)
         ->and(array_column($data['files'], 'path'))->toBe($isPartOfBranch ? ['since.php'] : []);
-})->with([true, false]);
+})->with(['still part of the branch' => [true, null], 'on another line of history' => [false, null], 'gone from GitHub' => [false, 404]]);
+
+it('says when GitHub cut the list of changed files', function (int $files, bool $isTruncated): void {
+    $app = $this->mock(AppService::class);
+    $app->shouldReceive('isAncestor')->andReturn(true);
+    $app->shouldReceive('compareForReview')->andReturn(['commits' => [], 'files' => array_map(fn (int $index): array => changedFile("file{$index}.php"), range(1, $files)), 'isTruncated' => true]);
+
+    expect(readTwice('reviews.files', ['head' => $this->head, 'base' => 'main', 'from' => $this->older])['data']['isTruncated'])->toBe($isTruncated);
+})->with(['many commits with few files' => [2, false], 'as many files as GitHub gives' => [300, true]]);
+
+it('takes a server error of GitHub for no force push', function (): void {
+    $this->mock(AppService::class)->shouldReceive('isAncestor')->andThrow(new RequestException(new ClientResponse(new Response(502))));
+
+    expect(readTwice('reviews.files', ['head' => $this->head, 'base' => 'main', 'from' => $this->older]))->toMatchArray(['state' => 'unreachable', 'data' => null]);
+});
 
 it('reads no file outside of the repository', function (string $path): void {
     $this->getJson(route('reviews.content', ['acme/api', 7, 'head' => $this->head, 'path' => $path]))->assertJsonValidationErrors('path');
@@ -141,6 +170,37 @@ it('gives the fixes of an author to the thread that made the pull request', func
     expect(ReviewDraft::query()->sole()->comments()->exists())->toBeFalse()
         ->and($this->github->mutations)->toBe([]);
 });
+
+it('starts one thread for the fixes, also when the answer got lost and the person tries again', function (): void {
+    $this->github->pull['viewerDidAuthor'] = true;
+    $this->get(route('reviews.show', ['acme/api', 7]));
+    Queue::fake();
+    $this->mock(ThreadMessageSender::class)->shouldNotReceive('send');
+    ClaudeAccount::factory()->system()->default()->create();
+    $request = ['message' => 'Use the time zone of the owner.', 'send_key' => (string) Str::uuid()];
+
+    $first = $this->postJson(route('reviews.fixes', ['acme/api', 7]), $request)->assertOk()->json('threadUrl');
+    ThreadRepository::query()->sole()->forceFill(['pull_request_number' => 7])->save();
+
+    expect($this->postJson(route('reviews.fixes', ['acme/api', 7]), $request)->assertOk()->json('threadUrl'))->toBe($first)
+        ->and(Thread::query()->count())->toBe(1);
+});
+
+it('keeps the words of a private issue out of the thread that gets the fixes', function (bool $isPrivate, string $point): void {
+    $this->github->pull['viewerDidAuthor'] = true;
+    linearIssueOfTeam('SEC-3', $isPrivate, ['SEC']);
+    app(LinearTickets::class)->readForReview($this->jane, 'SEC-3');
+    $thread = Thread::factory()->create(['repo' => 'acme/api', 'created_by_user_id' => $this->jane->id, 'owner_user_id' => $this->jane->id]);
+    ThreadRepository::factory()->for($thread)->changes()->withPullRequest(7)->create(['repo' => 'acme/api']);
+    $this->get(route('reviews.show', ['acme/api', 7]));
+    $this->putJson(route('reviews.comments.save', ['acme/api', 7, (string) Str::uuid()]), ['place' => 'issue:SEC-3:1', 'body' => 'This part is missing.', 'quote' => 'The old keys'])->assertOk();
+    $this->mock(ThreadMessageSender::class)->shouldReceive('send')->once()->andReturn(new ThreadMessageResult('sent', null, $thread->public_id))->withArgs(fn (Thread $to, User $user, ThreadMessageInput $input): bool => str_ends_with($input->text, $point));
+
+    $this->postJson(route('reviews.fixes', ['acme/api', 7]), ['send_key' => (string) Str::uuid()])->assertOk();
+})->with([
+    'of a private team' => [true, "\n\n1. On the issue, line 1:\n   This part is missing."],
+    'of a public team' => [false, "\n\n1. On SEC-3, line 1:\n   > The old keys\n   This part is missing."],
+]);
 
 it('asks somebody for a review as the person, and shows why GitHub refused', function (bool $isTaken): void {
     $this->mock(GitHubAsPerson::class)->shouldReceive('requestReviewers')->with(Mockery::on(fn (User $user): bool => $user->is($this->jane)), 'acme/api', 7, ['noor'])->andReturn(['ok' => $isTaken, 'status' => $isTaken ? 201 : 422, 'message' => $isTaken ? null : 'Reviews may only be requested from collaborators.']);

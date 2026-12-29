@@ -47,7 +47,8 @@ export type ReviewedPull = {
     threads: ReviewThread[];
 };
 
-export type DraftComment = { id: string; place: string; startLine: number | null; body: string; quote: string | null; state: 'saved' | 'saving' | 'failed' | 'delete_failed' | 'kept'; error: string | null };
+/** `headSha` is the commit whose diff the line belongs to. */
+export type DraftComment = { id: string; place: string; startLine: number | null; headSha: string | null; body: string; quote: string | null; state: 'saved' | 'saving' | 'failed' | 'delete_failed' | 'kept'; error: string | null };
 
 /** `viewed` holds only the files with a mark: `changed` is a file with new changes since the person viewed it. */
 export type ReviewDraft = { comments: DraftComment[]; viewed: Record<string, 'viewed' | 'changed'>; viewedError: string | null; selfReview: { sha: string; at: string } | null };
@@ -65,7 +66,7 @@ export type ReviewIssueText = {
 
 export type ReviewIssue = { identifier: string; state: Fetched<unknown>['state']; data: ReviewIssueText | null };
 
-export type YakFinding = Pick<ReviewFindingDetail, 'id' | 'severity' | 'isQuestion' | 'file' | 'line' | 'startLine' | 'change'> & { isOpen: boolean; restHtml: string; title: string; titleHtml: string };
+export type YakFinding = Pick<ReviewFindingDetail, 'id' | 'severity' | 'isQuestion' | 'file' | 'line' | 'startLine' | 'change'> & { isOpen: boolean; /** The commit whose lines it counts. */ sha: string | null; restHtml: string; title: string; titleHtml: string };
 
 export type YakReviewData = { summaryHtml: string; sha: string | null; submittedAt: string | null; url: string; findings: YakFinding[] };
 
@@ -91,4 +92,5 @@ export type ReviewPageProps = {
 /** A file of the change as GitHub lists it. Without a patch it is binary, or too large for GitHub. */
 export type ReviewFile = { path: string; oldPath: string | null; status: string; additions: number; deletions: number; patch: string | null };
 
-export type ReviewFiles = { files: ReviewFile[]; isRewritten: boolean };
+/** `isTruncated` says that GitHub can have left files out. */
+export type ReviewFiles = { files: ReviewFile[]; isRewritten: boolean; isTruncated: boolean };

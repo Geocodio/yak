@@ -3,8 +3,8 @@ import { Button, IconButton, RadioGroup, Sheet, Textarea, cn } from '@geocodio/c
 import { X } from 'lucide-react';
 import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 import { JobFailure } from '@/components/async/JobFailure';
-import type { DraftComment } from '@/types/review-page';
 import { draftCommentState } from './CommentCards';
+import type { ShownComment } from './draftChanges';
 import { placeLabel } from './place';
 import { firstName, useReview } from './ReviewContext';
 import { keep } from './useReviewDraft';
@@ -28,13 +28,13 @@ export function useReviewMessage(key: string): [string, (message: string) => voi
     return [message, setMessage];
 }
 
-function CommentList({ comments }: { comments: DraftComment[] }) {
+function CommentList({ comments }: { comments: ShownComment[] }) {
     const { draft, pull } = useReview();
 
     return comments.length === 0 ? null : (
         <ul className="m-0 max-h-56 list-none divide-y divide-hair overflow-y-auto border-b border-hair p-0" data-testid="review-finish-comments">
-            {comments.map((comment, index) => (
-                <li key={index} className="flex items-start gap-2 py-2.5 first:pt-0">
+            {comments.map((comment) => (
+                <li key={comment.key} className="flex items-start gap-2 py-2.5 first:pt-0">
                     <div className="min-w-0 flex-1">
                         <p className="m-0 truncate text-[12px] font-medium text-muted">{placeLabel(comment.place, comment.startLine)}</p>
                         <p className="m-0 line-clamp-3 whitespace-pre-wrap wrap-anywhere">{comment.body}</p>
