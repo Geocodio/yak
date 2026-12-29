@@ -173,3 +173,11 @@ it('reads who can open the repositories again on "Try again" after that failed',
     Queue::assertPushed(SyncRepositoryPeopleJob::class);
     expect(Cache::has(RepositoryPeople::FAILED_KEY))->toBeFalse();
 });
+
+it('forgets the pull requests of a repository that is deleted', function (): void {
+    PullRequest::factory()->create(['repo' => 'acme/api']);
+
+    Repository::query()->where('slug', 'acme/api')->sole()->delete();
+
+    expect(PullRequest::query()->count())->toBe(0);
+});
