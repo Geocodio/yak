@@ -15,6 +15,7 @@ use App\Jobs\ResearchYakJob;
 use App\Jobs\RetryYakJob;
 use App\Jobs\RunYakJob;
 use App\Models\AutomationRun;
+use App\Models\Device;
 use App\Models\Repository;
 use App\Models\SshKey;
 use App\Models\TaskRun;
@@ -32,6 +33,7 @@ use App\Services\Ssh\SandboxSshAddress;
 use App\Services\Ssh\TerminalTokens;
 use App\Services\Threads\ClearCommand;
 use App\Services\Threads\ThreadCloser;
+use App\Services\Threads\ThreadDeleter;
 use App\Services\Threads\ThreadFactory;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadReopener;
@@ -446,14 +448,14 @@ test('the migration of the shell users can run again', function () {
     expect(Schema::hasIndex('thread_shell_users', ['thread_id', 'user_id'], 'unique'))->toBeTrue();
 });
 
-const MAC_TOO_OLD = 'This thread is older than Mac builds, so it cannot use a Mac. Start a new thread for it.';
+const MAC_UNKNOWN_HISTORY = 'Yak does not know the whole history of this thread, so it cannot use a Mac. Start a new thread for it.';
 
 test('a thread from before shells were recorded refuses, also as the root or the continued thread', function (Closure $make) {
     [$thread, $old] = $make();
     macTurn($thread);
-    DB::table('threads')->where('id', $old->id)->update(['records_shells' => false]);
+    DB::table('threads')->where('id', $old->id)->update(['has_known_history' => false]);
 
-    expect(macRefusal($thread))->toBe(MAC_TOO_OLD);
+    expect(macRefusal($thread))->toBe(MAC_UNKNOWN_HISTORY);
 })->with([
     'itself' => [function (): array {
         $thread = macThread();
@@ -476,8 +478,8 @@ test('a thread that Yak creates now has its shells recorded, one inserted withou
     ['thread' => $thread] = separateThreadBeforeItsJob();
     $id = DB::table('threads')->insertGetId(['name' => 'old', 'public_id' => 'oldthrd1', 'repo' => 'acme/widgets', 'title' => 'Old']);
 
-    expect((bool) DB::table('threads')->where('id', $thread->id)->value('records_shells'))->toBeTrue()
-        ->and((bool) DB::table('threads')->where('id', $id)->value('records_shells'))->toBeFalse();
+    expect((bool) DB::table('threads')->where('id', $thread->id)->value('has_known_history'))->toBeTrue()
+        ->and((bool) DB::table('threads')->where('id', $id)->value('has_known_history'))->toBeFalse();
 });
 
 test('a follow-up follows the thread it follows', function (Closure $make) {
@@ -900,3 +902,96 @@ function macShellThreadOf(User $user): Thread
 
     return $thread;
 }
+
+function deleteThread(Thread $thread): void
+{
+    app(ThreadDeleter::class)->delete($thread->fresh());
+}
+
+function readerThread(): Thread
+{
+    $thread = macThread();
+    usedShell($thread, test()->priya);
+
+    return $thread;
+}
+
+test('a thread keeps its refusal when what made it refuse is deleted', function (Closure $make) {
+    [$thread, $goes, $refusal] = $make();
+    macTurn($thread);
+    $unrelated = macThread();
+    macTurn($unrelated);
+
+    expect(macRefusal($thread))->toBe($refusal);
+
+    deleteThread($goes);
+
+    expect($goes->fresh())->toBeNull()
+        ->and(macRefusal($thread))->toBe(MAC_UNKNOWN_HISTORY)
+        ->and(macRefusal($unrelated))->toBeNull();
+})->with([
+    'a follow-up of a reader’s thread' => [function (): array {
+        $read = readerThread();
+
+        return [macThread(['follows_thread_id' => $read->id]), $read, MAC_PRIYA_READS];
+    }],
+    'a thread that continues a reader’s thread' => [function (): array {
+        $read = readerThread();
+
+        return [macThread(['continued_from_thread_id' => $read->id]), $read, MAC_PRIYA_READS];
+    }],
+    'a follow-up of a sub-thread of an automation' => [function (): array {
+        $root = automationThread();
+        $child = subThread($root);
+
+        return [macThread(['follows_thread_id' => $child->id]), $root, MAC_NOT_A_PERSON];
+    }],
+    'a parent whose sub-thread is deleted' => [function (): array {
+        $root = macThread();
+        $child = subThread($root);
+        usedShell($child, test()->priya);
+
+        return [$root, $child, MAC_PRIYA_READS];
+    }],
+]);
+
+test('the thread a request left refuses once the thread that took it is deleted', function () {
+    [$old, $new] = movedThread();
+    $follower = macThread(['follows_thread_id' => $old->id]);
+    macTurn($follower);
+
+    expect(macRefusal($follower))->toBeNull();
+
+    deleteThread($new);
+
+    expect((bool) $old->fresh()->has_known_history)->toBeFalse()
+        ->and(macRefusal($follower))->not->toBeNull();
+});
+
+test('a thread started by a deleted thread refuses', function () {
+    $read = readerThread();
+    $thread = separateThread($read);
+    macTurn($thread);
+
+    deleteThread($read);
+
+    expect(macRefusal($thread))->toBe(MAC_NOT_A_PERSON);
+});
+
+test('what a deleted person did still refuses', function (Closure $did) {
+    $sam = User::factory()->withGitHub(103, 'sam')->create(['name' => 'Sam Rivera']);
+    letOpen($this->repository, RepositoryPermission::Write, $sam);
+    $thread = macThread();
+    $turn = macTurn($thread);
+    $did($thread, $turn, $sam);
+
+    expect(macRefusal($thread))->toBeNull();
+
+    $sam->delete();
+
+    expect(macRefusal($thread))->not->toBeNull();
+})->with([
+    'a message' => [fn (Thread $thread, TaskRun $turn, User $sam) => macSteer($turn, ['author_user_id' => $sam->id])],
+    'a file edit' => [fn (Thread $thread, TaskRun $turn, User $sam) => ThreadFileEdit::factory()->create(['thread_id' => $thread->id, 'user_id' => $sam->id])],
+    'a teleport' => [fn (Thread $thread, TaskRun $turn, User $sam) => Teleport::factory()->create(['thread_id' => $thread->id, 'device_id' => Device::factory()->create(['user_id' => $sam->id])->id])],
+]);

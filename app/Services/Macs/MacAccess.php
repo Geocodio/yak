@@ -35,7 +35,7 @@ class MacAccess
 
     private const string WRITTEN_INTO = 'Another thread wrote into this one, so it cannot use a Mac. Start a new thread for it.';
 
-    private const string TOO_OLD = 'This thread is older than Mac builds, so it cannot use a Mac. Start a new thread for it.';
+    private const string UNKNOWN_HISTORY = 'Yak does not know the whole history of this thread, so it cannot use a Mac. Start a new thread for it.';
 
     public function __construct(private readonly RepositoryPeople $people, private readonly ThreadRequesters $requesters) {}
 
@@ -63,9 +63,9 @@ class MacAccess
 
         $threadIds = array_keys($threadIds);
 
-        // Without a record from its first day, nobody can say who had a shell in the thread.
-        if (DB::table('threads')->whereIn('id', $threadIds)->where('records_shells', false)->exists()) {
-            return self::TOO_OLD;
+        // Without a whole record, nobody can say who shaped the thread: one from before shells were recorded, or one that lost a connected thread.
+        if (DB::table('threads')->whereIn('id', $threadIds)->where('has_known_history', false)->exists()) {
+            return self::UNKNOWN_HISTORY;
         }
 
         if ($this->holdsTextOfAnotherThread($threadIds)) {

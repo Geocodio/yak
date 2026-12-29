@@ -10,8 +10,9 @@ return new class extends Migration
      * Who could open a shell in a thread's sandbox. A deleted person keeps their row with a null user, so their shell
      * still counts. Rows with a null user never collide in the unique index.
      *
-     * `threads.records_shells` says whether the thread has had its shells recorded all its life. It is false for every
-     * thread that exists already, and for one that the previous release creates during a deploy: the model sets it.
+     * `threads.has_known_history` says whether Yak knows everything that shaped the thread. It is false for every thread
+     * that exists already, and for one that the previous release creates during a deploy: the model sets it. Deleting a
+     * connected thread makes it false again.
      *
      * `threads.moved_to_thread_id` names the thread that a thread's request went to when the task that holds it left.
      *
@@ -28,9 +29,9 @@ return new class extends Migration
             });
         }
 
-        if (! Schema::hasColumn('threads', 'records_shells')) {
+        if (! Schema::hasColumn('threads', 'has_known_history')) {
             Schema::table('threads', function (Blueprint $table): void {
-                $table->boolean('records_shells')->default(false);
+                $table->boolean('has_known_history')->default(false);
             });
         }
 
@@ -60,7 +61,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        foreach (['records_shells', 'moved_to_thread_id'] as $column) {
+        foreach (['has_known_history', 'moved_to_thread_id'] as $column) {
             if (Schema::hasColumn('threads', $column)) {
                 Schema::table('threads', function (Blueprint $table) use ($column): void {
                     $table->dropColumn($column);

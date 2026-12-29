@@ -14,6 +14,7 @@ use App\Services\Push\LiveActivities\LiveActivities;
 use App\Services\Push\Widgets\WidgetReloads;
 use App\Services\SessionStore\SessionStore;
 use App\Services\Threads\Contracts\BrokerStreams;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -67,7 +68,9 @@ class ThreadDeleter
         $ids = $threads->pluck('id')->all();
         $channels = $threads->map(fn (Thread $member): string => ThreadChannel::for($member));
 
-        DB::transaction(function () use ($ids): void {
+        DB::transaction(function () use ($thread, $ids): void {
+            $this->markHistoryUnknown($thread);
+
             $taskIds = YakTask::query()->whereIn('thread_id', $ids)->pluck('id');
 
             TaskAttachment::query()->whereIn('yak_task_id', $taskIds)->get()->each->delete();
@@ -89,5 +92,21 @@ class ThreadDeleter
             $this->streams->unregister($channel);
             $this->streams->delete($channel);
         }
+    }
+
+    /**
+     * What is deleted takes its people and its links with it, so every thread it was connected to no longer knows its
+     * whole history. A thread started by a deleted one needs no mark: its request still names the missing thread.
+     */
+    private function markHistoryUnknown(Thread $thread): void
+    {
+        $family = app(ThreadRequesters::class)->familyIds($thread);
+        $linked = Thread::query()->withoutGlobalScopes()->whereKey($family)->get(['follows_thread_id', 'moved_to_thread_id'])
+            ->flatMap(fn (Thread $member): array => [$member->follows_thread_id, $member->moved_to_thread_id])
+            ->filter()->all();
+
+        Thread::query()->withoutGlobalScopes()
+            ->where(fn (Builder $query) => $query->whereKey([...$family, ...$linked])->orWhereIn('follows_thread_id', $family)->orWhereIn('moved_to_thread_id', $family))
+            ->toBase()->update(['has_known_history' => false]);
     }
 }
