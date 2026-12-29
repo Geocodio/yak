@@ -67,10 +67,12 @@ class SandboxCapacity
         return $this->countPlaces($this->withOwners()->where(self::isOfAutomation(...)));
     }
 
-    /** The configured share, never the whole host: one place stays for people. */
+    /** The configured share, never all places of the servers that take threads now: one stays for people. */
     public function automationAwakeCap(): int
     {
-        return max(1, min((int) config('yak.threads.awake_cap_automation'), (int) config('yak.threads.awake_cap') - 1));
+        $places = array_sum(array_map($this->awakeCap(...), app(SandboxPlacement::class)->serversTakingThreads()));
+
+        return max(1, min((int) config('yak.threads.awake_cap_automation'), $places - 1));
     }
 
     public function awakeCountFor(int $ownerUserId): int

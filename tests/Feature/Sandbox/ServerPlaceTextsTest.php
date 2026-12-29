@@ -19,6 +19,7 @@ use App\Services\Sandboxes\SandboxServers;
 use App\Services\Sandboxes\TemplateCopies;
 use App\Services\Settings\CapacitySuggestion;
 use App\Services\Settings\EditableSettings;
+use App\Services\Threads\SandboxCapacity;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 
@@ -101,6 +102,15 @@ it('counts the places of all servers that take threads', function (): void {
         ->and(ThreadNoticeData::for($thread)['waiting']['slots'])->toHaveCount(2)
         ->and(textsLimitsDescription())->toStartWith('Every awake sandbox holds memory on its server, even when it is paused. There are 24 places on 2 servers.')
         ->and(app(CapacitySuggestion::class)->compute()['servers'])->toBe(2);
+});
+
+it('lets automations use the places of another server, and keeps one place for people', function (): void {
+    config(['yak.threads.awake_cap' => 4, 'yak.threads.awake_cap_automation' => 20]);
+    expect(app(SandboxCapacity::class)->automationAwakeCap())->toBe(3);
+
+    textsRunner(attributes: ['awake_cap' => 5]);
+
+    expect(app(SandboxCapacity::class)->automationAwakeCap())->toBe(8);
 });
 
 it('names the one server that a waiting thread can use when others take threads', function (): void {

@@ -2,8 +2,11 @@
 
 namespace App\Http\Requests\Settings;
 
+use App\DataTransferObjects\SandboxReference;
 use App\Models\ClaudeAccount;
+use App\Models\SandboxServer;
 use App\Services\Settings\EditableSettings;
+use App\Services\Threads\SandboxCapacity;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -70,8 +73,13 @@ class UpdateLimitsRequest extends FormRequest
                     $values[$definition['id']] = $this->input("values.{$definition['id']}", $settings->currentValue($definition));
                 }
 
-                if ((int) $values['person_awake_cap'] > (int) $values['awake_cap']) {
-                    $validator->errors()->add('values.person_awake_cap', "Awake sandboxes per person cannot be higher than awake sandboxes on this server ({$values['awake_cap']}). Lower it, or raise the server limit first.");
+                $runners = $this->runnerPlaces();
+                $places = (int) $values['awake_cap'] + array_sum($runners);
+
+                if ((int) $values['person_awake_cap'] > $places) {
+                    $validator->errors()->add('values.person_awake_cap', $runners === []
+                        ? "Awake sandboxes per person cannot be higher than awake sandboxes on this server ({$places}). Lower it, or raise the server limit first."
+                        : "Awake sandboxes per person cannot be higher than the places on all servers together ({$places}). Lower it, or raise the limit of a server first.");
                 }
 
                 if ((int) $values['child_awake_limit'] > (int) $values['person_awake_cap']) {
@@ -79,5 +87,18 @@ class UpdateLimitsRequest extends FormRequest
                 }
             },
         ];
+    }
+
+    /**
+     * The places on the other servers that are set to take threads. One that does not answer for a moment counts too,
+     * because the limit is for longer than that.
+     *
+     * @return list<int>
+     */
+    private function runnerPlaces(): array
+    {
+        $names = SandboxServer::query()->where('name', '!=', SandboxReference::LOCAL)->where('accepts_threads', true)->pluck('name')->all();
+
+        return array_values(array_map(app(SandboxCapacity::class)->awakeCap(...), $names));
     }
 }
