@@ -179,7 +179,7 @@ test('the work stops when the pull request is no longer one that Yak may run', f
 });
 
 test('an error of the branch never shows a secret', function (): void {
-    $this->commandFailures['yak-case run'] = 'no login with ghp_abcdefghijklmnopqrstuvwxyz0123456789';
+    $this->commandFailures['yak-case run'] = 'no login with ghp_abcdefghijklmnopqrstuvwxyz0123456789' . str_repeat(' more', 200);
 
     $set = pickReviewCases($this, [['name' => 'Right', 'kind' => 'page', 'page' => '/a', 'expect' => ['Total']]]);
 

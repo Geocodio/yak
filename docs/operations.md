@@ -118,6 +118,7 @@ With [runner servers](setup.md#add-a-sandbox-server), a PR review goes to the le
 | `yak:video:sweep-lost-renders` | every 10 minutes | Hand a render its dead worker held back to the queue; queue again, once, a walkthrough render no job will finish, and report it as failed if it is lost again. |
 | `yak:reap-lost-pending` | every 5 minutes | Re-dispatch Pending tasks whose queued job vanished. |
 | `yak:check-stack-usage` | every 5 minutes | Alert the owner of a stack that crossed its turn, hour or sub-thread mark. |
+| `review-copies:sweep` | every minute | Put idle running copies of reviewers to sleep, remove unused ones, start the ones that wait for a place, and fail starts whose job was lost. |
 | `deployments:watchdog-stuck` | every 10 minutes | Recover deployments stuck while starting or destroying. |
 | `yak:timeout-ci` | every 15 minutes | Advance or fail tasks stuck awaiting CI past `YAK_CI_TIMEOUT_MINUTES` (30). Look again at branches that wait for the default branch to pass, and end a wait after 24 hours. |
 | `yak:healthcheck --exit-zero` | every 15 minutes | Run the health checks and alert Slack on failure. Exits 0 so a failing check is not also reported as a failed scheduled command. |
@@ -220,6 +221,15 @@ How the runaway guard stops a turn is described in [Threads](threads.md). Accoun
 | Branch deployments running at once | 6 | `YAK_DEPLOYMENTS_RUNNING_CAP` | `deployments.running_cap` |
 | Minutes idle before a branch deployment hibernates | 15 | `YAK_DEPLOYMENTS_IDLE_MINUTES` | `deployments.idle_minutes` |
 | Days before an unused branch deployment is destroyed | 7 | `YAK_DEPLOYMENTS_DESTROY_DAYS` | `deployments.destroy_days` |
+| Running copies for reviewers | off | `YAK_REVIEW_APP_ENABLED` | `review_app.enabled` |
+| Running copies awake at once | 6 | `YAK_REVIEW_APP_RUNNING_CAP` | `review_app.running_cap` |
+| Pull requests one person has awake at once | 2 | `YAK_REVIEW_APP_PER_PERSON_CAP` | `review_app.per_person_cap` |
+| Minutes idle before a running copy sleeps | 15 | `YAK_REVIEW_APP_IDLE_MINUTES` | `review_app.idle_minutes` |
+| Minutes idle before a running copy can lose its place to another person | 3 | `YAK_REVIEW_APP_GRACE_MINUTES` | `review_app.grace_minutes` |
+| Hours before an unused running copy is removed | 24 | `YAK_REVIEW_APP_REMOVE_HOURS` | `review_app.remove_hours` |
+| Memory of one running copy in MB | 4096 | `YAK_REVIEW_APP_MEMORY_MB` | `review_app.memory_mb` |
+| Web workers of one running copy | 2 | `YAK_REVIEW_APP_WEB_WORKERS` | `review_app.web_workers` |
+| Seconds one step of a case may take | 180 | `YAK_REVIEW_APP_CASE_TIMEOUT_SECONDS` | `review_app.case_timeout_seconds` |
 
 ## Datasets
 

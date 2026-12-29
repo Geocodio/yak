@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+import { createRunner, fill, namesIn } from './yak-case.mjs';
+
+const workspace = mkdtempSync(join(tmpdir(), 'yak-case-test-'));
+after(() => rmSync(workspace, { recursive: true, force: true }));
+
+const runner = (more = {}) => createRunner({ url: 'http://localhost:1', workspace, save: 'cp data saved', restore: 'cp saved data', script: '', ...more });
+const definition = { kind: 'command', setup: '', page: null, sign_in: [], steps: [], expect: [], command: 'cat data', request: null, runs: 1 };
+
+test('values of the setup go in every text of a case, and an unknown name stays', () => {
+    const names = namesIn('noise\nYAK_SET id=12\nYAK_SET email= a@b.c \nnot YAK_SET x=1');
+
+    assert.deepEqual(names, { id: '12', email: 'a@b.c' });
+    assert.deepEqual(fill({ page: '/orders/{{id}}', steps: [{ value: '{{ email }}' }], runs: 2, none: null, other: '{{nope}}' }, names), { page: '/orders/12', steps: [{ value: 'a@b.c' }], runs: 2, none: null, other: '{{nope}}' });
+});
+
+test('a case is right again after the data was changed by hand', async () => {
+    const run = runner({ save: 'echo first > data && cp data saved' });
+    const change = { ...definition, setup: 'echo more >> data', expect: ['first\nmore'] };
+    run.save();
+
+    const first = await run.run(change, { isProof: true });
+    const second = await run.run(change, { isProof: true });
+
+    assert.equal(first.output, 'first\nmore');
+    assert.equal(second.output, 'first\nmore');
+});
+
+test('a command that does not print the text is wrong on the branch and only recorded on the old code', async () => {
+    const run = runner({ restore: '' });
+    const missing = { ...definition, command: 'echo old; exit 3', expect: ['new'] };
+
+    await assert.rejects(run.run(missing, { isProof: true }), /does not hold "new"/);
+    assert.deepEqual((({ output, exitCode }) => ({ output, exitCode }))(await run.run(missing, { isProof: true, isBase: true })), { output: 'old', exitCode: 3 });
+});
+
+test('a test that runs many times says how often it passed', async () => {
+    const run = runner({ restore: 'rm -f count' });
+    const result = await run.run({ ...definition, kind: 'test', command: 'echo x >> count; test $(wc -l < count) -ne 2', runs: 3 }, { isProof: true });
+
+    assert.match(result.output, /Passed 2 of 3 runs/);
+    assert.equal(result.exitCode, 1);
+});
+
+test('a setup that fails stops the case', async () => {
+    await assert.rejects(runner({ restore: '' }).run({ ...definition, setup: 'echo broken; exit 1' }, { isProof: true }), /exit code 1.*broken/);
+});

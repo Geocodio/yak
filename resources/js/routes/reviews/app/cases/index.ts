@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\ReviewAppController::store
-* @see app/Http/Controllers/ReviewAppController.php:77
+* @see app/Http/Controllers/ReviewAppController.php:79
 * @route '/reviews/{repoSlug}/{number}/app/cases'
 */
 export const store = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ store.definition = {
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::store
-* @see app/Http/Controllers/ReviewAppController.php:77
+* @see app/Http/Controllers/ReviewAppController.php:79
 * @route '/reviews/{repoSlug}/{number}/app/cases'
 */
 store.url = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions) => {
@@ -42,7 +42,7 @@ store.url = (args: { repoSlug: string | number, number: string | number } | [rep
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::store
-* @see app/Http/Controllers/ReviewAppController.php:77
+* @see app/Http/Controllers/ReviewAppController.php:79
 * @route '/reviews/{repoSlug}/{number}/app/cases'
 */
 store.post = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -52,7 +52,7 @@ store.post = (args: { repoSlug: string | number, number: string | number } | [re
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::destroy
-* @see app/Http/Controllers/ReviewAppController.php:95
+* @see app/Http/Controllers/ReviewAppController.php:97
 * @route '/reviews/{repoSlug}/{number}/app/cases/{set}'
 */
 export const destroy = (args: { repoSlug: string | number, number: string | number, set: string | number } | [repoSlug: string | number, number: string | number, set: string | number ], options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -67,7 +67,7 @@ destroy.definition = {
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::destroy
-* @see app/Http/Controllers/ReviewAppController.php:95
+* @see app/Http/Controllers/ReviewAppController.php:97
 * @route '/reviews/{repoSlug}/{number}/app/cases/{set}'
 */
 destroy.url = (args: { repoSlug: string | number, number: string | number, set: string | number } | [repoSlug: string | number, number: string | number, set: string | number ], options?: RouteQueryOptions) => {
@@ -96,7 +96,7 @@ destroy.url = (args: { repoSlug: string | number, number: string | number, set: 
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::destroy
-* @see app/Http/Controllers/ReviewAppController.php:95
+* @see app/Http/Controllers/ReviewAppController.php:97
 * @route '/reviews/{repoSlug}/{number}/app/cases/{set}'
 */
 destroy.delete = (args: { repoSlug: string | number, number: string | number, set: string | number } | [repoSlug: string | number, number: string | number, set: string | number ], options?: RouteQueryOptions): RouteDefinition<'delete'> => ({

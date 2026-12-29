@@ -13,6 +13,7 @@ use App\Services\Reviews\App\ReviewCaseRunner;
 use App\Services\Reviews\ReviewQuestionContext;
 use App\Services\SandboxArtifactCollector;
 use App\Services\Telemetry\RunRecorder;
+use App\Support\SecretRedactor;
 use Illuminate\Support\Str;
 use RuntimeException;
 
@@ -47,7 +48,7 @@ class RecordReviewVideoJob extends ReviewSandboxJob
         $files = SandboxArtifactCollector::exclusive($this->task, fn (): array => ArtifactPersister::persist($this->task));
 
         if (! collect($files)->contains(fn (Artifact $file): bool => $file->role === 'manifest')) {
-            throw new RuntimeException('Yak filmed nothing. ' . Str::limit($result->resultSummary, 600));
+            throw new RuntimeException('Yak filmed nothing. ' . Str::limit(SecretRedactor::redact($result->resultSummary), 600));
         }
 
         return "Filmed PR #{$number}";

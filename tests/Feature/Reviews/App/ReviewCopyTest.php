@@ -3,12 +3,14 @@
 use App\Enums\DeploymentStatus;
 use App\Jobs\Deployments\GarbageCollectTemplateSnapshotsJob;
 use App\Jobs\Reviews\RunReviewCopyJob;
+use App\Jobs\Reviews\StartReviewCasesJob;
 use App\Models\BranchDeployment;
 use App\Models\ClaudeAccount;
 use App\Models\ReviewCaseSet;
 use App\Models\ReviewCopy;
 use App\Models\Thread;
 use App\Models\User;
+use App\Providers\ChannelServiceProvider;
 use App\Services\IncusSandboxManager;
 use App\Services\Repositories\RepositoryPeople;
 use App\Services\Reviews\App\ReviewCopies;
@@ -206,4 +208,28 @@ test('a second try after a failure starts over, and a thread can look for the ca
 test('a repository that the person cannot open does not exist here', function (): void {
     $this->actingAs($this->person)->postJson('/reviews/acme/secret/7/app')->assertNotFound();
     $this->getJson('/reviews/acme/secret/7/app')->assertNotFound();
+});
+
+test('a push only marks the copy, and a merge removes it with its cases', function (): void {
+    config(['yak.channels.github' => ['app_id' => '1', 'private_key' => 'key', 'webhook_secret' => 'secret', 'installation_id' => 7]]);
+    (new ChannelServiceProvider(app()))->boot();
+    Queue::fake();
+    $copy = ReviewCopy::factory()->running()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id, 'pr_number' => 7, 'current_commit_sha' => REVIEW_HEAD]);
+    ReviewCaseSet::factory()->ready()->create(['repository_id' => $this->repository->id, 'pr_number' => 7]);
+    $newHead = str_repeat('c', 40);
+    $deliver = function (string $action) use ($newHead): void {
+        $payload = ['action' => $action, 'repository' => ['full_name' => 'acme/widgets'], 'pull_request' => ['number' => 7, 'html_url' => 'https://github.com/acme/widgets/pull/7', 'merged' => $action === 'closed', 'merged_at' => null, 'closed_at' => null, 'head' => ['sha' => $newHead, 'ref' => 'totals'], 'base' => ['ref' => 'main'], 'user' => ['login' => 'sam', 'type' => 'User']]];
+        $this->postJson('/webhooks/github', $payload, ['X-GitHub-Event' => 'pull_request', 'X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', (string) json_encode($payload), 'secret')])->assertOk();
+    };
+
+    $deliver('synchronize');
+    $this->actingAs($this->person)->getJson('/reviews/acme/widgets/7/app')->assertJsonPath('copies.head.hasNewCommits', true)->assertJsonPath('copies.head.sha', REVIEW_HEAD);
+    Queue::assertNotPushed(RunReviewCopyJob::class);
+    Queue::assertPushed(StartReviewCasesJob::class);
+
+    $deliver('closed');
+    Queue::assertPushed(RunReviewCopyJob::class, fn (RunReviewCopyJob $job): bool => $job->copyId === $copy->id && $job->action === 'remove');
+    expect(ReviewCaseSet::query()->count())->toBe(0);
+    app()->call([new RunReviewCopyJob($copy->id, 'remove'), 'handle']);
+    expect(reviewCopyOf($this->person))->toBeNull()->and(implode("\n", $this->ran))->toContain("incus delete --force {$copy->container_name}");
 });

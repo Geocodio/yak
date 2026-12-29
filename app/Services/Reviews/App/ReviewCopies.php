@@ -99,7 +99,7 @@ class ReviewCopies
     /** A new copy in the place of this one: for new commits, and to try again. */
     public function restart(ReviewCopy $copy): void
     {
-        $this->move($copy, DeploymentStatus::Pending, ['failure_reason' => null, 'last_accessed_at' => now(), 'review_state' => null]);
+        $this->move($copy, DeploymentStatus::Pending, ['failure_reason' => null, 'last_accessed_at' => now(), 'review_state' => null, 'current_commit_sha' => null]);
         RunReviewCopyJob::dispatch($copy->id, 'restart');
     }
 
@@ -110,6 +110,7 @@ class ReviewCopies
         $copy->refresh();
 
         if ($isMine) {
+            $copy->putState(['step' => 'start', 'started_at' => now()->getTimestamp()]);
             RunReviewCopyJob::dispatch($copy->id, 'wake');
         }
     }

@@ -269,7 +269,8 @@ abstract class ReviewSandboxJob implements ShouldBeUnique, ShouldQueue
     {
         try {
             $result = app(IncusSandboxManager::class)->run($this->container, $command, timeout: $timeoutSeconds);
-            $reason = $result->successful() ? null : (trim($result->errorOutput()) ?: trim($result->output()));
+            // Redacted before it is cut: half a secret looks like no secret.
+            $reason = $result->successful() ? null : SecretRedactor::redact(trim($result->errorOutput()) ?: trim($result->output()));
         } catch (ProcessTimedOutException) {
             $reason = "it took longer than {$timeoutSeconds} seconds";
         }

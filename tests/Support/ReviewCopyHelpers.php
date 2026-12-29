@@ -15,7 +15,7 @@ const REVIEW_BASE = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 /** A repository with a recipe, a GitHub that answers for pull request 7, and a sandbox server that takes every command. */
 function reviewWorld(object $test, array $pullRequest = []): void
 {
-    config(['yak.channels.github.installation_id' => 7, 'yak.deployments.hostname_suffix' => 'yak.example.com']);
+    config(['yak.review_app.enabled' => true, 'yak.channels.github.installation_id' => 7, 'yak.deployments.hostname_suffix' => 'yak.example.com']);
     $test->person = User::factory()->create();
     $test->repository = Repository::factory()->create(['slug' => 'acme/widgets', 'github_full_name' => 'acme/widgets', 'current_template_version' => 4, 'sandbox_snapshot' => 'yak-tpl-widgets/ready-v4', 'preview_manifest' => ['port' => 8000, 'health_probe_path' => '/up', 'cold_start' => 'start-the-app']]);
     $test->pullRequest = [...['number' => 7, 'state' => 'open', 'title' => 'Totals', 'body' => 'Shows the total.', 'user' => ['login' => 'sam', 'type' => 'User', 'id' => 5], 'head' => ['sha' => REVIEW_HEAD, 'ref' => 'totals', 'repo' => ['full_name' => 'acme/widgets']], 'base' => ['sha' => REVIEW_BASE, 'ref' => 'main', 'repo' => ['full_name' => 'acme/widgets']]], ...$pullRequest];

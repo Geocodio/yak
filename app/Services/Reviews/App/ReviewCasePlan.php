@@ -179,6 +179,6 @@ class ReviewCasePlan
 
     private static function text(mixed $value, int $limit): string
     {
-        return is_string($value) ? trim(SecretRedactor::redact(Str::limit(mb_scrub($value), $limit))) : '';
+        return is_string($value) ? trim(Str::limit(SecretRedactor::redact(mb_scrub($value)), $limit)) : '';
     }
 }

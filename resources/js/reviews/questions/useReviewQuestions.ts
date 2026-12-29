@@ -34,7 +34,7 @@ export type ReviewQuestions = {
 
 const newKey = (): string => crypto.randomUUID?.() ?? `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`;
 
-const watchOnline = (listener: () => void): (() => void) => {
+export const watchOnline = (listener: () => void): (() => void) => {
     window.addEventListener('online', listener);
     window.addEventListener('offline', listener);
 
@@ -44,9 +44,9 @@ const watchOnline = (listener: () => void): (() => void) => {
     };
 };
 
-async function post<T>(url: string, body: Record<string, unknown>): Promise<T> {
+export async function post<T>(url: string, body: Record<string, unknown>, method: 'POST' | 'DELETE' = 'POST'): Promise<T> {
     const response = await fetch(url, {
-        method: 'POST',
+        method,
         headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrfToken(), 'X-Requested-With': 'XMLHttpRequest' },
         credentials: 'same-origin',
         body: JSON.stringify(body),
@@ -65,12 +65,12 @@ async function post<T>(url: string, body: Record<string, unknown>): Promise<T> {
         throw new Refused('That was a lot at once. Try again in a minute.');
     }
 
-    const answer = (await response.json().catch(() => null)) as { errors?: Record<string, string[]> } | null;
+    const answer = (await response.json().catch(() => null)) as { errors?: Record<string, string[]>; message?: string } | null;
 
-    throw new Refused(Object.values(answer?.errors ?? {})[0]?.[0] ?? 'Yak could not take this. Try again.');
+    throw new Refused(Object.values(answer?.errors ?? {})[0]?.[0] ?? (response.status === 409 ? answer?.message : undefined) ?? 'Yak could not take this. Try again.');
 }
 
-class Refused extends Error {}
+export class Refused extends Error {}
 
 type CommentRun = { id: number; status: 'pending' | 'done' | 'failed'; message: string | null };
 

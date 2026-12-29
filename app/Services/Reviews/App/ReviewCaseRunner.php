@@ -138,6 +138,6 @@ class ReviewCaseRunner
 
     private static function text(mixed $value, int $limit): ?string
     {
-        return is_string($value) ? SecretRedactor::redact(Str::limit(mb_scrub($value), $limit)) : null;
+        return is_string($value) ? Str::limit(SecretRedactor::redact(mb_scrub($value)), $limit) : null;
     }
 }
