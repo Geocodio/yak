@@ -72,11 +72,17 @@ class ReviewListData
             return 0;
         }
 
+        // shortcut: reads every open pull request on each page; store the waiting logins in a table once there are thousands.
+        $open = self::open($user);
+
+        if ($open->isEmpty()) {
+            return 0;
+        }
+
         $login = PullRequest::login($user->github_login);
         $bot = self::bot();
 
-        // shortcut: reads every open pull request on each page; store the waiting logins in a table once there are thousands.
-        return self::open($user)->filter(fn (PullRequest $pullRequest): bool => $pullRequest->isWaitingFor($login, $bot))->count();
+        return $open->filter(fn (PullRequest $pullRequest): bool => $pullRequest->isWaitingFor($login, $bot))->count();
     }
 
     private static function bot(): string

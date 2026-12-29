@@ -1,6 +1,6 @@
 import { Link, usePage } from '@inertiajs/react';
 import { BrandMarkIcon, Menu, Tooltip, cn } from '@geocodio/console-ui';
-import { BookOpen, Eye, House, Lightbulb, PanelLeftOpen, LayoutList, LogOut, Settings as SettingsIcon, Smartphone, Sparkles, Zap } from 'lucide-react';
+import { BookOpen, Eye, GitPullRequest, House, Lightbulb, PanelLeftOpen, LayoutList, LogOut, Settings as SettingsIcon, Smartphone, Sparkles, Zap } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { YakButton } from '@/ask/YakButton';
 import type { RailPage, RailSection } from '@/components/shell/sections';
@@ -8,7 +8,7 @@ import { isChangelogUnread } from '@/lib/changelogSeen';
 import { YAK_MARK } from '@/lib/brand';
 import { phoneApp } from '@/lib/phoneApp';
 import { useMediaQuery } from '@/lib/useMediaQuery';
-import { changelog, home, ideas, observations } from '@/routes';
+import { changelog, home, ideas, observations, reviews } from '@/routes';
 import { index as automationsIndex } from '@/routes/automations';
 import { logOut } from '@/threads/outbox/useOutbox';
 import type { SharedProps } from '@/types/shared';
@@ -52,11 +52,18 @@ function RailButton({ section, active, badge, onSelect }: { section: RailSection
 }
 
 /** The small dot says that something new waits on the page. */
-function RailLink({ href, label, tooltip = label, icon: Icon, active, dotLabel, testId }: { href: string; label: string; tooltip?: string; icon: ComponentType<{ size?: number }>; active: boolean; dotLabel?: string; testId: string }) {
+function RailLink({ href, label, tooltip = label, icon: Icon, active, dotLabel, badge = 0, testId }: { href: string; label: string; tooltip?: string; icon: ComponentType<{ size?: number }>; active: boolean; dotLabel?: string; badge?: number; testId: string }) {
+    const spoken = badge > 0 ? `${label}, ${badge} waiting` : label;
+
     return (
         <Tooltip label={tooltip} side="right">
-            <Link href={href} aria-label={dotLabel === undefined ? label : `${label}. ${dotLabel}`} aria-current={active ? 'page' : undefined} className={railControl(active)} data-testid={testId}>
+            <Link href={href} aria-label={dotLabel === undefined ? spoken : `${label}. ${dotLabel}`} aria-current={active ? 'page' : undefined} className={railControl(active)} data-testid={testId}>
                 <Icon size={18} />
+                {badge > 0 ? (
+                    <span className="tnum absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-pill bg-brand px-1 text-[10px] font-medium text-accent-ink" data-testid={`${testId}-badge`}>
+                        {badge > 99 ? '99+' : badge}
+                    </span>
+                ) : null}
                 {dotLabel === undefined ? null : <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-accent ring-2 ring-sidebar" data-testid={`${testId}-dot`} />}
             </Link>
         </Tooltip>
@@ -98,6 +105,7 @@ export function IconRail({ active, railPage = null, onSelect, onShowThreads }: {
             ) : null}
             <RailLink href={home.url()} label="Home" tooltip="Home · G H" icon={House} active={isHome} testId="rail-home" />
             <RailButton section="threads" active={active === 'threads' && !isHome} badge={badge} onSelect={onSelect} />
+            <RailLink href={reviews.url()} label="Reviews" icon={GitPullRequest} active={railPage === 'reviews'} badge={props.reviewCount} testId="rail-reviews" />
             <RailLink href={ideas.url()} label="Ideas" icon={Lightbulb} active={railPage === 'ideas'} dotLabel={props.hasAwakeIdea === true ? 'One is back today' : undefined} testId="rail-ideas" />
             <RailLink href={automationsIndex.url()} label="Automations" icon={Zap} active={railPage === 'automations'} testId="rail-automations" />
             <RailLink href={observations.url()} label="Observations" icon={Eye} active={railPage === 'observations'} testId="rail-observations" />

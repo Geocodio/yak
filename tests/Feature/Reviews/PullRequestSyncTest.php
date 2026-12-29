@@ -35,7 +35,7 @@ beforeEach(function (): void {
  * @param  array<string, mixed>  $overrides
  * @return array<string, mixed>
  */
-function pullRequestNode(array $overrides = []): array
+function githubPullRequestNode(array $overrides = []): array
 {
     return [
         'number' => 7, 'title' => 'ENG-12: Remind people', 'url' => 'https://github.com/acme/api/pull/7', 'state' => 'OPEN', 'isDraft' => false,
@@ -51,13 +51,13 @@ function pullRequestNode(array $overrides = []): array
 }
 
 /** @param array<string, mixed> $node */
-function fakeGitHubPullRequest(array $node): void
+function answerWithPullRequestNode(array $node): void
 {
     test()->node = $node;
 }
 
 /** @param array<string, mixed> $payload */
-function deliverGitHub(string $event, array $payload): void
+function deliverPullRequestEvent(string $event, array $payload): void
 {
     $body = (string) json_encode(['repository' => ['full_name' => 'acme/api'], 'installation' => ['id' => 1], ...$payload]);
 
@@ -70,7 +70,7 @@ function deliverGitHub(string $event, array $payload): void
 
 it('fills the list with the open pull requests and closes the ones that are gone', function (): void {
     $gone = PullRequest::factory()->create(['repo' => 'api', 'number' => 3]);
-    fakeGitHubPullRequest(pullRequestNode());
+    answerWithPullRequestNode(githubPullRequestNode());
 
     $this->artisan('yak:sync-pull-requests')->assertSuccessful();
 
@@ -82,7 +82,7 @@ it('fills the list with the open pull requests and closes the ones that are gone
 });
 
 it('leaves a fork out', function (): void {
-    fakeGitHubPullRequest(pullRequestNode(['isCrossRepository' => true]));
+    answerWithPullRequestNode(githubPullRequestNode(['isCrossRepository' => true]));
 
     app(PullRequestSync::class)->syncRepository($this->repository);
 
@@ -100,8 +100,8 @@ it('follows the webhooks in the list and the number', function (): void {
     ];
 
     foreach ($steps as [$event, $payload, $node, $count, $state]) {
-        fakeGitHubPullRequest(pullRequestNode($node));
-        deliverGitHub($event, [...$payload, 'pull_request' => ['number' => 7, 'html_url' => 'https://github.com/acme/api/pull/7', 'head' => ['sha' => 'head', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main']]]);
+        answerWithPullRequestNode(githubPullRequestNode($node));
+        deliverPullRequestEvent($event, [...$payload, 'pull_request' => ['number' => 7, 'html_url' => 'https://github.com/acme/api/pull/7', 'head' => ['sha' => 'head', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main']]]);
 
         expect([PullRequest::query()->sole()->state, ReviewListData::countFor($this->me)])->toBe([$state, $count]);
 
@@ -115,9 +115,9 @@ it('follows the webhooks in the list and the number', function (): void {
 
 it('keeps an approval that GitHub dismissed, so new commits do not bring the pull request back', function (): void {
     $review = fn (string $state): array => ['reviews' => ['nodes' => [['state' => $state, 'author' => ['login' => 'robin'], 'commit' => ['oid' => 'head'], 'submittedAt' => null]]], 'reviewRequests' => ['nodes' => []]];
-    fakeGitHubPullRequest(pullRequestNode($review('APPROVED')));
+    answerWithPullRequestNode(githubPullRequestNode($review('APPROVED')));
     app(PullRequestSync::class)->sync($this->repository, 7);
-    fakeGitHubPullRequest(pullRequestNode([...$review('DISMISSED'), 'headRefOid' => 'next']));
+    answerWithPullRequestNode(githubPullRequestNode([...$review('DISMISSED'), 'headRefOid' => 'next']));
     app(PullRequestSync::class)->sync($this->repository, 7);
 
     expect(PullRequest::query()->sole()->isWaitingFor('robin', 'yak'))->toBeFalse();

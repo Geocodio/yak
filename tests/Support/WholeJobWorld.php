@@ -281,6 +281,11 @@ class WholeJobGitHub
             return Http::response(['slug' => 'yak', 'id' => self::APP_ID]);
         }
 
+        // The list of open pull requests reads each one again after its webhooks. The story does not look at that list.
+        if ($path === '/graphql' && str_contains((string) ($request->data()['query'] ?? ''), 'reviewRequests(')) {
+            return Http::response(['data' => ['repository' => ['pullRequest' => null]]]);
+        }
+
         if (preg_match('#^/repos/([^/]+/[^/]+)(/.*)?$#', $path, $matches) !== 1) {
             $this->unanswered["{$method} {$path}"] = ($this->unanswered["{$method} {$path}"] ?? 0) + 1;
 

@@ -103,6 +103,9 @@ function desktopCoverageAllowed(): array
             'threads.views.update',
             'threads.views.destroy',
             'threads.views.hidden',
+            'reviews.sync',
+            'reviews.views.store',
+            'reviews.views.destroy',
         ],
         'Lends or takes back the person\'s own Claude account for a shared one until its limit resets; grants no access to Yak' => [
             'usage.cover.store',

@@ -22,7 +22,7 @@ class ReviewListController extends Controller
         $this->readUnread($user);
 
         return Inertia::render('Reviews/Index', [
-            'reviews' => fn (): array => ReviewListData::for($user),
+            'reviewList' => fn (): array => ReviewListData::for($user),
             'savedViews' => fn (): array => $user->review_list_views ?? [],
         ]);
     }

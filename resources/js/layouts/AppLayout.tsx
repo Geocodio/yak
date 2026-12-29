@@ -4,6 +4,7 @@ import { cn, useBrandFavicon } from '@geocodio/console-ui';
 import type { ReactNode } from 'react';
 import { AskStage } from '@/ask/AskStage';
 import { ConnectAccountBanners } from '@/components/async/ConnectAccountBanners';
+import { useLiveProps } from '@/components/async/useLiveProps';
 import { AppCommandPalette } from '@/components/AppCommandPalette';
 import { EmbedBridge } from '@/embed/EmbedBridge';
 import { Toasts } from '@/components/Toasts';
@@ -55,6 +56,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
     // The tab favicon wears a pip while tasks are running, so a backgrounded
     // Yak tab still says whether anything is in flight.
     useBrandFavicon(YAK_MARK, YAK_BRAND_COLOR, { pip: activeTaskCount > 0 ? YAK_ACTIVITY_PIP : null });
+
+    // The number on Reviews follows GitHub. The list itself listens on the same channel while it is open.
+    const userId = props.embed === null ? (props.auth.user?.id ?? null) : null;
+    useLiveProps({ channel: userId === null || url.startsWith('/reviews') ? null : `user.${userId}`, props: ['reviewCount'], isWaiting: false, isNamedOnly: true });
 
     // The phone's web view draws the page alone: its drawer, tabs and sheets are native.
     if (props.embed !== null) {

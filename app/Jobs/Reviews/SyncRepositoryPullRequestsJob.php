@@ -50,7 +50,7 @@ class SyncRepositoryPullRequestsJob implements ShouldBeUnique, ShouldQueue
         Cache::put(PullRequestSync::failedKey($repository), true, now()->addHour());
 
         if ($this->userId !== null) {
-            RemoteAudience::forUser($this->userId, ['reviews'])->notify();
+            RemoteAudience::forUser($this->userId, ['reviewList'])->notify();
         }
     }
 }

@@ -21,14 +21,14 @@ beforeEach(function (): void {
 });
 
 /** @return array<string, mixed> */
-function reviewRow(PullRequest $pullRequest): array
+function listedReviewRow(PullRequest $pullRequest): array
 {
     return collect(ReviewListData::for(test()->me)['rows'])->firstWhere('id', $pullRequest->id);
 }
 
 it('puts each pull request in its view and in the number', function (Closure $make, array $flags, string $step): void {
     $pullRequest = $make();
-    $row = reviewRow($pullRequest);
+    $row = listedReviewRow($pullRequest);
 
     expect(array_keys(array_filter(Arr::only($row, ['isAsked', 'isMine', 'isNobodys', 'isOthers', 'isReviewed']))))->toBe($flags)
         ->and($row['step'])->toBe($step)
@@ -52,12 +52,12 @@ it('puts each pull request in its view and in the number', function (Closure $ma
 it('brings a reviewed pull request back after new commits unless it was approved', function (string $state, bool $comesBack): void {
     $pullRequest = PullRequest::factory()->reviewedBy('robin', $state, 'old', commits: 2)->create(['commits' => 4]);
 
-    expect(reviewRow($pullRequest)['isAsked'])->toBe($comesBack)
-        ->and(reviewRow($pullRequest)['since'])->toBe('2 new commits since your review');
+    expect(listedReviewRow($pullRequest)['isAsked'])->toBe($comesBack)
+        ->and(listedReviewRow($pullRequest)['since'])->toBe('2 new commits since your review');
 
     $pullRequest->update(['requested_reviewers' => ['robin']]);
 
-    expect(reviewRow($pullRequest)['isAsked'])->toBeTrue()
+    expect(listedReviewRow($pullRequest)['isAsked'])->toBeTrue()
         ->and(ReviewListData::countFor($this->me))->toBe(1);
 })->with([['approved', false], ['commented', true], ['changes_requested', true]]);
 
@@ -66,11 +66,11 @@ it('says what the list says about a pull request', function (): void {
     $pullRequest = PullRequest::factory()->reviewedBy('noor')->asking('robin')->create(['author_login' => 'noor-bot', 'unsent_comments' => ['robin' => 2, 'ida' => 9]]);
     PrReview::factory()->create(['repo' => 'acme/api', 'pr_number' => $pullRequest->number]);
 
-    expect(reviewRow($pullRequest))->toMatchArray(['approvedBy' => ['Noor Sand'], 'unsentComments' => 2, 'yakReview' => 'ok']);
+    expect(listedReviewRow($pullRequest))->toMatchArray(['approvedBy' => ['Noor Sand'], 'unsentComments' => 2, 'yakReview' => 'ok']);
 
     PrReviewFinding::factory()->create(['repo' => 'acme/api', 'pr_number' => $pullRequest->number]);
 
-    expect(reviewRow($pullRequest)['yakReview'])->toBe('notes');
+    expect(listedReviewRow($pullRequest)['yakReview'])->toBe('notes');
 });
 
 it('leaves out a closed pull request and a repository that the person cannot open', function (): void {
@@ -95,8 +95,8 @@ it('shows the page without asking GitHub and reads an unread repository in a job
 
     $this->actingAs($this->me)->get('/reviews')->assertInertia(fn (AssertableInertia $page) => $page
         ->component('Reviews/Index')
-        ->where('reviews.state', 'loading')
-        ->where('reviewCount', 0));
+        ->where('reviewList.state', 'loading')
+        ->missing('reviewCount'));
 
     Queue::assertPushed(SyncRepositoryPullRequestsJob::class, 1);
 });

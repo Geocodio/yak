@@ -30,13 +30,15 @@ type Options = {
     props: string[];
     /** True while something is loading, refreshing or pending: also polls every 15 seconds. */
     isWaiting: boolean;
+    /** Reload only for an event that names one of the props. For a listener that sits on every page. */
+    isNamedOnly?: boolean;
 };
 
 /**
  * Reloads only the named props when a `remote.changed` event arrives on the channel, and polls as a
  * fallback while the page waits, so a dead socket never leaves a skeleton up.
  */
-export function useLiveProps({ channel, props, isWaiting }: Options): void {
+export function useLiveProps({ channel, props, isWaiting, isNamedOnly = false }: Options): void {
     const propsKey = props.join(',');
     const propsRef = useRef(props);
     propsRef.current = props;
@@ -56,9 +58,11 @@ export function useLiveProps({ channel, props, isWaiting }: Options): void {
 
         const onChanged = (event: { props?: string[] }) => {
             const changed = (event.props ?? []).filter((name) => propsRef.current.includes(name));
-            const only = changed.length > 0 ? changed : propsRef.current;
+            if (changed.length === 0 && isNamedOnly) {
+                return;
+            }
 
-            router.reload({ only });
+            router.reload({ only: changed.length > 0 ? changed : propsRef.current });
         };
         // An event sent before the subscription is confirmed is lost, so a waiting page reads once it is in.
         const onSubscribed = () => {
@@ -74,7 +78,7 @@ export function useLiveProps({ channel, props, isWaiting }: Options): void {
             subscription.stopListening('.pusher:subscription_succeeded', onSubscribed);
             release();
         };
-    }, [channel]);
+    }, [channel, isNamedOnly]);
 
     useEffect(() => {
         if (!isWaiting) {

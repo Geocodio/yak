@@ -204,7 +204,7 @@ class PullRequestSync
         app(RepositoryPeople::class)->scopePeople($people, $repository);
 
         foreach ($people->pluck('id') as $id) {
-            RemoteAudience::forUser((int) $id, ['reviews', 'reviewCount'])->notify();
+            RemoteAudience::forUser((int) $id, ['reviewList', 'reviewCount'])->notify();
         }
     }
 }

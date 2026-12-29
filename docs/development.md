@@ -65,7 +65,7 @@ Thread ids differ in every database, so find each state by its title in the side
 | Cache the pricing page | A finished second round: fixes confirmed, the teammate approved |
 | Fix typos in the importer docs | A quick review with open findings |
 
-Elsewhere: **PR reviews** lists the findings with their ratings and, for an admin, three new suggestions and one applied with its before and after (**Suggestions** tab). `/pr-reviews/for/acme/payments-api/301` is a reviewed pull request no thread holds: it offers **Work through this review in a thread**. Settings › PR review holds the global values, and the **acme-app** repository overrides the large change threshold and one specialist in its own PR review settings.
+Elsewhere: **Yak's comments** lists the findings with their ratings and, for an admin, three new suggestions and one applied with its before and after (**Suggestions** tab). `/pr-reviews/for/acme/payments-api/301` is a reviewed pull request no thread holds: it offers **Work through this review in a thread**. Settings › PR review holds the global values, and the **acme-app** repository overrides the large change threshold and one specialist in its own PR review settings.
 
 Actions that need GitHub, Claude or a sandbox (**Fix it**, **Post reply**, re-running a review) start and then wait or fail in their own pending or failed state. CI checks show "Could not reach GitHub" with **Retry**. Without a Reverb and Redis server the page polls and shows "Reconnecting".
 
