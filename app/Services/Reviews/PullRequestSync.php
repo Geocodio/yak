@@ -168,7 +168,10 @@ class PullRequestSync
 
             if ($isDismissed) {
                 $state = $stored !== null && $stored['state'] === 'approved' && $stored['commitSha'] === $sha ? 'approved' : 'dismissed';
-            } elseif ($state === 'commented' && in_array($before['state'] ?? null, ['approved', 'changes_requested'], true)) {
+            } elseif ($state === 'commented' && ($before['state'] ?? null) === 'approved') {
+                // The approval stays as it was: a later dismissal is matched to it by its commit.
+                continue;
+            } elseif ($state === 'commented' && ($before['state'] ?? null) === 'changes_requested') {
                 $state = $before['state'];
             }
 
