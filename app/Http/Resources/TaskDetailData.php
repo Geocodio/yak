@@ -702,7 +702,7 @@ final class TaskDetailData
             $status === TaskStatus::AwaitingClarification => 'clarification',
             in_array($status, [TaskStatus::Running, TaskStatus::AwaitingCi, TaskStatus::Retrying, TaskStatus::Pending], true) => 'steering',
             $head->acceptsFollowUp() => 'follow_up',
-            in_array($status, [TaskStatus::Failed, TaskStatus::Expired], true) && $head->pr_url === null && ! in_array($head->mode, [TaskMode::Review, TaskMode::Setup], true) => 'stopped',
+            in_array($status, [TaskStatus::Failed, TaskStatus::Expired], true) && $head->pr_url === null && ! in_array($head->mode, TaskMode::withoutThread(), true) => 'stopped',
             in_array($status, [TaskStatus::Failed, TaskStatus::Expired], true) => 'disabled_failed',
             default => 'disabled_closed',
         };
@@ -823,7 +823,7 @@ final class TaskDetailData
             TaskStatus::Retrying,
         ], true);
 
-        $canReroute = ! in_array($task->mode, [TaskMode::Setup, TaskMode::Review], true) && $task->pr_url === null && ! $task->buildsOnExistingBranch();
+        $canReroute = ! in_array($task->mode, TaskMode::withoutThread(), true) && $task->pr_url === null && ! $task->buildsOnExistingBranch();
 
         $rerouteTargets = $canReroute
             ? Repository::selectable()->where('is_active', true)->where('slug', '!=', (string) $task->repo)->orderBy('slug')->pluck('slug')->all()

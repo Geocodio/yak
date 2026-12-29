@@ -62,6 +62,7 @@ use App\Services\ReviewGraphics\ReviewBodyComposer;
 use App\Services\ReviewGraphics\ReviewBodyParts;
 use App\Services\ReviewGraphics\ReviewItem;
 use App\Services\ReviewOutputParser;
+use App\Services\Reviews\App\ReviewCasePicking;
 use App\Services\Sandboxes\RunnerFault;
 use App\Services\Sandboxes\SandboxPlacement;
 use App\Services\Sandboxes\SandboxServers;
@@ -192,6 +193,18 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         } finally {
             TaskContext::clear();
             rescue(fn () => app(ReviewLoop::class)->reviewEnded($this->task->refresh()));
+            rescue(fn () => $this->pickCases());
+        }
+    }
+
+    /** A reviewer finds the cases ready, so Yak picks them as soon as its own review is there. */
+    private function pickCases(): void
+    {
+        $repository = $this->task->status === TaskStatus::Success ? Repository::query()->withoutVisibilityScope()->where('slug', $this->task->repo)->first() : null;
+        $number = $this->task->pullRequestNumber();
+
+        if ($repository !== null && $number !== null) {
+            app(ReviewCasePicking::class)->request($repository, $number);
         }
     }
 

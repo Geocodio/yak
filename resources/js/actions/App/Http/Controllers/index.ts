@@ -33,6 +33,7 @@ import PromptPreviewController from './PromptPreviewController'
 import PromptVersionController from './PromptVersionController'
 import PaletteSearchController from './PaletteSearchController'
 import ReviewQuestionController from './ReviewQuestionController'
+import ReviewAppController from './ReviewAppController'
 import AskController from './AskController'
 import AskPictureController from './AskPictureController'
 import AskThreadController from './AskThreadController'
@@ -80,6 +81,7 @@ const Controllers = {
     PromptVersionController: Object.assign(PromptVersionController, PromptVersionController),
     PaletteSearchController: Object.assign(PaletteSearchController, PaletteSearchController),
     ReviewQuestionController: Object.assign(ReviewQuestionController, ReviewQuestionController),
+    ReviewAppController: Object.assign(ReviewAppController, ReviewAppController),
     AskController: Object.assign(AskController, AskController),
     AskPictureController: Object.assign(AskPictureController, AskPictureController),
     AskThreadController: Object.assign(AskThreadController, AskThreadController),

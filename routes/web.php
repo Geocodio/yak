@@ -90,6 +90,7 @@ use App\Http\Controllers\Repositories\RepositoryRunController;
 use App\Http\Controllers\Repositories\RepositorySettingsController;
 use App\Http\Controllers\Repositories\SentryAlertController;
 use App\Http\Controllers\RetryTemplateCopyController;
+use App\Http\Controllers\ReviewAppController;
 use App\Http\Controllers\ReviewPillController;
 use App\Http\Controllers\ReviewQuestionController;
 use App\Http\Controllers\ServersController;
@@ -448,6 +449,15 @@ Route::middleware(['auth'])->group(function () {
         Route::post('questions', [ReviewQuestionController::class, 'store'])->middleware('throttle:30,1')->name('questions.store');
         Route::post('comments', [ReviewQuestionController::class, 'comment'])->middleware('throttle:30,1')->name('comments.store');
         Route::get('comments/{run}', [ReviewQuestionController::class, 'commentState'])->whereNumber('run')->name('comments.show');
+        Route::get('app', [ReviewAppController::class, 'show'])->name('app.show');
+        Route::post('app', [ReviewAppController::class, 'open'])->middleware('throttle:30,1')->name('app.open');
+        Route::post('app/restart', [ReviewAppController::class, 'restart'])->middleware('throttle:10,1')->name('app.restart');
+        Route::get('app/frame', [ReviewAppController::class, 'frame'])->name('app.frame');
+        Route::post('app/case', [ReviewAppController::class, 'choose'])->middleware('throttle:60,1')->name('app.choose');
+        Route::post('app/cases', [ReviewAppController::class, 'request'])->middleware('throttle:10,1')->name('app.cases.store');
+        Route::delete('app/cases/{set}', [ReviewAppController::class, 'forget'])->whereNumber('set')->name('app.cases.destroy');
+        Route::post('app/fix', [ReviewAppController::class, 'fix'])->middleware('throttle:10,1')->name('app.fix');
+        Route::post('video', [ReviewAppController::class, 'record'])->middleware('throttle:10,1')->name('video.record');
     });
 
     Route::middleware(EnsureAskPerson::class)->prefix('ask')->name('ask.')->group(function (): void {
@@ -1057,7 +1067,10 @@ Route::middleware(['restrict-to-ingress'])
 
 // Ticket exchange for a preview host. Caddy rewrites
 // https://<preview>/_yak/auth here; it sets the host-only preview cookie.
+// It runs without the web group, whose session and XSRF cookies would replace
+// the ones of the app under review.
 Route::middleware(['restrict-to-ingress'])
+    ->withoutMiddleware('web')
     ->get('/internal/deployments/preview-auth', PreviewAuthController::class)
     ->name('deployments.preview-auth');
 
