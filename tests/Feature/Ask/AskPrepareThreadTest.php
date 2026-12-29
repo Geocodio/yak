@@ -8,6 +8,8 @@ use App\Services\Ask\AskTools;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
+require_once __DIR__ . '/../../Support/AskHelpers.php';
+
 beforeEach(function (): void {
     askWorld();
     $this->person = User::factory()->create();
