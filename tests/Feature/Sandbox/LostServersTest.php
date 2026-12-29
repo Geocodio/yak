@@ -1044,6 +1044,24 @@ describe('a research sub-thread that works in the sandbox of its parent', functi
             ->and($run->fresh()->turn_state)->toBe(TurnState::Pending);
     });
 
+    test('an idle main thread is blocked and rebuilds for a sub-thread that still waits to start from its sandbox', function (array $child, bool $isBlocked): void {
+        [$parent] = parentWithBusyResearch(['automation_run_id' => AutomationRun::factory()->create()->id]);
+        TaskRun::query()->update(['turn_state' => TurnState::Completed]);
+        Thread::factory()->child($parent)->create(['repo' => 'widgets', 'queued_for_slot_at' => now(), ...$child]);
+        goesSilent(seconds: 610);
+
+        app(LostServers::class)->sweep();
+
+        expect($parent->fresh()->blocked_reason)->toBe($isBlocked ? ThreadBlockReason::ServerUnreachable : null);
+        Queue::assertPushed(RebuildElsewhereJob::class, $isBlocked ? 1 : 0);
+    })->with([
+        'research' => [['kind' => ThreadKind::Research], true],
+        'a copy of the sandbox' => [['kind' => ThreadKind::Implement], true],
+        'its own pull request, which starts elsewhere' => [['kind' => ThreadKind::Implement, 'opens_pull_request' => true], false],
+        'it does not wait' => [['kind' => ThreadKind::Implement, 'queued_for_slot_at' => null], false],
+        'it is closed' => [['kind' => ThreadKind::Implement, 'status' => ThreadStatus::Closed], false],
+    ]);
+
     test('the saved work in its notice is that of the thread the sandbox belongs to', function (): void {
         [$parent, $child] = parentWithBusyResearch(['work_saved_at' => now()->subHour()]);
         $child->update(['work_saved_at' => null]);

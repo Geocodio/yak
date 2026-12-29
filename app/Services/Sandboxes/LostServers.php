@@ -311,10 +311,16 @@ class LostServers
         return $since !== null && $since <= now()->getTimestamp() - $seconds;
     }
 
-    /** Whether a thread works or waits in the sandbox of the holder. */
+    /** Whether a thread works or waits in the sandbox of the holder, or a sub-thread waits to start from it. */
     private function isInUse(Thread $holder): bool
     {
-        return $holder->sandboxUsers()->contains(fn (Thread $user): bool => ThreadTurns::activeTurn($user) !== null || PendingSteeringMessage::queuedRequestsFor($user)->exists());
+        return $holder->sandboxUsers()->contains(fn (Thread $user): bool => ThreadTurns::activeTurn($user) !== null || PendingSteeringMessage::queuedRequestsFor($user)->exists())
+            || ($holder->rootThread()->stack_stopped_at === null && Thread::query()->withoutGlobalScopes()
+                ->where('parent_thread_id', $holder->id)
+                ->where('status', ThreadStatus::Open)
+                ->whereNotNull('queued_for_slot_at')
+                ->get()
+                ->contains(fn (Thread $child): bool => app(SandboxPlacement::class)->waitsForParentServer($child)));
     }
 
     /** When the server answered last. Only the text shows it: no limit counts from it. */
