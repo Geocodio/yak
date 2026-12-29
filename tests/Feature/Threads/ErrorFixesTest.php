@@ -18,6 +18,7 @@ use App\Models\ThreadConnectionRequest;
 use App\Models\ThreadPlan;
 use App\Models\ThreadPlanPart;
 use App\Models\ThreadRepository;
+use App\Models\ThreadSnooze;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -25,6 +26,7 @@ use App\Services\Threads\ErrorFixes;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\ThreadList;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia;
 
@@ -242,6 +244,31 @@ test('the page loads its errors after the first paint', function () {
         ->where('isSentryDown', false)
         ->missing('errorFixes')
         ->loadDeferredProps(fn (AssertableInertia $reload) => $reload->where('errorFixes.rows.0.title', 'Fix the import')->where('errorFixes.quietCount', 0)));
+});
+
+test('the page says that Sentry does not answer, after a check that ran in the queue', function (int $status, bool $isDown) {
+    config(['yak.channels.sentry.auth_token' => 'token', 'yak.channels.sentry.webhook_secret' => 'secret', 'yak.channels.sentry.org_slug' => 'acme', 'yak.channels.sentry.region_url' => 'https://us.sentry.io']);
+    Queue::fake();
+    Http::preventStrayRequests();
+    $page = fn (bool $isSentryDown) => $this->actingAs($this->jane)->get(route('error-fixes'))->assertInertia(fn (AssertableInertia $page) => $page->where('isSentryDown', $isSentryDown));
+
+    $page(false);
+    Http::assertNothingSent();
+    Http::fake(['us.sentry.io/api/0/organizations/acme/' => Http::response(['name' => 'Acme'], $status)]);
+    runRemoteReads();
+
+    $page($isDown);
+})->with(['an error' => [503, true], 'an answer' => [200, false]]);
+
+test('a snoozed error leaves the group and stands under snoozed only', function () {
+    $error = withFix(errorThread());
+    ThreadSnooze::factory()->create(['thread_id' => $error->id, 'user_id' => $this->jane->id, 'snoozed_until' => now()->addDay()]);
+
+    $forJane = ThreadList::for($this->jane, withSidebarExtras: true);
+
+    expect($forJane)->not->toHaveKey('errorFixes')
+        ->and(array_column($forJane['snoozed'], 'id'))->toBe([$error->public_id])
+        ->and(array_column(ThreadList::for($this->priya, withSidebarExtras: true)['errorFixes'], 'id'))->toBe([$error->public_id]);
 });
 
 test('closing takes only the threads with nothing to merge that nobody else claimed', function () {
