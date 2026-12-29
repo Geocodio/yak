@@ -189,7 +189,7 @@ class AskSessions
     {
         $repository = $this->sandboxes->repositoriesFor($person)->firstWhere('id', $message->review_repository_id)
             ?? throw new RuntimeException('The person cannot open the repository any more.');
-        $context = $this->reviews->of($person, $repository, (int) $message->review_number);
+        $context = $this->reviews->of($person, $repository, (int) $message->review_number, $message->review_place);
 
         return [
             'key' => sha1("{$repository->id}\0{$context['headSha']}\0{$context['text']}"),

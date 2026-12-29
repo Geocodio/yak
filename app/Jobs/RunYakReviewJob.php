@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Channels\Linear\IdentifierExtractor as LinearIdentifierExtractor;
 use App\Channels\Linear\IssueFetcher as LinearIssueFetcher;
+use App\Channels\Linear\LinearIssueClient;
 use App\Contracts\AgentRunner;
 use App\DataTransferObjects\AgentRunRequest;
 use App\DataTransferObjects\AgentRunResult;
@@ -884,10 +885,12 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 return null;
             }
 
+            $comments = $this->ticketComments($identifier);
+
             return [
                 'identifier' => (string) $issue['identifier'],
                 'title' => (string) $issue['title'],
-                'description' => (string) $issue['description'],
+                'description' => implode("\n\n", [(string) $issue['description'], ...($comments === [] ? [] : ['Comments on the ticket, the newest last:', ...$comments])]),
                 'url' => (string) $issue['url'],
             ];
         } catch (\Throwable $e) {
@@ -897,6 +900,30 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             ]);
 
             return null;
+        }
+    }
+
+    /**
+     * The comments of a ticket in a public team. A review can quote a comment, and everybody who can
+     * open the repository reads the review. Without its comments the ticket is still worth reading.
+     *
+     * @return list<string>
+     */
+    private function ticketComments(string $identifier): array
+    {
+        try {
+            if (app(LinearIssueClient::class)->lookup($identifier)->snapshot?->isTeamPrivate !== false) {
+                return [];
+            }
+
+            return array_map(
+                fn (array $comment): string => "{$comment['author']}, " . substr($comment['createdAt'], 0, 10) . ":\n" . trim($comment['body']),
+                app(LinearIssueFetcher::class)->fetchWithComments($identifier)['comments'] ?? [],
+            );
+        } catch (\Throwable $exception) {
+            Log::info('Linear comments fetch failed for review', ['identifier' => $identifier, 'error' => $exception->getMessage()]);
+
+            return [];
         }
     }
 

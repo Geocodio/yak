@@ -1367,6 +1367,11 @@ class AppService
      */
     public function getFileContents(int $installationId, string $repoSlug, string $path, string $ref): ?string
     {
+        // A `..` would leave this repository: the HTTP client resolves it before it asks GitHub.
+        if (array_intersect(['.', '..'], explode('/', $path)) !== []) {
+            return null;
+        }
+
         $encodedPath = implode('/', array_map('rawurlencode', explode('/', $path)));
 
         $response = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))

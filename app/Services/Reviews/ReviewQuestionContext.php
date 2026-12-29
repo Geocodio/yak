@@ -4,13 +4,16 @@ namespace App\Services\Reviews;
 
 use App\Channels\GitHub\AppService;
 use App\Channels\Linear\IssueFetcher;
+use App\Channels\Linear\LinearIssueClient;
 use App\Enums\ConnectionKind;
 use App\Models\Connection;
+use App\Models\LinearOauthConnection;
 use App\Models\PrReview;
 use App\Models\PrReviewFinding;
 use App\Models\Repository;
 use App\Models\User;
 use App\Services\Connections\ConnectionAccess;
+use App\Services\Linear\LinearTickets;
 use App\Support\SecretRedactor;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -25,12 +28,13 @@ class ReviewQuestionContext
 
     private const int ISSUES = 5;
 
-    public function __construct(private readonly AppService $github, private readonly IssueFetcher $issues, private readonly ConnectionAccess $access) {}
+    public function __construct(private readonly AppService $github, private readonly IssueFetcher $issues, private readonly ConnectionAccess $access, private readonly LinearIssueClient $linear, private readonly LinearTickets $tickets) {}
 
     /**
+     * @param  string|null  $place  where the question was asked; its issue is read too
      * @return array{text: string, headSha: string}
      */
-    public function of(User $person, Repository $repository, int $number): array
+    public function of(User $person, Repository $repository, int $number, ?string $place = null): array
     {
         $name = Repository::githubNameFor($repository->slug);
         $installationId = (int) config('yak.channels.github.installation_id');
@@ -44,9 +48,7 @@ class ReviewQuestionContext
             $this->block('description', $this->numbered($body)),
         ];
 
-        preg_match_all('/\b[A-Z][A-Z0-9]*-\d+\b/', $title . "\n" . $body . "\n" . strtoupper((string) data_get($pullRequest, 'head.ref')), $found);
-
-        foreach ($this->mayReadLinear($person) ? array_slice(array_unique($found[0]), 0, self::ISSUES) : [] as $identifier) {
+        foreach ($this->issuesFor($person, $pullRequest, $place) as $identifier) {
             $issue = $this->issues->fetchWithComments($identifier);
 
             if ($issue !== null) {
@@ -69,6 +71,32 @@ class ReviewQuestionContext
     private function mayReadLinear(User $person): bool
     {
         return Connection::query()->where('kind', ConnectionKind::Linear)->get()->every(fn (Connection $linear): bool => $this->access->mayUse($person, $linear));
+    }
+
+    /**
+     * The issues the review page shows this person, and the one they ask on. A private Linear team they are not in stays out.
+     *
+     * @param  array<string, mixed>  $pullRequest
+     * @return list<string>
+     */
+    private function issuesFor(User $person, array $pullRequest, ?string $place): array
+    {
+        if (LinearOauthConnection::active() === null || ! $this->mayReadLinear($person)) {
+            return [];
+        }
+
+        $named = ReviewIssues::named(['title' => (string) ($pullRequest['title'] ?? ''), 'headBranch' => (string) data_get($pullRequest, 'head.ref'), 'body' => (string) ($pullRequest['body'] ?? '')]);
+        $found = rescue(fn (): array => $this->linear->ticketsOfPullRequestOrFail((string) ($pullRequest['html_url'] ?? ''), $named), []);
+        $asked = $place === null ? null : ReviewPlace::parse($place);
+
+        return array_values(array_filter(
+            array_slice(array_values(array_unique([...($asked?->kind === 'issue' ? [(string) $asked->subject] : []), ...$found])), 0, self::ISSUES),
+            function (string $identifier) use ($person): bool {
+                $issue = $this->linear->lookup($identifier)->snapshot;
+
+                return $issue !== null && $this->tickets->canSee($person, $issue);
+            },
+        ));
     }
 
     private function yakReview(Repository $repository, int $number): string

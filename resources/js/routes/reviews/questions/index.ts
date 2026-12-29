@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../wayfinder'
 /**
 * @see \App\Http\Controllers\ReviewQuestionController::index
-* @see app/Http/Controllers/ReviewQuestionController.php:25
+* @see app/Http/Controllers/ReviewQuestionController.php:21
 * @route '/reviews/{repoSlug}/{number}/questions'
 */
 export const index = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ index.definition = {
 
 /**
 * @see \App\Http\Controllers\ReviewQuestionController::index
-* @see app/Http/Controllers/ReviewQuestionController.php:25
+* @see app/Http/Controllers/ReviewQuestionController.php:21
 * @route '/reviews/{repoSlug}/{number}/questions'
 */
 index.url = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions) => {
@@ -42,7 +42,7 @@ index.url = (args: { repoSlug: string | number, number: string | number } | [rep
 
 /**
 * @see \App\Http\Controllers\ReviewQuestionController::index
-* @see app/Http/Controllers/ReviewQuestionController.php:25
+* @see app/Http/Controllers/ReviewQuestionController.php:21
 * @route '/reviews/{repoSlug}/{number}/questions'
 */
 index.get = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -52,7 +52,7 @@ index.get = (args: { repoSlug: string | number, number: string | number } | [rep
 
 /**
 * @see \App\Http\Controllers\ReviewQuestionController::index
-* @see app/Http/Controllers/ReviewQuestionController.php:25
+* @see app/Http/Controllers/ReviewQuestionController.php:21
 * @route '/reviews/{repoSlug}/{number}/questions'
 */
 index.head = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -62,7 +62,7 @@ index.head = (args: { repoSlug: string | number, number: string | number } | [re
 
 /**
 * @see \App\Http\Controllers\ReviewQuestionController::store
-* @see app/Http/Controllers/ReviewQuestionController.php:33
+* @see app/Http/Controllers/ReviewQuestionController.php:29
 * @route '/reviews/{repoSlug}/{number}/questions'
 */
 export const store = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -77,7 +77,7 @@ store.definition = {
 
 /**
 * @see \App\Http\Controllers\ReviewQuestionController::store
-* @see app/Http/Controllers/ReviewQuestionController.php:33
+* @see app/Http/Controllers/ReviewQuestionController.php:29
 * @route '/reviews/{repoSlug}/{number}/questions'
 */
 store.url = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions) => {
@@ -103,7 +103,7 @@ store.url = (args: { repoSlug: string | number, number: string | number } | [rep
 
 /**
 * @see \App\Http\Controllers\ReviewQuestionController::store
-* @see app/Http/Controllers/ReviewQuestionController.php:33
+* @see app/Http/Controllers/ReviewQuestionController.php:29
 * @route '/reviews/{repoSlug}/{number}/questions'
 */
 store.post = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({

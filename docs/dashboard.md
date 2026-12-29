@@ -66,6 +66,7 @@ Each page adds its own group. Actions marked "asks first" open a confirmation di
 | A thread with sub-threads that failed | **Take over a sub-thread**, **Split a sub-thread**, **Drop a sub-thread**. Each picks the sub-thread first |
 | A repository | **New thread in this repository**, **Open on GitHub**, **Open the concerns** |
 | Repositories | **Add repository** |
+| The review of a pull request | **Find a changed file**, **Mark the file as viewed**, **Next file**, **Pick commits**, **Send the review**, **Ask a reviewer**, **Open this pull request on GitHub** |
 | A PR review | **Open the pull request on GitHub**, **Re-run this review** |
 | A deployment | **Open the preview**, **Destroy the preview** |
 | SSH keys | **Add SSH key** |
@@ -105,6 +106,7 @@ Keys written as `G H` are sequences: press `G`, then `H`. The second key must fo
 | General | `G H` | Go to Home |
 | General | `G N` | Next thread that needs you |
 | General | `G Q` | Next thread with a question for you |
+| General | `G R` | Go to Reviews, outside a thread |
 | Thread | `G P` | Open preview in a new window |
 | Thread | `G F` | Show files |
 | Thread | `G T` | Show terminal |
@@ -116,6 +118,19 @@ Keys written as `G H` are sequences: press `G`, then `H`. The second key must fo
 | Board | `J` / `K` | Next row / previous row |
 | Board | `Enter` | Open the row |
 | Changes | `/` | Filter changed files |
+| Review | `Cmd+P` / `Ctrl+P`, `T` | Find a changed file |
+| Review | `V` | Mark the file as viewed |
+| Review | `N` | Next file |
+| Review | `Cmd+B` / `Ctrl+B` | Unified or split |
+| Review | `Alt+E` | Show or hide all unchanged code |
+| Review | `C` | Pick commits |
+| Review | `I` | Show or hide comments |
+| Review | `.` / `Esc` | Full window, and leave it |
+| Review | click, then `Shift` + click | Select several lines |
+| Review | `Cmd+Enter` / `Ctrl+Enter` | Save the comment |
+| Review | `Cmd+G` / `Ctrl+G` | Suggest a changed line |
+| Review | `Cmd+Shift+Enter` / `Ctrl+Shift+Enter` | Send the review |
+| Review | `Q` | Ask a reviewer |
 
 Keys inside the open palette:
 
@@ -159,6 +174,15 @@ Admins only: when a pull request gets a deep review, and which specialists run i
 ### Deployments
 
 Every branch preview: repository, branch, status, last accessed and preview URL. Click **Active deployments** to include the ones that are gone, to filter by status or repository, and to group, sort and choose the columns. Open one to see its logs, hibernation settings and share link, and to rebuild or delete it. See [Previews](previews.md#branch-deployments).
+
+### Review a pull request
+
+`/reviews/<owner>/<repository>/<number>` has everything for one review: the description, the Linear issues and Yak's review on the left, the walkthrough and the files on the right. Click a line in the code or in a text to write a comment.
+
+- **Your comments on code** are in your pending review on GitHub, so you can go on in either place. Nobody else sees them before you send. Comments on the description, the issue or the video stay in Yak and go into the text of the review.
+- **Finish review** sends one review with your message and an outcome: comment, approve or request changes. It is posted as you, so [your GitHub account](#account) must be connected.
+- **Viewed** marks are the same in Yak and on GitHub. When you come back after a review, Files shows only the commits since then.
+- **Your own pull request** opens as a self-review. It is an offer: send what you found to Yak, or say that it is good and ask a reviewer or merge. Others do not see it.
 
 ### PR reviews
 
