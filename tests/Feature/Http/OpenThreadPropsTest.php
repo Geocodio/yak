@@ -31,7 +31,8 @@ it('opens a thread without building the sidebar that the browser already has', f
     [$opened, $openingCount] = $queries($this->opening);
     [, $wholeCount] = $queries($this->visitHeaders);
 
-    expect($opened['props'])->not->toHaveKeys(['threadList', 'nav'])
+    expect($opened['props'])->not->toHaveKey('threadList')
+        ->not->toHaveKey('nav')
         ->and($opened['props']['thread']['id'])->toBe($this->thread->public_id)
         ->and($opened['onceProps'])->toHaveKeys(['threadList', 'nav'])
         ->and($openingCount)->toBeLessThan($wholeCount);
