@@ -110,13 +110,13 @@ class PullRequestMerger
         $settings = $this->settings->forJob($row->repo);
         $method = $this->method($settings, $user, $requestedMethod);
         // Before the merge: GitHub's webhook about it can queue the close of the thread at once.
-        $row->forceFill(['merge_keeps_open' => $keepsOpen ?? $this->choiceInPlaceOfWaitingMerge($row)])->save();
+        $row->forceFill(['merge_keeps_open' => $keepsOpen ?? $this->choiceInPlaceOfWaitingMerge($row), 'merged_by_user_id' => $user->id])->save();
         $merge = $this->github->merge($user, $repoName, $number, $seenHeadSha, $method);
 
         if (! $merge['ok']) {
             // A 5xx can hide a merge that went through: the webhook then still needs the choice.
             if ($merge['status'] < 500 || $this->isStillOpen($user, $repoName, $number)) {
-                $row->forceFill(['merge_keeps_open' => null])->save();
+                $row->forceFill(['merge_keeps_open' => null, 'merged_by_user_id' => null])->save();
             }
 
             // GitHub answers 409 when the head commit is no longer the one sent.

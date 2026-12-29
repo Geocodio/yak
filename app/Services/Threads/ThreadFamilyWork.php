@@ -27,14 +27,20 @@ class ThreadFamilyWork
      */
     public function isKeptOpenAfterMerge(Thread $thread): bool
     {
-        $lastMerged = ThreadRepository::query()
+        return $this->lastMerged($thread)->merge_keeps_open ?? filled($thread->rootThread()->remaining_work);
+    }
+
+    /**
+     * The repository row whose pull request was merged last in the family.
+     */
+    public function lastMerged(Thread $thread): ?ThreadRepository
+    {
+        return ThreadRepository::query()
             ->whereIn('thread_id', $this->family($thread)->pluck('id'))
             ->where('pull_request_state', 'merged')
             ->orderByDesc('pull_request_closed_at')
             ->orderByDesc('id')
             ->first();
-
-        return $lastMerged->merge_keeps_open ?? filled($thread->rootThread()->remaining_work);
     }
 
     /**

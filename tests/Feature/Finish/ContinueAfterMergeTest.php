@@ -1,0 +1,120 @@
+<?php
+
+use App\Actions\RecordPullRequestOutcome;
+use App\Enums\RepositoryRole;
+use App\Jobs\Threads\RefreshSiblingBlocksJob;
+use App\Models\ArmedMerge;
+use App\Models\PendingSteeringMessage;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\ThreadRepository;
+use App\Models\ThreadTurnMessage;
+use App\Services\Threads\ThreadSandbox;
+use App\Services\Threads\TurnRequester;
+use App\Services\Threads\UnpushedCommits;
+use Illuminate\Support\Facades\Queue;
+
+require_once __DIR__ . '/../../Support/RecapHelpers.php';
+
+beforeEach(function () {
+    // The text about related pull requests goes to GitHub, and has its own tests.
+    Queue::fake([RefreshSiblingBlocksJob::class]);
+    // The last turn of the thread is Priya's.
+    [$this->thread, $this->priya, $this->jonas] = recapWorld();
+    $this->priya->forceFill(['github_login' => 'Priya-N'])->save();
+    $this->jonas->forceFill(['github_login' => 'jonas'])->save();
+    $this->thread->forceFill(['remaining_work' => 'the settings page'])->save();
+    $this->pullRequest = fn (int $number, array $attributes = []): ThreadRepository => ThreadRepository::factory()->withPullRequest($number)
+        ->create(['thread_id' => $this->thread->id, 'repo' => "acme/repo-{$number}", 'role' => RepositoryRole::Changes, ...$attributes]);
+    $this->merge = function (ThreadRepository $row, ?string $login = null): void {
+        $this->travel(5)->seconds();
+        app(RecordPullRequestOutcome::class)->record((string) $row->pull_request_url, merged: true, mergedByLogin: $login);
+    };
+    $this->turns = fn (): int => TaskRun::query()->where('thread_id', $this->thread->id)->count();
+    $this->lastTurn = fn (): TaskRun => TaskRun::query()->where('thread_id', $this->thread->id)->latest('id')->firstOrFail();
+});
+
+it('starts one turn on the recorded work, in the name of the person who chose to go on', function () {
+    $row = ($this->pullRequest)(7, ['merge_keeps_open' => true, 'merged_by_user_id' => $this->jonas->id]);
+    $before = ($this->turns)();
+
+    ($this->merge)($row);
+    // GitHub's webhook tells about the same merge.
+    app(RecordPullRequestOutcome::class)->record($row->pull_request_url, merged: true, mergedByLogin: 'jonas');
+
+    $turn = ($this->lastTurn)();
+    expect(($this->turns)())->toBe($before + 1)
+        ->and($turn->driver_user_id)->toBe($this->jonas->id)
+        ->and($turn->prompt)->toContain('Still to do in this thread: the settings page')
+        ->and(TurnRequester::stackLineOf(ThreadTurnMessage::query()->where('task_run_id', $turn->id)->orderBy('id')->get()))->toBe('Continues after the merge: the settings page');
+});
+
+it('starts nothing when the person closes the thread, or nothing is left to do', function (?string $remainingWork, ?bool $choice) {
+    $this->thread->forceFill(['remaining_work' => $remainingWork])->save();
+    app(ThreadSandbox::class)->shouldReceive('destroy');
+    $before = ($this->turns)();
+
+    ($this->merge)(($this->pullRequest)(7, ['merge_keeps_open' => $choice]));
+
+    expect(($this->turns)())->toBe($before)->and(PendingSteeringMessage::query()->count())->toBe(0);
+})->with([
+    'closes the thread' => ['the settings page', false],
+    'keeps it open without work' => [null, true],
+]);
+
+it('goes on after a merge on GitHub, with the accounts of the person who merged only when the last request was theirs', function (string $login, bool $isInTheirName) {
+    $before = ($this->turns)();
+
+    ($this->merge)(($this->pullRequest)(7), $login);
+
+    expect(($this->turns)())->toBe($before + 1)
+        ->and(($this->lastTurn)()->driver_user_id)->toBe($isInTheirName ? $this->priya->id : null);
+})->with([
+    'asked for the last turn' => ['priya-n', true],
+    'a teammate' => ['jonas', false],
+    'no Yak account' => ['stranger', false],
+]);
+
+it('works for the person whose waiting merge chose to go on when somebody else merges on GitHub', function () {
+    $row = ($this->pullRequest)(7);
+    ArmedMerge::factory()->create(['thread_id' => $this->thread->id, 'thread_repository_id' => $row->id, 'user_id' => $this->jonas->id, 'keeps_open' => true]);
+
+    ($this->merge)($row, 'priya-n');
+
+    expect(($this->lastTurn)()->driver_user_id)->toBe($this->jonas->id);
+});
+
+it('waits for the last open pull request', function () {
+    $first = ($this->pullRequest)(7);
+    $last = ($this->pullRequest)(8);
+    $before = ($this->turns)();
+
+    ($this->merge)($first);
+    expect(($this->turns)())->toBe($before);
+
+    ($this->merge)($last);
+    expect(($this->turns)())->toBe($before + 1);
+});
+
+it('goes on once the turn that ran at the merge is done', function () {
+    // The end of the turn pushes from the sandbox, which has its own tests.
+    $this->mock(UnpushedCommits::class)->shouldReceive('pushAfterTurn');
+    $turn = recapAsk($this->thread, $this->priya, 'Check the page');
+
+    ($this->merge)(($this->pullRequest)(7));
+    expect(($this->lastTurn)()->id)->toBe($turn->id);
+
+    finishRecapTurn($this->thread, $turn, 'It works.');
+
+    expect(($this->lastTurn)()->id)->toBeGreaterThan($turn->id)
+        ->and(($this->lastTurn)()->prompt)->toContain('Still to do in this thread: the settings page');
+});
+
+it('does not go on again once a turn started after the merge', function () {
+    ($this->merge)(($this->pullRequest)(7));
+    $started = ($this->lastTurn)();
+
+    finishRecapTurn($this->thread, $started, 'The page waits for a deploy.');
+
+    expect(($this->lastTurn)()->id)->toBe($started->id);
+});

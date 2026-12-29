@@ -22,7 +22,7 @@ use Carbon\CarbonInterface;
  */
 class ThreadPullRequestSync
 {
-    public function __construct(private readonly ThreadCloser $closer) {}
+    public function __construct(private readonly ThreadCloser $closer, private readonly MergeContinuation $continuation) {}
 
     /**
      * The `opened` webhook can arrive before the number is written and find no row, so the review
@@ -95,11 +95,18 @@ class ThreadPullRequestSync
             ->each(fn (ThreadRepository $row) => $row->recordChecks($status, $commitSha));
     }
 
-    public function recordOutcome(ThreadRepository $row, bool $merged, ?CarbonInterface $at = null): void
+    /**
+     * @param  int|null  $mergedByUserId  the Yak user who merged on GitHub
+     */
+    public function recordOutcome(ThreadRepository $row, bool $merged, ?CarbonInterface $at = null, ?int $mergedByUserId = null): void
     {
+        // Merged on GitHub before Yak did it: what the person chose with their waiting merge still counts.
+        $waiting = $merged && $row->merge_keeps_open === null ? ArmedMerge::query()->open()->where('thread_repository_id', $row->id)->latest('id')->first() : null;
+        $chosenBy = $waiting?->keeps_open === null ? null : $waiting->user_id;
+
         $row->forceFill([
-            // Merged on GitHub before Yak did it: what the person chose with their waiting merge still counts.
-            'merge_keeps_open' => $merged ? $row->merge_keeps_open ?? ArmedMerge::query()->open()->where('thread_repository_id', $row->id)->latest('id')->first()?->keeps_open : null,
+            'merge_keeps_open' => $merged ? $row->merge_keeps_open ?? $waiting?->keeps_open : null,
+            'merged_by_user_id' => $merged ? $chosenBy ?? $row->merged_by_user_id ?? $mergedByUserId : null,
             'pull_request_state' => $merged ? 'merged' : 'closed',
             'pull_request_closed_at' => $row->pull_request_closed_at ?? $at ?? now(),
             'waiting_on_default_branch_at' => null,
@@ -135,6 +142,7 @@ class ThreadPullRequestSync
      * The family closes when its last pull request ends, wherever in the family that is, and at least one was merged.
      * Pull requests that were all closed without a merge leave it open: only a person can say that work is abandoned.
      * Context rows never carry a PR and are ignored.
+     * A family that stays open for work the agent named goes on with it.
      */
     public function closeThreadIfAllEnded(Thread $thread): void
     {
@@ -159,5 +167,6 @@ class ThreadPullRequestSync
         }
 
         SyncLinearIssuesJob::familyMerged($thread->rootThread());
+        $this->continuation->start($thread);
     }
 }

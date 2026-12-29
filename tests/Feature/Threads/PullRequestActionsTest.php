@@ -149,6 +149,7 @@ it('keeps the choice of the person who merges before GitHub hears of the merge, 
     (new MergePullRequestJob($run->id, $world['user']->id, $world['row']->id, 'abc123def', null, false, false, $keepsOpen))->handle();
 
     expect($choiceAtMerge)->toBe($keepsOpen)
+        ->and($world['row']->refresh()->merged_by_user_id)->toBe($world['user']->id)
         ->and($run->refresh()->result['closesThread'])->toBe($closesThread);
 })->with([
     'keep open' => [true, null, false],
@@ -164,7 +165,8 @@ it('forgets the choice when GitHub refuses the merge', function () {
     (new MergePullRequestJob($run->id, $world['user']->id, $world['row']->id, 'abc123def', null, false, false, true))->handle();
 
     expect($run->refresh()->result['outcome'])->toBe('refused')
-        ->and($world['row']->refresh()->merge_keeps_open)->toBeNull();
+        ->and($world['row']->refresh()->merge_keeps_open)->toBeNull()
+        ->and($world['row']->merged_by_user_id)->toBeNull();
 });
 
 it('keeps the choice after a lost answer of GitHub unless the pull request turns out to be open still', function (Closure $answer, Closure $secondRead, ?bool $expected) {

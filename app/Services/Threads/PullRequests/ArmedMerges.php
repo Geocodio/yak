@@ -41,7 +41,7 @@ class ArmedMerges
         $method ??= RepositoryMergeSettings::defaultMethod(RepositoryMergeSettings::forPage($row->repo, $thread), $user);
 
         // A merge attempt whose answer was lost can leave its choice on the row; this newer request replaces it.
-        $row->forceFill(['merge_keeps_open' => null])->save();
+        $row->forceFill(['merge_keeps_open' => null, 'merged_by_user_id' => null])->save();
 
         $waitsForReview = false;
 
