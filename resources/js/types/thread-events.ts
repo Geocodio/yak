@@ -59,7 +59,10 @@ export type TranscriptEntry = (
           role: 'result';
           subtype: string;
           isError: boolean;
-          text: string;
+          /** Null when `cause` or a card of the thread says what went wrong. */
+          text: string | null;
+          /** Set when Claude's API did not answer. The turn may go on after a wait. */
+          cause?: ClaudeApiCause;
           html?: string;
           summary?: RunSummary;
           workSummary?: WorkSummary;

@@ -442,11 +442,17 @@ final class ThreadRunLogData
     private static function resultEntry(array $base, array $payload): array
     {
         $isError = (bool) ($payload['isError'] ?? false);
+        // The turn itself goes on after a wait, so this says what happened and not that the run ended.
+        $apiError = ClaudeApiError::tryFrom((string) ($payload['cause'] ?? ''));
 
         return [
             ...$base,
             'badge' => $isError ? 'error' : 'result',
-            'text' => $isError ? 'The run ended with an error' : 'The run finished',
+            'text' => match (true) {
+                $apiError !== null => "{$apiError->pastProblem()} and did not answer",
+                $isError => 'The run ended with an error',
+                default => 'The run finished',
+            },
             'error' => $isError,
             'milestone' => true,
             'details' => self::details([

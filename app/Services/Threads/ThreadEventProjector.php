@@ -57,6 +57,7 @@ class ThreadEventProjector
                 'subtype' => $line['subtype'] ?? null,
                 'isError' => ($line['is_error'] ?? false) === true,
                 'text' => is_string($line['result'] ?? null) && ! ClaudeApiError::isToldByYak($line) ? $line['result'] : null,
+                ...(($apiError = ClaudeApiError::fromLine($line)) === null ? [] : ['cause' => $apiError->value]),
                 'costUsd' => $line['total_cost_usd'] ?? null,
                 'durationMs' => $line['duration_ms'] ?? null,
                 'numTurns' => $line['num_turns'] ?? null,

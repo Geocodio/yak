@@ -376,7 +376,7 @@ export function projectConversation(state: Source, entrySequences: number[], ent
             lastAssistantText = '';
 
             if (resultText !== '' && !isRepeat) {
-                items.push({ kind: 'result', key: `result:${sequence}`, sequence, role: 'assistant', text: entry.text, ...(entry.html ? { html: entry.html } : {}), ...(entry.summary ? { summary: entry.summary } : {}), ...(entry.workSummary ? { workSummary: entry.workSummary } : {}) });
+                items.push({ kind: 'result', key: `result:${sequence}`, sequence, role: 'assistant', text: entry.text ?? '', ...(entry.html ? { html: entry.html } : {}), ...(entry.summary ? { summary: entry.summary } : {}), ...(entry.workSummary ? { workSummary: entry.workSummary } : {}) });
             }
         } else if (entry.role === 'user') {
             // A person's message sits between the calls on either side of it, so they stay separate groups.
