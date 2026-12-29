@@ -14,7 +14,7 @@ class AskReviewQuestionRequest extends ReviewPlaceRequest
         return [
             'question' => ['required', 'string', 'max:4000'],
             'place' => ['required', 'string', 'max:600', 'regex:' . ReviewPlace::PATTERN],
-            'quote' => ['nullable', 'string', 'max:2000'],
+            'quote' => ['nullable', 'string', 'max:60000'],
             'instead_of' => ['nullable', 'integer'],
             'send_key' => ['required', 'uuid'],
         ];

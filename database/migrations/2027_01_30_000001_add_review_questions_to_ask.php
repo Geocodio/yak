@@ -14,7 +14,7 @@ return new class extends Migration
             $table->foreignId('review_repository_id')->nullable()->constrained('repositories')->cascadeOnDelete();
             $table->unsignedInteger('review_number')->nullable();
             $table->text('review_place')->nullable();
-            $table->text('review_quote')->nullable();
+            $table->mediumText('review_quote')->nullable();
 
             $table->index(['user_id', 'review_repository_id', 'review_number']);
         });

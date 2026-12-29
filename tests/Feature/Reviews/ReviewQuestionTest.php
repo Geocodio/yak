@@ -262,3 +262,9 @@ test('the quoted lines keep their indentation', function (): void {
 
     expect($question->review_quote)->toBe("    return true;\n}");
 });
+
+test('a long selection is quoted whole, so its lines can still be counted', function (): void {
+    $quote = implode("\n", array_fill(0, 200, '    $total += $row->amount;'));
+
+    expect(askReviewQuestion($this, with: ['quote' => $quote])->review_quote)->toBe($quote);
+});

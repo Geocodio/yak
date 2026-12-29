@@ -110,7 +110,7 @@ export function useReviewQuestions({ repoSlug, number, userId }: { repoSlug: str
             }
 
             try {
-                const answer = await post<{ question: ReviewQuestion }>(store.url({ repoSlug, number }), { send_key: entry.key, place: entry.place, quote: entry.quote?.slice(0, 2000) ?? null, question: entry.question, instead_of: entry.insteadOf ?? null }, ofPerson);
+                const answer = await post<{ question: ReviewQuestion }>(store.url({ repoSlug, number }), { send_key: entry.key, place: entry.place, quote: entry.quote ?? null, question: entry.question, instead_of: entry.insteadOf ?? null }, ofPerson);
                 setQuestions((shown) => [...shown.filter((other) => other.id !== answer.question.id && other.id !== entry.insteadOf), answer.question]);
                 setUnsent((all) => all.filter((other) => other.key !== entry.key));
             } catch (failure) {
