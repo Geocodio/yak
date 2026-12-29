@@ -129,7 +129,8 @@ class MergePullRequest extends YakTool
      */
     private function rowOfNumber(Thread $thread, User $person, mixed $repo, mixed $number): ThreadRepository
     {
-        $name = is_string($repo) && $repo !== '' ? $repo : $thread->repo;
+        $isRepoGiven = is_string($repo) && $repo !== '';
+        $name = $isRepoGiven ? $repo : $thread->repo;
         $slug = Repository::resolveFromGitHub(null, $name)->slug ?? $name;
 
         // The name becomes part of a GitHub address that is called with the person's token.
@@ -137,10 +138,14 @@ class MergePullRequest extends YakTool
             throw new ToolRefused('Pass number as the number of the pull request, and repo as owner/name.');
         }
 
-        $own = $this->mergeOrder->forThread($thread)->first(fn (ThreadRepository $row): bool => $row->repo === $slug && $row->pull_request_number === $number && $row->hasOpenPullRequest());
+        $own = $this->mergeOrder->forThread($thread)->filter(fn (ThreadRepository $row): bool => (! $isRepoGiven || $row->repo === $slug) && $row->pull_request_number === $number && $row->hasOpenPullRequest());
 
-        if ($own !== null) {
-            return $own;
+        if ($own->count() > 1) {
+            throw new ToolRefused("This thread has more than one open pull request #{$number}. Pass repo with one of: " . $own->pluck('repo')->implode(', ') . '.');
+        }
+
+        if ($own->isNotEmpty()) {
+            return $own->firstOrFail();
         }
 
         $row = ArmedMerge::rowWithoutThread($slug, $number);

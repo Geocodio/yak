@@ -305,3 +305,15 @@ it('merges from a thread with public repo limits only in its own repo and in pub
     'a repo of unknown visibility' => ['acme/web', null, false],
     'a repo Yak does not know' => ['acme/other', null, false],
 ]);
+
+it('takes a number without a repository as the pull request of the thread, in whichever repository it is', function () {
+    [$thread, $priya] = outsideMergeWorld();
+    $second = ThreadRepository::factory()->for($thread)->withPullRequest(42)->create(['repo' => 'acme/web', 'role' => 'changes', 'pull_request_head_sha' => 'fed456abc']);
+
+    askOutsideMerge($thread, $priya, ['number' => 42]);
+    expect(ArmedMerge::query()->sole()->thread_repository_id)->toBe($second->id);
+
+    ThreadRepository::query()->where('repo', 'acme/api')->update(['pull_request_number' => 42]);
+    expect((string) askOutsideMerge($thread, $priya, ['number' => 42])->content())->toContain('Pass repo with one of: acme/api, acme/web')
+        ->and(ArmedMerge::query()->count())->toBe(1);
+});
