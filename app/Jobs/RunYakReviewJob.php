@@ -84,6 +84,7 @@ use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\MaxAttemptsExceededException;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -204,8 +205,9 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        // The claim succeeds only for a task that waits: one that runs can belong to another copy of this job.
-        if ($this->claimTask()) {
+        // Any other error can reach a task that was queued again meanwhile. The claim succeeds only for a task that
+        // waits: one that runs can belong to another copy of this job.
+        if ($exception instanceof MaxAttemptsExceededException && $this->claimTask()) {
             $this->handleError('The review waited too long for its turn and was stopped. Run it again.');
         }
 
@@ -295,7 +297,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        $startedAt = time();
+        $startedAt = now()->getTimestamp();
         $sandbox = app(IncusSandboxManager::class);
         $containerName = null;
         $hasAgentAnswered = false;
@@ -527,7 +529,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
     /** What is left of this job for an agent run: the start of the sandbox and an earlier run already used some of it. */
     private function agentSeconds(int $startedAt): int
     {
-        return max(60, $this->timeout - (time() - $startedAt) - self::AGENT_SHUTDOWN_BUFFER_SECONDS);
+        return max(60, $this->timeout - (now()->getTimestamp() - $startedAt) - self::AGENT_SHUTDOWN_BUFFER_SECONDS);
     }
 
     /**

@@ -64,6 +64,7 @@ use Illuminate\Contracts\Queue\Job as QueuedJob;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Pipeline\Pipeline;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
+use Illuminate\Queue\MaxAttemptsExceededException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
@@ -1968,12 +1969,13 @@ it('drops the job of a cancelled review also while no server has a place', funct
 
 it('gives the agent only the time that the start of the sandbox left', function () {
     $setup = deepJobSetup(['deepEnabled' => false, 'onCreate' => function (): void {
-        sleep(2);
+        test()->travel(2)->minutes();
     }]);
+    $this->freezeSecond();
 
     deepJobTry($setup);
 
-    expect($setup['agent']->calls[0]->timeoutSeconds)->toBeLessThanOrEqual(3418)->toBeGreaterThan(3300);
+    expect($setup['agent']->calls[0]->timeoutSeconds)->toBe(3300);
 });
 
 it('runs the review again elsewhere when its sandbox cannot be made on a runner', function (SandboxCommandFailed $failure, string $reason, bool $isPaused) {
@@ -2132,6 +2134,27 @@ it('keeps an error of the deep review itself on a runner a failure', function ()
 
     expect(PrReview::where('yak_task_id', $setup['task']->id)->sole()->deep_review['status'])->toBe('failed')
         ->and($setup['state']->comments)->toHaveCount(1);
+});
+
+it('does not run a review again when the answer of the agent on a runner cannot be read', function () {
+    $setup = deepJobSetup(['deepEnabled' => false, 'queueDeep' => false]);
+    deepJobRunners($setup, 'runner-1');
+    $this->mock(ReviewOutputParser::class)->shouldReceive('parse')->andThrow(new RuntimeException('No JSON in the answer.'));
+
+    deepJobTry($setup)->assertNotReleased();
+
+    expect($setup['task']->fresh()->status)->toBe(TaskStatus::Failed)
+        ->and($setup['task']->fresh()->error_log)->toBe('No JSON in the answer.');
+});
+
+it('does not run a deep review again when Claude refuses the login on a runner', function () {
+    $setup = deepJobSetup(['deepAgent' => new ClaudeAuthException('token expired')]);
+    deepJobRunners($setup, 'runner-1');
+
+    deepJobTry($setup)->assertNotReleased();
+
+    expect($setup['task']->fresh()->status)->toBe(TaskStatus::Success)
+        ->and(PrReview::where('yak_task_id', $setup['task']->id)->sole()->deep_review['failure'])->toBe('Claude could not sign in.');
 });
 
 it('never puts a cancelled task back in the queue', function (?string $runner, Closure $failure) {
@@ -2297,13 +2320,21 @@ it('ends a review that waited too long for a place, and tells it once', function
     Queue::fake([SendNotificationJob::class]);
     $setup['task']->update(['source' => 'slack', 'slack_channel' => 'C1', 'slack_thread_ts' => '1.1']);
 
-    (new RunYakReviewJob($setup['task']->fresh()))->failed(new RuntimeException('App\Jobs\RunYakReviewJob has been attempted too many times.'));
-    (new RunYakReviewJob($setup['task']->fresh()))->failed(new RuntimeException('again'));
+    (new RunYakReviewJob($setup['task']->fresh()))->failed(new MaxAttemptsExceededException('App\Jobs\RunYakReviewJob has been attempted too many times.'));
+    (new RunYakReviewJob($setup['task']->fresh()))->failed(new MaxAttemptsExceededException('again'));
 
     expect($setup['task']->fresh()->status)->toBe(TaskStatus::Failed)
         ->and($setup['task']->fresh()->error_log)->toBe('The review waited too long for its turn and was stopped. Run it again.')
         ->and(TaskLog::where('yak_task_id', $setup['task']->id)->where('message', 'Review failed')->count())->toBe(1);
     Queue::assertPushedTimes(SendNotificationJob::class, 1);
+});
+
+it('leaves a review that was queued again waiting when its old job fails', function () {
+    $setup = deepJobSetup(['queueDeep' => false]);
+
+    (new RunYakReviewJob($setup['task']->fresh()))->failed(new RuntimeException('Repository has no workspace yet; setup started.'));
+
+    expect($setup['task']->fresh()->status)->toBe(TaskStatus::Pending);
 });
 
 it('leaves a task alone when a failed copy of the job is not the one it waits for', function (TaskStatus $status, string $uuid) {
@@ -2312,7 +2343,7 @@ it('leaves a task alone when a failed copy of the job is not the one it waits fo
     $queued = mock(QueuedJob::class)->shouldIgnoreMissing();
     $queued->shouldReceive('uuid')->andReturn($uuid);
 
-    (new RunYakReviewJob($setup['task']->fresh()))->setJob($queued)->failed(new RuntimeException('retry window over'));
+    (new RunYakReviewJob($setup['task']->fresh()))->setJob($queued)->failed(new MaxAttemptsExceededException('retry window over'));
 
     expect($setup['task']->fresh()->status)->toBe($status);
 })->with([
