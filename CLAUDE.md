@@ -243,6 +243,19 @@ This project has domain-specific skills available. You MUST activate the relevan
 - Live updates use Inertia's `usePoll`; forms use `useForm`
 - Markdown is rendered server-side and shown through the `Prose` component
 
+## Private threads
+
+A private thread is a personal preference, not a security boundary. It lets a person work with Claude without the whole team watching the conversation. Everyone in the organization is trusted, so treat its content as ordinary team information that is not on display, never as a secret or a credential. Use this when you design, build or review anything that touches thread visibility:
+
+- Yak may use a private thread and mention it to the team: its title, its owner, a link to it, or what came out of it. This needs no redaction, warning or approval.
+- Sharing is a normal, one-click step. Keep its wording neutral, and leave out risk warnings and extra confirmations.
+- The owner decides who can open the conversation. Yak never switches a thread from private to shared without the owner knowing.
+- When a feature is simpler or more useful if a teammate can see that a private thread exists, build it that way.
+
+Two real boundaries are separate from this and stay strict: what reaches people outside the organization (see `docs/public-repos.md`), and connections marked as sensitive data (see `docs/connections.md`).
+
+Some current code and docs are stricter than this, for example by hiding the title of a private thread. That is not a precedent for new work. Loosen it when a task covers it, not as a side effect.
+
 ## Outside services
 
 - A web request, Inertia page or shared prop never waits on GitHub, Linear, Slack, Sentry, Anthropic, Apple push or any outside HTTP API, or on slow local work (sandbox wake/start/stop, git push, `claude` CLI, session sync). It renders from cache or a loading state, queues a job, and the page picks up the result. Exceptions: fast sandbox file reads in the file browser (short timeout; an asleep sandbox answers "waking" and queues the wake) and the `pr-images` proxy (cached).
