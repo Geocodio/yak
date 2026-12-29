@@ -3,6 +3,7 @@
 use App\Channels\GitHub\AppService;
 use App\Channels\GitHub\GitHubUserTokens;
 use App\Channels\Linear\IssueFetcher;
+use App\Enums\AskFailure;
 use App\Enums\AskMessageState;
 use App\Jobs\Ask\AdvanceAskJob;
 use App\Jobs\Ask\AnswerAskToolCallJob;
@@ -223,4 +224,14 @@ test('a question that waits for a place reads nothing outside until there is one
     $question = askAboutReview($this);
 
     expect($question->state)->toBe(AskMessageState::Waiting)->and($question->activity)->toBe('Waiting for a free place');
+});
+
+test('a pull request that Yak cannot read fails its question and lets the next one go', function (): void {
+    $this->mock(AppService::class)->shouldReceive('getPullRequestOrFail')->andThrow(new RuntimeException('GitHub is down'));
+    $question = AskMessage::factory()->create(['user_id' => $this->person->id, 'review_repository_id' => $this->repository->id, 'review_number' => 7, 'review_place' => 'all']);
+    $next = AskMessage::factory()->create(['user_id' => $this->person->id]);
+    askHandOver($this->person);
+
+    expect($question->refresh()->failure)->toBe(AskFailure::PullRequestUnreadable)
+        ->and($next->refresh()->state)->toBe(AskMessageState::Running);
 });
