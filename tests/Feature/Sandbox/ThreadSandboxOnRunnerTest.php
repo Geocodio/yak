@@ -9,6 +9,7 @@ use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
 use App\Exceptions\SandboxCommandFailed;
+use App\Exceptions\SandboxNotCreated;
 use App\Exceptions\SandboxServerUnreachable;
 use App\Jobs\Sandboxes\DeleteUnnamedSandboxJob;
 use App\Jobs\Threads\DeleteWarmSandboxJob;
@@ -290,6 +291,27 @@ describe('the first sandbox of a thread', function (): void {
             ->and($thread->fresh()->only('sandbox_host', 'blocked_reason'))->toBe(['sandbox_host' => 'local', 'blocked_reason' => null]);
         Queue::assertPushed(DeleteUnnamedSandboxJob::class, fn (DeleteUnnamedSandboxJob $job): bool => $job->server === 'runner-1' && $job->container === "yak-thread-{$thread->id}" && $job->delay === 60);
     })->with(['it hangs' => [hangsForever()], 'it refuses' => [refuses()]])->with([ThreadSandboxState::None, ThreadSandboxState::Destroyed]);
+
+    test('a failed restore leaves a row alone that names another container meanwhile', function (array $named, Closure $delete): void {
+        $thread = threadOf(['sandbox_host' => 'runner-1']);
+        $row = ['sandbox_container' => "yak-thread-{$thread->id}", 'sandbox_host' => 'runner-1', ...$named];
+        incusAnswers([
+            'incus start runner-1' => function () use ($thread, $row): ProcessResult {
+                Thread::query()->whereKey($thread->id)->update($row);
+
+                return Process::result(errorOutput: 'Error: boom', exitCode: 1);
+            },
+            'incus delete runner-1' => $delete,
+        ]);
+
+        expect(fn () => app(SandboxRestorer::class)->restore($thread))->toThrow(SandboxNotCreated::class);
+        expect(ran("incus delete runner-1:yak-thread-{$thread->id} --force"))->not->toBe([])
+            ->and($thread->fresh()->only('sandbox_container', 'sandbox_host'))->toBe($row)
+            ->and($thread->only('sandbox_container', 'sandbox_host'))->toBe($row);
+    })->with([
+        'of the same name on another server' => [['sandbox_host' => 'runner-2']],
+        'of another name' => [['sandbox_container' => 'yak-thread-other']],
+    ])->with(['the new one is deleted' => [fn () => null], 'the new one cannot be deleted' => [refuses()]]);
 
     test('the commands of a new sandbox on a runner have their own time limits', function (): void {
         $limits = [];

@@ -30,6 +30,7 @@ use App\Services\Threads\Repos\CommitAuthor;
 use App\Services\Threads\Repos\ExtraRepositorySetup;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
@@ -259,12 +260,15 @@ class SandboxRestorer
         return true;
     }
 
+    /** The row lets go of the container that this restore built, and of no other. */
     private function forgetSandbox(Thread $thread): void
     {
-        $values = ['sandbox_container' => null, 'sandbox_host' => null, 'sandbox_ip' => null];
-
-        Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->update($values);
-        $thread->forceFill($values)->save();
+        // Another process can clear the server of a thread that has no sandbox yet.
+        Thread::query()->withoutGlobalScopes()->whereKey($thread->id)
+            ->where('sandbox_container', $thread->sandbox_container)
+            ->where(fn (Builder $query) => $query->where('sandbox_host', $thread->sandbox_host)->orWhereNull('sandbox_host'))
+            ->update(['sandbox_container' => null, 'sandbox_host' => null, 'sandbox_ip' => null]);
+        $thread->refresh();
     }
 
     private function recordRunning(Thread $thread): bool
