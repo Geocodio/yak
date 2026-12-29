@@ -327,3 +327,18 @@ it('finds the thread that holds the pull request after the repository was rename
 
     expect(ArmedMerge::query()->sole()->thread_repository_id)->toBe($row->id);
 });
+
+it('leaves the merge of somebody else alone when a person asks for the same pull request in the same thread', function () {
+    [$thread, $priya] = outsideMergeWorld();
+    $theirs = app(ArmedMerges::class)->arm($thread, ArmedMerge::rowWithoutThread('acme/web', 42), User::factory()->create(), null, 'squash', 'thread');
+
+    askOutsideMerge($thread, $priya, ['repo' => 'acme/web', 'number' => 42]);
+
+    expect($theirs->refresh()->state)->toBe('armed')
+        ->and(ArmedMerge::query()->open()->count())->toBe(2);
+
+    $theirs->update(['state' => 'paused', 'reason' => 'comment']);
+    $this->actingAs($priya)->postJson(route('threads.armed-merges.again', ['thread' => $thread, 'armedMerge' => $theirs->id]), ['head_sha' => 'fed456abc'])->assertCreated();
+    expect($theirs->refresh()->reason)->toBe('replaced')
+        ->and(ArmedMerge::query()->open()->sole()->user_id)->toBe($priya->id);
+});

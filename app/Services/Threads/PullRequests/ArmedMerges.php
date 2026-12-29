@@ -35,8 +35,9 @@ class ArmedMerges
      * the choice of the merge it replaces then stays. `$row` can be unsaved, for a pull request that no thread holds
      * ({@see ArmedMerge::rowWithoutThread()}).
      *
-     * GitHub says only in the check whether the person may merge, so a request from outside the pull request's thread
-     * leaves the merges of other people alone. The first one that merges ends the others.
+     * GitHub says only in the check whether the person may merge, so a request replaces the person's own merges and, in
+     * the pull request's thread, the ones asked for there. It leaves the other ones alone: the first one that merges
+     * ends the others.
      *
      * @param  'menu'|'thread'  $source
      */
@@ -53,11 +54,7 @@ class ArmedMerges
 
         $waitsForReview = false;
 
-        $replaced = $this->askedBy($row, $thread, $user);
-
-        if (! $isOutside) {
-            $replaced = $replaced->concat(ArmedMerge::query()->open()->ofPullRequest($row)->get())->unique('id');
-        }
+        $replaced = $this->waitingOn($row)->filter(fn (ArmedMerge $waiting): bool => $waiting->user_id === $user->id || (! $isOutside && ! $waiting->isOutside()));
 
         foreach ($replaced as $previous) {
             // A merge that goes on with the next push keeps waiting for the review it waited for.
@@ -103,8 +100,16 @@ class ArmedMerges
      */
     public function askedBy(ThreadRepository $row, Thread $thread, User $person): Collection
     {
+        return $this->waitingOn($row)->filter(fn (ArmedMerge $armed): bool => $armed->thread_id === $thread->id || $armed->user_id === $person->id)->values();
+    }
+
+    /**
+     * @return Collection<int, ArmedMerge>
+     */
+    private function waitingOn(ThreadRepository $row): Collection
+    {
         return collect([$row, ArmedMerge::rowWithoutThread($row->repo, (int) $row->pull_request_number)])
-            ->flatMap(fn (ThreadRepository $named) => ArmedMerge::query()->open()->ofPullRequest($named)->askedBy($thread, $person)->get())
+            ->flatMap(fn (ThreadRepository $named) => ArmedMerge::query()->open()->ofPullRequest($named)->get())
             ->unique('id')->values();
     }
 
