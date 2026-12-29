@@ -173,13 +173,6 @@ export function FilesPane({ shown, range, since, onRange, findings, isFull, onFu
 
     useEffect(() => () => stopReveal.current?.(), []);
 
-    useEffect(() => {
-        if (target !== null && files !== null) {
-            goTo(target.path, target.line);
-        }
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- a new target, or the first files, not every change of the files
-    }, [target?.key, files === null]);
-
     /** The file a person looks at: the one they went to while any of it shows, else the first one on screen. */
     const lookedAt = useCallback((): string | null => {
         const window = scroller.current?.getBoundingClientRect();
@@ -238,6 +231,31 @@ export function FilesPane({ shown, range, since, onRange, findings, isFull, onFu
             .then((content) => setOther((now) => (now?.path === path ? { path, patch: wholeFilePatch(content), error: null } : now)))
             .catch((error: Error) => setOther((now) => (now?.path === path ? { path, patch: null, error: error.message } : now)));
     }, [address, headSha, closeSpot]);
+
+    /** The line to bring into view once the whole file that is opening has loaded. */
+    const otherLine = useRef<number | null>(null);
+
+    useEffect(() => {
+        if (target === null || files === null) {
+            return;
+        }
+
+        if (files.some(({ path }) => path === target.path)) {
+            goTo(target.path, target.line);
+        } else {
+            otherLine.current = target.line;
+            showOther(target.path);
+        }
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- a new target, or the first files, not every change of the files
+    }, [target?.key, files === null]);
+
+    useEffect(() => {
+        if (other?.patch != null && otherLine.current !== null && scroller.current !== null) {
+            stopReveal.current?.();
+            stopReveal.current = reveal(scroller.current, other.path, otherLine.current);
+            otherLine.current = null;
+        }
+    }, [other]);
 
     const findFile = useCallback(() => {
         if (isWide) {

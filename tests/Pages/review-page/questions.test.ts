@@ -129,6 +129,49 @@ test('a list entry and a source link open their place, and a line that is gone s
     await expect(page.getByTestId('annotated-text').getByTestId('review-question')).toBeVisible();
 });
 
+test('an answer about a line that is gone, or that only part of the change counts, becomes a kept comment', async ({ yak, page }) => {
+    keepQuestions(yak, [
+        question(1, `code:${service}:RIGHT:17`, { quote: 'a line that nobody wrote', question: 'Is it gone?' }),
+        question(2, `code:${service}:LEFT:12`, { quote: 'an old line', question: 'And the old one?' }),
+    ]);
+    yak.answer('GET', `${address}/files`, ({ query }) => ({ json: yak.answers[query.from === undefined ? `${address}/files` : `${address}/range`] }));
+    await yak.open('review-page/change');
+    await page.getByTestId('review-about-tab-questions').click();
+    const add = async (asked: string, count: number) => {
+        const card = page.getByTestId('review-question').filter({ hasText: asked });
+        await card.getByRole('button', { name: 'Add to review' }).last().click();
+        await card.getByRole('button', { name: 'Add to review' }).last().click();
+
+        return (await yak.waitForSent('PUT', new RegExp('/comments/'), count)).body;
+    };
+
+    expect(await add('Is it gone?', 1)).toMatchObject({ place: `code:${service}:RIGHT:17`, is_kept: true });
+
+    await yak.open('review-page/change', (props: Props) => {
+        props.pull.data.pull.lastReview = { sha: props.pull.data.pull.commits[props.pull.data.pull.commits.length - 2].sha, state: 'changes_requested', at: '2026-02-27T09:30:00Z', url: 'https://github.com/acme/plants-web/pull/41#pullrequestreview-1' };
+    });
+    await expect(page.getByTestId('review-file')).toHaveCount(1);
+    await page.getByTestId('review-about-tab-questions').click();
+    expect(await add('And the old one?', 2)).toMatchObject({ place: `code:${service}:LEFT:12`, is_kept: true });
+});
+
+test('a source link to a file outside the changes opens it, with its question under the line', async ({ yak, page }) => {
+    const other = 'app/Models/Owner.php';
+    keepQuestions(yak, [
+        question(1, 'all', { question: 'Who owns it?', answerHtml: `<p><a href="#code:${other}:RIGHT:3">Owner line 3</a></p>` }),
+        question(2, `code:${other}:RIGHT:3`, { question: 'What is this line?' }),
+    ]);
+    await yak.open('review-page/change');
+    await page.getByTestId('review-about-tab-questions').click();
+    await expect(page.getByTestId('review-question').filter({ hasText: 'What is this line?' })).toContainText('Not in the changes');
+
+    await page.getByRole('link', { name: 'Owner line 3' }).click();
+
+    await expect(page.getByText('This pull request does not change this file.')).toBeVisible();
+    await expect(line(page, other, 3)).toBeInViewport();
+    await expect(file(page, other).getByTestId('review-question')).toContainText('What is this line?');
+});
+
 test('a question that Yak looks into says so, and one that failed stays with its reason and asks again', async ({ yak, page }) => {
     keepQuestions(yak, [
         question(1, 'all', { state: 'running', activity: null, answer: null, answerHtml: null, question: 'Still open?' }),

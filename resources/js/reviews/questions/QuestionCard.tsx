@@ -36,7 +36,7 @@ export function QuestionCard({ question, isListed = false }: { question: ReviewQ
         <article className="flex flex-col gap-2 rounded-card border border-hair bg-panel p-3 text-[12.5px]" data-testid="review-question">
             {isListed && (
                 <div className="flex items-center gap-2 text-[12px] text-muted">
-                    {lost !== null || hasNoLine ? (
+                    {standing === 'gone' || hasNoLine ? (
                         <span>{placeLabel(question.place)}</span>
                     ) : (
                         <button type="button" className="cursor-pointer underline underline-offset-[3px] hover:text-body" onClick={() => showPlace(question.place)}>{placeLabel(question.place)}</button>
