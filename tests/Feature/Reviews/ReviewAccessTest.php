@@ -10,6 +10,9 @@ use App\Models\ThreadConnectionUse;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Tests\Support\FakeReviewGitHub;
 
 /*
@@ -81,4 +84,22 @@ it('waits for the teams of a person before it leaves out an issue of a private t
     }
 
     expect($issues['items'][0]['data']['bodyHtml'])->toContain('The old keys are in the backup.');
+});
+
+it('gives an image of the pull request, and no other upload', function (): void {
+    $shown = '6f0c1c52-6f3e-4a55-9d0e-0b7f0a1f3c11';
+    $other = '0b7f0a1f-9d0e-4a55-6f3e-6f0c1c523c11';
+    $this->github->pull['body'] = "![The page](https://github.com/user-attachments/assets/{$shown})";
+    Http::fake([
+        // GitHub signs whatever the text names, so the text must be the one of the pull request.
+        'api.github.com/markdown' => fn (Request $request) => Http::response('<img src="https://private-user-images.githubusercontent.com/1/' . Str::between($request['text'], 'assets/', ')') . '.png?jwt=abc">'),
+        'private-user-images.githubusercontent.com/*' => Http::response('png-bytes', 200, ['Content-Type' => 'image/png']),
+    ]);
+    $this->get(route('reviews.show', ['acme/api', 7]))->assertOk();
+
+    $this->get(route('reviews.images.show', ['acme/api', 7, $shown]))->assertOk()->assertContent('png-bytes');
+    $sent = Http::recorded()->count();
+    $this->get(route('reviews.images.show', ['acme/api', 7, $other]))->assertNotFound();
+
+    expect(Http::recorded()->count())->toBe($sent);
 });
