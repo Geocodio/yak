@@ -103,8 +103,8 @@ class SyncSandboxServersCommand extends Command
             $servers->noteSilence($server);
 
             if ($row->unreachable_since === null) {
-                $answeredAt = Cache::get($answeredKey);
-                $row->update(['unreachable_since' => is_int($answeredAt) ? now()->setTimestamp($answeredAt) : now()]);
+                $answeredAt = $servers->answeredAt($server);
+                $row->update(['unreachable_since' => $answeredAt !== null ? now()->setTimestamp($answeredAt) : now()]);
             }
 
             return false;

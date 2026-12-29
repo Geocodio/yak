@@ -287,7 +287,8 @@ describe('while the server does not answer', function (): void {
         Queue::assertPushed(RebuildElsewhereJob::class, 1);
     });
 
-    test('a normal loss blocks after two minutes and moves an automation after ten, with one missed look in between', function (): void {
+    test('a normal loss blocks after two minutes and moves an automation after ten, with one missed look in between', function (bool $isRedis): void {
+        $isRedis && cacheNumbersAsRedisDoes();
         [$thread] = busyThreadOn(attributes: ['automation_run_id' => AutomationRun::factory()->create()->id]);
         $this->travel(31)->seconds();
         $blockedAfter = $movedAfter = null;
@@ -303,7 +304,7 @@ describe('while the server does not answer', function (): void {
         }
 
         expect([$blockedAfter, $movedAfter])->toBe([2, 10]);
-    });
+    })->with(['another cache' => false, 'a Redis cache' => true]);
 
     test('an idle thread is blocked by its first wake, without a command', function (): void {
         $thread = Thread::factory()->create(['repo' => 'widgets', 'sandbox_host' => 'runner-1', 'sandbox_container' => 'yak-thread-idle', 'sandbox_state' => ThreadSandboxState::Stopped]);

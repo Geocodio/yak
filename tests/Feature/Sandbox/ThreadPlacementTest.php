@@ -709,7 +709,8 @@ test('a destroyed sandbox never names a server, not even for a moment', function
     expect($thread->refresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)->and($between)->toBe(0);
 });
 
-test('on a runner one sandbox stops for memory, and the next one only after a newer reading', function (): void {
+test('on a runner one sandbox stops for memory, and the next one only after a newer reading', function (bool $isRedis): void {
+    $isRedis && cacheNumbersAsRedisDoes();
     threadRunner('runner-1', availableGb: 4);
     $stopped = runningOn('runner-1', ['sandbox_state' => ThreadSandboxState::Stopped]);
     $idle = [idleOn('runner-1', 9), idleOn('runner-1', 8), idleOn('runner-1', 7)];
@@ -731,7 +732,7 @@ test('on a runner one sandbox stops for memory, and the next one only after a ne
     $this->travel(5)->seconds();
     runnerReading('runner-1', availableGb: 12);
     expect($sandbox->takePlace($stopped))->toBeTrue()->and($states())->toBe(['stopped', 'stopped', 'paused']);
-});
+})->with(['another cache' => false, 'a Redis cache' => true]);
 
 test('the line is asked again soon after a stop for memory on a runner, and after no other stop', function (?string $server, int $availableGb, int $asked): void {
     threadRunner('runner-1', availableGb: $availableGb);

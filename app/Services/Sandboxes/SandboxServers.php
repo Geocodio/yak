@@ -199,9 +199,7 @@ class SandboxServers
     /** Null when the cache holds none, or fails. */
     public function answeredAt(string $server): ?int
     {
-        $answeredAt = rescue(fn (): mixed => Cache::get(self::answeredKey($server)));
-
-        return is_int($answeredAt) ? $answeredAt : null;
+        return $this->cachedTime(self::answeredKey($server));
     }
 
     public static function silentSinceKey(string $server): string
@@ -215,9 +213,15 @@ class SandboxServers
      */
     public function silentSince(string $server): ?int
     {
-        $since = rescue(fn (): mixed => Cache::get(self::silentSinceKey($server)));
+        return $this->cachedTime(self::silentSinceKey($server));
+    }
 
-        return is_int($since) ? $since : null;
+    /** A Redis cache gives a number back as a string. */
+    private function cachedTime(string $key): ?int
+    {
+        $time = rescue(fn (): mixed => Cache::get($key));
+
+        return is_numeric($time) ? (int) $time : null;
     }
 
     /** The sync calls it at each look without an answer. After a gap in its own looks the count starts again. */
