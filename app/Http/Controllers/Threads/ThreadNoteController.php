@@ -38,7 +38,7 @@ class ThreadNoteController extends Controller
 
     public function sendNow(SendThreadNotesRequest $request, Thread $thread, ThreadNote $note, ThreadNotes $notes): JsonResponse
     {
-        return response()->json($notes->send($thread, $request->user() ?? abort(401), (string) $request->validated('send_key'), $note)->toArray());
+        return response()->json($notes->send($thread, $request->user() ?? abort(401), (string) $request->validated('send_key'), [$note->id])->toArray());
     }
 
     public function update(UpdateThreadNoteRequest $request, Thread $thread, ThreadNote $note, ThreadNotes $notes): JsonResponse

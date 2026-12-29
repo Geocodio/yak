@@ -109,6 +109,15 @@ final class SpeakerLine
     }
 
     /**
+     * A prompt that Yak sent before, for use inside a new one: its speaker lines become plain sentences, such as
+     * `Request from Alice:`. As they were, {@see neutralise()} would make them look forged.
+     */
+    public static function quoted(string $prompt): string
+    {
+        return (string) preg_replace_callback('/^\[Yak: ([^\]\r\n]+)\]$/m', fn (array $line): string => ucfirst(rtrim($line[1], '.')) . ':', $prompt);
+    }
+
+    /**
      * Text that Claude wrote in another thread for a person: the line says that nobody approves anything with it.
      */
     public static function fromAgent(?string $personName, string $text): string

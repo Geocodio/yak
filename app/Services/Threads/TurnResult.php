@@ -23,8 +23,9 @@ final class TurnResult
         $event = $run->last_result_event;
         $result = self::fromEvent($event, (int) $run->assistant_turns, $durationMs, (float) $run->recorded_cost_usd);
 
-        // The result line of a session that never started has no text, so what Yak recorded about its runner says why.
-        if ($run->runner_failure !== null && (! is_array($event) || isset($event['startup_failure_reason']))) {
+        // A session that never started has a result line without text, and any other error line holds the raw words of the
+        // API: what Yak recorded about its runner says why in plain words.
+        if ($run->runner_failure !== null && (! is_array($event) || isset($event['startup_failure_reason']) || ($event['is_error'] ?? false) === true)) {
             return $result->stoppedBy(
                 new TaskStop(StopKind::YakStopped, $run->runner_failure['summary'], $run->runner_failure['detail']),
                 $run->runner_failure['category'],
