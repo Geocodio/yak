@@ -135,7 +135,7 @@ Each deployment's page has a timestamped activity log. Every command Yak runs in
 A running copy is a sandbox with the code of a pull request for one reviewer. It opens at a case that shows the change, with made-up data that Yak prepared. The review page shows it. Until that page exists, this is off: turn it on with `YAK_REVIEW_APP_ENABLED=true`.
 
 - **One copy per person.** Two people who review the same pull request never see each other's data. The address of a copy opens only for its own person.
-- **The same start as a branch deployment.** A copy uses the repository's template and `.yak/preview.yml`, and gets no more access than a branch deployment. It keeps its mail inside the sandbox.
+- **The same start as a branch deployment.** A copy uses the repository's template and `.yak/preview.yml`, and gets no more access than a branch deployment. Yak is told to keep mail inside the sandbox, and shows a mail as a case of its own. There is no separate mailbox page.
 - **Before and after.** "Before" is a second copy with the code of the base branch and the same data. It starts at the first click.
 - **New commits change nothing by themselves.** The page offers "Update my copy".
 - **Life.** A copy starts when the review opens, sleeps after 15 minutes without use, and is removed after 24 hours without use or when the pull request closes. When every place is taken, a copy that nobody used for 3 minutes goes to sleep. When all are in use, the new one waits and starts by itself.
