@@ -96,20 +96,18 @@ class LinearProjectFollower
         // The question to the owner was about a place where the ticket is no longer.
         ProjectMove::query()->where('thread_id', $root->id)->where('state', ProjectMoveState::Asking)->update(['state' => ProjectMoveState::Overtaken]);
 
-        if ($linear === null) {
-            // A thread that a person put in another project stays there.
-            if (! $row->is_project_unread && $row->linear_project_id !== null && $root->currentProject()?->linear_project_id === $row->linear_project_id) {
-                $this->moves->follow($root, null, null, $mover, $row->identifier);
-            }
+        $target = $linear === null ? null : Project::query()->where('linear_project_id', $linear->id)->first();
+
+        // A project that is over, or that not everyone in Linear can see, never becomes a project of Yak by itself.
+        if ($target !== null || $linear?->isUsable() === true) {
+            $this->moves->follow($root, $target, $target === null ? $linear : null, $mover, $row->identifier, $row->is_project_unread);
 
             return;
         }
 
-        $target = Project::query()->where('linear_project_id', $linear->id)->first();
-
-        // A project that is over, or that not everyone in Linear can see, never becomes a project of Yak by itself.
-        if ($target !== null || $linear->isUsable()) {
-            $this->moves->follow($root, $target, $target === null ? $linear : null, $mover, $row->identifier, $row->is_project_unread);
+        // The ticket has left for a place that Yak does not follow, so its thread leaves too. One that a person put in another project stays there.
+        if (! $row->is_project_unread && $row->linear_project_id !== null && $root->currentProject()?->linear_project_id === $row->linear_project_id) {
+            $this->moves->follow($root, null, null, $mover, $row->identifier);
         }
     }
 

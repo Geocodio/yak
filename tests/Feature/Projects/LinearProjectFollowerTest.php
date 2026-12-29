@@ -92,6 +92,23 @@ it('joins the project of its ticket and follows when the ticket moves', function
     expect($this->thread->refresh()->project_id)->toBeNull();
 });
 
+it('leaves the project when its ticket goes to a Linear project that Yak does not follow', function (string $status, string $visibility): void {
+    linearHas('eng-1', 'lin-search');
+    addTicket($this->thread, 'eng-1');
+
+    linearHas('eng-1', 'lin-other', status: $status, visibility: $visibility);
+    linearSaysMoved('eng-1');
+
+    expect($this->thread->refresh()->project_id)->toBeNull()
+        ->and(Project::query()->where('linear_project_id', 'lin-other')->exists())->toBeFalse();
+})->with(['completed' => ['completed', 'public'], 'private' => ['started', 'private']]);
+
+it('keeps a ticket when the queue is down', function (): void {
+    Queue::shouldReceive('connection')->andThrow(new RuntimeException('The queue is down.'));
+
+    expect(addTicket($this->thread, 'eng-1')->exists)->toBeTrue();
+});
+
 it('leaves a thread where a person put it when an old event arrives', function (): void {
     linearHas('eng-1', 'lin-search');
     addTicket($this->thread, 'eng-1');
