@@ -153,4 +153,4 @@ blender -b -P mascot_clips.py -- /tmp/clips walk --gpu --samples 32
 
 Add `--size 640x360 --samples 12 --step 3` for a quick draft, or `--frames 40,60` to render a range. Frames that already exist are skipped, so a crashed render resumes where it stopped. The intake logos in `source/clips/intake/` come from Simple Icons and lucide-static.
 
-The clips `review_*` (a stamp and a barrier) and `herd_*` (one yak for each kind of automation) render the same way. `source/encode_review_clips.sh` and `source/encode_herd_clips.py` encode them.
+The clips `review_*` (a stamp and a barrier) and `herd_*` (one yak for each kind of automation) render the same way. `source/encode_review_clips.sh` and `source/encode_herd_clips.py` encode them. The app no longer uses either: the review card and the automations draw the 2D character live.

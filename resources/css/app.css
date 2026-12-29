@@ -37,6 +37,8 @@
 :root {
     --brand: light-dark(#4a6580, #7f9cb4);
     --brand-soft: light-dark(rgba(74, 101, 128, 0.12), rgba(127, 156, 180, 0.16));
+    /* A thread of Yak's wool: the deep slate of the drawn character, and its base in the dark. */
+    --wool: light-dark(#6c8aa3, #7f9cb4);
 }
 
 /*
@@ -354,82 +356,56 @@
     }
 }
 
-/* The card of a clean review: the words at the left, the scene at the right, and Merge where the closed barrier was. */
-.review-card {
-    height: 68px;
-}
+/* The card of a clean review: a wool thread goes round it from Yak and back, one part per check. Lengths are in percent of the thread. */
+.review-thread {
+    fill: none;
+    stroke-linecap: round;
+    stroke-width: 2.25;
 
-.review-card-words {
-    position: absolute;
-    inset: 0 270px 0 16px;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    line-height: 1.45;
-}
-
-.review-scene {
-    position: absolute;
-    top: -84px;
-    right: 7px;
-    width: 256px;
-    height: 164px;
-    pointer-events: none;
-    user-select: none;
-}
-
-.review-scene > img,
-.review-scene > video {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-}
-
-/* Where the stamp touches the ground of the scene. */
-.review-scene-ink {
-    position: absolute;
-    top: 137px;
-    left: 107px;
-    width: 48px;
-    height: 25px;
-    color: var(--color-ok);
-    translate: -50% -50%;
-    rotate: -5deg;
-}
-
-.review-card-merge {
-    position: absolute;
-    top: 33px;
-    right: 14px;
-    width: 58px;
-    height: 28px;
-    padding: 0;
-    translate: 0 -50%;
-}
-
-@media (width < 640px) {
-    .review-card {
-        height: 122px;
+    .review-thread-track {
+        stroke: color-mix(in oklab, var(--color-muted) 55%, var(--color-panel));
+        stroke-width: 1.4;
+        stroke-dasharray: 0.1 4;
     }
 
-    .review-card-words {
-        inset: 64px 16px 4px;
+    .review-thread-part {
+        stroke: var(--wool);
+        stroke-dasharray: 0 var(--from) var(--drawn) 200;
+
+        &[data-state='waiting'],
+        &[data-state='running'],
+        &[data-state='failed'] {
+            opacity: 0;
+        }
     }
 
-    .review-card-merge {
-        right: 10px;
-        height: 44px;
+    .review-thread-failed {
+        stroke: var(--color-fail);
+        /* The two ends of a snapped thread, on both sides of the cross. */
+        stroke-dasharray: 0 calc(var(--middle) - 4.5) 3.5 2 3.5 200;
+    }
+
+    .review-thread-running {
+        stroke: var(--wool);
+        stroke-dasharray: 3 200;
+        opacity: 0;
     }
 }
 
-@keyframes review-card-hit {
-    25% {
-        translate: 0 3px;
+@keyframes review-thread-run {
+    from {
+        stroke-dashoffset: calc(-1 * var(--from));
+        opacity: 0;
     }
 
-    60% {
-        translate: 0 -1px;
+    15%,
+    85% {
+        opacity: 1;
+    }
+
+    to {
+        stroke-dashoffset: calc(3 - var(--from) - var(--length));
+        opacity: 0;
     }
 }
 
@@ -460,8 +436,18 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-    .review-card-hit {
-        animation: review-card-hit 360ms cubic-bezier(0.2, 0.8, 0.3, 1);
+    .review-thread-part {
+        transition: stroke-dasharray 400ms cubic-bezier(0.3, 0.8, 0.3, 1);
+    }
+
+    @starting-style {
+        .review-thread-new .review-thread-part {
+            stroke-dasharray: 0 var(--from) 0 200;
+        }
+    }
+
+    .review-thread-running {
+        animation: review-thread-run 1.5s linear infinite;
     }
 
     .review-card-merge {

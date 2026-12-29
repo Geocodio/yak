@@ -6,7 +6,7 @@ type YakVariation = { title: string; use: string; pose: YakPose; parts: { on: st
 
 declare class YakDrawing {
     static COLOURS: Record<YakColour, [light: string, base: string, deep: string]>;
-    constructor(svg: SVGSVGElement, options?: { quiet?: boolean });
+    constructor(svg: SVGSVGElement, options?: { quiet?: boolean; still?: boolean });
     mood(mood: YakMood): void;
     pose(pose: YakPose): void;
     dress(parts?: YakVariation['parts']): void;

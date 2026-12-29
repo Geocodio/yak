@@ -501,7 +501,7 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
                     // The newest clean review is a card; every other review is one line of history.
                     const card = reviewCards.get(event.key);
 
-                    return card === undefined ? <ReviewEventLine key={event.key} event={event} isOnlyPullRequest={isOnlyPullRequest} /> : <ReviewResultCard key={event.key} {...card} threadId={threadId} canDrive={!readonly} />;
+                    return card === undefined ? <ReviewEventLine key={event.key} event={event} isOnlyPullRequest={isOnlyPullRequest} /> : <ReviewResultCard key={event.key} eventKey={event.key} {...card} threadId={threadId} canDrive={!readonly} />;
                 }
                 default:
                     return <ReviewEventLine key={event.key} event={event} isOnlyPullRequest={isOnlyPullRequest} />;
