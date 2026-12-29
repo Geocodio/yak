@@ -45,3 +45,15 @@ test('a question of another pull request is read for once, a known one every tim
     const asked = new Set();
     assert.deepEqual([9, 9, 1, 1].map((id) => isWorthReading(id, [{ id: 1 }], asked)), [true, false, true, true]);
 });
+
+test('a comment from an answer loads nothing and links nowhere', () => {
+    const answer = [
+        '![x](https://evil.example/?code=1) [here](https://evil.example/a_(b)) <https://evil.example> www.evil.example',
+        '<img src="https://evil.example/a"> <a href=//evil.example>go</a> ![y][ref] ![z](//evil.example/z)',
+        '[ref]: https&#58;//evil.example',
+    ].join('\n');
+    const comment = commentFrom(answer);
+
+    assert.doesNotMatch(comment, /!\[|\]\(|\]:|\]\[|<img|<a |:\/\/|&#|www\.evil/);
+    assert.match(comment, /x here/);
+});

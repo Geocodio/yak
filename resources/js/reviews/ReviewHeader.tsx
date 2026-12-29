@@ -63,7 +63,8 @@ function Checks({ checks }: { checks: ReviewCheck[] }) {
     const [isOpen, setIsOpen] = useState(false);
     const askWhy = (name: string) => {
         setIsOpen(false);
-        ask({ place: 'all', quote: `Check: ${name}` }, `Why does the check "${name}" fail?`);
+        // The name comes from the pull request, so it goes as quoted words and never as part of the question.
+        ask({ place: 'all', quote: `Check: ${name}` }, 'Why does this check fail?');
     };
 
     return (

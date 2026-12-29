@@ -9,6 +9,25 @@ export const readyQuestions = (place: string): string[] => (place === 'all' ? WH
 /** A link to a place. A path can hold parentheses, such as `app/(auth)/page.tsx`. */
 const SOURCE_LINK = /\[((?:[^[\]]|\[[^\]]*\])*)\]\(#(?:code|pr|issue):(?:[^()]|\([^()]*\))*\)/g;
 
+/**
+ * Takes away what loads or links something on GitHub. An answer can repeat text of the pull request, and an image in a
+ * comment would send what its address holds to another server.
+ */
+function withoutLinks(text: string): string {
+    return (
+        text
+            .replace(/<\/?(?:img|a|picture|source|video|audio)\b[^>]*>/gi, '')
+            .replace(/!?\[((?:[^[\]]|\[[^\]]*\])*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
+            // What is left of a link or image in any other shape, such as one by reference, stops being one.
+            .replace(/!\[/g, '[')
+            .replace(/\](?=[(:[])/g, '] ')
+            .replaceAll('://', ':/\u200B/')
+            // An entity can stand for any character of an address.
+            .replaceAll('&#', '&\u200B#')
+            .replace(/\bwww\./gi, 'www\u200B.')
+    );
+}
+
 /** A comment from an answer: without its last line when that line holds only its sources, and without links. */
 export function commentFrom(answer: string): string {
     const lines = answer.trim().split('\n');
@@ -19,7 +38,7 @@ export function commentFrom(answer: string): string {
         lines.pop();
     }
 
-    return lines.join('\n').replace(SOURCE_LINK, '$1').trim();
+    return withoutLinks(lines.join('\n').replace(SOURCE_LINK, '$1')).trim();
 }
 
 /**
