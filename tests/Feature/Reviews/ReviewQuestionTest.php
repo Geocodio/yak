@@ -145,6 +145,8 @@ test('code is read at the head of the pull request, in its own sandbox', functio
     }]);
     askReviewQuestion($this);
     $session = askSessionOf($this->person);
+    // Made before Claude asks for it, for the same commit.
+    Queue::assertPushed(PrepareAskSandboxJob::class, fn (PrepareAskSandboxJob $job): bool => $job->pullRequest === 7 && $job->headSha === 'aaa111');
     askClaudeSays($session, ['type' => 'yak.tool_call', 'call_id' => 'c2', 'tool' => 'run_in_repository', 'input' => ['command' => 'ls', 'repository' => 'acme/other']]);
     $job = Queue::pushed(AnswerAskToolCallJob::class)->last();
     $job->setJob(Mockery::mock(Job::class)->shouldIgnoreMissing());
@@ -243,6 +245,18 @@ test('a question that waits for a place reads nothing outside until there is one
     $question = askReviewQuestion($this);
 
     expect($question->state)->toBe(AskMessageState::Waiting)->and($question->activity)->toBe('Waiting for a free place');
+});
+
+test('a question takes the place of a session that nobody asks anything', function (): void {
+    config(['yak.ask.sessions' => 1]);
+    $other = User::factory()->create();
+    askYak($other, 'What is new?');
+    $quiet = askSessionOf($other);
+    askClaudeSays($quiet, askClaudeAnswers('Nothing.'));
+
+    $question = askReviewQuestion($this);
+
+    expect($question->state)->toBe(AskMessageState::Running)->and($quiet->refresh()->ended_at)->not->toBeNull();
 });
 
 test('a pull request that Yak cannot read fails its question and lets the next one go', function (): void {
