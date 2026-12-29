@@ -11,6 +11,8 @@ test.describe('all projects', () => {
 
         await search.fill('Gift cards');
         await page.getByRole('button', { name: 'New project "Gift cards"' }).click();
+        // In the dialog the fields stand below each other, and the name keeps the height of a field.
+        await expect(page.getByTestId('project-name')).toHaveCSS('height', '40px');
         await page.getByTestId('project-create').click();
         expect((await yak.waitForSent('POST', '/projects')).body).toMatchObject({ name: 'Gift cards' });
     });

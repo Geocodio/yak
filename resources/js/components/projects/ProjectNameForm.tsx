@@ -1,4 +1,4 @@
-import { Button, Dialog, TextInput } from '@geocodio/console-ui';
+import { Button, Dialog, TextInput, cn } from '@geocodio/console-ui';
 import { useForm } from '@inertiajs/react';
 import { Users } from 'lucide-react';
 import { useId, type FormEvent } from 'react';
@@ -42,7 +42,7 @@ export function ProjectNameForm({ initialName = '', threadId, initialError, subm
                     autoComplete="off"
                     aria-invalid={error !== undefined}
                     aria-describedby={error === undefined ? undefined : `${id}-error`}
-                    className="h-10 min-w-0 shrink-0 text-[14px] sm:flex-1 max-sm:text-[16px]"
+                    className={cn('h-10 min-w-0 shrink-0 text-[14px] max-sm:text-[16px]', hasLabel && 'sm:flex-1')}
                     data-testid="project-name"
                 />
                 {hasLabel && <Button type="submit" variant="secondary" pending={processing} disabled={data.name.trim() === ''} className="h-10" data-testid="project-create">{submitLabel}</Button>}
