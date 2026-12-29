@@ -26,6 +26,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Filesystem\LocalFilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -136,6 +137,19 @@ pest()
             ->toBe([], 'The code sent requests that have no fake answer. Add them to Http::fake().');
     })
     ->in(...rewrittenTestFolders('Feature'));
+
+// Unit tests have no app to clean up after them, and the next test of the process can be of an area that needs the real clock.
+pest()
+    ->beforeEach(function (): void {
+        freezeTestClock();
+        Sleep::fake(syncWithCarbon: true);
+    })
+    ->afterEach(function (): void {
+        Sleep::fake(false);
+        Carbon::setTestNow();
+        CarbonImmutable::setTestNow();
+    })
+    ->in(...rewrittenTestFolders('Unit'));
 
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)

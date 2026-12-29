@@ -30,7 +30,7 @@ function brokenTestRules(array $folders, array $rules): array
 
 it('keeps slow and unsteady patterns out of rewritten tests', function (): void {
     expect(brokenTestRules([...rewrittenTestFolders('Feature'), ...rewrittenTestFolders('Unit')], [
-        '/(?<![\w>:$])(?:u?sleep|time_nanosleep)\(/' => 'sleeps. Move the clock with $this->travel() instead.',
+        '/(?<![\w>:$])(?:u?sleep|time_nanosleep)\(/' => 'sleeps. Move the clock with $this->travel() instead, or with freezeTestClock() in a unit test.',
         '/(?<![\w>:$])(?:time|microtime|hrtime|date)\(|new \\\\?DateTime(?:Immutable)?(?:\(\)|;)/' => 'reads the real clock. Use now(), which stands still at TEST_NOW.',
         '/allowStrayRequests\(|Http::swap\(/' => 'lets requests reach the network. Fake the answer with Http::fake() instead.',
     ]))->toBe([]);

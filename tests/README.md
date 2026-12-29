@@ -6,7 +6,7 @@ A test is worth keeping when it fails because the behavior changed, and for no o
 
 `tests/Unit/TestRulesTest.php` checks the first five rules in every folder that is not in `tests/Harness/old-areas.php`. A new folder follows them from the start.
 
-1. **Time stands still.** Each test starts at `TEST_NOW`. Move the clock with `$this->travel()`. Never read the real clock.
+1. **Time stands still.** Each test starts at `TEST_NOW`. Move the clock with `$this->travel()`, or with `freezeTestClock(now()->addHour())` in a unit test. Never read the real clock.
 2. **Nothing sleeps.** `Sleep` is faked and moves the test clock.
 3. **Nothing reaches the network.** A request without a fake answer fails the test. Do not swap the HTTP client for a new one: that removes the block.
 4. **Unit tests have no app.** Starting the app costs 25 ms, a plain test 0.2 ms. Logic that takes values and returns values belongs in `tests/Unit`.

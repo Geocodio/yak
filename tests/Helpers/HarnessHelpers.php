@@ -6,10 +6,10 @@ use Illuminate\Support\Carbon;
 /** The moment at which every test of a rewritten area starts: a Wednesday, far from the edge of a day, a month or a clock change. */
 const TEST_NOW = '2026-03-11 10:00:00 UTC';
 
-/** Stops now() at TEST_NOW, or at the moment that tests/Harness/diagnose.php asks for. Laravel lets it go after the test. */
-function freezeTestClock(): void
+/** Stops now() at the given moment, else at the one that tests/Harness/diagnose.php asks for, else at TEST_NOW. */
+function freezeTestClock(?DateTimeInterface $moment = null): void
 {
-    $moment = getenv('YAK_TEST_NOW') ?: TEST_NOW;
+    $moment ??= getenv('YAK_TEST_NOW') ?: TEST_NOW;
     Carbon::setTestNow($moment);
     CarbonImmutable::setTestNow($moment);
 }
