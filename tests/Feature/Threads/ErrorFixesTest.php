@@ -111,6 +111,12 @@ test('an error that still waits for somebody after days does not count as nothin
     'a question of a sub-thread' => [fn (Thread $thread) => Thread::factory()->child($thread)->create(['open_questions' => [['id' => 'q1', 'userId' => null, 'runId' => null, 'questions' => [['text' => 'Which address?', 'options' => []]]]]])],
 ]);
 
+test('an error that Yak paused after a long run needs a look, also when it is fresh', function (int $days) {
+    $thread = errorThread(['created_at' => now()->subDays($days), 'last_activity_at' => now()->subDays($days)], turn: TurnState::StoppedByGuard);
+
+    expect(errorSections($this->jane))->toBe([$thread->public_id => 'look']);
+})->with(['today' => 0, 'days ago' => 3]);
+
 test('an error whose last turn failed after the work was done still needs a look after days', function (TurnState $turn, array $run) {
     $thread = errorThread(turn: $turn);
     TaskRun::query()->where('thread_id', $thread->id)->sole()->update($run);

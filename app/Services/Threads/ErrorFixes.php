@@ -12,6 +12,7 @@ use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSource;
 use App\Enums\ThreadState;
 use App\Enums\ThreadVisibility;
+use App\Enums\TurnState;
 use App\Models\StackThreadMessage;
 use App\Models\StepHold;
 use App\Models\Thread;
@@ -107,6 +108,7 @@ final class ErrorFixes
             array_diff($pullRequestStates, ['merged', 'closed']) !== [] => ErrorFixSection::Ready,
             in_array($state, [ThreadState::Working, ThreadState::ChecksRunning], true) || $thread->owner_side === ThreadOwnerSide::Device => ErrorFixSection::Working,
             $row['needsYouReason'] !== null || $row['isFailed'] || $row['status'] === ThreadListStatus::Blocked->value,
+            $row['lastTurnState'] === TurnState::StoppedByGuard,
             filled($thread->remaining_work) || $thread->unpushed_commits_error !== null,
             $thread->repositories->contains(fn (ThreadRepository $repository): bool => $repository->hasPushWithoutPullRequest()) => ErrorFixSection::Look,
             $thread->getAttribute('latest_run_id') === null && $thread->created_at?->greaterThan(now()->subDay()) === true => ErrorFixSection::Working,
