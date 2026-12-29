@@ -104,8 +104,6 @@ export type OpenQuestion = {
 export type WaitingForPlace = {
     place: number;
     total: number;
-    since: string;
-    running: { title: string | null; seconds: number }[];
     canRunNext: boolean;
     isNext: boolean;
 };

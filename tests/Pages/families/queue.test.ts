@@ -12,9 +12,7 @@ test('shows who Claude works for and the next requests by name, with the account
     await expect(page.getByTestId('thread-queue-working')).toContainText('Working for');
     await expect(page.getByTestId('thread-queue-working')).toContainText('Priya');
     await expect(page.getByTestId('thread-queue-working')).toContainText('Add the export');
-    await expect(page.getByTestId(`queued-message-${first}`)).toContainText('Next');
-    await expect(page.getByTestId(`queued-message-author-${first}`)).toContainText('Jonas');
-    await expect(page.getByTestId(`queued-message-author-${second}`)).toContainText('Sam');
+    await expect(page.getByTestId('thread-queued-messages')).toContainText(/Jonas.*Queued.*Sam.*Queued/);
     await expect(page.getByTestId('thread-queue-account')).toContainText("Runs on Priya's Claude account. Requests from everyone use it.");
     await expect(page.getByTestId(`queued-message-up-${first}`)).toHaveCount(0);
     await expect(page.getByTestId(`queued-message-up-${second}`)).toBeVisible();
@@ -72,10 +70,9 @@ test('shows a person alone neutral rows, no stored pause after a stop, and Resum
     await yak.open('thread/families/queue-solo');
 
     await expect(page.getByTestId('thread-queued-messages')).toContainText('Then the docs');
-    await expect(page.getByTestId('thread-queued-messages')).toContainText('Next');
+    await expect(page.getByTestId('thread-queued-messages')).toContainText('Queued');
     await expect(page.getByTestId('thread-queue-working')).toHaveCount(0);
     await expect(page.getByTestId('thread-queue-account')).toHaveCount(0);
-    await expect(page.locator('[data-testid^="queued-message-author-"]')).toHaveCount(0);
     await expect(page.locator('[data-testid^="queued-message-up-"]')).toHaveCount(0);
 });
 
@@ -117,4 +114,21 @@ test('resumes again after a second stop in the same visit', async ({ yak, page }
         await expect(page.getByTestId('thread-queue-paused')).toHaveCount(0);
         await expect(page.getByTestId('thread-queue-working')).toBeVisible();
     }
+});
+
+test('shows the sub-thread board once beside waiting messages', async ({ yak, page }) => {
+    const [waiting] = savedPage('thread/families/queue-solo').props.queuedMessages;
+    await yak.open('thread/families/board', (props) => {
+        props.board!.anchorSequence = null;
+        props.composer.state = 'working';
+        props.queuedMessages = [waiting];
+    });
+    await expect(page.getByTestId('thread-board')).toHaveCount(1);
+
+    await page.getByTestId('thread-composer-input').fill('Then the docs page');
+    await page.getByTestId('thread-send').click();
+    await yak.waitForSent('POST', '/threads/thread01/messages');
+    await expect(page.getByTestId('queued-message-arriving')).toHaveCount(0);
+    await expect(page.getByTestId('thread-queued-messages')).toHaveCount(1);
+    await expect(page.getByTestId('thread-board')).toHaveCount(1);
 });

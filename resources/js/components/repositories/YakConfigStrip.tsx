@@ -162,7 +162,10 @@ export function YakConfigStrip({ config, canEdit, slug, branch, setupDone, confi
 
     const invalidFiles = config.files.filter((file) => !file.valid);
 
-    if (config.files.length === 0 && config.configPullRequest) {
+    // A valid file with only agent instructions, such as a review rule, holds no settings: they can still move.
+    const canMigrate = config.files.every((file) => file.name === 'AGENTS.md' && file.valid);
+
+    if (canMigrate && config.configPullRequest) {
         const pullRequest = config.configPullRequest;
 
         return (
@@ -205,7 +208,7 @@ export function YakConfigStrip({ config, canEdit, slug, branch, setupDone, confi
         );
     }
 
-    if (config.files.length === 0) {
+    if (config.files.length === 0 || (canMigrate && setupDone)) {
         const migrate = () => action.run('config-migrate', 'post', repos.config.migrate.url(slug));
         const isMigrating = migrateRun?.status === 'pending' || action.isPending('config-migrate');
         const migratedPullRequest = migrateRun?.status === 'done' ? (migrateRun.result as { number?: number; url?: string } | null) : null;

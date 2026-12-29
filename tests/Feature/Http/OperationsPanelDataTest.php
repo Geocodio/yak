@@ -10,12 +10,14 @@ use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(fn () => $this->withoutVite());
 
-test('the operations panel is shared on operations pages and null elsewhere', function () {
+test('the live counts are shared on the pages of Settings and null elsewhere', function () {
     $user = User::factory()->create(['has_seen_setup_card_at' => now()]);
 
     $this->actingAs($user)->get(route('repos'))
         ->assertInertia(fn (Assert $page) => $page->has('operationsPanel.counts')->missing('operationsPanel.repositories'));
-    $this->actingAs($user)->get(route('threads.log'))
+    $this->actingAs($user)->get(route('profile.edit'))
+        ->assertInertia(fn (Assert $page) => $page->has('operationsPanel.counts'));
+    $this->actingAs($user)->get(route('changelog'))
         ->assertInertia(fn (Assert $page) => $page->where('operationsPanel', null));
 });
 

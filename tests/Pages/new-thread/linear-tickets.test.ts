@@ -1,5 +1,6 @@
 import type { Page } from 'playwright/test';
 import type { LinearTicketsData } from '@/types/linear';
+import { boxOf } from '../phone/helpers.ts';
 import { expect, test, type Yak } from '../support/yak.ts';
 
 type Props = { linearTickets: LinearTicketsData };
@@ -104,6 +105,24 @@ test('starts a thread for a ticket without a word, in the repository of the last
 
     const { body } = await yak.waitForSent('POST', '/threads');
     expect(body).toMatchObject({ linear_issue: 'ENG-244', repo: 'acme/app' });
+});
+
+test('a ticket of another repository drops the account picked by hand', async ({ yak, page }) => {
+    await yak.open('new-thread/linear', (props) => {
+        const [main] = props.picker.accounts;
+        props.picker.accounts = [{ ...main, id: 1, name: 'Main' }, { ...main, id: 2, name: 'Spare' }];
+        props.defaultRepo = 'acme/site';
+    });
+    await page.setViewportSize(wide);
+    const account = page.getByRole('button', { name: 'Claude account' });
+    await account.click();
+    await page.getByRole('menuitemcheckbox', { name: 'Spare', exact: true }).click();
+    await expect(account).toContainText('Spare');
+
+    await page.getByRole('button', { name: 'Start a thread for ENG-244' }).click();
+
+    await expect(page.getByTestId('start-thread-repo')).toContainText('app');
+    await expect(account).toContainText('Main');
 });
 
 test('asks for a repository when the team is new to the person, and gives the old one back', async ({ yak, page }) => {
@@ -347,8 +366,35 @@ test('the new-thread sheet of a phone leads to the tickets', async ({ yak, page 
         home.newThread = { repos, picker, defaultRepo, defaultVisibility, lastPicks: null, hasLinear: true };
     });
     await page.getByRole('button', { name: 'New thread' }).first().click();
+    yak.serve('new-thread/linear');
     await page.getByTestId('new-thread-linear').click();
 
-    await expect(page.getByTestId('linear-tickets')).toBeVisible();
+    // The tickets stand below the composer, so the button lands on them, and no keyboard covers them.
+    await expect(ticket(page, 'ENG-244')).toBeInViewport();
     await expect(page.getByTestId('new-thread-dialog')).toHaveCount(0);
+    await expect(page.getByTestId('start-thread-description')).not.toBeFocused();
 });
+
+for (const [where, viewport] of [['on a phone', { width: 382, height: 678 }], ['beside the composer', wide]] as const) {
+    test(`the cycle line ${where} shows a short name whole, and a long one leaves room for the team filter`, async ({ yak, page }) => {
+        const name = (label: string) => page.getByTestId('linear-cycle').getByText(label, { exact: true });
+        const isCut = (label: string) => name(label).evaluate((element) => element.scrollWidth > element.clientWidth);
+        await page.setViewportSize(viewport);
+        await yak.open('new-thread/linear');
+        await expect(name('Cycle 9')).toBeVisible();
+        expect(await isCut('Cycle 9')).toBe(false);
+
+        const long = 'Billing migration and invoice cleanup sprint';
+        await yak.open('new-thread/linear', (props: Props) => {
+            for (const team of props.linearTickets.fetched.data?.teams ?? []) {
+                if (team.active !== null) {
+                    team.active.label = long;
+                }
+            }
+        });
+        await expect(name(long)).toBeVisible();
+        expect(await isCut(long)).toBe(true);
+        const [line, filter] = [await boxOf(page.getByTestId('linear-cycle')), await boxOf(page.getByRole('button', { name: 'Linear team: all my teams' }))];
+        expect(filter.x + filter.width).toBeLessThanOrEqual(line.x + line.width);
+    });
+}

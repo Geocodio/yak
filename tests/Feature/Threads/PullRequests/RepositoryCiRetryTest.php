@@ -6,6 +6,7 @@ use App\Enums\ThreadVisibility;
 use App\Jobs\SendNotificationJob;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
+use App\Models\CiFailureClaim;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\StepHold;
@@ -104,6 +105,22 @@ it('resets only the failing repo and starts a turn naming it', function () {
     expect($commands)->toHaveCount(1)
         ->and($commands->first())->toContain("cd '/workspace/web'")->toContain("reset --hard origin/'yak/x'")
         ->and($commands->first())->not->toContain('cd /workspace &&');
+});
+
+it('tells the fix turn to leave a check alone that another thread fixes', function () {
+    [$thread, , $extra] = ciRetryThread();
+    $extra->update(['ci_checks' => [['name' => 'Security Audit', 'state' => 'failing', 'testClasses' => []], ['name' => 'Lint', 'state' => 'failing', 'testClasses' => []]]]);
+    $fix = YakTask::factory()->create(['repo' => 'acme/web', 'source' => 'ci-failure', 'pr_url' => 'https://github.com/acme/web/pull/9', 'thread_id' => Thread::factory()]);
+    CiFailureClaim::factory()->create(['repo' => 'acme/web', 'job_name' => 'Security Audit', 'yak_task_id' => $fix->id]);
+    $sandbox = $this->mock(ThreadSandbox::class);
+    $sandbox->shouldReceive('ensureAwake')->andReturn(SandboxWake::ready());
+    $turns = $this->mock(ThreadTurns::class);
+    $turns->shouldReceive('start')->once()->withArgs(fn ($task, $prompt) => str_contains($prompt, 'Leave them alone') && str_contains($prompt, 'Security Audit: fixed in https://github.com/acme/web/pull/9'));
+    $sandboxes = new FakeSandboxManager;
+    $sandboxes->create($thread);
+    $sandboxes->start($thread);
+
+    (new RetryRepositoryCiJob($extra->id, 'lint failed'))->handle($turns, $sandbox, $sandboxes);
 });
 
 it('waits while another turn runs so two repos retry one after the other', function () {

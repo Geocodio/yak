@@ -8,6 +8,7 @@ use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
 use App\Models\User;
 use App\Services\RepositoryConfigParser;
+use App\Services\TestFailureParser;
 use App\Support\ReviewWording;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
@@ -19,6 +20,11 @@ use Illuminate\Support\Facades\Log;
 
 class AppService
 {
+    /** Enough lines of a job log to hold every failed test of a run. */
+    public const int FULL_LOG_LINES = 5000;
+
+    private const int EXCERPT_LINES = 80;
+
     private const TOKEN_BUFFER_SECONDS = 300;
 
     /** An installation's accepted permissions change only when an owner accepts or removes one, so a short cache keeps each message from asking again. */
@@ -872,10 +878,20 @@ class AppService
             }
 
             if (($run['app']['slug'] ?? null) === 'github-actions') {
-                $excerpt = $this->getJobLogExcerpt($installationId, $repoSlug, (int) $run['id']);
+                $log = $this->getJobLogExcerpt($installationId, $repoSlug, (int) $run['id'], self::FULL_LOG_LINES);
 
-                if ($excerpt !== null) {
+                if ($log !== null) {
+                    $excerpt = implode("\n", array_slice(explode("\n", $log), -self::EXCERPT_LINES));
+                    $failed = fn (string $text): array => array_column(app(TestFailureParser::class)->parse($text), 'test');
+                    // A long run prints its first failures far above the excerpt, and whoever compares failures needs every name.
+                    $earlier = array_unique(array_diff($failed($log), $failed($excerpt)));
+
                     $parts[] = "Job log excerpt:\n\n{$excerpt}";
+
+                    // After the excerpt, because a prompt cuts a long output at its end and the error matters more.
+                    if ($earlier !== []) {
+                        $parts[] = "Failed earlier in the log:\n\n" . implode("\n", array_map(fn (string $test): string => "   FAILED  {$test}", $earlier));
+                    }
                 }
             }
 
@@ -983,7 +999,7 @@ class AppService
      * push the useful output away from the end of the log. Each line's
      * timestamp prefix is dropped to save prompt space.
      */
-    public function getJobLogExcerpt(int $installationId, string $repoSlug, int $jobId, int $maxLines = 80, int $timeoutSeconds = 30): ?string
+    public function getJobLogExcerpt(int $installationId, string $repoSlug, int $jobId, int $maxLines = self::EXCERPT_LINES, int $timeoutSeconds = 30): ?string
     {
         $response = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
             ->timeout($timeoutSeconds)

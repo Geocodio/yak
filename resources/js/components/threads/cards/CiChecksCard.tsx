@@ -11,6 +11,7 @@ import { formatSeconds } from '@/lib/formatSeconds';
 import { useRouterAction } from '@/lib/useRouterAction';
 import { retry } from '@/routes/threads';
 import { refresh, rerun } from '@/routes/threads/ci';
+import { fixedElsewhereTitle } from '@/threads/reviewStatus';
 import type { Fetched } from '@/types/async';
 import type { ThreadActions, ThreadCiCheck, ThreadCiChecks } from '@/types/threads';
 
@@ -197,14 +198,17 @@ function FinishedCard({ threadId, ciChecks, actions, onShowLog }: { threadId: st
     const { counts, diagnosis, defaultBranch } = ciChecks;
     const failing = ciChecks.checks.filter((check) => check.status === 'failed');
     const settled = ciChecks.checks.filter((check) => check.status !== 'failed');
-    const isShared = ciChecks.sharedWithDefaultBranch;
-    const wait = ciChecks.defaultBranchWait;
+    const { fix } = ciChecks;
+    const isShared = fix !== null || ciChecks.sharedWithDefaultBranch;
+    const wait = fix === null ? ciChecks.defaultBranchWait : null;
     const link = checksUrl(ciChecks);
     const names = failing.length === 1 ? failing[0].name : `${failing.length} checks`;
-    const title = wait !== null ? `Waiting for ${defaultBranch}` : isShared ? 'CI is red, but not because of this change' : failing.length === 1 ? '1 check fails on this change' : `${failing.length} checks fail on this change`;
+    const title = fix !== null ? fixedElsewhereTitle([fix]) : wait !== null ? `Waiting for ${defaultBranch}` : isShared ? 'CI is red, but not because of this change' : failing.length === 1 ? '1 check fails on this change' : `${failing.length} checks fail on this change`;
     const isAllFromBranch = failing.every((check) => check.alsoFailsOnDefaultBranch === false);
     const isCompared = failing.every((check) => check.alsoFailsOnDefaultBranch !== null);
-    const subtitle = wait !== null
+    const subtitle = fix !== null
+        ? fix.state === 'merged' ? 'The fix merged, so the checks run again with it.' : `${names} ${failing.length === 1 ? 'fails' : 'fail'} on other branches too.${fix.isAwaited ? ' Yak updates this branch when the fix merges.' : ''}`
+        : wait !== null
         ? `${names} ${failing.length === 1 ? 'fails' : 'fail'} on ${defaultBranch} too, so this change did not cause ${failing.length === 1 ? 'it' : 'them'}. Yak updates the branch from ${defaultBranch} and re-runs CI as soon as ${failing.length === 1 ? 'it passes' : 'they pass'} there.`
         : isShared
         ? `${names} ${failing.length === 1 ? 'fails' : 'fail'} on ${defaultBranch} too, so Yak left the branch as it is.${ciChecks.pullRequestUrl !== null ? ' The pull request is ready for review.' : ''}`
@@ -213,7 +217,7 @@ function FinishedCard({ threadId, ciChecks, actions, onShowLog }: { threadId: st
           : isCompared
             ? `Some of these also fail on ${defaultBranch}. The others come from this branch.`
             : `Yak could not compare these with ${defaultBranch}.`;
-    const Icon = wait !== null ? Clock : isShared ? TriangleAlert : CircleAlert;
+    const Icon = wait !== null || fix?.isAwaited === true ? Clock : isShared ? TriangleAlert : CircleAlert;
     const settledSummary = [counts.passed > 0 ? `${counts.passed} passed` : null, counts.skipped > 0 ? `${counts.skipped} skipped` : null].filter(Boolean).join(', ');
 
     const run = (key: string, url: string, fallback: string) =>
@@ -306,13 +310,18 @@ function FinishedCard({ threadId, ciChecks, actions, onShowLog }: { threadId: st
             )}
             {error !== null && <p role="alert" id="ci-error" className="rounded-control bg-fail-soft px-3 py-2 text-[13px]" data-testid="ci-error">{error}</p>}
             <div className="flex flex-wrap gap-2 max-sm:flex-col">
+                {fix !== null && fix.url !== null && (
+                    <Button variant="primary" className="max-sm:h-11 max-sm:w-full" onClick={() => (fix.number === null ? router.visit(fix.url ?? '') : window.open(fix.url ?? '', '_blank', 'noopener'))} data-testid="ci-open-fix">
+                        {fix.number === null ? 'Open thread' : `Open #${fix.number}`}
+                    </Button>
+                )}
                 {!isShared && actions.canRetry && (
                     <Button variant="primary" className="max-sm:h-11 max-sm:w-full" icon={<Wrench size={13} />} pending={action.isPending('retry') || isRetrying} pendingLabel="Starting…" disabled={action.busy || isRetrying || isRerunning} onClick={() => run('retry', retry.url(threadId), 'Yak could not retry. Try again.')} aria-describedby={error !== null ? 'ci-error' : undefined} data-testid="ci-retry">
                         Let Yak fix it
                     </Button>
                 )}
                 {ciChecks.canRerun && (
-                    <Button variant={isShared && wait === null ? 'primary' : undefined} className="max-sm:h-11 max-sm:w-full" icon={<RefreshCw size={13} />} pending={action.isPending('rerun') || isRerunning} pendingLabel="Re-running…" disabled={action.busy || isRerunning || isRetrying} onClick={() => run('rerun', rerun.url(threadId), 'GitHub could not re-run the checks. Try again.')} aria-describedby={error !== null ? 'ci-error' : undefined} data-testid="ci-rerun">
+                    <Button variant={isShared && wait === null && fix === null ? 'primary' : undefined} className="max-sm:h-11 max-sm:w-full" icon={<RefreshCw size={13} />} pending={action.isPending('rerun') || isRerunning} pendingLabel="Re-running…" disabled={action.busy || isRerunning || isRetrying} onClick={() => run('rerun', rerun.url(threadId), 'GitHub could not re-run the checks. Try again.')} aria-describedby={error !== null ? 'ci-error' : undefined} data-testid="ci-rerun">
                         Re-run failed checks
                     </Button>
                 )}

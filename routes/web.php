@@ -198,6 +198,7 @@ use App\Http\Controllers\YakUpdateController;
 use App\Http\Middleware\BindDeviceToolCaller;
 use App\Http\Middleware\ClientProtocol;
 use App\Http\Middleware\EnsureAskIsOn;
+use App\Http\Middleware\OpenFileInFull;
 use App\Mcp\Servers\YakServer;
 use App\Models\User;
 use App\Services\E2e\E2eMode;
@@ -449,6 +450,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('messages/{message}/stop', [AskController::class, 'stop'])->whereNumber('message')->name('stop');
     });
     Route::get('pr-reviews', PrReviewFeedbackController::class)->name('pr-reviews');
+    Route::post('pr-reviews/suggestions/apply-prompts', [ReviewTuningSuggestionController::class, 'applyAllPrompts'])->middleware('can:manageYak')->name('pr-reviews.suggestions.apply-prompts');
     Route::post('pr-reviews/suggestions/{suggestion}/apply', [ReviewTuningSuggestionController::class, 'apply'])->middleware('can:manageYak')->name('pr-reviews.suggestions.apply');
     Route::post('pr-reviews/suggestions/{suggestion}/dismiss', [ReviewTuningSuggestionController::class, 'dismiss'])->middleware('can:manageYak')->name('pr-reviews.suggestions.dismiss');
     Route::post('pr-reviews/suggestions/{suggestion}/open-pull-request', [ReviewTuningSuggestionController::class, 'openPullRequest'])->middleware('can:manageYak')->name('pr-reviews.suggestions.open-pull-request');
@@ -631,6 +633,7 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get('files/{publicId}', [SharedFileController::class, 'show'])
         ->where('publicId', '[0-9A-Za-z]{26}')
+        ->middleware(OpenFileInFull::class)
         ->name('shared-files.show');
     Route::get('files/{publicId}/raw', [SharedFileController::class, 'raw'])
         ->where('publicId', '[0-9A-Za-z]{26}')
@@ -1022,11 +1025,12 @@ Route::get('video-theme/sample', [VideoThemeAssetController::class, 'sample'])
 
 Route::get('artifacts/{task}/viewer/{filename}', [ArtifactController::class, 'viewer'])
     ->name('artifacts.viewer')
-    ->middleware('auth')
+    ->middleware(['auth', OpenFileInFull::class])
     ->where('filename', '.*');
 
 Route::get('artifacts/{task}/{filename}', [ArtifactController::class, 'show'])
     ->name('artifacts.show')
+    ->middleware(OpenFileInFull::class)
     ->where('filename', '.*');
 
 // Wake allows anonymous access with a valid share token OR cookie;
@@ -1068,3 +1072,9 @@ Route::middleware('signed')->group(function (): void {
         ->whereUuid('asset')
         ->name('app.media.pr-images');
 });
+
+// An address that no route knows gets the session, so a signed-in person sees Yak's own not-found page. The client APIs,
+// webhooks and internal endpoints keep the plain answer. It takes writes too, or a write to an unknown address would answer 405.
+Route::match(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], '{unknownAddress}', fn () => abort(404))
+    ->where('unknownAddress', '(?!(?:api|app/embed|build|internal|webhooks)(?:/|$)).*')
+    ->fallback();

@@ -36,6 +36,9 @@ function desktopCoverageRefusedByController(): array
 function desktopCoverageAllowed(): array
 {
     return [
+        'Answers 404 to every unknown address and changes nothing' => [
+            'unnamed {unknownAddress}',
+        ],
         'Starts or ends this very session; nothing outlives it' => [
             'login.store',
             'logout',
@@ -335,6 +338,7 @@ function desktopCoverageAllowed(): array
             'settings.pr-review.reset',
             'settings.pr-review.update',
             'pr-reviews.suggestions.apply',
+            'pr-reviews.suggestions.apply-prompts',
             'pr-reviews.suggestions.dismiss',
             'pr-reviews.suggestions.open-pull-request',
             'settings.notifications.devices.test',

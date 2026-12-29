@@ -47,8 +47,6 @@ it('the page says the place in line from the first second', function () {
     $data = ThreadWaitingData::for($mine, $viewer);
 
     expect($data)->toMatchArray(['place' => 2, 'total' => 2, 'canRunNext' => true, 'isNext' => false])
-        ->and($data['running'])->toHaveCount(1)
-        ->and($data['running'][0]['seconds'])->toBeGreaterThanOrEqual(90)
         ->and(ThreadWaitingData::for(Thread::factory()->create(), $viewer))->toBeNull();
 });
 

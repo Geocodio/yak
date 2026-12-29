@@ -327,7 +327,7 @@ test.describe("Claude's live question", () => {
 
         await expect(page.getByText('Your files go to Yak with the next message.')).toBeVisible();
         await expect(page.getByTestId('queued-message-1')).toContainText('laptop');
-        await expect(page.getByTestId('queued-message-1')).toContainText('Next');
+        await expect(page.getByTestId('queued-messages-label')).toHaveText('Queued');
         await expect(page.getByTestId('queued-message-1').locator('[aria-label="1 attached"]')).toBeVisible();
     });
 });

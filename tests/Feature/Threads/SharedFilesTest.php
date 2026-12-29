@@ -267,12 +267,9 @@ describe('access to files/{publicId}', function () {
         $this->actingAs($reader)->get("/files/{$this->file->public_id}")->assertOk();
     });
 
-    it('answers a non-reader like a missing file while it is not shared', function () {
-        $hidden = $this->actingAs($this->stranger)->get("/files/{$this->file->public_id}");
-        $missing = $this->actingAs($this->stranger)->get('/files/' . str_repeat('0', 26));
-
-        expect($hidden->getStatusCode())->toBe(404)->and($missing->getStatusCode())->toBe(404)
-            ->and($hidden->getContent())->toBe($missing->getContent());
+    it('offers a non-reader to ask for access while it is not shared, and keeps the file itself hidden', function () {
+        $this->actingAs($this->stranger)->get("/files/{$this->file->public_id}")->assertForbidden()->assertDontSee($this->file->filename);
+        $this->actingAs($this->stranger)->get('/files/' . str_repeat('0', 26))->assertNotFound();
         $this->actingAs($this->stranger)->get("/files/{$this->file->public_id}/raw")->assertNotFound();
     });
 
@@ -366,7 +363,7 @@ describe('team share toggle', function () {
         $this->file->update(['shared_with_team' => true]);
 
         $this->actingAs($this->owner)->putJson($this->url, ['shared' => true])->assertStatus(422);
-        $this->actingAs($stranger)->get("/files/{$this->file->public_id}")->assertNotFound();
+        $this->actingAs($stranger)->get("/files/{$this->file->public_id}")->assertForbidden();
         $this->actingAs($this->owner)->get("/files/{$this->file->public_id}")->assertOk();
 
         $connection->update(['access' => ConnectionAccess::Everyone]);

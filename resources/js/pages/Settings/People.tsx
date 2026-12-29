@@ -2,6 +2,7 @@ import { Head, router } from '@inertiajs/react';
 import { Select } from '@geocodio/console-ui';
 import type { ReactNode } from 'react';
 import { Card } from '@/components/accounts/AccountsSection';
+import { AppLayout } from '@/layouts/AppLayout';
 import { SettingsLayout } from '@/layouts/SettingsLayout';
 import { update } from '@/routes/settings/people';
 import type { Person } from '@/types/people';
@@ -81,4 +82,4 @@ export default function People({ people }: Props) {
     );
 }
 
-People.layout = (page: ReactNode) => <SettingsLayout slug="people">{page}</SettingsLayout>;
+People.layout = (page: ReactNode) => <AppLayout><SettingsLayout slug="people">{page}</SettingsLayout></AppLayout>;

@@ -20,8 +20,9 @@ export type ThreadAccessRequests = {
     secretFiles: string[];
 };
 
-/** Mirrors `ThreadUnavailableData::for`: a thread link that does not open for this person. */
+/** Mirrors `ThreadUnavailableData::for`: a link that does not open for this person. */
 export type ThreadUnavailableData = {
+    subject: 'thread' | 'file' | 'page';
     state: 'private' | 'missing';
     threadId: string | null;
     owner: { name: string; firstName: string } | null;

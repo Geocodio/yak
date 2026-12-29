@@ -3,6 +3,7 @@ import { Badge, Button, ConfirmDialog, PageHeader, cn, toast } from '@geocodio/c
 import { AlertTriangle, Clock, GitCompare, Save } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppLayout } from '@/layouts/AppLayout';
+import { settingsCrumbs } from '@/layouts/SettingsLayout';
 import { CodeEditor } from '@/components/editor/CodeEditor';
 import { DiffEditor } from '@/components/editor/DiffEditor';
 import { HistoryDialog } from '@/components/prompts/HistoryDialog';
@@ -179,7 +180,7 @@ export default function Index({ prompts: groups, prompt, fixtures, fixtureIndex:
         <>
             <Head title={`${prompt.label} · Prompts`} />
             <PageHeader
-                crumbs={['Settings', 'Prompts', prompt.label]}
+                crumbs={settingsCrumbs('prompts', prompt.label)}
                 actions={
                     <Button variant="primary" icon={<Save size={13} />} pending={form.processing} onClick={save} data-testid="save-button">
                         Save <span className="ml-1.5 text-[10px] opacity-70">⌘S</span>
@@ -209,7 +210,7 @@ export default function Index({ prompts: groups, prompt, fixtures, fixtureIndex:
                 <div className="flex min-w-0 flex-1 flex-col">
                     {suggestion !== null && (
                         <div className="border-b border-hair bg-accent-soft px-4 py-2 text-[12.5px]" data-testid="prompt-suggestion">
-                            <strong className="font-semibold">Suggested change: {suggestion.title}.</strong> {suggestion.content === null ? 'The prompt changed since the suggestion was made, so apply the edit by hand.' : 'The editor holds the prompt with the change made. Check it, then save.'}
+                            <strong className="font-semibold">Suggested change: {suggestion.title}.</strong> {suggestion.content === null ? 'The edit does not fit the prompt as it is now, so make it by hand.' : 'The editor holds the prompt with the change made. Check it, then save.'}
                             <span className="mt-0.5 block text-muted">{suggestion.why}</span>
                         </div>
                     )}

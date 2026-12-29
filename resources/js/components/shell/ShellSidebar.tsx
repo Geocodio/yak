@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
 import type { PaletteAction } from '@/commandPalette/types';
 import { IconRail } from '@/components/shell/IconRail';
-import { SectionPanel } from '@/components/shell/SectionPanel';
+import { SettingsPanel } from '@/components/shell/SettingsPanel';
 import { railPageForUrl, sectionForUrl, type RailSection } from '@/components/shell/sections';
 import { ThreadListPanel } from '@/components/shell/ThreadListPanel';
 import { RestartToUpdate, VersionLine } from '@/components/shell/VersionLine';
@@ -111,7 +111,7 @@ export function ShellSidebar() {
                 data-testid="sidebar-panel"
             >
                 <div className="flex h-full w-[300px] min-h-0 flex-col min-[1920px]:w-[360px]">
-                    {active === 'threads' ? <ThreadListPanel onCollapse={collapse} /> : <SectionPanel section={active} onCollapse={collapse} />}
+                    {active === 'threads' ? <ThreadListPanel onCollapse={collapse} /> : <SettingsPanel onCollapse={collapse} />}
                     <VersionLine />
                     <RestartToUpdate />
                 </div>

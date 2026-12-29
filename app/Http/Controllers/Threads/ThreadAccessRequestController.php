@@ -21,7 +21,7 @@ class ThreadAccessRequestController extends Controller
     ) {}
 
     /**
-     * The thread's page answers with the state of the request, or with the thread when the person got access meanwhile.
+     * The page the person asked from, of the thread or of a file in it, answers with the state of the request, or opens when the person got access meanwhile.
      * A page that stays open, such as the start screen, asks for JSON and gets the state alone.
      */
     public function store(Request $request, string $threadId): RedirectResponse|JsonResponse
@@ -37,7 +37,7 @@ class ThreadAccessRequestController extends Controller
             return response()->json(['request' => $this->accessRequests->stateFor($user, $thread)]);
         }
 
-        return redirect()->route('threads.show', $thread);
+        return back(fallback: route('threads.show', $thread));
     }
 
     public function approve(Request $request, Thread $thread, ThreadAccessRequest $accessRequest): RedirectResponse

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\DataTransferObjects\ConfigSnapshot;
 use App\Models\Repository;
 use Symfony\Component\Yaml\Yaml;
 
@@ -16,9 +17,11 @@ class YakConfigFiles
     ) {}
 
     /**
+     * An `AGENTS.md` that the repository already has stays as it is.
+     *
      * @return array{files: array<string, string>, checksLostAppPin: list<string>}
      */
-    public function forMigration(Repository $repository): array
+    public function forMigration(Repository $repository, ConfigSnapshot $snapshot): array
     {
         $policy = $repository->reviewPolicy();
         $checks = array_merge($policy['required_checks'], $policy['required_statuses']);
@@ -43,7 +46,7 @@ class YakConfigFiles
         }
 
         $instructions = trim((string) $repository->agent_instructions);
-        if ($instructions !== '') {
+        if ($instructions !== '' && $snapshot->file('AGENTS.md') === null) {
             $this->assertValid('AGENTS.md', $instructions);
             $files['.yak/AGENTS.md'] = $instructions . "\n";
         }
@@ -67,6 +70,28 @@ class YakConfigFiles
         $config['review'] = [...(is_array($config['review'] ?? null) ? $config['review'] : []), 'exclude_paths' => $patterns];
 
         return $this->render('config.yml', $config);
+    }
+
+    /**
+     * The `.yak/AGENTS.md` of a repository with a rule for reviews added, first under a heading of its own.
+     */
+    public function withReviewRule(string $content, string $rule): string
+    {
+        $heading = '## Pull request reviews';
+        $added = preg_replace_callback('/^' . $heading . '[ \t]*\R+/m', fn (): string => "{$heading}\n\n{$rule}\n", $content, 1, $count);
+
+        return $count === 1 ? (string) $added : ltrim(rtrim($content) . "\n\n{$heading}\n\n{$rule}\n");
+    }
+
+    /**
+     * The `.yak/AGENTS.md` of a repository without a rule for reviews, and without the heading when no rule is left.
+     */
+    public function withoutReviewRule(string $content, string $rule): string
+    {
+        $content = (string) preg_replace('/^' . preg_quote($rule, '/') . '[ \t]*(?:\R|\z)/m', '', $content);
+        $content = (string) preg_replace('/^## Pull request reviews[ \t]*(?:\R\s*)?(?=^#{1,2} |\z)/m', '', $content);
+
+        return ltrim(rtrim($content) . "\n");
     }
 
     /**

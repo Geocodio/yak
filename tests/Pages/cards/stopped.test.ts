@@ -21,6 +21,24 @@ test.describe('the stop card', () => {
         await expect(card).toBeHidden();
     });
 
+    test('says why the last request failed after the work was done, and Retry goes on', async ({ yak, page }) => {
+        await yak.open('thread/cards/later-request-failed');
+
+        await expect(page.getByTestId('stop-summary')).toHaveText('Claude refused the credentials Yak gave this thread, also after Yak restarted it with fresh ones.');
+        await expect(page.getByTestId('stop-next-step')).toHaveText('Press Retry and Yak goes on from here, or send a message.');
+        await expect(page.getByText('Failed: Claude refused the credentials')).toBeVisible();
+
+        yak.answer('POST', '/threads/thread01/retry', () => {
+            yak.props.card = null;
+            yak.props.stopped = null;
+            yak.props.composer.state = 'working';
+        });
+        await page.getByTestId('stop-retry').click();
+
+        await yak.waitForSent('POST', '/threads/thread01/retry');
+        await expect(page.getByTestId('card-stop')).toBeHidden();
+    });
+
     test('moves to another repository from the stop card and from the header menu', async ({ yak, page }) => {
         await yak.open('thread/cards/stopped');
 

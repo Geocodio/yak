@@ -29,7 +29,9 @@ class MigrateConfigCommand extends Command
         $failed = false;
 
         foreach ($repositories as $repository) {
-            if ($config->snapshot($repository)->files !== []) {
+            $snapshot = $config->snapshot($repository);
+
+            if (! $snapshot->canMigrateSettings()) {
                 $this->components->warn("{$repository->slug} already has .yak/ files");
 
                 continue;
@@ -37,7 +39,7 @@ class MigrateConfigCommand extends Command
 
             try {
                 if ($this->option('dry-run')) {
-                    $this->components->info($repository->slug . ': ' . implode(', ', array_keys($configFiles->forMigration($repository)['files'])));
+                    $this->components->info($repository->slug . ': ' . implode(', ', array_keys($configFiles->forMigration($repository, $snapshot)['files'])));
 
                     continue;
                 }
