@@ -170,11 +170,7 @@ it('goes the whole road of a public part: plan, start, tokens, finish', function
         ->and(roadMintedRepositories()[(int) substr((string) $this->gitTokens[$child->id], 4) - 1])->toBe(['open']);
 
     // The report that reaches the main thread says where it comes from.
-    roadBusyParent($this->parent);
-    app(StackResultBatcher::class)->deliverFor($this->parent->fresh(), force: true);
-
-    expect(PendingSteeringMessage::query()->where('root_task_id', $this->parent->tasks()->value('id'))->pluck('text')->implode("\n"))
-        ->toContain('Built the page.')->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE);
+    expect(ThreadTurnMessage::query()->pluck('text')->implode("\n"))->toContain('Built the page.')->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE);
 });
 
 it('refuses a sub-thread of a limited parent only when it works in another repo', function (): void {

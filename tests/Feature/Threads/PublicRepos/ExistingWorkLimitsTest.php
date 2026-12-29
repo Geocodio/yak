@@ -2,9 +2,9 @@
 
 use App\DataTransferObjects\ExistingWork;
 use App\DataTransferObjects\RepositoryAccessResult;
-use App\Exceptions\ThreadActionRefused;
 use App\Enums\GitHubVisibility;
 use App\Enums\TaskMode;
+use App\Exceptions\ThreadActionRefused;
 use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\TaskRun;
@@ -128,7 +128,8 @@ it('lists nothing once the repo of a thread with private access turned public', 
     app()->instance(GitHubWriteAccess::class, $writeAccess);
     $thread = Thread::factory()->create(['repo' => 'acme/inner']);
     Repository::query()->where('slug', 'acme/inner')->update(['github_visibility' => GitHubVisibility::Public]);
-    $task = YakTask::factory()->pending()->create(['thread_id' => $thread->id, 'author_user_id' => User::factory()->create()->id, 'source' => 'dashboard']);
+    $user = User::factory()->create();
+    $task = YakTask::factory()->pending()->create(['thread_id' => $thread->id, 'author_user_id' => $user->id, 'started_by_user_id' => $user->id, 'source' => 'dashboard']);
     Repository::factory()->create(['slug' => 'acme/vault', 'github_full_name' => 'acme/vault']);
 
     // The second repo is still private; it stays out as well.
