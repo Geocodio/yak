@@ -7,6 +7,7 @@ use App\Models\ProjectFile;
 use App\Models\ProjectFileUse;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadConnectionUse;
 use App\Models\ThreadEvent;
 use App\Services\Threads\ThreadActions;
 use App\Services\Threads\ThreadPageRevision;
@@ -132,7 +133,7 @@ class ProjectSandbox
             $outdated[$publicId] = $file;
         }
 
-        $delivered = $this->push($shell, $container, $outdated);
+        $delivered = $this->push($shell, $container, $root, $outdated);
 
         foreach ($outdated as $publicId => $file) {
             $use = $uses->get($file->id);
@@ -182,7 +183,7 @@ class ProjectSandbox
      * @param  array<string, ProjectFile>  $files  by public id
      * @return list<string> the public ids of the ones that arrived
      */
-    private function push(SandboxShell $shell, string $container, array $files): array
+    private function push(SandboxShell $shell, string $container, Thread $root, array $files): array
     {
         $paths = array_filter(array_map(fn (ProjectFile $file): ?string => ProjectFiles::pathOf($file, $file->current_version), $files));
 
@@ -194,6 +195,12 @@ class ProjectSandbox
             return [];
         }
 
+        // From here on the thread can hold what these files hold, also when only some of them arrive or their project goes away.
+        foreach (collect($files)->flatMap(fn (ProjectFile $file): array => $file->connection_ids)->unique() as $connectionId) {
+            ThreadConnectionUse::query()->firstOrCreate(['root_thread_id' => $root->id, 'connection_id' => $connectionId]);
+        }
+
+        $names = array_map(fn (string $publicId): string => "./{$files[$publicId]->name}", array_keys($paths));
         $stage = (string) tempnam(sys_get_temp_dir(), 'project-files');
         $archive = "{$stage}.tar";
         $remote = self::DIRECTORY . '/.yak-files.tar';
@@ -206,13 +213,15 @@ class ProjectSandbox
                 symlink($path, "{$stage}/{$files[$publicId]->name}");
             }
 
-            Process::run(['tar', '--dereference', '-cf', $archive, '-C', $stage, ...array_map(fn (string $publicId): string => "./{$files[$publicId]->name}", array_keys($paths))])->throw();
+            Process::run(['tar', '--dereference', '-cf', $archive, '-C', $stage, ...$names])->throw();
             $shell->pushFile($container, $archive, $remote);
             $this->asRoot($shell, $container, "tar --no-same-owner --no-same-permissions -xf {$remote} -C " . self::DIRECTORY . "; code=\$?; rm -f {$remote}; exit \$code", 120);
 
             return array_keys($paths);
         } catch (Throwable $exception) {
             Log::channel('yak')->warning('Could not put project files into the sandbox', ['container' => $container, 'error' => $exception->getMessage()]);
+            // Some can lie there without a place on the list, and nothing would take them away.
+            rescue(fn () => $this->asRoot($shell, $container, 'cd ' . self::DIRECTORY . ' && rm -f -- ' . implode(' ', array_map(escapeshellarg(...), $names))), report: false);
 
             return [];
         } finally {

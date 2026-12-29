@@ -196,6 +196,15 @@ it('puts all files in at once, and only the missing one fails', function (): voi
         ->and(count($this->sandboxes->commands))->toBeLessThanOrEqual(4);
 });
 
+it('takes away what a failed unpacking left behind', function (): void {
+    sharedByThread($this->giver, 'plan.md', 'one');
+    givesFile($this->giver, 'plan.md');
+    $this->sandboxes->failures = ['tar --no-same-owner' => 'No space left on device'];
+
+    expect(app(ProjectSandbox::class)->bringUpToDate($this->reader))->toContain('did not open this time')
+        ->and($this->sandboxes->commands)->toContain("cd /home/yak/project && rm -f -- './plan.md'");
+});
+
 it('gives a sub-thread with its own sandbox the file of its main thread, without calling it new', function (): void {
     sharedByThread($this->giver, 'plan.md', 'one');
     givesFile($this->giver, 'plan.md');
@@ -286,6 +295,7 @@ it('passes the rules of a sensitive connection on to what a thread gives after i
     sharedByThread($this->giver, 'findings.md', 'numbers');
     givesFile($this->giver, 'findings.md');
     app(ProjectSandbox::class)->bringUpToDate($this->reader);
+    $this->project->files()->sole()->delete();
     sharedByThread($this->reader, 'summary.md', 'numbers in short');
     givesFile($this->reader, 'summary.md');
 

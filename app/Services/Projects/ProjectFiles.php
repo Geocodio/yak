@@ -314,23 +314,9 @@ class ProjectFiles
         }
 
         $repositories = $root === null ? $file->repositories : array_values(array_unique([...$file->repositories, ...$this->people->repositoriesOfFamily($root)]));
-        $connectionIds = $root === null ? $file->connection_ids : array_values(array_unique([...$file->connection_ids, ...$this->connectionIdsOf($root)]));
+        $connectionIds = $root === null ? $file->connection_ids : array_values(array_unique([...$file->connection_ids, ...ThreadConnectionUse::query()->where('root_thread_id', $root->id)->pluck('connection_id')->map(fn (mixed $id): int => (int) $id)->all()]));
         $file->versions()->create(['version' => $version, 'path' => $copy, 'hash' => $hash, 'bytes' => (int) filesize($path), 'thread_id' => $root?->id, 'user_id' => $by?->id, 'repositories' => $repositories, 'connection_ids' => $connectionIds]);
         $file->update(['current_version' => $version, 'repositories' => $repositories, 'connection_ids' => $connectionIds]);
-    }
-
-    /**
-     * The connections whose data the thread can have written down: the ones it used, and the ones behind the project files
-     * that it got.
-     *
-     * @return list<int>
-     */
-    private function connectionIdsOf(Thread $root): array
-    {
-        $used = ThreadConnectionUse::query()->where('root_thread_id', $root->id)->pluck('connection_id');
-        $received = ProjectFile::query()->whereIn('id', ProjectFileUse::query()->where('thread_id', $root->id)->whereNotNull('delivered_version')->select('project_file_id'))->get()->flatMap(fn (ProjectFile $file): array => $file->connection_ids);
-
-        return array_values($used->merge($received)->map(fn (mixed $id): int => (int) $id)->all());
     }
 
     private function remember(ProjectFile $file, Thread $root, Artifact $artifact): void
