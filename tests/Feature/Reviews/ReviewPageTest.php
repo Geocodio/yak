@@ -8,10 +8,13 @@ use App\Channels\Linear\LinearIssueLookup;
 use App\DataTransferObjects\LinearIssueSnapshot;
 use App\DataTransferObjects\ThreadMessageInput;
 use App\DataTransferObjects\ThreadMessageResult;
+use App\Enums\ConnectionAccess;
+use App\Enums\ConnectionKind;
 use App\Jobs\Reviews\AskForReviewJob;
 use App\Jobs\Reviews\LinkReviewIssueJob;
 use App\Models\ActionRun;
 use App\Models\ClaudeAccount;
+use App\Models\Connection;
 use App\Models\Repository;
 use App\Models\ReviewDraft;
 use App\Models\Thread;
@@ -211,3 +214,15 @@ it('asks somebody for a review as the person, and shows why GitHub refused', fun
     expect($run->refresh()->status)->toBe($isTaken ? 'done' : 'failed')
         ->and($run->message)->toBe($isTaken ? null : 'Reviews may only be requested from collaborators.');
 })->with([true, false]);
+
+it('shows, finds and links no issue for a person the Linear connection is not for', function (): void {
+    linearConnection();
+    Connection::factory()->create(['kind' => ConnectionKind::Linear, 'access' => ConnectionAccess::Chosen]);
+    $linear = $this->mock(LinearIssueClient::class);
+    $linear->shouldNotReceive('searchOrFail', 'lookup', 'ticketsOfPullRequestOrFail', 'addThreadAttachment');
+
+    $this->getJson(route('reviews.linear-issues', ['acme/api', 7, 'q' => 'keys']))->assertNotFound();
+    $this->get(route('reviews.show', ['acme/api', 7]))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->where('issues.canLink', false)->where('issues.items', []));
+    $this->postJson(route('reviews.link-issue', ['acme/api', 7]), ['identifier' => 'SEC-3'])->assertStatus(202);
+    expect(ActionRun::query()->where('kind', LinkReviewIssueJob::kindFor($this->repository->id, 7))->sole()->status)->toBe('failed');
+});

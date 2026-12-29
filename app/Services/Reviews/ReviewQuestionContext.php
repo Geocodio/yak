@@ -5,14 +5,11 @@ namespace App\Services\Reviews;
 use App\Channels\GitHub\AppService;
 use App\Channels\Linear\IssueFetcher;
 use App\Channels\Linear\LinearIssueClient;
-use App\Enums\ConnectionKind;
-use App\Models\Connection;
 use App\Models\LinearOauthConnection;
 use App\Models\PrReview;
 use App\Models\PrReviewFinding;
 use App\Models\Repository;
 use App\Models\User;
-use App\Services\Connections\ConnectionAccess;
 use App\Services\Linear\LinearTickets;
 use App\Support\SecretRedactor;
 use Illuminate\Support\Str;
@@ -20,7 +17,7 @@ use RuntimeException;
 
 /**
  * What Yak is told about a pull request before it answers a question about it. It reads GitHub and Linear, so only a
- * queued job calls it. No thread is read here, so nothing of a private thread can reach an answer.
+ * queued job calls it. Only the linked issues of shared threads are read, so nothing of a private thread reaches an answer.
  */
 class ReviewQuestionContext
 {
@@ -28,7 +25,7 @@ class ReviewQuestionContext
 
     private const int ISSUES = 5;
 
-    public function __construct(private readonly AppService $github, private readonly IssueFetcher $issues, private readonly ConnectionAccess $access, private readonly LinearIssueClient $linear, private readonly LinearTickets $tickets, private readonly ReviewIssues $shown) {}
+    public function __construct(private readonly AppService $github, private readonly IssueFetcher $issues, private readonly LinearIssueClient $linear, private readonly LinearTickets $tickets, private readonly ReviewIssues $shown) {}
 
     /**
      * @param  string|null  $place  where the question was asked; its issue is read too
@@ -67,12 +64,6 @@ class ReviewQuestionContext
         ];
     }
 
-    /** Yak reads with its own sign-in, so the rule of the Linear connection for who may use it is checked here. */
-    private function mayReadLinear(User $person): bool
-    {
-        return Connection::query()->where('kind', ConnectionKind::Linear)->get()->every(fn (Connection $linear): bool => $this->access->mayUse($person, $linear));
-    }
-
     /**
      * The issues the review page shows this person, and the one they ask on. A private Linear team they are not in stays out.
      *
@@ -81,7 +72,7 @@ class ReviewQuestionContext
      */
     private function issuesFor(User $person, Repository $repository, int $number, array $pullRequest, ?string $place): array
     {
-        if (LinearOauthConnection::active() === null || ! $this->mayReadLinear($person)) {
+        if (LinearOauthConnection::active() === null || ! $this->tickets->isOpenTo($person)) {
             return [];
         }
 

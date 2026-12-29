@@ -43,7 +43,7 @@ class LinkReviewIssueJob extends ThreadActionJob
         $client = app(LinearIssueClient::class);
         $issue = $client->lookup($this->identifier)->snapshot;
 
-        if ($issue === null || ! app(LinearTickets::class)->canSee($user, $issue)) {
+        if ($issue === null || ! app(LinearTickets::class)->isOpenTo($user) || ! app(LinearTickets::class)->canSee($user, $issue)) {
             throw new ThreadActionRefused('issue_unknown', 'Linear did not find this issue.');
         }
 

@@ -5,10 +5,13 @@ namespace App\Services\Linear;
 use App\Channels\Linear\IssueImages;
 use App\Channels\Linear\LinearIssueClient;
 use App\DataTransferObjects\LinearIssueSnapshot;
+use App\Enums\ConnectionKind;
+use App\Models\Connection;
 use App\Models\LinearOauthConnection;
 use App\Models\Thread;
 use App\Models\ThreadLinearIssue;
 use App\Models\User;
+use App\Services\Connections\ConnectionAccess;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\ThreadList;
@@ -153,6 +156,15 @@ class LinearTickets
         Cache::put(self::reviewKey($viewer, $identifier), true, self::REVIEW_IMAGES_SECONDS);
 
         return $fetched;
+    }
+
+    /**
+     * Whether the rule of the Linear connection lets this person use it. A review reads Linear with the sign-in of Yak,
+     * so the rule is checked here.
+     */
+    public function isOpenTo(User $viewer): bool
+    {
+        return Connection::query()->where('kind', ConnectionKind::Linear)->get()->every(fn (Connection $linear): bool => app(ConnectionAccess::class)->mayUse($viewer, $linear));
     }
 
     /**

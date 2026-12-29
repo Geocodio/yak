@@ -34,7 +34,7 @@ final class ReviewIssues
     {
         $connection = LinearOauthConnection::active();
 
-        if ($connection === null) {
+        if ($connection === null || ! $this->tickets->isOpenTo($viewer)) {
             return ['canLink' => false, 'state' => 'ready', 'items' => []];
         }
 
