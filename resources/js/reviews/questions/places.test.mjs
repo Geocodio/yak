@@ -79,6 +79,11 @@ test('what only looks like code is read as text', () => {
         `[a](b\`c) ${image} \``,
         `\\\` ${image} \``,
         `\`\`\`\ncode\n\`\`\`~\n\`\`\`\n${image}\n\`\`\`\n${image}`,
+        `\`\`\`\ncode\n   \`\`\`\n${image}\n\`\`\``,
+        `~~~\ncode\n  ~~~\n${image}\n~~~`,
+        `  ~~~\ncode\n~~~\n${image}\n~~~`,
+        `> ~~~\n~~~\n\n${image}\n~~~`,
+        `\`\`\`\ncode\n\`\`\`\r\n${image}\n\`\`\``,
     ]) {
         assert.doesNotMatch(commentFrom(answer), /!\[x\]\(https:\/\/|<img/, answer);
     }

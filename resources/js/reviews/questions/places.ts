@@ -30,10 +30,10 @@ function withoutLinks(text: string): string {
 }
 
 /** Code as GitHub shows it in the plain cases: a fenced block at the margin, and a span within one line. */
-const CODE = /^((`|~)\2{2,})(?:(?<=~)|(?=[^`\n]*$))[^\n]*(?:\n[^]*?^\1\2*[ \t]*$|[^]*)|(?<![\\`])(`+)(?!`)(?:(?!\3)[^\n|]|(?<=`)\3|\3(?=`))*?(?<!`)\3(?!`)/gm;
+const CODE = /^((`|~)\2{2,})(?:(?<=~)|(?=[^`\n]*$))[^\n]*\n(?:[^]*?\n)?? {0,3}\1\2*[ \t\r]*$|(?<![\\`])(`+)(?!`)(?:(?!\3)[^\n|]|(?<=`)\3|\3(?=`))*?(?<!`)\3(?!`)/gm;
 
 /** Outside of code, any of these can make GitHub read the code of a text another way than {@link CODE} does. */
-const DOUBT = /`|<[a-z!/?]|\]\(|\]:/i;
+const DOUBT = /`|~~~|<[a-z!/?]|\]\(|\]:/i;
 
 /** {@link withoutLinks} for everything but code, which GitHub shows as it is. When in doubt, nothing counts as code. */
 function withoutLinksOutsideCode(text: string): string {
