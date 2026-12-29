@@ -7,9 +7,10 @@ import type { ListGroup } from '@/components/shell/threadStates';
 import type { ThreadListRow, ThreadRowDetail } from '@/types/shell';
 
 /** One group of the list under a title that folds it. A folded group still shows the open thread, so the list always says where the person is. */
-export function ThreadGroup({ group, isCollapsed, onToggle, hasLine = false, activeThreadId = null, details, repoName, isGroupedByProject = false }: { group: ListGroup; isCollapsed: boolean; onToggle: () => void; /** The first group that asks nothing of the person: a line stands above it. */ hasLine?: boolean; activeThreadId?: string | null; details: readonly ThreadRowDetail[]; repoName: (slug: string) => string; /** The title says the project already, so the rows do not. */ isGroupedByProject?: boolean }) {
+export function ThreadGroup({ group, isCollapsed, onToggle, hasLine = false, activeThreadId = null, details, repoName }: { group: ListGroup; isCollapsed: boolean; onToggle: () => void; /** The first group that asks nothing of the person: a line stands above it. */ hasLine?: boolean; activeThreadId?: string | null; details: readonly ThreadRowDetail[]; repoName: (slug: string) => string }) {
     const count = group.rows.length + group.pullRequests.length;
-    const drawRow = (row: ThreadListRow) => <ThreadRow key={row.id} row={row} active={row.id === activeThreadId} activeThreadId={activeThreadId} isClaimable={group.isClaimable} details={details} repoName={repoName} hidesProject={isGroupedByProject && group.key.startsWith('project:')} />;
+    // The title of a project says it already.
+    const drawRow = (row: ThreadListRow) => <ThreadRow key={row.id} row={row} active={row.id === activeThreadId} activeThreadId={activeThreadId} isClaimable={group.isClaimable} details={details} repoName={repoName} hidesProject={group.project != null} />;
     const isOpen = (row: ThreadListRow) => row.id === activeThreadId || row.children.some((child) => child.id === activeThreadId);
 
     return (

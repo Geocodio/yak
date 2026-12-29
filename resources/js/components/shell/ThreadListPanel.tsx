@@ -292,7 +292,6 @@ export function ThreadListPanel({
                                 activeThreadId={activeThreadId}
                                 details={details}
                                 repoName={repoName}
-                                isGroupedByProject={arrangement.grouping === "project"}
                             />
                         ))}
                     </>

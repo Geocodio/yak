@@ -53,4 +53,17 @@ test.describe('the projects in the sidebar', () => {
         await expect(page.getByTestId('all-projects')).toContainText('All projects');
         await expect(page.getByTestId('thread-row-thread21')).toContainText('Usage billing');
     });
+
+    test('a starred row keeps the name of its project when the list is grouped by project', async ({ yak, page }) => {
+        await yak.open('projects/all', (props) => {
+            const list = props.threadList;
+            const rows = [...list.needsYou, ...list.threads];
+            list.arrangement = { ...list.arrangement, grouping: 'project' };
+            list.starred = rows.filter((row: { id: string }) => row.id === 'thread21');
+            list.needsYou = list.needsYou.filter((row: { id: string }) => row.id !== 'thread21');
+            list.threads = list.threads.filter((row: { id: string }) => row.id !== 'thread21');
+        });
+
+        await expect(page.getByTestId('thread-group-starred').getByTestId('thread-row-thread21')).toContainText('Usage billing');
+    });
 });
