@@ -173,6 +173,19 @@ test('a case is set up from the saved data each time, on both sides', function (
     $this->actingAs(User::factory()->create())->postJson('/reviews/acme/widgets/7/app/case', ['set' => $set->id, 'key' => 'case-1', 'side' => 'head'])->assertConflict();
 });
 
+test('data that cannot go back is never saved as the start of the next cases', function (): void {
+    $set = ReviewCaseSet::factory()->ready()->create(['repository_id' => $this->repository->id]);
+    $saved = ['hash' => 'of the first way to save', 'restore' => 'cp first db'];
+    $copy = ReviewCopy::factory()->running()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id, 'review_state' => ['saved' => $saved, 'case' => ['set' => $set->id, 'key' => 'case-1', 'status' => 'setting', 'run' => 'a']]]);
+    $this->caseAnswers['cp first db'] = ['ok' => false, 'error' => 'no space left'];
+
+    runReviewCopyJob($copy, 'case');
+
+    expect(array_column($this->caseRuns, 'save'))->toBe(['cp first db'])
+        ->and($copy->review_state['saved'])->toBe($saved)
+        ->and($copy->review_state['case'])->toMatchArray(['status' => 'failed', 'error' => 'Yak could not save the data of your copy. no space left']);
+});
+
 test('a case that the person chooses while the copy starts is set up after it', function (): void {
     $set = ReviewCaseSet::factory()->ready()->create(['repository_id' => $this->repository->id]);
     $copy = ReviewCopy::factory()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id]);

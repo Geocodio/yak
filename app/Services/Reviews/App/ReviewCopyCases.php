@@ -143,10 +143,13 @@ class ReviewCopyCases
             return;
         }
 
-        $result = $this->runner->run($copy->container_name, 'save', $this->urlInside($copy), ['save' => trim(($saved['restore'] ?? '') . "\n" . $plan['save'])], null);
+        // One by one: after a restore that failed, the changed data must not become the start of every case.
+        foreach (array_filter([$saved['restore'] ?? '', $plan['save']]) as $command) {
+            $result = $this->runner->run($copy->container_name, 'save', $this->urlInside($copy), ['save' => $command], null);
 
-        if (! $result['ok']) {
-            throw new \RuntimeException('Yak could not save the data of your copy. ' . $result['error']);
+            if (! $result['ok']) {
+                throw new \RuntimeException('Yak could not save the data of your copy. ' . $result['error']);
+            }
         }
 
         $copy->putState(['saved' => ['hash' => $hash, 'restore' => $plan['restore']]]);

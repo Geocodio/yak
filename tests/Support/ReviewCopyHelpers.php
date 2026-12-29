@@ -54,7 +54,7 @@ function reviewWorld(object $test, array $pullRequest = []): void
         if (str_contains($command, 'yak-case run')) {
             $input = json_decode((string) $process->input, true);
             $test->caseRuns[] = $input;
-            $answer = $input['action'] === 'save' ? [] : (($test->caseAnswers[$input['case']['name']] ?? null) instanceof Closure ? $test->caseAnswers[$input['case']['name']]($input) : ($test->caseAnswers[$input['case']['name']] ?? []));
+            $answer = $input['action'] === 'save' ? ($test->caseAnswers[$input['save']] ?? []) : (($test->caseAnswers[$input['case']['name']] ?? null) instanceof Closure ? $test->caseAnswers[$input['case']['name']]($input) : ($test->caseAnswers[$input['case']['name']] ?? []));
 
             return Process::result("noise\n@@yak-case-result@@" . json_encode(['ok' => true, 'error' => null, 'page' => '/orders/12', 'steps' => $input['case']['steps'] ?? [], 'expect' => $input['case']['expect'] ?? [], 'ran' => [['command' => 'php seed.php', 'output' => '', 'ok' => true]], 'session' => ['cookies' => [['name' => 'app_session', 'value' => 'abc%3D', 'path' => '/', 'httpOnly' => true]], 'storage' => ['theme' => 'dark']], ...$answer]));
         }
