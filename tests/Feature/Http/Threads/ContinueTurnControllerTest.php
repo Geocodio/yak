@@ -56,6 +56,10 @@ it('does not continue a private thread of somebody else', function () {
     $this->actingAs(User::factory()->create())->post(route('threads.continue', $thread))->assertNotFound();
 });
 
-it('sends a guest to the login page', function (string $route) {
-    $this->post(route($route, Thread::factory()->create()))->assertRedirect(route('login'));
-})->with(['threads.continue', 'threads.restore.retry', 'threads.messages.store', 'threads.stop', 'threads.store']);
+it('sends a guest to the login page from every thread write route', function () {
+    $thread = Thread::factory()->create();
+
+    foreach (['threads.continue', 'threads.restore.retry', 'threads.messages.store', 'threads.stop', 'threads.store'] as $route) {
+        $this->post(route($route, $thread))->assertRedirect(route('login'));
+    }
+});

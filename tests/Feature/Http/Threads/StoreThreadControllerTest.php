@@ -38,7 +38,7 @@ function postNewThread(array $input = []): TestResponse
     return test()->actingAs($user)->post(route('threads.store'), ['repo' => 'acme/widgets', 'mode' => 'fix', 'description' => 'Fix the bug', 'claude_account_id' => $account->id, ...$input]);
 }
 
-function startedThread(): Thread
+function threadJustStarted(): Thread
 {
     return Thread::query()->latest('id')->firstOrFail();
 }
@@ -52,7 +52,7 @@ it('starts a thread with the picked account, model and effort, and remembers the
         'repositories' => [['repo' => 'acme/lib', 'role' => 'context']],
     ]);
 
-    $thread = startedThread();
+    $thread = threadJustStarted();
     $response->assertRedirect(route('threads.show', $thread));
     expect($thread->claude_account_id)->toBe($account->id)
         ->and($thread->model)->toBe('haiku')
@@ -69,7 +69,7 @@ it('starts a thread from a former slug on the current slug', function () {
 
     postNewThread(['repo' => 'acme/gadgets'])->assertSessionHasNoErrors();
 
-    expect(startedThread()->repo)->toBe('acme/widgets');
+    expect(threadJustStarted()->repo)->toBe('acme/widgets');
 });
 
 it('stores the files of a new thread against its first task', function () {
@@ -83,7 +83,7 @@ it('stores the files of a new thread against its first task', function () {
 
     $attachment = TaskAttachment::query()->sole();
 
-    expect($attachment->yak_task_id)->toBe(startedThread()->tasks()->firstOrFail()->id)
+    expect($attachment->yak_task_id)->toBe(threadJustStarted()->tasks()->firstOrFail()->id)
         ->and($attachment->original_name)->toBe('my-shot.png')
         ->and($attachment->mime_type)->toBe('image/png')
         ->and($attachment->uploaded_by_user_id)->toBe($this->user->id)
@@ -91,41 +91,41 @@ it('stores the files of a new thread against its first task', function () {
     Storage::disk('artifacts')->assertExists($attachment->disk_path);
 });
 
-it('rejects a bad value of the start form and starts nothing', function (Closure $input, string $field) {
+it('rejects every bad value of the start form and starts nothing', function (Closure $input, array $fields) {
     Repository::factory()->inactive()->create(['slug' => 'acme/old']);
 
     $form = ['repo' => 'acme/widgets', 'mode' => 'fix', 'description' => 'Fix the bug', ...$input()];
-    $threads = Thread::query()->count();
+    $threads = Thread::query()->withoutGlobalScopes()->count();
 
-    $this->actingAs($this->user)->post(route('threads.store'), $form)->assertSessionHasErrors($field);
+    $this->actingAs($this->user)->post(route('threads.store'), $form)->assertSessionHasErrors($fields);
 
-    expect(Thread::query()->count())->toBe($threads)->and(TaskAttachment::query()->count())->toBe(0);
+    expect(Thread::query()->withoutGlobalScopes()->count())->toBe($threads)->and(TaskAttachment::query()->count())->toBe(0);
 })->with([
-    'no repository' => [fn () => ['repo' => ''], 'repo'],
-    'an inactive repository' => [fn () => ['repo' => 'acme/old'], 'repo'],
-    'an unknown repository' => [fn () => ['repo' => 'acme/none'], 'repo'],
-    'an unknown mode' => [fn () => ['mode' => 'review'], 'mode'],
-    'no description' => [fn () => ['description' => ''], 'description'],
-    'two characters' => [fn () => ['description' => 'ab'], 'description'],
-    'a description too long' => [fn () => ['description' => str_repeat('a', 10001)], 'description'],
-    'pull request zero' => [fn () => ['pull_request' => 0], 'pull_request'],
-    'pull request too large' => [fn () => ['pull_request' => 2147483648], 'pull_request'],
-    'a branch too long' => [fn () => ['branch' => str_repeat('a', 256)], 'branch'],
-    'a branch and a pull request' => [fn () => ['branch' => 'fix', 'pull_request' => 1], 'branch'],
-    'eleven repositories' => [fn () => ['repositories' => array_map(fn (int $number) => ['repo' => "acme/{$number}", 'role' => 'context'], range(1, 11))], 'repositories'],
-    'the primary as an extra' => [fn () => ['repositories' => [['repo' => 'acme/widgets', 'role' => 'context']]], 'repositories.0.repo'],
-    'an extra twice' => [fn () => ['repositories' => [['repo' => 'acme/lib', 'role' => 'context'], ['repo' => 'acme/lib', 'role' => 'context']]], 'repositories.0.repo'],
-    'an extra as primary role' => [fn () => ['repositories' => [['repo' => 'acme/lib', 'role' => 'primary']]], 'repositories.0.role'],
-    'a ticket id in small letters' => [fn () => ['linear_issue' => 'eng-1'], 'linear_issue'],
-    'an account that is no number' => [fn () => ['claude_account_id' => 'mine'], 'claude_account_id'],
-    'an unknown model' => [fn () => ['model' => 'gpt'], 'model'],
-    'an unknown effort' => [fn () => ['effort' => 'extreme'], 'effort'],
-    'an unknown visibility' => [fn () => ['visibility' => 'public'], 'visibility'],
-    'a follow-up of an open thread' => [fn () => ['follows' => Thread::factory()->create()->public_id], 'follows'],
-    'a follow-up of a hidden thread' => [fn () => ['follows' => Thread::factory()->private()->closed()->create()->public_id], 'follows'],
-    'nine files' => [fn () => ['attachments' => array_map(fn (int $number) => UploadedFile::fake()->create("{$number}.txt", 1), range(1, 9))], 'attachments'],
-    'a file over 10 MB' => [fn () => ['attachments' => [UploadedFile::fake()->create('big.txt', 10241)]], 'attachments.0'],
-    'a wrong file label' => [fn () => ['attachment_refs' => ['Picture 1']], 'attachment_refs.0'],
+    'missing and unknown values' => [
+        fn () => [
+            'repo' => '', 'mode' => 'review', 'description' => '', 'pull_request' => 0, 'claude_account_id' => 'mine', 'model' => 'gpt', 'effort' => 'extreme', 'visibility' => 'public',
+            'follows' => Thread::factory()->create()->public_id, 'attachment_refs' => ['Picture 1'],
+            'repositories' => array_map(fn (int $number) => ['repo' => "acme/{$number}", 'role' => 'context'], range(1, 11)),
+        ],
+        ['repo', 'mode', 'description', 'pull_request', 'claude_account_id', 'model', 'effort', 'visibility', 'follows', 'attachment_refs.0', 'repositories'],
+    ],
+    'an inactive repository and values past the limits' => [
+        fn () => [
+            'repo' => 'acme/old', 'description' => 'ab', 'pull_request' => 2147483648, 'repositories' => [['repo' => 'acme/old', 'role' => 'primary']],
+            'follows' => Thread::factory()->private()->closed()->create()->public_id,
+            'attachments' => array_map(fn (int $number) => UploadedFile::fake()->create("{$number}.txt", 1), range(1, 9)),
+        ],
+        ['repo', 'description', 'pull_request', 'repositories.0.repo', 'repositories.0.role', 'follows', 'attachments'],
+    ],
+    'an unknown repository and values that clash' => [
+        fn () => [
+            'repo' => 'acme/none', 'description' => str_repeat('a', 10001), 'branch' => 'fix', 'pull_request' => 1, 'linear_issue' => 'eng-1',
+            'repositories' => [['repo' => 'acme/lib', 'role' => 'context'], ['repo' => 'acme/lib', 'role' => 'context']],
+            'attachments' => [UploadedFile::fake()->create('big.txt', 10241)],
+        ],
+        ['repo', 'description', 'branch', 'linear_issue', 'repositories.0.repo', 'attachments.0'],
+    ],
+    'a branch too long' => [fn () => ['branch' => str_repeat('a', 256)], ['branch']],
 ]);
 
 it('accepts the largest values of the start form', function (array $input) {
@@ -167,7 +167,7 @@ it('removes uploaded attachments when the start fails', function () {
 
 it('shows the first message as pending before the first turn writes its own', function () {
     postNewThread();
-    $thread = startedThread();
+    $thread = threadJustStarted();
 
     expect(ThreadMessagesData::for($thread))->toHaveCount(1)
         ->{0}->toMatchArray(['id' => 'initial-message', 'uuid' => null, 'state' => 'pending', 'text' => 'Fix the bug', 'authorName' => $this->user->name]);
@@ -183,7 +183,7 @@ it('lets the thread wait for a repository that is still being set up', function 
 
     postNewThread(['repo' => 'acme/pending'])->assertSessionHasNoErrors();
 
-    expect(startedThread()->blocked_reason)->toBe(ThreadBlockReason::WaitingForRepository);
+    expect(threadJustStarted()->blocked_reason)->toBe(ThreadBlockReason::WaitingForRepository);
 });
 
 it('queues a fresh setup for a repository whose setup failed, and lets the thread wait for it', function () {
@@ -191,7 +191,7 @@ it('queues a fresh setup for a repository whose setup failed, and lets the threa
 
     postNewThread(['repo' => 'acme/broken'])->assertSessionHasNoErrors();
 
-    expect(startedThread()->blocked_reason)->toBe(ThreadBlockReason::WaitingForRepository)
+    expect(threadJustStarted()->blocked_reason)->toBe(ThreadBlockReason::WaitingForRepository)
         ->and($repository->fresh()->setup_status)->toBe('pending')
         ->and(YakTask::query()->where('mode', TaskMode::Setup)->where('repo', 'acme/broken')->count())->toBe(1);
     Queue::assertPushed(SetupYakJob::class);
@@ -201,8 +201,8 @@ it('queues a fresh setup for a repository whose setup failed, and lets the threa
 it('starts a private thread when picked and remembers that choice', function () {
     postNewThread(['visibility' => 'private'])->assertSessionHasNoErrors();
 
-    expect(startedThread()->visibility)->toBe(ThreadVisibility::Private)
-        ->and(startedThread()->publish_acknowledged_at)->not->toBeNull()
+    expect(threadJustStarted()->visibility)->toBe(ThreadVisibility::Private)
+        ->and(threadJustStarted()->publish_acknowledged_at)->not->toBeNull()
         ->and($this->user->fresh()->default_thread_visibility)->toBe(ThreadVisibility::Private);
 });
 
@@ -211,15 +211,15 @@ it('keeps the follow-up of a private thread private whatever was picked', functi
 
     postNewThread(['follows' => $previous->public_id, 'visibility' => 'team'])->assertSessionHasNoErrors();
 
-    expect(startedThread()->visibility)->toBe(ThreadVisibility::Private)
-        ->and(startedThread()->follows_thread_id)->toBe($previous->id)
+    expect(threadJustStarted()->visibility)->toBe(ThreadVisibility::Private)
+        ->and(threadJustStarted()->follows_thread_id)->toBe($previous->id)
         ->and($this->user->fresh()->default_thread_visibility)->toBe(ThreadVisibility::Team);
 });
 
 it('starts an idea privately in the empty workspace and leaves the picks alone', function () {
     postNewThread(['mode' => 'idea', 'repo' => 'acme/widgets', 'branch' => 'fix', 'linear_issue' => 'ENG-1'])->assertSessionHasNoErrors();
 
-    $thread = startedThread();
+    $thread = threadJustStarted();
     expect($thread->repo)->toBe(Repository::WORKSPACE_SLUG)
         ->and($thread->visibility)->toBe(ThreadVisibility::Private)
         ->and($thread->is_idea)->toBeTrue()
@@ -232,7 +232,7 @@ it('starts an idea privately in the empty workspace and leaves the picks alone',
 it('queues the check of the work that the thread continues', function (array $input, ?int $pullRequest, ?string $branch) {
     postNewThread($input)->assertSessionHasNoErrors();
 
-    Queue::assertPushed(ResolveExistingWorkJob::class, fn (ResolveExistingWorkJob $job) => $job->threadId === startedThread()->id && $job->pullRequest === $pullRequest && $job->branch === $branch);
+    Queue::assertPushed(ResolveExistingWorkJob::class, fn (ResolveExistingWorkJob $job) => $job->threadId === threadJustStarted()->id && $job->pullRequest === $pullRequest && $job->branch === $branch);
 })->with([
     'a pull request' => [['pull_request' => '12'], 12, null],
     'a branch' => [['branch' => 'fix/cache'], null, 'fix/cache'],
@@ -247,8 +247,8 @@ it('starts a thread for a Linear ticket with the text of the ticket and links it
     postNewThread(['linear_issue' => 'ENG-12', 'description' => '', 'attachments' => [UploadedFile::fake()->image('shot.png')], 'attachment_refs' => ['Image #2']])
         ->assertSessionHasNoErrors();
 
-    expect(startedThread()->title)->toBe('Cache is stale')
-        ->and(startedThread()->tasks()->firstOrFail()->description)->toBe('ENG-12: the cache is stale');
+    expect(threadJustStarted()->title)->toBe('Cache is stale')
+        ->and(threadJustStarted()->tasks()->firstOrFail()->description)->toBe('ENG-12: the cache is stale');
     Queue::assertPushed(LinkThreadLinearIssueJob::class, 1);
 });
 

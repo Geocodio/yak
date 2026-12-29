@@ -29,7 +29,8 @@ it('trades a ticket once for a host-only cookie that wakes the preview', functio
     $cookie = $response->headers->getCookies()[0];
     expect([$cookie->getName(), $cookie->getPath(), $cookie->getDomain(), $cookie->isSecure(), $cookie->isHttpOnly(), $cookie->getSameSite()])
         ->toBe(['__Host-yak_preview', '/', null, true, true, 'lax']);
-    expect($response->headers->get('Set-Cookie'))->toContain('Max-Age=28800');
+    // The test response counts Max-Age from the real clock, so a second may have passed.
+    expect($cookie->getMaxAge())->toBeBetween(28790, 28800);
 
     exchangePreviewTicket('foo.yak.example.com', $ticket)
         ->assertStatus(401)

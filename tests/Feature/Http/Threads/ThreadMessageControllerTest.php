@@ -90,25 +90,19 @@ it('refuses a message on a closed thread', function () {
     $this->actingAs($user)->post(route('threads.messages.store', $thread), ['message' => 'hi'])->assertSessionHas('error', 'This thread is closed.');
 });
 
-it('rejects a bad message and sends nothing', function (array $input, string $field) {
+it('rejects every bad value of a message and sends nothing', function (array $input, array $fields) {
     [$thread, , $user] = threadToWriteIn();
     $turns = $this->mock(ThreadTurns::class);
     $turns->shouldNotReceive('start');
     $turns->shouldNotReceive('steer');
 
-    $this->actingAs($user)->post(route('threads.messages.store', $thread), ['message' => 'hi', ...$input])->assertSessionHasErrors($field);
+    $this->actingAs($user)->post(route('threads.messages.store', $thread), $input)->assertSessionHasErrors($fields);
 })->with([
-    'empty' => [['message' => ''], 'message'],
-    'too long' => [['message' => str_repeat('a', 20001)], 'message'],
-    'unknown model' => [['model' => 'gpt'], 'model'],
-    'unknown effort' => [['effort' => 'extreme'], 'effort'],
-    'unknown intent' => [['intent' => 'deploy'], 'intent'],
-    'an acknowledgement that is no boolean' => [['acknowledged_private_publish' => 'maybe'], 'acknowledged_private_publish'],
-    'a send key that is no uuid' => [['send_key' => 'nope'], 'send_key'],
-    'unknown delivery' => [['delivery' => 'now'], 'delivery'],
-    '101 held steps' => [['hold_ids' => array_fill(0, 101, '1')], 'hold_ids'],
-    'a held step id too long' => [['hold_ids' => [str_repeat('1', 41)]], 'hold_ids.0'],
-    'a wrong file label' => [['attachment_refs' => ['Picture 1']], 'attachment_refs.0'],
+    'empty and unknown values' => [
+        ['message' => '', 'model' => 'gpt', 'effort' => 'extreme', 'intent' => 'deploy', 'acknowledged_private_publish' => 'maybe', 'send_key' => 'nope', 'delivery' => 'now', 'hold_ids' => array_fill(0, 101, '1'), 'attachment_refs' => ['Picture 1']],
+        ['message', 'model', 'effort', 'intent', 'acknowledged_private_publish', 'send_key', 'delivery', 'hold_ids', 'attachment_refs.0'],
+    ],
+    'values past the limits' => [['message' => str_repeat('a', 20001), 'hold_ids' => [str_repeat('1', 41)]], ['message', 'hold_ids.0']],
 ]);
 
 it('takes a message of 20000 characters', function () {

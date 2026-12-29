@@ -33,7 +33,7 @@ function listedRun(Thread $thread, YakTask $task, int $sequence, ?User $requeste
 }
 
 /** @return array{Thread, YakTask} */
-function threadWithTask(array $state = []): array
+function shownThreadWithTask(array $state = []): array
 {
     $thread = Thread::factory()->create($state);
 
@@ -41,7 +41,7 @@ function threadWithTask(array $state = []): array
 }
 
 it('shows the messages, the composer, the notice and the thread', function () {
-    [$thread, $task] = threadWithTask(['title' => 'Fix the cache', 'branch' => 'yak/cache', 'blocked_reason' => ThreadBlockReason::UsageLimit]);
+    [$thread, $task] = shownThreadWithTask(['title' => 'Fix the cache', 'branch' => 'yak/cache', 'blocked_reason' => ThreadBlockReason::UsageLimit]);
     $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => 'completed']);
     ThreadTurnMessage::factory()->create(['task_run_id' => $run->id]);
 
@@ -105,7 +105,7 @@ it('answers a hidden thread with the unavailable page that says nothing about it
 });
 
 it('opens the full log that the address names, only for entries and runs of this thread', function () {
-    [$thread, $task] = threadWithTask();
+    [$thread, $task] = shownThreadWithTask();
     $run = listedRun($thread, $task, 1);
     ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 2, 'type' => 'entry']);
     $other = TaskRun::factory()->create(['thread_id' => Thread::factory()->create()->id]);
@@ -120,7 +120,7 @@ it('opens the full log that the address names, only for entries and runs of this
 });
 
 it('marks a run with its requester and steerers once the thread is shared', function () {
-    [$thread, $task] = threadWithTask(['shared_work_started_at' => now()]);
+    [$thread, $task] = shownThreadWithTask(['shared_work_started_at' => now()]);
     [$jonas, $priya] = [User::factory()->create(['name' => 'Jonas Lund']), User::factory()->create(['name' => 'Priya Nair'])];
     ThreadParticipant::factory()->create(['thread_id' => $thread->id, 'user_id' => $jonas->id, 'position' => 2]);
     ThreadParticipant::factory()->create(['thread_id' => $thread->id, 'user_id' => $priya->id, 'position' => 6]);
@@ -144,7 +144,7 @@ it('marks a run with its requester and steerers once the thread is shared', func
 });
 
 it('leaves work from before the shared moment unmarked', function () {
-    [$thread, $task] = threadWithTask(['shared_work_started_at' => now()]);
+    [$thread, $task] = shownThreadWithTask(['shared_work_started_at' => now()]);
     listedRun($thread, $task, 1, User::factory()->create(), ['started_at' => now()->subSecond()]);
 
     $this->actingAs(User::factory()->create())->get(route('threads.show', $thread))->assertInertia(fn (Assert $page) => $page
@@ -152,7 +152,7 @@ it('leaves work from before the shared moment unmarked', function () {
 });
 
 it('names who stopped a run and a requester who has no Yak account', function () {
-    [$thread, $task] = threadWithTask(['shared_work_started_at' => now()->subHour()]);
+    [$thread, $task] = shownThreadWithTask(['shared_work_started_at' => now()->subHour()]);
     $priya = User::factory()->create(['name' => 'Priya Nair']);
     listedRun($thread, $task, 1, null, ['stopped_by_user_id' => $priya->id], 'Sam Example');
 
@@ -166,7 +166,7 @@ it('names who stopped a run and a requester who has no Yak account', function ()
 it('builds the people of many runs with a fixed number of queries', function () {
     $viewer = User::factory()->create();
     $countQueries = function (int $runCount) use ($viewer): int {
-        [$thread, $task] = threadWithTask(['shared_work_started_at' => now()->subHour()]);
+        [$thread, $task] = shownThreadWithTask(['shared_work_started_at' => now()->subHour()]);
 
         foreach (range(1, $runCount) as $sequence) {
             $run = listedRun($thread, $task, $sequence, User::factory()->create(), ['stopped_by_user_id' => User::factory()->create()->id]);
@@ -187,7 +187,7 @@ it('builds the people of many runs with a fixed number of queries', function () 
 
 it('reads no people for a thread with one person and builds its page in at most 128 queries', function () {
     // Somebody else started it, so the sidebar of the viewer does not count.
-    [$thread, $task] = threadWithTask(['claude_account_id' => ClaudeAccount::factory()->create()->id, 'created_by_user_id' => User::factory()->create()->id]);
+    [$thread, $task] = shownThreadWithTask(['claude_account_id' => ClaudeAccount::factory()->create()->id, 'created_by_user_id' => User::factory()->create()->id]);
     $viewer = User::factory()->create();
     $run = listedRun($thread, $task, 1, $viewer);
     ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $run->id, 'author_user_id' => $viewer->id]);
@@ -222,7 +222,7 @@ it('sends the account owner name only once the thread is shared', function () {
 });
 
 it('says whether a listed run is the latest run, also when the latest has no events yet', function () {
-    [$thread, $task] = threadWithTask();
+    [$thread, $task] = shownThreadWithTask();
     listedRun($thread, $task, 1, null, ['turn_state' => 'interrupted']);
     $this->actingAs(User::factory()->create());
 
@@ -234,7 +234,7 @@ it('says whether a listed run is the latest run, also when the latest has no eve
 });
 
 it('adds a web-only queue prop that the app thread payload does not carry', function () {
-    [$thread, $task] = threadWithTask(['claude_account_id' => ClaudeAccount::factory()->create()->id, 'runner_model' => 'sonnet', 'shared_work_started_at' => now()->subHour()]);
+    [$thread, $task] = shownThreadWithTask(['claude_account_id' => ClaudeAccount::factory()->create()->id, 'runner_model' => 'sonnet', 'shared_work_started_at' => now()->subHour()]);
     $priya = User::factory()->create(['name' => 'Priya Nair']);
     $run = listedRun($thread, $task, 1, User::factory()->create(), ['turn_state' => 'running', 'finished_at' => null]);
     $thread->forceFill(['lock_holder' => ThreadLockHolder::Sandbox, 'lock_turn_id' => (string) $run->id])->save();

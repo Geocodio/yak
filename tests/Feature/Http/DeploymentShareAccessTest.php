@@ -34,8 +34,10 @@ it('trades a share link for a share cookie that serves the preview', function ()
         ->assertStatus(302)
         ->assertHeader('Location', '/dashboard?tab=2');
     $cookie = collect($response->headers->getCookies())->firstOrFail(fn ($cookie) => $cookie->getName() === 'yak_share_session');
-    expect([$cookie->getPath(), $cookie->getDomain(), $cookie->isSecure(), $cookie->isHttpOnly(), $cookie->getSameSite(), $cookie->getExpiresTime()])
-        ->toBe(['/', null, true, true, 'lax', $deployment->fresh()->public_share_expires_at->getTimestamp()]);
+    expect([$cookie->getPath(), $cookie->getDomain(), $cookie->isSecure(), $cookie->isHttpOnly(), $cookie->getSameSite()])
+        ->toBe(['/', null, true, true, 'lax']);
+    // The test response counts Max-Age from the real clock, so a second may have passed.
+    expect($cookie->getMaxAge())->toBeBetween(604790, 604800);
     visitSharedPreview("/_share/{$token}")->assertStatus(302)->assertHeader('Location', '/');
 
     // The browser sends back exactly what it was given.
