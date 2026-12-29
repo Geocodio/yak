@@ -59,7 +59,6 @@ return [
     'Feature/Models',
     'Feature/Observers',
     'Feature/Pages',
-    'Feature/Plans',
     'Feature/Plugins',
     'Feature/PrReviews',
     'Feature/PreviewRepair',
