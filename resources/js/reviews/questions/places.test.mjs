@@ -19,6 +19,15 @@ test('a comment from an answer has no line of sources and no links', () => {
     assert.equal(commentFrom('Only [ABC-1](#issue:ABC-1:2) says so.'), 'Only ABC-1 says so.');
 });
 
+test('a last line that says more than its sources stays', () => {
+    assert.equal(commentFrom('Yes.\nBut [line 4](#code:a.php:RIGHT:4) breaks.'), 'Yes.\nBut line 4 breaks.');
+    assert.equal(commentFrom('Yes.\nSource: [a](#pr:2) and [b](#pr:3).'), 'Yes.');
+});
+
+test('a path with parentheses leaves nothing of its link', () => {
+    assert.equal(commentFrom('See [page](#code:app/(auth)/page.tsx:RIGHT:4) here.'), 'See page here.');
+});
+
 test('a line that moved is still there, a changed or removed one is gone', () => {
     assert.equal(isPlaceGone('code:a.php:RIGHT:1', 'return true;', ['x', '    return true;']), false);
     assert.equal(isPlaceGone('code:a.php:RIGHT:1', 'return true;', ['return false;']), true);
