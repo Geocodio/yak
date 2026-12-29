@@ -13,3 +13,7 @@ The thread shows "Usage limit reached" with a <b>reset</b> time &amp; a button.
 ## `YAK_DOCS_URL` -- the docs address
 
 Notifications link to it.
+
+## Where to go next
+
+Links to scheduled work and more.

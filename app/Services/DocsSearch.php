@@ -77,11 +77,12 @@ class DocsSearch
     }
 
     /**
-     * The sections that match by word stem or by the word as it is written, best first. Both, because a half-typed word has no stem:
-     * "notificatio" is not the start of the stem "notif", only of a name such as NotificationDriver.
+     * The sections that match by word stem, best first, and then those that match by the word as it is written. Both, because a
+     * half-typed word has no stem: "notificatio" is not the start of the stem "notif", only of a name such as NotificationDriver.
+     * They are not ranked together: a score depends on how rare the word is in its own table, and a stem is never rarer.
      *
      * @param  non-empty-list<string>  $words  only letters and digits, so none can be an operator once quoted
-     * @return list<array{page: string, title: string, heading: string, anchor: string, snippet: string, score: float}>
+     * @return list<array{page: string, title: string, heading: string, anchor: string, snippet: string}>
      */
     private function match(Sqlite $index, array $words, string $operator): array
     {
@@ -89,18 +90,15 @@ class DocsSearch
 
         foreach (['stemmed', 'written'] as $table) {
             $statement = $index->prepare(<<<SQL
-                select page, title, heading, anchor, snippet({$table}, 4, ?, ?, '…', 16) as snippet, bm25({$table}, 0, 10, 5, 0, 1) as score
-                from {$table} where {$table} match ? order by score limit ?
+                select page, title, heading, anchor, snippet({$table}, 4, ?, ?, '…', 16) as snippet
+                from {$table} where {$table} match ? order by bm25({$table}, 0, 10, 5, 0, 1) limit ?
                 SQL);
             // The person still types the last word, so it matches as a prefix.
             $statement->execute([self::MATCH_START, self::MATCH_END, '"' . implode("\"{$operator}\"", $words) . '"*', self::SECTION_LIMIT]);
             $rows = [...$rows, ...$statement->fetchAll()];
         }
 
-        // The best match has the lowest score.
-        usort($rows, fn (array $first, array $second): int => $first['score'] <=> $second['score']);
-
-        /** @var list<array{page: string, title: string, heading: string, anchor: string, snippet: string, score: float}> */
+        /** @var list<array{page: string, title: string, heading: string, anchor: string, snippet: string}> */
         return $rows;
     }
 
