@@ -89,7 +89,7 @@ export function UnsentCard({ review, entry }: { review: ReviewQuestions; entry: 
         <article className="flex flex-col gap-2 rounded-card border border-hair bg-panel p-3 text-[12.5px]" data-testid="review-question-unsent">
             <p className="font-medium text-body">{entry.question}</p>
             <p className="text-muted" role="status">
-                {entry.status === 'sending' ? 'Sending' : entry.status === 'offline' ? 'You are offline. Yak gets this when you are back.' : entry.error}
+                {entry.status === 'sending' ? 'Sending' : entry.status === 'failed' ? entry.error : review.isOnline ? 'Yak could not be reached. It tries again by itself.' : 'You are offline. Yak gets this when you are back.'}
             </p>
             {entry.status === 'failed' && <Button variant="secondary" className="h-7 self-start" onClick={() => review.sendAgain(entry)}>Ask again</Button>}
         </article>

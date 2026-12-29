@@ -14,6 +14,7 @@ import type { ReviewQuestion, ReviewSpot } from './types';
 const POLL_MS = 5_000;
 const SEND_TIMEOUT_MS = 20_000;
 const COMMENT_POLL_MS = 1_000;
+const RETRY_OFFLINE_MS = 15_000;
 
 /** A question the server does not have yet. */
 export type UnsentQuestion = ReviewSpot & { key: string; question: string; status: 'sending' | 'offline' | 'failed'; error: string | null; insteadOf?: number };
@@ -138,11 +139,19 @@ export function useReviewQuestions({ repoSlug, number, userId }: { repoSlug: str
         [send],
     );
 
-    // What waited for the connection goes out when it is back.
+    // What did not reach the server goes out again: when the connection is back, and every few seconds, because a
+    // timeout or a dropped request leaves the browser "online".
     useEffect(() => {
-        if (isOnline) {
-            waiting.current.filter((entry) => entry.status === 'offline').forEach(sendAgain);
+        const flush = () => waiting.current.filter((entry) => entry.status === 'offline').forEach(sendAgain);
+
+        if (!isOnline) {
+            return;
         }
+
+        flush();
+        const retry = setInterval(flush, RETRY_OFFLINE_MS);
+
+        return () => clearInterval(retry);
     }, [isOnline, sendAgain]);
 
     useEffect(() => {
