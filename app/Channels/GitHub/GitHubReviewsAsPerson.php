@@ -285,12 +285,15 @@ class GitHubReviewsAsPerson
      * Marks files as viewed, or as not viewed, for this person.
      *
      * @param  array<string, bool>  $viewedByPath
+     * @return list<string> the files whose mark GitHub refused, while it took others of the same request
      *
      * @throws GitHubNeedsToken
      * @throws GitHubRequestFailed
      */
-    public function setViewed(User $user, string $pullRequestId, array $viewedByPath): void
+    public function setViewed(User $user, string $pullRequestId, array $viewedByPath): array
     {
+        $refused = [];
+
         foreach (array_chunk($viewedByPath, self::VIEWED_PER_REQUEST, preserve_keys: true) as $chunk) {
             $variables = ['id' => $pullRequestId];
             $declarations = '$id: ID!';
@@ -302,9 +305,12 @@ class GitHubReviewsAsPerson
                 $mutations .= " file{$index}: " . ($chunk[$path] ? 'markFileAsViewed' : 'unmarkFileAsViewed') . "(input: {pullRequestId: \$id, path: \$path{$index}}) { clientMutationId }";
             }
 
-            // The last one stands for all: GitHub stops at the first that fails.
-            $this->github->ask($user, "mutation({$declarations}) {{$mutations} }", $variables, 'file' . (count($chunk) - 1));
+            // GitHub goes on after a mark it refuses, and answers null for that one.
+            $answers = $this->github->ask($user, "mutation({$declarations}) {{$mutations} }", $variables, '*');
+            $refused = [...$refused, ...array_keys(array_filter(array_combine(array_keys($chunk), $answers), is_null(...)))];
         }
+
+        return array_map(strval(...), $refused);
     }
 
     /**

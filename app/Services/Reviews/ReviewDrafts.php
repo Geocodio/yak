@@ -327,10 +327,12 @@ final class ReviewDrafts
         }
 
         try {
-            $this->github->setViewed($user, $pullRequestId, $changes);
+            $refused = $this->github->setViewed($user, $pullRequestId, $changes);
         } catch (GitHubRequestFailed $failure) {
             return $failure->getMessage();
         }
+
+        $changes = array_diff_key($changes, array_flip($refused));
 
         DB::transaction(function () use ($draft, $changes): void {
             $stored = ReviewDraft::query()->lockForUpdate()->findOrFail($draft->id);
@@ -339,7 +341,7 @@ final class ReviewDrafts
             $stored->forceFill(['viewed_changes' => $left === [] ? null : $left, 'viewed_error' => null])->save();
         });
 
-        return null;
+        return $refused === [] ? null : 'GitHub refused the mark of ' . implode(', ', $refused) . '.';
     }
 
     /**

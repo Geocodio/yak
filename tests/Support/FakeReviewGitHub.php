@@ -32,6 +32,9 @@ final class FakeReviewGitHub
     /** @var list<int> lines the diff does not have */
     public array $missingLines = [];
 
+    /** @var list<string> files whose viewed mark GitHub refuses, while it takes the others */
+    public array $refusedFiles = [];
+
     /** @var array<string, array<string, mixed>|null> the pending reviews of the people who do not ask now */
     private array $pendingOf = [];
 
@@ -189,6 +192,12 @@ final class FakeReviewGitHub
                 $data = [];
 
                 foreach ($marks as [, $alias, $mark, $variable]) {
+                    if (in_array($variables[$variable], $this->refusedFiles, true)) {
+                        $data[$alias] = null;
+
+                        continue;
+                    }
+
                     $this->files[$variables[$variable]] = $mark === 'markFileAsViewed' ? 'VIEWED' : 'UNVIEWED';
                     $data[$alias] = ['clientMutationId' => null];
                 }
