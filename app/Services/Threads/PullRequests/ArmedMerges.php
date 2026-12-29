@@ -212,14 +212,16 @@ class ArmedMerges
     }
 
     /**
-     * The open armed merge of each row, keyed by row id.
+     * The open armed merge that each row shows, keyed by row id: the newest one asked for in the thread of the row, or
+     * else the newest one that another thread asked for.
      *
      * @param  list<int>  $rowIds
      * @return Collection<int, ArmedMerge>
      */
     public function openFor(array $rowIds): Collection
     {
-        return ArmedMerge::query()->open()->whereIn('thread_repository_id', $rowIds)->with('user:id,name')->latest('id')->get()->unique('thread_repository_id')->keyBy('thread_repository_id');
+        return ArmedMerge::query()->open()->whereIn('thread_repository_id', $rowIds)->with(['user:id,name', 'threadRepository'])->latest('id')->get()
+            ->sortBy(fn (ArmedMerge $armed): bool => $armed->isOutside())->unique('thread_repository_id')->keyBy('thread_repository_id');
     }
 
     public function publish(ArmedMerge $armed): void

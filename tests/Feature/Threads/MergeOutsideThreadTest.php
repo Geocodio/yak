@@ -1,5 +1,6 @@
 <?php
 
+use App\DataTransferObjects\ThreadMessageResult;
 use App\Enums\GitHubVisibility;
 use App\Enums\ToolSource;
 use App\Events\ThreadEventBroadcast;
@@ -21,6 +22,7 @@ use App\Services\Remote\RemoteRead;
 use App\Services\Threads\PullRequests\ArmedMerges;
 use App\Services\Threads\PullRequests\ThreadPullRequestsPanel;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
+use App\Services\Threads\ThreadMessageSender;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
@@ -473,4 +475,20 @@ it('leaves the merge of another thread that holds the same pull request alone wh
     askOutsideMerge($thread, $priya, []);
 
     expect($theirs->refresh()->state)->toBe('armed');
+});
+
+it('addresses what stopped the merge of the thread, also when somebody outside it asked later', function () {
+    [$thread, $priya] = outsideMergeWorld();
+    $row = ThreadRepository::query()->where('thread_id', $thread->id)->sole();
+    $own = app(ArmedMerges::class)->arm($thread, $row, $priya, 'abc123def', 'squash', 'menu');
+    $own->update(['state' => 'paused', 'reason' => 'comment', 'detail' => ['author' => 'sam']]);
+    $outside = app(ArmedMerges::class)->arm(Thread::factory()->create(), $row, User::factory()->create(), 'abc123def', 'rebase', 'thread');
+    $this->mock(ThreadMessageSender::class)->shouldReceive('send')->once()->andReturn(new ThreadMessageResult('sent', 'uuid-1', null));
+
+    expect(app(ArmedMerges::class)->openFor([$row->id])->get($row->id)?->id)->toBe($own->id);
+    $this->actingAs($priya)->postJson(route('threads.pull-requests.armed-merge.address', ['thread' => $thread, 'row' => $row->id]))
+        ->assertCreated()->assertJsonPath('method', 'squash');
+
+    expect($own->refresh()->reason)->toBe('replaced')
+        ->and($outside->refresh()->state)->toBe('armed');
 });

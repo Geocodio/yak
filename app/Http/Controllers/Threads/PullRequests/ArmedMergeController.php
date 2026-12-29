@@ -38,7 +38,7 @@ class ArmedMergeController extends Controller
     public function destroy(Request $request, Thread $thread, int $row, MergeOrder $mergeOrder, ArmedMerges $armedMerges): JsonResponse
     {
         [$user, $pullRequest] = $this->start($request, $thread, $row, $mergeOrder, needsToken: false);
-        $armed = $this->openOf($pullRequest);
+        $armed = $armedMerges->openFor([$pullRequest->id])->get($pullRequest->id) ?? abort(404);
         $armedMerges->cancelAll($pullRequest, $user);
 
         return response()->json(ArmedMergeData::for($armed->refresh()));
@@ -73,7 +73,7 @@ class ArmedMergeController extends Controller
     public function address(Request $request, Thread $thread, int $row, MergeOrder $mergeOrder, ArmedMerges $armedMerges, ThreadMessageSender $sender): JsonResponse
     {
         [$user, $pullRequest] = $this->start($request, $thread, $row, $mergeOrder);
-        $armed = $this->openOf($pullRequest);
+        $armed = $armedMerges->openFor([$pullRequest->id])->get($pullRequest->id) ?? abort(404);
         abort_if($armed->state === 'armed', 422, 'This merge is not paused or held.');
 
         try {
@@ -112,11 +112,6 @@ class ArmedMergeController extends Controller
         }
 
         return "{$ask} Yak merges the commit you push next as me once its checks pass. If nothing needs to change, say so and push nothing: the merge then goes ahead on the current commit.";
-    }
-
-    private function openOf(ThreadRepository $row): ArmedMerge
-    {
-        return ArmedMerge::query()->open()->ofPullRequest($row)->latest('id')->first() ?? abort(404);
     }
 
     private function outside(Thread $thread, int $id): ArmedMerge
