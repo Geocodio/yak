@@ -121,6 +121,15 @@ it('goes on after a wait also when the turn used all its restarts', function () 
         ->and($this->thread->refresh()->runner_state)->toBe(RunnerState::Busy);
 });
 
+it('keeps the end of the wait when the server of the sandbox stops answering', function () {
+    failOnOverload($this->thread, 1);
+    $thread = $this->thread->refresh()->forceFill(['sandbox_host' => 'runner-1']);
+
+    app(RunnerRecovery::class)->recover($thread);
+
+    expect($thread->runner_restart_at->toIso8601String())->toBe(now()->addMinutes(5)->toIso8601String());
+});
+
 it('tries again at once when a person asks, and only while it waits', function () {
     $this->actingAs($this->owner)->post("/threads/{$this->thread->public_id}/claude/try-now")->assertRedirect();
     expect($this->thread->refresh()->runner_restart_at)->toBeNull();

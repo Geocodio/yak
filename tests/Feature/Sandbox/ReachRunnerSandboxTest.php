@@ -131,7 +131,7 @@ describe('the address a server gives', function () {
         $this->mock(IncusSandboxManager::class)->shouldIgnoreMissing();
         $placeholders = $this->mock(AuthProxyPlaceholders::class);
         $placeholders->shouldNotReceive('issue');
-        $placeholders->shouldReceive('revoke');
+        $placeholders->shouldReceive('revoke')->once();
         $thread = runnerThread();
 
         expect(fn () => app(ThreadCommands::class)->startRunner($thread, ClaudeAccount::factory()->create(), null, 'Be brief.'))->toThrow(SandboxCommandFailed::class, 'outside of its own network');

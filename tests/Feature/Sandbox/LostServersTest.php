@@ -448,17 +448,6 @@ describe('the rebuild on another server', function (): void {
             ->and($thread->fresh()->sandbox_host)->toBe('local');
     });
 
-    test('a turn that waited for Claude starts over at once on the other server', function (): void {
-        [$thread, $run] = busyThreadOn(attributes: ['runner_state' => RunnerState::None, 'runner_restart_at' => now()->addMinutes(20)]);
-        $run->forceFill(['claude_wait' => ['cause' => 'overloaded', 'since' => now()->toIso8601String(), 'waits' => 3, 'retryAt' => now()->addMinutes(20)->toIso8601String()]])->save();
-        goesSilent();
-        app(LostServers::class)->sweep();
-
-        expect(rebuildsElsewhere($thread)->status)->toBe('done')
-            ->and($run->fresh()->only('turn_state', 'claude_wait'))->toBe(['turn_state' => TurnState::Running, 'claude_wait' => null])
-            ->and(saidToRunners($thread, 'turn'))->toHaveCount(1);
-    });
-
     test('a second press joins the pending one', function (): void {
         [$thread] = busyThreadOn();
         goesSilent();
@@ -899,6 +888,17 @@ describe('the last check before the only copy goes', function (): void {
 });
 
 describe('what the old server says later', function (): void {
+    test('a turn that waited for Claude there starts over without the wait', function (): void {
+        [$thread, $run] = busyThreadOn(attributes: ['runner_state' => RunnerState::None]);
+        $run->update(['claude_wait' => ['cause' => 'overloaded', 'since' => now()->toIso8601String(), 'waits' => 1, 'retryAt' => now()->addMinutes(5)->toIso8601String()]]);
+        goesSilent();
+        app(LostServers::class)->sweep();
+
+        app(ThreadSandbox::class)->abandon($thread);
+
+        expect($run->fresh()->only('turn_state', 'claude_wait'))->toBe(['turn_state' => TurnState::Pending, 'claude_wait' => null]);
+    });
+
     test('its lines change nothing, on another server and with a new sandbox there', function (string $newServer): void {
         [$thread, $run] = busyThreadOn();
         goesSilent();

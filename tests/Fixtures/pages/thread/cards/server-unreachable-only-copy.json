@@ -238,8 +238,8 @@
             "sharedWorkStartedAt": null,
             "preview": {
                 "state": "starting_dev_server",
-                "url": "https://t-nmxbakpp9o.yak.example.com/",
-                "host": "t-nmxbakpp9o.yak.example.com",
+                "url": "https://t-wtyndkljdr.yak.example.com/",
+                "host": "t-wtyndkljdr.yak.example.com",
                 "repoLabel": "acme/app",
                 "canRestore": false,
                 "safariFallback": true,
@@ -248,13 +248,13 @@
                         "threadId": "thread01",
                         "title": "Add rate limit headers",
                         "kind": "general",
-                        "url": "https://t-nmxbakpp9o.yak.example.com/",
+                        "url": "https://t-wtyndkljdr.yak.example.com/",
                         "state": "starting_dev_server",
                         "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
-                                "url": "https://t-nmxbakpp9o.yak.example.com/",
+                                "url": "https://t-wtyndkljdr.yak.example.com/",
                                 "path": "/",
                                 "isDefault": true,
                                 "hasApi": false
@@ -269,7 +269,7 @@
                 "apps": [
                     {
                         "name": "default",
-                        "url": "https://t-nmxbakpp9o.yak.example.com/",
+                        "url": "https://t-wtyndkljdr.yak.example.com/",
                         "path": "/",
                         "isDefault": true,
                         "hasApi": false
@@ -608,7 +608,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "bbcd9035d7ede925c15107f2d37d57e8",
+    "version": "3caad5f88f6a2b3e9e11aa496dc3e43b",
     "sharedProps": [
         "errors",
         "userActionRuns",

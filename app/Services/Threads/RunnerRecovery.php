@@ -100,13 +100,10 @@ class RunnerRecovery
         }
 
         // Nothing can start there now, and that is no failure of the runner: the turn waits for the server.
+        // A wait for Claude that is still running keeps its end.
         if (! app(SandboxServers::class)->isReachable($thread->sandboxServer())) {
-            $dueAt = $thread->runner_restart_at;
-
-            // A longer wait, for example for Claude, stays as it is.
-            if ($dueAt === null || ! CarbonImmutable::parse($dueAt)->isFuture()) {
-                $thread->forceFill(['runner_restart_at' => now()->addSeconds(self::SILENT_SERVER_RETRY_SECONDS)]);
-            }
+            $claudeRetryAt = CarbonImmutable::parse($run->claude_wait['retryAt'] ?? 'now');
+            $thread->forceFill(['runner_restart_at' => $claudeRetryAt->max(now()->addSeconds(self::SILENT_SERVER_RETRY_SECONDS))]);
 
             return;
         }
