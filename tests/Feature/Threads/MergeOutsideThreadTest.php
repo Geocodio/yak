@@ -16,6 +16,7 @@ use App\Models\Thread;
 use App\Models\ThreadEvent;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Providers\ChannelServiceProvider;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\PullRequests\ArmedMerges;
 use App\Services\Threads\PullRequests\ThreadPullRequestsPanel;
@@ -341,4 +342,17 @@ it('leaves the merge of somebody else alone when a person asks for the same pull
     $this->actingAs($priya)->postJson(route('threads.armed-merges.again', ['thread' => $thread, 'armedMerge' => $theirs->id]), ['head_sha' => 'fed456abc'])->assertCreated();
     expect($theirs->refresh()->reason)->toBe('replaced')
         ->and(ArmedMerge::query()->open()->sole()->user_id)->toBe($priya->id);
+});
+
+it('ends a stopped merge of a pull request without a thread when GitHub says it was merged', function () {
+    [$thread] = outsideMergeWorld();
+    $armed = ArmedMerge::factory()->paused()->create(['thread_id' => $thread->id, 'thread_repository_id' => null, 'repo' => 'acme/web', 'pull_request_number' => 42]);
+    config()->set('yak.channels.github', ['app_id' => '123', 'private_key' => 'key', 'webhook_secret' => 'secret', 'app_bot_login' => 'yak-bot[bot]', 'installation_id' => 0]);
+    (new ChannelServiceProvider(app()))->boot();
+    Queue::fake();
+    $payload = ['action' => 'closed', 'pull_request' => ['number' => 42, 'merged' => true, 'html_url' => 'https://github.com/acme/web/pull/42'], 'repository' => ['full_name' => 'acme/web']];
+
+    $this->postJson('/webhooks/github', $payload, ['X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', json_encode($payload), 'secret'), 'X-GitHub-Event' => 'pull_request'])->assertOk();
+
+    expect($armed->refresh()->only('state', 'reason'))->toBe(['state' => 'cancelled', 'reason' => 'merged_elsewhere']);
 });

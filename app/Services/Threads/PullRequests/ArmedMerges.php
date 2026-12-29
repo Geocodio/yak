@@ -5,6 +5,7 @@ namespace App\Services\Threads\PullRequests;
 use App\Http\Resources\ArmedMergeData;
 use App\Jobs\Threads\CheckArmedMergeJob;
 use App\Models\ArmedMerge;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
@@ -135,11 +136,22 @@ class ArmedMerges
      */
     public function pullRequestEnded(ThreadRepository $row, bool $merged): void
     {
-        foreach (ArmedMerge::query()->whereIn('state', ['paused', 'held'])->where('thread_repository_id', $row->id)->get() as $armed) {
+        $this->endStopped($row, $merged);
+        $this->nudge([$row]);
+    }
+
+    /** The same for the merges that name the pull request without a row; nothing else in Yak may know it. */
+    public function pullRequestWithoutThreadEnded(string $repoFullName, int $number, bool $merged): void
+    {
+        $repo = Repository::resolveFromGitHub(null, $repoFullName)->slug ?? $repoFullName;
+        $this->endStopped(ArmedMerge::rowWithoutThread($repo, $number), $merged);
+    }
+
+    private function endStopped(ThreadRepository $row, bool $merged): void
+    {
+        foreach (ArmedMerge::query()->whereIn('state', ['paused', 'held'])->ofPullRequest($row)->get() as $armed) {
             $this->move($armed, 'cancelled', $merged ? 'merged_elsewhere' : 'closed', notify: false);
         }
-
-        $this->nudge([$row]);
     }
 
     /**
