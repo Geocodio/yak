@@ -26,6 +26,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\AccountFailure;
 use App\Services\ClaudeAccounts\AccountFailureKind;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Stacks\ChildSandboxProvisioner;
 use App\Services\Stacks\ChildSpawner;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -57,22 +58,25 @@ function publicRepoRunFor(Thread $thread, TurnState $state = TurnState::Complete
     return TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => $state]);
 }
 
-it('limits a thread on a public repo, also when the visibility is unknown', function (): void {
+it('limits a thread on a public or unknown repo, and no thread on a private one, in the workspace or without a repository row', function (): void {
     $public = Repository::factory()->public()->create(['slug' => 'acme/open']);
     $unknown = Repository::factory()->unknownVisibility()->create(['slug' => 'acme/unsure']);
-
-    expect(publicRepoThreadIn($public)->hasPublicRepoLimits())->toBeTrue()
-        ->and(publicRepoThreadIn($unknown)->hasPublicRepoLimits())->toBeTrue();
-});
-
-it('does not limit a thread on a private repo, in the workspace or without a repository row', function (): void {
     $private = Repository::factory()->create(['slug' => 'acme/closed']);
-    $workspace = Repository::workspace();
+    $limited = publicRepoThreadIn($public);
+    publicRepoRunFor($limited);
+    $pushed = false;
 
-    expect(publicRepoThreadIn($private)->hasPublicRepoLimits())->toBeFalse()
-        ->and(publicRepoThreadIn($workspace)->hasPublicRepoLimits())->toBeFalse()
+    expect($limited->hasPublicRepoLimits())->toBeTrue()
+        ->and(publicRepoThreadIn($unknown)->hasPublicRepoLimits())->toBeTrue()
+        ->and(publicRepoThreadIn($private)->hasPublicRepoLimits())->toBeFalse()
+        ->and(publicRepoThreadIn(Repository::workspace())->hasPublicRepoLimits())->toBeFalse()
         ->and(Thread::factory()->create(['repo' => 'acme/missing'])->hasPublicRepoLimits())->toBeFalse()
-        ->and(Thread::factory()->create(['repo' => Thread::UNKNOWN_REPOSITORY])->lostPrivateAccess())->toBeFalse();
+        ->and(Thread::factory()->create(['repo' => Thread::UNKNOWN_REPOSITORY])->lostPrivateAccess())->toBeFalse()
+        // A limited thread may push.
+        ->and(ThreadPublishGuard::publish($limited->fresh(), function () use (&$pushed): void {
+            $pushed = true;
+        }))->toBeTrue()
+        ->and($pushed)->toBeTrue();
 });
 
 it('never changes the flag of a thread on a later save, only at creation and when its repo changes before any work', function (): void {
@@ -128,6 +132,11 @@ it('gives a research sub-thread the limits of its parent, whatever repo it reads
         ->and($readsPublic->fresh()->lostPrivateAccess())->toBeFalse()
         ->and($readsPrivate->fresh()->hasPublicRepoLimits())->toBeTrue()
         ->and($readsPrivate->fresh()->lostPrivateAccess())->toBeFalse();
+
+    // It answers as its parent does now, not with the value it was made with.
+    Thread::query()->whereKey($privateParent->id)->update(['has_public_repo_limits' => true]);
+
+    expect($readsPublic->fresh()->hasPublicRepoLimits())->toBeTrue();
 });
 
 it('stops a thread with private access when its repo becomes public', function (): void {
@@ -172,16 +181,17 @@ it('stops a thread that did no work yet, and leaves limited, closed, research an
     publicRepoRunFor($research);
     $stopped = publicRepoThreadIn($repository, ['blocked_reason' => ThreadBlockReason::RepositoryBecamePublic, 'blocked_at' => now()->subDay()]);
     publicRepoRunFor($stopped);
+    $limitedHere = publicRepoThreadIn($repository);
+    publicRepoRunFor($limitedHere);
+    Thread::query()->whereKey($limitedHere->id)->update(['has_public_repo_limits' => true]);
 
     $repository->update(['github_visibility' => GitHubVisibility::Public]);
     RepositoryBecamePublic::dispatch($repository);
     RepositoryBecamePublic::dispatch($repository);
 
-    $limited = publicRepoThreadIn(Repository::factory()->public()->create(['slug' => 'acme/open']));
-
     expect($fresh->fresh()->hasPublicRepoLimits())->toBeFalse()
         ->and($fresh->fresh()->blocked_reason)->toBe(ThreadBlockReason::RepositoryBecamePublic)
-        ->and($limited->fresh()->blocked_reason)->toBeNull()
+        ->and($limitedHere->fresh()->blocked_reason)->toBeNull()
         ->and($closed->fresh()->blocked_reason)->toBeNull()
         ->and($research->fresh()->blocked_reason)->toBeNull()
         ->and($stopped->fresh()->blocked_at->isToday())->toBeFalse();
@@ -200,18 +210,6 @@ it('stops the sub-threads of a stopped thread that work in the repo', function (
 
     expect($parent->fresh()->blocked_reason)->toBe(ThreadBlockReason::RepositoryBecamePublic)
         ->and($child->fresh()->blocked_reason)->toBe(ThreadBlockReason::RepositoryBecamePublic);
-});
-
-it('lets a limited thread push', function (): void {
-    $thread = publicRepoThreadIn(Repository::factory()->public()->create(['slug' => 'acme/open']));
-    publicRepoRunFor($thread);
-    $pushed = false;
-
-    $result = ThreadPublishGuard::publish($thread->fresh(), function () use (&$pushed): void {
-        $pushed = true;
-    });
-
-    expect($result)->toBeTrue()->and($pushed)->toBeTrue();
 });
 
 it('refuses a turn while the visibility is unknown, keeps the queued message and starts it once the repo is known private', function (): void {
@@ -322,58 +320,6 @@ it('starts the queued messages of a repo when its visibility becomes known as no
         ->and(TaskRun::query()->where('thread_id', $thread->id)->count())->toBe(2);
 });
 
-it('takes the push right back from a stopped thread: the token file goes and the token ends at GitHub', function (): void {
-    $privateKey = testRsaKey();
-    config()->set('yak.channels.github', ['app_id' => '999', 'private_key' => $privateKey, 'installation_id' => 42] + (array) config('yak.channels.github'));
-    $world = (object) ['file' => null, 'removed' => 0, 'revoked' => [], 'minted' => 0];
-    Http::fake(function (Request $request) use ($world) {
-        if ($request->method() === 'DELETE') {
-            $world->revoked[] = str_replace('Bearer ', '', $request->header('Authorization')[0]);
-
-            return Http::response('', 204);
-        }
-
-        if (str_contains($request->url(), '/installation/repositories')) {
-            return Http::response(['total_count' => 1, 'repositories' => [['id' => 1, 'full_name' => 'acme/app', 'name' => 'app', 'default_branch' => 'main', 'clone_url' => 'https://github.com/acme/app.git', 'private' => true]]]);
-        }
-
-        if (! str_ends_with($request->url(), '/access_tokens')) {
-            return Http::response(['account' => ['login' => 'acme'], 'permissions' => ['contents' => 'write', 'metadata' => 'read']]);
-        }
-
-        if (! isset($request['repositories'])) {
-            return Http::response(['token' => 'installation', 'expires_at' => now()->addHour()->toIso8601String()], 201);
-        }
-
-        $world->minted++;
-
-        return Http::response(['token' => isset($request['repositories']) ? "{$request['permissions']['contents']}-{$world->minted}" : 'gh', 'repository_selection' => 'selected', 'repositories' => [['name' => 'app']], 'permissions' => $request['permissions']], 201);
-    });
-    $sandboxes = Mockery::mock(IncusThreadSandboxManager::class)->shouldIgnoreMissing();
-    $sandboxes->shouldReceive('exec')->andReturnUsing(function (Thread $thread, array $command, ?string $stdin = null) use ($world) {
-        if (end($command) === '/home/yak/.config/yak/git-token') {
-            $command[0] === 'rm' ? $world->removed++ : $world->file = $stdin;
-            $command[0] === 'rm' && $world->file = null;
-        }
-
-        return Process::result();
-    });
-    app()->instance(SandboxManager::class, $sandboxes);
-    fakeTurnCollaborators();
-    $repository = Repository::factory()->create(['slug' => 'acme/app', 'github_full_name' => 'acme/app']);
-    $thread = publicRepoThreadIn($repository, ['sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'box']);
-    publicRepoRunFor($thread);
-    app(ThreadGitHubCredentials::class)->ensureFresh($thread);
-    expect($world->file)->toBe('write-1');
-
-    $repository->update(['github_visibility' => GitHubVisibility::Public]);
-    RepositoryBecamePublic::dispatch($repository);
-
-    expect($world->removed)->toBe(2)
-        ->and($world->revoked)->toContain('write-1')
-        ->and($world->file)->toBeNull();
-});
-
 it('finishes a stop on retry and goes on with the other threads when one stop throws', function (): void {
     $fakes = fakeTurnCollaborators();
     $repository = Repository::factory()->create(['slug' => 'acme/closed']);
@@ -456,63 +402,6 @@ it('copies no sandbox from a parent that lost its private access', function (): 
     expect(fn () => app(ChildSandboxProvisioner::class)->provision($child->fresh()))->toThrow(ThreadActionRefused::class);
 });
 
-it('takes the gh token back too and mints no new one while access is lost', function (): void {
-    $privateKey = testRsaKey();
-    config()->set('yak.channels.github', ['app_id' => '999', 'private_key' => $privateKey, 'installation_id' => 42] + (array) config('yak.channels.github'));
-    $world = (object) ['files' => [], 'revoked' => [], 'minted' => 0, 'ghMinted' => 0];
-    Http::fake(function (Request $request) use ($world) {
-        if ($request->method() === 'DELETE') {
-            $world->revoked[] = str_replace('Bearer ', '', $request->header('Authorization')[0]);
-
-            return Http::response('', 204);
-        }
-
-        if (str_contains($request->url(), '/installation/repositories')) {
-            return Http::response(['total_count' => 1, 'repositories' => [['id' => 1, 'full_name' => 'acme/app', 'name' => 'app', 'default_branch' => 'main', 'clone_url' => 'https://github.com/acme/app.git', 'private' => true]]]);
-        }
-
-        if (! str_ends_with($request->url(), '/access_tokens')) {
-            return Http::response(['account' => ['login' => 'acme'], 'permissions' => ['contents' => 'write', 'metadata' => 'read', 'issues' => 'write']]);
-        }
-
-        if (! isset($request['repositories'])) {
-            return Http::response(['token' => 'installation', 'expires_at' => now()->addHour()->toIso8601String()], 201);
-        }
-
-        $world->minted++;
-        isset($request['permissions']['issues']) && $world->ghMinted++;
-
-        return Http::response(['token' => isset($request['repositories']) ? "{$request['permissions']['contents']}-{$world->minted}" : "gh-{$world->minted}", 'repository_selection' => 'selected', 'repositories' => [['name' => 'app']], 'permissions' => $request['permissions']], 201);
-    });
-    $sandboxes = Mockery::mock(IncusThreadSandboxManager::class)->shouldIgnoreMissing();
-    $sandboxes->shouldReceive('exec')->andReturnUsing(function (Thread $thread, array $command, ?string $stdin = null) use ($world) {
-        $path = end($command);
-
-        if (str_starts_with((string) $path, '/home/yak/.config/yak/')) {
-            $command[0] === 'rm' ? $world->files[$path] = null : $world->files[$path] = $stdin;
-        }
-
-        return Process::result();
-    });
-    app()->instance(SandboxManager::class, $sandboxes);
-    fakeTurnCollaborators();
-    $repository = Repository::factory()->create(['slug' => 'acme/app', 'github_full_name' => 'acme/app']);
-    $thread = publicRepoThreadIn($repository, ['sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'box']);
-    publicRepoRunFor($thread);
-    app(ThreadGitHubCredentials::class)->ensureFresh($thread);
-    expect($world->files['/home/yak/.config/yak/gh-token'])->toBe('read-2');
-
-    $repository->update(['github_visibility' => GitHubVisibility::Public]);
-    RepositoryBecamePublic::dispatch($repository);
-    $mintedAfterStop = $world->ghMinted;
-    app(ThreadGitHubCredentials::class)->install($thread->fresh());
-
-    expect($world->revoked)->toContain('write-1')->toContain('read-2')
-        ->and($world->files['/home/yak/.config/yak/gh-token'])->toBeNull()
-        ->and($world->ghMinted)->toBe($mintedAfterStop)
-        ->and(app(ThreadGitHubCredentials::class)->holdsTokensToTakeBack($thread->fresh()))->toBeFalse();
-});
-
 it('keeps a run that waits or recovers while the visibility is only unknown', function (string $road): void {
     [$thread, $run, $commands] = publicRepoLostAccessWorld($road === 'dispatch' ? TurnState::Pending : TurnState::Running);
     Repository::query()->where('slug', $thread->repo)->update(['github_visibility' => null]);
@@ -562,6 +451,21 @@ it('gives a sub-thread of a stopped thread no sandbox and records its start fail
         ->and($child->fresh()->blocked_reason)->toBe(ThreadBlockReason::RepositoryBecamePublic);
 });
 
+it('lets a sub-thread wait, without a copy, while the visibility of the parent repo is unknown', function (): void {
+    $repository = Repository::factory()->create(['slug' => 'acme/closed']);
+    $parent = publicRepoThreadIn($repository, ['sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'yak-parent']);
+    $child = Thread::factory()->child($parent)->create();
+    $sandboxes = Mockery::mock(SandboxManager::class)->shouldIgnoreMissing();
+    $sandboxes->shouldNotReceive('copyFrom');
+    app()->instance(SandboxManager::class, $sandboxes);
+    Process::fake();
+    $repository->update(['github_visibility' => null]);
+
+    app(ChildSandboxProvisioner::class)->provision($child->fresh());
+
+    expect($child->fresh()->queued_for_slot_at)->not->toBeNull();
+});
+
 it('starts the other queues when one thread fails to start its queue', function (): void {
     $repository = Repository::factory()->create(['slug' => 'acme/closed']);
     $first = publicRepoThreadIn($repository);
@@ -594,7 +498,7 @@ function publicRepoTokenWorld(): object
 {
     $privateKey = testRsaKey();
     config()->set('yak.channels.github', ['app_id' => '999', 'private_key' => $privateKey, 'installation_id' => 42] + (array) config('yak.channels.github'));
-    $world = (object) ['files' => [], 'revoked' => [], 'revokeAttempts' => [], 'minted' => 0, 'failMint' => false, 'failRevokeOf' => null, 'stuck' => false];
+    $world = (object) ['files' => [], 'revoked' => [], 'revokeAttempts' => [], 'minted' => 0, 'ghMinted' => 0, 'failMint' => false, 'failRevokeOf' => null, 'stuck' => false];
     Http::fake(function (Request $request) use ($world) {
         if ($request->method() === 'DELETE') {
             $token = str_replace('Bearer ', '', $request->header('Authorization')[0]);
@@ -626,6 +530,7 @@ function publicRepoTokenWorld(): object
         }
 
         $world->minted++;
+        isset($request['permissions']['issues']) && $world->ghMinted++;
 
         return Http::response(['token' => isset($request['repositories']) ? "{$request['permissions']['contents']}-{$world->minted}" : "gh-{$world->minted}", 'repository_selection' => 'selected', 'repositories' => [['name' => 'app']], 'permissions' => $request['permissions']], 201);
     });
@@ -660,18 +565,29 @@ function publicRepoStoppedThreadWithTokens(object $world): array
     return [$thread->fresh(), $repository];
 }
 
-it('removes both token files, sends both revokes and mints nothing for a thread that lost access', function (): void {
+it('takes both tokens back from a thread that is stopped: the files go, the tokens end at GitHub and no new one is minted', function (): void {
     $world = publicRepoTokenWorld();
-    [$thread] = publicRepoStoppedThreadWithTokens($world);
+    $repository = Repository::factory()->create(['slug' => 'acme/app', 'github_full_name' => 'acme/app']);
+    $thread = publicRepoThreadIn($repository, ['sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'box']);
+    publicRepoRunFor($thread);
+    app(ThreadGitHubCredentials::class)->ensureFresh($thread);
+    expect($world->files['/home/yak/.config/yak/git-token'])->toBe('write-1')
+        ->and($world->files['/home/yak/.config/yak/gh-token'])->toBe('read-2');
+
+    $repository->update(['github_visibility' => GitHubVisibility::Public]);
+    RepositoryBecamePublic::dispatch($repository);
+    // Without the right to mint, taking back still works.
     $world->failMint = true;
-    $mintedBefore = $world->minted;
+    app(ThreadGitHubCredentials::class)->takeTokensBack($thread->fresh());
+    $world->failMint = false;
+    $mintedAfterStop = $world->ghMinted;
+    app(ThreadGitHubCredentials::class)->install($thread->fresh());
 
-    app(ThreadGitHubCredentials::class)->takeTokensBack($thread);
-
-    expect($world->minted)->toBe($mintedBefore)
+    expect($world->revoked)->toContain('write-1', 'read-2')
         ->and($world->files['/home/yak/.config/yak/git-token'])->toBeNull()
         ->and($world->files['/home/yak/.config/yak/gh-token'])->toBeNull()
-        ->and($world->revoked)->toContain('write-1')->toContain('read-2');
+        ->and($world->ghMinted)->toBe($mintedAfterStop)
+        ->and(app(ThreadGitHubCredentials::class)->holdsTokensToTakeBack($thread->fresh()))->toBeFalse();
 });
 
 it('revokes the gh token although the push token could not be revoked, and the listener retry finds the rest', function (): void {
@@ -705,4 +621,12 @@ it('removes the gh file too when refreshing fails for a thread that lost access,
     app(ThreadGitHubCredentials::class)->expire($thread);
 
     expect(fn () => app(ThreadGitHubCredentials::class)->ensureFresh($thread))->toThrow(PushRightNotTaken::class);
+
+    // A refresh that fails before it takes anything back removes the files too.
+    $world->stuck = false;
+    $world->files['/home/yak/.config/yak/gh-token'] = 'left over';
+    $this->mock(RepositoryPeople::class)->shouldReceive('openToReadersOf')->andThrow(new RuntimeException('GitHub is away'));
+    app(ThreadGitHubCredentials::class)->ensureFresh($thread);
+
+    expect($world->files['/home/yak/.config/yak/gh-token'])->toBeNull();
 });

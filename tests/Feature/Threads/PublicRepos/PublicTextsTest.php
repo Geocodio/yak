@@ -35,6 +35,7 @@ use App\Services\Threads\GuardStopNotifier;
 use App\Support\TaskPageUrl;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Queue;
 
 function publicTextsRepository(string $visibility, array $attributes = []): Repository
 {
@@ -50,20 +51,18 @@ function publicTextsTask(string $visibility, array $attributes = []): YakTask
     return YakTask::factory()->create(['source' => 'github', 'repo' => $repository->slug, 'description' => 'Fix ENG-4711 for Jane Cooper', 'result_summary' => 'Renamed the widget.', ...$attributes]);
 }
 
-it('keeps the private request out of the title prompt of a public repo, and sends it from a private one', function (string $visibility, bool $holdsRequest) {
+it('keeps the private request out of the title prompt of a public repo, and sends it from a private one', function (string $visibility, bool $holdsRequest): void {
     config()->set('yak.pr_title_writer.enabled', true);
     PullRequestTitleWriter::fake(['Rename the widget']);
 
     (new PullRequestTitle)->generate(publicTextsTask($visibility));
 
     PullRequestTitleWriter::assertPrompted(fn ($prompt): bool => str_contains((string) $prompt->prompt, 'Fix ENG-4711') === $holdsRequest && str_contains((string) $prompt->prompt, 'Renamed the widget.'));
+
+    if (! $holdsRequest) {
+        expect((new PullRequestTitle)->generate(publicTextsTask($visibility, ['result_summary' => null])))->toBeNull();
+    }
 })->with([['public', false], ['unknownVisibility', false], ['private', true]]);
-
-it('writes no title for a public repo without a result summary', function () {
-    config()->set('yak.pr_title_writer.enabled', true);
-
-    expect((new PullRequestTitle)->generate(publicTextsTask('public', ['result_summary' => null])))->toBeNull();
-});
 
 it('marks a public deployment inactive with no address or text before it deletes it', function () {
     config()->set('yak.channels.github.installation_id', 42);
@@ -94,16 +93,35 @@ it('keeps the id of a public deployment that GitHub refuses to delete, and logs 
     expect($deployment->fresh()->github_deployment_id)->toBe(987);
 });
 
-it('writes the dashboard link to GitHub only for a private repo', function (string $visibility, bool $hasLink) {
+function publicTextsFakeComments(): void
+{
     config()->set('yak.channels.github.installation_id', 12345);
-    Http::fake(['*' => Http::response(['id' => 1])]);
+    Http::fake(['api.github.com/repos/*/comments' => Http::response(['id' => 1])]);
     GitHubInstallationToken::factory()->create(['installation_id' => 12345, 'token' => 'ghs_test', 'expires_at' => now()->addHour()]);
-    $task = publicTextsTask($visibility, ['pr_url' => 'https://github.com/acme/x/pull/42']);
+}
 
-    app(PublicTextsGitHubDriver::class)->send($task, NotificationType::Result, 'Done.');
+/** @return list<string> the bodies of the comments, in order */
+function publicTextsComments(): array
+{
+    return Http::recorded(fn ($request): bool => str_contains($request->url(), 'comments'))->map(fn ($pair): string => $pair[0]['body'])->values()->all();
+}
 
-    Http::assertSent(fn ($request): bool => ! str_contains($request->url(), 'comments') || str_contains((string) $request['body'], 'View on Dashboard') === $hasLink);
-})->with([['public', false], ['unknownVisibility', false], ['private', true]]);
+it('writes the dashboard link and the pages of this Yak to GitHub only for a private repo', function (): void {
+    publicTextsFakeComments();
+    $page = url('/threads/abc123');
+    $token = url('/artifacts/public/01ABC');
+    $text = "A turn stopped. See [the thread]({$page}) or {$page} now.\n\n![shot]({$token})\n\nMore at [other]({$page}).";
+
+    foreach (['public', 'unknownVisibility', 'private'] as $number => $visibility) {
+        app(PublicTextsGitHubDriver::class)->send(publicTextsTask($visibility, ['pr_url' => "https://github.com/acme/x/pull/{$number}"]), NotificationType::Error, $text);
+    }
+
+    [$public, $unknown, $private] = publicTextsComments();
+
+    expect($public)->toBe("A turn stopped. See the thread or Yak now.\n\n![shot]({$token})\n\nMore at other.")
+        ->and($unknown)->toBe($public)
+        ->and($private)->toContain("[the thread]({$page})")->toContain('[View on Dashboard](');
+});
 
 it('words a stop and a question for GitHub without a link in a public repo, and keeps the other channels linked', function () {
     $stop = new TaskStop(StopKind::YakStopped, 'Summary.', 'raw exception text /var/www host.internal');
@@ -139,16 +157,27 @@ it('names the co-owner by GitHub login only in a public repo', function () {
         ->and(publicTextsWideningBody('private', 'sam', 'Sam Jones'))->toBe('The latest push touches **Authentication**, which was not part of what **Sam** @sam approved. Sam, can you take a look before this merges?');
 });
 
-it('names a sub-thread branch without the parent branch or name in a public repo', function (string $visibility, bool $isNeutral) {
-    $repository = publicTextsRepository($visibility, ['slug' => 'acme/branches']);
-    $parent = Thread::factory()->create(['repo' => $repository->slug, 'branch' => 'secret-parent', 'sandbox_container' => 'c', 'sandbox_state' => 'running']);
-    ThreadRepository::factory()->create(['thread_id' => $parent->id, 'repo' => $repository->slug]);
+it('names a sub-thread branch without the parent branch or name in a public repo, and never stores the old name', function (): void {
+    $seen = [];
+    Thread::created(function (Thread $created) use (&$seen): void {
+        $seen[$created->id] = $created->branch;
+    });
 
-    $child = app(ChildSpawner::class)->spawn($parent, 'secret-helper', 'Do it.', ThreadKind::Implement, null);
+    foreach (['public' => true, 'unknownVisibility' => true, 'private' => false] as $visibility => $isNeutral) {
+        $repository = publicTextsRepository($visibility);
+        $parent = Thread::factory()->create(['repo' => $repository->slug, 'branch' => 'secret-parent', 'sandbox_container' => 'c', 'sandbox_state' => 'running']);
+        ThreadRepository::factory()->create(['thread_id' => $parent->id, 'repo' => $repository->slug]);
 
-    expect($child->branch)->toBe($isNeutral ? 'yak/thread-' . $child->id : 'yak/secret-parent/secret-helper')
-        ->and($child->repositories()->value('branch'))->toBe($child->branch);
-})->with([['public', true], ['unknownVisibility', true], ['private', false]]);
+        $child = app(ChildSpawner::class)->spawn($parent, 'secret-helper', 'Do it.', ThreadKind::Implement, null);
+
+        expect($child->branch)->toBe($isNeutral ? 'yak/thread-' . $child->id : 'yak/secret-parent/secret-helper')
+            ->and($child->repositories()->value('branch'))->toBe($child->branch);
+
+        if ($isNeutral) {
+            expect($seen[$child->id])->toBeNull();
+        }
+    }
+});
 
 it('replaces the private header and signs at the end in a public pull request that still has a private one', function () {
     $task = publicTextsTask('public', ['author_user_id' => User::factory()->withGitHub(88, 'jcooper')->create()->id]);
@@ -196,24 +225,6 @@ it('counts a name as public when any repository with that slug or GitHub name is
         ->and(Repository::publicAmongSlugs(['acme/same', 'acme/other', 'acme/gone']))->toBe(['acme/other', 'acme/gone']);
 });
 
-it('takes links to pages of this Yak out of a text for a public repo and keeps token links', function () {
-    config()->set('yak.channels.github.installation_id', 12345);
-    Http::fake(['*' => Http::response(['id' => 1])]);
-    GitHubInstallationToken::factory()->create(['installation_id' => 12345, 'token' => 'ghs_test', 'expires_at' => now()->addHour()]);
-    $page = url('/threads/abc123');
-    $token = url('/artifacts/public/01ABC');
-    $text = "A turn stopped. See [the thread]({$page}) or {$page} now.\n\n![shot]({$token})\n\nMore at [other]({$page}).";
-    $public = publicTextsTask('public', ['pr_url' => 'https://github.com/acme/x/pull/1']);
-    $private = publicTextsTask('private', ['pr_url' => 'https://github.com/acme/x/pull/2']);
-
-    app(PublicTextsGitHubDriver::class)->send($public, NotificationType::Error, $text);
-    app(PublicTextsGitHubDriver::class)->send($private, NotificationType::Error, $text);
-
-    $bodies = Http::recorded(fn ($request): bool => str_contains($request->url(), 'comments'))->map(fn ($pair): string => $pair[0]['body'])->values();
-    expect($bodies[0])->toBe("A turn stopped. See the thread or Yak now.\n\n![shot]({$token})\n\nMore at other.")
-        ->and($bodies[1])->toContain("[the thread]({$page})");
-});
-
 it('sends the runaway stop notice to a public pull request without the thread link', function () {
     Queue::fake();
     $task = publicTextsTask('public');
@@ -252,20 +263,6 @@ it('signs a public pull request without a task with Yak alone', function () {
         ->and($sections['closing'])->toContain('Made with [Yak](');
 });
 
-it('creates a sub-thread of a public repo without the old branch name ever stored', function () {
-    $repository = publicTextsRepository('public', ['slug' => 'acme/branches2']);
-    $parent = Thread::factory()->create(['repo' => $repository->slug, 'branch' => 'secret-parent', 'sandbox_container' => 'c', 'sandbox_state' => 'running']);
-    ThreadRepository::factory()->create(['thread_id' => $parent->id, 'repo' => $repository->slug]);
-    $seen = [];
-    Thread::created(function (Thread $created) use (&$seen): void {
-        $seen[] = $created->branch;
-    });
-
-    $child = app(ChildSpawner::class)->spawn($parent, 'secret-helper', 'Do it.', ThreadKind::Implement, null);
-
-    expect($seen)->each->toBeNull()->and($child->fresh()->branch)->toBe('yak/thread-' . $child->id);
-});
-
 it('picks a neutral branch for a new teleported thread in a public repo and the title branch in a private one', function () {
     $public = publicTextsRepository('public', ['slug' => 'acme/tp-open', 'default_branch' => 'main']);
     $private = publicTextsRepository('private', ['slug' => 'acme/tp-closed', 'default_branch' => 'main']);
@@ -278,23 +275,27 @@ it('picks a neutral branch for a new teleported thread in a public repo and the 
     expect($plan[0]['branch'])->toBe('yak/thread-' . $thread->id)->and($plan[1]['branch'])->toBe('yak/secret-plan');
 });
 
-it('rewrites only the addresses of this Yak in a text for a public repo', function (string $text, string $expected) {
+it('rewrites only the addresses of this Yak in a text for a public repo', function (): void {
     config()->set('yak.deployments.hostname_suffix', '.previews.test');
     $driver = app(PublicTextsGitHubDriver::class);
+    $rewrite = fn (string $text): string => (fn () => $this->withoutPageLinks($text))->call($driver);
+    $cases = [
+        'no address, nothing changes' => ["```\n  code   x\n```\n| a    | b |\n|------|---|\nline  \nbreak  \n", "```\n  code   x\n```\n| a    | b |\n|------|---|\nline  \nbreak  \n"],
+        'markdown link keeps its words' => ['see [the thread](http://localhost/threads/9) now', 'see the thread now'],
+        'html link keeps its words' => ['see <a href="http://localhost/threads/9">the thread</a> now', 'see the thread now'],
+        'bare address becomes Yak' => ['see http://localhost/threads/9', 'see Yak'],
+        'angle brackets go with the address' => ['see <http://localhost/threads/9> now', 'see Yak now'],
+        'image of a page goes away' => ['a ![shot](http://localhost/threads/9/shot.png) b', 'a  b'],
+        'address in code is replaced' => ['run `curl http://localhost/x`', 'run `curl Yak`'],
+        'any case, port and https' => ['HTTPS://LOCALHOST:8000/x?y#z', 'Yak'],
+        'subdomain and preview host' => ['http://pr.localhost/y and https://feature-x.previews.test/', 'Yak and Yak'],
+        'address without a path' => ['at http://localhost', 'at Yak'],
+        'other hosts stay' => ['http://localhost.other.net/x http://localhostx.com/y http://example.com/localhost', 'http://localhost.other.net/x http://localhostx.com/y http://example.com/localhost'],
+        'token link stays' => ['![s](http://localhost/artifacts/public/01A)', '![s](http://localhost/artifacts/public/01A)'],
+        'token link with dots in the path goes' => ['http://localhost/artifacts/public/../threads/1 http://localhost/artifacts/public/%2e%2e/threads/1 http://localhost/artifacts/public/%252e%252e/x', 'Yak Yak Yak'],
+    ];
 
-    expect((fn () => $this->withoutPageLinks($text))->call($driver))->toBe($expected);
-})->with([
-    'no address, nothing changes' => ["```\n  code   x\n```\n| a    | b |\n|------|---|\nline  \nbreak  \n", "```\n  code   x\n```\n| a    | b |\n|------|---|\nline  \nbreak  \n"],
-    'markdown link keeps its words' => ['see [the thread](http://localhost/threads/9) now', 'see the thread now'],
-    'html link keeps its words' => ['see <a href="http://localhost/threads/9">the thread</a> now', 'see the thread now'],
-    'bare address becomes Yak' => ['see http://localhost/threads/9', 'see Yak'],
-    'angle brackets go with the address' => ['see <http://localhost/threads/9> now', 'see Yak now'],
-    'image of a page goes away' => ['a ![shot](http://localhost/threads/9/shot.png) b', 'a  b'],
-    'address in code is replaced' => ['run `curl http://localhost/x`', 'run `curl Yak`'],
-    'any case, port and https' => ['HTTPS://LOCALHOST:8000/x?y#z', 'Yak'],
-    'subdomain and preview host' => ['http://pr.localhost/y and https://feature-x.previews.test/', 'Yak and Yak'],
-    'address without a path' => ['at http://localhost', 'at Yak'],
-    'other hosts stay' => ['http://localhost.other.net/x http://localhostx.com/y http://example.com/localhost', 'http://localhost.other.net/x http://localhostx.com/y http://example.com/localhost'],
-    'token link stays' => ['![s](http://localhost/artifacts/public/01A)', '![s](http://localhost/artifacts/public/01A)'],
-    'token link with dots in the path goes' => ['http://localhost/artifacts/public/../threads/1 http://localhost/artifacts/public/%2e%2e/threads/1 http://localhost/artifacts/public/%252e%252e/x', 'Yak Yak Yak'],
-]);
+    foreach ($cases as $case => [$text, $expected]) {
+        expect($rewrite($text))->toBe($expected, $case);
+    }
+});

@@ -23,6 +23,7 @@ use App\Models\ThreadAccessRequest;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Remote\RemoteAudience;
 use App\Services\Stacks\StackRules;
 use App\Services\Threads\Repos\RepositoryAccess;
 use App\Services\Threads\YakToolRouter;
@@ -119,6 +120,11 @@ it('answers a repository that the person cannot open like one that Yak does not 
     $known = fn (string $repo): string => str_replace($repo, 'the repository', (string) json_encode($this->actingAs($this->priya)->getJson(route('threads.repository-access', ['repo' => $repo]))->json(), JSON_UNESCAPED_SLASHES));
 
     expect($known('acme/secret'))->toBe($known('acme/nothing'));
+
+    // Also without a signed-in request, where no visibility scope hides the row.
+    auth()->forgetUser();
+    expect(app(RepositoryAccess::class)->lookup('acme/secret', RemoteAudience::forUser($this->priya))['result']->reason)
+        ->toBe('Install the Yak GitHub app on acme/secret, or ask an admin.');
 });
 
 it('does not start a sub-thread in a repository that somebody who asked cannot open', function () {

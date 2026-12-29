@@ -43,57 +43,64 @@ function publicPullRequestTask(string $repo, string $source, array $attributes =
     ]);
 }
 
-function publicPullRequestForbiddenTexts(): array
-{
-    return ['Yak thread', 'Jane Cooper', 'jane.cooper', 'ENG-4711', 'linear.example.com', 'Slack', 'Sentry', 'C0SECRET01', 'Secret roadmap rename', 'Preview', 'started', '/threads/', 'approvals', '<picture>'];
-}
-
-it('keeps the thread, the channel, the ticket and the name out of a public pull request', function (string $source) {
+it('keeps the thread, the channel, the ticket and every name out of a public pull request, and says who made it by login', function (): void {
     Repository::factory()->public()->create(['slug' => 'acme/open']);
-    $task = publicPullRequestTask('acme/open', $source);
-
-    $body = app(PullRequestBodyBuilder::class)->build($task, coOwnerName: 'Jane Cooper');
-
-    expect($body)->toStartWith('<!-- yak:description -->')
-        ->toContain('**@jcooper** made this with [Yak](https://github.com/Geocodio/yak). Start a comment with `/yak` to ask for a change.')
-        ->not->toContain('Opened by');
-
-    foreach (publicPullRequestForbiddenTexts() as $text) {
-        expect($body)->not->toContain($text);
-    }
-})->with(['slack', 'linear', 'sentry', 'email', 'automation']);
-
-it('signs without a login when the person linked no GitHub account', function () {
-    Repository::factory()->unknownVisibility()->create(['slug' => 'acme/open']);
     $task = publicPullRequestTask('acme/open', 'slack');
+
+    foreach (['slack', 'linear', 'sentry', 'email', 'automation'] as $source) {
+        $task->update(['source' => $source, 'external_id' => $source === 'linear' ? 'LINEAR-ENG-4711' : 'ENG-4711']);
+
+        $body = app(PullRequestBodyBuilder::class)->build($task->fresh(), coOwnerName: 'Jane Cooper');
+
+        expect($body)->toStartWith('<!-- yak:description -->')
+            ->toContain('**@jcooper** made this with [Yak](https://github.com/Geocodio/yak). Start a comment with `/yak` to ask for a change.');
+
+        foreach (['Opened by', 'Yak thread', 'Jane Cooper', 'jane.cooper', 'ENG-4711', 'linear.example.com', 'Slack', 'Sentry', 'C0SECRET01', 'Secret roadmap rename', 'Preview', 'started', '/threads/', 'approvals', '<picture>'] as $text) {
+            expect($body)->not->toContain($text);
+        }
+    }
+
     $task->author->update(['github_login' => null]);
 
     expect(DescriptionSections::closing('acme/open', $task->fresh()))->toContain('Made with [Yak](')->not->toContain('@')->not->toContain('Jane');
 });
 
-it('signs with the person who started the thread in Yak, and with nobody for an automation', function (ThreadSource $source, string $signature) {
+it('signs with the person who started the thread in Yak, and with nobody for an automation', function (): void {
     Repository::factory()->public()->create(['slug' => 'acme/open']);
     $starter = User::factory()->withGitHub(78, 'priya')->create();
-    $thread = Thread::factory()->create(['repo' => 'acme/open', 'created_by_user_id' => $starter->id, 'source' => $source]);
-    $task = publicPullRequestTask('acme/open', $source->value, ['thread_id' => $thread->id, 'author_user_id' => null, 'started_by_user_id' => $starter->id]);
+    $thread = Thread::factory()->create(['repo' => 'acme/open', 'created_by_user_id' => $starter->id, 'source' => ThreadSource::Dashboard]);
+    $task = publicPullRequestTask('acme/open', 'dashboard', ['thread_id' => $thread->id, 'author_user_id' => null, 'started_by_user_id' => $starter->id]);
 
-    expect(DescriptionSections::closing('acme/open', $task))->toContain($signature);
-})->with([
-    'started in Yak' => [ThreadSource::Dashboard, '**@priya** made this with [Yak]('],
-    'automation' => [ThreadSource::Automation, 'Made with [Yak]('],
-]);
+    expect(DescriptionSections::closing('acme/open', $task))->toContain('**@priya** made this with [Yak](');
 
-it('says which issue a public pull request closes after the summary', function () {
+    $thread->update(['source' => ThreadSource::Automation]);
+    $task->update(['source' => 'automation']);
+
+    expect(DescriptionSections::closing('acme/open', $task->fresh()))->toContain('Made with [Yak](')->not->toContain('@priya');
+});
+
+it('says which issue a public pull request closes after the summary, without a link to the dashboard', function (): void {
     Repository::factory()->public()->create(['slug' => 'acme/open']);
     $task = publicPullRequestTask('acme/open', 'github', ['external_id' => 'acme/open#12', 'external_url' => 'https://github.com/acme/open/issues/12']);
 
-    expect(app(PullRequestBodyBuilder::class)->build($task))->toContain("<!-- /yak:description -->\n\n<!-- yak:header -->\nFixes #12.\n<!-- /yak:header -->");
+    expect(app(PullRequestBodyBuilder::class)->build($task))->toContain("<!-- /yak:description -->\n\n<!-- yak:header -->\nFixes #12.\n<!-- /yak:header -->")
+        ->and(TaskPageUrl::forGitHub($task))->toBeNull()
+        ->and(DescriptionSections::risk(PullRequestRiskReport::withoutReport('no-concerns', 0), null))->not->toContain('](');
 });
 
-it('treats a repository that Yak does not know as public', function () {
+it('treats a repository that Yak does not know as public', function (): void {
     $task = publicPullRequestTask('acme/unknown', 'slack');
 
-    expect(app(PullRequestBodyBuilder::class)->build($task))->toContain('**@jcooper** made this with [Yak](')->not->toContain('Yak thread');
+    expect(app(PullRequestBodyBuilder::class)->build($task))->toContain('**@jcooper** made this with [Yak](')->not->toContain('Yak thread')
+        ->and(TaskPageUrl::forGitHub($task))->toBeNull();
+});
+
+it('keeps the header and the dashboard link of a private pull request as they are', function (): void {
+    Repository::factory()->create(['slug' => 'acme/secret']);
+    $task = publicPullRequestTask('acme/secret', 'slack');
+
+    expect(DescriptionSections::header($task))->toBe("<!-- yak:header -->\n**[Yak thread](" . TaskPageUrl::for($task) . ')** started by **@jcooper** from [a Slack message](https://linear.example.com/acme/issue/ENG-4711).' . "\n<!-- /yak:header -->")
+        ->and(TaskPageUrl::forGitHub($task))->toBe(TaskPageUrl::for($task));
 });
 
 it('leaves the walkthrough player link and the dashboard out of the media of a public pull request', function () {
@@ -104,12 +111,6 @@ it('leaves the walkthrough player link and the dashboard out of the media of a p
 
     expect($tile)->toContain('https://yak.example.com/artifacts/abc')->not->toContain('<a href');
     expect(WalkthroughPrSection::readyFor($task, null, isPublic: true))->toBe(WalkthroughPrSection::unavailable());
-});
-
-it('words the risk block of a public pull request without a link to the dashboard', function () {
-    $report = PullRequestRiskReport::withoutReport('no-concerns', 0);
-
-    expect(DescriptionSections::risk($report, null))->not->toContain('](');
 });
 
 it('links no private pull request from a public one, and still links the public one from the private one', function () {
@@ -165,26 +166,6 @@ it('keeps the same body on a later sync', function () {
         ->and($liveBody)->toContain($sections[PullRequestBodySections::HEADER])->toContain($sections[PullRequestBodySections::CLOSING])
         ->and($sections[PullRequestBodySections::CLOSING])->toContain('**@jcooper** made this with')
         ->and(implode(Arr::except($sections, PullRequestBodySections::CLOSING)))->not->toContain('](');
-});
-
-it('keeps the header of a private pull request as it is', function () {
-    Repository::factory()->create(['slug' => 'acme/secret']);
-    $task = publicPullRequestTask('acme/secret', 'slack');
-
-    $header = DescriptionSections::header($task);
-
-    expect($header)->toBe("<!-- yak:header -->\n**[Yak thread](" . TaskPageUrl::for($task) . ')** started by **@jcooper** from [a Slack message](https://linear.example.com/acme/issue/ENG-4711).' . "\n<!-- /yak:header -->");
-});
-
-it('leaves the dashboard link out of what Yak writes to a public repo, and keeps it in a private one', function () {
-    Repository::factory()->public()->create(['slug' => 'acme/open']);
-    Repository::factory()->create(['slug' => 'acme/secret']);
-
-    expect(TaskPageUrl::forGitHub(publicPullRequestTask('acme/open', 'slack')))->toBeNull();
-
-    $private = publicPullRequestTask('acme/secret', 'slack');
-
-    expect(TaskPageUrl::forGitHub($private))->toBe(TaskPageUrl::for($private));
 });
 
 it('falls back to a neutral title in a public repo and keeps the old fallbacks in a private one', function () {

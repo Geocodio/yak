@@ -9,14 +9,15 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Services\Datasets\DatasetClones;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\Repos\ExtraRepositorySetup;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Process;
 
 beforeEach(function (): void {
-    Repository::query()->where('slug', 'acme/one')->exists() || Repository::factory()->create(['slug' => 'acme/one', 'github_full_name' => 'acme/one']);
-    Repository::query()->where('slug', 'acme/two')->exists() || Repository::factory()->create(['slug' => 'acme/two', 'github_full_name' => 'acme/two']);
-    Repository::query()->where('slug', 'acme/app')->exists() || Repository::factory()->create(['slug' => 'acme/app', 'github_full_name' => 'acme/app']);
+    foreach (['acme/one', 'acme/two'] as $slug) {
+        Repository::factory()->create(['slug' => $slug, 'github_full_name' => $slug, 'github_visibility' => 'private']);
+    }
 });
 
 function extrasThread(): Thread
@@ -136,27 +137,44 @@ test('scrubs build credentials from stored output', function () {
         ->and(collect(app(SandboxManager::class)->calls)->where('operation', 'exec')->values()[0]['arguments']['stdin'])->not->toContain('sekret-value');
 });
 
-test('never attaches a dataset to an extra repository', function () {
+test('skips setup without yak files, attaches no dataset and announces each step', function () {
     $this->mock(DatasetClones::class)->shouldNotReceive('attach');
-    $thread = extrasThread();
-    $row = extraRow($thread, 'acme/one');
-
-    queueExtras(cloneOutput([[0, '']]), inspectOutput([[false, 'aaa', '', '']]));
-
-    expect(app(ExtraRepositorySetup::class)->setUp($thread, $row)->status)->toBe(RepositorySetupStatus::Ready);
-});
-
-test('skips setup and refresh when the repo has no yak files', function () {
+    Event::fake([ThreadRepositoryChanged::class]);
     $thread = extrasThread();
     $row = extraRow($thread, 'acme/one');
 
     queueExtras(cloneOutput([[0, '']]), inspectOutput([[false, 'aaa', '', "README.md\n"]]));
 
+    expect(app(ExtraRepositorySetup::class)->setUp($thread, $row)->status)->toBe(RepositorySetupStatus::Ready)
+        ->and(collect(app(SandboxManager::class)->calls)->where('operation', 'exec'))->toHaveCount(2);
+    Event::assertDispatchedTimes(ThreadRepositoryChanged::class, 3);
+});
+
+test('runs nothing from a public extra repository and reads no text of it', function () {
+    Repository::query()->where('slug', 'acme/one')->update(['github_visibility' => 'public']);
+    $thread = extrasThread();
+    $row = extraRow($thread, 'acme/one', 'context');
+
+    queueExtras(cloneOutput([[0, '']]), inspectOutput([[true, 'aaa', "refresh:\n  composer.lock: composer install\n", "composer.lock\n"]]));
+
+    app(ExtraRepositorySetup::class)->setUp($thread, $row);
+
+    $execs = collect(app(SandboxManager::class)->calls)->where('operation', 'exec')->values();
+    expect($execs)->toHaveCount(2)
+        ->and($execs[1]['arguments']['stdin'])->not->toContain('.yak/config.yml')
+        ->and($row->fresh()->last_refresh_commit)->toBe('aaa');
+});
+
+test('sets up no extra repository in a thread with public repo limits', function () {
+    Repository::factory()->create(['slug' => 'acme/app', 'github_full_name' => 'acme/app', 'github_visibility' => 'public']);
+    $thread = extrasThread();
+    $row = extraRow($thread, 'acme/one');
+
     $result = app(ExtraRepositorySetup::class)->setUp($thread, $row);
 
-    $execs = collect(app(SandboxManager::class)->calls)->where('operation', 'exec');
-    expect($execs)->toHaveCount(2)
-        ->and($result->status)->toBe(RepositorySetupStatus::Ready);
+    expect($result->error)->toBe(RepositoryMix::LIMITED_THREAD_HAS_NO_EXTRAS)
+        ->and($row->fresh()->setup_status)->toBe(RepositorySetupStatus::Failed)
+        ->and(collect(app(SandboxManager::class)->calls)->where('operation', 'exec'))->toHaveCount(0);
 });
 
 test('runs matching refresh commands and records the head commit', function () {
@@ -174,18 +192,6 @@ test('runs matching refresh commands and records the head commit', function () {
     $script = collect(app(SandboxManager::class)->calls)->where('operation', 'exec')->values()[2]['arguments']['stdin'];
     expect($script)->toContain('composer install')->not->toContain('npm ci')
         ->and($row->fresh()->last_refresh_commit)->toBe('abc');
-});
-
-test('fires a change event for each status transition', function () {
-    Event::fake([ThreadRepositoryChanged::class]);
-    $thread = extrasThread();
-    $row = extraRow($thread, 'acme/one');
-
-    queueExtras(cloneOutput([[0, '']]), inspectOutput([[false, 'aaa', '', '']]));
-
-    app(ExtraRepositorySetup::class)->setUp($thread, $row);
-
-    Event::assertDispatchedTimes(ThreadRepositoryChanged::class, 3);
 });
 
 test('cuts a long setup log to what the column holds and keeps its end', function () {

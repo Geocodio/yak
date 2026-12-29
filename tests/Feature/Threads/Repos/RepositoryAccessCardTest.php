@@ -20,13 +20,30 @@ use Illuminate\Support\Facades\Http;
 
 require_once __DIR__ . '/../../../Support/RecapHelpers.php';
 
+/**
+ * A team thread of Priya with a task, without a turn: what the card needs.
+ *
+ * @return array{0: Thread, 1: User}
+ */
+function accessCardWorld(): array
+{
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldIgnoreMissing();
+    $fakes['concurrency']->shouldReceive('heldCount')->andReturn(0)->byDefault();
+    [$thread] = threadWithTask();
+    $priya = User::factory()->create(['name' => 'Priya Nair']);
+    $thread->forceFill(['visibility' => 'team', 'created_by_user_id' => $priya->id, 'owner_user_id' => $priya->id])->save();
+
+    return [$thread, $priya];
+}
+
 beforeEach(function () {
     $privateKey = testRsaKey();
     config()->set('yak.channels.github.app_id', '999');
     config()->set('yak.channels.github.private_key', $privateKey);
     config()->set('yak.channels.github.installation_id', 42);
 
-    [$this->thread, $this->priya] = recapWorld();
+    [$this->thread, $this->priya] = accessCardWorld();
     $this->admin = User::factory()->create(['is_admin' => true, 'name' => 'Ada Admin']);
     $this->otherAdmin = User::factory()->create(['is_admin' => true, 'name' => 'Bo Admin']);
     $this->visible = function (array $slugs): void {
@@ -108,12 +125,40 @@ it('keeps who asked when the person checks again and the repository is still out
         ->and($card['state'])->toBe('no_access');
 });
 
-it('refuses the card actions to a person who cannot drive the thread', function () {
+it('answers somebody who cannot see the thread as if it were missing', function (string $action) {
     ($this->denied)();
     $this->thread->forceFill(['visibility' => 'private'])->save();
 
-    $this->actingAs(User::factory()->create())->post(route('threads.repository-access.check', $this->thread), ['repo' => 'acme/docs'])->assertNotFound();
+    $this->actingAs(User::factory()->create())->post(route("threads.repository-access.{$action}", $this->thread), ['repo' => 'acme/docs'])->assertNotFound();
+    expect(($this->cards)())->toHaveCount(1);
+})->with(['ask', 'check']);
+
+it('does not notify the admin who asks', function () {
+    ($this->visible)(['acme/docs']);
+    ($this->denied)();
+    $asked = [];
+    $this->mock(RepositoryRequestPush::class)->shouldReceive('send')->andReturnUsing(function (User $admin) use (&$asked): bool {
+        $asked[] = $admin->name;
+
+        return true;
+    });
+
+    app(RepositoryAccessRequests::class)->ask($this->thread, $this->admin, 'acme/docs');
+
+    expect($asked)->toBe(['Bo Admin']);
 });
+
+it('continues in the name of the person of the last turn only while they may still write in the thread', function (bool $isStillShared) {
+    Repository::factory()->create(['slug' => 'acme/docs']);
+    finishRecapTurn($this->thread, recapAsk($this->thread, $this->priya, 'Read the docs'), 'I need acme/docs.');
+    ($this->denied)();
+    $isStillShared || $this->thread->forceFill(['visibility' => 'private', 'owner_user_id' => $this->admin->id, 'created_by_user_id' => $this->admin->id])->save();
+
+    app(RepositoryConnection::class)->continueThread($this->thread->refresh(), 'acme/docs');
+
+    $author = DB::table('thread_turn_messages')->where('send_key', 'like', 'repository-connected-%')->value('author_user_id');
+    expect($author)->toBe($isStillShared ? $this->priya->id : null);
+})->with([true, false]);
 
 it('collapses the card and continues the thread by itself when a check finds the repository connected', function () {
     Repository::factory()->create(['slug' => 'acme/docs']);
@@ -132,7 +177,7 @@ it('collapses the card and continues the thread by itself when a check finds the
 
 it('continues only the threads that waited for the repository when it becomes ready', function () {
     $waiting = $this->thread;
-    [$other] = recapWorld();
+    [$other] = accessCardWorld();
     ($this->visible)(['acme/docs']);
     $unrelated = $other;
     app(RepositoryCardPublisher::class)->publishDenied($unrelated->id, 'acme/other', 'changes', null, new RepositoryAccessResult(false, 'x', 'not_in_yak'));
@@ -318,7 +363,7 @@ it('matches a repository without regard to case when it checks access', function
 });
 
 it('goes on with the other waiting threads when one of them fails to continue', function () {
-    [$other] = recapWorld();
+    [$other] = accessCardWorld();
     ($this->visible)(['acme/docs']);
     ($this->denied)();
     app(RepositoryCardPublisher::class)->publishDenied($other->id, 'acme/docs', 'changes', null, new RepositoryAccessResult(false, 'x', 'not_in_yak'));
