@@ -18,11 +18,14 @@ use App\Models\AskSandbox;
 use App\Models\Connection;
 use App\Models\Repository;
 use App\Models\User;
+use App\Services\Ask\AskSandboxes;
 use Illuminate\Contracts\Queue\Job;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Symfony\Component\Process\Process as SystemProcess;
 
 require_once __DIR__ . '/../../Support/AskHelpers.php';
 
@@ -157,6 +160,34 @@ test('code is read at the head of the pull request, in its own sandbox', functio
         ->and($sandbox->repository_id)->toBe($this->repository->id)
         // The commit the session was told about, against the commit of the base: a later push or merge changes neither.
         ->and($scripts[0])->toEndWith('.git aaa111 base000');
+});
+
+test('a checkout that fails gives no sandbox, so Yak never answers from old code', function (): void {
+    $script = null;
+    $this->mock(AppService::class, function ($mock): void {
+        $mock->shouldReceive('getPullRequestOrFail')->andReturn(['base' => ['sha' => 'base000']]);
+        $mock->shouldReceive('getScopedInstallationToken')->andReturn('ghs_readonlytoken');
+        $mock->shouldReceive('revokeInstallationToken');
+    });
+    askHost();
+    app(AskSandboxes::class)->sandboxFor($this->person, $this->repository, 7, 'aaa111');
+    Process::assertRan(function ($process) use (&$script): bool {
+        $script ??= is_array($process->command) ? collect($process->command)->first(fn (string $part): bool => str_contains($part, 'FETCH_HEAD')) : null;
+
+        return $script !== null;
+    });
+
+    $directory = sys_get_temp_dir() . '/yak-ask-' . Str::random(8);
+    File::makeDirectory("{$directory}/.git", recursive: true);
+    File::put("{$directory}/git", "#!/bin/sh\ncase \"$*\" in *checkout*) exit 1 ;; esac\n");
+    File::put("{$directory}/ip", "#!/bin/sh\necho default\n");
+    File::chmod("{$directory}/git", 0755);
+    File::chmod("{$directory}/ip", 0755);
+    $run = new SystemProcess(['bash', '-c', $script, 'bash', 'main', 'https://example.com/widgets.git', 'aaa111', 'base000'], $directory, ['PATH' => $directory . ':' . getenv('PATH')], "token\n");
+    $run->run();
+    File::deleteDirectory($directory);
+
+    expect($run->getExitCode())->toBe(1);
 });
 
 test('a question that fails stays with its reason, and asking again replaces it', function (): void {

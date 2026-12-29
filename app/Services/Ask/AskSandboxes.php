@@ -280,7 +280,7 @@ class AskSandboxes
             done
             [ -n "${fetched:-}" ] || exit 1
             if [ -n "${3:-}" ]; then run_git fetch --quiet "$2" "+$4:refs/yak/base" && run_git fetch --quiet "$2" "$3" || exit 1; fi
-            if git rev-parse --quiet --verify FETCH_HEAD >/dev/null; then unset YAK_FETCH_TOKEN; run_git checkout --quiet --force --detach FETCH_HEAD; fi
+            if git rev-parse --quiet --verify FETCH_HEAD >/dev/null; then unset YAK_FETCH_TOKEN; run_git checkout --quiet --force --detach FETCH_HEAD || exit 1; fi
             if [ -n "${3:-}" ]; then git rev-parse HEAD; fi
             SH;
 
