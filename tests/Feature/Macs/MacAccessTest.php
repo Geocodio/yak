@@ -964,6 +964,17 @@ test('the thread a request left refuses once the thread that took it is deleted'
         ->and(macRefusal($follower))->not->toBeNull();
 });
 
+test('deleting a follow-up leaves the thread it followed as it was', function () {
+    $original = macThread();
+    macTurn($original);
+    $followUp = macThread(['follows_thread_id' => $original->id]);
+
+    deleteThread($followUp);
+
+    expect($followUp->fresh())->toBeNull()
+        ->and(macRefusal($original))->toBeNull();
+});
+
 test('a thread started by a deleted thread refuses', function () {
     $read = readerThread();
     $thread = separateThread($read);

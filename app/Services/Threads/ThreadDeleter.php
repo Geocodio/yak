@@ -95,18 +95,23 @@ class ThreadDeleter
     }
 
     /**
-     * What is deleted takes its people and its links with it, so every thread it was connected to no longer knows its
-     * whole history. A thread started by a deleted one needs no mark: its request still names the missing thread.
+     * What is deleted takes its people and its links with it, so every thread it may have shaped no longer knows its
+     * whole history. A thread it only followed is not one: a follow-up only reads it. A thread started by a deleted
+     * one needs no mark: its request still names the missing thread.
      */
     private function markHistoryUnknown(Thread $thread): void
     {
         $family = app(ThreadRequesters::class)->familyIds($thread);
-        $linked = Thread::query()->withoutGlobalScopes()->whereKey($family)->get(['follows_thread_id', 'moved_to_thread_id'])
-            ->flatMap(fn (Thread $member): array => [$member->follows_thread_id, $member->moved_to_thread_id])
-            ->filter()->all();
+        $movedTo = Thread::query()->withoutGlobalScopes()->whereKey($family)->whereNotNull('moved_to_thread_id')->pluck('moved_to_thread_id')->all();
 
-        Thread::query()->withoutGlobalScopes()
-            ->where(fn (Builder $query) => $query->whereKey([...$family, ...$linked])->orWhereIn('follows_thread_id', $family)->orWhereIn('moved_to_thread_id', $family))
-            ->toBase()->update(['has_known_history' => false]);
+        // Read without a lock first: the links have no index, and an update through them would lock every row it scans.
+        $ids = Thread::query()->withoutGlobalScopes()
+            ->where(fn (Builder $query) => $query->whereKey([...$family, ...$movedTo])->orWhereIn('follows_thread_id', $family)->orWhereIn('moved_to_thread_id', $family))
+            ->pluck('id')->all();
+
+        if ($ids !== []) {
+            Thread::query()->withoutGlobalScopes()->whereKey($ids)->where('has_known_history', true)
+                ->toBase()->update(['has_known_history' => false]);
+        }
     }
 }
