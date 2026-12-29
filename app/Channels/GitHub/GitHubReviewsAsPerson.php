@@ -75,7 +75,7 @@ class GitHubReviewsAsPerson
                 reviewRequests(first: 50) { nodes { requestedReviewer { __typename ... on User { login name avatarUrl } ... on Bot { login avatarUrl } ... on Team { name } } } }
                 mine: reviews(last: 1, author: $login, states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED]) { nodes { state submittedAt url commit { oid } } }
                 commits(last: 100) { nodes { commit { oid messageHeadline committedDate author { name user { login name } } parents(first: 1) { nodes { oid } } } } }
-                head: commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { __typename ... on CheckRun { name status conclusion detailsUrl } ... on StatusContext { context state targetUrl } } } } } } }
+                head: commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { __typename ... on CheckRun { name status conclusion detailsUrl checkSuite { app { slug } workflowRun { event workflow { name } } } } ... on StatusContext { context state targetUrl } } } } } } }
                 ' . self::FILES . ' ' . self::THREADS . '
             } } }', [...$variables, 'login' => $login, 'files' => null, 'threads' => null], 'repository.pullRequest');
         } catch (GitHubRequestFailed $failure) {
@@ -121,8 +121,7 @@ class GitHubReviewsAsPerson
             'additions' => (int) $found['additions'],
             'deletions' => (int) $found['deletions'],
             'fileCount' => (int) $found['changedFiles'],
-            // A check that ran again is in the list twice: the last one counts.
-            'checks' => array_values(array_column(array_map(self::check(...), $found['head']['nodes'][0]['commit']['statusCheckRollup']['contexts']['nodes'] ?? []), null, 'name')),
+            'checks' => self::checks($found['head']['nodes'][0]['commit']['statusCheckRollup']['contexts']['nodes'] ?? []),
             'reviewers' => self::reviewers($found),
             'needsApproval' => ($found['reviewDecision'] ?? null) === 'REVIEW_REQUIRED',
             'commits' => array_values(array_map(fn (array $node): array => [
@@ -142,38 +141,43 @@ class GitHubReviewsAsPerson
      * The person's own pending review with its comments; null when they have none. GitHub shows nobody the pending review of
      * somebody else.
      *
-     * @return array{pullRequestId: string, headSha: string, reviewId: ?string, comments: list<array{id: string, path: string, body: string}>}|null null when GitHub has no such pull request
+     * @return array{pullRequestId: string, headSha: string, reviewId: ?string, comments: list<array{id: string, path: string, side: 'new'|'old', line: ?int, startLine: ?int, body: string}>}|null null when GitHub has no such pull request
      *
      * @throws GitHubNeedsToken
      * @throws GitHubRequestFailed
      */
     public function pendingReview(User $user, string $repoFullName, int $number): ?array
     {
-        $found = $this->github->ask($user, 'query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { id headRefOid reviews(first: 1, states: [PENDING]) { nodes { id comments(first: 100) { nodes { id path body } } } } } } }', $this->variables($repoFullName, $number), 'repository.pullRequest');
+        $variables = $this->variables($repoFullName, $number);
+        // Only the thread of a comment says on which side of the diff it is.
+        $found = $this->github->ask($user, 'query($owner: String!, $name: String!, $number: Int!, $threads: String) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { id headRefOid reviews(first: 1, states: [PENDING]) { nodes { id } } ' . self::THREADS . ' } } }', [...$variables, 'threads' => null], 'repository.pullRequest');
 
         if (! is_array($found)) {
             return null;
         }
 
-        $review = $found['reviews']['nodes'][0] ?? null;
+        $threads = array_map(self::thread(...), [...$found['reviewThreads']['nodes'] ?? [], ...$this->otherPages($user, $variables, 'threads', self::THREADS, $found['reviewThreads']['pageInfo'] ?? [])]);
+        $pending = array_filter($threads, fn (array $thread): bool => $thread['comments'][0]['isPending'] ?? false);
 
         return [
             'pullRequestId' => (string) $found['id'],
             'headSha' => (string) $found['headRefOid'],
-            'reviewId' => $review['id'] ?? null,
-            'comments' => array_values(array_map(fn (array $comment): array => ['id' => (string) $comment['id'], 'path' => (string) $comment['path'], 'body' => (string) $comment['body']], $review['comments']['nodes'] ?? [])),
+            'reviewId' => $found['reviews']['nodes'][0]['id'] ?? null,
+            'comments' => array_values(array_map(fn (array $thread): array => ['id' => $thread['comments'][0]['id'], 'path' => $thread['path'], 'side' => $thread['side'], 'line' => $thread['line'] ?? $thread['originalLine'], 'startLine' => $thread['startLine'], 'body' => $thread['comments'][0]['body']], $pending)),
         ];
     }
 
     /**
      * Starts the person's pending review and returns its id.
      *
+     * @param  string  $commitSha  the commit the person had on screen: GitHub takes the newest one otherwise
+     *
      * @throws GitHubNeedsToken
      * @throws GitHubRequestFailed
      */
-    public function startReview(User $user, string $pullRequestId): string
+    public function startReview(User $user, string $pullRequestId, string $commitSha): string
     {
-        return (string) $this->github->ask($user, 'mutation($id: ID!) { addPullRequestReview(input: {pullRequestId: $id}) { pullRequestReview { id } } }', ['id' => $pullRequestId], 'addPullRequestReview.pullRequestReview.id');
+        return (string) $this->github->ask($user, 'mutation($input: AddPullRequestReviewInput!) { addPullRequestReview(input: $input) { pullRequestReview { id } } }', ['input' => ['pullRequestId' => $pullRequestId, 'commitOID' => $commitSha]], 'addPullRequestReview.pullRequestReview.id');
     }
 
     /**
@@ -319,6 +323,26 @@ class GitHubReviewsAsPerson
         $login = (string) ($actor['login'] ?? 'ghost');
 
         return ['login' => $login, 'name' => (string) ($actor['name'] ?? $login), 'avatarUrl' => $actor['avatarUrl'] ?? null, 'isBot' => ($actor['__typename'] ?? null) === 'Bot'];
+    }
+
+    /**
+     * A check that ran again is in the list twice: the last one counts. Two workflows or apps can each have a check with
+     * the same name, and so can one workflow that runs for two events: those all count.
+     *
+     * @param  list<array<string, mixed>>  $contexts
+     * @return list<array{name: string, state: 'passing'|'failing'|'running'|'skipped', url: ?string}>
+     */
+    private static function checks(array $contexts): array
+    {
+        $checks = [];
+
+        foreach ($contexts as $context) {
+            $suite = $context['checkSuite'] ?? null;
+            $check = self::check($context);
+            $checks[json_encode([$suite['app']['slug'] ?? null, $suite['workflowRun']['workflow']['name'] ?? null, $suite['workflowRun']['event'] ?? null, $check['name']])] = $check;
+        }
+
+        return array_values($checks);
     }
 
     /**

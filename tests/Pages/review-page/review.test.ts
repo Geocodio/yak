@@ -102,6 +102,18 @@ test('a review that GitHub refuses keeps everything, and goes out on the next tr
     await expect(page.getByTestId('review-sent')).toContainText('Comments sent');
 });
 
+test('a deletion that GitHub did not take is tried again as a deletion', async ({ yak, page }) => {
+    await yak.open('review-page/change', (props: Props) => {
+        props.draft.comments = [{ id: 'PRRC_1', place: `code:${service}:RIGHT:18`, startLine: null, body: 'Not needed.', quote: null, state: 'delete_failed', error: 'GitHub did not delete this comment.' }];
+    });
+    keepDraft(yak);
+    const comment = file(page, service).getByTestId('review-draft-comment');
+    await expect(comment).toContainText('Not deleted');
+    await comment.getByRole('button', { name: 'Try again' }).click();
+    await yak.waitForSent('DELETE', `${address}/comments/PRRC_1`);
+    await expect(comment).toHaveCount(0);
+});
+
 test('without a connection a comment waits in the browser, also through a reload', async ({ yak, page, context }) => {
     await yak.open('review-page/change');
     keepDraft(yak);

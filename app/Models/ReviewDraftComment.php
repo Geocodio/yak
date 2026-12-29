@@ -37,6 +37,9 @@ class ReviewDraftComment extends Model
 
     public const string FAILED = 'failed';
 
+    /** Still on GitHub, although the person deleted it. */
+    public const string DELETE_FAILED = 'delete_failed';
+
     /** GitHub has it: the row goes away once the pull request was read again. */
     public const string SAVED = 'saved';
 

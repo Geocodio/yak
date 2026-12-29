@@ -14,7 +14,7 @@ test('changes show on top of the draft of the server until it knows them', () =>
 
 test('a deleted comment is gone at once, and is back with the reason when that failed', () => {
     assert.deepEqual(applyChanges(draft(), [{ kind: 'delete', id: 'one' }]).comments, []);
-    assert.deepEqual(applyChanges(draft(), [{ kind: 'delete', id: 'one', error: 'Refused.' }]).comments, [comment('one', 'First', { state: 'failed', error: 'Refused.' })]);
+    assert.deepEqual(applyChanges(draft(), [{ kind: 'delete', id: 'one', error: 'Refused.' }]).comments, [comment('one', 'First', { state: 'delete_failed', error: 'Refused.' })]);
 });
 
 test('the last change of a comment or a file is the only one that is sent', () => {

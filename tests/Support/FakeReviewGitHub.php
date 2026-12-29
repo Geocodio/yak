@@ -2,6 +2,7 @@
 
 namespace Tests\Support;
 
+use Closure;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 
@@ -11,7 +12,7 @@ use Illuminate\Support\Facades\Http;
  */
 final class FakeReviewGitHub
 {
-    /** @var array{id: string, comments: list<array{id: string, path: string, side: string, line: int, startLine: ?int, body: string}>}|null */
+    /** @var array{id: string, commit?: string, comments: list<array{id: string, path: string, side: string, line: int, startLine: ?int, body: string}>}|null */
     public ?array $pending = null;
 
     /** @var list<array{state: string, submittedAt: string, url: string, commit: array{oid: string}, body: string, comments: int}> */
@@ -28,6 +29,9 @@ final class FakeReviewGitHub
 
     /** @var list<int> lines the diff does not have */
     public array $missingLines = [];
+
+    /** Runs with the name of a mutation while GitHub works on it. */
+    public ?Closure $during = null;
 
     /** @var array<string, array{type: ?string, message: string, isDone: bool}> */
     private array $refusals = [];
@@ -64,6 +68,7 @@ final class FakeReviewGitHub
         }
 
         $this->mutations[] = $match[1];
+        $this->during?->__invoke($match[1]);
         $refusal = $this->refusals[$match[1]] ?? null;
         $data = $refusal === null || $refusal['isDone'] ? $this->change($match[1], $query, $variables) : null;
 
@@ -87,7 +92,7 @@ final class FakeReviewGitHub
                 }
 
                 expect($this->pending)->toBeNull('GitHub allows one pending review per person.');
-                $this->pending = ['id' => 'PRR_pending', 'comments' => []];
+                $this->pending = ['id' => 'PRR_pending', 'commit' => $input['commitOID'], 'comments' => []];
 
                 return ['addPullRequestReview' => ['pullRequestReview' => ['id' => 'PRR_pending']]];
             case 'submitPullRequestReview':
@@ -132,7 +137,7 @@ final class FakeReviewGitHub
     private function send(array $input): string
     {
         $url = 'https://github.com/acme/api/pull/7#pullrequestreview-' . (count($this->sent) + 1);
-        $this->sent[] = ['state' => ['APPROVE' => 'APPROVED', 'COMMENT' => 'COMMENTED', 'REQUEST_CHANGES' => 'CHANGES_REQUESTED'][$input['event']], 'submittedAt' => now()->toIso8601String(), 'url' => $url, 'commit' => ['oid' => $this->pull['headRefOid']], 'body' => $input['body'], 'comments' => count($this->pending['comments'] ?? [])];
+        $this->sent[] = ['state' => ['APPROVE' => 'APPROVED', 'COMMENT' => 'COMMENTED', 'REQUEST_CHANGES' => 'CHANGES_REQUESTED'][$input['event']], 'submittedAt' => now()->toIso8601String(), 'url' => $url, 'commit' => ['oid' => $input['commitOID'] ?? $this->pending['commit'] ?? $this->pull['headRefOid']], 'body' => $input['body'], 'comments' => count($this->pending['comments'] ?? [])];
         $this->pending = null;
 
         return $url;
@@ -159,7 +164,7 @@ final class FakeReviewGitHub
             'head' => ['nodes' => [['commit' => ['statusCheckRollup' => ['contexts' => ['nodes' => [['__typename' => 'CheckRun', 'name' => 'Browser tests', 'status' => 'COMPLETED', 'conclusion' => 'FAILURE', 'detailsUrl' => null], ['__typename' => 'CheckRun', 'name' => 'Browser tests', 'status' => 'COMPLETED', 'conclusion' => 'SUCCESS', 'detailsUrl' => null]]]]]]]],
             'files' => ['pageInfo' => ['hasNextPage' => false, 'endCursor' => null], 'nodes' => array_map(fn (string $path, string $state): array => ['path' => $path, 'viewerViewedState' => $state], array_keys($this->files), $this->files)],
             'reviewThreads' => ['pageInfo' => ['hasNextPage' => false, 'endCursor' => null], 'nodes' => $threads],
-            'reviews' => ['nodes' => $this->pending === null ? [] : [['id' => $this->pending['id'], 'comments' => ['nodes' => array_map(fn (array $comment): array => ['id' => $comment['id'], 'path' => $comment['path'], 'body' => $comment['body']], $this->pending['comments'])]]]],
+            'reviews' => ['nodes' => $this->pending === null ? [] : [['id' => $this->pending['id']]]],
             ...$this->pull,
         ];
     }

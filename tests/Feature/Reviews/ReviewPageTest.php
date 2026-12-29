@@ -2,6 +2,7 @@
 
 use App\Channels\GitHub\AppService;
 use App\Channels\GitHub\GitHubAsPerson;
+use App\Channels\GitHub\GitHubReviewsAsPerson;
 use App\Channels\Linear\LinearIssueClient;
 use App\Channels\Linear\LinearIssueLookup;
 use App\DataTransferObjects\LinearIssueSnapshot;
@@ -59,6 +60,16 @@ it('shows the files of the commit on screen, also when GitHub already lists the 
     'nothing was pushed' => [str_repeat('a', 40), 'newest.php'],
     'a push came in between' => [str_repeat('c', 40), 'on-screen.php'],
 ]);
+
+it('counts the last run of a check, and each of two checks that only share a name', function (): void {
+    $check = fn (string $workflow, string $event, string $conclusion): array => ['__typename' => 'CheckRun', 'name' => 'build', 'status' => 'COMPLETED', 'conclusion' => $conclusion, 'detailsUrl' => null,
+        'checkSuite' => ['app' => ['slug' => 'github-actions'], 'workflowRun' => ['event' => $event, 'workflow' => ['name' => $workflow]]]];
+    $this->github->pull['head'] = ['nodes' => [['commit' => ['statusCheckRollup' => ['contexts' => ['nodes' => [
+        $check('App', 'push', 'FAILURE'), $check('App', 'push', 'SUCCESS'), $check('App', 'pull_request', 'FAILURE'), $check('Docs', 'push', 'FAILURE'), $check('Docs', 'pull_request', 'SUCCESS'),
+    ]]]]]]];
+
+    expect(array_column(app(GitHubReviewsAsPerson::class)->pullRequest($this->jane, 'acme/api', 7)['checks'], 'state'))->toBe(['passing', 'failing', 'failing', 'passing']);
+});
 
 it('shows what changed since a commit, and says when a force push took that commit away', function (bool $isPartOfBranch): void {
     $app = $this->mock(AppService::class);

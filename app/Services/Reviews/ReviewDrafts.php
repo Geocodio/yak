@@ -142,13 +142,13 @@ final class ReviewDrafts
 
             ['pull' => $before, 'pullRequestId' => $pullRequestId, 'reviewId' => $reviewId] = $this->push($draft);
 
-            if ($draft->comments()->where('state', ReviewDraftComment::FAILED)->exists()) {
+            if ($draft->comments()->whereIn('state', [ReviewDraftComment::FAILED, ReviewDraftComment::DELETE_FAILED])->exists()) {
                 throw new ThreadActionRefused('comments_failed', 'GitHub did not take one of your comments. Change it, delete it or try again.');
             }
 
             $kept = $draft->comments()->where('state', ReviewDraftComment::KEPT)->orderBy('id')->get();
             $body = self::text($message, $kept, $repository->isPublicOnGitHub());
-            $pending = self::pendingCount($before);
+            $pending = count(self::pendingIds($before));
 
             if ($event === 'COMMENT' && $body === '' && $pending === 0) {
                 throw new ThreadActionRefused('empty_review', 'Write a comment or a message first.');
@@ -167,7 +167,8 @@ final class ReviewDrafts
                 $url = $sent['url'];
             }
 
-            $draft->comments()->delete();
+            // A comment the person added or changed while GitHub took the review was not in it.
+            $kept->each(fn (ReviewDraftComment $comment) => $draft->comments()->whereKey($comment->id)->where('body', $comment->body)->delete());
             rescue(fn () => ReviewReads::refreshPull($user, $repository, $draft->number));
 
             return ['url' => $url, 'comments' => $pending + $kept->count()];
@@ -212,7 +213,7 @@ final class ReviewDrafts
                 $reviewId = $this->pushComment($user, $repoFullName, $onGitHub, $reviewId, $comment);
             } catch (GitHubRequestFailed $failure) {
                 $isDeletion = $comment->state === ReviewDraftComment::DELETING;
-                self::settle($comment, ReviewDraftComment::FAILED, ['error' => $isDeletion ? 'GitHub did not delete this comment.' : $failure->getMessage()]);
+                self::settle($comment, $isDeletion ? ReviewDraftComment::DELETE_FAILED : ReviewDraftComment::FAILED, ['error' => $isDeletion ? 'GitHub did not delete this comment.' : $failure->getMessage()]);
             }
         }
 
@@ -220,6 +221,11 @@ final class ReviewDrafts
         $pull = ReviewReads::refreshPull($user, $repository, $draft->number);
         // GitHub's own answer shows them from now on.
         $draft->comments()->whereIn('state', [ReviewDraftComment::SAVED, ReviewDraftComment::DELETED])->delete();
+
+        if ($pull !== null) {
+            // GitHub can delete a comment and lose only its answer.
+            $draft->comments()->where('state', ReviewDraftComment::DELETE_FAILED)->whereNotIn('github_node_id', self::pendingIds($pull))->delete();
+        }
 
         if ($viewedError !== null) {
             $draft->newQuery()->whereKey($draft->id)->update(['viewed_error' => $viewedError]);
@@ -229,7 +235,7 @@ final class ReviewDrafts
     }
 
     /**
-     * @param  array{pullRequestId: string, headSha: string, reviewId: ?string, comments: list<array{id: string, path: string, body: string}>}  $onGitHub
+     * @param  array{pullRequestId: string, headSha: string, reviewId: ?string, comments: list<array{id: string, path: string, side: 'new'|'old', line: ?int, startLine: ?int, body: string}>}  $onGitHub
      * @return string|null the pending review, which the first comment starts
      */
     private function pushComment(User $user, string $repoFullName, array $onGitHub, ?string $reviewId, ReviewDraftComment $comment): ?string
@@ -256,12 +262,14 @@ final class ReviewDrafts
             return $reviewId;
         }
 
+        $side = $place->side === 'LEFT' ? 'old' : 'new';
+        $startLine = $comment->start_line === $place->line ? null : $comment->start_line;
         // The answer to an earlier try can be lost: GitHub then has the comment already.
-        $nodeId = array_find($onGitHub['comments'], fn (array $known): bool => $known['path'] === $place->subject && $known['body'] === $comment->body)['id'] ?? null;
+        $nodeId = array_find($onGitHub['comments'], fn (array $known): bool => [$known['path'], $known['side'], $known['line'], $known['startLine'], $known['body']] === [$place->subject, $side, $place->line, $startLine, $comment->body])['id'] ?? null;
 
         if ($nodeId === null) {
-            $reviewId ??= $this->github->startReview($user, $onGitHub['pullRequestId']);
-            $nodeId = $this->github->addComment($user, $reviewId, (string) $place->subject, $place->side === 'LEFT' ? 'old' : 'new', (int) $place->line, $comment->start_line, $comment->body);
+            $reviewId ??= $this->github->startReview($user, $onGitHub['pullRequestId'], $comment->head_sha ?? $onGitHub['headSha']);
+            $nodeId = $this->github->addComment($user, $reviewId, (string) $place->subject, $side, (int) $place->line, $startLine, $comment->body);
         }
 
         if ($nodeId === null) {
@@ -325,10 +333,11 @@ final class ReviewDrafts
 
     /**
      * @param  ReviewedPullRequest|null  $pull
+     * @return list<string>
      */
-    private static function pendingCount(?array $pull): int
+    private static function pendingIds(?array $pull): array
     {
-        return array_sum(array_map(fn (array $thread): int => count(array_filter($thread['comments'], fn (array $comment): bool => $comment['isPending'])), $pull['threads'] ?? []));
+        return array_column(array_filter(array_merge(...array_column($pull['threads'] ?? [], 'comments')), fn (array $comment): bool => $comment['isPending']), 'id');
     }
 
     /**
@@ -376,7 +385,7 @@ final class ReviewDrafts
     public static function failWaiting(ReviewDraft $draft, string $reason): void
     {
         $draft->comments()->where('state', ReviewDraftComment::SAVING)->update(['state' => ReviewDraftComment::FAILED, 'error' => $reason]);
-        $draft->comments()->where('state', ReviewDraftComment::DELETING)->update(['state' => ReviewDraftComment::FAILED, 'error' => 'GitHub did not delete this comment.']);
+        $draft->comments()->where('state', ReviewDraftComment::DELETING)->update(['state' => ReviewDraftComment::DELETE_FAILED, 'error' => 'GitHub did not delete this comment.']);
 
         if ($draft->refresh()->viewed_changes !== null) {
             $draft->forceFill(['viewed_error' => $reason])->save();

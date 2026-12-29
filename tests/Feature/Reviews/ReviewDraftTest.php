@@ -62,6 +62,15 @@ it('puts a comment on a line into the one pending review on GitHub', function ()
         ]);
 });
 
+it('sends the same words again for another line of the same file', function (): void {
+    foreach (['RIGHT:4', 'RIGHT:9', 'LEFT:9'] as $line) {
+        writeComment('code:' . REVIEWED_FILE . ":{$line}", 'Same here');
+    }
+
+    expect(array_map(fn (array $comment): string => "{$comment['side']}:{$comment['line']}", $this->github->pending['comments']))->toBe(['RIGHT:4', 'RIGHT:9', 'LEFT:9'])
+        ->and(reviewDraft()['draft']['comments'])->toHaveCount(3);
+});
+
 it('uses the pending review a person started on GitHub, and changes and deletes its comments', function (): void {
     $this->github->pending = ['id' => 'PRR_theirs', 'comments' => [
         ['id' => 'PRRC_a', 'path' => REVIEWED_FILE, 'side' => 'RIGHT', 'line' => 4, 'startLine' => null, 'body' => 'From GitHub'],
@@ -140,6 +149,21 @@ it('loses nothing when GitHub refuses the review', function (): void {
         ->and($this->github->sent)->toHaveCount(1);
 });
 
+it('keeps what the person writes while the review goes out', function (): void {
+    writeComment('all', 'Goes out');
+    writeComment('pr:1', 'Old words');
+    $this->github->during = function (string $mutation): void {
+        if ($mutation === 'addPullRequestReview') {
+            ReviewDraftComment::query()->where('body', 'Old words')->update(['body' => 'New words']);
+            ReviewDraft::query()->sole()->comments()->create(['uuid' => (string) Str::uuid(), 'place' => 'all', 'body' => 'Too late', 'state' => ReviewDraftComment::KEPT]);
+        }
+    };
+
+    expect(sendReview('COMMENT')['status'])->toBe('done')
+        ->and($this->github->sent[0]['body'])->toContain('Goes out', 'Old words')->not->toContain('Too late')
+        ->and(array_column(reviewDraft()['draft']['comments'], 'body'))->toBe(['New words', 'Too late']);
+});
+
 it('does not send a review twice when only the answer of GitHub was lost', function (): void {
     writeComment('code:' . REVIEWED_FILE . ':RIGHT:4', 'On a line');
     $this->github->refuse('submitPullRequestReview', 'GitHub did not answer.', isDone: true);
@@ -165,6 +189,17 @@ it('keeps a comment GitHub refused, with the reason, and sends it on the next tr
         ->and(reviewDraft()['draft']['comments'])->toHaveCount(1);
 });
 
+it('says when GitHub did not delete a comment, and forgets a deletion of which only the answer was lost', function (bool $isDone): void {
+    $this->github->pending = ['id' => 'PRR_theirs', 'comments' => [
+        ['id' => 'PRRC_a', 'path' => REVIEWED_FILE, 'side' => 'RIGHT', 'line' => 4, 'startLine' => null, 'body' => 'Not needed'],
+    ]];
+    $this->github->refuse('deletePullRequestReviewComment', 'GitHub did not answer.', isDone: $isDone);
+    $this->deleteJson(route('reviews.comments.delete', ['acme/api', 7, 'PRRC_a']))->assertOk();
+
+    expect(array_column(reviewDraft()['draft']['comments'], 'state'))->toBe($isDone ? [] : ['delete_failed'])
+        ->and(sendReview('APPROVE')['status'])->toBe($isDone ? 'done' : 'failed');
+})->with(['still there' => false, 'gone' => true]);
+
 it('keeps everything when the person has no GitHub token any more', function (): void {
     $this->jane->forceFill(['github_access_token' => null])->save();
     writeComment('code:' . REVIEWED_FILE . ':RIGHT:4', 'Kept');
@@ -185,7 +220,10 @@ it('puts a comment on a file that changed since into the text, and one on anothe
     writeComment('code:tests/Feature/InvoiceExportTest.php:RIGHT:9', 'Same line');
 
     expect(array_column($this->github->pending['comments'], 'body'))->toBe(['Same line'])
-        ->and(ReviewDraftComment::query()->sole())->toMatchArray(['body' => 'Old line', 'state' => 'kept']);
+        ->and(ReviewDraftComment::query()->sole())->toMatchArray(['body' => 'Old line', 'state' => 'kept'])
+        ->and(sendReview('APPROVE')['status'])->toBe('done')
+        // The review is of the commit the person read, not of the one that came after it.
+        ->and($this->github->sent[0]['commit'])->toBe(['oid' => $this->head]);
 });
 
 it('marks files as viewed on GitHub and takes marks back', function (): void {
