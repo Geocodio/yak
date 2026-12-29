@@ -1295,6 +1295,7 @@ class ThreadTurns
             'agent_started_at' => null,
             'started_at' => now(),
             'restart_count' => 0,
+            'claude_wait' => null,
         ])->save();
     }
 

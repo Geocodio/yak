@@ -516,6 +516,7 @@
         "openQuestions": [],
         "waitingForPlace": null,
         "sendRun": null,
+        "claudeWait": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": {
@@ -539,6 +540,7 @@
             "writeTools": [],
             "url": "/automations/c6206fbx",
             "proposal": null,
+            "currentRules": null,
             "repositories": []
         },
         "listTab": "mine",

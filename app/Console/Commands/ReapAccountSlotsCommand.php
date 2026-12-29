@@ -10,6 +10,7 @@ use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Threads\AuthProxyPlaceholders;
 use App\Services\Threads\ThreadTurns;
+use Carbon\CarbonImmutable;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -97,6 +98,14 @@ class ReapAccountSlotsCommand extends Command
 
         if ($thread === null || ! $thread->isOpen()) {
             return true;
+        }
+
+        // A turn that waits for Claude has no runner on purpose. It keeps its place, so the turns that go on together after
+        // an outage never exceed the limit of the account.
+        $claudeRetryAt = $run->claude_wait['retryAt'] ?? null;
+
+        if ($claudeRetryAt !== null && CarbonImmutable::parse($claudeRetryAt)->gte(now()->subMinutes(self::HEARTBEAT_GRACE_MINUTES))) {
+            return false;
         }
 
         // The turn of a server that gives no answer waits for it, and goes on with what it holds.

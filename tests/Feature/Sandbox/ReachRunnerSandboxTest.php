@@ -129,7 +129,9 @@ describe('the address a server gives', function () {
         app(SandboxManager::class)->queueExecResult(Process::result("2: eth0    inet 10.102.0.7/24 scope global eth0\n"));
         $this->mock(RunnerDelivery::class)->shouldReceive('ensure')->andReturnTrue();
         $this->mock(IncusSandboxManager::class)->shouldIgnoreMissing();
-        $this->mock(AuthProxyPlaceholders::class)->shouldNotReceive('issue');
+        $placeholders = $this->mock(AuthProxyPlaceholders::class);
+        $placeholders->shouldNotReceive('issue');
+        $placeholders->shouldReceive('revoke')->once();
         $thread = runnerThread();
 
         expect(fn () => app(ThreadCommands::class)->startRunner($thread, ClaudeAccount::factory()->create(), null, 'Be brief.'))->toThrow(SandboxCommandFailed::class, 'outside of its own network');

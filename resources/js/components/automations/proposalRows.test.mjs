@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { evidenceRef, humanize, proposalRows, wantedWrites } from './proposalRows.ts';
 
-const base = { what: 'Find the slowest part of CI.', triggerText: null, schedule: { every: 'weekday', at: '06:00' }, timezone: 'UTC', tellsOthers: [], repositories: [], proposal: null };
+const base = { what: 'Find the slowest part of CI.', triggerText: null, schedule: { every: 'weekday', at: '06:00' }, timezone: 'UTC', tellsOthers: [], repositories: [], proposal: null, currentRules: null };
 
 test('an old draft shows when, and what it does, and nothing else', () => {
     const rows = proposalRows(base);
@@ -36,6 +36,26 @@ test('a proposal shows each field with its reason', () => {
     assert.equal(byKey.limits.items[0].reason, 'Start small.');
     assert.equal(byKey.memory.items[0].preview, 'Baseline: 14m 20s\nSlowest: lint');
     assert.equal(byKey.tell.items[0].text, 'You and Sam');
+});
+
+test('a paused automation shows what it does now, without a level or a reason', () => {
+    const rows = proposalRows({
+        ...base,
+        currentRules: {
+            repos: { value: { mode: 'all', slugs: [] }, reason: null },
+            steps: { value: [{ step: 'ci_timing', reason: null }], reason: null },
+            outcomes: { value: [{ level: null, kind: 'branch_pushes', mode: 'draft', reason: null }], reason: null },
+            guardrails: { value: { runs_per_day: 2, start_mode: 'draft' }, reason: null },
+        },
+    });
+
+    assert.deepEqual(rows.map((row) => [row.key, row.items.map((entry) => entry.text)]).filter(([key]) => key !== 'when' && key !== 'does'), [
+        ['in', ['Every repository']],
+        ['steps', ['Ci timing']],
+        ['outcomes', ['Branch pushes: drafts it for you to start']],
+        ['limits', ['Runs at most 2 times a day', 'Drafts threads for you to start']],
+    ]);
+    assert.deepEqual(rows.find((row) => row.key === 'outcomes').items[0], { text: 'Branch pushes: drafts it for you to start', reason: null, tag: null, isAsk: false, preview: null });
 });
 
 test('every repository is said as such, and a repository on the card shows without a proposal', () => {

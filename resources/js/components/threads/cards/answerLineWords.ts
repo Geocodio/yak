@@ -8,8 +8,8 @@ export type AnswerLineWords = { title: string; detail: string; action: 'Answer' 
 /** How far the person is with the question form. */
 export type FormStatus = { answered: number; hasFailed: boolean };
 
-/** What the line above the composer says while the questions are out of view. The questions that Yak waits on come first. */
-export function answerLineWords({ questions, status, repositoryQuestion, openQuestions }: { questions: QuestionData[]; status: FormStatus; repositoryQuestion: RepositoryQuestion | null; openQuestions: OpenQuestion[] }): AnswerLineWords | null {
+/** What the line above the composer says while the card that waits for the person is out of view. The questions that Yak waits on come first, a proposed automation last. */
+export function answerLineWords({ questions, status, repositoryQuestion, openQuestions, automation = null }: { questions: QuestionData[]; status: FormStatus; repositoryQuestion: RepositoryQuestion | null; openQuestions: OpenQuestion[]; automation?: { name: string; hasFailed: boolean } | null }): AnswerLineWords | null {
     if (questions.length > 0) {
         return {
             title: status.hasFailed ? 'Your answers were not sent' : 'Yak needs your answer',
@@ -25,5 +25,9 @@ export function answerLineWords({ questions, status, repositoryQuestion, openQue
 
     const [open] = openQuestions;
 
-    return open === undefined ? null : { title: `${open.from === null ? 'Yak' : readableName(open.from)} asks`, detail: open.questions[0].text, action: open.canAnswer ? 'Answer' : 'Show', hasFailed: false };
+    if (open !== undefined) {
+        return { title: `${open.from === null ? 'Yak' : readableName(open.from)} asks`, detail: open.questions[0].text, action: open.canAnswer ? 'Answer' : 'Show', hasFailed: false };
+    }
+
+    return automation === null ? null : { title: automation.hasFailed ? 'The automation was not turned on' : 'Automation ready to check', detail: automation.name, action: 'Show', hasFailed: automation.hasFailed };
 }

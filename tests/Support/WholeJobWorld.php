@@ -720,7 +720,8 @@ class WholeJobWorld
             return;
         }
 
-        $this->finish($thread, (string) $answer, str_starts_with((string) $answer, 'API Error') ? ['is_error' => true, 'api_error_status' => 529] : []);
+        $status = preg_match('/^API Error: (\d+)/', (string) $answer, $match) === 1 ? (int) $match[1] : null;
+        $this->finish($thread, (string) $answer, $status === null ? [] : ['is_error' => true, 'api_error_status' => $status]);
     }
 
     private function ask(Thread $thread, Generator $reply): void
@@ -751,7 +752,7 @@ class WholeJobWorld
     private function finish(Thread $thread, string $text, array $overrides = []): void
     {
         if ($text !== '') {
-            $this->push($thread, ['type' => 'assistant', 'session_id' => "session-{$thread->id}", 'message' => ['id' => 'message-' . ++$this->sequence, 'role' => 'assistant', 'model' => 'claude', 'content' => [['type' => 'text', 'text' => $text]]]]);
+            $this->push($thread, ['type' => 'assistant', 'session_id' => "session-{$thread->id}", 'message' => ['id' => 'message-' . ++$this->sequence, 'role' => 'assistant', 'model' => 'claude', 'content' => [['type' => 'text', 'text' => $text]]], ...(isset($overrides['api_error_status']) ? ['is_api_error_message' => true, 'api_error_status' => $overrides['api_error_status']] : [])]);
         }
 
         $this->push($thread, array_merge(['type' => 'result', 'subtype' => 'success', 'is_error' => false, 'result' => $text, 'session_id' => "session-{$thread->id}", 'num_turns' => 3, 'duration_ms' => 1000, 'total_cost_usd' => 0.1, 'usage' => []], $overrides));

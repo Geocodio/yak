@@ -100,7 +100,7 @@ JS);
 function openTerminalTab($page): void
 {
     allowTerminalOrigin($page);
-    openFromThreadMenu($page, 'terminal');
+    clickWhenReady($page, '[data-testid="thread-dock-toggle-terminal"]');
 }
 
 function statusIs(string $state): string

@@ -391,7 +391,7 @@ class ThreadList
             ->with([
                 'creator:id,name,avatar_url',
                 'children.creator:id,name,avatar_url',
-                'tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'mode', 'started_by_user_id', 'dispatched_at', 'completed_at', DB::raw('SUBSTR(error_log, 1, 300) AS error_log')])->orderBy('id'),
+                'tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'mode', 'started_by_user_id', 'dispatched_at', 'completed_at', 'stop_summary', DB::raw('SUBSTR(error_log, 1, 300) AS error_log')])->orderBy('id'),
                 'children' => function (Relation $relation) use ($user, $status, $withReviewData): void {
                     self::scopeChildren($relation, $user, $status);
 
@@ -399,7 +399,7 @@ class ThreadList
                         $relation->getQuery()->addSelect(['latest_turn_state' => self::latestTurnState()]);
                     }
                 },
-                'children.tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'started_by_user_id', 'completed_at', DB::raw('SUBSTR(error_log, 1, 300) AS error_log')])->orderBy('id'),
+                'children.tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'started_by_user_id', 'completed_at', 'stop_summary', DB::raw('SUBSTR(error_log, 1, 300) AS error_log')])->orderBy('id'),
                 'repositories:' . ($withReviewData ? self::REVIEW_COLUMNS : self::ROW_COLUMNS),
                 'children.repositories:' . ($withReviewData ? self::REVIEW_COLUMNS : self::ROW_COLUMNS),
             ]);
@@ -763,9 +763,9 @@ class ThreadList
             ->with([
                 'creator:id,name,avatar_url',
                 'children.creator:id,name,avatar_url',
-                'tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'mode', 'started_by_user_id', 'dispatched_at', 'completed_at', DB::raw('SUBSTR(error_log, 1, 300) AS error_log')])->orderBy('id'),
+                'tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'mode', 'started_by_user_id', 'dispatched_at', 'completed_at', 'stop_summary', DB::raw('SUBSTR(error_log, 1, 300) AS error_log')])->orderBy('id'),
                 'children' => fn (Relation $relation) => self::scopeChildren($relation, $user, $status),
-                'children.tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'started_by_user_id', 'completed_at', DB::raw('SUBSTR(error_log, 1, 300) AS error_log')])->orderBy('id'),
+                'children.tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'started_by_user_id', 'completed_at', 'stop_summary', DB::raw('SUBSTR(error_log, 1, 300) AS error_log')])->orderBy('id'),
                 'repositories:' . self::ROW_COLUMNS,
                 'children.repositories:' . self::ROW_COLUMNS,
             ])
@@ -1530,7 +1530,7 @@ class ThreadList
         return match (true) {
             $label === self::FAILED_LABEL => match (true) {
                 WalkthroughTurn::hasFailedChecks($run) => WalkthroughTurn::CHECKS_FAILED_DETAIL,
-                $thread->tasks->last()?->status === TaskStatus::Failed => Str::limit((string) $thread->tasks->last()->error_log, 200),
+                $thread->tasks->last()?->status === TaskStatus::Failed => Str::limit(self::failureText($thread->tasks->last()), 200),
                 default => Str::limit((string) $run?->getAttribute('failure_summary'), 200),
             },
             $label === self::BLOCKED_LABEL => match ($thread->blocked_reason) {
@@ -1544,6 +1544,14 @@ class ThreadList
             $label !== null && $label === ($wait['label'] ?? null) => Markdown::toPlainText($wait['questionText'], 200) ?: null,
             default => null,
         };
+    }
+
+    /** The error of a failed task. The raw words of an API error say nothing to a person, so the reason stands in for them. */
+    private static function failureText(YakTask $task): string
+    {
+        $error = (string) $task->error_log;
+
+        return str_starts_with($error, 'API Error') && $task->stop_summary !== null ? $task->stop_summary : $error;
     }
 
     /** Whether the thread waits for a free sandbox or for its turn on an account. */
