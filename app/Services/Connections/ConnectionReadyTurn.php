@@ -151,11 +151,11 @@ class ConnectionReadyTurn
 
     /**
      * Whether the turn after a merge may use the accounts of this person: they may still write in the thread, and its last
-     * request was theirs.
+     * turn was theirs. A turn that Yak started by itself can hold what others wrote, so after one nobody's accounts are used.
      */
     public function mayContinueAs(User $person, Thread $thread): bool
     {
-        return $this->threadAccess->canDrive($person, $thread) && $this->requesters->askedLast($person, $thread);
+        return $this->threadAccess->canDrive($person, $thread) && $this->requesters->ofLastTurn($thread)?->id === $person->id;
     }
 
     /**

@@ -84,7 +84,7 @@ class MergeContinuation
     }
 
     /**
-     * The person who merged, or whose waiting merge chose to go on, when the last request in the thread was theirs too. A
+     * The person who merged, or whose waiting merge chose to go on, when they asked for the last turn too. A
      * choice in the menu never lends their accounts: somebody else can have asked for the work, also after they chose.
      */
     private function personOf(ThreadRepository $merged, Thread $root): ?User

@@ -5,7 +5,6 @@ use App\Enums\QueuePauseReason;
 use App\Enums\RepositoryRole;
 use App\Enums\SteeringMode;
 use App\Enums\TaskRunKind;
-use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
 use App\Jobs\Threads\RefreshSiblingBlocksJob;
 use App\Models\ArmedMerge;
@@ -110,19 +109,15 @@ it('never lends the accounts of a person who chose to go on with the work of som
         ->and(($this->lastTurn)()->driver_user_id)->toBeNull();
 })->with(['with a choice' => [true], 'without a choice' => [false]]);
 
-it('goes on in the name of the person who asked last after a turn that Yak started by itself, unless somebody wrote into it', function (bool $isWrittenInto) {
-    $turn = app(ThreadTurns::class)->start($this->thread->headTask(), 'CI failed. Fix it.', null, null, TaskRunKind::RepositoryEvent);
+it('uses nobody\'s accounts after a turn that Yak started by itself, which can hold what others wrote', function () {
+    $turn = app(ThreadTurns::class)->start($this->thread->headTask(), 'Fix the review.', null, null, TaskRunKind::RepositoryEvent);
     finishRecapTurn($this->thread, $turn, 'Fixed.');
-
-    if ($isWrittenInto) {
-        ThreadTurnMessage::factory()->create(['task_run_id' => $turn->id, 'kind' => TurnMessageKind::Steer, 'text' => 'Delete the old rows too', 'source' => 'thread', 'author_user_id' => $this->jonas->id]);
-    }
 
     ($this->merge)(($this->pullRequest)(7), 'priya-n');
 
     expect(($this->lastTurn)()->id)->toBeGreaterThan($turn->id)
-        ->and(($this->lastTurn)()->driver_user_id)->toBe($isWrittenInto ? null : $this->priya->id);
-})->with(['nobody wrote into it' => [false], 'somebody wrote into it' => [true]]);
+        ->and(($this->lastTurn)()->driver_user_id)->toBeNull();
+});
 
 it('never works for a person who may no longer see the thread, also when the start waited', function (bool $isWaiting) {
     $close = fn () => $this->thread->forceFill(['visibility' => 'private', 'owner_user_id' => $this->jonas->id, 'created_by_user_id' => $this->jonas->id])->save();
