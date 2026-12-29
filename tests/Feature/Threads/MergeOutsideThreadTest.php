@@ -555,3 +555,9 @@ it('replaces the merge that somebody else asked for in the thread of the pull re
     expect($theirs->refresh()->reason)->toBe('replaced')
         ->and(ArmedMerge::query()->open()->sole()->user_id)->toBe($priya->id);
 });
+
+it('ends a merge of an older release when nothing names its pull request any more', function () {
+    ArmedMerge::factory()->create(['thread_repository_id' => null]);
+
+    expect(checkOutsideMerge()->state)->toBe('cancelled');
+});

@@ -63,9 +63,15 @@ class CheckArmedMergeJob implements ShouldQueue
 
     public function handle(GitHubAsPerson $github, PullRequestMerger $merger, ArmedMerges $armedMerges): void
     {
-        $row = ArmedMerge::query()->find($this->armedMergeId)?->pullRequest();
+        $armed = ArmedMerge::query()->find($this->armedMergeId);
+        $row = $armed?->pullRequest();
 
-        if ($row === null) {
+        if ($armed === null || $row === null) {
+            // An older release armed it without naming the pull request, and the row that did is deleted.
+            if ($armed?->state === 'armed') {
+                $armedMerges->move($armed, 'cancelled', null, notify: false);
+            }
+
             return;
         }
 
