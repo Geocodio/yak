@@ -113,7 +113,7 @@ it('drafts an automation from a sentence or a proposal and starts nothing', func
         'shows a proposal as a card in the thread that a person turns on' => function (): void {
             $thread = ($this->thread)();
 
-            $result = ($this->propose)($thread, ['name' => 'Nightly check', 'what' => 'Look at the failed jobs.', 'trigger' => 'time', 'schedule' => ['every' => 'day', 'at' => '02:00'], 'timezone' => 'UTC', 'tell' => [Str::upper($this->person->email)]]);
+            $result = ($this->propose)($thread, ['name' => 'Nightly check', 'what' => 'Look at the failed jobs.', 'trigger' => 'time', 'schedule' => ['every' => 'day', 'at' => '02:00'], 'timezone' => 'UTC', 'tell' => [$this->person->email]]);
             $card = ThreadAutomationData::for($thread, $this->person);
 
             expect($result->isError)->toBeFalse()
@@ -141,18 +141,19 @@ it('drafts an automation from a sentence or a proposal and starts nothing', func
         'changes the draft of the same name and names the people it did not find' => function (): void {
             $thread = ($this->thread)();
             $jane = User::factory()->create(['name' => 'Jane Cooper']);
+            $sam = User::factory()->create(['email' => 'sam@example.com']);
             $propose = fn (array $input) => ($this->propose)($thread, ['name' => 'Package check', 'trigger' => 'time', 'timezone' => 'UTC', ...$input]);
             $propose(['what' => 'List the old packages.', 'schedule' => ['every' => 'day', 'at' => '09:00']]);
 
-            $result = $propose(['what' => 'Update the old packages.', 'schedule' => ['every' => 'week', 'at' => '08:00', 'days_of_week' => [4, 1]], 'tell' => ['jane cooper', 'Priya Shah']]);
+            $result = $propose(['what' => 'Update the old packages.', 'schedule' => ['every' => 'week', 'at' => '08:00', 'days_of_week' => [4, 1]], 'tell' => ['jane cooper', 'SAM@example.com', 'Priya Shah']]);
 
             expect($result->isError)->toBeFalse()
                 ->and(Automation::query()->sole())
                 ->prompt->toBe('Update the old packages.')
                 ->schedule->toBe(['every' => 'week', 'at' => '08:00', 'daysOfWeek' => [1, 4]])
-                ->tell_user_ids->toBe([$jane->id])
+                ->tell_user_ids->toBe([$jane->id, $sam->id])
                 ->is_draft->toBeTrue()
-                ->and($result->content)->toContain('changed', 'Priya Shah')->not->toContain('jane cooper');
+                ->and($result->content)->toContain('changed', 'Priya Shah')->not->toContain('jane cooper')->not->toContain('SAM@example.com');
         },
         'keeps a long name short and leaves an unknown time zone for the person who turns it on' => function (): void {
             ($this->propose)(($this->thread)(), ['name' => str_repeat('n', 121), 'what' => 'Look.', 'trigger' => 'call', 'timezone' => 'Mars/Olympus']);

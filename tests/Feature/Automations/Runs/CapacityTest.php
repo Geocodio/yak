@@ -109,7 +109,7 @@ it('lets a person go before automations for a turn of an account', function (): 
 
             $automation->forceFill(['claude_account_id' => ClaudeAccount::factory()->create(['owner_user_id' => $person->id])->id])->save();
 
-            expect($automation->resolveAccount(app(ClaudeAccountResolver::class), $person)->account?->owner_user_id)->toBeNull();
+            expect($automation->resolveAccount(app(ClaudeAccountResolver::class), $person)->account)->not->toBeNull()->owner_user_id->toBeNull();
         },
     ]);
 });

@@ -104,7 +104,9 @@ it('keeps everything of a repository from the people who cannot open it on GitHu
             $page = $this->actingAs($this->priya)->get(route('automations.show', $automation));
             $page->assertOk();
 
-            expect(json_encode($page->inertiaProps('memory')))->not->toContain('acme/secret')->not->toContain('secret notes');
+            $memoryOfJane = $this->actingAs($this->jane)->get(route('automations.show', $automation))->inertiaProps('memory');
+            expect(json_encode($memoryOfJane, JSON_UNESCAPED_SLASHES))->toContain('acme/secret')->toContain('secret notes')
+                ->and(json_encode($page->inertiaProps('memory'), JSON_UNESCAPED_SLASHES))->not->toContain('acme/secret')->not->toContain('secret notes');
             $this->actingAs($this->priya)->getJson(route('automations.memory.show', [$automation, 'acme/secret']))->assertNotFound();
         },
         'refuses to save a card that names a repository the editor cannot open' => function (): void {
@@ -144,7 +146,7 @@ it('keeps everything of a repository from the people who cannot open it on GitHu
 
             $digest = json_encode(app(AutomationDigest::class)->build($this->priya, now()->subDay()));
 
-            expect($digest)->not->toContain('secret');
+            expect($digest)->toContain('open failed')->not->toContain('secret');
         },
         'keeps closed repositories out of the versions of an automation' => function (): void {
             $this->jane->forceFill(['is_admin' => true])->save();
@@ -214,8 +216,9 @@ it('keeps everything of a repository from the people who cannot open it on GitHu
         'leaves a draft for a closed repository out of the digest' => function (): void {
             $automation = ($this->automation)($this->priya, ['repository_mode' => RepositoryMode::All, 'tell_user_ids' => [$this->priya->id]]);
             AutomationDraft::factory()->create(['automation_id' => $automation->id, 'title' => 'Closed target', 'payload' => ['what' => 'Closed work', 'repo' => 'acme/secret']]);
+            AutomationDraft::factory()->create(['automation_id' => $automation->id, 'title' => 'Open target', 'payload' => ['what' => 'Open work', 'repo' => 'acme/open']]);
 
-            expect(json_encode(app(AutomationDigest::class)->build($this->priya, now()->subDay())))->not->toContain('Closed target');
+            expect(json_encode(app(AutomationDigest::class)->build($this->priya, now()->subDay())))->toContain('Open target')->not->toContain('Closed target');
         },
         'keeps a listed repository that its maker cannot open now when they change the list' => function (): void {
             $automation = ($this->automation)($this->priya, ['repository_mode' => RepositoryMode::List, 'repositories' => ['acme/secret', 'acme/open']]);
