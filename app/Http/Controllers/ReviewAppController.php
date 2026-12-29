@@ -81,7 +81,7 @@ class ReviewAppController extends Controller
         $copy = $this->copies->find($person, $request->repository(), $request->number());
         $head = $copy->current_commit_sha ?? $copy->review_state['latest_sha'] ?? null;
         $base = $copy->review_state['base_sha'] ?? null;
-        abort_if(! ReviewCopies::isEnabled() || $head === null || $base === null, 409, 'Your copy is still starting. Try again in a moment.');
+        abort_if(! ReviewCopies::isEnabled() || $head === null || $base === null || in_array($copy->review_state['code'] ?? null, ['refused', 'closed'], true), 409, 'Yak cannot run this pull request yet. Try again in a moment.');
 
         $isBusy = ReviewCaseSet::query()->where('user_id', $person->id)->where('status', 'picking')->count() >= 2;
 
@@ -160,7 +160,7 @@ class ReviewAppController extends Controller
         $copy = $this->copies->find($person, $request->repository(), $request->number());
         $head = $copy->review_state['latest_sha'] ?? null;
         $base = $copy->review_state['base_sha'] ?? null;
-        abort_if(! ReviewCopies::isEnabled() || $head === null || $base === null || ($copy->review_state['code'] ?? null) === 'refused', 409, 'Yak cannot run this pull request yet. Try again in a moment.');
+        abort_if(! ReviewCopies::isEnabled() || $head === null || $base === null || in_array($copy->review_state['code'] ?? null, ['refused', 'closed'], true), 409, 'Yak cannot run this pull request yet. Try again in a moment.');
 
         $this->picking->record($request->repository(), $request->number(), $head, $base);
 

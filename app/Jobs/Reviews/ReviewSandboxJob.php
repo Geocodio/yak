@@ -22,10 +22,12 @@ use App\Models\ReviewCopy;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
 use App\Services\PreviewManifestResolver;
+use App\Services\Reviews\App\ReviewPullRequest;
 use App\Services\Sandboxes\SandboxPlacement;
 use App\Services\TaskLogger;
 use App\Services\TaskMetricsAccumulator;
 use App\Services\Telemetry\RunRecorder;
+use App\Support\SecretRedactor;
 use App\Support\TaskContext;
 use App\YakPromptBuilder;
 use Carbon\CarbonImmutable;
@@ -146,6 +148,8 @@ abstract class ReviewSandboxJob implements ShouldBeUnique, ShouldQueue
         $recorder = RunRecorder::start($this->task, TaskRunKind::Review, static::class, $this->task->dispatched_at ?? $this->queuedAt, 'yak-one-shots');
 
         try {
+            // The author can have lost their access, or the pull request can be closed, since the work was asked for.
+            app(ReviewPullRequest::class)->read($repository, (int) $this->context()['pr_number']);
             $summary = $this->work($agent, $recorder, $repository);
             $recorder->mark('post_agent');
 
@@ -155,7 +159,7 @@ abstract class ReviewSandboxJob implements ShouldBeUnique, ShouldQueue
         } catch (AccountSlotUnavailable) {
             $mustWait = true;
         } catch (Throwable $exception) {
-            Log::channel('yak')->warning('Work on a pull request failed', ['task_id' => $this->task->id, 'job' => static::class, 'error' => $exception->getMessage()]);
+            Log::channel('yak')->warning('Work on a pull request failed', ['task_id' => $this->task->id, 'job' => static::class, 'error' => SecretRedactor::redact($exception->getMessage())]);
             $recorder->failed($exception);
             $this->markFailed($exception->getMessage());
         } finally {
@@ -275,6 +279,7 @@ abstract class ReviewSandboxJob implements ShouldBeUnique, ShouldQueue
 
     private function markFailed(string $error): void
     {
+        $error = SecretRedactor::redact($error);
         $task = $this->task->fresh();
 
         if ($task !== null && ! $this->taskIsTerminal($task)) {

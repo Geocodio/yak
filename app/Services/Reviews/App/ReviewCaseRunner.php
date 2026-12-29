@@ -74,7 +74,7 @@ class ReviewCaseRunner
         $answer = $json === $result->output() ? null : json_decode(trim($json), true);
 
         if (! is_array($answer)) {
-            throw new RuntimeException('The case did not finish: ' . Str::limit(trim($result->errorOutput()) ?: 'the tool gave no answer', 500));
+            throw new RuntimeException('The case did not finish: ' . (self::text(trim($result->errorOutput()), 500) ?: 'the tool gave no answer'));
         }
 
         return self::clean($answer);

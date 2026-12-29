@@ -169,3 +169,20 @@ test('a video of a pull request from outside Yak shows only in Yak', function ()
     Artifact::factory()->create(['yak_task_id' => $again->id, 'role' => 'cut', 'filename' => 'walkthrough.mp4']);
     $this->getJson('/reviews/acme/widgets/7/app')->assertJsonPath('video.state', 'ready')->assertJsonPath('video.url', route('walkthroughs.video', $again));
 });
+
+test('the work stops when the pull request is no longer one that Yak may run', function (): void {
+    $this->pullRequest['state'] = 'closed';
+
+    $set = pickReviewCases($this, [['name' => 'Right', 'kind' => 'page', 'page' => '/a', 'expect' => ['Total']]]);
+
+    expect($set->status)->toBe('failed')->and($this->agent->calls)->toBe([])->and(implode("\n", $this->ran))->not->toContain('incus copy');
+});
+
+test('an error of the branch never shows a secret', function (): void {
+    $this->commandFailures['yak-case run'] = 'no login with ghp_abcdefghijklmnopqrstuvwxyz0123456789';
+
+    $set = pickReviewCases($this, [['name' => 'Right', 'kind' => 'page', 'page' => '/a', 'expect' => ['Total']]]);
+
+    expect($set->error)->toContain('no login with')->not->toContain('ghp_abcdefghij')
+        ->and($set->yakTask()->withoutGlobalScopes()->first()->error_log)->not->toContain('ghp_abcdefghij');
+});
