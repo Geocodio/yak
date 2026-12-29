@@ -264,17 +264,23 @@ test('closing takes only the threads with nothing to merge that nobody else clai
     Queue::assertPushed(CloseQuietErrorThreadJob::class, 2);
 });
 
-test('a thread that has work again when its turn to close comes stays open', function (bool $hasWork) {
+test('a thread that changed when its turn to close comes stays open', function (Closure $change, ?string $reason) {
     app()->instance(SandboxManager::class, new FakeSandboxManager);
     Queue::fake([CloseQuietErrorThreadJob::class]);
     $thread = errorThread();
     $this->actingAs($this->jane)->post(route('error-fixes.close'), ['threads' => [$thread->public_id]]);
-    $hasWork && withFix($thread);
+    $change($thread, $this);
 
     app()->call([Queue::pushed(CloseQuietErrorThreadJob::class)->sole(), 'handle']);
 
     $run = ActionRun::query()->where('kind', 'thread.close')->sole();
-    expect($thread->refresh()->status)->toBe($hasWork ? ThreadStatus::Open : ThreadStatus::Closed)
-        ->and($run->status)->toBe($hasWork ? 'failed' : 'done')
-        ->and($run->message)->toBe($hasWork ? 'A pull request is still open. The thread stays open.' : null);
-})->with(['work again' => true, 'still nothing' => false]);
+    expect($thread->refresh()->status)->toBe($reason === null ? ThreadStatus::Closed : ThreadStatus::Open)
+        ->and($run->status)->toBe($reason === null ? 'done' : 'failed')
+        ->and($run->message)->toBe($reason);
+})->with([
+    'nothing' => [fn () => null, null],
+    'claimed by the person who closes it' => [fn (Thread $thread, object $test) => $thread->update(['owner_user_id' => $test->jane->id]), null],
+    'claimed by a teammate' => [fn (Thread $thread, object $test) => $thread->update(['owner_user_id' => $test->priya->id]), 'Somebody else claimed this thread. The thread stays open.'],
+    'a pull request' => [fn (Thread $thread) => withFix($thread), 'A pull request is still open. The thread stays open.'],
+    'planned work' => [fn (Thread $thread) => $thread->update(['remaining_work' => 'the second import']), 'More work is planned. The thread stays open.'],
+]);
