@@ -15,13 +15,59 @@ function freezeTestClock(?DateTimeInterface $moment = null): void
 }
 
 /**
- * The folders of a test level that follow the rules in tests/README.md.
+ * The folders and loose files of a test level that follow the rules in tests/README.md. None is inside another.
  *
  * @return list<string>
  */
 function rewrittenTestFolders(string $level): array
 {
-    $folders = array_map(static fn (string $path): string => $level . '/' . basename($path), glob(dirname(__DIR__) . "/{$level}/*", GLOB_ONLYDIR) ?: []);
+    $tests = dirname(__DIR__);
+    $files = [];
+    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator("{$tests}/{$level}", FilesystemIterator::SKIP_DOTS)) as $file) {
+        if ($file->getExtension() === 'php') {
+            $files[] = substr($file->getPathname(), strlen($tests) + 1);
+        }
+    }
+    sort($files);
 
-    return array_values(array_diff($folders, require dirname(__DIR__) . '/Harness/old-areas.php'));
+    return chooseRewritten($files, [
+        ...require "{$tests}/Harness/old-areas.php",
+        ...array_merge(...array_values(require "{$tests}/Harness/old-files.php")),
+    ]);
+}
+
+/**
+ * For each file that is not old: the highest folder below the level that holds nothing old, else the file itself.
+ *
+ * @param  list<string>  $files  paths below tests/
+ * @param  list<string>  $old  folders and files below tests/
+ * @return list<string>
+ */
+function chooseRewritten(array $files, array $old): array
+{
+    $holdsOld = [];
+    foreach ($old as $entry) {
+        for ($folder = dirname($entry); $folder !== '.'; $folder = dirname($folder)) {
+            $holdsOld[$folder] = true;
+        }
+    }
+
+    $chosen = [];
+    foreach ($files as $file) {
+        $names = explode('/', $file);
+        $path = array_shift($names);
+        foreach ($names as $name) {
+            $path .= "/{$name}";
+            if (in_array($path, $old, true)) {
+                continue 2;
+            }
+            if (! isset($holdsOld[$path])) {
+                $chosen[$path] = true;
+
+                break;
+            }
+        }
+    }
+
+    return array_keys($chosen);
 }
