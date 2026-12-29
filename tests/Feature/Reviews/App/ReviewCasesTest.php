@@ -172,6 +172,18 @@ test('a person asks for a case in words, and only that person sees it', function
     $this->actingAs($other)->getJson('/reviews/acme/widgets/7/app')->assertJsonPath('cases', []);
 });
 
+test('a person removes only a case of their own', function (): void {
+    $of = ['repository_id' => $this->repository->id];
+    $own = ReviewCaseSet::factory()->ready()->create([...$of, 'user_id' => $this->person->id]);
+    $kept = [ReviewCaseSet::factory()->ready()->create($of)->id, ReviewCaseSet::factory()->ready()->create([...$of, 'user_id' => User::factory()->create()->id])->id];
+
+    foreach ([$own->id, ...$kept] as $id) {
+        $this->actingAs($this->person)->deleteJson("/reviews/acme/widgets/7/app/cases/{$id}")->assertOk();
+    }
+
+    expect(ReviewCaseSet::query()->orderBy('id')->pluck('id')->all())->toBe($kept);
+});
+
 test('a case is set up from the saved data each time, on both sides', function (): void {
     $set = ReviewCaseSet::factory()->ready()->create(['repository_id' => $this->repository->id]);
     $copy = ReviewCopy::factory()->running()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id, 'template_version' => 4]);
