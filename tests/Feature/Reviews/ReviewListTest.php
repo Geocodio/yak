@@ -2,12 +2,14 @@
 
 use App\Actions\Repositories\RenameRepositorySlug;
 use App\Http\Resources\ReviewListData;
+use App\Jobs\Repositories\SyncRepositoryPeopleJob;
 use App\Jobs\Reviews\SyncRepositoryPullRequestsJob;
 use App\Models\PrReview;
 use App\Models\PrReviewFinding;
 use App\Models\PullRequest;
 use App\Models\Repository;
 use App\Models\User;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Reviews\PullRequestSync;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
@@ -160,4 +162,14 @@ it('counts for a page and not for an image that the page loads', function (strin
 
 it('gives the phone drawer its counts on the list', function (): void {
     $this->actingAs($this->me)->get(route('reviews'))->assertInertia(fn (AssertableInertia $page) => $page->whereNot('operationsPanel', null));
+});
+
+it('reads who can open the repositories again on "Try again" after that failed', function (): void {
+    Queue::fake();
+    Cache::put(RepositoryPeople::FAILED_KEY, true);
+
+    $this->actingAs($this->me)->post(route('reviews.sync'))->assertRedirect();
+
+    Queue::assertPushed(SyncRepositoryPeopleJob::class);
+    expect(Cache::has(RepositoryPeople::FAILED_KEY))->toBeFalse();
 });
