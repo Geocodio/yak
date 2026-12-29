@@ -98,6 +98,8 @@ class ResumeInterruptedTasksCommand extends Command
 
             $task->update([
                 'status' => TaskStatus::Pending,
+                // The drain removed the sandbox, and a waiting task holds no place on a server.
+                'sandbox_host' => null,
                 'error_log' => null,
                 'completed_at' => null,
                 'interrupted_by_deploy_at' => null,

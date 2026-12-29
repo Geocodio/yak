@@ -94,7 +94,7 @@ class TemplateCopyQueue
     /** @return list<string> */
     private function reachableRunners(): array
     {
-        return array_values(array_filter($this->runners(), $this->servers->isReachable(...)));
+        return array_values(array_filter($this->runners(), fn (string $server): bool => $this->servers->isReachable($server) && ! $this->servers->isPaused($server)));
     }
 
     /**

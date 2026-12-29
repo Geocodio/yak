@@ -4,7 +4,7 @@ import { cardMessage, copyWhen, failedNote, listLine, meterTone, shortList, stat
 
 const now = Date.parse('2026-03-02T09:30:00+00:00');
 const copy = (id, state, hour) => ({ id, state, at: `2026-03-02T${String(hour).padStart(2, '0')}:00:00+00:00` });
-const server = (values) => ({ state: 'active', awake: 1, awakeCap: 2, placesSandboxes: true, templates: null, problem: null, problemCount: 0, unreachableSince: null, ...values });
+const server = (values) => ({ state: 'active', awake: 1, name: 'local', awakeCap: 2, reviews: 0, templates: null, problem: null, problemCount: 0, unreachableSince: null, ...values });
 
 test('meters warn from 75% and fail over 90%', () => {
     assert.deepEqual([74, 75, 90, 91].map(meterTone), ['bg-ok', 'bg-warn', 'bg-warn', 'bg-fail']);
@@ -33,7 +33,10 @@ test('a long list caps the waiting copies, keeps every failed and copying one, a
 
 test('the line of a server says what its state means', () => {
     assert.equal(listLine(server({})), '1 of 2 sandboxes awake');
-    assert.equal(listLine(server({ placesSandboxes: false })), 'Yak does not place sandboxes here yet.');
+    assert.deepEqual(
+        [0, 1, 3].map((reviews) => listLine(server({ name: 'runner-1', reviews }))),
+        ['No PR reviews running', '1 PR review running', '3 PR reviews running'],
+    );
     assert.equal(listLine(server({ state: 'preparing', templates: { ready: 0, total: 0 } })), 'There are no templates yet.');
     assert.equal(listLine(server({ state: 'preparing', templates: { ready: 1, total: 3 } })), '1 of 3 templates are ready');
     assert.equal(listLine(server({ state: 'unreachable' })), 'No answer');

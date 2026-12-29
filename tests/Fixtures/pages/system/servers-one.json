@@ -25,7 +25,7 @@
             "needsYou": [],
             "threads": [
                 {
-                    "id": "k0znf8t8",
+                    "id": "beg9xx4s",
                     "title": "Et autem sint laboriosam.",
                     "repo": "acme/widgets",
                     "workType": "change",
@@ -252,7 +252,7 @@
                 "templates": null,
                 "problem": null,
                 "problemCount": 0,
-                "placesSandboxes": true
+                "reviews": 0
             }
         ],
         "selected": null,
@@ -276,7 +276,7 @@
         "copies": null
     },
     "url": "/system/servers",
-    "version": "565749c3ac6025b615c712ccd8278d10",
+    "version": "e1648f45ff42e7894103e7a28ab7fa55",
     "sharedProps": [
         "errors",
         "userActionRuns",
