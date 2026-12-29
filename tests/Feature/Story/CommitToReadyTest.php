@@ -2,6 +2,7 @@
 
 use App\Enums\JointTestState;
 use App\Enums\TaskStatus;
+use App\Http\Resources\Redesign\ThreadBoardData;
 use App\Mail\ThreadNoticeMail;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -106,11 +107,19 @@ it('takes the CI fix of a part as a new commit that CI checks before the pull re
     expect(part('site')->headTask()->status)->toBe(TaskStatus::Success)->and($this->world->github->pulls)->toHaveCount(1);
 });
 
-it('starts a sub-thread again whose turn ended with an error of the API, and never reports it as a result', function (): void {
+it('waits for the API inside the turn of a sub-thread, starts it again when the API stays away, and never reports it as a result', function (): void {
     planByEmail($this, ['site' => 'acme/site', 'docs' => 'acme/docs']);
     $this->world->claude('docs', commits('report.md'));
-    $this->world->claude('site', fn (): string => 'API Error: 529 overloaded_error');
+    array_map(fn () => $this->world->claude('site', fn (): string => 'API Error: 529 overloaded_error'), range(1, 4));
     $this->world->settle();
+
+    foreach ([5, 10, 20] as $minutes) {
+        expect(part('site')->runs()->count())->toBe(1)
+            // The board offers Stop for the state `working` only.
+            ->and(collect(ThreadBoardData::for(mainThread(), $this->jane)['rows'])->firstWhere('stateText', 'Waits for Claude')['state'] ?? null)->toBe('working');
+        $this->world->minutes($minutes);
+        $this->world->settle();
+    }
 
     expect(storyReportsOf('site'))->toBeEmpty()->and(part('site')->runs()->count())->toBe(2);
 

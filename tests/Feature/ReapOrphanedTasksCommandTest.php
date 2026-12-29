@@ -4,9 +4,11 @@ use App\Enums\NotificationType;
 use App\Enums\StopKind;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
+use App\Enums\TurnState;
 use App\Jobs\SendNotificationJob;
 use App\Models\Repository;
 use App\Models\TaskLog;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadTurns;
@@ -195,4 +197,16 @@ test('spares a thread task whose turn waits on an unanswered live question', fun
     $this->artisan('yak:reap-orphaned-tasks', ['--minutes' => 15])->assertSuccessful();
 
     expect($task->fresh()->status)->toBe(TaskStatus::Running);
+});
+
+it('leaves a turn alone that waits for the API of Claude, until its next try is long overdue', function () {
+    $task = YakTask::factory()->running()->create(['updated_at' => now()->subMinutes(19)]);
+    TaskRun::factory()->create(['yak_task_id' => $task->id, 'turn_state' => TurnState::Running, 'claude_wait' => ['cause' => 'overloaded', 'since' => now()->subMinutes(34)->toIso8601String(), 'waits' => 3, 'retryAt' => now()->addMinute()->toIso8601String()]]);
+
+    $this->artisan('yak:reap-orphaned-tasks')->assertSuccessful();
+    expect($task->refresh()->status)->toBe(TaskStatus::Running);
+
+    $this->travel(17)->minutes();
+    $this->artisan('yak:reap-orphaned-tasks')->assertSuccessful();
+    expect($task->refresh()->status)->toBe(TaskStatus::Failed);
 });

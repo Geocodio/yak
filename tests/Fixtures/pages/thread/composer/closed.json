@@ -493,6 +493,7 @@
         "openQuestions": [],
         "waitingForPlace": null,
         "sendRun": null,
+        "claudeWait": null,
         "closedInfo": {
             "reason": "It was closed.",
             "closedAt": "2026-03-02T09:30:00+00:00",
