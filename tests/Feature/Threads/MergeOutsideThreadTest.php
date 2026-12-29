@@ -534,3 +534,13 @@ it('does not call a merge failed when another one of the same pull request merge
     $check($second);
     expect($second->refresh()->only('state', 'reason'))->toBe(['state' => 'cancelled', 'reason' => 'merged_elsewhere']);
 });
+
+it('leaves the choice saved on the row alone when somebody outside the thread asks for the merge', function () {
+    [$thread, $priya] = outsideMergeWorld();
+    $row = ThreadRepository::query()->where('thread_id', $thread->id)->sole();
+    $row->forceFill(['merge_keeps_open' => true, 'merged_by_user_id' => $priya->id])->save();
+
+    app(ArmedMerges::class)->arm(Thread::factory()->create(), $row, User::factory()->create(), 'abc123def', 'squash', 'thread');
+
+    expect($row->refresh()->only('merge_keeps_open', 'merged_by_user_id'))->toBe(['merge_keeps_open' => true, 'merged_by_user_id' => $priya->id]);
+});
