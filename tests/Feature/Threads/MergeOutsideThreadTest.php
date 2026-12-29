@@ -428,3 +428,12 @@ it('does not cancel the merge that somebody asked for in the thread that holds t
     expect(askOutsideMerge($thread, $priya, ['number' => 42, 'cancel' => true])->isError())->toBeTrue()
         ->and($theirs->refresh()->state)->toBe('armed');
 });
+
+it('tells a person who may only read the repository when the pull request is ready', function () {
+    [$thread, $priya] = outsideMergeWorld();
+    $row = ThreadRepository::query()->where('thread_id', $thread->id)->sole();
+    app(ArmedMerges::class)->arm($thread, $row, $priya, 'fed456abc', null, 'menu', tellsOnly: true);
+    Http::fake(['api.github.com/graphql' => Http::response(outsideMergeAnswer(permission: 'READ'))]);
+
+    expect(checkOutsideMerge()->only('state', 'reason'))->toBe(['state' => 'cancelled', 'reason' => 'ready']);
+});
