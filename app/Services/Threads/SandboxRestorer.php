@@ -181,7 +181,11 @@ class SandboxRestorer
         } catch (Throwable $exception) {
             // On a runner the caller deletes it, after it paused a server that hangs.
             if ($thread->sandboxServer() === SandboxReference::LOCAL) {
-                $this->deleteNew($thread);
+                $hadSandbox = ! $thread->isWithoutSandbox();
+
+                if (! $this->deleteNew($thread) && ! $hadSandbox) {
+                    $this->leaveContainer($thread);
+                }
             }
 
             throw $exception;
@@ -222,13 +226,8 @@ class SandboxRestorer
 
         $isDeleted = $this->deleteNew($thread);
 
-        if (! $isServerFault && ! ($exception instanceof SandboxNotCreated && $exception->isCopyGone)) {
-            return false;
-        }
-
         if (! $isDeleted) {
-            DeleteUnnamedSandboxJob::dispatch($reference->server, $reference->container);
-            $this->forgetSandbox($thread);
+            $this->leaveContainer($thread);
         }
 
         // Where the old container is still there its name is taken too.
@@ -236,10 +235,21 @@ class SandboxRestorer
             app(SandboxPlacement::class)->avoid($thread, $reference->server);
         }
 
-        return true;
+        return $isServerFault || ($exception instanceof SandboxNotCreated && $exception->isCopyGone);
     }
 
-    /** Deletes the container that this restore made. While that fails the row keeps its name and server. */
+    /**
+     * The thread lets go of a new container that could not be deleted, and a job deletes it: it can hold private files,
+     * and the thread may never start again.
+     */
+    private function leaveContainer(Thread $thread): void
+    {
+        $reference = SandboxReference::of($thread);
+        DeleteUnnamedSandboxJob::dispatch($reference->server, $reference->container);
+        $this->forgetSandbox($thread);
+    }
+
+    /** Deletes the container that this restore made. False when that failed; the row then keeps its name and server. */
     private function deleteNew(Thread $thread): bool
     {
         try {

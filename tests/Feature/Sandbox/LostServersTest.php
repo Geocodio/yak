@@ -10,6 +10,7 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
+use App\Exceptions\ThreadActionRefused;
 use App\Jobs\AfterTurn\CollectTurnArtifactsJob;
 use App\Jobs\RunYakJob;
 use App\Jobs\Sandboxes\DeleteUnnamedSandboxJob;
@@ -77,9 +78,14 @@ beforeEach(function (): void {
     $this->commands = [];
     $this->listed = '';
     $this->failsWith = [];
+    $this->onCopy = null;
     Process::fake(function (PendingProcess $process) {
         $command = is_array($process->command) ? implode(' ', $process->command) : (string) $process->command;
         test()->commands = [...test()->commands, $command];
+
+        if (str_starts_with($command, 'incus copy') && test()->onCopy !== null) {
+            (test()->onCopy)();
+        }
 
         foreach (test()->failsWith as $part => $error) {
             if (str_contains($command, $part)) {
@@ -249,7 +255,7 @@ describe('while the server does not answer', function (): void {
         expect($run->fresh()->only('turn_state', 'finished_at'))->toBe(['turn_state' => TurnState::Running, 'finished_at' => null])
             ->and($run->fresh()->account_slot_held_at)->not->toBeNull()
             ->and($run->task->fresh()->status)->toBe(TaskStatus::Running)
-            ->and($thread->fresh()->only('blocked_reason', 'sandbox_state', 'sandbox_host', 'sandbox_container'))->toBe(['blocked_reason' => ThreadBlockReason::ServerUnreachable, 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_host' => 'runner-1', 'sandbox_container' => "yak-thread-{$thread->id}"])
+            ->and($thread->fresh()->only('blocked_reason', 'runner_state', 'sandbox_state', 'sandbox_host', 'sandbox_container'))->toBe(['blocked_reason' => ThreadBlockReason::ServerUnreachable, 'runner_state' => $runnerState, 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_host' => 'runner-1', 'sandbox_container' => "yak-thread-{$thread->id}"])
             ->and(saidToRunners($thread, 'turn'))->toBe([])
             ->and(ranFor("yak-thread-{$thread->id}"))->toBe([]);
         Queue::assertNotPushed(RebuildElsewhereJob::class);
@@ -368,8 +374,44 @@ describe('the rebuild on another server', function (): void {
         $first = app(LostServers::class)->startRebuild($thread, null);
         $second = app(LostServers::class)->startRebuild($thread, null);
 
-        expect($second->is($first))->toBeTrue();
+        // Also once the thread has left the server.
+        app(ThreadSandbox::class)->abandon($thread);
+        $third = app(LostServers::class)->startRebuild($thread->fresh(), null);
+
+        expect($second->is($first))->toBeTrue()->and($third->is($first))->toBeTrue();
         Queue::assertPushed(RebuildElsewhereJob::class, 1);
+    });
+
+    test('a sandbox is never given up while its server answers', function (): void {
+        [$thread] = busyThreadOn();
+
+        expect(fn () => app(ThreadSandbox::class)->abandon($thread))->toThrow(ThreadActionRefused::class);
+        expect($thread->fresh()->sandbox_container)->toBe("yak-thread-{$thread->id}");
+    });
+
+    test('the placeholder of the old sandbox is dead, also for a new one with the same name and address', function (): void {
+        [$thread, $run] = busyThreadOn();
+        $placeholder = app(AuthProxyPlaceholders::class)->issue($thread, $run->claudeAccount, '10.101.0.7');
+        $row = $thread->only('sandbox_host', 'sandbox_container', 'sandbox_ip', 'sandbox_state');
+        expect(app(AuthProxyPlaceholders::class)->resolve($placeholder, '10.101.0.7'))->not->toBeNull();
+        goesSilent();
+
+        app(ThreadSandbox::class)->abandon($thread);
+        $thread->refresh()->forceFill($row)->save();
+
+        expect(app(AuthProxyPlaceholders::class)->resolve($placeholder, '10.101.0.7'))->toBeNull();
+    });
+
+    test('the new sandbox does not go to the server that was given up, also when it just came back', function (): void {
+        [$thread] = busyThreadOn();
+        goesSilent();
+        app(ThreadSandbox::class)->abandon($thread);
+        $this->travel(11)->seconds();
+        returns();
+
+        app(ThreadTurns::class)->resumeWaiting();
+
+        expect($thread->fresh()->sandbox_host)->toBe('local');
     });
 
     test('a sandbox in use is waited for', function (): void {
@@ -512,6 +554,7 @@ describe('a thread of an automation', function (): void {
         Queue::assertNotPushed(RebuildElsewhereJob::class);
     })->with([
         'of a person' => [fn (): array => []],
+        'private work whose push failed' => [fn (): array => ['automation_run_id' => AutomationRun::factory()->create()->id, 'visibility' => ThreadVisibility::Private, 'publish_acknowledged_at' => now(), 'unpushed_commits_error' => 'The push failed']],
         'private work held back' => [fn (): array => ['automation_run_id' => AutomationRun::factory()->create()->id, 'visibility' => ThreadVisibility::Private, 'unpushed_commits_error' => 'held']],
     ]);
 });
@@ -620,6 +663,53 @@ describe('sandboxes that no thread names', function (): void {
         expect(Queue::pushed(DeleteUnnamedSandboxJob::class)->map(fn (DeleteUnnamedSandboxJob $job): string => "{$job->server}:{$job->container}")->sort()->values()->all())->toBe(['runner-1:yak-thread-900', 'runner-1:yak-warm-left'])
             ->and(array_filter(ranFor('incus list'), fn (string $command): bool => preg_match('/^incus list runner-1: /', $command) !== 1 && str_contains($command, 'runner')))->toBe([]);
     });
+
+    test('a first sandbox that could be neither started nor deleted is deleted once its server answers', function (string $server, ThreadSandboxState $state, bool $becomesPublic): void {
+        if ($server === 'local') {
+            SandboxServer::query()->delete();
+        }
+
+        $thread = Thread::factory()->create(['repo' => 'widgets', 'branch' => 'yak/work', 'sandbox_state' => $state])->refresh();
+        $name = "yak-thread-{$thread->id}";
+        $target = $server === 'local' ? $name : "{$server}:{$name}";
+        $this->failsWith = ["incus start {$target}" => 'Error: boom', "incus delete {$target}" => 'Error: boom'];
+
+        if ($becomesPublic) {
+            $this->onCopy = fn () => Repository::query()->update(['github_visibility' => GitHubVisibility::Public, 'sandbox_built_limited' => true]);
+        }
+
+        app(ThreadSandbox::class)->ensureAwake($thread);
+
+        expect($thread->fresh()->sandboxServer() === $server && $thread->fresh()->sandbox_container !== null)->toBeFalse();
+        $job = Queue::pushed(DeleteUnnamedSandboxJob::class)->sole();
+        expect([$job->server, $job->container])->toBe([$server, $name]);
+
+        if ($server !== 'local') {
+            goesSilent();
+            $this->commands = [];
+            app()->call([$job->withFakeQueueInteractions(), 'handle']);
+            $job->assertReleased(300);
+            expect($this->commands)->toBe([]);
+            $this->travel(6)->minutes();
+            returns();
+        }
+
+        $this->failsWith = [];
+        $this->commands = [];
+        app()->call([(new DeleteUnnamedSandboxJob($job->server, $job->container))->withFakeQueueInteractions(), 'handle']);
+
+        expect($this->commands)->toBe(["incus delete {$target} --force"]);
+    })->with(['runner-1', 'local'])->with([ThreadSandboxState::None, ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed])->with([false, true]);
+
+    test('a thread that is closed on a server that refuses the delete leaves it to the job', function (string $server): void {
+        $thread = Thread::factory()->create(['repo' => 'widgets', 'sandbox_host' => $server, 'sandbox_container' => 'yak-thread-1', 'sandbox_state' => ThreadSandboxState::None]);
+        $this->failsWith = ['incus delete' => 'Error: boom'];
+
+        app(ThreadSandbox::class)->destroy($thread);
+
+        expect($thread->fresh()->only('sandbox_state', 'sandbox_container'))->toBe(['sandbox_state' => ThreadSandboxState::Destroyed, 'sandbox_container' => null]);
+        Queue::assertPushed(DeleteUnnamedSandboxJob::class, fn (DeleteUnnamedSandboxJob $job): bool => $job->server === $server);
+    })->with(['runner-1', 'local']);
 
     test('a name on the main server without a server in its row counts as named', function (): void {
         Thread::factory()->create(['sandbox_host' => null, 'sandbox_container' => 'yak-thread-7', 'sandbox_state' => ThreadSandboxState::Running]);
