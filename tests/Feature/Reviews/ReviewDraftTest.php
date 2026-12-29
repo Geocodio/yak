@@ -149,6 +149,21 @@ it('loses nothing when GitHub refuses the review', function (): void {
         ->and($this->github->sent)->toHaveCount(1);
 });
 
+it('keeps what the person writes while the review goes out', function (): void {
+    writeComment('all', 'Goes out');
+    writeComment('pr:1', 'Old words');
+    $this->github->during = function (string $mutation): void {
+        if ($mutation === 'addPullRequestReview') {
+            ReviewDraftComment::query()->where('body', 'Old words')->update(['body' => 'New words']);
+            ReviewDraft::query()->sole()->comments()->create(['uuid' => (string) Str::uuid(), 'place' => 'all', 'body' => 'Too late', 'state' => ReviewDraftComment::KEPT]);
+        }
+    };
+
+    expect(sendReview('COMMENT')['status'])->toBe('done')
+        ->and($this->github->sent[0]['body'])->toContain('Goes out', 'Old words')->not->toContain('Too late')
+        ->and(array_column(reviewDraft()['draft']['comments'], 'body'))->toBe(['New words', 'Too late']);
+});
+
 it('does not send a review twice when only the answer of GitHub was lost', function (): void {
     writeComment('code:' . REVIEWED_FILE . ':RIGHT:4', 'On a line');
     $this->github->refuse('submitPullRequestReview', 'GitHub did not answer.', isDone: true);

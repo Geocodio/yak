@@ -167,7 +167,8 @@ final class ReviewDrafts
                 $url = $sent['url'];
             }
 
-            $draft->comments()->delete();
+            // A comment the person added or changed while GitHub took the review was not in it.
+            $kept->each(fn (ReviewDraftComment $comment) => $draft->comments()->whereKey($comment->id)->where('body', $comment->body)->delete());
             rescue(fn () => ReviewReads::refreshPull($user, $repository, $draft->number));
 
             return ['url' => $url, 'comments' => $pending + $kept->count()];

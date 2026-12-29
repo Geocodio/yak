@@ -2,6 +2,7 @@
 
 namespace Tests\Support;
 
+use Closure;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 
@@ -28,6 +29,9 @@ final class FakeReviewGitHub
 
     /** @var list<int> lines the diff does not have */
     public array $missingLines = [];
+
+    /** Runs with the name of a mutation while GitHub works on it. */
+    public ?Closure $during = null;
 
     /** @var array<string, array{type: ?string, message: string, isDone: bool}> */
     private array $refusals = [];
@@ -64,6 +68,7 @@ final class FakeReviewGitHub
         }
 
         $this->mutations[] = $match[1];
+        $this->during?->__invoke($match[1]);
         $refusal = $this->refusals[$match[1]] ?? null;
         $data = $refusal === null || $refusal['isDone'] ? $this->change($match[1], $query, $variables) : null;
 
