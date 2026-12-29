@@ -502,3 +502,35 @@ it('cancels also the merge linked to another thread that holds the same pull req
     expect(askOutsideMerge($thread, $priya, ['cancel' => true])->isError())->toBeFalse()
         ->and($theirs->refresh()->only('state', 'resolved_by_user_id'))->toBe(['state' => 'cancelled', 'resolved_by_user_id' => null]);
 });
+
+it('does not call a merge failed when another one of the same pull request merges at that moment', function () {
+    [$thread, $priya] = outsideMergeWorld();
+    $second = app(ArmedMerges::class)->arm(Thread::factory()->create(), ArmedMerge::rowWithoutThread('acme/web', 42), $priya, 'fed456abc', 'squash', 'thread');
+    $sam = User::factory()->create(['github_id' => 78, 'github_login' => 'sam', 'github_access_token' => 'ghu_sam', 'github_linked_at' => now()]);
+    $first = app(ArmedMerges::class)->arm($thread, ArmedMerge::rowWithoutThread('acme/web', 42), $sam, 'fed456abc', 'squash', 'thread');
+    $check = fn (ArmedMerge $armed) => app()->call([new CheckArmedMergeJob($armed->id), 'handle']);
+    $merges = 0;
+    $isMerged = false;
+    Http::fake([
+        'api.github.com/graphql' => function () use (&$isMerged) {
+            return Http::response(outsideMergeAnswer(['state' => $isMerged ? 'MERGED' : 'OPEN']));
+        },
+        'api.github.com/repos/acme/web/pulls/42/merge' => function () use (&$merges, &$isMerged, $check, $second) {
+            if (++$merges > 1) {
+                return Http::response(['message' => 'Pull Request is not mergeable'], 405);
+            }
+
+            $check($second);
+            $isMerged = true;
+
+            return Http::response(['merged' => true]);
+        },
+    ]);
+
+    $check($first);
+    expect($first->refresh()->state)->toBe('merged')
+        ->and($second->refresh()->state)->toBe('armed');
+
+    $check($second);
+    expect($second->refresh()->only('state', 'reason'))->toBe(['state' => 'cancelled', 'reason' => 'merged_elsewhere']);
+});

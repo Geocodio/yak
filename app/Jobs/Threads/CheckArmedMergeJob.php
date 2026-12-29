@@ -63,7 +63,15 @@ class CheckArmedMergeJob implements ShouldQueue
 
     public function handle(GitHubAsPerson $github, PullRequestMerger $merger, ArmedMerges $armedMerges): void
     {
-        Cache::lock("armed-merge:{$this->armedMergeId}", 120)->get(fn () => $this->check($github, $merger, $armedMerges));
+        $row = ArmedMerge::query()->find($this->armedMergeId)?->pullRequest();
+
+        if ($row === null) {
+            return;
+        }
+
+        // One check at a time for each pull request: of two merges checked together, the second would call the merge of the
+        // first a failure. One that is skipped here is checked again by `yak:armed-merges:check`.
+        Cache::lock("armed-merge:{$row->repo}#{$row->pull_request_number}", 120)->get(fn () => $this->check($github, $merger, $armedMerges));
     }
 
     private function check(GitHubAsPerson $github, PullRequestMerger $merger, ArmedMerges $armedMerges): void
