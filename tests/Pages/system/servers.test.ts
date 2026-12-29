@@ -21,7 +21,7 @@ const staleLine = 'Yak could not load the newest values.';
 
 /** The values, tabs and menu of a server, which need nothing from telemetry. */
 async function showsValues(page: Page): Promise<void> {
-    await expect(page.getByRole('heading', { level: 1, name: 'Servers' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Servers', exact: true })).toBeVisible();
     await expect(page.getByTestId('server-tabs')).toBeVisible();
     await expect(card(page)).toContainText('47%');
     await expect(page.getByTestId('templates')).toContainText('3 of 4 are ready');
@@ -32,7 +32,7 @@ test('one server shows its values, charts and log, without tabs, list or the wor
     const asked = panels(yak);
     await yak.open('system/servers-one');
 
-    await expect(page.getByRole('heading', { level: 1, name: 'Server' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Server', exact: true })).toBeVisible();
     await expect(page.getByTestId('server-card')).toContainText('3 of 10 sandboxes awake');
     await expect(page.getByTestId('server-tabs')).toHaveCount(0);
     await expect(page.getByTestId('server-local')).toHaveCount(0);

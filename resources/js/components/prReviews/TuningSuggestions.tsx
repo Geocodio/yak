@@ -131,7 +131,7 @@ export function TuningSuggestions({ tuning }: { tuning: ReviewTuning }) {
     }, [hasPendingPullRequest]);
 
     return (
-        <div className="flex flex-col gap-6 px-4 py-4 sm:px-5" data-testid="tuning-suggestions">
+        <div className="flex flex-col gap-6" data-testid="tuning-suggestions">
             <section aria-labelledby="suggestions-heading">
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <h2 id="suggestions-heading" className="m-0 text-[14px] font-semibold">

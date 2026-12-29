@@ -1,4 +1,5 @@
 import type { Page } from 'playwright/test';
+import { pngBase64 } from '../composer/helpers.ts';
 import { expect, savedPage, test } from '../support/yak.ts';
 
 /** Whether the element sits inside the viewport. */
@@ -169,4 +170,28 @@ test('gives a reader no buttons on a recording', async ({ yak, page }) => {
     });
     await expect(page.getByTestId('walkthrough-recording')).toBeVisible();
     await expect(page.getByTestId('walkthrough-stop')).toHaveCount(0);
+});
+
+test('screenshots open in a viewer that the arrows and arrow keys step through', async ({ yak, page }) => {
+    await page.route('**/shots/*', (route) => (route.request().url().includes('gone') ? route.fulfill({ status: 404 }) : route.fulfill({ body: Buffer.from(pngBase64, 'base64'), contentType: 'image/png' })));
+    await yak.open('thread/conversation/walkthroughs', (props) => {
+        props.walkthrough!.screenshots = [{ url: '/shots/list.png', caption: 'The ticket list' }, { url: '/shots/form.png', caption: null }, { url: '/shots/gone.png', caption: 'The message field' }];
+    });
+    const viewer = page.getByTestId('media-lightbox');
+
+    await page.getByRole('button', { name: 'Open The ticket list full size' }).click();
+    await expect(viewer.getByRole('img', { name: 'The ticket list' })).toBeVisible();
+    await expect(viewer).toContainText('1 / 3');
+    await expect(page.getByTestId('media-lightbox-prev')).toBeDisabled();
+
+    await page.keyboard.press('ArrowRight');
+    await expect(viewer).toContainText('2 / 3');
+    await page.getByTestId('media-lightbox-next').click();
+    await expect(viewer).toContainText('3 / 3');
+    await expect(page.getByTestId('media-lightbox-image-failed')).toBeVisible();
+    await page.keyboard.press('ArrowLeft');
+    await expect(viewer.getByRole('img', { name: 'Screenshot' })).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(viewer).toHaveCount(0);
 });

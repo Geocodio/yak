@@ -519,7 +519,11 @@
                         "state": "paused",
                         "idleMinutes": 2,
                         "isMine": true,
-                        "isThis": false
+                        "isThis": false,
+                        "isOfOwner": true,
+                        "threadId": "thread02",
+                        "title": "Update the billing docs",
+                        "runningSeconds": null
                     }
                 ],
                 "ownSlotsUsed": 1,
@@ -681,10 +685,10 @@
         "waitingForPlace": {
             "place": 2,
             "total": 2,
-            "since": "2026-03-02T09:30:00+00:00",
-            "running": [],
             "canRunNext": true,
-            "isNext": false
+            "isNext": false,
+            "since": "2026-03-02T09:30:00+00:00",
+            "running": []
         },
         "sendRun": null,
         "closedInfo": null,
