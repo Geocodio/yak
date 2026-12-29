@@ -8,21 +8,13 @@ const st = (text, tone = '') => `<span class="st ${tone}">${text}</span>`;
 const rows = items => `<div class="rows">${items.map(([a, b]) => `<div>${a}<span>${b}</span></div>`).join('')}</div>`;
 const kv = items => `<dl class="kv">${items.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>`;
 const list = items => `<ul class="plain">${items.map(i => `<li>${i}</li>`).join('')}</ul>`;
-const box = (n, id) => `<div class="box" data-box><b>${n}</b><code>${id}</code><div class="inner"><small>Docker</small><span>App</span><span data-db>MariaDB</span><span>Redis</span></div>${`<span class="st ok" data-state>Running</span>`}</div>`;
 const flow = items => `<div class="flow">${items.map(([a, b, c, cls = '']) => `<div class="node ${cls}"><b>${a}</b><p>${b}</p>${c ? `<code>${c}</code>` : ''}</div>`).join('<i aria-hidden="true"></i>')}</div>`;
 
 export const stories = [
-{ id: 'sandboxes', cta: 'How sandboxes work', name: 'Threads and sandboxes', docs: 'concepts', cover: 1,
-  title: 'Every thread runs in its own Linux machine',
-  line: 'A piece of work in Yak is called a thread. Each thread gets a sandbox that runs the whole project: app, database, queues and tests.',
-  facts: [['Runs on', 'Incus system containers'], ['Starts in', 'About 2 seconds, from a ZFS snapshot'], ['When idle', 'Paused, then stopped']],
-  slides: [
+{ id: 'sandboxes', slides: [
   { title: 'A thread holds one piece of work', text: 'A bug, a question or a feature. The conversation, the machine it runs on, the branch and the pull request all belong to the same thread.',
     hood: 'A thread is one Claude session, on one Claude account. Each message you send starts a turn in that session, so Yak keeps the full context.',
     scene: win('Add a CSV export to orders', msg('You', 'Add a CSV export to the orders page.', 'you') + msg('Yak', 'The page has an Export button now. Large files are made in the background, so 10,000 orders do not slow the page down.') + kv([['Sandbox', '<code>yak-thread-4812</code>'], ['Branch', '<code>yak/orders-csv-export</code>'], ['Pull request', '#214']])) },
-  { title: 'A sandbox runs the full stack', text: 'App, database, queues and tests run together, with Docker inside. Sandboxes share no state, so two threads can run conflicting migrations at the same time.',
-    hood: 'Sandboxes are Incus system containers: they boot a complete Linux, but start much faster than a virtual machine. Nesting is on, so each one has its own Docker daemon.',
-    scene: `<div class="host"><div class="hosthead"><b>Server</b><span>Incus</span></div><div class="boxes">${box('Checkout test', 'yak-thread-4812')}${box('Export', 'yak-thread-4812')}${box('Rate limits', 'yak-thread-4820')}</div></div><div class="act"><button type="button" class="tool" data-smash>Drop one database</button><span data-say role="status">Three threads, three separate databases.</span></div>` },
   { title: 'New sandboxes are copies of a snapshot', text: 'The environment is built once per repository and saved as a template. Every thread starts from a copy, with images pulled, packages installed and the database migrated.',
     hood: 'ZFS copies are copy-on-write. A new sandbox shares every block with the template and only stores what it changes, so a copy takes about two seconds and almost no disk.',
     scene: `<div class="win" data-clone><div class="bar"><span>Disk blocks</span></div><div class="body"><div class="clone"><code>yak-tpl-storefront</code><div class="blocks">${'<i class="own"></i>'.repeat(16)}</div></div><div data-clones></div><div class="legend"><span><i class="own"></i>Template</span><span><i></i>Shared</span><span><i class="new"></i>Changed by the thread</span></div></div></div><div class="act"><button type="button" class="tool" data-clone-button>Start a thread</button><span data-say role="status">One template, no threads yet.</span></div>` },
@@ -36,19 +28,7 @@ export const stories = [
     hood: 'A placeholder only works for one thread and from one sandbox address. A network rule also keeps it away from the rest of the host and from private networks.',
     scene: flow([['Sandbox', 'Claude sends a request with a placeholder', 'yakph-9f2c…'], ['Auth proxy on the host', 'Checks the thread and the address, then swaps it', 'yak-broker', 'hot'], ['Anthropic API', 'Receives the real credential', '']]) + `<p class="cap">Also never in a sandbox: the GitHub App key, and Yak’s own database and Redis.</p>` },
 ]},
-{ id: 'channels', cta: 'How channels work', name: 'Channels', docs: 'channels', cover: 0,
-  title: 'Start from the tool you are in',
-  line: 'Hand over work from Slack, Linear, GitHub, email or Yak itself. Yak reports back in the same place.',
-  facts: [['Slack', 'Mention <code>@yak</code>'], ['Linear', 'Assign the issue to Yak'], ['GitHub', 'Comment <code>/yak</code>']],
-  slides: [
-  { title: 'Hand over work where you find it', text: 'Mention Yak in Slack, assign it a Linear issue, comment on GitHub or forward an email. A Sentry alert can start a thread by itself.',
-    hood: 'Yak checks who is asking. It only works on repositories that person can open on GitHub.',
-    scene: pick('Tool', [
-      ['Slack', win('#dev', msg('You', 'Exports time out for a customer with 10,000 orders.') + msg('You', '<mark>@yak</mark> can you look into this?', 'you') + msg('Yak', 'On it. I will report back in this thread.'))],
-      ['Linear', win('STO-412', `<b class="big">Export times out for large accounts</b>${kv([['Status', 'In progress'], ['Assignee', 'Yak'], ['Starts when', 'The issue is assigned to Yak']])}`)],
-      ['GitHub', win('Pull request #214', msg('Yak', 'The header row is missing when the export is empty.') + msg('You', '<mark>/yak</mark> fix this please', 'you') + msg('Yak', 'Fixed in 4c1e9d2.'))],
-      ['Email', win('Fwd: Your export is broken', kv([['From', 'You'], ['To', 'Yak'], ['Starts when', 'You forward the email']]))],
-      ['Sentry', win('MemoryError in ExportJob', kv([['Level', st('Error', 'fail')], ['Events', '42 in the last hour'], ['Starts when', 'The alert fires']]))]]) },
+{ id: 'channels', slides: [
   { title: 'Answers return to the same place', text: 'Questions, progress and the finished pull request are posted where the work started. In Slack, a reply continues the same thread.',
     hood: 'Everything is also on the thread page in Yak, whichever tool it came from.',
     scene: win('#dev', msg('Yak', 'Should the export include archived orders?') + msg('You', 'Yes, include them.', 'you') + msg('Yak', 'Done. The pull request is open, with a walkthrough and a preview link.')) },
@@ -59,17 +39,7 @@ export const stories = [
     hood: 'Each channel is a small driver that turns an event into a task. A task runs as a turn in a thread, and follow-ups join the thread that is still open.',
     scene: flow([['Slack message', 'You mention Yak', ''], ['Task', 'The channel driver finds the person and the repository', '', 'hot'], ['Turn in a thread', 'Runs in the sandbox', 'yak-thread-4812'], ['Reply', 'Posted to the same Slack thread', '']]) },
 ]},
-{ id: 'reviews', cta: 'How reviews work', name: 'Code reviews', docs: 'pr-review', cover: 1,
-  title: 'Reviews that run the code',
-  line: 'Yak checks out the pull request in a sandbox and tests what it suspects, so a finding comes with evidence.',
-  facts: [['Fast review', 'Every pull request'], ['Deep review', 'Large or risky changes'], ['Merging', 'Always a person']],
-  slides: [
-  { title: 'Every pull request gets a fast review', text: 'It starts when a pull request opens or leaves draft. Findings are comments on the exact line, with a suggested change where one fits.',
-    hood: 'A review gets a fresh sandbox from the repository’s template, checks out the head commit, and is thrown away afterwards. Reviews can run on separate servers.',
-    scene: win('app/Exports/OrderExport.php', `<div class="code"><p><i>41</i>$orders = $this->query()->get();</p><p class="del"><i>42</i>$header = array_keys($orders[0]);</p><p><i>43</i>$csv->insertOne($header);</p></div><div class="finding"><div class="row"><b>Yak</b>${st('Must fix', 'fail')}</div><p>An export with no orders crashes here, because there is no first row.</p><div class="code"><p class="add"><i>+</i>$header = OrderExport::COLUMNS;</p></div></div>`) },
-  { title: 'Suspected bugs are tested in the sandbox', text: 'The project runs in the review sandbox, so Yak can write a failing test for a suspected bug. Where a test is not possible, it traces the code path.',
-    hood: 'Findings have three levels: must fix, should fix and consider. A clean review says LGTM and nothing else.',
-    scene: term('Review sandbox, pull request #214', `<s>$</s> php artisan test --filter=EmptyExport\n\n<u class="bad">FAIL</u>  it exports an empty order list\n  Undefined array key 0\n  at app/Exports/OrderExport.php:42\n\n<s>Tests: 1 failed</s>`) },
+{ id: 'reviews', slides: [
   { title: 'Risky changes also get a deep review', text: 'The fast review posts first and never waits. Any one of these conditions starts a deep review after it.',
     hood: 'Tests, docs and generated files do not count as changed lines. Each repository lists its risky areas in <code>.yak/risk-profile.yml</code>.',
     scene: `<div class="win" data-decide><div class="bar"><span>Pull request #214</span></div><div class="body"><div class="ticks">${['The fast review found a must-fix', 'The fast review asked for a closer look', '1,000 or more changed lines of code', 'Touches a risky area, such as billing'].map(t => `<label><input type="checkbox">${t}</label>`).join('')}</div><div class="outcome"><span class="on">Fast review</span><span data-deep>Deep review</span></div><p class="note" data-say role="status">The fast review is enough.</p></div></div>` },
@@ -83,14 +53,7 @@ export const stories = [
     hood: 'The merge is tied to the commit you saw. A new comment, review or commit from somebody else pauses it, and Yak asks you again.',
     scene: win('Add a CSV export to orders', rows([[st('Done', 'ok'), 'Review, nothing open'], [st('Done', 'ok'), 'Checks passed'], [`<span class="st hot" data-row>Waiting</span>`, 'Your decision']]) + `<div class="answers" data-merge><button type="button" class="app-button">Merge</button></div><p class="note" data-say role="status">Ready to merge</p>`) },
 ]},
-{ id: 'previews', cta: 'How previews work', name: 'Branch previews', docs: 'previews', cover: 0,
-  title: 'A running copy of every pull request',
-  line: 'Each open pull request can have its own address, with its own database. Reviewers click through the change instead of checking it out.',
-  facts: [['Address', 'One per branch'], ['Access', 'Sign in to Yak, or a public link'], ['Updates', 'On every push']],
-  slides: [
-  { title: 'Each branch has its own address', text: 'It is the real app with test data, on the code of that branch. The link is on the pull request, and every push updates it.',
-    hood: 'A preview is an Incus container, copied from the same template as the sandboxes. Caddy provides TLS and checks the sign-in before a request gets through.',
-    scene: win('storefront-orders-csv-export.yak.example.com', `<div class="shop"><div class="row"><b class="big">Orders</b><span class="app-button">Export CSV</span></div>${[['#1042', 'Paid', '$84.00'], ['#1041', 'Paid', '$19.50'], ['#1040', 'Refunded', '$42.00']].map(r => `<div class="tr">${r.map(c => `<span>${c}</span>`).join('')}</div>`).join('')}</div>`, 'browser') },
+{ id: 'previews', slides: [
   { title: 'Private to the team by default', text: 'Opening a preview requires a Yak sign-in. A public link opens a single preview to people without an account.',
     hood: 'A public link ends after 7 days unless you choose another time, up to 30 days. You can revoke it sooner. Previews of private threads cannot be shared this way.',
     scene: pick('Access', [
@@ -103,17 +66,10 @@ export const stories = [
     hood: 'A pull request that changes the recipe is previewed with its own copy, so the change proves itself before it merges.',
     scene: term('.yak/preview.yml', `port: 8000\nhealth_probe_path: /up\ncold_start: |\n  cd /workspace\n  docker compose up -d\n  php artisan serve`) },
 ]},
-{ id: 'proof', cta: 'How walkthroughs work', name: 'Proof', docs: 'video-walkthroughs', cover: 1,
-  title: 'Evidence with every visible change',
-  line: 'Yak uses the change as a person would, fixes what is wrong, then records a walkthrough and takes screenshots.',
-  facts: [['Checks', 'In a real browser'], ['Records', 'Video and screenshots'], ['Delivered', 'On the pull request']],
-  slides: [
+{ id: 'proof', slides: [
   { title: 'Yak tests the change in a browser', text: 'Before it records anything, Yak opens the app and goes through the change step by step. Problems it finds are fixed first.',
     hood: 'This is a separate turn after the pull request opens. Yak gets up to three rounds to fix what it finds before it records.',
     scene: win('Checking the export', steps([['Open Orders, choose Export', ''], ['Problem found', 'The file has no header row'], ['Fixed', 'One commit, tests pass'], ['Try again', 'The file opens with the right columns'], ['Record the walkthrough', '']])) },
-  { title: 'A short video of what changed', text: 'The walkthrough shows only the parts that changed, with a caption for each shot.',
-    hood: 'It is real footage from the sandbox, with typing and waiting sped up. For an API or a command line tool, it shows the real response or output.',
-    scene: `<div class="film" data-film><div class="win browser"><div class="bar"><span>shop.example.com/orders</span></div><div class="body"><div class="shop"><div class="row"><b class="big">Orders</b><span class="app-button" data-focus="0">Export CSV</span></div><div class="tr" data-focus="1"><span>orders.csv</span><span>3 rows</span><span>Downloaded</span></div><div class="tr" data-focus="2"><span>Order</span><span>Status</span><span>Total</span></div></div><p class="caption" data-say role="status">Orders has a new Export button.</p></div></div><div class="tabs under" role="group" aria-label="Shots">${[1, 2, 3].map((n, i) => `<button type="button" data-shot="${i}" aria-pressed="${!i}">Shot ${n}</button>`).join('')}</div></div>` },
   { title: 'Reviewers find it on the pull request', text: 'The video and the screenshots are in the description, and the deployment is linked on the same page.',
     hood: '',
     scene: win('Add a CSV export to orders #214', `<div class="attach"><div class="thumb video"><b>Walkthrough</b><span>0:38</span></div><div class="thumb"><b>Before</b></div><div class="thumb"><b>After</b></div></div>${rows([[st('Passed', 'ok'), 'Tests and checks'], [st('Live', 'ok'), 'View deployment']])}`) },
@@ -121,14 +77,7 @@ export const stories = [
     hood: 'Refactors, dependency updates and changes to tests or docs get no video. Tests and CI cover those.',
     scene: win('Recap card', `<b class="big">Export on Orders</b>${rows([[st('Shown', 'ok'), 'Export button on the page'], [st('Shown', 'ok'), 'A file with 10,000 orders'], [st('Not shown', 'fail'), 'A shop with no orders yet']])}`) },
 ]},
-{ id: 'teleport', cta: 'How teleport works', name: 'Teleport', docs: 'teleport', cover: 3,
-  title: 'Move work between Yak and your computer',
-  line: 'A thread is a Claude Code session, so it can run in either place. Move it at any time and the conversation comes along.',
-  facts: [['To Yak', '<code>/yak:yak teleport</code>'], ['To your computer', '<code>yak teleport 4812</code>'], ['Needs', 'Claude Code and the Yak plugin']],
-  slides: [
-  { title: 'A thread can move at any time', text: 'Start locally and continue on Yak, or take over a thread that Yak started. Both directions work at any point.',
-    hood: 'Both sides run the same Claude Code session, with its full transcript.',
-    scene: `<div class="tele" data-tele><div class="place"><b>Your computer</b><span>Claude Code</span></div><div class="place"><b>Yak</b><span>Sandbox</span></div><div class="mover"><b>Add a CSV export to orders</b><span>Session, branch, changes</span></div></div><div class="act"><button type="button" class="tool" data-tele-button>Teleport to Yak</button><span data-say role="status">Your computer has the thread.</span></div>` },
+{ id: 'teleport', slides: [
   { title: 'From your computer to Yak', text: 'One command in the Claude Code session hands it over. The work continues in a sandbox, also when the computer is off.',
     hood: 'You can add an instruction. It becomes the first message that Yak sends to Claude in the sandbox.',
     scene: term('claude, ~/code/storefront', `<s>&gt;</s> /yak:yak teleport "finish the export"\n\n<s>  Pushed the branch\n  Uploaded the session</s>\n<u class="good">  Yak has the thread.</u>\n<u class="good">  This session is now read-only.</u>`) },
@@ -142,11 +91,7 @@ export const stories = [
     hood: 'Your checkout is only fast-forwarded, never merged or rebased. Failed checks and comments that arrive meanwhile are held for when the thread returns.',
     scene: win('Thread 4812', kv([['Your computer', st('Owner', 'ok') + ' You and Claude Code work here'], ['Yak', st('Read-only') + ' Runs no turns'], ['Waiting for Yak', '1 failed check, 2 comments']])) },
 ]},
-{ id: 'automations', cta: 'How automations work', name: 'Automations', docs: 'automations', cover: 2,
-  title: 'Work that starts by itself',
-  line: 'On a schedule, on an event or when a number looks wrong. Every automation keeps notes, so each run builds on the last.',
-  facts: [['Starts on', 'Time, event, webhook or metric'], ['Remembers', 'Its own notes, per repository'], ['Reports', 'Only when there is something to say']],
-  slides: [
+{ id: 'automations', slides: [
   { title: 'Four kinds of triggers', text: 'A time, an event in a connected tool, a call from another tool, or a number that crosses a limit.',
     hood: 'Metric checks run without an agent. Yak only starts a thread when the rule is met, once for each incident.',
     scene: pick('Trigger', [
@@ -160,9 +105,6 @@ export const stories = [
   { title: 'Describe it in a sentence', text: 'Yak turns the sentence into a draft with every setting filled in. Nothing runs until the draft is turned on.',
     hood: 'An automation is for you alone or for the team. A private one runs on your Claude account, a team one on a shared account.',
     scene: `<div class="win" data-draft><div class="body"><p class="typed">Tell me every Monday which issues have not moved in 5 days</p>${kv([['Starts', 'Mondays at 8:30'], ['Yak does', 'Finds issues with no update in 5 days'], ['Tells', 'Only you']])}<div class="row"><span data-say role="status">Draft. Nothing runs yet.</span><button type="button" class="app-button" data-on aria-pressed="false">Turn on</button></div></div></div>` },
-  { title: 'Each run reads the notes of the last one', text: 'An automation has its own memory. It records what it found, what it tried and what the team prefers, and the next run starts from there.',
-    hood: 'The memory is a Markdown file for each repository, placed in the sandbox before a run. Every change is a new version that you can read, edit or restore.',
-    scene: `<div class="win" data-memory><div class="bar"><span>Memory of: Fix flaky tests</span></div><div class="body"><ul class="notes"><li><b>After run 1</b>CheckoutTest fails when the clock passes midnight. Fixed.</li><li hidden><b>After run 2</b>SearchTest reads the index too early. Added a wait.</li><li hidden><b>After run 3</b>The team prefers a frozen clock to longer waits. Use that first.</li></ul></div></div><div class="act"><button type="button" class="tool" data-run>Next run</button><span data-say role="status">1 run, 1 note.</span></div>` },
   { title: 'Four automations are built in', text: 'They work for the whole team from the start. An admin can turn each one off, or limit it to some repositories.',
     hood: 'They open pull requests like any other thread, so a person still reviews and merges.',
     scene: win('Built in', `<div class="jobs">${[['Fix CI failures', 'When the default branch fails'], ['Fix flaky tests', 'Every 2 hours, from the CI logs'], ['Fix new Sentry issues', 'When an alert fires'], ['Repair broken previews', 'When a preview does not start']].map(([a, b]) => `<div><span><b>${a}</b>${b}</span>${st('On', 'ok')}</div>`).join('')}</div>`) },
@@ -170,31 +112,12 @@ export const stories = [
     hood: 'Two failed runs in a row pause the automation. Data that a webhook sends is treated as outside data, never as an instruction.',
     scene: win('Error rate watch, last 24 runs', `<div class="strip" role="img" aria-label="24 runs: 22 had nothing to report, 2 found something">${Array.from({ length: 24 }, (_, i) => `<i${[13, 14].includes(i) ? ' class="hit"' : ''}></i>`).join('')}</div>${rows([[st('22 runs'), 'Nothing to report, nobody told'], [st('2 runs', 'hot'), 'Found the same problem, one thread']])}`) },
 ]},
-{ id: 'apps', cta: 'See the apps', name: 'Apps', docs: 'mac-app', cover: 0,
-  title: 'On your Mac, iPhone and iPad',
-  line: 'Follow threads in a desktop app, start one with a global shortcut, and answer from your phone.',
-  facts: [['Mac', 'Tabs and notifications'], ['Anywhere on the Mac', 'Option+Command+Y'], ['iPhone and iPad', 'Push, widgets, share sheet']],
-  slides: [
+{ id: 'apps', slides: [
   { title: 'Yak for Mac keeps threads in tabs', text: 'The whole of Yak in its own window. A dot on a tab shows that a thread needs you.',
     hood: 'Tabs go to sleep after ten minutes to free memory. They stay awake while a thread works, or while you have unsent text.',
     scene: `<div class="win mac"><div class="bar"><div class="mtabs"><span class="on">Order export</span><span>Rate limits<u></u></span><span>Checkout test</span></div></div><div class="body">${msg('Yak', 'The export is ready to review. The preview is live and the walkthrough is on the pull request.')}${msg('You', 'Use the smaller button size, then open it for review.', 'you')}</div></div>` },
-  { title: 'Start a thread from any app', text: 'Yak Quick sits in the menu bar. The shortcut opens a panel over the current app to write and send a task.',
-    hood: 'It also opens over full-screen apps. Escape closes it and keeps your text as a draft.',
-    scene: `<div class="quick" data-quick><button type="button" class="keys" data-keys aria-label="Press Option, Command and Y"><kbd>Option</kbd><kbd>Command</kbd><kbd>Y</kbd></button><form class="win panel" hidden><div class="body"><input aria-label="Task for Yak" placeholder="What should Yak do?" value="Fix the typo on the pricing page"><button class="app-button">Send</button></div></form><p data-say role="status">Default shortcut. It can be changed.</p></div>` },
-  { title: 'Answer from your phone', text: 'A push notification arrives when a thread needs a decision. Questions, previews and merges all work on the phone.',
-    hood: 'Live Activities show a running thread on the lock screen. The share sheet sends a screenshot or a link to Yak.',
-    scene: `<div class="phone" data-phone><div class="lock"><time>7:42</time><button type="button" class="push"><b>Add a CSV export to orders</b><span>1 question for you</span></button></div><div class="ask" hidden><b>Add a CSV export to orders</b><p>Should the file include archived orders?</p><button type="button" class="app-button">Include them</button><button type="button" class="tool">Leave them out</button></div><div class="done" hidden><b>Answer sent</b><p>Yak continues with the export.</p></div></div>` },
   { why: true, title: 'One interface, thin native shells', text: 'The apps show the same pages as the browser. A new feature reaches all of them with one deploy.',
     hood: 'Native code only does what a web page cannot, such as the global shortcut, push notifications and widgets.',
     scene: win('Where each part lives', kv([['Web app', 'Threads, reviews, previews, automations'], ['Mac', 'Global shortcut, menu bar, tabs'], ['iPhone and iPad', 'Push, Live Activities, widgets, share sheet']])) },
-]},
-{ id: 'your-reviews', cta: 'See the sketch', name: 'Your reviews', docs: 'pr-review', cover: 0, soon: true,
-  title: 'Review pull requests in Yak',
-  line: 'A queue of the pull requests that wait for your review. In development.',
-  facts: [],
-  slides: [
-  { title: 'Your own reviews, in Yak', text: 'A queue of the pull requests that wait for your review, inside Yak. In development. The picture is a sketch.', hood: '',
-    scene: win('Waiting for you', `<div class="jobs">${[['Add a CSV export to orders', 'walkthrough 0:38'], ['Stream order exports', 'Yak, preview live'], ['Rate limits per API key', '1 open question']].map(([a, b]) => `<div><span><b>${a}</b>${b}</span>${st('Review')}</div>`).join('')}</div>`, 'sketch') },
-  { end: true, title: 'Documentation', text: 'Setup, configuration and reference for everything shown here.', hood: '', scene: win('Docs', list([['concepts', 'Concepts'], ['repo-config', 'Repository config'], ['pr-review', 'PR review'], ['automations', 'Automations'], ['cli', 'The yak CLI'], ['architecture', 'Architecture']].map(([slug, name]) => `<a href="https://geocodio.github.io/yak/${slug}/" target="_blank" rel="noopener">${name}</a>`))) },
 ]},
 ];

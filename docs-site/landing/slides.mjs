@@ -13,15 +13,15 @@ const S = Object.fromEntries(old.map(s => [s.id, s]));
 const from = (id, i, q, title, text, more = {}) => ({...S[id].slides[i], q, title, text, ...more});
 export const stories = [
 {id: 'channels', name: 'Channels', docs: 'channels', time: '10:42', slides: [
-  from('channels', 1, 'Can I start from Slack or Linear?', 'Yes, and the answer comes back there.', 'Work from Slack is answered in that Slack thread, and a Linear issue gets its update on the issue. Reply there and the work goes on.'),
-  from('channels', 2, 'Does it have to be about code?', 'No. A good question is enough.', 'Yak can look something up, tidy a list of issues or explain how refunds work. You get an answer with links, and no pull request.'),
-  from('channels', 3, 'What happens to my message?', 'It becomes a turn in a thread.', 'Every tool leads to the same kind of thread. That is why you can start in Slack, go on in the app and finish on GitHub, and Yak still knows what you were talking about.')]},
+  from('channels', 0, 'Can I start from Slack or Linear?', 'Yes, and the answer comes back there.', 'Work from Slack is answered in that Slack thread, and a Linear issue gets its update on the issue. Reply there and the work goes on.'),
+  from('channels', 1, 'Does it have to be about code?', 'No. A good question is enough.', 'Yak can look something up, tidy a list of issues or explain how refunds work. You get an answer with links, and no pull request.'),
+  from('channels', 2, 'What happens to my message?', 'It becomes a turn in a thread.', 'Every tool leads to the same kind of thread. That is why you can start in Slack, go on in the app and finish on GitHub, and Yak still knows what you were talking about.')]},
 {id: 'sandboxes', name: 'Sandboxes', docs: 'concepts', time: '10:42', slides: [
   from('sandboxes', 0, 'What is a thread?', 'One piece of work, from first message to merge.', 'The conversation, the sandbox, the branch and the pull request belong together. Come back a week later and it is all still there.'),
-  from('sandboxes', 2, 'How can it start in two seconds?', 'It copies a finished machine.', 'Yak builds the environment once and saves it as a template. A new thread gets a copy with the packages installed and the database filled.'),
-  from('sandboxes', 3, 'How does Yak know how to run our app?', 'It reads the project and works it out.', 'Add a repository, and Yak installs it, starts it and runs its tests. Then it opens a pull request with what it learned, so your team can review the setup too.'),
-  from('sandboxes', 4, 'What if nobody replies for days?', 'The machine goes away. The work does not.', 'An idle sandbox gives back memory first and disk last. One new message brings the thread back from any stage.'),
-  from('sandboxes', 5, 'Is my Claude account safe in there?', 'Yes. The real key never goes in.', 'The sandbox has a stand-in that is worthless anywhere else. A proxy outside swaps it for the real one as the request leaves.')]},
+  from('sandboxes', 1, 'How can it start in two seconds?', 'It copies a finished machine.', 'Yak builds the environment once and saves it as a template. A new thread gets a copy with the packages installed and the database filled.'),
+  from('sandboxes', 2, 'How does Yak know how to run our app?', 'It reads the project and works it out.', 'Add a repository, and Yak installs it, starts it and runs its tests. Then it opens a pull request with what it learned, so your team can review the setup too.'),
+  from('sandboxes', 3, 'What if nobody replies for days?', 'The machine goes away. The work does not.', 'An idle sandbox gives back memory first and disk last. One new message brings the thread back from any stage.'),
+  from('sandboxes', 4, 'Is my Claude account safe in there?', 'Yes. The real key never goes in.', 'The sandbox has a stand-in that is worthless anywhere else. A proxy outside swaps it for the real one as the request leaves.')]},
 {id: 'thread', name: 'Threads', docs: 'threads', time: '10:43', slides: [
   {q: 'How is this different from Claude Code on my laptop?', title: 'Same session, better surroundings.', text: 'Claude works as you know it. Around it you get a machine that is already set up, teammates who can join, and the way to a merged pull request.',
     hood: 'Yak runs Claude Code itself inside the sandbox. Plugins that you turn on under Skills load in every thread, with their skills, hooks and commands. A safety check reviews each step and holds a risky one until you allow it.',
@@ -42,29 +42,29 @@ export const stories = [
   {q: 'Should I start on my laptop or in Yak?', title: 'Wherever you already are.', text: 'It is the same Claude Code session in both places, and one command moves it. So a wrong guess costs you nothing.',
     hood: 'The laptop needs Claude Code and the Yak plugin, on macOS or Linux. A session from a folder without a repository can move too. Then only the conversation travels.',
     scene: win('Good places to start', `<h3>On your laptop</h3><div class="spec">${[['Your own setup', 'Editor, shell and local tools'], ['You are halfway already', 'Nothing to explain twice']].map(([a, b]) => `<span><b>${a}</b>${b}</span>`).join('')}</div><h3>In Yak</h3><div class="spec">${[['Several things at once', 'Each has its own machine'], ['No laptop around', 'A phone is enough']].map(([a, b]) => `<span><b>${a}</b>${b}</span>`).join('')}</div>`)},
-  from('teleport', 1, 'How do I send my session up?', 'One command in Claude Code.', 'Add what it should do next, and close the laptop. The work goes on in a sandbox, and can end in a preview, a video and a pull request like any other thread.'),
+  from('teleport', 0, 'How do I send my session up?', 'One command in Claude Code.', 'Add what it should do next, and close the laptop. The work goes on in a sandbox, and can end in a preview, a video and a pull request like any other thread.'),
   {q: 'What if my agents are still running?', title: 'They come along.', text: 'Each agent stops at its next step and travels with the session. Claude continues them on Yak where they stopped.',
     hood: 'An agent that works in its own git worktree brings that too, with its unfinished changes. A running workflow cannot move, so the command says so and nothing moves.',
     scene: term('claude, ~/code/storefront', `<s>&gt;</s> /yak:yak teleport\n\n<u class="good">✓</u> Paused Test the download\n<u class="good">✓</u> Paused Test a big shop\n<u class="good">✓</u> Test who may export finished\n\n<u class="good">Yak has the thread.</u>\n<s>This session is now read-only.</s>`)},
-  from('teleport', 2, 'How do I bring a thread down?', 'One command in your terminal.', 'It works for any thread, also one that a teammate started from Slack. Claude Code opens with the whole conversation.'),
-  from('teleport', 3, 'What travels, and what stays?', 'The code and the conversation travel. Secrets stay.', 'Unfinished changes come along in a work-in-progress commit. Files that look like secrets stay on your laptop, unless you say otherwise.'),
-  from('teleport', 4, 'What if we both keep typing?', 'Only one side has the thread.', 'It lives on your computer or on Yak. The other side can read along, and gets it back when you move it.')]},
+  from('teleport', 1, 'How do I bring a thread down?', 'One command in your terminal.', 'It works for any thread, also one that a teammate started from Slack. Claude Code opens with the whole conversation.'),
+  from('teleport', 2, 'What travels, and what stays?', 'The code and the conversation travel. Secrets stay.', 'Unfinished changes come along in a work-in-progress commit. Files that look like secrets stay on your laptop, unless you say otherwise.'),
+  from('teleport', 3, 'What if we both keep typing?', 'Only one side has the thread.', 'It lives on your computer or on Yak. The other side can read along, and gets it back when you move it.')]},
 {id: 'proof', name: 'Proof', docs: 'video-walkthroughs', time: '10:58', slides: [
   from('proof', 0, 'What happens before the recording?', 'A full rehearsal, with repairs.', 'Yak goes through the change as a visitor would. This time the first file came out without a header row, so Yak fixed that before it filmed anything.'),
-  from('proof', 2, 'Where do I find the video?', 'At the top of the pull request.', 'The video and the screenshots sit in the description, next to the link to the running preview.'),
-  from('proof', 3, 'What if something was not tested?', 'Then the last card says so.', 'Every video ends with a recap. Anything you asked for that is not on film is listed there by name.')]},
+  from('proof', 1, 'Where do I find the video?', 'At the top of the pull request.', 'The video and the screenshots sit in the description, next to the link to the running preview.'),
+  from('proof', 2, 'What if something was not tested?', 'Then the last card says so.', 'Every video ends with a recap. Anything you asked for that is not on film is listed there by name.')]},
 {id: 'reviews', name: 'Code reviews', docs: 'pr-review', time: '11:07', slides: [
-  from('reviews', 2, 'When does a deep review start?', 'When there is a lot to lose.', 'Every pull request gets a fast review as soon as it opens. Any one of these also brings in the specialists.'),
-  from('reviews', 3, 'Who is on the deep review?', 'Specialists who each look for one thing.', 'One hunts for security holes, another for tests that prove nothing. A lead collects what they find and tries to prove every point.'),
-  from('reviews', 4, 'Who fixes what it finds?', 'Yak does, when the answer is clear.', 'It repairs the finding, then reviews its own repair. You only get the questions that the code cannot answer.'),
-  from('reviews', 5, 'Can Yak merge by itself?', 'Never without somebody asking.', 'You press Merge, or tell Yak to merge once the checks pass. It then uses your GitHub account.')]},
+  from('reviews', 0, 'When does a deep review start?', 'When there is a lot to lose.', 'Every pull request gets a fast review as soon as it opens. Any one of these also brings in the specialists.'),
+  from('reviews', 1, 'Who is on the deep review?', 'Specialists who each look for one thing.', 'One hunts for security holes, another for tests that prove nothing. A lead collects what they find and tries to prove every point.'),
+  from('reviews', 2, 'Who fixes what it finds?', 'Yak does, when the answer is clear.', 'It repairs the finding, then reviews its own repair. You only get the questions that the code cannot answer.'),
+  from('reviews', 3, 'Can Yak merge by itself?', 'Never without somebody asking.', 'You press Merge, or tell Yak to merge once the checks pass. It then uses your GitHub account.')]},
 {id: 'previews', name: 'Previews', docs: 'previews', time: '11:15', slides: [
-  from('previews', 1, 'Who can open a preview?', 'Your team, until you decide otherwise.', 'A preview asks for a Yak sign-in. For a customer or a partner, make a public link to that one preview.'),
-  from('previews', 2, 'Do they all run all the time?', 'No, they nap.', 'After 15 quiet minutes a preview hibernates. The next visitor wakes it, usually in the time it takes to say hello to a colleague.'),
-  from('previews', 3, 'How does it know how to start?', 'From one small file in the repository.', 'Yak writes it during setup. A correction on the default branch reaches every preview.')]},
+  from('previews', 0, 'Who can open a preview?', 'Your team, until you decide otherwise.', 'A preview asks for a Yak sign-in. For a customer or a partner, make a public link to that one preview.'),
+  from('previews', 1, 'Do they all run all the time?', 'No, they nap.', 'After 15 quiet minutes a preview hibernates. The next visitor wakes it, usually in the time it takes to say hello to a colleague.'),
+  from('previews', 2, 'How does it know how to start?', 'From one small file in the repository.', 'Yak writes it during setup. A correction on the default branch reaches every preview.')]},
 {id: 'apps', name: 'Apps', docs: 'mac-app', time: '17:50', slides: [
   from('apps', 0, 'What does the Mac app add?', 'Every thread in its own tab.', 'A dot on a tab means that thread is waiting for you. No more digging through forty browser tabs to find it.'),
-  from('apps', 3, 'Is anything missing on the phone?', 'No, it is the same Yak.', 'The apps show the same pages as the browser. New features reach all of them at the same moment.')]},
+  from('apps', 1, 'Is anything missing on the phone?', 'No, it is the same Yak.', 'The apps show the same pages as the browser. New features reach all of them at the same moment.')]},
 {id: 'observations', name: 'Observations', docs: 'automations', time: '23:48', slides: [
   {q: 'Which errors does it pick up?', title: 'New ones that a code change can fix.', text: 'Yak looks at new errors, and at old ones that came back. Once a day it also takes the most frequent ones from the backlog.',
     hood: 'Yak keeps one alert in each linked Sentry project. By default an issue needs level error or higher and five events within a day. A repository can set its own limits.',
@@ -81,8 +81,8 @@ export const stories = [
 {id: 'automations', name: 'Automations', docs: 'automations', time: '06:30', slides: [
   from('automations', 0, 'What can set one off?', 'A clock, an event or a number.', 'A merged pull request, a new issue, an error that came back, or signups that suddenly drop.'),
   from('automations', 1, 'How do I make one?', 'Say it in one sentence.', 'Yak fills in the settings and shows you a draft. It runs once you turn it on.'),
-  from('automations', 3, 'Which ones do we already have?', 'Four, from day one.', 'They look after the chores that nobody signs up for. An admin can turn each one off, or limit it to some repositories.'),
-  from('automations', 4, 'Will it fill up my inbox?', 'No news means no message.', 'A run that finds nothing tells nobody. To change something in another tool, it needs your permission for that tool.')]},
+  from('automations', 2, 'Which ones do we already have?', 'Four, from day one.', 'They look after the chores that nobody signs up for. An admin can turn each one off, or limit it to some repositories.'),
+  from('automations', 3, 'Will it fill up my inbox?', 'No news means no message.', 'A run that finds nothing tells nobody. To change something in another tool, it needs your permission for that tool.')]},
 {id: 'your-reviews', name: 'Your reviews', docs: 'pr-review', time: '08:30', slides: [
   {q: 'Which pull requests show up for me?', title: 'The ones that ask for your review.', text: 'That includes the pull requests that Yak opened for you. Your own work has a section of its own.',
     scene: win('Reviews', `<h3>For me</h3><div class="jobs">${[['Print invoices without a discount', 'Opened by Yak for you'], ['Rate limits per API key', 'A teammate asked for your review']].map(([a, b]) => `<div><span><b>${a}</b>${b}</span>${st('Review', 'hot')}</div>`).join('')}</div><h3>Self-review</h3><div class="jobs"><div><span><b>Add a CSV export to orders</b>Your thread</span>${st('Not started')}</div></div>`, 'sketch')},
