@@ -157,3 +157,7 @@ it('counts for a page and not for an image that the page loads', function (strin
 
     expect($reads > 1)->toBe($counts);
 })->with([['text/html,application/xhtml+xml', true], ['image/avif,image/webp,*/*', false]]);
+
+it('gives the phone drawer its counts on the list', function (): void {
+    $this->actingAs($this->me)->get(route('reviews'))->assertInertia(fn (AssertableInertia $page) => $page->whereNot('operationsPanel', null));
+});
