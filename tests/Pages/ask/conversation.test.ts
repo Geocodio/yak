@@ -78,6 +78,23 @@ test('Cmd+Enter asks and opens the conversation, where the answer grows as Claud
     await expect(page.locator('#ask-90')).toContainText('Three 🐃 pull requests');
 });
 
+test('a diagram in an answer stays text while Yak writes, and is drawn when the answer is complete', async ({ yak, page }) => {
+    const block = '<pre><code class="language-mermaid">flowchart LR\n    A --&gt; B\n</code></pre>';
+    await open(yak, (messages) => messages.push(question('How does it run?', { state: 'running' }), question('And the import?', { id: 91 })));
+    await expect.poll(() => yak.live.hasSubscriber('private-user.1')).toBe(true);
+    await page.getByTestId('ask-yak').click();
+    yak.live.send('private-user.1', 'ask.grew', { id: 90, offset: 0, text: '```mermaid\nflowchart LR\n    A --> B\n' });
+    await expect(page.locator('#ask-90 pre')).toContainText('flowchart LR');
+
+    // Diagrams are drawn one after the other, so one of the unfinished answer would be there before this one.
+    answers(yak, 91, { answer: 'x', answerHtml: block.replace('B', 'C') });
+    await expect(page.locator('#ask-91').getByTestId('diagram')).toBeVisible();
+    await expect(page.locator('#ask-90').getByTestId('diagram')).toHaveCount(0);
+
+    answers(yak, 90, { answer: 'x', answerHtml: block });
+    await expect(page.locator('#ask-90').getByTestId('diagram')).toBeVisible();
+});
+
 test('the page drops for the conversation, cannot be used while it is down, and comes back with Escape', async ({ yak, page }) => {
     await open(yak);
     await page.keyboard.press('Control+j');

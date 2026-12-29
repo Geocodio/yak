@@ -3,6 +3,7 @@
 use App\DataTransferObjects\SandboxWake;
 use App\Models\ClaudeAccount;
 use App\Models\Thread;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
@@ -31,8 +32,9 @@ function fakeTurnCollaborators(bool $slotFree = true, ?SandboxWake $wake = null)
     $fakes['sandbox']->shouldReceive('holdAwake')->byDefault();
     $fakes['sandbox']->shouldReceive('releaseHold')->byDefault();
     $fakes['sandbox']->shouldReceive('touch', 'markSessionOpen')->byDefault();
-    // Every page reads the data of the new-thread form, which only looks accounts up.
+    // Every page reads the data of the new-thread form and the conversation of Ask Yak, which only look accounts up.
     $fakes['resolver']->shouldReceive('preloaded')->andReturnUsing(fn (Collection $starterIds, Collection $repos): ClaudeAccountResolver => (new ClaudeAccountResolver)->preloaded($starterIds, $repos))->byDefault();
+    $fakes['resolver']->shouldReceive('forConversation')->andReturnUsing(fn (User $person): ?ClaudeAccount => (new ClaudeAccountResolver)->forConversation($person))->byDefault();
 
     app()->instance(ThreadCommands::class, $fakes['commands']);
     app()->instance(AccountConcurrency::class, $fakes['concurrency']);

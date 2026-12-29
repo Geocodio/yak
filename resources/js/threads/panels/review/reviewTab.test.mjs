@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { actionOf, excerptFromPatch, focusOf, groupsOf, hasBar, itemOf, itemView, keepFixing, nextOpenStep, notFixedItems, notFixedReason, pressed, tabBadgeOf } from './reviewTab.ts';
 
 const item = (key, state, extra = {}) => ({ key, state, request: null, choice: null, reply: null, sha: null, stepId: null, question: null, tries: [], earlierKeys: [], foundIn: { kind: 'round', round: 1 }, ...extra });
-const status = (key, tone, extra = {}) => ({ key, tone, at: null, reason: null, blockers: [], hasOpenQuestion: false, stop: null, ...extra, counts: { done: 0, total: 0, questions: 0, stuck: 0, replies: 0, toFix: 0, newCommits: 0, round: 1, ...extra.counts } });
+const status = (key, tone, extra = {}) => ({ key, tone, at: null, reason: null, blockers: [], hasOpenQuestion: false, stop: null, ...extra, counts: { done: 0, total: 0, questions: 0, stuck: 0, replies: 0, toFix: 0, newCommits: 0, round: 1, retries: 0, asked: 0, ...extra.counts } });
 const view = (shown, items = [], review = {}) => ({ status: shown, tab: { items }, review: { isPrimary: true, canReviewOnce: false, reviewOnce: null, ...review } });
 const choice = { label: 'ISO 8601', reason: 'Sorts as text', options: [{ label: 'Local date', description: '' }] };
 const NOW = Date.parse('2026-03-02T09:30:00Z');

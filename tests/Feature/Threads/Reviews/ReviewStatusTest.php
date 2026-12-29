@@ -165,11 +165,11 @@ it('counts a question only while its finding is open, and gives the real number 
     expect(($this->status)()['counts'])->toMatchArray(['questions' => 0, 'round' => 2]);
 });
 
-it('says needs_you after three rounds, with the open items as stuck', function (): void {
+it('says needs_you at the round limit, with the open items as stuck', function (): void {
     addressFinding($this->review, 'must_fix');
-    ($this->row)()->update(['review_rounds' => 3, 'review_stopped_for' => 'rounds']);
+    ($this->row)()->update(['review_rounds' => 8, 'review_stopped_for' => 'rounds']);
 
-    expect(($this->status)())->toMatchArray(['key' => 'needs_you', 'stop' => ['reason' => 'rounds', 'count' => 1, 'rounds' => 3]])
+    expect(($this->status)())->toMatchArray(['key' => 'needs_you', 'stop' => ['reason' => 'rounds', 'count' => 1, 'rounds' => 8]])
         ->and(($this->status)()['counts']['stuck'])->toBe(1);
 });
 
@@ -179,7 +179,7 @@ it('counts a finding that raises an asked one again as waiting for the answer', 
     ReviewQuestionCard::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => $run->id, 'state' => 'open', 'steps' => [reviewStep("finding:{$asked->id}")]]);
     $second = addressFinding($this->review, 'should_fix', ['repeats_finding_id' => $asked->id]);
     addressFinding($this->review, 'should_fix', ['repeats_finding_id' => $second->id]);
-    ($this->row)()->update(['review_rounds' => 3, 'review_stopped_for' => 'rounds']);
+    ($this->row)()->update(['review_rounds' => 8, 'review_stopped_for' => 'rounds']);
 
     expect(($this->status)())->toMatchArray(['key' => 'needs_you', 'stop' => null])
         ->and(($this->status)()['counts'])->toMatchArray(['questions' => 1, 'stuck' => 0]);
@@ -189,7 +189,7 @@ it('leaves what a running turn has taken up out of the count, and counts a probl
     $first = addressFinding($this->review, 'must_fix', ['resolution_status' => 'still_outstanding']);
     $again = addressFinding($this->review, 'must_fix', ['repeats_finding_id' => $first->id]);
     $other = addressFinding($this->review, 'must_fix');
-    ($this->row)()->update(['review_rounds' => 3, 'review_stopped_for' => 'rounds']);
+    ($this->row)()->update(['review_rounds' => 8, 'review_stopped_for' => 'rounds']);
 
     expect(($this->status)()['stop']['count'])->toBe(2)
         ->and(($this->status)()['counts']['stuck'])->toBe(2);
@@ -198,7 +198,7 @@ it('leaves what a running turn has taken up out of the count, and counts a probl
     $takeUp = fn (PrReviewFinding $finding) => ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => $run->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$finding->id}", 'status' => 'fixing']);
     $takeUp($again);
 
-    expect(($this->status)())->toMatchArray(['key' => 'needs_you', 'stop' => ['reason' => 'rounds', 'count' => 1, 'rounds' => 3]]);
+    expect(($this->status)())->toMatchArray(['key' => 'needs_you', 'stop' => ['reason' => 'rounds', 'count' => 1, 'rounds' => 8]]);
 
     $takeUp($other);
 
@@ -407,7 +407,7 @@ it('queues the check again when only its conclusion changed', function (): void 
 });
 
 it('posts no check for a head nobody reviewed, even when the loop stopped', function (): void {
-    ($this->row)()->update(['review_rounds' => 3, 'review_stopped_for' => 'rounds', 'pull_request_head_sha' => str_repeat('b', 40)]);
+    ($this->row)()->update(['review_rounds' => 8, 'review_stopped_for' => 'rounds', 'pull_request_head_sha' => str_repeat('b', 40)]);
     addressFinding($this->review, 'must_fix');
     useGitHubAppKey();
     Http::fake([...gitHubTokenFake(), 'api.github.com/*' => Http::response(['id' => 1])]);
@@ -427,7 +427,7 @@ it('passes the check only for a clean review', function (): void {
 
     ($this->row)()->update(['ci_status' => 'passing']);
     addressFinding($this->review, 'should_fix');
-    ($this->row)()->update(['review_rounds' => 3, 'review_stopped_for' => 'rounds']);
+    ($this->row)()->update(['review_rounds' => 8, 'review_stopped_for' => 'rounds']);
     $this->review->update(['deep_review' => ['status' => 'failed']]);
     useGitHubAppKey();
     Http::fake([...gitHubTokenFake(), 'api.github.com/*' => Http::response(['id' => 1])]);
