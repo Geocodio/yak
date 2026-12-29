@@ -51,7 +51,7 @@ class GitHubReviewsAsPerson
     private const PENDING_PER_REQUEST = 50;
 
     /** GitHub runs the mutations of one request one after the other; more than this is slow. */
-    private const VIEWED_PER_REQUEST = 40;
+    public const int VIEWED_PER_REQUEST = 40;
 
     public function __construct(private readonly GitHubAsPerson $github) {}
 
@@ -143,7 +143,7 @@ class GitHubReviewsAsPerson
      * The person's own pending review with its comments; null when they have none. GitHub shows nobody the pending review of
      * somebody else.
      *
-     * @return array{pullRequestId: string, headSha: string, reviewId: ?string, comments: list<array{id: string, path: string, side: 'new'|'old', line: ?int, startLine: ?int, body: string}>}|null null when GitHub has no such pull request
+     * @return array{pullRequestId: string, headSha: string, reviewId: ?string, reviewBody: string, comments: list<array{id: string, path: string, side: 'new'|'old', line: ?int, startLine: ?int, body: string}>}|null null when GitHub has no such pull request
      *
      * @throws GitHubNeedsToken
      * @throws GitHubRequestFailed
@@ -152,7 +152,7 @@ class GitHubReviewsAsPerson
     {
         $variables = $this->variables($repoFullName, $number);
         // Only the thread of a comment says on which side of the diff it is.
-        $found = $this->github->ask($user, 'query($owner: String!, $name: String!, $number: Int!, $threads: String) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { id headRefOid reviews(first: 1, states: [PENDING]) { nodes { id } } ' . self::THREADS . ' } } }', [...$variables, 'threads' => null], 'repository.pullRequest');
+        $found = $this->github->ask($user, 'query($owner: String!, $name: String!, $number: Int!, $threads: String) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { id headRefOid reviews(first: 1, states: [PENDING]) { nodes { id body } } ' . self::THREADS . ' } } }', [...$variables, 'threads' => null], 'repository.pullRequest');
 
         if (! is_array($found)) {
             return null;
@@ -165,6 +165,7 @@ class GitHubReviewsAsPerson
             'pullRequestId' => (string) $found['id'],
             'headSha' => (string) $found['headRefOid'],
             'reviewId' => $found['reviews']['nodes'][0]['id'] ?? null,
+            'reviewBody' => (string) ($found['reviews']['nodes'][0]['body'] ?? ''),
             'comments' => array_values(array_map(fn (array $thread): array => ['id' => $thread['comments'][0]['id'], 'path' => $thread['path'], 'side' => $thread['side'], 'line' => $thread['line'] ?? $thread['originalLine'], 'startLine' => $thread['startLine'], 'body' => $thread['comments'][0]['body']], $pending)),
         ];
     }

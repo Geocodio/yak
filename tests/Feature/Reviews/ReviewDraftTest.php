@@ -2,6 +2,7 @@
 
 use App\Channels\GitHub\AppService;
 use App\Enums\RepositoryPermission;
+use App\Exceptions\GitHubRequestFailed;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Jobs\Reviews\SubmitReviewJob;
 use App\Jobs\Reviews\SyncReviewDraftJob;
@@ -360,4 +361,33 @@ it('is closed to a person who cannot open the repository on GitHub', function ()
 
     $this->get(route('reviews.show', ['acme/api', 7]))->assertNotFound();
     $this->putJson(route('reviews.viewed', ['acme/api', 7]), ['paths' => ['a'], 'is_viewed' => true])->assertNotFound();
+});
+
+it('keeps in Yak a comment the page says GitHub has no line for', function (): void {
+    writeComment('code:' . REVIEWED_FILE . ':RIGHT:18', 'About a line that is gone', more: ['is_kept' => true]);
+
+    expect($this->github->mutations)->toBe([])
+        ->and(ReviewDraftComment::query()->sole()->state)->toBe(ReviewDraftComment::KEPT);
+});
+
+it('keeps the text a person wrote in their pending review on GitHub', function (): void {
+    $this->github->pending = ['id' => 'PRR_pending', 'commit' => $this->head, 'comments' => [], 'body' => 'Written on GitHub.'];
+
+    sendReview('COMMENT', 'Written in Yak.');
+
+    expect($this->github->sent[0]['body'])->toBe("Written on GitHub.\n\nWritten in Yak.");
+});
+
+it('forgets the marks GitHub took when a later request of them fails', function (): void {
+    $paths = array_map(fn (int $number): string => "docs/{$number}.md", range(1, 41));
+    $requests = 0;
+    $this->github->during = function () use (&$requests): void {
+        if (++$requests === 2) {
+            throw new GitHubRequestFailed('GitHub did not answer.');
+        }
+    };
+
+    $this->putJson(route('reviews.viewed', ['acme/api', 7]), ['paths' => $paths, 'is_viewed' => true])->assertOk();
+
+    expect(ReviewDraft::query()->sole()->viewed_changes)->toBe(['docs/41.md' => true]);
 });
