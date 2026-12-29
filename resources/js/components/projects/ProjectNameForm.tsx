@@ -42,7 +42,7 @@ export function ProjectNameForm({ initialName = '', threadId, initialError, subm
                     autoComplete="off"
                     aria-invalid={error !== undefined}
                     aria-describedby={error === undefined ? undefined : `${id}-error`}
-                    className="h-10 min-w-0 flex-1 text-[14px] max-sm:text-[16px]"
+                    className="h-10 min-w-0 shrink-0 text-[14px] sm:flex-1 max-sm:text-[16px]"
                     data-testid="project-name"
                 />
                 {hasLabel && <Button type="submit" variant="secondary" pending={processing} disabled={data.name.trim() === ''} className="h-10" data-testid="project-create">{submitLabel}</Button>}

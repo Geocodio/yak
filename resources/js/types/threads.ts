@@ -1,3 +1,4 @@
+import type { ThreadProject } from '@/types/projects';
 import type { StepView } from '@/components/activity/types';
 import type { ModelFamily, PickerAccount } from '@/types/claudeAccounts';
 import type { AttachmentData, QuestionData } from '@/types/tasks';
@@ -394,6 +395,8 @@ export type ThreadResearchReport = ResearchReport & { earlier: ResearchReport[] 
 
 /** Props of the `Threads/Show` page; mirrors `App\Http\Resources\ThreadPageData`. */
 export type ThreadPageData = {
+    /** The project of the thread; a page of an older release leaves it out. */
+    project?: ThreadProject;
     accessRequests: ThreadAccessRequests | null;
     thread: ThreadData;
     canDrive: boolean;

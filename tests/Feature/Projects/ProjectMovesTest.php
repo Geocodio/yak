@@ -100,6 +100,7 @@ it('takes the files that a private thread gave out again when Undo makes it priv
     ProjectFile::factory()->containing('secret')->create(['project_id' => $this->project->id, 'thread_id' => $thread->id]);
     $kept->versions()->create(['version' => 2, 'path' => 'projects/second', 'hash' => 'b', 'bytes' => 1, 'thread_id' => $thread->id]);
     $kept->update(['current_version' => 2]);
+    ProjectFile::factory()->containing('given elsewhere')->create(['thread_id' => $thread->id]);
 
     $this->moves->undo($move, $this->owner);
 

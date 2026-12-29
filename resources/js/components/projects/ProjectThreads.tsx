@@ -94,7 +94,7 @@ function ThreadItem({ row, waits }: { row: ProjectThreadRow; waits: boolean }) {
                     <span className="flex shrink-0 items-center gap-3 text-[12.5px] leading-[22px] text-muted">
                         {row.pullRequests.length === 1 && <span className="tnum font-mono text-[12px]">#{row.pullRequests[0].number}</span>}
                         {at != null && <span>{dayOf(at)}</span>}
-                        {waits && !hasAnswers && <Link href={show.url(row.id)} aria-label={`${state === 'review_for_you' ? 'Review' : 'Look at'} ${row.title}`} className="inline-flex h-7 items-center rounded-control border border-hair-strong bg-panel px-2.5 text-[12.5px] font-medium text-body hover:bg-panel-2 max-sm:h-10" data-testid="project-thread-open">{state === 'review_for_you' ? 'Review' : 'Look'}</Link>}
+                        {waits && !hasAnswers && <Link href={show.url(row.id)} aria-label={`${state === 'review_for_you' ? 'Review' : 'Look at'} ${row.title}`} className="-my-[3px] inline-flex h-7 items-center rounded-control border border-hair-strong bg-panel px-2.5 text-[12.5px] font-medium text-body hover:bg-panel-2 max-sm:-my-[9px] max-sm:h-10" data-testid="project-thread-open">{state === 'review_for_you' ? 'Review' : 'Look'}</Link>}
                     </span>
                 </div>
                 {row.ask !== null && waits ? (

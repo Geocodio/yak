@@ -50,7 +50,9 @@ class ProjectFiles
         $hash = is_file($path) ? (string) hash_file('sha256', $path) : throw ThreadActionRefused::because('file_missing', "{$artifact->filename} is not in the shared folder.");
 
         $given = DB::transaction(function () use ($root, $artifact, $knowsLatest, $by, $path, $hash): array {
-            $project = Project::query()->lockForUpdate()->whereKey(Thread::query()->withoutGlobalScopes()->whereKey($root->id)->value('project_id'))->first()
+            // The lock on the thread comes first, as in a move, so a thread that turns private meanwhile gives nothing.
+            $projectId = Thread::query()->withoutGlobalScopes()->lockForUpdate()->whereKey($root->id)->value('project_id');
+            $project = Project::query()->lockForUpdate()->whereKey($projectId)->first()
                 ?? throw ThreadActionRefused::because(ThreadActionRefused::PROJECT_CHANGED, 'This thread is in no project.');
             $own = ProjectFileUse::query()->where('thread_id', $root->id)->where('artifact_id', $artifact->id)->whereHas('file', fn ($files) => $files->where('project_id', $project->id)->whereNull('removed_at'))->latest('id')->first();
             $file = $own->file ?? $project->files()->where('name', (string) $artifact->filename)->first();
@@ -163,15 +165,14 @@ class ProjectFiles
     }
 
     /**
-     * The thread is private again: what it gave since the move goes out for good, also the versions of a file that others
-     * gave. It was for the team only because the thread was. The thread keeps its own files.
+     * The thread is private again: what it gave to any project since the move goes out for good, also the versions of a
+     * file that others gave. It was for the team only because the thread was. The thread keeps its own files.
      */
     public function withdraw(Thread $root, ProjectMove $move): void
     {
         $versions = ProjectFileVersion::query()
             ->where('thread_id', $root->id)
             ->where('created_at', '>=', $move->created_at)
-            ->whereIn('project_file_id', ProjectFile::query()->where('project_id', $move->to_project_id)->select('id'))
             ->get();
         ProjectFileVersion::query()->whereKey($versions->modelKeys())->delete();
 

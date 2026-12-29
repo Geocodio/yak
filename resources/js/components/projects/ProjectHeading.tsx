@@ -23,4 +23,4 @@ export function ProjectHeading({ project, meta, menu, children }: { project: Pro
 }
 
 /** What the page of a project looks like while its parts are on their way. */
-export const PROJECT_COLUMNS = 'mx-auto grid w-full max-w-[1120px] gap-x-13 gap-y-9 px-4 pt-6 pb-16 sm:px-6 lg:grid-cols-[minmax(0,1fr)_276px]';
+export const PROJECT_COLUMNS = 'mx-auto grid w-full max-w-[1120px] grid-cols-[minmax(0,1fr)] gap-x-13 gap-y-9 px-4 pt-6 pb-16 sm:px-6 lg:grid-cols-[minmax(0,1fr)_276px]';

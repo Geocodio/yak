@@ -31,7 +31,7 @@ test.describe('somebody new', () => {
         await yak.page.getByTestId('access-without-repository').click();
 
         await expect(card(yak)).toHaveCount(0);
-        await expect(yak.page.getByRole('heading', { level: 1 })).toHaveText('Where to next?');
+        await expect(yak.page.getByRole('heading', { level: 1 })).toHaveText('What should Yak do first?');
         await expect(yak.page.getByTestId('start-examples')).toHaveCount(0);
         await expect(yak.page.getByRole('textbox').first()).toBeEditable();
     });
@@ -53,7 +53,7 @@ test.describe('somebody new', () => {
 
         await expect(card(yak)).toHaveCount(0);
         await expect(yak.page.getByTestId('connect-github.connect')).toContainText('your repository is ready');
-        await expect(yak.page.getByRole('heading', { level: 1 })).toHaveText('Where to next?');
+        await expect(yak.page.getByRole('heading', { level: 1 })).toHaveText('What should Yak do first?');
     });
 });
 

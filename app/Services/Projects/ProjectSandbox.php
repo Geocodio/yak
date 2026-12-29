@@ -8,6 +8,7 @@ use App\Models\ProjectFileUse;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
+use App\Services\Threads\ThreadActions;
 use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadShell;
 use Illuminate\Support\Facades\File;
@@ -25,7 +26,7 @@ class ProjectSandbox
 
     private const string LIST = self::DIRECTORY . '/.yak-versions.json';
 
-    public function __construct(private readonly ProjectFiles $files) {}
+    public function __construct(private readonly ProjectFiles $files, private readonly ThreadActions $actions) {}
 
     /**
      * Brings the folder up to date before a turn.
@@ -85,6 +86,7 @@ class ProjectSandbox
 
             if ($use?->delivered_version !== null && $use->read_version !== $use->delivered_version) {
                 $use->update(['read_version' => $use->delivered_version]);
+                $this->actions->recordByYak($thread, 'project.file-read', $file->name);
                 ThreadPageRevision::bump($thread->id);
             }
         }

@@ -17,7 +17,7 @@ async function openWithLists(yak: Parameters<Parameters<typeof test>[2]>[0]['yak
 test('says what comes here when there are no threads yet', async ({ yak, page }) => {
     await yak.open('threads/new-not-ready');
 
-    await expect(page.getByTestId('thread-list-quiet-empty')).toHaveText('No threads yetEach piece of work gets its own thread here.');
+    await expect(page.getByTestId('thread-list-quiet-empty')).toHaveText('Your threads come here.');
     await expect(page.getByTestId('rail-threads-badge')).toHaveCount(0);
 });
 

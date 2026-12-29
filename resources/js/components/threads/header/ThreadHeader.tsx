@@ -1,7 +1,10 @@
 import { ConfirmDialog, Menu, cn, toast, type MenuItemSpec } from '@geocodio/console-ui';
 import { Link, router, usePage } from '@inertiajs/react';
-import { AlarmClock, AppWindowMac, ArrowLeft, Ban, Bot, Copy, Files, Hammer, Hand, Lightbulb, Link2, SquareCheck, MessageSquareCode, Moon, MoreHorizontal, MoveRight, PanelRight, Pencil, RotateCcw, ScanSearch, Share2, Star, Terminal, Trash2, Video, X, XCircle, type LucideIcon } from 'lucide-react';
+import { AlarmClock, AppWindowMac, ArrowLeft, Ban, Bot, Copy, Files, FolderInput, Hammer, Hand, Lightbulb, Link2, SquareCheck, MessageSquareCode, Moon, MoreHorizontal, MoveRight, PanelRight, Pencil, RotateCcw, ScanSearch, Share2, Star, Terminal, Trash2, Video, X, XCircle, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ThreadProjectLine } from '@/components/projects/thread/ThreadProjectLine';
+import { ThreadProjectMenu } from '@/components/projects/thread/ThreadProjectMenu';
+import { useThreadProjectData } from '@/components/projects/thread/useThreadProject';
 import { YakButton } from '@/ask/YakButton';
 import { THREAD_GROUP, headerActions } from '@/commandPalette/threadPageActions';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
@@ -279,6 +282,9 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
         router.reload({ only: ['openPullRequestCount'] });
     };
     const isRecording = walkthrough?.isRecording ?? false;
+    const project = useThreadProjectData();
+    const canPickProject = project?.canMove === true && !isIdea;
+    const [isPickingProject, setIsPickingProject] = useState(false);
     const menuGroups: MenuItemSpec[][] = [
         [
             ...(canUseIdea && !isDesktop ? [
@@ -311,6 +317,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
             ...(canDrive && isOpen && hasPullRequestFamily && pullRequest !== null ? [{ key: 'record', label: isRecording ? 'Recording walkthrough' : 'Record walkthrough', icon: <Video size={14} />, disabled: isRecording || thread.runnerState === 'busy', onSelect: () => requestWalkthrough(thread.id, 'record_walkthrough', false), testId: 'record-walkthrough' }] : []),
             ...(idea !== undefined && canDrive && !(isIdea && isDesktop) ? [{ key: 'rest', label: 'Let it rest', icon: <Moon size={14} />, onSelect: () => setIsPickingRest(true), testId: 'thread-menu-rest' }] : []),
             ...(threadActions.canRequestReview ? [{ key: 'request-review', label: 'Request review', icon: <MessageSquareCode size={14} />, onSelect: () => setConfirming('requestReview'), testId: 'thread-menu-request-review' }] : []),
+            ...(canPickProject ? [{ key: 'project', label: project?.current == null ? 'Add to a project' : 'Move to another project', icon: <FolderInput size={14} />, onSelect: () => setIsPickingProject(true), testId: 'thread-menu-project' }] : []),
             ...(threadActions.canMove ? [{ key: 'move', label: 'Move to another repository', icon: <MoveRight size={14} />, onSelect: onMove, testId: 'thread-menu-move' }] : []),
             ...(threadActions.canCancel ? [{ key: 'cancel', label: 'Cancel', icon: <Ban size={14} />, danger: true, onSelect: () => setConfirming('cancel'), testId: 'thread-menu-cancel' }] : []),
         ],
@@ -340,6 +347,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
             {/* On a phone the title starts on the text column of the messages. From `lg` the buttons wrap to a row of their own where they would leave the title less than 10rem, or 20rem where the pill and who can see the thread stand beside it. */}
             <div className="flex items-center gap-x-3 gap-y-2 max-sm:gap-2 max-sm:pl-1 lg:flex-wrap">
                 <div className="min-w-0 flex-1 lg:grow-[999] lg:basis-40 lg:@min-[50rem]:basis-80">
+                    {!isIdea && <ThreadProjectLine threadId={thread.id} title={thread.title} />}
                     <div className="flex min-w-0 items-center gap-2">
                         {isIdea && (
                             <Link href={ideas.url()} aria-label="Back to Ideas" className="-ml-1.5 inline-flex h-8 shrink-0 items-center gap-1 rounded-control px-1.5 text-[13px] text-muted hover:bg-panel-2 hover:text-body max-lg:h-10" data-testid="idea-back">
@@ -538,6 +546,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
             {canSnooze && (isDesktop
                 ? <SnoozePopover open={isSnoozing} onOpenChange={setIsSnoozing} anchor={menuButton} threadId={thread.id} snoozedUntil={snoozedUntil} />
                 : <SnoozeSheet open={isSnoozing} onOpenChange={setIsSnoozing} threadId={thread.id} snoozedUntil={snoozedUntil} />)}
+            {canPickProject && <ThreadProjectMenu threadId={thread.id} title={thread.title} current={project.current} open={isPickingProject} onOpenChange={setIsPickingProject} anchor={menuButton} align="end" />}
             {isSharing && <ShareThreadDialog thread={thread} onClose={() => setIsSharing(false)} />}
         </header>
     );
