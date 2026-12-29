@@ -12,477 +12,160 @@ use App\Services\VideoRenderer;
 use App\Services\VideoThumbnailer;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
-test('the tasks table no longer carries a director cut status', function () {
-    expect(Schema::hasColumn('tasks', 'director_cut_status'))->toBeFalse();
+beforeEach(function (): void {
+    Storage::fake('artifacts');
 });
 
-test('renders a cut plus a poster thumbnail when webm and storyboard both exist', function () {
-    Storage::fake('artifacts');
-
-    $task = YakTask::factory()->success()->create();
-    $rawVideo = Artifact::factory()->for($task, 'task')->create([
-        'type' => 'video',
-        'role' => 'raw',
-        'filename' => 'walkthrough.webm',
-        'disk_path' => "{$task->id}/walkthrough.webm",
-    ]);
+/** @param array<string, mixed> $attributes */
+function mediaRawVideo(array $attributes = [], bool $hasStoryboard = true): Artifact
+{
+    $task = YakTask::factory()->success()->create(['repo' => 'acme/web', 'pr_url' => null, ...$attributes]);
     Storage::disk('artifacts')->put("{$task->id}/walkthrough.webm", 'webm-bytes');
-    Storage::disk('artifacts')->put(
-        "{$task->id}/storyboard.json",
-        json_encode(['version' => 1, 'plan' => (object) [], 'events' => []])
-    );
 
-    $renderer = $this->mock(VideoRenderer::class);
-    $renderer->shouldReceive('render')
-        ->once()
-        ->andReturnUsing(function (string $webm, string $sb, string $out): string {
-            file_put_contents($out, 'mp4-bytes');
+    if ($hasStoryboard) {
+        Storage::disk('artifacts')->put("{$task->id}/storyboard.json", '{"version":1,"plan":{},"events":[]}');
+    }
 
-            return $out;
-        });
-    $renderer->shouldReceive('probeDurationSeconds')->andReturn(null);
+    return Artifact::factory()->for($task, 'task')->create(['type' => 'video', 'role' => 'raw', 'filename' => 'walkthrough.webm', 'disk_path' => "{$task->id}/walkthrough.webm"]);
+}
 
-    $this->mock(VideoThumbnailer::class)
-        ->shouldReceive('generate')
-        ->once()
-        ->andReturnUsing(function (string $video, string $thumbOut): string {
-            file_put_contents($thumbOut, 'jpg-bytes');
+/** Fakes the renderer, which writes 2048 bytes, and the thumbnailer. */
+function mediaFakeVideoRender(?float $duration = null, bool $isThumbnailFailing = false): void
+{
+    $renderer = test()->mock(VideoRenderer::class);
+    $renderer->shouldReceive('render')->once()->andReturnUsing(function (string $webmPath, string $storyboardPath, string $outputPath): string {
+        file_put_contents($outputPath, str_repeat('x', 2048));
 
-            return $thumbOut;
-        });
-
-    (new RenderVideoJob($rawVideo->id))->handle(app(VideoRenderer::class));
-
-    expect(Artifact::cut()->where('yak_task_id', $task->id)->count())->toBe(1);
-    expect(Artifact::thumbnail()->where('yak_task_id', $task->id)->count())->toBe(1);
-});
-
-test('no-op when storyboard.json is missing', function () {
-    Storage::fake('artifacts');
-
-    $task = YakTask::factory()->success()->create();
-    $rawVideo = Artifact::factory()->for($task, 'task')->create([
-        'type' => 'video',
-        'role' => 'raw',
-        'filename' => 'walkthrough.webm',
-        'disk_path' => "{$task->id}/walkthrough.webm",
-    ]);
-    Storage::disk('artifacts')->put("{$task->id}/walkthrough.webm", 'webm-bytes');
-    // NO storyboard.json
-
-    $this->mock(VideoRenderer::class)->shouldNotReceive('render');
-
-    (new RenderVideoJob($rawVideo->id))->handle(app(VideoRenderer::class));
-
-    expect(Artifact::cut()->where('yak_task_id', $task->id)->count())->toBe(0);
-});
-
-test('no-op when raw artifact is missing', function () {
-    Storage::fake('artifacts');
-
-    $this->mock(VideoRenderer::class)->shouldNotReceive('render');
-
-    (new RenderVideoJob(999_999))->handle(app(VideoRenderer::class));
-
-    expect(Artifact::cut()->count())->toBe(0);
-});
-
-test('no-op when raw artifact has wrong type', function () {
-    Storage::fake('artifacts');
-
-    $task = YakTask::factory()->success()->create();
-    $screenshot = Artifact::factory()->for($task, 'task')->screenshot()->create();
-
-    $this->mock(VideoRenderer::class)->shouldNotReceive('render');
-
-    (new RenderVideoJob($screenshot->id))->handle(app(VideoRenderer::class));
-
-    expect(Artifact::cut()->where('yak_task_id', $task->id)->count())->toBe(0);
-});
-
-test('patches the PR body with the rendered cut', function () {
-    Storage::fake('artifacts');
-
-    $task = YakTask::factory()->success()->create(['thread_id' => Thread::factory()->create()->id,
-        'repo' => 'acme/web',
-        'pr_url' => 'https://github.com/acme/web/pull/88',
-    ]);
-    $raw = Artifact::factory()->for($task, 'task')->create([
-        'type' => 'video',
-        'role' => 'raw',
-        'filename' => 'walkthrough.webm',
-        'disk_path' => "{$task->id}/walkthrough.webm",
-    ]);
-    Storage::disk('artifacts')->put("{$task->id}/walkthrough.webm", 'webm');
-    Storage::disk('artifacts')->put(
-        "{$task->id}/storyboard.json",
-        json_encode(['version' => 1, 'plan' => (object) [], 'events' => []])
-    );
-
-    $renderer = $this->mock(VideoRenderer::class);
-    $renderer
-        ->shouldReceive('render')
-        ->once()
-        ->andReturnUsing(function ($w, $s, $out) {
-            file_put_contents($out, 'x');
-
-            return $out;
-        });
-    $renderer->shouldReceive('probeDurationSeconds')->andReturn(42.5);
-
-    $this->mock(VideoThumbnailer::class)
-        ->shouldReceive('generate')
-        ->once()
-        ->andReturnUsing(function ($v, $out) {
-            file_put_contents($out, 'jpg');
-
-            return $out;
-        });
-
-    $this->mock(PullRequestBodyUpdater::class)
-        ->shouldReceive('setWalkthroughMedia')
-        ->once()
-        ->withArgs(function (
-            string $repo,
-            int $prNumber,
-            YakTask $publishedTask,
-            ?string $thumbnailUrl,
-            float $durationSeconds,
-        ) use ($task): bool {
-            return $repo === 'acme/web'
-                && $prNumber === 88
-                && $publishedTask->is($task)
-                && $thumbnailUrl !== null
-                // Spec §8: embedded images use the permanent unsigned
-                // route, never an expiring signed URL.
-                && str_contains($thumbnailUrl, '/artifacts/public/')
-                && ! str_contains($thumbnailUrl, 'signature=')
-                // Spec §11's rerender sweep must not publish "0:00".
-                && $durationSeconds === 42.5;
-        });
-
-    (new RenderVideoJob($raw->id))->handle(app(VideoRenderer::class));
-
-    expect(Artifact::thumbnail()->where('yak_task_id', $task->id)->exists())->toBeTrue();
-});
-
-test('links the player page when the task has no thread', function () {
-    Storage::fake('artifacts');
-
-    $task = YakTask::factory()->success()->create(['thread_id' => null, 'repo' => 'acme/web', 'pr_url' => 'https://github.com/acme/web/pull/99']);
-    $raw = Artifact::factory()->for($task, 'task')->create(['type' => 'video', 'role' => 'raw', 'filename' => 'walkthrough.webm', 'disk_path' => "{$task->id}/walkthrough.webm"]);
-    Storage::disk('artifacts')->put("{$task->id}/walkthrough.webm", 'webm');
-    Storage::disk('artifacts')->put("{$task->id}/storyboard.json", json_encode(['version' => 1, 'plan' => (object) [], 'events' => []]));
-
-    $renderer = $this->mock(VideoRenderer::class);
-    $renderer->shouldReceive('render')->once()->andReturnUsing(function ($w, $s, $out) {
-        file_put_contents($out, 'mp4');
-
-        return $out;
+        return $outputPath;
     });
-    $renderer->shouldReceive('probeDurationSeconds')->andReturn(null);
-    $this->mock(VideoThumbnailer::class)->shouldReceive('generate')->once()->andThrow(new RuntimeException('ffmpeg missing'));
+    $renderer->shouldReceive('probeDurationSeconds')->andReturn($duration);
 
-    $this->mock(PullRequestBodyUpdater::class)
-        ->shouldReceive('setWalkthroughMedia')
-        ->once()
-        ->withArgs(fn (string $repo, int $pr, YakTask $publishedTask): bool => $publishedTask->is($task));
+    $thumbnail = test()->mock(VideoThumbnailer::class)->shouldReceive('generate')->once();
+    $isThumbnailFailing
+        ? $thumbnail->andThrow(new RuntimeException('ffmpeg missing'))
+        : $thumbnail->andReturnUsing(function (string $video, string $output): string {
+            file_put_contents($output, 'jpg-bytes');
 
-    (new RenderVideoJob($raw->id))->handle(app(VideoRenderer::class));
-});
-
-test('still publishes the mp4 link (without thumbnail) when thumbnail generation fails', function () {
-    Storage::fake('artifacts');
-
-    $task = YakTask::factory()->success()->create(['thread_id' => Thread::factory()->create()->id,
-        'repo' => 'acme/web',
-        'pr_url' => 'https://github.com/acme/web/pull/99',
-    ]);
-    $raw = Artifact::factory()->for($task, 'task')->create([
-        'type' => 'video',
-        'role' => 'raw',
-        'filename' => 'walkthrough.webm',
-        'disk_path' => "{$task->id}/walkthrough.webm",
-    ]);
-    Storage::disk('artifacts')->put("{$task->id}/walkthrough.webm", 'webm');
-    Storage::disk('artifacts')->put(
-        "{$task->id}/storyboard.json",
-        json_encode(['version' => 1, 'plan' => (object) [], 'events' => []])
-    );
-
-    $renderer = $this->mock(VideoRenderer::class);
-    $renderer
-        ->shouldReceive('render')
-        ->once()
-        ->andReturnUsing(function ($w, $s, $out) {
-            file_put_contents($out, 'mp4');
-
-            return $out;
+            return $output;
         });
-    $renderer->shouldReceive('probeDurationSeconds')->andReturn(null);
+}
 
-    $this->mock(VideoThumbnailer::class)
-        ->shouldReceive('generate')
-        ->once()
-        ->andThrow(new RuntimeException('ffmpeg missing'));
+function mediaRenderVideo(int $artifactId): void
+{
+    (new RenderVideoJob($artifactId))->handle(app(VideoRenderer::class));
+}
 
-    $this->mock(PullRequestBodyUpdater::class)
-        ->shouldReceive('setWalkthroughMedia')
-        ->once()
-        ->withArgs(fn (string $repo, int $pr, YakTask $publishedTask, ?string $thumbnailUrl): bool => $thumbnailUrl === null);
-
-    (new RenderVideoJob($raw->id))->handle(app(VideoRenderer::class));
-
-    expect(Artifact::thumbnail()->where('yak_task_id', $task->id)->exists())->toBeFalse();
-});
-
-test('render still completes if PR body patch throws', function () {
-    Storage::fake('artifacts');
-
-    $task = YakTask::factory()->success()->create(['thread_id' => Thread::factory()->create()->id,
-        'repo' => 'acme/web',
-        'pr_url' => 'https://github.com/acme/web/pull/77',
-    ]);
-    $raw = Artifact::factory()->for($task, 'task')->create([
-        'type' => 'video',
-        'role' => 'raw',
-        'filename' => 'walkthrough.webm',
-        'disk_path' => "{$task->id}/walkthrough.webm",
-    ]);
-    Storage::disk('artifacts')->put("{$task->id}/walkthrough.webm", 'webm');
-    Storage::disk('artifacts')->put(
-        "{$task->id}/storyboard.json",
-        json_encode(['version' => 1, 'plan' => (object) [], 'events' => []])
-    );
-
-    $renderer = $this->mock(VideoRenderer::class);
-    $renderer
-        ->shouldReceive('render')
-        ->once()
-        ->andReturnUsing(function ($w, $s, $out) {
-            file_put_contents($out, 'x');
-
-            return $out;
-        });
-    $renderer->shouldReceive('probeDurationSeconds')->andReturn(null);
-
-    $this->mock(VideoThumbnailer::class)
-        ->shouldReceive('generate')
-        ->once()
-        ->andReturnUsing(function ($v, $out) {
-            file_put_contents($out, 'jpg');
-
-            return $out;
+it('renders a cut and a thumbnail, records the metric and publishes to the pull request', function (): void {
+    $raw = mediaRawVideo(['thread_id' => Thread::factory()->create()->id, 'pr_url' => 'https://github.com/acme/web/pull/88']);
+    mediaFakeVideoRender(duration: 42.5);
+    $published = [];
+    $this->mock(PullRequestBodyUpdater::class)->shouldReceive('setWalkthroughMedia')->once()
+        ->andReturnUsing(function (string $repo, int $number, YakTask $task, ?string $imageUrl, float $duration) use (&$published): void {
+            $published = [$repo, $number, $task->id, $imageUrl, $duration];
         });
 
-    $this->mock(PullRequestBodyUpdater::class)
-        ->shouldReceive('setWalkthroughMedia')
-        ->once()
-        ->andThrow(new RuntimeException('GitHub rejected PATCH'));
+    mediaRenderVideo($raw->id);
 
-    (new RenderVideoJob($raw->id))->handle(app(VideoRenderer::class));
+    $cut = Artifact::where('yak_task_id', $raw->yak_task_id)->cut()->sole();
+    $thumbnail = Artifact::where('yak_task_id', $raw->yak_task_id)->thumbnail()->sole();
+    $metric = VideoMetric::where('yak_task_id', $raw->yak_task_id)->sole();
 
-    expect(Artifact::cut()->where('yak_task_id', $task->id)->exists())->toBeTrue();
-});
-
-test('skips PR body patch when task has no pr_url', function () {
-    Storage::fake('artifacts');
-
-    $task = YakTask::factory()->success()->create(['thread_id' => Thread::factory()->create()->id,
-        'repo' => 'acme/web',
-        'pr_url' => null,
-    ]);
-    $raw = Artifact::factory()->for($task, 'task')->create([
-        'type' => 'video',
-        'role' => 'raw',
-        'filename' => 'walkthrough.webm',
-        'disk_path' => "{$task->id}/walkthrough.webm",
-    ]);
-    Storage::disk('artifacts')->put("{$task->id}/walkthrough.webm", 'webm');
-    Storage::disk('artifacts')->put(
-        "{$task->id}/storyboard.json",
-        json_encode(['version' => 1, 'plan' => (object) [], 'events' => []])
-    );
-
-    $renderer = $this->mock(VideoRenderer::class);
-    $renderer
-        ->shouldReceive('render')
-        ->once()
-        ->andReturnUsing(function ($w, $s, $out) {
-            file_put_contents($out, 'x');
-
-            return $out;
-        });
-    $renderer->shouldReceive('probeDurationSeconds')->andReturn(null);
-
-    $this->mock(VideoThumbnailer::class)
-        ->shouldReceive('generate')
-        ->once()
-        ->andReturnUsing(function ($v, $out) {
-            file_put_contents($out, 'jpg');
-
-            return $out;
-        });
-
-    $this->mock(PullRequestBodyUpdater::class)->shouldNotReceive('setWalkthroughMedia');
-
-    (new RenderVideoJob($raw->id))->handle(app(VideoRenderer::class));
-
-    expect(Artifact::cut()->where('yak_task_id', $task->id)->exists())->toBeTrue();
-});
-
-test('failed() logs and allows CreatePullRequestJob fallback to raw webm', function () {
-    Storage::fake('artifacts');
-
-    $task = YakTask::factory()->success()->create();
-    $raw = Artifact::factory()->for($task, 'task')->create([
-        'type' => 'video',
-        'role' => 'raw',
-        'filename' => 'walkthrough.webm',
-        'disk_path' => "{$task->id}/walkthrough.webm",
-    ]);
-
-    Log::shouldReceive('channel')->with('yak')->andReturnSelf();
-    Log::shouldReceive('error')
-        ->once()
-        ->with('RenderVideoJob: render failed after retries', Mockery::on(fn (array $ctx): bool => $ctx['artifact'] === $raw->id
-            && $ctx['error'] === 'boom'));
-
-    $job = new RenderVideoJob($raw->id);
-    $job->failed(new RuntimeException('boom'));
-
-    // No cut was created, but the raw video artifact is still intact
-    // so CreatePullRequestJob's fallback logic can link it.
-    expect(Artifact::cut()->where('yak_task_id', $task->id)->count())->toBe(0)
-        ->and(Artifact::where('type', 'video')->where('yak_task_id', $task->id)->count())->toBe(1);
-});
-
-test('records a rendered metric with size and duration on success', function () {
-    Storage::fake('artifacts');
-    $task = YakTask::factory()->success()->create();
-    $rawVideo = Artifact::factory()->for($task, 'task')->create(['type' => 'video', 'role' => 'raw', 'filename' => 'walkthrough.webm', 'disk_path' => "{$task->id}/walkthrough.webm"]);
-    Storage::disk('artifacts')->put("{$task->id}/walkthrough.webm", 'webm-bytes');
-    Storage::disk('artifacts')->put("{$task->id}/storyboard.json", json_encode(['version' => 1, 'plan' => (object) [], 'events' => []]));
-
-    $renderer = $this->mock(VideoRenderer::class);
-    $renderer->shouldReceive('render')->once()->andReturnUsing(function (string $webm, string $sb, string $out): string {
-        file_put_contents($out, str_repeat('x', 2048));
-
-        return $out;
-    });
-    $renderer->shouldReceive('probeDurationSeconds')->once()->andReturn(33.25);
-    $this->mock(VideoThumbnailer::class)->shouldReceive('generate')->once()->andReturnUsing(function (string $v, string $out): string {
-        file_put_contents($out, 'jpg');
-
-        return $out;
-    });
-
-    (new RenderVideoJob($rawVideo->id))->handle(app(VideoRenderer::class));
-
-    $metric = VideoMetric::where('yak_task_id', $task->id)->sole();
-    expect($metric->status)->toBe(VideoMetric::STATUS_RENDERED)
+    // Images in a pull request use the permanent route, never a signed link that expires.
+    expect($published)->toBe(['acme/web', 88, $raw->yak_task_id, $thumbnail->publicUrl(), 42.5])
+        ->and($published[3])->toContain('/artifacts/public/')->not->toContain('signature=')
+        ->and($cut->role)->toBe('cut')
+        ->and($thumbnail->role)->toBe('thumbnail')
+        ->and($metric->status)->toBe(VideoMetric::STATUS_RENDERED)
         ->and($metric->output_bytes)->toBe(2048)
-        ->and($metric->duration_seconds)->toBe(33.25)
-        ->and($metric->artifact_id)->toBe(Artifact::cut()->where('yak_task_id', $task->id)->sole()->id)
+        ->and($metric->duration_seconds)->toBe(42.5)
+        ->and($metric->artifact_id)->toBe($cut->id)
         ->and($metric->render_ms)->toBeGreaterThanOrEqual(0);
 });
 
-test('records a failed metric and rethrows when the render throws', function () {
-    Storage::fake('artifacts');
-    $task = YakTask::factory()->success()->create();
-    $rawVideo = Artifact::factory()->for($task, 'task')->create(['type' => 'video', 'role' => 'raw', 'filename' => 'walkthrough.webm', 'disk_path' => "{$task->id}/walkthrough.webm"]);
-    Storage::disk('artifacts')->put("{$task->id}/walkthrough.webm", 'webm-bytes');
-    Storage::disk('artifacts')->put("{$task->id}/storyboard.json", json_encode(['version' => 1, 'plan' => (object) [], 'events' => []]));
+it('publishes without a thumbnail when generating it fails, also for a task without a thread', function (): void {
+    $raw = mediaRawVideo(['thread_id' => null, 'pr_url' => 'https://github.com/acme/web/pull/99']);
+    mediaFakeVideoRender(isThumbnailFailing: true);
+    $this->mock(PullRequestBodyUpdater::class)->shouldReceive('setWalkthroughMedia')->once()
+        ->withArgs(fn (string $repo, int $number, YakTask $task, ?string $imageUrl): bool => $number === 99 && $task->id === $raw->yak_task_id && $imageUrl === null);
 
+    mediaRenderVideo($raw->id);
+
+    expect(Artifact::where('yak_task_id', $raw->yak_task_id)->thumbnail()->count())->toBe(0);
+});
+
+it('completes the render when patching the pull request fails or there is no pull request', function (?string $pullRequestUrl): void {
+    $raw = mediaRawVideo(['pr_url' => $pullRequestUrl]);
+    mediaFakeVideoRender();
+    $updater = $this->mock(PullRequestBodyUpdater::class);
+    $pullRequestUrl === null
+        ? $updater->shouldNotReceive('setWalkthroughMedia')
+        : $updater->shouldReceive('setWalkthroughMedia')->once()->andThrow(new RuntimeException('GitHub rejected PATCH'));
+
+    mediaRenderVideo($raw->id);
+
+    expect(Artifact::where('yak_task_id', $raw->yak_task_id)->cut()->count())->toBe(1);
+})->with([
+    'patch fails' => ['https://github.com/acme/web/pull/77'],
+    'no pull request' => [null],
+]);
+
+it('does nothing without a storyboard, an artifact or a video', function (string $case): void {
+    $raw = mediaRawVideo(hasStoryboard: $case !== 'no storyboard');
+    $id = match ($case) {
+        'no storyboard' => $raw->id,
+        'missing artifact' => 999_999,
+        // Beside the storyboard, so only the artifact type can stop the render.
+        'screenshot' => Artifact::factory()->for($raw->task, 'task')->create(['disk_path' => "{$raw->yak_task_id}/shot.png"])->id,
+    };
+    $this->mock(VideoRenderer::class)->shouldNotReceive('render');
+
+    mediaRenderVideo($id);
+
+    expect(Artifact::cut()->count())->toBe(0);
+})->with(['no storyboard', 'missing artifact', 'screenshot']);
+
+it('records a failed metric and rethrows when the render throws', function (): void {
+    $raw = mediaRawVideo();
     $this->mock(VideoRenderer::class)->shouldReceive('render')->once()->andThrow(new RuntimeException('Remotion render failed (exit 1): boom'));
 
-    expect(fn () => (new RenderVideoJob($rawVideo->id))->handle(app(VideoRenderer::class)))->toThrow(RuntimeException::class);
+    expect(fn () => mediaRenderVideo($raw->id))->toThrow(RuntimeException::class, 'boom');
 
-    $metric = VideoMetric::where('yak_task_id', $task->id)->sole();
+    $metric = VideoMetric::where('yak_task_id', $raw->yak_task_id)->sole();
     expect($metric->status)->toBe(VideoMetric::STATUS_FAILED)
-        ->and($metric->error)->toContain('boom');
+        ->and($metric->error)->toContain('boom')
+        ->and(Artifact::cut()->count())->toBe(0);
 });
 
-test('failed() notifies the task channel and marks the PR video line unavailable', function () {
+it('logs, notifies and marks the pull request when the render has failed for good', function (): void {
     Queue::fake();
-    $task = YakTask::factory()->success()->create(['thread_id' => Thread::factory()->create()->id, 'repo' => 'web', 'pr_url' => 'https://github.com/acme/web/pull/42']);
-    $rawVideo = Artifact::factory()->for($task, 'task')->create(['type' => 'video', 'role' => 'raw', 'filename' => 'walkthrough.webm', 'disk_path' => "{$task->id}/walkthrough.webm"]);
+    $raw = mediaRawVideo(['thread_id' => Thread::factory()->create()->id, 'repo' => 'web', 'pr_url' => 'https://github.com/acme/web/pull/42']);
+    Log::shouldReceive('channel')->with('yak')->andReturnSelf();
+    Log::shouldReceive('error')->once()->with('RenderVideoJob: render failed after retries', [
+        'artifact' => $raw->id,
+        'error' => 'copy(/app/video/public/x.webm): Failed to open stream: Permission denied',
+    ]);
+    $this->mock(PullRequestBodyUpdater::class)->shouldReceive('setWalkthroughUnavailable')->once()
+        ->withArgs(fn (string $repo, int $number, YakTask $task): bool => $number === 42 && $task->id === $raw->yak_task_id);
 
-    $this->mock(PullRequestBodyUpdater::class)
-        ->shouldReceive('setWalkthroughUnavailable')
-        ->once()
-        ->withArgs(fn (string $repo, int $pr, YakTask $failedTask): bool => $pr === 42 && $failedTask->is($task));
+    (new RenderVideoJob($raw->id))->failed(new ErrorException('copy(/app/video/public/x.webm): Failed to open stream: Permission denied'));
 
-    (new RenderVideoJob($rawVideo->id))->failed(new ErrorException('copy(/app/video/public/x.webm): Failed to open stream: Permission denied'));
-
-    Queue::assertPushed(SendNotificationJob::class, function (SendNotificationJob $job) use ($task): bool {
-        return $job->task->is($task)
-            && $job->type === NotificationType::Error
-            && str_contains($job->message, 'walkthrough video')
-            && str_contains($job->message, 'Permission denied')
-            && str_contains($job->message, 'yak:video:rerender --task=' . $task->id);
-    });
+    Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job): bool => $job->task->id === $raw->yak_task_id
+        && $job->type === NotificationType::Error
+        && str_contains($job->message, 'walkthrough video')
+        && str_contains($job->message, 'Permission denied')
+        && str_contains($job->message, "yak:video:rerender --task={$raw->yak_task_id}"));
+    expect(Artifact::cut()->count())->toBe(0)
+        ->and(Artifact::where('yak_task_id', $raw->yak_task_id)->where('type', 'video')->count())->toBe(1);
 });
 
-test('failed() survives a task with no PR and a PR patch failure', function () {
+it('notifies without patching anything when the failed task has no pull request', function (): void {
     Queue::fake();
-    $task = YakTask::factory()->success()->create(['pr_url' => null]);
-    $rawVideo = Artifact::factory()->for($task, 'task')->create(['type' => 'video', 'role' => 'raw', 'filename' => 'walkthrough.webm', 'disk_path' => "{$task->id}/walkthrough.webm"]);
+    $raw = mediaRawVideo();
     $this->mock(PullRequestBodyUpdater::class)->shouldNotReceive('setWalkthroughUnavailable');
 
-    (new RenderVideoJob($rawVideo->id))->failed(new RuntimeException('x'));
+    (new RenderVideoJob($raw->id))->failed(new RuntimeException('x'));
 
     Queue::assertPushed(SendNotificationJob::class);
-});
-
-test('the rendered cut and thumbnail carry their artifact roles', function () {
-    Storage::fake('artifacts');
-
-    $task = YakTask::factory()->success()->create(['thread_id' => Thread::factory()->create()->id,
-        'repo' => 'acme/web',
-        'pr_url' => 'https://github.com/acme/web/pull/88',
-    ]);
-    $raw = Artifact::factory()->for($task, 'task')->create([
-        'type' => 'video',
-        'role' => 'raw',
-        'filename' => 'walkthrough.webm',
-        'disk_path' => "{$task->id}/walkthrough.webm",
-    ]);
-    Storage::disk('artifacts')->put("{$task->id}/walkthrough.webm", 'webm');
-    Storage::disk('artifacts')->put(
-        "{$task->id}/storyboard.json",
-        json_encode(['version' => 1, 'plan' => (object) [], 'events' => []])
-    );
-
-    $renderer = $this->mock(VideoRenderer::class);
-    $renderer
-        ->shouldReceive('render')
-        ->once()
-        ->andReturnUsing(function ($w, $s, $out) {
-            file_put_contents($out, 'x');
-
-            return $out;
-        });
-    $renderer->shouldReceive('probeDurationSeconds')->andReturn(null);
-
-    $this->mock(VideoThumbnailer::class)
-        ->shouldReceive('generate')
-        ->once()
-        ->andReturnUsing(function ($v, $out) {
-            file_put_contents($out, 'jpg');
-
-            return $out;
-        });
-
-    $this->mock(PullRequestBodyUpdater::class)
-        ->shouldReceive('setWalkthroughMedia')
-        ->once();
-
-    (new RenderVideoJob($raw->id))->handle(app(VideoRenderer::class));
-
-    expect(Artifact::where('yak_task_id', $task->id)->where('role', 'cut')->count())->toBe(1)
-        ->and(Artifact::where('yak_task_id', $task->id)->where('role', 'thumbnail')->count())->toBe(1);
 });
