@@ -145,7 +145,8 @@ class RunReviewCopyJob implements ShouldQueue
         $pullRequest = $pullRequests->read($copy->repository, (int) $copy->pr_number);
         $copy->putState(['latest_sha' => $pullRequest['headSha'], 'base_sha' => $pullRequest['baseSha']]);
 
-        return $copy->review_side === 'base' ? $pullRequest['baseSha'] : $pullRequest['headSha'];
+        // Only a copy that starts over for clean data has a commit here: new commits wait until the person takes them.
+        return $copy->current_commit_sha ?? ($copy->review_side === 'base' ? $pullRequest['baseSha'] : $pullRequest['headSha']);
     }
 
     private function templateVersion(ReviewCopy $copy): int

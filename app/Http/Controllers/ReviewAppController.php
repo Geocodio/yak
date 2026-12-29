@@ -124,6 +124,11 @@ class ReviewAppController extends Controller
     {
         $copy = $this->copies->find($person, $request->repository(), $request->number(), $request->query('side') === 'base' ? 'base' : 'head') ?? abort(404);
         $path = $request->query('path');
+
+        if (! isset($copy->review_state['opened'])) {
+            $copy->putState(['opened' => true]);
+        }
+
         $run = $copy->review_state['case']['run'] ?? null;
         $url = $access->ticketUrl($copy->hostname, $person, is_string($path) && $access->isSameHostPath($path) ? $path : '/');
 

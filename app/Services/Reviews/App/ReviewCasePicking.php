@@ -63,7 +63,10 @@ class ReviewCasePicking
         });
     }
 
-    /** Shows the new cases in the copies that wait for them: the first one, or the one a person asked for. */
+    /**
+     * Shows the new cases in the copies that wait for them: the first one, or the one a person asked for. A copy that
+     * somebody already uses stays as it is until that person picks a case.
+     */
     public function showIn(ReviewCaseSet $set): void
     {
         $key = collect($set->plan['cases'] ?? [])->sortBy(fn (array $case): int => $case['kind'] === 'page' ? 0 : 1)->first()['key'] ?? null;
@@ -76,7 +79,7 @@ class ReviewCasePicking
             ->where('review_side', 'head')->where('current_commit_sha', $set->head_sha)->where('status', DeploymentStatus::Running->value)
             ->when($set->user_id !== null, fn ($query) => $query->where('review_user_id', $set->user_id), fn ($query) => $query->whereNotNull('review_user_id'))
             ->get()
-            ->filter(fn (ReviewCopy $copy): bool => $set->user_id !== null || ($copy->review_state['case'] ?? null) === null)
+            ->filter(fn (ReviewCopy $copy): bool => $set->user_id !== null || (($copy->review_state['case'] ?? null) === null && ! $this->cases->needsCleanData($copy)))
             ->each(fn (ReviewCopy $copy) => $this->cases->choose($copy, $set, $key));
     }
 

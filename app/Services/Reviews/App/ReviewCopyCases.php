@@ -24,7 +24,7 @@ use Throwable;
  */
 class ReviewCopyCases
 {
-    public function __construct(private readonly ReviewCaseRunner $runner) {}
+    public function __construct(private readonly ReviewCaseRunner $runner, private readonly ReviewCopies $copies) {}
 
     /**
      * The cases a person sees for a commit: the ones Yak picked, then their own.
@@ -39,9 +39,23 @@ class ReviewCopyCases
             ->orderByRaw('user_id is not null')->oldest('id')->get();
     }
 
+    /**
+     * Whether the person opened the app before any case said how to save its data. What they changed would then become
+     * the start of every case, so the copy has to start over first.
+     */
+    public function needsCleanData(ReviewCopy $copy): bool
+    {
+        return ($copy->review_state['opened'] ?? false) === true && ! isset($copy->review_state['saved'])
+            && in_array($copy->status, [DeploymentStatus::Running, DeploymentStatus::Hibernated], true);
+    }
+
     /** Remembers the case to show and lets the job of the copy set it up. */
     public function choose(ReviewCopy $copy, ReviewCaseSet $set, string $key): void
     {
+        if ($this->needsCleanData($copy)) {
+            $this->copies->restart($copy, keepsCommit: true);
+        }
+
         $copy->putState(['case' => ['set' => $set->id, 'key' => $key, 'status' => 'setting', 'run' => Str::random(8)]]);
 
         // Read after the write: a copy that becomes ready in between looks for this case itself.

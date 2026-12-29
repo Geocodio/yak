@@ -173,6 +173,25 @@ test('a case is set up from the saved data each time, on both sides', function (
     $this->actingAs(User::factory()->create())->postJson('/reviews/acme/widgets/7/app/case', ['set' => $set->id, 'key' => 'case-1', 'side' => 'head'])->assertConflict();
 });
 
+test('a copy that a person used before it had cases starts over on the same commit for its first case', function (): void {
+    $copy = ReviewCopy::factory()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id]);
+    runReviewCopyJob($copy, 'start');
+    $this->actingAs($this->person)->get('/reviews/acme/widgets/7/app/frame')->assertRedirect();
+
+    $set = ReviewCaseSet::factory()->ready()->create(['repository_id' => $this->repository->id]);
+    app(ReviewCasePicking::class)->showIn($set);
+    expect($copy->refresh()->status)->toBe(DeploymentStatus::Running)->and($copy->review_state)->not->toHaveKey('case');
+
+    $this->pullRequest = array_replace_recursive($this->pullRequest, ['head' => ['sha' => str_repeat('c', 40)]]);
+    $this->postJson('/reviews/acme/widgets/7/app/case', ['set' => $set->id, 'key' => 'case-1', 'side' => 'head'])->assertJsonPath('copies.head.state', 'starting');
+    runReviewCopyJob($copy, 'restart');
+
+    expect($copy->current_commit_sha)->toBe(REVIEW_HEAD)
+        ->and(implode("\n", $this->ran))->toContain("incus delete --force {$copy->container_name}")
+        ->and(array_column($this->caseRuns, 'action'))->toBe(['save', 'prepare']);
+    $this->getJson('/reviews/acme/widgets/7/app')->assertJsonPath('copies.head.shown.status', 'ready')->assertJsonPath('copies.head.hasNewCommits', true);
+});
+
 test('data that cannot go back is never saved as the start of the next cases', function (): void {
     $set = ReviewCaseSet::factory()->ready()->create(['repository_id' => $this->repository->id]);
     $saved = ['hash' => 'of the first way to save', 'restore' => 'cp first db'];

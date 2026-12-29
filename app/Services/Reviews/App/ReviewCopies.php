@@ -96,10 +96,10 @@ class ReviewCopies
         });
     }
 
-    /** A new copy in the place of this one: for new commits, and to try again. */
-    public function restart(ReviewCopy $copy): void
+    /** A new copy in the place of this one: for new commits, to try again, and with `$keepsCommit` for clean data. */
+    public function restart(ReviewCopy $copy, bool $keepsCommit = false): void
     {
-        $this->move($copy, DeploymentStatus::Pending, ['failure_reason' => null, 'last_accessed_at' => now(), 'review_state' => null, 'current_commit_sha' => null]);
+        $this->move($copy, DeploymentStatus::Pending, ['failure_reason' => null, 'last_accessed_at' => now(), 'review_state' => null, 'current_commit_sha' => $keepsCommit ? $copy->current_commit_sha : null]);
         RunReviewCopyJob::dispatch($copy->id, 'restart');
     }
 
