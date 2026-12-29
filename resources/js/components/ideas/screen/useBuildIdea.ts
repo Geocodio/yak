@@ -9,8 +9,8 @@ import type { SharedFile, ThreadPageData } from '@/types/threads';
 import { filesNamedIn, requestsOf } from './ideaScreen';
 
 /** Opens the New thread form with the text of a request and the files it names. Nothing starts by itself, and a private idea gives a private thread. */
-export function openBuildForm(text: string, isPrivate: boolean, files: SharedFile[]): void {
-    openNewThread({ prompt: text, mode: 'fix', idea: { isPrivate, files: filesNamedIn(text, files) } });
+export function openBuildForm(text: string, request: SharedFile, { thread, sharedFiles }: Pick<ThreadPageData, 'thread' | 'sharedFiles'>): void {
+    openNewThread({ prompt: text, mode: 'fix', idea: { id: thread.id, request: request.name, isPrivate: thread.visibility === 'private', files: filesNamedIn(text, sharedFiles) } });
 }
 
 /** "Build it": the form when there is one text, else the step that asks for the text or lists the builds. */
@@ -30,7 +30,7 @@ export function useBuildIdea(onPickNeeded: () => void): { build: () => void; isP
         setIsPending(true);
         fetch(raw.url({ publicId: file.id }, { query: { source: 1, version: currentVersion(file) } }))
             .then((response) => (response.ok ? response.text() : Promise.reject(new Error(String(response.status)))))
-            .then((text) => openBuildForm(text, thread.visibility === 'private', sharedFiles))
+            .then((text) => openBuildForm(text, file, { thread, sharedFiles }))
             .catch(() => toast.error('Could not load the text of this idea. Try again.'))
             .finally(() => setIsPending(false));
     };

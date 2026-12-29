@@ -169,6 +169,8 @@ use Illuminate\Support\Str;
  * @property bool $has_public_repo_limits
  * @property bool $holds_text_of_another_thread Claude wrote its first request in another thread, or it goes on from a thread that may hold private text.
  * @property bool $is_idea
+ * @property int|null $idea_thread_id the idea that this thread builds, when a person started it from the text of one
+ * @property string|null $idea_request the file of that text, such as `build.md`
  * @property CarbonImmutable|null $idea_let_go_at
  * @property CarbonImmutable|null $idea_rested_at since when it rests; kept after its day came until somebody opens it or writes in it
  * @property int|null $idea_rested_by_user_id

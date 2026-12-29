@@ -33,10 +33,11 @@ import { RUN_KIND, useRunFailure, useRunOutcome, useThreadRun } from '@/componen
 import { ThreadLifecycleStrip } from '@/components/threads/actions/ThreadLifecycleStrip';
 import { cancel, reopen, requestReview, show } from '@/routes/threads';
 import { IdeaRequestDialog } from '@/components/ideas/screen/IdeaRequestDialog';
+import { BuildDot, IdeaBuildsButton, UNSEEN_BUILD } from '@/components/ideas/screen/IdeaBuilds';
+import { requestsOf, unbuiltRequests } from '@/components/ideas/screen/ideaScreen';
 import { useBuildIdea } from '@/components/ideas/screen/useBuildIdea';
 import { home, ideas } from '@/routes';
 import { RestDialog } from '@/components/ideas/RestDialog';
-import type { IdeaRest } from '@/types/ideas';
 import type { ClosedInfo } from '@/types/redesign';
 import { update as updateTitle } from '@/routes/threads/title';
 import { ThreadPresence } from '@/components/threads/people/ThreadPresence';
@@ -50,7 +51,7 @@ import { focusOf, viewsOf } from '@/threads/panels/review/reviewTab';
 import type { Panel, PanelProps } from '@/threads/panels';
 import { ALLOWED_GROUP_ID, AllowedSheet, allowedMenuItem, useAllowedInThread } from '@/components/threads/holds/AllowedInThread';
 import type { PersonRef } from '@/types/people';
-import type { ThreadPageData } from '@/types/threads';
+import type { SharedFile, ThreadIdea, ThreadPageData } from '@/types/threads';
 
 type Props = {
     page: Pick<ThreadPageData, 'thread' | 'canDrive' | 'diffTotals' | 'pullRequest' | 'publishWarning' | 'walkthrough' | 'notice' | 'composer' | 'stackParent' | 'request' | 'actions' | 'coOwner' | 'stopped' | 'familyPullRequests' | 'reviews' | 'familyLinearIssues' | 'board' | 'openQuestions' | 'question' | 'hasFailed' | 'isPausedForUpdate' | 'teleport'>;
@@ -267,10 +268,13 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
         return () => window.clearTimeout(timer);
     }, [isRenaming]);
 
-    const { openPullRequestCount = 0, closedInfo = null, idea, hasAsk = false } = usePage<{ hasAsk?: true; openPullRequestCount?: number; closedInfo?: ClosedInfo | null; idea?: { rest: IdeaRest | null } }>().props;
+    const { openPullRequestCount = 0, closedInfo = null, idea, sharedFiles, hasAsk = false } = usePage<{ hasAsk?: true; openPullRequestCount?: number; closedInfo?: ClosedInfo | null; idea?: ThreadIdea; sharedFiles: SharedFile[] }>().props;
     const [ideaGoal, setIdeaGoal] = useState<'ticket' | 'build' | null>(null);
     const { build, isPending: isOpeningBuild } = useBuildIdea(() => setIdeaGoal('build'));
     const canUseIdea = isIdea && hasIdeaPage && canDrive && isOpen;
+    const builds = idea?.builds ?? [];
+    const requests = requestsOf(sharedFiles);
+    const isAllBuilt = requests.length > 0 && unbuiltRequests(requests, builds).length === 0;
     const [isPickingRest, setIsPickingRest] = useState(false);
     const closeConfirm = closeThreadConfirm(subThreadCount, openPullRequestCount);
     // The count is not part of the page load; it comes when the person asks to close.
@@ -281,9 +285,10 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     const isRecording = walkthrough?.isRecording ?? false;
     const menuGroups: MenuItemSpec[][] = [
         [
+            ...(isIdea && !isDesktop ? builds.map(({ key, id, title, text, tone }) => ({ key: `idea-build-${key}`, label: countedLabel(title ?? UNSEEN_BUILD, text), icon: <BuildDot tone={tone} />, disabled: id === null, onSelect: () => id !== null && router.visit(show.url(id)), testId: `thread-menu-idea-build-${key}` })) : []),
             ...(canUseIdea && !isDesktop ? [
                 { key: 'idea-ticket', label: 'Linear ticket', icon: <SquareCheck size={14} />, onSelect: () => setIdeaGoal('ticket'), testId: 'thread-menu-idea-ticket' },
-                { key: 'idea-build', label: 'Build it', icon: <Hammer size={14} />, onSelect: build, testId: 'thread-menu-idea-build' },
+                { key: 'idea-build', label: isAllBuilt ? 'Build again' : 'Build it', icon: <Hammer size={14} />, onSelect: build, testId: 'thread-menu-idea-build' },
             ] : []),
             // A phone has a tab for each view, and an idea opens what else there is from its talk.
             ...(isDesktop && !isIdea ? others.map((view) => {
@@ -436,10 +441,11 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                         {isIdea && isDesktop && <VisibilityBadge thread={thread} onShare={() => setIsSharing(true)} />}
                         {isIdea && isDesktop && canDrive && <button type="button" onClick={() => setIsPickingRest(true)} className={IDEA_BUTTON} data-testid="idea-rest"><Moon size={13} className="text-muted" aria-hidden />Let it rest</button>}
                         {canUseIdea && isDesktop && (
-                            <>
-                                <button type="button" onClick={() => setIdeaGoal('ticket')} className={IDEA_BUTTON} data-testid="idea-ticket"><SquareCheck size={13} className="text-muted" aria-hidden />Linear ticket</button>
-                                <button type="button" onClick={build} disabled={isOpeningBuild} aria-busy={isOpeningBuild || undefined} className={IDEA_BUTTON} data-testid="idea-build"><Hammer size={13} className="text-muted" aria-hidden />Build it</button>
-                            </>
+                            <button type="button" onClick={() => setIdeaGoal('ticket')} className={IDEA_BUTTON} data-testid="idea-ticket"><SquareCheck size={13} className="text-muted" aria-hidden />Linear ticket</button>
+                        )}
+                        {isIdea && isDesktop && builds.length > 0 && <IdeaBuildsButton builds={builds} onBuildAgain={canUseIdea && isAllBuilt ? build : undefined} className={IDEA_BUTTON} />}
+                        {canUseIdea && isDesktop && !isAllBuilt && (
+                            <button type="button" onClick={build} disabled={isOpeningBuild} aria-busy={isOpeningBuild || undefined} className={IDEA_BUTTON} data-testid="idea-build"><Hammer size={13} className="text-muted" aria-hidden />Build it</button>
                         )}
                         <span ref={menuButton} className="inline-flex">
                             <Menu

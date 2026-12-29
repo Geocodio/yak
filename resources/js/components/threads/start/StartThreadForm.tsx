@@ -34,7 +34,7 @@ import { addedPullRequestLink, startWorkLabel, workNote, workOfPullRequest, type
 import type { OpenWorkList, PickedWork } from '@/types/existing-work';
 import type { LinearTicketText, PickedTicket } from '@/types/linear';
 import type { SharedProps } from '@/types/shared';
-import type { NewThreadPageData, SharedFile } from '@/types/threads';
+import type { IdeaStart, NewThreadPageData } from '@/types/threads';
 
 /** Mirrors `RepositoryMix::ONE_THREAD_EACH`. */
 const ONE_THREAD_EACH = 'Start one thread for each public repo.';
@@ -74,12 +74,12 @@ export function StartThreadForm({
     initialPullRequest,
     isEmbedded = false,
     isSheet = false,
-    ideaFiles,
+    idea,
 }: Omit<NewThreadPageData, 'emailToYakAddress'> & {
     /** Shown in a bottom sheet: the form fills it and Start is a wide button pinned to its bottom. */
     isSheet?: boolean;
-    /** The description is the text of an idea, which may be private: the form neither starts from the draft kept in this browser nor writes to it. These are the files the text names. */
-    ideaFiles?: SharedFile[];
+    /** The description is the text of an idea, which may be private: the form neither starts from the draft kept in this browser nor writes to it. The new thread is a build of it. */
+    idea?: IdeaStart;
     onStarted?: () => void;
     autoFocus?: boolean;
     /** Renders without its own card edge, for a host that already draws one (the New thread dialog). */
@@ -106,7 +106,7 @@ export function StartThreadForm({
 }) {
     const { docs, follows = null } = usePage<SharedProps & { follows?: { id: string; title: string; isPrivate: boolean } | null }>().props;
     const field = useStartField();
-    const isFromIdea = ideaFiles !== undefined;
+    const isFromIdea = idea !== undefined;
     const [firstInitialRepository] = useState(latestInitialRepository);
     /** A second press of "New thread" names another repository or none, and leaves the form as it is. The one of an idea is found in the data, which can arrive later. */
     const initialRepository = isFromIdea ? latestInitialRepository : firstInitialRepository;
@@ -214,7 +214,7 @@ export function StartThreadForm({
      */
     const pendingCaret = useRef<number | null>(null);
     const draft = useAttachmentDraft({ enabled: true, onAdd: (added) => editorRef.current?.insertTokens(added) });
-    const broughtFiles = useIdeaFiles(ideaFiles, (files) => {
+    const broughtFiles = useIdeaFiles(idea?.files, (files) => {
         // The marks of the files go behind the request, so its first words stay the first words of the thread.
         const end = textareaRef.current?.value.length ?? 0;
         textareaRef.current?.setSelectionRange(end, end);
@@ -466,6 +466,7 @@ export function StartThreadForm({
             attachment_refs: draft.refs,
             visibility,
             ...(follows === null ? {} : { follows: follows.id }),
+            ...(idea === undefined ? {} : { idea: idea.id, idea_request: idea.request }),
             ...(ticket === null ? {} : { linear_issue: ticket.ticket.identifier }),
             ...(work === null ? {} : work.pullRequest === null ? { branch: work.branch } : { pull_request: work.pullRequest.number }),
         }));
