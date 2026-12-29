@@ -94,7 +94,8 @@ it('sends the steps the agent reported and the read position from before this vi
 });
 
 it('answers a hidden thread with the unavailable page that says nothing about it', function () {
-    $thread = Thread::factory()->private()->create(['title' => 'Secret plan']);
+    $owner = User::factory()->create();
+    $thread = Thread::factory()->private($owner)->create(['title' => 'Secret plan']);
     $this->actingAs(User::factory()->create());
 
     $response = $this->get(route('threads.show', $thread))->assertForbidden()->assertInertia(fn (Assert $page) => $page
@@ -102,6 +103,7 @@ it('answers a hidden thread with the unavailable page that says nothing about it
 
     expect($response->getContent())->not->toContain('Secret plan');
     $this->getJson(route('threads.show', $thread))->assertNotFound();
+    $this->actingAs($owner)->get(route('threads.show', $thread))->assertOk()->assertInertia(fn (Assert $page) => $page->component('Threads/Show'));
 });
 
 it('opens the full log that the address names, only for entries and runs of this thread', function () {
@@ -155,12 +157,14 @@ it('names who stopped a run and a requester who has no Yak account', function ()
     [$thread, $task] = shownThreadWithTask(['shared_work_started_at' => now()->subHour()]);
     $priya = User::factory()->create(['name' => 'Priya Nair']);
     listedRun($thread, $task, 1, null, ['stopped_by_user_id' => $priya->id], 'Sam Example');
+    listedRun($thread, $task, 2);
 
     $this->actingAs($priya)->get(route('threads.show', $thread))->assertInertia(fn (Assert $page) => $page
         ->where('runs.0.requester.name', 'Sam Example')
         ->where('runs.0.requester.id', null)
         ->where('runs.0.requester.colour', null)
-        ->where('runs.0.stoppedBy.name', 'Priya Nair'));
+        ->where('runs.0.stoppedBy.name', 'Priya Nair')
+        ->where('runs.1.requester', null));
 });
 
 it('builds the people of many runs with a fixed number of queries', function () {

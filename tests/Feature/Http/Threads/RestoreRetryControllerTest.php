@@ -58,6 +58,7 @@ it('refuses and queues nothing', function (array $threadState, string $sentence)
 })->with([
     'nothing to restore' => [[], 'Nothing needs restoring.'],
     'a restore holds the sandbox' => [['blocked_reason' => ThreadBlockReason::RestoreFailed, 'lock_holder' => ThreadLockHolder::Sandbox, 'lock_turn_id' => 'restore'], 'The restore is already running.'],
+    'the sandbox is busy and no restore failed' => [['lock_holder' => ThreadLockHolder::Sandbox, 'lock_turn_id' => 'restore'], 'The restore is already running.'],
     'a closed thread' => [['blocked_reason' => ThreadBlockReason::RestoreFailed, 'status' => 'closed'], 'This thread is closed.'],
     'a computer owns the thread' => [['blocked_reason' => ThreadBlockReason::RestoreFailed, 'owner_side' => 'device'], 'Your computer is working on this thread. Hand it back to Yak before continuing.'],
 ]);

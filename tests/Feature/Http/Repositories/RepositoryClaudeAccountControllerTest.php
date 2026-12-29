@@ -67,6 +67,10 @@ it('shows the accounts section with the own choice, flags a broken account and h
 
     config(['claude-accounts.admin_user_ids' => [$this->user->id]]);
 
-    $this->get($section)->assertInertia(fn (Assert $page) => $page->where('claudeAccounts.routing.canRouteTeamWork', true));
+    UserRepositorySetting::query()->delete();
+
+    $this->get($section)->assertInertia(fn (Assert $page) => $page
+        ->where('claudeAccounts.routing.canRouteTeamWork', true)
+        ->where('claudeAccounts.mySetting', ['accountId' => null, 'model' => null, 'effort' => null]));
     $this->get(route('repos.create'))->assertInertia(fn (Assert $page) => $page->missing('claudeAccounts'));
 });

@@ -57,6 +57,10 @@ it('refuses a share link that does not fit', function () {
             ->assertCookieMissing('yak_share_session');
     }
 
+    // A preview cookie does not rescue a wrong link.
+    $this->withUnencryptedCookie(PreviewAccess::COOKIE_NAME, previewCookie('share.yak.example.com'));
+    visitSharedPreview('/_share/bogus/dashboard')->assertUnauthorized();
+
     $this->travel(7)->days();
     $this->travel(1)->seconds();
 
@@ -70,12 +74,14 @@ it('stops honouring the share cookie when the link expires or is revoked', funct
 
     $this->travel(7)->days();
     visitSharedPreview('/', $cookie)->assertOk();
+    visitSharedPreview('/', 'forged')->assertRedirectContains('/deployments/auth-bounce');
 
     $this->travel(1)->seconds();
     visitSharedPreview('/', $cookie)->assertRedirectContains('/deployments/auth-bounce');
 
     $token = app(DeploymentShareTokens::class)->mint($deployment, expiresInDays: 7);
     $fresh = app(DeploymentShareTokens::class)->cookieValue($deployment);
+    visitSharedPreview('/', $fresh)->assertOk();
     app(DeploymentShareTokens::class)->revoke($deployment);
 
     visitSharedPreview('/', $fresh)->assertRedirectContains('/deployments/auth-bounce');

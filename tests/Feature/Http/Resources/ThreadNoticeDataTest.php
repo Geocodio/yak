@@ -197,7 +197,7 @@ it('scrubs build credentials of every repository and token patterns from restore
 it('counts only healthy waiters ahead in the queue for an account', function (): void {
     $account = ClaudeAccount::factory()->system()->create(['name' => 'Team']);
     $body = fn (int $position): string => "Team is running its maximum number of turns. You are number {$position} in line. Yak starts this one as soon as a slot frees up. Your message is saved and nothing needs doing.";
-    threadWaitingForAccount($account, ['status' => ThreadStatus::Closed]);
+    $closed = threadWaitingForAccount($account, ['status' => ThreadStatus::Closed]);
     $first = threadWaitingForAccount($account);
 
     expect(ThreadNoticeData::for($first)['body'])->toBe($body(1));
@@ -211,7 +211,8 @@ it('counts only healthy waiters ahead in the queue for an account', function ():
     $second->forceFill(['blocked_reason' => ThreadBlockReason::UsageLimit])->save();
 
     expect(ThreadNoticeData::for($third->fresh())['body'])->toBe($body(1))
-        ->and(ThreadNoticeData::for($second->fresh())['body'])->not->toContain('in line');
+        // A waiter that is not healthy itself gets no place in line.
+        ->and(ThreadNoticeData::for($closed)['body'])->toStartWith('Team is running its maximum number of turns.')->not->toContain('in line');
 });
 
 it('shows the queue and the running turns of an account, and names a private thread to nobody else', function (): void {

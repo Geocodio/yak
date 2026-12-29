@@ -162,8 +162,7 @@ it('stops before changing anything when claude is not installed', function () {
 
     expect($result->exitCode())->toBe(1)
         ->and($result->errorOutput())->toContain('Claude Code is not installed. Install it first: https://code.claude.com/docs/en/setup')
-        ->and(File::allFiles($this->sandbox . '/home', true))->toBe([])
-        ->and(File::directories($this->sandbox . '/home'))->toBe([]);
+        ->and(array_values(array_diff(scandir($this->sandbox . '/home'), ['.', '..'])))->toBe([]);
 });
 
 it('stops when the plugin cannot be installed', function () {

@@ -56,6 +56,7 @@ it('saves the account as checking and leaves the key check to an encrypted job',
         ->assertSessionHas('success', 'Account added. Yak is checking the key.');
 
     Process::assertNothingRan();
+    Http::assertNothingSent();
     $account = ClaudeAccount::query()->sole();
     expect($account->status)->toBe(ClaudeAccountStatus::Checking)
         ->and($account->validated_at)->toBeNull()
@@ -277,6 +278,16 @@ it('moves the default to the updated account and can take it away', function () 
     expect($second->fresh()->is_default)->toBeFalse()->and($first->fresh()->is_default)->toBeFalse();
 });
 
+it('lets an admin move the shared default', function () {
+    $first = ClaudeAccount::factory()->system()->default()->create();
+    $second = ClaudeAccount::factory()->system()->create();
+    $this->actingAs(User::factory()->admin()->create());
+
+    $this->patch(route('settings.claude-accounts.update', $second), ['is_default' => true])->assertRedirect();
+
+    expect(ClaudeAccount::globalSystemAccount()?->id)->toBe($second->id)->and($first->fresh()->is_default)->toBeFalse();
+});
+
 it('removes an account in a job', function () {
     Queue::fake();
     $account = ClaudeAccount::factory()->for($this->user, 'owner')->create();
@@ -313,10 +324,10 @@ it('forbids changes to the account of another person and, for members, to shared
 
     foreach ([$theirs, $shared] as $account) {
         $this->post(route('settings.claude-accounts.rotate', $account), ['secret' => HTTP_NEW_CLAUDE_SECRET])->assertForbidden();
-        $this->patch(route('settings.claude-accounts.update', $account), ['name' => 'x'])->assertForbidden();
+        $this->patch(route('settings.claude-accounts.update', $account), ['name' => 'x', 'is_default' => true])->assertForbidden();
         $this->delete(route('settings.claude-accounts.destroy', $account))->assertForbidden();
     }
 
-    expect($theirs->fresh()->name)->toBe('Theirs')->and($shared->fresh()->name)->toBe('Shared');
+    expect($theirs->fresh()->name)->toBe('Theirs')->and($shared->fresh()->name)->toBe('Shared')->and($shared->fresh()->is_default)->toBeFalse();
     Queue::assertNothingPushed();
 });

@@ -37,6 +37,10 @@ it('is idle on an open thread without a turn', function (): void {
 });
 
 it('measures the active session against the window of each model and family', function (): void {
+    // The shipped windows.
+    expect(ThreadComposerData::for(Thread::factory()->create(), null)['contextWindows'])
+        ->toMatchArray(['default' => 200_000, 'claude-sonnet-5-6' => 1_000_000, 'sonnet' => 1_000_000, 'opus' => 1_000_000]);
+
     config(['claude-accounts.default_context_window' => 123_000, 'claude-accounts.context_windows' => ['claude-sonnet-5-6' => 1_000_000]]);
     $thread = Thread::factory()->create();
     ThreadSession::factory()->create(['thread_id' => $thread->id, 'context_usage' => ['input' => 10, 'cacheRead' => 150, 'cacheCreation' => 40]]);
