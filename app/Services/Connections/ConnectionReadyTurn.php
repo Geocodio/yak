@@ -3,8 +3,10 @@
 namespace App\Services\Connections;
 
 use App\DataTransferObjects\TurnSpeaker;
+use App\Enums\TaskRunKind;
 use App\Models\Connection;
 use App\Models\PendingSteeringMessage;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadComment;
 use App\Models\ThreadConnectionRequest;
@@ -162,15 +164,24 @@ class ConnectionReadyTurn
     /**
      * Whether the turn after a merge may use the accounts of this person: they may still write in the thread, they asked
      * for its last turn, and nobody else asked or commented in it or its sub-threads. The work that is left can come from
-     * anybody who did. A turn that Yak started by itself can hold what others wrote, so after one nobody's accounts are used.
+     * anybody who did. An event on a pull request and a note of Yak can hold what others wrote, so after one nobody's
+     * accounts are used.
      */
     public function mayContinueAs(User $person, Thread $thread): bool
     {
+        $familyIds = $this->everyone->familyIds($thread);
+
         return $this->threadAccess->canDrive($person, $thread)
             && $this->requesters->ofLastTurn($thread)?->id === $person->id
             && $this->everyone->everyoneWhoAskedIn($thread)->every(fn (array $requester): bool => $requester['user']?->id === $person->id)
-            && ThreadComment::query()->whereIn('thread_id', $this->everyone->familyIds($thread))
+            && ThreadComment::query()->whereIn('thread_id', $familyIds)
                 ->where(fn (Builder $comment) => $comment->whereNull('author_user_id')->orWhere('author_user_id', '!=', $person->id))
+                ->doesntExist()
+            && TaskRun::query()->withoutGlobalScopes()->whereIn('thread_id', $familyIds)
+                ->where(fn (Builder $run) => $run
+                    ->where('kind', TaskRunKind::RepositoryEvent)
+                    ->orWhereNotNull('yak_notes')
+                    ->orWhereIn('id', ThreadTurnMessage::query()->select('task_run_id')->whereIn('source', PendingSteeringMessage::YAK_SOURCES)))
                 ->doesntExist();
     }
 
