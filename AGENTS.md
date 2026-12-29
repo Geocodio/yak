@@ -181,8 +181,9 @@ This project has domain-specific skills available. You MUST activate the relevan
 
 </laravel-boost-guidelines>
 
-# Running tests
+# Tests
 
+- Read `tests/README.md` before you write or change a test: the rules, the tools that measure tests, and how to rewrite an area.
 - Run only the tests that cover your change, by file or `--filter`. CI runs the whole suite: it takes too long to run for every commit.
 
 # Private threads

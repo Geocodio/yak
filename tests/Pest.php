@@ -129,6 +129,7 @@ pest()->extend(TestCase::class)
 // Rewritten areas start each test at one moment, never sleep and never reach the network. See tests/README.md.
 pest()
     ->beforeEach(function (): void {
+        $this->processorSecondsAtStart = processorSeconds();
         freezeTestClock();
         Http::swap(new StrictHttpFactory);
         Sleep::fake(syncWithCarbon: true);
@@ -137,12 +138,16 @@ pest()
         $http = Http::getFacadeRoot();
         expect($http instanceof StrictHttpFactory ? $http->unanswered->getArrayCopy() : ['the HTTP client was swapped'])
             ->toBe([], 'The code sent requests that have no fake answer. Add them to Http::fake().');
+        if (getenv('CI') !== false) {
+            failSlowTest(processorSeconds() - $this->processorSecondsAtStart);
+        }
     })
     ->in(...rewrittenTestFolders('Feature'));
 
 // Unit tests have no app to clean up after them, and the next test of the process can be of an area that needs the real clock.
 pest()
     ->beforeEach(function (): void {
+        $this->processorSecondsAtStart = processorSeconds();
         freezeTestClock();
         Sleep::fake(syncWithCarbon: true);
     })
@@ -150,6 +155,9 @@ pest()
         Sleep::fake(false);
         Carbon::setTestNow();
         CarbonImmutable::setTestNow();
+        if (getenv('CI') !== false) {
+            failSlowTest(processorSeconds() - $this->processorSecondsAtStart);
+        }
     })
     ->in(...rewrittenTestFolders('Unit'));
 
