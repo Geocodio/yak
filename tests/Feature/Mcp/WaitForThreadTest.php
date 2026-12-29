@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
 use Laravel\Mcp\Request;
+use Ramsey\Uuid\Uuid;
 
 require_once __DIR__ . '/../../Support/ThreadTurnHelpers.php';
 require_once __DIR__ . '/../../Support/ConnectionHelpers.php';
@@ -35,9 +36,16 @@ function mcpWaitTarget(): array
     return [$target, TaskRun::factory()->create(['thread_id' => $target->id, 'turn_state' => TurnState::Running])];
 }
 
+/** The call id column is a UUID on MariaDB, so each readable name stands for one. */
+function mcpWaitCallId(string $name): string
+{
+    return Uuid::uuid5(Uuid::NAMESPACE_OID, $name)->toString();
+}
+
 /** Routes the call as the runner's call and marks it pending, as the runner does with a pending result. */
 function mcpWaitCall(Thread $waiter, Thread $target, string $callId = 'call-1', bool $isMarkedPending = true): YakToolResult
 {
+    $callId = mcpWaitCallId($callId);
     DB::table('thread_tool_calls')->insertOrIgnore(['thread_id' => $waiter->id, 'call_id' => $callId, 'generation' => $waiter->runner_generation, 'tool' => 'wait_for_thread', 'created_at' => now(), 'updated_at' => now()]);
 
     $result = app(YakToolRouter::class)->handle($waiter, new YakToolCall($callId, 'wait_for_thread', ['thread' => $target->public_id]));
@@ -103,7 +111,7 @@ it('stores the wait of a thread, keeps one job chain going and answers once when
     $pass();
     $pass();
 
-    $answers = mcpWaitAnswers($waiter)['call-1'];
+    $answers = mcpWaitAnswers($waiter)[mcpWaitCallId('call-1')];
     expect($answers)->toHaveCount(1)->and($answers[0])->toContain('finished a turn', 'Fixed the login bug.');
     Queue::assertPushed(AnswerThreadWaitsJob::class, 2);
 });
@@ -125,15 +133,15 @@ it('answers each open wait for its own reason: a question, a clarification round
     app()->call([new AnswerThreadWaitsJob, 'handle']);
 
     $answers = mcpWaitAnswers($waiter);
-    expect(array_keys($answers))->toEqualCanonicalizing(['question', 'round', 'hidden'])
-        ->and($answers['question'][0])->toContain('asked a question', 'Which branch?')
-        ->and($answers['round'][0])->toContain('asked a question', 'Which scope?')
-        ->and($answers['hidden'][0])->toContain('There is no thread with that id that you may read')->not->toContain('finished a turn');
+    expect(array_keys($answers))->toEqualCanonicalizing(array_map(mcpWaitCallId(...), ['question', 'round', 'hidden']))
+        ->and($answers[mcpWaitCallId('question')][0])->toContain('asked a question', 'Which branch?')
+        ->and($answers[mcpWaitCallId('round')][0])->toContain('asked a question', 'Which scope?')
+        ->and($answers[mcpWaitCallId('hidden')][0])->toContain('There is no thread with that id that you may read')->not->toContain('finished a turn');
 
     $this->travel(91)->seconds();
     app()->call([new AnswerThreadWaitsJob, 'handle']);
 
-    expect(mcpWaitAnswers($waiter)['busy'][0])->toContain('Still running. Call wait_for_thread again');
+    expect(mcpWaitAnswers($waiter)[mcpWaitCallId('busy')][0])->toContain('Still running. Call wait_for_thread again');
 });
 
 it('refuses to wait for itself, for a thread that waits on the caller and for a thread the caller may not read', function () {
@@ -147,7 +155,7 @@ it('refuses to wait for itself, for a thread that waits on the caller and for a 
 
     // A wait of the target that ran out long ago does not block a new one the other way.
     mcpWaitCall($target, $waiter, 'stale', isMarkedPending: false);
-    DB::table('thread_tool_calls')->where('call_id', 'stale')->update(['waits_for_thread_id' => $waiter->id, 'wait_snapshot' => 'x', 'wait_until' => now()->subMinute(), 'pending_at' => now()->subMinutes(3)]);
+    DB::table('thread_tool_calls')->where('call_id', mcpWaitCallId('stale'))->update(['waits_for_thread_id' => $waiter->id, 'wait_snapshot' => 'x', 'wait_until' => now()->subMinute(), 'pending_at' => now()->subMinutes(3)]);
     expect(mcpWaitCall($waiter, $target)->isPending)->toBeTrue();
 
     $mutual = mcpWaitCall($target, $waiter, 'mutual');
@@ -219,14 +227,14 @@ it('answers the later waits when answering an earlier one throws', function () {
     $answers->shouldReceive('answer')->twice()->andReturnUsing(function (Thread $thread, string $callId) use (&$answered): void {
         $answered[] = $callId;
 
-        if ($callId === 'first') {
+        if ($callId === mcpWaitCallId('first')) {
             throw new RuntimeException('The broker refused the channel.');
         }
     });
 
     (new AnswerThreadWaitsJob)->handle($answers, app(ActiveRequester::class));
 
-    expect($answered)->toBe(['first', 'second']);
+    expect($answered)->toBe([mcpWaitCallId('first'), mcpWaitCallId('second')]);
 });
 
 it('schedules the answering job once a minute and not every few seconds', function () {

@@ -218,6 +218,8 @@ it('returns the dev server output only to a caller that may read the thread', fu
 
 it('queues one CI fix for a failing pull request, and names the choices when there are several', function () {
     $web = ThreadRepository::factory()->for($this->target)->changes()->withPullRequest(188)->create(['repo' => 'acme/web', 'ci_status' => 'passing']);
+    // A repository that the thread only reads is never fixed, also with a failing pull request.
+    ThreadRepository::factory()->for($this->target)->context()->withPullRequest(77)->create(['repo' => 'acme/docs', 'ci_status' => 'failing']);
 
     [$isError, $text] = prTool(FixCi::class, ['thread' => $this->target->public_id], $this->ana);
 
