@@ -154,8 +154,8 @@ class AskSessions
             ->update(['state' => AskMessageState::Running, 'activity' => null, 'attempts' => $message->attempts + 1, 'is_new_session' => $isNew]) === 1;
 
         // Claude remembers the earlier answers, so this one can hold what they read.
-        if ($isClaimed) {
-            $review !== null || $message->addSensitiveConnections($person->askMessages()->where('id', '<', $message->id)->whereNotNull('sensitive_connection_ids')->get(['id', 'sensitive_connection_ids'])->flatMap(fn (AskMessage $earlier): array => $earlier->sensitive_connection_ids ?? []));
+        if ($isClaimed && $review === null) {
+            $message->addSensitiveConnections($person->askMessages()->where('id', '<', $message->id)->whereNotNull('sensitive_connection_ids')->get(['id', 'sensitive_connection_ids'])->flatMap(fn (AskMessage $earlier): array => $earlier->sensitive_connection_ids ?? []));
         }
 
         if (! $isClaimed) {

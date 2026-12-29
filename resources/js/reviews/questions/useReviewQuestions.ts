@@ -1,0 +1,201 @@
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { isOpen, withGrowth, withProgress, withRead } from '@/ask/progress';
+import { holdChannel } from '@/components/async/useLiveProps';
+import { csrfToken } from '@/lib/csrfToken';
+import { fetchJsonWithRetry } from '@/lib/fetchJsonWithRetry';
+import { show as commentState, store as storeComment } from '@/routes/reviews/comments';
+import { index, store } from '@/routes/reviews/questions';
+import { getEcho } from '@/threads/realtime/echo';
+import { pollWhileVisible } from '@/threads/realtime/pollWhileVisible';
+import type { AskProgress } from '@/types/ask';
+import type { ReviewQuestion, ReviewSpot } from './types';
+
+const POLL_MS = 5_000;
+const SEND_TIMEOUT_MS = 20_000;
+const COMMENT_POLL_MS = 1_000;
+
+/** A question the server does not have yet. */
+export type UnsentQuestion = ReviewSpot & { key: string; question: string; status: 'sending' | 'offline' | 'failed'; error: string | null; insteadOf?: number };
+
+export type ReviewQuestions = {
+    load: 'loading' | 'ready' | 'failed';
+    questions: ReviewQuestion[];
+    unsent: UnsentQuestion[];
+    isOnline: boolean;
+    /** Where this person's drafts of this pull request are kept in the browser. */
+    draftKey: string;
+    ask: (spot: ReviewSpot, question: string) => void;
+    askAgain: (question: ReviewQuestion) => void;
+    sendAgain: (unsent: UnsentQuestion) => void;
+    readAgain: () => void;
+    /** Adds a comment to the pending review on GitHub. Resolves when it is there and throws the reason when it is not. */
+    addToReview: (spot: ReviewSpot, body: string) => Promise<void>;
+};
+
+const newKey = (): string => crypto.randomUUID?.() ?? `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`;
+
+const watchOnline = (listener: () => void): (() => void) => {
+    window.addEventListener('online', listener);
+    window.addEventListener('offline', listener);
+
+    return () => {
+        window.removeEventListener('online', listener);
+        window.removeEventListener('offline', listener);
+    };
+};
+
+async function post<T>(url: string, body: Record<string, unknown>): Promise<T> {
+    const response = await fetch(url, {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrfToken(), 'X-Requested-With': 'XMLHttpRequest' },
+        credentials: 'same-origin',
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+    });
+
+    if (response.ok) {
+        return (await response.json()) as T;
+    }
+
+    if (response.status === 401 || response.status === 419) {
+        throw new Refused('You are logged out. Reload the page and log in again.');
+    }
+
+    if (response.status === 429) {
+        throw new Refused('That was a lot at once. Try again in a minute.');
+    }
+
+    const answer = (await response.json().catch(() => null)) as { errors?: Record<string, string[]> } | null;
+
+    throw new Refused(Object.values(answer?.errors ?? {})[0]?.[0] ?? 'Yak could not take this. Try again.');
+}
+
+class Refused extends Error {}
+
+type CommentRun = { id: number; status: 'pending' | 'done' | 'failed'; message: string | null };
+
+/** The questions of one person about one pull request: read, ask, the growing answer and the comments made of them. */
+export function useReviewQuestions({ repoSlug, number, userId }: { repoSlug: string; number: number; userId: number }): ReviewQuestions {
+    const [load, setLoad] = useState<ReviewQuestions['load']>('loading');
+    const [questions, setQuestions] = useState<ReviewQuestion[]>([]);
+    const [unsent, setUnsent] = useState<UnsentQuestion[]>([]);
+    const isOnline = useSyncExternalStore(watchOnline, () => navigator.onLine);
+    const current = useRef(questions);
+    const waiting = useRef(unsent);
+    const lastEventAt = useRef(0);
+    current.current = questions;
+    waiting.current = unsent;
+    const draftKey = `yak:review-draft:${userId}:${repoSlug}#${number}`;
+
+    const read = useCallback(async (): Promise<void> => {
+        try {
+            const answer = await fetchJsonWithRetry<{ questions: ReviewQuestion[] }>(index.url({ repoSlug, number }));
+            setQuestions((shown) => withRead(shown, answer.questions));
+            setLoad('ready');
+        } catch {
+            // What the page shows already stays; the next event or poll reads again.
+            setLoad((was) => (was === 'ready' ? was : 'failed'));
+        }
+    }, [repoSlug, number]);
+
+    const send = useCallback(
+        async (entry: UnsentQuestion): Promise<void> => {
+            const change = (next: Partial<UnsentQuestion>) => setUnsent((all) => all.map((other) => (other.key === entry.key ? { ...other, ...next } : other)));
+
+            try {
+                const answer = await post<{ question: ReviewQuestion }>(store.url({ repoSlug, number }), { send_key: entry.key, place: entry.place, quote: entry.quote?.slice(0, 2000) ?? null, question: entry.question, instead_of: entry.insteadOf ?? null });
+                setQuestions((shown) => [...shown.filter((other) => other.id !== answer.question.id && other.id !== entry.insteadOf), answer.question]);
+                setUnsent((all) => all.filter((other) => other.key !== entry.key));
+            } catch (failure) {
+                change(failure instanceof Refused ? { status: 'failed', error: failure.message } : { status: 'offline', error: null });
+            }
+        },
+        [repoSlug, number],
+    );
+
+    const start = useCallback(
+        (entry: Omit<UnsentQuestion, 'key' | 'status' | 'error'>): void => {
+            const unsentEntry: UnsentQuestion = { ...entry, key: newKey(), status: 'sending', error: null };
+            setUnsent((all) => [...all, unsentEntry]);
+            void send(unsentEntry);
+        },
+        [send],
+    );
+
+    const sendAgain = useCallback(
+        (entry: UnsentQuestion): void => {
+            setUnsent((all) => all.map((other) => (other.key === entry.key ? { ...other, status: 'sending', error: null } : other)));
+            void send(entry);
+        },
+        [send],
+    );
+
+    // What waited for the connection goes out when it is back.
+    useEffect(() => {
+        if (isOnline) {
+            waiting.current.filter((entry) => entry.status === 'offline').forEach(sendAgain);
+        }
+    }, [isOnline, sendAgain]);
+
+    useEffect(() => {
+        void read();
+        const channel = `user.${userId}`;
+        const apply = ({ messages, needsRead }: { messages: ReviewQuestion[]; needsRead: boolean }) => {
+            lastEventAt.current = Date.now();
+            current.current = messages;
+            setQuestions(messages);
+
+            if (needsRead) {
+                void read();
+            }
+        };
+        const onChanged = (progress: AskProgress) => apply(withProgress(current.current, progress));
+        const onGrew = (growth: { id: number; offset: number; text: string }) => apply(withGrowth(current.current, growth));
+        const onSubscribed = () => void read();
+        const subscription = getEcho()?.private(channel).listen('.pusher:subscription_succeeded', onSubscribed).listen('.review-question.changed', onChanged).listen('.review-question.grew', onGrew);
+        const release = subscription === undefined ? null : holdChannel(channel);
+        const stopPolling = pollWhileVisible(() => {
+            if (current.current.some(isOpen) && Date.now() - lastEventAt.current > POLL_MS) {
+                void read();
+            }
+        }, { intervalMs: POLL_MS });
+
+        return () => {
+            stopPolling();
+            subscription?.stopListening('.pusher:subscription_succeeded', onSubscribed).stopListening('.review-question.changed', onChanged).stopListening('.review-question.grew', onGrew);
+            release?.();
+        };
+    }, [userId, read]);
+
+    const addToReview = useCallback(
+        async (spot: ReviewSpot, body: string): Promise<void> => {
+            let { run } = await post<{ run: CommentRun }>(storeComment.url({ repoSlug, number }), { place: spot.place, quote: spot.quote?.slice(0, 2000) ?? null, body });
+
+            while (run.status === 'pending') {
+                await new Promise((resolve) => setTimeout(resolve, COMMENT_POLL_MS));
+                ({ run } = await fetchJsonWithRetry<{ run: CommentRun }>(commentState.url({ repoSlug, number, run: run.id })));
+            }
+
+            if (run.status === 'failed') {
+                throw new Error(run.message ?? 'Yak could not add the comment. Try again.');
+            }
+        },
+        [repoSlug, number],
+    );
+
+    return {
+        load,
+        questions,
+        unsent,
+        isOnline,
+        draftKey,
+        ask: (spot, question) => start({ ...spot, question }),
+        askAgain: (question) => start({ place: question.place, quote: question.quote, question: question.question, insteadOf: question.id }),
+        sendAgain,
+        readAgain: () => {
+            setLoad('loading');
+            void read();
+        },
+        addToReview,
+    };
+}

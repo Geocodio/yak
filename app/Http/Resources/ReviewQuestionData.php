@@ -23,8 +23,17 @@ final class ReviewQuestionData
             'quote' => $message->review_quote,
             'question' => $message->question,
             'answer' => $message->answer,
-            'answerHtml' => $message->answer === null || $message->state->isOpen() ? null : Markdown::toHtml($message->answer),
+            'answerHtml' => $message->answer === null || $message->state->isOpen() ? null : self::html($message->answer),
             'askedAt' => $message->created_at->toIso8601String(),
         ];
+    }
+
+    /**
+     * Text of an outsider can steer an answer, so it loads nothing and links only to places of the review: an image or a
+     * link to another website could carry code out.
+     */
+    private static function html(string $answer): string
+    {
+        return (string) preg_replace(['~<img\b[^>]*>~i', '~<a (?!href="#)[^>]*>(.*?)</a>~is'], ['', '$1'], Markdown::toHtml($answer));
     }
 }

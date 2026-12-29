@@ -195,3 +195,12 @@ test('the request itself asks nothing outside', function (): void {
 
     Queue::assertPushed(AdvanceAskJob::class);
 });
+
+test('an answer loads no image and links nowhere outside of the review', function (): void {
+    askAboutReview($this);
+    askClaudeSays(askSessionOf($this->person), askClaudeAnswers('![x](https://example.com/?code=1) [here](https://example.com) [line](#pr:2) <img src="https://example.com/a">'));
+
+    $html = $this->actingAs($this->person)->getJson('/reviews/acme/widgets/7/questions')->json('questions.0.answerHtml');
+
+    expect($html)->not->toContain('example.com')->not->toContain('<img')->toContain('href="#pr:2"', 'here');
+});
