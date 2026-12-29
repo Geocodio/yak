@@ -6,14 +6,30 @@ use App\Support\SecretRedactor;
 use Sentry\Breadcrumb;
 use Sentry\Event;
 use Sentry\EventHint;
+use Throwable;
+use WeakMap;
 
 /**
  * Scrubs every free-text part of an outgoing Sentry event with the same redactor the log files use.
+ * Drops an exception that was already sent: Laravel reports a crash and also logs it, and both paths lead here.
  */
 class SentryBeforeSend
 {
-    public static function handle(Event $event, ?EventHint $hint = null): Event
+    /** @var WeakMap<Throwable, true>|null */
+    private static ?WeakMap $sentExceptions = null;
+
+    public static function handle(Event $event, ?EventHint $hint = null): ?Event
     {
+        if ($hint?->exception !== null) {
+            self::$sentExceptions ??= new WeakMap;
+
+            if (isset(self::$sentExceptions[$hint->exception])) {
+                return null;
+            }
+
+            self::$sentExceptions[$hint->exception] = true;
+        }
+
         $event->setMessage(SecretRedactor::redact((string) $event->getMessage()));
         $event->setLogger($event->getLogger() === null ? null : SecretRedactor::redact($event->getLogger()));
 
@@ -28,7 +44,7 @@ class SentryBeforeSend
             }
         }
 
-        $event->setExtra(SecretRedactor::redactArray($event->getExtra()));
+        $event->setExtra(self::scrubLogContext($event->getExtra()));
         $event->setTags(SecretRedactor::redactArray($event->getTags()));
         $event->setRequest(self::scrubRequest($event->getRequest()));
 
@@ -43,7 +59,7 @@ class SentryBeforeSend
                 $breadcrumb->getType(),
                 $breadcrumb->getCategory(),
                 $breadcrumb->getMessage() === null ? null : SecretRedactor::redact($breadcrumb->getMessage()),
-                SecretRedactor::redactArray($breadcrumb->getMetadata()),
+                self::scrubLogContext($breadcrumb->getMetadata()),
                 $breadcrumb->getTimestamp(),
             ),
             $event->getBreadcrumbs(),
@@ -53,6 +69,23 @@ class SentryBeforeSend
     }
 
     private const SENSITIVE_NAME = '/secret|code|password|token|key|signature/i';
+
+    /**
+     * Names an exception object by its class: its public properties would otherwise be sent without redaction.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private static function scrubLogContext(array $data): array
+    {
+        array_walk_recursive($data, function (mixed &$value): void {
+            if ($value instanceof Throwable) {
+                $value = $value::class;
+            }
+        });
+
+        return SecretRedactor::redactArray($data);
+    }
 
     /**
      * Drops credential-bearing headers and cookies and masks sensitive query and body fields.
