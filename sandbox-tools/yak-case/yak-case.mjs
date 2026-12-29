@@ -30,19 +30,31 @@ export function namesIn(output) {
     return Object.fromEntries([...output.matchAll(/^YAK_SET ([\w.-]+)=(.*)$/gm)].map(([, name, value]) => [name, value.trim()]));
 }
 
+/** What a cut never splits: a bearer token with its label, an address with its password, or a word up to a quote or bracket. */
+const WHOLE = /[^\s"'`<>{}[\]]*Bearer\s+[^\s"'`<>{}[\]]+|[^\s"'`<>{}[\]]*:\/\/[^\s/@]+@[^\s"'`<>{}[\]]*|[^\s"'`<>{}[\]]+/g;
+
 /**
- * Cuts a long text to one end and drops the word at the cut. Yak hides secrets after this, and it does not recognize half
- * of one. A word ends at a quote or bracket too, so compact JSON keeps the rest. A password in a web address can hold
- * those, so all of what stands between `://` and `@` goes.
+ * Cuts a long text to one end and drops what lies across the cut. Yak hides secrets after this, and it recognizes one only
+ * when it is complete and its label is there.
  */
 export function cut(text, limit, end = 'start') {
     if (text.length <= limit) {
         return text;
     }
 
-    return end === 'start'
-        ? text.slice(0, limit).replace(/:\/\/[^\s/@]*$/, '').replace(/[^\s"'`<>{}[\]]*$/, '')
-        : text.slice(-limit).replace(/^[^\s/@]*@/, '').replace(/^[^\s"'`<>{}[\]]*/, '');
+    const at = end === 'start' ? limit : text.length - limit;
+
+    for (const { 0: whole, index } of text.matchAll(WHOLE)) {
+        if (index >= at) {
+            break;
+        }
+
+        if (index + whole.length > at) {
+            return end === 'start' ? text.slice(0, index) : text.slice(index + whole.length);
+        }
+    }
+
+    return end === 'start' ? text.slice(0, at) : text.slice(at);
 }
 
 class CaseFailed extends Error {}

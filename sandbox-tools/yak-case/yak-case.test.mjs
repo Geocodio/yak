@@ -33,10 +33,24 @@ test('a long text without spaces keeps what is around the word at the cut', () =
 test('a cut leaves nothing of a long token or of a password in an address', () => {
     const token = 'k'.repeat(1_500);
 
-    assert.equal(cut(`{"auth":"Bearer ${token}"}`, 1_200), '{"auth":"Bearer ');
+    assert.equal(cut(`{"auth":"Bearer ${token}"}`, 1_200), '{"auth":"');
     assert.equal(cut(`{"auth":"Bearer ${token}","id":1}`, 1_200, 'end'), '","id":1}');
     assert.equal(cut('go https://sam:pa"ss{word@example.com/x', 24), 'go ');
     assert.equal(cut('https://sam:pa"ss{word@example.com/x done', 28, 'end'), ' done');
+});
+
+test('a secret is complete with its label or gone, wherever the cut falls', () => {
+    for (const secret of [`Bearer ${'k'.repeat(30)}`, 'https://sam:pa"ss{word@example.com/x']) {
+        const text = `{"a":"b ${secret}","id":1} done`;
+
+        for (let limit = 1; limit < text.length; limit++) {
+            for (const end of ['start', 'end']) {
+                const rest = cut(text, limit, end).replace(secret, '');
+
+                assert.doesNotMatch(rest, /kk|sam|pa"|ss\{|word/, `${end} ${limit}`);
+            }
+        }
+    }
 });
 
 test('the output of a command and of a request never shows half a word where it is cut', async () => {
