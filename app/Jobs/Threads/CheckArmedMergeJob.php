@@ -129,7 +129,7 @@ class CheckArmedMergeJob implements ShouldQueue
             return;
         }
 
-        if ($armed->head_sha === null && ! $row->exists) {
+        if ($armed->head_sha === null && $armed->waits_for_push_from === null && ! $row->exists) {
             $armedMerges->pin($armed, $state['headSha']);
         }
 

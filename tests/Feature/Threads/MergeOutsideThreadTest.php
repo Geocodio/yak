@@ -437,3 +437,12 @@ it('tells a person who may only read the repository when the pull request is rea
 
     expect(checkOutsideMerge()->only('state', 'reason'))->toBe(['state' => 'cancelled', 'reason' => 'ready']);
 });
+
+it('still waits for the push when the row of the pull request is deleted', function () {
+    [$thread, $priya] = outsideMergeWorld();
+    askOutsideMerge($thread, $priya, ['after_push' => true]);
+    ThreadRepository::query()->where('thread_id', $thread->id)->sole()->delete();
+    Http::fake(['api.github.com/graphql' => Http::response(outsideMergeAnswer(['headRefOid' => 'abc123def']))]);
+
+    expect(checkOutsideMerge()->only('thread_repository_id', 'state', 'head_sha'))->toBe(['thread_repository_id' => null, 'state' => 'armed', 'head_sha' => null]);
+});
