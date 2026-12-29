@@ -373,6 +373,10 @@ it('starts a copied sub-thread without data, never with the parent disk', functi
     'the clone fails' => [fn ($test) => $test->incus->failOn = ['volume copy']],
     'the parent holds no copy' => [fn () => DatasetClone::query()->update(['destroyed_at' => now()])],
     'the path is not allowed' => [fn ($test) => $test->dataset->update(['mount_path' => '/etc/yak'])],
+    'the data is withheld' => [function ($test) {
+        $test->dataset->update(['secret_names' => ['DATA_TOKEN']]);
+        $test->repository->update(['github_visibility' => GitHubVisibility::Public]);
+    }],
     'there is no dataset' => [function ($test) {
         DatasetClone::query()->delete();
         $test->dataset->delete();
