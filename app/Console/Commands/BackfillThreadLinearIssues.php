@@ -34,7 +34,7 @@ class BackfillThreadLinearIssues extends Command
                     identifier: (string) ($context['linear_issue_identifier'] ?? ''),
                     title: (string) ($context['title'] ?? ''),
                     url: (string) ($context['linear_issue_url'] ?? ''),
-                ), 'started_thread', null, $this->headSessionId($thread));
+                ), 'started_thread', null, $this->headSessionId($thread), isNew: false);
                 $count += $row->wasRecentlyCreated ? 1 : 0;
             });
 
