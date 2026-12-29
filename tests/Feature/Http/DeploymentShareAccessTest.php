@@ -74,11 +74,12 @@ it('stops honouring the share cookie when the link expires or is revoked', funct
     $this->travel(1)->seconds();
     visitSharedPreview('/', $cookie)->assertRedirectContains('/deployments/auth-bounce');
 
-    app(DeploymentShareTokens::class)->mint($deployment, expiresInDays: 7);
+    $token = app(DeploymentShareTokens::class)->mint($deployment, expiresInDays: 7);
     $fresh = app(DeploymentShareTokens::class)->cookieValue($deployment);
     app(DeploymentShareTokens::class)->revoke($deployment);
 
     visitSharedPreview('/', $fresh)->assertRedirectContains('/deployments/auth-bounce');
+    visitSharedPreview("/_share/{$token}/x")->assertUnauthorized();
 });
 
 it('refuses share credentials and strangers on a private thread', function () {
