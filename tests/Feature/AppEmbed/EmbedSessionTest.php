@@ -154,6 +154,7 @@ it('runs card actions with drive rights', function (string $name, string $method
     ['threads.ci.rerun', 'POST', '/threads/{thread}/ci/rerun', []],
     ['threads.ci.refresh', 'POST', '/threads/{thread}/ci/refresh', []],
     ['threads.usage-limit.check', 'POST', '/threads/{thread}/usage-limit/check', []],
+    ['threads.claude.try-now', 'POST', '/threads/{thread}/claude/try-now', []],
     ['threads.pull-requests.show', 'GET', '/threads/{thread}/pull-requests', []],
 ]);
 

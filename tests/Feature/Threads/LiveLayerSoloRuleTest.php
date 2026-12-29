@@ -119,6 +119,7 @@ it('renders the thread page with the same props as before the live layer', funct
             'secrets',
             'sendRun',
             'settingsStop',
+            'claudeWait',
             'closedInfo',
             'connectionRequests',
             'automationCard',
