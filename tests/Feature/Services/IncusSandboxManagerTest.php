@@ -1314,7 +1314,7 @@ it('names only the variable and the place when setting it fails or hangs', funct
     'hanging' => [hangs(), true],
 ]);
 
-it('wraps a hang before the copy and sends no delete after a copy that hangs', function (string $part) {
+it('wraps a hang and sends no delete to a server that hangs', function (string $part) {
     [$task, $repository] = taskWithCopyOnRunner();
     fakeFailingSandboxStart([$part => hangs()]);
 
@@ -1323,7 +1323,7 @@ it('wraps a hang before the copy and sends no delete after a copy that hangs', f
     expect($exception)->toBeInstanceOf(SandboxNotCreated::class)
         ->and($exception->isTimeout)->toBeTrue();
     Process::assertDidntRun(fn ($process) => str_contains((string) (is_string($process->command) ? $process->command : ''), 'incus delete'));
-})->with(['incus info', 'incus copy']);
+})->with(['incus info', 'incus copy', 'environment.YAK_TEST_TOKEN', 'incus start']);
 
 it('removes the half copy a failed copy left on a runner, and keeps the error when that delete hangs', function (string $part) {
     [$task, $repository] = taskWithCopyOnRunner();

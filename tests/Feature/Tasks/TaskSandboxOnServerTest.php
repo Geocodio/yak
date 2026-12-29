@@ -9,6 +9,7 @@ use App\Jobs\SetupYakJob;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Tasks\TaskActions;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -64,6 +65,16 @@ it('deletes the sandbox on its server when a deploy drain fails a task', functio
     $method->invoke(app(DrainForDeployCommand::class), $task, app(IncusSandboxManager::class), 'drain');
 
     assertDeletedOnRunner($task->id);
+});
+
+it('leaves the sandbox of a cancelled task on a paused server to the cleanup', function (): void {
+    $task = YakTask::factory()->running()->create(['mode' => TaskMode::Review, 'sandbox_host' => 'runner-1']);
+    app(SandboxServers::class)->pause('runner-1');
+
+    app(TaskActions::class)->cancel($task, null, isQuiet: true);
+
+    expect($task->fresh()->status)->toBe(TaskStatus::Cancelled);
+    Process::assertNotRan("incus delete runner-1:task-{$task->id} --force 2>/dev/null");
 });
 
 it('deletes the sandbox on its server when a task is cancelled', function (): void {

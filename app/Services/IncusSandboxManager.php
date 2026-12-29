@@ -203,10 +203,13 @@ class IncusSandboxManager implements SandboxShell
 
             $this->installGlobalGitIgnore($containerName);
         } catch (Throwable $exception) {
-            // Guarded on another server, where a delete that hangs would replace the real error.
-            $server === SandboxReference::LOCAL
-                ? $this->destroy($containerName)
-                : rescue(fn () => $this->destroy($containerName));
+            // Guarded on another server, where a failed delete would replace the real error. One that hangs gets
+            // no delete, which would hang as well: the sweep removes the sandbox later.
+            if ($server === SandboxReference::LOCAL) {
+                $this->destroy($containerName);
+            } elseif (! $this->isTimeout($exception)) {
+                rescue(fn () => $this->destroy($containerName));
+            }
 
             throw $this->creationFailure($server, $containerName, $exception);
         }
@@ -244,9 +247,14 @@ class IncusSandboxManager implements SandboxShell
 
         return new SandboxNotCreated(
             "The sandbox could not be made on {$server}.",
-            isTimeout: $exception instanceof ProcessTimedOutException || ($exception instanceof SandboxNotCreated && $exception->isTimeout),
+            isTimeout: $this->isTimeout($exception),
             previous: $exception,
         );
+    }
+
+    private function isTimeout(Throwable $exception): bool
+    {
+        return $exception instanceof ProcessTimedOutException || ($exception instanceof SandboxNotCreated && $exception->isTimeout);
     }
 
     /**
@@ -767,8 +775,10 @@ SH;
 
         $server = SandboxReference::parse($containerName)->server;
 
+        $servers = app(SandboxServers::class);
+
         // Best effort: a server that does not answer keeps its sandbox until cleanupStale() finds it again.
-        if (! app(SandboxServers::class)->isReachable($server)) {
+        if (! $servers->isReachable($server) || $servers->isPaused($server)) {
             Log::channel('yak')->warning('Skipped destroying a sandbox on a server that does not answer', [
                 'container' => $containerName,
                 'server' => $server,
