@@ -5,6 +5,7 @@ use App\Contracts\AgentRunner;
 use App\DataTransferObjects\AgentRunResult;
 use App\Enums\ConnectionAccess;
 use App\Enums\ConnectionKind;
+use App\Enums\GitHubVisibility;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Jobs\Reviews\PickReviewCasesJob;
@@ -206,6 +207,16 @@ test('shared cases read a Linear issue only when everybody may use Linear, and a
 
     expect($this->agent->calls[0]->prompt)->not->toContain('Secret plan')
         ->and($this->agent->calls[1]->prompt)->toContain('Secret plan');
+});
+
+test('work on a public repository gets no Linear issue', function (): void {
+    $this->repository->update(['github_visibility' => GitHubVisibility::Public, 'sandbox_built_limited' => true]);
+    $this->pullRequest['title'] = 'ABC-12 Totals';
+    $this->mock(IssueFetcher::class)->shouldNotReceive('fetchWithComments');
+
+    pickReviewCases($this, [['name' => 'Right', 'kind' => 'page', 'page' => '/a', 'expect' => ['Total']]], $this->person, 'An empty order');
+
+    expect($this->agent->calls[0]->prompt)->toContain('ABC-12 Totals');
 });
 
 test('a page of another person cannot start a copy', function (): void {

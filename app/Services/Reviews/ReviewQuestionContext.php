@@ -47,7 +47,7 @@ class ReviewQuestionContext
 
         preg_match_all('/\b[A-Z][A-Z0-9]*-\d+\b/', $title . "\n" . $body . "\n" . strtoupper((string) data_get($pullRequest, 'head.ref')), $found);
 
-        foreach ($this->mayReadLinear($person) ? array_slice(array_unique($found[0]), 0, self::ISSUES) : [] as $identifier) {
+        foreach ($this->mayReadLinear($person, $repository) ? array_slice(array_unique($found[0]), 0, self::ISSUES) : [] as $identifier) {
             $issue = $this->issues->fetchWithComments($identifier);
 
             if ($issue !== null) {
@@ -66,10 +66,13 @@ class ReviewQuestionContext
         ];
     }
 
-    /** Yak reads with its own sign-in, so the rule of the Linear connection for who may use it is checked here. */
-    private function mayReadLinear(?User $person): bool
+    /**
+     * Yak reads with its own sign-in, so the rule of the Linear connection for who may use it is checked here. Work on a
+     * public repository gets nothing private, as in a review of it.
+     */
+    private function mayReadLinear(?User $person, Repository $repository): bool
     {
-        return Connection::query()->where('kind', ConnectionKind::Linear)->get()->every(fn (Connection $linear): bool => $this->access->mayUse($person, $linear));
+        return ! $repository->isPublicOnGitHub() && Connection::query()->where('kind', ConnectionKind::Linear)->get()->every(fn (Connection $linear): bool => $this->access->mayUse($person, $linear));
     }
 
     private function yakReview(Repository $repository, int $number): string
