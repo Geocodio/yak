@@ -5,6 +5,7 @@ use App\Contracts\AgentRunner;
 use App\DataTransferObjects\AgentRunResult;
 use App\Enums\ConnectionAccess;
 use App\Enums\ConnectionKind;
+use App\Enums\DeploymentStatus;
 use App\Enums\GitHubVisibility;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
@@ -157,6 +158,21 @@ test('a case is set up from the saved data each time, on both sides', function (
     $this->getJson('/reviews/acme/widgets/7/app')->assertJsonPath('copies.base.shown.status', 'ready')->assertJsonPath('copies.base.shown.expect', []);
 
     $this->actingAs(User::factory()->create())->postJson('/reviews/acme/widgets/7/app/case', ['set' => $set->id, 'key' => 'case-1', 'side' => 'head'])->assertConflict();
+});
+
+test('a case that the person chooses while the copy starts is set up after it', function (): void {
+    $set = ReviewCaseSet::factory()->ready()->create(['repository_id' => $this->repository->id]);
+    $copy = ReviewCopy::factory()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id]);
+    $this->caseAnswers['A long order'] = function () use ($set): array {
+        $this->actingAs($this->person)->postJson('/reviews/acme/widgets/7/app/case', ['set' => $set->id, 'key' => 'case-1', 'side' => 'head'])->assertOk();
+
+        return [];
+    };
+
+    runReviewCopyJob($copy, 'start');
+
+    expect($copy->status)->toBe(DeploymentStatus::Running);
+    Queue::assertPushed(RunReviewCopyJob::class, fn (RunReviewCopyJob $job): bool => $job->copyId === $copy->id && $job->action === 'case');
 });
 
 test('a video of a pull request from outside Yak shows only in Yak', function (): void {

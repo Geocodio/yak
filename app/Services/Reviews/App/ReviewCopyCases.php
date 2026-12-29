@@ -44,7 +44,8 @@ class ReviewCopyCases
     {
         $copy->putState(['case' => ['set' => $set->id, 'key' => $key, 'status' => 'setting', 'run' => Str::random(8)]]);
 
-        if ($copy->status === DeploymentStatus::Running) {
+        // Read after the write: a copy that becomes ready in between looks for this case itself.
+        if ($copy->fresh()?->status === DeploymentStatus::Running) {
             RunReviewCopyJob::dispatch($copy->id, 'case');
         }
     }
