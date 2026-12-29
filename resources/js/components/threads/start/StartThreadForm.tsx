@@ -330,6 +330,8 @@ export function StartThreadForm({
         const suggested = repos.find(({ slug }) => slug === pickedTicket.repository)?.slug ?? (repos.length === 1 ? repos[0].slug : '');
         if (pickedTicket.ticket.isTeamPrivate !== false) {
             setPickedVisibility((picked) => (picked === 'team' ? null : picked));
+            // The whole team sees the threads of a project, so that takes a pick after the ticket too.
+            setProject(null);
         }
         form.clearErrors();
         form.setData((data) => ({ ...onRepository(data, suggested), mode: data.mode === 'idea' ? 'fix' : data.mode }));

@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Projects\ProjectLinearController::use
-* @see app/Http/Controllers/Projects/ProjectLinearController.php:26
+* @see app/Http/Controllers/Projects/ProjectLinearController.php:25
 * @route '/projects/linear'
 */
 export const use = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ use.definition = {
 
 /**
 * @see \App\Http\Controllers\Projects\ProjectLinearController::use
-* @see app/Http/Controllers/Projects/ProjectLinearController.php:26
+* @see app/Http/Controllers/Projects/ProjectLinearController.php:25
 * @route '/projects/linear'
 */
 use.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ use.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Projects\ProjectLinearController::use
-* @see app/Http/Controllers/Projects/ProjectLinearController.php:26
+* @see app/Http/Controllers/Projects/ProjectLinearController.php:25
 * @route '/projects/linear'
 */
 use.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -35,7 +35,7 @@ use.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\Projects\ProjectLinearController::retry
-* @see app/Http/Controllers/Projects/ProjectLinearController.php:61
+* @see app/Http/Controllers/Projects/ProjectLinearController.php:60
 * @route '/projects/linear/retry'
 */
 export const retry = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -50,7 +50,7 @@ retry.definition = {
 
 /**
 * @see \App\Http\Controllers\Projects\ProjectLinearController::retry
-* @see app/Http/Controllers/Projects/ProjectLinearController.php:61
+* @see app/Http/Controllers/Projects/ProjectLinearController.php:60
 * @route '/projects/linear/retry'
 */
 retry.url = (options?: RouteQueryOptions) => {
@@ -59,7 +59,7 @@ retry.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Projects\ProjectLinearController::retry
-* @see app/Http/Controllers/Projects/ProjectLinearController.php:61
+* @see app/Http/Controllers/Projects/ProjectLinearController.php:60
 * @route '/projects/linear/retry'
 */
 retry.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -69,7 +69,7 @@ retry.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\Projects\ProjectLinearController::link
-* @see app/Http/Controllers/Projects/ProjectLinearController.php:41
+* @see app/Http/Controllers/Projects/ProjectLinearController.php:40
 * @route '/projects/{project}/linear'
 */
 export const link = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -84,7 +84,7 @@ link.definition = {
 
 /**
 * @see \App\Http\Controllers\Projects\ProjectLinearController::link
-* @see app/Http/Controllers/Projects/ProjectLinearController.php:41
+* @see app/Http/Controllers/Projects/ProjectLinearController.php:40
 * @route '/projects/{project}/linear'
 */
 link.url = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -117,7 +117,7 @@ link.url = (args: { project: string | { public_id: string } } | [project: string
 
 /**
 * @see \App\Http\Controllers\Projects\ProjectLinearController::link
-* @see app/Http/Controllers/Projects/ProjectLinearController.php:41
+* @see app/Http/Controllers/Projects/ProjectLinearController.php:40
 * @route '/projects/{project}/linear'
 */
 link.put = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -127,7 +127,7 @@ link.put = (args: { project: string | { public_id: string } } | [project: string
 
 /**
 * @see \App\Http\Controllers\Projects\ProjectLinearController::unlink
-* @see app/Http/Controllers/Projects/ProjectLinearController.php:53
+* @see app/Http/Controllers/Projects/ProjectLinearController.php:52
 * @route '/projects/{project}/linear'
 */
 export const unlink = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -142,7 +142,7 @@ unlink.definition = {
 
 /**
 * @see \App\Http\Controllers\Projects\ProjectLinearController::unlink
-* @see app/Http/Controllers/Projects/ProjectLinearController.php:53
+* @see app/Http/Controllers/Projects/ProjectLinearController.php:52
 * @route '/projects/{project}/linear'
 */
 unlink.url = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -175,7 +175,7 @@ unlink.url = (args: { project: string | { public_id: string } } | [project: stri
 
 /**
 * @see \App\Http\Controllers\Projects\ProjectLinearController::unlink
-* @see app/Http/Controllers/Projects/ProjectLinearController.php:53
+* @see app/Http/Controllers/Projects/ProjectLinearController.php:52
 * @route '/projects/{project}/linear'
 */
 unlink.delete = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({

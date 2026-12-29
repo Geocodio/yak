@@ -169,7 +169,7 @@ undoBatch.post = (args: { batch: string | number } | [batch: string | number ] |
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::update
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:39
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:40
 * @route '/threads/{thread}/project'
 */
 export const update = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -184,7 +184,7 @@ update.definition = {
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::update
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:39
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:40
 * @route '/threads/{thread}/project'
 */
 update.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -217,7 +217,7 @@ update.url = (args: { thread: string | { public_id: string } } | [thread: string
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::update
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:39
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:40
 * @route '/threads/{thread}/project'
 */
 update.put = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -227,7 +227,7 @@ update.put = (args: { thread: string | { public_id: string } } | [thread: string
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::make
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:58
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:59
 * @route '/threads/{thread}/project'
 */
 export const make = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -242,7 +242,7 @@ make.definition = {
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::make
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:58
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:59
 * @route '/threads/{thread}/project'
 */
 make.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -275,7 +275,7 @@ make.url = (args: { thread: string | { public_id: string } } | [thread: string |
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::make
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:58
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:59
 * @route '/threads/{thread}/project'
 */
 make.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
