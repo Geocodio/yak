@@ -114,7 +114,7 @@ class ArmedMergeController extends Controller
 
     private function openOf(ThreadRepository $row): ArmedMerge
     {
-        return ArmedMerge::query()->open()->where('thread_repository_id', $row->id)->latest('id')->first() ?? abort(404);
+        return ArmedMerge::query()->open()->ofPullRequest($row)->latest('id')->first() ?? abort(404);
     }
 
     private function outside(Thread $thread, int $id): ArmedMerge

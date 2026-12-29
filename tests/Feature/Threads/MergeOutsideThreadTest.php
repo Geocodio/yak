@@ -224,7 +224,8 @@ it('ends every waiting merge when somebody cancels in the thread of the pull req
     $row = ThreadRepository::query()->where('thread_id', $thread->id)->sole();
     app(ArmedMerges::class)->arm($thread, $row, $priya, 'abc123def', 'squash', 'menu');
     app(ArmedMerges::class)->arm(Thread::factory()->create(), $row, User::factory()->create(), 'abc123def', 'squash', 'thread');
-    expect(ArmedMerge::query()->open()->count())->toBe(2);
+    app(ArmedMerges::class)->arm(Thread::factory()->create(), ArmedMerge::rowWithoutThread('acme/api', 598), User::factory()->create(), null, 'squash', 'thread');
+    expect(ArmedMerge::query()->open()->count())->toBe(3);
 
     $isByTool
         ? askOutsideMerge($thread, $priya, ['cancel' => true])
