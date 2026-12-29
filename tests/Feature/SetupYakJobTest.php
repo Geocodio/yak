@@ -527,8 +527,11 @@ test('a hard-killed retry fails outright once the agent already ran for this tas
         'source' => 'dashboard',
     ]);
 
+    $job = new SetupYakJob($task);
+
     // Simulate a previous attempt that reached the agent before a worker
     // timeout/SIGKILL/OOM hard-killed it without ever calling failed().
+    $this->travel(1)->minutes();
     TaskLogger::info($task, 'Starting Claude agent');
 
     $fake = new FakeAgentRunner;
@@ -536,7 +539,6 @@ test('a hard-killed retry fails outright once the agent already ran for this tas
     $fakeSandbox = new FakeSandboxManager;
     $this->app->instance(IncusSandboxManager::class, $fakeSandbox);
 
-    $job = new SetupYakJob($task);
     $job->job = new class
     {
         public function attempts(): int

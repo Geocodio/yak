@@ -67,14 +67,14 @@ it('deletes the sandbox on its server when a deploy drain fails a task', functio
     assertDeletedOnRunner($task->id);
 });
 
-it('leaves the sandbox of a cancelled task on a paused server to the cleanup', function (): void {
+it('waits only a moment for the delete on a paused server', function (): void {
     $task = YakTask::factory()->running()->create(['mode' => TaskMode::Review, 'sandbox_host' => 'runner-1']);
     app(SandboxServers::class)->pause('runner-1');
 
     app(TaskActions::class)->cancel($task, null, isQuiet: true);
 
     expect($task->fresh()->status)->toBe(TaskStatus::Cancelled);
-    Process::assertNotRan("incus delete runner-1:task-{$task->id} --force 2>/dev/null");
+    Process::assertRan(fn ($process): bool => $process->command === "incus delete runner-1:task-{$task->id} --force 2>/dev/null" && $process->timeout === 10);
 });
 
 it('deletes the sandbox on its server when a task is cancelled', function (): void {

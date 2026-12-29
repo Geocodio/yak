@@ -129,6 +129,10 @@ class DeepReviewRunner
             DailyCost::accumulate($result->costUsd);
             app(SandboxServers::class)->waitForAnswer($server);
 
+            if ($task->fresh()?->status === TaskStatus::Cancelled) {
+                throw DeepReviewFailed::of(ReviewFailureKind::Other, 'The review was cancelled.');
+            }
+
             if ($result->isError) {
                 if (TaskStop::isAccountStop($result->stop())) {
                     TaskLogger::info($task, 'Deep review agent run failed', ['error' => $result->failureMessage()]);

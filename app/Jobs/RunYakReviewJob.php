@@ -339,6 +339,10 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                     app(ReviewCheck::class)->complete($this->task, $postedReview);
                 }
 
+                if ($this->isCancelled()) {
+                    return;
+                }
+
                 $this->task->update([
                     'status' => TaskStatus::Success,
                     'completed_at' => now(),
@@ -381,6 +385,13 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             // The review reads files from the sandbox for its comments, so it is not posted without the server.
             app(SandboxServers::class)->waitForAnswer($server);
 
+            // The agent can finish after a cancel, when its server did not take the delete.
+            if ($this->isCancelled()) {
+                app(ReviewCheck::class)->failed($this->task);
+
+                return;
+            }
+
             if ($result->isError) {
                 $this->handleError($result->resultSummary ?: 'Agent returned an error', $result->stop());
 
@@ -420,6 +431,10 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 $recorder->finish();
             }
             $deepSummary = $this->runDeepReview($agent, $repository, $review, $plan, $containerName, $metadata, $promptContext, $startedAt, $readFileAtHead);
+
+            if ($this->isCancelled()) {
+                return;
+            }
 
             $this->task->update([
                 'status' => TaskStatus::Success,
@@ -524,6 +539,11 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         $account = app(ClaudeAccountResolver::class)->routedAccountFor($this->task->repo, ClaudeAccountWork::Reviews)?->standIn();
 
         return $account !== null && ! app(AccountConcurrency::class)->hasRoomForDeepReview($account);
+    }
+
+    private function isCancelled(): bool
+    {
+        return $this->task->fresh()?->status === TaskStatus::Cancelled;
     }
 
     /** What is left of this job for an agent run: the start of the sandbox and an earlier run already used some of it. */

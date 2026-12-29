@@ -1880,6 +1880,8 @@ function expectDeepJobWaitsAgain(array $setup, RunYakReviewJob $job, string $rea
     $task = $setup['task']->fresh();
 
     expect($task->status)->toBe(TaskStatus::Pending)
+        // The run that lost its server counts, unlike a wait.
+        ->and($task->attempts)->toBe(1)
         ->and($task->sandbox_host)->toBeNull()
         ->and($task->error_log)->toBeNull()
         ->and($setup['state']->comments)->toBe([])
@@ -2179,6 +2181,22 @@ it('never puts a cancelled task back in the queue', function (?string $runner, C
     'a busy account' => [null, fn () => new AccountSlotUnavailable('busy')],
 ]);
 
+it('posts nothing for a review that was cancelled while its agent finished', function () {
+    $setup = deepJobSetup(['deepEnabled' => false, 'queueDeep' => false]);
+    $agent = mock(AgentRunner::class);
+    $agent->shouldReceive('run')->once()->andReturnUsing(function () use ($setup): AgentRunResult {
+        YakTask::whereKey($setup['task']->id)->update(['status' => TaskStatus::Cancelled]);
+
+        return deepJobAgentResult('s-fast');
+    });
+    $setup['agent'] = $agent;
+
+    deepJobTry($setup)->assertNotReleased();
+
+    expect($setup['task']->fresh()->status)->toBe(TaskStatus::Cancelled)
+        ->and($setup['state']->reviews)->toBe([]);
+});
+
 /** The agent answers the first review; the callback runs in place of the deep one. */
 function deepJobTryWithDeepAgent(array $setup, Closure $deepAgent): RunYakReviewJob
 {
@@ -2188,6 +2206,19 @@ function deepJobTryWithDeepAgent(array $setup, Closure $deepAgent): RunYakReview
 
     return deepJobTry($setup);
 }
+
+it('posts no deep review for a review that was cancelled while the deep agent finished', function () {
+    $setup = deepJobSetup();
+
+    deepJobTryWithDeepAgent($setup, function () use ($setup): AgentRunResult {
+        YakTask::whereKey($setup['task']->id)->update(['status' => TaskStatus::Cancelled]);
+
+        return deepJobAgentResult('s-deep', summary: deepJobResultJson());
+    })->assertNotReleased();
+
+    expect($setup['task']->fresh()->status)->toBe(TaskStatus::Cancelled)
+        ->and($setup['state']->reviews)->toHaveCount(1);
+});
 
 it('throws the deep answer away when the server is gone before it is posted', function () {
     Sleep::fake();

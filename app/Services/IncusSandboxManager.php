@@ -68,6 +68,8 @@ class IncusSandboxManager implements SandboxShell
     /** Ceiling for `incus delete`, which unwinds ZFS datasets. */
     private const DELETE_TIMEOUT = 300;
 
+    private const PAUSED_DELETE_TIMEOUT = 10;
+
     /** Ceiling for a single readiness probe inside a booting container. */
     private const PROBE_TIMEOUT = 10;
 
@@ -778,7 +780,7 @@ SH;
         $servers = app(SandboxServers::class);
 
         // Best effort: a server that does not answer keeps its sandbox until cleanupStale() finds it again.
-        if (! $servers->isReachable($server) || $servers->isPaused($server)) {
+        if (! $servers->isReachable($server)) {
             Log::channel('yak')->warning('Skipped destroying a sandbox on a server that does not answer', [
                 'container' => $containerName,
                 'server' => $server,
@@ -787,8 +789,9 @@ SH;
             return;
         }
 
-        // Force stop + delete in one shot (ignore errors for already-stopped containers)
-        Process::timeout(self::DELETE_TIMEOUT)->run("incus delete {$containerName} --force 2>/dev/null");
+        // Force stop + delete in one shot (ignore errors for already-stopped containers). Incus on a paused server can
+        // hang, and a person who cancels waits for this. A delete that Incus took goes on after the time limit.
+        Process::timeout($servers->isPaused($server) ? self::PAUSED_DELETE_TIMEOUT : self::DELETE_TIMEOUT)->run("incus delete {$containerName} --force 2>/dev/null");
     }
 
     /**
