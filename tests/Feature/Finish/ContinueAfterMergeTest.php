@@ -18,6 +18,7 @@ use App\Models\Thread;
 use App\Models\ThreadEvent;
 use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
+use App\Services\ThreadBuilder;
 use App\Services\Threads\PullRequests\MergeContinuation;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadSandbox;
@@ -317,9 +318,28 @@ it('goes on after an answer or a note of Yak that reached the running turn after
 
     expect(($this->lines)())->toHaveCount(1);
 })->with([
-    'an answer to a question' => [['source' => 'thread', 'text' => 'Blue', 'answered_questions' => ['questions' => []]]],
+    'an answer to a question' => [['source' => 'thread', 'text' => 'Blue', 'answered_questions' => ThreadBuilder::answeredQuestions(['questions' => []])]],
     'a note of failed checks' => [['source' => 'ci', 'text' => 'CI failed.']],
 ]);
+
+it('waits for a person who cancelled a question in the running turn after the merge', function () {
+    $this->mock(UnpushedCommits::class)->shouldReceive('pushAfterTurn');
+    $turn = recapAsk($this->thread, $this->priya, 'Check the page');
+    ($this->merge)(($this->pullRequest)(7));
+    $this->travel(5)->seconds();
+    ThreadTurnMessage::factory()->create([
+        'task_run_id' => $turn->id,
+        'kind' => TurnMessageKind::Steer,
+        'state' => TurnMessageState::Completed,
+        'source' => 'thread',
+        'text' => 'Cancelled the questions.',
+        'answered_questions' => ThreadBuilder::answeredQuestions(['questions' => [], 'cancelled' => true]),
+    ]);
+
+    finishRecapTurn($this->thread, $turn, 'I stopped.');
+
+    expect(($this->lines)())->toBe([]);
+});
 
 it('waits for a person when the turn that ran at the merge fails', function () {
     $turn = recapAsk($this->thread, $this->priya, 'Check the page');

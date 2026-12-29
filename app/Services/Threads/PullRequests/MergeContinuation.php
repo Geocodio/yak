@@ -68,8 +68,9 @@ class MergeContinuation
 
     /**
      * Whether Yak already went on after this merge, or somebody wrote in the thread after it: what they say comes first. An
-     * answer to a question of Claude lets the turn go on, so it does not count. Nor does a message that waited before the
-     * merge: it keeps its own time, and the prompt row of its turn is empty.
+     * answer to a question of Claude lets the turn go on, so it does not count; a cancelled question tells Claude to stop, so
+     * it does. A message that waited before the merge does not count: it keeps its own time, and the prompt row of its turn
+     * is empty.
      */
     private function alreadyWentOn(Thread $root, ThreadRepository $merged): bool
     {
@@ -80,7 +81,7 @@ class MergeContinuation
                 ->orWhere(fn (Builder $written) => $written
                     ->where('created_at', '>=', $merged->pull_request_closed_at)
                     ->whereNotNull('source')
-                    ->whereNull('answered_questions')
+                    ->where(fn (Builder $answer) => $answer->whereNull('answered_questions')->orWhere('answered_questions->cancelled', true))
                     ->whereNotIn('source', [...PendingSteeringMessage::YAK_SOURCES, ...PendingSteeringMessage::NAMED_SOURCES, TurnSpeaker::SENTRY_SOURCE])
                     ->where(fn (Builder $text) => $text->whereNull('text')->orWhere('text', '!=', ''))))
             ->exists();
