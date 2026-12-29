@@ -6,6 +6,7 @@ use App\Enums\RepositoryRole;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
 use App\Http\Resources\Redesign\ThreadBoardData;
+use App\Http\Resources\ThreadIdeaBuildsData;
 use App\Jobs\StartChildThreadJob;
 use App\Models\Artifact;
 use App\Models\ClaudeAccount;
@@ -145,6 +146,32 @@ it('copies a file that is still in the running sandbox of the parent only', func
 
     expect($copied['missing'])->toBe([])
         ->and(Storage::disk('artifacts')->get(TaskAttachment::query()->withoutGlobalScopes()->findOrFail($copied['attachmentIds'][0])->disk_path))->toBe('<h1>Mockup</h1>');
+});
+
+it('keeps the version of the text that a build got, also when it was saved after the build was asked for', function (): void {
+    ($this->build)(['files' => ['mockup.html', 'build.md']]);
+    $child = Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $this->idea->id)->sole();
+    $this->travel(1)->minutes();
+    $file = ($this->share)('build.md', 'The text');
+    $text = fn (): string => ThreadIdeaBuildsData::for($this->idea, $this->jane)[0]['text'];
+
+    app(BriefFiles::class)->copyTo($child, $this->idea, $child->tasks()->sole());
+    expect($child->refresh()->only('idea_request', 'idea_request_version'))->toBe(['idea_request' => 'build.md', 'idea_request_version' => 1])
+        ->and($text())->not->toContain('changed');
+
+    $file->versions()->create(['version' => 2, 'size_bytes' => 9, 'content_hash' => 'a', 'created_at' => now()]);
+    expect($text())->toContain(', the text changed since');
+});
+
+it('counts a build that names two texts as one of the first, whichever is newer', function (): void {
+    ($this->share)('build-api.md', 'The API');
+    ($this->share)('build-site.md', 'The site');
+    ($this->build)(['files' => ['build-api.md', 'build-site.md']]);
+    $child = Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $this->idea->id)->sole();
+
+    app(BriefFiles::class)->copyTo($child, $this->idea, $child->tasks()->sole());
+
+    expect($child->refresh()->idea_request)->toBe('build-api.md');
 });
 
 it('takes single file names only', function (mixed $files): void {

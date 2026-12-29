@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { WRITE_REQUEST, filesNamedIn, pageDetail, pageName, repositoryIn, requestState, requestsOf, rowFiles, suggestionsOf, writeAgain } from './ideaScreen.ts';
+import { WRITE_REQUEST, filesNamedIn, pageDetail, pageName, repositoryIn, requestState, requestsOf, rowFiles, suggestionsOf, writeAgain, unbuiltRequests } from './ideaScreen.ts';
 
 const file = (name, extra = {}) => ({ name, createdAt: '2026-03-02T09:00:00Z', versions: [], page: { title: null, parts: null, isGone: false }, ...extra });
 
@@ -68,4 +68,14 @@ test('writing one request again says nothing about another one', () => {
     const state = (name) => requestState({ file: file(name), messages: asked, isWorking: true, unsent: [] }).state;
     assert.equal(state('build-api.md'), 'writing');
     assert.equal(state('build-site.md'), 'ready');
+});
+
+test('a text with a build is not offered again, unless that build closed without a merge', () => {
+    const requests = ['build-api.md', 'build-site.md'].map((name) => ({ name }));
+    const names = (builds) => unbuiltRequests(requests, builds).map(({ name }) => name);
+
+    assert.deepEqual(names([{ request: null, isOver: false }]), ['build-api.md', 'build-site.md']);
+    assert.deepEqual(names([{ request: 'build-api.md', isOver: false }]), ['build-site.md']);
+    assert.deepEqual(names([{ request: 'build-api.md', isOver: true }]), ['build-api.md', 'build-site.md']);
+    assert.deepEqual(names([{ request: 'build-api.md', isOver: true }, { request: 'build-api.md', isOver: false }]), ['build-site.md']);
 });
