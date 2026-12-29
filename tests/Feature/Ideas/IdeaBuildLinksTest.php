@@ -100,9 +100,9 @@ it('links an older thread only when its request is exactly a text of an idea of 
     $file = ($this->share)('build-api.md', "# The API\n\nThe new text.");
     $file->versions()->create(['version' => 2, 'size_bytes' => 9, 'content_hash' => 'a', 'created_at' => now()]);
     Storage::disk('artifacts')->put($file->versionPath(1), "# The API\n\nThe first text.");
-    $older = function (string $description, ?User $owner = null): Thread {
+    $older = function (string $description, ?User $owner = null, string $mode = 'fix'): Thread {
         $thread = Thread::factory()->private($owner ?? $this->jane)->create(['repo' => 'acme/app']);
-        YakTask::factory()->create(['thread_id' => $thread->id, 'description' => $description]);
+        YakTask::factory()->create(['thread_id' => $thread->id, 'description' => $description, 'mode' => $mode]);
 
         return $thread;
     };
@@ -110,6 +110,7 @@ it('links an older thread only when its request is exactly a text of an idea of 
     $newest = $older("# The API\n\nThe new text.");
     $edited = $older("# The API\n\nThe new text, edited.");
     $foreign = $older("# The API\n\nThe new text.", User::factory()->create());
+    $research = $older("# The API\n\nThe new text.", mode: 'research');
 
     app(LinkOlderIdeaBuilds::class)();
     app(LinkOlderIdeaBuilds::class)();
@@ -117,5 +118,6 @@ it('links an older thread only when its request is exactly a text of an idea of 
     expect($first->refresh()->only('idea_thread_id', 'idea_request'))->toBe(['idea_thread_id' => $this->idea->id, 'idea_request' => 'build-api.md'])
         ->and($newest->refresh()->idea_thread_id)->toBe($this->idea->id)
         ->and($edited->refresh()->idea_thread_id)->toBeNull()
-        ->and($foreign->refresh()->idea_thread_id)->toBeNull();
+        ->and($foreign->refresh()->idea_thread_id)->toBeNull()
+        ->and($research->refresh()->idea_thread_id)->toBeNull();
 });

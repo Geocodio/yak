@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\Enums\TaskMode;
 use App\Models\Artifact;
 use App\Models\Thread;
 use App\Models\YakTask;
@@ -9,7 +10,7 @@ use App\Support\AttachmentReferences;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * Links the builds that were started from an idea before a thread kept its idea: a thread of the same owner whose
+ * Links the builds that were started from an idea before a thread kept its idea: a change of the same owner whose
  * request is exactly a kept version of one of the idea's texts. Safe to run again.
  */
 class LinkOlderIdeaBuilds
@@ -42,7 +43,7 @@ class LinkOlderIdeaBuilds
         $threads = Thread::query()->withoutGlobalScopes()->whereNull('parent_thread_id')->whereNull('idea_thread_id')->where('is_idea', false)
             ->where('owner_user_id', $idea->owner_user_id)->where('created_at', '>=', $idea->created_at);
 
-        foreach (YakTask::query()->withoutGlobalScopes()->whereIn('thread_id', $threads->select('id'))->select(['id', 'thread_id', 'description'])->lazyById(200) as $task) {
+        foreach (YakTask::query()->withoutGlobalScopes()->whereIn('thread_id', $threads->select('id'))->where('mode', TaskMode::Fix)->select(['id', 'thread_id', 'description'])->lazyById(200) as $task) {
             $request = $requestByText[$this->plain((string) $task->description)] ?? null;
 
             if ($request !== null) {
