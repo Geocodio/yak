@@ -7,7 +7,7 @@ import { useMediaQuery } from '@/lib/useMediaQuery';
 import { newMethod as newThread } from '@/routes/threads';
 import { useIsKeyboardUp, useKeyboardOffset } from '@/lib/useKeyboardOffset';
 import type { SharedProps } from '@/types/shared';
-import type { SharedFile } from '@/types/threads';
+import type { IdeaStart } from '@/types/threads';
 import type { StartMode } from './startDraft';
 import { StartThreadPanel } from './StartThreadPanel';
 
@@ -49,13 +49,13 @@ export function NewThreadDialog({
     openingCount,
     hasFailed,
     onRetry,
-}: { data: SharedProps['newThread']; /** Tells one opening from the next, so each starts with a form of its own. */ openingCount: number; /** The data did not load; it matters only while there is none. */ hasFailed: boolean; onRetry: () => void; open: boolean; onOpenChange: (open: boolean) => void; initialPrompt?: string; initialMode?: StartMode; initialRepository?: string; initialPullRequest?: { repo: string; number: number }; /** The prompt is the text of an idea: it names the repository, and the person picks one when it names none they can use. */ idea?: { isPrivate: boolean; files: SharedFile[] } }) {
+}: { data: SharedProps['newThread']; /** Tells one opening from the next, so each starts with a form of its own. */ openingCount: number; /** The data did not load; it matters only while there is none. */ hasFailed: boolean; onRetry: () => void; open: boolean; onOpenChange: (open: boolean) => void; initialPrompt?: string; initialMode?: StartMode; initialRepository?: string; initialPullRequest?: { repo: string; number: number }; /** The prompt is the text of an idea: it names the repository, and the person picks one when it names none they can use. */ idea?: IdeaStart }) {
     const isDesktop = useMediaQuery('(min-width: 900px)');
     const keyboardOffset = useKeyboardOffset();
     const isKeyboardUp = useIsKeyboardUp();
     const failure = <JobFailure title="Could not load the form" message="Check your connection and try again." onRetry={onRetry} />;
     const panel = (isSheet: boolean) => data !== undefined && (
-        <StartThreadPanel key={openingCount} {...data} {...(idea === undefined ? {} : { ideaFiles: idea.files, defaultRepo: null, defaultVisibility: idea.isPrivate ? 'private' as const : data.defaultVisibility })} initialRepository={idea === undefined ? initialRepository : repositoryIn(initialPrompt ?? '', data.repos)} initialDescription={initialPrompt} initialMode={initialMode} initialPullRequest={initialPullRequest} reloadOnly={['newThread']} autoFocus isEmbedded isSheet={isSheet} onStarted={() => onOpenChange(false)} onDismiss={() => onOpenChange(false)} />
+        <StartThreadPanel key={openingCount} {...data} {...(idea === undefined ? {} : { idea, defaultRepo: null, defaultVisibility: idea.isPrivate ? 'private' as const : data.defaultVisibility })} initialRepository={idea === undefined ? initialRepository : repositoryIn(initialPrompt ?? '', data.repos)} initialDescription={initialPrompt} initialMode={initialMode} initialPullRequest={initialPullRequest} reloadOnly={['newThread']} autoFocus isEmbedded isSheet={isSheet} onStarted={() => onOpenChange(false)} onDismiss={() => onOpenChange(false)} />
     );
 
     if (isDesktop) {
