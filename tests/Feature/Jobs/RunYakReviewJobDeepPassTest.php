@@ -256,7 +256,7 @@ it('keeps the first review and succeeds when the deep run fails', function (Agen
 })->with([
     'the run fails' => [fn () => AgentRunResult::failure('boom: internal detail', ''), 'The agent run failed.', 'other', null],
     'the run times out' => [fn () => AgentRunResult::failure('The agent run timed out after 600 seconds', '{}'), 'The agent run timed out.', 'timeout', null],
-    'the Claude usage limit' => [fn () => AgentRunResult::classifiedFailure(TaskStop::claudeAccountUnavailable(false, 'The Claude account has reached its usage limit', CarbonImmutable::parse('2026-12-17 14:00:00', 'UTC')), 'usage_limit'), "Yak's Claude account hit its usage limit, so Yak stopped before finishing. The limit resets at 14:00 UTC on 17 December 2026.", 'usage_limit', '2026-12-17T14:00:00+00:00'],
+    'the Claude usage limit' => [fn () => AgentRunResult::classifiedFailure(TaskStop::claudeAccountUnavailable(false, 'The Claude account has reached its usage limit', CarbonImmutable::parse('2029-12-17 14:00:00', 'UTC')), 'usage_limit'), "Yak's Claude account hit its usage limit, so Yak stopped before finishing. The limit resets at 14:00 UTC on 17 December 2029.", 'usage_limit', '2029-12-17T14:00:00+00:00'],
     'the reply holds no result' => [fn () => ReviewJobWorld::result('s-deep', 'I could not finish.'), 'The deep review did not return a valid result.', 'output', null],
     'the result is invalid' => [fn () => ReviewJobWorld::result('s-deep', '{"version": 9}'), 'The deep review did not return a valid result.', 'output', null],
     'Claude cannot sign in' => [fn () => new ClaudeAuthException('token expired'), 'Claude could not sign in.', 'other', null],
