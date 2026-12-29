@@ -593,7 +593,8 @@
             ],
             "repositories": [],
             "pullRequests": [],
-            "gitHubPullRequests": null
+            "gitHubPullRequests": null,
+            "docs": []
         },
         "/palette/search?query=legacy": {
             "threads": [
@@ -626,7 +627,8 @@
             ],
             "repositories": [],
             "pullRequests": [],
-            "gitHubPullRequests": null
+            "gitHubPullRequests": null,
+            "docs": []
         },
         "/palette/search?query=website": {
             "threads": [],
@@ -640,7 +642,8 @@
                 }
             ],
             "pullRequests": [],
-            "gitHubPullRequests": null
+            "gitHubPullRequests": null,
+            "docs": []
         },
         "/palette/search?query=importer": {
             "threads": [
@@ -693,7 +696,8 @@
                     "reviewUrl": null
                 }
             ],
-            "gitHubPullRequests": null
+            "gitHubPullRequests": null,
+            "docs": []
         },
         "/palette/search?query=alpha": {
             "threads": [
@@ -726,7 +730,8 @@
             ],
             "repositories": [],
             "pullRequests": [],
-            "gitHubPullRequests": null
+            "gitHubPullRequests": null,
+            "docs": []
         },
         "/palette/search?query=beta": {
             "threads": [
@@ -759,7 +764,8 @@
             ],
             "repositories": [],
             "pullRequests": [],
-            "gitHubPullRequests": null
+            "gitHubPullRequests": null,
+            "docs": []
         },
         "/palette/search?query=gamma": {
             "threads": [
@@ -792,7 +798,78 @@
             ],
             "repositories": [],
             "pullRequests": [],
-            "gitHubPullRequests": null
+            "gitHubPullRequests": null,
+            "docs": []
+        },
+        "/palette/search?query=usage limit": {
+            "threads": [],
+            "repositories": [],
+            "pullRequests": [],
+            "gitHubPullRequests": null,
+            "docs": [
+                {
+                    "title": "Troubleshooting",
+                    "heading": "Usage limit",
+                    "url": "https://geocodio.github.io/yak/troubleshooting/#usage-limit",
+                    "snippet": [
+                        {
+                            "text": "The thread shows \"",
+                            "isMatch": false
+                        },
+                        {
+                            "text": "Usage",
+                            "isMatch": true
+                        },
+                        {
+                            "text": " ",
+                            "isMatch": false
+                        },
+                        {
+                            "text": "limit",
+                            "isMatch": true
+                        },
+                        {
+                            "text": " reached\" with a reset time & a button. Message Fix Teleporting failed…",
+                            "isMatch": false
+                        }
+                    ]
+                },
+                {
+                    "title": "Claude accounts",
+                    "heading": "Usage limits",
+                    "url": "https://geocodio.github.io/yak/claude-accounts/#usage-limits",
+                    "snippet": [
+                        {
+                            "text": "A ",
+                            "isMatch": false
+                        },
+                        {
+                            "text": "usage",
+                            "isMatch": true
+                        },
+                        {
+                            "text": " ",
+                            "isMatch": false
+                        },
+                        {
+                            "text": "limit",
+                            "isMatch": true
+                        },
+                        {
+                            "text": " means the account has no quota left. The thread waits until the ",
+                            "isMatch": false
+                        },
+                        {
+                            "text": "limit",
+                            "isMatch": true
+                        },
+                        {
+                            "text": "…",
+                            "isMatch": false
+                        }
+                    ]
+                }
+            ]
         }
     },
     "savedAt": "2026-03-02T09:30:00Z"

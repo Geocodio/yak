@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { fetchJsonWithRetry } from '@/lib/fetchJsonWithRetry';
 import { search } from '@/routes/palette';
-import type { PaletteGitHubPullRequest, PaletteSearchPullRequest, PaletteSearchRepository, PaletteSearchResults, PaletteSearchThread } from '@/types/paletteSearch';
+import type { PaletteGitHubPullRequest, PaletteSearchDoc, PaletteSearchPullRequest, PaletteSearchRepository, PaletteSearchResults, PaletteSearchThread } from '@/types/paletteSearch';
 import { latestOnly } from './latestOnly';
 
 const DEBOUNCE_MILLISECONDS = 150;
@@ -12,7 +12,7 @@ const MAXIMUM_CHARACTERS = 100;
 const GITHUB_POLL_MILLISECONDS = 1000;
 const GITHUB_POLL_LIMIT = 15;
 
-type Results = { threads: PaletteSearchThread[]; repositories: PaletteSearchRepository[]; pullRequests: PaletteSearchPullRequest[]; gitHubPullRequests: PaletteGitHubPullRequest[]; /** Whether the server did not answer this query yet. */ isPending: boolean; /** Whether the search for this query failed. */ hasFailed: boolean };
+type Results = { threads: PaletteSearchThread[]; repositories: PaletteSearchRepository[]; pullRequests: PaletteSearchPullRequest[]; gitHubPullRequests: PaletteGitHubPullRequest[]; docs: PaletteSearchDoc[]; /** Whether the server did not answer this query yet. */ isPending: boolean; /** Whether the search for this query failed. */ hasFailed: boolean };
 
 const NO_RESULTS: PaletteSearchResults = { threads: [], repositories: [], pullRequests: [] };
 
@@ -71,5 +71,5 @@ export function usePaletteSearch(query: string, isOpen: boolean): Results {
         };
     }, [isSearching, trimmed]);
 
-    return { ...results, gitHubPullRequests: results.gitHubPullRequests?.pullRequests ?? [], isPending: isSearching && answered !== trimmed && navigator.onLine, hasFailed: isSearching && hasFailed && answered === trimmed };
+    return { ...results, gitHubPullRequests: results.gitHubPullRequests?.pullRequests ?? [], docs: results.docs ?? [], isPending: isSearching && answered !== trimmed && navigator.onLine, hasFailed: isSearching && hasFailed && answered === trimmed };
 }

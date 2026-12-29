@@ -35,10 +35,10 @@ test('guests are redirected to login', function () {
     $this->get(route('palette.search', ['query' => 'abc']))->assertRedirect(route('login'));
 });
 
-test('an empty or one-character query returns three empty lists', function (string $query) {
+test('an empty or one-character query returns empty lists', function (string $query) {
     Thread::factory()->create(['title' => 'a thing']);
 
-    paletteSearch($query)->assertOk()->assertExactJson(['threads' => [], 'repositories' => [], 'pullRequests' => [], 'gitHubPullRequests' => null]);
+    paletteSearch($query)->assertOk()->assertExactJson(['threads' => [], 'repositories' => [], 'pullRequests' => [], 'gitHubPullRequests' => null, 'docs' => []]);
 })->with(['', 'a']);
 
 test('finds threads by title, repository and branch, case-insensitive', function () {

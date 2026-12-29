@@ -1,5 +1,5 @@
 import type { ThreadLineRow } from '../components/shell/threadLine.ts';
-import type { PaletteSearchThread } from '../types/paletteSearch.ts';
+import type { PaletteSearchDoc, PaletteSearchThread } from '../types/paletteSearch.ts';
 import type { ShortcutId } from './shortcuts.ts';
 
 export type PaletteStep = {
@@ -17,9 +17,11 @@ export type PaletteAction = {
     keywords: string[];
     /** Trailing muted text, for example "new window". */
     hint?: string;
+    /** A docs result: its row shows the section and the text that matched. */
+    doc?: PaletteSearchDoc;
     /** Key into the shortcut table. */
     shortcut?: ShortcutId;
-    /** Makes the row a link; Cmd-click opens a new tab. */
+    /** Makes the row a link; Cmd-click opens a new tab. With `run`, a plain click runs that instead. */
     href?: string;
     destructive?: boolean;
     confirm?: { title: string; body: string; confirmLabel: string };

@@ -1,6 +1,6 @@
 import { rankActions } from './score.ts';
 import { threadDataActions } from './threadDataActions.ts';
-import type { PaletteGitHubPullRequest, PaletteSearchPullRequest, PaletteSearchRepository, PaletteSearchThread } from '../types/paletteSearch.ts';
+import type { PaletteGitHubPullRequest, PaletteSearchDoc, PaletteSearchPullRequest, PaletteSearchRepository, PaletteSearchThread } from '../types/paletteSearch.ts';
 import type { PaletteAction, PaletteStep } from './types.ts';
 
 /** What a result needs from the app: the thread page URL and the new-thread dialog. */
@@ -72,5 +72,17 @@ export function gitHubPullRequestResultAction(row: PaletteGitHubPullRequest, env
             { id: 'github-pull-request-start', label: 'Start a thread from this pull request', keywords: [], run: start },
             { id: 'github-pull-request-open', label: 'Open on GitHub', keywords: [], hint: 'new window', run: () => openInNewWindow(row.url) },
         ]),
+    };
+}
+
+export function docResultAction(row: PaletteSearchDoc): PaletteAction {
+    return {
+        id: `doc:${row.url}`,
+        label: row.title,
+        keywords: [],
+        hint: 'new window',
+        doc: row,
+        href: row.url,
+        run: () => openInNewWindow(row.url),
     };
 }
