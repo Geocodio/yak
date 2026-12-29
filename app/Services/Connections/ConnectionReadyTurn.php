@@ -17,6 +17,7 @@ use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnRequester;
+use Closure;
 use Illuminate\Support\Str;
 
 /**
@@ -69,8 +70,10 @@ class ConnectionReadyTurn
     /**
      * Starts the follow-up for a person, or for nobody: the text goes into a running turn of the same person, else
      * after the running turn and behind the messages that wait. The same send key never sends twice.
+     *
+     * @param  (Closure(): void)|null  $onQueued  runs once the text is stored, before its turn starts
      */
-    public function continueFor(Thread $thread, ?User $person, string $text, string $sendKey): void
+    public function continueFor(Thread $thread, ?User $person, string $text, string $sendKey, ?Closure $onQueued = null): void
     {
         if (! $thread->isOpen() || $thread->headTask() === null || ! $thread->hasRepository()) {
             return;
@@ -94,6 +97,10 @@ class ConnectionReadyTurn
             $request = $this->turns->steer($thread, $text, null, null, source: PendingSteeringMessage::STACK_SOURCE, sendKey: $sendKey, isQueueOnly: ! $joins, author: TurnSpeaker::betweenThreads($person));
         } catch (ThreadNotOwnedByYak) {
             return;
+        }
+
+        if ($onQueued !== null) {
+            $onQueued();
         }
 
         // A paused or blocked thread keeps the text waiting until it goes on, and a message that waits goes first.

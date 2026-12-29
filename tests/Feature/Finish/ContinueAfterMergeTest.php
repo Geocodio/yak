@@ -6,6 +6,7 @@ use App\Enums\QueuePauseReason;
 use App\Enums\RepositoryRole;
 use App\Enums\SteeringMode;
 use App\Enums\TaskRunKind;
+use App\Enums\ThreadOwnerSide;
 use App\Enums\TurnState;
 use App\Jobs\Threads\RefreshSiblingBlocksJob;
 use App\Models\ArmedMerge;
@@ -239,6 +240,15 @@ it('waits for a person when the last open pull request is closed without a merge
     $this->travel(5)->seconds();
 
     app(RecordPullRequestOutcome::class)->record((string) $last->pull_request_url, merged: false);
+
+    expect(($this->turns)())->toBe($before)->and(($this->lines)())->toBe([]);
+});
+
+it('says nothing in a thread that works on a computer, where no turn starts', function () {
+    $this->thread->forceFill(['owner_side' => ThreadOwnerSide::Device])->save();
+    $before = ($this->turns)();
+
+    ($this->merge)(($this->pullRequest)(7));
 
     expect(($this->turns)())->toBe($before)->and(($this->lines)())->toBe([]);
 });

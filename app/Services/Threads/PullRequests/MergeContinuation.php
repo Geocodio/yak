@@ -60,9 +60,10 @@ class MergeContinuation
             return;
         }
 
-        // The text of the turn is Yak's own and stays out of the conversation, so this line says why the turn starts.
-        $this->actions->recordByYak($root, 'merge.continued', $root->remaining_work);
-        $this->turn->continueFor($root, $this->personOf($merged, $root), StackText::afterMerge((string) $root->remaining_work), $this->sendKeyOf($merged));
+        $work = (string) $root->remaining_work;
+
+        // The text of the turn is Yak's own and stays out of the conversation, so a line says why the turn starts.
+        $this->turn->continueFor($root, $this->personOf($merged, $root), StackText::afterMerge($work), $this->sendKeyOf($merged), fn () => $this->actions->recordByYak($root, 'merge.continued', $work));
     }
 
     /**
