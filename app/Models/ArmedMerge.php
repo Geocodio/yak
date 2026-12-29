@@ -19,14 +19,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * passed) wait for the person. `merged`, `cancelled` and
  * `failed` are final.
  *
- * A pull request that no thread holds has no `thread_repository_id`; `repo` and `pull_request_number` name it instead. Its
- * `head_sha` is null until the first check, which pins it to the head it finds.
+ * A pull request that no thread holds, or whose thread was deleted, has no `thread_repository_id`; `repo` and
+ * `pull_request_number` name it. When no thread held it, its `head_sha` is null until the first check, which pins it to the head it finds.
  *
  * @property int $id
  * @property int $thread_id
  * @property int|null $thread_repository_id
- * @property string|null $repo set only without a `thread_repository_id`
- * @property int|null $pull_request_number set only without a `thread_repository_id`
+ * @property string|null $repo null only when an older release armed it
+ * @property int|null $pull_request_number
  * @property int $user_id
  * @property 'menu'|'thread' $source
  * @property string|null $head_sha

@@ -397,3 +397,15 @@ it('shows the text of a comment only when every reader of the thread may read it
     'a public repo' => ['acme/web', GitHubVisibility::Public, 'The secret price'],
     'a private repo' => ['acme/web', GitHubVisibility::Private, ''],
 ]);
+
+it('goes on with the merge when the thread that holds the pull request is deleted', function () {
+    [$thread, $priya] = outsideMergeWorld();
+    $holder = Thread::factory()->create(['repo' => 'acme/web']);
+    ThreadRepository::factory()->for($holder)->withPullRequest(42)->create(['repo' => 'acme/web', 'pull_request_head_sha' => 'fed456abc']);
+    askOutsideMerge($thread, $priya, ['repo' => 'acme/web', 'number' => 42]);
+    $holder->forceDelete();
+    Http::fake(['api.github.com/graphql' => Http::response(outsideMergeAnswer()), 'api.github.com/repos/acme/web/pulls/42/merge' => Http::response(['merged' => true])]);
+
+    expect(ArmedMerge::query()->sole()->thread_repository_id)->toBeNull()
+        ->and(checkOutsideMerge()->state)->toBe('merged');
+});

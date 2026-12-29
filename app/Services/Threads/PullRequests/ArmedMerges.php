@@ -67,8 +67,8 @@ class ArmedMerges
         $armed = ArmedMerge::query()->create([
             'thread_id' => $thread->id,
             'thread_repository_id' => $row->id,
-            'repo' => $row->exists ? null : $row->repo,
-            'pull_request_number' => $row->exists ? null : $row->pull_request_number,
+            'repo' => $row->repo,
+            'pull_request_number' => $row->pull_request_number,
             'user_id' => $user->id,
             'source' => $source,
             'head_sha' => $headSha,
