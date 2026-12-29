@@ -4,7 +4,7 @@ Each person adds their own account.
 
 ## Add an account
 
-Open the settings and paste the token.
+Open the settings and paste the token. Resetting it needs a new one.
 
 ## Usage limits
 

@@ -50,11 +50,8 @@ class DocsSearch
         }
 
         $index = $this->index();
-        // A half-typed word has no stem ("notificatio"), so the words as they are written come second. A question rarely
-        // has all of its words in one section, so any of them comes last.
-        $rows = $this->match($index, 'stemmed', $words, ' ')
-            ?: $this->match($index, 'written', $words, ' ')
-            ?: $this->match($index, 'stemmed', $words, ' OR ');
+        // A question rarely has all of its words in one section, so any of them comes second.
+        $rows = $this->match($index, $words, ' ') ?: $this->match($index, $words, ' OR ');
         $pages = [];
 
         foreach ($rows as $row) {
@@ -80,20 +77,31 @@ class DocsSearch
     }
 
     /**
+     * The sections that match by word stem or by the word as it is written, best first. Both, because a half-typed word has no stem:
+     * "notificatio" is not the start of the stem "notif", only of a name such as NotificationDriver.
+     *
      * @param  non-empty-list<string>  $words  only letters and digits, so none can be an operator once quoted
-     * @return list<array{page: string, title: string, heading: string, anchor: string, snippet: string}>
+     * @return list<array{page: string, title: string, heading: string, anchor: string, snippet: string, score: float}>
      */
-    private function match(Sqlite $index, string $table, array $words, string $operator): array
+    private function match(Sqlite $index, array $words, string $operator): array
     {
-        $statement = $index->prepare(<<<SQL
-            select page, title, heading, anchor, snippet({$table}, 4, ?, ?, '…', 16) as snippet
-            from {$table} where {$table} match ? order by bm25({$table}, 0, 10, 5, 0, 1) limit ?
-            SQL);
-        // The person still types the last word, so it matches as a prefix.
-        $statement->execute([self::MATCH_START, self::MATCH_END, '"' . implode("\"{$operator}\"", $words) . '"*', self::SECTION_LIMIT]);
+        $rows = [];
 
-        /** @var list<array{page: string, title: string, heading: string, anchor: string, snippet: string}> */
-        return $statement->fetchAll();
+        foreach (['stemmed', 'written'] as $table) {
+            $statement = $index->prepare(<<<SQL
+                select page, title, heading, anchor, snippet({$table}, 4, ?, ?, '…', 16) as snippet, bm25({$table}, 0, 10, 5, 0, 1) as score
+                from {$table} where {$table} match ? order by score limit ?
+                SQL);
+            // The person still types the last word, so it matches as a prefix.
+            $statement->execute([self::MATCH_START, self::MATCH_END, '"' . implode("\"{$operator}\"", $words) . '"*', self::SECTION_LIMIT]);
+            $rows = [...$rows, ...$statement->fetchAll()];
+        }
+
+        // The best match has the lowest score.
+        usort($rows, fn (array $first, array $second): int => $first['score'] <=> $second['score']);
+
+        /** @var list<array{page: string, title: string, heading: string, anchor: string, snippet: string, score: float}> */
+        return $rows;
     }
 
     /**

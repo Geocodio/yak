@@ -44,7 +44,8 @@ test('finds a section', function (string $query, array $found) {
 })->with([
     'by another form of a word' => ['teleported', ['troubleshooting/#usage-limit']],
     'by a word that is half typed' => ['notificatio', ['troubleshooting/#yak_docs_url----the-docs-address']],
-    'by a question, of which no section has every word' => ['How do I add ferrets?', ['claude-accounts/#setup-1']],
+    'by a half-typed word that also starts a longer name' => ['resettin', ['troubleshooting/', 'claude-accounts/#add-an-account']],
+    'by a question, of which no section has every word' => ['How do I feed ferrets?', ['claude-accounts/#setup-1']],
     'at the top of a page' => ['something breaks', ['troubleshooting/']],
     'never one in a code block' => ['not a heading', ['claude-accounts/#usage-limits']],
     'never in a file that is no page' => ['mentions', []],

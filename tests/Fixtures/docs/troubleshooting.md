@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Start here when something breaks.
+Start here when something breaks. The class is ResettingDriver.
 
 ## Usage limit
 
