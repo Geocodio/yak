@@ -7,6 +7,7 @@ use App\Enums\ThreadLockHolder;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Jobs\RunFollowUpJob;
+use App\Jobs\Threads\ResumeWaitingTurnJob;
 use App\Models\ClaudeAccount;
 use App\Models\GitHubInstallationToken;
 use App\Models\PendingSteeringMessage;
@@ -26,7 +27,7 @@ require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
 require_once __DIR__ . '/../../Support/FinishTurnHelpers.php';
 
 beforeEach(function () {
-    Queue::fake();
+    Queue::fake()->except(ResumeWaitingTurnJob::class);
     config()->set('yak.channels.github.installation_id', 4242);
     GitHubInstallationToken::create(['installation_id' => 4242, 'token' => 'test-token', 'expires_at' => now()->addHour()]);
     Http::fake(['*' => Http::response([])]);
