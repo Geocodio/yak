@@ -336,6 +336,11 @@
     pointer-events: none;
 }
 
+/* At the bottom the newest row stands clear of that fade. */
+.thread-scroller[data-footer-pinned] .thread-content {
+    padding-bottom: 20px;
+}
+
 /* What a link or the keyboard moves to in the thread stops above a pinned question, never behind it. */
 .thread-scroller[data-footer-pinned] .thread-content :is([id], [data-step-anchor] > *, a, button, summary, input, textarea) {
     scroll-margin-bottom: 60cqh;

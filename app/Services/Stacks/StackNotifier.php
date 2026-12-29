@@ -14,8 +14,7 @@ use Illuminate\Support\Facades\Mail;
 use Throwable;
 
 /**
- * Tells the owner of a stack something needs them, by Slack and email. A
- * private stack's email carries no title and no content.
+ * Tells the owner of a stack something needs them, by Slack and email.
  */
 class StackNotifier
 {

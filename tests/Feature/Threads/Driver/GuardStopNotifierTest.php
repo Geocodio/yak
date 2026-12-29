@@ -49,11 +49,11 @@ it('gives the stop reason and the link of a private thread to the task notificat
     Bus::assertDispatched(SendNotificationJob::class, fn ($job) => str_contains($job->message, 'after 40 steps') && str_contains($job->message, route('threads.show', $thread)));
 });
 
-it('sends a private thread no title or content', function () {
-    $thread = Thread::factory()->private()->create(['title' => 'Secret plan']);
+it('sends the stop reason of a private thread in the push', function () {
+    $thread = Thread::factory()->private()->create(['title' => 'Plan the move']);
     $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'driver_user_id' => $thread->owner_user_id]);
     $push = Mockery::mock(ThreadPush::class);
-    $push->shouldReceive('send')->once()->withArgs(fn ($event, $t, $r, $body) => $body === 'A turn was stopped and needs you. Open Yak to continue.');
+    $push->shouldReceive('send')->once()->withArgs(fn ($event, $t, $r, $body) => str_contains($body, 'after 40 steps'));
 
     (new GuardStopNotifier(app(RunawayGuard::class), $push, app(PushRecipients::class)))->ask($run, RunawayGuard::ASSISTANT_TURNS, 40);
 });
