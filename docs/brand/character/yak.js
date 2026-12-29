@@ -21,9 +21,9 @@ const Yak = (() => {
 
   return class {
     static COLOURS = COLOURS; static SLOTS = SLOTS;
-    /** `quiet` is the yak of the interface: only the head, no eyes, no gestures. The full yak is for illustrations. */
-    constructor(svg, {quiet = false} = {}) {
-      this.svg = svg; this.quiet = quiet; this.flags = {}; this.fixed = {}; this.time = 0; this.queue = []; this.crumbs = []; this.gaze = [0, 0]; this.height = 0; this.fall = 0; this.speed = 1; this.waveUntil = this.wideUntil = -1;
+    /** `quiet` is the yak of the interface: only the head, no eyes, no gestures. The full yak is for illustrations. A `still` one has no breeze between its moves. */
+    constructor(svg, {quiet = false, still = false} = {}) {
+      this.svg = svg; this.quiet = quiet; this.still = still; this.flags = {}; this.fixed = {}; this.time = 0; this.queue = []; this.crumbs = []; this.gaze = [0, 0]; this.height = 0; this.fall = 0; this.speed = 1; this.waveUntil = this.wideUntil = -1;
       this.springs = {}; for (const k in SPRINGS) this.springs[k] = {at: k === 'squash' || k === 'eye' ? 1 : 0, v: 0, to: 0};
       this.hair = STRANDS.map(([, , rest], i) => ({at: rest, v: 0, stretch: 1, stretchV: 0, k: 135 - i % 2 * 26 + i * 5, c: 7.4 - i % 2}));
       this.build(); this.draw();
@@ -185,7 +185,7 @@ const Yak = (() => {
         if (!this.isRunning) return; const dt = Math.min(.05, (now - last) / 1000) * this.speed; last = now;
         if (this.isAwake() && this.time > nextBlink) { this.blinkUntil = this.time + .085; nextBlink = this.time + 2.2 + Math.random() * 3; }
         this.advance(dt);
-        if (this.isSettled()) { this.isRunning = false; if (this.quiet && !this.flags.asleep) this.blink = setTimeout(() => { if (this.svg.isConnected) this.play('breeze'); }, 6000 + Math.random() * 7000); if (this.isAwake()) this.blink = setTimeout(() => { this.blinkUntil = this.time + .085; this.wake(); }, 2600 + Math.random() * 2600); return; }
+        if (this.isSettled()) { this.isRunning = false; if (this.quiet && !this.still && !this.flags.asleep) this.blink = setTimeout(() => { if (this.svg.isConnected) this.play('breeze'); }, 6000 + Math.random() * 7000); if (this.isAwake()) this.blink = setTimeout(() => { this.blinkUntil = this.time + .085; this.wake(); }, 2600 + Math.random() * 2600); return; }
         requestAnimationFrame(frame);
       };
       requestAnimationFrame(frame);

@@ -719,6 +719,7 @@
             "running": []
         },
         "sendRun": null,
+        "claudeWait": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,

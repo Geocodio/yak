@@ -91,6 +91,7 @@ class VisibilityRoutes
         'threads.notes.destroy' => ['DELETE', '/threads/{thread}/notes/5', [], 404],
         'threads.notes.restore' => ['POST', '/threads/{thread}/notes/5/restore', [], 302],
         'threads.stop' => ['POST', '/threads/{thread}/stop'],
+        'threads.claude.try-now' => ['POST', '/threads/{thread}/claude/try-now'],
         'threads.continue' => ['POST', '/threads/{thread}/continue'],
         'threads.restore.retry' => ['POST', '/threads/{thread}/restore/retry'],
         'threads.repositories.update' => ['PATCH', '/threads/{thread}/repositories/{repository}', ['role' => 'context'], 302],

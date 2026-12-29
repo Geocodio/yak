@@ -100,6 +100,7 @@ final class AppEmbedRoutes
         'threads.ci.rerun',
         'threads.ci.refresh',
         'threads.usage-limit.check',
+        'threads.claude.try-now',
         'threads.plan.start',
         'threads.plan.parts.update',
         'threads.plan.parts.destroy',

@@ -76,7 +76,7 @@ beforeEach(function (): void {
     };
 });
 
-it('keeps everything of a repository from the people who cannot open it on GitHub', function () {
+it('shows, saves and runs an automation only for the repositories that its people can open', function () {
     accessAreaScenarios([
         'hides an automation that names a repository the person cannot open, except from its maker' => function (): void {
             $automation = ($this->automation)($this->jane, ['repository_mode' => RepositoryMode::List, 'repositories' => ['acme/open', 'acme/secret']]);
@@ -180,6 +180,14 @@ it('keeps everything of a repository from the people who cannot open it on GitHu
                 ->and($runs[0]->headline)->toBe('The person it acts for can open no repository on GitHub.')
                 ->and($runs[0]->repository)->toBeNull();
         },
+    ], [$this->jane, $this->priya, $this->shared, $this->open, $this->secret], function (): void {
+        app()->forgetInstance(AppService::class);
+        askGitHubWhoOpensRepositories();
+    });
+});
+
+it('hides what a run in a closed repository left behind, and keeps closed repositories in the list of an automation', function () {
+    accessAreaScenarios([
         'keeps what a run in a closed repository left behind off the page, and out of reach' => function (): void {
             $this->priya->forceFill(['is_admin' => true])->save();
             $automation = ($this->automation)($this->jane, ['repository_mode' => RepositoryMode::All]);
@@ -237,6 +245,14 @@ it('keeps everything of a repository from the people who cannot open it on GitHu
 
             expect($automation->refresh()->repositories)->toBe(['acme/more'])->and($automation->repository_notes ?? [])->toBe([]);
         },
+    ], [$this->jane, $this->priya, $this->shared, $this->open, $this->secret], function (): void {
+        app()->forgetInstance(AppService::class);
+        askGitHubWhoOpensRepositories();
+    });
+});
+
+it('hides suggestions about a closed repository, and lets nobody undo an effect in it', function () {
+    accessAreaScenarios([
         'hides a suggested repository and what a run wrote about a version from who cannot open the repository' => function (): void {
             $automation = ($this->automation)($this->jane, ['repository_mode' => RepositoryMode::All]);
             $closed = AutomationRun::factory()->create(['automation_id' => $automation->id, 'repository' => 'acme/secret']);
@@ -268,6 +284,14 @@ it('keeps everything of a repository from the people who cannot open it on GitHu
             $this->actingAs($this->priya)->post(route('automations.effects.undo', [$automation, $effect]))->assertNotFound();
             $this->actingAs($this->jane)->post(route('automations.effects.undo', [$automation, $effect]))->assertRedirect();
         }),
+    ], [$this->jane, $this->priya, $this->shared, $this->open, $this->secret], function (): void {
+        app()->forgetInstance(AppService::class);
+        askGitHubWhoOpensRepositories();
+    });
+});
+
+it('waits until Yak has read who can open the repository of a run', function () {
+    accessAreaScenarios([
         'waits with a run and a follow-up until Yak has read who can open the repository' => function (): void {
             $this->open->update(['people_read_at' => null]);
             $this->secret->update(['people_read_at' => null]);
@@ -386,6 +410,14 @@ it('keeps everything of a repository from the people who cannot open it on GitHu
             expect($followUp->fresh()->started_at)->not->toBeNull()
                 ->and($automation->runs()->sole()->state)->toBe(AutomationRunState::Skipped);
         },
+    ], [$this->jane, $this->priya, $this->shared, $this->open, $this->secret], function (): void {
+        app()->forgetInstance(AppService::class);
+        askGitHubWhoOpensRepositories();
+    });
+});
+
+it('keeps private threads, events and conversations from the people who cannot open them', function () {
+    accessAreaScenarios([
         'names a private thread that a run started only to people who can see it' => function (): void {
             $automation = ($this->automation)($this->jane, ['repository_mode' => RepositoryMode::All]);
             $run = AutomationRun::factory()->create(['automation_id' => $automation->id, 'repository' => 'acme/open']);
