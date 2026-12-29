@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\VideoMetric;
 use App\Models\YakTask;
 use App\Services\Connections\ConnectionSensitivity;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\WalkthroughPrSection;
 
 /**
@@ -17,7 +18,7 @@ final class ReviewVideoData
 {
     /**
      * Null when the pull request has no video and no screenshots, or this person may not open the files of the thread that
-     * made them: the video can show what a sensitive connection answered.
+     * made them: the video can show another repository of the thread, or what a sensitive connection answered.
      *
      * @return array{url: ?string, posterUrl: ?string, durationSeconds: float, chapters: list<array{title: string, startSeconds: float}>, screenshots: list<array{url: string, caption: ?string}>}|null
      */
@@ -32,7 +33,7 @@ final class ReviewVideoData
 
         $thread = $task->thread()->withoutGlobalScopes()->first();
 
-        if ($thread !== null && ! app(ConnectionSensitivity::class)->mayOpenFilesOf($thread, $viewer)) {
+        if ($thread !== null && ! (app(RepositoryPeople::class)->canSeeThread($viewer, $thread) && app(ConnectionSensitivity::class)->mayOpenFilesOf($thread, $viewer))) {
             return null;
         }
 
