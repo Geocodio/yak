@@ -162,10 +162,16 @@ test('the conversation says that it loads, that it did not load, and loads again
     await expect(page.getByTestId('ask-loading')).toBeVisible();
     release();
     await expect(page.getByTestId('ask-load-failed')).toBeVisible();
-    // The live connection reads once more when it is there.
-    await yak.waitForSent('GET', MESSAGES, 2);
-    yak.answer('GET', MESSAGES, () => ({ json: yak.answers[MESSAGES] }));
+    // The page also reads by itself, for example when the live connection is there. Those reads wait for the click too.
+    let clicked = (): void => undefined;
+    const click = new Promise<void>((resolve) => { clicked = resolve; });
+    yak.answer('GET', MESSAGES, async () => {
+        await click;
+
+        return { json: yak.answers[MESSAGES] };
+    });
     await page.getByRole('button', { name: 'Try again' }).click();
+    clicked();
     await expect(page.getByTestId('ask-exchange')).toHaveCount(4);
 });
 
