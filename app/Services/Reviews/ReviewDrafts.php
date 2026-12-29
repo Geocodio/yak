@@ -186,7 +186,7 @@ final class ReviewDrafts
             }
 
             // A comment the person added or changed while GitHub took the review was not in it.
-            $kept->each(fn (ReviewDraftComment $comment) => $draft->comments()->whereKey($comment->id)->where('body', $comment->body)->delete());
+            $kept->each(fn (ReviewDraftComment $comment): bool => self::ifUnchanged($comment, fn (ReviewDraftComment $stored) => $stored->delete()));
             // GitHub has no pending comment of this person any more, also when the next read fails.
             self::countUnsent($draft, []);
             rescue(fn () => ReviewReads::refreshPull($user, $repository, $draft->number));
@@ -344,11 +344,31 @@ final class ReviewDrafts
      */
     private static function settle(ReviewDraftComment $comment, string $state, array $attributes = []): void
     {
-        $isSame = ReviewDraftComment::query()->whereKey($comment->id)->where('state', $comment->state)->where('body', $comment->body)->update(['state' => $state, ...$attributes]);
+        $isSame = self::ifUnchanged($comment, fn (ReviewDraftComment $stored) => $stored->forceFill(['state' => $state, ...$attributes])->save());
 
-        if ($isSame === 0 && isset($attributes['github_node_id'])) {
+        if (! $isSame && isset($attributes['github_node_id'])) {
             ReviewDraftComment::query()->whereKey($comment->id)->update(['github_node_id' => $attributes['github_node_id']]);
         }
+    }
+
+    /**
+     * Runs the write only while the stored comment has the same words. PHP compares them: for MariaDB "Id" equals "ID".
+     *
+     * @param  Closure(ReviewDraftComment): mixed  $write
+     */
+    private static function ifUnchanged(ReviewDraftComment $comment, Closure $write): bool
+    {
+        return DB::transaction(function () use ($comment, $write): bool {
+            $stored = ReviewDraftComment::query()->lockForUpdate()->find($comment->id);
+
+            if ($stored === null || $stored->state !== $comment->state || $stored->body !== $comment->body) {
+                return false;
+            }
+
+            $write($stored);
+
+            return true;
+        });
     }
 
     /**

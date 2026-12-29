@@ -9,6 +9,7 @@ use App\Models\Repository;
 use App\Models\ReviewDraft;
 use App\Models\ReviewDraftComment;
 use App\Models\User;
+use App\Services\Reviews\ReviewDrafts;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -163,6 +164,26 @@ it('keeps what the person writes while the review goes out', function (): void {
         ->and($this->github->sent[0]['body'])->toContain('Goes out', 'Old words')->not->toContain('Too late')
         ->and(array_column(reviewDraft()['draft']['comments'], 'body'))->toBe(['New words', 'Too late']);
 });
+
+it('keeps what the person changes in a comment while a job sends that comment', function (?string $newBody): void {
+    Queue::fake();
+    $id = (string) Str::uuid();
+    writeComment('code:' . REVIEWED_FILE . ':RIGHT:4', 'Use the Id', $id);
+    $this->github->during = function (string $mutation) use ($id, $newBody): void {
+        if ($mutation === 'addPullRequestReviewThread') {
+            $newBody === null
+                ? $this->deleteJson(route('reviews.comments.delete', ['acme/api', 7, $id]))->assertOk()
+                : writeComment('code:' . REVIEWED_FILE . ':RIGHT:4', $newBody, $id);
+        }
+    };
+
+    // The first job sends the old words, and the next one what the person did meanwhile.
+    app(ReviewDrafts::class)->flush(ReviewDraft::query()->sole());
+    app(ReviewDrafts::class)->flush(ReviewDraft::query()->sole());
+
+    expect(array_column($this->github->pending['comments'], 'body'))->toBe($newBody === null ? [] : [$newBody])
+        ->and(ReviewDraftComment::query()->exists())->toBeFalse();
+})->with(['other words' => 'Use the ID', 'a deletion' => null]);
 
 it('does not send a review twice when only the answer of GitHub was lost', function (): void {
     writeComment('code:' . REVIEWED_FILE . ':RIGHT:4', 'On a line');
