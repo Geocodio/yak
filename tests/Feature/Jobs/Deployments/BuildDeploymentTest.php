@@ -11,7 +11,7 @@ use App\Services\DeploymentGitHubSync;
 use App\Support\PreviewHost;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Queue;
-use Mockery\MockInterface;
+use Mockery\ExpectationInterface;
 
 beforeEach(function () {
     Queue::fake();
@@ -34,15 +34,13 @@ function infraRebuild(BranchDeployment $deployment): void
 }
 
 /** The branch head GitHub answers with: a sha, null for no open pull request, or a failure. */
-function infraBranchHead(string|Throwable|null $head): MockInterface
+function infraBranchHead(string|Throwable|null $head): ExpectationInterface
 {
-    $github = test()->mock(GitHubAppService::class);
-    $expectation = $github->shouldReceive('findOpenPullRequestForBranch')->once();
-    $head instanceof Throwable
+    $expectation = test()->mock(GitHubAppService::class)->shouldReceive('findOpenPullRequestForBranch')->once();
+
+    return $head instanceof Throwable
         ? $expectation->andThrow($head)
         : $expectation->andReturn($head === null ? null : ['number' => 7, 'head' => ['sha' => $head]]);
-
-    return $github;
 }
 
 it('clones the template, starts the commit and marks the deployment running', function () {
@@ -109,7 +107,7 @@ it('leaves a destroyed preview alone', function (string $prState, bool $areDeplo
 it('rebuilds on the latest template from the head of the branch', function () {
     $repository = Repository::factory()->create(['current_template_version' => 9, 'github_full_name' => 'acme/widgets']);
     $deployment = BranchDeployment::factory()->for($repository)->running()->create(['template_version' => 3, 'current_commit_sha' => 'stalesha', 'branch_name' => 'feat/thing']);
-    infraBranchHead('freshsha')->shouldReceive('findOpenPullRequestForBranch')->with(Mockery::any(), 'acme/widgets', 'feat/thing')->andReturn(['number' => 7, 'head' => ['sha' => 'freshsha']]);
+    infraBranchHead('freshsha')->with(Mockery::any(), 'acme/widgets', 'feat/thing');
     $this->mock(DeploymentGitHubSync::class)->shouldReceive('sync');
     $this->manager->shouldReceive('destroy')->once();
     $this->manager->shouldReceive('createFromTemplate')->once()->with(Mockery::on(fn ($d): bool => $d->template_version === 9));

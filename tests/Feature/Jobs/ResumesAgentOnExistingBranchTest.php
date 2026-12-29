@@ -53,7 +53,7 @@ it('looks the branch up again after a network blip', function () {
 it('creates no branch when the lookup fails, and retries only network errors', function (string $error, int $lookups) {
     $sandbox = (new FakeSandboxManager)->failCommand('git ls-remote', $error, 128);
 
-    expect(fn () => infraPrepareBranch($sandbox))->toThrow(RuntimeException::class, $error)
+    expect(fn () => infraPrepareBranch($sandbox))->toThrow(RuntimeException::class, "branch 'yak/eng-1603' exists on the remote: {$error}")
         ->and($sandbox->commandsMatching('git ls-remote'))->toHaveCount($lookups)
         ->and($sandbox->commandsMatching('git checkout'))->toBe([]);
     Sleep::assertSleptTimes($lookups - 1);
