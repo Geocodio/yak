@@ -116,6 +116,12 @@ export function ModelPicker({ models, value, onChange, defaultLabel, effort = nu
         }
 
         event.preventDefault();
+
+        // The owner takes no change now, so the focus stays on the level it has.
+        if (disabled) {
+            return;
+        }
+
         const enabled = SEGMENTS.filter((segment) => segment.level === null || supportedEfforts.includes(segment.level));
         // The focus is ahead of `effort` while an account card saves.
         const radios = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]'));
