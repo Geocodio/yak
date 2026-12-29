@@ -349,7 +349,7 @@ When Claude has recorded work and the last open pull request is merged, Yak star
 
 - Any merge does this: one in Yak, one that waited for its checks, and one on GitHub. Only **Merge and close thread** stops it.
 - If a turn still runs at the merge, Yak continues once that turn is done. If that turn fails or you stop it, Yak waits for you. If a question is open, answer it to go on.
-- A message that you send after the merge takes the place of the automatic start. A message that waited before the merge goes first, and Yak continues after it.
+- A message that you send after the merge takes the place of the automatic start, also when you send it into a turn that still runs. A message that waited before the merge goes first, and Yak continues after it.
 - The turn runs in the name of the person who merged, if the last request in the thread was theirs too. Turns that Yak started by itself after that request, such as a CI fix, do not change this. Else it runs in nobody's name and uses no personal connections.
 - When the thread cannot run a turn yet, for example because of a usage limit, the start waits in the queue.
 

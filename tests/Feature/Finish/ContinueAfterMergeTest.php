@@ -3,8 +3,10 @@
 use App\Actions\RecordPullRequestOutcome;
 use App\Enums\QueuePauseReason;
 use App\Enums\RepositoryRole;
+use App\Enums\SteeringMode;
 use App\Enums\TaskRunKind;
 use App\Enums\TurnMessageKind;
+use App\Enums\TurnState;
 use App\Jobs\Threads\RefreshSiblingBlocksJob;
 use App\Models\ArmedMerge;
 use App\Models\PendingSteeringMessage;
@@ -13,6 +15,7 @@ use App\Models\Thread;
 use App\Models\ThreadEvent;
 use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
+use App\Services\Threads\PullRequests\MergeContinuation;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
@@ -192,6 +195,55 @@ it('goes on after a message that waited before the merge, and not after one that
     expect(($this->lastTurn)()->id !== $message->id)->toBe($isSentBeforeMerge)
         ->and(count(($this->lines)()))->toBe($isSentBeforeMerge ? 1 : 0);
 })->with(['before the merge' => [true], 'after the merge' => [false]]);
+
+it('waits when somebody writes into the running turn after the merge', function () {
+    $this->mock(UnpushedCommits::class)->shouldReceive('pushAfterTurn');
+    $turn = recapAsk($this->thread, $this->priya, 'Check the page');
+    startRecapTurn($this->thread, $turn);
+    ($this->merge)(($this->pullRequest)(7));
+    $this->travel(5)->seconds();
+    app(ThreadTurns::class)->steer($this->thread->refresh(), 'Stop after this', $this->priya, null, source: 'thread');
+    $written = ThreadTurnMessage::query()->where('task_run_id', $turn->id)->where('text', 'Stop after this')->sole();
+    pushRecapLine($this->thread, ['type' => 'command_lifecycle', 'command_uuid' => $written->uuid, 'state' => 'completed']);
+
+    finishRecapTurn($this->thread, $turn, 'It works.');
+
+    expect($turn->refresh()->turn_state)->toBe(TurnState::Completed)
+        ->and(($this->lastTurn)()->id)->toBe($turn->id)->and(($this->lines)())->toBe([]);
+});
+
+it('waits for a person when the turn that ran at the merge fails', function () {
+    $turn = recapAsk($this->thread, $this->priya, 'Check the page');
+    ($this->merge)(($this->pullRequest)(7));
+
+    finishRecapTurn($this->thread, $turn, 'Not signed in.', TurnState::Failed);
+
+    expect($turn->refresh()->turn_state)->toBe(TurnState::Failed)
+        ->and(($this->lastTurn)()->id)->toBe($turn->id)
+        ->and(($this->lines)())->toBe([]);
+});
+
+it('goes on although Claude answered a background agent after the merge', function () {
+    ($this->pullRequest)(7, ['pull_request_state' => 'merged', 'pull_request_closed_at' => now()]);
+    $this->travel(5)->seconds();
+    TaskRun::factory()->create(['thread_id' => $this->thread->id, 'yak_task_id' => $this->thread->headTask()->id, 'kind' => TaskRunKind::AgentFollowUp, 'turn_state' => TurnState::Completed]);
+
+    app(MergeContinuation::class)->start($this->thread->refresh());
+
+    expect(($this->lines)())->toHaveCount(1);
+});
+
+it('goes on once although a note of failed checks was unread at the merge', function () {
+    $this->mock(UnpushedCommits::class)->shouldReceive('pushAfterTurn');
+    PendingSteeringMessage::query()->create(['root_task_id' => $this->thread->tasks()->oldest()->firstOrFail()->id, 'source' => 'ci', 'text' => 'CI failed.', 'mode' => SteeringMode::Queue]);
+    ($this->merge)(($this->pullRequest)(7));
+    $started = ($this->lastTurn)();
+    expect($started->prompt)->toContain('CI failed.')->toContain('Still to do in this thread');
+
+    finishRecapTurn($this->thread, $started, 'Did it.');
+
+    expect(($this->lastTurn)()->id)->toBe($started->id);
+});
 
 it('does not go on again once a turn started after the merge', function () {
     ($this->merge)(($this->pullRequest)(7));
