@@ -91,6 +91,12 @@ use App\Http\Controllers\Repositories\RepositorySettingsController;
 use App\Http\Controllers\Repositories\SentryAlertController;
 use App\Http\Controllers\RetryTemplateCopyController;
 use App\Http\Controllers\ReviewPillController;
+use App\Http\Controllers\Reviews\ReviewActionController;
+use App\Http\Controllers\Reviews\ReviewCodeController;
+use App\Http\Controllers\Reviews\ReviewController;
+use App\Http\Controllers\Reviews\ReviewDraftController;
+use App\Http\Controllers\Reviews\ReviewImageController;
+use App\Http\Controllers\Reviews\ReviewIssueSearchController;
 use App\Http\Controllers\ServersController;
 use App\Http\Controllers\Settings\ConnectionController;
 use App\Http\Controllers\Settings\ConnectionSignInController;
@@ -455,6 +461,23 @@ Route::middleware(['auth'])->group(function () {
     Route::post('pr-reviews/suggestions/{suggestion}/apply', [ReviewTuningSuggestionController::class, 'apply'])->middleware('can:manageYak')->name('pr-reviews.suggestions.apply');
     Route::post('pr-reviews/suggestions/{suggestion}/dismiss', [ReviewTuningSuggestionController::class, 'dismiss'])->middleware('can:manageYak')->name('pr-reviews.suggestions.dismiss');
     Route::post('pr-reviews/suggestions/{suggestion}/open-pull-request', [ReviewTuningSuggestionController::class, 'openPullRequest'])->middleware('can:manageYak')->name('pr-reviews.suggestions.open-pull-request');
+    Route::prefix('reviews/{repoSlug}/{number}')->name('reviews.')->where(['repoSlug' => '.+', 'number' => '[0-9]+'])->group(function (): void {
+        Route::get('/', [ReviewController::class, 'show'])->name('show');
+        Route::get('files', [ReviewCodeController::class, 'files'])->name('files');
+        Route::get('tree', [ReviewCodeController::class, 'tree'])->name('tree');
+        Route::get('content', [ReviewCodeController::class, 'content'])->name('content');
+        Route::get('images/{asset}', ReviewImageController::class)->name('images.show')->whereUuid('asset');
+        Route::get('linear-issues', ReviewIssueSearchController::class)->name('linear-issues');
+        Route::put('viewed', [ReviewDraftController::class, 'markViewed'])->name('viewed');
+        Route::put('comments/{comment}', [ReviewDraftController::class, 'saveComment'])->name('comments.save');
+        Route::delete('comments/{comment}', [ReviewDraftController::class, 'deleteComment'])->name('comments.delete');
+        Route::post('submit', [ReviewActionController::class, 'submit'])->name('submit');
+        Route::post('reviewers', [ReviewActionController::class, 'askForReview'])->name('ask');
+        Route::post('merge', [ReviewActionController::class, 'merge'])->name('merge');
+        Route::post('issue', [ReviewActionController::class, 'linkIssue'])->name('link-issue');
+        Route::post('self-review', [ReviewActionController::class, 'approveOwn'])->name('self-review');
+        Route::post('fixes', [ReviewActionController::class, 'askForFixes'])->name('fixes');
+    });
     Route::post('review-findings/{finding}/rating', [FindingRatingController::class, 'store'])->name('review-findings.rating');
     Route::get('pr-reviews/for/{repoSlug}/{prNumber}', [PrReviewForPrController::class, 'show'])
         ->name('pr-reviews.for-pr')

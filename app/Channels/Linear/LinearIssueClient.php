@@ -146,6 +146,30 @@ class LinearIssueClient
     }
 
     /**
+     * The tickets a pull request belongs to: the ones Linear has the pull request attached to, then those its own text
+     * names. A name counts only with the key of a team, because UTF-8 looks like a ticket too.
+     *
+     * @param  list<string>  $named  what looks like a ticket in the text of the pull request
+     * @return list<string>
+     *
+     * @throws RuntimeException
+     */
+    public function ticketsOfPullRequestOrFail(string $url, array $named): array
+    {
+        $json = $this->post('query($url: String!) { attachmentsForURL(url: $url) { nodes { issue { identifier } } } teams(first: 250) { nodes { key } } }', ['url' => $url]);
+        $teamKeys = data_get($json, 'data.teams.nodes.*.key');
+
+        if (! is_array($teamKeys)) {
+            throw new RuntimeException('Linear could not be reached.');
+        }
+
+        return array_values(array_unique([
+            ...array_filter((array) data_get($json, 'data.attachmentsForURL.nodes.*.issue.identifier'), is_string(...)),
+            ...array_filter($named, fn (string $identifier): bool => in_array(Str::beforeLast($identifier, '-'), $teamKeys, true)),
+        ]));
+    }
+
+    /**
      * Everything the hover card of a ticket shows, as Linear returns it; null when Linear has no such ticket.
      *
      * @return array<string, mixed>|null
@@ -322,7 +346,7 @@ class LinearIssueClient
     {
         $related = self::RELATED_FIELDS;
         $json = $this->post(
-            "query(\$id: String!) { issue(id: \$id) { identifier title url description assignee { name email } parent { {$related} children(first: 50) { nodes { state { type } } } } children(first: 50) { nodes { {$related} } } relations(first: 20) { nodes { type relatedIssue { {$related} } } } inverseRelations(first: 20) { nodes { type issue { {$related} } } } comments(first: 50) { nodes { body createdAt user { name } botActor { name } } } } }",
+            "query(\$id: String!) { issue(id: \$id) { {$related} description priority estimate labels { nodes { name color } } assignee { name email } parent { {$related} children(first: 50) { nodes { state { type } } } } children(first: 50) { nodes { {$related} } } relations(first: 20) { nodes { type relatedIssue { {$related} } } } inverseRelations(first: 20) { nodes { type issue { {$related} } } } comments(first: 50) { nodes { body createdAt user { name } botActor { name } } } } }",
             ['id' => $identifier],
             self::LIST_TIMEOUT_SECONDS,
         );
@@ -362,8 +386,12 @@ class LinearIssueClient
             'description' => (string) ($issue['description'] ?? ''),
             'assigneeName' => $issue['assignee']['name'] ?? null,
             'assigneeEmail' => $issue['assignee']['email'] ?? null,
-            // shortcut: only the web container of the previous release reads this, remove it one release later.
-            'labels' => [],
+            'ticket' => [
+                ...self::relatedTicket($issue),
+                'priority' => (int) ($issue['priority'] ?? 0),
+                'estimate' => $issue['estimate'] ?? null,
+                'labels' => array_values(array_map(fn (array $label): array => ['name' => (string) $label['name'], 'color' => self::color($label['color'] ?? null)], $issue['labels']['nodes'] ?? [])),
+            ],
             'parent' => ($issue['parent'] ?? null) === null ? null : [
                 ...self::relatedTicket($issue['parent']),
                 'childCount' => count($siblings),
