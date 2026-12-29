@@ -67,7 +67,7 @@ function pagePropKeys(Closure $request): array
     return array_values(array_unique($keys));
 }
 
-it('a solo thread without notes runs no notes query on page load, on the notes route, at a turn end and after a diff capture', function () {
+it('a solo thread without notes runs no notes query on page load, on the notes route or at a turn end', function () {
     [$thread, $priya] = notesWorldWithRunner();
     $thread->forceFill(['sandbox_state' => ThreadSandboxState::Running, 'repo' => 'acme/widgets'])->save();
     app()->instance(SandboxManager::class, new FakeSandboxManager);
@@ -78,27 +78,30 @@ it('a solo thread without notes runs no notes query on page load, on the notes r
 
     $run = recapAsk($thread->refresh(), $priya, 'Rename the column.');
     expectNoNotesQuery(statementsOf(fn () => finishRecapTurn($thread, $run, 'Renamed it.')));
-
-    $diff = ThreadDiff::query()->where('thread_id', $thread->id)->first() ?? ThreadDiff::factory()->create(['thread_id' => $thread->id]);
-    expectNoNotesQuery(statementsOf(fn () => ThreadDiffUpdated::dispatch($thread->refresh(), $diff)));
 });
 
-it('a diff capture in a thread without notes queues no notes job and runs the statements it ran before notes existed', function () {
+it('a diff capture queues the notes job only for a thread that had a note, and otherwise runs no statement more', function () {
     [$thread] = notesWorld();
     $diff = ThreadDiff::factory()->create(['thread_id' => $thread->id]);
+    $capture = fn () => ThreadDiffUpdated::dispatch($thread->refresh(), $diff);
 
-    $withListener = statementsOf(fn () => ThreadDiffUpdated::dispatch($thread->refresh(), $diff));
+    $withListener = statementsOf($capture);
     Event::forget(ThreadDiffUpdated::class);
     Event::listen(ThreadDiffUpdated::class, PublishDiffUpdated::class);
-    $withoutListener = statementsOf(fn () => ThreadDiffUpdated::dispatch($thread->refresh(), $diff));
+    $withoutListener = statementsOf($capture);
 
+    expectNoNotesQuery($withListener);
     expect($withListener)->toBe($withoutListener);
 
     Event::listen(ThreadDiffUpdated::class, RefreshNoteAnchors::class);
     Queue::fake();
-    ThreadDiffUpdated::dispatch($thread->refresh(), $diff);
+    $isNotesJob = fn (CallQueuedListener $job): bool => $job->class === RefreshNoteAnchors::class;
+    $capture();
+    Queue::assertNotPushed(CallQueuedListener::class, $isNotesJob);
 
-    Queue::assertNotPushed(CallQueuedListener::class, fn (CallQueuedListener $job): bool => $job->class === RefreshNoteAnchors::class);
+    $thread->forceFill(['last_note_number' => 1])->save();
+    $capture();
+    Queue::assertPushed(CallQueuedListener::class, $isNotesJob);
 });
 
 it('a solo person\'s notes store no event, no action and no shared work', function () {
@@ -110,13 +113,11 @@ it('a solo person\'s notes store no event, no action and no shared work', functi
     postNote($thread, $priya, notePayload('Rename this.', 40, ['const x = 1;']))->assertCreated();
     sendNotes($thread, $priya)->assertOk();
     reportNote($thread->refresh(), ['note' => 1, 'outcome' => 'done', 'summary' => 'Used the helper.']);
-    $run = ThreadTurns::activeTurn($thread);
-    finishRecapTurn($thread, $run, 'Done.');
+    finishRecapTurn($thread, ThreadTurns::activeTurn($thread), 'Done.');
 
     $new = array_values(array_diff($eventTypes(), $before));
 
     expect(array_diff($new, ['entry', 'delta', 'stream.reset', 'block.cut', 'turn', 'thread', 'message.state', 'diff.updated', 'question', 'comment']))->toBe([])
-        ->and($new)->not->toContain('action')->not->toContain('notes.changed')
         ->and(DB::table('thread_participants')->where('thread_id', $thread->id)->count())->toBe(1)
         ->and($thread->refresh()->shared_work_started_at)->toBeNull();
 });
