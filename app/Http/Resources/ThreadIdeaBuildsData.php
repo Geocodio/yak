@@ -4,7 +4,6 @@ namespace App\Http\Resources;
 
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
-use App\Models\Artifact;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
@@ -58,7 +57,7 @@ final class ThreadIdeaBuildsData
                 'key' => (string) $build->id,
                 'id' => $canOpen ? (string) $build->public_id : null,
                 'title' => $canSeeRepository ? ($build->title !== '' ? $build->title : $build->name) : null,
-                'text' => ($canSeeRepository ? self::text($build, $status, $isOver) : $status['label']) . ($request !== null && self::savedAfter($request, $build) ? ', the text changed since' : ''),
+                'text' => ($canSeeRepository ? self::text($build, $status, $isOver) : $status['label']) . ($request !== null && $build->idea_request_version !== null && $request->currentVersion() > $build->idea_request_version ? ', the text changed since' : ''),
                 'tone' => match (true) {
                     ! $canSeeRepository => $status['tone'],
                     $isOver => 'neutral',
@@ -103,12 +102,5 @@ final class ThreadIdeaBuildsData
         $states = $build->repositories->pluck('pull_request_state')->filter();
 
         return $states->isNotEmpty() && $states->every(fn (string $state): bool => $state === 'closed');
-    }
-
-    private static function savedAfter(Artifact $request, Thread $build): bool
-    {
-        $savedAt = $request->versions->last()->created_at ?? $request->created_at;
-
-        return $savedAt !== null && $build->created_at !== null && $savedAt->greaterThan($build->created_at);
     }
 }

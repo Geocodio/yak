@@ -817,7 +817,7 @@ export type ThreadIdea = { rest: IdeaRest | null; /** Where the ticket of each r
 export type IdeaBuild = { key: string; /** Null when the viewer cannot open it. */ id: string | null; /** Null when it works in a repository the viewer cannot open. */ title: string | null; text: string; tone: string; /** The file it was started from, such as `build.md`. */ request: string | null; isOver: boolean };
 
 /** What the New thread form needs to know of the idea whose text it opens with. */
-export type IdeaStart = { id: string; request: string; isPrivate: boolean; files: SharedFile[] };
+export type IdeaStart = { id: string; request: string; /** The version of that file that the form opened with. */ version: number; isPrivate: boolean; files: SharedFile[] };
 
 /** The answer of a Linear route: a remote read the page polls until it is `ready`. */
 export type LinearAnswer<Data> = { state: 'loading' | 'ready' | 'refreshing' | 'unreachable'; data: Data | null; updatedAt: string | null; error: string | null };

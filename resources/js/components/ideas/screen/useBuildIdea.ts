@@ -10,7 +10,7 @@ import { filesNamedIn, requestsOf } from './ideaScreen';
 
 /** Opens the New thread form with the text of a request and the files it names. Nothing starts by itself, and a private idea gives a private thread. */
 export function openBuildForm(text: string, request: SharedFile, { thread, sharedFiles }: Pick<ThreadPageData, 'thread' | 'sharedFiles'>): void {
-    openNewThread({ prompt: text, mode: 'fix', idea: { id: thread.id, request: request.name, isPrivate: thread.visibility === 'private', files: filesNamedIn(text, sharedFiles) } });
+    openNewThread({ prompt: text, mode: 'fix', idea: { id: thread.id, request: request.name, version: currentVersion(request), isPrivate: thread.visibility === 'private', files: filesNamedIn(text, sharedFiles) } });
 }
 
 /** "Build it": the form when there is one text, else the step that asks for the text or lists the builds. */

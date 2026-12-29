@@ -29,8 +29,8 @@ class LinkOlderIdeaBuilds
         $requestByText = [];
 
         foreach (IdeaPages::requestsOf($idea) as $request) {
-            foreach ($this->textsOf($request) as $text) {
-                $requestByText[$this->plain($text)] = (string) $request->filename;
+            foreach ($this->textsOf($request) as $version => $text) {
+                $requestByText[$this->plain($text)] = ['idea_request' => (string) $request->filename, 'idea_request_version' => $version];
             }
         }
 
@@ -47,22 +47,26 @@ class LinkOlderIdeaBuilds
             $request = $requestByText[$this->plain((string) $task->description)] ?? null;
 
             if ($request !== null) {
-                Thread::query()->withoutGlobalScopes()->whereKey($task->thread_id)->toBase()->update(['idea_thread_id' => $idea->id, 'idea_request' => $request]);
+                Thread::query()->withoutGlobalScopes()->whereKey($task->thread_id)->toBase()->update(['idea_thread_id' => $idea->id, ...$request]);
             }
         }
     }
 
-    /** @return list<string> */
+    /** @return array<int, string> the kept texts by version */
     private function textsOf(Artifact $request): array
     {
         $disk = Storage::disk('artifacts');
-        $kept = $request->kept_from_version === null ? [] : array_map($request->versionPath(...), range($request->kept_from_version, $request->currentVersion()));
+        $current = $request->currentVersion();
         $texts = [];
 
-        foreach ([(string) $request->disk_path, ...$kept] as $path) {
-            if ($path !== '' && $disk->exists($path)) {
-                $texts[] = (string) $disk->get($path);
+        foreach ($request->kept_from_version === null ? [] : range($request->kept_from_version, $current) as $version) {
+            if ($disk->exists($request->versionPath($version))) {
+                $texts[$version] = (string) $disk->get($request->versionPath($version));
             }
+        }
+
+        if ((string) $request->disk_path !== '' && $disk->exists((string) $request->disk_path)) {
+            $texts[$current] = (string) $disk->get((string) $request->disk_path);
         }
 
         return $texts;

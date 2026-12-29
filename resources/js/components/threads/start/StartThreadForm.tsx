@@ -466,7 +466,7 @@ export function StartThreadForm({
             attachment_refs: draft.refs,
             visibility,
             ...(follows === null ? {} : { follows: follows.id }),
-            ...(idea === undefined ? {} : { idea: idea.id, idea_request: idea.request }),
+            ...(idea === undefined ? {} : { idea: idea.id, idea_request: idea.request, idea_request_version: idea.version }),
             ...(ticket === null ? {} : { linear_issue: ticket.ticket.identifier }),
             ...(work === null ? {} : work.pullRequest === null ? { branch: work.branch } : { pull_request: work.pullRequest.number }),
         }));

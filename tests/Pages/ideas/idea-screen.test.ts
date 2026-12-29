@@ -384,7 +384,7 @@ test.describe('with room for both', () => {
         expect(await draft()).toBe(before);
 
         await page.getByRole('button', { name: 'Start change' }).click();
-        expect((await yak.waitForSent('POST', '/threads')).body).toMatchObject({ mode: 'fix', repo: 'acme/app', visibility: 'private', description: request, idea: 'dream011', idea_request: 'build.md' });
+        expect((await yak.waitForSent('POST', '/threads')).body).toMatchObject({ mode: 'fix', repo: 'acme/app', visibility: 'private', description: request, idea: 'dream011', idea_request: 'build.md', idea_request_version: 1 });
     });
 
     test('the files that the text names come along, and the form names the ones that cannot', async ({ yak, page }) => {

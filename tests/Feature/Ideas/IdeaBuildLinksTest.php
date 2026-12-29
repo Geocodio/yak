@@ -30,7 +30,7 @@ beforeEach(function (): void {
 
         return $file;
     };
-    $this->start = fn (array $input = []) => $this->actingAs($this->jane)->post(route('threads.store'), ['mode' => 'fix', 'repo' => 'acme/app', 'description' => 'Build the text', 'visibility' => 'private', 'idea' => $this->idea->public_id, 'idea_request' => 'build.md', ...$input]);
+    $this->start = fn (array $input = []) => $this->actingAs($this->jane)->post(route('threads.store'), ['mode' => 'fix', 'repo' => 'acme/app', 'description' => 'Build the text', 'visibility' => 'private', 'idea' => $this->idea->public_id, 'idea_request' => 'build.md', 'idea_request_version' => 1, ...$input]);
     $this->builds = fn (?User $viewer = null): array => $this->actingAs($viewer ?? $this->jane)->get(route('threads.show', $this->idea))->viewData('page')['props']['idea']['builds'];
     $this->build = fn (array $attributes = []): Thread => Thread::factory()->private($this->jane)->create(['repo' => 'acme/app', 'title' => 'Dark invoices', 'idea_thread_id' => $this->idea->id, 'idea_request' => 'build.md', ...$attributes]);
 });
@@ -81,7 +81,7 @@ it('keeps a build whose pull request closed while Yak works on it again', functi
 
 it('says that the text changed after the build started', function (): void {
     $file = ($this->share)('build.md');
-    ($this->build)();
+    ($this->start)()->assertSessionHasNoErrors();
     expect(($this->builds)()[0]['text'])->not->toContain('changed');
 
     $file->versions()->create(['version' => 2, 'size_bytes' => 9, 'content_hash' => 'a', 'created_at' => now()->addMinute()]);
@@ -137,8 +137,8 @@ it('links an older thread only when its request is exactly a text of an idea of 
     app(LinkOlderIdeaBuilds::class)();
     app(LinkOlderIdeaBuilds::class)();
 
-    expect($first->refresh()->only('idea_thread_id', 'idea_request'))->toBe(['idea_thread_id' => $this->idea->id, 'idea_request' => 'build-api.md'])
-        ->and($newest->refresh()->idea_thread_id)->toBe($this->idea->id)
+    expect($first->refresh()->only('idea_thread_id', 'idea_request', 'idea_request_version'))->toBe(['idea_thread_id' => $this->idea->id, 'idea_request' => 'build-api.md', 'idea_request_version' => 1])
+        ->and($newest->refresh()->only('idea_thread_id', 'idea_request_version'))->toBe(['idea_thread_id' => $this->idea->id, 'idea_request_version' => 2])
         ->and($edited->refresh()->idea_thread_id)->toBeNull()
         ->and($foreign->refresh()->idea_thread_id)->toBeNull()
         ->and($research->refresh()->idea_thread_id)->toBeNull();

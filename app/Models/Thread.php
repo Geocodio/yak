@@ -171,6 +171,7 @@ use Illuminate\Support\Str;
  * @property bool $is_idea
  * @property int|null $idea_thread_id the idea that this thread builds, when a person started it from the text of one
  * @property string|null $idea_request the file of that text, such as `build.md`
+ * @property int|null $idea_request_version the version of that file that the thread was started with; null when nobody knows
  * @property CarbonImmutable|null $idea_let_go_at
  * @property CarbonImmutable|null $idea_rested_at since when it rests; kept after its day came until somebody opens it or writes in it
  * @property int|null $idea_rested_by_user_id

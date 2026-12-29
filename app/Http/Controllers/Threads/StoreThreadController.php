@@ -63,7 +63,7 @@ class StoreThreadController extends Controller
                 isIdea: $request->isIdea(),
                 title: $ticketText['title'] ?? null,
                 claim: $idea === null ? null : function (YakTask $task) use ($idea, $validated): void {
-                    Thread::query()->withoutGlobalScopes()->whereKey($task->thread_id)->update(['idea_thread_id' => $idea->id, 'idea_request' => $validated['idea_request']]);
+                    Thread::query()->withoutGlobalScopes()->whereKey($task->thread_id)->update(['idea_thread_id' => $idea->id, 'idea_request' => $validated['idea_request'], 'idea_request_version' => $validated['idea_request_version'] ?? null]);
                 },
             );
         } catch (Throwable $exception) {
