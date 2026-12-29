@@ -266,6 +266,29 @@ test('after an earlier review only the new commits show, with everything one cli
     await expect(page.getByTestId('review-commits')).toContainText('Show the next watering');
 });
 
+test('the new commits wait for the list of all files, and offer another try when that failed', async ({ yak, page }) => {
+    let whole: Props = { state: 'unreachable', data: null, updatedAt: null, error: null };
+    yak.answer('GET', `${address}/files`, ({ query }) => ({ json: query.from === undefined ? whole : yak.answers[`${address}/range`] }));
+    await yak.open('review-page/change', (props: Props) => {
+        pullOf(props).lastReview = { sha: middle, state: 'changes_requested', at: '2026-02-27T09:30:00Z', url: 'https://github.com/acme/plants-web/pull/41#pullrequestreview-1' };
+    });
+    await expect(page.getByText('The files did not load')).toBeVisible();
+
+    // The job for a large pull request can run for a minute.
+    whole = { ...whole, state: 'loading' };
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await yak.waitForSent('GET', `${address}/files`, 3);
+    for (let asked = 0; asked < 20; asked++) {
+        const count = yak.sentTo('GET', `${address}/files`).length;
+        await page.clock.runFor(1500);
+        await yak.waitForSent('GET', `${address}/files`, count + 1);
+    }
+    await expect(page.getByText('The files did not load')).toHaveCount(0);
+    whole = yak.answers[`${address}/files`];
+    await page.clock.runFor(1500);
+    await expect(page.getByTestId('review-file')).toHaveCount(1);
+});
+
 test('after a force push the page says so and shows everything', async ({ yak, page }) => {
     await yak.open('review-page/change', (props: Props) => {
         pullOf(props).lastReview = { sha: 'd'.repeat(40), state: 'approved', at: '2026-02-27T09:30:00Z', url: 'https://github.com/acme/plants-web/pull/41' };
