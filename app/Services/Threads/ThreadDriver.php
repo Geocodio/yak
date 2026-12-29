@@ -388,6 +388,11 @@ class ThreadDriver
         }
 
         $run ??= $this->openAgentFollowUp($thread, $line, $events);
+
+        if ($run?->claude_wait !== null && ($line['type'] ?? null) === 'assistant' && ($line['is_api_error_message'] ?? false) !== true && ! isset($line['agent_id']) && ! isset($line['parent_tool_use_id'])) {
+            $this->recovery->claudeIsBack($thread, $run, $events);
+        }
+
         $this->applyQuestionLine($thread, $run, $line);
 
         // A settings file that differed from its baseline keeps the thread stopped, even once the file is back.
@@ -899,6 +904,12 @@ class ThreadDriver
 
         if ($change->failure?->kind === AccountFailureKind::ProxyRejected) {
             $this->recovery->recoverFromRefusedCredentials($thread, $events);
+
+            return;
+        }
+
+        if ($change->apiError !== null) {
+            $this->recovery->waitForClaude($thread, $run, $change->apiError, $events);
 
             return;
         }

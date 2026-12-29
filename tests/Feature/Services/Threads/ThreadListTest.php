@@ -557,6 +557,14 @@ test('a thread whose latest task failed needs the viewer, with the error as its 
         ->and(array_column($list['threads'], 'id'))->toContain($retried->public_id);
 });
 
+it('says why Claude did not answer instead of the raw API error of a failed thread', function () {
+    $user = User::factory()->create();
+    $thread = Thread::factory()->create(['owner_user_id' => $user->id, 'created_by_user_id' => $user->id]);
+    YakTask::factory()->create(['thread_id' => $thread->id, 'status' => TaskStatus::Failed, 'error_log' => 'API Error: 529 Overloaded', 'stop_summary' => "Claude's API was overloaded for 35 minutes."]);
+
+    expect(ThreadList::rowFor($user, $thread)['needsYouDetail'])->toBe("Claude's API was overloaded for 35 minutes.");
+});
+
 test('a row names the step Yak is at, only while it works', function () {
     $user = User::factory()->create();
     $thread = Thread::factory()->create(['created_by_user_id' => $user->id, 'steps' => [
