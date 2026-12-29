@@ -43,7 +43,8 @@ class MacAccess
     public function refusal(Thread $thread): ?string
     {
         $families = [$thread->id => $thread];
-        $refusal = $this->chainRefusal($thread, $families);
+        $firstTasks = [];
+        $refusal = $this->chainRefusal($thread, $families, $firstTasks);
         $repository = $this->repositoryOf($thread);
 
         if ($refusal !== null || $repository === null) {
@@ -135,10 +136,11 @@ class MacAccess
      * one that started the root with `create_thread`. A loop among them refuses.
      *
      * @param  array<int, Thread>  $families  gets every root on the way, whose families hold all who asked
+     * @param  array<int, ?YakTask>  $firstTasks  the first tasks looked up in this check
      * @param  array<int, true>  $path  the threads that led here
      * @param  array<int, true>  $passed  the threads checked before, which a second way in need not walk again
      */
-    private function chainRefusal(Thread $thread, array &$families, array $path = [], array &$passed = []): ?string
+    private function chainRefusal(Thread $thread, array &$families, array &$firstTasks, array $path = [], array &$passed = []): ?string
     {
         if (isset($passed[$thread->id])) {
             return null;
@@ -158,7 +160,7 @@ class MacAccess
                 return self::OFF;
             }
 
-            if (! $this->isStartedByPerson($member)) {
+            if (! $this->isStartedByPerson($member, $firstTasks)) {
                 return self::NOT_STARTED_BY_A_PERSON;
             }
         }
@@ -168,12 +170,12 @@ class MacAccess
             $root->continued_from_thread_id,
             $thread->follows_thread_id,
             $root->follows_thread_id,
-            $this->firstTask($root)?->startedFromThreadId(),
+            $this->firstTask($root, $firstTasks)?->startedFromThreadId(),
         ]);
 
         foreach (array_unique($sourceIds) as $sourceId) {
             $source = $this->find($sourceId);
-            $refusal = $source === null ? self::NOT_STARTED_BY_A_PERSON : $this->chainRefusal($source, $families, $path, $passed);
+            $refusal = $source === null ? self::NOT_STARTED_BY_A_PERSON : $this->chainRefusal($source, $families, $firstTasks, $path, $passed);
 
             if ($refusal !== null) {
                 return $refusal;
@@ -230,9 +232,10 @@ class MacAccess
             ->all());
     }
 
-    private function isStartedByPerson(Thread $thread): bool
+    /** @param  array<int, ?YakTask>  $firstTasks */
+    private function isStartedByPerson(Thread $thread, array &$firstTasks): bool
     {
-        $task = $this->firstTask($thread);
+        $task = $this->firstTask($thread, $firstTasks);
 
         return $thread->created_by_user_id !== null
             && ! in_array($thread->source, [ThreadSource::Sentry, ThreadSource::Automation, ThreadSource::RepositoryResearch, ThreadSource::PreviewRepair], true)
@@ -249,8 +252,20 @@ class MacAccess
     /**
      * The task that holds the thread's request: the oldest one, also of those that left for another thread. Null when the
      * thread it moved to is not known, because nothing else says where the request came from.
+     *
+     * @param  array<int, ?YakTask>  $firstTasks  by thread id, so that one check walks each link once
      */
-    private function firstTask(Thread $thread): ?YakTask
+    private function firstTask(Thread $thread, array &$firstTasks): ?YakTask
+    {
+        if (! array_key_exists($thread->id, $firstTasks)) {
+            $firstTasks[$thread->id] = $this->findFirstTask($thread, $firstTasks);
+        }
+
+        return $firstTasks[$thread->id];
+    }
+
+    /** @param  array<int, ?YakTask>  $firstTasks */
+    private function findFirstTask(Thread $thread, array &$firstTasks): ?YakTask
     {
         $own = YakTask::query()->withoutGlobalScopes()->where('thread_id', $thread->id)->oldest('id')->first();
 
@@ -261,7 +276,7 @@ class MacAccess
 
         // Ids only grow along moves, so this ends.
         $target = $thread->moved_to_thread_id > $thread->id ? $this->find($thread->moved_to_thread_id) : null;
-        $moved = $target === null ? null : $this->firstTask($target);
+        $moved = $target === null ? null : $this->firstTask($target, $firstTasks);
 
         if ($moved === null) {
             return null;

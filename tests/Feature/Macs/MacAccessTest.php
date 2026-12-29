@@ -474,14 +474,6 @@ test('a thread from before shells were recorded refuses, also as the root or the
     }],
 ]);
 
-test('a thread that Yak creates now has its shells recorded, one inserted without the model does not', function () {
-    ['thread' => $thread] = separateThreadBeforeItsJob();
-    $id = DB::table('threads')->insertGetId(['name' => 'old', 'public_id' => 'oldthrd1', 'repo' => 'acme/widgets', 'title' => 'Old']);
-
-    expect((bool) DB::table('threads')->where('id', $thread->id)->value('has_known_history'))->toBeTrue()
-        ->and((bool) DB::table('threads')->where('id', $id)->value('has_known_history'))->toBeFalse();
-});
-
 test('a follow-up follows the thread it follows', function (Closure $make) {
     [$thread, $refusal] = $make();
     macTurn($thread);
@@ -623,13 +615,12 @@ test('a turn of Yak in a sub-thread works for the person of its brief', function
     expect(app(MacAccess::class)->personFor($child->fresh())?->id)->toBe($sam->id);
 });
 
-test('a chain of threads that continue each other reads its people once', function () {
+test('a chain of cleared threads reads its people once and grows in a straight line', function () {
     $queries = function (int $length): array {
-        $thread = macThread();
+        [$thread, $task] = requestedThread();
 
         foreach (range(2, $length) as $ignored) {
-            macTurn($thread, run: ['turn_state' => TurnState::Completed]);
-            $thread = macThread(['continued_from_thread_id' => $thread->id]);
+            $thread = ClearCommand::apply($thread, $task->fresh());
         }
 
         macTurn($thread);
@@ -643,10 +634,15 @@ test('a chain of threads that continue each other reads its people once', functi
         return [
             $log->filter(fn (string $query): bool => str_contains($query, 'WITH RECURSIVE family'))->count(),
             $log->filter(fn (string $query): bool => str_contains($query, 'from "thread_turn_messages"'))->count(),
+            $log->count(),
         ];
     };
 
-    expect($queries(10))->toBe($queries(3));
+    [$five, $ten, $twenty] = [$queries(5), $queries(10), $queries(20)];
+
+    expect([$ten[0], $ten[1]])->toBe([$five[0], $five[1]])
+        // Twice the threads added cost about twice the queries; walking the links again for each would cost four times.
+        ->and($twenty[2] - $ten[2])->toBeLessThan(3 * ($ten[2] - $five[2]));
 });
 
 const MAC_OTHER_THREAD = 'Another thread wrote into this one, so it cannot use a Mac. Start a new thread for it.';
@@ -995,3 +991,31 @@ test('what a deleted person did still refuses', function (Closure $did) {
     'a file edit' => [fn (Thread $thread, TaskRun $turn, User $sam) => ThreadFileEdit::factory()->create(['thread_id' => $thread->id, 'user_id' => $sam->id])],
     'a teleport' => [fn (Thread $thread, TaskRun $turn, User $sam) => Teleport::factory()->create(['thread_id' => $thread->id, 'device_id' => Device::factory()->create(['user_id' => $sam->id])->id])],
 ]);
+
+test('a second departure keeps the first link of a thread', function () {
+    letOpen(Repository::factory()->create(['slug' => 'acme/docs', 'mac_builds_enabled' => true]), RepositoryPermission::Write, $this->jane);
+    [$old, $task] = requestedThread(automationThread());
+    $stays = followedUp($task);
+    closedThenFollowedUp($old, $task);
+    app(ThreadReopener::class)->reopen($old->fresh());
+    $moved = app(ThreadFactory::class)->moved($old->fresh(), $stays->fresh(), 'acme/docs');
+    macTurn($moved);
+
+    expect(macRefusal($moved))->toBe(MAC_NOT_A_PERSON);
+});
+
+test('a moved thread without a link refuses, also while it holds a task', function () {
+    $thread = macThread();
+    macTurn($thread);
+    $thread->forceFill(['close_reason' => 'moved'])->save();
+
+    expect(macRefusal($thread))->toBe(MAC_NOT_A_PERSON);
+});
+
+test('the older of the request that stayed and the one that left is the request', function () {
+    $old = separateThread(automationThread());
+    $old->forceFill(['moved_to_thread_id' => macThread()->id])->save();
+    macTurn($old);
+
+    expect(macRefusal($old))->toBe(MAC_NOT_A_PERSON);
+});

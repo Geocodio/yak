@@ -10,9 +10,9 @@ return new class extends Migration
      * Who could open a shell in a thread's sandbox. A deleted person keeps their row with a null user, so their shell
      * still counts. Rows with a null user never collide in the unique index.
      *
-     * `threads.has_known_history` says whether Yak knows everything that shaped the thread. It is false for every thread
-     * that exists already, and for one that the previous release creates during a deploy: the model sets it. Deleting a
-     * connected thread makes it false again.
+     * `threads.has_known_history` says whether Yak knows everything that shaped the thread. It is false until every
+     * release that can serve a shell records who used it, so no code sets it to true. Deleting a connected thread makes
+     * it false again.
      *
      * `threads.moved_to_thread_id` names the thread that a thread's request went to when the task that holds it left.
      *

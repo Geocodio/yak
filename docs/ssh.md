@@ -85,7 +85,7 @@ To push with your own SSH key instead, forward your agent: `yak ssh -A <thread>`
 
 ### Shells and build Macs
 
-A thread uses a build Mac only while everyone who could have changed its files has write access to the repository. So Yak keeps a record for each thread: the person of every Terminal shell, and, when the sandbox takes an SSH connection, every person whose key is in the sandbox at that moment, because Yak cannot tell which key will be used. A person with read access on that record turns Mac builds off for the thread.
+A thread uses a build Mac only while everyone who could have changed its files has write access to the repository. So Yak keeps a record for each thread: the person of every Terminal shell, and, when the sandbox takes an SSH connection, every person whose key is in the sandbox at that moment, because Yak cannot tell which key will be used. A person with read access on that record turns Mac builds off for the thread. No thread can use a build Mac yet: the record counts from the release after which every running copy of Yak writes it.
 
 ## Waking a paused sandbox
 

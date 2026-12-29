@@ -208,8 +208,6 @@ class Thread extends Model
         'builds_on_existing_branch' => false,
         'holds_text_of_another_thread' => false,
         'is_idea' => false,
-        // The column defaults to false, so a thread from before the history was recorded reads as unknown.
-        'has_known_history' => true,
     ];
 
     /**
