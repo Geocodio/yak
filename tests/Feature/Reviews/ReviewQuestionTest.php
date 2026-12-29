@@ -6,6 +6,7 @@ use App\Channels\Linear\IssueFetcher;
 use App\Enums\AskMessageState;
 use App\Jobs\Ask\AdvanceAskJob;
 use App\Jobs\Ask\AnswerAskToolCallJob;
+use App\Jobs\Ask\PrepareAskSandboxJob;
 use App\Jobs\Reviews\AddReviewCommentJob;
 use App\Models\ActionRun;
 use App\Models\AskMessage;
@@ -204,4 +205,12 @@ test('an answer loads no image and links nowhere outside of the review', functio
     $html = $this->actingAs($this->person)->getJson('/reviews/acme/widgets/7/questions')->json('questions.0.answerHtml');
 
     expect($html)->not->toContain('example.com')->not->toContain('<img')->toContain('href="#pr:2"', 'here');
+});
+
+test('a sandbox job of the previous release has no pull request and still reads', function (): void {
+    $old = sprintf('O:%d:"%s":2:{s:8:"personId";i:1;s:12:"repositoryId";i:2;}', strlen(PrepareAskSandboxJob::class), PrepareAskSandboxJob::class);
+
+    $job = unserialize($old);
+
+    expect($job->pullRequest)->toBe(0)->and($job->headSha)->toBeNull();
 });
