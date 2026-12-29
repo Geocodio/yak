@@ -114,6 +114,10 @@ function desktopCoverageAllowed(): array
             'ask.seen',
             'ask.threads.store',
         ],
+        'Asks a question about a pull request, in a sandbox without network, or adds a comment to the pending review that only the person sees; issues no credential' => [
+            'reviews.questions.store',
+            'reviews.comments.store',
+        ],
         'Work inside a thread as the person; issues no credential that outlives the Mac' => [
             'pr-reviews.for-pr.rerun',
             'pr-reviews.for-pr.runs.rerun',
