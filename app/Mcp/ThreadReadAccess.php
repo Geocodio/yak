@@ -2,6 +2,7 @@
 
 namespace App\Mcp;
 
+use App\Models\ProjectMove;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Connections\ConnectionSensitivity;
@@ -42,13 +43,16 @@ class ThreadReadAccess
 
     /**
      * Whether private text can be in the thread's family: Claude used a tool there that can bring it in, also when the call
-     * was refused, or Claude wrote the first message in another thread, whose text nobody checked.
+     * was refused, or Claude wrote the first message in another thread, whose text nobody checked, or the thread is or was in
+     * a project, whose text threads of private repositories write.
      */
     public static function mayHoldPrivateText(Thread $thread): bool
     {
         $rootId = $thread->root_thread_id ?? $thread->id;
 
         return $thread->rootThread()->holds_text_of_another_thread
+            || $thread->rootThread()->project_id !== null
+            || ProjectMove::query()->where('thread_id', $rootId)->exists()
             || DB::table('thread_tool_calls')
                 ->whereIn('tool', ['connection_call', 'find_threads', 'read_thread'])
                 ->whereIn('thread_id', Thread::query()->withoutGlobalScopes()->whereKey($rootId)->orWhere('root_thread_id', $rootId)->select('id'))

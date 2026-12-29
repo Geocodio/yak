@@ -11,6 +11,7 @@ use App\Mcp\ThreadTarget;
 use App\Mcp\YakToolCatalog;
 use App\Models\ClaudeAccount;
 use App\Models\Connection;
+use App\Models\Project;
 use App\Models\Prompt;
 use App\Models\Repository;
 use App\Models\StackThreadMessage;
@@ -21,6 +22,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Prompts\ReviewAddressRules;
 use App\Services\Connections\ThreadConnections;
+use App\Services\Projects\ProjectMoves;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\PublicRepos\LimitCardPublisher;
 use App\Services\Threads\PublicRepos\PublicRepoToolRouter;
@@ -316,6 +318,23 @@ it('reads no separate thread, which text of another thread started, unless a per
     actAs(User::factory()->create());
     expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $target->public_id])->content)->toContain('Fixed the parser.');
 });
+
+it('reads no thread that is or was in a project, unless a person asked', function (bool $isOut): void {
+    $thread = limitedToolsThread();
+    $project = Project::factory()->create();
+    $target = limitedToolsThread(['result_summary' => 'Fixed the parser.', 'project_id' => $project->id]);
+
+    if ($isOut) {
+        app(ProjectMoves::class)->move($target, null, User::factory()->create());
+    }
+
+    actAs(null);
+    expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $target->public_id])->content)->toBe(ThreadTarget::NOT_FOUND)
+        ->and(callLimitedToolsTool($thread, 'find_threads')->content)->not->toContain($target->public_id);
+
+    actAs(User::factory()->create());
+    expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $target->public_id])->content)->toContain('Fixed the parser.');
+})->with(['in it now' => [false], 'taken out' => [true]]);
 
 it('reads no thread that goes on from a separate thread, also when a thread between them is deleted', function (): void {
     $thread = limitedToolsThread();
