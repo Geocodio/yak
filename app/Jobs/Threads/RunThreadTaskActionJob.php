@@ -59,7 +59,7 @@ class RunThreadTaskActionJob extends ThreadActionJob
                 return;
             }
 
-            $run->succeed(['sentence' => $actions->retry($thread)->sentence]);
+            $run->succeed(['sentence' => $actions->retry($thread, User::query()->findOrFail($this->userId))->sentence]);
 
             return;
         }

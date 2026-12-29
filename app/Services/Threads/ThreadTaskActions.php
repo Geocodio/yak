@@ -38,6 +38,7 @@ final class ThreadTaskActions
         private readonly TaskActions $actions,
         private readonly ThreadTurns $turns,
         private readonly RequestReReview $requestReReview,
+        private readonly ThreadRecovery $recovery,
     ) {}
 
     /**
@@ -68,7 +69,10 @@ final class ThreadTaskActions
         $this->requireOpenWithRepository($thread);
     }
 
-    public function retry(Thread $thread, bool $isTimeBounded = false): TaskActionOutcome
+    /**
+     * Retries the head task, or goes on after a request that failed once that task was done.
+     */
+    public function retry(Thread $thread, User $user, bool $isTimeBounded = false): TaskActionOutcome
     {
         $isClosedLegacy = $thread->is_legacy && ! $thread->isOpen();
         $head = $isClosedLegacy ? null : ThreadTasks::head($thread);
@@ -78,6 +82,14 @@ final class ThreadTaskActions
         }
 
         $this->requireOpenWithRepository($thread);
+
+        $failedRun = ThreadRequestStatus::failedLaterRun($thread, $head);
+
+        if ($failedRun !== null) {
+            $this->recovery->retryFailedRequest($thread, $failedRun, $user);
+
+            return new TaskActionOutcome('queued', 'Yak goes on from where it stopped.');
+        }
 
         return $this->actions->retry($head, $isTimeBounded);
     }

@@ -35,6 +35,8 @@ export function serveLog(yak: Yak, hooks: { onRequest?: (sent: { path: string; q
 export async function openFullLog(page: Page): Promise<void> {
     await page.getByTestId('run-log-button').last().click();
     await expect(overlay(page)).toBeVisible();
+    // The log ignores keys until the focus is inside it, which is a moment after it shows.
+    await expect(page.getByTestId('transcript-close')).toBeFocused();
 }
 
 /** Where the open step sits: the log opens on this entry of the first run. */

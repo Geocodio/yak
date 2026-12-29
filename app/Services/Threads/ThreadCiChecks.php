@@ -69,6 +69,13 @@ final class ThreadCiChecks
         }
 
         [$task, $repository, $installationId] = $context;
+
+        // The stop card of a later request that failed says what happened last, whatever the checks of the finished work say.
+        // A blocked thread shows no stop card, so its checks stay.
+        if ($thread->blocked_reason === null && ThreadRequestStatus::failedLaterRun($thread, $task) !== null) {
+            return null;
+        }
+
         $slug = $repository->github_full_name;
         $branch = (string) $task->branch_name;
         $defaultBranch = $repository->default_branch;

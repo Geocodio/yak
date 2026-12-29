@@ -171,7 +171,7 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Your
                     >
                         {/* In a narrow card the picture stands between the question and its answers, so this column gives up its box. */}
                         <div className={cn(hasContext ? 'contents @min-[720px]:block @min-[720px]:min-h-0 @min-[720px]:overflow-y-auto @min-[720px]:p-4 short:@min-[720px]:py-2.5' : 'w-full p-4 short:lg:py-2.5', !hasPictures([question]) && 'max-w-[820px]')}>
-                            <div id={`question-${question.id}-label`} tabIndex={-1} className={cn('rounded-control text-[14px] font-semibold leading-snug whitespace-pre-line outline-none focus-visible:ring-2 focus-visible:ring-accent', hasContext ? '@max-[720px]:mx-4 @max-[720px]:mt-4 @min-[720px]:mb-2.5' : 'mb-2.5', 'short:lg:mb-1.5')}>
+                            <div id={`question-${question.id}-label`} tabIndex={-1} className={cn('rounded-control text-[14px] font-semibold leading-snug whitespace-pre-line outline-none', hasContext ? '@max-[720px]:mx-4 @max-[720px]:mt-4 @min-[720px]:mb-2.5' : 'mb-2.5', 'short:lg:mb-1.5')}>
                                 {question.question}
                             </div>
                             <div className={cn('@container min-w-0', hasContext && '@max-[720px]:order-1 @max-[720px]:px-4 @max-[720px]:pb-4')}>
