@@ -25,6 +25,10 @@ test('a review of a repository that the person cannot open answers like a missin
     expect($answers[0])->toBe($answers[1]);
     Queue::assertNothingPushed();
 })->with([
+    ['GET', 'show'],
+    ['GET', 'files', ['head' => str_repeat('a', 40), 'base' => 'main']],
+    ['GET', 'tree', ['head' => str_repeat('a', 40)]],
+    ['GET', 'content', ['head' => str_repeat('a', 40), 'path' => 'app/Remind.php']],
     ['GET', 'questions.index'],
     ['POST', 'questions.store', [], ['question' => 'Why?', 'place' => 'all', 'send_key' => (string) Str::uuid()]],
     ['PUT', 'comments.save', ['comment' => (string) Str::uuid()], ['body' => 'Rename this.', 'place' => 'code:app/Remind.php:RIGHT:4', 'head_sha' => str_repeat('a', 40)]],
