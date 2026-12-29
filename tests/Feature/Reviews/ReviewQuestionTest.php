@@ -274,3 +274,24 @@ test('a comment whose run already ended is not posted', function (): void {
 
     Http::assertNothingSent();
 });
+
+test('a comment without a line is added to the text of the pending review, with the words it is about', function (): void {
+    $this->mock(GitHubUserTokens::class)->shouldReceive('for')->andReturn('gho_token');
+    Http::fake(['api.github.com/graphql' => Http::sequence()
+        ->push(['data' => ['repository' => ['pullRequest' => ['id' => 'PR_1', 'reviews' => ['nodes' => [['id' => 'R_1', 'body' => 'Looks good.']]]]]]])
+        ->push(['data' => ['updatePullRequestReview' => ['pullRequestReview' => ['id' => 'R_1']]]]),
+    ]);
+
+    $this->actingAs($this->person)->postJson('/reviews/acme/widgets/7/comments', ['body' => 'Make it the morning.', 'place' => 'pr:2', 'quote' => 'It is off by default.'])->assertStatus(202);
+    app()->call([Queue::pushed(AddReviewCommentJob::class)->sole(), 'handle']);
+
+    expect(ActionRun::query()->sole()->status)->toBe('done');
+    Http::assertSent(fn ($request): bool => ($request['variables']['body'] ?? null) === "Looks good.\n\n> It is off by default.\n\nMake it the morning.");
+});
+
+test('only the person who added a comment reads how it went', function (): void {
+    $run = $this->actingAs($this->person)->postJson('/reviews/acme/widgets/7/comments', ['body' => 'Hm.', 'place' => 'all'])->json('run.id');
+
+    $this->getJson("/reviews/acme/widgets/7/comments/{$run}")->assertOk()->assertJsonPath('run.status', 'pending');
+    $this->actingAs(User::factory()->create())->getJson("/reviews/acme/widgets/7/comments/{$run}")->assertNotFound();
+});
