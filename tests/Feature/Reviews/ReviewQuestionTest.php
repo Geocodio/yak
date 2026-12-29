@@ -256,3 +256,9 @@ test('an issue of a private Linear team stays out for a person who is not in it'
 
     expect(askCommandsTo(askSessionOf($this->person), 'turn')[0]['text'])->not->toContain('Make it the morning.');
 });
+
+test('the quoted lines keep their indentation', function (): void {
+    $question = askReviewQuestion($this, with: ['quote' => "    return true;\n}"]);
+
+    expect($question->review_quote)->toBe("    return true;\n}");
+});
