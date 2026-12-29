@@ -408,9 +408,9 @@ class ThreadList
     private static function quietErrorCount(User $user, array $errorRows, Collection $roots): int
     {
         $other = count(array_filter($errorRows, fn (array $row): bool => $row['section'] !== ErrorFixSection::Nothing->value));
-        $left = $roots->count() < ErrorFixes::LIMIT ? 0 : ErrorFixes::open($user)->where(ErrorFixes::mayAskForSomething(...))->count() - $roots->count();
+        $left = $roots->count() < ErrorFixes::LIMIT ? 0 : ErrorFixes::open($user)->where(ErrorFixes::mayAskForSomething(...))->whereNotIn('threads.public_id', array_column($errorRows, 'id'))->count();
 
-        return max(0, ErrorFixes::openCount($user) - $other - max(0, $left));
+        return max(0, ErrorFixes::openCount($user) - $other - $left);
     }
 
     /**

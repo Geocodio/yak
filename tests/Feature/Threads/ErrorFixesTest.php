@@ -224,10 +224,12 @@ test('the list and the page cost the same number of queries for 1 error and for 
 test('with more errors than the group shows, the rest is not counted as nothing to merge', function () {
     collect(range(1, ErrorFixes::LIMIT + 2))->each(fn () => withFix(errorThread()));
     errorThread();
+    // Those in the person's own list come on top of the limit.
+    withFix(errorThread(['owner_user_id' => $this->jane->id]));
 
     $sidebar = ThreadList::for($this->jane, withSidebarExtras: true);
 
-    expect($sidebar['errorFixes'])->toHaveCount(ErrorFixes::LIMIT)
+    expect($sidebar['errorFixes'])->toHaveCount(ErrorFixes::LIMIT + 1)
         ->and($sidebar['quietErrorCount'])->toBe(1)
         ->and(ThreadList::errorFixesFor($this->jane)['quietCount'])->toBe(1);
 });
