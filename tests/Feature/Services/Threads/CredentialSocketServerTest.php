@@ -68,6 +68,19 @@ it('returns kind, secret and account id to the allowed peer', function () {
     $server->close();
 });
 
+it('answers a peer whose request arrives a moment after it connects', function () {
+    $server = new CredentialSocketServer($this->placeholders);
+    $server->listen($this->path, posix_geteuid(), posix_geteuid(), posix_getegid());
+    $request = redeemRequest($this->placeholders->issue('run:8', $this->account, '172.20.0.5'), '172.20.0.5');
+    $client = proc_open([PHP_BINARY, '-r', '$c = stream_socket_client("unix://" . $argv[1]); usleep(200000); fwrite($c, $argv[2] . "\n"); echo fgets($c);', $this->path, $request], [1 => ['pipe', 'w']], $pipes);
+
+    $server->serve(5_000_000);
+
+    expect(json_decode((string) stream_get_contents($pipes[1]), true))->toMatchArray(['account_id' => $this->account->id]);
+    proc_close($client);
+    $server->close();
+})->skip(! defined('SCM_CREDENTIALS'), 'The kernel reports no peer here.');
+
 it('an api key account replies kind api_key', function () {
     $account = ClaudeAccount::factory()->create(['secret' => 'sk-ant-api03-abcdefgh', 'kind' => ClaudeAccountKind::ApiKey]);
     $server = allowedServer($this->path);

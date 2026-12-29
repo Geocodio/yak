@@ -288,7 +288,7 @@ it('does not call a sub-thread ready, in the sidebar or on the board, while Yak 
 it('is the turn of the owner when Yak stopped and left findings open, until they are settled', function (string $stop) {
     ['thread' => $thread, 'jane' => $jane, 'review' => $review] = addressScenario();
     $finding = addressFinding($review);
-    $thread->repositories()->whereNotNull('pull_request_url')->sole()->update(['ci_status' => 'passing', 'pull_request_mergeable_state' => 'clean', 'pull_request_reviewed_marks' => ['jane' => $review->commit_sha_reviewed], 'review_stopped_for' => $stop]);
+    $thread->repositories()->whereNotNull('pull_request_url')->sole()->update(['ci_status' => 'passing', 'pull_request_mergeable_state' => 'clean', 'pull_request_reviewed_marks' => ['jane' => $review->commit_sha_reviewed], 'review_stopped_for' => $stop, 'review_rounds' => ReviewLoop::MAX_ROUNDS]);
 
     expect(rowOf($jane, $thread))->toMatchArray(['viewerState' => 'your_turn', 'stateLine' => 'Review findings open']);
 

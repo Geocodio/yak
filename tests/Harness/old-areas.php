@@ -1,8 +1,8 @@
 <?php
 
 /**
- * The folders whose tests are not rewritten yet. Every other folder of tests/Feature and tests/Unit follows the rules in
- * tests/README.md. Delete a line when you rewrite its area. Never add one.
+ * The folders whose tests are not rewritten yet. Loose files of a split folder are in old-files.php. Everything else in
+ * tests/Feature and tests/Unit follows the rules in tests/README.md. Delete a line when you rewrite its area. Never add one.
  *
  * @return list<string>
  */
@@ -11,7 +11,11 @@ return [
     'Feature/Actions',
     'Feature/Agents',
     'Feature/Ansible',
-    'Feature/Api',
+    'Feature/Api/App/Changes',
+    'Feature/Api/App/Push',
+    'Feature/Api/App/Tasks',
+    'Feature/Api/App/Threads',
+    'Feature/Api/Cli',
     'Feature/AppEmbed',
     'Feature/Approvals',
     'Feature/Architecture',
@@ -19,7 +23,12 @@ return [
     'Feature/Ask',
     'Feature/Auth',
     'Feature/Changelog',
-    'Feature/Channels',
+    'Feature/Channels/Drone',
+    'Feature/Channels/Email',
+    'Feature/Channels/GitHub',
+    'Feature/Channels/Linear',
+    'Feature/Channels/Sentry',
+    'Feature/Channels/Slack',
     'Feature/CiFailure',
     'Feature/ClaudeAccounts',
     'Feature/Commands',
@@ -67,7 +76,9 @@ return [
     'Feature/ReviewTuning',
     'Feature/Sandbox',
     'Feature/Seeders',
-    'Feature/Services',
+    'Feature/Services/ClaudeAccounts',
+    'Feature/Services/SessionStore',
+    'Feature/Services/Threads',
     'Feature/Settings',
     'Feature/Skills',
     'Feature/Ssh',
@@ -77,7 +88,24 @@ return [
     'Feature/Tasks',
     'Feature/Telemetry',
     'Feature/Teleport',
-    'Feature/Threads',
+    'Feature/Threads/Agents',
+    'Feature/Threads/Api',
+    'Feature/Threads/Changes',
+    'Feature/Threads/Decisions',
+    'Feature/Threads/Driver',
+    'Feature/Threads/ExistingWork',
+    'Feature/Threads/Files',
+    'Feature/Threads/Holds',
+    'Feature/Threads/Notes',
+    'Feature/Threads/OpenQuestions',
+    'Feature/Threads/Preview',
+    'Feature/Threads/PublicRepos',
+    'Feature/Threads/PullRequests',
+    'Feature/Threads/Realtime',
+    'Feature/Threads/Repos',
+    'Feature/Threads/Reviews',
+    'Feature/Threads/Sandbox',
+    'Feature/Threads/Stack',
     'Feature/TwoWayFeedback',
     'Feature/Video',
     'Feature/Walkthroughs',

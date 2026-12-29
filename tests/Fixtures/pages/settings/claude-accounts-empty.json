@@ -150,6 +150,7 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
@@ -254,6 +255,10 @@
             "sharedAccountId": null,
             "fallbackAccountId": null,
             "canRouteTeamWork": true
+        },
+        "conversation": {
+            "pickedAccountId": null,
+            "accountId": null
         }
     },
     "url": "/settings/claude-accounts",
@@ -271,6 +276,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",

@@ -8,13 +8,13 @@ On a phone, a bar at the bottom edge takes the place of the rail, with **Threads
 
 ## Home
 
-The Yak logo and `/` open home (with [Ask Yak](ask-yak.md) on, the yak in the place of the logo opens your conversation, and **Threads** or `G H` opens home), where you start a new thread. On a phone, home is your list of threads as soon as you have one. If you have not connected GitHub yet, home first asks you to connect your GitHub account, because Yak shows you the repositories that you can open there. On a new installation a checklist follows (Add a repository, Add a Claude account, and an optional Connect a channel). Otherwise you get the new thread form. A slim setup bar above the pages says what is left for you: connect your own Claude account, set up [Teleport](teleport.md), replace a token that stopped working, or (for admins) add the shared Yak account. You can dismiss the neutral reminders.
+`/` is home. The house icon in the rail opens it, and so does `G H` or **Home** in the palette. On a phone the **Threads** tab does. The yak at the top left opens your [conversation with Yak](ask-yak.md), and **Threads** in the rail only shows or hides your thread list. At home you start a new thread. On a phone, home is your list of threads as soon as you have one, and **Linear tickets** under **More** opens your tickets on the new thread page. If you have not connected GitHub yet, home first asks you to connect your GitHub account, because Yak shows you the repositories that you can open there. On a new installation a checklist follows (Add a repository, Add a Claude account, and an optional Connect a channel). Otherwise you get the new thread form. A slim setup bar above the pages says what is left for you: connect your own Claude account, set up [Teleport](teleport.md), replace a token that stopped working, or (for admins) add the shared Yak account. You can dismiss the neutral reminders.
 
 When Linear is connected, your tickets stand beside the form, or under it on a narrow screen. See [Start from a ticket](channels.md#start-from-a-ticket).
 
 ## Command palette and keyboard shortcuts
 
-The command palette runs actions, jumps to pages and finds threads, repositories and pull requests from one input.
+The command palette runs actions, jumps to pages and finds threads, repositories, pull requests and pages of these docs from one input.
 
 ### Open it
 
@@ -24,7 +24,7 @@ The command palette runs actions, jumps to pages and finds threads, repositories
 
 ### The empty palette
 
-With nothing typed, the palette lists every action that can run now, in groups. The group for the page you are on comes first (for example **This thread**), then **Create**, **Go to**, **View**, **Settings**, **Look** and **Help**. Threads, repositories and pull requests do not appear until you type. With [Ask Yak](ask-yak.md) on, your conversation is the first row.
+With nothing typed, the palette lists every action that can run now, in groups. The group for the page you are on comes first (for example **This thread**), then **Create**, **Go to**, **View**, **Settings**, **Look** and **Help**. Threads, repositories, pull requests and docs do not appear until you type. Your [conversation with Yak](ask-yak.md) is the first row.
 
 ### What typing finds
 
@@ -32,14 +32,15 @@ With nothing typed, the palette lists every action that can run now, in groups. 
 - **Threads**, open and closed, sub-threads included, by title, repository or branch.
 - **Repositories**, by name.
 - **Pull requests**, by exact number (with or without `#`, so `#812` and `812` both work), by thread title or by repository.
+- **Docs**, by the full text of every page. Other forms of a word match too, so `teleporting` finds **Teleport**. Each page shows once, at the section that fits best, with the text that matched. The docs come last, so `Enter` still asks Yak when nothing else matches.
 
-Thread, repository and pull request search starts at two characters. You only see threads you are allowed to see, so a private thread of someone else never appears (see [Private threads](threads.md#sharing-and-private-threads)).
+This search starts at two characters. You only see threads you are allowed to see, so a private thread of someone else never appears (see [Private threads](threads.md#sharing-and-private-threads)).
 
 Ranking remembers what you pick. An action or result you chose before moves up among equal matches. The memory lives in this browser only. It is not shared with other browsers or people.
 
 ### Results
 
-- `Enter` opens a thread or a repository. On a pull request it opens the pull request on GitHub in a new window.
+- `Enter` opens a thread or a repository. On a pull request it opens the pull request on GitHub in a new window, and on a docs page it opens that section in a new window.
 - `Tab`, or the **More** button on the row, lists the actions of that result. For a thread these include opening the preview, opening the pull request and copying the branch name or link. For a repository they include **New thread in this repository** and **Open on GitHub**. Hotkeys do not apply to these actions.
 - `Backspace` on an empty input goes back one step.
 - `Esc` closes the palette.
@@ -97,7 +98,7 @@ Keys written as `G H` are sequences: press `G`, then `H`. The second key must fo
 | Group | Keys | Action |
 | --- | --- | --- |
 | General | `Cmd+K` / `Ctrl+K` | Open the command palette |
-| General | `Cmd+J` / `Ctrl+J` | Open or close your [conversation with Yak](ask-yak.md), if it is on |
+| General | `Cmd+J` / `Ctrl+J` | Open or close your [conversation with Yak](ask-yak.md) |
 | General | `?` | Keyboard shortcuts |
 | General | `Cmd+Shift+O` / `Ctrl+Shift+O` | New thread |
 | General | `[` | Toggle the sidebar |
@@ -121,7 +122,7 @@ Keys inside the open palette:
 | Keys | Action |
 | --- | --- |
 | `Enter` | Run the selected action |
-| `Cmd+Enter` / `Ctrl+Enter` | Ask Yak and open the conversation, if [Ask Yak](ask-yak.md) is on |
+| `Cmd+Enter` / `Ctrl+Enter` | [Ask Yak](ask-yak.md) and open the conversation |
 | `Tab` | More actions for a result |
 | `Backspace` | Go back one step |
 | `Esc` | Close |

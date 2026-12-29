@@ -30,7 +30,7 @@ export function breakdownFor(periods: UsagePeriod[], accountId: number, days: nu
         const { runs, costUsd } = period?.groups[group.key] ?? { runs: 0, costUsd: 0 };
 
         return { key: group.key, label: group.label, color: group.color, runs, costUsd, perRun: runs > 0 ? costUsd / runs : null, percent: total > 0 ? Math.round((costUsd / total) * 100) : 0 };
-    }).filter((row) => row.key !== 'ask' || row.runs > 0); // Nobody asks while Ask Yak is off.
+    }).filter((row) => row.key !== 'ask' || row.runs > 0); // Hidden until somebody asked.
 
     return { total, runs: rows.reduce((sum, row) => sum + row.runs, 0), rows };
 }

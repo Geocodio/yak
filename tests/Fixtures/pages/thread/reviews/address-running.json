@@ -218,6 +218,7 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
@@ -723,7 +724,9 @@
                             "replies": 2,
                             "toFix": 2,
                             "newCommits": 0,
-                            "round": 1
+                            "round": 1,
+                            "retries": 0,
+                            "asked": 0
                         },
                         "at": null,
                         "reason": null,
@@ -1502,7 +1505,9 @@
                             "replies": 2,
                             "toFix": 2,
                             "newCommits": 0,
-                            "round": 1
+                            "round": 1,
+                            "retries": 0,
+                            "asked": 0
                         },
                         "at": null,
                         "reason": null,
@@ -1546,6 +1551,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",

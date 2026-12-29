@@ -45,6 +45,13 @@ class RunnerRecovery
     /** The runner error recorded when a restart needs the default branch's settings file and GitHub does not answer. */
     public const NO_BASELINE = 'The settings could not be read from GitHub';
 
+    /** The runner error recorded when the sandbox stopped in the middle of a turn and did not start again. */
+    public const SANDBOX_STOPPED = 'The sandbox stopped and could not be started again';
+
+    private const START_SERVICES_AGAIN = 'Because the sandbox restarted, start again any services or containers you need, for example with docker compose.';
+
+    private const SANDBOX_STOPPED_TEXT = 'The sandbox stopped while you were working, which ended every process in it. Yak started it again and resumed your session. ' . self::START_SERVICES_AGAIN . ' Then continue the task from where you left off.';
+
     public function __construct(
         private readonly ThreadCommands $commands,
         private readonly TurnFinisher $finisher,
@@ -76,7 +83,7 @@ class RunnerRecovery
         // The runner that held the agents is replaced, and a new one cannot report them.
         app(ThreadAgents::class)->failRunning($thread, $events);
 
-        // The restart after an out-of-memory kill is under way outside this lock.
+        // The restart of the sandbox is under way outside this lock.
         if ($thread->oom_restart !== null) {
             return;
         }
@@ -117,7 +124,27 @@ class RunnerRecovery
             return;
         }
 
+        // No runner can start in a sandbox that stopped as a whole, for example when its host restarted it.
+        if ($this->sandbox->hasStopped($thread)) {
+            $this->requestSandboxRestart($thread, ['memory_limit' => null, 'note' => self::SANDBOX_STOPPED_TEXT, 'occurrence' => 0, 'stopped' => true], $events);
+
+            return;
+        }
+
         $this->restartRunner($thread, $run, $account, null, $events, countsTowardCap: true);
+    }
+
+    /**
+     * Only the decision is recorded under the thread lock. The restart takes a minute, so a job does it and takes the
+     * lock again to start the runner; the marker keeps every other restart path away until then.
+     *
+     * @param  array{memory_limit: ?string, note: string, occurrence: int, stopped?: bool}  $restart
+     * @param  list<object>  $events
+     */
+    private function requestSandboxRestart(Thread $thread, array $restart, array &$events): void
+    {
+        $thread->forceFill(['oom_restart' => $restart, 'runner_restart_at' => now()->addSeconds(self::OUT_OF_MEMORY_RESTART_SECONDS)]);
+        $events[] = fn () => RestartSandboxAfterOutOfMemoryJob::dispatch($thread->id);
     }
 
     /**
@@ -191,21 +218,15 @@ class RunnerRecovery
         $note = $action === 'raised'
             ? "The sandbox ran out of memory again at its {$limit} limit and Claude Code was killed.{$processes} Yak restarted the sandbox with a larger limit of {$biggerLimit}, which ended every process left running, and resumed your session. "
             : "The sandbox ran out of memory at its {$limit} limit and Claude Code was killed.{$processes} Yak restarted the sandbox, which ended every process left running, and resumed your session. ";
-        $note .= 'Because the sandbox restarted, start again any services or containers you need, for example with docker compose. Stop the processes you start when you are done with them, and do not leave test runs, browsers or servers running in the background.';
+        $note .= self::START_SERVICES_AGAIN . ' Stop the processes you start when you are done with them, and do not leave test runs, browsers or servers running in the background.';
 
-        // Only the decision is recorded under the thread lock. The restart takes a minute, so a job does it
-        // and takes the lock again to start the runner; the marker keeps every other restart path away until then.
-        $thread->forceFill([
-            'oom_restart' => ['memory_limit' => $action === 'raised' ? $biggerLimit : null, 'note' => $note, 'occurrence' => $occurrence],
-            'runner_restart_at' => now()->addSeconds(self::OUT_OF_MEMORY_RESTART_SECONDS),
-        ]);
-        $events[] = fn () => RestartSandboxAfterOutOfMemoryJob::dispatch($thread->id);
+        $this->requestSandboxRestart($thread, ['memory_limit' => $action === 'raised' ? $biggerLimit : null, 'note' => $note, 'occurrence' => $occurrence], $events);
     }
 
     /**
-     * Finishes the restart that handleOutOfMemory decided on: restarts the sandbox outside any lock, then starts
-     * the runner with the note. A restart that fails ends the turn with the out-of-memory stop. Safe to call twice:
-     * the first call clears the marker.
+     * Finishes the restart that requestSandboxRestart recorded: restarts the sandbox outside any lock, then starts
+     * the runner with the note. A restart that fails ends the turn with the out-of-memory stop, or is tried again up
+     * to the restart cap when the sandbox had stopped by itself. Safe to call twice: the first call clears the marker.
      */
     public function finishOutOfMemoryRestart(int $threadId): void
     {
@@ -243,11 +264,15 @@ class RunnerRecovery
                 $thread->forceFill(['oom_restart' => null]);
                 $run = ThreadTurns::runningTurn($thread);
                 $account = $run === null ? null : ($run->claudeAccount ?? $thread->claudeAccount);
+                $hadStopped = $pending['stopped'] ?? false;
 
                 if ($run !== null && $this->endIfRepositoryBecamePublic($thread, $run, $events)) {
                     // Nothing restarts for a thread that lost its private access.
                 } elseif ($run !== null && ($restarted && $account !== null)) {
-                    $this->restartRunner($thread, $run, $account, $pending['note'], $events, countsTowardCap: false);
+                    $this->restartRunner($thread, $run, $account, $pending['note'], $events, countsTowardCap: $hadStopped);
+                } elseif ($run !== null && $hadStopped) {
+                    $this->failures->record($run, self::SANDBOX_STOPPED);
+                    $this->backOff($thread, $run, countsTowardCap: true);
                 } elseif ($run !== null) {
                     $this->failOutOfMemory($thread, $run, $events);
                 }
@@ -368,7 +393,7 @@ class RunnerRecovery
 
         ThreadTurns::abandonStarted($run);
 
-        if ($promptNeverStarted && $note === null) {
+        if ($promptNeverStarted && in_array($note, [null, self::SANDBOX_STOPPED_TEXT], true)) {
             $this->commands->turn($thread, $promptUuid, (string) $run->getAttribute('prompt'));
         } else {
             ThreadTurns::trackUuid($run, $this->sendContinuation($thread, $run, $note ?? self::CONTINUATION_TEXT));

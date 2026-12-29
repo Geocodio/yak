@@ -84,23 +84,28 @@ it('tells the right people about an automation', function (): void {
                 ->and($sent['creator@example.com'][0][1])->toBe('Yak automation');
         }],
 
-        'shows the text of a private thread in a push and a Slack message, not in an email, and tells nobody who may not open it' => [function (): void {
+        'shows the text of a private thread, keeps that of sensitive data out of email, and tells nobody who may not open it' => [function (): void {
             config()->set('yak.channels.slack.bot_token', 'xoxb-test');
             Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
             $onSlack = User::factory()->create(['slack_user_id' => 'U123', 'direct_messages_enabled' => true]);
             $onEmail = User::factory()->create(['direct_messages_enabled' => false]);
-            $this->mock(ThreadPush::class)->shouldReceive('send')->twice();
-            Mail::shouldReceive('raw')->once()->withArgs(fn (string $text): bool => $text === 'An automation has something for you. Open Yak to read it.');
+            $this->mock(ThreadPush::class)->shouldReceive('send')->times(3);
+            $emails = [];
+            Mail::shouldReceive('raw')->twice()->andReturnUsing(function (string $text) use (&$emails): void {
+                $emails[] = $text;
+            });
             $notice = app(AutomationNotice::class);
             $ask = function (User $person, Thread $thread) use ($notice): void {
                 $automation = Automation::factory()->active()->create(['name' => 'Weekly look', 'created_by_user_id' => $person->id, 'tell_user_ids' => []]);
                 $notice->questionAsked(AutomationRun::factory()->create(['automation_id' => $automation->id, 'acts_for_user_id' => $person->id]), $thread, 'Which repository first?');
             };
 
-            $ask($onSlack, Thread::factory()->private($onSlack)->create());
+            $ask($onSlack, readsSensitiveConnection(Thread::factory()->private($onSlack)->create()));
             $ask($onEmail, Thread::factory()->private($onEmail)->create());
+            $ask($onEmail, readsSensitiveConnection(Thread::factory()->private($onEmail)->create()));
             $ask($onEmail, Thread::factory()->private($onSlack)->create());
 
+            expect($emails)->toBe(['Weekly look has a question: Which repository first?', 'An automation has something for you. Open Yak to read it.']);
             Http::assertSentCount(1);
             Http::assertSent(fn (Request $request): bool => $request['channel'] === 'U123' && $request['text'] === 'Weekly look has a question: Which repository first?');
         }],

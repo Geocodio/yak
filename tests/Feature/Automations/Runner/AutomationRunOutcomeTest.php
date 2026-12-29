@@ -90,14 +90,14 @@ it('settles a run by how it ended and pauses an automation that keeps failing', 
                 ->and($run->finished_at)->not->toBeNull()
                 ->and($thread->refresh()->status)->toBe(ThreadStatus::Open);
         },
-        'tells only the people who can open a private thread, without its text' => function (): void {
+        'tells only the people who can open a private thread, with its text' => function (): void {
             $personal = ClaudeAccount::factory()->create(['owner_user_id' => $this->person->id]);
             $this->automation->update(['is_private' => true, 'claude_account_id' => $personal->id]);
             [, $thread] = ($this->start)();
 
-            ($this->finish)($thread, ['outcome' => 'result', 'headline' => 'Secret numbers']);
+            ($this->finish)($thread, ['outcome' => 'result', 'headline' => 'Invites fell']);
 
-            expect($this->sent)->toHaveCount(1)->and($this->sent[0])->not->toContain('Secret numbers');
+            expect($this->sent)->toHaveCount(1)->and($this->sent[0])->toContain('Invites fell');
         },
         ...accessAreaRows('gives a result without a headline one of its own', [
             'a result' => ['result', 'Something came up.', true],

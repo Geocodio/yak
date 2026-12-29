@@ -99,7 +99,7 @@ class AskRoom
     {
         $rooms = array_keys($this->states());
         $used = AskSession::query()->live()->whereIn('room', $rooms)->pluck('room')->all();
-        $old = array_diff($rooms, $used, config('yak.ask.enabled') ? [self::name()] : []);
+        $old = array_diff($rooms, $used, [self::name()]);
         array_walk($old, fn (string $room) => $this->incus->deleteContainer($room));
 
         return count($old);

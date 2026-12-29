@@ -68,7 +68,7 @@ class AskConversation
             'asked_at_ms' => AskMessage::nowInMilliseconds(),
             'finished_at' => now(),
         ]);
-        $message->update(['thread_id' => $thread->id, 'seen_at' => now()]);
+        $message->update(['thread_id' => $thread->id, 'thread_draft' => null, 'seen_at' => now()]);
         AskMessageChanged::dispatch($message);
 
         return $message;

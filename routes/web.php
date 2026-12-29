@@ -197,7 +197,7 @@ use App\Http\Controllers\WalkthroughController;
 use App\Http\Controllers\YakUpdateController;
 use App\Http\Middleware\BindDeviceToolCaller;
 use App\Http\Middleware\ClientProtocol;
-use App\Http\Middleware\EnsureAskIsOn;
+use App\Http\Middleware\EnsureAskPerson;
 use App\Http\Middleware\OpenFileInFull;
 use App\Mcp\Servers\YakServer;
 use App\Models\User;
@@ -441,7 +441,7 @@ Route::middleware(['auth'])->group(function () {
         ->where('version', '[0-9]+');
     Route::get('palette/search', PaletteSearchController::class)->name('palette.search');
 
-    Route::middleware(EnsureAskIsOn::class)->prefix('ask')->name('ask.')->group(function (): void {
+    Route::middleware(EnsureAskPerson::class)->prefix('ask')->name('ask.')->group(function (): void {
         Route::get('messages', [AskController::class, 'index'])->name('index');
         Route::post('messages', [AskController::class, 'store'])->middleware('throttle:30,1')->name('store');
         Route::get('pictures/{picture}', AskPictureController::class)->whereNumber('picture')->name('pictures.show');
@@ -877,6 +877,12 @@ Route::middleware(['auth'])->group(function () {
     Route::post('threads/{thread}/pull-requests/{row}/armed-merge/address', [ArmedMergeController::class, 'address'])
         ->name('threads.pull-requests.armed-merge.address')
         ->whereNumber('row');
+    Route::delete('threads/{thread}/armed-merges/{armedMerge}', [ArmedMergeController::class, 'destroyOutside'])
+        ->name('threads.armed-merges.destroy')
+        ->whereNumber('armedMerge');
+    Route::post('threads/{thread}/armed-merges/{armedMerge}/again', [ArmedMergeController::class, 'rearmOutside'])
+        ->name('threads.armed-merges.again')
+        ->whereNumber('armedMerge');
 
     // A thread link that lost part of its id. Stays last, so every real address under threads/ wins.
     Route::get('threads/{unknownThread}', fn () => abort(404))->name('threads.unknown');

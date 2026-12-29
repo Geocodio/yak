@@ -22,8 +22,10 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
 use App\Services\Automations\AutomationAccess;
+use App\Services\Automations\AutomationHandOff;
 use App\Services\Automations\AutomationNotice;
 use App\Services\Automations\Tools\StartThreadHandler;
+use App\Services\Threads\ThreadNotificationGuard;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
@@ -120,6 +122,27 @@ it('starts a top-level thread for the person it acts for, private when the autom
 
             expect(handoffAreaStarted()->visibility)->toBe(ThreadVisibility::Private);
         })->call($this, ...array_values(is_array($row) ? $row : [$row]));
+    }
+});
+
+it('keeps the rules of a sensitive connection that the run read, also when a person starts its draft', function (): void {
+    foreach ([StartMode::ByItself, StartMode::Draft] as $index => $mode) {
+        $index === 0 || ($this->nextScenario)();
+        $this->automation->update(['start_mode' => $mode]);
+        $runThread = Thread::query()->findOrFail($this->run->thread_id);
+        $runThread->forceFill(['visibility' => ThreadVisibility::Private, 'owner_user_id' => $this->person->id])->save();
+        readsSensitiveConnection($runThread);
+
+        app(StartThreadHandler::class)->handle($runThread, ['title' => 'Fix the flaky test', 'what' => 'Make it stable.', 'key' => 'flaky-1', 'kind' => 'fix']);
+
+        if ($mode === StartMode::Draft) {
+            $this->actingAs($this->person);
+            app(AutomationHandOff::class)->startDraft($this->automation->drafts()->sole(), $this->person);
+        }
+
+        $thread = Thread::query()->withoutGlobalScopes()->where('automation_key', 'flaky-1')->sole();
+        expect($thread->visibility)->toBe(ThreadVisibility::Private)
+            ->and(app(ThreadNotificationGuard::class)->hidesContent($thread))->toBeTrue();
     }
 });
 
