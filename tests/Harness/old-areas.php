@@ -45,7 +45,6 @@ return [
     'Feature/Home',
     'Feature/Ideas',
     'Feature/Infra',
-    'Feature/Jobs',
     'Feature/Linear',
     'Feature/Listeners',
     'Feature/Logging',
