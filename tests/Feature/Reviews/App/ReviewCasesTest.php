@@ -89,6 +89,9 @@ test('the work leaves nothing on GitHub, and Claude gets the text of the pull re
     $set = pickReviewCases($this, [['name' => 'Right', 'kind' => 'page', 'page' => '/a', 'expect' => ['Total']]]);
 
     $task = $set->yakTask()->withoutGlobalScopes()->first();
+    $steps = array_values(array_filter($this->ran, fn (string $command): bool => preg_match('/start-the-app|chown yak:yak|git checkout --force/', $command) === 1));
+    // Files that the started app wrote as root would stop the checkout.
+    expect($steps)->sequence(fn ($step) => $step->toContain('start-the-app'), fn ($step) => $step->toContain('chown yak:yak'), fn ($step) => $step->toContain('git checkout --force'));
     expect($task->status)->toBe(TaskStatus::Success)
         ->and($task->pr_url)->toBeNull()
         ->and($task->thread_id)->toBeNull()

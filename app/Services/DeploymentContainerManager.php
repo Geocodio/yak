@@ -333,7 +333,7 @@ class DeploymentContainerManager
         // (Laravel's bootstrap/cache, storage/*) as their own user
         // (root or www-data). Yak then can't unlink files inside those
         // dirs during checkout. Reclaim ownership as root first.
-        $this->exec($deployment, 'reclaim_workspace', $this->reclaimWorkspaceCommand($workspace), $manifest->checkoutRefreshTimeoutSeconds, asRoot: true);
+        $this->exec($deployment, 'reclaim_workspace', self::reclaimWorkspaceCommand($workspace), $manifest->checkoutRefreshTimeoutSeconds, asRoot: true);
 
         $this->exec($deployment, 'fetch', "cd {$workspace} && git fetch --all --prune", $manifest->checkoutRefreshTimeoutSeconds);
         $this->exec($deployment, 'checkout', "cd {$workspace} && git checkout --force {$commitSha}", $manifest->checkoutRefreshTimeoutSeconds);
@@ -368,7 +368,7 @@ class DeploymentContainerManager
      * set costs nothing and leaves service state intact. A workspace that
      * is not a git checkout keeps the blanket behaviour.
      */
-    private function reclaimWorkspaceCommand(string $workspace): string
+    public static function reclaimWorkspaceCommand(string $workspace): string
     {
         return <<<SH
         cd {$workspace} || exit 1

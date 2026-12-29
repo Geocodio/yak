@@ -85,12 +85,13 @@ class RunReviewCopyJob implements ShouldQueue
         try {
             if ($this->action === 'restart') {
                 $containers->destroy($copy);
-                $copy->update(['template_version' => $this->templateVersion($copy)]);
             }
 
             $commit = null;
 
             if ($this->action !== 'wake') {
+                // The template can be a newer one since the person asked, and the earlier one is deleted then.
+                $copy->update(['template_version' => $this->templateVersion($copy)]);
                 $commit = $this->commit($copy, $pullRequests);
 
                 // A branch can add the recipe itself, so the question is asked for its commit.

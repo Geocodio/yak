@@ -20,6 +20,7 @@ use App\Models\DailyCost;
 use App\Models\Repository;
 use App\Models\ReviewCopy;
 use App\Models\YakTask;
+use App\Services\DeploymentContainerManager;
 use App\Services\IncusSandboxManager;
 use App\Services\PreviewManifestResolver;
 use App\Services\Reviews\App\ReviewPullRequest;
@@ -196,6 +197,8 @@ abstract class ReviewSandboxJob implements ShouldBeUnique, ShouldQueue
 
         if ($manifest !== null && $manifest->coldStart !== '') {
             $error = $this->tryCommand($manifest->coldStart, $manifest->coldStartTimeoutSeconds, 'The app did not start');
+            // The containers of a compose app write files in the workspace as root, and git cannot replace those.
+            $sandbox->run($this->container, DeploymentContainerManager::reclaimWorkspaceCommand(IncusSandboxManager::workspacePath()), timeout: $manifest->checkoutRefreshTimeoutSeconds, asRoot: true)->throw();
         }
 
         foreach ([$this->context()['base_sha'], "pull/{$number}/head"] as $reference) {
