@@ -10,6 +10,7 @@ use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadSource;
 use App\Enums\ThreadStatus;
+use App\Jobs\Threads\HandOutSandboxPlacesJob;
 use App\Models\SandboxServer;
 use App\Models\Thread;
 use App\Services\Sandboxes\SandboxPlacement;
@@ -428,13 +429,20 @@ class SandboxCapacity
             && ! $this->awaitsReading($server);
     }
 
-    /** Something on the server stopped, so its last reading no longer says how much memory is free. */
+    /**
+     * Something on the server stopped, so its last reading no longer says how much memory is free. A thread that waits for
+     * that memory asks again when there is a newer one, which a runner writes every few seconds.
+     */
     public function noteFreedMemory(string $server): void
     {
         $reading = app(SandboxServers::class)->reading($server);
 
         if ($reading !== null) {
             Cache::put("sandbox-memory-freed:{$server}", $reading->at, now()->addMinutes(5));
+
+            if ($this->ramBelowFloor($server)) {
+                HandOutSandboxPlacesJob::dispatch()->delay(10);
+            }
         }
     }
 

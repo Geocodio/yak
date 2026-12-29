@@ -8,6 +8,7 @@ use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadSource;
 use App\Enums\TurnState;
+use App\Jobs\Threads\HandOutSandboxPlacesJob;
 use App\Models\ClaudeAccount;
 use App\Models\Dataset;
 use App\Models\Repository;
@@ -732,6 +733,20 @@ test('on a runner one sandbox stops for memory, and the next one only after a ne
     expect($sandbox->takePlace($stopped))->toBeTrue()->and($states())->toBe(['stopped', 'stopped', 'paused']);
 });
 
+test('the line is asked again soon after a stop for memory on a runner, and after no other stop', function (?string $server, int $availableGb, int $asked): void {
+    threadRunner('runner-1', availableGb: $availableGb);
+    app(SandboxManager::class)->memoryBytes = $availableGb * PLACEMENT_GB;
+
+    app(ThreadSandbox::class)->stop(runningOn($server));
+
+    Queue::assertPushed(HandOutSandboxPlacesJob::class, $asked);
+    Queue::pushed(HandOutSandboxPlacesJob::class)->each(fn (HandOutSandboxPlacesJob $job) => expect($job->delay)->toBe(10));
+})->with([
+    'a runner that is short of memory' => ['runner-1', 4, 1],
+    'a runner with enough memory' => ['runner-1', 48, 0],
+    'the main server' => [null, 4, 0],
+]);
+
 test('a warm sandbox that went for memory on a runner also waits for a newer reading', function (): void {
     threadRunner('runner-1', availableGb: 4);
     $idle = idleOn('runner-1', 9);
@@ -739,6 +754,7 @@ test('a warm sandbox that went for memory on a runner also waits for a newer rea
 
     expect(app(ThreadSandbox::class)->takePlace(runningOn('runner-1', ['sandbox_state' => ThreadSandboxState::Stopped])))->toBeFalse()
         ->and(SandboxWarmup::query()->count())->toBe(1)
+        ->and(Queue::pushed(HandOutSandboxPlacesJob::class))->toHaveCount(1)
         ->and($idle->fresh()->sandbox_state)->toBe(ThreadSandboxState::Paused);
 });
 
