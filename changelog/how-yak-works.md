@@ -4,5 +4,5 @@ kind: feature
 icon: lightbulb
 ---
 - A new page at geocodio.github.io/yak follows one feature from the first prompt to the merge, and you can try each step.
-- The sign-in page links to it. It replaces the old landing page, so a signed-out visitor now goes straight to sign in.
-- The docs moved to geocodio.github.io/yak/docs. Update your bookmarks, because the old addresses no longer work.
+- The sign-in page links to it and takes the place of the old landing page for signed-out visitors.
+- The docs moved to geocodio.github.io/yak/docs, so update your bookmarks: the old addresses no longer work.
