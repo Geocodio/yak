@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\GitHubVisibility;
 use App\Enums\ToolSource;
 use App\Events\ThreadEventBroadcast;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
@@ -287,3 +288,20 @@ it('still replaces and cancels the merge a person asked for before a thread held
     expect($early->refresh()->reason)->toBe('replaced')
         ->and(ArmedMerge::query()->open()->count())->toBe(1);
 });
+
+it('merges from a thread with public repo limits only in its own repo and in public ones', function (string $repo, ?GitHubVisibility $visibility, bool $isAllowed) {
+    [$thread, $priya] = outsideMergeWorld();
+    // The model keeps the limits a thread started with.
+    Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->toBase()->update(['has_public_repo_limits' => true]);
+    $thread->refresh();
+    Repository::factory()->create(['slug' => 'acme/web', 'github_full_name' => 'acme/web', 'github_visibility' => $visibility]);
+
+    expect(askOutsideMerge($thread, $priya, ['repo' => $repo, 'number' => 42])->isError())->toBe(! $isAllowed)
+        ->and(ArmedMerge::query()->count())->toBe($isAllowed ? 1 : 0);
+})->with([
+    'its own repo' => ['acme/api', null, true],
+    'a public repo' => ['acme/web', GitHubVisibility::Public, true],
+    'a private repo' => ['acme/web', GitHubVisibility::Private, false],
+    'a repo of unknown visibility' => ['acme/web', null, false],
+    'a repo Yak does not know' => ['acme/other', null, false],
+]);

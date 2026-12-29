@@ -426,6 +426,7 @@ Ask in any thread to merge a pull request of a sub-thread, of another thread, or
 - The card shows in the thread where you asked, and names the repository.
 - The card has no **Ask Yak to address it** or **Fix, then merge**, because this thread does not push to that pull request. Ask in the thread that works on it.
 - When you have no write access, or GitHub does not show you the pull request, the card says so and nothing merges.
+- A thread that works in a public repository merges only in that repository and in other public ones.
 - Yak decides from your message which pull requests you mean. Name them when you want to be sure.
 
 #### When it ends

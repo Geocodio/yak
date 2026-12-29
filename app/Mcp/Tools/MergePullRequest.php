@@ -84,6 +84,10 @@ class MergePullRequest extends YakTool
             return Response::text("Cancelled the merge of {$label}.");
         }
 
+        if ($isOutside && $row->repo !== $thread->repo && $thread->hasPublicRepoLimits() && ! Repository::isKnownPublic($row->repo)) {
+            throw new ToolRefused('This thread works in a public repo, so it can merge only in its own repo and in other public repos. The person can ask for this merge in a thread of the other repo, or merge on GitHub.');
+        }
+
         $method = $request->get('method');
         $afterPush = $request->get('after_push') === true;
 
