@@ -945,8 +945,10 @@ class Thread extends Model
      * True while a turn is running in this thread's sandbox or in any thread
      * sharing its container, or while a human holds the sandbox. A turn that
      * waits for a person to retry a failed restore keeps nothing busy.
+     *
+     * @param  bool  $ignoresWaitingTurn  A turn that waits in the line for a place keeps nothing busy either.
      */
-    public function isSandboxBusy(): bool
+    public function isSandboxBusy(bool $ignoresWaitingTurn = false): bool
     {
         $sharing = self::query()->withoutGlobalScopes()
             ->when(
@@ -955,12 +957,13 @@ class Thread extends Model
                 fn (Builder $query) => $query->whereKey($this->id),
             );
 
-        $needsRetry = ($this->sandboxParent() ?? $this)->blocked_reason === ThreadBlockReason::RestoreFailed;
+        $blockedReason = ($this->sandboxParent() ?? $this)->blocked_reason;
+        $isTurnIdle = $blockedReason === ThreadBlockReason::RestoreFailed || ($ignoresWaitingTurn && $blockedReason === ThreadBlockReason::WaitingForSandbox);
         $locked = (clone $sharing)
             ->where('lock_holder', '!=', ThreadLockHolder::None->value)
-            ->when($needsRetry, fn (Builder $query) => $query->whereDoesntHave('runs', fn (Builder $run) => $run->whereIn('turn_state', ThreadTurns::WAITING_STATES)));
+            ->when($isTurnIdle, fn (Builder $query) => $query->whereDoesntHave('runs', fn (Builder $run) => $run->whereIn('turn_state', ThreadTurns::WAITING_STATES)));
 
-        if (($this->lock_holder !== ThreadLockHolder::None && ! $needsRetry) || $locked->exists()) {
+        if (($this->lock_holder !== ThreadLockHolder::None && ! $isTurnIdle) || $locked->exists()) {
             return true;
         }
 

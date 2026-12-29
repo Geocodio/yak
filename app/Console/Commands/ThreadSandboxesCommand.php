@@ -22,6 +22,7 @@ use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\UnpushedCommits;
 use App\Services\Threads\WaitingPlace;
+use App\Services\Threads\WaitingThreadMove;
 use Closure;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -55,6 +56,8 @@ class ThreadSandboxesCommand extends Command
         $this->enforcePoolWatermark($sandboxes, $capacity);
         $this->enforceMemoryFloor($sandboxes, $capacity);
         $this->isolated(fn () => app(WaitingPlace::class)->handOut());
+        // After the line, which leaves only places that no waiting thread can use where its sandbox is.
+        $this->isolated(fn () => app(WaitingThreadMove::class)->queue());
 
         return self::SUCCESS;
     }

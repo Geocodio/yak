@@ -271,6 +271,33 @@ class SandboxCapacity
     }
 
     /**
+     * Whether another server has a free place for a waiting thread, while its own one is full, has no sandbox to stop for
+     * it, and has the memory to start its sandbox once more to save the work. Each thread that moves already keeps a place.
+     *
+     * @param  Collection<int, Thread>  $moving
+     */
+    public function helpsToMove(Thread $thread, Collection $moving): bool
+    {
+        if ($this->needsEviction($thread) !== EvictionReason::GlobalCap
+            || $this->ramBelowFloor($thread->sandboxServer())
+            || $this->evictionCandidate($thread, EvictionReason::GlobalCap) !== null) {
+            return false;
+        }
+
+        $kept = [...$this->serversOfPrioritised($thread), ...array_values($moving->map($this->otherServersFor(...))->all())];
+
+        return array_any($this->otherServersFor($thread), fn (string $server): bool => $this->hasFreePlace($server, $kept, null) && ! $this->ramBelowFloor($server));
+    }
+
+    /** @return list<string> the servers that could hold the next sandbox of the thread, without the one of its sandbox now */
+    private function otherServersFor(Thread $thread): array
+    {
+        $withoutSandbox = (clone $thread)->forceFill(['sandbox_state' => ThreadSandboxState::Destroyed, 'sandbox_container' => null, 'sandbox_host' => null]);
+
+        return array_values(array_diff(app(SandboxPlacement::class)->serversFor($withoutSandbox), $thread->isBoundToServer() ? [$thread->sandboxServer()] : []));
+    }
+
+    /**
      * A place on the server is free when the "Run next" threads that may use it still find one each, on any server that
      * one of them may use.
      *

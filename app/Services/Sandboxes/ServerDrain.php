@@ -34,14 +34,6 @@ use Throwable;
  */
 class ServerDrain
 {
-    private const int AT_ONCE = 3;
-
-    /** A job can wait behind long reviews. One that waits longer than this counts as lost and ends when it starts. */
-    private const int QUEUED_SECONDS = 6 * 3600;
-
-    /** A job that runs for this long is lost. Longer than one job may take. */
-    private const int SAVING_SECONDS = DrainSandboxJob::TIMEOUT_SECONDS + 300;
-
     private const int PUBLIC_RETRY_SECONDS = 3600;
 
     private const int RETRY_SECONDS = 600;
@@ -60,13 +52,17 @@ class ServerDrain
     /** {@see LATER} twice in a row, which a person should know about. */
     private const string STUCK = 'stuck';
 
+    private readonly SandboxJobMarks $marks;
+
     public function __construct(
         private readonly SandboxServers $servers,
         private readonly SandboxPlacement $placement,
         private readonly ThreadSandbox $sandboxes,
         private readonly ThreadPreviewActivity $previews,
         private readonly ThreadPreviewDevServer $previewServer,
-    ) {}
+    ) {
+        $this->marks = new SandboxJobMarks('server-drain');
+    }
 
     /** A second press keeps the time of the first one. */
     public function start(SandboxServer $server): void
@@ -98,33 +94,26 @@ class ServerDrain
     private function queueNext(SandboxServer $server): void
     {
         $threads = $this->threadsOn($server->name);
-        $free = self::AT_ONCE - $threads->filter(fn (Thread $thread): bool => Cache::has(self::markKey($thread->id)))->count();
+        $free = $this->marks->free($threads);
 
         foreach ($threads as $thread) {
             if ($free <= 0) {
                 return;
             }
 
-            $mark = Str::random();
-
-            if ($this->mayGo($thread, $server) && Cache::add(self::markKey($thread->id), $mark, self::QUEUED_SECONDS)) {
+            if ($this->mayGo($thread, $server) && ($mark = $this->marks->add($thread->id)) !== null) {
                 DrainSandboxJob::dispatch($thread->id, $server->name, $mark);
                 $free--;
             }
         }
     }
 
-    /**
-     * Runs in {@see DrainSandboxJob}. The drain can have ended and the thread can work again since it was queued. The mark
-     * says which job the drain waits for: any other one, and a second delivery of the same one, ends at once.
-     */
+    /** Runs in {@see DrainSandboxJob}. The drain can have ended and the thread can work again since it was queued. */
     public function removeSandbox(int $threadId, string $name, string $mark): void
     {
-        if (! $this->hasMark($threadId, $mark) || ! Cache::add("server-drain:started:{$mark}", true, self::SAVING_SECONDS)) {
+        if (! $this->marks->begin($threadId, $mark)) {
             return;
         }
-
-        Cache::put(self::markKey($threadId), $mark, self::SAVING_SECONDS);
 
         try {
             $server = SandboxServer::query()->where('name', $name)->first();
@@ -145,25 +134,15 @@ class ServerDrain
             report($exception);
             $this->removalFailed($threadId, $mark);
         } finally {
-            $this->removeMark($threadId, $mark);
+            $this->marks->remove($threadId, $mark);
         }
     }
 
     public function removalFailed(int $threadId, string $mark): void
     {
-        if ($this->removeMark($threadId, $mark)) {
+        if ($this->marks->remove($threadId, $mark)) {
             Cache::put(self::keptKey($threadId), self::FAILED, self::RETRY_SECONDS);
         }
-    }
-
-    private function hasMark(int $threadId, string $mark): bool
-    {
-        return Cache::get(self::markKey($threadId)) === $mark;
-    }
-
-    private function removeMark(int $threadId, string $mark): bool
-    {
-        return $this->hasMark($threadId, $mark) && Cache::forget(self::markKey($threadId));
     }
 
     public function isEmpty(string $server): bool
@@ -386,12 +365,6 @@ class ServerDrain
     private function answers(string $server): bool
     {
         return $this->servers->isReachable($server) && ! $this->servers->isPaused($server);
-    }
-
-    /** Holds the mark of the one job that is queued or runs for the thread. */
-    private static function markKey(int $threadId): string
-    {
-        return "server-drain:mark:{$threadId}";
     }
 
     private static function missedKey(int $threadId): string

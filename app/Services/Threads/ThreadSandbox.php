@@ -185,7 +185,7 @@ class ThreadSandbox
     }
 
     /**
-     * @param  bool  $isStrict  For a sandbox that was not idle for long. It stays while a terminal, an editor or after-turn work is in it, and when it has files that no push would save or cannot be checked for them.
+     * @param  bool  $isStrict  For a sandbox that was not idle for long. It stays while a terminal, an editor or after-turn work is in it, and when it has files that no push would save or cannot be checked for them. A turn that waits in the line for a place does not keep it: it gets a new sandbox.
      */
     public function destroy(Thread $thread, bool $preserveWork = true, bool $isStrict = false): void
     {
@@ -211,7 +211,7 @@ class ThreadSandbox
                 return;
             }
 
-            if ($thread->isSandboxBusy() || ! $this->exists($thread) || ($preserveWork && Cache::has($this->preserveBackoffKey($thread)))) {
+            if ($thread->isSandboxBusy(ignoresWaitingTurn: $isStrict) || ! $this->exists($thread) || ($preserveWork && Cache::has($this->preserveBackoffKey($thread)))) {
                 return;
             }
 
