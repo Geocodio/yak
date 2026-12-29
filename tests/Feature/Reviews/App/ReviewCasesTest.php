@@ -1,8 +1,11 @@
 <?php
 
 use App\Channels\Linear\IssueFetcher;
+use App\Channels\Linear\LinearIssueClient;
+use App\Channels\Linear\LinearIssueLookup;
 use App\Contracts\AgentRunner;
 use App\DataTransferObjects\AgentRunResult;
+use App\DataTransferObjects\LinearIssueSnapshot;
 use App\Enums\ConnectionAccess;
 use App\Enums\ConnectionKind;
 use App\Enums\DeploymentStatus;
@@ -15,6 +18,7 @@ use App\Jobs\Reviews\RunReviewCopyJob;
 use App\Jobs\Reviews\StartReviewCasesJob;
 use App\Models\Artifact;
 use App\Models\Connection;
+use App\Models\LinearOauthConnection;
 use App\Models\ReviewCaseSet;
 use App\Models\ReviewCopy;
 use App\Models\User;
@@ -38,6 +42,18 @@ beforeEach(function (): void {
     $this->agent = new FakeAgentRunner;
     app()->instance(AgentRunner::class, $this->agent);
 });
+
+/** Linear knows ABC-12, which the pull request works on. */
+function linearHasTheIssue(object $test, string $teamVisibility = 'public'): void
+{
+    LinearOauthConnection::factory()->create();
+    $test->pullRequest['title'] = 'ABC-12 Totals';
+    test()->mock(LinearIssueClient::class, function ($client) use ($teamVisibility): void {
+        $client->shouldReceive('ticketsOfPullRequestOrFail')->andReturn(['ABC-12']);
+        $client->shouldReceive('lookup')->andReturn(LinearIssueLookup::found(LinearIssueSnapshot::fromGraphql(['id' => 'uuid', 'identifier' => 'ABC-12', 'title' => 'Secret plan', 'url' => 'https://linear.app/x/issue/ABC-12', 'team' => ['id' => 't', 'key' => 'ABC', 'visibility' => $teamVisibility]])));
+    });
+    test()->mock(IssueFetcher::class)->shouldReceive('fetchWithComments')->andReturn(['title' => 'Secret plan', 'description' => 'x', 'comments' => []]);
+}
 
 function pickReviewCases(object $test, array $cases, ?User $person = null, ?string $request = null): ReviewCaseSet
 {
@@ -333,8 +349,7 @@ test('an error of the branch never shows a secret', function (): void {
 });
 
 test('shared cases read a Linear issue only when everybody may use Linear, and an own case follows its person', function (): void {
-    $this->pullRequest['title'] = 'ABC-12 Totals';
-    $this->mock(IssueFetcher::class)->shouldReceive('fetchWithComments')->andReturn(['title' => 'Secret plan', 'description' => 'x', 'comments' => []]);
+    linearHasTheIssue($this);
     $linear = Connection::factory()->create(['kind' => ConnectionKind::Linear, 'access' => ConnectionAccess::Chosen]);
     $linear->users()->attach($this->person);
     $cases = [['name' => 'Right', 'kind' => 'page', 'page' => '/a', 'expect' => ['Total']]];
@@ -346,14 +361,21 @@ test('shared cases read a Linear issue only when everybody may use Linear, and a
         ->and($this->agent->calls[1]->prompt)->toContain('Secret plan');
 });
 
+test('shared cases never read an issue of a private team', function (string $visibility, bool $isRead): void {
+    linearHasTheIssue($this, $visibility);
+
+    pickReviewCases($this, [['name' => 'Right', 'kind' => 'page', 'page' => '/a', 'expect' => ['Total']]]);
+
+    expect(str_contains($this->agent->calls[0]->prompt, 'Secret plan'))->toBe($isRead);
+})->with([['public', true], ['private', false]]);
+
 test('work on a public repository gets no Linear issue', function (): void {
     $this->repository->update(['github_visibility' => GitHubVisibility::Public, 'sandbox_built_limited' => true]);
-    $this->pullRequest['title'] = 'ABC-12 Totals';
-    $this->mock(IssueFetcher::class)->shouldNotReceive('fetchWithComments');
+    linearHasTheIssue($this);
 
     pickReviewCases($this, [['name' => 'Right', 'kind' => 'page', 'page' => '/a', 'expect' => ['Total']]], $this->person, 'An empty order');
 
-    expect($this->agent->calls[0]->prompt)->toContain('ABC-12 Totals');
+    expect($this->agent->calls[0]->prompt)->toContain('ABC-12 Totals')->not->toContain('Secret plan');
 });
 
 test('a page of another person cannot start a copy', function (): void {

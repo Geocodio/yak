@@ -82,6 +82,8 @@ export type ReviewPageProps = {
     issues: { canLink: boolean; state: Fetched<unknown>['state']; items: ReviewIssue[] };
     yakReview: YakReviewData | null;
     video: ReviewVideo | null;
+    /** Whether this Yak runs a pull request for its reviewer. Without it the page has no App and records no video. */
+    hasRunningCopy: boolean;
     reviewers: PossibleReviewer[];
     next: { title: string; repo: string; number: number; url: string } | null;
     threadUrl: string | null;

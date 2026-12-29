@@ -280,7 +280,7 @@ test('a place in the app may be as long as the page makes it', function (): void
     $place = str_pad('app:main', 1000, ' > div');
 
     $this->actingAs($this->person)->postJson('/reviews/acme/widgets/7/questions', ['question' => 'Why?', 'place' => $place, 'send_key' => (string) Str::uuid()])->assertCreated()->assertJsonPath('question.place', $place);
-    $this->postJson('/reviews/acme/widgets/7/comments', ['body' => 'Hm.', 'place' => $place])->assertStatus(202);
+    $this->putJson('/reviews/acme/widgets/7/comments/' . Str::uuid(), ['body' => 'Hm.', 'place' => $place, 'is_kept' => true])->assertOk()->assertJsonPath('comments.0.place', $place);
 });
 
 test('a send key that is no UUID is refused', function (): void {

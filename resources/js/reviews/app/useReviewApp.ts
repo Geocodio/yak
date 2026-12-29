@@ -40,8 +40,8 @@ export type ReviewApp = {
     askForFix: () => Promise<string | null>;
 };
 
-/** The person's own copy of a pull request with its cases and its video. The copy starts as soon as this is on the page, so use it where the review opens. */
-export function useReviewApp({ repoSlug, number, userId }: { repoSlug: string; number: number; userId: number }): ReviewApp {
+/** The person's own copy of a pull request with its cases and its video. The copy starts as soon as this is on the page, so use it where the review opens. With `isOn` false it asks the server for nothing. */
+export function useReviewApp({ repoSlug, number, userId, isOn }: { repoSlug: string; number: number; userId: number; isOn: boolean }): ReviewApp {
     const [load, setLoad] = useState<ReviewApp['load']>('loading');
     const [state, setState] = useState<ReviewAppState | null>(null);
     const [pending, setPending] = useState<string | null>(null);
@@ -100,8 +100,11 @@ export function useReviewApp({ repoSlug, number, userId }: { repoSlug: string; n
         setLoad('loading');
         setState(null);
         setSide('head');
-        void openCopy();
-    }, [openCopy]);
+
+        if (isOn) {
+            void openCopy();
+        }
+    }, [openCopy, isOn]);
 
     const isAsleep = state?.copies.head?.state === 'asleep' || state?.copies[side]?.state === 'asleep';
     const interval = state !== null && isBusy(state) ? BUSY_POLL_MS : QUIET_POLL_MS;

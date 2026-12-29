@@ -1,17 +1,17 @@
+import { Popover } from '@base-ui/react/popover';
 import { Button, cn } from '@geocodio/console-ui';
 import { Loader2, Lock, MessageSquarePlus, WifiOff } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Segmented } from '@/components/connections/Segmented';
 import { SandboxWait } from '@/components/terrain/SandboxWait';
-import { QuestionEditor } from '@/reviews/questions/QuestionEditor';
-import { PlaceQuestions } from '@/reviews/questions/QuestionsList';
-import type { ReviewSpot } from '@/reviews/questions/types';
-import type { ReviewQuestions } from '@/reviews/questions/useReviewQuestions';
+import { SpotEditor } from '@/reviews/CommentEditor';
+import { useReview } from '@/reviews/ReviewContext';
 import { frame as frameRoute } from '@/routes/reviews/app';
 import { pagePosition, type FrameRect } from '@/threads/output/frameMessages';
 import { useOutputFrame } from '@/threads/output/useOutputFrame';
 import { addressFor, APP_NOTES_READY_MS, isDesktopSafari, previewReferrerPolicy, previewSandbox } from '@/threads/panels/preview/previewState';
 import { SafariFallback } from '@/threads/panels/preview/SafariFallback';
+import { AppNotes } from './AppNotes';
 import { placeOf, shownCase } from './appRules';
 import { CaseBar } from './CaseBar';
 import { CaseAnswers } from './CaseOutput';
@@ -22,7 +22,8 @@ import type { ReviewApp } from './useReviewApp';
 
 type Props = {
     app: ReviewApp;
-    review: ReviewQuestions;
+    /** The panel stays on the page behind the other tabs, so the app keeps its place. */
+    isShown: boolean;
     /** Opens the sentence or the line that a case or an answer names. */
     onOpenPlace: (place: string) => void;
     onReadCode: () => void;
@@ -30,8 +31,9 @@ type Props = {
 };
 
 /** The "App" place of a review: the person's own running copy, opened at a case that shows the change. */
-export function ReviewAppPanel({ app, review, onOpenPlace, onReadCode, onWatchVideo }: Props) {
+export function ReviewAppPanel({ app, isShown, onOpenPlace, onReadCode, onWatchVideo }: Props) {
     const [trouble, setTrouble] = useState<string | null>(null);
+    const [lastPick, setLastPick] = useState<{ place: string } | null>(null);
     const { state, side, setSide } = app;
 
     if (app.load === 'failed') {
@@ -103,7 +105,8 @@ export function ReviewAppPanel({ app, review, onOpenPlace, onReadCode, onWatchVi
                   ? <NotRunning app={app} copy={copy} side={side} others={others} onReadCode={onReadCode} />
                   : selected !== null && selected.kind !== 'page'
                     ? <CheckView copy={copy} row={selected} notes={state.picking.notes} />
-                    : <AppView key={side} app={app} copy={copy} row={selected} side={side} review={review} onSide={changeSide} onOpenPlace={onOpenPlace} trouble={trouble} onTrouble={setTrouble} onAgain={() => selected !== null && choose(selected, side)} />}
+                    : <AppView key={side} app={app} copy={copy} row={selected} side={side} isShown={isShown} onSide={changeSide} onPicked={setLastPick} trouble={trouble} onTrouble={setTrouble} onAgain={() => selected !== null && choose(selected, side)} />}
+            <AppNotes lastPick={lastPick} />
         </div>
     );
 }
@@ -201,23 +204,24 @@ type AppViewProps = {
     copy: ReviewCopy;
     row: ReviewCase | null;
     side: Side;
-    review: ReviewQuestions;
+    isShown: boolean;
     onSide: (side: Side) => void;
-    onOpenPlace: (place: string) => void;
+    /** The person picked this place to ask or comment. */
+    onPicked: (picked: { place: string }) => void;
     trouble: string | null;
     onTrouble: (error: string | null) => void;
     onAgain: () => void;
 };
 
 /** The app in a frame. The first address signs the person in; after that the page is theirs. */
-function AppView({ app, copy, row, side, review, onSide, onOpenPlace, trouble, onTrouble, onAgain }: AppViewProps) {
+function AppView({ app, copy, row, side, isShown, onSide, onPicked, trouble, onTrouble, onAgain }: AppViewProps) {
     const shown = row === null ? null : copy.shown;
     const run = shown?.run ?? 'home';
     const [goneTo, setGoneTo] = useState<{ run: string; path: string } | null>(null);
     const [frameElement, setFrameElement] = useState<HTMLIFrameElement | null>(null);
     const [isAsking, setIsAsking] = useState(false);
-    const [picked, setPicked] = useState<{ spot: ReviewSpot; rect: FrameRect } | null>(null);
-    const [askedPlace, setAskedPlace] = useState<string | null>(null);
+    const [picked, setPicked] = useState<{ place: string; rect: FrameRect } | null>(null);
+    const { spot, openSpot, closeSpot, headSha, isPhone } = useReview();
     const [isLate, setIsLate] = useState(false);
     const [mark, setMark] = useState<HTMLElement | null>(null);
     const askButton = useRef<HTMLButtonElement>(null);
@@ -256,7 +260,10 @@ function AppView({ app, copy, row, side, review, onSide, onOpenPlace, trouble, o
     useEffect(() => {
         const stopPick = onPick(({ anchor, rect }) => {
             setIsAsking(false);
-            setPicked({ spot: { place: placeOf(anchor), quote: anchor.text || null }, rect });
+            const place = placeOf(anchor);
+            setPicked({ place, rect });
+            onPicked({ place });
+            openSpot({ place, startLine: null, quote: anchor.text.slice(0, 1000) || null, headSha, isKept: true, textKey: place });
         });
         const stopKey = onKey((key) => key === 'Escape' && setIsAsking(false));
 
@@ -264,10 +271,13 @@ function AppView({ app, copy, row, side, review, onSide, onOpenPlace, trouble, o
             stopPick();
             stopKey();
         };
-    }, [onPick, onKey]);
+    }, [onPick, onKey, onPicked, openSpot, headSha]);
+
+    // The page has one editor. It is here while its place is the one that was picked in this frame.
+    const isWriting = isShown && picked !== null && spot?.place === picked.place;
 
     const error = shown?.status === 'failed' ? (shown.error ?? 'The case did not work.') : trouble;
-    const rect = picked?.rect ?? (isAsking ? frame.hover : null);
+    const rect = isWriting ? picked.rect : isAsking ? frame.hover : null;
 
     return (
         <div className="@container flex min-h-0 flex-1 flex-col" onKeyDown={(event) => event.key === 'Escape' && setIsAsking(false)}>
@@ -310,24 +320,17 @@ function AppView({ app, copy, row, side, review, onSide, onOpenPlace, trouble, o
                     {isLate && !isReady && <p className="absolute inset-x-3 bottom-3 rounded-card border border-hair bg-panel px-3 py-2 text-[12.5px] text-muted shadow-overlay" role="status">The page did not say that it is ready. You can use it, but Yak cannot bring you to the right place or take a question here.</p>}
                 </div>
             )}
-            {askedPlace !== null && (
-                <div className="max-h-[45%] shrink-0 overflow-auto border-t border-hair bg-panel px-3 py-2" data-testid="review-app-answers">
-                    <div className="flex items-center justify-between text-[12px] text-muted">
-                        <span>Your questions about this place</span>
-                        <button type="button" className="cursor-pointer text-accent-text hover:underline" onClick={() => setAskedPlace(null)}>Hide</button>
-                    </div>
-                    <PlaceQuestions review={review} place={askedPlace} onOpenPlace={onOpenPlace} />
-                </div>
-            )}
-            {picked !== null && mark !== null && (
-                <QuestionEditor
-                    key={picked.spot.place}
-                    review={{ ...review, ask: (spot, question) => { setAskedPlace(spot.place); review.ask(spot, question); } }}
-                    spot={picked.spot}
-                    anchor={mark}
-                    onClose={() => { setPicked(null); askButton.current?.focus(); }}
-                />
-            )}
+            {isWriting && (isPhone ? <SpotEditor spot={spot!} /> : mark !== null && (
+                <Popover.Root open onOpenChange={(isOpen) => !isOpen && closeSpot()}>
+                    <Popover.Portal>
+                        <Popover.Positioner anchor={mark} side="bottom" align="start" sideOffset={6} collisionPadding={12} className="z-50">
+                            <Popover.Popup finalFocus={askButton} aria-label="Ask or comment on this place in the app" className="ui-popup max-h-[var(--available-height)] w-[24rem] max-w-[calc(100vw-1.5rem)] overflow-y-auto outline-none">
+                                <SpotEditor spot={spot!} />
+                            </Popover.Popup>
+                        </Popover.Positioner>
+                    </Popover.Portal>
+                </Popover.Root>
+            ))}
         </div>
     );
 }

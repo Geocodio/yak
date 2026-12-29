@@ -1,7 +1,6 @@
-import { Button, cn } from '@geocodio/console-ui';
+import { Button, Textarea, cn } from '@geocodio/console-ui';
 import { Database, Loader2, Plus, X } from 'lucide-react';
 import { useState } from 'react';
-import { FIELD } from '@/reviews/questions/CommentForm';
 import { commandsOf, sourceLabel } from './appRules';
 import { WhatYakRan } from './CaseOutput';
 import type { ReviewCase, Side } from './types';
@@ -130,14 +129,13 @@ function OwnCase({ app, onClose }: { app: ReviewApp; onClose: () => void }) {
 
     return (
         <form className="flex flex-col gap-2" onSubmit={(event) => { event.preventDefault(); void send(); }}>
-            <textarea
+            <Textarea
                 autoFocus
                 rows={2}
                 maxLength={1000}
                 value={words}
                 aria-label="Your own case"
                 placeholder="Describe the case, for example: an order with 200 lines"
-                className={FIELD}
                 onChange={(event) => setWords(event.target.value)}
                 onKeyDown={(event) => {
                     if (event.key === 'Escape') {

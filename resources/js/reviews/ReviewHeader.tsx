@@ -1,7 +1,7 @@
 import { Popover } from '@base-ui/react/popover';
 import { Badge, IconButton, Spinner, Tooltip, cn, toast } from '@geocodio/console-ui';
 import { Link } from '@inertiajs/react';
-import { ArrowLeft, Check, CircleMinus, Copy, ExternalLink, FileDiff, GitBranch, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, CirclePlay, UserPlus, X } from 'lucide-react';
+import { AppWindow, ArrowLeft, Check, CircleMinus, Copy, ExternalLink, FileDiff, GitBranch, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, CirclePlay, UserPlus, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { REVIEWS_URL } from '@/commandPalette/globalActions';
@@ -12,9 +12,10 @@ import { useQuestions } from './questions/context';
 import { useReview } from './ReviewContext';
 import type { FollowedRun } from './useFollowedRun';
 
-export type RightTab = 'video' | 'files';
+export type RightTab = 'app' | 'video' | 'files';
 
 export const RIGHT_TABS: Record<RightTab, { label: string; icon: ReactNode }> = {
+    app: { label: 'App', icon: <AppWindow size={14} aria-hidden /> },
     video: { label: 'Video', icon: <CirclePlay size={14} aria-hidden /> },
     files: { label: 'Files', icon: <FileDiff size={14} aria-hidden /> },
 };

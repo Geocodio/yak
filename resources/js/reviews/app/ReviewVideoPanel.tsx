@@ -5,7 +5,7 @@ import { PreviewCard } from '@/threads/panels/preview/PreviewStateCard';
 import { videoSteps } from './appRules';
 import type { ReviewApp } from './useReviewApp';
 
-/** The "Video" place of a pull request that was made outside Yak: record one, follow the recording, watch it. */
+/** The "Video" place of a pull request without a walkthrough: record one, follow the recording, watch it. */
 export function ReviewVideoPanel({ app }: { app: ReviewApp }) {
     const video = app.state?.video;
 
@@ -18,6 +18,7 @@ export function ReviewVideoPanel({ app }: { app: ReviewApp }) {
     const cases = app.state!.cases.filter((row) => !row.isOwn).length;
     const copy = app.state!.copies.head;
     const canRecord = app.isOnline && app.state!.isEnabled && copy !== null && copy.code !== 'refused' && copy.code !== 'closed';
+    const blocked = copy !== null && (copy.code === 'refused' || copy.code === 'closed') ? copy.reason : null;
     const error = app.error !== null && <p className="text-[12.5px] break-words text-fail" role="alert">{app.error}</p>;
 
     switch (video.state) {
@@ -25,7 +26,7 @@ export function ReviewVideoPanel({ app }: { app: ReviewApp }) {
             return <SandboxWait testId="review-video-recording" title="Yak records a video" subtitle="It shows here when it is ready. You can leave this page." steps={videoSteps(video)} since={video.startedAt === null ? null : video.startedAt * 1000} />;
         case 'ready':
             return (
-                <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto p-4" data-testid="review-video">
+                <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto p-4" data-testid="review-video-recorded">
                     <video controls playsInline preload="metadata" src={video.url ?? undefined} poster={video.posterUrl ?? undefined} aria-label="Video of this pull request" className="aspect-video w-full rounded-card border border-hair bg-black" />
                     <p className="text-[12.5px] text-muted">Yak recorded this from the branch. It shows only in Yak.</p>
                     <div><Button variant="secondary" className="h-7" pending={app.pending === 'record'} disabled={!canRecord} onClick={app.record}>Record it again</Button></div>
@@ -41,8 +42,9 @@ export function ReviewVideoPanel({ app }: { app: ReviewApp }) {
             );
         case 'none':
             return (
-                <PreviewCard testId="review-video-none" icon={<Video size={16} />} title="No video yet" subtitle={`This pull request was made outside Yak. Yak can film ${cases > 1 ? `the ${cases} cases` : 'the change'} from this branch. The video shows only in Yak. The pull request on GitHub does not change.`}>
+                <PreviewCard testId="review-video-none" icon={<Video size={16} />} title="No video yet" subtitle={`This pull request has no walkthrough. Yak can film ${cases > 1 ? `the ${cases} cases` : 'the change'} from this branch. The video shows only in Yak. The pull request on GitHub does not change.`}>
                     {error}
+                    {blocked !== null && <p className="text-[12.5px] break-words text-body">{blocked}</p>}
                     <div><Button variant="primary" pending={app.pending === 'record'} disabled={!canRecord} onClick={app.record}>Record a video</Button></div>
                 </PreviewCard>
             );

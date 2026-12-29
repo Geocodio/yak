@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { commandsOf, copySteps, isBusy, placeOf, shownCase } from './appRules.ts';
+import { commandsOf, copySteps, isBusy, isWithoutApp, placeOf, shownCase } from './appRules.ts';
 import { nextTask, walkStart, withAnswer } from './caseWalk.ts';
 
 const copy = { state: 'running', step: null, startedAt: null, code: null, reason: null, host: 'h', sha: 'a', hasNewCommits: false, shown: null };
@@ -22,6 +22,14 @@ test('a start shows its steps, and a wake never says that it copies the branch',
 test('a place in the app is one line that the server takes', () => {
     assert.equal(placeOf({ selector: 'main >\n  button' }), 'app:main > button');
     assert.equal(placeOf({ selector: 'a'.repeat(2000) }).length, 1000);
+});
+
+test('a review opens on its files only when Yak can never run the app', () => {
+    const withCode = (code) => ({ ...state, copies: { head: { ...copy, state: 'failed', code }, base: null } });
+
+    assert.deepEqual(['no_recipe', 'refused', 'closed', 'start_failed', 'waiting', null].map((code) => isWithoutApp(withCode(code))), [true, true, true, false, false, false]);
+    assert.equal(isWithoutApp(null), false);
+    assert.equal(isWithoutApp({ ...state, copies: { head: null, base: null } }), false);
 });
 
 test('what Yak ran belongs to the case that is open', () => {

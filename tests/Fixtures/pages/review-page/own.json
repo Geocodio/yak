@@ -300,17 +300,18 @@
             ]
         },
         "video": {
-            "url": "/walkthroughs/49qqf9tm/video",
+            "url": "/walkthroughs/jrh97c7g/video",
             "posterUrl": null,
             "durationSeconds": 22,
             "chapters": [],
             "screenshots": [
                 {
-                    "url": "/artifacts/49qqf9tm/plant.png?expires=1773050400&signature=f66ac167c39359557ea74f25a50613595ceb85bbee1baf1ae587cbb5ed7d3e3e",
+                    "url": "/artifacts/jrh97c7g/plant.png?expires=1773050400&signature=997190f4b619156e3104960e9d000031a5d8b62d63bfa5deb8919d39c9df0cec",
                     "caption": "The page with the switch"
                 }
             ]
         },
+        "hasRunningCopy": false,
         "reviewers": [
             {
                 "login": "noor-sand",
@@ -332,7 +333,7 @@
         "actionRuns": []
     },
     "url": "/reviews/acme/plants-web/41",
-    "version": "3caad5f88f6a2b3e9e11aa496dc3e43b",
+    "version": "511b6ba06d617ff4f6548b04eee184cf",
     "sharedProps": [
         "errors",
         "userActionRuns",

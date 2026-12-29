@@ -27,8 +27,8 @@ test('a review of a repository that the person cannot open answers like a missin
 })->with([
     ['GET', 'questions.index'],
     ['POST', 'questions.store', [], ['question' => 'Why?', 'place' => 'all', 'send_key' => (string) Str::uuid()]],
-    ['POST', 'comments.store', [], ['body' => 'Rename this.', 'place' => 'code:app/Remind.php:RIGHT:4']],
-    ['GET', 'comments.show', ['run' => 1]],
+    ['PUT', 'comments.save', ['comment' => (string) Str::uuid()], ['body' => 'Rename this.', 'place' => 'code:app/Remind.php:RIGHT:4', 'head_sha' => str_repeat('a', 40)]],
+    ['DELETE', 'comments.delete', ['comment' => (string) Str::uuid()]],
     ['GET', 'app.show'],
     ['POST', 'app.open'],
     ['POST', 'app.restart'],

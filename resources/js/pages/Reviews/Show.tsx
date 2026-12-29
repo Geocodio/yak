@@ -17,6 +17,10 @@ import { connect } from '@/routes/settings/github';
 import { pollWhileVisible } from '@/threads/realtime/pollWhileVisible';
 import type { ReviewDraft, ReviewPageProps, ReviewedPull } from '@/types/review-page';
 import type { SharedProps } from '@/types/shared';
+import { isWithoutApp } from '@/reviews/app/appRules';
+import { ReviewAppPanel } from '@/reviews/app/ReviewAppPanel';
+import { ReviewVideoPanel } from '@/reviews/app/ReviewVideoPanel';
+import { useReviewApp } from '@/reviews/app/useReviewApp';
 import { AboutPane, TextSkeleton, useAboutTabs } from '@/reviews/AboutPane';
 import { NextStep, SentView, type SentReview } from '@/reviews/AfterReview';
 import { FilesPane } from '@/reviews/FilesPane';
@@ -77,7 +81,7 @@ function useTexts(key: string): Review['texts'] {
 type Tab = 'about' | RightTab;
 
 function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: ReviewPageProps; userId: number }) {
-    const { repository, number, issues, yakReview, video, reviewers, next, threadUrl, actionRuns } = page;
+    const { repository, number, issues, yakReview, video, hasRunningCopy, reviewers, next, threadUrl, actionRuns } = page;
     const isPhone = !useMediaQuery('(min-width: 56.25rem)');
     const isOnline = useIsOnline();
     const address = useMemo(() => ({ repoSlug: repository.slug, number }), [repository.slug, number]);
@@ -99,7 +103,11 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
     const range = useMemo<Range>(() => chosenRange ?? since ?? { kind: 'all' }, [chosenRange, since]);
     const shown = useReviewFiles(address, { headSha, baseBranch: pull.baseBranch }, range);
 
-    const [tab, setTab] = useState<Tab>(isPhone ? 'about' : 'files');
+    const app = useReviewApp({ repoSlug: repository.slug, number, userId, isOn: hasRunningCopy });
+    // Null until the person picks a tab: the page opens on the app, and on the files once Yak knows that there is no app.
+    const [pickedTab, setTab] = useState<Tab | null>(isPhone ? 'about' : hasRunningCopy ? null : 'files');
+    const openingTab: RightTab = hasRunningCopy && !isWithoutApp(app.state) ? 'app' : 'files';
+    const tab = pickedTab ?? openingTab;
     const [aboutTab, setAboutTab] = useState<string | null>(null);
     const [full, setFull] = useState<'about' | 'files' | null>(null);
     const [spot, setSpot] = useState<Spot | null>(null);
@@ -165,8 +173,13 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
         } else if (parsed.kind === 'video') {
             setFull(null);
             setTab('video');
+        } else if (parsed.kind === 'app' && hasRunningCopy) {
+            setFull(null);
+            setSpot(null);
+            setShownText((now) => ({ place, key: (now?.key ?? 0) + 1 }));
+            setTab('app');
         }
-    }, [showCode, isPhone]);
+    }, [showCode, isPhone, hasRunningCopy]);
 
     // Everything the person wrote goes to the server first, so the review holds it.
     useEffect(() => {
@@ -267,7 +280,7 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
         return () => document.removeEventListener('keydown', leave);
     }, [canLeave, spot]);
 
-    const review = useMemo<Review>(() => ({ address, pull, headSha, draft, isPhone, areCommentsShown, spot, openSpot, closeSpot, texts, showCode, showPlace, shownText }), [address, pull, headSha, draft, isPhone, areCommentsShown, spot, openSpot, closeSpot, texts, showCode, showPlace, shownText]);
+    const review = useMemo<Review>(() => ({ address, pull, headSha, draft, isPhone, areCommentsShown, hasApp: hasRunningCopy, spot, openSpot, closeSpot, texts, showCode, showPlace, shownText }), [address, pull, headSha, draft, isPhone, areCommentsShown, hasRunningCopy, spot, openSpot, closeSpot, texts, showCode, showPlace, shownText]);
     const issueItems = issues.items;
     const standing = useCallback((at: ReviewSpot): Standing => {
         const place = parsePlace(at.place);
@@ -301,10 +314,9 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
     const sendQuestion = asked.ask;
     const askAt = useCallback((at: ReviewSpot, question: string) => {
         sendQuestion(at, question);
-        const { kind } = parsePlace(at.place);
 
-        // These have no line to show the answer at.
-        if (kind === 'all' || kind === 'app') {
+        // It has no line to show the answer at. An answer about the app shows below the app.
+        if (parsePlace(at.place).kind === 'all') {
             setFull((now) => (now === 'files' ? null : now));
             setAboutTab('questions');
             if (isPhone) {
@@ -324,9 +336,16 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
     const aboutTabs = useAboutTabs({ issues, yakReview, actionRuns, questionCount: asked.questions.length });
     const toggleComments = useCallback(() => setAreCommentsShown((now) => !now), []);
 
-    const rightTabs: RightTab[] = video === null ? ['files'] : ['video', 'files'];
+    const rightTabs: RightTab[] = hasRunningCopy ? ['app', 'video', 'files'] : video === null ? ['files'] : ['video', 'files'];
     const phoneTabs: Tab[] = ['about', ...rightTabs];
-    const rightTab: RightTab = tab === 'video' && video !== null ? 'video' : 'files';
+    const rightTab: RightTab = rightTabs.find((key) => key === tab) ?? openingTab;
+    const shownTab = isPhone ? tab : rightTab;
+    const [wasAppShown, setWasAppShown] = useState(false);
+
+    if (shownTab === 'app' && !wasAppShown) {
+        setWasAppShown(true);
+    }
+    const hasVideo = (video !== null && video.url !== null) || app.state?.video.state === 'ready';
     const count = draft.comments.length;
     const finishLabel = pull.isAuthor ? 'Finish self-review' : 'Finish review';
     const finish = isReading && (
@@ -383,15 +402,21 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
                                 ))}
                             </div>
                         )}
-                        <div className="flex min-h-0 flex-1">
+                        <div className="relative flex min-h-0 flex-1">
                             {(!isPhone || tab === 'about') && (
                                 <div className={cn('flex min-h-0 min-w-0', isPhone ? 'flex-1' : full === 'about' ? 'fixed inset-0 z-30' : 'w-[clamp(19rem,31%,27rem)] shrink-0 border-r border-hair')}>
                                     <AboutPane tabs={aboutTabs} tab={aboutTab ?? issues.items[0]?.identifier ?? 'pr'} onTab={setAboutTab} isFull={full === 'about'} onFull={(isFull) => setFull(isFull ? 'about' : null)} footer={<AskWhole />} />
                                 </div>
                             )}
-                            {tab === 'video' && video !== null && <VideoPane video={video} />}
+                            {/* The app keeps its size behind the other tabs: a case can still be on its way through the page. */}
+                            {wasAppShown && (
+                                <div className={cn('flex min-h-0 min-w-0', shownTab === 'app' ? 'flex-1' : cn('invisible absolute inset-y-0 right-0', isPhone ? 'left-0' : 'left-[clamp(19rem,31%,27rem)]'))}>
+                                    <ReviewAppPanel app={app} isShown={shownTab === 'app'} onOpenPlace={showPlace} onReadCode={() => setTab('files')} onWatchVideo={hasVideo ? () => setTab('video') : undefined} />
+                                </div>
+                            )}
+                            {shownTab === 'video' && (video !== null ? <VideoPane video={video} recorder={hasRunningCopy && <ReviewVideoPanel app={app} />} /> : <ReviewVideoPanel app={app} />)}
                             {/* The files stay open behind the other tabs, so the place in them is kept. */}
-                            <div className={cn('min-h-0 min-w-0 flex-1', tab === 'files' || (!isPhone && rightTab === 'files') ? 'flex' : 'hidden')}>
+                            <div className={cn('min-h-0 min-w-0 flex-1', shownTab === 'files' ? 'flex' : 'hidden')}>
                                 <FilesPane shown={shown} range={range} since={since} onRange={changeRange} findings={yakReview?.findings ?? NO_FINDINGS} isFull={full === 'files'} onFull={(isFull) => setFull(isFull ? 'files' : null)} target={target} isOnline={isOnline} onToggleComments={toggleComments} nextRef={goToNextFile} />
                             </div>
                         </div>
