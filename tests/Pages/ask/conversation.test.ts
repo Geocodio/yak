@@ -129,8 +129,8 @@ test('keys of the page do nothing while the conversation covers it', async ({ ya
     await expect(page.getByTestId('shortcuts-dialog')).toBeVisible();
 });
 
-test('a visit to another page closes the conversation', async ({ yak, page }) => {
-    await open(yak);
+test('without a Claude account a link leads to the accounts, and the visit closes the conversation', async ({ yak, page }) => {
+    await yak.open('ask/home', undefined, undefined, (saved) => { saved.answers![MESSAGES].setup.accountName = null; });
     yak.serve('ask/claude-accounts');
     await page.keyboard.press('Control+j');
     await page.getByTestId('ask-account').click();
@@ -145,6 +145,7 @@ test('the first visit explains itself, in the palette and in the conversation', 
     await expect(page.getByTestId('palette-ask-tip')).toBeVisible();
     await page.getByTestId('palette-conversation').click();
     await expect(page.getByTestId('ask-first-time')).toContainText('Ask something small.');
+    await expect(page.getByTestId('ask-account')).toHaveCount(0);
     await expect(page.getByTestId('ask-field')).toBeFocused();
 });
 
