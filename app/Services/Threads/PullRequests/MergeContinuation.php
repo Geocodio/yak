@@ -53,6 +53,8 @@ class MergeContinuation
             || $merged->merge_waits_for_message
             // A choice without a person is from a release whose button said that Yak waits for a message.
             || ($merged->merge_keeps_open === true && $merged->merged_by_user_id === null)
+            // Closing the last one without a merge can mean that its work is not wanted, so a person decides.
+            || $this->familyWork->closedOneAfter($merged, $root)
             || $this->alreadyWentOn($root, $merged)
             || $this->familyWork->reasonToStayOpen($root) !== null) {
             return;

@@ -232,6 +232,17 @@ it('starts nothing for a merge of an earlier release, which promised to wait for
     expect(($this->turns)())->toBe($before)->and(($this->lines)())->toBe([]);
 });
 
+it('waits for a person when the last open pull request is closed without a merge', function () {
+    $last = ($this->pullRequest)(8);
+    $before = ($this->turns)();
+    ($this->merge)(($this->pullRequest)(7));
+    $this->travel(5)->seconds();
+
+    app(RecordPullRequestOutcome::class)->record((string) $last->pull_request_url, merged: false);
+
+    expect(($this->turns)())->toBe($before)->and(($this->lines)())->toBe([]);
+});
+
 it('waits for a person when the turn that ran at the merge fails', function () {
     $turn = recapAsk($this->thread, $this->priya, 'Check the page');
     ($this->merge)(($this->pullRequest)(7));

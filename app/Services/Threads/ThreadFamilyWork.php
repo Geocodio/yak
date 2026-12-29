@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\Enums\RepositoryRole;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadStatus;
 use App\Http\Resources\ThreadQuestionData;
@@ -41,6 +42,19 @@ class ThreadFamilyWork
             ->orderByDesc('pull_request_closed_at')
             ->orderByDesc('id')
             ->first();
+    }
+
+    /**
+     * Whether a pull request of the family was closed without a merge after this one was merged.
+     */
+    public function closedOneAfter(ThreadRepository $merged, Thread $thread): bool
+    {
+        return ThreadRepository::query()
+            ->whereIn('thread_id', $this->family($thread)->pluck('id'))
+            ->where('role', '!=', RepositoryRole::Context)
+            ->where('pull_request_state', 'closed')
+            ->where('pull_request_closed_at', '>', $merged->pull_request_closed_at)
+            ->exists();
     }
 
     /**
