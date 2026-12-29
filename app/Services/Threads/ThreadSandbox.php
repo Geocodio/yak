@@ -10,6 +10,7 @@ use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
 use App\Exceptions\DatasetCommandFailed;
 use App\Exceptions\SandboxCommandFailed;
+use App\Exceptions\SandboxNotCreated;
 use App\Models\Repository;
 use App\Models\SandboxEviction;
 use App\Models\Thread;
@@ -456,18 +457,29 @@ class ThreadSandbox
 
     /**
      * Builds the first sandbox of a sub-thread, whose starter took its place already. A terminal that opens meanwhile waits
-     * for the lock instead of restoring too. False when a step failed or something else holds the lock.
+     * for the lock instead of restoring too. Waits for a place when its server failed and no other one has room. Not ready
+     * when a step failed or something else holds the lock.
      */
-    public function build(Thread $child): bool
+    public function build(Thread $child): SandboxWake
     {
         $lock = Cache::lock($this->lockName($child), self::LOCK_SECONDS);
 
         if (! $lock->get()) {
-            return false;
+            return SandboxWake::wakingElsewhere();
         }
 
         try {
-            return $this->restorer->restore($child);
+            while (true) {
+                try {
+                    return $this->restorer->restore($child) ? SandboxWake::ready() : new SandboxWake(false, false, false);
+                } catch (SandboxNotCreated) {
+                    $this->capacity->leavePlace($child);
+
+                    if (! $this->takePlace($child)) {
+                        return SandboxWake::waitingForSlot();
+                    }
+                }
+            }
         } finally {
             $lock->release();
         }
@@ -657,23 +669,26 @@ class ThreadSandbox
     }
 
     /**
-     * Starts the sandbox inside a place, or leaves the thread waiting for one.
+     * Starts the sandbox inside a place, or leaves the thread waiting for one. When the server of a first sandbox fails, the
+     * thread takes a place on another one; the restorer never offers the failed server to it again.
      *
      * @param  Closure(): SandboxWake  $start
      */
     private function inPlace(Thread $thread, Closure $start): SandboxWake
     {
-        if (! $this->takePlace($thread)) {
-            SandboxCapacity::withoutPlace($thread)->forceFill(['blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => $thread->blocked_at ?? now()])->save();
-
-            return SandboxWake::waitingForSlot();
+        while ($this->takePlace($thread)) {
+            try {
+                return $start();
+            } catch (SandboxNotCreated) {
+                // The next round asks for a place again.
+            } finally {
+                $this->capacity->leavePlace($thread);
+            }
         }
 
-        try {
-            return $start();
-        } finally {
-            $this->capacity->leavePlace($thread);
-        }
+        SandboxCapacity::withoutPlace($thread)->forceFill(['blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => $thread->blocked_at ?? now()])->save();
+
+        return SandboxWake::waitingForSlot();
     }
 
     /**
@@ -684,9 +699,13 @@ class ThreadSandbox
     {
         while (($reason = $this->capacity->takePlace($thread)) instanceof EvictionReason) {
             // A sandbox warmed for somebody who is still typing gives way first: nobody works in it yet.
-            // So does a sleeping one of a conversation with Yak: it comes back in seconds. Both are on the main server only.
-            if ($reason === EvictionReason::MemoryFloor && in_array(SandboxReference::LOCAL, $this->capacity->serversShortOfMemory($thread), true) && (app(WarmSandboxes::class)->evictOne() || app(AskSandboxes::class)->evictOne())) {
-                continue;
+            // So does a sleeping one of a conversation with Yak, on the main server only: it comes back in seconds.
+            if ($reason === EvictionReason::MemoryFloor) {
+                $short = $this->capacity->serversShortOfMemory($thread);
+
+                if (app(WarmSandboxes::class)->evictOne($short) || (in_array(SandboxReference::LOCAL, $short, true) && app(AskSandboxes::class)->evictOne())) {
+                    continue;
+                }
             }
 
             $candidate = $this->capacity->evictionCandidate($thread, $reason);

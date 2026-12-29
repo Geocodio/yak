@@ -145,7 +145,10 @@ class SandboxCapacity
             return $server;
         }
 
-        return $thread->forceFill(['sandbox_host' => $server, 'place_taken_at' => now(), ...$with])->save();
+        // The name of a sandbox that is gone would say on a runner that a container of the thread is there.
+        $name = $server === SandboxReference::LOCAL || $thread->isBoundToServer() ? [] : ['sandbox_container' => null];
+
+        return $thread->forceFill(['sandbox_host' => $server, 'place_taken_at' => now(), ...$name, ...$with])->save();
     }
 
     /** The start is over: a sandbox that runs counts by itself, and one that failed needs no place. */

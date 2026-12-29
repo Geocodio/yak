@@ -5,6 +5,7 @@ use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\SandboxFrozen;
 use App\Exceptions\SandboxServerUnreachable;
 use App\Models\Repository;
+use App\Models\SandboxTemplateCopy;
 use App\Models\Thread;
 use App\Services\IncusSandboxManager;
 use App\Services\Sandboxes\SandboxServers;
@@ -424,7 +425,8 @@ it('copyFrom puts the child on the server of the parent', function () {
 it('create keeps a server that is set and writes local when there is none', function (?string $host, string $expected) {
     Process::fake();
     reachableServer('runner-1');
-    Repository::factory()->create(['slug' => 'widgets', 'sandbox_snapshot' => 'yak-tpl-widgets/v3']);
+    $repository = Repository::factory()->create(['slug' => 'widgets', 'sandbox_snapshot' => 'yak-tpl-widgets/ready-v3']);
+    SandboxTemplateCopy::factory()->ready()->create(['repository_id' => $repository->id, 'source' => 'yak-tpl-widgets/ready-v3', 'container' => "yak-tpl-widgets-r{$repository->id}-v3"]);
     $thread = Thread::factory()->create(['repo' => 'widgets', 'sandbox_host' => $host, 'sandbox_container' => null]);
 
     incusManager()->create($thread);
@@ -465,12 +467,14 @@ it('reconcile gives the recorded state of a server that does not answer', functi
     Process::assertNothingRan();
 });
 
-it('adopts a warm container on the main server', function () {
+it('adopts a warm container on the server that has it', function (string $container, string $server) {
     Process::fake(['*' => Process::result()]);
-    $thread = Thread::factory()->create(['sandbox_host' => 'runner-1', 'sandbox_container' => null]);
+    reachableServer('runner-1');
+    $thread = Thread::factory()->create(['sandbox_host' => null, 'sandbox_container' => null]);
 
-    incusManager()->adoptWarm($thread, 'yak-warm-1');
+    incusManager()->adoptWarm($thread, $container);
 
-    expect($thread->fresh()->sandbox_host)->toBe('local')
+    expect($thread->fresh()->sandbox_host)->toBe($server)
         ->and($thread->fresh()->sandbox_container)->toBe('yak-warm-1');
-});
+    Process::assertRan(fn ($p) => is_array($p->command) && in_array('cat > ~/.yak-thread.env', $p->command, true) && in_array($container, $p->command, true));
+})->with([['yak-warm-1', 'local'], ['runner-1:yak-warm-1', 'runner-1']]);

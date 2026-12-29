@@ -8,6 +8,8 @@ use App\Enums\RepositorySetupStatus;
 use App\Enums\SandboxWarmupState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadStatus;
+use App\Exceptions\SandboxNotCreated;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Jobs\Threads\DeleteWarmSandboxJob;
 use App\Jobs\Threads\ExpireWarmSandboxJob;
 use App\Jobs\Threads\WarmSandboxJob;
@@ -17,7 +19,11 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\IncusSandboxManager;
+use App\Services\Sandboxes\SandboxPlacement;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Threads\Contracts\SandboxManager;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -41,7 +47,16 @@ class WarmSandboxes
     /** How long a thread start waits for a claimed sandbox that is still starting, before it makes its own. */
     private const ADOPT_WAIT_SECONDS = 45;
 
-    public function __construct(private IncusSandboxManager $taskSandboxes, private SandboxCapacity $capacity, private SandboxManager $sandboxes) {}
+    /** Less than the lock of the person lasts, and a composer that gets no answer asks again. */
+    private const PLACE_WAIT_SECONDS = 5;
+
+    public function __construct(
+        private IncusSandboxManager $taskSandboxes,
+        private SandboxCapacity $capacity,
+        private SandboxManager $sandboxes,
+        private SandboxPlacement $placement,
+        private SandboxServers $servers,
+    ) {}
 
     public function isEnabled(): bool
     {
@@ -51,8 +66,8 @@ class WarmSandboxes
     /**
      * Starts the person's warm sandbox for the repository, or renews this holder's share of the lease of the one they
      * have. A holder is one open composer; several tabs of a person hold the same sandbox. A sandbox for another
-     * repository goes. Null when none may start: the feature is off, the repository cannot take a thread now, or the host
-     * has no room to spare for a sandbox that nobody uses yet.
+     * repository goes. Null when none may start: the feature is off, the repository cannot take a thread now, or no server
+     * has room to spare for a sandbox that nobody uses yet.
      */
     public function request(User $user, Repository $repository, string $holder): ?SandboxWarmup
     {
@@ -78,19 +93,25 @@ class WarmSandboxes
                 return $this->hold($kept, [...$this->liveHolders($kept), $holder => now()->addSeconds(self::LEASE_SECONDS)->getTimestamp()]);
             }
 
-            if (! $this->hasRoom()) {
+            // Under the lock of the places, so the row counts before anybody else looks for room.
+            $warmup = $this->placement->locked(function () use ($user, $repository): ?SandboxWarmup {
+                $server = $this->serverWithRoom($repository);
+
+                return $server === null ? null : SandboxWarmup::query()->create([
+                    'user_id' => $user->id,
+                    'repository_id' => $repository->id,
+                    'sandbox_host' => $server,
+                    'container' => IncusThreadSandboxManager::WARM_PREFIX . Str::lower(Str::random(12)),
+                    'state' => SandboxWarmupState::Starting,
+                    'is_limited' => $repository->isPublicOnGitHub(),
+                    'holders' => [],
+                    'lease_expires_at' => now(),
+                ]);
+            }, self::PLACE_WAIT_SECONDS);
+
+            if ($warmup === null) {
                 return null;
             }
-
-            $warmup = SandboxWarmup::query()->create([
-                'user_id' => $user->id,
-                'repository_id' => $repository->id,
-                'container' => IncusThreadSandboxManager::WARM_PREFIX . Str::lower(Str::random(12)),
-                'state' => SandboxWarmupState::Starting,
-                'is_limited' => $repository->isPublicOnGitHub(),
-                'holders' => [],
-                'lease_expires_at' => now(),
-            ]);
 
             WarmSandboxJob::dispatch($warmup->id);
 
@@ -161,8 +182,8 @@ class WarmSandboxes
 
     /**
      * The first sandbox of a thread: the container its starter warmed, when the thread claimed one and it is still what a
-     * new copy would be. Waits for one that is still starting. False when the caller must create the sandbox itself; a
-     * claimed sandbox that is not used is deleted.
+     * new copy would be. The thread has its place already, and only a sandbox on that server is adopted. Waits for one that is
+     * still starting. False when the caller must create the sandbox itself; a claimed sandbox that is not used is deleted.
      */
     public function adopt(Thread $thread): bool
     {
@@ -170,6 +191,12 @@ class WarmSandboxes
         $incus = $this->incus();
 
         if ($warmup === null) {
+            return false;
+        }
+
+        if ($warmup->sandboxServer() !== $thread->sandboxServer()) {
+            $this->discard($warmup);
+
             return false;
         }
 
@@ -189,17 +216,18 @@ class WarmSandboxes
         }
 
         try {
-            $incus->adoptWarm($thread, $warmup->container);
+            $incus->adoptWarm($thread, (string) $warmup->reference());
         } catch (Throwable $exception) {
-            Log::warning('Adopting a warm sandbox failed, the thread makes its own', ['thread' => $thread->id, 'container' => $warmup->container, 'error' => $exception->getMessage()]);
+            Log::warning('Adopting a warm sandbox failed, the thread makes its own', ['thread' => $thread->id, 'container' => (string) $warmup->reference(), 'error' => $exception->getMessage()]);
+            $this->pauseWhenFailing($warmup->sandboxServer(), $exception);
             $thread->forceFill(['sandbox_container' => null, 'sandbox_ip' => null])->save();
             $warmup->delete();
-            DeleteWarmSandboxJob::dispatch($warmup->container);
+            DeleteWarmSandboxJob::dispatch($warmup->container, $warmup->sandboxServer());
 
             return false;
         }
 
-        Log::info('Thread adopted a warm sandbox', ['thread' => $thread->id, 'container' => $warmup->container]);
+        Log::info('Thread adopted a warm sandbox', ['thread' => $thread->id, 'container' => (string) $warmup->reference()]);
 
         return true;
     }
@@ -228,9 +256,8 @@ class WarmSandboxes
         $repository = $warmup->repository()->firstOrFail();
 
         try {
-            $source = $this->taskSandboxes->resolveSource($repository);
+            $source = $incus->warmRepository($repository, (string) $warmup->reference(), $warmup->is_limited);
             $warmup->update(['template_source' => $source]);
-            $incus->warm($source, $warmup->container, $warmup->is_limited);
 
             if (SandboxWarmup::query()->whereKey($warmup->id)->exists()) {
                 $this->fetchDefaultBranch($incus, $warmup, $repository);
@@ -238,25 +265,27 @@ class WarmSandboxes
 
             $isReady = SandboxWarmup::query()->whereKey($warmup->id)->where('state', SandboxWarmupState::Starting)->update(['state' => SandboxWarmupState::Ready]) === 1;
         } catch (Throwable $exception) {
-            Log::warning('Warming a sandbox failed', ['warmup' => $warmup->id, 'container' => $warmup->container, 'error' => $exception->getMessage()]);
+            Log::warning('Warming a sandbox failed', ['warmup' => $warmup->id, 'container' => (string) $warmup->reference(), 'error' => $exception->getMessage()]);
+            $this->pauseWhenFailing($warmup->sandboxServer(), $exception);
             SandboxWarmup::query()->whereKey($warmup->id)->where('state', SandboxWarmupState::Starting)->update(['state' => SandboxWarmupState::Failed]);
             $isReady = false;
         }
 
         if (! $isReady) {
-            $this->deleteQuietly($incus, $warmup->container);
+            $this->deleteQuietly($incus, $warmup->reference());
         }
     }
 
     /**
      * Deletes what nobody holds: unclaimed sandboxes whose lease ended, claimed ones that no thread adopted, and warm
-     * containers on the host that no row and no thread knows, as after a crash or a deploy. Returns how many went.
+     * containers on a server that no row and no thread names there, as after a crash or a deploy. A server that does not
+     * answer is left for later, with its rows. Returns how many went.
      */
     public function sweep(): int
     {
         $expired = SandboxWarmup::query()->whereNull('thread_id')->where('lease_expires_at', '<=', now())->get();
         $abandoned = SandboxWarmup::query()->whereNotNull('thread_id')->where('state', '!=', SandboxWarmupState::Adopted)->where('updated_at', '<=', now()->subMinutes(self::CLAIM_MINUTES))->get();
-        $gone = $expired->concat($abandoned)->each($this->discard(...))->count();
+        $gone = $expired->concat($abandoned)->filter(fn (SandboxWarmup $warmup): bool => $this->answers($warmup->sandboxServer()))->each($this->discard(...))->count();
 
         // An adopted row whose turn never got written only kept the measurement.
         SandboxWarmup::query()->where('state', SandboxWarmupState::Adopted)->where('updated_at', '<=', now()->subDay())->delete();
@@ -267,15 +296,45 @@ class WarmSandboxes
             return $gone;
         }
 
+        $gone += $this->sweepOrphans($incus, SandboxReference::LOCAL);
+
+        foreach (array_diff($this->servers->names(), [SandboxReference::LOCAL]) as $server) {
+            if (! $this->answers($server)) {
+                continue;
+            }
+
+            try {
+                $gone += $this->sweepOrphans($incus, $server);
+            } catch (Throwable $exception) {
+                $this->pauseWhenFailing($server, $exception);
+                Log::warning('Listing the warm sandboxes of a server failed', ['server' => $server, 'error' => $exception->getMessage()]);
+            }
+        }
+
+        return $gone;
+    }
+
+    private function sweepOrphans(IncusThreadSandboxManager $incus, string $server): int
+    {
         // The list comes first: a container made after it is not in it, and one in it had its row before it was made.
-        $containers = $incus->warmContainers();
-        $known = SandboxWarmup::query()->whereIn('container', $containers)->pluck('container')
-            ->concat(Thread::query()->withoutGlobalScopes()->whereIn('sandbox_container', $containers)->pluck('sandbox_container'))
+        $containers = $incus->warmContainers($server);
+        $isHere = fn (Builder $query): Builder => $server === SandboxReference::LOCAL
+            ? $query->where(fn (Builder $host) => $host->whereNull('sandbox_host')->orWhereIn('sandbox_host', ['', $server]))
+            : $query->where('sandbox_host', $server);
+        $known = $isHere(SandboxWarmup::query()->whereIn('container', $containers))->pluck('container')
+            ->concat($isHere(Thread::query()->withoutGlobalScopes()->whereIn('sandbox_container', $containers))->pluck('sandbox_container'))
             ->all();
+        $gone = 0;
 
         foreach (array_diff($containers, $known) as $orphan) {
-            Log::info('Deleting a warm sandbox that nothing holds', ['container' => $orphan]);
-            $this->deleteQuietly($incus, $orphan);
+            // One that hangs was paused by the delete before.
+            if (! $this->answers($server)) {
+                break;
+            }
+
+            $reference = new SandboxReference($server, $orphan);
+            Log::info('Deleting a warm sandbox that nothing holds', ['container' => (string) $reference]);
+            $this->deleteQuietly($incus, $reference);
             $gone++;
         }
 
@@ -283,16 +342,25 @@ class WarmSandboxes
     }
 
     /**
-     * Deletes the oldest unclaimed warm sandbox at once, for a real thread that needs the memory. False when there is none.
+     * Deletes the oldest unclaimed warm sandbox of the servers at once, for a real thread that needs the memory there. False
+     * when there is none.
+     *
+     * @param  list<string>  $servers
      */
-    public function evictOne(): bool
+    public function evictOne(array $servers = [SandboxReference::LOCAL]): bool
     {
         $incus = $this->incus();
 
         foreach (SandboxWarmup::query()->whereNull('thread_id')->orderBy('id')->get() as $warmup) {
+            $server = $warmup->sandboxServer();
+
+            if (! in_array($server, $servers, true) || ! $this->answers($server)) {
+                continue;
+            }
+
             if (SandboxWarmup::query()->whereKey($warmup->id)->whereNull('thread_id')->delete() === 1) {
                 if ($incus !== null) {
-                    $this->deleteQuietly($incus, $warmup->container);
+                    $this->deleteQuietly($incus, $warmup->reference());
                 }
 
                 return true;
@@ -348,7 +416,7 @@ class WarmSandboxes
             ->delete();
 
         if ($deleted === 1) {
-            DeleteWarmSandboxJob::dispatch($warmup->container);
+            DeleteWarmSandboxJob::dispatch($warmup->container, $warmup->sandboxServer());
         }
     }
 
@@ -364,19 +432,37 @@ class WarmSandboxes
     }
 
     /**
-     * A warm sandbox is on the main server and never takes the place of a thread there: nobody waits for one, one place
-     * stays free besides the warm ones, and memory is above the floor.
+     * The best server that a new thread of the repository could use, where a warm sandbox takes no thread's place: nobody
+     * waits for one, one place stays free besides the warm ones, and memory is above the floor.
      */
-    private function hasRoom(): bool
+    private function serverWithRoom(Repository $repository): ?string
     {
         $isAnyoneWaiting = Thread::query()->withoutGlobalScopes()
             ->where('status', ThreadStatus::Open->value)
             ->where('blocked_reason', ThreadBlockReason::WaitingForSandbox->value)
             ->exists();
 
-        return ! $isAnyoneWaiting
-            && $this->capacity->awakeCount(SandboxReference::LOCAL) + SandboxWarmup::query()->whereNull('thread_id')->count() + 1 < $this->capacity->awakeCap(SandboxReference::LOCAL)
-            && ! $this->capacity->ramBelowFloor();
+        if ($isAnyoneWaiting) {
+            return null;
+        }
+
+        $warm = SandboxWarmup::query()->whereNull('thread_id')->get()->countBy(fn (SandboxWarmup $warmup): string => $warmup->sandboxServer());
+
+        return array_find($this->placement->serversForRepository($repository), fn (string $server): bool => $this->capacity->awakeCount($server) + ($warm[$server] ?? 0) + 1 < $this->capacity->awakeCap($server)
+            && ! $this->capacity->ramBelowFloor($server));
+    }
+
+    /** Keeps new sandboxes off a runner that failed. The main server is never paused. */
+    private function pauseWhenFailing(string $server, Throwable $exception): void
+    {
+        if ($exception instanceof ProcessTimedOutException || $exception instanceof SandboxServerUnreachable || ($exception instanceof SandboxNotCreated && $exception->isServerFault)) {
+            $this->servers->pause($server);
+        }
+    }
+
+    private function answers(string $server): bool
+    {
+        return $this->servers->isReachable($server) && ! $this->servers->isPaused($server);
     }
 
     private function waitWhileStarting(SandboxWarmup $warmup): ?SandboxWarmup
@@ -391,7 +477,7 @@ class WarmSandboxes
         return $warmup;
     }
 
-    /** The copy is of the template a new sandbox would get now, under the same public repo limits. */
+    /** The copy is of the template a new sandbox would get now, under the same public repo limits, on a server that still takes threads. */
     private function isStillCurrent(SandboxWarmup $warmup, Thread $thread): bool
     {
         $repository = $warmup->repository()->first();
@@ -400,8 +486,18 @@ class WarmSandboxes
             && $repository !== null
             && $repository->slug === $thread->repo
             && $this->canWarm($repository)
-            && $warmup->template_source === $this->taskSandboxes->resolveSource($repository)
-            && $warmup->is_limited === $thread->hasPublicRepoLimits();
+            && $warmup->is_limited === $thread->hasPublicRepoLimits()
+            && in_array($warmup->sandboxServer(), $this->placement->serversForRepository($repository), true)
+            && $warmup->template_source === $this->currentSource($warmup, $repository);
+    }
+
+    private function currentSource(SandboxWarmup $warmup, Repository $repository): ?string
+    {
+        try {
+            return $this->taskSandboxes->sourceOn($warmup->sandboxServer(), $repository, $warmup->is_limited);
+        } catch (SandboxNotCreated) {
+            return null;
+        }
     }
 
     /**
@@ -420,7 +516,7 @@ class WarmSandboxes
                 $token = $github->getScopedInstallationToken($installationId, [$name], ['contents' => 'read', 'metadata' => 'read']);
             }
 
-            $fetch = $incus->fetchInWarm($warmup->container, (string) $repository->default_branch, $token);
+            $fetch = $incus->fetchInWarm((string) $warmup->reference(), (string) $repository->default_branch, $token);
 
             if ($fetch->failed()) {
                 Log::info('A warm sandbox could not fetch its default branch', ['warmup' => $warmup->id, 'error' => $fetch->errorOutput()]);
@@ -434,13 +530,14 @@ class WarmSandboxes
         }
     }
 
-    private function deleteQuietly(IncusThreadSandboxManager $incus, string $container): void
+    private function deleteQuietly(IncusThreadSandboxManager $incus, SandboxReference $reference): void
     {
         try {
-            $incus->deleteContainer($container);
+            $incus->deleteContainer((string) $reference);
         } catch (Throwable $exception) {
             // The sweep finds the container again: no row and no thread holds it.
-            Log::warning('Deleting a warm sandbox failed', ['container' => $container, 'error' => $exception->getMessage()]);
+            $this->pauseWhenFailing($reference->server, $exception);
+            Log::warning('Deleting a warm sandbox failed', ['container' => (string) $reference, 'error' => $exception->getMessage()]);
         }
     }
 

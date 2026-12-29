@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\DataTransferObjects\SandboxReference;
 use App\Enums\SandboxWarmupState;
 use Carbon\CarbonImmutable;
 use Database\Factories\SandboxWarmupFactory;
@@ -44,6 +45,17 @@ class SandboxWarmup extends Model
             'created_at' => 'immutable_datetime',
             'updated_at' => 'immutable_datetime',
         ];
+    }
+
+    /** The main server counts when none is stored. */
+    public function sandboxServer(): string
+    {
+        return $this->sandbox_host ?: SandboxReference::LOCAL;
+    }
+
+    public function reference(): SandboxReference
+    {
+        return new SandboxReference($this->sandboxServer(), $this->container);
     }
 
     /** @return BelongsTo<Repository, $this> */

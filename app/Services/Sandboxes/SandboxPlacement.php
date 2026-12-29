@@ -5,11 +5,13 @@ namespace App\Services\Sandboxes;
 use App\DataTransferObjects\HostReading;
 use App\DataTransferObjects\SandboxReference;
 use App\Enums\SandboxServerState;
+use App\Enums\SandboxWarmupState;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Jobs\Middleware\LimitsConcurrentSetups;
 use App\Models\Repository;
 use App\Models\SandboxServer;
+use App\Models\SandboxWarmup;
 use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -38,6 +40,9 @@ class SandboxPlacement
     /** Longer than the day a review job may wait and retry, so a review tries each runner at most once. */
     private const int AVOID_HOURS = 25;
 
+    /** Longer than one start of a sandbox takes on all runners, so a start tries each of them at most once. */
+    private const int THREAD_AVOID_HOURS = 1;
+
     public function __construct(
         private readonly SandboxServers $servers,
         private readonly TemplateCopies $copies,
@@ -63,7 +68,7 @@ class SandboxPlacement
             return [$thread->sandboxServer()];
         }
 
-        $readings = $this->threadRunners($thread);
+        $readings = array_filter($this->threadRunners($thread->repo), fn (string $server): bool => ! Cache::has($this->avoidKey($thread, $server)), ARRAY_FILTER_USE_KEY);
 
         if ($readings === []) {
             return [SandboxReference::LOCAL];
@@ -75,6 +80,33 @@ class SandboxPlacement
             return [$taken];
         }
 
+        $servers = $this->bestFirst($readings);
+        // The sandbox that was warmed for this thread is ready, which is worth more than an emptier server.
+        $warm = SandboxWarmup::query()->where('thread_id', $thread->id)->where('state', '!=', SandboxWarmupState::Adopted)->first()?->sandboxServer();
+
+        return in_array($warm, $servers, true) ? array_values(array_unique([$warm, ...$servers])) : $servers;
+    }
+
+    /**
+     * The servers that may hold a new sandbox of the repository, best first, by the same rules as {@see self::serversFor()}.
+     *
+     * @return non-empty-list<string>
+     */
+    public function serversForRepository(Repository $repository): array
+    {
+        $readings = $this->threadRunners($repository->slug);
+
+        return $readings === [] ? [SandboxReference::LOCAL] : $this->bestFirst($readings);
+    }
+
+    /**
+     * The runners and the main server, the least full first.
+     *
+     * @param  array<string, HostReading>  $readings
+     * @return non-empty-list<string>
+     */
+    private function bestFirst(array $readings): array
+    {
         $readings[SandboxReference::LOCAL] = $this->localReading();
         $fullness = [];
 
@@ -136,10 +168,10 @@ class SandboxPlacement
         }) ?? false;
     }
 
-    /** This task does not go to this server again. */
-    public function avoid(YakTask $task, string $server): void
+    /** This task, or a new sandbox of this thread, does not go to this server again. */
+    public function avoid(YakTask|Thread $work, string $server): void
     {
-        Cache::put($this->avoidKey($task, $server), true, now()->addHours(self::AVOID_HOURS));
+        Cache::put($this->avoidKey($work, $server), true, now()->addHours($work instanceof Thread ? self::THREAD_AVOID_HOURS : self::AVOID_HOURS));
     }
 
     /** The reviews and setups that run on the server. A task without a host has no place yet. */
@@ -180,10 +212,10 @@ class SandboxPlacement
      * @param  Closure(): TResult  $take
      * @return TResult|null
      */
-    private function locked(Closure $take): mixed
+    public function locked(Closure $take, int $waitSeconds = 20): mixed
     {
         try {
-            return Cache::lock('sandbox-places', 30)->block(20, $take);
+            return Cache::lock('sandbox-places', 30)->block($waitSeconds, $take);
         } catch (LockTimeoutException) {
             return null;
         }
@@ -305,12 +337,12 @@ class SandboxPlacement
     }
 
     /**
-     * The runners that may take a new sandbox of the thread, with their readings. The workspace has no copy anywhere, so
+     * The runners that may take a new sandbox of the repository, with their readings. The workspace has no copy anywhere, so
      * its threads get none.
      *
      * @return array<string, HostReading>
      */
-    private function threadRunners(Thread $thread): array
+    private function threadRunners(string $repo): array
     {
         $names = SandboxServer::query()
             ->where('name', '!=', SandboxReference::LOCAL)
@@ -322,7 +354,7 @@ class SandboxPlacement
             return [];
         }
 
-        $repository = Repository::query()->withoutVisibilityScope()->where('slug', $thread->repo)->first();
+        $repository = Repository::query()->withoutVisibilityScope()->where('slug', $repo)->first();
 
         if ($repository === null || $repository->hasDatasetVersion()) {
             return [];
@@ -344,8 +376,8 @@ class SandboxPlacement
         return $readings;
     }
 
-    private function avoidKey(YakTask $task, string $server): string
+    private function avoidKey(YakTask|Thread $work, string $server): string
     {
-        return "sandbox-placement:avoid:{$task->id}:{$server}";
+        return 'sandbox-placement:avoid:' . ($work instanceof Thread ? 'thread-' : '') . "{$work->id}:{$server}";
     }
 }

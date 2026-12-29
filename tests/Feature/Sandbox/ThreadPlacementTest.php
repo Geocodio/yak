@@ -170,11 +170,14 @@ test('a thread with a sandbox stays on its server, whatever the state of that se
         ->and(serversOf(runningOn(null, ['sandbox_state' => $state])))->toBe(['local']);
 })->with([ThreadSandboxState::Starting, ThreadSandboxState::Running, ThreadSandboxState::Paused, ThreadSandboxState::Stopped]);
 
-test('a copy that could not be deleted keeps the thread on its server, and a sandbox that is gone does not', function (): void {
+test('a container that could not be deleted keeps the thread on its server, and a sandbox that is gone does not', function (): void {
     threadRunner('runner-1');
 
     expect(serversOf(runningOn('runner-9', ['sandbox_state' => ThreadSandboxState::None])))->toBe(['runner-9'])
-        ->and(serversOf(runningOn('runner-9', ['sandbox_state' => ThreadSandboxState::Destroyed])))->toBe(['runner-1', 'local'])
+        ->and(serversOf(runningOn('runner-9', ['sandbox_state' => ThreadSandboxState::Destroying])))->toBe(['runner-9'])
+        ->and(serversOf(runningOn('runner-9', ['sandbox_state' => ThreadSandboxState::Destroyed])))->toBe(['runner-9'])
+        ->and(serversOf(runningOn(null, ['sandbox_state' => ThreadSandboxState::None])))->toBe(['local'])
+        ->and(serversOf(runningOn(null, ['sandbox_state' => ThreadSandboxState::Destroyed])))->toBe(['runner-1', 'local'])
         ->and(serversOf(newThread(['sandbox_host' => 'runner-9'])))->toBe(['runner-1', 'local']);
 });
 
@@ -380,7 +383,7 @@ test('for memory only a sandbox on a server below the floor stops', function ():
 test('a runner that is low on memory costs no warm or sleeping sandbox of the main server', function (): void {
     threadRunner('runner-1');
     runnerReading('runner-1', availableGb: 4);
-    $this->mock(WarmSandboxes::class)->shouldNotReceive('evictOne');
+    $this->mock(WarmSandboxes::class)->shouldReceive('evictOne')->with(['runner-1'])->andReturnFalse();
     $this->mock(AskSandboxes::class)->shouldNotReceive('evictOne');
 
     expect(app(ThreadSandbox::class)->takePlace(runningOn('runner-1', ['sandbox_state' => ThreadSandboxState::Stopped])))->toBeFalse();

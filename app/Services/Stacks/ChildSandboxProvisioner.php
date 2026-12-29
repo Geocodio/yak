@@ -116,7 +116,6 @@ class ChildSandboxProvisioner
             }
 
             $this->cloneWithParentChanges($parent->refresh(), $child);
-            $child->forceFill(['queued_for_slot_at' => null])->save();
 
             return;
         }
@@ -206,8 +205,8 @@ class ChildSandboxProvisioner
 
         $this->recordContainer($child);
 
-        if (! $this->lifecycle->build($child)) {
-            throw new RuntimeException("Could not build the sandbox of sub-thread {$child->name}.");
+        if (! $this->build($child)) {
+            return;
         }
 
         $this->checkoutBranch($child);
@@ -241,8 +240,8 @@ class ChildSandboxProvisioner
 
         $this->recordContainer($child);
 
-        if (! $this->lifecycle->build($child)) {
-            throw new RuntimeException("Could not build the sandbox of sub-thread {$child->name}.");
+        if (! $this->build($child)) {
+            return;
         }
 
         $this->mustRun($child, ['git', 'checkout', '-B', (string) ($child->branch ?? $parent->branch ?? 'HEAD'), $head]);
@@ -254,6 +253,26 @@ class ChildSandboxProvisioner
         if ($archive !== '') {
             $this->mustRun($child, ['bash', '-c', 'base64 -d | tar -xf -'], $archive);
         }
+
+        $child->forceFill(['queued_for_slot_at' => null])->save();
+    }
+
+    /** False when the child waits in the queue for a place, because its server failed and no other one has room. */
+    private function build(Thread $child): bool
+    {
+        $wake = $this->lifecycle->build($child);
+
+        if ($wake->waitingForSlot) {
+            $child->forceFill(['queued_for_slot_at' => $child->queued_for_slot_at ?? now()])->save();
+
+            return false;
+        }
+
+        if (! $wake->ready) {
+            throw new RuntimeException("Could not build the sandbox of sub-thread {$child->name}.");
+        }
+
+        return true;
     }
 
     private function checkoutBranch(Thread $child): void

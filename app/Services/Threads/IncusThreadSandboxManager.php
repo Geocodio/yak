@@ -7,6 +7,8 @@ use App\Enums\ThreadSandboxState;
 use App\Exceptions\DeploymentStartTimeoutException;
 use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\SandboxFrozen;
+use App\Exceptions\SandboxNotCreated;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Services\DeploymentContainerManager;
@@ -29,6 +31,14 @@ use RuntimeException;
 class IncusThreadSandboxManager implements SandboxManager
 {
     private const COMMAND_TIMEOUT = 600;
+
+    /** For each command that makes a sandbox on a runner. Below the 120 seconds of WarmSandboxJob. */
+    private const RUNNER_CREATION_TIMEOUT = 90;
+
+    private const DELETE_TIMEOUT = 300;
+
+    /** Incus on a paused server can hang. A delete that Incus took goes on after the time limit. */
+    private const PAUSED_DELETE_TIMEOUT = 10;
 
     private const QUERY_TIMEOUT = 30;
 
@@ -74,10 +84,38 @@ class IncusThreadSandboxManager implements SandboxManager
         return $this->containerName($thread);
     }
 
+    /** The row names the container and its server before the copy, so a start that is cut off leaves nothing that nobody knows. */
     public function create(Thread $thread): void
     {
         $container = $this->target($thread);
+        $reference = SandboxReference::of($thread);
         $repository = Repository::where('slug', $thread->repo)->firstOrFail();
+        $isLeftover = $this->isUnusedLeftover($thread);
+        $nameBefore = $thread->sandbox_container;
+
+        if (! $reference->isLocal()) {
+            // It was paused after this thread got its place there.
+            if ($this->servers->isPaused($reference->server)) {
+                throw SandboxServerUnreachable::named($reference->server);
+            }
+
+            $this->recordContainer($thread, $reference);
+            $this->taskSandboxes->cloneTemplate($container, $repository, $thread->hasPublicRepoLimits(), function (string $source) use ($thread, $container, $isLeftover): void {
+                try {
+                    $this->copyTemplate($thread, $source, $container, $isLeftover);
+                } catch (SandboxNotCreated $exception) {
+                    $thread->update(['sandbox_container' => null]);
+
+                    throw $exception;
+                }
+
+                $this->applyLimits($container);
+            });
+            $this->recordContainer($thread, $reference);
+
+            return;
+        }
+
         $source = $this->taskSandboxes->resolveSource($repository);
 
         // Last guard: the bare base image has an empty workspace, so a thread of a repository without a template waits for setup instead.
@@ -85,22 +123,44 @@ class IncusThreadSandboxManager implements SandboxManager
             throw new RuntimeException("{$repository->slug} has no sandbox template yet. The thread waits for the repository's setup.");
         }
 
-        $copy = ['incus', 'copy', $source, $container];
-        $result = Process::timeout(self::COMMAND_TIMEOUT)->run($copy);
+        $this->recordContainer($thread, $reference);
 
-        if ($result->failed()) {
-            if (! str_contains(strtolower($result->errorOutput()), 'already exists') || ! $this->isUnusedLeftover($thread)) {
-                throw SandboxCommandFailed::for('create', $result);
-            }
+        try {
+            $this->copyTemplate($thread, $source, $container, $isLeftover);
+        } catch (SandboxCommandFailed $exception) {
+            // Nothing was made, and a new name would keep the thread on this server.
+            $thread->update(['sandbox_container' => $nameBefore]);
 
-            Log::warning('Replacing the container that a start cut off half way left behind', ['thread' => $thread->id, 'container' => $container]);
-            $this->destroy($thread);
-            $this->mustRun('create', $copy);
+            throw $exception;
         }
 
         $this->applyLimits($container);
+        $this->recordContainer($thread, $reference);
+    }
 
-        $this->recordContainer($thread, SandboxReference::of($thread)->container);
+    /** @throws SandboxCommandFailed as SandboxNotCreated when the name on a runner belongs to a container that may hold work */
+    private function copyTemplate(Thread $thread, string $source, string $container, bool $isLeftover): void
+    {
+        $copy = ['incus', 'copy', $source, $container];
+        $result = Process::timeout(self::creationSeconds($container))->run($copy);
+
+        if ($result->successful()) {
+            return;
+        }
+
+        $failure = SandboxCommandFailed::for('create', $result);
+
+        if (! str_contains(strtolower($result->errorOutput()), 'already exists')) {
+            throw $failure;
+        }
+
+        if (! $isLeftover) {
+            throw SandboxReference::parse($container)->isLocal() ? $failure : new SandboxNotCreated("{$container} is there already and can hold work.", isServerFault: false);
+        }
+
+        Log::warning('Replacing the container that a start cut off half way left behind', ['thread' => $thread->id, 'container' => $container]);
+        $this->destroy($thread);
+        $this->mustRun('create', $copy, self::creationSeconds($container));
     }
 
     /**
@@ -109,8 +169,14 @@ class IncusThreadSandboxManager implements SandboxManager
      */
     private function isUnusedLeftover(Thread $thread): bool
     {
-        return $thread->sandbox_state === ThreadSandboxState::None
+        return ($thread->sandbox_state === ThreadSandboxState::None || $thread->hasUndeletedCopy())
             && ! Thread::query()->withoutGlobalScopes()->where('sandbox_container', SandboxReference::of($thread)->container)->whereKeyNot($thread->id)->exists();
+    }
+
+    /** A runner that hangs must not hold a thread for long: another server can take it. */
+    private static function creationSeconds(string $container): int
+    {
+        return SandboxReference::parse($container)->isLocal() ? self::COMMAND_TIMEOUT : self::RUNNER_CREATION_TIMEOUT;
     }
 
     private function applyLimits(string $container): void
@@ -118,7 +184,7 @@ class IncusThreadSandboxManager implements SandboxManager
         $cpu = (int) config('yak.sandbox.cpu_limit', 4);
         $memory = (string) config('yak.sandbox.memory_limit', '8GB');
         $disk = (string) config('yak.sandbox.disk_limit', '30GB');
-        $this->mustRun('create', ['incus', 'config', 'set', $container, "limits.cpu={$cpu}", "limits.memory={$memory}"]);
+        $this->mustRun('create', ['incus', 'config', 'set', $container, "limits.cpu={$cpu}", "limits.memory={$memory}"], self::creationSeconds($container));
         $this->query(['incus', 'config', 'device', 'set', $container, 'root', "size={$disk}"]);
     }
 
@@ -135,7 +201,7 @@ class IncusThreadSandboxManager implements SandboxManager
             $this->taskSandboxes->removePrivateAccess($container);
         }
 
-        $result = Process::timeout(self::COMMAND_TIMEOUT)->run(['incus', 'start', $container]);
+        $result = Process::timeout(self::creationSeconds($container))->run(['incus', 'start', $container]);
 
         if ($result->failed() && ! str_contains(strtolower($result->errorOutput()), 'already running')) {
             throw SandboxCommandFailed::for('start', $result);
@@ -236,11 +302,7 @@ class IncusThreadSandboxManager implements SandboxManager
 
     public function destroy(Thread $thread): void
     {
-        $result = Process::timeout(300)->run(['incus', 'delete', $this->target($thread), '--force']);
-
-        if ($result->failed() && ! str_contains(strtolower($result->errorOutput()), 'not found')) {
-            throw SandboxCommandFailed::for('destroy', $result);
-        }
+        $this->delete('destroy', $this->target($thread));
 
         $thread->update(['sandbox_ip' => null]);
     }
@@ -294,34 +356,70 @@ class IncusThreadSandboxManager implements SandboxManager
         $this->servers->assertReachable($target->sandboxServer());
         $container = $this->containerName($target);
         $this->mustRun('copy', ['incus', 'copy', $this->containerName($source), $container, '--stateless']);
-        $this->recordContainer($target, SandboxReference::of($target)->container);
+        $this->recordContainer($target, SandboxReference::of($target));
     }
 
     /** Containers warmed while a person types a new thread are named with this prefix. */
     public const WARM_PREFIX = 'yak-warm-';
 
     /**
-     * Copies the template and starts it for a thread that is not there yet: limits, the public repo removals and its own
-     * host key, as a thread's start gives them. Nothing that belongs to a thread goes in: no MCP config, no thread values,
-     * no GitHub token. {@see adoptWarm()} adds those when a thread takes the container.
+     * Makes and starts a container for a thread that is not there yet, from the template of the repository on the
+     * container's server: limits, the public repo removals and its own host key, as a thread's start gives them. Nothing
+     * that belongs to a thread goes in: no MCP config, no thread values, no GitHub token. {@see adoptWarm()} adds those
+     * when a thread takes the container.
+     *
+     * @param  string  $container  with its server, see {@see SandboxReference}
+     * @return string the source it was copied from
      */
+    public function warmRepository(Repository $repository, string $container, bool $isLimited): string
+    {
+        $server = SandboxReference::parse($container)->server;
+
+        if ($server === SandboxReference::LOCAL) {
+            $source = $this->taskSandboxes->resolveSource($repository);
+            $this->warm($source, $container, $isLimited);
+
+            return $source;
+        }
+
+        $this->servers->assertReachable($server);
+
+        return $this->taskSandboxes->cloneTemplate(
+            $container,
+            $repository,
+            $isLimited,
+            fn (string $source) => $this->copyForWarm($source, $container, $isLimited),
+            fn () => $this->startWarm($container),
+        );
+    }
+
+    /** The same from a source on the main server, for a container that no thread takes. */
     public function warm(string $source, string $container, bool $isLimited): void
     {
-        $this->mustRun('warm', ['incus', 'copy', $source, $container]);
+        $this->copyForWarm($source, $container, $isLimited);
+        $this->startWarm($container);
+    }
+
+    private function copyForWarm(string $source, string $container, bool $isLimited): void
+    {
+        $this->mustRun('warm', ['incus', 'copy', $source, $container], self::creationSeconds($container));
         $this->applyLimits($container);
 
         if ($isLimited) {
             $this->taskSandboxes->removePrivateAccess($container);
         }
+    }
 
-        $this->mustRun('warm', ['incus', 'start', $container]);
+    private function startWarm(string $container): void
+    {
+        $this->mustRun('warm', ['incus', 'start', $container], self::creationSeconds($container));
 
         $deadline = now()->addSeconds((int) config('yak.sandbox.ready_timeout_seconds', 60));
         do {
             $probe = Process::timeout(10)->run(['incus', 'exec', $container, '--', 'true']);
 
             if ($probe->successful()) {
-                $this->ensureOwnHostKey($container, $container);
+                $this->ensureOwnHostKey($container, SandboxReference::parse($container)->container);
 
                 return;
             }
@@ -350,8 +448,9 @@ class IncusThreadSandboxManager implements SandboxManager
     /** The thread takes a running warmed container: it gets what a thread's start gives after the container is ready. */
     public function adoptWarm(Thread $thread, string $container): void
     {
-        $thread->sandbox_host = SandboxReference::LOCAL;
-        $this->recordContainer($thread, $container);
+        $reference = SandboxReference::parse($container);
+        $this->servers->assertReachable($reference->server);
+        $this->recordContainer($thread, $reference);
         $this->recordAddress($thread);
         $this->taskSandboxes->pushYakBrowser($container);
         $this->taskSandboxes->pushPlugins($container);
@@ -364,30 +463,45 @@ class IncusThreadSandboxManager implements SandboxManager
         $this->prepareEmptyWorkspace($thread);
     }
 
-    /** A container that is gone already counts as deleted. */
+    /**
+     * A container that is gone already counts as deleted.
+     *
+     * @param  string  $container  with its server, see {@see SandboxReference}
+     */
     public function deleteContainer(string $container): void
     {
-        $result = Process::timeout(300)->run(['incus', 'delete', $container, '--force']);
+        $this->servers->assertReachable(SandboxReference::parse($container)->server);
+        $this->delete('delete', $container);
+    }
+
+    private function delete(string $operation, string $container): void
+    {
+        $seconds = $this->servers->isPaused(SandboxReference::parse($container)->server) ? self::PAUSED_DELETE_TIMEOUT : self::DELETE_TIMEOUT;
+        $result = Process::timeout($seconds)->run(['incus', 'delete', $container, '--force']);
 
         if ($result->failed() && ! str_contains(strtolower($result->errorOutput()), 'not found')) {
-            throw SandboxCommandFailed::for('delete', $result);
+            throw SandboxCommandFailed::for($operation, $result);
         }
     }
 
     /**
-     * The names of every warmed container on the host, whether a lease, a thread or nobody holds it.
+     * The names of every warmed container on the server, whether a lease, a thread or nobody holds it.
      *
      * @return list<string>
      */
-    public function warmContainers(): array
+    public function warmContainers(string $server = SandboxReference::LOCAL): array
     {
-        $result = Process::timeout(self::QUERY_TIMEOUT)->run(['incus', 'list', self::WARM_PREFIX, '--format', 'csv', '--columns', 'n']);
+        $this->servers->assertReachable($server);
+        // A server and a name in one argument give an empty list.
+        $where = $server === SandboxReference::LOCAL ? [] : ["{$server}:"];
+        $result = Process::timeout(self::QUERY_TIMEOUT)->run(['incus', 'list', ...$where, self::WARM_PREFIX, '--format', 'csv', '--columns', 'n']);
 
         if ($result->failed()) {
             throw SandboxCommandFailed::for('list', $result);
         }
 
-        return array_values(array_filter(array_map('trim', explode("\n", $result->output())), fn (string $name): bool => str_starts_with($name, self::WARM_PREFIX)));
+        // A runner writes this list itself, and its names go into commands.
+        return array_values(array_filter(array_map('trim', explode("\n", $result->output())), fn (string $name): bool => preg_match('/^' . self::WARM_PREFIX . '[a-z0-9-]+$/D', $name) === 1));
     }
 
     public function state(Thread $thread): ThreadSandboxState
@@ -527,20 +641,21 @@ class IncusThreadSandboxManager implements SandboxManager
         }
     }
 
-    private function recordContainer(Thread $thread, string $container): void
+    /** Writes both values also when the model holds them already: another process can have changed the row meanwhile. */
+    private function recordContainer(Thread $thread, SandboxReference $reference): void
     {
-        $thread->update([
-            'sandbox_container' => $container,
-            'sandbox_host' => $thread->sandboxServer(),
-        ]);
+        $values = ['sandbox_container' => $reference->container, 'sandbox_host' => $reference->server];
+
+        Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->update($values);
+        $thread->update($values);
     }
 
     /**
      * @param  list<string>  $argv
      */
-    private function mustRun(string $operation, array $argv): void
+    private function mustRun(string $operation, array $argv, int $seconds = self::COMMAND_TIMEOUT): void
     {
-        $result = Process::timeout(self::COMMAND_TIMEOUT)->run($argv);
+        $result = Process::timeout($seconds)->run($argv);
 
         if ($result->failed()) {
             throw SandboxCommandFailed::for($operation, $result);

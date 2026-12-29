@@ -358,24 +358,30 @@ class Thread extends Model
     }
 
     /**
-     * True while a container of the thread is on its server: its sandbox, or a copy that could not be deleted. The host of
-     * a sandbox that is gone says nothing.
+     * True while a container of the thread is or can be on its server: its sandbox, one that a first start was making, or
+     * one that could not be deleted. The host of a sandbox that is gone says nothing.
      */
     public function isBoundToServer(): bool
     {
-        return ! in_array($this->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed], true)
-            || $this->hasUndeletedCopy();
+        return ! $this->isWithoutSandbox()
+            || $this->hasUndeletedCopy()
+            || ($this->sandbox_state === ThreadSandboxState::None && $this->sandbox_container !== null);
     }
 
     /**
-     * A sub-thread whose copy on another server failed part way and could not be deleted there keeps the name of that
-     * container. It never had a turn, so the copy holds no work, but it can hold private files of the parent.
+     * A thread without a sandbox names a container on another server only from just before the copy that makes it until
+     * the sandbox runs or the container is deleted. No turn ran in it, so it holds no work, but it can hold private files.
      */
     public function hasUndeletedCopy(): bool
     {
-        return $this->sandbox_state === ThreadSandboxState::None
+        return $this->isWithoutSandbox()
             && $this->sandbox_container !== null
             && $this->sandboxServer() !== SandboxReference::LOCAL;
+    }
+
+    private function isWithoutSandbox(): bool
+    {
+        return in_array($this->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed], true);
     }
 
     private function primaryRepositoryRow(): ?Repository
