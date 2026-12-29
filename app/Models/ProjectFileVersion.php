@@ -17,18 +17,21 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $thread_id
  * @property int|null $user_id
  * @property list<string> $repositories the repositories of the threads that wrote this version and the ones before it
+ * @property list<int> $connection_ids the connections whose data these threads had
  * @property CarbonImmutable $created_at
  */
 class ProjectFileVersion extends Model
 {
     protected $guarded = [];
 
+    protected $attributes = ['repositories' => '[]', 'connection_ids' => '[]'];
+
     /**
      * @return array<string, string>
      */
     protected function casts(): array
     {
-        return ['repositories' => 'array', 'created_at' => 'immutable_datetime'];
+        return ['repositories' => 'array', 'connection_ids' => 'array', 'created_at' => 'immutable_datetime'];
     }
 
     /**

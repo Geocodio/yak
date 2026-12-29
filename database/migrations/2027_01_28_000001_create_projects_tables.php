@@ -59,6 +59,7 @@ return new class extends Migration
             $table->foreignId('thread_id')->nullable()->constrained()->nullOnDelete();
             $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();
             $table->json('repositories');
+            $table->json('connection_ids');
             $table->unsignedInteger('current_version')->default(1);
             $table->foreignId('kept_beside_file_id')->nullable()->constrained('project_files')->nullOnDelete();
             $table->dateTime('removed_at')->nullable();
@@ -76,8 +77,9 @@ return new class extends Migration
             $table->unsignedBigInteger('bytes');
             $table->foreignId('thread_id')->nullable()->constrained()->nullOnDelete();
             $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();
-            // The repositories of the file at this version, so taking back a later version gives the file back to everyone who had it.
+            // What limits the file at this version, so taking back a later version gives the file back to everyone who had it.
             $table->json('repositories');
+            $table->json('connection_ids');
             $table->timestamps();
 
             $table->unique(['project_file_id', 'version']);

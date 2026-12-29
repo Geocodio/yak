@@ -11,6 +11,7 @@ use App\Models\ProjectFileUse;
 use App\Models\ProjectFileVersion;
 use App\Models\ProjectMove;
 use App\Models\Thread;
+use App\Models\ThreadConnectionUse;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Connections\ConnectionAccess;
@@ -197,7 +198,7 @@ class ProjectFiles
             } elseif ($latest->version < $file->current_version) {
                 // The version before comes back under a new number, so a sandbox that holds the withdrawn one gets it.
                 $latest->update(['version' => $file->current_version + 1]);
-                $file->update(['current_version' => $latest->version, 'repositories' => $latest->repositories]);
+                $file->update(['current_version' => $latest->version, 'repositories' => $latest->repositories, 'connection_ids' => $latest->connection_ids]);
             }
         }
 
@@ -219,7 +220,7 @@ class ProjectFiles
     }
 
     /**
-     * The files of threads that read a sensitive connection for which the check says yes.
+     * The files that can hold data of a sensitive connection for which the check says yes.
      *
      * @param  Collection<int, ProjectFile>  $files
      * @param  callable(Connection): bool  $isClosed
@@ -227,15 +228,10 @@ class ProjectFiles
      */
     private function idsWithConnection(Collection $files, callable $isClosed): array
     {
-        $rows = DB::table('project_file_versions')
-            ->join('thread_connection_uses', 'thread_connection_uses.root_thread_id', '=', 'project_file_versions.thread_id')
-            ->join('connections', 'connections.id', '=', 'thread_connection_uses.connection_id')
-            ->where('connections.is_sensitive', true)
-            ->whereIn('project_file_versions.project_file_id', $files->modelKeys())
-            ->distinct()->get(['project_file_versions.project_file_id', 'thread_connection_uses.connection_id']);
-        $closed = Connection::withTrashed()->whereKey($rows->pluck('connection_id')->unique())->get()->filter($isClosed)->modelKeys();
+        $ids = $files->flatMap(fn (ProjectFile $file): array => $file->connection_ids)->unique();
+        $closed = $ids->isEmpty() ? [] : Connection::withTrashed()->where('is_sensitive', true)->whereKey($ids)->get()->filter($isClosed)->modelKeys();
 
-        return array_fill_keys($rows->whereIn('connection_id', $closed)->pluck('project_file_id')->map(fn (mixed $id): int => (int) $id)->all(), true);
+        return array_fill_keys($files->filter(fn (ProjectFile $file): bool => array_intersect($file->connection_ids, $closed) !== [])->modelKeys(), true);
     }
 
     /**
@@ -318,8 +314,23 @@ class ProjectFiles
         }
 
         $repositories = $root === null ? $file->repositories : array_values(array_unique([...$file->repositories, ...$this->people->repositoriesOfFamily($root)]));
-        $file->versions()->create(['version' => $version, 'path' => $copy, 'hash' => $hash, 'bytes' => (int) filesize($path), 'thread_id' => $root?->id, 'user_id' => $by?->id, 'repositories' => $repositories]);
-        $file->update(['current_version' => $version, 'repositories' => $repositories]);
+        $connectionIds = $root === null ? $file->connection_ids : array_values(array_unique([...$file->connection_ids, ...$this->connectionIdsOf($root)]));
+        $file->versions()->create(['version' => $version, 'path' => $copy, 'hash' => $hash, 'bytes' => (int) filesize($path), 'thread_id' => $root?->id, 'user_id' => $by?->id, 'repositories' => $repositories, 'connection_ids' => $connectionIds]);
+        $file->update(['current_version' => $version, 'repositories' => $repositories, 'connection_ids' => $connectionIds]);
+    }
+
+    /**
+     * The connections whose data the thread can have written down: the ones it used, and the ones behind the project files
+     * that it got.
+     *
+     * @return list<int>
+     */
+    private function connectionIdsOf(Thread $root): array
+    {
+        $used = ThreadConnectionUse::query()->where('root_thread_id', $root->id)->pluck('connection_id');
+        $received = ProjectFile::query()->whereIn('id', ProjectFileUse::query()->where('thread_id', $root->id)->whereNotNull('delivered_version')->select('project_file_id'))->get()->flatMap(fn (ProjectFile $file): array => $file->connection_ids);
+
+        return array_values($used->merge($received)->map(fn (mixed $id): int => (int) $id)->all());
     }
 
     private function remember(ProjectFile $file, Thread $root, Artifact $artifact): void

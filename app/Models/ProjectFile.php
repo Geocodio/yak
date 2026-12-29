@@ -21,6 +21,7 @@ use Illuminate\Support\Str;
  * @property int|null $thread_id the main thread that gave it first
  * @property int|null $user_id who added it, when a person did
  * @property list<string> $repositories the repositories of every thread that wrote it; who cannot open one of them cannot open the file
+ * @property list<int> $connection_ids the connections whose data these threads had; who may not use a sensitive one cannot open the file
  * @property int $current_version
  * @property int|null $kept_beside_file_id the file that another thread changed at the same time
  * @property CarbonImmutable|null $removed_at
@@ -34,6 +35,8 @@ class ProjectFile extends Model
 
     protected $guarded = [];
 
+    protected $attributes = ['repositories' => '[]', 'connection_ids' => '[]'];
+
     protected static function booted(): void
     {
         static::creating(function (self $file): void {
@@ -46,7 +49,7 @@ class ProjectFile extends Model
      */
     protected function casts(): array
     {
-        return ['repositories' => 'array', 'removed_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime', 'updated_at' => 'immutable_datetime'];
+        return ['repositories' => 'array', 'connection_ids' => 'array', 'removed_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime', 'updated_at' => 'immutable_datetime'];
     }
 
     public function getRouteKeyName(): string
