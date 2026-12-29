@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Enums\ThreadSandboxState;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Models\Thread;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -54,6 +55,11 @@ class RenewRunningSandboxTokensJob implements ShouldBeUnique, ShouldQueue
         }
 
         $credentials->expire($thread);
-        $credentials->ensureFresh($thread);
+
+        try {
+            $credentials->ensureFresh($thread);
+        } catch (SandboxServerUnreachable) {
+            // The tokens count as expired, so the next wake or turn writes them once the server is back.
+        }
     }
 }

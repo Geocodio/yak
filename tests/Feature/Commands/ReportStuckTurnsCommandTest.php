@@ -16,6 +16,7 @@ function waitingTurn(array $run = [], array $thread = []): TaskRun
         'turn_state' => TurnState::Running,
         'agent_started_at' => null,
         'created_at' => now()->subMinutes(4),
+        'started_at' => now()->subMinutes(4),
         ...$run,
     ]);
 }
@@ -37,7 +38,8 @@ it('leaves a turn alone that is new, started, ended or waits for a known reason'
 
     Exceptions::assertNothingReported();
 })->with([
-    'new' => [fn () => ['created_at' => now()->subMinutes(2)], []],
+    'new' => [fn () => ['created_at' => now()->subMinutes(2), 'started_at' => now()->subMinutes(2)], []],
+    'started over by a rebuild' => [fn () => ['turn_state' => TurnState::Pending, 'started_at' => now()], []],
     'started' => [fn () => ['agent_started_at' => now()], []],
     'ended' => [['turn_state' => TurnState::Failed], []],
     'blocked' => [[], ['blocked_reason' => ThreadBlockReason::UsageLimit]],

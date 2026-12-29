@@ -26,7 +26,8 @@ class ReportStuckTurnsCommand extends Command
         TaskRun::query()
             ->whereIn('turn_state', [TurnState::Pending, TurnState::Running])
             ->whereNull('agent_started_at')
-            ->where('created_at', '<=', now()->subMinutes(self::STUCK_AFTER_MINUTES))
+            // A turn that a rebuild puts back to its start counts from there.
+            ->where('started_at', '<=', now()->subMinutes(self::STUCK_AFTER_MINUTES))
             ->whereIn('thread_id', Thread::query()->withoutGlobalScopes()->unblocked()->select('id'))
             ->get()
             ->filter(fn (TaskRun $run): bool => Cache::add("stuck-turn-reported:{$run->id}", true, now()->addDay()))

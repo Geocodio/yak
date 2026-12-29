@@ -1,6 +1,8 @@
 <?php
 
 use App\Enums\ThreadSandboxState;
+use App\Exceptions\SandboxServerUnreachable;
+use App\Jobs\InstallThreadGhTokenJob;
 use App\Jobs\RenewRunningSandboxTokensJob;
 use App\Models\Thread;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
@@ -28,3 +30,14 @@ it('mints new tokens for a running sandbox before its marker lapses, and leaves 
     (new RenewRunningSandboxTokensJob($running->id))->handle($credentials);
     (new RenewRunningSandboxTokensJob($paused->id))->handle($credentials);
 });
+
+it('ends quietly when the server of the sandbox does not answer, and fails for any other reason', function (string $job, string $method) {
+    $thread = Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Running]);
+    $credentials = Mockery::mock(ThreadGitHubCredentials::class);
+    $credentials->shouldReceive('expire');
+    $credentials->shouldReceive($method)->twice()->andThrowExceptions([SandboxServerUnreachable::named('runner-1'), new RuntimeException('GitHub is down')]);
+
+    (new $job($thread->id))->handle($credentials);
+
+    expect(fn () => (new $job($thread->id))->handle($credentials))->toThrow(RuntimeException::class, 'GitHub is down');
+})->with([[RenewRunningSandboxTokensJob::class, 'ensureFresh'], [InstallThreadGhTokenJob::class, 'install']]);
