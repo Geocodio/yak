@@ -730,6 +730,29 @@ describe('a copy that fails', function (): void {
             ->and($child->sandbox_host)->toBe('runner-2');
     });
 
+    test('one that must be a copy goes back to the server of the parent after a failed start, and never to another one', function (): void {
+        childRunner('runner-1');
+        childRunner('runner-2', attributes: ['awake_cap' => 0]);
+        SandboxServer::query()->where('name', 'local')->update(['awake_cap' => 0]);
+        $this->sandboxes->failNextCopy();
+        $this->sandboxes->createFailures['runner-1'] = new SandboxCommandFailed('no space left');
+        $child = childOf(parentOn('runner-1'));
+        rescue(fn () => startChild($child), report: false);
+        expect(hasStarted($child))->toBeFalse();
+
+        // The pause of the server is over, and another server has room by now.
+        $this->travel(6)->minutes();
+        childRunnerAnswers('runner-1');
+        childRunnerAnswers('runner-2');
+        SandboxServer::query()->update(['awake_cap' => null]);
+        $this->sandboxes->createFailures = [];
+        $this->sandboxes->made = [];
+        startChild($child);
+
+        expect(hasStarted($child))->toBeTrue()
+            ->and($this->sandboxes->made)->toBe(['copy on runner-1, place on runner-1']);
+    });
+
     test('the place that it holds itself does not count against the limit of the parent', function (): void {
         childRunner('runner-1', attributes: ['accepts_threads' => false]);
         childRunner('runner-2');
