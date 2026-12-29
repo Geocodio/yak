@@ -66,9 +66,9 @@ function runTransferCopyJob(SandboxTemplateCopy $copy, ?ActionRun $run = null): 
 }
 
 /** @return array{array<int, string>, int} */
-function transferDelete(SandboxTemplateCopy $copy): array
+function transferDelete(SandboxTemplateCopy $copy, int $seconds = 60): array
 {
-    return [['incus', 'delete', "runner-1:{$copy->container}", '--force'], 60];
+    return [['incus', 'delete', "runner-1:{$copy->container}", '--force'], $seconds];
 }
 
 test('a copy removes what is there, copies and takes the snapshot', function (): void {
@@ -130,7 +130,8 @@ test('a copy that takes too long counts as a lost connection', function (): void
     runTransferCopyJob($copy);
 
     expect($copy->refresh()->error)->toBe('The connection to runner-1 stopped during the copy.')
-        ->and(collect($ran->getArrayCopy())->last())->toBe(transferDelete($copy));
+        // The server is paused now, so nothing more runs on it.
+        ->and(collect($ran->getArrayCopy())->last()[0][1])->toBe('copy');
 });
 
 test('a copy revoked while it runs is deleted and never ready', function (int $copyExit): void {
@@ -311,7 +312,7 @@ test('a delete removes the container and then the row', function (string $stderr
 
     app()->call([new DeleteTemplateCopyJob($copy->id), 'handle']);
 
-    expect($ran->getArrayCopy())->toBe([transferDelete($copy)])
+    expect($ran->getArrayCopy())->toBe([transferDelete($copy, 300)])
         ->and($copy->fresh())->toBeNull();
 })->with(['deleted' => ['', 0], 'already gone' => ['Error: Instance not found', 1]]);
 

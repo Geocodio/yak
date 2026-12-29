@@ -120,6 +120,9 @@ class CredentialSocketServer
             return;
         }
 
+        // It takes over the mode of the listener, and then a request that arrives a moment later is refused.
+        socket_set_block($connection);
+
         try {
             $this->respond($connection);
         } finally {
@@ -137,9 +140,6 @@ class CredentialSocketServer
 
     private function respond(Socket $connection): void
     {
-        // PHP can hand over a connection that does not wait, like its listener. A peer that writes a moment after it
-        // connected would then be sent away before its question arrives.
-        socket_set_block($connection);
         socket_set_option($connection, SOL_SOCKET, SO_RCVTIMEO, ['sec' => 2, 'usec' => 0]);
         socket_set_option($connection, SOL_SOCKET, SO_SNDTIMEO, ['sec' => 2, 'usec' => 0]);
 

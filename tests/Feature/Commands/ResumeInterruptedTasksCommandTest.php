@@ -29,6 +29,7 @@ test('requeues a marked task and clears the marker, error_log and completed_at',
         'claimed_job_class' => RunYakJob::class,
         'interrupted_by_deploy_at' => now(),
         'error_log' => 'Deploy interrupted the task after 300s with no activity.',
+        'sandbox_host' => 'local',
         'source' => 'slack',
         'slack_channel' => 'C1',
         'slack_thread_ts' => '1.1',
@@ -38,6 +39,7 @@ test('requeues a marked task and clears the marker, error_log and completed_at',
 
     $task->refresh();
     expect($task->status)->toBe(TaskStatus::Pending)
+        ->and($task->sandbox_host)->toBeNull()
         ->and($task->interrupted_by_deploy_at)->toBeNull()
         ->and($task->error_log)->toBeNull()
         ->and($task->completed_at)->toBeNull()

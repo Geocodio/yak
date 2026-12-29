@@ -1,15 +1,20 @@
 <?php
 
 use App\Enums\DeploymentStatus;
+use App\Enums\GitHubVisibility;
 use App\Enums\TaskStatus;
+use App\Exceptions\SandboxCommandFailed;
+use App\Exceptions\SandboxNotCreated;
 use App\Exceptions\SandboxServerUnreachable;
 use App\Models\BranchDeployment;
 use App\Models\Connection;
 use App\Models\LinearOauthConnection;
 use App\Models\Repository;
+use App\Models\SandboxTemplateCopy;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
+use App\Services\Sandboxes\TemplateCopies;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Process\ProcessResult;
@@ -938,16 +943,13 @@ it('keeps a linear server of the host MCP config while Linear is not connected',
 });
 
 it('copies the sandbox of a task to its server, saves the server and returns the joined name', function () {
-    reachableServer('runner-1');
-    $repo = Repository::factory()->create(['slug' => 'demo', 'sandbox_snapshot' => 'yak-tpl-demo/ready', 'sandbox_base_version' => 2]);
-    $task = YakTask::factory()->create(['repo' => 'demo']);
-    Process::fake(['incus info *' => Process::result(exitCode: 1), '*systemctl is-system-running*' => Process::result(output: 'running'), '*' => Process::result()]);
+    [$task, $repo] = taskWithCopyOnRunner();
+    fakeSandboxStart();
 
     $name = app(IncusSandboxManager::class)->create($task, $repo, false, 'runner-1');
 
     expect($name)->toBe("runner-1:task-{$task->id}")
-        ->and($task->fresh()->sandbox_host)->toBe('runner-1')
-        ->and(firstCommandIndexContaining("incus copy yak-tpl-demo/ready runner-1:task-{$task->id}"))->not->toBe(-1);
+        ->and($task->fresh()->sandbox_host)->toBe('runner-1');
 });
 
 it('copies the sandbox of a task on the main server with the command it always had', function () {
@@ -996,9 +998,9 @@ it('destroys a sandbox on the server that holds it', function () {
 it('cleanupStale deletes stopped and orphaned task containers of a reachable runner by their joined name', function () {
     reachableServer('runner-1');
     config()->set('yak.sandbox.servers', 'runner-1,runner-2');
-    YakTask::factory()->create(['id' => 8, 'status' => TaskStatus::Running]);
-    YakTask::factory()->create(['id' => 7, 'status' => TaskStatus::Failed]);
-    YakTask::factory()->create(['id' => 6, 'status' => TaskStatus::Cancelled]);
+    YakTask::factory()->create(['id' => 8, 'status' => TaskStatus::Running, 'sandbox_host' => 'runner-1']);
+    YakTask::factory()->create(['id' => 7, 'status' => TaskStatus::Failed, 'sandbox_host' => 'runner-1']);
+    YakTask::factory()->create(['id' => 6, 'status' => TaskStatus::Cancelled, 'sandbox_host' => 'runner-1']);
     Process::fake([
         'incus list --format csv -c n,s 2>/dev/null' => Process::result(''),
         "'incus' 'list' 'runner-1:' *" => Process::result("task-9,STOPPED\ntask-8,RUNNING\ntask-7,RUNNING\ntask-6,RUNNING\ndeploy-1,STOPPED\nyak-thread-3,STOPPED\n"),
@@ -1064,4 +1066,342 @@ it('cleanupStale leaves a server whose delete times out and goes on with the nex
     Process::assertNotRan(['incus', 'delete', 'runner-1:task-9', '--force']);
     Process::assertRan(['incus', 'delete', 'runner-2:task-9', '--force']);
     Exceptions::assertReportedCount(1);
+});
+
+it('cleanupStale deletes the sandbox of a task that moved to another server and keeps the current one', function (?string $current, string|array $leftover, string|array $kept) {
+    reachableServer('runner-1');
+    config()->set('yak.sandbox.servers', 'runner-1');
+    YakTask::factory()->create(['id' => 8, 'status' => TaskStatus::Running, 'sandbox_host' => $current]);
+    Process::fake([
+        'incus list --format csv -c n,s 2>/dev/null' => Process::result("task-8,RUNNING\n"),
+        "'incus' 'list' 'runner-1:' *" => Process::result("task-8,RUNNING\n"),
+        '*' => Process::result(),
+    ]);
+
+    expect(app(IncusSandboxManager::class)->cleanupStale())->toBe(1);
+    Process::assertRan($leftover);
+    Process::assertNotRan($kept);
+})->with([
+    'moved to the main server' => ['local', ['incus', 'delete', 'runner-1:task-8', '--force'], 'incus delete task-8 --force'],
+    'an empty server is the main server' => [null, ['incus', 'delete', 'runner-1:task-8', '--force'], 'incus delete task-8 --force'],
+    'moved to a runner' => ['runner-1', 'incus delete task-8 --force', ['incus', 'delete', 'runner-1:task-8', '--force']],
+]);
+
+it('cleanupStale keeps a stopped sandbox that a task still makes on that server', function (string $server) {
+    reachableServer('runner-1');
+    config()->set('yak.sandbox.servers', 'runner-1');
+    YakTask::factory()->create(['id' => 8, 'status' => TaskStatus::Running, 'sandbox_host' => $server]);
+    Process::fake([
+        'incus list --format csv -c n,s 2>/dev/null' => Process::result($server === 'local' ? "task-8,STOPPED\n" : ''),
+        "'incus' 'list' 'runner-1:' *" => Process::result($server === 'runner-1' ? "task-8,STOPPED\n" : ''),
+        '*' => Process::result(),
+    ]);
+
+    expect(app(IncusSandboxManager::class)->cleanupStale())->toBe(0);
+})->with(['local', 'runner-1']);
+
+/** @return array{YakTask, Repository} a task and a repository with a template that runner-1 holds */
+function taskWithCopyOnRunner(): array
+{
+    reachableServer('runner-1');
+    config()->set('yak.sandbox.base_extras_hash', '');
+    config()->set('yak.agent_passthrough_env', 'YAK_TEST_TOKEN');
+    putenv('YAK_TEST_TOKEN=secret');
+
+    $repository = Repository::factory()->create(['slug' => 'demo', 'sandbox_snapshot' => 'yak-tpl-demo/ready-v1', 'sandbox_base_version' => 2]);
+    SandboxTemplateCopy::factory()->ready()->create([
+        'repository_id' => $repository->id,
+        'source' => 'yak-tpl-demo/ready-v1',
+        'container' => "yak-tpl-demo-r{$repository->id}-v1",
+    ]);
+
+    return [YakTask::factory()->create(['repo' => 'demo']), $repository];
+}
+
+function fakeSandboxStart(?Closure $onCopy = null): void
+{
+    Process::fake(function (PendingProcess $process) use ($onCopy) {
+        $command = is_array($process->command) ? implode(' ', $process->command) : $process->command;
+
+        if (str_starts_with($command, 'incus copy') && $onCopy !== null) {
+            return $onCopy();
+        }
+
+        return match (true) {
+            str_starts_with($command, 'incus info') => Process::result(exitCode: 1),
+            str_contains($command, 'is-system-running') => Process::result(output: 'running'),
+            default => Process::result(output: str_contains($command, 'snapshot list') ? 'ready,' : ''),
+        };
+    });
+}
+
+/** @return list<string> */
+function commandsAsText(): array
+{
+    return array_values(array_map(
+        fn (string $command): string => str_replace("'", '', $command),
+        recordedCommands(),
+    ));
+}
+
+afterEach(fn () => putenv('YAK_TEST_TOKEN'));
+
+it('runs the same commands for the main server as without additional servers', function () {
+    [$task, $repository] = taskWithCopyOnRunner();
+    config()->set('yak.sandbox.docker_config_source', '/nonexistent');
+    config()->set('yak.mcp_config_path', null);
+    fakeSandboxStart();
+
+    app(IncusSandboxManager::class)->create($task, $repository, false);
+
+    $name = "task-{$task->id}";
+    $sudo = "incus exec {$name} -- sudo -u yak --preserve-env=YAK_TEST_TOKEN -H bash -c";
+    $bundle = base_path('sandbox-tools/yak-browser/dist/yak-browser.js');
+
+    expect(commandsAsText())->toBe([
+        "incus info {$name}",
+        "incus copy yak-tpl-demo/ready-v1 {$name}",
+        "incus config set {$name} limits.cpu=4 limits.memory=8GB",
+        "incus config device set {$name} root size=30GB 2>/dev/null",
+        "incus config set {$name} environment.YAK_TEST_TOKEN=secret",
+        "incus start {$name}",
+        "incus exec {$name} -- systemctl is-system-running 2>/dev/null",
+        "incus exec {$name} -- docker info 2>/dev/null",
+        // The bundle is built, not committed.
+        ...(file_exists($bundle) ? [
+            "{$sudo} sha256sum /usr/local/bin/yak-browser 2>/dev/null",
+            "incus file push {$bundle} {$name}/usr/local/bin/yak-browser",
+            "incus exec {$name} -- bash -c chmod +x /usr/local/bin/yak-browser",
+        ] : []),
+        "incus exec {$name} -- bash -c chown -R yak:yak \\/workspace\\",
+        "{$sudo} mkdir -p \\/home/yak/.config/git\\ && printf \\%s\n\\ \\# Managed by Yak - do not edit.\\ \\# Yak collects these out-of-band and attaches them to the PR.\\ \\.yak-artifacts/\\ > \\/home/yak/.config/git/ignore\\",
+    ]);
+});
+
+it('clones from the copy of a runner and names the sandbox there in every command', function () {
+    [$task, $repository] = taskWithCopyOnRunner();
+    fakeSandboxStart();
+
+    app(IncusSandboxManager::class)->create($task, $repository, false, 'runner-1');
+
+    $name = "runner-1:task-{$task->id}";
+    $commands = commandsAsText();
+
+    expect($commands)->toContain("incus copy runner-1:yak-tpl-demo-r{$repository->id}-v1/ready {$name}", "incus start {$name}");
+
+    foreach ($commands as $command) {
+        expect($command)->toContain($name);
+    }
+});
+
+it('copies nothing to a runner without a usable copy', function () {
+    [$task, $repository] = taskWithCopyOnRunner();
+    SandboxTemplateCopy::query()->delete();
+    fakeSandboxStart();
+
+    expect(fn () => app(IncusSandboxManager::class)->create($task, $repository, false, 'runner-1'))
+        ->toThrow(SandboxCommandFailed::class, 'No template copy of demo is ready on runner-1.');
+
+    Process::assertDidntRun(fn ($process) => str_contains((string) $process->command, 'incus copy'));
+});
+
+it('destroys the sandbox when its copy is revoked while Incus clones it', function () {
+    [$task, $repository] = taskWithCopyOnRunner();
+    fakeSandboxStart(onCopy: function () use ($repository) {
+        app(TemplateCopies::class)->revoke($repository);
+
+        return Process::result();
+    });
+
+    expect(fn () => app(IncusSandboxManager::class)->create($task, $repository, false, 'runner-1'))
+        ->toThrow(SandboxCommandFailed::class);
+
+    Process::assertRan("incus delete runner-1:task-{$task->id} --force 2>/dev/null");
+    Process::assertDidntRun(fn ($process) => is_string($process->command)
+        && (str_contains($process->command, 'incus start') || str_contains($process->command, 'environment.')));
+});
+
+it('keeps what Incus wrote on a runner out of the error', function (string $failing) {
+    [$task, $repository] = taskWithCopyOnRunner();
+    Process::fake(fn (PendingProcess $process) => str_starts_with(is_array($process->command) ? implode(' ', $process->command) : $process->command, $failing)
+        ? Process::result(errorOutput: 'text from the runner', exitCode: 1)
+        : Process::result(exitCode: str_starts_with((string) (is_array($process->command) ? '' : $process->command), 'incus info') ? 1 : 0));
+
+    expect(fn () => app(IncusSandboxManager::class)->create($task, $repository, false, 'runner-1'))
+        ->toThrow(function (SandboxCommandFailed $exception): void {
+            expect($exception->getMessage())->toBe('The sandbox could not be made on runner-1.')
+                ->and($exception->getPrevious()?->getMessage())->toContain('text from the runner');
+        });
+})->with(['incus copy', 'incus start']);
+
+/** The text of an exception and of everything it chains. */
+function chainText(Throwable $exception): string
+{
+    $text = '';
+
+    for ($current = $exception; $current !== null; $current = $current->getPrevious()) {
+        $text .= $current->getMessage() . "\n";
+    }
+
+    return $text;
+}
+
+/** @param array<string, Closure> $failures keyed by a part of the command */
+function fakeFailingSandboxStart(array $failures): void
+{
+    Process::fake(function (PendingProcess $process) use ($failures) {
+        $command = is_array($process->command) ? implode(' ', $process->command) : $process->command;
+
+        foreach ($failures as $part => $failure) {
+            if (str_contains($command, $part)) {
+                return $failure($process);
+            }
+        }
+
+        return match (true) {
+            str_starts_with($command, 'incus info') => Process::result(exitCode: 1),
+            str_contains($command, 'is-system-running') => Process::result(output: 'running'),
+            default => Process::result(),
+        };
+    });
+}
+
+function hangs(): Closure
+{
+    return fn (PendingProcess $process) => throw new ProcessTimedOutException(
+        new Symfony\Component\Process\Exception\ProcessTimedOutException(
+            Symfony\Component\Process\Process::fromShellCommandline((string) (is_array($process->command) ? implode(' ', $process->command) : $process->command))->setTimeout(1),
+            Symfony\Component\Process\Exception\ProcessTimedOutException::TYPE_GENERAL,
+        ),
+        new ProcessResult(Symfony\Component\Process\Process::fromShellCommandline('true')),
+    );
+}
+
+function fails(): Closure
+{
+    return fn () => Process::result(errorOutput: 'bad value secret', exitCode: 1);
+}
+
+function creationError(Repository $repository, YakTask $task, string $server, bool $isLimited = false): Throwable
+{
+    try {
+        app(IncusSandboxManager::class)->create($task, $repository, $isLimited, $server);
+    } catch (Throwable $exception) {
+        return $exception;
+    }
+
+    throw new RuntimeException('The sandbox was made.');
+}
+
+it('names only the variable and the place when setting it fails or hangs', function (string $server, Closure $failure, bool $isTimeout) {
+    [$task, $repository] = taskWithCopyOnRunner();
+    $logged = [];
+    Log::listen(function ($message) use (&$logged): void {
+        $logged[] = $message->message . json_encode($message->context);
+    });
+    fakeFailingSandboxStart(['environment.YAK_TEST_TOKEN' => $failure]);
+
+    $exception = creationError($repository, $task, $server);
+
+    expect($exception)->toBeInstanceOf(SandboxNotCreated::class)
+        ->and($exception->isTimeout)->toBe($isTimeout)
+        ->and($exception->isServerFault)->toBeTrue()
+        ->and(chainText($exception))->toContain('YAK_TEST_TOKEN', $server === 'local' ? "task-{$task->id}" : $server)
+        ->not->toContain('secret', 'config set')
+        ->and(implode("\n", $logged))->not->toContain('secret');
+})->with(['local', 'runner-1'])->with([
+    'failing' => [fails(), false],
+    'hanging' => [hangs(), true],
+]);
+
+it('wraps a hang and sends no delete to a server that hangs', function (string $part) {
+    [$task, $repository] = taskWithCopyOnRunner();
+    fakeFailingSandboxStart([$part => hangs()]);
+
+    $exception = creationError($repository, $task, 'runner-1');
+
+    expect($exception)->toBeInstanceOf(SandboxNotCreated::class)
+        ->and($exception->isTimeout)->toBeTrue();
+    Process::assertDidntRun(fn ($process) => str_contains((string) (is_string($process->command) ? $process->command : ''), 'incus delete'));
+})->with(['incus info', 'incus copy', 'environment.YAK_TEST_TOKEN', 'incus start']);
+
+it('removes the half copy a failed copy left on a runner, and keeps the error when that delete hangs', function (string $part) {
+    [$task, $repository] = taskWithCopyOnRunner();
+    $deletes = [];
+    fakeFailingSandboxStart([$part => fails(), 'incus delete' => function (PendingProcess $process) use (&$deletes) {
+        $deletes[] = $process->command;
+
+        return hangs()($process);
+    }]);
+
+    $exception = creationError($repository, $task, 'runner-1');
+
+    expect($exception)->toBeInstanceOf(SandboxNotCreated::class)
+        ->and($exception->isTimeout)->toBeFalse()
+        ->and($exception->getPrevious()?->getMessage())->toContain("Incus command failed: {$part}");
+    expect($deletes)->toBe(["incus delete runner-1:task-{$task->id} --force 2>/dev/null"]);
+})->with(['incus copy', 'incus start']);
+
+it('cuts what a runner wrote', function () {
+    [$task, $repository] = taskWithCopyOnRunner();
+    fakeFailingSandboxStart(['incus start' => fn () => Process::result(errorOutput: str_repeat('x', 50_000), exitCode: 1)]);
+
+    $exception = creationError($repository, $task, 'runner-1');
+
+    expect(strlen((string) $exception->getPrevious()?->getMessage()))->toBeLessThan(11_000);
+});
+
+it('destroys the sandbox when another copy is usable after the clone', function () {
+    [$task, $repository] = taskWithCopyOnRunner();
+    fakeSandboxStart(onCopy: function () use ($repository) {
+        $repository->newQuery()->whereKey($repository->id)->update(['sandbox_snapshot' => 'yak-tpl-demo/ready-v2']);
+        SandboxTemplateCopy::factory()->ready()->create([
+            'repository_id' => $repository->id,
+            'source' => 'yak-tpl-demo/ready-v2',
+            'container' => "yak-tpl-demo-r{$repository->id}-v2",
+        ]);
+
+        return Process::result();
+    });
+
+    $exception = creationError($repository, $task, 'runner-1');
+
+    expect($exception->getMessage())->toBe('The template copy on runner-1 changed during the clone.')
+        ->and($exception)->toBeInstanceOf(SandboxNotCreated::class)
+        ->and($exception->isServerFault)->toBeFalse();
+    Process::assertRan("incus delete runner-1:task-{$task->id} --force 2>/dev/null");
+});
+
+it('gives no private access on a runner to a repository that is public now', function (bool $duringCopy) {
+    [$task, $repository] = taskWithCopyOnRunner();
+    $publish = fn () => Repository::query()->whereKey($repository->id)->update(['github_visibility' => GitHubVisibility::Public, 'sandbox_built_limited' => true]);
+    $duringCopy || $publish();
+    fakeSandboxStart(onCopy: $duringCopy ? function () use ($publish) {
+        $publish();
+
+        return Process::result();
+    } : null);
+
+    $exception = creationError($repository, $task, 'runner-1');
+
+    expect($exception->getMessage())->toBe('demo is public now, so it gets no sandbox with private access.')
+        ->and($exception)->toBeInstanceOf(SandboxNotCreated::class)
+        ->and($exception->isServerFault)->toBeFalse();
+    Process::assertDidntRun(fn ($process) => is_string($process->command)
+        && (str_contains($process->command, 'incus start') || str_contains($process->command, 'environment.')));
+})->with(['before the copy' => false, 'during the copy' => true]);
+
+it('sweeps the finished sandboxes of the main server without a server prefix', function () {
+    config()->set('yak.sandbox.servers', '');
+    $stopped = YakTask::factory()->create(['status' => TaskStatus::Success, 'sandbox_host' => 'local']);
+    $running = YakTask::factory()->create(['status' => TaskStatus::Failed, 'sandbox_host' => null]);
+    $live = YakTask::factory()->create(['status' => TaskStatus::Running, 'sandbox_host' => null]);
+    Process::fake(['incus list *' => Process::result(output: "task-{$stopped->id},STOPPED\ntask-{$running->id},RUNNING\ntask-{$live->id},RUNNING\n"), '*' => Process::result()]);
+
+    expect(app(IncusSandboxManager::class)->cleanupStale())->toBe(2)
+        ->and(recordedCommands())->toBe([
+            'incus list --format csv -c n,s 2>/dev/null',
+            "incus delete task-{$stopped->id} --force",
+            "incus delete task-{$running->id} --force",
+        ]);
 });

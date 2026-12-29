@@ -31,7 +31,8 @@ export type Server = {
     /** Set for the state `problem` only. */
     problem: string | null;
     problemCount: number;
-    placesSandboxes: boolean;
+    /** PR reviews that run on this server now. */
+    reviews: number;
 };
 
 export type TemplateCopy = {

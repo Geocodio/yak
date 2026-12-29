@@ -10,6 +10,7 @@ use App\Models\SandboxServer;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Sleep;
 use Throwable;
 
 /**
@@ -21,6 +22,10 @@ class SandboxServers
     private const string VALID_NAME = '/^[a-z][a-z0-9-]{0,30}$/D';
 
     private const int REDIS_ERROR_LOG_SECONDS = 60;
+
+    private const int PAUSE_MINUTES = 5;
+
+    private const int ANSWER_POLL_SECONDS = 5;
 
     /** A runner decides what its reading holds, so a longer one is not read and not used. */
     private const int READING_MAX_BYTES = 4096;
@@ -152,6 +157,45 @@ class SandboxServers
         if (! $this->isReachable($server)) {
             throw SandboxServerUnreachable::named($server);
         }
+    }
+
+    /**
+     * Waits out a short gap in the readings, so finished work is not lost to it. The main server always answers.
+     *
+     * @throws SandboxServerUnreachable when the server stays silent for the time after which it counts as lost
+     */
+    public function waitForAnswer(string $server): void
+    {
+        $lostAt = now()->addSeconds((int) config('yak.sandbox.server_lost_seconds'));
+
+        while (! $this->isReachable($server)) {
+            if (now() >= $lostAt) {
+                throw SandboxServerUnreachable::named($server);
+            }
+
+            Sleep::for(self::ANSWER_POLL_SECONDS)->seconds();
+        }
+    }
+
+    /**
+     * Keeps new work off a runner whose Incus did not answer in time. Its broker can still send readings,
+     * so it stays reachable. The main server is never paused: there is nowhere else to go.
+     */
+    public function pause(string $server): void
+    {
+        if ($server !== SandboxReference::LOCAL) {
+            Cache::put(self::pausedKey($server), true, now()->addMinutes(self::PAUSE_MINUTES));
+        }
+    }
+
+    public function isPaused(string $server): bool
+    {
+        return $server !== SandboxReference::LOCAL && Cache::has(self::pausedKey($server));
+    }
+
+    private static function pausedKey(string $server): string
+    {
+        return "sandbox-server-paused:{$server}";
     }
 
     private function readingSeconds(): int

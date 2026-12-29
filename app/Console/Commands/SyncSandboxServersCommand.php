@@ -13,6 +13,7 @@ use App\Services\SandboxPoolUsage;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
@@ -57,7 +58,7 @@ class SyncSandboxServersCommand extends Command
         // Last: it waits on the runners, and nothing above needs it.
         foreach ($reachable as $server) {
             try {
-                $this->scan($server, $copies);
+                $this->scan($server, $servers, $copies);
             } catch (Throwable $exception) {
                 report($exception);
             }
@@ -116,8 +117,13 @@ class SyncSandboxServersCommand extends Command
         return "sandbox-server-scan:{$server}";
     }
 
-    private function scan(string $server, TemplateCopies $copies): void
+    private function scan(string $server, SandboxServers $servers, TemplateCopies $copies): void
     {
+        // Before the key is taken, so the scan runs as soon as the pause ends.
+        if ($servers->isPaused($server)) {
+            return;
+        }
+
         $key = $this->scanKey($server);
 
         if (! Cache::add($key, true, self::LEFTOVER_EVERY_SECONDS)) {
@@ -128,6 +134,10 @@ class SyncSandboxServersCommand extends Command
             $this->compareWithServer($server, $copies);
         } catch (Throwable $failure) {
             Cache::put($key, true, self::LIST_RETRY_SECONDS);
+
+            if ($failure instanceof ProcessTimedOutException) {
+                $servers->pause($server);
+            }
 
             throw $failure;
         }

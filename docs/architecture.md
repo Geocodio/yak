@@ -66,7 +66,7 @@ A thread also has a runner state (`RunnerState`: none, starting, idle, busy, sto
 
 | Queue | Processes | Timeout | Used for |
 |---|---|---|---|
-| `yak-claude` | 4 | 3600 s | entry jobs, after-turn jobs, setup, review |
+| `yak-claude`, `yak-one-shots` | 8 | 3600 s | entry jobs, after-turn jobs, setup, review |
 | `default` | 3 | 30 s | CI results, PR creation, notifications, webhooks |
 | `yak-render` | 1 | 900 s | walkthrough renders, template copies to runner servers |
 | `yak-deployments` | 2 | 900 s | branch deployments |
@@ -128,7 +128,9 @@ Real credentials never enter a sandbox.
 
 ## Servers
 
-The main server runs the app, the databases, a broker and sandboxes. An additional server, a runner, runs Incus, a broker and sandboxes only. A WireGuard link connects each runner to the main server: the app reaches the runner's Incus API over it with a client certificate, and the broker of the runner reaches Redis with a user of its own. A runner is trusted less than the main server. It never holds the app's secrets, the admin password of Redis, a Claude credential, the GitHub key, the session store key or the client key of the Incus API. It does hold the checked-out code of every active repository with a current template, private ones included, since it keeps a copy of each template. Such a copy of a private repository also holds what the shared setup gave its sandbox: the values of `agent_extra_env`, the MCP config and the Docker registry login. New sandboxes are not placed on runners yet. Setup is in [Add a sandbox server](setup.md#add-a-sandbox-server).
+The main server runs the app, the databases, a broker and sandboxes. An additional server, a runner, runs Incus, a broker and sandboxes only. A WireGuard link connects each runner to the main server: the app reaches the runner's Incus API over it with a client certificate, and the broker of the runner reaches Redis with a user of its own. A runner is trusted less than the main server. It never holds the app's secrets, the admin password of Redis, a Claude credential, the GitHub key, the session store key or the client key of the Incus API. It does hold the checked-out code of every active repository with a current template, private ones included, since it keeps a copy of each template. Such a copy of a private repository also holds what the shared setup gave its sandbox: the values of `agent_extra_env`, the MCP config and the Docker registry login. While a review runs there, its sandbox holds two GitHub tokens that end after an hour and only read. For a private repository they reach every repository of the installation that is not public. The answer of the review also comes from that machine, so a runner in the wrong hands can change what Yak posts, an approval included. Setup is in [Add a sandbox server](setup.md#add-a-sandbox-server).
+
+PR reviews are the only work placed on runners. PR reviews and repository setups are one-shot runs: a sandbox of their own, one Claude run, no thread. `SandboxPlacement` gives each one a place under the same lock as thread sandboxes and writes the server to `tasks.sandbox_host`. A review takes the least loaded runner that has a current template copy and room, else the main server, which holds at most `YAK_ONE_SHOT_PLACES` (4) reviews and setups. A setup always runs on the main server. When a runner is lost, the task goes back to `pending`, does not go to that runner again and runs elsewhere. See [PR reviews and setups](operations.md#pr-reviews-and-setups).
 
 ## Session store
 
