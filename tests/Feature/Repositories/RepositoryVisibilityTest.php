@@ -18,8 +18,7 @@ use Illuminate\Support\Facades\Log;
  */
 function fakeGitHubVisibility(array|int $repositoryResponse): void
 {
-    $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-    openssl_pkey_export($keyPair, $privateKey);
+    $privateKey = testRsaKey();
     config()->set('yak.channels.github', [
         'app_id' => '123',
         'private_key' => $privateKey,
