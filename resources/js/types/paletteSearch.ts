@@ -37,10 +37,20 @@ export type PaletteGitHubPullRequest = {
     isDraft: boolean;
 };
 
+/** A page of Yak's docs, at the section that matches best. Mirrors App\Services\DocsSearch::search(). */
+export type PaletteSearchDoc = {
+    title: string;
+    /** Empty for the text at the top of the page. */
+    heading: string;
+    url: string;
+    snippet: { text: string; isMatch: boolean }[];
+};
+
 export type PaletteSearchResults = {
     threads: PaletteSearchThread[];
     repositories: PaletteSearchRepository[];
     pullRequests: PaletteSearchPullRequest[];
     /** Only for a query that is a pull request number; GitHub is read in a queued job, so the first answer is `loading`. */
     gitHubPullRequests?: { state: 'loading' | 'ready' | 'refreshing' | 'unreachable'; pullRequests: PaletteGitHubPullRequest[] } | null;
+    docs?: PaletteSearchDoc[];
 };

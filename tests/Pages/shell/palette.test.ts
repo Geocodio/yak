@@ -109,6 +109,29 @@ test.describe('search results', () => {
         await expect(action(page, 'thread:legacy01')).toContainText('acme/app · closed');
     });
 
+    test('docs stand last with the text that matched, and open in a new window', async ({ yak, page }) => {
+        await yak.open('shell/palette');
+        answerPaletteSearch(yak);
+        const opened = await recordWindowOpenCalls(page);
+        await openPalette(page);
+
+        await palette(page).fill('usage limit');
+
+        const row = page.getByTestId(/^palette-action-doc:/).first();
+        await expect(row).toContainText('Troubleshooting › Usage limit');
+        await expect(row.locator('mark')).toHaveText(['Usage', 'limit']);
+        await expect(page.getByRole('dialog')).toContainText('Docs');
+        await expect(page.getByTestId(/^palette-(?!ask-footer)/).last()).toContainText('Claude accounts › Usage limits');
+        // A link, so that Cmd-click works as everywhere.
+        const url = 'https://geocodio.github.io/yak/troubleshooting/#usage-limit';
+        await expect(row).toHaveAttribute('href', url);
+
+        await row.click();
+
+        expect(await opened()).toEqual([[url, '_blank', 'noopener']]);
+        await expect(palette(page)).toHaveCount(0);
+    });
+
     test('Tab on a result lists its actions with the input focused, and Backspace returns to the results', async ({ yak, page }) => {
         await yak.open('shell/palette');
         answerPaletteSearch(yak);
