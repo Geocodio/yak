@@ -68,6 +68,19 @@ test('a copy starts at the head with its own limits, saves its data and opens th
         ->assertJsonMissingPath('copies.head.shown.session');
 });
 
+test('a start that waited in the queue uses the template that is there now', function (): void {
+    $this->actingAs($this->person)->postJson('/reviews/acme/widgets/7/app')->assertOk();
+    $copy = reviewCopyOf($this->person);
+    // A setup that ran meanwhile deleted the template of version 4.
+    $this->repository->update(['current_template_version' => 5]);
+
+    runReviewCopyJob($copy, 'start');
+
+    expect($copy->status)->toBe(DeploymentStatus::Running)
+        ->and($copy->template_version)->toBe(5)
+        ->and(implode("\n", $this->ran))->toContain("incus copy yak-tpl-acme-widgets/ready-v5 {$copy->container_name}")->not->toContain('ready-v4 ');
+});
+
 test('a copy says why it cannot start', function (Closure $arrange, string $code, string $reason): void {
     $arrange($this);
     $copy = ReviewCopy::factory()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id]);
