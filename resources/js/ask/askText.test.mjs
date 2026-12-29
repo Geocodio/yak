@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answerParts, askedBefore, dayLabel, descriptionFrom, factsFrom, isAllInTitle, kindFrom, paletteOrder, picturesIn, repositoryFrom, repositoryOfAnswer, shortAnswer, titleFrom } from './askText.ts';
+import { answerParts, askedBefore, dayLabel, descriptionFrom, factsFrom, isAllInTitle, isWork, kindFrom, paletteOrder, picturesIn, repositoryFrom, repositoryOfAnswer, shortAnswer, titleFrom } from './askText.ts';
 
 test('a question asks, work starts a thread and a search shows its results', () => {
     assert.equal(paletteOrder('how long is a reset link valid', [], true), 'ask');
@@ -10,6 +10,14 @@ test('a question asks, work starts a thread and a search shows its results', () 
     assert.equal(paletteOrder('Add CSV export to the orders page', [], true), 'thread');
     assert.equal(paletteOrder('can you fix the flaky test', [], true), 'thread');
     assert.equal(paletteOrder('fix login', [], true), 'results');
+});
+
+test('a wish for a thread about the conversation goes to Yak, which writes the thread', () => {
+    for (const text of ['Make a thread for that', 'please create a new thread for the docs search', 'make that into a thread', 'start another thread']) {
+        assert.equal(paletteOrder(text, [], true), 'ask', text);
+        assert.equal(isWork(text), false, text);
+    }
+    assert.equal(isWork('make the thread list faster'), true);
 });
 
 test('a command that starts with the text wins over a thread that Enter would start', () => {

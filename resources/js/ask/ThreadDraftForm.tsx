@@ -15,6 +15,7 @@ import type { AskSetup } from '@/types/ask';
 import { Trail } from './AskLandscape';
 import { changeDraft, type ThreadDraft } from './askStore';
 import { isCalm, SOFT_SPRING } from './motion';
+import { isTyping } from './page';
 import { PictureThumb } from './Picture';
 
 const KINDS = [{ value: 'fix' as const, ...WORK_TYPES.change }, { value: 'research' as const, ...WORK_TYPES.research }];
@@ -50,6 +51,10 @@ export function ThreadDraftForm({ id, draft, setup, sensitiveConnections = [], o
     }, []);
 
     useEffect(() => {
+        // A form that Yak prepared opens by itself, also while the person writes the next question.
+        if (isTyping()) {
+            return;
+        }
         title.current?.focus({ preventScroll: true });
         title.current?.setSelectionRange(title.current.value.length, title.current.value.length);
     }, []);
