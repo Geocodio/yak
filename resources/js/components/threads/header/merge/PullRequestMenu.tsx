@@ -42,7 +42,7 @@ const TONE_ICON: Record<StatusLine['tone'], ReactNode> = {
     running: <Spinner size={14} className="text-info" />,
 };
 
-function Stat({ line, flow, row }: { line: StatusLine; flow: PullRequestFlow; row: PullRequestRow }) {
+function Stat({ line, row }: { line: StatusLine; row: PullRequestRow }) {
     return (
         <div className={cn('flex items-start gap-[9px] text-[12.5px] leading-[18px] max-lg:gap-2.5 max-lg:text-[14.5px] max-lg:leading-6', line.tone === 'muted' && 'text-muted')} data-testid={`status-${line.key}`} data-tone={line.tone}>
             <span className="mt-0.5 shrink-0 max-lg:mt-[5px]">{TONE_ICON[line.tone]}</span>
@@ -340,7 +340,7 @@ export function SinglePullRequestMenu({ row, canDrive, onRecordWalkthrough, isRe
                 <>
                     <div className="flex flex-col gap-2 px-3.5 max-lg:px-5 py-3" data-testid="pull-request-status">
                         {lines.map((line) => (
-                            <Stat key={line.key} line={line} flow={flow} row={row} />
+                            <Stat key={line.key} line={line} row={row} />
                         ))}
                     </div>
                     {!canDrive && <p className="m-0 px-3.5 max-lg:px-5 pb-3 text-[12.5px] text-muted max-lg:text-[13.5px]" data-testid="merge-viewer-note">Only people who can work in this thread can merge it from here.</p>}

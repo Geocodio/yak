@@ -3,15 +3,17 @@ import { isCodeNote, type CodeNote } from '@/types/thread-notes';
 import { ChevronsUpDown, MapPin } from 'lucide-react';
 import { diffWordsWithSpace, parsePatch } from 'diff';
 import hljs from 'highlight.js/lib/core';
+import cpp from 'highlight.js/lib/languages/cpp';
 import css from 'highlight.js/lib/languages/css';
 import javascript from 'highlight.js/lib/languages/javascript';
 import json from 'highlight.js/lib/languages/json';
 import markdown from 'highlight.js/lib/languages/markdown';
 import php from 'highlight.js/lib/languages/php';
+import swift from 'highlight.js/lib/languages/swift';
 import typescript from 'highlight.js/lib/languages/typescript';
 import xml from 'highlight.js/lib/languages/xml';
 import yaml from 'highlight.js/lib/languages/yaml';
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import type { ThreadDiffFile, ThreadDiffFilePatch } from '@/types/thread-changes';
 import { FloatingBox } from '@/threads/notes/FloatingBox';
 import { LineDraft } from '@/threads/notes/DraftBubble';
@@ -38,6 +40,11 @@ const LANGUAGE_BY_EXTENSION: Record<string, string> = {
     css: 'css',
     html: 'xml',
     yml: 'yaml',
+    swift: 'swift',
+    ino: 'cpp',
+    cpp: 'cpp',
+    c: 'cpp',
+    h: 'cpp',
 };
 
 hljs.registerLanguage('php', php);
@@ -46,6 +53,8 @@ hljs.registerLanguage('javascript', javascript);
 hljs.registerLanguage('json', json);
 hljs.registerLanguage('markdown', markdown);
 hljs.registerLanguage('css', css);
+hljs.registerLanguage('cpp', cpp);
+hljs.registerLanguage('swift', swift);
 hljs.registerLanguage('xml', xml);
 hljs.registerLanguage('yaml', yaml);
 
@@ -166,11 +175,31 @@ function NumberCell({ line, side, ui }: { line: Line; side: DiffSide; ui?: DiffN
     );
 }
 
+/** Where the lines have no pins, the whole row selects its line. The number is the button for the keyboard. */
+function rowPick(ui: DiffNoteUi | undefined, line: Line | null, side: DiffSide): { onClick?: (event: MouseEvent) => void; onMouseDown?: (event: MouseEvent) => void } {
+    const number = side === 'old' ? line?.oldNumber : line?.newNumber;
+
+    if (ui?.hasPins !== false || !ui.canAdd || typeof number !== 'number') {
+        return {};
+    }
+
+    return {
+        onClick: (event) => {
+            // The end of a drag over the text is a copy, not a click on the line.
+            if ((event.target as Element).closest('button') === null && (event.shiftKey || window.getSelection()?.isCollapsed !== false)) {
+                ui.onSelect(side, number, event.shiftKey);
+            }
+        },
+        // Shift would select the text between two clicks.
+        onMouseDown: (event) => event.shiftKey && event.preventDefault(),
+    };
+}
+
 function Cell({ line, side, language, ui }: { line: Line | null; side: DiffSide; language: string | null; ui?: DiffNoteUi }) {
     const noteProps = rowNoteProps(ui, line, [side]);
 
     return (
-        <div className={cn('grid min-w-full w-max grid-cols-[40px_18px_1fr]', line === null ? 'bg-panel-2/60' : ROW_TINT[line.kind], noteProps.className)} data-testid={noteProps['data-testid']}>
+        <div {...rowPick(ui, line, side)} className={cn(ui?.hasPins === false && line !== null && 'cursor-pointer', 'grid min-w-full w-max grid-cols-[40px_18px_1fr]', line === null ? 'bg-panel-2/60' : ROW_TINT[line.kind], noteProps.className)} data-testid={noteProps['data-testid']}>
             {line === null ? <span className={NUMBER_CLASS} /> : <NumberCell line={line} side={side} ui={ui} />}
             <span className={cn('select-none text-center', line !== null && SIGN_TINT[line.kind])}>{line === null ? '' : MARKER[line.kind]}</span>
             <span className="whitespace-pre px-1.5">{line !== null && <Code line={line} language={language} />}</span>
@@ -191,7 +220,7 @@ function PinColumn({ lines, sides, ui }: { lines: (Line | null)[]; sides: DiffSi
     );
 }
 
-function Unified({ lines, language, ui }: { lines: Line[]; language: string | null; ui?: DiffNoteUi }) {
+function Unified({ lines, language, ui, isWrapped = false }: { lines: Line[]; language: string | null; ui?: DiffNoteUi; isWrapped?: boolean }) {
     return (
         <div className="flex">
             <div className="min-w-0 flex-1 overflow-x-auto">
@@ -199,18 +228,18 @@ function Unified({ lines, language, ui }: { lines: Line[]; language: string | nu
                     const noteProps = rowNoteProps(ui, line, ['old', 'new']);
 
                     return (
-                        <div key={index} className={cn('grid min-w-full w-max grid-cols-[40px_40px_18px_1fr]', ROW_TINT[line.kind], noteProps.className)} data-testid={noteProps['data-testid']}>
+                        <div key={index} {...rowPick(ui, line, line.kind === 'removed' ? 'old' : 'new')} className={cn('grid', isWrapped ? 'grid-cols-[40px_40px_18px_minmax(0,1fr)]' : 'min-w-full w-max grid-cols-[40px_40px_18px_1fr]', ui?.hasPins === false && 'cursor-pointer', ROW_TINT[line.kind], noteProps.className)} data-testid={noteProps['data-testid']}>
                             <NumberCell line={line} side="old" ui={ui} />
                             <NumberCell line={line} side="new" ui={ui} />
                             <span className={cn('select-none text-center', SIGN_TINT[line.kind])}>{MARKER[line.kind]}</span>
-                            <span className="whitespace-pre px-1.5">
+                            <span className={cn('px-1.5', isWrapped ? 'whitespace-pre-wrap wrap-anywhere' : 'whitespace-pre')}>
                                 <Code line={line} language={language} />
                             </span>
                         </div>
                     );
                 })}
             </div>
-            {ui !== undefined && <PinColumn lines={lines} sides={['old', 'new']} ui={ui} />}
+            {ui !== undefined && ui.hasPins !== false && <PinColumn lines={lines} sides={['old', 'new']} ui={ui} />}
         </div>
     );
 }
@@ -252,7 +281,7 @@ function Split({ lines, language, ui }: { lines: Line[]; language: string | null
                             <Cell key={index} line={row[column]} side={side} language={language} ui={ui} />
                         ))}
                     </div>
-                    {ui !== undefined && <PinColumn lines={rows.map((row) => row[column])} sides={[side]} ui={ui} />}
+                    {ui !== undefined && ui.hasPins !== false && <PinColumn lines={rows.map((row) => row[column])} sides={[side]} ui={ui} />}
                 </div>
             ))}
         </div>
@@ -289,6 +318,8 @@ function GapRow({ gap, count, isLoading, error, onExpand }: { gap: Gap; count: n
 /** Something drawn between two rows of the diff: a review finding under the line it points at. */
 export type InlineMarker = MarkerPlace & { id: string; node: ReactNode };
 
+export type LinePicking = { selection: DiffSelection | null; onSelect: (selection: DiffSelection, lines: string[]) => void };
+
 type Props = {
     threadId: string;
     file: ThreadDiffFile;
@@ -304,9 +335,30 @@ type Props = {
     isLayerOn?: boolean;
     /** Whether a person may select lines and pin a note to them. */
     canAddNotes?: boolean;
+    /** Selects lines for a comment that stands under them in `inline`, in place of the thread's notes. */
+    picking?: LinePicking;
+    /** Reads the whole file, for the hidden lines of a diff that has no thread. */
+    loadContent?: () => Promise<string>;
+    /** Breaks long lines in the unified view, in place of a scroll bar for each run of lines. */
+    isWrapped?: boolean;
+    /** Opens or closes every stretch of hidden lines at once. */
+    isAllShown?: boolean;
     /** Teammates' drafts on this file's lines show, and mine are told to them, only while this is the file the person has open. */
     live?: { thread: Pick<ThreadData, 'id' | 'sharedWorkStartedAt'>; isActive: boolean };
 };
+
+const NO_NOTES: Map<string, CodeNote[]> = new Map();
+
+async function threadContent(threadId: string, path: string): Promise<string> {
+    const response = await fetch(`/threads/${threadId}/files/content?${new URLSearchParams({ scope: 'repo', path })}`, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+    const body = (await response.json().catch(() => ({}))) as { content?: string | null };
+
+    if (!response.ok || typeof body.content !== 'string') {
+        throw new Error('The hidden lines could not be loaded. The sandbox may be asleep.');
+    }
+
+    return body.content;
+}
 
 const NO_THREAD = { id: '', sharedWorkStartedAt: null };
 
@@ -335,7 +387,7 @@ function extendSelection(selection: DiffSelection | null, side: DiffSide, line: 
     return { side, anchorLine: line, focusLine: line };
 }
 
-export function DiffViewer({ threadId, file, mode, patch: givenPatch, inline = [], canExpand = false, notes, isLayerOn = false, canAddNotes = false, live }: Props) {
+export function DiffViewer({ threadId, file, mode, patch: givenPatch, inline = [], canExpand = false, notes, isLayerOn = false, canAddNotes = false, picking, loadContent, isWrapped = false, isAllShown, live }: Props) {
     const { data: fetched, isLoading, error } = useJson<ThreadDiffFilePatch>(patchUrl(threadId, file.id), givenPatch === undefined);
     const data = givenPatch === undefined ? fetched : { path: file.path, oldPath: file.oldPath, status: file.status, isBinary: file.isBinary, isTooLarge: file.isTooLarge, patch: givenPatch };
     const patch = data?.patch ?? null;
@@ -358,13 +410,9 @@ export function DiffViewer({ threadId, file, mode, patch: givenPatch, inline = [
             return;
         }
         setIsLoadingContent(true);
-        fetch(`/threads/${threadId}/files/content?${new URLSearchParams({ scope: 'repo', path: file.path })}`, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
-            .then(async (response) => {
-                const body = (await response.json().catch(() => ({}))) as { content?: string | null };
-                if (!response.ok || typeof body.content !== 'string') {
-                    throw new Error('The hidden lines could not be loaded. The sandbox may be asleep.');
-                }
-                const lines = body.content.split('\n');
+        (loadContent ?? (() => threadContent(threadId, file.path)))()
+            .then((text) => {
+                const lines = text.split('\n');
                 setContent(lines.length > 0 && lines[lines.length - 1] === '' ? lines.slice(0, -1) : lines);
             })
             .catch((failure: unknown) => {
@@ -372,7 +420,13 @@ export function DiffViewer({ threadId, file, mode, patch: givenPatch, inline = [
                 setExpandedGaps(new Set());
             })
             .finally(() => setIsLoadingContent(false));
-    }, [expandedGaps, content, isLoadingContent, threadId, file.path]);
+    }, [expandedGaps, content, isLoadingContent, loadContent, threadId, file.path]);
+
+    useEffect(() => {
+        if (isAllShown !== undefined) {
+            setExpandedGaps(isAllShown ? new Set((blocks ?? []).flatMap((block) => (block.kind === 'gap' ? [block.id] : []))) : new Set());
+        }
+    }, [isAllShown, blocks]);
 
     const root = useRef<HTMLDivElement>(null);
     const [selection, setSelection] = useState<DiffSelection | null>(null);
@@ -464,8 +518,29 @@ export function DiffViewer({ threadId, file, mode, patch: givenPatch, inline = [
         return () => document.removeEventListener('keydown', clearOnEscape);
     }, [hasSelection]);
 
+    const pickedRange = picking?.selection == null ? null : { side: picking.selection.side, ...selectionRange(picking.selection.anchorLine, picking.selection.focusLine) };
+
     const ui: DiffNoteUi | undefined =
-        notes === undefined
+        picking !== undefined
+            ? {
+                  hasPins: false,
+                  canAdd: true,
+                  isLayerOn: false,
+                  selection: pickedRange,
+                  covered: NO_NOTES,
+                  pins: NO_NOTES,
+                  justDone,
+                  openId: null,
+                  onSelect: (side, line, extend) => {
+                      const next = extendSelection(picking.selection, side, line, extend, visible[side]);
+                      const { startLine, endLine } = selectionRange(next.anchorLine, next.focusLine);
+                      picking.onSelect(next, Array.from({ length: endLine - startLine + 1 }, (_, offset) => visible[side].get(startLine + offset) ?? ''));
+                  },
+                  onToggle: () => undefined,
+                  onEdit: async () => undefined,
+                  onRemove: async () => undefined,
+              }
+            : notes === undefined
             ? undefined
             : {
                   canAdd: canAddNotes,
@@ -510,7 +585,7 @@ export function DiffViewer({ threadId, file, mode, patch: givenPatch, inline = [
     } else if (patch === null || blocks.length === 0) {
         body = <p className="p-3 font-sans text-[12.5px] text-muted">No content changes</p>;
     } else {
-        const rows = (lines: Line[]) => (mode === 'split' ? <Split lines={lines} language={language} ui={ui} /> : <Unified lines={lines} language={language} ui={ui} />);
+        const rows = (lines: Line[]) => (mode === 'split' ? <Split lines={lines} language={language} ui={ui} /> : <Unified lines={lines} language={language} ui={ui} isWrapped={isWrapped} />);
         const render = (lines: Line[]) =>
             splitAtMarkers(lines, inline).map((part, index) => (
                 <Fragment key={index}>

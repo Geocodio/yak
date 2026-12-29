@@ -3,9 +3,12 @@
 use App\Ai\Agents\ConcernClassifier;
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Channels\Linear\IssueFetcher as LinearIssueFetcher;
+use App\Channels\Linear\LinearIssueClient;
+use App\Channels\Linear\LinearIssueLookup;
 use App\Contracts\AgentRunner;
 use App\DataTransferObjects\AgentRunRequest;
 use App\DataTransferObjects\AgentRunResult;
+use App\DataTransferObjects\LinearIssueSnapshot;
 use App\DataTransferObjects\ParsedPriorFinding;
 use App\DataTransferObjects\ParsedReview;
 use App\DataTransferObjects\ReviewFinding;
@@ -15,6 +18,7 @@ use App\Enums\TaskStatus;
 use App\Jobs\DismissYakApprovalJob;
 use App\Jobs\RunYakReviewJob;
 use App\Jobs\SendNotificationJob;
+use App\Models\LinearOauthConnection;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
 use App\Models\Repository;
@@ -872,3 +876,21 @@ it('holds a level 2 review when hydrating prior findings fails', function () {
 
     expect($event)->toBe('COMMENT');
 });
+
+it('reviews with the comments of the ticket only when the team in Linear is public', function (bool $isTeamPrivate) {
+    [$task, $agent, $github] = approvalHardeningSetup();
+    $task->update(['context' => json_encode([...json_decode($task->context, true), 'body' => 'Closes ACME-7'])]);
+    LinearOauthConnection::factory()->create();
+    $this->mock(LinearIssueFetcher::class, function ($fetcher) {
+        $fetcher->shouldReceive('fetch')->andReturn(['identifier' => 'ACME-7', 'title' => 'Docs', 'description' => 'Write the guide.', 'url' => 'https://linear.app/acme/issue/ACME-7']);
+        $fetcher->shouldReceive('fetchWithComments')->andReturn(['title' => 'Docs', 'description' => '', 'comments' => [['author' => 'Noor Sand', 'createdAt' => '2026-07-01T10:00:00Z', 'body' => 'Leave out the old guide.']]]);
+    });
+    $this->mock(LinearIssueClient::class)->shouldReceive('lookup')->with('ACME-7')
+        ->andReturn(LinearIssueLookup::found(new LinearIssueSnapshot(id: '1', identifier: 'ACME-7', title: 'Docs', url: 'https://linear.app/acme/issue/ACME-7', isTeamPrivate: $isTeamPrivate)));
+    $github->shouldIgnoreMissing([]);
+    app()->instance(GitHubAppService::class, $github);
+    (new RunYakReviewJob($task))->handle($agent);
+
+    $agent->shouldHaveReceived('run')->withArgs(fn (AgentRunRequest $request): bool => str_contains($request->prompt, 'Write the guide.')
+        && str_contains($request->prompt, 'Leave out the old guide.') !== $isTeamPrivate);
+})->with(['private' => true, 'public' => false]);

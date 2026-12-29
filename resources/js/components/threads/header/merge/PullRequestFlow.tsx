@@ -1,5 +1,4 @@
 import { toast } from '@geocodio/console-ui';
-import { router } from '@inertiajs/react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PHONE_PULL_REQUEST_MENU } from '@/components/threads/header/pullRequestFamily';
 import { csrfToken } from '@/lib/csrfToken';
@@ -471,7 +470,7 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
             armMerge: arm,
             isArming: (row) => arming.includes(row.rowId),
         }),
-        [thread, data, isEnabled, isLoading, error, reload, openMenu, dialog, started, asked, arming, assigning, assign, requestMerge, startMerge, requestMergeAll, change, askToFix, markRowReviewed, continueWithGitHub, arm],
+        [thread, data, isEnabled, isLoading, error, reload, openMenu, dialog, started, asked, arming, assigning, assign, requestMerge, startMerge, requestMergeAll, change, askToFix, continueWithGitHub, arm],
     );
 
     return (

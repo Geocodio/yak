@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Channels\Linear\IdentifierExtractor as LinearIdentifierExtractor;
 use App\Channels\Linear\IssueFetcher as LinearIssueFetcher;
+use App\Channels\Linear\LinearIssueClient;
 use App\Contracts\AgentRunner;
 use App\DataTransferObjects\AgentRunRequest;
 use App\DataTransferObjects\AgentRunResult;
@@ -886,7 +887,8 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
 
             $comments = array_map(
                 fn (array $comment): string => "{$comment['author']}, " . substr($comment['createdAt'], 0, 10) . ":\n" . trim($comment['body']),
-                app(LinearIssueFetcher::class)->fetchWithComments($identifier)['comments'] ?? [],
+                // A review can quote a comment, and everybody who can open the repository reads the review.
+                app(LinearIssueClient::class)->lookup($identifier)->snapshot?->isTeamPrivate === false ? (app(LinearIssueFetcher::class)->fetchWithComments($identifier)['comments'] ?? []) : [],
             );
 
             return [
