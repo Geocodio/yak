@@ -11,6 +11,7 @@ use App\Models\ThreadEvent;
 use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
 use App\Services\Threads\ThreadSandbox;
+use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnRequester;
 use App\Services\Threads\UnpushedCommits;
 use Illuminate\Support\Facades\Queue;
@@ -124,6 +125,33 @@ it('goes on once the turn that ran at the merge is done', function () {
     expect(($this->lastTurn)()->id)->toBeGreaterThan($turn->id)
         ->and(($this->lastTurn)()->prompt)->toContain('Still to do in this thread: the settings page');
 });
+
+it('goes on after a message that waited before the merge, and not after one that came later', function (bool $isSentBeforeMerge) {
+    $this->mock(UnpushedCommits::class)->shouldReceive('pushAfterTurn');
+    $turn = recapAsk($this->thread, $this->priya, 'Check the page');
+    $row = ($this->pullRequest)(7);
+    $send = function (): void {
+        $this->travel(5)->seconds();
+        app(ThreadTurns::class)->steer($this->thread, 'Fix the title too', $this->priya, null, source: 'thread', isQueueOnly: true);
+    };
+
+    if ($isSentBeforeMerge) {
+        $send();
+        ($this->merge)($row);
+    } else {
+        ($this->merge)($row);
+        $send();
+    }
+
+    finishRecapTurn($this->thread, $turn, 'It works.');
+    $message = ($this->lastTurn)();
+    expect($message->prompt)->toContain('Fix the title too');
+
+    finishRecapTurn($this->thread, $message, 'The title is right.');
+
+    expect(($this->lastTurn)()->id !== $message->id)->toBe($isSentBeforeMerge)
+        ->and(count(($this->lines)()))->toBe($isSentBeforeMerge ? 1 : 0);
+})->with(['before the merge' => [true], 'after the merge' => [false]]);
 
 it('does not go on again once a turn started after the merge', function () {
     ($this->merge)(($this->pullRequest)(7));

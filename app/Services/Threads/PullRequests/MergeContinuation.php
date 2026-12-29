@@ -2,9 +2,11 @@
 
 namespace App\Services\Threads\PullRequests;
 
+use App\Enums\TurnMessageKind;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\Connections\ConnectionReadyTurn;
 use App\Services\Stacks\StackText;
@@ -50,8 +52,7 @@ class MergeContinuation
             || blank($root->remaining_work)
             || $merged === null
             || $merged->merge_keeps_open === false
-            // A turn that started after the merge already went on, for this merge or for a person's message.
-            || TaskRun::query()->where('thread_id', $root->id)->where('created_at', '>=', $merged->pull_request_closed_at)->exists()
+            || $this->alreadyWentOn($root, $merged)
             || $this->familyWork->reasonToStayOpen($root) !== null) {
             return;
         }
@@ -59,6 +60,19 @@ class MergeContinuation
         // The text of the turn is Yak's own and stays out of the conversation, so this line says why the turn starts.
         $this->actions->recordByYak($root, 'merge.continued', $root->remaining_work);
         $this->turn->continueFor($root, $this->personOf($merged, $root), StackText::afterMerge((string) $root->remaining_work), "after-merge-{$merged->id}-{$merged->pull_request_number}");
+    }
+
+    /**
+     * Whether a turn already went on after the merge, for this merge or for a message that came later. The turn of a message
+     * that waited before the merge does not count: whoever wrote it did not know of the merge.
+     */
+    private function alreadyWentOn(Thread $root, ThreadRepository $merged): bool
+    {
+        return TaskRun::query()
+            ->where('thread_id', $root->id)
+            ->where('created_at', '>=', $merged->pull_request_closed_at)
+            ->whereNotExists(ThreadTurnMessage::query()->whereColumn('task_run_id', 'task_runs.id')->where('kind', TurnMessageKind::Steer)->where('thread_turn_messages.created_at', '<', $merged->pull_request_closed_at))
+            ->exists();
     }
 
     /**
