@@ -26,7 +26,7 @@ beforeEach(function () {
     $this->thread->forceFill(['owner_user_id' => $this->owner->id, 'sandbox_container' => 'yak-thread-1', 'sandbox_state' => ThreadSandboxState::Running, 'settings_baseline' => []])->save();
     ThreadTurnMessage::factory()->create(['task_run_id' => $this->run->id, 'uuid' => '00000000-0000-4000-8000-000000000002', 'state' => 'started']);
     $this->commands = Mockery::mock(ThreadCommands::class);
-    $this->commands->shouldReceive('kill', 'turn', 'interrupt')->byDefault();
+    $this->commands->shouldReceive('kill', 'turn', 'interrupt', 'revokePlaceholder')->byDefault();
     $this->commands->shouldReceive('startRunner')->byDefault()->andReturnUsing(fn (Thread $thread) => $thread->forceFill(['runner_state' => RunnerState::Busy])->save());
     app()->instance(ThreadCommands::class, $this->commands);
 });

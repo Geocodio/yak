@@ -221,6 +221,8 @@ class RunnerRecovery
             return;
         }
 
+        // The turn keeps its place on the account during the wait, but no runner is left that needs the key.
+        $this->commands->revokePlaceholder($thread);
         $retryAt = now()->addMinutes($minutes);
         $run->forceFill(['claude_wait' => ['cause' => $error->value, 'since' => $since, 'waits' => $waits + 1, 'retryAt' => $retryAt->toIso8601String()]])->save();
         $thread->forceFill(['runner_state' => RunnerState::None, 'runner_restart_at' => $retryAt]);
