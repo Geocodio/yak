@@ -79,7 +79,8 @@ enum ClaudeApiError: string
      */
     public static function stopFor(array $result, string $detail): ?TaskStop
     {
-        $error = self::fromLine($result);
+        // The output of a one-shot run can come without its type.
+        $error = self::fromLine(['type' => 'result', ...$result]);
         $status = $result['api_error_status'] ?? null;
 
         return match (true) {
