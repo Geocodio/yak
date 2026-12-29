@@ -16,6 +16,7 @@ use App\Models\Thread;
 use App\Models\ThreadLinearIssue;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Remote\RemoteRead;
 use App\Services\Threads\ThreadList;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
@@ -184,6 +185,28 @@ it('takes files, serves them in a sandbox to who may open them, and takes one ou
     $this->get(route('projects.files.show', [$this->project, $file]))->assertNotFound();
     $this->delete(route('projects.files.destroy', [$this->project, $file]))->assertNotFound();
     $this->get(route('projects.files.show', [Project::factory()->create(), $file]))->assertNotFound();
+});
+
+it('closes a file that left with its private thread to everyone but the people of that thread', function (): void {
+    askGitHubWhoOpensRepositories();
+    $thread = threadHere(null, $this->person, ['visibility' => 'private']);
+    $file = ProjectFile::factory()->containing('secret')->create(['project_id' => $this->project->id, 'thread_id' => $thread->id, 'removed_at' => now()]);
+
+    $this->get(route('projects.files.show', [$this->project, $file]))->assertNotFound();
+    $this->actingAs($this->teammate)->post(route('projects.files.restore', [$this->project, $file]))->assertNotFound();
+    $this->actingAs($this->person)->post(route('projects.files.restore', [$this->project, $file]))->assertRedirect();
+    expect($file->refresh()->removed_at)->toBeNull();
+});
+
+it('moves a thread to a project that is only in Linear, and makes that project', function (): void {
+    $connection = LinearOauthConnection::factory()->create();
+    RemoteRead::put("linear-projects:{$connection->id}", [['id' => 'lin-7', 'name' => 'Newsletter', 'url' => null, 'statusType' => 'started']]);
+    $thread = threadHere(null, $this->person);
+
+    $this->put(route('threads.project.update', $thread), ['linear_project' => 'lin-7', 'seen' => null])->assertSessionHas('success', 'Now in Newsletter.');
+    expect($thread->refresh()->project?->linear_project_id)->toBe('lin-7');
+    pressUndo();
+    expect(Project::query()->where('linear_project_id', 'lin-7')->exists())->toBeFalse();
 });
 
 it('lists every project with what the search needs, without a wait for Linear', function (): void {

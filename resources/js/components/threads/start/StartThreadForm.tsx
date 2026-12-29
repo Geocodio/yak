@@ -11,6 +11,7 @@ import { AttachButton, AttachmentDropOverlay, DraftAttachments } from '@/compone
 import { AttachmentTextarea, type AttachmentTextareaHandle } from '@/components/attachments/AttachmentTextarea';
 import { useAttachmentDraft } from '@/components/attachments/useAttachmentDraft';
 import { useIdeaFiles } from '@/components/ideas/screen/useIdeaFiles';
+import { ProjectPick } from '@/components/projects/ProjectPick';
 import { PublicRepoStrip } from '@/components/repositories/PublicRepoStrip';
 import { RunsOnStrip } from './RunsOnStrip';
 import { AtRepositoryMenu, filterRepositories, findAtMention, findRepositoryMentions } from './AtRepositoryMenu';
@@ -32,6 +33,7 @@ import { claudeAccounts } from '@/routes/settings';
 import { addedPullRequestLink, startWorkLabel, workNote, workOfPullRequest, type PullRequestLink } from '@/threads/existingWork';
 import type { OpenWorkList, PickedWork } from '@/types/existing-work';
 import type { LinearTicketText, PickedTicket } from '@/types/linear';
+import type { ProjectRef } from '@/types/projects';
 import type { SharedProps } from '@/types/shared';
 import type { NewThreadPageData, SharedFile } from '@/types/threads';
 
@@ -71,6 +73,7 @@ export function StartThreadForm({
     initialDescription = '',
     initialMode,
     initialPullRequest,
+    initialProject,
     isEmbedded = false,
     isSheet = false,
     ideaFiles,
@@ -102,6 +105,8 @@ export function StartThreadForm({
     initialMode?: StartMode;
     /** A pull request the thread continues, looked up and picked once the composer opens. */
     initialPullRequest?: PullRequestLink;
+    /** The project the form was opened for. */
+    initialProject?: ProjectRef;
 }) {
     const { docs, follows = null } = usePage<SharedProps & { follows?: { id: string; title: string; isPrivate: boolean } | null }>().props;
     const field = useStartField();
@@ -137,9 +142,10 @@ export function StartThreadForm({
     /** An idea is for the person alone until they say otherwise, whatever their default is. */
     const [ideaVisibility, setIdeaVisibility] = useState<typeof defaultVisibility>('private');
     const isIdea = form.data.mode === 'idea';
+    const [project, setProject] = useState<ProjectRef | null>(initialProject ?? null);
     /** A ticket of a private Linear team, or of one that the list says nothing about, starts a thread for the person alone, unless they pick Team after they picked the ticket. */
     const isPrivateForTicket = !isIdea && pickedTicket !== null && pickedTicket.ticket.isTeamPrivate !== false && pickedVisibility === null;
-    const visibility = follows?.isPrivate === true ? 'private' : isIdea ? ideaVisibility : isPrivateForTicket ? 'private' : (pickedVisibility ?? startVisibility);
+    const visibility = follows?.isPrivate === true ? 'private' : project !== null ? 'team' : isIdea ? ideaVisibility : isPrivateForTicket ? 'private' : (pickedVisibility ?? startVisibility);
     const [isBlocked, setIsBlocked] = useState(false);
     /** Extra repositories restored from the draft are checked again: access can change while the draft waits. */
     const [isCheckingRestored, setIsCheckingRestored] = useState(() => form.data.repositories.length > 0);
@@ -465,6 +471,7 @@ export function StartThreadForm({
             attachment_refs: draft.refs,
             visibility,
             ...(follows === null ? {} : { follows: follows.id }),
+            ...(project === null ? {} : { project: project.id }),
             ...(ticket === null ? {} : { linear_issue: ticket.ticket.identifier }),
             ...(work === null ? {} : work.pullRequest === null ? { branch: work.branch } : { pull_request: work.pullRequest.number }),
         }));
@@ -505,7 +512,7 @@ export function StartThreadForm({
         }
     };
 
-    const error = Object.entries(errors).find(([key]) => key.startsWith('repositories'))?.[1] ?? errors.repos ?? errors.claude_account_id ?? errors.pull_request ?? errors.branch ?? errors.repo ?? errors.linear_issue ?? errors.description ?? errors.model ?? errors.effort ?? errors.mode ?? errors.follows;
+    const error = Object.entries(errors).find(([key]) => key.startsWith('repositories'))?.[1] ?? errors.repos ?? errors.claude_account_id ?? errors.pull_request ?? errors.branch ?? errors.repo ?? errors.linear_issue ?? errors.project ?? errors.description ?? errors.model ?? errors.effort ?? errors.mode ?? errors.follows;
 
     const startLabel = isIdea ? 'Start idea' : work !== null ? startWorkLabel(work, isResearch, isQueueing) : `${isQueueing ? 'Queue' : 'Start'} ${isResearch ? 'research' : 'change'}`;
     const isStartDisabled = !canSubmit || isStarting;
@@ -578,7 +585,7 @@ export function StartThreadForm({
                         })}
                     </div>
                     {/* The sheet has Start at its bottom, so without its icons the switch fits beside the modes. */}
-                    <VisibilitySwitch className={isSheet ? 'max-sm:[&>button]:px-[7px] max-sm:[&_svg]:hidden' : undefined} value={visibility} onChange={isIdea ? setIdeaVisibility : setPickedVisibility} isLocked={follows?.isPrivate === true} />
+                    <VisibilitySwitch className={isSheet ? 'max-sm:[&>button]:px-[7px] max-sm:[&_svg]:hidden' : undefined} value={visibility} onChange={isIdea ? setIdeaVisibility : setPickedVisibility} isLocked={follows?.isPrivate === true || project !== null} lockedReason={project === null ? undefined : 'The whole team sees the threads of a project.'} />
                     <div className="ml-auto flex items-center gap-2">
                         <AttachButton draft={draft} disabled={form.processing} size={17} className="size-[34px] rounded-[9px] text-muted hover:text-body active:scale-[0.94]" />
                         {existingThread === null && !isSheet && (
@@ -615,6 +622,7 @@ export function StartThreadForm({
                 {mismatches.map(({ account, repos: set }) => (
                     <AccountMismatchNote key={account.id} accountName={account.name} repos={set} disabled={form.processing} onUse={() => form.setData('claude_account_id', account.id === defaultAccount?.id ? '' : String(account.id))} />
                 ))}
+                {follows?.isPrivate !== true && <ProjectPick value={project} onChange={(next) => { setProject(next); form.clearErrors(); }} disabled={form.processing} />}
                 {!noRepos && !isIdea && (
                     <div className="border-t border-hair px-3 py-2">
                         <RepositoryPicker

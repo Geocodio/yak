@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Projects\ProjectFileController::store
-* @see app/Http/Controllers/Projects/ProjectFileController.php:24
+* @see app/Http/Controllers/Projects/ProjectFileController.php:25
 * @route '/projects/{project}/files'
 */
 export const store = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ store.definition = {
 
 /**
 * @see \App\Http\Controllers\Projects\ProjectFileController::store
-* @see app/Http/Controllers/Projects/ProjectFileController.php:24
+* @see app/Http/Controllers/Projects/ProjectFileController.php:25
 * @route '/projects/{project}/files'
 */
 store.url = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ store.url = (args: { project: string | { public_id: string } } | [project: strin
 
 /**
 * @see \App\Http\Controllers\Projects\ProjectFileController::store
-* @see app/Http/Controllers/Projects/ProjectFileController.php:24
+* @see app/Http/Controllers/Projects/ProjectFileController.php:25
 * @route '/projects/{project}/files'
 */
 store.post = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -59,7 +59,7 @@ store.post = (args: { project: string | { public_id: string } } | [project: stri
 
 /**
 * @see \App\Http\Controllers\Projects\ProjectFileController::show
-* @see app/Http/Controllers/Projects/ProjectFileController.php:47
+* @see app/Http/Controllers/Projects/ProjectFileController.php:48
 * @route '/projects/{project}/files/{file}'
 */
 export const show = (args: { project: string | { public_id: string }, file: string | { public_id: string } } | [project: string | { public_id: string }, file: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -74,7 +74,7 @@ show.definition = {
 
 /**
 * @see \App\Http\Controllers\Projects\ProjectFileController::show
-* @see app/Http/Controllers/Projects/ProjectFileController.php:47
+* @see app/Http/Controllers/Projects/ProjectFileController.php:48
 * @route '/projects/{project}/files/{file}'
 */
 show.url = (args: { project: string | { public_id: string }, file: string | { public_id: string } } | [project: string | { public_id: string }, file: string | { public_id: string } ], options?: RouteQueryOptions) => {
@@ -104,7 +104,7 @@ show.url = (args: { project: string | { public_id: string }, file: string | { pu
 
 /**
 * @see \App\Http\Controllers\Projects\ProjectFileController::show
-* @see app/Http/Controllers/Projects/ProjectFileController.php:47
+* @see app/Http/Controllers/Projects/ProjectFileController.php:48
 * @route '/projects/{project}/files/{file}'
 */
 show.get = (args: { project: string | { public_id: string }, file: string | { public_id: string } } | [project: string | { public_id: string }, file: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -114,7 +114,7 @@ show.get = (args: { project: string | { public_id: string }, file: string | { pu
 
 /**
 * @see \App\Http\Controllers\Projects\ProjectFileController::show
-* @see app/Http/Controllers/Projects/ProjectFileController.php:47
+* @see app/Http/Controllers/Projects/ProjectFileController.php:48
 * @route '/projects/{project}/files/{file}'
 */
 show.head = (args: { project: string | { public_id: string }, file: string | { public_id: string } } | [project: string | { public_id: string }, file: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -124,7 +124,7 @@ show.head = (args: { project: string | { public_id: string }, file: string | { p
 
 /**
 * @see \App\Http\Controllers\Projects\ProjectFileController::destroy
-* @see app/Http/Controllers/Projects/ProjectFileController.php:69
+* @see app/Http/Controllers/Projects/ProjectFileController.php:71
 * @route '/projects/{project}/files/{file}'
 */
 export const destroy = (args: { project: string | { public_id: string }, file: string | { public_id: string } } | [project: string | { public_id: string }, file: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -139,7 +139,7 @@ destroy.definition = {
 
 /**
 * @see \App\Http\Controllers\Projects\ProjectFileController::destroy
-* @see app/Http/Controllers/Projects/ProjectFileController.php:69
+* @see app/Http/Controllers/Projects/ProjectFileController.php:71
 * @route '/projects/{project}/files/{file}'
 */
 destroy.url = (args: { project: string | { public_id: string }, file: string | { public_id: string } } | [project: string | { public_id: string }, file: string | { public_id: string } ], options?: RouteQueryOptions) => {
@@ -169,7 +169,7 @@ destroy.url = (args: { project: string | { public_id: string }, file: string | {
 
 /**
 * @see \App\Http\Controllers\Projects\ProjectFileController::destroy
-* @see app/Http/Controllers/Projects/ProjectFileController.php:69
+* @see app/Http/Controllers/Projects/ProjectFileController.php:71
 * @route '/projects/{project}/files/{file}'
 */
 destroy.delete = (args: { project: string | { public_id: string }, file: string | { public_id: string } } | [project: string | { public_id: string }, file: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -179,7 +179,7 @@ destroy.delete = (args: { project: string | { public_id: string }, file: string 
 
 /**
 * @see \App\Http\Controllers\Projects\ProjectFileController::restore
-* @see app/Http/Controllers/Projects/ProjectFileController.php:77
+* @see app/Http/Controllers/Projects/ProjectFileController.php:79
 * @route '/projects/{project}/files/{file}/restore'
 */
 export const restore = (args: { project: string | { public_id: string }, file: string | { public_id: string } } | [project: string | { public_id: string }, file: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -194,7 +194,7 @@ restore.definition = {
 
 /**
 * @see \App\Http\Controllers\Projects\ProjectFileController::restore
-* @see app/Http/Controllers/Projects/ProjectFileController.php:77
+* @see app/Http/Controllers/Projects/ProjectFileController.php:79
 * @route '/projects/{project}/files/{file}/restore'
 */
 restore.url = (args: { project: string | { public_id: string }, file: string | { public_id: string } } | [project: string | { public_id: string }, file: string | { public_id: string } ], options?: RouteQueryOptions) => {
@@ -224,7 +224,7 @@ restore.url = (args: { project: string | { public_id: string }, file: string | {
 
 /**
 * @see \App\Http\Controllers\Projects\ProjectFileController::restore
-* @see app/Http/Controllers/Projects/ProjectFileController.php:77
+* @see app/Http/Controllers/Projects/ProjectFileController.php:79
 * @route '/projects/{project}/files/{file}/restore'
 */
 restore.post = (args: { project: string | { public_id: string }, file: string | { public_id: string } } | [project: string | { public_id: string }, file: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({

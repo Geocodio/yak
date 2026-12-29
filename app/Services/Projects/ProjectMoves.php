@@ -192,11 +192,21 @@ class ProjectMoves
 
             $target = $done->toProject;
             $from = $done->fromProject;
+
+            // Its owner can have made it private after it left. A project never holds a private thread.
+            if ($from !== null && $root->visibility === ThreadVisibility::Private) {
+                throw ThreadActionRefused::because(ThreadActionRefused::PROJECT_CHANGED, 'This thread is private now, so Yak left it where it is. Its owner can move it to a project.');
+            }
+
             $root->project_id = $from?->id;
 
             // A thread of a project is for the team, so it only turns private again when it goes back to no project.
             if ($done->was_private && $from === null) {
                 $root->visibility = ThreadVisibility::Private;
+                // What the thread gave since then was for the team only because the thread was.
+                $target?->files()->where('thread_id', $root->id)->where('created_at', '>=', $done->created_at)
+                    ->whereDoesntHave('versions', fn ($versions) => $versions->whereNull('thread_id')->orWhere('thread_id', '!=', $root->id))
+                    ->update(['removed_at' => now()]);
             }
 
             $root->save();

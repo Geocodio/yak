@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::undo
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:115
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:112
 * @route '/projects/moves/{move}/undo'
 */
 export const undo = (args: { move: string | { public_id: string } } | [move: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ undo.definition = {
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::undo
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:115
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:112
 * @route '/projects/moves/{move}/undo'
 */
 undo.url = (args: { move: string | { public_id: string } } | [move: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ undo.url = (args: { move: string | { public_id: string } } | [move: string | { p
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::undo
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:115
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:112
 * @route '/projects/moves/{move}/undo'
 */
 undo.post = (args: { move: string | { public_id: string } } | [move: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -59,7 +59,7 @@ undo.post = (args: { move: string | { public_id: string } } | [move: string | { 
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::answer
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:104
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:101
 * @route '/projects/moves/{move}/answer'
 */
 export const answer = (args: { move: string | { public_id: string } } | [move: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -74,7 +74,7 @@ answer.definition = {
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::answer
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:104
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:101
 * @route '/projects/moves/{move}/answer'
 */
 answer.url = (args: { move: string | { public_id: string } } | [move: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -107,7 +107,7 @@ answer.url = (args: { move: string | { public_id: string } } | [move: string | {
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::answer
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:104
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:101
 * @route '/projects/moves/{move}/answer'
 */
 answer.post = (args: { move: string | { public_id: string } } | [move: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -117,7 +117,7 @@ answer.post = (args: { move: string | { public_id: string } } | [move: string | 
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::undoBatch
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:130
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:127
 * @route '/projects/move-batches/{batch}/undo'
 */
 export const undoBatch = (args: { batch: string | number } | [batch: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -132,7 +132,7 @@ undoBatch.definition = {
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::undoBatch
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:130
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:127
 * @route '/projects/move-batches/{batch}/undo'
 */
 undoBatch.url = (args: { batch: string | number } | [batch: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -159,7 +159,7 @@ undoBatch.url = (args: { batch: string | number } | [batch: string | number ] | 
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::undoBatch
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:130
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:127
 * @route '/projects/move-batches/{batch}/undo'
 */
 undoBatch.post = (args: { batch: string | number } | [batch: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -169,7 +169,7 @@ undoBatch.post = (args: { batch: string | number } | [batch: string | number ] |
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::update
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:38
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:39
 * @route '/threads/{thread}/project'
 */
 export const update = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -184,7 +184,7 @@ update.definition = {
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::update
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:38
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:39
 * @route '/threads/{thread}/project'
 */
 update.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -217,7 +217,7 @@ update.url = (args: { thread: string | { public_id: string } } | [thread: string
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::update
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:38
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:39
 * @route '/threads/{thread}/project'
 */
 update.put = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -227,7 +227,7 @@ update.put = (args: { thread: string | { public_id: string } } | [thread: string
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::make
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:51
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:58
 * @route '/threads/{thread}/project'
 */
 export const make = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -242,7 +242,7 @@ make.definition = {
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::make
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:51
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:58
 * @route '/threads/{thread}/project'
 */
 make.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -275,7 +275,7 @@ make.url = (args: { thread: string | { public_id: string } } | [thread: string |
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::make
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:51
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:58
 * @route '/threads/{thread}/project'
 */
 make.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -285,7 +285,7 @@ make.post = (args: { thread: string | { public_id: string } } | [thread: string 
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::useLinear
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:79
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:86
 * @route '/threads/{thread}/project/linear'
 */
 export const useLinear = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -300,7 +300,7 @@ useLinear.definition = {
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::useLinear
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:79
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:86
 * @route '/threads/{thread}/project/linear'
 */
 useLinear.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -333,7 +333,7 @@ useLinear.url = (args: { thread: string | { public_id: string } } | [thread: str
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::useLinear
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:79
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:86
 * @route '/threads/{thread}/project/linear'
 */
 useLinear.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -343,7 +343,7 @@ useLinear.post = (args: { thread: string | { public_id: string } } | [thread: st
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::deliverFiles
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:142
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:139
 * @route '/threads/{thread}/project/files/retry'
 */
 export const deliverFiles = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -358,7 +358,7 @@ deliverFiles.definition = {
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::deliverFiles
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:142
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:139
 * @route '/threads/{thread}/project/files/retry'
 */
 deliverFiles.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -391,7 +391,7 @@ deliverFiles.url = (args: { thread: string | { public_id: string } } | [thread: 
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::deliverFiles
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:142
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:139
 * @route '/threads/{thread}/project/files/retry'
 */
 deliverFiles.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({

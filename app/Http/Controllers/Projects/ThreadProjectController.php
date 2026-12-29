@@ -13,6 +13,7 @@ use App\Models\Project;
 use App\Models\ProjectMove;
 use App\Models\Thread;
 use App\Models\ThreadLinearIssue;
+use App\Models\User;
 use App\Services\Projects\LinearProjects;
 use App\Services\Projects\ProjectCreator;
 use App\Services\Projects\ProjectFiles;
@@ -33,13 +34,20 @@ class ThreadProjectController extends Controller
 
     /**
      * Moves the thread to a project; without one it leaves its project. `seen` is the project that the person saw on it.
+     * `linear_project` names one that is only in Linear, and Yak makes a project for it.
      */
-    public function update(Request $request, Thread $thread): RedirectResponse
+    public function update(Request $request, Thread $thread, LinearProjects $linear): RedirectResponse
     {
-        $request->validate(['project' => ['nullable', 'string', 'size:8'], 'seen' => ['sometimes', 'nullable', 'string', 'size:8']]);
+        $request->validate(['project' => ['nullable', 'string', 'size:8'], 'seen' => ['sometimes', 'nullable', 'string', 'size:8'], 'linear_project' => ['sometimes', 'string', 'max:64']]);
         $user = $this->person($request);
         $target = $request->filled('project') ? $this->project($request->string('project')->toString()) : null;
         $seen = $request->has('seen') ? ($request->filled('seen') ? (int) Project::query()->where('public_id', $request->string('seen'))->value('id') : null) : false;
+
+        if ($request->filled('linear_project')) {
+            $snapshot = $linear->find($user, $request->string('linear_project')->toString()) ?? throw ThreadActionRefused::because(ThreadActionRefused::PROJECT_CHANGED, 'Yak does not see that project in Linear now. Try again.');
+
+            return $this->allowed(fn (): RedirectResponse => $this->movedToLinear($snapshot, $thread, $user, $linear, $seen));
+        }
 
         return $this->allowed(fn (): RedirectResponse => $this->moved($this->moves->move($thread, $target, $user, $seen), $target));
     }
@@ -65,7 +73,7 @@ class ThreadProjectController extends Controller
                 rescue(fn () => $files->give($root, $artifact, by: $user, isQuiet: true));
             }
 
-            return redirect()->route('projects.show', $project)
+            return redirect()->route('projects.show', [$project, 'made' => 1])
                 ->with('success', "{$project->name} is a project now." . ($move->was_private ? ' Everyone on the team sees the thread.' : ''))
                 ->with('flashUndo', route('projects.moves.undo', $move));
         });
@@ -87,17 +95,7 @@ class ThreadProjectController extends Controller
 
         $snapshot = $linear->find($user, $row->linear_project_id) ?? new LinearProjectSnapshot($row->linear_project_id, (string) $row->linear_project_name, null, null);
 
-        return $this->allowed(fn (): RedirectResponse => DB::transaction(function () use ($snapshot, $linear, $root, $user): RedirectResponse {
-            $project = $this->projects->forLinear($snapshot, $user);
-            $isNew = $project->wasRecentlyCreated;
-            $move = $this->moves->move($root, $project, $user, hasCreatedProject: $isNew);
-
-            if ($isNew) {
-                $linear->bringThreadsIn($project, $user);
-            }
-
-            return $this->moved($move, $project);
-        }));
+        return $this->allowed(fn (): RedirectResponse => $this->movedToLinear($snapshot, $root, $user, $linear));
     }
 
     public function answer(Request $request, ProjectMove $move): RedirectResponse
@@ -117,7 +115,7 @@ class ThreadProjectController extends Controller
 
         return $this->allowed(function () use ($move, $user): RedirectResponse {
             $undone = $this->moves->undo($move, $user);
-            $message = $undone->was_private && $undone->from_project_id === null ? 'The thread is private again, and out of the project.' : 'The thread is back where it was.';
+            $message = $undone->was_private && $undone->from_project_id === null ? 'The thread is private again. It and its files are out of the project.' : 'The thread is back where it was.';
             $isProjectGone = $undone->to_project_id === null || Project::query()->whereKey($undone->to_project_id)->doesntExist();
 
             return $isProjectGone && $undone->has_created_project
@@ -143,6 +141,21 @@ class ThreadProjectController extends Controller
         ActionRuns::startAndDispatch($thread, DeliverProjectFilesJob::KIND, $this->person($request), fn (ActionRun $run) => DeliverProjectFilesJob::dispatch($run->id, $thread->id));
 
         return back();
+    }
+
+    private function movedToLinear(LinearProjectSnapshot $snapshot, Thread $thread, User $user, LinearProjects $linear, int|null|false $seen = false): RedirectResponse
+    {
+        return DB::transaction(function () use ($snapshot, $thread, $user, $linear, $seen): RedirectResponse {
+            $project = $this->projects->forLinear($snapshot, $user);
+            $isNew = $project->wasRecentlyCreated;
+            $move = $this->moves->move($thread, $project, $user, $seen, hasCreatedProject: $isNew);
+
+            if ($isNew) {
+                $linear->bringThreadsIn($project, $user);
+            }
+
+            return $this->moved($move, $project);
+        });
     }
 
     private function project(string $publicId): Project

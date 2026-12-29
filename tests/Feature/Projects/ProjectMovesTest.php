@@ -11,6 +11,7 @@ use App\Mail\ProjectMoveMail;
 use App\Models\Connection;
 use App\Models\Project;
 use App\Models\ProjectDecision;
+use App\Models\ProjectFile;
 use App\Models\ProjectMove;
 use App\Models\Thread;
 use App\Models\ThreadConnectionUse;
@@ -88,6 +89,27 @@ it('opens a private thread to the team only when its owner moves it, and Undo ma
     expect($thread->refresh()->visibility)->toBe(ThreadVisibility::Private)
         ->and($thread->project_id)->toBeNull()
         ->and($thread->shares()->pluck('user_id')->all())->toBe([$this->teammate->id]);
+});
+
+it('takes the files that a private thread gave out again when Undo makes it private', function (): void {
+    $kept = ProjectFile::factory()->create(['project_id' => $this->project->id]);
+    $thread = threadOf($this->owner, ['visibility' => ThreadVisibility::Private]);
+    $move = $this->moves->move($thread, $this->project, $this->owner);
+    ProjectFile::factory()->create(['project_id' => $this->project->id, 'thread_id' => $thread->id]);
+
+    $this->moves->undo($move, $this->owner);
+
+    expect($this->project->files()->pluck('id')->all())->toBe([$kept->id]);
+});
+
+it('does not put a thread back into a project after it turned private', function (): void {
+    $thread = threadOf($this->owner, ['project_id' => $this->project->id]);
+    $move = $this->moves->move($thread, null, $this->owner);
+    $thread->refresh()->update(['visibility' => ThreadVisibility::Private]);
+    ThreadShare::query()->create(['thread_id' => $thread->id, 'user_id' => $this->teammate->id]);
+
+    expect(fn () => $this->moves->undo($move, $this->teammate))->toThrow(ThreadActionRefused::class, 'This thread is private now');
+    expect($thread->refresh()->project_id)->toBeNull();
 });
 
 it('keeps a thread private when it read a connection that not everybody may use', function (): void {

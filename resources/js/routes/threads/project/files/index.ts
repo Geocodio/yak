@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::retry
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:142
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:139
 * @route '/threads/{thread}/project/files/retry'
 */
 export const retry = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ retry.definition = {
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::retry
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:142
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:139
 * @route '/threads/{thread}/project/files/retry'
 */
 retry.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ retry.url = (args: { thread: string | { public_id: string } } | [thread: string 
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::retry
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:142
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:139
 * @route '/threads/{thread}/project/files/retry'
 */
 retry.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({

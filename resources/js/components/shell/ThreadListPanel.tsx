@@ -12,6 +12,7 @@ import { ArrowLeft, PanelLeftClose, Plus, Search } from "lucide-react";
 import { shortcutLabel } from "@/commandPalette/shortcuts";
 import { isMacPlatform } from "@/commandPalette/platform";
 import { TAB_LABELS, asListTab } from "@/components/shell/listTab";
+import { YOUR_PROJECTS_KEY, YourProjects } from "@/components/projects/YourProjects";
 import { isSameState, stateOfView } from "@/components/shell/savedViews";
 import { NO_FILTERS, narrowList } from "@/components/shell/threadFilters";
 import { ThreadGroup } from "@/components/shell/ThreadGroup";
@@ -239,6 +240,10 @@ export function ThreadListPanel({
                 ) : null}
             </div>
             <div ref={listRef} className="relative min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+                {/* On a first visit there is nothing a project could hold. */}
+                {data?.projects !== undefined && (!hasNoThreadsAtAll || data.projects.openCount > 0) ? (
+                    <YourProjects projects={data.projects} activePath={url.split("?")[0].split("#")[0]} isFolded={collapsed.includes(YOUR_PROJECTS_KEY)} onToggle={() => toggleGroup(YOUR_PROJECTS_KEY)} isGroupedByProject={arrangement.grouping === "project"} />
+                ) : null}
                 {(data === null && !hasFailed) || (isLoading && isEmpty) ? (
                     <div
                         role="status"
@@ -255,9 +260,7 @@ export function ThreadListPanel({
                         ))}
                     </div>
                 ) : hasNoThreadsAtAll ? (
-                    <ListNote title="No threads yet" testId="thread-list-quiet-empty">
-                        <p>Each piece of work gets its own thread here.</p>
-                    </ListNote>
+                    <ListNote title="Your threads come here." testId="thread-list-quiet-empty" />
                 ) : data === null ? null : isEmpty ? (
                     <ListNote title={hasFilters ? "No threads match these filters" : "No threads here"} testId="thread-list-empty">
                         {hasFilters ? (
@@ -289,6 +292,7 @@ export function ThreadListPanel({
                                 activeThreadId={activeThreadId}
                                 details={details}
                                 repoName={repoName}
+                                isGroupedByProject={arrangement.grouping === "project"}
                             />
                         ))}
                     </>

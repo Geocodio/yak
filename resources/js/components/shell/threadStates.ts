@@ -1,4 +1,5 @@
 import { isRepositorySlug } from '../../threads/workspaceRepository.ts';
+import type { ProjectRef } from '@/types/projects';
 import type { ThreadListData, ThreadListGrouping, ThreadListOrder, ThreadListRow, ThreadRowDetail, UnthreadedPullRequest, ViewerState } from '@/types/shell';
 
 /** Highest priority first: the order of the starred rows and of the State filter. */
@@ -62,7 +63,7 @@ export const DEFAULT_COLLAPSED = ['state:merged'];
 /** How the list is laid out: one or two levels of groups, the order inside them, and what a row shows besides its title. */
 export type ThreadArrangement = { grouping: ThreadListGrouping; subgroup: Exclude<ThreadListGrouping, 'none'> | null; order: ThreadListOrder; details: ThreadRowDetail[] };
 
-export const GROUPING_LABELS: Record<Exclude<ThreadListGrouping, 'none'>, string> = { state: 'State', date: 'Last activity', repo: 'Repository', source: 'Source', starter: 'Started by' };
+export const GROUPING_LABELS: Record<Exclude<ThreadListGrouping, 'none'>, string> = { state: 'State', date: 'Last activity', repo: 'Repository', source: 'Source', starter: 'Started by', project: 'Project' };
 export const ORDER_LABELS: Record<ThreadListOrder, string> = { newest: 'Newest first', activity: 'Latest activity', title: 'A to Z' };
 export const DETAIL_LABELS: Record<ThreadRowDetail, string> = { source: 'Source', status: 'What happens', repo: 'Repository', pull_request: 'Pull request', starter: 'Started by', time: 'Time' };
 
@@ -96,6 +97,8 @@ export type ListGroup = {
     rows: ThreadListRow[];
     /** The rows under the second level, when there is one. */
     parts?: { key: string; title: string; isMono: boolean; rows: ThreadListRow[] }[];
+    /** The project whose threads these are, under the grouping by project. */
+    project?: ProjectRef;
     /** The title is a repository name. */
     isMono?: boolean;
     pullRequests: UnthreadedPullRequest[];
@@ -135,6 +138,7 @@ const COMPARE: Record<ThreadListOrder, (a: ThreadListRow, b: ThreadListRow) => n
 
 const DAYS: Record<ThreadListRow['group'], string> = { today: 'Today', this_week: 'This week', older: 'Older' };
 const NO_REPOSITORY = 'No repository';
+const NO_PROJECT = 'No project';
 
 /** The group a row falls in at one level: its stored key and its title. */
 function placeOf(row: ThreadListRow, grouping: Exclude<ThreadListGrouping, 'none'>, viewerStarterKey: string | null): { key: string; title: string } {
@@ -152,10 +156,12 @@ function placeOf(row: ThreadListRow, grouping: Exclude<ThreadListGrouping, 'none
             return { key: row.source.key, title: row.source.label };
         case 'starter':
             return { key: row.starter.key, title: starterLabel(row.starter.key, row.starter.name, viewerStarterKey) };
+        case 'project':
+            return row.project === undefined ? { key: 'none', title: NO_PROJECT } : { key: row.project.id, title: row.project.name };
     }
 }
 
-/** The groups whose order means something; the others go by their title, with yourself first and "No repository" last. */
+/** The groups whose order means something; the others go by their title, with yourself first, and "No repository", a closed project and "No project" last. */
 const FIXED_ORDER: Partial<Record<ThreadListGrouping, string[]>> = { state: Object.keys(STATE_GROUPS), date: Object.keys(DAYS) };
 
 /** Threads that merged today and older ones that stay open share a group, so its title says today only when that is true of all. */
@@ -170,7 +176,7 @@ function split(rows: ThreadListRow[], grouping: Exclude<ThreadListGrouping, 'non
         places.set(key, place);
     }
     const fixed = FIXED_ORDER[grouping];
-    const rank = (key: string) => (fixed ? fixed.indexOf(key) : grouping === 'starter' && key === viewerStarterKey ? -1 : grouping === 'repo' && key === 'none' ? 1 : 0);
+    const rank = (key: string) => (fixed ? fixed.indexOf(key) : grouping === 'starter' && key === viewerStarterKey ? -1 : key === 'none' && (grouping === 'repo' || grouping === 'project') ? 2 : grouping === 'project' && places.get(key)?.rows[0].project?.isClosed === true ? 1 : 0);
 
     return [...places.values()].map((place) => (grouping === 'state' && isDoneToday(place.key, place.rows) ? { ...place, title: 'Done today' } : place)).sort((a, b) => rank(a.key) - rank(b.key) || a.title.localeCompare(b.title));
 }
@@ -206,6 +212,7 @@ export function listGroups(data: ThreadListData, { grouping, subgroup, order }: 
             : split(rows, grouping, viewerStarterKey).map((place) => ({
                   ...group(grouping, place.key, place.title, place.rows),
                   isMono: place.isMono,
+                  ...(grouping === 'project' && { project: place.rows[0].project }),
                   ...(subgroup !== null && { parts: split(place.rows, subgroup, viewerStarterKey) }),
               }));
 
