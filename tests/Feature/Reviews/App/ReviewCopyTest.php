@@ -170,6 +170,23 @@ test('a copy sleeps when nobody looks, wakes when the person is back and goes af
     runReviewCopyJobAndExpectNoRow($copy);
 });
 
+test('the copy of the old code stays awake, waits and wakes while the person looks at it', function (): void {
+    $of = ['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id];
+    $head = ReviewCopy::factory()->running()->create($of);
+    $before = ReviewCopy::factory()->running()->create([...$of, 'review_side' => 'base']);
+    $this->travel(20)->minutes();
+
+    $this->actingAs($this->person)->getJson('/reviews/acme/widgets/7/app')->assertOk();
+    expect($before->refresh()->lastUsedAt()->diffInMinutes(now()))->toBeGreaterThan(19)->and($head->refresh()->lastUsedAt()->diffInMinutes(now()))->toBeLessThan(1);
+    $this->getJson('/reviews/acme/widgets/7/app?side=base')->assertOk();
+    expect($before->refresh()->lastUsedAt()->diffInMinutes(now()))->toBeLessThan(1);
+
+    app(ReviewCopies::class)->sleep($before);
+    $this->postJson('/reviews/acme/widgets/7/app', ['side' => 'head'])->assertJsonPath('copies.base.state', 'asleep');
+    $this->postJson('/reviews/acme/widgets/7/app', ['side' => 'base'])->assertJsonPath('copies.base.state', 'starting');
+    Queue::assertPushed(RunReviewCopyJob::class, fn (RunReviewCopyJob $job): bool => $job->copyId === $before->id && $job->action === 'wake');
+});
+
 function runReviewCopyJobAndExpectNoRow(ReviewCopy $copy): void
 {
     app()->call([new RunReviewCopyJob($copy->id, 'remove'), 'handle']);

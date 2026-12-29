@@ -31,9 +31,8 @@ type Props = {
 
 /** The "App" place of a review: the person's own running copy, opened at a case that shows the change. */
 export function ReviewAppPanel({ app, review, onOpenPlace, onReadCode, onWatchVideo }: Props) {
-    const [side, setSide] = useState<Side>('head');
     const [trouble, setTrouble] = useState<string | null>(null);
-    const { state } = app;
+    const { state, side, setSide } = app;
 
     if (app.load === 'failed') {
         return (

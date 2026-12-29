@@ -17,6 +17,9 @@ export type ReviewApp = {
     load: 'loading' | 'ready' | 'failed';
     state: ReviewAppState | null;
     isOnline: boolean;
+    /** The side the person looks at. Only that copy, and the one of the branch, stay awake. */
+    side: Side;
+    setSide: (side: Side) => void;
     /** What the person asked for last and has no answer yet. */
     pending: string | null;
     /** Why the last thing a person asked for did not work. */
@@ -43,6 +46,7 @@ export function useReviewApp({ repoSlug, number, userId }: { repoSlug: string; n
     const [state, setState] = useState<ReviewAppState | null>(null);
     const [pending, setPending] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const [side, setSide] = useState<Side>('head');
     const isOnline = useSyncExternalStore(watchOnline, () => navigator.onLine);
     const place = { repoSlug, number };
     // Another person can log in beside this page in the same browser; the server then refuses what it still sends.
@@ -86,8 +90,8 @@ export function useReviewApp({ repoSlug, number, userId }: { repoSlug: string; n
         [act, ofPerson],
     );
 
-    const openCopy = useCallback(async (): Promise<void> => {
-        if (!(await change('open', open.url({ repoSlug, number })))) {
+    const openCopy = useCallback(async (on: Side = 'head'): Promise<void> => {
+        if (!(await change('open', open.url({ repoSlug, number }), { side: on }))) {
             setLoad((was) => (was === 'ready' ? was : 'failed'));
         }
     }, [change, repoSlug, number]);
@@ -95,10 +99,11 @@ export function useReviewApp({ repoSlug, number, userId }: { repoSlug: string; n
     useEffect(() => {
         setLoad('loading');
         setState(null);
+        setSide('head');
         void openCopy();
     }, [openCopy]);
 
-    const isAsleep = state?.copies.head?.state === 'asleep';
+    const isAsleep = state?.copies.head?.state === 'asleep' || state?.copies[side]?.state === 'asleep';
     const interval = state !== null && isBusy(state) ? BUSY_POLL_MS : QUIET_POLL_MS;
 
     useEffect(() => {
@@ -109,18 +114,18 @@ export function useReviewApp({ repoSlug, number, userId }: { repoSlug: string; n
         return pollWhileVisible(() => {
             // The person came back to a copy that went to sleep.
             if (isAsleep) {
-                void openCopy();
+                void openCopy(side);
 
                 return;
             }
 
             const asked = actions.current;
-            fetchJsonWithRetry<ReviewAppState>(show.url({ repoSlug, number }), { headers: ofPerson, retryDelaysMs: [] })
+            fetchJsonWithRetry<ReviewAppState>(show.url({ repoSlug, number }, { query: { side } }), { headers: ofPerson, retryDelaysMs: [] })
                 .then((next) => asked === actions.current && setState(next))
                 // The page keeps what it shows; the next poll asks again.
                 .catch(() => undefined);
         }, { intervalMs: interval });
-    }, [load, interval, isAsleep, openCopy, repoSlug, number, ofPerson]);
+    }, [load, interval, isAsleep, side, openCopy, repoSlug, number, ofPerson]);
 
     return {
         repoSlug,
@@ -128,11 +133,13 @@ export function useReviewApp({ repoSlug, number, userId }: { repoSlug: string; n
         load,
         state,
         isOnline,
+        side,
+        setSide,
         pending,
         error,
         openCopy: () => {
             setLoad((was) => (was === 'failed' ? 'loading' : was));
-            void openCopy();
+            void openCopy(side);
         },
         pickAgain: () => void change('open', open.url(place), { again: true }),
         restart: () => void change('restart', restart.url(place)),

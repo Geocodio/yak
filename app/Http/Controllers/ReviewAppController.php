@@ -34,10 +34,12 @@ class ReviewAppController extends Controller
 
     public function show(ReviewPlaceRequest $request, #[CurrentUser] User $person): JsonResponse
     {
-        $copy = $this->copies->find($person, $request->repository(), $request->number());
+        foreach ($this->sidesInUse($request) as $side) {
+            $copy = $this->copies->find($person, $request->repository(), $request->number(), $side);
 
-        if ($copy !== null) {
-            $this->copies->touch($copy);
+            if ($copy !== null) {
+                $this->copies->touch($copy);
+            }
         }
 
         return $this->state($request, $person);
@@ -47,7 +49,10 @@ class ReviewAppController extends Controller
     public function open(ReviewPlaceRequest $request, #[CurrentUser] User $person): JsonResponse
     {
         if (ReviewCopies::isEnabled()) {
-            $this->copies->open($person, $request->repository(), $request->number());
+            foreach ($this->sidesInUse($request) as $side) {
+                $this->copies->open($person, $request->repository(), $request->number(), $side);
+            }
+
             $this->picking->request($request->repository(), $request->number(), isRetry: $request->boolean('again'));
         }
 
@@ -170,6 +175,16 @@ class ReviewAppController extends Controller
         $this->picking->record($request->repository(), $request->number(), $head, $base);
 
         return $this->state($request, $person);
+    }
+
+    /**
+     * The copy of the branch, and the one of the base branch while the person looks at it.
+     *
+     * @return list<'base'|'head'>
+     */
+    private function sidesInUse(ReviewPlaceRequest $request): array
+    {
+        return $request->string('side')->toString() === 'base' ? ['head', 'base'] : ['head'];
     }
 
     private function state(ReviewPlaceRequest $request, User $person): JsonResponse
