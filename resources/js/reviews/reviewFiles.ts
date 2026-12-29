@@ -15,6 +15,8 @@ export type ShownFiles = {
     isFailed: boolean;
     /** The commits to compare are gone after a force push, so every change shows. */
     isRewritten: boolean;
+    /** GitHub gives a part of a large comparison only. */
+    isTruncated: boolean;
     retry: () => void;
 };
 
@@ -28,7 +30,7 @@ export function useReviewFiles(address: PullAddress, { headSha, baseBranch }: { 
     const all = whole.answer?.data?.files ?? null;
 
     if (commits === null || isRewritten) {
-        return { files: all, isFailed: all === null && whole.answer?.state === 'unreachable', isRewritten, retry: whole.retry };
+        return { files: all, isFailed: all === null && whole.answer?.state === 'unreachable', isRewritten, isTruncated: whole.answer?.data?.isTruncated === true, retry: whole.retry };
     }
 
     const changed = part.answer?.data?.files ?? null;
@@ -41,6 +43,7 @@ export function useReviewFiles(address: PullAddress, { headSha, baseBranch }: { 
         files: changed === null || (range.kind === 'since' && all === null) ? null : changed.filter(({ path }) => paths === null || paths.has(path)),
         isFailed: isPartFailed || isWholeFailed,
         isRewritten,
+        isTruncated: part.answer?.data?.isTruncated === true,
         retry: () => {
             if (isPartFailed) {
                 part.retry();

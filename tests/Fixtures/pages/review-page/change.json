@@ -311,13 +311,13 @@
             ]
         },
         "video": {
-            "url": "/walkthroughs/60z6b6sp/video",
+            "url": "/walkthroughs/8nk2t4zp/video",
             "posterUrl": null,
             "durationSeconds": 22,
             "chapters": [],
             "screenshots": [
                 {
-                    "url": "/artifacts/60z6b6sp/plant.png?expires=1773050400&signature=094d38cacb9b9e9f64fd24302430984dc2b552846108a6575fc2cbc6cd967a93",
+                    "url": "/artifacts/8nk2t4zp/plant.png?expires=1773050400&signature=4fa755642e70d6e51e28ba1977add1f4859c38885cb9fc2c678013f9a5d44fd5",
                     "caption": "The page with the switch"
                 }
             ]
@@ -336,7 +336,7 @@
         "actionRuns": []
     },
     "url": "/reviews/acme/plants-web/41",
-    "version": "25d659863ed0410b272fd9d24cbdf10f",
+    "version": "441c66dc089136923512e64d0851b6cb",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -426,7 +426,8 @@
                         "patch": "@@ -0,0 +1,8 @@\n+it('reminds the owner the evening before', function (): void {\n+    Notification::fake();\n+    $plant = Plant::factory()->dueTomorrow()->create();\n+\n+    $this->artisan('plants:send-reminders')->assertSuccessful();\n+\n+    Notification::assertSentTo($plant->owner, PlantNeedsWater::class);\n+});"
                     }
                 ],
-                "isRewritten": false
+                "isRewritten": false,
+                "isTruncated": false
             },
             "updatedAt": "2026-03-02T09:30:00+00:00",
             "error": null
@@ -444,7 +445,8 @@
                         "patch": "@@ -14,6 +14,6 @@ class WateringSchedule\n \n     public function isDueTomorrow(Plant $plant): bool\n     {\n-        return $this->nextWatering($plant)->isTomorrow();\n+        return $this->nextWatering($plant)->isSameDay(now()->addDay());\n     }\n }"
                     }
                 ],
-                "isRewritten": false
+                "isRewritten": false,
+                "isTruncated": false
             },
             "updatedAt": "2026-03-02T09:30:00+00:00",
             "error": null

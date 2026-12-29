@@ -376,6 +376,16 @@ export function FilesPane({ shown, range, since, onRange, findings, isFull, onFu
                     The branch was rewritten since your review, so the commit you saw is gone. All changes show.
                 </p>
             )}
+            {shown.isTruncated && files !== null && (
+                <div role="status" className="flex shrink-0 flex-wrap items-center gap-3 border-b border-hair bg-warn-soft px-4 py-2 text-[12.5px]" data-testid="review-truncated">
+                    <span className="min-w-0 flex-1">GitHub did not list every file that changed here, so some can be missing.</span>
+                    {range.kind === 'all' || shown.isRewritten ? (
+                        <a href={`${pull.url}/files`} target="_blank" rel="noreferrer" className="text-accent-text hover:underline">See them on GitHub</a>
+                    ) : (
+                        <Button onClick={() => onRange({ kind: 'all' })}>Show everything</Button>
+                    )}
+                </div>
+            )}
             <div className="flex min-h-0 flex-1">
                 {isWide && files !== null && <div className="flex w-[17.5rem] shrink-0 flex-col border-r border-hair bg-panel">{tree}</div>}
                 <div ref={scroller} className="relative min-w-0 flex-1 overflow-y-auto overscroll-contain" data-review-scroller data-testid="review-diffs">

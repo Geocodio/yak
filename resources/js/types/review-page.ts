@@ -92,4 +92,5 @@ export type ReviewPageProps = {
 /** A file of the change as GitHub lists it. Without a patch it is binary, or too large for GitHub. */
 export type ReviewFile = { path: string; oldPath: string | null; status: string; additions: number; deletions: number; patch: string | null };
 
-export type ReviewFiles = { files: ReviewFile[]; isRewritten: boolean };
+/** `isTruncated` says that GitHub can have left files out. */
+export type ReviewFiles = { files: ReviewFile[]; isRewritten: boolean; isTruncated: boolean };

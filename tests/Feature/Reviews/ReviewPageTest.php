@@ -88,6 +88,14 @@ it('shows what changed since a commit, and says when a force push took that comm
         ->and(array_column($data['files'], 'path'))->toBe($isPartOfBranch ? ['since.php'] : []);
 })->with(['still part of the branch' => [true, null], 'on another line of history' => [false, null], 'gone from GitHub' => [false, 404]]);
 
+it('says when GitHub cut the list of changed files', function (int $files, bool $isTruncated): void {
+    $app = $this->mock(AppService::class);
+    $app->shouldReceive('isAncestor')->andReturn(true);
+    $app->shouldReceive('compareForReview')->andReturn(['commits' => [], 'files' => array_map(fn (int $index): array => changedFile("file{$index}.php"), range(1, $files)), 'isTruncated' => true]);
+
+    expect(readTwice('reviews.files', ['head' => $this->head, 'base' => 'main', 'from' => $this->older])['data']['isTruncated'])->toBe($isTruncated);
+})->with(['many commits with few files' => [2, false], 'as many files as GitHub gives' => [300, true]]);
+
 it('takes a server error of GitHub for no force push', function (): void {
     $this->mock(AppService::class)->shouldReceive('isAncestor')->andThrow(new RequestException(new ClientResponse(new Response(502))));
 

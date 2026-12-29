@@ -266,6 +266,18 @@ test('after an earlier review only the new commits show, with everything one cli
     await expect(page.getByTestId('review-commits')).toContainText('Show the next watering');
 });
 
+test('the new commits say when GitHub left files out', async ({ yak, page }) => {
+    serveRanges(yak);
+    await yak.open('review-page/change', (props: Props) => {
+        pullOf(props).lastReview = { sha: middle, state: 'changes_requested', at: '2026-02-27T09:30:00Z', url: 'https://github.com/acme/plants-web/pull/41#pullrequestreview-1' };
+    }, undefined, (saved) => {
+        (saved.answers as Props)[`${address}/range`].data.isTruncated = true;
+    });
+    await page.getByTestId('review-truncated').getByRole('button', { name: 'Show everything' }).click();
+    await expect(page.getByTestId('review-file')).toHaveCount(8);
+    await expect(page.getByTestId('review-truncated')).toHaveCount(0);
+});
+
 test('the new commits wait for the list of all files, and offer another try when that failed', async ({ yak, page }) => {
     let whole: Props = { state: 'unreachable', data: null, updatedAt: null, error: null };
     yak.answer('GET', `${address}/files`, ({ query }) => ({ json: query.from === undefined ? whole : yak.answers[`${address}/range`] }));
