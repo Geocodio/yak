@@ -287,7 +287,7 @@ test('closing takes only the threads with nothing to merge that nobody else clai
 
     Queue::assertPushed(CloseQuietErrorThreadsJob::class, fn (CloseQuietErrorThreadsJob $job): bool => count($job->actionRunIds) === 2);
     // The rows go at once, while the sandboxes stop.
-    expect(array_keys(errorSections($this->jane)))->not->toContain($quiet->public_id, $mine->public_id)->toContain($priyas->public_id, $notSent->public_id);
+    expect(array_keys(errorSections($this->jane)))->not->toContain($quiet->public_id)->not->toContain($mine->public_id)->toContain($priyas->public_id, $notSent->public_id);
 
     $this->actingAs($this->jane)->post(route('error-fixes.close'), ['threads' => $ids])->assertSessionHas('error');
     Queue::assertPushed(CloseQuietErrorThreadsJob::class, 1);
