@@ -369,3 +369,14 @@ it('does not call a pull request of another thread closed when GitHub hides it f
         ->and($armed->only('state', 'reason'))->toBe(['state' => 'failed', 'reason' => 'refused'])
         ->and($armed->detail['message'])->toContain('GitHub does not show acme/web#42 to Priya Nair');
 });
+
+it('stops with the reason when GitHub refuses the repository, and tries again after any other failure', function (string $type, string $state) {
+    [$thread, $priya] = outsideMergeWorld();
+    askOutsideMerge($thread, $priya, ['repo' => 'acme/web', 'number' => 42]);
+    Http::fake(['api.github.com/graphql' => Http::response(['data' => ['repository' => null], 'errors' => [['type' => $type, 'message' => 'Resource not accessible by integration']]])]);
+
+    $armed = checkOutsideMerge();
+
+    expect($armed->state)->toBe($state)
+        ->and($armed->detail['message'] ?? null)->toBe($state === 'failed' ? 'Resource not accessible by integration' : null);
+})->with(['refused' => ['FORBIDDEN', 'failed'], 'a rate limit' => ['RATE_LIMITED', 'armed']]);

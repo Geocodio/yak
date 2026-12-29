@@ -94,8 +94,13 @@ class CheckArmedMergeJob implements ShouldQueue
             $armedMerges->move($armed, 'failed', 'needs_token', ['message' => "{$user->name} needs to connect GitHub again."]);
 
             return;
-        } catch (GitHubRequestFailed) {
-            return; // The next check tries again.
+        } catch (GitHubRequestFailed $failure) {
+            // Any other failure passes: the next check tries again.
+            if ($failure->isForbidden) {
+                $armedMerges->move($armed, 'failed', 'refused', ['message' => $failure->getMessage()]);
+            }
+
+            return;
         }
 
         if ($state === null) {
