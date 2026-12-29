@@ -9,6 +9,7 @@ use App\Enums\AskFailure;
 use App\Enums\AskMessageState;
 use App\Enums\ConnectionAccess;
 use App\Enums\ConnectionKind;
+use App\Enums\RepositoryPermission;
 use App\Enums\ThreadVisibility;
 use App\Jobs\Ask\AdvanceAskJob;
 use App\Jobs\Ask\AnswerAskToolCallJob;
@@ -289,3 +290,12 @@ test('an issue linked to the thread of the pull request is read, but not one of 
     'a team thread' => [ThreadVisibility::Team, true],
     'a private thread' => [ThreadVisibility::Private, false],
 ]);
+
+test('a person who cannot open the repository neither reads nor asks its questions', function (): void {
+    $this->mock(AppService::class)->shouldNotReceive('getPullRequestOrFail');
+    askGitHubWhoOpensRepositories();
+    letOpen($this->repository, RepositoryPermission::Write, User::factory()->create());
+
+    $this->actingAs($this->person)->getJson(route('reviews.questions.index', ['acme/widgets', 7]))->assertNotFound();
+    $this->actingAs($this->person)->postJson(route('reviews.questions.store', ['acme/widgets', 7]), ['question' => 'Why?', 'place' => 'all', 'send_key' => (string) Str::uuid()])->assertNotFound();
+});
