@@ -187,3 +187,21 @@ test('offers no pull request for edits in a thread that only reads its repositor
     await expect(page.getByTestId('changes-review-bar')).toContainText('Check the result in the preview.');
     await expect(page.getByTestId('changes-review-bar').getByRole('button', { name: 'Open PR' })).toHaveCount(0);
 });
+
+test('the file tree and its filter stay in place while the view slides open', async ({ yak, page }) => {
+    await yak.open('thread/shell-stack');
+    await page.evaluate(() => {
+        new MutationObserver((records) => {
+            if (records.some((record) => [...record.removedNodes].some((node) => node instanceof Element && node.querySelector('[aria-label="Filter files"]') !== null))) {
+                document.body.dataset.filterRemoved = 'true';
+            }
+        }).observe(document.body, { childList: true, subtree: true });
+    });
+
+    await page.getByTestId('thread-dock-toggle-files').click();
+    await expect.poll(async () => (await page.getByTestId('changes-panel').boundingBox())?.width ?? 0).toBeGreaterThan(640);
+    await page.getByTestId('thread-dock').evaluate((dock) => Promise.all(dock.getAnimations().map((animation) => animation.finished)));
+
+    await expect(page.getByLabel('Filter files')).toBeVisible();
+    await expect(page.locator('body')).not.toHaveAttribute('data-filter-removed');
+});
