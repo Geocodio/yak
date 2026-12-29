@@ -130,6 +130,25 @@ test.describe('a team that has made no automation', () => {
         await expect(picture).not.toHaveAttribute('data-moving');
     });
 
+    test('a yak that hops does not wave', async ({ yak, page }) => {
+        await yak.open('automations/list');
+
+        for (const kind of ['plain', 'health']) {
+            const picture = page.locator(`[data-testid="herd-yak"][data-kind="${kind}"]`).first();
+            // The highest the arm comes, in degrees: it turns around the right shoulder, and hangs at 0.
+            await picture.evaluate((drawing) => {
+                new MutationObserver(() => {
+                    const angle = Math.abs(Number(/rotate\((\S+) 18 -28\.4\)/.exec(drawing.innerHTML)?.[1]));
+                    (drawing as SVGElement).dataset.highest = String(Math.max(angle, Number((drawing as SVGElement).dataset.highest ?? 0)));
+                }).observe(drawing, { subtree: true, attributes: true, attributeFilter: ['transform'] });
+            });
+            await picture.hover();
+            await expect(picture).toHaveAttribute('data-moving', 'true');
+            await expect(picture).not.toHaveAttribute('data-moving');
+            expect(Number(await picture.getAttribute('data-highest'))).toBeLessThan(45);
+        }
+    });
+
     test('draws the board while the request waits, and sends the sentence with the time zone', async ({ yak, page }) => {
         await yak.open('automations/empty');
         const server = gate();
