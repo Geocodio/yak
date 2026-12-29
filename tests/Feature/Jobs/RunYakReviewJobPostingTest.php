@@ -6,6 +6,7 @@ use App\DataTransferObjects\TaskStop;
 use App\Enums\NotificationType;
 use App\Enums\ReviewFailureKind;
 use App\Enums\TaskStatus;
+use App\Jobs\Reviews\StartReviewCasesJob;
 use App\Jobs\SendNotificationJob;
 use App\Models\LinearOauthConnection;
 use App\Models\PrReview;
@@ -99,6 +100,16 @@ it('posts the findings in the body as a comment when GitHub rejects the line com
         ->and($world->review()->risk_assessment['findings_count'])->toBe(1)
         ->and($world->task->fresh()->status)->toBe(TaskStatus::Success);
 });
+
+it('picks the cases for the reviewers once the review is there', function (bool $isEnabled) {
+    config(['yak.review_app.enabled' => $isEnabled]);
+    $world = new ReviewJobWorld;
+    Queue::fake([StartReviewCasesJob::class, SendNotificationJob::class]);
+
+    $world->run();
+
+    Queue::assertPushed(StartReviewCasesJob::class, $isEnabled ? 1 : 0);
+})->with(['running copies are on' => true, 'running copies are off' => false]);
 
 it('fails the task and tells the source when reviews are off for the repository', function () {
     $world = new ReviewJobWorld(['pr_review_enabled' => false]);
