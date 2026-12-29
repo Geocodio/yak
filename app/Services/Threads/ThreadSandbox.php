@@ -125,7 +125,7 @@ class ThreadSandbox
             return;
         }
 
-        $lock = Cache::lock($this->lockName($thread), self::LOCK_SECONDS);
+        $lock = Cache::lock(SandboxCapacity::sandboxLockName($thread), self::LOCK_SECONDS);
 
         if (! $lock->get()) {
             return;
@@ -153,7 +153,7 @@ class ThreadSandbox
             return;
         }
 
-        $lock = Cache::lock($this->lockName($thread), self::LOCK_SECONDS);
+        $lock = Cache::lock(SandboxCapacity::sandboxLockName($thread), self::LOCK_SECONDS);
 
         if (! $lock->get()) {
             return;
@@ -192,7 +192,7 @@ class ThreadSandbox
             return;
         }
 
-        $lock = Cache::lock($this->lockName($thread), self::LOCK_SECONDS);
+        $lock = Cache::lock(SandboxCapacity::sandboxLockName($thread), self::LOCK_SECONDS);
 
         if (! $lock->get()) {
             return;
@@ -295,7 +295,7 @@ class ThreadSandbox
 
     private function wake(Thread $thread): SandboxWake
     {
-        $lock = Cache::lock($this->lockName($thread), self::LOCK_SECONDS);
+        $lock = Cache::lock(SandboxCapacity::sandboxLockName($thread), self::LOCK_SECONDS);
 
         if (! $lock->get()) {
             return SandboxWake::wakingElsewhere();
@@ -362,7 +362,7 @@ class ThreadSandbox
             return false;
         }
 
-        $lock = Cache::lock($this->lockName($thread), self::LOCK_SECONDS);
+        $lock = Cache::lock(SandboxCapacity::sandboxLockName($thread), self::LOCK_SECONDS);
 
         if (! $lock->get()) {
             return false;
@@ -462,7 +462,7 @@ class ThreadSandbox
      */
     public function build(Thread $child): SandboxWake
     {
-        $lock = Cache::lock($this->lockName($child), self::LOCK_SECONDS);
+        $lock = Cache::lock(SandboxCapacity::sandboxLockName($child), self::LOCK_SECONDS);
 
         if (! $lock->get()) {
             return SandboxWake::wakingElsewhere();
@@ -488,7 +488,7 @@ class ThreadSandbox
     /** Rebuilds the sandbox, or resumes a restore that failed part way. */
     public function restore(Thread $thread): bool
     {
-        $lock = Cache::lock($this->lockName($thread), self::LOCK_SECONDS);
+        $lock = Cache::lock(SandboxCapacity::sandboxLockName($thread), self::LOCK_SECONDS);
 
         if (! $lock->get()) {
             return false;
@@ -509,7 +509,7 @@ class ThreadSandbox
      */
     public function restoreIfNeeded(Thread $thread): ?SandboxWake
     {
-        $lock = Cache::lock($this->lockName($thread), self::LOCK_SECONDS);
+        $lock = Cache::lock(SandboxCapacity::sandboxLockName($thread), self::LOCK_SECONDS);
 
         if (! $lock->get()) {
             return null;
@@ -653,7 +653,7 @@ class ThreadSandbox
             return false;
         }
 
-        $lock = Cache::lock($this->lockName($thread), self::LOCK_SECONDS);
+        $lock = Cache::lock(SandboxCapacity::sandboxLockName($thread), self::LOCK_SECONDS);
 
         if (! $lock->get()) {
             return false;
@@ -1006,10 +1006,5 @@ class ThreadSandbox
 
             Cache::put($this->holdKey($thread), $holds, max($holds) - now()->getTimestamp());
         });
-    }
-
-    private function lockName(Thread $thread): string
-    {
-        return "thread-sandbox:{$thread->id}";
     }
 }

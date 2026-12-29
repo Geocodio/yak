@@ -96,21 +96,29 @@ class SandboxCapacity
             && $this->placeOnServer($waiting, ['blocked_reason' => null]) === true);
     }
 
-    /**
-     * Whether a process makes or starts the sandbox of the thread now. The first lock is the one of ThreadSandbox; a
-     * sub-thread that copies its parent runs under the second one, of ChildSpawner.
-     */
+    /** The lock that every change of the thread's own sandbox runs under. */
+    public static function sandboxLockName(Thread $thread): string
+    {
+        return "thread-sandbox:{$thread->id}";
+    }
+
+    /** The lock of the first start of a sub-thread. A copy of its parent is made under this one only. */
+    public static function childStartLockName(Thread $child): string
+    {
+        return "child-start:{$child->id}";
+    }
+
+    /** Whether a process makes or starts the sandbox of the thread now. */
     private static function isStarting(Thread $thread): bool
     {
-        foreach (["thread-sandbox:{$thread->id}", "child-start:{$thread->id}"] as $name) {
-            $lock = Cache::lock($name);
+        return self::isLocked(self::sandboxLockName($thread)) || self::isLocked(self::childStartLockName($thread));
+    }
 
-            if ($lock instanceof Lock && $lock->isLocked()) {
-                return true;
-            }
-        }
+    private static function isLocked(string $name): bool
+    {
+        $lock = Cache::lock($name);
 
-        return false;
+        return $lock instanceof Lock && $lock->isLocked();
     }
 
     /**
