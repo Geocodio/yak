@@ -612,12 +612,12 @@ class ThreadTurns
 
     /**
      * The turn started or ended, so the thread waits for nothing more: its rank in the line and the place that was kept
-     * for it go as well. The caller saves the thread.
+     * for it go as well. A place that a start uses right now stays. The caller saves the thread.
      */
     private function leaveLine(Thread $thread): Thread
     {
         return in_array($thread->blocked_reason, [null, ThreadBlockReason::WaitingForAccount, ThreadBlockReason::WaitingForSandbox], true)
-            ? SandboxCapacity::withoutPlace($thread)->forceFill(['blocked_reason' => null, 'blocked_at' => null, 'waiting_priority_at' => null])
+            ? SandboxCapacity::withoutKeptPlace($thread)->forceFill(['blocked_reason' => null, 'blocked_at' => null, 'waiting_priority_at' => null])
             : $thread;
     }
 

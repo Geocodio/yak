@@ -25,11 +25,13 @@ use App\Services\Threads\AuthProxyPlaceholders;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\SandboxCapacity;
+use App\Services\Threads\ThreadActions;
 use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\WaitingPlace;
 use App\Services\Threads\WarmSandboxes;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
@@ -517,4 +519,124 @@ test('closing a thread closes the channel of the server that it left', function 
     app(ThreadCloser::class)->close($thread, 'manual');
 
     expect($streams->channels('threads:'))->toBe([]);
+});
+
+/** Runs the step while another process copies the container of the thread that starts. */
+function whileItStarts(Closure $step): void
+{
+    $manager = Mockery::mock(app(SandboxManager::class))->makePartial();
+    $manager->shouldReceive('create')->once()->andReturnUsing(function (Thread $thread) use ($step): void {
+        $step($thread->fresh());
+    });
+    $manager->shouldReceive('start');
+    app()->instance(SandboxManager::class, $manager);
+}
+
+test('a person who stops the turn while the sandbox starts does not take its server away', function (): void {
+    threadRunner('runner-1');
+    $thread = newThread();
+    TaskRun::factory()->create(['thread_id' => $thread->id, 'turn_state' => TurnState::Pending]);
+    $during = null;
+    whileItStarts(function (Thread $starting) use (&$during): void {
+        app(ThreadTurns::class)->stop($starting);
+        $during = $starting->fresh();
+    });
+
+    expect(app(ThreadSandbox::class)->ensureAwake($thread)->ready)->toBeTrue()
+        ->and($during->sandbox_host)->toBe('runner-1')
+        ->and($during->place_taken_at)->not->toBeNull()
+        ->and($thread->fresh()->sandbox_host)->toBe('runner-1')
+        ->and($thread->fresh()->place_taken_at)->toBeNull();
+});
+
+test('a stop while a sub-thread copies its parent does not take its server away either', function (): void {
+    threadRunner('runner-1');
+    $thread = newThread();
+    takesPlace($thread);
+    TaskRun::factory()->create(['thread_id' => $thread->id, 'turn_state' => TurnState::Pending]);
+    Cache::lock("child-start:{$thread->id}", 900)->get();
+
+    app(ThreadTurns::class)->stop($thread);
+
+    expect($thread->refresh()->sandbox_host)->toBe('runner-1')->and($thread->place_taken_at)->not->toBeNull();
+});
+
+test('a stop before the start gives the place and the server back', function (): void {
+    threadRunner('runner-1');
+    $thread = newThread();
+    takesPlace($thread);
+    TaskRun::factory()->create(['thread_id' => $thread->id, 'turn_state' => TurnState::Pending]);
+
+    app(ThreadTurns::class)->stop($thread);
+
+    expect($thread->refresh()->sandbox_host)->toBeNull()->and($thread->place_taken_at)->toBeNull();
+});
+
+test('the line does not move a thread whose sandbox starts, although its runner drains or hangs', function (Closure $lose): void {
+    $runner = threadRunner('runner-1');
+    $thread = newThread(['blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => now()]);
+    $during = null;
+    whileItStarts(function (Thread $starting) use ($lose, $runner, &$during): void {
+        $lose($runner);
+        app(WaitingPlace::class)->handOut();
+        $during = $starting->fresh();
+    });
+
+    expect(app(ThreadSandbox::class)->ensureAwake($thread)->ready)->toBeTrue()
+        ->and($during->sandbox_host)->toBe('runner-1')
+        ->and($thread->fresh()->sandbox_host)->toBe('runner-1');
+})->with([
+    'drains' => [fn (SandboxServer $runner) => $runner->update(['state' => 'draining'])],
+    'hangs' => [fn () => app(SandboxServers::class)->pause('runner-1')],
+]);
+
+test('the line moves a place whose start did not begin when its runner drains', function (): void {
+    $runner = threadRunner('runner-1');
+    $thread = newThread(['blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => now()]);
+    takesPlace($thread);
+    $runner->update(['state' => 'draining']);
+
+    app(WaitingPlace::class)->handOut();
+
+    expect($thread->refresh()->sandbox_host)->toBe('local');
+});
+
+test('a thread that got its sandbox after it was read keeps the server of that sandbox', function (): void {
+    threadRunner('runner-1');
+    $stale = newThread();
+    Thread::query()->whereKey($stale->id)->update(['sandbox_host' => 'runner-9', 'sandbox_container' => 'yak-thread-1', 'sandbox_state' => ThreadSandboxState::Stopped]);
+
+    expect(takesPlace($stale))->toBeTrue()->and($stale->fresh()->sandbox_host)->toBe('runner-9');
+});
+
+test('the line gives nothing to a thread that stopped waiting after the line was read', function (array $change): void {
+    threadRunner('runner-1');
+    $stale = newThread(['blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => now()]);
+    Thread::query()->whereKey($stale->id)->update($change);
+    $line = Mockery::mock(WaitingPlace::class, [app(SandboxCapacity::class), app(ThreadActions::class)])->makePartial();
+    $line->shouldReceive('line')->andReturn(collect([$stale]), collect());
+
+    $line->handOut();
+
+    expect($stale->fresh()->place_taken_at)->toBeNull()->and($stale->fresh()->sandbox_host)->toBeNull();
+})->with([
+    'its block went' => [['blocked_reason' => null]],
+    'it was closed' => [['status' => 'closed']],
+]);
+
+test('at the cap a sandbox stops where that frees a place, not where memory is short', function (): void {
+    config(['yak.threads.awake_cap' => 1]);
+    threadRunner('runner-1');
+    runnerReading('runner-1', availableGb: 4);
+    $onShort = idleOn('runner-1', 9);
+    $onFull = idleOn(null, 2);
+    $capacity = app(SandboxCapacity::class);
+    $thread = newThread();
+
+    expect(takesPlace($thread))->toBe(EvictionReason::GlobalCap)
+        ->and($capacity->evictionCandidate($thread, EvictionReason::GlobalCap)?->id)->toBe($onFull->id);
+
+    // Nothing to stop there, so the server that is short of memory is next.
+    $onFull->update(['sandbox_state' => ThreadSandboxState::Running]);
+    expect($capacity->evictionCandidate($thread, EvictionReason::GlobalCap)?->id)->toBe($onShort->id);
 });

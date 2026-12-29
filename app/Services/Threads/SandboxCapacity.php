@@ -17,9 +17,11 @@ use App\Services\Sandboxes\SandboxServers;
 use App\Services\Stacks\ChildAwakeLimit;
 use App\Services\Threads\Contracts\SandboxManager;
 use Closure;
+use Illuminate\Cache\Lock;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Decides whether another sandbox may wake, on which server, and which paused
@@ -75,21 +77,75 @@ class SandboxCapacity
     /**
      * Takes a place for a sandbox that is about to start, and writes its server in the same step, so two starts never get
      * the same place. Returns true, or false when the parent of a first start allows no more, or the reason why another
-     * sandbox must stop first.
+     * sandbox must stop first. Only the process that starts the sandbox calls this; the line uses {@see givePlace()}.
      */
     public function takePlace(Thread $thread): EvictionReason|bool
     {
-        return Cache::lock('sandbox-places', 30)->block(20, function () use ($thread): EvictionReason|bool {
-            if (! app(ChildAwakeLimit::class)->allows($thread)) {
-                return false;
+        return $this->locked($thread, fn (): EvictionReason|bool => $this->placeOnServer($thread));
+    }
+
+    /**
+     * Gives a place to a thread in the line, which then waits no more. False when there is none for it, when it stopped
+     * waiting, or when its sandbox starts right now: the process that starts it asks for the place itself.
+     */
+    public function givePlace(Thread $waiting): bool
+    {
+        return $this->locked($waiting, fn (): bool => $waiting->isOpen()
+            && $waiting->blocked_reason === ThreadBlockReason::WaitingForSandbox
+            && ! self::isStarting($waiting)
+            && $this->placeOnServer($waiting, ['blocked_reason' => null]) === true);
+    }
+
+    /**
+     * Whether a process makes or starts the sandbox of the thread now. The first lock is the one of ThreadSandbox; a
+     * sub-thread that copies its parent runs under the second one, of ChildSpawner.
+     */
+    private static function isStarting(Thread $thread): bool
+    {
+        foreach (["thread-sandbox:{$thread->id}", "child-start:{$thread->id}"] as $name) {
+            $lock = Cache::lock($name);
+
+            if ($lock instanceof Lock && $lock->isLocked()) {
+                return true;
             }
+        }
 
-            $server = $this->serverWithRoom($thread);
+        return false;
+    }
 
-            return $server instanceof EvictionReason
-                ? $server
-                : $thread->forceFill(['sandbox_host' => $server, 'place_taken_at' => now()])->save();
-        });
+    /**
+     * Runs the step with the thread as it is now. The row stays locked until the step has written, so a turn that ends at
+     * the same moment cannot clear the server in between.
+     *
+     * @template TResult
+     *
+     * @param  Closure(): TResult  $step
+     * @return TResult
+     */
+    private function locked(Thread $thread, Closure $step): mixed
+    {
+        return Cache::lock('sandbox-places', 30)->block(20, fn (): mixed => DB::transaction(function () use ($thread, $step): mixed {
+            Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->lockForUpdate()->value('id');
+            $thread->refresh();
+
+            return $step();
+        }));
+    }
+
+    /** @param  array<string, mixed>  $with  written in the same step */
+    private function placeOnServer(Thread $thread, array $with = []): EvictionReason|bool
+    {
+        if (! app(ChildAwakeLimit::class)->allows($thread)) {
+            return false;
+        }
+
+        $server = $this->serverWithRoom($thread);
+
+        if ($server instanceof EvictionReason) {
+            return $server;
+        }
+
+        return $thread->forceFill(['sandbox_host' => $server, 'place_taken_at' => now(), ...$with])->save();
     }
 
     /** The start is over: a sandbox that runs counts by itself, and one that failed needs no place. */
@@ -98,7 +154,19 @@ class SandboxCapacity
         self::withoutPlace($thread)->save();
     }
 
-    /** The thread gives its place up, and its server too unless a container of it is there. The caller saves the thread. */
+    /**
+     * A turn ended, so the place that was kept for it goes. While its sandbox starts the place belongs to that start, which
+     * gives it back itself. The caller saves the thread.
+     */
+    public static function withoutKeptPlace(Thread $thread): Thread
+    {
+        return self::isStarting($thread) ? $thread : self::withoutPlace($thread);
+    }
+
+    /**
+     * The thread gives its place up, and its server too unless a container of it is there. Only for the process that starts
+     * the sandbox. The caller saves the thread.
+     */
     public static function withoutPlace(Thread $thread): Thread
     {
         return $thread->forceFill(['place_taken_at' => null, ...($thread->isBoundToServer() ? [] : ['sandbox_host' => null])]);
@@ -274,12 +342,31 @@ class SandboxCapacity
      */
     public function evictionCandidate(Thread $thread, EvictionReason $reason, ?string $server = null): ?Thread
     {
-        $servers = match (true) {
-            $server !== null => [$server],
-            $reason === EvictionReason::MemoryFloor => $this->serversShortOfMemory($thread),
-            $reason === EvictionReason::GlobalCap => app(SandboxPlacement::class)->serversFor($thread),
-            default => null,
-        };
+        if ($server !== null) {
+            return $this->oldestIdle($thread, $reason, [$server], isKnownToAnswer: true);
+        }
+
+        if ($reason === EvictionReason::MemoryFloor) {
+            return $this->oldestIdle($thread, $reason, $this->serversShortOfMemory($thread));
+        }
+
+        if ($reason !== EvictionReason::GlobalCap) {
+            return $this->oldestIdle($thread, $reason);
+        }
+
+        // A stop on a server that is short of memory frees no usable place, so such a server comes last.
+        $servers = app(SandboxPlacement::class)->serversFor($thread);
+        $short = array_values(array_filter($servers, $this->ramBelowFloor(...)));
+
+        return $this->oldestIdle($thread, $reason, array_values(array_diff($servers, $short))) ?? $this->oldestIdle($thread, $reason, $short);
+    }
+
+    /**
+     * @param  list<string>|null  $servers  null looks at every server
+     * @param  bool  $isKnownToAnswer  the caller asked the servers already
+     */
+    private function oldestIdle(Thread $thread, EvictionReason $reason, ?array $servers = null, bool $isKnownToAnswer = false): ?Thread
+    {
         $cutoff = now()->subMinutes((int) config('yak.threads.eviction_grace_minutes'));
         $ownerUserId = $thread->effectiveOwnerUserId();
 
@@ -295,8 +382,8 @@ class SandboxCapacity
             ->select('threads.*')
             ->get();
 
-        // The sweep names a server that it knows to answer. Nothing can be stopped on one that does not.
-        return $candidates->first(fn (Thread $candidate): bool => ($server !== null || $this->answers($candidate->sandboxServer()))
+        // Nothing can be stopped on a server that does not answer.
+        return $candidates->first(fn (Thread $candidate): bool => ($isKnownToAnswer || $this->answers($candidate->sandboxServer()))
             && ! $candidate->isSandboxBusy()
             && ! $candidate->sharesParentSandbox());
     }
