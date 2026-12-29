@@ -70,7 +70,7 @@ it('keeps the card on the server, versions it, and keeps answers when steps come
     expect($card->steps[0]['answer'])->toMatchArray(['choices' => ['Stream it'], 'byName' => 'Jane Cooper'])
         ->and($card->steps[1]['removedReason'])->toBe('Deep review withdrew this finding.')
         ->and($card->currentSteps())->toHaveCount(2)
-        ->and($card->version)->toBeGreaterThanOrEqual(3)
+        ->and($card->version)->toBe(4)
         ->and(fn () => $this->cards->answer($card, $this->jane, ['s2' => ['choices' => ['Leave it']]]))
         ->toThrow(ThreadActionRefused::class, 'That question is no longer asked: Deep review withdrew this finding.');
 });

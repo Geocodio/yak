@@ -29,7 +29,9 @@ function teammateThreadOn214(array $attributes = []): PrTeammateReviewThread
 it('takes a teammate thread only from a permitted person, never a bot, and leaves out what others wrote in it', function (): void {
     User::factory()->create(['github_login' => 'priya-shah', 'github_id' => 7001]);
     teammateThreadOn214(['author_login' => 'priya-shah']);
-    teammateThreadOn214(['author_login' => 'priya-shah', 'author_github_id' => 7001, 'comments' => [['id' => 1, 'authorId' => 7001, 'authorType' => 'Bot', 'author' => 'priya-shah', 'body' => 'x', 'url' => null, 'createdAt' => null]]]);
+    // The bot has a linked account, so only its type keeps it out.
+    User::factory()->create(['github_login' => 'helper', 'github_id' => 7002]);
+    teammateThreadOn214(['author_login' => 'helper', 'author_github_id' => 7002, 'comments' => [['id' => 1, 'authorId' => 7002, 'authorType' => 'Bot', 'author' => 'helper', 'body' => 'x', 'url' => null, 'createdAt' => null]]]);
     teammateThreadOn214(['author_login' => 'priya-shah', 'author_github_id' => 9999]);
     $items = app(ReviewAddressItems::class);
 

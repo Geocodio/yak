@@ -247,6 +247,8 @@ it('counts no pushed commits as review fixes when a person may have spoken or th
     };
 
     $variants = [
+        // The control: with nothing in the way the commits do count.
+        'nothing in the way' => fn () => null,
         'a person steered' => fn () => $message(['author_user_id' => $this->jane->id]),
         'a prompt that is not Yak\'s own' => fn () => ThreadTurnMessage::query()->where('task_run_id', $this->run->id)->where('kind', TurnMessageKind::Prompt)->update(['source' => 'slack']),
         'a thread comment came along' => fn () => $comment(),
@@ -269,7 +271,7 @@ it('counts no pushed commits as review fixes when a person may have spoken or th
 
             finishFixTurn($this);
 
-            expect(pushedByFixTurn())->toBeNull($name);
+            expect(pushedByFixTurn())->toBe($name === 'nothing in the way' ? [FIX_TURN_AFTER] : null, $name);
         });
     }
 });
