@@ -9,6 +9,7 @@ use App\Models\ReviewAddressItem;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Services\Threads\Reviews\ReviewReplyBody;
+use App\Services\Threads\Reviews\WontFixFinding;
 use App\Services\Threads\ThreadPageRevision;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -42,20 +43,8 @@ class DismissReviewItemJob implements ShouldQueue
 
         $installationId = (int) config('yak.channels.github.installation_id');
         $repoFullName = Repository::githubNameFor($item->repo);
-        $earlier = PrReviewFinding::query()->with('comment')->findMany(PrReviewFinding::earlierIds($finding->id, PrReviewFinding::repeatsOf($item->pr_url)))
-            ->filter(fn (PrReviewFinding $earlier): bool => $earlier->isOpen());
-        $commentIds = array_values($earlier->map(fn (PrReviewFinding $earlier): ?int => $earlier->comment?->github_comment_id)->filter()->map(fn (mixed $id): int => (int) $id)->all());
         $sha = ThreadRepository::query()->where('thread_id', $item->thread_id)->where('pull_request_url', $item->pr_url)->value('pull_request_head_sha');
-
-        // The pressed finding closes last: while it is open, the page shows the problem once.
-        foreach ([...$earlier, $finding] as $settled) {
-            $content = $sha === null ? null : rescue(fn (): ?string => $github->getFileContents($installationId, $repoFullName, $settled->file_path, (string) $sha), null, false);
-            $content === null ? $settled->update(['resolution_status' => PrReviewFinding::STATUS_WONT_FIX]) : $settled->markWontFix($content);
-            // An open comment holds Yak's approval, also when the file could not be read.
-            $settled->comment?->update(['resolution_status' => PrReviewFinding::STATUS_WONT_FIX]);
-        }
-
-        $github->resolveReviewThreadsOf($installationId, $repoFullName, $item->pr_number, $commentIds);
+        app(WontFixFinding::class)->close($finding, $installationId, $repoFullName, $sha);
         $comment = $finding->comment;
 
         if ($comment === null || $item->reply_status === 'posted') {
