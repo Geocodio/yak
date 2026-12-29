@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\RecordPullRequestOutcome;
+use App\DataTransferObjects\YakToolCall;
 use App\Enums\QueuePauseReason;
 use App\Enums\RepositoryRole;
 use App\Enums\SteeringMode;
@@ -20,6 +21,7 @@ use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnRequester;
 use App\Services\Threads\UnpushedCommits;
+use App\Services\Threads\YakToolRouter;
 use Illuminate\Support\Facades\Queue;
 
 require_once __DIR__ . '/../../Support/RecapHelpers.php';
@@ -205,6 +207,29 @@ it('waits when somebody writes into the running turn after the merge', function 
 
     expect($turn->refresh()->turn_state)->toBe(TurnState::Completed)
         ->and(($this->lastTurn)()->id)->toBe($turn->id)->and(($this->lines)())->toBe([]);
+});
+
+it('starts nothing after the person chose to close the thread, also when the running turn then names more work', function () {
+    $this->mock(UnpushedCommits::class)->shouldReceive('pushAfterTurn');
+    $turn = recapAsk($this->thread, $this->priya, 'Check the page');
+    ($this->merge)(($this->pullRequest)(7, ['merge_keeps_open' => false, 'merged_by_user_id' => $this->priya->id]));
+    app(YakToolRouter::class)->handle($this->thread->refresh(), new YakToolCall('c1', 'set_remaining_work', ['text' => 'the invite email']));
+
+    finishRecapTurn($this->thread, $turn, 'It works.');
+
+    expect($this->thread->refresh()->isOpen())->toBeTrue()
+        ->and(($this->lastTurn)()->id)->toBe($turn->id)
+        ->and(($this->lines)())->toBe([]);
+});
+
+it('starts nothing for a merge of an earlier release, which promised to wait for a message', function () {
+    $child = Thread::factory()->child($this->thread)->create();
+    ($this->pullRequest)(7, ['merge_keeps_open' => true, 'pull_request_state' => 'merged', 'pull_request_closed_at' => now()]);
+    $before = ($this->turns)();
+
+    app(MergeContinuation::class)->start($child);
+
+    expect(($this->turns)())->toBe($before)->and(($this->lines)())->toBe([]);
 });
 
 it('waits for a person when the turn that ran at the merge fails', function () {

@@ -44,7 +44,8 @@ class ThreadFamilyWork
     }
 
     /**
-     * Work that the agent names now is newer than a choice to close at an earlier merge. The choice for a pull request
+     * Work that the agent names now is newer than a choice to close at an earlier merge, so the thread stays open. It waits
+     * for a message, because the person did not choose to go on. The choice for a pull request
      * that is not merged yet stays: the person makes it with the merge that is under way.
      */
     public function forgetChoicesToClose(Thread $thread): void
@@ -53,7 +54,7 @@ class ThreadFamilyWork
             ->whereIn('thread_id', $this->family($thread)->pluck('id'))
             ->where('pull_request_state', 'merged')
             ->where('merge_keeps_open', false)
-            ->update(['merge_keeps_open' => null]);
+            ->update(['merge_keeps_open' => null, 'merge_waits_for_message' => true]);
     }
 
     /**
