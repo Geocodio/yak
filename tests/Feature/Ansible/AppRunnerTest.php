@@ -109,34 +109,45 @@ it('tells the app about the runners that have a certificate, and about no others
     'none with a certificate' => [['runner-1', 'true'], [], []],
 ])->skip($withoutAnsible, 'ansible-playbook is not installed');
 
-it('stores only one certificate of what a runner returns', function (Closure $content, bool $isStored) use ($role, $ansible, $unprivileged, $certificate) {
+it('stores only one certificate of what a runner returns', function () use ($role, $ansible, $unprivileged, $certificate) {
     $tasks = collect($unprivileged(Yaml::parseFile($role('incus/tasks/runner.yml'))))->keyBy('name')->only([
         'Check the Incus certificate of the runner',
         'Encode the Incus certificate of the runner again',
         'Store the Incus certificate of the runner on the main server',
     ])->values()->all();
     $pem = $certificate();
+    // A certificate that OpenSSL reads and that is too large only for its many names.
+    $names = implode(',', array_map(fn (int $number): string => "DNS:host-{$number}.example", range(1, 500)));
+    $oversized = Process::run(['openssl', 'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '1', '-subj', '/CN=runner', '-addext', "subjectAltName={$names}", '-keyout', '/dev/null'])->output();
+    expect($oversized)->toStartWith('-----BEGIN CERTIFICATE-----');
 
-    $vars = ['incus_server_certificate' => ['content' => base64_encode($content($pem))]];
+    // One host of one run for each answer of a runner: a refused answer stops only its own host.
+    $answers = [
+        'good' => $pem,
+        'two-certificates' => $pem . $pem,
+        'key-behind-it' => "{$pem}-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n",
+        'text-before-it' => "remotes:\n{$pem}",
+        'no-certificate-inside' => "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n",
+        'too-large' => $oversized,
+    ];
+    $hosts = array_map(fn (string $answer): array => ['incus_server_certificate' => ['content' => base64_encode($answer)]], $answers);
 
-    $ansible([], $tasks, $vars, function (string $dir, Closure $run) use ($pem, $isStored) {
+    $ansible([], $tasks, [], function (string $dir, Closure $run) use ($pem, $hosts) {
+        $inventory = Yaml::parseFile("{$dir}/hosts.yml");
+        $inventory['all']['hosts'] = $hosts;
+        File::put("{$dir}/hosts.yml", Yaml::dump($inventory, 8));
+        File::put("{$dir}/play.yml", str_replace('hosts: yak', 'hosts: all', File::get("{$dir}/play.yml")));
+
         $result = $run();
-        $stored = "{$dir}/client/servercerts/yak.crt";
 
-        expect($result->successful())->toBe($isStored, $result->output())
-            ->and(File::exists($stored))->toBe($isStored);
-        if ($isStored) {
-            expect(File::get($stored))->toBe($pem);
+        expect($result->successful())->toBeFalse($result->output())
+            ->and(collect(File::files("{$dir}/client/servercerts"))->map->getFilename()->all())->toBe(['good.crt'])
+            ->and(File::get("{$dir}/client/servercerts/good.crt"))->toBe($pem);
+        foreach (array_keys($hosts) as $host) {
+            expect($result->output())->toMatch('/^' . $host . ' +:.* failed=' . ($host === 'good' ? 0 : 1) . ' /m');
         }
     });
-})->with([
-    'the certificate' => [fn (string $pem) => $pem, true],
-    'two certificates' => [fn (string $pem) => $pem . $pem, false],
-    'a key behind it' => [fn (string $pem) => "{$pem}-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n", false],
-    'text before it' => [fn (string $pem) => "remotes:\n{$pem}", false],
-    'no certificate inside' => [fn () => "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n", false],
-    'too large' => [fn () => "-----BEGIN CERTIFICATE-----\n" . str_repeat('A', 9000) . "\n-----END CERTIFICATE-----\n", false],
-])->skip($withoutAnsible, 'ansible-playbook is not installed');
+})->skip($withoutAnsible, 'ansible-playbook is not installed');
 
 it('leaves a deploy without runners as it was', function () use ($role, $ansible) {
     $tasks = collect(Yaml::parseFile($role('yak-container/tasks/main.yml')))->flatMap(fn (array $task): array => [$task, ...($task['block'] ?? [])]);

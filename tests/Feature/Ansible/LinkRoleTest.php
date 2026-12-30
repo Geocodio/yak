@@ -121,7 +121,8 @@ it('renders the config of the main server and of a runner', function (int $count
         $config = file_get_contents("{$dir}/yak.conf");
 
         expect($config)->toContain("Address = 10.90.0.1/32\n", "ListenPort = 51820\n", "MTU = 1420\n", "Table = off\n")
-            ->not->toContain('PrivateKey', 'PersistentKeepalive')
+            ->not->toContain('PrivateKey')
+            ->not->toContain('PersistentKeepalive')
             ->and(substr_count($config, '[Peer]'))->toBe($count);
 
         foreach ($runners as $i => $runner) {
@@ -134,7 +135,7 @@ it('renders the config of the main server and of a runner', function (int $count
             ->toContain("iifname \"wg-yak\" ct state established,related accept\n        iifname \"wg-yak\" drop\n")
             ->not->toContain('flush');
     });
-})->with([0, 1, 2])->skip($withoutAnsible, 'ansible-playbook is not installed');
+})->with(['without runners' => 0, 'two runners' => 2])->skip($withoutAnsible, 'ansible-playbook is not installed');
 
 it('names the sandbox network of a runner to the link script, and none on the main server', function () use ($ansible, $local, $rolePath) {
     $vars = $local() + ['yak_link_own_address' => '10.90.0.1', 'yak_link_peers' => []];
@@ -377,7 +378,9 @@ it('lets the link of the main server start only with its firewall, and that of a
         expect(file_get_contents("{$dir}/yak.service"))
             ->toContain("Requires=yak-link-firewall.service\nAfter=yak-link-firewall.service\n", "ExecReload=/usr/local/sbin/yak-link reload %i\n")
             ->and(file_get_contents("{$dir}/runner-1.service"))
-            ->not->toContain('Requires=', 'After=', 'yak-link-firewall')
+            ->not->toContain('Requires=')
+            ->not->toContain('After=')
+            ->not->toContain('yak-link-firewall')
             ->toContain("ExecReload=/usr/local/sbin/yak-link reload %i 10.101.0.0/24\n");
     });
 })->skip($withoutAnsible, 'ansible-playbook is not installed');

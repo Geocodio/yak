@@ -57,6 +57,12 @@ $run = function (string $host, array $tasks, array $vars, array $stubs = []): ar
 };
 
 $render = function (string $host, array $runners) use ($run, $role): array {
+    static $rendered = [];
+    $case = $host . ' ' . implode(' ', $runners);
+    if (isset($rendered[$case])) {
+        return $rendered[$case];
+    }
+
     $result = $run($host, array_map(fn (string $name): array => [
         'ansible.builtin.template' => ['src' => $role("templates/{$name}.j2"), 'dest' => "{{ out }}/{$name}"],
     ], ['broker.env', 'yak-broker.service']), [
@@ -67,7 +73,7 @@ $render = function (string $host, array $runners) use ($run, $role): array {
 
     expect($result['ok'])->toBeTrue($result['output']);
 
-    return $result['files'];
+    return $rendered[$case] = $result['files'];
 };
 
 $mainEnv = "YAK_BROKER_REDIS_ADDR=127.0.0.1:6379\nYAK_BROKER_REDIS_PASSWORD=main-secret\n"
