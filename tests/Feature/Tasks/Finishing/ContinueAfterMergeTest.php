@@ -26,6 +26,7 @@ use App\Services\Connections\ConnectionReadyTurn;
 use App\Services\ThreadBuilder;
 use App\Services\Threads\PullRequests\MergeContinuation;
 use App\Services\Threads\QueuedMessageRunner;
+use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnRequester;
 use App\Services\Threads\UnpushedCommits;
 use App\Services\Threads\YakToolRouter;
@@ -119,8 +120,8 @@ it('goes on after a merge on GitHub, with the accounts of the person who merged 
     'no Yak account' => ['stranger', false],
 ]);
 
-it('works for the person whose waiting merge chose to go on, never for one who only merged or chose for the work of others', function (string $armedBy, ?string $mergedInYakBy, string $login, bool $isInTheirName) {
-    $row = ($this->pullRequest)(7, $mergedInYakBy === null ? [] : ['merged_by_user_id' => $this->{$mergedInYakBy}->id, 'merge_keeps_open' => true]);
+it('works for the person whose waiting merge chose to go on, never for one who only merged or chose for the work of others', function (string $armedBy, ?string $mergedInYakBy, string $login, bool $isInTheirName, ?bool $choiceInYak = true) {
+    $row = ($this->pullRequest)(7, $mergedInYakBy === null ? [] : ['merged_by_user_id' => $this->{$mergedInYakBy}->id, 'merge_keeps_open' => $choiceInYak]);
     ArmedMerge::factory()->create(['thread_id' => $this->thread->id, 'thread_repository_id' => $row->id, 'user_id' => $this->{$armedBy}->id, 'keeps_open' => true]);
     $before = ($this->turns)();
 
@@ -132,6 +133,7 @@ it('works for the person whose waiting merge chose to go on, never for one who o
     'the last request was theirs' => ['priya', null, 'jonas', true],
     'somebody else asked later' => ['jonas', null, 'priya-n', false],
     'chosen by one, merged in Yak by another' => ['priya', 'jonas', 'jonas', false],
+    'chosen by one, merged in Yak by another without a choice' => ['priya', 'jonas', 'jonas', false, null],
 ]);
 
 it('lends accounts only while nothing that others wrote reached the thread', function (Closure $happens, bool $mayContinue) {
@@ -152,6 +154,7 @@ it('lends accounts only while nothing that others wrote reached the thread', fun
     'notes folded into a follow-up task' => [fn ($test) => tasksG7Asked($test->thread, $test->priya, ['source' => 'steering']), false],
     'the alert that started the thread' => [fn ($test) => $test->thread->headTask()->forceFill(['source' => 'ci-failure'])->save(), false],
     'a note of Yak that reached a turn' => [fn ($test) => ThreadTurnMessage::factory()->steer()->create(['task_run_id' => ($test->lastTurn)()->id, 'source' => 'system', 'text' => 'Somebody commented.']), false],
+    'a note of Yak in front of a request' => [fn ($test) => tasksG7Asked($test->thread, $test->priya, ['yak_notes' => ['Somebody commented.']]), false],
     'a note of Yak that waits' => [fn ($test) => PendingSteeringMessage::query()->create(['root_task_id' => $test->thread->tasks()->value('id'), 'source' => 'system', 'text' => 'Somebody commented.', 'mode' => SteeringMode::Queue]), false],
     'a comment in a sub-thread' => [fn ($test) => ThreadComment::factory()->create(['thread_id' => Thread::factory()->child($test->thread)->create()->id, 'author_user_id' => $test->jonas->id]), false],
     'an event on the pull request of a sub-thread' => [function ($test): void {
@@ -208,6 +211,24 @@ it('goes on after the merge unless a person wrote in the thread since, or Yak al
     'a note of failed checks' => [['source' => 'ci'], 5, true],
     'the turn that already went on' => [['source' => 'ci', 'send_key' => 'merge key'], -5, false],
 ]);
+
+it('goes on after a message that waited since before the merge', function () {
+    // The end of the turn pushes from the sandbox, which has its own tests.
+    $this->mock(UnpushedCommits::class)->shouldReceive('pushAfterTurn');
+    $turn = recapAsk($this->thread, $this->priya, 'Check the page');
+    $row = ($this->pullRequest)(7);
+    $this->travel(5)->seconds();
+    app(ThreadTurns::class)->steer($this->thread, 'Fix the title too', $this->priya, null, source: 'thread', isQueueOnly: true);
+    ($this->merge)($row);
+
+    finishRecapTurn($this->thread, $turn, 'It works.');
+    $message = ($this->lastTurn)();
+    expect($message->prompt)->toContain('Fix the title too');
+    finishRecapTurn($this->thread, $message, 'The title is right.');
+
+    expect(($this->lastTurn)()->id)->toBeGreaterThan($message->id)
+        ->and(($this->lines)())->toHaveCount(1);
+});
 
 it('goes on although Claude answered a background agent after the merge', function () {
     ($this->pullRequest)(7, ['pull_request_state' => 'merged', 'pull_request_closed_at' => now()]);

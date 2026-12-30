@@ -120,6 +120,9 @@ it('leaves the forwarded variables and the task key out for a public repository'
     expect(tasksG5System(['external_id' => 'ABC-12345678', 'repo' => 'acme-widgets'], new Thread))
         ->toContain('COMMIT FORMAT')
         ->not->toContain('ABC-12345678');
+
+    Repository::factory()->create(['slug' => 'acme-private']);
+    expect(tasksG5System(['external_id' => 'ABC-12345678', 'repo' => 'acme-private'], new Thread))->toContain('`[ABC-12345678] Short description`');
 });
 
 it('keeps the task key, the channel rules and the installation sections out of a thread with public repo limits', function () {

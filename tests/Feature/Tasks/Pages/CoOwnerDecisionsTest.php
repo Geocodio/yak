@@ -75,17 +75,17 @@ it('takes a decision from the thread', function (string $verb, string $sentence,
     ['withdraw', 'Withdrawn. The branch was deleted.', CoOwnerRequestStatus::Withdrawn, true],
 ]);
 
-it('refuses a decision that the person may not take or that GitHub refuses', function (string $verb, string $role, int $pullStatus, array $result) {
+it('refuses a decision that the person may not take or that GitHub refuses', function (string $verb, string $role, int $pullStatus, array $result, string $message = '') {
     tasksG6FakeCoOwnerGitHub($role, $pullStatus);
 
     $this->post(route("threads.co-owner.{$verb}", $this->task->thread))->assertRedirect();
 
-    expect(tasksG6DecisionRun($verb))->status->toBe('failed')->result->toMatchArray($result)
+    expect(tasksG6DecisionRun($verb))->status->toBe('failed')->result->toMatchArray($result)->message->toContain($message)
         ->and($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Pending);
 })->with([
     'no write access' => ['approve', 'read', 200, ['reason' => 'no_write_access']],
     'withdrawal by someone else' => ['withdraw', 'write', 200, ['reason' => 'not_requester']],
-    'GitHub error' => ['approve', 'write', 422, ['reason' => 'github_failed', 'status' => 422]],
+    'GitHub error' => ['approve', 'write', 422, ['reason' => 'github_failed', 'status' => 422], '422'],
 ]);
 
 it('refuses a decision on a request that is already resolved', function () {

@@ -125,6 +125,12 @@ it('pushes nothing for a held family, whichever path works on the files in the s
         'removal' => fn () => app(ThreadSandbox::class)->destroy($thread),
         'close by a person' => fn () => app(ThreadCloser::class)->close($thread, 'manual'),
     ] as $path => $work) {
+        // An earlier path stops the sandbox and records the hold, which would let a later one return early.
+        if ($git->state($thread) === ThreadSandboxState::Stopped) {
+            $git->start($thread);
+        }
+
+        $thread->forceFill(['sandbox_state' => ThreadSandboxState::Running, 'unpushed_commits_error' => null])->save();
         $work();
 
         expect([$path => tasksG7Branches($git)])->toBe([$path => ['main']]);

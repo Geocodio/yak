@@ -92,13 +92,15 @@ it('pushes a sub-thread before its sandbox goes, and counts a repository without
     $collaborators = fakeAfterTurnCollaborators();
     [, $run] = tasksG7SubThreadTurn(['ci_system' => 'none']);
     $pushesWhenRemoved = null;
-    $collaborators['sandbox']->shouldReceive('destroy')->once()->andReturnUsing(function () use (&$pushesWhenRemoved, $collaborators): void {
+    $resultsWhenRemoved = null;
+    $collaborators['sandbox']->shouldReceive('destroy')->once()->andReturnUsing(function () use (&$pushesWhenRemoved, &$resultsWhenRemoved, $collaborators): void {
+        $resultsWhenRemoved = Queue::pushed(ProcessCIResultJob::class)->count();
         $pushesWhenRemoved = count($collaborators['shell']->commandsMatching('git push origin yak/main-fix/docs'));
     });
 
     runFinisher($run, FinishRunYakTurnJob::class);
 
-    expect($pushesWhenRemoved)->toBe(1);
+    expect([$pushesWhenRemoved, $resultsWhenRemoved])->toBe([1, 1]);
     Queue::assertPushed(ProcessCIResultJob::class, fn (ProcessCIResultJob $job): bool => $job->passed === true);
 });
 

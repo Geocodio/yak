@@ -22,7 +22,7 @@ function tasksG5PushPrompt(array $access, int $people = 1, bool $doesLastLackAcc
     $users = User::factory()->count($people)->create();
 
     foreach ($users as $user) {
-        $task = YakTask::factory()->pending()->create(['thread_id' => $thread->id, 'author_user_id' => $user->id, 'started_by_user_id' => $user->id, 'source' => 'dashboard']);
+        $tasks[] = YakTask::factory()->pending()->create(['thread_id' => $thread->id, 'author_user_id' => $user->id, 'started_by_user_id' => $user->id, 'source' => 'dashboard']);
     }
 
     $thread->forceFill($threadAttributes)->save();
@@ -46,7 +46,8 @@ function tasksG5PushPrompt(array $access, int $people = 1, bool $doesLastLackAcc
         $later();
     }
 
-    return YakPromptBuilder::systemPrompt($task, thread: $thread);
+    // The first person's task: the check of who started a task must not answer for the other people.
+    return YakPromptBuilder::systemPrompt($tasks[0], thread: $thread);
 }
 
 it('lets people who all have write access ask for a default branch or tag push', function () {
