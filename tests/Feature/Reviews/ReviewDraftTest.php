@@ -170,6 +170,7 @@ it('takes an earlier review for no proof that a refused one was sent', function 
 it('keeps what the person writes while the review goes out', function (): void {
     writeComment('all', 'Goes out');
     writeComment('pr:1', 'Old words');
+    writeComment('pr:3', 'Goes out too');
     $this->github->during = function (string $mutation): void {
         if ($mutation === 'addPullRequestReview') {
             ReviewDraftComment::query()->where('body', 'Old words')->update(['body' => 'New words']);
@@ -178,7 +179,7 @@ it('keeps what the person writes while the review goes out', function (): void {
     };
 
     expect(sendReview('COMMENT')['status'])->toBe('done')
-        ->and($this->github->sent[0]['body'])->toContain('Goes out', 'Old words')->not->toContain('Too late')
+        ->and($this->github->sent[0]['body'])->toContain('Goes out', 'Old words', 'Goes out too')->not->toContain('Too late')
         ->and(array_column(reviewDraft()['draft']['comments'], 'body'))->toBe(['New words', 'Too late']);
 });
 
