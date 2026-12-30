@@ -62,9 +62,12 @@ it('lists the whole sandbox from the root and marks system folders read only', f
 it('passes hostile names to the shell as plain text', function () {
     $name = "a b' \$(touch hacked) \"c\".txt";
     $this->disk->write("workspace/{$name}", 'safe');
+    $folder = 'd $(touch hacked) e';
+    $this->disk->write("workspace/{$folder}/inside.txt", 'x');
 
     expect($this->files->read($this->thread, FileScope::Repository, $name)->content)->toBe('safe')
-        ->and($this->files->listFolder($this->thread, FileScope::Repository, '')->entries[0]->name)->toBe($name)
+        ->and($this->files->listFolder($this->thread, FileScope::Repository, '')->entries[1]->name)->toBe($name)
+        ->and($this->files->listFolder($this->thread, FileScope::Repository, $folder)->entries[0]->name)->toBe('inside.txt')
         ->and(file_exists("{$this->disk->root}/hacked"))->toBeFalse()
         ->and(file_exists("{$this->disk->workspace}/hacked"))->toBeFalse();
 });
