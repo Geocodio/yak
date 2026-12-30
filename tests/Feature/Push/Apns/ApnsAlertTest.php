@@ -1,7 +1,6 @@
 <?php
 
 use App\Enums\TaskStatus;
-use App\Enums\ThreadStatus;
 use App\Events\TurnCompleted;
 use App\Jobs\Push\SendApnsAlertJob;
 use App\Models\ClaudeAccount;
@@ -48,7 +47,6 @@ function pushedBody(): array
 
 function askQuestion(Thread $thread, User $user): void
 {
-    $thread->update(['status' => ThreadStatus::Closed]);
     YakTask::factory()->create([
         'thread_id' => $thread->id,
         'status' => TaskStatus::AwaitingClarification,
