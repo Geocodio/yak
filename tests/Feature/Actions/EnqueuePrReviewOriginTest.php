@@ -90,7 +90,7 @@ it('does not review a bot pull request of a repository that counts as public', f
     $task = app(EnqueuePrReview::class)->dispatch($this->repository, $pullRequest, 'full');
 
     expect($task === null)->toBe($visibility !== 'private')
-        ->and(app(EnqueuePrReview::class)->originSkipReason($this->repository, $pullRequest))->toBe($visibility === 'private' ? null : 'a bot pull request in a public repo is not reviewed');
+        ->and(app(EnqueuePrReview::class)->originSkipReason($this->repository, $pullRequest))->toBe($visibility === 'private' ? null : 'a bot pull request in a public repo is not checked');
 })->with(['public', 'unknown', 'private']);
 
 it('does not review a bot pull request from a fork', function () {
@@ -165,7 +165,7 @@ it('tells the person on the dashboard that a fork is not reviewed', function () 
 
     $outcome = app(RequestReReview::class)($task);
 
-    expect($outcome->sentence)->toContain('pull requests from forks are not reviewed')
+    expect($outcome->sentence)->toContain('pull requests from forks are not checked')
         ->and(reviewTaskCount())->toBe(1);
 });
 

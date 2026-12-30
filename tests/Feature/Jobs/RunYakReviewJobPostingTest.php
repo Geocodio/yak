@@ -38,10 +38,10 @@ it('posts the review with the findings inside the diff as line comments', functi
         ->and($comments[0]['path'])->toBe('app/Foo.php')
         ->and($comments[0]['line'])->toBe(12)
         ->and($comments[0]['body'])->toContain('NITPICK', '```suggestion')->not->toContain('```original')
-        ->and($body)->toContain('Request a re-review', route('pr-reviews.for-pr', ['acme/widgets', 42]) . '#run-' . $world->task->public_id)
-        ->not->toContain('Nitpicks')->not->toContain('Yak will look again.')->not->toContain('Yak review policy')
+        ->and($body)->toContain('Check again', route('pr-reviews.for-pr', ['acme/widgets', 42]) . '#run-' . $world->task->public_id)
+        ->not->toContain('Nitpicks')->not->toContain('Yak will look again.')->not->toContain('Yak check policy')
         ->and($world->task->fresh()->status)->toBe(TaskStatus::Success)
-        ->and($world->task->fresh()->result_summary)->toContain('Reviewed PR #42', '1 findings')
+        ->and($world->task->fresh()->result_summary)->toContain('Checked PR #42', '1 findings')
         ->and($world->review()->github_review_id)->toBe(7001)
         ->and(PrReviewComment::sole()->severity)->toBe('consider')
         ->and(PrReviewComment::sole()->is_suggestion)->toBeTrue()
@@ -126,7 +126,7 @@ it('fails the task and tells the source when reviews are off for the repository'
         ->and($world->agent->calls)->toBe([])
         ->and($world->reviews)->toBe([]);
     Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job): bool => $job->type === NotificationType::Error
-        && $job->stop?->detail === 'Repository missing or PR review not enabled');
+        && $job->stop?->detail === 'Repository missing or Yak checks not enabled');
 });
 
 it('gives the reviewer the Linear ticket only when the pull request names one and Linear is connected', function (string $body, bool $isConnected, bool $isFetched) {
@@ -174,7 +174,7 @@ it('does not review again when no commit arrived since the last review', functio
     $world->run();
 
     expect($world->task->fresh()->status)->toBe(TaskStatus::Success)
-        ->and($world->task->fresh()->result_summary)->toBe('No new commits since the last review')
+        ->and($world->task->fresh()->result_summary)->toBe('No new commits since the last check')
         ->and($world->sandboxesCreated)->toBe(0)
         ->and($world->agent->calls)->toBe([])
         ->and($world->reviews)->toBe([]);

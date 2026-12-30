@@ -116,7 +116,7 @@ A step is code that looks for work before Claude starts. When the steps find not
 - slow jobs on the default branch, from the CI timing
 - flaky tests, from the CI logs
 - Sentry issues over the threshold of the repository
-- review feedback of the last four weeks
+- feedback on Yak's findings of the last four weeks
 - CI failures on the default branch
 - a number from a connection
 - a script of your own
@@ -205,7 +205,7 @@ Yak does five jobs for the whole team, without anybody setting them up. They are
 | Fix flaky tests | Every 2 hours, from the CI logs | One PR for the tests that failed on one commit |
 | Fix new Sentry issues | When an alert that Yak keeps in Sentry fires, and once a day for the backlog of unresolved issues. Connect Sentry on the Channels page first. | One PR for each issue, at most the daily limit per repository |
 | Repair broken previews | When a preview does not start, at most 3 times a day in a repository | A PR when the shared preview setup is broken |
-| Tune PR reviews | Mondays at 8:00 AM, from the last four weeks of review feedback | Suggested changes to the review prompts, the deep review settings and the path filters. An admin applies or dismisses each one. |
+| Tune Yak checks | Mondays at 8:00 AM, from the last four weeks of feedback on the findings | Suggested changes to the check prompts, the deep check settings and the path filters. An admin applies or dismisses each one. |
 
 An admin can turn each job off, and can change its instructions, steps and limits on its page. **Reset to Yak's version** takes those changes back. **Duplicate as a custom automation** makes a private copy that is off, for you to change. You cannot try a built-in job by hand, delete it or give it a script.
 

@@ -38,9 +38,9 @@ class DefaultBranchCi
 
     private const string CONFLICT_OUTPUT = 'CI failed on the branch, and merging the default branch into it hit a merge conflict.';
 
-    private const string NOT_REPEATED_OUTPUT = 'CI failed on the branch. The same checks pass on the default branch, the branch is up to date with it, and the failed jobs could not run again.';
+    private const string NOT_REPEATED_OUTPUT = 'CI failed on the branch. The same CI passes on the default branch, the branch is up to date with it, and the failed jobs could not run again.';
 
-    private const string FIX_ENDED_OUTPUT = 'CI failed on the branch. Yak waited for a fix of the same checks in another thread, and that fix ended without a merge.';
+    private const string FIX_ENDED_OUTPUT = 'CI failed on the branch. Yak waited for a fix of the same CI in another thread, and that fix ended without a merge.';
 
     private const array PASSING_CONCLUSIONS = ['success', 'skipped', 'neutral'];
 
@@ -203,7 +203,7 @@ class DefaultBranchCi
 
             return $comparison['branchFailing'] !== [] && array_diff($comparison['branchFailing'], $comparison['defaultFailing']) === [];
         } catch (Throwable $e) {
-            Log::channel('yak')->warning('Could not compare failing checks with the default branch', ['task_id' => $task->id, 'error' => $e->getMessage()]);
+            Log::channel('yak')->warning('Could not compare failing CI with the default branch', ['task_id' => $task->id, 'error' => $e->getMessage()]);
 
             return false;
         }
@@ -389,7 +389,7 @@ class DefaultBranchCi
         try {
             $passing = $this->checksOn($repository, $repository->default_branch)['passing'];
         } catch (Throwable $e) {
-            Log::channel('yak')->warning('Could not read the checks that branches wait for', ['repository' => $repository->slug, 'error' => $e->getMessage()]);
+            Log::channel('yak')->warning('Could not read the CI that branches wait for', ['repository' => $repository->slug, 'error' => $e->getMessage()]);
 
             return;
         }

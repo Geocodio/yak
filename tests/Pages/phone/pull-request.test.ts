@@ -169,7 +169,7 @@ test.describe('the panel of a pull request on a phone', () => {
 
         await page.keyboard.press('Escape');
         await expect(page.getByTestId('phone-pull-request-sheet')).toHaveCount(0);
-        await expect(state).toHaveText('Checks failed');
+        await expect(state).toHaveText('CI failed');
     });
 
     test('says what a review of one of several waits for', async ({ yak, page }) => {

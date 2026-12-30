@@ -71,11 +71,11 @@ export default function Review({ header, repository, docsLinks, coOwnerGate, req
     return (
         <RepositorySettingsLayout header={header} yakConfig={fetchedYakConfig} actionRuns={actionRuns} reads={[coOwnerGate, requiredChecks]} liveProps={['coOwnerGate', 'requiredChecks']} active="review" dirtySections={form.isDirty ? ['review'] : []} branch={repository.defaultBranch}>
             <SectionIntro
-                title="PR review"
+                title="Yak checks"
                 description={
                     lockedCount > 0
                         ? `${lockedCount} of 2 settings here come from .yak/config.yml. Those change through a pull request.`
-                        : 'Yak reviews pull requests opened by people and other bots.'
+                        : 'Yak checks pull requests opened by people and other bots.'
                 }
             />
 
@@ -86,8 +86,8 @@ export default function Review({ header, repository, docsLinks, coOwnerGate, req
                     <InstantToggle
                         slug={repository.slug}
                         field="pr_review_enabled"
-                        label="Review pull requests"
-                        description={isPrReviewLocked ? 'Set by review.enabled in the file.' : 'Have Yak review every open, non-draft pull request on this repo.'}
+                        label="Check pull requests"
+                        description={isPrReviewLocked ? 'Set by review.enabled in the file.' : 'Have Yak check every open, non-draft pull request on this repo.'}
                         checked={isPrReviewOn}
                         disabled={isPrReviewLocked}
                         badge={yakConfig && isPrReviewLocked ? <ConfigSourceBadge field="prReviewEnabled" config={yakConfig} fileName="config.yml" /> : undefined}
@@ -104,17 +104,17 @@ export default function Review({ header, repository, docsLinks, coOwnerGate, req
                     />
                 )}
                 {repository.prReviewEnabled && isPrReviewOn && (
-                    <SettingRow label="Review every open PR now" description="Queues a fresh review on every open, non-draft pull request.">
+                    <SettingRow label="Check every open PR now" description="Queues a fresh check on every open, non-draft pull request.">
                         <div className="flex flex-col items-end gap-2">
                             <Button
                                 data-testid="review-open-prs"
                                 pending={openPrsRun?.status === 'pending' || action.isPending('review-open-prs')}
-                                pendingLabel="Queueing reviews…"
+                                pendingLabel="Queueing checks…"
                                 onClick={() => action.run('review-open-prs', 'post', repos.reviewOpenPrs.url(repository.slug))}
                             >
-                                Review open PRs
+                                Check open PRs
                             </Button>
-                            {openPrsRun && <PendingAction run={openPrsRun} status="Listing open pull requests on GitHub and queueing reviews" />}
+                            {openPrsRun && <PendingAction run={openPrsRun} status="Listing open pull requests on GitHub and queueing checks" />}
                             {openPrsResult && (
                                 <p data-testid="review-open-prs-done" className="text-[12.5px] text-muted">
                                     {openPrsResult.message}{' '}
@@ -130,7 +130,7 @@ export default function Review({ header, repository, docsLinks, coOwnerGate, req
                 )}
                 {openPrsRun?.status === 'failed' && (
                     <JobFailure
-                        title="Could not queue the reviews"
+                        title="Could not queue the checks"
                         message={openPrsRun.message}
                         onRetry={() => action.run('review-open-prs', 'post', repos.reviewOpenPrs.url(repository.slug))}
                         isRetrying={action.isPending('review-open-prs')}
@@ -142,7 +142,7 @@ export default function Review({ header, repository, docsLinks, coOwnerGate, req
                 <Skeleton className="mb-4 h-24 w-full rounded-card" />
             ) : isPrReviewOn && yakConfig && isPathExcludesLocked ? (
                 <SettingsCard>
-                    <LockedField label="PR review path filters" field="pathExcludes" config={yakConfig} fileName="config.yml" mono propose>
+                    <LockedField label="Check path filters" field="pathExcludes" config={yakConfig} fileName="config.yml" mono propose>
                         {fileValues?.pathExcludes?.join('\n') || 'None'}
                     </LockedField>
                 </SettingsCard>
@@ -170,7 +170,7 @@ export default function Review({ header, repository, docsLinks, coOwnerGate, req
             <div className="mb-4">
                 <FetchedSection
                     fetched={requiredChecks}
-                    label={`Reading the required status checks on ${repository.defaultBranch}…`}
+                    label={`Reading the required CI on ${repository.defaultBranch}…`}
                     source="GitHub"
                     testId="required-checks-section"
                     skeleton={<Skeleton className="h-14 w-full rounded-card" />}
@@ -178,7 +178,7 @@ export default function Review({ header, repository, docsLinks, coOwnerGate, req
                 >
                     {(checks) => (
                         <div data-testid="required-checks" className="flex flex-wrap items-center gap-2 rounded-card border border-hair bg-panel-2 p-4 text-[13px]">
-                            <span className="font-medium">Required status checks on {repository.defaultBranch}</span>
+                            <span className="font-medium">Required CI on {repository.defaultBranch}</span>
                             {checks.present && checks.names.length > 0 ? (
                                 checks.names.map((name) => <Badge key={name} tone="neutral">{name}</Badge>)
                             ) : (
@@ -190,9 +190,9 @@ export default function Review({ header, repository, docsLinks, coOwnerGate, req
             </div>
 
             <SettingsCard>
-                <SettingRow label="Review prompts" description="The prompts are shared by every repository.">
+                <SettingRow label="Check prompts" description="The prompts are shared by every repository.">
                     <div className="flex flex-wrap gap-3 text-[12px]">
-                        <Link className="text-accent-text hover:underline" href={showPrompt.url('tasks-review')}>Edit PR review prompt</Link>
+                        <Link className="text-accent-text hover:underline" href={showPrompt.url('tasks-review')}>Edit check prompt</Link>
                         <Link className="text-accent-text hover:underline" href={showPrompt.url('tasks-risk-profile')}>Edit concerns prompt</Link>
                     </div>
                 </SettingRow>
@@ -203,14 +203,14 @@ export default function Review({ header, repository, docsLinks, coOwnerGate, req
             <ConfirmDialog
                 open={isAskingOpenPrs}
                 onOpenChange={setIsAskingOpenPrs}
-                title="Turn on PR review?"
+                title="Turn on Yak checks?"
                 destructive={false}
                 confirmLabel="Turn on"
                 confirmTestId="review-turn-on-confirm"
                 body={
                     <div className="flex flex-col gap-3">
-                        <p>Yak will review new pull requests on this repository.</p>
-                        <Checkbox label="Also review the open PRs" checked={reviewsOpenPrs} onCheckedChange={setReviewsOpenPrs} data-testid="review-open-prs-checkbox" />
+                        <p>Yak will check new pull requests on this repository.</p>
+                        <Checkbox label="Also check the open PRs" checked={reviewsOpenPrs} onCheckedChange={setReviewsOpenPrs} data-testid="review-open-prs-checkbox" />
                     </div>
                 }
                 onConfirm={() => {

@@ -45,9 +45,9 @@ const STATUS: Record<RepositoryRunStatus, { label: string; tone: 'ok' | 'fail' |
     cancelled: { label: 'Cancelled', tone: 'idle' },
 };
 
-const KIND_LABEL: Record<RepositoryRunKind, string> = { setup: 'Setup', repository_research: 'Repository research', review: 'PR review' };
+const KIND_LABEL: Record<RepositoryRunKind, string> = { setup: 'Setup', repository_research: 'Repository research', review: 'Yak check' };
 function runLabel(run: { kind: RepositoryRunKind; prNumber: number | null }): string {
-    return run.kind === 'review' && run.prNumber !== null ? `PR review #${run.prNumber}` : KIND_LABEL[run.kind];
+    return run.kind === 'review' && run.prNumber !== null ? `Yak check #${run.prNumber}` : KIND_LABEL[run.kind];
 }
 
 const DOT: Record<string, string> = { ok: 'bg-ok', fail: 'bg-fail', info: 'bg-info', idle: 'bg-faint' };
@@ -65,7 +65,7 @@ function RunList({ onPick, runs, selectedId, filters, totalCount }: { onPick: ()
                 <select aria-label="Kind" value={filters.kind ?? ''} onChange={(event) => setFilter('kind', event.target.value)} className={selectClass} data-testid="run-filter-kind">
                     <option value="">All kinds</option>
                     <option value="setup">Setup</option>
-                    <option value="review">Review</option>
+                    <option value="review">Yak check</option>
                     <option value="repository_research">Repository research</option>
                 </select>
                 <select aria-label="Status" value={filters.status ?? ''} onChange={(event) => setFilter('status', event.target.value)} className={selectClass} data-testid="run-filter-status">
@@ -133,7 +133,7 @@ function RunList({ onPick, runs, selectedId, filters, totalCount }: { onPick: ()
 function FailedCard({ run, settingsUrl }: { run: RepositoryRunDetail; settingsUrl: string }) {
     const action = useRouterAction();
     const [showDetails, setShowDetails] = useState(false);
-    const title = run.kind === 'setup' ? 'Setup could not finish' : run.kind === 'review' ? 'The review could not finish' : 'The research could not finish';
+    const title = run.kind === 'setup' ? 'Setup could not finish' : run.kind === 'review' ? 'Yak could not finish its check' : 'The research could not finish';
 
     return (
         <div className="rounded-card border border-hair bg-fail-soft p-4" data-testid="run-failed-card">
@@ -256,7 +256,7 @@ function RunDetail({ run, modelLabels, settingsUrl, onOpenLog }: { run: Reposito
                     <dl className="space-y-1.5 rounded-card border border-hair bg-panel p-4 text-[13px] shadow-card">
                         <div className="flex items-baseline justify-between gap-3">
                             <dt className="text-muted">Scope</dt>
-                            <dd className="text-body" data-testid="run-review-scope">{run.reviewScope === null ? '–' : run.reviewScope === 'full' ? 'Full review' : run.reviewScope === 'incremental' ? 'Incremental review' : run.reviewScope}</dd>
+                            <dd className="text-body" data-testid="run-review-scope">{run.reviewScope === null ? '–' : run.reviewScope === 'full' ? 'Full check' : run.reviewScope === 'incremental' ? 'Incremental check' : run.reviewScope}</dd>
                         </div>
                         <div className="flex items-baseline justify-between gap-3">
                             <dt className="text-muted">Head</dt>
@@ -269,7 +269,7 @@ function RunDetail({ run, modelLabels, settingsUrl, onOpenLog }: { run: Reposito
                     </dl>
                     {run.reviewUrl !== null && (
                         <Link href={run.reviewUrl} className={linkButtonClass} data-testid="run-open-review">
-                            Open PR review page
+                            Open check page
                         </Link>
                     )}
                 </div>

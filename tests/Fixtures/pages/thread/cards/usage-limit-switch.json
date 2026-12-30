@@ -683,7 +683,8 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": []
     },
     "url": "/threads/thread01",
     "version": "e48911af181166576b4d6ed1a9c1463d",

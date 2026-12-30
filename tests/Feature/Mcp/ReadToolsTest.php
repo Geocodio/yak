@@ -96,7 +96,7 @@ it('reports the pull request from stored data without calling GitHub, and the op
     $answer = readTool($this->current, 'thread_pull_request', $this->target->public_id);
 
     expect($answer)->toContain("{$url} (open)")->toContain('CI: failing')->toContain('Failing checks: unit-tests')->not->toContain('lint')
-        ->toContain('Review: Needs changes')->toContain('src/login.php:12 Check the null case.')->toContain('Never re-checked.')
+        ->toContain('Yak check: Needs changes')->toContain('src/login.php:12 Check the null case.')->toContain('Never re-checked.')
         ->not->toContain('Rename this.')->not->toContain('Declined in the thread.')->not->toContain('From a dismissed review.')
         ->toContain('Preview:')->toContain('Walkthrough: none');
     Http::assertNothingSent();

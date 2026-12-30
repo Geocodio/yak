@@ -53,7 +53,7 @@ export const STEP_LABELS: Record<string, string> = {
     ci_timing: 'CI timing per job',
     flaky_tests: 'Flaky tests from CI logs',
     sentry_issues: 'Sentry issues over a threshold',
-    review_feedback: 'Review feedback of the last 4 weeks',
+    review_feedback: 'Feedback of the last 4 weeks',
     ci_failures: 'CI failures on the default branch',
     connection_check: 'A number from a connection',
     script: 'A script',

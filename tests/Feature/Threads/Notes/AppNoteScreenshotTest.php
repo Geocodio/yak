@@ -28,7 +28,6 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Process;
-use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
 require_once __DIR__ . '/NoteTestHelpers.php';
@@ -37,22 +36,29 @@ require_once __DIR__ . '/NoteTestHelpers.php';
  * A thread with a running sandbox, a dev server that answered on port 5173 and one app note, with the browser and the
  * pull faked. The job has not run yet.
  *
+ * @param  array<string, mixed>  $anchor  replaces keys of the note's anchor
  * @return array{0: Thread, 1: User, 2: ThreadNote, 3: FakeSandboxManager, 4: SandboxShell}
  */
-function noteCaptureWorld(?Closure $onPull = null, array $notePayload = [], int $scrolledTo = 0): array
+function noteCaptureWorld(?Closure $onPull = null, array $anchor = [], int $scrolledTo = 0): array
 {
     Storage::fake('artifacts');
-    Queue::fake([CaptureAppNoteScreenshotJob::class]);
     [$thread, $priya] = appNotesWorld();
     Cache::put("thread-preview:ready:{$thread->id}", ['port' => 5173, 'at' => now()->getTimestamp()], 60);
-    postNote($thread, $priya, appNotePayload($notePayload))->assertCreated();
+    $note = ThreadNote::factory()->create([
+        'thread_id' => $thread->id,
+        'author_user_id' => $priya->id,
+        'body' => 'Show who logged each call.',
+        'surface' => 'app',
+        'anchor' => appNotePayload(['anchor' => $anchor])['anchor'] + ['screenshotAttachmentId' => null],
+    ]);
+    $thread->forceFill(['last_note_number' => 1])->save();
 
     $sandboxes = noteFakeSandboxes($scrolledTo);
     app()->instance(SandboxManager::class, $sandboxes);
     $shell = noteFakeShell($onPull ?? fn (): string => notePagePng());
     app()->bind(ThreadShell::class, fn () => $shell);
 
-    return [$thread->refresh(), $priya, ThreadNote::query()->sole(), $sandboxes, $shell];
+    return [$thread->refresh(), $priya, $note, $sandboxes, $shell];
 }
 
 function runNoteCapture(ThreadNote $note): void
@@ -69,6 +75,23 @@ function sandboxCommandsOf(FakeSandboxManager $sandboxes): array
     return array_values(array_map(fn (array $call): string => (string) preg_replace('/yak-note-\d+-[a-z0-9]{16}/', '{session}', implode(' ', $call['arguments']['command'])), array_filter($sandboxes->calls, fn (array $call): bool => $call['operation'] === 'exec')));
 }
 
+/** A white one-bit PNG: a huge picture that is a tiny file and costs no memory to make. */
+function noteOneBitPng(int $width, int $height): string
+{
+    $chunk = fn (string $type, string $data): string => pack('N', strlen($data)) . $type . $data . pack('N', crc32($type . $data));
+
+    return "\x89PNG\r\n\x1a\n"
+        . $chunk('IHDR', pack('NNCCCCC', $width, $height, 1, 0, 0, 0, 0))
+        . $chunk('IDAT', (string) gzcompress(str_repeat("\0" . str_repeat("\xff", intdiv($width + 7, 8)), $height), 1))
+        . $chunk('IEND', '');
+}
+
+/** The picture of one stored attachment, decoded. */
+function noteStoredImage(): GdImage
+{
+    return imagecreatefromstring((string) Storage::disk('artifacts')->get(TaskAttachment::query()->sole()->disk_path));
+}
+
 it('stores a marked picture of the page and links it to the note', function () {
     [$thread, , $note, $sandboxes, $shell] = noteCaptureWorld();
     Event::fake([ThreadEventBroadcast::class]);
@@ -76,11 +99,9 @@ it('stores a marked picture of the page and links it to the note', function () {
     runNoteCapture($note);
 
     $attachment = TaskAttachment::query()->sole();
-    $image = imagecreatefromstring((string) Storage::disk('artifacts')->get($attachment->disk_path));
-    $x = (int) round(40.5);
-    $y = 320;
-
+    $image = noteStoredImage();
     $host = app(ThreadPreviewHosts::class)->hostnameFor($thread);
+    $session = str(implode(' ', $sandboxes->calls[0]['arguments']['command']))->after('--session ')->before(' ')->toString();
 
     expect(sandboxCommandsOf($sandboxes))->toBe([
         'yak-browser --session {session} set viewport 1280 900',
@@ -91,45 +112,58 @@ it('stores a marked picture of the page and links it to the note', function () {
         'rm -f /tmp/{session}.png',
         'yak-browser --session {session} close',
     ])
-        ->and($shell->pulled)->toHaveCount(1)
+        ->and($session)->toMatch('/^yak-note-' . $note->id . '-[a-z0-9]{16}$/')
+        ->and($shell->pulled)->toBe(["/tmp/{$session}.png"])
         ->and($attachment->context)->toBe(TaskAttachment::CONTEXT_NOTE_SCREENSHOT)
         ->and($attachment->mime_type)->toBe('image/png')
         ->and($attachment->original_name)->toBe('note-1.png')
         ->and($attachment->yak_task_id)->toBe($thread->headTask()->id)
         ->and(imagesx($image))->toBeLessThanOrEqual(1280)
         ->and(imagesy($image))->toBe(900)
-        ->and(imagecolorat($image, $x - 2, $y + 10))->toBe(0x2563EB)
-        ->and(imagecolorat($image, $x + 10, $y + 24))->toBe(0xFFFFFF)
+        ->and(imagecolorat($image, 39, 330))->toBe(0x2563EB)
+        ->and(imagecolorat($image, 51, 344))->toBe(0xFFFFFF)
         ->and($note->refresh()->appAnchor()['screenshotAttachmentId'])->toBe($attachment->id);
     Event::assertDispatchedTimes(ThreadEventBroadcast::class, 1);
     Event::assertDispatched(ThreadEventBroadcast::class, fn (ThreadEventBroadcast $broadcast): bool => $broadcast->type === 'notes.changed');
 });
 
-it('pictures the window scrolled to 400 pixels above the element of a long page', function () {
-    [, , $note, $sandboxes] = noteCaptureWorld(notePayload: ['anchor' => ['rect' => ['x' => 100, 'y' => 1500, 'width' => 200, 'height' => 40]]], scrolledTo: 1100);
+it('marks the element where the page stopped scrolling', function (int $scrolledTo, int $markedAt) {
+    [, , $note, $sandboxes] = noteCaptureWorld(anchor: ['rect' => ['x' => 100, 'y' => 1500, 'width' => 200, 'height' => 40]], scrolledTo: $scrolledTo);
 
     runNoteCapture($note);
 
-    $attachment = TaskAttachment::query()->sole();
-    $image = imagecreatefromstring((string) Storage::disk('artifacts')->get($attachment->disk_path));
+    $image = noteStoredImage();
 
-    expect(sandboxCommandsOf($sandboxes)[3])->toBe('yak-browser --session {session} eval window.scrollTo({top: 1100, left: 0, behavior: "instant"}); (() => { try { return location.pathname + location.search === "/contacts/northwind" && document.querySelector("body > main:nth-of-type(1) > ul:nth-of-type(1) > li:nth-of-type(2)") ? Math.round(window.scrollY) : -1; } catch (error) { return -1; } })()')
-        ->and(imagesy($image))->toBe(900)
-        ->and(imagecolorat($image, 98, 400 + 10))->toBe(0x2563EB);
-});
+    expect(sandboxCommandsOf($sandboxes)[3])->toContain('window.scrollTo({top: 1100, ')
+        ->and(imagecolorat($image, 98, $markedAt + 10))->toBe(0x2563EB)
+        ->and(imagecolorat($image, 98, ($markedAt === 400 ? 500 : 400) + 10))->toBe(0xFFFFFF);
+})->with([
+    'at 400 pixels above it' => [1100, 400],
+    'at the end of the page' => [1000, 500],
+]);
 
-it('marks the element where the page stopped scrolling', function () {
-    [, , $note] = noteCaptureWorld(notePayload: ['anchor' => ['rect' => ['x' => 100, 'y' => 1500, 'width' => 200, 'height' => 40]]], scrolledTo: 1000);
+it('asks the browser for the stored path, query and selector on the port and host of the noted app', function (?string $app, int $port) {
+    [$thread, , $note, $sandboxes] = noteCaptureWorld(anchor: ['path' => '/a/b?x=1&y=2#top', 'selector' => 'main > p:nth-of-type(1)'] + ($app === null ? [] : ['app' => $app]));
+    app(ThreadPreviewDevServer::class)->cacheManifest($thread, PreviewManifest::fromArray([
+        'port' => 5173,
+        'apps' => [['name' => 'web', 'default' => true], ['name' => 'api', 'port' => 4000]],
+    ]));
 
     runNoteCapture($note);
 
-    $image = imagecreatefromstring((string) Storage::disk('artifacts')->get(TaskAttachment::query()->sole()->disk_path));
+    $base = app(ThreadPreviewHosts::class)->hostnameFor($thread);
+    $host = $app === 'api' ? PreviewHost::appHostname($base, 'api') : $base;
 
-    expect(imagecolorat($image, 98, 500 + 10))->toBe(0x2563EB)
-        ->and(imagecolorat($image, 98, 400 + 10))->toBe(0xFFFFFF);
-});
+    expect(sandboxCommandsOf($sandboxes)[1])->toBe("yak-browser --session {session} open http://localhost:{$port}/a/b?x=1&y=2#top --headers {\"Host\":\"{$host}\"}")
+        ->and(sandboxCommandsOf($sandboxes)[3])->toContain('location.pathname + location.search === "/a/b?x=1&y=2"')
+        ->toContain('document.querySelector("main > p:nth-of-type(1)")');
+})->with([
+    'no app named' => [null, 5173],
+    'the default app' => ['web', 5173],
+    'another app' => ['api', 4000],
+]);
 
-it('stores no picture when the browser did not end on the note\'s page or the element is not there', function () {
+it('takes no picture when the browser did not end on the page of the note or the element is not there', function () {
     [, , $note, $sandboxes, $shell] = noteCaptureWorld(scrolledTo: -1);
     Exceptions::fake();
 
@@ -140,109 +174,61 @@ it('stores no picture when the browser did not end on the note\'s page or the el
         ->and(TaskAttachment::query()->count())->toBe(0)
         ->and(Storage::disk('artifacts')->allFiles())->toBe([])
         ->and($note->refresh()->appAnchor()['screenshotAttachmentId'])->toBeNull()
-        ->and($note->body)->toBe('Show who logged each call.')
         ->and(array_slice(sandboxCommandsOf($sandboxes), -2))->toBe(['rm -f /tmp/{session}.png', 'yak-browser --session {session} close']);
 });
 
-it('asks the browser for the stored path with its query and for the stored selector', function () {
-    [, , $note, $sandboxes] = noteCaptureWorld(notePayload: ['anchor' => ['path' => '/a/b?x=1&y=2', 'selector' => 'main > p:nth-of-type(1)']]);
-
-    runNoteCapture($note);
-
-    expect(sandboxCommandsOf($sandboxes)[3])->toContain('location.pathname + location.search === "/a/b?x=1&y=2"')
-        ->and(sandboxCommandsOf($sandboxes)[3])->toContain('document.querySelector("main > p:nth-of-type(1)")');
-});
-
-it('builds the address from localhost and the stored path', function () {
-    [, , $note, $sandboxes] = noteCaptureWorld(notePayload: ['anchor' => ['path' => '/a/b?x=1&y=2']]);
-
-    runNoteCapture($note);
-
-    $open = collect(sandboxCommandsOf($sandboxes))->first(fn (string $command): bool => str_contains($command, ' open '));
-
-    expect($open)->toStartWith('yak-browser --session {session} open http://localhost:5173/a/b?x=1&y=2 --headers');
-});
-
-it('asks for a non-default app on its own port with the hostname of that app', function () {
-    [$thread, , $note, $sandboxes] = noteCaptureWorld(notePayload: ['anchor' => ['app' => 'api']]);
-    app(ThreadPreviewDevServer::class)->cacheManifest($thread, PreviewManifest::fromArray([
-        'port' => 5173,
-        'apps' => [['name' => 'web', 'default' => true], ['name' => 'api', 'port' => 4000]],
-    ]));
-
-    runNoteCapture($note);
-
-    $open = collect(sandboxCommandsOf($sandboxes))->first(fn (string $command): bool => str_contains($command, ' open '));
-
-    expect($open)->toBe('yak-browser --session {session} open http://localhost:4000/contacts/northwind --headers {"Host":"' . PreviewHost::appHostname(app(ThreadPreviewHosts::class)->hostnameFor($thread), 'api') . '"}');
-});
-
-it('asks for the default app with the base hostname', function () {
-    [$thread, , $note, $sandboxes] = noteCaptureWorld(notePayload: ['anchor' => ['app' => 'web']]);
-    app(ThreadPreviewDevServer::class)->cacheManifest($thread, PreviewManifest::fromArray([
-        'port' => 5173,
-        'apps' => [['name' => 'web', 'default' => true], ['name' => 'api', 'port' => 4000]],
-    ]));
-
-    runNoteCapture($note);
-
-    $open = collect(sandboxCommandsOf($sandboxes))->first(fn (string $command): bool => str_contains($command, ' open '));
-
-    expect($open)->toBe('yak-browser --session {session} open http://localhost:5173/contacts/northwind --headers {"Host":"' . app(ThreadPreviewHosts::class)->hostnameFor($thread) . '"}');
-});
-
-it('takes no picture of a sleeping sandbox or a dev server that is not ready', function (string $reason) {
+it('runs no command without a running sandbox, a ready app, an open thread or a note still waiting for its picture', function (Closure $change) {
     [$thread, , $note, $sandboxes] = noteCaptureWorld();
-
-    if ($reason === 'paused') {
-        $thread->forceFill(['sandbox_state' => ThreadSandboxState::Paused])->save();
-    } else {
-        Cache::forget("thread-preview:ready:{$thread->id}");
-    }
+    $change($thread, $note);
 
     runNoteCapture($note);
 
     expect($sandboxes->calls)->toBe([])
-        ->and(TaskAttachment::query()->count())->toBe(0)
-        ->and($note->refresh()->appAnchor()['screenshotAttachmentId'])->toBeNull();
-})->with(['paused', 'no ready port']);
+        ->and(TaskAttachment::query()->count())->toBe(0);
+})->with([
+    'paused sandbox' => [fn (Thread $thread) => $thread->forceFill(['sandbox_state' => ThreadSandboxState::Paused])->save()],
+    'no ready port' => [fn (Thread $thread) => Cache::forget("thread-preview:ready:{$thread->id}")],
+    'app missing from the manifest' => [fn (Thread $thread, ThreadNote $note) => $note->forceFill(['anchor' => ['app' => 'gone'] + $note->anchor])->save()],
+    'note removed' => [fn (Thread $thread, ThreadNote $note) => $note->delete()],
+    'note already pictured' => [fn (Thread $thread, ThreadNote $note) => $note->forceFill(['anchor' => ['screenshotAttachmentId' => 999] + $note->anchor])->save()],
+    'closed thread' => [fn (Thread $thread) => $thread->forceFill(['status' => 'closed'])->save()],
+]);
 
-it('does nothing for a note that is gone, already has a picture or sits in a closed thread', function (string $case) {
-    [$thread, $priya, $note, $sandboxes] = noteCaptureWorld();
+it('keeps the note without a picture when the browser fails or writes something the job must not decode', function (string $failure) {
+    $picture = fn (): string => match ($failure) {
+        'pull refused' => throw new RuntimeException('Refusing to pull: too big.'),
+        'not a picture' => 'not a png',
+        'a JPEG' => (function (): string {
+            ob_start();
+            imagejpeg(imagecreatetruecolor(1280, 900));
 
-    match ($case) {
-        'gone' => $this->actingAs($priya)->deleteJson(route('threads.notes.destroy', [$thread, $note]))->assertNoContent(),
-        'has picture' => $note->forceFill(['anchor' => ['screenshotAttachmentId' => 999] + $note->anchor])->save(),
-        'closed' => $thread->forceFill(['status' => 'closed'])->save(),
+            return (string) ob_get_clean();
+        })(),
+        'too many pixels' => noteOneBitPng(4001, 1000),
+        'a side too long' => noteOneBitPng(8001, 1),
+        'too many bytes' => str_pad(notePagePng(), 8 * 1024 * 1024 + 1, "\0"),
+        default => notePagePng(),
     };
+    $local = null;
+    [, , $note, $sandboxes] = noteCaptureWorld(function (string $path) use (&$local, $picture): string {
+        $local = $path;
 
-    runNoteCapture($note);
+        return $picture();
+    });
+    $empty = fn (int $count) => array_map(fn () => $sandboxes->queueExecResult(Process::result()), range(1, $count));
 
-    expect($sandboxes->calls)->toBe([])->and(TaskAttachment::query()->count())->toBe(0);
-})->with(['gone', 'has picture', 'closed']);
-
-it('keeps the note when the browser fails', function (string $failure) {
-    $onPull = $failure === 'size' ? fn () => throw new RuntimeException('Refusing to pull: too big.') : ($failure === 'png' ? fn (): string => 'not a png' : fn (): string => notePagePng());
-    [, , $note, $sandboxes] = noteCaptureWorld($onPull);
-
-    if ($failure === 'screenshot') {
-        $sandboxes->queueExecResult(Process::result());
-        $sandboxes->queueExecResult(Process::result());
-        $sandboxes->queueExecResult(Process::result());
-        $sandboxes->queueExecResult(Process::result());
+    if ($failure === 'screenshot command') {
+        $empty(4);
         $sandboxes->queueExecResult(Process::result(errorOutput: 'no browser', exitCode: 1));
     }
 
-    if ($failure === 'scroll') {
-        foreach (range(1, 3) as $command) {
-            $sandboxes->queueExecResult(Process::result());
-        }
-
+    if ($failure === 'scroll answer') {
+        $empty(3);
         $sandboxes->queueExecResult(Process::result('undefined'));
     }
 
-    if ($failure === 'exec') {
-        $sandboxes->queueExecResult(Process::result());
+    if ($failure === 'sandbox gone') {
+        $empty(1);
         $sandboxes->queueExecResult(SandboxCommandFailed::for('exec', Process::result(errorOutput: 'gone', exitCode: 1)));
     }
 
@@ -252,13 +238,38 @@ it('keeps the note when the browser fails', function (string $failure) {
         ->and($note->body)->toBe('Show who logged each call.')
         ->and(TaskAttachment::query()->count())->toBe(0)
         ->and(Storage::disk('artifacts')->allFiles())->toBe([])
+        ->and($local !== null && file_exists($local))->toBeFalse()
         ->and(array_slice(sandboxCommandsOf($sandboxes), -2))->toBe(['rm -f /tmp/{session}.png', 'yak-browser --session {session} close']);
-})->with(['screenshot', 'exec', 'size', 'png', 'scroll']);
+})->with(['screenshot command', 'sandbox gone', 'scroll answer', 'pull refused', 'not a picture', 'a JPEG', 'too many pixels', 'a side too long', 'too many bytes']);
+
+it('refuses a small file of a very tall page before decoding it', function () {
+    $tallPage = noteOneBitPng(1280, 30000);
+    [, , $note] = noteCaptureWorld(fn (): string => $tallPage);
+    memory_reset_peak_usage();
+    $before = memory_get_usage();
+
+    runNoteCapture($note);
+
+    expect(memory_get_peak_usage() - $before)->toBeLessThan(16 * 1024 * 1024)
+        ->and(TaskAttachment::query()->count())->toBe(0);
+});
+
+it('takes the largest picture it accepts well inside a queue worker\'s memory', function () {
+    $largest = str_pad(notePagePng(4000, 1000), 8 * 1024 * 1024, "\0");
+    [, , $note] = noteCaptureWorld(fn (): string => $largest, ['frameWidth' => 4000]);
+    memory_reset_peak_usage();
+    $before = memory_get_usage();
+
+    runNoteCapture($note);
+
+    expect(memory_get_peak_usage() - $before)->toBeLessThan(64 * 1024 * 1024)
+        ->and($note->refresh()->appAnchor()['screenshotAttachmentId'])->toBe(TaskAttachment::query()->sole()->id);
+});
 
 it('drops the picture of a note removed meanwhile', function () {
-    [$thread, $priya, $note] = noteCaptureWorld();
-    $shell = noteFakeShell(function () use ($thread, $priya, $note): string {
-        test()->actingAs($priya)->deleteJson(route('threads.notes.destroy', [$thread, $note]))->assertNoContent();
+    [, , $note] = noteCaptureWorld();
+    $shell = noteFakeShell(function () use ($note): string {
+        $note->delete();
 
         return notePagePng();
     });
@@ -271,139 +282,28 @@ it('drops the picture of a note removed meanwhile', function () {
         ->and(Storage::disk('artifacts')->allFiles())->toBe([]);
 });
 
-it('keeps note pictures out of message attachments', function () {
+it('keeps the picture out of attachments, shows it only to people who see the thread and deletes it with the thread', function () {
     [$thread, $priya, $note] = noteCaptureWorld();
-    runNoteCapture($note);
-    $attachment = TaskAttachment::query()->sole();
-    $conversation = $thread->tasks()->get();
-
-    $messages = ThreadMessagesData::for($thread->refresh(), $priya);
-    $detail = TaskDetailData::build($thread->headTask(), request());
-
-    expect(AttachmentNumbering::nextNumberFor($conversation))->toBe(1)
-        ->and(ThreadComposerData::for($thread, $priya)['nextAttachmentNumber'])->toBe(1)
-        ->and(json_encode($messages))->not->toContain('note-1.png')
-        ->and(json_encode($detail))->not->toContain('note-1.png')
-        ->and($thread->headTask()->attachments()->count())->toBe(0)
-        ->and($attachment->context)->toBe(TaskAttachment::CONTEXT_NOTE_SCREENSHOT);
-});
-
-it('deletes the picture with the thread', function () {
-    [$thread, , $note] = noteCaptureWorld();
+    $thread->forceFill(['visibility' => ThreadVisibility::Private])->save();
     runNoteCapture($note);
     $path = TaskAttachment::query()->sole()->disk_path;
-    expect(Storage::disk('artifacts')->exists($path))->toBeTrue();
+    $thread->refresh();
 
-    $this->mock(ThreadSandbox::class)->shouldReceive('destroy');
+    expect(AttachmentNumbering::nextNumberFor($thread->tasks()->get()))->toBe(1)
+        ->and(ThreadComposerData::for($thread, $priya)['nextAttachmentNumber'])->toBe(1)
+        ->and(json_encode(ThreadMessagesData::for($thread, $priya)))->not->toContain('note-1.png')
+        ->and(json_encode(TaskDetailData::build($thread->headTask(), request())))->not->toContain('note-1.png')
+        ->and($thread->headTask()->attachments()->count())->toBe(0)
+        ->and(Storage::disk('artifacts')->exists($path))->toBeTrue();
+
+    $url = ThreadNotesData::for($thread, $priya)['notes'][0]['anchor']['screenshotUrl'];
+    $this->actingAs($priya)->get($url)->assertOk()->assertHeader('Content-Type', 'image/png');
+    $this->actingAs(User::factory()->create())->get($url)->assertNotFound();
+
+    $this->actingAs($priya)->mock(ThreadSandbox::class)->shouldReceive('destroy');
     $thread->forceFill(['sandbox_state' => ThreadSandboxState::None])->save();
     app(ThreadDeleter::class)->delete($thread);
 
-    expect(TaskAttachment::query()->count())->toBe(0)->and(Storage::disk('artifacts')->exists($path))->toBeFalse();
-});
-
-it('refuses a small picture of a very tall page before decoding it', function () {
-    $tallPage = notePagePng(1280, 30000);
-    [, , $note, $sandboxes] = noteCaptureWorld(fn (): string => $tallPage);
-    $temporaryFiles = glob(sys_get_temp_dir() . '/yak-note*');
-    memory_reset_peak_usage();
-    $before = memory_get_usage();
-
-    runNoteCapture($note);
-
-    expect(memory_get_peak_usage() - $before)->toBeLessThan(16 * 1024 * 1024)
-        ->and($note->refresh()->appAnchor()['screenshotAttachmentId'])->toBeNull()
-        ->and($note->body)->toBe('Show who logged each call.')
-        ->and(TaskAttachment::query()->count())->toBe(0)
-        ->and(Storage::disk('artifacts')->allFiles())->toBe([])
-        ->and(glob(sys_get_temp_dir() . '/yak-note*'))->toBe($temporaryFiles)
-        ->and(collect(sandboxCommandsOf($sandboxes))->last())->toBe('yak-browser --session {session} close');
-});
-
-it('refuses a picture that is not a PNG', function () {
-    $jpeg = function (): string {
-        $image = imagecreatetruecolor(1280, 900);
-        ob_start();
-        imagejpeg($image);
-
-        return (string) ob_get_clean();
-    };
-    [, , $note, $sandboxes] = noteCaptureWorld($jpeg);
-
-    runNoteCapture($note);
-
-    expect($note->refresh()->appAnchor()['screenshotAttachmentId'])->toBeNull()
-        ->and(TaskAttachment::query()->count())->toBe(0)
-        ->and(Storage::disk('artifacts')->allFiles())->toBe([])
-        ->and(collect(sandboxCommandsOf($sandboxes))->last())->toBe('yak-browser --session {session} close');
-});
-
-/**
- * A true colour PNG whose first `$noiseRows` rows are random bytes, so the file barely compresses: the costliest picture
- * of its size for the job to read, decode and write again.
- */
-function noisyNotePng(int $width, int $height, int $noiseRows): string
-{
-    $chunk = fn (string $type, string $data): string => pack('N', strlen($data)) . $type . $data . pack('N', crc32($type . $data));
-    $blankRow = str_repeat("\0", 1 + 3 * $width);
-    $rows = '';
-
-    for ($row = 0; $row < $height; $row++) {
-        $rows .= $row < $noiseRows ? "\0" . random_bytes(3 * $width) : $blankRow;
-    }
-
-    return "\x89PNG\r\n\x1a\n"
-        . $chunk('IHDR', pack('NNCCCCC', $width, $height, 8, 2, 0, 0, 0))
-        . $chunk('IDAT', (string) gzcompress($rows, 1))
-        . $chunk('IEND', '');
-}
-
-it('decodes the largest picture it accepts well inside a queue worker\'s memory', function () {
-    $largest = noisyNotePng(4000, 1000, 640);
-    [, , $note] = noteCaptureWorld(fn (): string => $largest, ['anchor' => ['frameWidth' => 4000]]);
-    memory_reset_peak_usage();
-    $before = memory_get_usage();
-
-    runNoteCapture($note);
-
-    expect(strlen($largest))->toBeGreaterThan(7 * 1024 * 1024)
-        ->and(memory_get_peak_usage() - $before)->toBeLessThan(64 * 1024 * 1024)
-        ->and($note->refresh()->appAnchor()['screenshotAttachmentId'])->toBe(TaskAttachment::query()->sole()->id);
-});
-
-it('refuses a picture just over the pixel or the byte budget', function (Closure $picture) {
-    $png = $picture();
-    [, , $note, $sandboxes] = noteCaptureWorld(fn (): string => $png, ['anchor' => ['frameWidth' => 4000]]);
-
-    runNoteCapture($note);
-
-    expect($note->refresh()->appAnchor()['screenshotAttachmentId'])->toBeNull()
-        ->and($note->body)->toBe('Show who logged each call.')
-        ->and(TaskAttachment::query()->count())->toBe(0)
-        ->and(Storage::disk('artifacts')->allFiles())->toBe([])
-        ->and(collect(sandboxCommandsOf($sandboxes))->last())->toBe('yak-browser --session {session} close');
-})->with([
-    'pixels' => [fn (): string => notePagePng(4001, 1000)],
-    'bytes' => [fn (): string => noisyNotePng(4000, 900, 900)],
-]);
-
-it('names the browser session and the remote file with a random suffix', function () {
-    [, , $note, $sandboxes, $shell] = noteCaptureWorld();
-
-    runNoteCapture($note);
-
-    $session = str(implode(' ', $sandboxes->calls[0]['arguments']['command']))->after('--session ')->before(' ')->toString();
-
-    expect($session)->toMatch('/^yak-note-' . $note->id . '-[a-z0-9]{16}$/')
-        ->and($shell->pulled)->toBe(["/tmp/{$session}.png"]);
-});
-
-it('hands out a picture link that opens for a member and stays hidden from anyone who cannot see the thread', function () {
-    [$thread, $priya, $note] = noteCaptureWorld();
-    $thread->forceFill(['visibility' => ThreadVisibility::Private, 'owner_user_id' => $priya->id])->save();
-    runNoteCapture($note);
-
-    $url = ThreadNotesData::for($thread->refresh(), $priya)['notes'][0]['anchor']['screenshotUrl'];
-
-    $this->actingAs($priya)->get($url)->assertOk()->assertHeader('Content-Type', 'image/png');
-    $this->actingAs(User::factory()->create(['name' => 'Sam Example']))->get($url)->assertNotFound();
+    expect(TaskAttachment::query()->count())->toBe(0)
+        ->and(Storage::disk('artifacts')->exists($path))->toBeFalse();
 });

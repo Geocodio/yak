@@ -67,7 +67,7 @@ class StopMessage
         $link = $url === null ? ". Yak reference: `{$task->public_id}`" : ": {$url}";
 
         if ($place === 'review' && TaskStop::isUsageLimitStop($stop)) {
-            return "Yak won't start again by itself. Once the limit resets, comment `/yak review` on the pull request to run the review again{$link}";
+            return "Yak won't start again by itself. Once the limit resets, comment `/yak check` on the pull request to check again{$link}";
         }
 
         return $stop->kind === StopKind::NeedsYou

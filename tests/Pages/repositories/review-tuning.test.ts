@@ -66,7 +66,7 @@ test('shows the suggestions with their evidence and diff, applies, dismisses and
     });
     const card = page.getByTestId('suggestion-11');
 
-    await expect(page.getByTestId('pr-reviews-suggestions-badge')).toHaveAccessibleName('3 new review tuning suggestions');
+    await expect(page.getByTestId('pr-reviews-suggestions-badge')).toHaveAccessibleName('3 new check tuning suggestions');
     await expect(page.getByTestId('tab-suggestions')).toContainText('Suggestions (3)');
     await expect(page.getByTestId('pr-review-filters')).toHaveCount(0);
     await expect(card.getByTestId('suggestion-scope')).toHaveText('Global');

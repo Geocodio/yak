@@ -85,5 +85,5 @@ test('a review stopped by the Claude usage limit says so on a public pull reques
     $stop = TaskStop::claudeAccountUnavailable(false, 'The Claude account has reached its usage limit', CarbonImmutable::parse('2026-12-16 12:30:00', 'UTC'));
 
     expect(StopMessage::forSourceChannel($review, $stop))
-        ->toBe("Yak's Claude account hit its usage limit, so Yak stopped before finishing. The limit resets at 12:30 UTC.\n\nYak won't start again by itself. Once the limit resets, comment `/yak review` on the pull request to run the review again. Yak reference: `{$review->public_id}`");
+        ->toBe("Yak's Claude account hit its usage limit, so Yak stopped before finishing. The limit resets at 12:30 UTC.\n\nYak won't start again by itself. Once the limit resets, comment `/yak check` on the pull request to check again. Yak reference: `{$review->public_id}`");
 });

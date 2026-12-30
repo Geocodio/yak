@@ -35,7 +35,7 @@ test('the line of a server says what its state means', () => {
     assert.equal(listLine(server({})), '1 of 2 sandboxes awake');
     assert.deepEqual(
         [0, 1, 3].map((reviews) => listLine(server({ name: 'runner-1', reviews }))),
-        ['No PR reviews running', '1 PR review running', '3 PR reviews running'],
+        ['No Yak checks running', '1 Yak check running', '3 Yak checks running'],
     );
     assert.equal(listLine(server({ state: 'preparing', templates: { ready: 0, total: 0 } })), 'There are no templates yet.');
     assert.equal(listLine(server({ state: 'preparing', templates: { ready: 1, total: 3 } })), '1 of 3 templates are ready');

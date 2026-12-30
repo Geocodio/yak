@@ -528,7 +528,7 @@ class ReviewQuestionCards
      */
     public function textForClaude(array $steps, int $stillOpen = 0): string
     {
-        $lines = ['Answers to your review questions. Act on them now.' . ($stillOpen === 0 ? '' : " {$stillOpen} more " . ($stillOpen === 1 ? 'question stays' : 'questions stay') . ' open; their answers arrive later. Leave those items as they are.')];
+        $lines = ['Answers to your questions about the findings. Act on them now.' . ($stillOpen === 0 ? '' : " {$stillOpen} more " . ($stillOpen === 1 ? 'question stays' : 'questions stay') . ' open; their answers arrive later. Leave those items as they are.')];
 
         foreach ($steps as $step) {
             $answer = $step['answer'];

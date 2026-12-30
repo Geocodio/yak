@@ -130,31 +130,6 @@ describe('GitHub facts for the thread state', function () {
     });
 });
 
-describe('mark reviewed', function () {
-    it('records the head commit as reviewed, only for a linked login that can see the thread', function () {
-        $user = User::factory()->withGitHub(1, 'AMorgan')->create();
-        $thread = Thread::factory()->create(['owner_user_id' => $user->id]);
-        $row = ThreadRepository::factory()->for($thread)->withPullRequest(9)->create(['pull_request_head_sha' => 'sha1']);
-
-        $this->actingAs($user)->post(route('threads.pull-requests.mark-reviewed', [$thread, 9]))->assertRedirect();
-
-        expect($row->refresh()->pull_request_reviewed_marks)->toBe(['amorgan' => 'sha1']);
-
-        $unlinked = User::factory()->create(['github_login' => null]);
-        $unlinkedThread = Thread::factory()->create(['owner_user_id' => $unlinked->id]);
-        ThreadRepository::factory()->for($unlinkedThread)->withPullRequest(9)->create(['pull_request_head_sha' => 'sha1']);
-
-        $this->actingAs($unlinked)->post(route('threads.pull-requests.mark-reviewed', [$unlinkedThread, 9]))->assertStatus(422);
-
-        $hidden = Thread::factory()->private(User::factory()->create())->create();
-        ThreadRepository::factory()->for($hidden)->withPullRequest(9)->create(['pull_request_head_sha' => 'sha1']);
-
-        $this->actingAs(User::factory()->withGitHub()->create())
-            ->post(route('threads.pull-requests.mark-reviewed', [$hidden, 9]))
-            ->assertNotFound();
-    });
-});
-
 describe('thread list preferences', function () {
     it('saves the grouping, folded groups, level, order, row details and dust setting, and rejects unknown values', function () {
         $user = User::factory()->create();

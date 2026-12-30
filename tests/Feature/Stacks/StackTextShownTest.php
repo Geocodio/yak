@@ -122,7 +122,7 @@ it('a report that joins the running turn of its person leaves that turn as it wa
 
 it('a report is nobody\'s steer', function () {
     [$thread, , , $child] = sharedReportWorld();
-    $run = startRecapTurn($thread, app(ThreadTurns::class)->start($thread->headTask(), 'The checks failed.', null, 'sonnet', shownText: ''));
+    $run = startRecapTurn($thread, app(ThreadTurns::class)->start($thread->headTask(), 'The CI failed.', null, 'sonnet', shownText: ''));
     $report = joinReport($thread, $child);
     pushRecapLine($thread, ['type' => 'command_lifecycle', 'command_uuid' => $report->uuid, 'state' => 'completed']);
     finishRecapTurn($thread, $run, 'Fixed.');

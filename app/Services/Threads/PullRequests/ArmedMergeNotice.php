@@ -82,13 +82,13 @@ class ArmedMergeNotice
                 'conflicts' => "Holding the merge of {$pullRequest}: the branch conflicts with its base.",
                 'behind' => "Holding the merge of {$pullRequest}: the branch is behind its base.",
                 'draft' => "Holding the merge of {$pullRequest}: it is a draft.",
-                'approval_needed' => "Holding the merge of {$pullRequest}: checks passed, but it needs an approval first.",
+                'approval_needed' => "Holding the merge of {$pullRequest}: CI passed, but it needs an approval first.",
                 'blocked' => "Holding the merge of {$pullRequest}: GitHub will not merge it yet (" . implode(', ', (array) ($detail['blockers'] ?? [])) . ').',
                 default => "Holding the merge of {$pullRequest}.",
             },
             'failed' => "Could not merge {$pullRequest}: " . ($detail['message'] ?? 'GitHub refused the merge.'),
-            'cancelled' => $armed->reason === 'ready' ? ($armed->tells_only ? "{$pullRequest} is ready to merge." : "{$pullRequest} is ready to merge: Yak pushed review fixes after you asked, so it did not merge. Look at them, then merge.") : ($armed->reason === 'expired' ? "Stopped waiting to merge {$pullRequest}: nothing passed within a day." : "The merge of {$pullRequest} was cancelled."),
-            default => $armed->tells_only ? "Yak tells you when {$pullRequest} is ready to merge." : "{$pullRequest} merges when its checks pass.",
+            'cancelled' => $armed->reason === 'ready' ? ($armed->tells_only ? "{$pullRequest} is ready to merge." : "{$pullRequest} is ready to merge: Yak pushed fixes after you asked, so it did not merge. Look at them, then merge.") : ($armed->reason === 'expired' ? "Stopped waiting to merge {$pullRequest}: nothing passed within a day." : "The merge of {$pullRequest} was cancelled."),
+            default => $armed->tells_only ? "Yak tells you when {$pullRequest} is ready to merge." : "{$pullRequest} merges when its CI passes.",
         };
     }
 }
