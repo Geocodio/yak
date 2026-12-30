@@ -148,8 +148,20 @@ class ThreadAccountSwitch
             $isContinued = false;
         }
 
-        // The end of the turn told nobody that it failed, because it was to go on by itself.
-        if (! $isContinued && ! TaskRun::query()->where('thread_id', $thread->id)->where('id', '>', $failedRun->id)->exists()) {
+        if (! $isContinued) {
+            $this->reportNotContinued($failedRun);
+        }
+    }
+
+    /**
+     * The end of the turn told nobody that it failed, because it was to go on by itself. It did not, so they hear it now,
+     * unless the thread closed or has a newer turn.
+     */
+    public function reportNotContinued(TaskRun $failedRun): void
+    {
+        $isOpen = Thread::query()->withoutGlobalScopes()->whereKey($failedRun->thread_id)->where('status', ThreadStatus::Open)->exists();
+
+        if ($isOpen && ! TaskRun::query()->where('thread_id', $failedRun->thread_id)->where('id', '>', $failedRun->id)->exists()) {
             event(new TurnFailed($failedRun));
         }
     }

@@ -37,8 +37,10 @@ use App\Services\Push\LiveActivities\LiveActivities;
 use App\Services\Push\ThreadPush;
 use App\Services\Stacks\ChildAwakeLimit;
 use App\Services\Threads\ThreadComments;
+use App\Services\Threads\ThreadRecovery;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnRequester;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -243,6 +245,29 @@ it('reports the end of a turn as a failure only when it does not go on by itself
     expect(TaskRun::query()->where('thread_id', $thread->id)->count())->toBe(1)
         ->and($ended->fresh())->child_outcome_recorded_at->not->toBeNull()->completion_dispatched_at->not->toBeNull();
 });
+
+it('says that the turn failed when it cannot go on, and nothing when a newer turn has started', function (Closure $end, bool $hasNewerTurn): void {
+    Event::fake([TurnFailed::class]);
+    $thread = threadOnPersonalAccount(['claude_account_id' => $this->work->id]);
+    $ended = turnOnPersonalAccount($thread, TurnState::Failed, ['tracker_state' => json_encode(['failure' => ['kind' => 'usage_limit']])]);
+
+    if ($hasNewerTurn) {
+        turnOnPersonalAccount($thread, TurnState::Running);
+    }
+
+    $end(new ContinueSwitchedThreadJob($ended->id));
+
+    Event::assertDispatchedTimes(TurnFailed::class, $hasNewerTurn ? 0 : 1);
+    Event::assertNotDispatched(TurnFailed::class, fn (TurnFailed $event): bool => $event->isContinued || ! $event->run->is($ended));
+})->with([
+    'the new turn cannot start' => [function (ContinueSwitchedThreadJob $job): void {
+        test()->mock(ThreadRecovery::class)->shouldReceive('retryFailedRequest')->once()->andThrow(new RuntimeException('No sandbox'));
+        app()->call([$job, 'handle']);
+    }, false],
+    'the job died' => [fn (ContinueSwitchedThreadJob $job) => $job->failed(null), false],
+    'a person was faster' => [fn (ContinueSwitchedThreadJob $job) => app()->call([$job, 'handle']), true],
+    'the job died after it started the turn' => [fn (ContinueSwitchedThreadJob $job) => $job->failed(null), true],
+]);
 
 it('takes no comment of the driver into the request of somebody else that goes on', function (): void {
     $bob = User::factory()->create();
