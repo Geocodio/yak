@@ -554,7 +554,16 @@ test('the fixes of a self-review go to the thread of the pull request', async ({
     await page.clock.runFor(31_000);
     await expect(page.getByTestId('review-finish-button')).toContainText('1');
     await page.getByRole('button', { name: 'Ask Yak to fix this' }).click();
-    expect((await yak.waitForSent('POST', `${at}/fixes`, 4)).body).toMatchObject({ message: third.message, send_key: expect.not.stringMatching(third.send_key) });
+    const fourth = (await yak.waitForSent('POST', `${at}/fixes`, 4)).body;
+    expect(fourth).toMatchObject({ message: third.message, send_key: expect.not.stringMatching(third.send_key) });
+    await expect(page.getByRole('button', { name: 'Ask Yak to fix this' })).toBeEnabled();
+
+    // The server took the comments into the thread and only its answer got lost: still the same points.
+    yak.props.draft.comments = [];
+    await page.clock.runFor(31_000);
+    await expect(page.getByTestId('review-finish-button')).not.toContainText('1');
+    await page.getByRole('button', { name: 'Ask Yak to fix this' }).click();
+    expect((await yak.waitForSent('POST', `${at}/fixes`, 5)).body).toEqual(fourth);
 });
 
 for (const [name, change, words] of [
