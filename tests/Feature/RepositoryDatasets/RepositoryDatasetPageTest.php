@@ -79,6 +79,7 @@ it('shows the output to admins only, without logins', function (): void {
 
 it('opens without a call to GitHub, and lets only an admin of Yak approve', function (bool $isAdmin): void {
     Http::preventStrayRequests();
+    allowOnlyStoredConfig();
     $this->actingAs(User::factory()->create(['is_admin' => $isAdmin]));
 
     $this->get(route('repos.settings.show', [$this->repository, 'dataset']))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page

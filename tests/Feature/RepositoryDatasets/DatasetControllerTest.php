@@ -26,6 +26,8 @@ function dataSetupPost(string $action, array $payload = []): TestResponse
 }
 
 it('lets an admin approve the logins and size they saw, and starts an update', function (): void {
+    allowOnlyStoredConfig();
+
     dataSetupPost('enable', ['secret_names' => ['STORE_PASSWORD'], 'size_gb' => '50'])
         ->assertRedirect()
         ->assertSessionHas('success', 'Data turned on. An update is queued.');
