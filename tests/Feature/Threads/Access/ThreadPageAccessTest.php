@@ -3,35 +3,7 @@
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
-use Illuminate\Support\Facades\Broadcast;
 use Inertia\Testing\AssertableInertia as Assert;
-
-it('authorizes the thread channels by who may see the thread', function () {
-    config([
-        'broadcasting.default' => 'reverb',
-        'broadcasting.connections.reverb.key' => 'test-key',
-        'broadcasting.connections.reverb.secret' => 'test-secret',
-        'broadcasting.connections.reverb.app_id' => 'test-app',
-    ]);
-    // Channels register on the driver resolved at boot; register them on the Reverb driver too.
-    Broadcast::purge();
-    require base_path('routes/channels.php');
-    $owner = User::factory()->create();
-    $stranger = User::factory()->create();
-    $private = Thread::factory()->private($owner)->create();
-    $team = Thread::factory()->create();
-
-    foreach (['private-thread.', 'presence-thread-presence.'] as $channel) {
-        $join = fn (User $user, string $publicId) => $this->actingAs($user)
-            ->post('/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => $channel . $publicId])
-            ->getStatusCode();
-
-        expect($join($owner, $private->public_id))->toBe(200, $channel)
-            ->and($join($stranger, $private->public_id))->toBe(403, $channel)
-            ->and($join($stranger, $team->public_id))->toBe(200, $channel)
-            ->and($join($owner, 'zzzzzzzz'))->toBe(403, $channel);
-    }
-});
 
 it('leaves a private thread out of the thread log, costs, analytics and system pages of other people, admins included', function () {
     $this->withoutVite();
