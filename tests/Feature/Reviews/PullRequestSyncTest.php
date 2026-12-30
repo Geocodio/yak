@@ -141,7 +141,8 @@ it('keeps an approval as it was when a comment follows it', function (string $ap
         answerWithPullRequestNode(githubPullRequestNode(['headRefOid' => 'next', 'reviewRequests' => ['nodes' => []], 'reviews' => ['nodes' => [$review($state, 'first'), $review('COMMENTED', 'next')]]]));
         app(PullRequestSync::class)->sync($this->repository, 7);
 
-        expect(PullRequest::query()->sole()->reviewOf('robin'))->toMatchArray(['state' => 'approved', 'commitSha' => 'first', 'dismissed' => $state === 'DISMISSED']);
+        expect(PullRequest::query()->sole()->reviewOf('robin'))->toMatchArray(['state' => 'approved', 'commitSha' => 'first', 'dismissed' => $state === 'DISMISSED'])
+            ->and(PullRequest::query()->sole()->hasNewCommitsSince('robin'))->toBeFalse();
     }
 })->with(['APPROVED', 'DISMISSED']);
 

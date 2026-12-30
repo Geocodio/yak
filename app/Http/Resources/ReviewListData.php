@@ -187,7 +187,7 @@ class ReviewListData
         }
 
         // Unknown when Yak did not see the review arrive, and wrong after a force push.
-        $then = $pullRequest->reviewOf($login)['commits'] ?? null;
+        $then = $pullRequest->lastSeenBy($login)['commits'] ?? null;
         $new = $then === null ? 0 : $pullRequest->commits - $then;
 
         return match (true) {
@@ -201,7 +201,7 @@ class ReviewListData
      * The next step of the person's own pull request.
      *
      * @param  array<int, string>  $reviewedCommits  what the person looked at last, on the review page and on GitHub
-     * @param  array<string, array{state: string, commitSha: string|null, commits: int|null, dismissed: bool, name: string}>  $others
+     * @param  array<string, array{state: string, commitSha: string|null, commits: int|null, dismissed: bool, name: string, commented?: array{commitSha: string|null, commits: int|null}}>  $others
      * @param  list<string>  $approvedBy
      * @return 'new-commits'|'changes-requested'|'ready'|'waiting'|'ask-reviewer'|'to-self-review'
      */
