@@ -90,7 +90,7 @@ function macRefusal(Thread $thread): ?string
     return app(MacAccess::class)->refusal($thread->fresh());
 }
 
-function automationThread(): Thread
+function macAutomationThread(): Thread
 {
     return macThread(['source' => ThreadSource::Automation, 'automation_run_id' => AutomationRun::factory()->create()->id]);
 }
@@ -211,7 +211,7 @@ test('a turn that keeps the limits of an automation has nobody', function () {
 test('a sub-thread follows its root', function () {
     $child = subThread(macThread());
     macTurn($child);
-    $automated = subThread(automationThread());
+    $automated = subThread(macAutomationThread());
     macTurn($automated);
 
     expect(macRefusal($child))->toBeNull()
@@ -221,7 +221,7 @@ test('a sub-thread follows its root', function () {
 test('a separate thread follows the threads it was started from', function () {
     $good = separateThread(macThread());
     macTurn($good);
-    $bad = separateThread(subThread(separateThread(automationThread())));
+    $bad = separateThread(subThread(separateThread(macAutomationThread())));
     macTurn($bad);
 
     expect(macRefusal($good))->toBeNull()
@@ -335,9 +335,9 @@ test('a CI turn of Yak in a thread of writers stays allowed', function () {
 test('a thread that continues another one follows it', function () {
     $good = macThread(['continued_from_thread_id' => macThread()->id]);
     macTurn($good);
-    $automated = macThread(['continued_from_thread_id' => automationThread()->id]);
+    $automated = macThread(['continued_from_thread_id' => macAutomationThread()->id]);
     macTurn($automated);
-    $child = subThread(macThread(['continued_from_thread_id' => automationThread()->id]));
+    $child = subThread(macThread(['continued_from_thread_id' => macAutomationThread()->id]));
     macTurn($child);
 
     expect(macRefusal($good))->toBeNull()
@@ -481,7 +481,7 @@ test('a follow-up follows the thread it follows', function (Closure $make) {
     expect(macRefusal($thread))->toBe($refusal);
 })->with([
     'of a writer' => [fn (): array => [macThread(['follows_thread_id' => macThread()->id]), null]],
-    'of an automation' => [fn (): array => [macThread(['follows_thread_id' => automationThread()->id]), MAC_NOT_A_PERSON]],
+    'of an automation' => [fn (): array => [macThread(['follows_thread_id' => macAutomationThread()->id]), MAC_NOT_A_PERSON]],
     'of a reader' => [function (): array {
         $read = macThread();
         macTurn($read, ['author_user_id' => test()->priya->id], ['turn_state' => TurnState::Completed]);
@@ -490,11 +490,11 @@ test('a follow-up follows the thread it follows', function (Closure $make) {
     }],
     'sub-thread that follows' => [function (): array {
         $child = subThread(macThread());
-        $child->forceFill(['follows_thread_id' => automationThread()->id])->save();
+        $child->forceFill(['follows_thread_id' => macAutomationThread()->id])->save();
 
         return [$child, MAC_NOT_A_PERSON];
     }],
-    'sub-thread of a follow-up' => [fn (): array => [subThread(macThread(['follows_thread_id' => automationThread()->id])), MAC_NOT_A_PERSON]],
+    'sub-thread of a follow-up' => [fn (): array => [subThread(macThread(['follows_thread_id' => macAutomationThread()->id])), MAC_NOT_A_PERSON]],
 ]);
 
 /** The thread as a move to another repository leaves it: closed, without tasks, continued by the thread that has them. */
@@ -533,7 +533,7 @@ test('a moved thread is still judged by what is true of it', function (Closure $
     'its creator' => [fn (Thread $old) => $old->forceFill(['created_by_user_id' => null])->save(), MAC_NOT_A_PERSON],
     'its source' => [fn (Thread $old) => $old->forceFill(['source' => ThreadSource::Sentry])->save(), MAC_NOT_A_PERSON],
     'its automation' => [fn (Thread $old) => $old->forceFill(['automation_run_id' => AutomationRun::factory()->create()->id])->save(), MAC_NOT_A_PERSON],
-    'its own link' => [fn (Thread $old) => $old->forceFill(['follows_thread_id' => automationThread()->id])->save(), MAC_NOT_A_PERSON],
+    'its own link' => [fn (Thread $old) => $old->forceFill(['follows_thread_id' => macAutomationThread()->id])->save(), MAC_NOT_A_PERSON],
     'its people' => [fn (Thread $old) => usedShell($old, test()->priya), MAC_PRIYA_READS],
     'its switch' => [fn () => Repository::query()->where('slug', 'acme/widgets')->update(['mac_builds_enabled' => false]), MAC_OFF],
 ]);
@@ -545,7 +545,7 @@ test('a moved thread keeps the link and the mode of the request that left it', f
 
     expect(macRefusal($follower))->toBe($refusal);
 })->with([
-    'started from an automation' => [fn (): array => ['context' => json_encode([YakTask::STARTED_FROM_THREAD => automationThread()->id])], MAC_NOT_A_PERSON],
+    'started from an automation' => [fn (): array => ['context' => json_encode([YakTask::STARTED_FROM_THREAD => macAutomationThread()->id])], MAC_NOT_A_PERSON],
     'a review' => [fn (): array => ['mode' => TaskMode::Review], MAC_NOT_A_PERSON],
 ]);
 
@@ -577,7 +577,7 @@ test('a thread cleared before it moved keeps the origin of its request', functio
 
         return $read;
     }, MAC_PRIYA_READS],
-    'an automation' => [fn (): Thread => automationThread(), MAC_NOT_A_PERSON],
+    'an automation' => [fn (): Thread => macAutomationThread(), MAC_NOT_A_PERSON],
 ]);
 
 test('a moved thread refuses when the thread it moved to is gone', function () {
@@ -888,7 +888,7 @@ test('a writer may use a Mac after a clear and after a move that followed a clos
 
 dataset('refused origins', [
     'a reader' => [fn () => macShellThreadOf(test()->priya), MAC_PRIYA_READS],
-    'an automation' => [fn () => automationThread(), MAC_NOT_A_PERSON],
+    'an automation' => [fn () => macAutomationThread(), MAC_NOT_A_PERSON],
 ]);
 
 function macShellThreadOf(User $user): Thread
@@ -937,7 +937,7 @@ test('a thread keeps its refusal when what made it refuse is deleted', function 
         return [macThread(['continued_from_thread_id' => $read->id]), $read, MAC_PRIYA_READS];
     }],
     'a follow-up of a sub-thread of an automation' => [function (): array {
-        $root = automationThread();
+        $root = macAutomationThread();
         $child = subThread($root);
 
         return [macThread(['follows_thread_id' => $child->id]), $root, MAC_NOT_A_PERSON];
@@ -1005,7 +1005,7 @@ test('what a deleted person did still refuses', function (Closure $did) {
 
 test('a second departure keeps the first link of a thread', function () {
     letOpen(Repository::factory()->create(['slug' => 'acme/docs', 'mac_builds_enabled' => true]), RepositoryPermission::Write, $this->jane);
-    [$old, $task] = requestedThread(automationThread());
+    [$old, $task] = requestedThread(macAutomationThread());
     $stays = followedUp($task);
     closedThenFollowedUp($old, $task);
     app(ThreadReopener::class)->reopen($old->fresh());
@@ -1024,7 +1024,7 @@ test('a moved thread without a link refuses, also while it holds a task', functi
 });
 
 test('the older of the request that stayed and the one that left is the request', function () {
-    $old = separateThread(automationThread());
+    $old = separateThread(macAutomationThread());
     $old->forceFill(['moved_to_thread_id' => macThread()->id])->save();
     macTurn($old);
 
