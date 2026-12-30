@@ -12,7 +12,7 @@ export const STATE_LABELS: Record<ViewerState, string> = {
     your_turn: 'Your turn',
     teleported: 'Teleported',
     working: 'Working',
-    checks_running: 'Checks running',
+    checks_running: 'CI is running',
     waiting_on_others: 'Waiting on others',
     merged: 'Merged',
     closed: 'Closed',

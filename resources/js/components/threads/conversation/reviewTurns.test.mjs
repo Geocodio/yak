@@ -43,3 +43,9 @@ test('an earlier fix turn keeps its own result, and the plan belongs to the last
 test("a person's own request is not a review turn", () => {
     assert.equal(reviewTurnsOf([{ ...fixTurn('a', '2026-03-02T09:10:00Z'), authorName: 'Jane Cooper' }], [], undefined, []).size, 0);
 });
+
+test('the message Yak sends now and the former one both start a fix turn', () => {
+    ['Fix the feedback on #214', 'Fix the review feedback on #214'].forEach((text) => {
+        assert.equal(reviewTurnsOf([{ ...fixTurn('a', '2026-03-02T09:10:00Z'), text }], [], { plan, rounds: [] }, []).get('a').number, 214, text);
+    });
+});

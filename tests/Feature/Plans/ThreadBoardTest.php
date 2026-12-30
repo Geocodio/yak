@@ -357,7 +357,7 @@ it('says that pushed work waits for its checks before there is a pull request', 
     $child = endedSubThread($parent, ['result_summary' => 'Written.', 'opens_pull_request' => true]);
     YakTask::factory()->create(['thread_id' => $child->id, 'status' => TaskStatus::AwaitingCi]);
 
-    expect(firstBoardRow($parent))->toMatchArray(['state' => 'checks', 'stateText' => 'Checks are running']);
+    expect(firstBoardRow($parent))->toMatchArray(['state' => 'checks', 'stateText' => 'CI is running']);
 });
 
 it('calls a pull request whose checks never answered not ready anywhere, and one without checks ready', function () {
@@ -373,7 +373,7 @@ it('calls a pull request whose checks never answered not ready anywhere, and one
     }
     $board = fn (): array => ThreadBoardData::for($parent->refresh(), $viewer);
 
-    expect(array_column($board()['rows'], 'stateText'))->toBe(['Checks are running', 'Ready to merge']);
+    expect(array_column($board()['rows'], 'stateText'))->toBe(['CI is running', 'Ready to merge']);
 
     app(RepositoryCiRetry::class)->handleNoResult($api->primaryRepository()->first(), 30);
     $sidebarRow = ThreadList::rowFor($viewer, $parent->fresh());

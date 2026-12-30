@@ -289,7 +289,7 @@ it('a recording a person started clears its checks and can end on the failed lin
         ->and($this->thread->refresh()->steps)->toBeNull();
 });
 
-it('does not open the pull request of "Record walkthrough & open PR" when the checks failed', function () {
+it('does not open the pull request of "Record walkthrough & open PR" when the CI failed', function () {
     $this->task->update(['pr_url' => null, 'branch_name' => 'yak/work']);
     $run = personRecording($this->thread, 'record_walkthrough_and_open_pr');
     $run->update(['last_result_event' => ['is_error' => false, 'result' => 'Visual capture: failed — broken']]);
@@ -323,7 +323,7 @@ it('a recording that ends with an open question and no capture gives up like any
         ->and(recordingRuns($this->thread))->toHaveCount(1);
 });
 
-it('marking the checks failed queues one thread state pass and writes no error line', function () {
+it('marking the CI failed queues one thread state pass and writes no error line', function () {
     Cache::lock(UniqueLock::getKey(new RecordThreadStatesJob($this->thread->id)))->forceRelease();
     Bus::fake([RecordThreadStatesJob::class]);
     $run = personRecording($this->thread);

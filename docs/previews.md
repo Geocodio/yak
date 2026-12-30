@@ -159,7 +159,7 @@ The **Terminal** tab opens shells in your own copy, in the project folder. Up to
 
 ### Cases
 
-Yak picks up to 5 cases when it has reviewed the pull request, and again after new commits. A case is a page, an API request, a command, an email or a test run, with the commands that make its data. Yak runs every case twice in a row and shows only the ones that were right both times. Before each case, the data goes back to how it was when the copy started, so a case also works after you changed things by hand. If you used the app before Yak had any case ready, the copy starts over once, at the first case you pick.
+Yak picks up to 5 cases when it has checked the pull request, and again after new commits. A case is a page, an API request, a command, an email or a test run, with the commands that make its data. Yak runs every case twice in a row and shows only the ones that were right both times. Before each case, the data goes back to how it was when the copy started, so a case also works after you changed things by hand. If you used the app before Yak had any case ready, the copy starts over once, at the first case you pick.
 
 A reviewer can describe a case in words. Only that person sees it.
 

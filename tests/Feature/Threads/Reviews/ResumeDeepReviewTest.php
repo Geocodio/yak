@@ -66,7 +66,7 @@ it('fails the run when the hold is gone before the job runs', function (): void 
     (new ResumeDeepReviewJob($run->id, 'acme/app', 214))->handle();
 
     Bus::assertNotDispatched(RunYakReviewJob::class);
-    expect($run->refresh()->status)->toBe('failed')->and($run->message)->toBe('The deep review is no longer held.');
+    expect($run->refresh()->status)->toBe('failed')->and($run->message)->toBe('The deep check is no longer held.');
 });
 
 it('shows Resume only to someone who can drive the thread, and not on a merged pull request', function (): void {

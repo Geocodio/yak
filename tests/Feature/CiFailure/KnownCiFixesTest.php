@@ -314,6 +314,14 @@ it('stops a task whose awaited fix does not merge within a day, as a CI stop tha
         ->and(TaskStop::isCiStop($task->stop_summary, null))->toBeTrue();
 });
 
+it('reads a CI stop stored with the former wording', function (string $summary): void {
+    expect(TaskStop::isCiStop($summary, null))->toBeTrue();
+})->with([
+    "The automated checks on Yak's change didn't report back within 60 minutes, so Yak stopped waiting.",
+    "Yak's change still fails the automated checks after 3 tries.",
+    'The default branch kept failing the same checks, so Yak stopped waiting after 24 hours (tests).',
+]);
+
 it('says that a merged fix updates the branch only while the task still waits for it', function (TaskStatus $status, array $states): void {
     $fix = fixTask(['status' => TaskStatus::Success, 'pr_url' => FIX_URL, 'pr_merged_at' => now()]);
     $row = brokenRow();
@@ -343,12 +351,12 @@ it('names the covered checks in the retry prompt of a task', function (): void {
     fixTask(['status' => TaskStatus::Success, 'pr_url' => FIX_URL]);
     $task = YakTask::factory()->create(['repo' => 'org/widgets', 'thread_id' => Thread::factory()]);
 
-    expect(YakPromptBuilder::retryPrompt($task, AUDIT_OUTPUT . "\n\n---\n\n## Lint (https://github.com/acme/widgets/actions/runs/1/job/4)\n\nFailed"))->toContain('Yak already fixes these failing checks')->toContain(FIX_URL);
+    expect(YakPromptBuilder::retryPrompt($task, AUDIT_OUTPUT . "\n\n---\n\n## Lint (https://github.com/acme/widgets/actions/runs/1/job/4)\n\nFailed"))->toContain('Yak already fixes these failing CI jobs')->toContain(FIX_URL);
 
     expect(YakPromptBuilder::retryPrompt($task, AUDIT_OUTPUT))->not->toContain('Yak already fixes');
 
     // A template that a person changed gets the note too.
     Prompt::updateOrCreate(['slug' => 'tasks-retry'], ['content' => 'Our own retry prompt.', 'is_customized' => true]);
     expect(YakPromptBuilder::retryPrompt($task, AUDIT_OUTPUT . "\n\n---\n\n## Lint (https://github.com/acme/widgets/actions/runs/1/job/4)\n\nFailed"))
-        ->toContain('Our own retry prompt.')->toContain('Yak already fixes these failing checks')->toContain(FIX_URL);
+        ->toContain('Our own retry prompt.')->toContain('Yak already fixes these failing CI jobs')->toContain(FIX_URL);
 });

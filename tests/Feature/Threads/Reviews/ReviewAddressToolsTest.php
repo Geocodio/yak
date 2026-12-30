@@ -121,7 +121,7 @@ it('finishes the round of a pull request the thread holds', function (): void {
 
     $result = reviewTool($this->thread, 'request_follow_up_review', ['pr' => 214, 'sha' => 'b72d4f1', 'tests_passed' => true]);
 
-    expect($result->content)->toContain('next review round of #214 starts');
+    expect($result->content)->toContain('next check round of #214 starts');
     expect(ReviewAddressRound::query()->sole())->state->toBe('requested')->fixed_count->toBe(1)->tests_passed->toBeTrue();
     Queue::assertPushed(FinishAddressRoundJob::class);
 });

@@ -1,4 +1,4 @@
-Yak reviewed the codebase at `{!! $shortSha !!}` and proposes these changes to `.yak/risk-profile.yml`. Merging approves them.
+Yak read the codebase at `{!! $shortSha !!}` and proposes these changes to `.yak/risk-profile.yml`. Merging approves them.
 
 | Concern | Change |
 | --- | --- |

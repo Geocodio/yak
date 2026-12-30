@@ -14,7 +14,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('update_review_questions')]
-#[Description('Change the open review question card: `add` new steps (shown as New; answers already given stay) or `remove` steps by id with a one-line reason the card shows, such as "Deep review withdrew this finding" or "Settled by Priya\'s comment".')]
+#[Description('Change the open question card: `add` new steps (shown as New; answers already given stay) or `remove` steps by id with a one-line reason the card shows, such as "Deep check withdrew this finding" or "Settled by Priya\'s comment".')]
 class UpdateReviewQuestions extends ReviewTool
 {
     /**

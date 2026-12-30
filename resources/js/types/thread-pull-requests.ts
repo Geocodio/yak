@@ -58,7 +58,7 @@ export type PullRequestMergeFacts = {
     yakReview: { status: 'running' | 'none' };
     /** Where Yak's review loop stands; null once the pull request is merged or closed. */
     reviewStatus: ReviewStatus | null;
-    approval: { approvedBy: string[]; changesRequestedBy: string[]; requestedReviewers: string[]; isReviewedByYou: boolean; canMarkReviewed: boolean };
+    approval: { approvedBy: string[]; changesRequestedBy: string[]; requestedReviewers: string[]; isReviewedByYou: boolean; canMarkReviewed: boolean; isOwn: boolean; isAskedOfYou: boolean; /** The author's self-review: of the newest commit, of an older one, or none. */ selfReview: 'current' | 'older' | 'none' };
     merge: { isMergeable: boolean; position: number | null; methods: { method: MergeMethod; label: string; isAllowed: boolean }[] | null; defaultMethod: MergeMethod | null; deletesBranchOnMerge: boolean };
     /** `[]` when none ran lately: read by key. */
     actionRuns: { merge?: PullRequestActionRun<MergeResult>; draft?: PullRequestActionRun; ready?: PullRequestActionRun; 'update-branch'?: PullRequestActionRun; 'request-review'?: PullRequestActionRun } | [];

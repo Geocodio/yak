@@ -17,7 +17,7 @@ final class PaletteSearchData
     private const LIST_ROW_KEYS = ['status', 'viewerState', 'stateLine', 'needsYouReason', 'needsYouLabel', 'needsYouDetail', 'step', 'isFailed', 'isQueued', 'isPausedForUpdate', 'isDusty', 'snoozedUntil', 'lastActivityAt', 'pullRequests'];
 
     /**
-     * @param  array{threads: list<Thread>, previewUrls: array<int, ?string>, repositories: list<Repository>, pullRequests: list<array{number: int, title: string, repo: string, url: string, threadId: ?string, reviewUrl: ?string}>}  $results
+     * @param  array{threads: list<Thread>, previewUrls: array<int, ?string>, repositories: list<Repository>, pullRequests: list<array{number: int, title: string, repo: string, url: string, threadId: ?string, reviewUrl: ?string, hasFindings: bool}>}  $results
      * @return array{
      *     threads: list<array{id: string, title: string, repo: string, branch: ?string, status: 'open'|'closed', previewUrl: ?string, pullRequestUrl: ?string, lastActivityAt: ?string, listRow: array<string, mixed>}>,
      *     repositories: list<array{slug: string, name: string, url: string, githubUrl: ?string, isActive: bool}>,
@@ -48,7 +48,11 @@ final class PaletteSearchData
                 'githubUrl' => $repository->githubUrl(),
                 'isActive' => $repository->is_active,
             ], $results['repositories']),
-            'pullRequests' => $results['pullRequests'],
+            'pullRequests' => array_map(function (array $pullRequest): array {
+                unset($pullRequest['hasFindings']);
+
+                return $pullRequest;
+            }, $results['pullRequests']),
         ];
     }
 

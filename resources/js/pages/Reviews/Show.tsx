@@ -378,7 +378,6 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
     if (shownTab === 'terminal' && !wasTerminalShown) {
         setWasTerminalShown(true);
     }
-    const hasVideo = (video !== null && video.url !== null) || app.state?.video.state === 'ready';
     const count = draft.comments.length;
     const finishLabel = pull.isAuthor ? 'Finish self-review' : 'Finish review';
     const finish = isReading && (
@@ -449,7 +448,7 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
                             {/* The app keeps its size behind the other tabs: a case can still be on its way through the page. */}
                             {wasAppShown && (
                                 <div className={cn('flex min-h-0 min-w-0', shownTab === 'app' ? 'flex-1' : cn('invisible absolute inset-y-0 right-0', isPhone ? 'left-0' : 'left-[clamp(19rem,31%,27rem)]'))}>
-                                    <ReviewAppPanel app={app} isShown={shownTab === 'app'} onOpenPlace={showPlace} onReadCode={() => setTab('files')} onWatchVideo={hasVideo ? () => setTab('video') : undefined} />
+                                    <ReviewAppPanel app={app} isShown={shownTab === 'app'} onOpenPlace={showPlace} onReadCode={() => setTab('files')} />
                                 </div>
                             )}
                             {/* The shells keep running while the person looks at the app. */}

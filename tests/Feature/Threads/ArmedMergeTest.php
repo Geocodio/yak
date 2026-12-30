@@ -450,7 +450,7 @@ it('the tool arms a merge as the person of the turn, pinned to the head or to th
     $response = $tool->handle(new Request([]), $caller);
 
     expect($response->isError())->toBeFalse()
-        ->and((string) $response->content())->toContain('for #598 as Priya Nair, on commit abc123d, once its checks pass');
+        ->and((string) $response->content())->toContain('for #598 as Priya Nair, on commit abc123d, once its CI passes');
     expect(ArmedMerge::query()->open()->sole()->only('user_id', 'head_sha', 'source', 'thread_repository_id'))->toBe(['user_id' => $priya->id, 'head_sha' => 'abc123def', 'source' => 'thread', 'thread_repository_id' => $row->id]);
 
     $tool->handle(new Request(['after_push' => true]), $caller);
@@ -505,7 +505,7 @@ it('the tool refuses when no person asked, or the person has no GitHub account t
         ->and(ArmedMerge::query()->count())->toBe(0);
 });
 
-it('holds instead of waiting a day when the checks passed but an approval is still required', function () {
+it('holds instead of waiting a day when the CI passed but an approval is still required', function () {
     $world = armedMergeWorld();
     $armed = armIt($world);
     Http::fake(['api.github.com/graphql' => Http::response(armedMergePullRequest(['mergeStateStatus' => 'BLOCKED', 'reviewDecision' => 'REVIEW_REQUIRED', 'baseRef' => ['branchProtectionRule' => ['requiredApprovingReviewCount' => 1]]], [armedMergeCheck('tests')]))]);

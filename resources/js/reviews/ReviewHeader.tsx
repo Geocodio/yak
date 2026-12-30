@@ -51,10 +51,10 @@ export function checksSummary(checks: ReviewCheck[]): { tone: 'fail' | 'info' | 
     const running = checks.filter(({ state }) => state === 'running');
 
     if (failing.length > 0) {
-        return { tone: 'fail', label: failing.length === 1 ? `${failing[0].name} fails` : `${failing.length} checks fail` };
+        return { tone: 'fail', label: failing.length === 1 ? `${failing[0].name} fails` : `${failing.length} CI jobs fail` };
     }
 
-    return running.length > 0 ? { tone: 'info', label: 'Checks run' } : checks.length === 0 ? { tone: 'faint', label: 'No checks' } : { tone: 'ok', label: 'Checks pass' };
+    return running.length > 0 ? { tone: 'info', label: 'CI is running' } : checks.length === 0 ? { tone: 'faint', label: 'No CI' } : { tone: 'ok', label: 'CI passed' };
 }
 
 const DOT: Record<ReturnType<typeof checksSummary>['tone'], string> = { fail: 'bg-fail', info: 'bg-info', ok: 'bg-ok', faint: 'bg-faint' };
@@ -66,12 +66,12 @@ function Checks({ checks }: { checks: ReviewCheck[] }) {
     const askWhy = (name: string) => {
         setIsOpen(false);
         // The name comes from the pull request, so it goes as quoted words and never as part of the question.
-        ask({ place: 'all', quote: `Check: ${name}` }, 'Why does this check fail?');
+        ask({ place: 'all', quote: `CI: ${name}` }, 'Why does this fail in CI?');
     };
 
     return (
-        <FactMenu open={isOpen} onOpenChange={setIsOpen} label={`Checks: ${label}`} testId="review-checks" trigger={<><span aria-hidden className={cn('size-2 shrink-0 rounded-pill', DOT[tone])} /><span className="max-w-48 truncate @max-[18rem]:sr-only">{label}</span></>}>
-            {checks.length === 0 && <p className="m-0 px-2 py-1.5 text-muted">No checks ran for this commit.</p>}
+        <FactMenu open={isOpen} onOpenChange={setIsOpen} label={`CI details: ${label}`} testId="review-checks" trigger={<><span aria-hidden className={cn('size-2 shrink-0 rounded-pill', DOT[tone])} /><span className="max-w-48 truncate @max-[18rem]:sr-only">{label}</span></>}>
+            {checks.length === 0 && <p className="m-0 px-2 py-1.5 text-muted">No CI ran for this commit.</p>}
             <ul className="m-0 list-none p-0">
                 {[...checks].sort((first, next) => CHECK_ORDER.indexOf(first.state) - CHECK_ORDER.indexOf(next.state)).map((check, index) => (
                     <li key={`${check.name}:${index}`} className="flex min-h-8 items-center gap-2.5 rounded-control px-2 py-1">

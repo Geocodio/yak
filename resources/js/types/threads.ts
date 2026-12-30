@@ -497,6 +497,8 @@ export type ThreadPageData = {
     lastReadSequence: number | null;
     /** Web only: the pull requests of the main thread and all its sub-threads, in merge order. */
     familyPullRequests: PullRequestLink[];
+    /** Web only: the review page of each pull request, by its GitHub URL. One that the person cannot open has none. */
+    reviewPages: Record<string, string>;
     /** Web only: the review state of each pull request of the thread and its sub-threads, and the review events of the conversation. */
     reviews: ThreadReviews;
     /** Web only: the Linear tickets linked to the main thread and all its sub-threads. */

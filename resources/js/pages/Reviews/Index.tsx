@@ -87,7 +87,7 @@ export default function Index({ reviewList, savedViews }: Props) {
         field('repo', 'Repository', optionsOf(rows, (row) => [row.repo, row.repo], true)),
         field('author', 'Author', optionsOf(rows, (row) => [row.author.login, row.author.name])),
         field('state', 'State', optionsOf(rows, (row) => (row.isDraft ? ['draft', 'Draft'] : ['open', 'Open']))),
-        field('yak', "Yak's review", optionsOf(rows, (row) => [row.yakReview, YAK_REVIEWS[row.yakReview]])),
+        field('yak', "Yak's findings", optionsOf(rows, (row) => [row.yakReview, YAK_REVIEWS[row.yakReview]])),
     ];
     const filterNames = fields.filter((entry) => entry.value !== 'Any').map((entry) => `${entry.label}: ${entry.value}`);
     const clearFilters = () => change({ filters: {} });

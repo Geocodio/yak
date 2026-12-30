@@ -26,11 +26,10 @@ type Props = {
     /** Opens the sentence or the line that a case or an answer names. */
     onOpenPlace: (place: string) => void;
     onReadCode: () => void;
-    onWatchVideo?: () => void;
 };
 
 /** The "App" place of a review: the person's own running copy, opened at a case that shows the change. */
-export function ReviewAppPanel({ app, isShown, onOpenPlace, onReadCode, onWatchVideo }: Props) {
+export function ReviewAppPanel({ app, isShown, onOpenPlace, onReadCode }: Props) {
     const [trouble, setTrouble] = useState<string | null>(null);
     const [lastPick, setLastPick] = useState<{ place: string } | null>(null);
     const { state, side, setSide } = app;
@@ -72,7 +71,7 @@ export function ReviewAppPanel({ app, isShown, onOpenPlace, onReadCode, onWatchV
             {app.error !== null && <Line>{app.error}</Line>}
             <NewCommits app={app} onUpdate={() => setSide('head')} />
             {head !== null && (head.state !== 'failed' || others.length > 0) && head.code !== 'refused' && head.code !== 'closed' && head.code !== 'no_recipe' && (
-                <CaseBar app={app} selected={selected} side={side} hasTrouble={trouble !== null || copy?.shown?.status === 'failed'} onChoose={(row) => choose(row, side)} onOpenPlace={onOpenPlace} onWatchVideo={onWatchVideo} />
+                <CaseBar app={app} selected={selected} side={side} hasTrouble={trouble !== null || copy?.shown?.status === 'failed'} onChoose={(row) => choose(row, side)} onOpenPlace={onOpenPlace} />
             )}
             {side === 'base' && copy?.state !== 'running' && (
                 <div className="flex shrink-0 border-b border-hair bg-panel px-3 py-2">
