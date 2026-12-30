@@ -1,5 +1,6 @@
 <?php
 
+use App\DataTransferObjects\ThreadMessageResult;
 use App\Enums\TaskStatus;
 use App\Http\Resources\ThreadReviewsData;
 use App\Jobs\Threads\MergeAllPullRequestsJob;
@@ -12,8 +13,12 @@ use App\Models\ThreadPlanPart;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Remote\ActionRuns;
+use App\Services\Threads\PullRequests\ArmedMerges;
 use App\Services\Threads\PullRequests\MergeAllPlan;
 use App\Services\Threads\PullRequests\MergeOrder;
+use App\Services\Threads\ThreadMessageSender;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -126,6 +131,12 @@ it('tells the page of a main thread how many merge together, and leaves it out b
     $last = mergePart('docs', 4);
     expect(ThreadReviewsData::for($this->root, $this->person)['mergeAll'])->toBe(['numbers' => [1, 4], 'openCount' => 3])
         ->and(ThreadReviewsData::for($last->thread, $this->person))->not->toHaveKey('mergeAll');
+
+    // A sub-thread has its own menu for its pull requests, also with two that are ready.
+    Repository::factory()->create(['slug' => 'acme/docs', 'github_full_name' => 'acme/docs', 'pr_review_enabled' => false]);
+    ThreadRepository::factory()->for($last->thread)->changes()->withPullRequest(5)->create(['repo' => 'acme/docs', 'pull_request_head_sha' => 'abc123de5', 'pull_request_mergeable_state' => 'clean', 'ci_status' => 'passing', 'merge_position' => 5]);
+    expect(mergeAllWords(thread: $last->thread))->toBe([4 => 'merges', 5 => 'merges'])
+        ->and(ThreadReviewsData::for($last->thread, $this->person))->not->toHaveKey('mergeAll');
 });
 
 it('keeps the parts that merge after a merged one in the bar', function () {
@@ -152,6 +163,34 @@ it('merges, arms and lists the pull request of a sub-thread in the same reposito
     // The sub-thread works on it, so the merge waits there and Yak addresses there what stops it.
     $this->postJson(route('threads.pull-requests.armed-merge.store', ['thread' => $this->root, 'row' => $second->id]), ['head_sha' => $second->pull_request_head_sha])->assertCreated();
     expect(ArmedMerge::query()->sole()->thread_id)->toBe($second->thread_id);
+});
+
+it('merges the pull requests of sub-threads in the same repository in one run of the job', function () {
+    $rows = [mergePart('api', 1), mergePart('docs', 2, ['api'])];
+    $answer = fn (int $number): array => ['data' => ['repository' => ['viewerPermission' => 'WRITE', 'pullRequest' => [
+        'id' => "PR_{$number}", 'state' => 'OPEN', 'isDraft' => false, 'headRefOid' => "abc123de{$number}", 'mergeStateStatus' => 'CLEAN', 'reviewDecision' => null, 'viewerCanMergeAsAdmin' => false,
+        'baseRef' => null, 'latestOpinionatedReviews' => ['nodes' => []], 'commits' => ['nodes' => []],
+    ]]]];
+    Http::fake([
+        'api.github.com/graphql' => fn (Request $request) => Http::response($answer($request['variables']['number'])),
+        'api.github.com/repos/acme/app/pulls/*/merge' => Http::response(['merged' => true]),
+        'api.github.com/repos/acme/app' => Http::response([]),
+    ]);
+    $run = ActionRuns::start($this->root, MergeAllPullRequestsJob::KIND, $this->person);
+    (new MergeAllPullRequestsJob($run->id, $this->root->id, $this->person->id, [$rows[0]->id => 'abc123de1', $rows[1]->id => 'abc123de2'], 'squash'))->handle();
+
+    expect(array_column($run->refresh()->result['merged'], 'number'))->toBe([1, 2])
+        ->and($rows[1]->refresh()->pull_request_state)->toBe('merged');
+});
+
+it('asks the sub-thread to address what stopped its merge, also from the main thread', function () {
+    $row = mergePart('api', 1);
+    $armed = app(ArmedMerges::class)->arm($row->thread, $row, $this->person, 'abc123de1', 'squash', 'menu');
+    app(ArmedMerges::class)->move($armed, 'paused', 'conflicts', notify: false);
+    $this->mock(ThreadMessageSender::class)->shouldReceive('send')->once()->withArgs(fn (Thread $to): bool => $to->is($row->thread))->andReturn(new ThreadMessageResult('sent', 'uuid-1', null));
+
+    $this->actingAs($this->person)->postJson(route('threads.pull-requests.armed-merge.address', ['thread' => $this->root, 'row' => $row->id]))->assertCreated();
+    expect(ArmedMerge::query()->open()->sole()->thread_id)->toBe($row->thread_id);
 });
 
 it('fixes the checks of a sub-thread\'s pull request in that sub-thread', function () {
