@@ -317,6 +317,39 @@ it('does not call a version new to the research sub-thread that made it, also wh
         ->and($sandbox->bringUpToDate($child))->toBeNull();
 });
 
+it('tells a sub-thread that its main thread made a new version of the file it made', function (bool $isInSameSandbox): void {
+    $child = $isInSameSandbox
+        ? researchInSandboxOf($this->reader)
+        : Thread::factory()->child($this->reader)->create(['repo' => 'acme/app', 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'yak-child']);
+    YakTask::factory()->create(['thread_id' => $child->id, 'repo' => 'acme/app']);
+    $sandbox = app(ProjectSandbox::class);
+    sharedByThread($child, 'plan.md', 'one');
+    givesFile($child, 'plan.md');
+    expect($sandbox->bringUpToDate($this->reader))->toBeNull();
+    sharedByThread($this->reader, 'plan.md', 'two');
+    givesFile($this->reader, 'plan.md');
+
+    expect($this->project->files()->sole()->current_version)->toBe(2)
+        ->and($sandbox->bringUpToDate($child))->toContain('have a new version')
+        ->and($sandbox->bringUpToDate($child))->toBeNull()
+        ->and($sandbox->bringUpToDate($this->reader))->toBeNull();
+})->with(['in the sandbox of the main thread' => true, 'in its own sandbox' => false]);
+
+it('tells a main thread of a new version that a sub-thread with its own sandbox got first', function (): void {
+    $research = researchInSandboxOf($this->reader);
+    $child = Thread::factory()->child($this->reader)->create(['repo' => 'acme/app', 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'yak-child']);
+    $sandbox = app(ProjectSandbox::class);
+    sharedByThread($this->giver, 'plan.md', 'one');
+    givesFile($this->giver, 'plan.md');
+    $sandbox->bringUpToDate($research);
+    $sandbox->bringUpToDate($this->reader);
+    sharedByThread($this->giver, 'plan.md', 'two');
+    $this->files->followThread($this->giver);
+    $sandbox->bringUpToDate($child);
+
+    expect($sandbox->bringUpToDate($this->reader))->toContain('have a new version');
+});
+
 it('tells Claude once that a file that did not open is there now', function (bool $isTriedAgain): void {
     sharedByThread($this->giver, 'plan.md', 'one');
     givesFile($this->giver, 'plan.md');

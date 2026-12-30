@@ -53,7 +53,7 @@ class ProjectFiles
         $path = Storage::disk('artifacts')->path((string) $artifact->disk_path);
         $hash = is_file($path) ? (string) hash_file('sha256', $path) : throw ThreadActionRefused::because('file_missing', "{$artifact->filename} is not in the shared folder.");
 
-        $given = DB::transaction(function () use ($root, $artifact, $knowsLatest, $by, $path, $hash): array {
+        $given = DB::transaction(function () use ($thread, $root, $artifact, $knowsLatest, $by, $path, $hash): array {
             // The lock on the thread comes first, as in a move, so a thread that turns private meanwhile gives nothing.
             $projectId = Thread::query()->withoutGlobalScopes()->lockForUpdate()->whereKey($root->id)->value('project_id');
             $project = Project::query()->lockForUpdate()->whereKey($projectId)->first()
@@ -62,7 +62,7 @@ class ProjectFiles
             $file = $own->file ?? $project->files()->where('name', (string) $artifact->filename)->first();
 
             if ($file === null) {
-                $file = $this->create($project, (string) $artifact->filename, $root, $by, $path, $hash);
+                $file = $this->create($project, (string) $artifact->filename, $root, $by, $path, $hash, maker: $thread);
                 $this->remember($file, $root, $artifact);
 
                 return ['file' => $file, 'outcome' => 'added'];
@@ -80,14 +80,14 @@ class ProjectFiles
             $base = max((int) $use?->given_version, $knowsLatest ? (int) $use?->delivered_version : 0);
 
             if ($base < $latest->version && $latest->thread_id !== $root->id) {
-                $other = $this->create($project, $this->freeName($project, $file->name), $root, $by, $path, $hash, $file);
+                $other = $this->create($project, $this->freeName($project, $file->name), $root, $by, $path, $hash, $file, $thread);
                 ProjectFileUse::query()->where('thread_id', $root->id)->where('project_file_id', $file->id)->update(['artifact_id' => null]);
                 $this->remember($other, $root, $artifact);
 
                 return ['file' => $other, 'outcome' => 'kept_both'];
             }
 
-            $this->addVersion($file, $latest->version + 1, $root, $by, $path, $hash);
+            $this->addVersion($file, $latest->version + 1, $root, $by, $path, $hash, $thread);
             $this->remember($file, $root, $artifact);
 
             return ['file' => $file, 'outcome' => 'updated'];
@@ -292,19 +292,19 @@ class ProjectFiles
         return $free;
     }
 
-    private function create(Project $project, string $name, ?Thread $root, ?User $by, string $path, string $hash, ?ProjectFile $beside = null): ProjectFile
+    private function create(Project $project, string $name, ?Thread $root, ?User $by, string $path, string $hash, ?ProjectFile $beside = null, ?Thread $maker = null): ProjectFile
     {
         if ($project->files()->count() >= self::MAX_FILES) {
             throw ThreadActionRefused::because('project_full', 'A project holds up to ' . self::MAX_FILES . ' files. Remove one first.');
         }
 
         $file = ProjectFile::query()->create(['project_id' => $project->id, 'name' => $name, 'thread_id' => $root?->id, 'user_id' => $by?->id, 'repositories' => [], 'kept_beside_file_id' => $beside?->id]);
-        $this->addVersion($file, 1, $root, $by, $path, $hash);
+        $this->addVersion($file, 1, $root, $by, $path, $hash, $maker);
 
         return $file;
     }
 
-    private function addVersion(ProjectFile $file, int $version, ?Thread $root, ?User $by, string $path, string $hash): void
+    private function addVersion(ProjectFile $file, int $version, ?Thread $root, ?User $by, string $path, string $hash, ?Thread $maker): void
     {
         $copy = "projects/{$file->project_id}/{$file->public_id}/{$version}";
         $stream = fopen($path, 'rb');
@@ -315,7 +315,7 @@ class ProjectFiles
 
         $repositories = $root === null ? $file->repositories : array_values(array_unique([...$file->repositories, ...$this->people->repositoriesOfFamily($root)]));
         $connectionIds = $root === null ? $file->connection_ids : array_values(array_unique([...$file->connection_ids, ...ThreadConnectionUse::query()->where('root_thread_id', $root->id)->pluck('connection_id')->map(fn (mixed $id): int => (int) $id)->all()]));
-        $file->versions()->create(['version' => $version, 'path' => $copy, 'hash' => $hash, 'bytes' => (int) filesize($path), 'thread_id' => $root?->id, 'user_id' => $by?->id, 'repositories' => $repositories, 'connection_ids' => $connectionIds]);
+        $file->versions()->create(['version' => $version, 'path' => $copy, 'hash' => $hash, 'bytes' => (int) filesize($path), 'thread_id' => $root?->id, 'maker_thread_id' => $maker?->id, 'user_id' => $by?->id, 'repositories' => $repositories, 'connection_ids' => $connectionIds]);
         $file->update(['current_version' => $version, 'repositories' => $repositories, 'connection_ids' => $connectionIds]);
     }
 

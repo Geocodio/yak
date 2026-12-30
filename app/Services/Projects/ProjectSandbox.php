@@ -5,6 +5,7 @@ namespace App\Services\Projects;
 use App\Contracts\SandboxShell;
 use App\Models\ProjectFile;
 use App\Models\ProjectFileUse;
+use App\Models\ProjectFileVersion;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
@@ -107,6 +108,9 @@ class ProjectSandbox
         $isChanged = false;
         // A research sub-thread runs in the sandbox of its parent, and each of the two must hear of a new version.
         $runners = $thread->sharesParentSandbox() ? [$thread->id, (int) $thread->parent_thread_id] : [$thread->id];
+        // By thread and file, the newest version that the thread made.
+        $made = ProjectFileVersion::query()->whereIn('maker_thread_id', $runners)->whereIn('project_file_id', $wanted->modelKeys())->orderBy('version')->get()
+            ->mapWithKeys(fn (ProjectFileVersion $version): array => ["{$version->maker_thread_id}:{$version->project_file_id}" => $version->version]);
 
         foreach ($present as $publicId => $entry) {
             $file = $wanted->get($publicId);
@@ -146,7 +150,7 @@ class ProjectSandbox
             $told = $present[$publicId]['told'] ?? [];
 
             foreach ($runners as $runnerId) {
-                $told[$runnerId] = $this->knownVersion($told[$runnerId] ?? null, $runnerId, $root, $use);
+                $told[$runnerId] = $this->knownVersion($told[$runnerId] ?? null, $runnerId, $root, $use, $made->get("{$runnerId}:{$file->id}"));
             }
 
             $isDelivered = in_array($publicId, $delivered, true);
@@ -172,12 +176,13 @@ class ProjectSandbox
         $arrived = [];
 
         foreach ($isForMessage ? $present : [] as $publicId => $entry) {
-            // Another runner can have put the version here that this one made.
-            $toldVersion = $this->knownVersion($entry['told'][$thread->id] ?? null, $thread->id, $root, $uses->get($wanted->get($publicId)?->id));
-
-            if (isset($failed[$publicId]) || $toldVersion === $entry['version']) {
+            if (isset($failed[$publicId]) || ($entry['told'][$thread->id] ?? null) === $entry['version']) {
                 continue;
             }
+
+            // Another runner can have put the version here that this one made.
+            $fileId = $wanted->get($publicId)?->id;
+            $toldVersion = $this->knownVersion($entry['told'][$thread->id] ?? null, $thread->id, $root, $uses->get($fileId), $made->get("{$thread->id}:{$fileId}"));
 
             // A runner that never had the file reads it like any other: it is not new to it.
             if ($toldVersion === 0) {
@@ -205,14 +210,16 @@ class ProjectSandbox
 
     /**
      * The newest version a runner had: the one it was told of or, when the list does not say, the one its sandbox got,
-     * and the one it gave itself. The uses are kept for the whole family, so a delivery counts only for the main thread.
+     * and the ones it made or gave itself. The uses are kept for the whole family, so a delivery counts only for the main thread.
      */
-    private function knownVersion(?int $toldVersion, int $threadId, Thread $root, ?ProjectFileUse $use): ?int
+    private function knownVersion(?int $toldVersion, int $threadId, Thread $root, ?ProjectFileUse $use, ?int $madeVersion): ?int
     {
         $toldVersion ??= $threadId === $root->id ? $use?->delivered_version : null;
         $isGiver = ($use->artifact->task->thread_id ?? $root->id) === $threadId;
 
-        return $isGiver && $use?->given_version !== null ? max((int) $toldVersion, $use->given_version) : $toldVersion;
+        $versions = array_filter([$toldVersion, $madeVersion, $isGiver ? $use?->given_version : null], is_int(...));
+
+        return $versions === [] ? null : max($versions);
     }
 
     /**

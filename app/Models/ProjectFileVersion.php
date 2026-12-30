@@ -14,7 +14,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $path
  * @property string $hash
  * @property int $bytes
- * @property int|null $thread_id
+ * @property int|null $thread_id the main thread of the family that wrote it
+ * @property int|null $maker_thread_id the thread itself, which can be a sub-thread
  * @property int|null $user_id
  * @property list<string> $repositories the repositories of the threads that wrote this version and the ones before it
  * @property list<int> $connection_ids the connections whose data these threads had
