@@ -12,6 +12,7 @@ use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
 use App\Jobs\RefreshRemoteReadJob;
 use App\Jobs\RestartSandboxAfterOutOfMemoryJob;
+use App\Models\ClaudeAccount;
 use App\Models\Connection;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
@@ -260,6 +261,32 @@ it('fails the turn in plain words when the fresh placeholder is refused too', fu
     expect($run->turn_state)->toBe(TurnState::Failed)
         ->and($run->runner_failure['category'])->toBe('proxy_rejected')
         ->and($run->runner_failure['summary'])->toBe('Claude refused the credentials Yak gave this thread, also after Yak restarted it with fresh ones.');
+});
+
+it('starts a new session with a copy of the messages when Claude refuses the old one on the account of a switch', function () {
+    [$thread, $run, $commands] = lostRunnerTurn(['restart_count' => 1, 'runner_errors' => [['at' => now()->subMinutes(10)->toIso8601String(), 'error' => RunnerRecovery::REFUSED_CREDENTIALS]]]);
+    // The earlier turn must have the lower id: it moves to the thread's place before the running one.
+    $earlier = TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $run->yak_task_id, 'claude_account_id' => ClaudeAccount::factory()->create()->id, 'turn_state' => TurnState::Completed, 'finished_at' => now(), 'assistant_turns' => 3, 'prompt' => 'Add the header', 'last_result_event' => ['result' => 'The header is there.']]);
+    DB::table('thread_turn_messages')->where('task_run_id', $run->id)->delete();
+    $running = $run->replicate();
+    $run->delete();
+    $running->save();
+    ThreadTurnMessage::factory()->create(['task_run_id' => $running->id, 'uuid' => $running->prompt_uuid, 'state' => TurnMessageState::Queued]);
+    $commands->shouldReceive('kill')->once();
+    $commands->shouldReceive('startRunner')->once()->withArgs(fn (Thread $started, ClaudeAccount $account, ?string $session): bool => $session === null);
+    $sent = null;
+    $commands->shouldReceive('turn')->once()->withArgs(function (Thread $started, string $uuid, string $text) use (&$sent): bool {
+        $sent = $text;
+
+        return true;
+    });
+
+    pushRunnerLine($thread, 1, proxyRefusedResultLine());
+
+    expect($sent)->toContain('Add the header')->toContain('The header is there.')->toContain('Do the thing')
+        ->and($earlier->id)->toBeLessThan($running->id)
+        ->and($running->refresh()->turn_state)->toBe(TurnState::Running)
+        ->and($thread->refresh()->fresh_session_pending)->toBeFalse();
 });
 
 it('leaves the restart to the backoff when the auth proxy refuses during it', function () {

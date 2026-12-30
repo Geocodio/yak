@@ -136,8 +136,7 @@ it('moves a waiting thread that Yak opened and that never ran, and no other', fu
 
     expect($fresh->fresh())->claude_account_id->toBe($this->backup->id)->blocked_reason->toBeNull()
         ->and($ran->fresh())->claude_account_id->toBe($this->main->id)->blocked_reason->toBe(ThreadBlockReason::UsageLimit)
-        ->and($persons->fresh()->claude_account_id)->toBe($this->main->id)
-        ->and(ThreadNoticeData::for($ran->fresh(), null)['body'])->toContain('A new thread can start now on Yak Backup.');
+        ->and($persons->fresh()->claude_account_id)->toBe($this->main->id);
 });
 
 it('warns once in a week when an account has used 90% of it', function (): void {
@@ -323,8 +322,8 @@ it('shows other people whose account the fallback is and whether it can take wor
         ->and(json_encode(UsageLimitsData::for($other, app(UsageHistory::class))))->not->toContain('Work');
 
     $own->update(['status' => 'active']);
-    expect(ThreadNoticeData::for($ran, $other)['body'])->not->toContain('A new thread can start now')
-        ->and(ThreadNoticeData::for($ran, $this->admin)['body'])->toContain('A new thread can start now on Work.');
+    expect(json_encode(ThreadNoticeData::for($ran, $other)))->not->toContain('Work')
+        ->and(array_column(ThreadNoticeData::for($ran, $this->admin)['accountSwitch']['options'], 'name'))->toContain('Work');
 
     app()->call([new WarnWeeklyUsageJob($this->main->id, CarbonImmutable::parse('2026-12-19 09:30:00')->getTimestamp()), 'handle']);
     Mail::assertSent(AccountProblemMail::class, fn (AccountProblemMail $mail): bool => str_contains(html_entity_decode($mail->render(), ENT_QUOTES), 'moves to "Jane\'s account"'));

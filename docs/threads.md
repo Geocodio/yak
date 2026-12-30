@@ -262,7 +262,7 @@ Drag the line between the conversation and the open view to share out the room. 
 
 ### The side panel
 
-The overview rail reads in this order: **Now** and next (the plan, when there is one), **Pull requests and links**, **Source** (the email, Slack message or Linear issue the thread came from, with a link), **People** (who can see it and who started it, once) and the **Walkthrough** video card. **Sandbox, account and run details** are folded under one line. A row with no value is left out.
+The overview rail reads in this order: **Now** and next (the plan, when there is one), **Pull requests and links**, **Source** (the email, Slack message or Linear issue the thread came from, with a link), **Runs on** (the Claude account, and **Change** to [switch it](claude-accounts.md#switch-the-account-of-a-thread)), **People** (who can see it and who started it, once) and the **Walkthrough** video card. **Sandbox and run details** are folded under one line. A row with no value is left out.
 
 A thread list stays beside an open panel from 1440 px. Below that the right rail folds first, then the list; the rail comes back as an overlay from its toggle. The right rail stays beside an open panel from 1680 px.
 

@@ -22,6 +22,7 @@ use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
 use App\Events\TurnStarted;
 use App\Jobs\CollectSharedFileJob;
+use App\Jobs\Threads\ContinueSwitchedThreadJob;
 use App\Jobs\Threads\InspectSettingsStopJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\StepHold;
@@ -706,7 +707,7 @@ class ThreadDriver
             'source' => $origin->source,
             'mode' => $origin->mode,
             'thread_id' => $thread->id,
-            'claude_account_id' => $thread->claude_account_id,
+            'claude_account_id' => $thread->runner_claude_account_id ?? $thread->claude_account_id,
             'driver_user_id' => $origin->driver_user_id,
             'model' => $thread->model,
             'effort' => $thread->effort,
@@ -917,18 +918,28 @@ class ThreadDriver
         $reason = $change->failure === null ? null : $this->blockReasonFor($change->failure);
 
         if ($reason !== null) {
-            $thread->forceFill(['blocked_reason' => $reason, 'blocked_at' => now()]);
+            $account = $run->claudeAccount ?? $thread->claudeAccount;
+            // A person already switched the thread, so the problem of the earlier account does not hold it up.
+            $isSwitched = $account !== null && $thread->claude_account_id !== null && $account->id !== $thread->claude_account_id;
+
+            if (! $isSwitched) {
+                $thread->forceFill(['blocked_reason' => $reason, 'blocked_at' => now()]);
+            }
 
             if ($change->failure->kind === AccountFailureKind::AuthFailed) {
-                $thread->claudeAccount?->markInvalid('The Claude API rejected the credential.');
+                $account?->markInvalid('The Claude API rejected the credential.');
             }
 
             if ($change->failure->kind === AccountFailureKind::UsageLimit) {
-                $thread->claudeAccount?->recordUsageLimit($change->failure->resetsAt, $thread->model);
+                $account?->recordUsageLimit($change->failure->resetsAt, $thread->model);
             }
 
             $this->commands->interrupt($thread);
             $this->finishTurn($thread, $run, TurnState::Failed, $events);
+
+            if ($isSwitched) {
+                $events[] = fn () => ContinueSwitchedThreadJob::dispatch($run->id);
+            }
 
             return;
         }

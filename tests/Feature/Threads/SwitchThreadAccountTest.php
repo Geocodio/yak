@@ -1,0 +1,213 @@
+<?php
+
+use App\Enums\RunnerState;
+use App\Enums\ThreadBlockReason;
+use App\Enums\ThreadVisibility;
+use App\Enums\TurnState;
+use App\Exceptions\ThreadActionRefused;
+use App\Http\Resources\ThreadEnvironmentData;
+use App\Http\Resources\ThreadNoticeData;
+use App\Jobs\Threads\ContinueSwitchedThreadJob;
+use App\Jobs\Threads\ResumeWaitingTurnJob;
+use App\Jobs\Threads\SwitchThreadAccountJob;
+use App\Models\ActionRun;
+use App\Models\ClaudeAccount;
+use App\Models\ClaudeAccountUsageSample;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\ThreadSession;
+use App\Models\ThreadTurnMessage;
+use App\Models\User;
+use App\Models\YakTask;
+use App\Services\ClaudeAccounts\ThreadAccountSwitch;
+use App\Services\Threads\ThreadTurns;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+
+require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
+
+beforeEach(function (): void {
+    Queue::fake();
+    Http::preventStrayRequests();
+    $this->jane = User::factory()->create(['name' => 'Jane Cooper']);
+    $this->personal = ClaudeAccount::factory()->create(['owner_user_id' => $this->jane->id, 'name' => 'Personal', 'validated_at' => now()]);
+    $this->work = ClaudeAccount::factory()->create(['owner_user_id' => $this->jane->id, 'name' => 'Work', 'validated_at' => now()]);
+    $this->shared = ClaudeAccount::factory()->system()->create(['name' => 'Yak Acme', 'validated_at' => now()]);
+});
+
+/**
+ * A thread of Jane's on her personal account.
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function threadOnPersonalAccount(array $attributes = []): Thread
+{
+    $thread = Thread::factory()->create(['claude_account_id' => test()->personal->id, 'created_by_user_id' => test()->jane->id, 'owner_user_id' => test()->jane->id, 'model' => 'sonnet', ...$attributes]);
+    YakTask::factory()->create(['thread_id' => $thread->id]);
+
+    return $thread;
+}
+
+/** @param  array<string, mixed>  $attributes */
+function turnOnPersonalAccount(Thread $thread, TurnState $state, array $attributes = []): TaskRun
+{
+    $run = TaskRun::factory()->create([
+        'yak_task_id' => $thread->tasks()->value('id'), 'thread_id' => $thread->id, 'claude_account_id' => test()->personal->id, 'driver_user_id' => test()->jane->id,
+        'turn_state' => $state, 'finished_at' => $state === TurnState::Failed ? now() : null, 'prompt' => 'Add the header', ...$attributes,
+    ]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'text' => 'Add the header']);
+
+    return $run;
+}
+
+function usedOf(ClaudeAccount $account, float $utilisation, string $window = 'five_hour'): void
+{
+    ClaudeAccountUsageSample::factory()->create(['claude_account_id' => $account->id, 'window' => $window, 'utilisation' => $utilisation, 'resets_at' => now()->addHours(2)]);
+}
+
+it('queues the switch from the request, and refuses a person who cannot drive the thread', function (): void {
+    $thread = threadOnPersonalAccount(['visibility' => ThreadVisibility::Private]);
+    $url = route('threads.account.update', $thread);
+
+    $this->actingAs($this->jane)->put($url, [])->assertSessionHasErrors('claude_account_id');
+    $this->actingAs($this->jane)->put($url, ['claude_account_id' => $this->work->id])->assertRedirect();
+    $this->actingAs(User::factory()->create())->put($url, ['claude_account_id' => $this->shared->id])->assertNotFound();
+
+    Queue::assertPushed(SwitchThreadAccountJob::class, 1);
+    Queue::assertPushed(SwitchThreadAccountJob::class, fn (SwitchThreadAccountJob $job): bool => $job->accountId === $this->work->id);
+    expect($thread->fresh()->claude_account_id)->toBe($this->personal->id)
+        ->and(ActionRun::query()->sole()->result)->toBe(['accountId' => $this->work->id]);
+});
+
+it('reports why a switch did not work on the action run', function (): void {
+    $thread = threadOnPersonalAccount();
+    $this->work->update(['usage_limit_resets_at' => now()->addHour()]);
+    $this->actingAs($this->jane)->put(route('threads.account.update', $thread), ['claude_account_id' => $this->work->id]);
+
+    app()->call([Queue::pushed(SwitchThreadAccountJob::class)->sole(), 'handle']);
+
+    expect(ActionRun::query()->sole()->message)->toBe('Work is at its usage limit too, so the thread stays where it is. Pick another account.')
+        ->and($thread->fresh()->claude_account_id)->toBe($this->personal->id);
+});
+
+it('continues the turn that the usage limit ended, on the new account', function (): void {
+    $thread = threadOnPersonalAccount(['blocked_reason' => ThreadBlockReason::UsageLimit, 'blocked_at' => now()]);
+    turnOnPersonalAccount($thread, TurnState::Failed, ['tracker_state' => json_encode(['failure' => ['kind' => 'usage_limit']])]);
+
+    app(ThreadAccountSwitch::class)->switch($thread, $this->work->id, $this->jane);
+
+    $next = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first();
+    expect($thread->fresh())->claude_account_id->toBe($this->work->id)->blocked_reason->toBeNull()
+        ->and($next->claude_account_id)->toBe($this->work->id)
+        ->and($next->finished_at)->toBeNull()
+        ->and(TaskRun::query()->where('thread_id', $thread->id)->count())->toBe(2);
+});
+
+it('leaves the running turn on the earlier account and moves a waiting one', function (): void {
+    $thread = threadOnPersonalAccount(['runner_state' => RunnerState::Busy]);
+    $running = turnOnPersonalAccount($thread, TurnState::Running, ['account_slot_held_at' => now()]);
+    $waitingThread = threadOnPersonalAccount(['parent_thread_id' => $thread->id, 'blocked_reason' => ThreadBlockReason::WaitingForAccount]);
+    $waiting = turnOnPersonalAccount($waitingThread, TurnState::WaitingForAccount);
+
+    app(ThreadAccountSwitch::class)->switch($thread, $this->work->id, $this->jane);
+
+    expect($thread->fresh())->claude_account_id->toBe($this->work->id)->runner_claude_account_id->toBe($this->personal->id)
+        ->and($running->fresh())->claude_account_id->toBe($this->personal->id)->turn_state->toBe(TurnState::Running)
+        ->and($running->fresh()->account_slot_held_at)->not->toBeNull()
+        ->and($waiting->fresh()->claude_account_id)->toBe($this->work->id)
+        ->and(ThreadEnvironmentData::build($thread->fresh(), $this->jane)['finishingAccount'])->toBe(['id' => $this->personal->id, 'name' => 'Personal']);
+    Queue::assertPushed(ResumeWaitingTurnJob::class, fn (ResumeWaitingTurnJob $job): bool => $job->taskRunId === $waiting->id);
+});
+
+it('moves the open sub-threads on the same account, at any depth, and no others', function (): void {
+    $thread = threadOnPersonalAccount();
+    $child = threadOnPersonalAccount(['parent_thread_id' => $thread->id]);
+    $onShared = threadOnPersonalAccount(['parent_thread_id' => $thread->id, 'claude_account_id' => $this->shared->id]);
+    $belowShared = threadOnPersonalAccount(['parent_thread_id' => $onShared->id]);
+    $unrelated = threadOnPersonalAccount();
+
+    app(ThreadAccountSwitch::class)->switch($thread, $this->work->id, $this->jane);
+
+    expect($child->fresh()->claude_account_id)->toBe($this->work->id)
+        ->and($belowShared->fresh()->claude_account_id)->toBe($this->work->id)
+        ->and($onShared->fresh()->claude_account_id)->toBe($this->shared->id)
+        ->and($unrelated->fresh()->claude_account_id)->toBe($this->personal->id);
+});
+
+it('refuses an account of another person and one that needs a new secret', function (Closure $account): void {
+    $thread = threadOnPersonalAccount();
+
+    expect(fn () => app(ThreadAccountSwitch::class)->switch($thread, $account()->id, $this->jane))->toThrow(ThreadActionRefused::class, 'This account cannot be used. Pick another one.')
+        ->and($thread->fresh()->claude_account_id)->toBe($this->personal->id);
+})->with([
+    'of another person' => [fn () => ClaudeAccount::factory()->create(['owner_user_id' => User::factory()->create()->id, 'validated_at' => now()])],
+    'needs a new secret' => [fn () => ClaudeAccount::factory()->create(['owner_user_id' => test()->jane->id, 'status' => 'invalid', 'validated_at' => now()])],
+]);
+
+it('goes on with the new account when the turn that was still running reaches the earlier limit', function (): void {
+    $thread = threadOnPersonalAccount(['claude_account_id' => $this->work->id]);
+    $ended = turnOnPersonalAccount($thread, TurnState::Failed, ['tracker_state' => json_encode(['failure' => ['kind' => 'usage_limit']])]);
+
+    app()->call([new ContinueSwitchedThreadJob($ended->id), 'handle']);
+
+    expect(TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first())->id->not->toBe($ended->id)->claude_account_id->toBe($this->work->id);
+});
+
+it('restarts a runner that works with the earlier account and resumes its session', function (?int $runnerAccount, bool $restarts): void {
+    $fakes = fakeTurnCollaborators();
+    $thread = threadOnPersonalAccount(['claude_account_id' => $this->work->id]);
+    $thread->forceFill([
+        'runner_state' => RunnerState::Idle, 'runner_generation' => 3, 'runner_holds_generation' => 3, 'runner_model' => 'sonnet',
+        'runner_claude_account_id' => $runnerAccount === null ? null : [$this->personal->id, $this->work->id][$runnerAccount],
+    ])->save();
+    ThreadSession::factory()->create(['thread_id' => $thread->id, 'session_id' => 'session-1']);
+    $run = turnOnPersonalAccount($thread, TurnState::Pending, ['claude_account_id' => $this->work->id, 'account_slot_held_at' => now()]);
+    $fakes['commands']->shouldReceive('kill')->times($restarts ? 1 : 0);
+    $fakes['commands']->shouldReceive('startRunner')->times($restarts ? 1 : 0)->withArgs(fn (Thread $started, ClaudeAccount $account, ?string $session): bool => $account->is($this->work) && $session === 'session-1');
+    $fakes['commands']->shouldReceive('turn')->once();
+    $fakes['commands']->shouldIgnoreMissing();
+
+    app(ThreadTurns::class)->dispatchTurn($thread, $run);
+})->with(['earlier account' => [0, true], 'same account' => [1, false], 'started before a release that records it' => [null, false]]);
+
+it('offers the own accounts first and suggests the one with the most left', function (): void {
+    usedOf($this->personal, 0.92);
+    usedOf($this->work, 0.40);
+    usedOf($this->work, 0.55, 'seven_day');
+    usedOf($this->shared, 0.10);
+    $side = ClaudeAccount::factory()->create(['owner_user_id' => $this->jane->id, 'name' => 'Side projects', 'validated_at' => now()]);
+    usedOf($side, 0.08);
+    $billed = ClaudeAccount::factory()->create(['owner_user_id' => $this->jane->id, 'name' => 'Billed', 'kind' => 'api_key', 'validated_at' => now()]);
+    ClaudeAccount::factory()->create(['owner_user_id' => User::factory()->create()->id, 'name' => 'Private', 'validated_at' => now()]);
+    $thread = threadOnPersonalAccount();
+    $suggested = fn (): ?int => ThreadAccountSwitch::suggestedId(app(ThreadAccountSwitch::class)->options($thread, $this->jane));
+    $options = collect(app(ThreadAccountSwitch::class)->options($thread, $this->jane));
+
+    expect($options->pluck('name')->all())->toBe(['Billed', 'Personal', 'Side projects', 'Work', 'Yak Acme'])
+        ->and($options->firstWhere('name', 'Work'))->toMatchArray(['fiveHour' => 40, 'week' => 55, 'isCurrent' => false, 'isShared' => false, 'state' => 'ready'])
+        ->and($options->firstWhere('name', 'Personal'))->toMatchArray(['fiveHour' => 92, 'isCurrent' => true])
+        ->and($suggested())->toBe($side->id);
+
+    $side->update(['usage_limit_resets_at' => now()->addHour()]);
+    $this->work->update(['status' => 'invalid']);
+    expect($suggested())->toBe($billed->id);
+
+    $billed->delete();
+    expect($suggested())->toBe($this->shared->id);
+
+    $this->shared->update(['status' => 'invalid']);
+    expect($suggested())->toBeNull();
+});
+
+it('offers the switch on an account problem only to a person who can drive the thread', function (ThreadBlockReason $reason, bool $isOffered): void {
+    $thread = threadOnPersonalAccount(['blocked_reason' => $reason]);
+
+    expect(isset(ThreadNoticeData::for($thread, $this->jane)['accountSwitch']))->toBe($isOffered)
+        ->and(ThreadNoticeData::for($thread, null))->not->toHaveKey('accountSwitch')
+        ->and(ThreadEnvironmentData::build($thread, null)['accountOptions'])->toBeNull();
+})->with([
+    'usage limit' => [ThreadBlockReason::UsageLimit, true],
+    'invalid' => [ThreadBlockReason::AccountInvalid, true],
+    'expired' => [ThreadBlockReason::AccountExpired, true],
+    'waiting for a sandbox' => [ThreadBlockReason::WaitingForSandbox, false],
+]);

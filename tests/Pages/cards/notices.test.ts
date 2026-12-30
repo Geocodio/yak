@@ -173,7 +173,7 @@ test.describe('the account and limit notices', () => {
 
         await expect(page.locator('[data-testid="thread-notice"][data-kind="account_invalid"]')).toBeVisible();
         await expect(page.getByTestId('thread-replace-token')).toHaveText('Replace token');
-        await expect(page.getByTestId('thread-start-own-account')).toHaveText('Start a new thread on your own account');
+        await expect(page.getByTestId('switch-account-add')).toHaveText('Add an account');
     });
 
     test('shows the reset time, a countdown and a new thread on another account on a usage limit', async ({ yak, page }) => {
@@ -187,6 +187,55 @@ test.describe('the account and limit notices', () => {
         await expect(page.getByTestId('usage-limit-new-thread')).toHaveAttribute('href', /\/threads\/new$/);
         await expect(page.getByTestId('thread-composer').locator('textarea')).toHaveAttribute('placeholder', 'Message Yak');
         await expect(page.locator('body')).not.toContainText('null');
+    });
+
+    test('switches a thread at its limit to the suggested account, and shows the wait and a failure', async ({ yak, page }) => {
+        await yak.open('thread/cards/usage-limit-switch');
+        const suggested = notice(page).getByTestId('switch-account-suggested');
+        const target = (yak.props.notice as { accountSwitch: { suggestedId: number } }).accountSwitch.suggestedId;
+        yak.answer('PUT', '/threads/thread01/account', () => {
+            yak.props.actionRuns = { 'thread.switch-account': { id: 21, kind: 'thread.switch-account', status: 'pending', message: null, result: { accountId: target }, startedAt: '2026-03-02T09:30:01+00:00', finishedAt: null } };
+        });
+
+        await expect(suggested).toHaveText('Switch to Side projects and continue');
+        await expect(page.getByTestId('usage-limit-new-thread')).toHaveCount(0);
+        await suggested.click();
+
+        await expect(suggested).toHaveText('Switching to Side projects…');
+        await expect(page.getByTestId('usage-limit-check')).toBeDisabled();
+        expect(yak.sentTo('PUT', '/threads/thread01/account')[0].body).toEqual({ claude_account_id: target });
+
+        yak.props.actionRuns = { 'thread.switch-account': { id: 21, kind: 'thread.switch-account', status: 'failed', message: 'Side projects is at its usage limit too, so the thread stays where it is. Pick another account.', result: { accountId: target }, startedAt: '2026-03-02T09:30:01+00:00', finishedAt: '2026-03-02T09:30:04+00:00' } };
+        await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
+        yak.append('thread', { status: 'open', sandboxState: 'none', runnerState: 'idle', blockedReason: 'usage_limit', showKey: 'switch-failed' });
+
+        await expect(notice(page).getByRole('alert')).toContainText('Side projects is at its usage limit too');
+        await expect(suggested).toBeEnabled();
+    });
+
+    test('lists what each account has used and lets a person pick only one that can work', async ({ yak, page }) => {
+        await yak.open('thread/cards/usage-limit-switch');
+
+        await notice(page).getByTestId('switch-account').click();
+        const menu = page.getByTestId('switch-account-menu');
+
+        await expect(menu.getByRole('menuitem', { name: 'Personal' })).toContainText('In use');
+        await expect(menu.getByRole('menuitem', { name: 'Side projects' })).toContainText('5-hour 8% used');
+        await expect(menu.getByRole('menuitem', { name: 'Yak Acme' })).toContainText('At its limit. Resets');
+        await expect(menu.getByRole('menuitem', { name: 'Yak Acme' })).toHaveAttribute('aria-disabled', 'true');
+    });
+
+    test('offers to add an account when every other one is at its limit', async ({ yak, page }) => {
+        await yak.open('thread/cards/usage-limit-switch', (props) => {
+            const { accountSwitch } = props.notice as { accountSwitch: { suggestedId: number | null; options: { name: string }[] } };
+            accountSwitch.suggestedId = null;
+            accountSwitch.options = accountSwitch.options.filter((option) => option.name !== 'Side projects');
+        });
+
+        await expect(notice(page)).toContainText('First back is Yak Acme. Resets');
+        await expect(notice(page).getByTestId('switch-account-suggested')).toHaveCount(0);
+        await expect(notice(page).getByTestId('switch-account-add')).toHaveText('Add an account');
+        await expect(page.getByTestId('usage-limit-check')).toBeEnabled();
     });
 
     test('shows the push failed notice', async ({ yak, page }) => {
