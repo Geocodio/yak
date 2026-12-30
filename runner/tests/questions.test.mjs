@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { HELD_MESSAGE, NOT_IN_THREADS_MESSAGE, SUBAGENT_HELD_MESSAGE } from '../lib/questions.mjs';
+import { HELD_MESSAGE, NOT_IN_THREADS_MESSAGE, SUBAGENT_HELD_MESSAGE, rewriteMessage } from '../lib/questions.mjs';
 import { createHarness, start } from './helpers/fake-sdk.mjs';
 
 const questions = [{ question: 'Which colour?', header: 'Colour', options: [{ label: 'Red', description: '' }, { label: 'Blue', description: '' }], multiSelect: false }];
@@ -91,6 +91,22 @@ test('it tells a sub-agent to stop and report the held step to the main agent', 
   const result = await run.calls.options.canUseTool('Bash', { command: 'curl x' }, { toolUseID: 'toolu_5', agentID: 'agent-1' });
   assert.deepEqual(result, { behavior: 'deny', message: `${SUBAGENT_HELD_MESSAGE} (held step id toolu_5)` });
   assert.equal(heldLines(run)[0].agentId, 'agent-1');
+  await finish(run);
+});
+
+test('it sends a risky rm back to be rewritten once per agent and turn, then holds it', async () => {
+  const run = await boot();
+  const decisionReason = 'Dangerous rm operation on possibly-empty variable path: $A/$B';
+  const remove = (toolUseID, extra = {}) => run.calls.options.canUseTool('Bash', { command: 'rm -rf $A/$B' }, { toolUseID, decisionReason, defaultToNo: true, ...extra });
+  assert.deepEqual(await remove('toolu_1'), { behavior: 'deny', message: rewriteMessage(decisionReason) });
+  assert.deepEqual(heldLines(run), []);
+  await remove('toolu_2', { agentID: 'agent-1' });
+  assert.deepEqual(heldLines(run), []);
+  assert.deepEqual(await remove('toolu_3'), { behavior: 'deny', message: `${HELD_MESSAGE} (held step id toolu_3)` });
+  run.push({ type: 'result', subtype: 'success', permission_denials: [{ tool_use_id: 'toolu_1', tool_name: 'Bash' }] });
+  await run.tick();
+  assert.deepEqual(await remove('toolu_4'), { behavior: 'deny', message: rewriteMessage(decisionReason) });
+  assert.deepEqual(heldLines(run).map((line) => line.toolUseId), ['toolu_3']);
   await finish(run);
 });
 

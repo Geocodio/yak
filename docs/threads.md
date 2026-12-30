@@ -158,6 +158,8 @@ While a turn runs, its steps are one line that shows the current step and a cloc
 
 Yak runs Claude in auto mode. A safety check reviews each step and holds a risky one, for example a push or a public comment after reading untrusted text. A held step shows as a card in the thread, and the thread moves to **Needs you**. While a step is held, only answers to the card reach Yak.
 
+A risky `rm` that Claude Code flags gets no card at first. Yak tells Claude why and asks for a safe rewrite. If another `rm` is flagged later in the same turn, the card shows.
+
 Anyone in the thread with write access to the repository can answer:
 
 - **Allow once** lets this step run. Yak is told "Go on".
