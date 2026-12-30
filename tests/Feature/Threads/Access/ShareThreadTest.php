@@ -56,11 +56,11 @@ it('lets nobody but the owner share, admins and guests included', function () {
 
 it('leaves visibility and shares as they were when the change fails midway', function () {
     $share = ThreadShare::factory()->create(['thread_id' => $this->thread->id]);
-    Event::listen('eloquent.updating: ' . Thread::class, fn () => throw new RuntimeException('boom'));
+    Event::listen('eloquent.deleting: ' . ThreadShare::class, fn () => throw new RuntimeException('boom'));
 
     expect(fn () => app(ThreadSharing::class)->apply($this->thread, $this->owner, ThreadShareMode::Everyone))->toThrow(RuntimeException::class);
 
-    Event::forget('eloquent.updating: ' . Thread::class);
+    Event::forget('eloquent.deleting: ' . ThreadShare::class);
     expect($this->thread->fresh()->visibility)->toBe(ThreadVisibility::Private)
         ->and(ThreadShare::pluck('id')->all())->toBe([$share->id]);
 });
