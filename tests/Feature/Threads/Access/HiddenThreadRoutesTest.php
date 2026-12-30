@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Once;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\VisibilityRoutes;
 use Tests\Support\VisibilityWorld;
@@ -173,7 +174,9 @@ it('refuses a stranger behind the lookup of a hidden thread', function (array $n
     accessSweepFindsHiddenThreads();
     $answers = [];
 
-    foreach (array_filter($names, fn (string $name): bool => str_contains($probes[$name]['uri'], $world->thread->public_id)) as $name) {
+    $behindLookup = array_filter($names, fn (string $name): bool => Str::contains($probes[$name]['uri'], [$world->thread->public_id, $world->child->public_id]));
+
+    foreach ($behindLookup as $name) {
         $status = accessSweepSend($this, $world->other, $probes[$name], $probes[$name]['uri'])[0]->getStatusCode();
 
         if ($status !== 404) {
