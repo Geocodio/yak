@@ -2,13 +2,13 @@
 
 namespace App\Services\Threads;
 
+use App\DataTransferObjects\SandboxReference;
 use App\Enums\QueuePauseReason;
 use App\Enums\RunnerState;
 use App\Enums\ThreadLockHolder;
 use App\Enums\TurnState;
 use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
-use App\Exceptions\SandboxServerUnreachable;
 use App\Jobs\AfterTurn\CollectTurnArtifactsJob;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -101,17 +101,15 @@ class TurnFinisher
 
         if ($wasRunning) {
             $events[] = function () use ($thread, $run, $to): void {
-                $this->isolated(fn () => $this->sessions->syncFromSandbox($thread));
-
-                try {
-                    $this->artifacts->collect($thread, $run);
-                } catch (SandboxServerUnreachable) {
-                    CollectTurnArtifactsJob::dispatch($run->id);
+                // One process drives all threads, and a server that hangs would hold it up for minutes.
+                if ($thread->sandboxServer() !== SandboxReference::LOCAL) {
+                    CollectTurnArtifactsJob::queueFor($thread, $run);
 
                     return;
-                } catch (Throwable $exception) {
-                    report($exception);
                 }
+
+                $this->isolated(fn () => $this->sessions->syncFromSandbox($thread));
+                $this->isolated(fn () => $this->artifacts->collect($thread, $run));
 
                 if ($to === TurnState::Completed) {
                     $this->isolated(fn () => $this->artifacts->openPullRequestIfRequested($thread, $run));

@@ -1355,16 +1355,29 @@ test('a server that just went away does not count as one that lost the sandbox',
     ['Error: Instance not found', ThreadSandboxState::Destroyed],
 ]);
 
-test('a turn that ends while its server is silent leaves its files to a later job', function (): void {
+test('a turn that ends on another server leaves its files to a job, so the driver runs no command there', function (bool $isSilent): void {
     [$thread, $run] = busyThreadOn();
-    goesSilent();
-    $events = [];
+    $isSilent && goesSilent();
+    $this->commands = $events = [];
 
     app(TurnFinisher::class)->finish($thread, $run, TurnState::Completed, $events);
     app(TurnFinisher::class)->dispatch($events);
 
     Queue::assertPushed(CollectTurnArtifactsJob::class, fn (CollectTurnArtifactsJob $job): bool => $job->taskRunId === $run->id);
-});
+    expect($this->commands)->toBe([])
+        ->and(app(ThreadSandbox::class)->isHeld($thread))->toBeTrue();
+})->with(['it answers' => [false], 'it is silent' => [true]]);
+
+test('the job leaves the files to a turn that started meanwhile, except those of a recording', function (?string $intent, bool $isCollected): void {
+    [$thread, $run] = busyThreadOn();
+    $run->forceFill(['turn_state' => TurnState::Completed, 'finished_at' => now()])->save();
+    ThreadTurnMessage::query()->where('task_run_id', $run->id)->update(['intent' => $intent]);
+    TaskRun::factory()->create(['thread_id' => $thread->id, 'turn_state' => TurnState::Running, 'agent_started_at' => now()]);
+
+    app()->call([(new CollectTurnArtifactsJob($run->id))->withFakeQueueInteractions(), 'handle']);
+
+    expect(ranFor('.yak-artifacts') !== [])->toBe($isCollected);
+})->with(['work' => [null, false], 'a recording' => ['record_walkthrough_and_open_pr', true]]);
 
 test('a restart after a memory stop waits for the server', function (): void {
     [$thread, $run] = busyThreadOn(attributes: ['runner_state' => RunnerState::None, 'oom_restart' => ['memory_limit' => null, 'note' => 'Go on.', 'occurrence' => 1]]);

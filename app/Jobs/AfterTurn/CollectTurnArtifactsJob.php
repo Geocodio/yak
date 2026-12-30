@@ -4,16 +4,19 @@ namespace App\Jobs\AfterTurn;
 
 use App\Enums\TurnState;
 use App\Models\TaskRun;
+use App\Models\Thread;
 use App\Services\Sandboxes\SandboxServers;
+use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\ThreadArtifacts;
 use App\Services\Threads\ThreadSandbox;
+use App\Services\Walkthroughs\WalkthroughTurn;
 use DateTimeInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
 /**
- * Collects the files of a turn that ended while the server of its sandbox did not answer. It waits for that server for a
- * day; the files of a sandbox that was given up meanwhile are gone.
+ * Copies the conversation and the files of a turn that ended on another server. It waits a day for a server that does not
+ * answer; the files of a sandbox that was given up meanwhile are gone.
  */
 class CollectTurnArtifactsJob implements ShouldQueue
 {
@@ -30,7 +33,13 @@ class CollectTurnArtifactsJob implements ShouldQueue
     public function __construct(public readonly int $taskRunId)
     {
         $this->onQueue('yak-claude');
-        $this->delay(self::RETRY_SECONDS);
+    }
+
+    /** Also keeps the sandbox awake until a worker takes the job. */
+    public static function queueFor(Thread $thread, TaskRun $run): void
+    {
+        app(ThreadSandbox::class)->holdAwake($thread, 600, self::HOLDER);
+        self::dispatch($run->id);
     }
 
     public function retryUntil(): DateTimeInterface
@@ -38,7 +47,7 @@ class CollectTurnArtifactsJob implements ShouldQueue
         return now()->addDay();
     }
 
-    public function handle(SandboxServers $servers, ThreadSandbox $sandbox, ThreadArtifacts $artifacts): void
+    public function handle(SandboxServers $servers, ThreadSandbox $sandbox, SessionFileSync $sessions, ThreadArtifacts $artifacts, WalkthroughTurn $walkthrough): void
     {
         $run = TaskRun::query()->with('thread')->find($this->taskRunId);
         $thread = $run?->thread;
@@ -68,7 +77,14 @@ class CollectTurnArtifactsJob implements ShouldQueue
                 return;
             }
 
-            $artifacts->collect($thread, $run);
+            $newer = TaskRun::query()->where('thread_id', $thread->id)->where('id', '>', $run->id)->whereNotNull('agent_started_at')->latest('id')->first();
+
+            // A turn that started meanwhile writes in the same folder, and its own end copies what is there. Only the
+            // parts of a recording depend on the turn that made them.
+            if ($newer === null || ($walkthrough->isRecordingTurn($run) && ! $walkthrough->isRecordingTurn($newer))) {
+                rescue(fn () => $sessions->syncFromSandbox($thread));
+                $artifacts->collect($thread, $run);
+            }
         } finally {
             $sandbox->releaseHold($thread, self::HOLDER);
             rescue(fn () => $sandbox->pauseIfIdle($thread->refresh()));
