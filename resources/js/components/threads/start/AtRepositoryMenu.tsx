@@ -34,7 +34,7 @@ export function AtRepositoryMenu({ slugs, publicSlugs = [], activeIndex, onPick 
         <div
             role="listbox"
             aria-label="Repositories"
-            className="absolute left-14 top-14 z-20 max-h-44 w-[min(320px,calc(100%-72px))] overflow-y-auto rounded-xl border border-hair-strong bg-panel p-1 shadow-lg"
+            className="floating-enter absolute left-14 top-14 z-20 max-h-44 w-[min(320px,calc(100%-72px))] overflow-y-auto rounded-xl border border-hair-strong bg-panel p-1 shadow-lg"
             data-testid="at-repo-menu"
         >
             {slugs.length === 0 ? (

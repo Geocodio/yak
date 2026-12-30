@@ -1,6 +1,7 @@
 import { Button, IconButton, Sheet, Skeleton, cn } from '@geocodio/console-ui';
 import { ChevronLeft } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 import { Prose } from '@/components/Prose';
 import { AnsiText } from '@/components/shared/AnsiText';
 import { useTranscriptEntry } from '@/components/shared/useTranscriptEntry';
@@ -93,6 +94,7 @@ export function LogEntrySheet({
     }, [advanceFrom, rows.length, paging?.moreFailed]);
 
     const current = useTranscriptEntry({ selectedLogId, entry, runKey });
+    const entrance = useContentEntrance(!current && paging?.status === 'loading');
 
     const step = (offset: number) => {
         if (rows.length === 0) {
@@ -123,7 +125,7 @@ export function LogEntrySheet({
                         {paging?.hasMore ? '+' : ''}
                     </span>
                 </div>
-                <div className="min-h-0 flex-1 overflow-auto p-4">
+                <div className={cn('min-h-0 flex-1 overflow-auto p-4', entrance)}>
                     {current ? (
                         <>
                             <div className="flex flex-wrap items-center gap-2 text-[11px] text-faint">
