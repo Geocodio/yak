@@ -13,6 +13,7 @@ use App\Mcp\ToolCaller;
 use App\Mcp\ToolRefused;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\Stacks\StackMessenger;
+use App\Services\Stacks\StackResultBatcher;
 use App\Services\Stacks\StackRules;
 use App\Services\Teleport\HeldEvents;
 use App\Services\Threads\ThreadMessageSender;
@@ -81,6 +82,7 @@ class SendMessage extends YakTool
 
         ThreadTarget::carryFromCaller($caller, $target);
 
+        $text = $caller->thread === null ? $text : StackResultBatcher::marked($caller->thread, $target, $text);
         $result = app(ThreadMessageSender::class)->send($target, $person, new ThreadMessageInput($text, $model, null, null, MessageDelivery::Steer, null, effort: $effort, source: $caller->messageSource()));
         ToolAttribution::record($caller, $target, 'message.sent');
 

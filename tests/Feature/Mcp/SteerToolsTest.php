@@ -34,6 +34,7 @@ use App\Models\YakTask;
 use App\Services\Connections\ConnectionSensitivity;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\RemoteRead;
+use App\Services\Stacks\StackResultBatcher;
 use App\Services\Threads\Repos\ThreadGhIdentity;
 use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadTurns;
@@ -308,7 +309,7 @@ it('sends a message from a public repo thread to a private repo thread only in a
 
     expect($limited->fresh()->hasPublicRepoLimits())->toBeTrue()
         ->and($result->isError)->toBe(! $isSent, $result->content)
-        ->and(ThreadTurnMessage::query()->where('text', 'Use the deploy job.')->pluck('source')->all())->toBe($isSent ? ['agent'] : [])
+        ->and(ThreadTurnMessage::query()->where('text', "Use the deploy job.\n\n" . StackResultBatcher::PUBLIC_RESULT_SENTENCE)->pluck('source')->all())->toBe($isSent ? ['agent'] : [])
         ->and($target->fresh()->holds_text_of_another_thread)->toBe($isSent)
         ->and($send($hidden)->isError)->toBeTrue();
 })->with(['asked by the person' => ['thread', true], 'started by CI' => ['ci', false]]);
