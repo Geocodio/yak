@@ -155,6 +155,22 @@ test('a check suite that is no CI result of a Yak branch is skipped', function (
     "Yak's own check" => ['yak/fix', 'github_actions', ['app' => ['id' => 123, 'slug' => 'yak-app']], 'check suite of Yak itself'],
 ]);
 
+test('a check suite of an unregistered repository, or one without a commit, still gets its own answer', function () {
+    tasksG2CheckSuite('feature/x', 'success', repository: 'org/unknown')->assertOk()->assertWebhookJson(['skipped' => 'not a yak branch']);
+
+    Repository::factory()->create(['slug' => 'org/my-repo', 'ci_system' => 'drone']);
+    tasksG2CheckSuite('yak/fix', 'success', ['head_sha' => null])->assertOk()->assertWebhookJson(['skipped' => 'wrong CI system']);
+});
+
+test('a check suite without a commit is no answer about a branch that Yak pushed', function () {
+    tasksG2WaitingTask();
+    Repository::factory()->create(['slug' => 'org/other-repo', 'ci_system' => 'github_actions']);
+    ThreadRepository::factory()->changes()->withPullRequest(7)->create(['repo' => 'org/other-repo', 'branch' => 'yak/fix', 'last_pushed_sha' => 'abc123']);
+
+    tasksG2CheckSuite('yak/fix', 'success', ['head_sha' => null, 'pull_requests' => [['number' => 7]]], 'org/other-repo')
+        ->assertOk()->assertWebhookJson(['skipped' => 'the branch has another commit now']);
+});
+
 test('a failure that cannot run again reports the output of the failed checks only', function () {
     $task = tasksG2WaitingTask();
     tasksG2FakeRuns(2, [
