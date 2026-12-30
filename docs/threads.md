@@ -233,7 +233,7 @@ The pill beside the thread title shows what the thread is doing. It shows nothin
 | Rebuild failed | A rebuild step failed | **Retry from this step** (see [Sandbox lifecycle and restore](#sandbox-lifecycle-and-restore)) |
 | Waiting for the account | The account is already running its most turns at once | Wait. You see your place in line |
 | Waiting for a sandbox | Every awake sandbox slot is in use, or you used your share | Wait. Yak starts the thread when a slot frees up |
-| Token problem | The account token was rejected or expired, the account hit its usage limit, or a credential was exposed | Read the card. The owner of the account replaces the secret, or you start a new thread on your own account |
+| Token problem | The account token was rejected or expired, the account hit its usage limit, or a credential was exposed | Read the card. The owner of the account replaces the secret, or you switch the thread to another account on the card (see [Switch the account of a thread](claude-accounts.md#switch-the-account-of-a-thread)) |
 | Stopped | The runaway guard stopped the turn | Select **Keep going** or send a message |
 
 ## The runaway guard
@@ -262,7 +262,7 @@ Drag the line between the conversation and the open view to share out the room. 
 
 ### The side panel
 
-The overview rail reads in this order: **Now** and next (the plan, when there is one), **Pull requests and links**, **Source** (the email, Slack message or Linear issue the thread came from, with a link), **People** (who can see it and who started it, once) and the **Walkthrough** video card. **Sandbox, account and run details** are folded under one line. A row with no value is left out.
+The overview rail reads in this order: **Now** and next (the plan, when there is one), **Pull requests and links**, **Source** (the email, Slack message or Linear issue the thread came from, with a link), **Runs on** (the Claude account, and **Change** to [switch it](claude-accounts.md#switch-the-account-of-a-thread)), **People** (who can see it and who started it, once) and the **Walkthrough** video card. **Sandbox and run details** are folded under one line. A row with no value is left out.
 
 A thread list stays beside an open panel from 1440 px. Below that the right rail folds first, then the list; the rail comes back as an overlay from its toggle. The right rail stays beside an open panel from 1680 px.
 
