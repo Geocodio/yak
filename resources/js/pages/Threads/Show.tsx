@@ -5,6 +5,7 @@ import { cn } from '@geocodio/console-ui';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { failedStepReason, withStoppedStep } from '@/threads/phoneHeader';
+import { ThreadProjectNotices } from '@/components/projects/thread/ThreadProjectNotices';
 import { OpenQuestionCards } from '@/components/threads/cards/OpenQuestionCards';
 import { clearAllCardDrafts, clearCardDrafts, clearClosedQuestionDrafts, clearClosedReviewDrafts } from '@/components/threads/cards/useCardDraft';
 import { THREAD_GROUP, showActions, type ShowActionOptions } from '@/commandPalette/threadPageActions';
@@ -1046,6 +1047,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
                     <div className="mx-auto w-full max-w-[884px] px-4 pb-2 empty:hidden max-lg:px-3.5 lg:px-8">
                         <TeleportNotice thread={thread} teleport={teleport} onShowCommand={() => setIsTeleportOpen(true)} />
                     </div>
+                    {showsComposer && <ThreadProjectNotices threadId={thread.id} canSend={canDrive && composer.state === 'idle' && teleport.state !== 'on_device'} canDrive={canDrive} />}
                     {hasChips && <SuggestionChips suggestions={suggestions} onPick={(text) => setRestoredDraft({ text })} />}
                     {teleport.state === 'on_device' ? <TeleportCard teleport={teleport} onTeleport={() => setIsTeleportOpen(true)} /> : showsComposer && <ThreadComposer onBeforeFocus={revealThread} isSlim={isQuestionOpen || isShortWindow} onFocusChange={setIsComposerFocused} joinChip={joinChip === null ? null : <JoinThemChip people={joinChip.people} place={placeOf(joinChip.target, joinPlaces)} onJoin={() => openSpot(live.state.where[joinChip.people[0].id as number].spot as Spot)} />} stopRequester={runs.filter((run) => run.isActive).at(-1)?.requester ?? null} liveSteps={liveSteps} slashCommands={slashCommands} isWaitingForRepository={card === 'repository_question'} thread={thread} composer={composer} queuedCount={waitingCount} onEditLatestQueued={canManageQueued ? editLatestQueued : undefined} isAnsweringQuestion={isQuestionOpen} queue={queue} notice={notice} teleportState={teleport.state} isOffline={linkKind === 'offline'} restoredDraft={restoredDraft} request={request} onAddSubThread={canAddSubThread ? () => setIsAddingSubThread(true) : undefined} />}
                 </div>

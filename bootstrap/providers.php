@@ -10,6 +10,7 @@ use App\Providers\LinearToolServiceProvider;
 use App\Providers\McpToolsServiceProvider;
 use App\Providers\MultiRepoServiceProvider;
 use App\Providers\NotesServiceProvider;
+use App\Providers\ProjectToolServiceProvider;
 use App\Providers\PublicRepoServiceProvider;
 use App\Providers\PushServiceProvider;
 use App\Providers\StackServiceProvider;
@@ -23,6 +24,7 @@ return [
     E2eServiceProvider::class,
     FortifyServiceProvider::class,
     LinearToolServiceProvider::class,
+    ProjectToolServiceProvider::class,
     MultiRepoServiceProvider::class,
     NotesServiceProvider::class,
     HoldsServiceProvider::class,
