@@ -636,6 +636,9 @@ test.describe('the options at full size', () => {
         await expect(shown(page)).toHaveText('Two columnsRecommended');
 
         await page.getByTestId('option-viewer-tab').filter({ hasText: 'Keep it' }).click();
+        await page.keyboard.press('ArrowLeft');
+        await expect(page.getByTestId('option-viewer-tab').and(page.locator(':focus'))).toHaveCount(0);
+        await page.getByTestId('option-viewer-tab').filter({ hasText: 'Keep it' }).click();
         await expect(viewer(page).getByText('No picture for this option')).toBeInViewport();
         await expect(page.getByTestId('option-viewer-download')).toHaveCount(0);
 
@@ -662,6 +665,10 @@ test.describe('the options at full size', () => {
 
         await expect(shown(page)).toHaveText('Columns with bars');
         await expect.poll(() => placeOf('Mockup 2')).toBe(place);
+        await page.keyboard.press('ArrowRight');
+        await expect(shown(page)).toHaveText('Second line');
+        await page.keyboard.press('ArrowLeft');
+        await expect(shown(page)).toHaveText('Columns with bars');
         await frameOf(page, 'Mockup 2').locator('body').click();
         await page.keyboard.press('Escape');
         await expect(viewer(page)).toHaveCount(0);

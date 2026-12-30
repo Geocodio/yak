@@ -30,6 +30,8 @@ export function OptionViewer({ question, options, startAt, choices, multiSelect,
     const [index, setIndex] = useState(() => Math.max(0, slides.findIndex(({ attachment }) => attachment?.id === startAt)));
     // How far down the shown picture is scrolled. The others follow, so turning shows the same spot of the next design.
     const [place, setPlace] = useState(0);
+    const popup = useRef<HTMLDivElement>(null);
+    const pickButton = useRef<HTMLButtonElement>(null);
     const embed = useEmbed();
     const { option, attachment } = slides[index];
     const { name, isRecommended } = optionName(option.label);
@@ -41,6 +43,11 @@ export function OptionViewer({ question, options, startAt, choices, multiSelect,
     const onKey = (key: string): boolean => {
         if (key === 'ArrowLeft' || key === 'ArrowRight') {
             turnTo(index + (key === 'ArrowLeft' ? -1 : 1));
+
+            // A name or a page that had the focus belongs to the option before, and a hidden page would swallow the next key.
+            if (document.activeElement !== pickButton.current) {
+                popup.current?.focus();
+            }
 
             return true;
         }
@@ -61,6 +68,8 @@ export function OptionViewer({ question, options, startAt, choices, multiSelect,
 
     return (
         <Dialog
+            ref={popup}
+            initialFocus={popup}
             open
             onOpenChange={(open) => !open && onClose()}
             title={question}
@@ -146,6 +155,7 @@ export function OptionViewer({ question, options, startAt, choices, multiSelect,
                     </span>
                 )}
                 <Button
+                    ref={pickButton}
                     variant={isPicked ? 'secondary' : 'primary'}
                     icon={isPicked ? <Check className="size-3.5" strokeWidth={2.5} aria-hidden /> : undefined}
                     aria-pressed={isPicked}
