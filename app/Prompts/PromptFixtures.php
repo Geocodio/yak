@@ -304,6 +304,13 @@ class PromptFixtures
             'tasks-record-walkthrough' => [
                 ['label' => 'Current change', 'data' => []],
             ],
+            'tasks-review-cases' => [
+                ['label' => 'App runs', 'data' => ['pullRequest' => 'Pull request acme/shop#7: Show the total of an order', 'baseSha' => str_repeat('a', 40), 'planPath' => '/var/lib/yak-cases/plan.json', 'dataPath' => '/var/lib/yak-cases', 'appUrl' => 'http://localhost:8000', 'appError' => null, 'request' => null, 'earlierPlan' => null]],
+                ['label' => 'A case in words', 'data' => ['pullRequest' => 'Pull request acme/shop#7: Show the total of an order', 'baseSha' => str_repeat('a', 40), 'planPath' => '/var/lib/yak-cases/plan.json', 'dataPath' => '/var/lib/yak-cases', 'appUrl' => null, 'appError' => 'The app did not answer at /up', 'request' => 'An order with 200 lines', 'earlierPlan' => '{"cases": []}']],
+            ],
+            'tasks-review-video' => [
+                ['label' => 'App runs', 'data' => ['pullRequest' => 'Pull request acme/shop#7: Show the total of an order', 'baseSha' => str_repeat('a', 40), 'appUrl' => 'http://localhost:8000', 'cases' => '{"cases": []}']],
+            ],
             'tasks-follow-up' => [
                 [
                     'label' => 'Requested change',

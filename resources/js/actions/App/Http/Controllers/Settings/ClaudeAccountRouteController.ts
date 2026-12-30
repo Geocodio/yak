@@ -72,7 +72,7 @@ fallback.put = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
 * @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:58
 * @route '/settings/claude-accounts/{account}/stand-in'
 */
-export const standIn = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+export const standIn = (args: { account: number | { id: number } } | [account: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: standIn.url(args, options),
     method: 'post',
 })
@@ -87,7 +87,7 @@ standIn.definition = {
 * @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:58
 * @route '/settings/claude-accounts/{account}/stand-in'
 */
-standIn.url = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions) => {
+standIn.url = (args: { account: number | { id: number } } | [account: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { account: args }
     }
@@ -120,7 +120,7 @@ standIn.url = (args: { account: string | number | { id: string | number } } | [a
 * @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:58
 * @route '/settings/claude-accounts/{account}/stand-in'
 */
-standIn.post = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+standIn.post = (args: { account: number | { id: number } } | [account: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: standIn.url(args, options),
     method: 'post',
 })
@@ -130,7 +130,7 @@ standIn.post = (args: { account: string | number | { id: string | number } } | [
 * @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:74
 * @route '/settings/claude-accounts/{account}/stand-in'
 */
-export const endStandIn = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
+export const endStandIn = (args: { account: number | { id: number } } | [account: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
     url: endStandIn.url(args, options),
     method: 'delete',
 })
@@ -145,7 +145,7 @@ endStandIn.definition = {
 * @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:74
 * @route '/settings/claude-accounts/{account}/stand-in'
 */
-endStandIn.url = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions) => {
+endStandIn.url = (args: { account: number | { id: number } } | [account: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { account: args }
     }
@@ -178,7 +178,7 @@ endStandIn.url = (args: { account: string | number | { id: string | number } } |
 * @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:74
 * @route '/settings/claude-accounts/{account}/stand-in'
 */
-endStandIn.delete = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
+endStandIn.delete = (args: { account: number | { id: number } } | [account: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
     url: endStandIn.url(args, options),
     method: 'delete',
 })
@@ -188,7 +188,7 @@ endStandIn.delete = (args: { account: string | number | { id: string | number } 
 * @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:82
 * @route '/settings/claude-accounts/{account}/stopped-reviews'
 */
-export const runStoppedReviews = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+export const runStoppedReviews = (args: { account: number | { id: number } } | [account: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: runStoppedReviews.url(args, options),
     method: 'post',
 })
@@ -203,7 +203,7 @@ runStoppedReviews.definition = {
 * @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:82
 * @route '/settings/claude-accounts/{account}/stopped-reviews'
 */
-runStoppedReviews.url = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions) => {
+runStoppedReviews.url = (args: { account: number | { id: number } } | [account: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { account: args }
     }
@@ -236,7 +236,7 @@ runStoppedReviews.url = (args: { account: string | number | { id: string | numbe
 * @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:82
 * @route '/settings/claude-accounts/{account}/stopped-reviews'
 */
-runStoppedReviews.post = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+runStoppedReviews.post = (args: { account: number | { id: number } } | [account: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: runStoppedReviews.url(args, options),
     method: 'post',
 })

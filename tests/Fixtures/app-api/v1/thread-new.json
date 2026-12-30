@@ -73,6 +73,7 @@
                 "color": "violet",
                 "defaultEffort": null,
                 "defaultModel": "sonnet",
+                "fiveHour": null,
                 "icon": "briefcase",
                 "id": "<volatile:int>",
                 "isDefault": true,
@@ -80,7 +81,8 @@
                 "kind": "setup_token",
                 "name": "Test account",
                 "status": "active",
-                "usable": true
+                "usable": true,
+                "weekly": null
             }
         ],
         "defaultsByRepo": {

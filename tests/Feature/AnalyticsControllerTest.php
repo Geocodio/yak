@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\TaskMode;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
 use App\Models\TaskRun;
@@ -49,6 +50,13 @@ test('an invalid period is rejected and blank filters are accepted', function ()
         ->assertSessionHasNoErrors()
         ->assertInertia(fn (Assert $page) => $page->where('filters.period', '7d')->has('throughput.days', 7));
 });
+
+test('no work of a review counts in the cost of a merged pull request', function (TaskMode $mode) {
+    YakTask::factory()->merged()->create(['cost_usd' => 2.0]);
+    YakTask::factory()->success()->create(['mode' => $mode, 'cost_usd' => 5.0]);
+
+    $this->get('/analytics')->assertInertia(fn (Assert $page) => $page->where('headline.costPerMergedPr', 2));
+})->with(TaskMode::reviewWork());
 
 test('headline computes the funnel, merge rate, one-shot rate and latency percentiles', function () {
     $mergedOneShot = YakTask::factory()->merged()->create([
