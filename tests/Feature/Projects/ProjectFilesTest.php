@@ -288,6 +288,24 @@ it('tells Claude with the next message, once, of a new version that "Try again" 
         ->and($sandbox->bringUpToDate($this->reader))->toBeNull();
 });
 
+it('tells Claude once that a file that did not open is there now', function (bool $isTriedAgain): void {
+    sharedByThread($this->giver, 'plan.md', 'one');
+    givesFile($this->giver, 'plan.md');
+    $sandbox = app(ProjectSandbox::class);
+    $this->sandboxes->failures = ['tar --no-same-owner' => 'No space left on device'];
+    expect($sandbox->bringUpToDate($this->reader))->toContain('did not open this time')
+        ->and($sandbox->bringUpToDate($this->reader))->toContain('did not open this time')->not->toContain('in the folder now');
+    $this->sandboxes->failures = [];
+
+    if ($isTriedAgain) {
+        $run = ActionRun::factory()->create(['kind' => DeliverProjectFilesJob::KIND, 'subject_type' => $this->reader->getMorphClass(), 'subject_id' => $this->reader->id]);
+        (new DeliverProjectFilesJob($run->id, $this->reader->id))->handle();
+    }
+
+    expect($sandbox->bringUpToDate($this->reader))->toContain('are in the folder now')->toContain('plan.md')->not->toContain('new version')
+        ->and($sandbox->bringUpToDate($this->reader))->toBeNull();
+})->with(['by "Try again"' => true, 'by the next message' => false]);
+
 it('tells a main thread and the research sub-threads in its sandbox of a new version, each once', function (): void {
     [$first, $second, $late] = [researchInSandboxOf($this->reader), researchInSandboxOf($this->reader), researchInSandboxOf($this->reader)];
     $sandbox = app(ProjectSandbox::class);

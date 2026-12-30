@@ -34,7 +34,7 @@ class ProjectSandbox
      * Brings the folder up to date before a turn.
      *
      * @param  bool  $isForMessage  the result goes out with a message; else the next message says which files have a new version
-     * @return string|null what Claude must know: which files have a new version, and which did not open
+     * @return string|null what Claude must know: which files have a new version, which opened after all, and which did not open
      */
     public function bringUpToDate(Thread $thread, bool $isForMessage = true): ?string
     {
@@ -146,33 +146,42 @@ class ProjectSandbox
             $told = $present[$publicId]['told'] ?? [];
 
             foreach ($runners as $runnerId) {
-                $told[$runnerId] ??= $this->knownVersion($runnerId, $root, $use);
+                $told[$runnerId] ??= $this->knownVersion($runnerId, $root, $use) ?: null;
             }
 
             $isDelivered = in_array($publicId, $delivered, true);
             $this->remember($file, $root, $use, $isDelivered);
 
             if (! $isDelivered) {
-                $failed[] = $file->name;
+                $failed[$publicId] = $file->name;
+
+                if ($isForMessage) {
+                    $entry = ['name' => $file->name, 'version' => $present[$publicId]['version'] ?? 0, 'told' => array_filter($told, is_int(...)) + [$thread->id => 0]];
+                    $isChanged = $isChanged || $entry !== ($present[$publicId] ?? null);
+                    $present[$publicId] = $entry;
+                }
 
                 continue;
             }
 
-            $present[$publicId] = ['name' => $file->name, 'version' => $file->current_version, 'told' => array_filter($told)];
+            $present[$publicId] = ['name' => $file->name, 'version' => $file->current_version, 'told' => array_filter($told, is_int(...))];
             $isChanged = true;
         }
 
         $new = [];
+        $arrived = [];
 
         foreach ($isForMessage ? $present : [] as $publicId => $entry) {
             $toldVersion = $entry['told'][$thread->id] ?? null;
 
-            if ($toldVersion === $entry['version']) {
+            if (isset($failed[$publicId]) || $toldVersion === $entry['version']) {
                 continue;
             }
 
             // A runner that never had the file reads it like any other: it is not new to it.
-            if ($toldVersion !== null && $toldVersion < $entry['version']) {
+            if ($toldVersion === 0) {
+                $arrived[] = $entry['name'];
+            } elseif ($toldVersion !== null && $toldVersion < $entry['version']) {
                 $new[] = $entry['name'];
             }
 
@@ -186,6 +195,7 @@ class ProjectSandbox
 
         $notes = [
             ...$new === [] ? [] : ['These files of the project have a new version since you last had them. Read them again before you go on: ' . implode(', ', $new) . '.'],
+            ...$arrived === [] ? [] : ['These files of the project did not open before and are in the folder now. Read them when you need them: ' . implode(', ', $arrived) . '.'],
             ...$failed === [] ? [] : ['These files of the project did not open this time. The project still has them. Go on without them, and say so when you need one: ' . implode(', ', $failed) . '.'],
         ];
 
@@ -204,7 +214,7 @@ class ProjectSandbox
     }
 
     /**
-     * @return array<string, array{name: string, version: int, told: array<int, int>}> by public id; `told` is the version that each thread of this sandbox knows of, by thread id
+     * @return array<string, array{name: string, version: int, told: array<int, int>}> by public id; `version` is 0 for a file that never arrived; `told` is the version that each thread of this sandbox knows of, by thread id, and 0 when it heard that the file did not open
      */
     private function present(SandboxShell $shell, string $container): array
     {
