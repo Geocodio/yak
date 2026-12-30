@@ -504,7 +504,8 @@ describe('a sandbox that is given up', function (): void {
 
         expect(fn () => app(ThreadGitHubCredentials::class)->install($thread))->toThrow(RuntimeException::class, 'left the sandbox');
 
-        expect($this->world->gh)->toBe([])
-            ->and(count($this->world->asked))->toBe(1);
+        expect($this->world->git)->toBe([])
+            ->and($this->world->gh)->toBe([])
+            ->and($this->world->asked)->toHaveCount(1);
     });
 });
