@@ -3,6 +3,7 @@ import { Database, Loader2, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { commandsOf, sourceLabel } from './appRules';
 import { WhatYakRan } from './CaseOutput';
+import { CopyOutput } from './CopyOutput';
 import type { ReviewCase, Side } from './types';
 import type { ReviewApp } from './useReviewApp';
 
@@ -26,6 +27,7 @@ export function CaseBar({ app, selected, side, hasTrouble, onChoose, onOpenPlace
     const [showsRan, setShowsRan] = useState(false);
     const [isWriting, setIsWriting] = useState(false);
     const state = app.state!;
+    const copy = side === 'base' ? state.copies.base : state.copies.head;
     const isPicking = state.picking.state === 'picking' || state.picking.state === 'none';
 
     return (
@@ -113,7 +115,8 @@ export function CaseBar({ app, selected, side, hasTrouble, onChoose, onOpenPlace
                     </ul>
                 </div>
             )}
-            {showsRan && selected !== null && <WhatYakRan commands={commandsOf(selected, side === 'base' ? state.copies.base : state.copies.head)} />}
+            {showsRan && selected !== null && <WhatYakRan commands={commandsOf(selected, copy)} />}
+            {showsRan && selected !== null && copy?.state === 'running' && <CopyOutput key={side} app={app} side={side} copy={copy} empty={null} />}
         </div>
     );
 }

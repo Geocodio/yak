@@ -136,7 +136,7 @@ function Setting({ name }: { name: string | null }) {
 /** The copy does not run. Checks that need no app are still worth reading, so they come below. */
 function NotRunning({ app, copy, side, others, onReadCode }: { app: ReviewApp; copy: ReviewCopy | null; side: Side; others: ReviewCase[]; onReadCode: () => void }) {
     const { picking } = app.state!;
-    const isWithoutApp = copy?.state === 'failed' && (copy.code === 'no_recipe' || copy.code === 'start_failed');
+    const isWithoutApp = copy?.state === 'failed' && ['no_recipe', 'start_failed', 'too_slow'].includes(copy.code ?? '');
 
     if (!isWithoutApp || side === 'base') {
         return <CopyState app={app} copy={copy} isBase={side === 'base'} />;

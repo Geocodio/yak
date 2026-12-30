@@ -19,6 +19,7 @@ const sentToApp = (yak: Yak) => yak.sent.filter(({ method, path }) => method !==
 function answerForApp(yak: Yak, state: Props): void {
     const asked: Props[] = [];
     yak.answer('GET', `${address}/app`, () => ({ json: state }));
+    yak.answer('GET', `${address}/app/output`, () => ({ json: { lines: [], cursor: '', isCut: false } }));
     yak.answer('POST', `${address}/app`, () => ({ json: state }));
     yak.answer('POST', `${address}/app/case`, ({ body }) => {
         const row = state.cases.find(({ key }: Props) => key === body.key);
@@ -248,9 +249,9 @@ test('a copy that starts shows its steps, waits when there is no room, and opens
     const state = await openReview(yak, (first) => Object.assign(first.copies.head, { state: 'waiting', code: 'waiting', sha: null }));
     await expect(page.getByTestId('review-copy-waiting')).toContainText('Every place for a running copy is taken');
 
-    Object.assign(state.copies.head, { state: 'starting', code: null, step: 'start', startedAt: 1772443800 });
+    Object.assign(state.copies.head, { state: 'starting', code: null, step: 'probe', startedAt: 1772443800 });
     await nextPoll(page);
-    await expect(page.getByTestId('review-copy-starting')).toContainText('Start the app');
+    await expect(page.getByTestId('review-copy-starting').locator('[aria-current="step"]')).toContainText('Wait for the app to answer');
 
     Object.assign(state.copies.head, { state: 'running', step: null, sha: 'c3f0a1b2c3d4e5f60718293a4b5c6d7e8f901234' });
     await nextPoll(page);
@@ -387,3 +388,67 @@ for (const [width, height] of [[1360, 860], [900, 800], [390, 844]]) {
         });
     }
 }
+
+const startSteps = [['copy', 'Copy the sandbox'], ['docker', 'Start Docker'], ['branch', 'Get this branch'], ['build', 'Build this branch'], ['probe', 'Wait for the app to answer'], ['data', 'Set up the case']].map(([key, label]) => ({ key, label }));
+
+/** A copy in its build. Each request for output gets the lines after its cursor. */
+async function openStart(yak: Yak, page: Page, copy: Props = {}, lines: string[] = ['$ make build', '#5 [2/9] RUN apk add']): Promise<{ state: Props; lines: string[]; cursors: string[] }> {
+    const output = { lines, cursors: [] as string[] };
+    const state = await openReview(yak, (server) => {
+        yak.answer('GET', `${address}/app/output`, ({ query }) => {
+            output.cursors.push(query.cursor ?? '');
+            const from = Number(query.cursor || 0);
+
+            return { json: { lines: output.lines.slice(from).map((text) => ({ text, isCommand: text.startsWith('$ ') })), cursor: String(output.lines.length), isCut: false } };
+        });
+        Object.assign(server.copies.head, { state: 'starting', sha: null, code: null, steps: startSteps, step: 'build', stepSince: Date.parse('2026-03-02T09:30:00Z') / 1000, startedAt: Date.parse('2026-03-02T09:30:00Z') / 1000, note: null, limitNote: null, reason: null }, copy);
+        server.cases = [];
+    });
+    await expect(page.getByTestId('review-copy-output').or(page.getByTestId('review-copy-failed'))).toBeVisible();
+
+    return Object.assign(output, { state });
+}
+
+test('a start shows its steps and its output from the first second, and asks only for new lines', async ({ yak, page }) => {
+    const start = await openStart(yak, page);
+    const output = page.getByTestId('review-copy-output');
+
+    await expect(page.getByTestId('review-copy-starting')).toContainText('Your copy is starting');
+    await expect(page.getByTestId('review-copy-starting').locator('[aria-current="step"]')).toContainText('Build this branch');
+    await expect(output).toContainText('#5 [2/9] RUN apk add');
+
+    start.lines.push('#6 [3/9] RUN composer install');
+    await nextPoll(page);
+    await expect(output).toContainText('#6 [3/9]');
+    await expect(output.getByText('#5 [2/9]')).toHaveCount(1);
+    expect(start.cursors).toContain('2');
+});
+
+test('output that a person scrolled up in stays there, until they go back to the end', async ({ yak, page }) => {
+    const start = await openStart(yak, page, {}, Array.from({ length: 80 }, (_, index) => `line ${index}`));
+    const output = page.getByTestId('review-copy-output');
+
+    await output.evaluate((element) => element.scrollTo(0, 0));
+    await expect(page.getByRole('button', { name: 'Go to the end' })).toBeVisible();
+    start.lines.push('the newest line');
+    await nextPoll(page);
+    await expect(output).toContainText('the newest line');
+    expect(await output.evaluate((element) => element.scrollTop)).toBe(0);
+    await page.getByRole('button', { name: 'Go to the end' }).click();
+    await expect.poll(() => output.evaluate((element) => element.scrollHeight - element.scrollTop - element.clientHeight)).toBeLessThan(24);
+});
+
+test('a long start says that a person can leave, and a failed one keeps its output', async ({ yak, page }) => {
+    const start = await openStart(yak, page);
+
+    await page.clock.fastForward('06:00');
+    await expect(page.getByTestId('review-copy-starting')).toContainText('Your copy is still building');
+
+    Object.assign(start.state.copies.head, { state: 'failed', code: 'too_slow', note: 'Yak waits 56 minutes for a start of this repository. “Build this branch” was still busy.' });
+    await nextPoll(page);
+    const failedCard = page.getByTestId('review-copy-failed');
+    await expect(failedCard).toContainText('Yak stopped waiting');
+    await expect(failedCard).toContainText('Build this branch, failed');
+    await expect(failedCard.getByTestId('review-copy-output')).toContainText('#5 [2/9]');
+    await expect(failedCard.getByRole('button', { name: 'Ask Yak to make it faster' })).toBeVisible();
+});

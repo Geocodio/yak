@@ -2,15 +2,20 @@
 
 namespace App\Jobs\Reviews;
 
+use App\DataTransferObjects\PreviewManifest;
 use App\Enums\DeploymentStatus;
+use App\Exceptions\DeploymentStartTimeoutException;
 use App\Exceptions\PreviewCommandFailed;
+use App\Exceptions\PreviewStartTooSlow;
 use App\Exceptions\ReviewCopyRefused;
 use App\Models\ReviewCopy;
 use App\Services\DeploymentContainerManager;
 use App\Services\PreviewManifestResolver;
 use App\Services\Reviews\App\ReviewCopies;
 use App\Services\Reviews\App\ReviewCopyCases;
+use App\Services\Reviews\App\ReviewCopyOutput;
 use App\Services\Reviews\App\ReviewPullRequest;
+use App\Services\Reviews\App\ReviewStartLimit;
 use App\Support\SecretRedactor;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -24,7 +29,10 @@ class RunReviewCopyJob implements ShouldQueue
 {
     use Queueable;
 
-    public int $timeout = 900;
+    /** The limit of a case, a sleep and a removal. A start takes its own from ReviewStartLimit. */
+    private const int SHORT_SECONDS = 900;
+
+    public int $timeout = self::SHORT_SECONDS;
 
     public int $maxExceptions = 1;
 
@@ -36,11 +44,16 @@ class RunReviewCopyJob implements ShouldQueue
     {
         // A start or a case takes minutes. The two workers of `yak-deployments` also wake threads and previews.
         $this->onQueue(in_array($action, ['remove', 'sleep'], true) ? 'yak-deployments' : 'yak-one-shots');
+
+        if ($this->isStart()) {
+            $this->timeout = ReviewStartLimit::JOB_SECONDS;
+        }
     }
 
     public function retryUntil(): \DateTimeInterface
     {
-        return now()->addMinutes(30);
+        // Long enough to wait behind a start of the same copy.
+        return now()->addSeconds(2 * ReviewStartLimit::LOCK_SECONDS);
     }
 
     /**
@@ -48,7 +61,7 @@ class RunReviewCopyJob implements ShouldQueue
      */
     public function middleware(): array
     {
-        return [(new WithoutOverlapping("review-copy:{$this->copyId}"))->releaseAfter(3)->expireAfter(960)];
+        return [(new WithoutOverlapping("review-copy:{$this->copyId}"))->releaseAfter(3)->expireAfter($this->isStart() ? ReviewStartLimit::LOCK_SECONDS : self::SHORT_SECONDS + 60)];
     }
 
     public function handle(ReviewCopies $copies, ReviewCopyCases $cases, ReviewPullRequest $pullRequests, DeploymentContainerManager $containers, PreviewManifestResolver $manifests): void
@@ -76,10 +89,18 @@ class RunReviewCopyJob implements ShouldQueue
             app(ReviewCopyCases::class)->giveUp($copy, $this->caseRun);
         }
 
-        if ($copy !== null && in_array($this->action, ['restart', 'start', 'wake'], true) && in_array($copy->status, [DeploymentStatus::Pending, DeploymentStatus::Starting], true)) {
-            app(ReviewCopies::class)->fail($copy, 'The start of your copy took too long.');
+        if ($copy !== null && $this->isStart() && in_array($copy->status, [DeploymentStatus::Pending, DeploymentStatus::Starting], true)) {
+            $startedAt = $copy->review_state['started_at'] ?? null;
+            $reason = $startedAt === null ? 'The start of your copy took too long.' : sprintf('Yak stopped waiting after %s. “%s” was still busy.', self::minutes(now()->getTimestamp() - $startedAt), $this->busyStep($copy));
+            $copy->putState(['code' => 'too_slow', 'note' => $reason]);
+            app(ReviewCopies::class)->fail($copy, $reason);
             $this->stopFailed($copy);
         }
+    }
+
+    private function isStart(): bool
+    {
+        return in_array($this->action, ['restart', 'start', 'wake'], true);
     }
 
     private function bringUp(ReviewCopy $copy, ReviewCopies $copies, ReviewCopyCases $cases, ReviewPullRequest $pullRequests, DeploymentContainerManager $containers, PreviewManifestResolver $manifests): void
@@ -92,12 +113,16 @@ class RunReviewCopyJob implements ShouldQueue
             return;
         }
 
+        $lastMoment = now()->getTimestamp() + ReviewStartLimit::MAX_SECONDS;
+        $deadline = $lastMoment;
+
         try {
             if ($this->action === 'restart') {
                 $containers->destroy($copy);
             }
 
             $commit = null;
+            $recipe = $copy->preview_manifest ?? [];
 
             if ($this->action !== 'wake') {
                 // The template can be a newer one since the person asked, and the earlier one is deleted then.
@@ -105,7 +130,9 @@ class RunReviewCopyJob implements ShouldQueue
                 $commit = $this->commit($copy, $pullRequests);
 
                 // A branch can add the recipe itself, so the question is asked for its commit.
-                if ($manifests->manifestFor($copy, $commit) === []) {
+                $recipe = $manifests->manifestFor($copy, $commit);
+
+                if ($recipe === []) {
                     throw new ReviewCopyRefused('no_recipe', 'This repository has no .yak/preview.yml, so Yak does not know how to start the app.');
                 }
             }
@@ -116,7 +143,10 @@ class RunReviewCopyJob implements ShouldQueue
                 return;
             }
 
-            $copy->putState(['code' => null, 'step' => $commit === null ? 'start' : 'copy', 'started_at' => now()->getTimestamp()]);
+            $allowed = ReviewStartLimit::allowed(PreviewManifest::fromArray($recipe), isWake: $commit === null);
+            $deadline = min($lastMoment, now()->getTimestamp() + $allowed);
+            $copy->forceFill(['preview_manifest' => $recipe])->saveQuietly();
+            $copy->putState(['code' => null, 'note' => null, 'step' => $commit === null ? 'start' : 'copy', 'started_at' => now()->getTimestamp(), 'allowed' => $allowed, 'is_wake' => $commit === null]);
 
             if ($commit !== null) {
                 $containers->createFromTemplate($copy);
@@ -124,8 +154,8 @@ class RunReviewCopyJob implements ShouldQueue
                 $copy->putState(['step' => 'start']);
             }
 
-            $containers->start($copy, $commit);
-            $copy->putState(['step' => 'data']);
+            $containers->start($copy, $commit, $deadline);
+            $copy->putState(['step' => 'data', 'step_at' => now()->getTimestamp()]);
             $cases->afterStart($copy, isNew: $commit !== null);
 
             // It starts over for a case that was picked meanwhile, in a job of its own.
@@ -147,10 +177,66 @@ class RunReviewCopyJob implements ShouldQueue
         } catch (Throwable $exception) {
             // A command of the branch that fails is a fact about the pull request, and the person reads it on the page.
             Log::channel('yak')->log($exception instanceof PreviewCommandFailed ? 'info' : 'warning', 'A review copy did not start', ['copy' => $copy->id, 'error' => $exception->getMessage()]);
-            $copy->putState(['code' => 'start_failed']);
-            $copies->fail($copy, SecretRedactor::redact($exception->getMessage()));
+            // Read before the stop, which forgets what was killed.
+            [$code, $note] = $this->explain($copy, $exception, $deadline);
+            $copy->putState(['code' => $code, 'note' => $note]);
+            $copies->fail($copy, trim("{$note}\n\n" . ($code === 'too_slow' ? '' : SecretRedactor::redact($exception->getMessage()))));
             $this->stopFailed($copy);
         }
+    }
+
+    /**
+     * The code of the failure, and Yak's own sentence about it when the output alone does not say it.
+     *
+     * @return array{'start_failed'|'too_slow', string|null}
+     */
+    private function explain(ReviewCopy $copy, Throwable $exception, int $deadline): array
+    {
+        if ($this->ranOutOfMemory($copy)) {
+            return ['start_failed', sprintf('A process was stopped because the copy ran out of memory. A copy has %s GB.', round((int) config('yak.review_app.memory_mb') / 1024, 1))];
+        }
+
+        $isProbe = $exception instanceof DeploymentStartTimeoutException && $exception->phase === 'health_probe';
+
+        if (($exception instanceof PreviewStartTooSlow && $exception->isWholeStart) || ($isProbe && now()->getTimestamp() >= $deadline)) {
+            $seconds = min((int) ($copy->review_state['allowed'] ?? 0), ReviewStartLimit::MAX_SECONDS);
+
+            return ['too_slow', sprintf('Yak waits %s for a start of this repository. “%s” was still busy.', self::minutes($seconds), $this->busyStep($copy))];
+        }
+
+        if ($exception instanceof PreviewStartTooSlow) {
+            return ['too_slow', sprintf('The recipe allows %s for “%s”. It was still busy.', self::minutes($exception->seconds), $this->busyStep($copy))];
+        }
+
+        if ($isProbe) {
+            $manifest = PreviewManifest::fromArray($copy->preview_manifest);
+
+            return ['start_failed', "The app did not answer at {$manifest->healthProbePath} within {$manifest->healthProbeTimeoutSeconds} seconds. The recipe sets this in health_probe_timeout_seconds."];
+        }
+
+        return ['start_failed', null];
+    }
+
+    /** The count of the whole sandbox, so it also has the processes of the containers inside it. */
+    private function ranOutOfMemory(ReviewCopy $copy): bool
+    {
+        $events = rescue(fn (): string => Process::timeout(30)->run("incus exec {$copy->container_name} -- cat /sys/fs/cgroup/memory.events")->output(), '', report: false);
+
+        return preg_match('/^oom_kill [1-9]/m', $events) === 1;
+    }
+
+    private function busyStep(ReviewCopy $copy): string
+    {
+        $progress = ReviewCopyOutput::progress($copy);
+
+        return collect($progress['steps'])->firstWhere('key', $progress['step'])['label'] ?? 'The start';
+    }
+
+    private static function minutes(int $seconds): string
+    {
+        $minutes = max(1, (int) round($seconds / 60));
+
+        return $minutes === 1 ? '1 minute' : "{$minutes} minutes";
     }
 
     /** A copy that failed is in no place, so it may use no memory either. */

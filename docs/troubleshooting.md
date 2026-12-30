@@ -55,6 +55,17 @@ A thread shows no progress after you send a message. Work through the chain in o
 
 Process names in the container (`docker exec yak cbox-init list`) are `php-fpm`, `nginx`, `scheduler`, `yak-thread-drivers`, `yak-credential-socket` and `reverb`, and the queue workers `yak-claude-worker`, `yak-thread-worker`, `default-worker`, `yak-render-worker`, `yak-deployments-worker`, `yak-scripts-worker`, `yak-interactive-worker`, `yak-ask-worker`, `yak-poll-worker` and `yak-api-requests-worker`.
 
+## A reviewer's running copy does not start
+
+The review page shows each step of the start and its output, during the start and after a failure. The card says why Yak gave up:
+
+- **Yak stopped waiting.** A command reached the limit that `.yak/preview.yml` sets for it, or the whole start reached its limit. The limit of a start is `cold_start_timeout_seconds`, `checkout_refresh_timeout_seconds` and `health_probe_timeout_seconds` together, plus 5 minutes for the copy and the case. Yak waits 56 minutes at most. Raise the limit in the recipe, or make the build faster.
+- **The copy ran out of memory.** A process in the sandbox was killed. Raise `YAK_REVIEW_APP_MEMORY_MB`, or make the build use less memory.
+- **The app did not answer.** The health probe starts after the refresh and has 60 seconds by default. A heavy app can need more after a rebuild: set `health_probe_timeout_seconds`.
+- **Every place for a running copy is taken.** Besides `YAK_REVIEW_APP_RUNNING_CAP`, only 4 copies start at once, so that long builds leave workers for turns and reviews.
+
+A copy is a clone of the repository's sandbox template, with its Docker images and build cache. A build that starts from nothing means that setup did not build the same image. Run the setup of the repository again.
+
 ## A thread stays on "Waiting for the account" or "Waiting for a sandbox"
 
 **Waiting for the account.** The thread's Claude account is running its maximum number of turns (`max_concurrent_turns`, default 16). Yak starts the turn when a slot frees. If the wait never ends, a slot may be held by a dead worker. `yak:reap-account-slots` runs every minute and frees them. Run it by hand to check:

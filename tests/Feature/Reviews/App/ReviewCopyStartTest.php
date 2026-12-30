@@ -1,0 +1,157 @@
+<?php
+
+use App\Enums\DeploymentStatus;
+use App\Exceptions\PreviewStartTooSlow;
+use App\Jobs\Reviews\RunReviewCopyJob;
+use App\Models\DeploymentLog;
+use App\Models\ReviewCopy;
+use App\Models\User;
+use App\Services\DeploymentContainerManager;
+use App\Services\Reviews\App\ReviewCopies;
+use App\Services\Reviews\App\ReviewCopyOutput;
+use App\Services\Reviews\App\ReviewStartLimit;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
+use Symfony\Component\Process\Exception\ProcessTimedOutException as SymfonyTimedOut;
+use Symfony\Component\Process\Process as SymfonyProcess;
+
+require_once __DIR__ . '/../../../Support/ReviewCopyHelpers.php';
+
+beforeEach(function (): void {
+    reviewWorld($this);
+    Queue::fake();
+    $this->commandFailures = ['test -f' => ''];
+    $this->repository->update(['preview_manifest' => ['port' => 8000, 'health_probe_path' => '/up', 'cold_start' => 'docker compose up -d', 'cold_start_timeout_seconds' => 600, 'checkout_refresh' => 'make build', 'checkout_refresh_timeout_seconds' => 2400]]);
+    $this->copy = ReviewCopy::factory()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id, 'template_version' => 4]);
+});
+
+/** A command that runs into the limit that Yak gave it. */
+function timesOut(string $command, int $seconds = 2400): Closure
+{
+    return fn () => throw new ProcessTimedOutException(new SymfonyTimedOut(tap(SymfonyProcess::fromShellCommandline($command))->setTimeout($seconds), SymfonyTimedOut::TYPE_GENERAL), Process::result());
+}
+
+test('a start has room for its whole recipe, and no second start runs while it can still be busy', function (): void {
+    $start = new RunReviewCopyJob($this->copy->id, 'start');
+    $case = new RunReviewCopyJob($this->copy->id, 'case', 'run');
+    /** @var WithoutOverlapping $lock */
+    $lock = $start->middleware()[0];
+
+    expect($start->timeout)->toBeGreaterThan(3000)->toBeLessThan(3600)
+        ->and($lock->expiresAfter)->toBeGreaterThan($start->timeout)
+        ->and($start->retryUntil()->getTimestamp())->toBeGreaterThan(now()->addSeconds($lock->expiresAfter)->getTimestamp())
+        ->and(ReviewStartLimit::LOST_SECONDS)->toBeGreaterThan($lock->expiresAfter)
+        ->and($case->timeout)->toBe(900);
+
+    $limits = [];
+    $this->commandAnswers = ['make build' => function (string $command, $process) use (&$limits) {
+        $limits[] = $process->timeout;
+
+        return Process::result('built');
+    }];
+
+    expect(runReviewCopyJob($this->copy, 'start')->status)->toBe(DeploymentStatus::Running)
+        ->and($limits)->toBe([2400]);
+});
+
+test('a command that reaches its limit names its step and how long the recipe allows', function (): void {
+    $this->commandAnswers = ['make build' => timesOut('make build')];
+
+    $copy = runReviewCopyJob($this->copy, 'start');
+
+    expect($copy->status)->toBe(DeploymentStatus::Failed)
+        ->and($copy->review_state['code'])->toBe('too_slow')
+        ->and($copy->failure_reason)->toBe('The recipe allows 40 minutes for “Build this branch”. It was still busy.');
+});
+
+test('the whole start stops at the longest time Yak waits, and the page says that the recipe allows more', function (): void {
+    $this->repository->update(['preview_manifest' => [...$this->repository->preview_manifest, 'checkout_refresh_timeout_seconds' => 3600]]);
+    $this->commandAnswers = ['make build' => function () {
+        $this->travel(56)->minutes();
+
+        return Process::result('still building');
+    }];
+
+    $copy = runReviewCopyJob($this->copy, 'start');
+
+    expect($copy->review_state['code'])->toBe('too_slow')
+        ->and($copy->failure_reason)->toBe('Yak waits 56 minutes for a start of this repository. “Wait for the app to answer” was still busy.');
+    $this->actingAs($this->person)->getJson('/reviews/acme/widgets/7/app')
+        ->assertJsonPath('copies.head.limitNote', 'This recipe allows 76 minutes for a start. Yak waits 56 minutes at most.');
+});
+
+test('a command that would start after the limit does not start', function (): void {
+    app(DeploymentContainerManager::class)->start($this->copy, deadline: now()->getTimestamp() - 1);
+})->throws(PreviewStartTooSlow::class);
+
+test('a killed job names the busy step', function (): void {
+    $this->copy->update(['status' => DeploymentStatus::Starting]);
+    $this->copy->putState(['step' => 'start', 'started_at' => now()->subMinutes(58)->getTimestamp()]);
+    DeploymentLog::record($this->copy, 'info', 'refresh', '$ make build');
+
+    (new RunReviewCopyJob($this->copy->id, 'start'))->failed(null);
+
+    expect($this->copy->refresh()->failure_reason)->toBe('Yak stopped waiting after 58 minutes. “Build this branch” was still busy.');
+});
+
+test('a process that was killed for memory is named', function (): void {
+    $this->commandFailures += ['make build' => 'Killed'];
+    $this->commandAnswers = ['memory.events' => "low 0\noom 1\noom_kill 1\n"];
+
+    expect(runReviewCopyJob($this->copy, 'start')->failure_reason)->toStartWith('A process was stopped because the copy ran out of memory. A copy has 4 GB.');
+});
+
+test('only some starts run at once, so the workers stay free for other work', function (): void {
+    ReviewCopy::factory()->count(ReviewStartLimit::STARTS_AT_ONCE)->create(['repository_id' => $this->repository->id, 'status' => DeploymentStatus::Starting]);
+
+    expect(app(ReviewCopies::class)->takePlace($this->copy))->toBeFalse();
+});
+
+test('the output is for its owner, has no secret, and each poll gets only what is new', function (): void {
+    $this->copy->update(['status' => DeploymentStatus::Starting]);
+    $log = DeploymentLog::record($this->copy, 'info', 'refresh', '$ make build');
+    // A secret split over two chunks, and a line that is not finished yet.
+    $log->chunks()->create(['chunk' => "\e[32mstep one\e[0m\ntoken ghs_abcdefghij", 'created_at' => now()]);
+    $first = ReviewCopyOutput::read($this->copy);
+    $log->chunks()->create(['chunk' => "klmnopqrstuvwxyz\nstep th", 'created_at' => now()]);
+    $second = ReviewCopyOutput::read($this->copy, $first['cursor']);
+    $log->chunks()->create(['chunk' => 'ree', 'created_at' => now()]);
+    $log->update(['metadata' => ['exit_code' => 0]]);
+    $third = ReviewCopyOutput::read($this->copy, $second['cursor']);
+
+    expect(array_column($first['lines'], 'text'))->toBe(['$ make build', 'step one'])
+        ->and(array_column($second['lines'], 'text'))->toBe(['token [redacted]'])
+        ->and(array_column($third['lines'], 'text'))->toBe(['step three'])
+        ->and(ReviewCopyOutput::read($this->copy, $third['cursor'])['lines'])->toBe([]);
+
+    $url = '/reviews/acme/widgets/7/app/output';
+    $this->actingAs($this->person)->getJson($url)->assertOk()->assertJsonPath('lines.0.isCommand', true)->assertDontSee('klmnop');
+    $this->actingAs(User::factory()->create())->getJson($url)->assertNotFound();
+});
+
+test('a very long log sends its last part, and a new start leaves out the earlier one', function (): void {
+    $log = DeploymentLog::record($this->copy, 'info', 'refresh', '$ make build');
+
+    foreach (range(1, 250) as $number) {
+        $log->chunks()->create(['chunk' => "line {$number}\n", 'created_at' => now()]);
+    }
+
+    $output = ReviewCopyOutput::read($this->copy);
+
+    // The first line of the cut part can be half of one, so it is dropped.
+    expect($output['isCut'])->toBeTrue()
+        ->and(array_column(array_slice($output['lines'], 0, 2), 'text'))->toBe(['$ make build', 'line 52'])
+        ->and(end($output['lines'])['text'])->toBe('line 250');
+
+    app(ReviewCopies::class)->restart($this->copy);
+
+    expect(ReviewCopyOutput::read($this->copy)['lines'])->toBe([]);
+});
+
+test('the steps leave out what the recipe does not have', function (): void {
+    $this->copy->forceFill(['preview_manifest' => ['cold_start' => '', 'checkout_refresh' => '']])->saveQuietly();
+
+    expect(array_column(ReviewCopyOutput::progress($this->copy)['steps'], 'key'))->toBe(['copy', 'branch', 'probe', 'data']);
+});

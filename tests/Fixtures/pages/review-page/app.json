@@ -143,7 +143,7 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -311,13 +311,13 @@
             ]
         },
         "video": {
-            "url": "/walkthroughs/py4j0hpy/video",
+            "url": "/walkthroughs/22855kaj/video",
             "posterUrl": null,
             "durationSeconds": 22,
             "chapters": [],
             "screenshots": [
                 {
-                    "url": "/artifacts/py4j0hpy/plant.png?expires=1773050400&signature=135fc2cde6b97de73c7124cb560e3f40a63b4b1f857257f6e16dcaa08565bc52",
+                    "url": "/artifacts/22855kaj/plant.png?expires=1773050400&signature=39bedbdd8c26ffb95c013073ada6b55ec4cf39fb3e59dae76a1e2c0f41440bf4",
                     "caption": "The page with the switch"
                 }
             ]
@@ -337,7 +337,7 @@
         "actionRuns": []
     },
     "url": "/reviews/acme/plants-web/41",
-    "version": "3caad5f88f6a2b3e9e11aa496dc3e43b",
+    "version": "fc166015a3256ec1a0943a1b62656433",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -487,7 +487,28 @@
             "copies": {
                 "head": {
                     "state": "running",
-                    "step": null,
+                    "steps": [
+                        {
+                            "key": "copy",
+                            "label": "Copy the sandbox"
+                        },
+                        {
+                            "key": "branch",
+                            "label": "Get this branch"
+                        },
+                        {
+                            "key": "probe",
+                            "label": "Wait for the app to answer"
+                        },
+                        {
+                            "key": "data",
+                            "label": "Set up the case"
+                        }
+                    ],
+                    "step": "copy",
+                    "stepSince": null,
+                    "note": null,
+                    "limitNote": null,
                     "startedAt": null,
                     "code": null,
                     "reason": null,
@@ -559,7 +580,28 @@
             "copies": {
                 "head": {
                     "state": "running",
-                    "step": null,
+                    "steps": [
+                        {
+                            "key": "copy",
+                            "label": "Copy the sandbox"
+                        },
+                        {
+                            "key": "branch",
+                            "label": "Get this branch"
+                        },
+                        {
+                            "key": "probe",
+                            "label": "Wait for the app to answer"
+                        },
+                        {
+                            "key": "data",
+                            "label": "Set up the case"
+                        }
+                    ],
+                    "step": "copy",
+                    "stepSince": null,
+                    "note": null,
+                    "limitNote": null,
                     "startedAt": null,
                     "code": null,
                     "reason": null,
