@@ -584,7 +584,23 @@ test('a pull request that GitHub did not answer about says that it is from an ea
 
     await expect(page.getByTestId('review-stale')).toContainText('GitHub did not answer');
     await expect(page.getByTestId('review-file')).toHaveCount(8);
-    await expect(page.getByTestId('review-stale').getByRole('button', { name: 'Try again' })).toBeVisible();
+    const { pathname } = new URL(page.url());
+    const reads: string[] = [];
+    page.on('request', (request) => {
+        if (new URL(request.url()).pathname === pathname) {
+            reads.push(new URL(request.url()).search);
+        }
+    });
+    await page.getByTestId('review-stale').getByRole('button', { name: 'Try again' }).click();
+    await expect.poll(() => reads).toEqual(['?retry=1']);
+
+    // The slow poll reads the address again: `retry` must not have stayed in it.
+    await expect.poll(async () => {
+        await page.clock.runFor(31_000);
+
+        return reads.length;
+    }).toBeGreaterThan(1);
+    expect(reads.slice(1)).not.toContain('?retry=1');
 });
 
 test('the page shows its shape until GitHub answered', async ({ yak, page }) => {

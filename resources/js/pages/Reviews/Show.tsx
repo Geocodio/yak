@@ -361,7 +361,7 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
                 <ReviewHeader repositoryName={repository.name} reviewers={reviewers} asking={asking} isAskOpen={isAskOpen} onAskOpen={setIsAskOpen} tabs={isReading ? rightTabs : []} tab={rightTab} onTab={setTab} finish={finish} />
                 {!isOnline && <Banner tone="warn" testId="review-offline" icon={<CloudOff size={15} />}>You are offline. Keep reading and writing, nothing gets lost. You can send your review when you are back.</Banner>}
                 {isOnline && page.pull.state === 'unreachable' && (
-                    <Banner tone="warn" testId="review-stale" icon={<CloudOff size={15} />} action={<Button onClick={() => router.reload({ data: { retry: 1 }, replace: true })}>Try again</Button>}>
+                    <Banner tone="warn" testId="review-stale" icon={<CloudOff size={15} />} action={<Button onClick={() => readAgain()}>Try again</Button>}>
                         GitHub did not answer. You see the pull request as Yak read it before.
                     </Banner>
                 )}
@@ -436,6 +436,9 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
 
 const NO_FINDINGS: never[] = [];
 
+/** Asks GitHub again after it did not answer. The address keeps no `retry`, or every later reload would ask again too. */
+const readAgain = () => router.reload({ data: { retry: 1 }, preserveUrl: true });
+
 /** The page before GitHub answered, or when it gives no pull request. */
 function Waiting({ page, userId }: { page: ReviewPageProps; userId: number }) {
     const { pull: fetched, repository, number, url } = page;
@@ -469,7 +472,7 @@ function Waiting({ page, userId }: { page: ReviewPageProps; userId: number }) {
                     ) : fetched.data?.access === 'missing' ? (
                         <EmptyState title={`${repository.name} #${number} is not there`} body="It does not exist, or your GitHub account cannot open it." action={<ActionLink href={REVIEWS_URL}>All reviews</ActionLink>} />
                     ) : (
-                        <EmptyState title="The pull request did not load" body="GitHub did not answer. What you wrote before is still in this browser." action={<div className="flex flex-col items-center gap-3"><Button onClick={() => router.reload({ data: { retry: 1 }, replace: true })}>Try again</Button>{github}</div>} />
+                        <EmptyState title="The pull request did not load" body="GitHub did not answer. What you wrote before is still in this browser." action={<div className="flex flex-col items-center gap-3"><Button onClick={() => readAgain()}>Try again</Button>{github}</div>} />
                     )}
                 </div>
             )}
