@@ -363,6 +363,8 @@ it('bumps the page when a review is queued, posted, deepened, settled, skipped o
     $expectBump(fn () => $task->update(['status' => TaskStatus::Running]));
     $expectBump(fn () => $task->update(['status' => TaskStatus::Failed, 'failure_kind' => ReviewFailureKind::Timeout]));
 
+    // The review belongs to the task above, so that only the review itself can reload the page.
+    $this->reviewTask = $task;
     $review = null;
     $expectBump(function () use (&$review): void {
         $review = reviewPageReview();

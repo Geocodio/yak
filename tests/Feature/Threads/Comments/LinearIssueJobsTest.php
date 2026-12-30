@@ -110,6 +110,14 @@ it('queues a refresh of stale tickets, which updates them and unlinks those Line
         ->and($gone->fresh())->toBeNull()
         ->and($thread->fresh()->page_revision)->toBe($revision + 1);
     Http::assertSentCount(4);
+
+    // A changed state reloads the page also when no ticket is unlinked.
+    $changed->fresh()->forceFill(['refreshed_at' => now()->subMinutes(5), 'state_type' => 'unstarted'])->save();
+    $revision = $thread->fresh()->page_revision;
+
+    app()->call([new RefreshThreadLinearIssuesJob($thread->id), 'handle']);
+
+    expect($thread->fresh()->page_revision)->toBe($revision + 1);
 });
 
 it('reloads no page for an unchanged ticket and retries a missing thread link unless the ticket is held', function (): void {

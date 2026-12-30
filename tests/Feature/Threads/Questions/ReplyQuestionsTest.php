@@ -163,7 +163,7 @@ it('sends a late answer to the thread as a message and says who came first', fun
     $questions->dismiss($child, $sam, $id);
 
     expect($late['message'])->toBe('Priya answered first. Yak got your answer as a message.')
-        ->and($again['message'])->toBe('Sent.')
+        ->and($again)->toBe(['isSent' => true, 'message' => 'Sent.'])
         ->and($sent->getArrayCopy())->toBe([[$child->id, 'Priya Shah', 'New endpoint'], [$child->id, 'Jane Cooper', "**Use the new endpoint?**\nOld endpoint"]])
         ->and(recordedActions($root))->toBe([['question.answered', 'Priya Shah']]);
 });
@@ -234,7 +234,7 @@ it('shows the question of a sub-thread on the main thread until it is answered',
     [$root, $child, $asker] = askedSubThread();
 
     $card = ThreadOpenQuestionsData::for($root->fresh(), $asker)[0];
-    expect($card)->toMatchArray(['kind' => 'sub_thread', 'threadId' => $child->public_id, 'from' => 'website', 'canAnswer' => true]);
+    expect($card)->toMatchArray(['id' => $child->fresh()->open_questions[0]['id'], 'kind' => 'sub_thread', 'threadId' => $child->public_id, 'from' => 'website', 'canAnswer' => true]);
 
     app(ThreadOpenQuestions::class)->answer($child, $asker, ['Old endpoint']);
 

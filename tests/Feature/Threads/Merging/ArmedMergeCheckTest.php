@@ -113,6 +113,8 @@ it('waits, holds, fails or ends a merge by what GitHub says, and never sends it 
         'merged elsewhere' => [[$read(['state' => 'MERGED'])], 'cancelled', 'merged_elsewhere', null],
         'read access' => [[$read(permission: 'READ')], 'failed', 'refused', $mayNot],
         'triage access' => [[$read(permission: 'TRIAGE')], 'failed', 'refused', $mayNot],
+        'GitHub does not answer' => [[Http::response('', 502)], 'armed', null, null],
+        'GitHub forbids the person' => [[Http::response(['errors' => [['type' => 'FORBIDDEN', 'message' => 'Nope']]])], 'failed', 'refused', ['message' => 'Nope']],
         'the token is refused' => [[Http::response(['message' => 'Bad credentials'], 401)], 'failed', 'needs_token', ['message' => "{$owner->name} needs to connect GitHub again."]],
     ];
     $reads = [];

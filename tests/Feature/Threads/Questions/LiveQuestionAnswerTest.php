@@ -187,6 +187,10 @@ it('serves the question to the app and answers the runner from its API', functio
     $this->postJson(appThreadPath($thread, '/clarification-answers'), ['decide' => true], $headers)->assertOk();
 
     expect(questionRunnerCommands($thread, 'decline_question')[0]['id'])->toBe('rq-2');
+
+    // Text of the person's own, with no option picked, is an answer too.
+    questionLineFor($thread, [widthQuestion()], 3, 'rq-3');
+    $this->postJson(appThreadPath($thread, '/clarification-answers'), ['answers' => ['q1' => ['choices' => [], 'other' => 'Both']]], $headers)->assertOk();
 });
 
 it('keeps the channel an answer came from, so only an answer the person gave in Yak is a person turn', function (string $via, string $source, bool $isPerson) {
