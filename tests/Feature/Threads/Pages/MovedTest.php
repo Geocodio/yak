@@ -16,11 +16,13 @@ use App\Models\Thread;
 use App\Models\ThreadShare;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Tasks\TaskActions;
 use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\ThreadFactory;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
 
 require_once __DIR__ . '/../../../Support/ThreadTurnHelpers.php';
@@ -146,6 +148,17 @@ it('refuses a move into a repository the person cannot open on GitHub', function
 
     expect($task->fresh()->repo)->toBe('web')
         ->and($task->fresh()->thread_id)->toBe($old->id);
+});
+
+it('refuses such a move without a signed-in request too', function () {
+    askGitHubWhoOpensRepositories();
+    letOpen(Repository::query()->where('slug', 'web')->sole(), RepositoryPermission::Write, $this->user);
+    letOpen(Repository::query()->where('slug', 'api')->sole(), RepositoryPermission::Write, User::factory()->create());
+    [$task] = movableRequest();
+
+    expect(fn () => app(TaskActions::class)->reroute($task, 'api', $this->user->refresh()))
+        ->toThrow(ValidationException::class, 'Repository not found or inactive.')
+        ->and($task->fresh()->repo)->toBe('web');
 });
 
 it('stops the running turn before it moves the task', function () {
