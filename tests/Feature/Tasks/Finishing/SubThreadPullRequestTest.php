@@ -15,6 +15,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Remote\RemoteAudience;
 use App\Services\Stacks\ChildSandboxProvisioner;
 use App\Services\Stacks\ChildSpawner;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -45,8 +46,21 @@ it('gives an implement sub-thread in another repository its own pull request', f
     Queue::fake();
     $parent = Thread::factory()->create(['repo' => 'acme/app']);
     Repository::factory()->create(['slug' => 'acme/docs', 'github_full_name' => 'acme/docs']);
-    $this->mock(RepositoryAccess::class)->shouldReceive('check')->andReturn(new RepositoryAccessResult(true, null))
-        ->shouldReceive('lookup')->andReturn(['result' => new RepositoryAccessResult(true, null), 'state' => 'ready']);
+    // Every repository is one the person may use.
+    app()->instance(RepositoryAccess::class, new class extends RepositoryAccess
+    {
+        public function __construct() {}
+
+        public function lookup(string $slug, RemoteAudience $audience): array
+        {
+            return ['result' => $this->check($slug), 'state' => 'ready'];
+        }
+
+        public function check(string $slug, ?Thread $thread = null): RepositoryAccessResult
+        {
+            return new RepositoryAccessResult(true, null);
+        }
+    });
     ThreadRepository::factory()->create(['thread_id' => $parent->id, 'repo' => 'acme/app']);
     $spawner = app(ChildSpawner::class);
 
