@@ -1,0 +1,953 @@
+{
+    "component": "Threads/Show",
+    "props": {
+        "errors": [],
+        "userActionRuns": null,
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [
+                {
+                    "id": "thread01",
+                    "title": "Pay with a saved card",
+                    "repo": "acme/web",
+                    "workType": "change",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": false,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": true,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": "2026-03-02T09:30:00+00:00",
+                    "group": "today",
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null,
+                    "project": {
+                        "id": "prjct001",
+                        "name": "Checkout redesign",
+                        "tone": 1,
+                        "isClosed": false
+                    },
+                    "startedAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "id": "thread02",
+                    "title": "Shorten the address step",
+                    "repo": "acme/web",
+                    "workType": "change",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": false,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": "2026-02-27T09:00:00+00:00",
+                    "group": "older",
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 3,
+                    "stateLine": null,
+                    "project": {
+                        "id": "prjct001",
+                        "name": "Checkout redesign",
+                        "tone": 1,
+                        "isClosed": false
+                    },
+                    "startedAt": "2026-02-26T09:00:00+00:00"
+                }
+            ],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": true,
+            "facets": {
+                "sources": [
+                    {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "count": 2
+                    }
+                ],
+                "starters": [
+                    {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null,
+                        "count": 2
+                    }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/web",
+                        "count": 2,
+                        "workingCount": 0
+                    }
+                ]
+            },
+            "attentionCount": 0,
+            "grouping": "state",
+            "arrangement": [],
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "unreachable",
+                "items": []
+            },
+            "projects": {
+                "yours": [
+                    {
+                        "id": "prjct001",
+                        "name": "Checkout redesign",
+                        "tone": 1,
+                        "isClosed": false,
+                        "isPinned": false,
+                        "waitingCount": 2
+                    }
+                ],
+                "openCount": 1
+            },
+            "views": []
+        },
+        "nav": {
+            "activeTaskCount": 1,
+            "needsYouCount": 0,
+            "hasLinearTickets": true
+        },
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": true,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "hasLinkedGitHub": true,
+            "opensPullRequestsAsYou": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.6",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": "person-1",
+            "readAt": "2026-03-02T09:30:00+00:00",
+            "canConnect": false
+        },
+        "version": null,
+        "hasAsk": true,
+        "yakUpdate": null,
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "thread": {
+            "id": "thread01",
+            "name": "vitae-alias-laudantium-et",
+            "title": "Pay with a saved card",
+            "repo": "acme/web",
+            "kind": "general",
+            "status": "open",
+            "visibility": "team",
+            "branch": null,
+            "sandboxState": "none",
+            "runnerState": "none",
+            "ownerSide": "yak",
+            "blockedReason": null,
+            "parentThreadId": null,
+            "rootThreadId": null,
+            "lastActivityAt": "2026-03-02T09:30:00+00:00",
+            "repositories": [],
+            "pullRequestCount": 0,
+            "isOwner": true,
+            "canShare": true,
+            "isStarred": false,
+            "sharedWithCount": 0,
+            "startedOnDevice": false,
+            "sharedWorkStartedAt": null,
+            "preview": {
+                "state": "not_started",
+                "url": null,
+                "host": null,
+                "repoLabel": "acme/web",
+                "canRestore": false,
+                "safariFallback": true,
+                "targets": [
+                    {
+                        "threadId": "thread01",
+                        "title": "Pay with a saved card",
+                        "kind": "general",
+                        "url": null,
+                        "state": "not_started",
+                        "canRestore": false,
+                        "apps": [
+                            {
+                                "name": "default",
+                                "url": null,
+                                "path": "/",
+                                "isDefault": true,
+                                "hasApi": false
+                            }
+                        ]
+                    }
+                ],
+                "awakeCap": 8,
+                "personAwakeCap": 4,
+                "port": null,
+                "coldStartCommand": null,
+                "apps": [
+                    {
+                        "name": "default",
+                        "url": null,
+                        "path": "/",
+                        "isDefault": true,
+                        "hasApi": false
+                    }
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
+            },
+            "pullRequestOpening": null,
+            "hasRepository": true
+        },
+        "canDrive": true,
+        "diffTotals": null,
+        "pullRequest": null,
+        "brief": null,
+        "publishWarning": false,
+        "teleport": {
+            "state": "none",
+            "ownerDevice": null,
+            "ownerName": null,
+            "since": null,
+            "viewerIsOwner": false,
+            "command": "yak teleport thread01",
+            "link": "yak://teleport/thread01",
+            "hasDevices": false,
+            "runningTurn": false,
+            "requestedRunningTurn": null,
+            "openTeleportState": null,
+            "failure": null,
+            "heldEvents": [],
+            "environmentNote": null,
+            "environmentSwitches": [],
+            "environmentSwitch": null,
+            "accountName": null,
+            "continuedFromThreadId": null,
+            "continuedFromTitle": null,
+            "canTeleport": true
+        },
+        "capacity": null,
+        "isLegacy": false,
+        "legacyAnswers": [],
+        "messages": [
+            {
+                "id": "turn-message-1",
+                "channelCard": null,
+                "review": null,
+                "answeredQuestions": null,
+                "noteSet": null,
+                "decision": null,
+                "uuid": "9c1fa689-6f6e-3a49-b2b3-c2e56d181c74",
+                "text": "A guest never sees a saved card.",
+                "authorName": "Jane Cooper",
+                "authorInitials": "JC",
+                "via": {
+                    "key": "cli",
+                    "label": "CLI",
+                    "reference": null,
+                    "url": null
+                },
+                "isReply": false,
+                "author": {
+                    "id": 1,
+                    "name": "Jane Cooper",
+                    "firstName": "Jane",
+                    "initials": "JC",
+                    "avatarUrl": "https://github.com/person-1.png?size=96",
+                    "colour": null
+                },
+                "isRetry": false,
+                "retryNumber": null,
+                "model": "opus",
+                "effort": null,
+                "state": "read",
+                "canEditText": false,
+                "intent": null,
+                "sendKey": null,
+                "mode": null,
+                "sentAt": "2026-03-02T09:30:00+00:00",
+                "readAfterSequence": null,
+                "bodyHtml": "<p>A guest never sees a saved card.</p>\n",
+                "attachments": [],
+                "attachmentIds": []
+            }
+        ],
+        "localTurnStints": [],
+        "localTurns": null,
+        "walkthrough": null,
+        "earlierWalkthroughs": [],
+        "sharedFiles": [
+            {
+                "id": "01JNB0000000000000000NOTES",
+                "name": "notes.md",
+                "kind": "report",
+                "sizeBytes": 2048,
+                "url": "/files/01JNB0000000000000000NOTES",
+                "sharedWithTeam": false,
+                "anchorSequence": null,
+                "createdAt": "2026-03-02T09:30:00+00:00",
+                "updatedAt": null,
+                "keptFromVersion": null,
+                "askedBy": [],
+                "firstAskedBy": [],
+                "versions": []
+            }
+        ],
+        "composer": {
+            "state": "idle",
+            "model": "sonnet",
+            "effort": null,
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.6",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "accountName": null,
+            "nextAttachmentNumber": 1,
+            "context": null,
+            "autoCompact": null,
+            "contextWindows": {
+                "default": 200000,
+                "opus": 1000000,
+                "fable": 1000000,
+                "sonnet": 1000000,
+                "haiku": 1000000,
+                "claude-fable-5-2": 1000000,
+                "claude-opus-5-6": 1000000,
+                "claude-sonnet-5-5": 1000000,
+                "claude-haiku-5-5": 1000000
+            },
+            "turn": null,
+            "conflicts": null,
+            "savingSince": null,
+            "draft": ""
+        },
+        "notice": null,
+        "modelLabels": {
+            "claude-fable-5-2": "Fable 5.2",
+            "claude-opus-5-6": "Opus 5.6",
+            "claude-sonnet-5-5": "Sonnet 5.5",
+            "claude-haiku-5-5": "Haiku 5.5",
+            "opus": "Opus 5.6",
+            "fable": "Fable 5.2",
+            "sonnet": "Sonnet 5.5",
+            "haiku": "Haiku 5.5"
+        },
+        "stackParent": null,
+        "question": null,
+        "holds": [],
+        "settingsStop": null,
+        "allowances": [],
+        "endedAllowances": [],
+        "milestones": [],
+        "researchReport": null,
+        "request": {
+            "source": {
+                "key": "dashboard",
+                "label": "Dashboard",
+                "reference": null,
+                "url": null
+            },
+            "starter": {
+                "key": "user:1",
+                "name": "Jane Cooper",
+                "avatarUrl": null
+            },
+            "responsibleName": null,
+            "status": {
+                "key": "done",
+                "label": "Done",
+                "tone": "ok"
+            }
+        },
+        "progress": null,
+        "runDetails": {
+            "runCount": 1,
+            "stepCount": 72,
+            "attempts": null,
+            "durationSeconds": 142,
+            "costUsd": 0.7921,
+            "apiSpendUsd": 0,
+            "sessionId": null,
+            "startedAt": "2026-03-02T09:10:00+00:00",
+            "completedAt": "2026-03-02T09:30:00+00:00",
+            "errorLog": null,
+            "errorLogTruncated": false
+        },
+        "repositoryQuestion": null,
+        "earlyWarning": null,
+        "coOwner": null,
+        "stopped": null,
+        "actions": {
+            "canStop": false,
+            "canRetry": false,
+            "canCancel": false,
+            "canMove": true,
+            "moveTargets": [
+                "acme/web"
+            ],
+            "canRequestReview": false,
+            "canRetryRender": false
+        },
+        "card": null,
+        "claudeWait": null,
+        "actionRuns": [],
+        "accessRequests": null,
+        "ciChecks": null,
+        "publicReview": null,
+        "turnAnchors": {
+            "ncz1svwc": "message-9c1fa689-6f6e-3a49-b2b3-c2e56d181c74"
+        },
+        "isExpiredCoOwnerStop": false,
+        "queuedMessages": [],
+        "queue": null,
+        "runs": [],
+        "recap": null,
+        "agents": {
+            "main": {
+                "state": "idle",
+                "stepsThisTurn": null,
+                "runningAgents": 0
+            },
+            "agents": [],
+            "subThreads": [],
+            "runningCount": 0
+        },
+        "slashCommands": {
+            "commands": [
+                {
+                    "name": "clear",
+                    "description": "Start a fresh conversation on a new thread, linked back to this one",
+                    "argumentHint": null,
+                    "kind": "yak"
+                }
+            ],
+            "capturedAt": null
+        },
+        "board": null,
+        "isPausedForUpdate": false,
+        "hasFailed": false,
+        "steps": [],
+        "checklist": [],
+        "openQuestions": [],
+        "waitingForPlace": null,
+        "sendRun": null,
+        "closedInfo": null,
+        "connectionRequests": [],
+        "automationCard": null,
+        "project": {
+            "current": {
+                "id": "prjct001",
+                "name": "Checkout redesign",
+                "tone": 1,
+                "isClosed": false
+            },
+            "canMove": true,
+            "question": null,
+            "offer": null,
+            "lastMoveId": "pmove001",
+            "position": {
+                "index": 1,
+                "total": 3,
+                "previousId": null,
+                "nextId": "thread02"
+            },
+            "uses": [
+                {
+                    "id": "pfxle001",
+                    "name": "checkout-sketch.html",
+                    "kind": "report",
+                    "version": 2,
+                    "url": "/projects/prjct001/files/pfxle001?version=2",
+                    "updatedAt": "2026-03-02T09:30:00+00:00",
+                    "fromTitle": "Shorten the address step",
+                    "hasNewVersion": true,
+                    "isNewVersionDelivered": false,
+                    "readUrl": "/projects/prjct001/files/pfxle001?version=1",
+                    "hasFailed": false
+                }
+            ],
+            "gave": [
+                {
+                    "id": "pfxle003",
+                    "name": "notes.md",
+                    "kind": "report",
+                    "version": 1,
+                    "url": "/projects/prjct001/files/pfxle003?version=1",
+                    "updatedAt": "2026-03-02T09:30:00+00:00",
+                    "usedByTitle": null,
+                    "usedByCount": 0
+                }
+            ],
+            "otherFileCount": 1,
+            "decisions": [
+                {
+                    "id": "pdecs002",
+                    "text": "The button says \"Pay now\", not \"Submit\".",
+                    "at": "2026-02-28T09:00:00+00:00",
+                    "byName": "Priya",
+                    "thread": null,
+                    "isFromHiddenThread": false
+                },
+                {
+                    "id": "pdecs001",
+                    "text": "A person can always check out without an account.",
+                    "at": "2026-02-27T09:00:00+00:00",
+                    "byName": "Priya",
+                    "thread": {
+                        "id": "thread01",
+                        "title": "Pay with a saved card"
+                    },
+                    "isFromHiddenThread": false
+                }
+            ],
+            "keptSources": [],
+            "linearFailingSince": null
+        },
+        "listTab": "mine",
+        "lastReadSequence": null,
+        "familyPullRequests": [],
+        "reviews": {
+            "pullRequests": [],
+            "events": []
+        },
+        "reviewPages": [],
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": true,
+            "issues": []
+        },
+        "linearIssueCheck": null,
+        "isWithoutRepository": false,
+        "openLog": null
+    },
+    "url": "/threads/thread01",
+    "version": "12aa36b32fe49cf93533a9fd3457121a",
+    "sharedProps": [
+        "errors",
+        "userActionRuns",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "repositoryAccess",
+        "version",
+        "hasAsk",
+        "yakUpdate",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "answers": {
+        "/threads/thread01/events": {
+            "events": [
+                {
+                    "sequence": 1,
+                    "type": "action",
+                    "data": {
+                        "kind": "project.moved",
+                        "actor": {
+                            "id": 1,
+                            "name": "Jane Cooper",
+                            "firstName": "Jane",
+                            "initials": "JC",
+                            "avatarUrl": "https://github.com/person-1.png?size=96",
+                            "colour": null
+                        },
+                        "forPerson": null,
+                        "text": "Checkout redesign"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 2,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "8e5f11c9d822"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 3,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "messageId": "m1",
+                        "blocks": [
+                            {
+                                "type": "text",
+                                "text": "The card shows only to people who sign in.",
+                                "html": "<p>The card shows only to people who sign in.</p>\n"
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 4,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "1b1dc9899944"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                }
+            ],
+            "latestSequence": 4,
+            "source": "database"
+        },
+        "/threads/thread01/environment": {
+            "sandbox": {
+                "state": "none",
+                "stateChangedAt": null
+            },
+            "branch": null,
+            "pullRequest": null,
+            "deployment": null,
+            "account": null,
+            "accountOptions": null,
+            "finishingAccount": null,
+            "model": "sonnet",
+            "effort": null,
+            "startedBy": {
+                "name": "Jane Cooper",
+                "at": "2026-03-02T09:30:00+00:00"
+            },
+            "stoppedAfterMinutes": 30,
+            "repositories": [],
+            "notUploadedDirectories": []
+        },
+        "/threads/thread01/diff": {
+            "diff": null
+        },
+        "/threads/thread01/stack": {
+            "rootId": "thread01",
+            "isRoot": true,
+            "parent": null,
+            "children": [],
+            "limit": {
+                "current": 0,
+                "max": 8,
+                "oneMore": null,
+                "awake": 0,
+                "waiting": 0
+            },
+            "maxChildren": 12,
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.6",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "parentAccountName": null,
+            "usage": {
+                "turnCount": 1,
+                "costUsd": 0,
+                "activeHours": 0.33,
+                "note": "API-equivalent estimate. Subscription accounts are not billed per token."
+            },
+            "messages": [],
+            "canDrive": true,
+            "canStop": false,
+            "stoppedAt": null,
+            "addChild": {
+                "allowed": true,
+                "error": null,
+                "message": null
+            },
+            "boardStates": null
+        }
+    },
+    "savedAt": "2026-03-02T09:30:00Z"
+}

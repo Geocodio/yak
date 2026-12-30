@@ -256,7 +256,7 @@ unlinkIssue.delete = (args: { repoSlug: string | number, number: string | number
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewActionController::approveOwn
-* @see app/Http/Controllers/Reviews/ReviewActionController.php:87
+* @see app/Http/Controllers/Reviews/ReviewActionController.php:89
 * @route '/reviews/{repoSlug}/{number}/self-review'
 */
 export const approveOwn = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -271,7 +271,7 @@ approveOwn.definition = {
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewActionController::approveOwn
-* @see app/Http/Controllers/Reviews/ReviewActionController.php:87
+* @see app/Http/Controllers/Reviews/ReviewActionController.php:89
 * @route '/reviews/{repoSlug}/{number}/self-review'
 */
 approveOwn.url = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions) => {
@@ -297,7 +297,7 @@ approveOwn.url = (args: { repoSlug: string | number, number: string | number } |
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewActionController::approveOwn
-* @see app/Http/Controllers/Reviews/ReviewActionController.php:87
+* @see app/Http/Controllers/Reviews/ReviewActionController.php:89
 * @route '/reviews/{repoSlug}/{number}/self-review'
 */
 approveOwn.post = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -307,7 +307,7 @@ approveOwn.post = (args: { repoSlug: string | number, number: string | number } 
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewActionController::askForFixes
-* @see app/Http/Controllers/Reviews/ReviewActionController.php:100
+* @see app/Http/Controllers/Reviews/ReviewActionController.php:102
 * @route '/reviews/{repoSlug}/{number}/fixes'
 */
 export const askForFixes = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -322,7 +322,7 @@ askForFixes.definition = {
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewActionController::askForFixes
-* @see app/Http/Controllers/Reviews/ReviewActionController.php:100
+* @see app/Http/Controllers/Reviews/ReviewActionController.php:102
 * @route '/reviews/{repoSlug}/{number}/fixes'
 */
 askForFixes.url = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions) => {
@@ -348,7 +348,7 @@ askForFixes.url = (args: { repoSlug: string | number, number: string | number } 
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewActionController::askForFixes
-* @see app/Http/Controllers/Reviews/ReviewActionController.php:100
+* @see app/Http/Controllers/Reviews/ReviewActionController.php:102
 * @route '/reviews/{repoSlug}/{number}/fixes'
 */
 askForFixes.post = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({

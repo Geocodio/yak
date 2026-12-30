@@ -5,6 +5,7 @@ namespace App\Jobs\AfterTurn;
 use App\Enums\TurnState;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Services\Projects\ProjectFiles;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\ThreadArtifacts;
@@ -84,6 +85,7 @@ class CollectTurnArtifactsJob implements ShouldQueue
             if ($newer === null || ($walkthrough->isRecordingTurn($run) && ! $walkthrough->isRecordingTurn($newer))) {
                 rescue(fn () => $sessions->syncFromSandbox($thread));
                 $artifacts->collect($thread, $run);
+                rescue(fn () => app(ProjectFiles::class)->followThread($thread));
             }
         } finally {
             $sandbox->releaseHold($thread, self::HOLDER);

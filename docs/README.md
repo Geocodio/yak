@@ -9,6 +9,7 @@ Documentation for using and running Yak. These markdown files are the source. Th
 ## Work with Yak
 
 - **[Threads](threads.md)**: start a thread, steer Claude, read the thread page, share a thread or keep it private
+- **[Projects](projects.md)**: hold threads that belong together, with shared files, instructions and decisions
 - **[Ask Yak](ask-yak.md)**: ask a quick question from any page, in a conversation that only you can read
 - **[Multi-repo threads](multi-repo.md)**: several repositories in one thread, one pull request per changed repository
 - **[Sub-threads](sub-threads.md)**: split work into sub-threads that report back to the parent

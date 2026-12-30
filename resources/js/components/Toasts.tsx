@@ -1,6 +1,7 @@
 import { router, usePage } from '@inertiajs/react';
 import { ToastHost, toast } from '@geocodio/console-ui';
 import { useEffect } from 'react';
+import { refreshThreadList } from '@/lib/threadStar';
 import type { SharedProps } from '@/types/shared';
 
 /**
@@ -11,7 +12,8 @@ export function Toasts({ className }: { className?: string }) {
     const { flash } = usePage<SharedProps>().props;
     useEffect(() => {
         if (flash.success) {
-            toast.success(flash.success, flash.link ? { action: { label: flash.link.label, onClick: () => router.visit(flash.link!.href) } } : undefined);
+            const { undo } = flash;
+            toast.success(flash.success, undo ? { action: { label: 'Undo', onClick: () => router.post(undo, {}, { preserveScroll: true, onSuccess: refreshThreadList }) } } : flash.link ? { action: { label: flash.link.label, onClick: () => router.visit(flash.link!.href) } } : undefined);
         }
         if (flash.error) {
             toast.error(flash.error);

@@ -43,6 +43,10 @@
                 "state": "ready",
                 "items": []
             },
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
             "views": []
         },
         "nav": {
@@ -248,6 +252,10 @@
             "collapsedGroups": [
                 "state:merged"
             ],
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
             "review": {
                 "needsGitHubLink": true,
                 "backToYou": [],

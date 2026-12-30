@@ -26,6 +26,7 @@ class ConnectionAccess
             return true;
         }
 
-        return $user !== null && $connection->users()->whereKey($user->id)->exists();
+        // Whoever asks for many people loads them first, so it takes one query for all.
+        return $user !== null && ($connection->relationLoaded('users') ? $connection->users->contains($user) : $connection->users()->whereKey($user->id)->exists());
     }
 }

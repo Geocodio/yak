@@ -8,6 +8,7 @@ use App\Jobs\Deployments\GarbageCollectTemplateSnapshotsJob;
 use App\Jobs\Deployments\HibernateIdleDeploymentsJob;
 use App\Jobs\Deployments\SweepExpiredDeploymentsJob;
 use App\Jobs\Deployments\WatchdogStuckDeploymentsJob;
+use App\Jobs\Projects\CatchUpLinearProjectsJob;
 use App\Jobs\RenewRunningSandboxTokensJob;
 use App\Jobs\Repositories\SyncRepositoryPeopleJob;
 use App\Jobs\SweepSentryBacklogJob;
@@ -44,6 +45,7 @@ Schedule::call(fn () => app(FallbackAccounts::class)->apply())->everyFifteenMinu
 Schedule::call(fn () => CheckUsageLimitJob::dispatchForLimitedAccounts())->everyFifteenMinutes()->name('claude-accounts:check-usage-limits')->withoutOverlapping(10);
 Schedule::command('yak:update-plugins')->hourly()->withoutOverlapping(120);
 Schedule::command('yak:cleanup-sandboxes')->hourly();
+Schedule::job(new CatchUpLinearProjectsJob)->everyTenMinutes()->name('linear:catch-up-projects');
 Schedule::command('yak:sandbox-servers')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:rebuild-stale-templates')->everyFiveMinutes()->withoutOverlapping(30);
 Schedule::command('threads:record-dust')->hourly()->withoutOverlapping(30);
