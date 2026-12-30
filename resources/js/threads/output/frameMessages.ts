@@ -12,9 +12,13 @@ export type FrameMessage =
     | { type: 'yak.notes.scroll'; x: number; y: number; maxY: number | null; pageHeight: number | null }
     | { type: 'yak.notes.pointer'; anchor: FrameAnchor | null; x: number; y: number; mode: 'point' | 'note' }
     | { type: 'yak.notes.key'; key: 'n' | 'Escape' }
+    /** A key that the page itself has no use for, so the viewer around it can turn to the next page or close. */
+    | { type: 'yak.notes.turn'; key: 'ArrowLeft' | 'ArrowRight' | 'Escape' }
     | { type: 'yak.notes.typing'; on: boolean }
     | { type: 'yak.notes.location'; path: string }
     | { type: 'yak.notes.empty'; on: boolean; error: string | null }
+    /** The answer to one step of a review case, or to its texts. `error` says what the page does not have. */
+    | { type: 'yak.notes.case'; id: number; error: string | null }
     /** Sent by the preview proxy's own page, shown while the app does not answer. `on` is false when it makes way for the app. */
     | { type: 'yak.preview.unreachable'; on: boolean };
 
@@ -149,12 +153,16 @@ export function readFrameMessage(data: unknown): FrameMessage | null {
         }
         case 'yak.notes.key':
             return data.key === 'n' || data.key === 'Escape' ? { type: data.type, key: data.key } : null;
+        case 'yak.notes.turn':
+            return data.key === 'ArrowLeft' || data.key === 'ArrowRight' || data.key === 'Escape' ? { type: data.type, key: data.key } : null;
         case 'yak.notes.typing':
             return typeof data.on === 'boolean' ? { type: data.type, on: data.on } : null;
         case 'yak.notes.location':
             return typeof data.path === 'string' && isSafePreviewPath(data.path) ? { type: data.type, path: data.path } : null;
         case 'yak.notes.empty':
             return typeof data.on === 'boolean' ? { type: data.type, on: data.on, error: readError(data.error) } : null;
+        case 'yak.notes.case':
+            return typeof data.id === 'number' && Number.isFinite(data.id) && (data.error === null || typeof data.error === 'string') ? { type: data.type, id: data.id, error: readError(data.error) } : null;
         case 'yak.preview.unreachable':
             return typeof data.on === 'boolean' ? { type: data.type, on: data.on } : null;
         default:

@@ -205,7 +205,7 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -470,7 +470,11 @@
             "startOnOwnAccountUrl": "/threads/new",
             "restoreSteps": [],
             "waiting": null,
-            "repositoryUrl": null
+            "repositoryUrl": null,
+            "accountSwitch": {
+                "suggestedId": null,
+                "options": []
+            }
         },
         "modelLabels": {
             "claude-fable-5-2": "Fable 5.2",
@@ -681,8 +685,12 @@
                 "kind": "setup_token",
                 "isYours": true,
                 "ownerName": null,
-                "isShared": false
+                "isShared": false,
+                "icon": "briefcase",
+                "color": "violet"
             },
+            "accountOptions": [],
+            "finishingAccount": null,
             "model": "sonnet",
             "effort": null,
             "startedBy": {

@@ -146,7 +146,9 @@ class AnswerAskToolCallJob implements ShouldBeEncrypted, ShouldQueue
 
     private function runInRepository(AskSession $session, User $person, AskMessage $message, AskTools $tools, AskSandboxes $sandboxes): void
     {
-        $repository = $sandboxes->repositoriesFor($person)->firstWhere('slug', (string) ($this->input['repository'] ?? ''));
+        $repositories = $sandboxes->repositoriesFor($person);
+        // A review question reads its own pull request, whatever Claude names.
+        $repository = $message->isAboutReview() ? $repositories->firstWhere('id', $message->review_repository_id) : $repositories->firstWhere('slug', (string) ($this->input['repository'] ?? ''));
         $command = (string) ($this->input['command'] ?? '');
 
         if ($repository === null || $command === '') {
@@ -156,7 +158,7 @@ class AnswerAskToolCallJob implements ShouldBeEncrypted, ShouldQueue
         }
 
         $seconds = min(AskSandboxes::LONGEST_COMMAND_SECONDS, max(1, (int) ($this->input['timeout_seconds'] ?? 60)));
-        $result = $sandboxes->run($person, $repository, $command, $seconds);
+        $result = $sandboxes->run($person, $repository, $command, $seconds, (int) $message->review_number, $session->review_head_sha);
 
         if ($result === null) {
             $this->waitForSandbox($person, $message, $repository);
@@ -169,7 +171,7 @@ class AnswerAskToolCallJob implements ShouldBeEncrypted, ShouldQueue
 
     private function waitForSandbox(User $person, AskMessage $message, Repository $repository): void
     {
-        $isStarting = AskSandbox::query()->where('user_id', $person->id)->where('repository_id', $repository->id)->exists();
+        $isStarting = AskSandbox::query()->where('user_id', $person->id)->where('repository_id', $repository->id)->where('pull_request_number', (int) $message->review_number)->exists();
         $this->showWaiting($message, ($isStarting ? 'Starting a sandbox for ' : 'Waiting for a free sandbox for ') . $repository->slug);
         $this->release(self::ASK_AGAIN_SECONDS);
     }

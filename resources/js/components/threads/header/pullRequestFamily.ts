@@ -6,24 +6,32 @@ type Page<Row, Link> = { isSubThread: boolean; familyPullRequests: Link[]; pullR
 export const PHONE_PULL_REQUEST_MENU = 'phone-pull-request';
 export const FAMILY_MENU = 'thread-header-pull-requests';
 export const OWN_MENU = 'view-pull-request';
+/** The same menu over the review bar: for "Merge all", and where the header has none. */
+export const BAR_MENU = 'review-bar-pull-requests';
 
-type Header = { /** The header of an idea shows no pull request. */ isIdea?: boolean; isDesktop: boolean; canDrive: boolean; isThreadOpen: boolean; pullRequest: Pick<PullRequestLink, 'state'> | null };
+type Header = { /** The review bar is on the page. */ hasBar: boolean; /** The header of an idea shows no pull request. */ isIdea?: boolean; isDesktop: boolean; canDrive: boolean; isThreadOpen: boolean; pullRequest: Pick<PullRequestLink, 'state'> | null };
 
 /** Whether the desktop header has the arrow beside the thread's own pull request; without it the button only leads there. */
-export function hasOwnMenu({ canDrive, isThreadOpen, pullRequest }: Omit<Header, 'isDesktop' | 'isIdea'>): boolean {
+export function hasOwnMenu({ canDrive, isThreadOpen, pullRequest }: Omit<Header, 'isDesktop' | 'isIdea' | 'hasBar'>): boolean {
     return canDrive && pullRequest !== null && (pullRequest.state === 'merged' || (isThreadOpen && pullRequest.state === 'open'));
 }
 
-/** The menu of the header that merges what the page shows, for Merge elsewhere on the page. Null when the header has none. */
+/** The menu that merges what the page shows, for Merge elsewhere on the page: the header's, else the one over the review bar. */
 export function mergeMenuOf({ isFamily, only }: { isFamily: boolean; only: object | null }, header: Header): string | null {
-    if (!header.canDrive || header.isIdea === true) {
+    if (!header.canDrive || (!isFamily && only === null)) {
         return null;
     }
-    if (!header.isDesktop) {
-        return isFamily || only !== null ? PHONE_PULL_REQUEST_MENU : null;
+
+    if (header.isIdea !== true) {
+        if (!header.isDesktop) {
+            return PHONE_PULL_REQUEST_MENU;
+        }
+        if (isFamily || hasOwnMenu(header)) {
+            return isFamily ? FAMILY_MENU : OWN_MENU;
+        }
     }
 
-    return isFamily ? FAMILY_MENU : hasOwnMenu(header) ? OWN_MENU : null;
+    return header.hasBar ? BAR_MENU : null;
 }
 
 /**

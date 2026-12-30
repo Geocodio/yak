@@ -92,8 +92,9 @@ The sidebar lists open threads (hide it with the `[` key, or with the panel butt
 | **Collecting dust** | Threads that are quiet for longer than your "collecting dust" setting |
 | **Snoozed** | Threads you snoozed, until the day you picked |
 | **Without an owner** | See [Threads without an owner](#threads-without-an-owner) |
+| **Observations** | The errors Yak works on, for the whole team. See [Errors Yak works on](#errors-yak-works-on) |
 
-The groups below the line ask nothing of you. **Done today**, **Snoozed** and **Without an owner** are folded until you open them; a folded group still shows the thread you have open. When nothing waits for you, the list says so at the top.
+The groups below the line ask nothing of you. **Done today**, **Snoozed**, **Without an owner** and **Observations** are folded until you open them; a folded group still shows the thread you have open. When nothing waits for you, the list says so at the top.
 
 A thread stays out of **Your turn** while Yak still fixes or checks its review findings. When Yak stops and leaves findings open, a thread you approved is in **Your turn** until they are fixed or dismissed. A thread you approved is in **Waiting on others** while a teammate you asked still has to review, also when GitHub would let you merge. A main thread stays out of **Your turn** while a sub-thread works, starts or waits for a free place, unless something else needs you, for example failed checks, a decision or work to publish. A thread on your computer stays in **On your computer**, also when its pull request waits for your review or its checks fail. Only something that asks you for an answer, such as a question or an access request, moves it to **Needs you**. A thread that stays open after its pull requests merged goes to **Done today** too, unless something is left: work that is still to do, a request that failed, a reply you did not read yet, a change without a pull request, or a sub-thread that works, asks something, failed or is on a computer. An idle sub-thread does not count, whoever asked for it.
 
@@ -103,7 +104,7 @@ The title of the list, such as **Mine**, is its menu. Pick a view at the top:
 
 | View | Shows |
 | --- | --- |
-| **Mine** | Threads you started, own or took part in, plus the threads without an owner that wait for a person |
+| **Mine** | Threads you started, own or took part in, plus the threads without an owner that wait for a person, and the [errors Yak works on](#errors-yak-works-on) |
 | **Everyone** | Every open thread you are allowed to see |
 | **Closed** | Closed threads |
 
@@ -135,11 +136,32 @@ You can also get a push alert for these (see [Notifications](notifications.md)).
 
 ### Threads without an owner
 
-A thread that Yak starts by itself, for example from a Sentry alert or a failed check, has no owner. When such a thread waits for a person, everybody on the team sees it in **Mine**, in the group **Without an owner** at the end of the list. It waits for a person when it asks a question, failed, has a pull request to review or is finished. Threads that still work and Yak's own PR reviews are not in the group, and a thread where Yak finds nothing to do closes by itself (see [When a thread closes](#when-a-thread-closes)). A thread that is quiet for longer than your "collecting dust" setting leaves the group, unless it asks a question. The group looks at the 100 newest threads without an owner.
+A thread that Yak starts by itself, for example from an automation, has no owner. Threads for errors have [a group of their own](#errors-yak-works-on). When such a thread waits for a person, everybody on the team sees it in **Mine**, in the group **Without an owner** at the end of the list. It waits for a person when it asks a question, failed, has a pull request to review or is finished. Threads that still work and Yak's own PR reviews are not in the group, and a thread where Yak finds nothing to do closes by itself (see [When a thread closes](#when-a-thread-closes)). A thread that is quiet for longer than your "collecting dust" setting leaves the group, unless it asks a question. The group looks at the 100 newest threads without an owner.
 
 Select **Claim** on the row or in the header of the thread to become its owner. The thread then moves to your own groups, asks you from then on, and leaves the group for everybody else. Your first message in the thread does the same. The number on the Threads icon counts a thread only after you claim it. A thread that Yak started names its owner in the header.
 
 To find every thread without an owner, also the ones that wait for nobody, open **Everyone** and pick **No owner** under **Filter** in the menu of the title.
+
+### Errors Yak works on
+
+Yak starts a thread by itself when Sentry reports an error, a check fails or a preview does not start. Everybody on the team sees these threads in one place: the group **Observations** at the foot of **Mine**. The group shows how many errors need something and how many ask a question. Select its name to open them all in [Observations](dashboard.md#observations), or the arrow to unfold the group in the list.
+
+The **Open** view of Observations has these sections:
+
+| Section | Shows |
+| --- | --- |
+| **Asks a question** | Yak waits for an answer. The row shows the question |
+| **Needs a look** | Yak failed, is blocked or paused, has work left without a pull request, or somebody kept the thread open at its merge |
+| **Has a fix** | An open pull request |
+| **Yak works on it** | A turn runs or waits to start |
+| **Fixed today** | The pull request was merged |
+| **Nothing to merge** | Threads that ended without a pull request or a question, folded by what started them |
+
+- **Claim** makes you the owner. The error stays in the group with **Yours** or the name of its owner, and it is in the owner's own list too.
+- With errors in more than one repository, pick a repository at the top to see only its errors.
+- **Close all** under **Nothing to merge** closes those threads after a confirmation. Yak closes them one after another. It leaves the threads that a teammate claimed, and a thread that has work again by then stays open.
+- Work in a sub-thread counts as work of its error.
+- The view shows the 100 newest errors that need something and the 300 newest with nothing to merge.
 
 ## The conversation
 
@@ -233,7 +255,7 @@ The pill beside the thread title shows what the thread is doing. It shows nothin
 | Rebuild failed | A rebuild step failed | **Retry from this step** (see [Sandbox lifecycle and restore](#sandbox-lifecycle-and-restore)) |
 | Waiting for the account | The account is already running its most turns at once | Wait. You see your place in line |
 | Waiting for a sandbox | Every awake sandbox slot is in use, or you used your share | Wait. Yak starts the thread when a slot frees up |
-| Token problem | The account token was rejected or expired, the account hit its usage limit, or a credential was exposed | Read the card. The owner of the account replaces the secret, or you start a new thread on your own account |
+| Token problem | The account token was rejected or expired, the account hit its usage limit, or a credential was exposed | Read the card. The owner of the account replaces the secret, or you switch the thread to another account on the card (see [Switch the account of a thread](claude-accounts.md#switch-the-account-of-a-thread)) |
 | Stopped | The runaway guard stopped the turn | Select **Keep going** or send a message |
 
 ## The runaway guard
@@ -262,7 +284,7 @@ Drag the line between the conversation and the open view to share out the room. 
 
 ### The side panel
 
-The overview rail reads in this order: **Now** and next (the plan, when there is one), **Pull requests and links**, **Source** (the email, Slack message or Linear issue the thread came from, with a link), **People** (who can see it and who started it, once) and the **Walkthrough** video card. **Sandbox, account and run details** are folded under one line. A row with no value is left out.
+The overview rail reads in this order: **Now** and next (the plan, when there is one), **Pull requests and links**, **Source** (the email, Slack message or Linear issue the thread came from, with a link), **Runs on** (the Claude account, and **Change** to [switch it](claude-accounts.md#switch-the-account-of-a-thread)), **People** (who can see it and who started it, once) and the **Walkthrough** video card. **Sandbox and run details** are folded under one line. A row with no value is left out.
 
 A thread list stays beside an open panel from 1440 px. Below that the right rail folds first, then the list; the rail comes back as an overlay from its toggle. The right rail stays beside an open panel from 1680 px.
 
@@ -335,6 +357,14 @@ Yak merges a pull request only when a person asks, and always with that person's
 ### Merge now
 
 Open the pull request button in the thread header. When GitHub lets the pull request merge, the green button says what it does, such as **Squash and merge**. The arrow next to it picks the method; a method the repository turns off is listed as **Off in this repo**. When something blocks the merge, the button reads **Merge…** with the number of blockers, and opens a list with a fix for each one.
+
+An idea has no pull request button in its header. There, **Merge** on a pull request card or in the bar above the message box opens the same list.
+
+### Merge all
+
+When two or more pull requests of a thread and its sub-threads are ready, the bar above the message box shows **Merge all** with their number. It opens the list first, so you see what merges and in which order. Press **Merge all** in the list to start.
+
+A pull request is included when Yak's review and the required checks passed, and GitHub has every approval it needs. A repository where Yak's review is off needs only the checks and approvals. A pull request that is not ready stays open, and so does one that the plan says must merge after it. The list says why each one stays. If GitHub refuses a merge, Yak stops there and leaves the rest open.
 
 ### Keep the thread open after a merge
 

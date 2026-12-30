@@ -10,6 +10,7 @@ use App\Enums\TurnState;
 use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
 use App\Events\TurnStarted;
+use App\Models\ClaudeAccount;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadAgent;
@@ -91,6 +92,19 @@ it('keeps the thread working after the reply and turns the agents answer into on
         ->and(ThreadAgents::isQuietTurn($followUp))->toBeFalse()
         ->and(ThreadRequestStatus::for($thread)['key'])->toBe('done');
     Event::assertDispatchedTimes(TurnCompleted::class, 2);
+});
+
+it('counts a reply to an agent to the account of the runner that writes it, after the thread switched to another', function () {
+    [$thread, $run] = agentFixtureTurn();
+    $fixture = 'background-agents-session-state';
+    $replyOver = agentFixtureIndexAfter($fixture, fn (array $line): bool => ($line['type'] ?? null) === 'result') + 1;
+    playAgentFixture($thread, $fixture, 0, $replyOver);
+    tickAfterSeconds(60);
+    $thread->refresh()->forceFill(['claude_account_id' => ClaudeAccount::factory()->create()->id, 'runner_claude_account_id' => $run->claude_account_id])->save();
+
+    playAgentFixture($thread, $fixture, $replyOver);
+
+    expect(agentReplyOf($thread)->claude_account_id)->toBe($run->claude_account_id);
 });
 
 it('adds no agent row or event when the same lines arrive again', function () {
