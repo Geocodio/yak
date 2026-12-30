@@ -26,8 +26,7 @@ class AskToFixController extends Controller
 
         try {
             // The thread that works on the pull request fixes it, also when the person asks from the main thread.
-            $holderId = $mergeOrder->forMenu($thread)->firstWhere('id', $repository)->thread_id ?? $thread->id;
-            $askToFix->request($holderId === $thread->id ? $thread : Thread::query()->withoutGlobalScopes()->findOrFail($holderId), $repository, $request->user());
+            $askToFix->request($mergeOrder->threadOf($thread, $repository), $repository, $request->user());
         } catch (ModelNotFoundException) {
             abort(404);
         } catch (ThreadActionRefused $refused) {

@@ -186,7 +186,7 @@ final class ThreadReviewsData
         }
 
         ThreadRepository::loadChecksSettings($open);
-        $plan = app(MergeAllPlan::class)->for($thread, $rows, $open->mapWithKeys(fn (ThreadRepository $row): array => [$row->id => ($statuses[$row->pull_request_url] ?? ReviewStatusData::for($row))['key']])->all());
+        $plan = app(MergeAllPlan::class)->for($thread, $rows, $open->mapWithKeys(fn (ThreadRepository $row): array => [$row->id => ($statuses[(string) $row->pull_request_url] ?? ReviewStatusData::for($row))['key']])->all());
         $numbers = array_values($open->filter(fn (ThreadRepository $row): bool => $plan[$row->id]['isIncluded'])->map(fn (ThreadRepository $row): int => (int) $row->pull_request_number)->all());
 
         return count($numbers) < 2 ? [] : ['mergeAll' => ['numbers' => $numbers, 'openCount' => $open->count()]];

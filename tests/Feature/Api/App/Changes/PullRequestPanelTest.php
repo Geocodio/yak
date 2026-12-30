@@ -101,6 +101,16 @@ it('asks Yak to fix failing CI once', function () {
     ContractFixture::assertMatches('app', 'pull-request-fix', $response->json());
 });
 
+it('asks the sub-thread that works on a listed pull request to fix it', function () {
+    $child = Thread::factory()->create(['repo' => $this->thread->repo, 'parent_thread_id' => $this->thread->id, 'root_thread_id' => $this->thread->id, 'owner_user_id' => $this->owner->id, 'created_by_user_id' => $this->owner->id]);
+    $row = ThreadRepository::factory()->for($child)->withPullRequest(43)->create(['repo' => $this->thread->repo, 'ci_status' => 'failing', 'ci_checks' => [['name' => 'lint', 'state' => 'failing']]]);
+    $listed = collect($this->getJson(($this->path)(), $this->headers)->json('pullRequests'))->firstWhere('rowId', $row->id);
+    expect($listed['canAskToFix'])->toBeTrue();
+
+    $this->postJson(($this->path)("/{$row->id}/fix"), [], $this->headers)->assertOk();
+    Queue::assertPushed(RetryRepositoryCiJob::class, fn (RetryRepositoryCiJob $job): bool => $job->threadRepositoryId === $row->id);
+});
+
 it('refuses a fix that does not apply', function () {
     $response = $this->postJson(($this->path)("/{$this->api->id}/fix"), [], $this->headers)->assertStatus(409)
         ->assertJsonPath('error', 'ci_not_failing')

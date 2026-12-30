@@ -88,6 +88,16 @@ class MergeOrder
     }
 
     /**
+     * The thread that works on a pull request of this menu: the sub-thread, when that works in the main thread's own repository.
+     */
+    public function threadOf(Thread $thread, int $rowId): Thread
+    {
+        $row = $this->forMenu($thread)->firstWhere('id', $rowId);
+
+        return $row === null || $row->thread_id === $thread->id ? $thread : Thread::query()->withoutGlobalScopes()->findOrFail($row->thread_id);
+    }
+
+    /**
      * The repository rows of the whole family in merge order, rows without a pull request included.
      * A sub-thread that works on its parent's branch has no pull request of its own, so its rows are left out until one opens.
      * With a viewer, the rows of threads that person cannot open are left out.
