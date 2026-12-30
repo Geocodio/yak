@@ -78,7 +78,9 @@ class ReviewActionController extends Controller
         [$user, $repository] = ReviewController::resolve($request, $repoSlug);
         $identifier = (string) $request->validate(['identifier' => self::ISSUE_RULE])['identifier'];
 
-        $run = ActionRuns::startAndDispatch($user, UnlinkReviewIssueJob::kindFor($repository->id, $number), $user, fn (ActionRun $run) => UnlinkReviewIssueJob::dispatch($run->id, $user->id, $repository->id, $number, $identifier));
+        $run = ActionRuns::startAndDispatch($user, UnlinkReviewIssueJob::kindFor($repository->id, $number), $user, fn (ActionRun $run) => UnlinkReviewIssueJob::dispatch($run->id, $user->id, $repository->id, $number, $identifier), ['identifier' => $identifier]);
+        // A click joins the pending run, which can be the one of another issue.
+        abort_if($run->status === 'pending' && ($run->result['identifier'] ?? $identifier) !== $identifier, 422, 'Yak is still unlinking another issue. Try again in a moment.');
 
         return response()->json(ActionRunData::for($run), 202);
     }

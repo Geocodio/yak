@@ -257,6 +257,8 @@ export function useAboutTabs({ issues, yakReview, actionRuns, questionCount, add
     // Kept here and not in the tab, so it stays when the person looks at another tab.
     const [unlinkedIssue, setUnlinkedIssue] = useState<string | null>(null);
     const unlink = useFollowedRun(actionRuns['unlink-issue']);
+    // Also a run of before a reload, or of another tab.
+    const pendingRun = actionRuns['unlink-issue']?.status === 'pending' ? actionRuns['unlink-issue'] : null;
     const unlinkingOf = (identifier: string): Unlinking => {
         const isThis = unlinkedIssue === identifier;
 
@@ -266,8 +268,8 @@ export function useAboutTabs({ issues, yakReview, actionRuns, questionCount, add
                 setUnlinkedIssue(identifier);
                 unlink.start(unlinkIssue(address), { identifier });
             },
-            isBusy: unlink.isPending,
-            isPending: isThis && unlink.isPending,
+            isBusy: unlink.isPending || pendingRun !== null,
+            isPending: (isThis && unlink.isPending) || pendingRun?.result?.identifier === identifier,
             run: actionRuns['unlink-issue'],
             failure: isThis ? unlink.failure : null,
         };

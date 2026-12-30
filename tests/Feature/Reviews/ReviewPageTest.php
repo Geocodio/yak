@@ -34,6 +34,7 @@ use Illuminate\Http\Client\Response as ClientResponse;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
 use Tests\Support\FakeReviewGitHub;
 
@@ -165,6 +166,17 @@ it('unlinks an issue in Linear and takes it off the page', function (bool $isPri
     'Linear refuses' => [false, false, 'failed', ['SEC-3']],
     'an issue of a private team' => [true, true, 'failed', ['SEC-3']],
 ]);
+
+it('does not take the unlink of a second issue for the one that still runs', function (): void {
+    Queue::fake();
+    $unlink = fn (string $identifier): TestResponse => $this->deleteJson(route('reviews.unlink-issue', ['acme/api', 7]), ['identifier' => $identifier]);
+
+    $unlink('SEC-3')->assertStatus(202);
+    $unlink('SEC-3')->assertStatus(202);
+    $unlink('SEC-4')->assertUnprocessable()->assertJsonPath('message', 'Yak is still unlinking another issue. Try again in a moment.');
+
+    Queue::assertPushed(UnlinkReviewIssueJob::class, 1);
+});
 
 it('keeps the commit that an author calls good, and the thread list knows it too', function (): void {
     $this->github->pull['viewerDidAuthor'] = true;

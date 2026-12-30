@@ -727,6 +727,18 @@ test('an issue that only Linear links can be unlinked', async ({ yak, page }) =>
     await expect(page.getByTestId('review-link-issue')).toBeVisible();
 });
 
+test('an unlink that still runs after a reload keeps the other issue from being unlinked', async ({ yak, page }) => {
+    await yak.open('review-page/change', (props: Props) => {
+        const issue = { ...props.issues.items[0], origin: 'linear' };
+        props.issues.items = [issue, { ...issue, identifier: 'PLANT-30' }];
+        props.actionRuns = { 'unlink-issue': { id: 900, kind: 'unlink-issue', status: 'pending', message: null, result: { identifier: 'PLANT-12' }, startedAt: '2026-03-02T09:30:00Z', finishedAt: null } };
+    });
+    await expect(page.getByTestId('pending-action')).toContainText('Unlinking the issue');
+    await page.getByTestId('review-about-tab-PLANT-30').click();
+    await expect(page.getByRole('button', { name: 'More for PLANT-30' })).toBeDisabled();
+    await expect(page.getByTestId('pending-action')).toHaveCount(0);
+});
+
 test('the page opens the issue that is there after a link, and after one of two is unlinked', async ({ yak, page }) => {
     let issue: Props = {};
     await yak.open('review-page/change', (props: Props) => {
