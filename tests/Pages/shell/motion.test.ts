@@ -19,12 +19,15 @@ test('sub-threads that show from the start do not move, and fold and unfold smoo
 
     await page.getByTestId('thread-toggle-parent01').click();
     await expect.poll(() => moving(page, 'thread-children-parent01')).toEqual(['height', 'opacity']);
+    // The rows are still in the page while they fold away, and take no click or focus.
+    const panel = page.locator('.fold', { has: children });
+    await expect(panel).toHaveJSProperty('inert', true);
     await finish(page);
     await expect(children).toHaveCount(0);
 
     await page.getByTestId('thread-toggle-parent01').click();
     await expect.poll(() => moving(page, 'thread-children-parent01')).toEqual(['height', 'opacity', 'overflow-x', 'overflow-y']);
-    const panel = page.locator('.fold', { has: children });
+    await expect(panel).toHaveJSProperty('inert', false);
     const target = await panel.evaluate((element) => parseFloat(getComputedStyle(element).getPropertyValue('--collapsible-panel-height')));
     await finish(page);
     // The height it moves to is the height it keeps: nothing jumps at the end.
@@ -67,13 +70,16 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
         await expect(page.getByTestId('pull-request-menu-loading')).toBeVisible();
         await expect(popup).toHaveCSS('opacity', '1');
         const low = (await popup.boundingBox())!.height;
-        const heights = popup.evaluate((element) => new Promise<number[]>((resolve) => {
-            const seen: number[] = [];
+        const seen = popup.evaluate((element) => new Promise<{ heights: number[]; isEased: boolean }>((resolve) => {
+            const heights: number[] = [];
+            let isEased = false;
             const look = () => {
-                seen.push(element.getBoundingClientRect().height);
-                const isDone = element.querySelector('[data-testid="pull-request-status"]') !== null && element.getAnimations({ subtree: true }).length === 0;
+                heights.push(element.getBoundingClientRect().height);
+                const motions = element.getAnimations({ subtree: true });
+                isEased ||= motions.some((motion) => (motion.effect as KeyframeEffect).getKeyframes().some((keyframe) => 'height' in keyframe));
+                const isDone = element.querySelector('[data-testid="pull-request-status"]') !== null && motions.length === 0;
                 if (isDone) {
-                    resolve(seen);
+                    resolve({ heights, isEased });
                 } else {
                     requestAnimationFrame(look);
                 }
@@ -82,9 +88,9 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
         }));
         arrive();
 
-        const high = Math.max(...(await heights));
-        expect(high).toBeGreaterThan(low + 100);
-        expect((await heights).some((height) => height > low + 5 && height < high - 5)).toBe(reducedMotion === 'no-preference');
+        const { heights, isEased } = await seen;
+        expect(Math.max(...heights)).toBeGreaterThan(low + 100);
+        expect(isEased).toBe(reducedMotion === 'no-preference');
     });
 }
 
