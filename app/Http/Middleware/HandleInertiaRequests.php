@@ -35,7 +35,7 @@ class HandleInertiaRequests extends Middleware
     /** The pages in the list of Settings, whose rows show live counts, and the pages that the phone's drawer lists above them. */
     private const PAGES_WITH_COUNTS = [
         'settings/*', 'prompts', 'prompts/*', 'skills', 'channels', 'repos', 'repos/*', 'pr-reviews', 'pr-reviews/*', 'deployments', 'deployments/*',
-        'analytics', 'costs', 'usage', 'health', 'system', 'system/*', 'threads/log', 'ideas', 'automations', 'automations/*', 'observations',
+        'analytics', 'costs', 'usage', 'health', 'system', 'system/*', 'threads/log', 'ideas', 'automations', 'automations/*', 'observations', 'observations/open',
     ];
 
     /**

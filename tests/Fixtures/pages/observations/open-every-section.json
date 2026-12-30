@@ -408,7 +408,18 @@
             "activeTaskCount": 1,
             "needsYouCount": 0
         },
-        "operationsPanel": null,
+        "operationsPanel": {
+            "counts": {
+                "repositories": 0,
+                "deployments": 0,
+                "prReviews": 0,
+                "observations": 0
+            },
+            "deploymentsRunning": 0,
+            "prReviewsOpen": 0,
+            "observationsNew": 0,
+            "tuningSuggestions": 0
+        },
         "setup": {
             "hasOwnAccount": false,
             "brokenAccount": null,
@@ -869,7 +880,7 @@
         }
     },
     "url": "/observations/open",
-    "version": "4bf4dcddc2f9ec14972b5988a6193e91",
+    "version": "621aa571876fef402612843a3a91c6b0",
     "sharedProps": [
         "errors",
         "userActionRuns",
