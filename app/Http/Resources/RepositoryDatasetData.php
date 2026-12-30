@@ -17,7 +17,28 @@ use App\Services\Datasets\DatasetUpdates;
 final class RepositoryDatasetData
 {
     /**
-     * @return array<string, mixed>
+     * @return array{
+     *     state: 'none'|'removed'|'blocked'|'approval'|'changed'|'off'|'updating'|'missing_login'|'paused'|'failed'|'queued'|'ready',
+     *     name: ?string,
+     *     mountPath: ?string,
+     *     command: ?string,
+     *     prefix: ?string,
+     *     loginNames: list<string>,
+     *     logins: list<array{name: string, state: 'saved'|'server'|'missing', isNew: bool}>,
+     *     missingSettings: list<string>,
+     *     droppedLogins: list<string>,
+     *     sizeGb: ?int,
+     *     approvedSizeGb?: ?int,
+     *     checkEveryHours: int,
+     *     reason: ?string,
+     *     dataAt: ?string,
+     *     checkedAt: ?string,
+     *     nextCheckAt: ?string,
+     *     failedAttempts: int,
+     *     startedAt: ?string,
+     *     downloadedBytes: ?int,
+     *     output: ?string,
+     * }
      */
     public static function for(Repository $repository, ?User $viewer): array
     {
@@ -31,7 +52,7 @@ final class RepositoryDatasetData
         $approved = $dataset->isEnabled() ? $dataset->approved_secret_names ?? [] : null;
         $saved = DatasetLogin::query()->whereIn('name', $names)->pluck('name')->all();
 
-        return [
+        $data = [
             'state' => $state,
             'name' => $config === null ? $dataset->name : $config->name,
             'mountPath' => $config?->mountPath,
@@ -50,7 +71,6 @@ final class RepositoryDatasetData
             'missingSettings' => $config?->isCommand() === false ? $missing : [],
             'droppedLogins' => array_values(array_diff($approved ?? [], $names)),
             'sizeGb' => $config?->sizeGb,
-            ...($approved === null ? [] : ['approvedSizeGb' => $dataset->size_cap_gb]),
             'checkEveryHours' => $config === null ? $dataset->check_every_hours : $config->checkEveryHours,
             'reason' => match ($state) {
                 'blocked' => DatasetUpdates::publicRefusal($dataset, $names),
@@ -68,6 +88,12 @@ final class RepositoryDatasetData
                 ? $secrets?->redact($update->output_tail)
                 : null,
         ];
+
+        if ($approved !== null) {
+            $data['approvedSizeGb'] = $dataset->size_cap_gb;
+        }
+
+        return $data;
     }
 
     /** Whether an admin has something to approve. A dataset that somebody turned off, or that is blocked, does not count. */
@@ -89,6 +115,7 @@ final class RepositoryDatasetData
 
     /**
      * @param  list<string>  $missing
+     * @return 'none'|'removed'|'blocked'|'approval'|'changed'|'off'|'updating'|'missing_login'|'paused'|'failed'|'queued'|'ready'
      */
     private static function state(Dataset $dataset, ?DatasetConfig $config, array $missing): string
     {
