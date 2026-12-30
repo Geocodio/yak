@@ -1,13 +1,17 @@
 <?php
 
+use App\Models\Automation;
 use App\Models\User;
 
 test('deletes the account with the correct password', function () {
     $user = User::factory()->create(['password' => 'password']);
+    $automation = Automation::factory()->create(['created_by_user_id' => $user->id, 'is_active' => true]);
     $this->actingAs($user);
 
     $this->delete(route('account.destroy'), ['password' => 'password'])
         ->assertRedirect('/');
+
+    expect($automation->fresh()->is_active)->toBeFalse();
 
     expect(User::query()->find($user->id))->toBeNull();
     $this->assertGuest();
