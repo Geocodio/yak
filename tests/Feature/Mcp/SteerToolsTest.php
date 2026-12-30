@@ -328,6 +328,17 @@ it('marks a public repo thread that gets a message from a private repo thread as
         ->and(ThreadReadAccess::mayHoldPrivateText($target->fresh()))->toBeTrue();
 });
 
+it('marks the main thread of another stack when it messages a sub-thread there', function () {
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel');
+    $main = Thread::factory()->create();
+    [$child] = threadWithTask();
+    $child->update(['parent_thread_id' => $main->id, 'root_thread_id' => $main->id]);
+
+    [$error, $text] = mcpSteerCall(SendMessage::class, ['to' => $child->public_id, 'text' => 'Please add a test.'], $this->ana, $this->caller);
+
+    expect($error)->toBeFalse($text)->and($main->fresh()->holds_text_of_another_thread)->toBeTrue();
+});
+
 it('does not mark its own stack when it messages a sub-thread by its public id', function () {
     fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel');
     [$child] = threadWithTask();
