@@ -246,6 +246,22 @@
     --callout: var(--fail);
 }
 
+.linear-text blockquote[data-icon] {
+    position: relative;
+    padding-left: 44px;
+}
+
+.linear-text blockquote[data-icon]::before {
+    content: attr(data-icon) / '';
+    position: absolute;
+    top: 12px;
+    left: 14px;
+}
+
+.linear-text blockquote[data-callout] > :last-child {
+    margin-bottom: 0;
+}
+
 .linear-text blockquote[data-callout] p {
     margin: 0;
 }

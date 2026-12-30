@@ -17,4 +17,6 @@ declare class YakDrawing {
 }
 
 declare var Yak: typeof YakDrawing;
+/** Set by docs/brand/character/blowDry.js. */
+declare var blowDry: (yak: YakDrawing) => void;
 declare var YAK_VARIATIONS: Record<string, YakVariation>;

@@ -140,7 +140,7 @@ it('stores only one certificate of what a runner returns', function (Closure $co
 ])->skip($withoutAnsible, 'ansible-playbook is not installed');
 
 it('leaves a deploy without runners as it was', function () use ($role, $ansible) {
-    $tasks = collect(Yaml::parseFile($role('yak-container/tasks/main.yml')));
+    $tasks = collect(Yaml::parseFile($role('yak-container/tasks/main.yml')))->flatMap(fn (array $task): array => [$task, ...($task['block'] ?? [])]);
     $import = $tasks->first(fn (array $task) => ($task['ansible.builtin.import_tasks'] ?? null) === 'incus-client.yml');
     $import['ansible.builtin.import_tasks'] = $role('yak-container/tasks/incus-client.yml');
     $volumes = $tasks->firstWhere('name', 'Run Yak container')['community.docker.docker_container']['volumes'];
