@@ -2,6 +2,7 @@
 
 use App\Enums\TaskStatus;
 use App\Enums\TeleportState;
+use App\Enums\ThreadKind;
 use App\Enums\TurnState;
 use App\Jobs\FlushSteeringMessagesJob;
 use App\Jobs\SendCoOwnerMessagesJob;
@@ -20,6 +21,7 @@ use App\Models\YakTask;
 use App\Services\CoOwner\CoOwnerGate;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\FollowUpTaskFactory;
+use App\Services\Stacks\ChildSpawner;
 use App\Services\Tasks\TaskActions;
 use App\Services\Teleport\HeldEvents;
 use App\Services\Threads\ThreadRequesters;
@@ -241,6 +243,19 @@ it('holds a sub-thread that works for nobody when somebody behind the main threa
     'the starter is unknown' => fn (object $world) => $world->task->update(['started_by_user_id' => null]),
     'somebody else asked' => fn (object $world) => requesterSays($world->jonas),
 ]);
+
+it('still holds a sub-thread after the person who asked for it, and cannot write, deletes their account', function (): void {
+    Queue::fake();
+    $this->thread->update(['repo' => $this->repository->slug]);
+    $child = app(ChildSpawner::class)->spawn($this->thread, 'helper', 'Do it.', ThreadKind::Implement, null, requester: $this->jonas);
+    $task = $child->tasks()->sole();
+    // The first turn of a public sub-thread of a private thread names nobody.
+    requesterSays(null, ['source' => PendingSteeringMessage::STACK_SOURCE], $child, $task);
+    $this->jonas->delete();
+
+    expect($task->fresh()->started_by_user_id)->toBeNull()
+        ->and(requesterAllCanWrite($task))->toBeFalse();
+});
 
 it('checks each person of the whole thread family once', function (): void {
     $child = requesterSubThread();

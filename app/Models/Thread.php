@@ -148,7 +148,7 @@ use Illuminate\Support\Str;
  * @property CarbonImmutable|null $publish_acknowledged_at
  * @property int|null $brief_by_user_id The person who wrote the brief of a sub-thread anew; null while it has the brief it started with.
  * @property list<string>|null $brief_files Names from the shared folder of the parent that the sub-thread gets a copy of with its brief.
- * @property list<int>|null $asked_by_user_ids People who asked for the sub-thread besides the one it works for.
+ * @property list<int>|null $asked_by_user_ids People who asked for the sub-thread, also after they deleted their account.
  * @property list<array{title: string, state: 'pending'|'active'|'done'}>|null $steps
  * @property string|null $remaining_work what the agent says is still to do after the open pull requests; a merge then keeps the family open. Only on the main thread
  * @property list<array{id: string, userId: ?int, runId: ?int, questions: list<array{text: string, options: list<string>}>}>|null $open_questions

@@ -109,7 +109,7 @@ it('keeps the person of a part when another changes only its model, its order or
     $plan = proposedBy($this, $this->sam, [planPart('api', ['model' => 'haiku', 'merge_after' => ['docs'], 'why' => 'Docs first.']), planPart('site', ['brief' => 'Write it again.']), planPart('docs')]);
 
     expect(requestersOf($plan))->toBe(['api' => $this->jane->id, 'docs' => $this->sam->id, 'site' => $this->sam->id])
-        ->and($plan->parts()->where('key', 'site')->sole()->asked_by_user_ids)->toBe([$this->jane->id]);
+        ->and($plan->parts()->where('key', 'site')->sole()->asked_by_user_ids)->toBe([$this->jane->id, $this->sam->id]);
 });
 
 it('moves a part to the person who changed only the files that go along', function () {
