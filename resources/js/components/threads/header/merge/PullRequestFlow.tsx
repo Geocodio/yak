@@ -11,7 +11,7 @@ import type { MergeAllResult, MergeMethod, MergeResult, PullRequestActionKind, P
 import type { ThreadData } from '@/types/threads';
 import { armMerge } from './armedMergeRequests';
 import { MergeDialogs } from './MergeDialogs';
-import { dialogFor, earlierOpen, intentKey, isResumable, newlyMerged, parseIntent, stoppedDialog, stoppedReason, type MergeDialog } from './mergeFlow';
+import { dialogFor, earlierOpen, intentKey, isResumable, isStillStopped, newlyMerged, parseIntent, stoppedDialog, stoppedReason, type MergeDialog } from './mergeFlow';
 
 const IDLE_POLL_MILLISECONDS = 10_000;
 const BUSY_POLL_MILLISECONDS = 2_000;
@@ -149,7 +149,7 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
     const [resume, setResume] = useState(() => (typeof window === 'undefined' ? null : readIntent(thread.id)));
     const hasPending = started.some((entry) => !entry.isHandled);
     const hasPendingSingle = started.some((entry) => !entry.isHandled && entry.type !== 'merge-all');
-    const isEnabled = openMenu !== null || assigning !== null || dialog !== null || hasPending || resume !== null;
+    const isEnabled = openMenu !== null || assigning !== null || dialog !== null || hasPending || resume !== null || stoppedMerge !== null;
     const { data, isLoading, error, reload } = useJson<ThreadPullRequestsData>(show.url(thread.id), isEnabled);
     const hasPendingRun = hasPending || (data?.pullRequests.some((row) => Object.values(Array.isArray(row.actionRuns) ? {} : row.actionRuns).some((run) => run?.status === 'pending')) ?? false) || data?.mergeAllRun?.status === 'pending';
     const rowsRef = useRef<PullRequestRow[]>([]);
@@ -456,6 +456,19 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
             setStarted((previous) => previous.map((entry) => (ended.some((done) => done.runId === entry.runId) ? { ...entry, isHandled: true } : entry)));
         }
     }, [data, started, assigning, startMerge, celebrate]);
+
+    // "Stopped at #42" goes away once #42 merged, closed or can merge again, so the bar offers the next step.
+    useEffect(() => {
+        if (data === null || stoppedMerge === null) {
+            return;
+        }
+
+        const { rowId, result, baseline } = stoppedMerge.dialog;
+
+        if (!isStillStopped(result?.blockers ?? [], data.pullRequests.find((row) => row.rowId === rowId), baseline)) {
+            setStoppedMerge(null);
+        }
+    }, [data, stoppedMerge]);
 
     const runningAll = started.find((entry) => entry.type === 'merge-all' && !entry.isHandled);
     const mergeAllProgress = useMemo(() => {

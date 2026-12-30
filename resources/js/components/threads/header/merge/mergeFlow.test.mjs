@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { commonMethods, defaultCommonMethod, blockerCount, blockerProgress, dialogFor, defaultMethod, earlierOpen, holdReason, mergeAllPlan, mergeChoices, newlyMerged, othersOpen, parseIntent, stayReason, stoppedDialog, stoppedReason } from './mergeFlow.ts';
+import { commonMethods, defaultCommonMethod, blockerCount, blockerProgress, dialogFor, defaultMethod, earlierOpen, holdReason, isStillStopped, mergeAllPlan, mergeChoices, newlyMerged, othersOpen, parseIntent, stayReason, stoppedDialog, stoppedReason } from './mergeFlow.ts';
 
 const merge = (overrides = {}) => ({ isMergeable: true, position: 1, methods: [{ method: 'squash', label: 'Squash and merge', isAllowed: true }, { method: 'merge', label: 'Create a merge commit', isAllowed: true }, { method: 'rebase', label: 'Rebase and merge', isAllowed: false }], defaultMethod: 'squash', deletesBranchOnMerge: true, ...overrides });
 const row = (number, overrides = {}) => ({ rowId: number, number, state: 'open', isDraft: false, hasConflicts: false, mergeableState: 'clean', ci: { status: 'passing' }, requiredChecks: { passed: 2, total: 2 }, approval: { approvedBy: [] }, merge: merge(), mergeAll: { isIncluded: true, waitsFor: null, mergesAfter: [] }, reviewStatus: { key: 'ready', blockers: [] }, ...overrides });
@@ -51,6 +51,19 @@ test('a blocker GitHub named is not cleared by a pull request that already read 
     assert.equal(blockerProgress([{ kind: 'other' }], mergeableAtOpen, mergeableAtOpen).isAllCleared, false);
     const notMergeableAtOpen = row(1, { merge: merge({ isMergeable: false }) });
     assert.equal(blockerProgress([{ kind: 'other' }], row(1), notMergeableAtOpen).isAllCleared, true);
+});
+
+test('a merge of several stays stopped until its pull request merged, closed or can merge again', () => {
+    const conflicts = [{ kind: 'conflicts' }];
+    const stopped = row(1, { headSha: 'a', hasConflicts: true, merge: merge({ isMergeable: false }) });
+    assert.equal(isStillStopped(conflicts, stopped, stopped), true);
+    assert.equal(isStillStopped(conflicts, { ...stopped, headSha: 'b' }, stopped), true);
+    assert.equal(isStillStopped(conflicts, { ...stopped, hasConflicts: false }, stopped), false);
+    assert.equal(isStillStopped(conflicts, { ...stopped, state: 'merged' }, stopped), false);
+    assert.equal(isStillStopped(conflicts, { ...stopped, state: 'closed' }, stopped), false);
+    assert.equal(isStillStopped(conflicts, undefined, stopped), false);
+    assert.equal(isStillStopped([], stopped, stopped), true);
+    assert.equal(isStillStopped([], { ...stopped, headSha: 'b' }, stopped), false);
 });
 
 test('merge all without a common method says each repo uses its own', () => {

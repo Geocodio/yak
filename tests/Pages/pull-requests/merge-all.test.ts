@@ -92,6 +92,12 @@ test('the bar counts the merges, and says where they stopped and why', async ({ 
     await expect(page.getByTestId('merge-all-bar-detail')).toHaveText('#41 merged. Merge conflicts.');
     await page.getByTestId('merge-all-bar-why').click();
     await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // Somebody merges it: the bar no longer says that the merge stopped there.
+    yak.answers[MENU].pullRequests[1].state = 'merged';
+    await page.clock.runFor(10_000);
+    await expect(page.getByTestId('merge-all-bar-title')).toHaveText('3 ready to merge');
 });
 
 test('a list that does not load says so and loads after another try', async ({ yak, page }) => {

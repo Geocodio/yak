@@ -116,6 +116,18 @@ export function blockerProgress(blockers: MergeBlocker[], row: Facts, baseline: 
     return { cleared, clearedCount, total: blockers.length, isAllCleared: clearedCount === blockers.length };
 }
 
+/**
+ * Whether the pull request that stopped a merge of several still holds it: it is open, and what GitHub named is not cleared.
+ * When GitHub named nothing, a new commit is the signal to try again.
+ */
+export function isStillStopped(blockers: MergeBlocker[], row: (Facts & Pick<PullRequestRow, 'state'>) | undefined, baseline: Facts | null): boolean {
+    if (row === undefined || row.state !== 'open') {
+        return false;
+    }
+
+    return baseline === null || (blockers.length === 0 ? row.headSha === baseline.headSha : !blockerProgress(blockers, row, baseline).isAllCleared);
+}
+
 /** The open pull requests that this one builds on, in merge order. One that merges by itself has none. */
 export function earlierOpen<T extends Pick<PullRequestRow, 'rowId' | 'state' | 'mergeAll'>>(rows: T[], rowId: number): T[] {
     const after = rows.find((row) => row.rowId === rowId)?.mergeAll?.mergesAfter ?? [];
