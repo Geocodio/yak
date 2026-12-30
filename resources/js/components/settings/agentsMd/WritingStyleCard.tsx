@@ -21,7 +21,7 @@ const REACH: { applies: boolean; text: string }[] = [
     { applies: true, text: 'Replies to you in threads you start' },
     { applies: false, text: "Pull request text and commit messages keep Yak's own format" },
     { applies: true, text: 'Also when a teammate writes in your thread' },
-    { applies: false, text: 'PR reviews, which follow only the repository' },
+    { applies: false, text: 'Yak checks, which follow only the repository' },
 ];
 
 /** The person's writing style: a Claude Code output style for the threads they start. */

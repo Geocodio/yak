@@ -64,7 +64,7 @@ test('times come in the words of the reader', () => {
     assert.equal(words({ key: 'fixing', hasOpenQuestion: true, reason: 'In another thread', counts: { total: 2, questions: 1 } })[1], 'In another thread');
     assert.equal(words({ key: 'needs_you', reason: 'In another thread', counts: { stuck: 1, round: 3 } })[1], 'In another thread');
     assert.equal(words({ key: 'needs_you', reason: 'In another thread', counts: { questions: 1, done: 2, total: 2 } })[1], 'In another thread');
-    assert.deepEqual(words({ key: 'unreviewed_commits', at: '2026-12-19T14:00:00Z', counts: { newCommits: 1 } }), ['New commits to review', 'Waiting for the thread to settle · Review at 14:00']);
+    assert.deepEqual(words({ key: 'unreviewed_commits', at: '2026-12-19T14:00:00Z', counts: { newCommits: 1 } }), ['New commits to check', 'Waiting for the thread to settle · Yak checks at 14:00']);
 });
 
 test('a finished review names what stands before the merge', () => {
@@ -73,11 +73,11 @@ test('a finished review names what stands before the merge', () => {
     assert.deepEqual(blocked(['approval'], { canAssign: true, approvalsNeeded: 1 }), ['Assign a reviewer', 'GitHub needs 1 approval']);
     assert.deepEqual(blocked(['approval'], { canAssign: true, approvalsNeeded: 2 }), ['Assign a reviewer', 'GitHub needs 2 approvals']);
     assert.deepEqual(blocked(['approval']), ['Approval needed', 'GitHub needs an approval']);
-    assert.deepEqual(blocked(['checks', 'approval']), ['Checks failed', null]);
+    assert.deepEqual(blocked(['checks', 'approval']), ['CI failed', null]);
     assert.deepEqual(blocked(['conflict']), ['Merge conflict', null]);
     assert.deepEqual(blocked(['github']), ['GitHub blocks the merge', null]);
-    assert.deepEqual(blocked(['checks_running']), ['Waiting for checks', null]);
-    assert.deepEqual(blocked(['findings']), ['Reviewed', 'Findings are still open']);
+    assert.deepEqual(blocked(['checks_running']), ['Waiting for CI', null]);
+    assert.deepEqual(blocked(['findings']), ['Checked', 'Findings are still open']);
 });
 
 test('waiting for people names them, and says since when', () => {
@@ -128,7 +128,7 @@ test('failed checks that Yak fixes in another thread say where, and only when al
     assert.equal(titleOf(fix('open', 9), fix('open', 10)), 'Already fixed in #9 and #10');
     assert.equal(titleOf(fix('working', null)), 'Yak is fixing this in another thread');
     assert.equal(titleOf(fix('merged', 9)), 'Updating this branch');
-    assert.equal(titleOf(fix('open', 9), null), 'Checks failed');
+    assert.equal(titleOf(fix('open', 9), null), 'CI failed');
     assert.equal(fixesOf(checks(fix('open', 9), null)), null);
-    assert.equal(chipText(checks(fix('open', 9))), 'Checks failed');
+    assert.equal(chipText(checks(fix('open', 9))), 'CI failed');
 });

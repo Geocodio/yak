@@ -20,7 +20,7 @@ class ReviewOutputParser
     {
         $trimmed = trim($agentOutput);
         if ($trimmed === '') {
-            throw new \RuntimeException('Agent produced no review output to structure.');
+            throw new \RuntimeException('Agent produced no check output to structure.');
         }
 
         $decoded = $this->structure($trimmed);
@@ -84,7 +84,7 @@ class ReviewOutputParser
             }
 
             if ($isFinalAttempt) {
-                throw new \RuntimeException("Structured review missing required key: {$missingKeys[0]}");
+                throw new \RuntimeException("Structured check missing required key: {$missingKeys[0]}");
             }
         }
     }

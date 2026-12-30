@@ -6,10 +6,10 @@ A repository can keep Yak's settings in a `.yak/` directory on its default branc
 
 ```
 .yak/
-  config.yml          # behaviour: routing, CI, walkthrough, PR size, co-owner gate, review policy
+  config.yml          # behaviour: routing, CI, walkthrough, PR size, co-owner gate, check policy
   preview.yml         # how a branch preview is started and refreshed
   preview.sh          # optional, existing hook; wins over preview.yml's checkout_refresh
-  risk-profile.yml    # concerns used by the co-owner gate and the PR reviewer
+  risk-profile.yml    # concerns used by the co-owner gate and Yak's check
   AGENTS.md           # Yak-only agent rules; general guidance stays in the root AGENTS.md / CLAUDE.md
 .github/
   CODEOWNERS          # reviewer rules for GitHub; Yak treats it as a protected file
@@ -67,7 +67,7 @@ data:
   size_gb: 40                                               # optional size limit, approved by an admin
 
 review:
-  # Yak reviews every open, non-draft PR on this repository.
+  # Yak checks every open, non-draft PR on this repository.
   enabled: true
   # Turn off the second, deeper pass on risky or large PRs.
   deep:
@@ -107,17 +107,17 @@ co_owner_gate:
 | `data.prefix` | The S3 form: the object key prefix in the dataset bucket. No leading slash and no `..`, up to 500 characters. The data for version `V` is under `<prefix>/V/`. Use it with `version_key` instead of `command`. |
 | `data.version_key` | The S3 form: the object whose first line is the current version string. Same character rules as `prefix`. Required with `prefix`. |
 | `data.size_gb` | The size limit of the data volume in GB, at least 1, approved by an admin. Without it the volume has no limit. A larger size needs a new approval. |
-| `review.enabled` | Whether Yak reviews pull requests in this repository. |
-| `review.deep.enabled` | Whether Yak runs a second, deep review pass on pull requests that warrant one (see [Deep review](pr-review.md#deep-review)). Set it to `false` to turn the deep review off. |
+| `review.enabled` | Whether Yak checks pull requests in this repository. |
+| `review.deep.enabled` | Whether Yak runs a second, deep check on pull requests that warrant one (see [Deep check](pr-review.md#deep-check)). Set it to `false` to turn the deep check off. |
 | `review.comment_style` | How Yak words its pull request comments: `labels` (default) starts a comment with a label such as `[Correctness · SHOULD_FIX]`; `plain` starts it with how serious it is in words (`Blocks merge.`, `Should fix.`, `Nit.`, `Question.`) and ends it with a small line naming the category. Falls back to the repository's setting in Yak. |
-| `review.exclude_paths` | Path globs Yak leaves out of reviews. Up to 100, each up to 500 characters. When the key is present it replaces the dashboard list and the host defaults. |
+| `review.exclude_paths` | Path globs Yak leaves out of its checks. Up to 100, each up to 500 characters. When the key is present it replaces the dashboard list and the host defaults. |
 | `review.approval` | Ignored. Yak still accepts the block so older files stay valid, but the approval level and mode are set on the repository's Auto-approval settings in Yak. |
 
-Required checks match by name. A check run or commit status counts if its name equals the entry, whichever app reported it.
+Required CI checks match by name. A check run or commit status counts if its name equals the entry, whichever app reported it.
 
 Path globs may contain letters, digits, `_`, `.`, `/`, `-`, `*` and `?`.
 
-With `review.comment_style: plain`, Yak posts each review as text first, so a review is never late because of an image. Right after, it edits that review to add graphics: once in the normal case, and a second time only when the pills could not all be drawn at the first try, so the verdict card never waits for them. The final review (the deep review when one runs, else the first review, also when the deep review does not finish) gets a verdict card with the counts and the reviewed commit in place of its bold verdict sentence, and a findings table with one row per file and one small linked pill per finding, which opens the finding's inline comment. On a pull request that Yak did not open, the first review also gets the files changed map. An image that cannot be drawn leaves its part as text: the verdict sentence stays, or the table keeps its text links.
+With `review.comment_style: plain`, Yak posts each GitHub review as text first, so it is never late because of an image. Right after, it edits it to add graphics: once in the normal case, and a second time only when the pills could not all be drawn at the first try, so the verdict card never waits for them. The final one (of the deep check when one runs, else of the first check, also when the deep check does not finish) gets a verdict card with the counts and the checked commit in place of its bold verdict sentence, and a findings table with one row per file and one small linked pill per finding, which opens the finding's inline comment. On a pull request that Yak did not open, the first one also gets the files changed map. An image that cannot be drawn leaves its part as text: the verdict sentence stays, or the table keeps its text links.
 
 ### Datasets
 
@@ -149,7 +149,7 @@ co_owner_gate:
   mode: off
 ```
 
-A change to this file waits for a co-owner itself. `mode` is `enforce` (the default) or `off`. The **PR review** section shows the gate's status: whether a concerns file is present and whether the fallback owner resolves. If enforce is on and there is no fallback owner, the page says so, and held changes wait for anyone with write access who has linked their GitHub account, who can approve from the co-owner card on the thread.
+A change to this file waits for a co-owner itself. `mode` is `enforce` (the default) or `off`. The **Yak check** section shows the gate's status: whether a concerns file is present and whether the fallback owner resolves. If enforce is on and there is no fallback owner, the page says so, and held changes wait for anyone with write access who has linked their GitHub account, who can approve from the co-owner card on the thread.
 
 **What is held.** Yak checks everyone who asked in the thread. A sub-thread that Yak started by itself counts as asked for by the person who started the main thread. When one of them has only read access, a Yak PR waits for a co-owner when its changes touch any of the repository's concerns (Yak checks them against the diff), when that check is unsure or fails, or when it touches any of Yak's own config files (`.yak/config.yml`, `.yak/risk-profile.yml`, CODEOWNERS in any standard location: `CODEOWNERS`, `.github/CODEOWNERS` or `docs/CODEOWNERS`, `AGENTS.md`, `CLAUDE.md`). System tasks (setup and review modes, Sentry and flaky-test tasks) skip the concern check, but a change to one of those config files still holds them, and so does a compare that fails or lists 300 or more files. Without a concerns file, every change of such a thread waits. A research thread is judged like any other change as soon as it has commits to publish. A held task shows as "Needs co-owner" in the sidebar thread list and does not open its PR until someone approves.
 
@@ -308,7 +308,7 @@ See [Previews](previews.md#branch-deployments).
 
 ## risk-profile.yml
 
-The file lists the kinds of change a human must look at before Yak approves, in plain language. The co-owner gate, the PR reviewer and the PR description read it. The file is invalid without `version: 2`.
+The file lists the kinds of change a human must look at before Yak approves, in plain language. The co-owner gate, Yak's check and the PR description read it. The file is invalid without `version: 2`.
 
 ```yaml
 # yaml-language-server: $schema=https://raw.githubusercontent.com/Geocodio/yak/main/schemas/risk-profile.schema.json
@@ -392,6 +392,6 @@ A repository that was added before `.yak/` existed keeps its settings in Yak. To
 - click **Open a config PR** on the repository page, or
 - run `php artisan yak:migrate-config` on the server. Add `--repo=<slug>` for one repository and `--dry-run` to see what would be written without opening a PR.
 
-Yak opens a PR on the `yak/config-migration` branch with the `yak` label. The PR reproduces today's effective values. The one difference is that required checks no longer pin a GitHub App ID, because they match by name. The PR body says so. `yak:migrate-config` skips repositories that already have `.yak/` files. A repository whose `.yak/` Yak could not read is not skipped: the command reports it as an error, continues with the other repositories, and exits with a failure code.
+Yak opens a PR on the `yak/config-migration` branch with the `yak` label. The PR reproduces today's effective values. The one difference is that required CI checks no longer pin a GitHub App ID, because they match by name. The PR body says so. `yak:migrate-config` skips repositories that already have `.yak/` files. A repository whose `.yak/` Yak could not read is not skipped: the command reports it as an error, continues with the other repositories, and exits with a failure code.
 
 New repositories get the same thing from setup: it opens a PR on `yak/setup-config` that adds `config.yml` and `preview.yml`. Setup opens its PR only when neither `config.yml` nor `preview.yml` exists. Settings apply once the PR merges.

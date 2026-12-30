@@ -239,10 +239,8 @@ public final class ExistingWorkModel {
             if !pullRequest.isMine, let author = pullRequest.author { parts.append(String(localized: "by \(author)")) }
             parts.append(
                 pullRequest.failedChecks == 0
-                    ? String(localized: "all checks passed")
-                    : pullRequest.failedChecks == 1
-                        ? String(localized: "1 check failed")
-                        : String(localized: "\(pullRequest.failedChecks) checks failed"))
+                    ? String(localized: "CI passed")
+                    : String(localized: "\(pullRequest.failedChecks) CI failed"))
         }
         let badge =
             pullRequest.isFork

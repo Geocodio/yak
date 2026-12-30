@@ -156,7 +156,7 @@ function Status({ routing }: { routing: Routing }) {
     }
 
     const lines = {
-        standingBy: ['ok', 'Standing by', fallback.isMine ? 'Reviews, observations and setup of every repository can run on your account. New threads of teammates never do: they wait for the reset.' : null],
+        standingBy: ['ok', 'Standing by', fallback.isMine ? 'Yak checks, observations and setup of every repository can run on your account. New threads of teammates never do: they wait for the reset.' : null],
         covering: ['warn', 'Covering', null],
         idle: ['idle', 'Nothing to take over', `${fallback.name} already runs all team work. Route some work to another account, or pick another fallback.`],
         limited: ['fail', 'At its limit', `${fallback.name} can't take work until it resets${fallback.stop?.resetsAt ? `, ${formatMoment(fallback.stop.resetsAt)}` : ''}.`],
@@ -184,8 +184,8 @@ function Status({ routing }: { routing: Routing }) {
 function Rules({ isShared }: { isShared: boolean }) {
     const rules = [
         ['ok', 'Moves to the fallback until the reset', isShared
-            ? 'Reviews, repository setup, threads that Yak opens by itself, new threads of people without their own account, and threads that Yak opened and that still wait for their first turn.'
-            : 'Reviews, repository setup, and threads that Yak opens by itself, such as Sentry alerts, also when they still wait for their first turn.'],
+            ? 'Yak checks, repository setup, threads that Yak opens by itself, new threads of people without their own account, and threads that Yak opened and that still wait for their first turn.'
+            : 'Yak checks, repository setup, and threads that Yak opens by itself, such as Sentry alerts, also when they still wait for their first turn.'],
         ['warn', 'Waits for the reset', 'Every thread that already ran a turn, unless a person switches its account.' + (isShared ? '' : ' New threads of people without their own account and automations of the team wait too, because the fallback is a person\'s own account.')],
         ['fail', 'Never taken over', 'A thread on a person\'s own account or on an account they picked. The fallback has no fallback of its own.'],
     ] as const;

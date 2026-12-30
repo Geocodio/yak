@@ -81,7 +81,7 @@ class ReviewFixTurn
                 $prompt,
                 null,
                 null,
-                shownText: "Fix the review feedback on #{$number}",
+                shownText: "Fix the feedback on #{$number}",
                 intent: ReviewAddressFlow::INTENT_ADDRESS,
                 answeredQuestions: $answers['answeredQuestions'] ?? null,
                 speaker: TurnSpeaker::nobody(),

@@ -1,5 +1,5 @@
 import { Skeleton, cn } from '@geocodio/console-ui';
-import { ScanSearch } from 'lucide-react';
+import { MessageSquare } from 'lucide-react';
 import { useMemo } from 'react';
 import { YakAvatar } from '@/components/brand/YakAvatar';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
@@ -19,7 +19,7 @@ function Voices({ view }: { view: ReviewView }) {
             {review.round > 0 && (
                 <span className="inline-flex items-center gap-1">
                     <YakAvatar className="size-3.5 rounded-[4px]" />
-                    {review.verdict ?? 'Reviewed'}
+                    {review.verdict ?? 'Checked'}
                 </span>
             )}
             {review.teammates.map((teammate) => (
@@ -32,7 +32,7 @@ function Voices({ view }: { view: ReviewView }) {
     );
 }
 
-/** The Reviews group of the Overview rail: one status line per pull request, which opens the Review tab. */
+/** The Feedback group of the Overview rail: one status line per pull request, which opens the Feedback tab. */
 export function ReviewsGroup({ thread, reviews }: Pick<PanelProps, 'thread' | 'reviews'>) {
     const views = useMemo(() => viewsOf(reviews), [reviews]);
     const actions = useReviewCodeActions();
@@ -45,13 +45,13 @@ export function ReviewsGroup({ thread, reviews }: Pick<PanelProps, 'thread' | 'r
 
     return (
         <OverviewGroup
-            title="Reviews"
+            title="Feedback"
             testId="overview-reviews"
-            icon={<ScanSearch size={14} aria-hidden className="text-muted" />}
+            icon={<MessageSquare size={14} aria-hidden className="text-muted" />}
             aside={
                 actions !== null && views.length > 0 ? (
                     <button type="button" onClick={() => actions.openReview(null)} className="ml-auto cursor-pointer text-[12px] font-normal text-accent-text hover:underline" data-testid="overview-reviews-open">
-                        Open review
+                        Open feedback
                     </button>
                 ) : undefined
             }
@@ -63,7 +63,7 @@ export function ReviewsGroup({ thread, reviews }: Pick<PanelProps, 'thread' | 'r
                 </div>
             ) : views.length === 0 ? (
                 <p className="m-0 text-[12.5px] text-muted" data-testid="reviews-empty">
-                    Reviews start when Yak opens a pull request.
+                    Yak checks the change once there is a pull request.
                 </p>
             ) : (
                 <ul className="m-0 flex list-none flex-col gap-1 p-0">

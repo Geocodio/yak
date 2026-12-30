@@ -33,7 +33,7 @@ use Illuminate\Support\Str;
  * the routes `threads.pull-requests.{merge,draft,ready,update-branch,request-review}`; `mergeAllRun` the one of
  * `threads.pull-requests.merge-all`. Their `result` shapes are documented on the jobs that write them.
  *
- * @phpstan-type MergeFacts array{branch: ?string, isDraft: bool, headSha: ?string, mergeableState: ?string, hasConflicts: bool, requiredChecks: ?array{passed: int, total: int}, optionalFailures: list<string>, yakReview: array{status: 'running'|'none'}, reviewStatus: ReviewStatus|null, approval: array{approvedBy: list<string>, changesRequestedBy: list<string>, requestedReviewers: list<string>, isReviewedByYou: bool, canMarkReviewed: bool}, merge: array{isMergeable: bool, position: ?int, methods: ?list<array{method: 'squash'|'merge'|'rebase', label: string, isAllowed: bool}>, defaultMethod: ?string, deletesBranchOnMerge: bool}, actionRuns: array<'merge'|'draft'|'ready'|'update-branch'|'request-review', ActionRunShape>}
+ * @phpstan-type MergeFacts array{branch: ?string, isDraft: bool, headSha: ?string, mergeableState: ?string, hasConflicts: bool, requiredChecks: ?array{passed: int, total: int}, optionalFailures: list<string>, yakReview: array{status: 'running'|'none'}, reviewStatus: ReviewStatus|null, approval: array{approvedBy: list<string>, changesRequestedBy: list<string>, requestedReviewers: list<string>, isReviewedByYou: bool, canMarkReviewed: bool, isOwn: bool, isAskedOfYou: bool, selfReview: 'current'|'older'|'none'}, merge: array{isMergeable: bool, position: ?int, methods: ?list<array{method: 'squash'|'merge'|'rebase', label: string, isAllowed: bool}>, defaultMethod: ?string, deletesBranchOnMerge: bool}, actionRuns: array<'merge'|'draft'|'ready'|'update-branch'|'request-review', ActionRunShape>}
  *
  * @phpstan-import-type ArmedMergeShape from ArmedMergeData
  * @phpstan-import-type ReviewStatus from ReviewStatusData
@@ -64,7 +64,7 @@ class ThreadPullRequestsPanel
      *     reviewerOptions: list<array{login: string, name: string, avatarUrl: ?string}>,
      *     mergeAllRun: ?ActionRunShape,
      *     afterMerge: array{remainingWork: ?string, staysOpenBecause: ?string, otherOpenPullRequests: int},
-     *     pullRequests: list<array{rowId: int, repo: string, repoInitials: string, role: string, number: ?int, url: string, title: string, titleHtml: string, state: 'open'|'merged'|'closed', closedAt: ?string, ci: ?array{status: string, passedChecks: int, totalChecks: int, checks: list<array{name: string, state: string, durationSeconds: ?int, excerpt: ?string}>}, hasUnansweredChecks: bool, mergeAfter: ?array{repo: string, number: ?int, reason: ?string}, siblingBlock: ?string, siblingBlockHtml: ?string, canAskToFix: bool, authorLogin: ?string, authorIsYak: bool, canConnectGitHub: bool, branch: ?string, isDraft: bool, headSha: ?string, mergeableState: ?string, hasConflicts: bool, requiredChecks: ?array{passed: int, total: int}, optionalFailures: list<string>, yakReview: array{status: 'running'|'none'}, reviewStatus: ReviewStatus|null, approval: array{approvedBy: list<string>, changesRequestedBy: list<string>, requestedReviewers: list<string>, isReviewedByYou: bool, canMarkReviewed: bool}, merge: array{isMergeable: bool, position: ?int, methods: ?list<array{method: 'squash'|'merge'|'rebase', label: string, isAllowed: bool}>, defaultMethod: ?string, deletesBranchOnMerge: bool}, actionRuns: array<'merge'|'draft'|'ready'|'update-branch'|'request-review', ActionRunShape>, mergeAll: MergeAllShape|null, armedMerge: ArmedMergeShape|null}>,
+     *     pullRequests: list<array{rowId: int, repo: string, repoInitials: string, role: string, number: ?int, url: string, title: string, titleHtml: string, state: 'open'|'merged'|'closed', closedAt: ?string, ci: ?array{status: string, passedChecks: int, totalChecks: int, checks: list<array{name: string, state: string, durationSeconds: ?int, excerpt: ?string}>}, hasUnansweredChecks: bool, mergeAfter: ?array{repo: string, number: ?int, reason: ?string}, siblingBlock: ?string, siblingBlockHtml: ?string, canAskToFix: bool, authorLogin: ?string, authorIsYak: bool, canConnectGitHub: bool, branch: ?string, isDraft: bool, headSha: ?string, mergeableState: ?string, hasConflicts: bool, requiredChecks: ?array{passed: int, total: int}, optionalFailures: list<string>, yakReview: array{status: 'running'|'none'}, reviewStatus: ReviewStatus|null, approval: array{approvedBy: list<string>, changesRequestedBy: list<string>, requestedReviewers: list<string>, isReviewedByYou: bool, canMarkReviewed: bool, isOwn: bool, isAskedOfYou: bool, selfReview: 'current'|'older'|'none'}, merge: array{isMergeable: bool, position: ?int, methods: ?list<array{method: 'squash'|'merge'|'rebase', label: string, isAllowed: bool}>, defaultMethod: ?string, deletesBranchOnMerge: bool}, actionRuns: array<'merge'|'draft'|'ready'|'update-branch'|'request-review', ActionRunShape>, mergeAll: MergeAllShape|null, armedMerge: ArmedMergeShape|null}>,
      *     withoutPullRequest: list<array{repo: string, role: string, reason: 'context'|'unchanged'|'pending', note: string}>,
      *     expectations: list<string>,
      * }
@@ -207,6 +207,8 @@ class ThreadPullRequestsPanel
             (($reviews[$login]['state'] ?? null) === 'approved' && ($reviews[$login]['commitSha'] ?? $head) === $head)
             || (($row->pull_request_reviewed_marks ?? [])[$login] ?? null) === $head
         );
+        $isOwn = $login !== null && $row->pull_request_author_login !== null && strcasecmp($row->pull_request_author_login, $login) === 0;
+        $selfReviewedSha = $isOwn ? ($row->pull_request_reviewed_marks ?? [])[$login] ?? null : null;
         $onHead = fn (array $review): bool => $head === null || ($review['commitSha'] ?? $head) === $head;
         $isOpen = $row->hasOpenPullRequest();
         $settings = $isOpen ? RepositoryMergeSettings::forPage($row->repo, $thread) : null;
@@ -240,7 +242,15 @@ class ThreadPullRequestsPanel
                 'changesRequestedBy' => array_keys(array_filter($reviews, fn (array $review): bool => $review['state'] === 'changes_requested')),
                 'requestedReviewers' => $row->pull_request_requested_reviewers ?? [],
                 'isReviewedByYou' => $isReviewedByYou,
-                'canMarkReviewed' => $isOpen && $login !== null && $head !== null && ! $isReviewedByYou && $row->pull_request_author_login !== null && strcasecmp($row->pull_request_author_login, $login) === 0,
+                // The app still reads this.
+                'canMarkReviewed' => $isOpen && $isOwn && $head !== null && ! $isReviewedByYou,
+                'isOwn' => $isOwn,
+                'isAskedOfYou' => $login !== null && in_array($login, $row->pull_request_requested_reviewers ?? [], true),
+                'selfReview' => match ($selfReviewedSha) {
+                    null => 'none',
+                    $head => 'current',
+                    default => 'older',
+                },
             ],
             'merge' => [
                 'isMergeable' => MergeAllPlan::isMergeable($row),
@@ -357,19 +367,19 @@ class ThreadPullRequestsPanel
     {
         return match ($state) {
             'none' => ['title' => 'No pull requests yet', 'body' => 'Yak opens one pull request for each repository it changes.', 'tone' => 'info'],
-            'waiting_for_ci' => ['title' => 'Waiting for CI', 'body' => 'One pull request is still running checks. Merge in the order below once they pass.', 'tone' => 'info'],
+            'waiting_for_ci' => ['title' => 'Waiting for CI', 'body' => 'CI is still running on one pull request. Merge in the order below once it passes.', 'tone' => 'info'],
             'blocked' => [
                 'title' => 'Blocked: CI is failing in ' . Repository::githubNameFor((string) $failing?->repo),
-                'body' => 'Fix it before merging in order. The other pull request does not depend on this check, but merging half of a change leaves ' . $this->outOfStepPair($failing, $openRows) . ' out of step.',
+                'body' => 'Fix it before merging in order. The other pull request does not depend on this CI job, but merging half of a change leaves ' . $this->outOfStepPair($failing, $openRows) . ' out of step.',
                 'tone' => 'danger',
             ],
             'no_answer' => [
                 'title' => 'No answer from CI',
-                'body' => 'No check answered for the last commit in ' . implode(' and ', array_map(fn (ThreadRepository $row): string => Repository::githubNameFor($row->repo), array_filter($openRows, fn (ThreadRepository $row): bool => $row->hasUnansweredChecks()))) . '. Look at CI before you merge.',
+                'body' => 'CI did not answer for the last commit in ' . implode(' and ', array_map(fn (ThreadRepository $row): string => Repository::githubNameFor($row->repo), array_filter($openRows, fn (ThreadRepository $row): bool => $row->hasUnansweredChecks()))) . '. Look at CI before you merge.',
                 'tone' => 'danger',
             ],
             'partial' => ['title' => 'Partly merged', 'body' => "{$endedCount} of {$totalCount} pull requests are done. Merge the rest in the order below.", 'tone' => 'info'],
-            'ready' => ['title' => 'Ready to merge', 'body' => (array_filter($openRows, fn (ThreadRepository $row): bool => $row->ci_status === null) === [] ? 'Checks pass. ' : '') . 'Merge in the order below.', 'tone' => 'success'],
+            'ready' => ['title' => 'Ready to merge', 'body' => (array_filter($openRows, fn (ThreadRepository $row): bool => $row->ci_status === null) === [] ? 'CI passed. ' : '') . 'Merge in the order below.', 'tone' => 'success'],
             default => ['title' => 'All pull requests are done', 'body' => 'Every pull request of this thread has been merged or closed.', 'tone' => 'success'],
         };
     }
@@ -428,8 +438,8 @@ class ThreadPullRequestsPanel
         $checks = [];
 
         foreach ($row->ci_checks ?? [] as $check) {
-            // Yak's own review is shown with the reviews, not with the checks.
-            if ($check['name'] === ReviewWording::CHECK_NAME) {
+            // Yak's own check is shown with the reviews, not with CI.
+            if (ReviewWording::isCheckName($check['name'])) {
                 continue;
             }
 

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { previewKind } from '@/components/attachments/previewKind';
 import { holdChannel } from '@/components/async/useLiveProps';
 import { csrfToken } from '@/lib/csrfToken';
 import { fetchJsonWithRetry } from '@/lib/fetchJsonWithRetry';
@@ -7,8 +8,9 @@ import { index, seen, stop as stopRoute, store as storeRoute } from '@/routes/as
 import { store as threadsStore } from '@/routes/ask/threads';
 import { getEcho } from '@/threads/realtime/echo';
 import { pollWhileVisible } from '@/threads/realtime/pollWhileVisible';
-import type { AskMessage, AskPicture, AskProgress, AskSetup, PreparedThread } from '@/types/ask';
-import { descriptionFrom, factsFrom, isAllInTitle, kindFrom, picturesIn, repositoryFrom, repositoryOfAnswer, shortAnswer, titleFrom, type Fact, type ThreadKind } from './askText';
+import type { AskMessage, AskProgress, AskSetup, PreparedThread } from '@/types/ask';
+import type { AttachmentData } from '@/types/tasks';
+import { descriptionFrom, factOfFile, factsFrom, isAllInTitle, kindFrom, pictureLabels, picturesIn, repositoryFrom, repositoryOfAnswer, shortAnswer, titleFrom, withoutLabels, type Fact, type ThreadKind } from './askText';
 import { forgetDrawings, pngOfDrawing } from './pictures';
 import { isTyping } from './page';
 import { isOpen, withGrowth, withProgress, withRead } from './progress';
@@ -16,7 +18,10 @@ import { isOpen, withGrowth, withProgress, withRead } from './progress';
 export type AskPage = { path: string; title: string };
 
 /** A question or a piece of work that the server does not have yet. */
-export type Unsent = { /** Goes along, so the server takes a second try for the same one. */ key: string; kind: 'question' | 'thread'; text: string; page: AskPage | null; /** `draft` waits for the person, who still changes the thread. */ status: 'sending' | 'offline' | 'failed' | 'draft'; error: string | null; /** The question that failed, whose place this one takes. */ insteadOf?: number; /** The person put the form of this work away. */ isPutAway?: boolean };
+export type Unsent = { /** Goes along, so the server takes a second try for the same one. */ key: string; kind: 'question' | 'thread'; text: string; page: AskPage | null; /** `draft` waits for the person, who still changes the thread. */ status: 'sending' | 'offline' | 'failed' | 'draft'; error: string | null; /** The question that failed, whose place this one takes. */ insteadOf?: number; /** The person put the form of this work away. */ isPutAway?: boolean; /** The files that go along, as the page shows them. */ attachments?: AttachmentData[]; /** Whether this tab holds files that the server does not have. */ hasUploads?: boolean; /** The files went with a reload, so it cannot be sent as it is. */ isLost?: boolean };
+
+/** A file the person attached, with the label that the text uses for it. */
+export type Upload = { file: File; ref: string };
 
 /** A thread that the person can still change before anybody else reads it. */
 export type ThreadDraft = { sendKey: string; title: string; /** Whether the person saw the title in the form, so that it stays. */ hasSeenTitle?: boolean; repo: string | null; mode: ThreadKind; /** Null until the person picks one: the server then uses what they prefer. */ visibility: 'team' | 'private' | null; facts: Fact[]; /** The person's own words beside the facts. */ added: string; isStarting: boolean; error: string | null; isAccountProblem: boolean };
@@ -32,19 +37,24 @@ export type AskSnapshot = {
     /** The question to show when the conversation opens; `turn` shows it again. */
     reveal: { id: number; turn: number } | null;
     isOnline: boolean;
+    /** Text and files on their way into the question box. */
+    fill: { text: string; files: File[] } | null;
     /** The short text that comes out beside the yak. */
     peek: { text: string; turn: number } | null;
     move: { name: 'tap' | 'hop' | 'shake'; turn: number } | null;
 };
 
 const SEND_TIMEOUT_MS = 20_000;
+/** Eight large files on a slow connection. */
+const UPLOAD_TIMEOUT_MS = 300_000;
+const LOST_FILES = 'The files were not sent before this page was reloaded. Attach them again.';
 const PEEK_MS = 4_500;
 /** The fallback while an answer is on its way and no live event comes. */
 const POLL_MS = 5_000;
 const RETRY_OFFLINE_MS = 15_000;
 const UNSENT_KEY = 'yak:ask-unsent';
 
-let snapshot: AskSnapshot = { load: 'loading', messages: [], setup: null, unsent: [], drafts: {}, isOpen: false, reveal: null, isOnline: true, peek: null, move: null };
+let snapshot: AskSnapshot = { load: 'loading', messages: [], setup: null, unsent: [], drafts: {}, isOpen: false, reveal: null, isOnline: true, fill: null, peek: null, move: null };
 const listeners = new Set<() => void>();
 let personId: number | null = null;
 let turn = 0;
@@ -172,7 +182,7 @@ async function send<T>(url: string, body: Record<string, unknown> | FormData): P
         headers: { Accept: 'application/json', ...ofPerson(), ...(body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), 'X-XSRF-TOKEN': csrfToken(), 'X-Requested-With': 'XMLHttpRequest' },
         credentials: 'same-origin',
         body: body instanceof FormData ? body : JSON.stringify(body),
-        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+        signal: AbortSignal.timeout(body instanceof FormData ? UPLOAD_TIMEOUT_MS : SEND_TIMEOUT_MS),
     });
 
     if (response.ok) {
@@ -197,6 +207,45 @@ async function send<T>(url: string, body: Record<string, unknown> | FormData): P
 
     throw new Refused(sentences?.[0] ?? 'Yak could not take this. Try again.', field);
 }
+
+/** The files of what is not sent yet, by its key. A browser keeps no files over a reload. */
+const uploads = new Map<string, Upload[]>();
+
+function holdUploads(key: string, files: Upload[]): Pick<Unsent, 'attachments' | 'hasUploads'> {
+    if (files.length === 0) {
+        return {};
+    }
+    uploads.set(key, files);
+
+    return {
+        hasUploads: true,
+        attachments: files.map(({ file, ref }, id) => {
+            const url = URL.createObjectURL(file);
+
+            return { id, name: file.name, reference: ref, url, mimeType: file.type, size: file.size, isImage: ref.startsWith('Image'), previewKind: previewKind(file.type, file.name), downloadUrl: url };
+        }),
+    };
+}
+
+function forgetUploads(entry: Unsent | undefined): void {
+    if (entry !== undefined && uploads.delete(entry.key)) {
+        entry.attachments?.forEach(({ url }) => URL.revokeObjectURL(url));
+    }
+}
+
+/** JSON, or a form when files go along. */
+function bodyWith(fields: Record<string, string | number | null | (string | number)[]>, files: [name: string, file: Blob, filename: string][]): Record<string, unknown> | FormData {
+    if (files.length === 0) {
+        return fields;
+    }
+    const form = new FormData();
+    Object.entries(fields).forEach(([name, value]) => (Array.isArray(value) ? value.forEach((item) => form.append(`${name}[]`, String(item))) : value !== null && form.append(name, String(value))));
+    files.forEach(([name, file, filename]) => form.append(name, file, filename));
+
+    return form;
+}
+
+const uploadsIn = (files: Upload[]): [string, Blob, string][] => files.map(({ file }) => ['attachments[]', file, file.name]);
 
 /** Keeps what is not sent yet for a reload, with the draft that the person changed. Only this tab has it, until it is sent or the person logs out. */
 function persist(): void {
@@ -228,32 +277,37 @@ const changeUnsent = (key: string, change: Partial<Unsent>): void => setUnsent(s
 
 /** Forgets everything on the page of a person who logs out. */
 export function forgetAsk(): void {
+    snapshot.unsent.forEach(forgetUploads);
     setUnsent([]);
     closedDrafts.clear();
     forgetDrawings();
-    set({ messages: [], drafts: {}, peek: null, isOpen: false });
+    set({ messages: [], drafts: {}, fill: null, peek: null, isOpen: false });
 }
 
-export function ask(text: string, page: AskPage | null): void {
+export function ask(text: string, page: AskPage | null, files: Upload[] = []): void {
     const question = text.trim();
 
     if (question === '') {
         return;
     }
 
-    const entry: Unsent = { key: newKey(), kind: 'question', text: question, page, status: 'sending', error: null };
+    const key = newKey();
+    const entry: Unsent = { key, kind: 'question', text: question, page, status: 'sending', error: null, ...holdUploads(key, files) };
     setUnsent([...snapshot.unsent, entry]);
     void sendQuestion(entry);
 }
 
 async function sendQuestion(entry: Unsent): Promise<void> {
+    const files = uploads.get(entry.key) ?? [];
+
     try {
-        const answer = await send<{ message: AskMessage }>(storeRoute.url(), { send_key: entry.key, question: entry.text, page_path: entry.page?.path ?? null, page_title: entry.page?.title.slice(0, 200) ?? null, instead_of: entry.insteadOf ?? null });
+        const answer = await send<{ message: AskMessage }>(storeRoute.url(), bodyWith({ send_key: entry.key, question: entry.text, page_path: entry.page?.path ?? null, page_title: entry.page?.title.slice(0, 200) ?? null, instead_of: entry.insteadOf ?? null, ...(files.length === 0 ? {} : { attachment_refs: files.map(({ ref }) => ref) }) }, uploadsIn(files)));
 
         if (answer !== null) {
             keep(answer.message, entry.insteadOf);
         }
         setUnsent(snapshot.unsent.filter((other) => other.key !== entry.key));
+        forgetUploads(entry);
     } catch (failure) {
         changeUnsent(entry.key, failure instanceof Refused ? { status: 'failed', error: failure.message } : { status: 'offline', error: null });
     }
@@ -268,7 +322,7 @@ function keep(message: AskMessage, insteadOf?: number): void {
 /** Sends a question again that got no answer. The new one takes its place. */
 export function askAgain(message: AskMessage): void {
     const page = message.pagePath === null ? null : { path: message.pagePath, title: message.pageTitle ?? '' };
-    const entry: Unsent = { key: newKey(), kind: 'question', text: message.question, page, status: 'sending', error: null, insteadOf: message.id };
+    const entry: Unsent = { key: newKey(), kind: 'question', text: message.question, page, status: 'sending', error: null, insteadOf: message.id, /* The server has them. */ attachments: message.attachments };
     setUnsent([...snapshot.unsent, entry]);
     void sendQuestion(entry);
 }
@@ -283,7 +337,22 @@ export function sendAgain(entry: Unsent): void {
     }
 }
 
+/** Puts text and files in the question box and opens the conversation, where the person sends them. */
+export function fillComposer(text: string, files: File[]): void {
+    set({ fill: { text, files } });
+    openConversation();
+}
+
+export const fillTaken = (): void => set({ fill: null });
+
+/** The words of something whose files are lost go back into the question box, so the files can be attached again. */
+export function writeAgain(entry: Unsent): void {
+    dropUnsent(entry.key);
+    fillComposer(withoutLabels(entry.text), []);
+}
+
 export function dropUnsent(key: string): void {
+    forgetUploads(snapshot.unsent.find((entry) => entry.key === key));
     setUnsent(snapshot.unsent.filter((entry) => entry.key !== key));
     closeDraft(key);
 }
@@ -341,12 +410,17 @@ function draftOf(text: string, facts: Fact[], repo: string | null, added = ''): 
 }
 
 /** Text of the person's own that is longer than its title goes along whole. */
-const draftOfWork = (text: string): ThreadDraft => draftOf(text, [], repositoryFrom(text, snapshot.setup?.repositories ?? [], snapshot.setup?.defaultRepository ?? null), isAllInTitle(text) ? '' : text.trim());
+const draftOfWork = ({ text, attachments = [] }: Unsent): ThreadDraft => draftOf(text, attachments.map(factOfFile), repositoryFrom(text, snapshot.setup?.repositories ?? [], snapshot.setup?.defaultRepository ?? null), isAllInTitle(text) ? '' : text.trim());
 
 function draftOfPrepared(message: AskMessage, prepared: PreparedThread): ThreadDraft {
     const pictures = picturesIn(message.answer, snapshot.messages.flatMap((other) => other.pictures)).map((picture) => ({ text: picture.title, isTaken: true, picture }));
 
-    return { ...draftOf(prepared.title, pictures, prepared.repo, prepared.description), title: prepared.title, mode: prepared.kind };
+    // Files of several questions can have the same label, so they get new ones here.
+    const files = snapshot.messages.flatMap((other) => other.attachments)
+        .filter((file) => prepared.files.includes(file.id) || message.attachments.some(({ id }) => id === file.id))
+        .map((file, index) => ({ ...factOfFile({ ...file, reference: `${file.isImage ? 'Image' : 'File'} #${index + 1}` }), isTaken: prepared.files.includes(file.id) }));
+
+    return { ...draftOf(prepared.title, [...files, ...pictures], prepared.repo, prepared.description), title: prepared.title, mode: prepared.kind };
 }
 
 /** Opens the thread that Yak prepared with its newest answer, unless the person closed it. The form of an earlier one closes and keeps its words. */
@@ -364,7 +438,7 @@ function openPrepared(): void {
 }
 
 export function openDraft(message: AskMessage): void {
-    const draft = closedDrafts.get(String(message.id)) ?? (message.threadDraft !== null ? draftOfPrepared(message, message.threadDraft) : undefined) ?? draftOf(message.question, factsFrom(message.question, message.answer, snapshot.messages.flatMap((other) => other.pictures)), repositoryOfAnswer(message, snapshot.setup?.repositories ?? [], snapshot.setup?.defaultRepository ?? null));
+    const draft = closedDrafts.get(String(message.id)) ?? (message.threadDraft !== null ? draftOfPrepared(message, message.threadDraft) : undefined) ?? draftOf(message.question, factsFrom(message.question, message.answer, snapshot.messages.flatMap((other) => other.pictures), message.attachments), repositoryOfAnswer(message, snapshot.setup?.repositories ?? [], snapshot.setup?.defaultRepository ?? null));
     set({ drafts: { ...snapshot.drafts, [message.id]: draft } });
 }
 
@@ -397,9 +471,9 @@ export function startWork(text: string, page: AskPage | null): void {
 }
 
 /** Shows work as a thread that the person can still change. */
-export function draftWork(text: string, page: AskPage | null): string {
+export function draftWork(text: string, page: AskPage | null, files: Upload[] = []): string {
     const key = newKey();
-    setUnsent([...snapshot.unsent, { key, kind: 'thread', text: text.trim(), page, status: 'draft', error: null }]);
+    setUnsent([...snapshot.unsent, { key, kind: 'thread', text: text.trim(), page, status: 'draft', error: null, ...holdUploads(key, files) }]);
     editWork(key);
 
     return key;
@@ -413,30 +487,35 @@ export function editWork(key: string): void {
 
     if (entry !== undefined) {
         // The key of the text is the key of its thread, also after a reload.
-        setDraft(key, { ...draftOfWork(entry.text), ...snapshot.drafts[key], sendKey: key });
+        setDraft(key, { ...draftOfWork(entry), ...snapshot.drafts[key], sendKey: key });
         changeUnsent(key, { status: 'draft', error: null, isPutAway: false });
     }
 }
 
 /** Drawings go along as they look here; a screenshot is on the server. A drawing that cannot be painted goes along as its text. */
-async function withDrawings(pictures: AskPicture[], body: Record<string, string | number | null>): Promise<Record<string, unknown> | FormData> {
+async function threadBody(facts: Fact[], own: Upload[], body: Record<string, string | number | null>): Promise<Record<string, unknown> | FormData> {
+    const taken = facts.filter((fact) => fact.isTaken);
+    const pictures = taken.flatMap((fact) => (fact.picture === undefined ? [] : [fact.picture]));
+    const files = taken.flatMap((fact) => (fact.file === undefined ? [] : [fact.file]));
+    // Files of work that no question has yet are still in this tab.
+    const sent = own.filter(({ ref }) => files.some(({ reference }) => reference === ref));
+    const known = own.length === 0 ? files : [];
     const painted = await Promise.all(pictures.filter((picture) => picture.isDrawing).map(async (picture) => ({ id: picture.id, png: await pngOfDrawing(picture).catch(() => null) })));
 
-    if (painted.length === 0) {
-        return { ...body, pictures: pictures.map((picture) => picture.id) };
-    }
-    const form = new FormData();
-    Object.entries(body).forEach(([name, value]) => value !== null && form.append(name, String(value)));
-    pictures.forEach((picture) => form.append('pictures[]', String(picture.id)));
-    painted.forEach(({ id, png }) => png !== null && form.append(`drawings[${id}]`, png, 'drawing.png'));
-
-    return form;
+    return bodyWith({
+        ...body,
+        pictures: pictures.map(({ id }) => id),
+        picture_refs: pictureLabels(facts),
+        files: known.map(({ id }) => id),
+        file_refs: known.map(({ reference }) => reference ?? ''),
+        attachment_refs: sent.map(({ ref }) => ref),
+    }, [...uploadsIn(sent), ...painted.flatMap(({ id, png }): [string, Blob, string][] => (png === null ? [] : [[`drawings[${id}]`, png, 'drawing.png']]))]);
 }
 
 /** Starts the thread of a draft. The server knows the key of the draft, so a second try never starts a second thread. */
 export async function startThread(key: string, messageId?: number): Promise<void> {
     const entry = snapshot.unsent.find((other) => other.key === key);
-    const draft = snapshot.drafts[key] ?? (entry === undefined ? undefined : { ...draftOfWork(entry.text), sendKey: entry.key });
+    const draft = snapshot.drafts[key] ?? (entry === undefined ? undefined : { ...draftOfWork(entry), sendKey: entry.key });
 
     if (draft === undefined) {
         return;
@@ -453,8 +532,7 @@ export async function startThread(key: string, messageId?: number): Promise<void
     changeUnsent(key, { status: 'sending', error: null });
 
     try {
-        const pictures = draft.facts.flatMap((fact) => (fact.isTaken && fact.picture !== undefined ? [fact.picture] : []));
-        const answer = await send<{ message: AskMessage }>(threadsStore.url(), await withDrawings(pictures, { send_key: draft.sendKey, message_id: messageId ?? null, title: draft.title.trim(), has_seen_title: draft.hasSeenTitle ? 1 : 0, repo: draft.repo, mode: draft.mode, visibility: draft.visibility, description: descriptionFrom(draft.title.trim(), draft.facts, draft.added) }));
+        const answer = await send<{ message: AskMessage }>(threadsStore.url(), await threadBody(draft.facts, uploads.get(key) ?? [], { send_key: draft.sendKey, message_id: messageId ?? null, title: draft.title.trim(), has_seen_title: draft.hasSeenTitle ? 1 : 0, repo: draft.repo, mode: draft.mode, visibility: draft.visibility, description: descriptionFrom(draft.title.trim(), draft.facts, draft.added) }));
 
         if (answer !== null) {
             keep(answer.message);
@@ -525,7 +603,7 @@ export function connectAsk(userId: number): () => void {
     if (personId !== null && personId !== userId) {
         closedDrafts.clear();
         forgetDrawings();
-        set({ load: 'loading', messages: [], setup: null, unsent: [], drafts: {}, isOpen: false, reveal: null, peek: null });
+        set({ load: 'loading', messages: [], setup: null, unsent: [], drafts: {}, isOpen: false, reveal: null, fill: null, peek: null });
     }
     personId = userId;
     set({ isOnline: navigator.onLine });
@@ -534,7 +612,10 @@ export function connectAsk(userId: number): () => void {
         const kept = JSON.parse(sessionStorage.getItem(UNSENT_KEY) ?? 'null') as { personId: number; unsent: Unsent[]; drafts: Record<string, ThreadDraft> } | null;
 
         if (kept?.personId === userId && snapshot.unsent.length === 0) {
-            set({ unsent: kept.unsent, drafts: { ...snapshot.drafts, ...kept.drafts } });
+            set({
+                unsent: kept.unsent.map((entry) => (entry.hasUploads ? { ...entry, attachments: [], hasUploads: false, isLost: true, status: 'failed' as const, error: LOST_FILES } : entry)),
+                drafts: { ...snapshot.drafts, ...kept.drafts },
+            });
         } else if (kept !== null && kept.personId !== userId) {
             sessionStorage.removeItem(UNSENT_KEY);
         }

@@ -34,10 +34,10 @@ class RerunThreadCiChecksJob extends ThreadActionJob
         $installationId = (int) config('yak.channels.github.installation_id');
 
         if (! $thread->isOpen() || $task?->branch_name === null || $installationId === 0) {
-            throw self::refused('This thread has no checks to re-run.');
+            throw self::refused('This thread has no CI to re-run.');
         }
 
-        $run->heartbeat('Asking GitHub to re-run the failed checks');
+        $run->heartbeat('Asking GitHub to re-run the failed CI');
         $gitHub = app(GitHubAppService::class);
         $slug = Repository::githubNameFor($task->repo);
 
@@ -49,7 +49,7 @@ class RerunThreadCiChecksJob extends ThreadActionJob
             );
 
             if ($failedRuns === []) {
-                throw self::refused('There are no failed checks to re-run.');
+                throw self::refused('There is no failed CI to re-run.');
             }
 
             foreach ($failedRuns as $workflowRun) {
@@ -62,7 +62,7 @@ class RerunThreadCiChecksJob extends ThreadActionJob
         } catch (ThreadActionRefused $refused) {
             throw $refused;
         } catch (Throwable $unreachable) {
-            Log::channel('yak')->warning('Could not re-run the failed checks of a thread', ['thread_id' => $thread->id, 'error' => $unreachable->getMessage()]);
+            Log::channel('yak')->warning('Could not re-run the failed CI of a thread', ['thread_id' => $thread->id, 'error' => $unreachable->getMessage()]);
 
             throw self::refused('GitHub did not answer. The failed run is unchanged.');
         }

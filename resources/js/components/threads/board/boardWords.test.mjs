@@ -30,13 +30,13 @@ test('every state has words under the name', () => {
     assert.equal(rowLine(row('a', { state: 'needs_you', stateText: 'Asks you', question: { id: 'q', text: 'Which table?' } })), 'Waits for your answer');
     assert.equal(rowLine(row('a', { state: 'needs_you', stateText: 'Pick a page' })), 'Pick a page');
     assert.equal(rowLine(row('a', { state: 'waiting', stateText: 'Waits for a co-owner: Priya' })), 'Waits for a co-owner: Priya');
-    assert.equal(rowLine(row('a', { state: 'ready', pullRequest: pullRequest() })), '3 files, checks passed');
-    assert.equal(rowLine(row('a', { state: 'ready', pullRequest: pullRequest({ changedFiles: 1, ciStatus: 'none' }) })), '1 file, no checks');
-    assert.equal(rowLine(row('a', { state: 'checks', pullRequest: pullRequest({ changedFiles: null, ciStatus: 'pending' }) })), 'Checks are running');
+    assert.equal(rowLine(row('a', { state: 'ready', pullRequest: pullRequest() })), '3 files, CI passed');
+    assert.equal(rowLine(row('a', { state: 'ready', pullRequest: pullRequest({ changedFiles: 1, ciStatus: 'none' }) })), '1 file, no CI');
+    assert.equal(rowLine(row('a', { state: 'checks', pullRequest: pullRequest({ changedFiles: null, ciStatus: 'pending' }) })), 'CI is running');
     assert.equal(rowLine(row('a', { state: 'failed', stateText: 'No answer from CI', pullRequest: pullRequest({ ciStatus: 'no_answer' }) }), true), 'No answer from CI');
     assert.equal(rowLine(row('a', { state: 'failed', stateText: 'Failed', messages: [{ id: 1, direction: 'received', kind: 'failure', text: 'The tests need a database.', at: '' }] })), 'The tests need a database.');
     assert.equal(rowLine(row('a', { state: 'failed', stateText: 'Failed', messages: [{ id: 1, direction: 'received', kind: 'failure', text: 'The tests need a database.', at: '' }] }), true), 'Failed');
-    assert.equal(rowLine(row('a', { state: 'failed', stateText: 'Checks failed', pullRequest: pullRequest({ ciStatus: 'failing' }) })), 'Checks failed');
+    assert.equal(rowLine(row('a', { state: 'failed', stateText: 'CI failed', pullRequest: pullRequest({ ciStatus: 'failing' }) })), 'CI failed');
     assert.equal(rowLine(row('a', { state: 'done', resultSummary: 'The API pages by cursor.' })), 'The API pages by cursor.');
     assert.equal(rowLine(row('a', { state: 'merged' })), 'Merged');
     assert.equal(rowLine(row('a', { state: 'merged', pullRequest: pullRequest({ state: 'merged' }) })), '3 files, merged');
@@ -49,9 +49,9 @@ test('only the person who is asked reads that a row asks them', () => {
     assert.equal(stateWord(row('a', { state: 'needs_you', stateText: 'Pick a page' })), 'Needs you');
     assert.equal(stateWord(row('a', { state: 'waiting', stateText: 'Asks Jane' })), 'Asks Jane');
     assert.equal(stateWord(row('a', { state: 'waiting', stateText: 'Waits for a co-owner: Priya' })), 'Waiting');
-    assert.equal(stateWord(row('a', { state: 'checks', stateText: 'Fixing review feedback' })), 'Fixing review feedback');
-    assert.equal(stateWord(row('a', { state: 'waiting', stateText: 'Review findings open' })), 'Findings open');
-    assert.equal(stateWord(row('a', { state: 'checks', stateText: 'Checks are running' })), 'Checks running');
+    assert.equal(stateWord(row('a', { state: 'checks', stateText: 'Fixing feedback' })), 'Fixing feedback');
+    assert.equal(stateWord(row('a', { state: 'waiting', stateText: 'Yak found problems' })), 'Findings open');
+    assert.equal(stateWord(row('a', { state: 'checks', stateText: 'CI is running' })), 'CI is running');
 });
 
 test('a row says who took it over, until the work ended', () => {
@@ -65,7 +65,7 @@ test('a row says who took it over, until the work ended', () => {
 test('only a row that can still change is live', () => {
     assert.deepEqual(['planned', 'starting', 'waiting', 'working', 'needs_you', 'checks', 'ready', 'merged', 'closed', 'failed', 'stopped', 'done'].filter((state) => isLive({ state })), ['starting', 'waiting', 'working', 'needs_you', 'checks']);
     assert.equal(isLive({ state: 'waiting', stateText: 'Asks Jane' }), true);
-    assert.equal(isLive({ state: 'waiting', stateText: 'Review findings open' }), false);
+    assert.equal(isLive({ state: 'waiting', stateText: 'Yak found problems' }), false);
     assert.equal(toneOf('needs_you'), 'accent');
     assert.equal(toneOf('failed'), 'fail');
 });

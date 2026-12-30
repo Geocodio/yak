@@ -1119,7 +1119,7 @@
     "alwaysLoad": false
   },
   "thread_pull_request": {
-    "description": "The pull request of one thread, per repository: its link and state, the last CI result with failing checks, the latest review verdict with open findings, the preview and the walkthrough. Read only, from what Yak stored last; it never calls GitHub. Use the id that find_threads or list_threads returned.",
+    "description": "The pull request of one thread, per repository: its link and state, the last CI result with failing checks, the latest Yak check verdict with open findings, the preview and the walkthrough. Read only, from what Yak stored last; it never calls GitHub. Use the id that find_threads or list_threads returned.",
     "inputSchema": {
       "properties": {
         "thread": {
@@ -1260,7 +1260,7 @@
     "alwaysLoad": false
   },
   "request_review": {
-    "description": "Ask Yak to review a pull request again. Name a Yak thread that has a pull request, or a repository and a pull request number. The review runs in the background; ask again later to see it on the thread.",
+    "description": "Ask Yak to check a pull request again. Name a Yak thread that has a pull request, or a repository and a pull request number. The check runs in the background; ask again later to see it on the thread.",
     "inputSchema": {
       "properties": {
         "thread": {
@@ -1449,7 +1449,7 @@
     "alwaysLoad": false
   },
   "merge_pull_request": {
-    "description": "Merge a pull request for the person of this turn, with their GitHub account, once its checks pass. Without `number` it is the pull request of this thread. With `number`, and `repo` as owner/name when it is not in the repository of this thread, it is any pull request that person may merge on GitHub: of a sub-thread, of another thread, or of none. Call it once for each pull request. Call it only when that person asked in their own message to merge that pull request. Yak merges the current head commit, or with `after_push` the commit you push at the end of this turn (only for a pull request of this thread). It does not merge when a new comment, review or commit comes in first, or when a check fails, changes are requested, a required approval is missing or the branch conflicts: it stops and asks the person. It never bypasses a branch rule, also not when the person is an admin. Name `repo` too when the thread has more than one open pull request. `method` is squash, merge or rebase; leave it out for the person's usual one. `cancel: true` cancels a waiting merge.",
+    "description": "Merge a pull request for the person of this turn, with their GitHub account, once its CI passes. Without `number` it is the pull request of this thread. With `number`, and `repo` as owner/name when it is not in the repository of this thread, it is any pull request that person may merge on GitHub: of a sub-thread, of another thread, or of none. Call it once for each pull request. Call it only when that person asked in their own message to merge that pull request. Yak merges the current head commit, or with `after_push` the commit you push at the end of this turn (only for a pull request of this thread). It does not merge when a new comment, review or commit comes in first, or when a check fails, changes are requested, a required approval is missing or the branch conflicts: it stops and asks the person. It never bypasses a branch rule, also not when the person is an admin. Name `repo` too when the thread has more than one open pull request. `method` is squash, merge or rebase; leave it out for the person's usual one. `cancel: true` cancels a waiting merge.",
     "inputSchema": {
       "properties": {
         "repo": {
@@ -1478,7 +1478,7 @@
     "alwaysLoad": false
   },
   "review_items": {
-    "description": "List the open review feedback of the pull requests this thread holds, with the id of each item: Yak's open findings (also the ones the review cap left out), deep review findings and questions, and what teammates asked for in unresolved review threads and changes-requested reviews. Call it first when you address review feedback; it puts the items on the plan card. Give `pr` to list one pull request.",
+    "description": "List the open feedback of the pull requests this thread holds, with the id of each item: Yak's open findings (also the ones the review cap left out), deep check findings and questions, and what teammates asked for in unresolved review threads and changes-requested reviews. Call it first when you address review feedback; it puts the items on the plan card. Give `pr` to list one pull request.",
     "inputSchema": {
       "properties": {
         "pr": {
@@ -1581,7 +1581,7 @@
     "alwaysLoad": false
   },
   "ask_review_questions": {
-    "description": "Put review questions on the thread's review question card. Ask only what the repository cannot answer: a product or UX choice with more than one reasonable answer, a fact about production or another system, conflicting feedback from two people, or a fix that would grow well beyond the pull request. Each step names its item, says in plain words what you found and why it matters, says what each option would do (with an example when it helps), and marks the option you recommend with the reason. When it helps a person answer, attach a shared file with ![caption](file.png) at the end of the question or in an option's preview: a screenshot or render of each option for a visible choice, sample output for data, a drawn SVG diagram for a flow (never Mermaid), code for a code choice. When a sentence is enough, attach nothing. The turn does not pause: keep fixing the clear items; the answers arrive as a message.",
+    "description": "Put questions about the feedback on the thread's question card. Ask only what the repository cannot answer: a product or UX choice with more than one reasonable answer, a fact about production or another system, conflicting feedback from two people, or a fix that would grow well beyond the pull request. Each step names its item, says in plain words what you found and why it matters, says what each option would do (with an example when it helps), and marks the option you recommend with the reason. When it helps a person answer, attach a shared file with ![caption](file.png) at the end of the question or in an option's preview: a screenshot or render of each option for a visible choice, sample output for data, a drawn SVG diagram for a flow (never Mermaid), code for a code choice. When a sentence is enough, attach nothing. The turn does not pause: keep fixing the clear items; the answers arrive as a message.",
     "inputSchema": {
       "properties": {
         "steps": {
@@ -1601,7 +1601,7 @@
                 "type": "string"
               },
               "found": {
-                "description": "What you found, in one or two plain sentences a person can read without the review.",
+                "description": "What you found, in one or two plain sentences a person can read without the findings.",
                 "type": "string"
               },
               "why": {
@@ -1663,7 +1663,7 @@
     "alwaysLoad": true
   },
   "update_review_questions": {
-    "description": "Change the open review question card: `add` new steps (shown as New; answers already given stay) or `remove` steps by id with a one-line reason the card shows, such as \"Deep review withdrew this finding\" or \"Settled by Priya's comment\".",
+    "description": "Change the open question card: `add` new steps (shown as New; answers already given stay) or `remove` steps by id with a one-line reason the card shows, such as \"Deep check withdrew this finding\" or \"Settled by Priya's comment\".",
     "inputSchema": {
       "properties": {
         "add": {
@@ -1683,7 +1683,7 @@
                 "type": "string"
               },
               "found": {
-                "description": "What you found, in one or two plain sentences a person can read without the review.",
+                "description": "What you found, in one or two plain sentences a person can read without the findings.",
                 "type": "string"
               },
               "why": {
@@ -1760,7 +1760,7 @@
     "alwaysLoad": false
   },
   "request_follow_up_review": {
-    "description": "Call it once at the end of an address turn, after you pushed, for each pull request this thread holds. It posts \"Fixed in <sha>\" on Yak's review threads and on the teammates' threads you fixed, starts the next review and asks the teammates who requested changes to look again. A won't-fix reply to a teammate waits for a person. Give the pushed `sha` and whether the tests passed.",
+    "description": "Call it once at the end of an address turn, after you pushed, for each pull request this thread holds. It posts \"Fixed in <sha>\" on Yak's review threads and on the teammates' threads you fixed, starts the next check and asks the teammates who requested changes to look again. A won't-fix reply to a teammate waits for a person. Give the pushed `sha` and whether the tests passed.",
     "inputSchema": {
       "properties": {
         "pr": {

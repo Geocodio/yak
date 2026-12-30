@@ -173,7 +173,7 @@ it('posts a reproduced finding inline with its proof block and stores proof_stat
         ->toContain('<details><summary>Proof</summary>')
         ->toContain('php artisan test --filter=RefundTwiceTest')
         ->toContain('Found by: logic, security.')
-        ->and($body)->toStartWith('**Deep review.** It ran because the change touches billing code.');
+        ->and($body)->toStartWith('**Deep check.** It ran because the change touches billing code.');
 
     $comment = PrReviewComment::where('github_comment_id', 5000)->sole();
     expect($comment->pr_review_id)->toBe($review->id)->and($comment->proof_status)->toBe('reproduced')
@@ -294,7 +294,7 @@ it('holds approval when the deep review withdraws a serious fast finding', funct
     $risk = PrReview::sole()->risk_assessment;
     expect($this->posted[0][4])->toBe('COMMENT')
         ->and($risk['candidate'])->toBe('COMMENT')
-        ->and($risk['reasons'])->toContain('The deep review withdrew a finding from the first review. A person should confirm.')
+        ->and($risk['reasons'])->toContain('The deep check withdrew a finding from the first check. A person should confirm.')
         ->and(PrReviewComment::where('github_comment_id', 900)->value('resolution_status'))->toBe('withdrawn');
 })->with(['must_fix' => ['must_fix'], 'should_fix' => ['should_fix']]);
 
@@ -317,7 +317,7 @@ it('dismisses a deep approval when the head moved after it posted', function () 
         fn (): array => publisherPullRequest($this->posted === [] ? DEEP_HEAD : 'ffffffffffffffffffffffffffffffffffffffff'),
     );
     $this->github->shouldReceive('dismissPullRequestReviewOrFail')->once()
-        ->with(12345, 'acme/widgets', 42, 9001, 'New commits arrived while Yak was approving. Reviewing again.');
+        ->with(12345, 'acme/widgets', 42, 9001, 'New commits arrived while Yak was approving. Checking again.');
     Bus::fake();
 
     $review = publisherReview($this->task);
@@ -356,7 +356,7 @@ it('leaves a deep approval alone when the head did not move', function () {
     expect($this->posted[0][4])->toBe('APPROVE')->and($review->fresh()->dismissed_at)->toBeNull();
 });
 
-const BLOCKING_SENTENCE = 'The first review requested changes for a finding that this review withdrew. A person should confirm and dismiss that review.';
+const BLOCKING_SENTENCE = 'The first check requested changes for a finding that this check withdrew. A person should confirm and dismiss that request.';
 
 /**
  * A review whose first pass requested changes for fast finding 1 (a must_fix) and 2 (a should_fix).
@@ -399,7 +399,7 @@ it('leaves the sentence out when a fast must_fix still stands or the first revie
     ($this->publish)($review->fresh(), publisherResult($candidates));
 
     expect($this->posted[0][3])->not->toContain(BLOCKING_SENTENCE);
-})->with(['the must_fix stands' => ['must_fix stands'], 'the first review only commented' => ['comment review']]);
+})->with(['the must_fix stands' => ['must_fix stands'], 'the first check only commented' => ['comment review']]);
 
 it('marks the plan done as soon as the review posts, whatever fails afterwards', function () {
     $this->github->shouldReceive('listReviewComments')->andThrow(new RuntimeException('GitHub is down'));
@@ -538,7 +538,7 @@ it('keeps publishing when a fast reply fails', function () {
 
     expect(PrReview::sole()->deep_review['status'])->toBe('done')
         ->and(PrReview::sole()->candidates()->sole()->placement)->toBe('none')
-        ->and($this->task->logs()->where('message', 'Failed to post deep review reply')->exists())->toBeTrue();
+        ->and($this->task->logs()->where('message', 'Failed to post deep check reply')->exists())->toBeTrue();
 });
 
 it('lists the outcome of a fast finding that had no inline comment in the body', function () {
@@ -548,7 +548,7 @@ it('lists the outcome of a fast finding that had no inline comment in the body',
     ($this->publish)($review->fresh(), publisherResult([publisherCandidate(['source' => 'fast', 'fast_finding' => 1])]));
 
     $this->github->shouldNotHaveReceived('replyToReviewComment');
-    expect($this->posted[0][3])->toContain('#### Earlier findings')->toContain('The deep review reproduced this.')
+    expect($this->posted[0][3])->toContain('#### Earlier findings')->toContain('The deep check reproduced this.')
         ->and(PrReview::sole()->candidates()->sole()->placement)->toBe('body');
 });
 
@@ -585,7 +585,7 @@ it('a deep pass with no findings posts a one line review and still updates the r
 
     ($this->publish)($review, publisherResult([]));
 
-    expect($this->posted[0][3])->toStartWith("**Deep review.** It ran because the change touches billing code.\n\nNo further findings.")
+    expect($this->posted[0][3])->toStartWith("**Deep check.** It ran because the change touches billing code.\n\nNo further findings.")
         ->and($this->posted[0][4])->toBe('COMMENT')->and($this->posted[0][5])->toBe([]);
 
     $review->refresh();
@@ -609,7 +609,7 @@ it('falls back to a body-only comment when GitHub rejects the line comments', fu
     expect($this->posted)->toHaveCount(2)
         ->and($this->posted[0][5])->toHaveCount(1)
         ->and($this->posted[1][5])->toBe([])->and($this->posted[1][4])->toBe('COMMENT')
-        ->and($this->posted[1][3])->toContain('#### Findings')->toContain('A second refund request pays out twice.')->toContain('GitHub rejected the original review')
+        ->and($this->posted[1][3])->toContain('#### Findings')->toContain('A second refund request pays out twice.')->toContain('GitHub rejected the original comments')
         ->and(PrReviewComment::count())->toBe(0)
         ->and(PrReview::sole()->candidates()->sole()->placement)->toBe('body')
         ->and(PrReview::sole()->github_review_id)->toBe(9002);
@@ -628,7 +628,7 @@ it('posts body-only as COMMENT when the head moved', function () {
     $this->github->shouldNotHaveReceived('listReviewComments');
     $this->github->shouldNotHaveReceived('replyToReviewComment');
     expect($this->posted[0][5])->toBe([])->and($this->posted[0][4])->toBe('COMMENT')
-        ->and($this->posted[0][3])->toContain('New commits arrived while this review ran')->toContain('A second refund request pays out twice.')
+        ->and($this->posted[0][3])->toContain('New commits arrived while this check ran')->toContain('A second refund request pays out twice.')
         ->and(PrReviewComment::where('pr_review_id', $review->id)->count())->toBe(1)
         ->and(PrReview::sole()->deep_review['stale'])->toBeTrue()
         ->and(PrReview::sole()->candidates()->where('source', 'specialist')->sole()->placement)->toBe('body');
@@ -716,7 +716,7 @@ it('posts a plain inline comment, a verdict summary and no deep review label whe
         ->toEndWith('<sub>Correctness · found by logic and security</sub>')
         ->not->toContain('**[')
         ->and($body)->toStartWith('**1 problem blocks this merge.** The details are inline below, and each proven one shows how it was checked.')
-        ->toContain('<details><summary>How this review was done</summary>')
+        ->toContain('<details><summary>How this check was done</summary>')
         ->toContain('<details><summary>For the reviewer</summary>')
         ->not->toContain('**Deep review.**')
         ->and(PrReviewComment::where('github_comment_id', 5000)->sole()->proof_status)->toBe('reproduced');
@@ -794,7 +794,7 @@ it('counts the verdict over the whole review and says what the first review did'
     ]));
 
     expect($this->posted[0][3])->toStartWith('**1 problem blocks this merge.** 1 more should be fixed.')
-        ->toContain('From the first review: 1 finding confirmed, 1 withdrawn.')
+        ->toContain('From the first check: 1 finding confirmed, 1 withdrawn.')
         ->and($review->fresh()->deep_review['tally'])->toBe(['blocking' => 1, 'should_fix' => 1, 'questions' => 0, 'nits' => 1]);
 });
 
@@ -955,7 +955,7 @@ it('stores the deep review items without its own comment ids when GitHub rejects
 
     expect($this->posted[1][3])->toBe($parts->text())
         ->and($parts->table)->toContain('| `' . DEEP_FILE . '` |')
-        ->and($parts->after)->toEndWith('GitHub rejected the original review; posted as a comment only.')
+        ->and($parts->after)->toEndWith('GitHub rejected the original comments; posted as a comment only.')
         ->and($deep['github_review_id'])->toBe(9002)
         ->and($deep['has_inline_comments'])->toBeFalse()
         ->and(array_column($deep['items'], 'comment_id'))->toBe([901, null, null, null])

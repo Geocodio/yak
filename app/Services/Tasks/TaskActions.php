@@ -271,7 +271,7 @@ class TaskActions
         try {
             $pullRequest = app(GitHubAppService::class)->getPullRequest($installationId, (string) $task->repo, (int) $prNumber, $isTimeBounded);
         } catch (Throwable $e) {
-            Log::channel('yak')->warning('Could not fetch the pull request to re-run a review', ['task_id' => $task->id, 'error' => $e->getMessage()]);
+            Log::channel('yak')->warning('Could not fetch the pull request to re-run a check', ['task_id' => $task->id, 'error' => $e->getMessage()]);
             $pullRequest = [];
         }
 
@@ -281,7 +281,7 @@ class TaskActions
 
         $statusBefore = $this->locked($task, function (YakTask $locked) use ($pullRequest): TaskStatus {
             if (in_array($locked->status, [TaskStatus::Pending, TaskStatus::Running], true)) {
-                throw ThreadActionRefused::because(ThreadActionRefused::REVIEW_ALREADY_QUEUED, 'A review is already queued for this PR.');
+                throw ThreadActionRefused::because(ThreadActionRefused::REVIEW_ALREADY_QUEUED, 'A check is already queued for this PR.');
             }
 
             /** @var TaskStatus $statusBefore */
@@ -328,7 +328,7 @@ class TaskActions
 
         $this->dispatcher->dispatch($task, RunYakReviewJob::class);
 
-        return new TaskActionOutcome('queued', 'Re-running review for this PR.');
+        return new TaskActionOutcome('queued', 'Re-running check for this PR.');
     }
 
     public function retryRender(YakTask $task): TaskActionOutcome
@@ -516,11 +516,11 @@ class TaskActions
     private function assertReviewCanRerun(YakTask $task): void
     {
         if ($task->mode !== TaskMode::Review) {
-            throw ThreadActionRefused::because(ThreadActionRefused::NOT_A_REVIEW, 'This task is not a review.');
+            throw ThreadActionRefused::because(ThreadActionRefused::NOT_A_REVIEW, 'This task is not a Yak check.');
         }
 
         if (in_array($task->status, [TaskStatus::Pending, TaskStatus::Running], true)) {
-            throw ThreadActionRefused::because(ThreadActionRefused::REVIEW_ALREADY_QUEUED, 'A review is already queued for this PR.');
+            throw ThreadActionRefused::because(ThreadActionRefused::REVIEW_ALREADY_QUEUED, 'A check is already queued for this PR.');
         }
     }
 
