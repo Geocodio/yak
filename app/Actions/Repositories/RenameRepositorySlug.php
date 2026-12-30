@@ -98,6 +98,20 @@ class RenameRepositorySlug
         }
     }
 
+    /** A project file and each of its versions list the repositories that say who may open it. JSON escapes the slash of a slug, so the rows are matched here. */
+    private function renameInProjectFiles(string $oldSlug, string $newSlug): void
+    {
+        foreach (['project_files', 'project_file_versions'] as $table) {
+            foreach (DB::table($table)->select(['id', 'repositories'])->lazyById() as $row) {
+                $slugs = (array) json_decode($row->repositories, true);
+
+                if (in_array($oldSlug, $slugs, true)) {
+                    DB::table($table)->where('id', $row->id)->update(['repositories' => json_encode(array_map(fn (string $slug): string => $slug === $oldSlug ? $newSlug : $slug, $slugs))]);
+                }
+            }
+        }
+    }
+
     /** A saved view of the Reviews list keeps the slug in its repository filter. */
     private function renameInReviewViews(string $oldSlug, string $newSlug): void
     {
@@ -159,6 +173,7 @@ class RenameRepositorySlug
             DB::table('review_tuning_suggestions')->where('scope', $oldSlug)->update(['scope' => $newSlug]);
             $this->renameInAutomations($oldSlug, $newSlug);
             ThreadListView::renameRepo($oldSlug, $newSlug);
+            $this->renameInProjectFiles($oldSlug, $newSlug);
             $this->renameInReviewViews($oldSlug, $newSlug);
 
             $locked->update(['slug' => $newSlug]);

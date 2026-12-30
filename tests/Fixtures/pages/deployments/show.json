@@ -43,9 +43,13 @@
                 "state": "unreachable",
                 "items": []
             },
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
             "errorFixes": [
                 {
-                    "id": "vxc3sf0k",
+                    "id": "wnr2a15d",
                     "title": "Fix flaky test: Tests\\Billing\\Integration\\Listeners\\SendMonthlyReportByEmailTest > it posts the alert",
                     "repo": "a-repository-with-a-deliberately-long-slug-name",
                     "workType": "change",
@@ -209,9 +213,9 @@
             "maxFileBytes": 10485760
         },
         "deployment": {
-            "id": "nzcsb2ph",
-            "hostname": "voluptas-corrupti-eius-optio.yak.example.com",
-            "url": "https://voluptas-corrupti-eius-optio.yak.example.com",
+            "id": "mv62xmjt",
+            "hostname": "quas-architecto-labore-quo.yak.example.com",
+            "url": "https://quas-architecto-labore-quo.yak.example.com",
             "repoSlug": "a-repository-with-a-deliberately-long-slug-name",
             "branch": "yak/flaky-test-commit-a1b2c3d4e5f60718293a4b5c6d7e8f90",
             "status": "pending",
@@ -227,7 +231,7 @@
         "apps": [
             {
                 "name": "default",
-                "url": "https://voluptas-corrupti-eius-optio.yak.example.com",
+                "url": "https://quas-architecto-labore-quo.yak.example.com",
                 "shareUrl": null,
                 "isDefault": true,
                 "needsRebuild": false
@@ -245,8 +249,8 @@
         "logs": [],
         "pollInterval": 2000
     },
-    "url": "/deployments/nzcsb2ph",
-    "version": "db4f9a26053727be33129224104db222",
+    "url": "/deployments/mv62xmjt",
+    "version": "cb0c3c1ebf7c5e098939aac776a8e1f4",
     "sharedProps": [
         "errors",
         "userActionRuns",

@@ -4,6 +4,7 @@ import { Building2, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { check } from '@/routes/repos/github-accounts';
 import type { AddableCatalog, GitHubAccount } from '@/types/repositories';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 
 const STATES: Record<GitHubAccount['state'], { label: string; dot: string }> = {
     connected: { label: 'Connected', dot: 'bg-ok' },
@@ -18,6 +19,8 @@ export function GitHubAccountsCard({ catalog }: { catalog: AddableCatalog }) {
     const isChecking = isSending || catalog.state === 'refreshing';
     // The main installation comes first and can be on a user account too; the person's own account is always the last.
     const personal = catalog.accounts.filter((account) => account.isPersonal).at(-1);
+
+    const entrance = useContentEntrance(catalog.state === 'loading');
 
     const checkAgain = () =>
         router.post(check.url(), {}, { preserveScroll: true, preserveState: true, onStart: () => setIsSending(true), onFinish: () => setIsSending(false) });
@@ -52,7 +55,7 @@ export function GitHubAccountsCard({ catalog }: { catalog: AddableCatalog }) {
                     </div>
                 </div>
             ) : (
-                <>
+                <div className={entrance}>
                     <ul>
                         {catalog.accounts.map((account) => (
                             <li key={account.login} className="flex items-center gap-3 border-t border-hair px-4 py-3" data-testid={`github-account-${account.login}`}>
@@ -101,7 +104,7 @@ export function GitHubAccountsCard({ catalog }: { catalog: AddableCatalog }) {
                             {isChecking ? 'Asking GitHub…' : 'Check again'}
                         </Button>
                     </div>
-                </>
+                </div>
             )}
         </section>
     );

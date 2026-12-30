@@ -220,6 +220,18 @@ test.describe('a large phone on its side', () => {
         await expect.poll(async () => (await boxOf(card)).y + (await boxOf(card)).height).toBeLessThanOrEqual(420.5);
     });
 
+    test('shows the project beside the title, so the header leaves room for the composer', async ({ yak, page }) => {
+        await yak.open('thread/phone/changes', (props) => {
+            props.project = { current: { id: 'prjct001', name: 'Checkout redesign with a long name', tone: 1, isClosed: false }, canMove: true, question: null, offer: null, lastMoveId: null, position: { index: 1, total: 3, previousId: null, nextId: 'thread02' } };
+        });
+
+        const [project, title, composer] = await Promise.all(['thread-project', 'thread-title', 'thread-composer'].map((id) => boxOf(page.getByTestId(id))));
+        expect(title.x).toBeGreaterThanOrEqual(project.x + project.width);
+        expect(title.y).toBeLessThan(project.y + project.height);
+        expect(title.width).toBeGreaterThan(80);
+        expect(composer.y + composer.height).toBeLessThanOrEqual(440.5);
+    });
+
     test('keeps the buttons of a question on the screen', async ({ yak, page }) => {
         await yak.open('thread/questions/clarification');
         const scroller = page.getByTestId('thread-conversation-scroller');

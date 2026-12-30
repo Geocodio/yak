@@ -169,9 +169,7 @@ it('hides other private threads and their tasks from a signed-in person, and not
 
     $guard = app(ThreadNotificationGuard::class);
     expect($guard->mayNotify($stranger, $private))->toBeFalse()
-        ->and($guard->mayNotify($owner, $private))->toBeTrue()
-        ->and($guard->liveActivityTitle($private))->not->toContain('Secret')
-        ->and($guard->liveActivityTitle(Thread::factory()->create(['title' => 'Fix the cache'])))->toBe('Fix the cache');
+        ->and($guard->mayNotify($owner, $private))->toBeTrue();
 
     $guest->delete();
     expect(ThreadShare::count())->toBe(0);

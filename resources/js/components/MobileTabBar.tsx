@@ -8,6 +8,7 @@ import { isReviewUrl, isThreadsSectionUrl, threadIdOfUrl } from '@/components/sh
 import { isActive, openMobileNav, openNewThread } from '@/components/Sidebar';
 import { useBadgeCount } from '@/components/shell/useThreadList';
 import { home, reviews } from '@/routes';
+import { index as projects } from '@/routes/projects';
 import type { SharedProps } from '@/types/shared';
 
 const SLOT = 'flex h-[52px] w-full cursor-pointer flex-col items-center justify-center gap-[3px] rounded-control text-[11px] leading-none font-medium select-none outline-offset-[-3px] [-webkit-tap-highlight-color:transparent]';
@@ -53,6 +54,8 @@ export function MobileTabBar() {
 
     const isThreads = isThreadsSectionUrl(url);
     const isReviews = isActive(url, reviews.url());
+    // The projects stand in the list of threads, so none of the tabs is the way to them.
+    const isMore = !isThreads && !isReviews && !isActive(url, projects.url());
     const tone = (isCurrent: boolean) => cn(SLOT, isCurrent ? 'text-accent-text' : 'text-muted');
     const goTo = (isCurrent: boolean) => (event: MouseEvent) => {
         if (isCurrent && scrollPageToTop()) {
@@ -76,8 +79,8 @@ export function MobileTabBar() {
                 <Link href={reviews.url()} {...link(isReviews)} data-testid="mobile-tab-reviews">
                     <SlotContent icon={ScanSearch} label="Reviews" isActive={isReviews} badge={props.reviewCount} badgeLabel="to review" badgeTestId="mobile-tab-reviews-badge" />
                 </Link>
-                <button type="button" onClick={openMobileNav} aria-haspopup="dialog" className={tone(!isThreads && !isReviews)} data-testid="mobile-nav-trigger">
-                    <SlotContent icon={MenuIcon} label="More" isActive={!isThreads && !isReviews} />
+                <button type="button" onClick={openMobileNav} aria-haspopup="dialog" className={tone(isMore)} data-testid="mobile-nav-trigger">
+                    <SlotContent icon={MenuIcon} label="More" isActive={isMore} />
                 </button>
             </div>
         </nav>

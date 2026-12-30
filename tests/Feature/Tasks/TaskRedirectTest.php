@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\TaskMode;
+use App\Enums\ThreadStatus;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -24,6 +25,22 @@ it('lands a numeric task id on the thread', function () {
     $task = YakTask::factory()->create(['thread_id' => $thread->id]);
 
     $this->get('/tasks/' . $task->id)->assertStatus(301)->assertRedirect(route('threads.show', $thread));
+});
+
+it('leads a widget only to an open thread, for its task and for the thread itself', function () {
+    $thread = Thread::factory()->create();
+    $task = YakTask::factory()->create(['thread_id' => $thread->id]);
+    $links = [route('tasks.show', [$task, 'if_open' => 1]), route('threads.show', [$thread, 'if_open' => 1])];
+
+    foreach ($links as $link) {
+        $this->get($link)->assertStatus(302)->assertRedirect(route('threads.show', $thread));
+    }
+
+    $thread->update(['status' => ThreadStatus::Closed]);
+
+    foreach ($links as $link) {
+        $this->get($link)->assertStatus(302)->assertRedirect(route('home'));
+    }
 });
 
 it('redirects a follow-up task to its message in the thread', function () {

@@ -1,6 +1,7 @@
 import { Checkbox } from '@geocodio/console-ui';
 import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
+import { Fold } from '@/components/Fold';
 
 type Props = {
     name: string;
@@ -29,7 +30,7 @@ export function ListParameter({ name, options, values, isCut, onChange }: Props)
                 <span className="truncate">{values.length === 0 ? `Choose ${name}` : values.join(', ')}</span>
                 <ChevronDown size={13} aria-hidden="true" className="shrink-0 text-muted" />
             </button>
-            {isOpen && (
+            <Fold isOpen={isOpen}>
                 <div role="group" aria-label={`Values of ${name}`} className="flex flex-col gap-1 rounded-chip border border-hair bg-panel p-2">
                     <input
                         type="search"
@@ -50,7 +51,7 @@ export function ListParameter({ name, options, values, isCut, onChange }: Props)
                     </div>
                     {isCut && <p className="text-[12px] text-muted">Only the first 5,000 values are listed.</p>}
                 </div>
-            )}
+            </Fold>
         </div>
     );
 }

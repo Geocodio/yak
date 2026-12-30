@@ -11,6 +11,7 @@ import { useRepositoryAccess } from '@/repositoryAccess/useRepositoryAccess';
 import { edit as editRepository } from '@/routes/repos';
 import { repositorySetup } from '@/routes/threads';
 import type { PickedTicket } from '@/types/linear';
+import type { ProjectRef } from '@/types/projects';
 import type { SharedProps } from '@/types/shared';
 import type { IdeaStart, NewThreadPageData, RepositorySetupState } from '@/types/threads';
 import { NO_REPOSITORY } from './RepositoryPicker';
@@ -41,6 +42,8 @@ type Props = Omit<NewThreadPageData, 'emailToYakAddress'> & {
     initialMode?: StartMode;
     /** A pull request the thread continues, picked where the composer opened from. */
     initialPullRequest?: { repo: string; number: number };
+    /** The project the composer opened for. */
+    initialProject?: ProjectRef;
     /** The repository the composer opened for; it wins over the saved draft's repository. */
     initialRepository?: string;
     /** The description is the text of this idea. */
