@@ -5,6 +5,7 @@ use App\Events\ThreadEventBroadcast;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
 use App\Models\User;
+use App\Services\Threads\ThreadEventPublisher;
 use App\Services\Threads\ThreadEventWindow;
 use Illuminate\Support\Facades\Event;
 use Tests\Support\InMemoryThreadEventWindow;
@@ -49,6 +50,27 @@ it('catches a reconnecting browser up once from the window and from the database
     $later = $this->getJson(route('threads.events.index', ['thread' => $thread, 'after' => 1]))->assertOk()->assertJsonPath('source', 'database');
 
     expect(array_column($later->json('events'), 'sequence'))->toBe([3, 4, 5]);
+});
+
+it('leaves out the events from before on, from the window and from the database', function () {
+    useThrowawayRedis();
+    Event::fake([ThreadEventBroadcast::class]);
+    $thread = Thread::factory()->create();
+    $publisher = app(ThreadEventPublisher::class);
+    $publisher->append($thread->id, 'entry', ['role' => 'user', 'text' => 'one']);
+    $publisher->append($thread->id, 'delta', ['blockKey' => 'a:0', 'kind' => 'text', 'text' => 'hi'], isStored: false);
+    $publisher->append($thread->id, 'entry', ['role' => 'user', 'text' => 'three']);
+    $this->actingAs(User::factory()->create());
+    $catchUp = fn () => $this->getJson(route('threads.events.index', ['thread' => $thread, 'after' => 0, 'before' => 3]))->assertOk();
+
+    $window = $catchUp()->assertJsonPath('source', 'window');
+    expect(array_column($window->json('events'), 'sequence'))->toBe([1, 2]);
+
+    $this->travel(11)->minutes();
+    $publisher->append($thread->id, 'entry', ['role' => 'user', 'text' => 'four']);
+
+    $database = $catchUp()->assertJsonPath('source', 'database');
+    expect(array_column($database->json('events'), 'sequence'))->toBe([1]);
 });
 
 it('clamps the range a browser asks for', function (string $query, int $first, int $count) {

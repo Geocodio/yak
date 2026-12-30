@@ -5,7 +5,7 @@ use Symfony\Component\Yaml\Yaml;
 
 $ansibleYaml = fn (string $path): array => Yaml::parseFile(base_path($path));
 
-$roleTask = fn (string $role, string $name): array => collect(Yaml::parseFile(base_path("ansible/roles/{$role}/tasks/main.yml")))->firstWhere('name', $name);
+$roleTask = fn (string $role, string $name): array => collect(Yaml::parseFile(base_path("ansible/roles/{$role}/tasks/main.yml")))->flatMap(fn (array $task): array => [$task, ...($task['block'] ?? [])])->firstWhere('name', $name);
 
 it('defines the broker and redis variables in group_vars', function () use ($ansibleYaml) {
     $vars = $ansibleYaml('ansible/group_vars/yak.yml');
@@ -134,7 +134,7 @@ it('gives the Yak container a fixed address on a dedicated egress network', func
 
 it('fails the deploy when the container does not reach the auth proxy from its yak-app address', function () use ($roleTask) {
     $check = $roleTask('yak-container', 'Assert the Yak container reaches the auth proxy from its yak-app address');
-    $names = collect(Yaml::parseFile(base_path('ansible/roles/yak-container/tasks/main.yml')))->pluck('name');
+    $names = collect(Yaml::parseFile(base_path('ansible/roles/yak-container/tasks/main.yml')))->flatMap(fn (array $task): array => [$task, ...($task['block'] ?? [])])->pluck('name');
 
     expect(json_encode($check))->toContain('ip -4 route get')->toContain('yak_container_address')
         ->and($names->search($check['name']))->toBeGreaterThan($names->search('Wait for Yak container health'));

@@ -16,7 +16,9 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\ThreadAccess;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function (): void {
@@ -108,6 +110,65 @@ test('one hidden repository hides the whole family of threads', function () {
     expect(seesThread($this->priya, $root))->toBeFalse()
         ->and(seesThread($this->priya, $child))->toBeFalse()
         ->and(seesThread($this->jane, $root))->toBeTrue();
+});
+
+test('one page looks for the hidden families once, however many of its queries leave them out', function () {
+    Thread::factory()->create(['repo' => 'acme/janes-notes', 'owner_user_id' => $this->jane->id]);
+    $this->actingAs($this->priya);
+    $searches = 0;
+    DB::listen(function (QueryExecuted $query) use (&$searches): void {
+        $searches += str_contains($query->sql, 'repository_root') ? 1 : 0;
+    });
+
+    foreach (range(1, 3) as $ignored) {
+        expect(Thread::query()->count())->toBe(0)->and(YakTask::query()->count())->toBe(0);
+    }
+
+    expect($searches)->toBe(1);
+});
+
+/** The changes load the row again: a model that was just created always counts as changed. */
+test('a change of a thread counts at once for a person whose hidden families were already looked up', function (Closure $change, bool $seesBefore) {
+    $open = Repository::factory()->create(['slug' => 'acme/api']);
+    letOpen($open, RepositoryPermission::Write, $this->jane, $this->priya);
+    $thread = Thread::factory()->create(['repo' => 'acme/api', 'owner_user_id' => $this->jane->id]);
+    $changes = $change($thread, $this->priya);
+    expect(seesThread($this->priya, $thread))->toBe($seesBefore);
+
+    $changes();
+
+    expect(seesThread($this->priya, $thread->refresh()))->toBe(! $seesBefore);
+})->with([
+    'another repository' => [fn (Thread $thread): Closure => fn () => $thread->fresh()->update(['repo' => 'acme/janes-notes']), true],
+    'a sub-thread with a hidden repository' => [function (Thread $thread): Closure {
+        $hidden = Thread::factory()->create(['repo' => 'acme/janes-notes', 'owner_user_id' => $thread->owner_user_id]);
+
+        return fn () => $hidden->fresh()->forceFill(['root_thread_id' => $thread->id])->save();
+    }, true],
+    'another owner' => [function (Thread $thread, User $priya): Closure {
+        $thread->update(['repo' => 'acme/gone']);
+
+        return fn () => $thread->fresh()->forceFill(['owner_user_id' => $priya->id])->save();
+    }, false],
+    'an extra repository that is removed' => [function (Thread $thread): Closure {
+        $extra = ThreadRepository::factory()->context()->create(['thread_id' => $thread->id, 'repo' => 'acme/janes-notes']);
+
+        return fn () => $extra->delete();
+    }, false],
+    'an extra repository that becomes another one' => [function (Thread $thread): Closure {
+        $extra = ThreadRepository::factory()->context()->create(['thread_id' => $thread->id, 'repo' => 'acme/janes-notes']);
+
+        return fn () => $extra->fresh()->update(['repo' => 'acme/api']);
+    }, false],
+]);
+
+test('a new thread in a hidden repository is hidden at once', function () {
+    $this->actingAs($this->priya);
+    expect(Thread::query()->count())->toBe(0);
+
+    Thread::factory()->create(['repo' => 'acme/janes-notes', 'owner_user_id' => $this->jane->id]);
+
+    expect(Thread::query()->count())->toBe(0);
 });
 
 test('the threads of a repository that Yak no longer has stay with their owner', function () {
