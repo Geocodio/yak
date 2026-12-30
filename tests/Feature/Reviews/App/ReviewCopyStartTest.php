@@ -15,6 +15,7 @@ use App\Services\Reviews\App\ReviewCopyOutput;
 use App\Services\Reviews\App\ReviewStartLimit;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Symfony\Component\Process\Exception\ProcessTimedOutException as SymfonyTimedOut;
@@ -170,7 +171,7 @@ test('no read starts in the middle of a line, where half a secret would pass', f
     expect(array_column($first['lines'], 'text'))->toBe(['$ make build', '[a very long line was left out]'])
         ->and(array_column(ReviewCopyOutput::read($this->copy, $first['cursor'])['lines'], 'text'))->toBe(['next'])
         // A cursor that a person wrote is not one of Yak's, so the read starts over.
-        ->and(ReviewCopyOutput::read($this->copy, "{$log->id}.1.70010")['lines'][0]['text'])->toBe('$ make build');
+        ->and(ReviewCopyOutput::read($this->copy, (string) json_encode([$this->copy->id, $log->id, $log->chunks()->min('id'), 70010, 0]))['lines'][0]['text'])->toBe('$ make build');
 });
 
 test('one person cannot take every start', function (): void {
@@ -235,4 +236,39 @@ test('a start that an earlier release queued holds its lock only as long as it c
     $lock = $job->middleware()[0];
 
     expect($lock->expiresAfter)->toBe(960);
+});
+
+test('a command near the end of the start gets only the time that is left', function (): void {
+    $this->freezeTime();
+    $limits = [];
+    $this->commandAnswers = ['docker compose up -d' => function (string $command, $process) use (&$limits) {
+        $limits[] = $process->timeout;
+
+        return Process::result('');
+    }];
+
+    app(DeploymentContainerManager::class)->start($this->copy, deadline: now()->getTimestamp() + 100);
+
+    expect($limits)->toBe([100]);
+});
+
+test('the sweep leaves a long start alone, and calls it lost only after its lock is gone', function (): void {
+    $this->copy->update(['status' => DeploymentStatus::Starting]);
+
+    $this->travel(50)->minutes();
+    app(ReviewCopies::class)->sweep();
+
+    expect($this->copy->refresh()->status)->toBe(DeploymentStatus::Starting);
+
+    $this->travel(ReviewStartLimit::LOST_SECONDS)->seconds();
+    app(ReviewCopies::class)->sweep();
+
+    expect($this->copy->refresh()->failure_reason)->toBe('The start of your copy was interrupted.');
+});
+
+test('an app that does not answer its health path in time is named', function (): void {
+    $this->repository->update(['preview_manifest' => [...$this->repository->preview_manifest, 'health_probe_path' => '/slow', 'health_probe_timeout_seconds' => 1]]);
+    Http::fake(['http://10.0.0.5:8000/slow' => Http::response('', 500)]);
+
+    expect(runReviewCopyJob($this->copy, 'start')->failure_reason)->toStartWith('The app did not answer at /slow within 1 seconds. The recipe sets this in health_probe_timeout_seconds.');
 });
