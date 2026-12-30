@@ -46,6 +46,9 @@ test('the tab shows who waits for the person and how much is open', () => {
 
     assert.deepEqual(mark, { person: sam, open: 3, kind: 'open' });
     assert.equal(tabMarkOf([view(status('ready', 'good'), [item('note')])]).kind, 'ready');
+    const merged = view(status('merged', 'good'), [item('open')], [{ state: 'open', source: 'yak', request: null, choice: null, reply: null }]);
+    merged.tab.feedback.isClosed = true;
+    assert.equal(tabMarkOf([merged]), null);
     assert.equal(tabMarkOf([view(status('failed', 'you'))]).kind, 'alert');
     assert.equal(tabMarkOf([view(status('needs_you', 'you', { reason: 'In another thread' }))]), null);
     assert.equal(tabMarkOf([view(status('reviewing', 'work'))]), null);

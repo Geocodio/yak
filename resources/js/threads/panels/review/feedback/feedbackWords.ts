@@ -152,11 +152,12 @@ export function yakDoneLine(items: ReviewTabItem[]): string {
 
 export type TabMark = { person: FeedbackAuthor | null; open: number; kind: 'open' | 'ready' | 'alert' };
 
-/** What the tab itself shows: who waits for the person, and how much is open on every pull request together. */
+/** What the tab itself shows: who waits for the person, and how much is open on every pull request that is not over. */
 export function tabMarkOf(views: ReviewView[]): TabMark | null {
-    const items = views.flatMap(({ tab }) => tab.feedback?.items ?? []);
+    const going = views.filter(({ tab }) => tab.feedback?.isClosed !== true);
+    const items = going.flatMap(({ tab }) => tab.feedback?.items ?? []);
     const person = items.find(waitsForPerson)?.author ?? null;
-    const open = items.filter(({ isOpen }) => isOpen).length + views.reduce((sum, view) => sum + yakOpen(yakItems(view, view.tab.items), view.status), 0);
+    const open = items.filter(({ isOpen }) => isOpen).length + going.reduce((sum, view) => sum + yakOpen(yakItems(view, view.tab.items), view.status), 0);
 
     if (open > 0) {
         return { person, open, kind: 'open' };

@@ -176,8 +176,12 @@ test('when GitHub does not answer, the tab says when it knew this', async ({ yak
     await yak.open('thread/feedback/failed');
     await openTab(page);
     await expect(page.getByTestId('feedback-load-failed')).toContainText('GitHub does not answer. This is what Yak knew at 9:05 AM.');
+    yak.answer('POST', SYNC, () => {
+        feedbackOf(yak.props).load = 'retrying';
+    });
     await page.getByTestId('feedback-retry').click();
     await yak.waitForSent('POST', SYNC);
+    await expect(page.getByRole('button', { name: 'Trying again' })).toBeDisabled();
     await expect(page.getByTestId('feedback-person-priya-shah')).toBeVisible();
 });
 
@@ -187,6 +191,21 @@ test('a merged pull request can be read, not changed', async ({ yak, page }) => 
     await page.getByTestId('feedback-filter-priya-shah').click();
     await expect(page.locator('[data-testid^="feedback-detail-"]')).toContainText('We could show the date of the invite as well');
     await expect(page.locator('[data-testid^="feedback-detail-"]').getByRole('button')).toHaveCount(0);
+    await expect(page.getByTestId('feedback-tab-badge')).toHaveCount(0);
+    await expect(page.getByTestId('feedback-filter-all')).toHaveText('All');
+});
+
+test('a thread that does not own the pull request shows what people said and answers nobody', async ({ yak, page }) => {
+    await yak.open('thread/feedback/question', (props) => {
+        props.reviews.pullRequests[0].isPrimary = false;
+    });
+    await openTab(page);
+
+    const detail = page.locator('[data-testid^="feedback-detail-"]');
+    await expect(detail).toContainText('The usage page leaves them out');
+    await expect(detail.getByRole('button')).toHaveCount(0);
+    await expect(page.locator('[data-testid^="feedback-reply-text-"]')).toHaveCount(0);
+    await expect(page.getByTestId('review-status-action')).toHaveCount(0);
 });
 
 test('a review is one entry of the conversation that opens the tab on what waits', async ({ yak, page }) => {

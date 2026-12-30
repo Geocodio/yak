@@ -146,7 +146,7 @@ function HeadlineButton({ threadId, view, headline, label, canAsk, actions, onSe
 }
 
 /** One sentence that says where the pull request stands, with at most one button. What a person waits for comes before what Yak does. */
-function Hero({ threadId, view, canAct, canDrive, actions, onSelect }: { threadId: string; view: ReviewView; canAct: boolean; canDrive: boolean; actions: FeedbackActions; onSelect: (key: string) => void }) {
+function Hero({ threadId, view, canAct, canGiveFeedback, canDrive, actions, onSelect }: { threadId: string; view: ReviewView; canAct: boolean; /** Whether the thread owns the pull request, so it can answer people. */ canGiveFeedback: boolean; canDrive: boolean; actions: FeedbackActions; onSelect: (key: string) => void }) {
     const [refusal, setRefusal] = useState<string | null>(null);
     const { feedback, checks } = view.tab;
     const headline = feedback?.headline ?? null;
@@ -182,7 +182,7 @@ function Hero({ threadId, view, canAct, canDrive, actions, onSelect }: { threadI
                 <div className="ml-auto flex flex-wrap items-center justify-end gap-1 empty:hidden @max-[640px]:w-full @max-[640px]:[&>*]:flex-1 @max-[640px]:[&>*]:justify-center">
                     {about === null || headline === null ? (
                         <StatusButton threadId={threadId} view={view} isPrimary={view.status.key !== 'reply'} onSelect={onSelect} onRefusal={setRefusal} testId="review-status-action" className="max-sm:h-11" />
-                    ) : (
+                    ) : canGiveFeedback && (
                         <HeadlineButton threadId={threadId} view={view} headline={headline} label={about.button} canAsk={asked?.askAgain?.status !== 'pending'} actions={actions} onSelect={onSelect} onRefusal={setRefusal} />
                     )}
                 </div>
@@ -423,7 +423,7 @@ export function ReviewPanel(props: PanelProps) {
     }, [arrival, isMeasured]);
 
     // Nothing was read from GitHub yet: ask for it once, for each pull request.
-    const waitsForRead = feedback?.load === 'loading' && canDrive ? shownUrl : null;
+    const waitsForRead = feedback?.load === 'loading' && canDrive && view?.review.isPrimary === true ? shownUrl : null;
     useEffect(() => {
         if (waitsForRead !== null) {
             void actions.sync();
@@ -456,6 +456,9 @@ export function ReviewPanel(props: PanelProps) {
     }
 
     const canAct = canDrive && view.review.pullRequest.state === 'open';
+    // Another thread owns this pull request: people are answered there.
+    const canGiveFeedback = canAct && view.review.isPrimary;
+    const isOver = feedback?.isClosed === true;
     const questions = reviews.address?.questions ?? null;
     const stepIdOf = (key: string | null): string | null => {
         const item = all.find((candidate) => candidate.key === key);
@@ -499,21 +502,21 @@ export function ReviewPanel(props: PanelProps) {
     const people = feedback?.people ?? [];
     const isShown = (name: string) => filter === 'all' || filter === name;
     const showsChecks = checks !== null && (filter === 'ci' || (filter === 'all' && view.tab.checks.state === 'failed' && !['status', 'closed'].includes(feedback?.headline.kind ?? 'status')));
-    const context: FeedbackItemContext | null = feedback === undefined ? null : { threadId: thread.id, actions, canAct, canSendAsPerson: feedback.canSendAsPerson, connectGitHubUrl: feedback.connectGitHubUrl, items: said, planOf: (key) => all.find((item) => item.key === key), renderQuestion: (key) => question(key) ?? (() => { const plan = all.find((item) => item.key === key); return plan === undefined ? null : itemDetail(plan); })(), reviewUrl: feedback.reviewPageUrl };
+    const context: FeedbackItemContext | null = feedback === undefined ? null : { threadId: thread.id, actions, canAct: canGiveFeedback, canSendAsPerson: feedback.canSendAsPerson, connectGitHubUrl: feedback.connectGitHubUrl, items: said, planOf: (key) => all.find((item) => item.key === key), renderQuestion: (key) => question(key) ?? (() => { const plan = all.find((item) => item.key === key); return plan === undefined ? null : itemDetail(plan); })(), reviewUrl: feedback.reviewPageUrl };
 
     return (
         <section ref={ref} className="@container flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-app" aria-label="Feedback" data-testid="review-tab" data-status={view.status.key}>
             <ListKeys isOn={activeDockId === 'review'} listRef={listRef} />
             {views.length > 1 && <PullRequestSwitcher views={views} current={view} onSelect={setUrl} />}
-            <Hero key={shownUrl} threadId={thread.id} view={view} canAct={canAct} canDrive={canDrive} actions={actions} onSelect={select} />
-            {feedback !== undefined && <LoadNote feedback={feedback} actions={actions} canAct={canDrive} />}
+            <Hero key={shownUrl} threadId={thread.id} view={view} canAct={canAct} canGiveFeedback={canGiveFeedback} canDrive={canDrive} actions={actions} onSelect={select} />
+            {feedback !== undefined && <LoadNote feedback={feedback} actions={actions} canAct={canDrive && view.review.isPrimary} />}
             <FeedbackFilters
                 active={filter}
                 onPick={(name) => setPicked({ url: shownUrl, filter: name })}
                 filters={[
-                    { name: 'all', label: 'All', open: said.filter(({ isOpen }) => isOpen).length + yakIsOpen },
-                    ...people.map((person) => ({ name: person.author.login, label: person.author.isViewer ? 'You' : person.author.name, person: person.author, open: said.filter(({ author, isOpen }) => isOpen && author.login === person.author.login).length, isDone: person.verdict === 'approved' || !person.isAsked })),
-                    { name: 'yak', label: 'Yak', isYak: true, open: yakIsOpen, isDone: ['ready', 'reviewed'].includes(view.status.key) || items.length > 0, isWorking: view.status.key === 'reviewing' },
+                    { name: 'all', label: 'All', open: isOver ? 0 : said.filter(({ isOpen }) => isOpen).length + yakIsOpen },
+                    ...people.map((person) => ({ name: person.author.login, label: person.author.isViewer ? 'You' : person.author.name, person: person.author, open: isOver ? 0 : said.filter(({ author, isOpen }) => isOpen && author.login === person.author.login).length, isDone: person.verdict === 'approved' || !person.isAsked })),
+                    { name: 'yak', label: 'Yak', isYak: true, open: isOver ? 0 : yakIsOpen, isDone: ['ready', 'reviewed'].includes(view.status.key) || items.length > 0, isWorking: view.status.key === 'reviewing' },
                     ...(checks === null ? [] : [{ name: 'ci', label: 'CI', open: view.tab.checks.state === 'failed' ? Math.max(1, view.tab.checks.total - view.tab.checks.passed) : 0, isDone: view.tab.checks.state === 'passed', isWorking: view.tab.checks.state === 'running' }]),
                 ]}
             />
