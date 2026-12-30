@@ -56,16 +56,27 @@ class FeedbackNotices
                 || array_any($subject['comments'], fn (array $comment): bool => $comment['reviewId'] === $review->github_review_id && ! $comment['isOwnReply']));
 
             // GitHub makes a review of every answer, also of the ones that went out from here.
-            if ($said->isNotEmpty() || $review->state !== 'commented') {
+            if (! $said->contains(self::isUnread(...)) && ($said->isNotEmpty() || $review->state !== 'commented')) {
                 $this->tell($row, $thread, "review-{$review->id}", $review->author_login, $review->state, array_values($said->all()));
             }
         }
 
         foreach ($subjects->where('kind', ReviewAddressItem::KIND_TEAMMATE_COMMENT) as $subject) {
-            if ($subject['row']->created_at?->greaterThanOrEqualTo($stored) === true && $subject['at']?->greaterThan(now()->subHours(self::NEWS_HOURS)) === true) {
+            if (! self::isUnread($subject) && $subject['row']->created_at?->greaterThanOrEqualTo($stored) === true && $subject['at']?->greaterThan(now()->subHours(self::NEWS_HOURS)) === true) {
                 $this->tell($row, $thread, "comment-{$subject['row']->id}", $subject['author'], 'commented', [$subject]);
             }
         }
+    }
+
+    /**
+     * Whether another sync stored it while this one was read. The reading of that sync tells about it, once it is known what
+     * it asks.
+     *
+     * @param  FeedbackSubject  $subject
+     */
+    private static function isUnread(array $subject): bool
+    {
+        return $subject['isPermitted'] && ! $subject['isResolved'] && $subject['intent'] === null;
     }
 
     /**

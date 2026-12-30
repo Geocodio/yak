@@ -589,6 +589,39 @@ it('sends one notification for a review, however many comments, and none for his
     expect($said)->toBe([[PushEvent::PullRequest, 'Sam asked for changes on #214.', ['Jane Cooper']]]);
 });
 
+it('tells about a comment that arrives during a reading only after it was read itself', function (): void {
+    Queue::fake();
+    $said = [];
+    $this->mock(ThreadPush::class)->shouldReceive('send')->andReturnUsing(function (PushEvent $event, $thread, iterable $people, string $body) use (&$said): int {
+        $said[] = [$event, $body];
+
+        return 1;
+    });
+    $values = ['pr_url' => FEEDBACK_URL, 'repo' => 'acme/app', 'pr_number' => 214, 'author_permitted' => true, 'intent' => null, 'read_hash' => null];
+    PrTeammateComment::factory()->create([...$values, 'author_login' => 'sam', 'author_github_id' => 2, 'body' => 'Nice', 'commented_at' => now()]);
+    $isFirst = true;
+    FeedbackReading::fake(function (string $prompt) use (&$isFirst, $values): array {
+        preg_match_all('/\[((?:comment|review):\d+)\]/', $prompt, $keys);
+
+        if ($isFirst) {
+            $isFirst = false;
+            PrTeammateComment::factory()->create([...$values, 'author_login' => 'kim', 'author_github_id' => 3, 'body' => 'Why?', 'commented_at' => now()]);
+            PrTeammateReview::factory()->create([...$values, 'author_login' => 'kim', 'author_github_id' => 3, 'state' => 'commented', 'body' => 'And why here?', 'submitted_at' => now()]);
+
+            return ['comments' => [['id' => $keys[1][0], 'intent' => 'note']], 'disagreements' => []];
+        }
+
+        return ['comments' => array_map(fn (string $key): array => ['id' => $key, 'intent' => 'unclear'], $keys[1]), 'disagreements' => []];
+    });
+    $read = fn () => app()->call([new ReadPullRequestFeedbackJob(FEEDBACK_URL, 'acme/app', now()->subMinute()->getTimestamp(), true, false), 'handle']);
+
+    $read();
+    expect($said)->toBe([[PushEvent::PullRequest, 'Sam commented on #214.']]);
+
+    $read();
+    expect(array_slice($said, 1))->toBe([[PushEvent::NeedsYou, 'Kim asks you something on #214.'], [PushEvent::NeedsYou, 'Kim asks you something on #214.']]);
+});
+
 it('says in the thread list who waits, with their picture', function (): void {
     $comment = saidOnLine('sam', 2, 'Tabs?', FeedbackIntent::Unclear);
     $row = fn (User $viewer): array => collect(ThreadList::for($viewer)['groups'] ?? [])->flatten(1)->firstWhere('id', $this->thread->public_id) ?? ThreadList::for($viewer)['threads'][0];
