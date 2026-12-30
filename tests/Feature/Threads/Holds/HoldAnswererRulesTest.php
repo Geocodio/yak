@@ -271,11 +271,11 @@ it('reads who may answer a list of waiting threads with the same number of queri
 it('asks GitHub in the background for everyone whose access decides the rule', function () {
     $sam = holdRewritePerson($this, 'Sam Rivera', 702);
     $lee = holdRewritePerson($this, 'Lee Chen', 703);
-    $kept = holdRewritePerson($this, 'Kim Park', 704);
+    $kept = holdRewritePerson($this, 'Kim Park', 704, 'write');
     $unlinked = User::factory()->create(['github_id' => null]);
     $thread = holdRewritePrivate($this, $sam, $unlinked);
     $thread->participants()->create(['user_id' => $lee->id, 'position' => 1, 'first_acted_at' => now()]);
-    StepHold::factory()->create(['thread_id' => $thread->id, 'answerable_by' => 'pending', 'answerer_ids' => [$kept->id]]);
+    $pending = StepHold::factory()->create(['thread_id' => $thread->id, 'answerable_by' => 'pending', 'answerer_ids' => [$kept->id]]);
     $asked = [];
     $access = $this->mock(GitHubWriteAccess::class);
     $access->shouldReceive('refresh')->andReturnUsing(function (Repository $repository, User $person, int $seconds) use (&$asked) {
@@ -287,7 +287,8 @@ it('asks GitHub in the background for everyone whose access decides the rule', f
     (new RefreshHoldAnswerersJob($thread->id))->handle($access);
 
     expect($asked)->toHaveKeys(['Dana Scully', 'Sam Rivera', 'Lee Chen', 'Kim Park'])
-        ->and(array_unique(array_values($asked)))->toBe([RefreshHoldAnswerersJob::REFRESH_AFTER_SECONDS]);
+        ->and(array_unique(array_values($asked)))->toBe([RefreshHoldAnswerersJob::REFRESH_AFTER_SECONDS])
+        ->and($pending->refresh()->answerable_by)->toBe('writers');
 });
 
 it('reads access while a step is open, its answer is on the way or the settings check stopped the thread', function (string $state, bool $reads) {
