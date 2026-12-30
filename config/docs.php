@@ -108,6 +108,14 @@ return [
         'prompting.mcp' => 'prompting/#mcp-servers',
         'connections' => 'connections/',
 
+        // Datasets
+        'datasets' => 'datasets/',
+        'datasets.set-up' => 'datasets/#set-up-a-dataset',
+        'datasets.approve' => 'datasets/#approve-a-dataset',
+        'datasets.failed' => 'datasets/#when-a-download-fails',
+        'datasets.logins' => 'datasets/#logins',
+        'datasets.status' => 'datasets/#what-each-status-means',
+
         // Troubleshooting
         'troubleshooting' => 'troubleshooting/',
         'troubleshooting.stuck' => 'troubleshooting/#a-task-is-stuck-in-running',

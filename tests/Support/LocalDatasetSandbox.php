@@ -102,7 +102,7 @@ class LocalDatasetSandbox extends DatasetSandbox
         return $config->isCommand() ? str_repeat('a', 40) : null;
     }
 
-    public function start(Dataset $dataset, DatasetConfig $config, array $versions): void
+    public function start(Dataset $dataset, DatasetConfig $config, DatasetSecrets $secrets, array $versions): void
     {
         if ($this->process !== null) {
             return;

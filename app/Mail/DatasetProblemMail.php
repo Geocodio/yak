@@ -9,7 +9,7 @@ use Illuminate\Mail\Mailables\Envelope;
  */
 class DatasetProblemMail extends NoticeMail
 {
-    public function __construct(public string $repositoryName, public string $lastLine, public string $repositorySlug, public string $pause = '') {}
+    public function __construct(public string $repositoryName, public string $lastLine, public string $datasetUrl, public string $pause = '') {}
 
     public function envelope(): Envelope
     {
@@ -22,8 +22,8 @@ class DatasetProblemMail extends NoticeMail
             'tone' => 'warn',
             'badge' => 'Data problem',
             'title' => "The data of {$this->repositoryName} does not download",
-            'sentence' => ($this->pause === '' ? '' : "{$this->pause} ") . "Sandboxes keep the data they have. Retry on the server with: php artisan yak:dataset-fetch {$this->repositorySlug}",
-            'buttons' => [],
+            'sentence' => ($this->pause === '' ? '' : "{$this->pause} ") . 'Sandboxes keep the data they have.',
+            'buttons' => ['Open the dataset' => $this->datasetUrl],
             'sections' => $this->lastLine === '' ? [] : ['Last line of output' => $this->lastLine],
             'footer' => 'You get this because you are an admin of this Yak.',
         ];

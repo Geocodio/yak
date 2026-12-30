@@ -45,8 +45,17 @@ final readonly class DatasetConfig
 
     public static function fromRepository(Repository $repository): ?self
     {
-        $data = app(RepositoryConfig::class)->snapshot($repository)->data('config.yml');
+        return self::fromFile(app(RepositoryConfig::class)->snapshot($repository)->data('config.yml'));
+    }
 
+    /** From the config that Yak read last; never calls GitHub. */
+    public static function fromStorage(Repository $repository): ?self
+    {
+        return self::fromFile(app(RepositoryConfig::class)->fromStorage($repository)->data('config.yml'));
+    }
+
+    private static function fromFile(mixed $data): ?self
+    {
         if (! is_array($data) || ! is_array($data['data'] ?? null)) {
             return null;
         }
