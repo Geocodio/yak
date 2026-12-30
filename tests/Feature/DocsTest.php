@@ -4,19 +4,19 @@ use App\Support\Docs;
 
 it('resolves known anchors to absolute URLs', function () {
     expect(Docs::url('channels.slack'))
-        ->toBe('https://geocodio.github.io/yak/channels/#slack-optional');
+        ->toBe('https://geocodio.github.io/yak/docs/channels/#slack-optional');
 
     expect(Docs::url('architecture.core-loop'))
-        ->toBe('https://geocodio.github.io/yak/architecture/#the-life-of-a-turn');
+        ->toBe('https://geocodio.github.io/yak/docs/architecture/#the-life-of-a-turn');
 });
 
 it('resolves the home anchor to the docs base URL', function () {
-    expect(Docs::url('home'))->toBe('https://geocodio.github.io/yak/');
-    expect(Docs::url())->toBe('https://geocodio.github.io/yak/');
+    expect(Docs::url('home'))->toBe('https://geocodio.github.io/yak/docs/');
+    expect(Docs::url())->toBe('https://geocodio.github.io/yak/docs/');
 });
 
 it('falls back to the base URL for unknown anchors', function () {
-    expect(Docs::url('does.not.exist'))->toBe('https://geocodio.github.io/yak/');
+    expect(Docs::url('does.not.exist'))->toBe('https://geocodio.github.io/yak/docs/');
 });
 
 it('resolves the repositories PR review anchor', function () {

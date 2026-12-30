@@ -42,7 +42,7 @@ test('in the local environment a guest goes to the dev sign-in and comes back to
 
 test('outside the local environment a guest still goes to the login page', function () {
     $this->get('/settings/claude-accounts')->assertRedirect(route('login'));
-    $this->get('/')->assertOk();
+    $this->get('/')->assertRedirect(route('login'));
 });
 
 test('in the local environment redirects keep the https scheme a preview proxy forwards', function () {
