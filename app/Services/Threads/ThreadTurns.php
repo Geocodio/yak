@@ -641,7 +641,7 @@ class ThreadTurns
         $stager = new TaskAttachmentStager(ThreadShell::for($thread));
 
         // The prompt names files that were copied into the sandbox before the turn. A sandbox that was given up since took them along.
-        if (max([0, ...array_values($thread->left_sandbox_servers ?? [])]) >= $run->created_at->getTimestamp()) {
+        if (max([0, ...array_values($thread->left_sandbox_servers ?? [])]) >= $run->created_at?->getTimestamp()) {
             $named = TaskAttachmentStager::attachmentsNamedIn($prompt);
             $named === [] || $stager->stage((string) $thread->sandbox_container, TaskAttachment::query()->whereKey($named)->whereHas('task', fn (Builder $tasks) => $tasks->withoutGlobalScopes()->where('thread_id', $thread->id))->get()->all());
         }
