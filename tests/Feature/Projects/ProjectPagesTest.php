@@ -3,6 +3,7 @@
 use App\Enums\GitHubVisibility;
 use App\Enums\RepositoryPermission;
 use App\Enums\ThreadListFilter;
+use App\Exceptions\ThreadActionRefused;
 use App\Http\Resources\Projects\ProjectPageData;
 use App\Jobs\Projects\DeliverProjectFilesJob;
 use App\Models\Artifact;
@@ -24,6 +25,7 @@ use App\Services\Remote\RemoteRead;
 use App\Services\Threads\ThreadList;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
@@ -159,10 +161,14 @@ it('names the files that stay with the thread when it becomes a project', functi
         Artifact::factory()->create(['yak_task_id' => $task->id, 'filename' => $name, 'role' => Artifact::SHARED_ROLE, 'disk_path' => "1/shared/{$name}"]);
     }
 
+    Exceptions::fake();
+
     $this->post(route('threads.project.make', $thread), ['name' => 'Passkeys'])
         ->assertSessionHas('success', 'Passkeys is a project now. These files stay in the thread only: report.pdf and pages.zip.');
 
     expect($thread->refresh()->project->files()->pluck('name')->all())->toBe(['plan.md']);
+    // The refusal has the name of the file, and that name can hold the key.
+    Exceptions::assertNotReported(ThreadActionRefused::class);
 });
 
 it('moves a thread by hand and says when somebody was faster', function (): void {

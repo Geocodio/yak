@@ -24,6 +24,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * The project of one thread: a person moves it, takes the move back, or answers whether their private thread may move.
@@ -72,7 +73,8 @@ class ThreadProjectController extends Controller
 
             foreach (Artifact::query()->shared()->whereIn('yak_task_id', $root->tasks()->withoutGlobalScopes()->select('id'))->orderBy('id')->get()->keyBy('filename') as $artifact) {
                 // A file that cannot be copied stays with the thread; the project exists either way.
-                if (rescue(fn () => $files->give($root, $artifact, by: $user, isQuiet: true)) === null) {
+                // A refusal is not logged: it has the name of the file, and that name can hold a key.
+                if (rescue(fn () => $files->give($root, $artifact, by: $user, isQuiet: true), report: fn (Throwable $exception): bool => ! $exception instanceof ThreadActionRefused) === null) {
                     $left[] = $artifact->filename;
                 }
             }
