@@ -11,7 +11,7 @@
 <p align="center">
   <a href="LICENSE">MIT License</a> &middot;
   <a href="CONTRIBUTING.md">Contributing</a> &middot;
-  <a href="https://geocodio.github.io/yak/">Documentation</a>
+  <a href="https://geocodio.github.io/yak/docs/">Documentation</a>
 </p>
 
 ---
@@ -34,7 +34,7 @@
 
 ## Quick Start
 
-See the [Setup Guide](https://geocodio.github.io/yak/setup/) for provisioning a fresh server with Ansible, or the [Development Guide](https://geocodio.github.io/yak/development/) for running Yak locally.
+See the [Setup Guide](https://geocodio.github.io/yak/docs/setup/) for provisioning a fresh server with Ansible, or the [Development Guide](https://geocodio.github.io/yak/docs/development/) for running Yak locally.
 
 ## Channel Support
 
@@ -56,29 +56,29 @@ See the [Setup Guide](https://geocodio.github.io/yak/setup/) for provisioning a 
 
 ## Documentation
 
-Full documentation is hosted at **[geocodio.github.io/yak](https://geocodio.github.io/yak/)**.
+Full documentation is hosted at **[geocodio.github.io/yak/docs](https://geocodio.github.io/yak/docs/)**.
 
-- [Concepts](https://geocodio.github.io/yak/concepts/)
-- [Threads](https://geocodio.github.io/yak/threads/)
-- [Multi-repo threads](https://geocodio.github.io/yak/multi-repo/)
-- [Sub-threads](https://geocodio.github.io/yak/sub-threads/)
-- [Previews](https://geocodio.github.io/yak/previews/)
-- [Teleport](https://geocodio.github.io/yak/teleport/)
-- [SSH and terminal](https://geocodio.github.io/yak/ssh/)
-- [yak CLI](https://geocodio.github.io/yak/cli/)
-- [Claude accounts](https://geocodio.github.io/yak/claude-accounts/)
-- [Notifications](https://geocodio.github.io/yak/notifications/)
-- [PR Review](https://geocodio.github.io/yak/pr-review/)
-- [Channels](https://geocodio.github.io/yak/channels/)
-- [Repositories](https://geocodio.github.io/yak/repositories/)
-- [Repository config](https://geocodio.github.io/yak/repo-config/)
-- [Prompting](https://geocodio.github.io/yak/prompting/)
-- [Setup](https://geocodio.github.io/yak/setup/)
-- [Upgrading to threads](https://geocodio.github.io/yak/upgrading/)
-- [Operations](https://geocodio.github.io/yak/operations/)
-- [Architecture](https://geocodio.github.io/yak/architecture/)
-- [Troubleshooting](https://geocodio.github.io/yak/troubleshooting/)
-- [Development](https://geocodio.github.io/yak/development/)
+- [Concepts](https://geocodio.github.io/yak/docs/concepts/)
+- [Threads](https://geocodio.github.io/yak/docs/threads/)
+- [Multi-repo threads](https://geocodio.github.io/yak/docs/multi-repo/)
+- [Sub-threads](https://geocodio.github.io/yak/docs/sub-threads/)
+- [Previews](https://geocodio.github.io/yak/docs/previews/)
+- [Teleport](https://geocodio.github.io/yak/docs/teleport/)
+- [SSH and terminal](https://geocodio.github.io/yak/docs/ssh/)
+- [yak CLI](https://geocodio.github.io/yak/docs/cli/)
+- [Claude accounts](https://geocodio.github.io/yak/docs/claude-accounts/)
+- [Notifications](https://geocodio.github.io/yak/docs/notifications/)
+- [PR Review](https://geocodio.github.io/yak/docs/pr-review/)
+- [Channels](https://geocodio.github.io/yak/docs/channels/)
+- [Repositories](https://geocodio.github.io/yak/docs/repositories/)
+- [Repository config](https://geocodio.github.io/yak/docs/repo-config/)
+- [Prompting](https://geocodio.github.io/yak/docs/prompting/)
+- [Setup](https://geocodio.github.io/yak/docs/setup/)
+- [Upgrading to threads](https://geocodio.github.io/yak/docs/upgrading/)
+- [Operations](https://geocodio.github.io/yak/docs/operations/)
+- [Architecture](https://geocodio.github.io/yak/docs/architecture/)
+- [Troubleshooting](https://geocodio.github.io/yak/docs/troubleshooting/)
+- [Development](https://geocodio.github.io/yak/docs/development/)
 
 ## Contributing
 

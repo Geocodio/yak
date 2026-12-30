@@ -191,3 +191,20 @@ test.describe("What's new on a phone", () => {
         await expect(page.getByRole('heading', { level: 1 })).toHaveText("What's new in Yak");
     });
 });
+
+test.describe("What's new on an unfolded phone on its side", () => {
+    test.use({ viewport: { width: 951, height: 669 } });
+
+    test('puts the date above the cards when the thread list leaves little room', async ({ yak, page }) => {
+        await yak.open('changelog');
+        await expect(page.getByTestId('sidebar')).toBeVisible();
+
+        const day = page.getByTestId('changelog-day').first();
+        const date = await day.getByRole('heading', { level: 2 }).boundingBox();
+        const card = await day.getByTestId('changelog-feature').first().boundingBox();
+        const room = await page.getByTestId('changelog-page').boundingBox();
+
+        expect(card!.y).toBeGreaterThanOrEqual(date!.y + date!.height);
+        expect(card!.width).toBeGreaterThan(room!.width * 0.9);
+    });
+});

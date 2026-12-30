@@ -16,7 +16,7 @@ return [
     |
     */
 
-    'base_url' => rtrim((string) env('YAK_DOCS_URL', 'https://geocodio.github.io/yak/'), '/') . '/',
+    'base_url' => rtrim((string) env('YAK_DOCS_URL', 'https://geocodio.github.io/yak/docs/'), '/') . '/',
 
     /*
     |--------------------------------------------------------------------------

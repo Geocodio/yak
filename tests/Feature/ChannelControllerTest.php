@@ -80,9 +80,9 @@ test('optional channels are marked "Not connected" when their env vars are blank
 test('each row exposes a docs URL pointing to the hosted docs', function () {
     $this->get(route('channels'))
         ->assertInertia(fn (Assert $page) => $page
-            ->where('channels.0.docsUrl', 'https://geocodio.github.io/yak/channels/#github-required')
-            ->where('channels.1.docsUrl', 'https://geocodio.github.io/yak/channels/#slack-optional')
-            ->where('channels.2.docsUrl', 'https://geocodio.github.io/yak/channels/#linear-optional'));
+            ->where('channels.0.docsUrl', 'https://geocodio.github.io/yak/docs/channels/#github-required')
+            ->where('channels.1.docsUrl', 'https://geocodio.github.io/yak/docs/channels/#slack-optional')
+            ->where('channels.2.docsUrl', 'https://geocodio.github.io/yak/docs/channels/#linear-optional'));
 });
 
 test('requires authentication', function () {

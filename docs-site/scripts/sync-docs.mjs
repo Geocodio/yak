@@ -9,7 +9,7 @@
  *
  * The source files in ../docs stay pristine so GitHub's markdown viewer
  * renders them cleanly. Starlight reads the transformed copies from
- * src/content/docs/.
+ * src/content/docs/docs/.
  */
 
 import { readdirSync, readFileSync, writeFileSync, copyFileSync, cpSync, mkdirSync, rmSync, existsSync } from 'node:fs';
@@ -20,14 +20,16 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 const SOURCE_DIR = resolve(__dirname, '../../docs');
-const TARGET_DIR = resolve(__dirname, '../src/content/docs');
+const CONTENT_DIR = resolve(__dirname, '../src/content/docs');
+// The inner docs/ puts every page under /yak/docs/.
+const TARGET_DIR = join(CONTENT_DIR, 'docs');
 const SCHEMAS_DIR = resolve(__dirname, '../../schemas');
 const SCHEMAS_TARGET_DIR = resolve(__dirname, '../public/schemas');
 
-// Must match `base` in astro.config.mjs. Internal `<a href>` in Markdown
+// `base` in astro.config.mjs plus the docs/ folder of TARGET_DIR. Internal `<a href>` in Markdown
 // is NOT auto-prefixed with Astro's base, so links must be written with
 // the prefix baked in. Kept here as a single source of truth for the sync.
-const SITE_BASE = '/yak';
+const DOCS_BASE = '/yak/docs';
 
 // Every published page. A file that is not listed here is skipped. The sidebar
 // in astro.config.mjs lists the same slugs and decides grouping and order.
@@ -63,7 +65,7 @@ const PAGES = [
   { file: "development.md", title: "Development", description: "Local setup, tests, code style, adding a channel and working on the docs.", group: "contributing", order: 1 },
 ];
 
-// Exclude the GitHub-facing folder index. Starlight has its own homepage.
+// Exclude the GitHub-facing folder index. The site has its own docs front page.
 // Kept out of the site on purpose: the docs index, and the contract for the client apps.
 const EXCLUDED = new Set(['README.md', 'api-changelog.md']);
 
@@ -95,11 +97,11 @@ function buildFrontmatter(page) {
 }
 
 function rewriteRelativeLinks(content) {
-  // Convert [text](other.md) to [text](/yak/other/) for Starlight's routing.
+  // Convert [text](other.md) to [text](/yak/docs/other/) for Starlight's routing.
   // Only applies to bare .md filenames — leave anchors and full URLs alone.
   return content.replace(
     /\[([^\]]+)\]\(([a-z0-9-]+)\.md(#[a-z0-9-]+)?\)/gi,
-    (_, text, slug, anchor) => `[${text}](${SITE_BASE}/${slug}/${anchor ?? ''})`,
+    (_, text, slug, anchor) => `[${text}](${DOCS_BASE}/${slug}/${anchor ?? ''})`,
   );
 }
 
@@ -110,8 +112,8 @@ function main() {
   }
 
   // Nuke and recreate the target dir so stale files are cleaned up.
-  if (existsSync(TARGET_DIR)) {
-    rmSync(TARGET_DIR, { recursive: true, force: true });
+  if (existsSync(CONTENT_DIR)) {
+    rmSync(CONTENT_DIR, { recursive: true, force: true });
   }
   mkdirSync(TARGET_DIR, { recursive: true });
 
@@ -147,7 +149,7 @@ function main() {
     console.log(`  ✓ ${filename}`);
   }
 
-  // Copy static Starlight-only pages (homepage, 404). These are maintained
+  // Copy static Starlight-only pages (the docs front page). These are maintained
   // in docs-static/ because they aren't part of the /docs folder — they
   // only exist on the hosted site.
   const staticDir = resolve(__dirname, '../src/content/docs-static');
