@@ -2,6 +2,7 @@
 
 use App\Channels\GitHub\AppService;
 use App\Enums\ThreadVisibility;
+use App\Models\Thread;
 use App\Models\ThreadDiff;
 use App\Models\ThreadDiffFile;
 use App\Models\User;
@@ -12,6 +13,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Once;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\VisibilityRoutes;
@@ -22,6 +24,9 @@ const ACCESS_SWEEP_CHUNK = 8;
 
 /** Routes that look the thread up past the visibility scope and then ask who may see it, so a hidden one costs more queries. */
 const ACCESS_SWEEP_LOOKS_UP_FIRST = ['threads.terminal-sessions.store', 'pr-reviews.for-pr', 'deployments.auth-bounce'];
+
+/** @var array<string, int> routes that refuse with another status than a missing thread once the lookup finds a hidden one */
+const ACCESS_SWEEP_LOOKUP_IS_THE_CHECK = ['threads.show' => 403, 'threads.pull-requests.mark-reviewed' => 403];
 
 beforeEach(function (): void {
     $this->withoutVite();
@@ -153,3 +158,28 @@ it('does not serve a diff file that belongs to another thread', function (): voi
 
     $this->actingAs($world->owner)->get("/threads/{$world->thread->public_id}/diff/files/{$foreignFile->id}")->assertNotFound();
 });
+
+/** Every route parameter that names a thread now finds it, whoever asks: what is left is the check behind the lookup. */
+function accessSweepFindsHiddenThreads(): void
+{
+    foreach (['thread', 'child'] as $parameter) {
+        Route::bind($parameter, fn (string $value): Thread => Thread::withoutGlobalScopes()->where('public_id', $value)->firstOrFail());
+    }
+}
+
+it('refuses a stranger behind the lookup of a hidden thread', function (array $names): void {
+    $world = VisibilityWorld::build();
+    $probes = VisibilityRoutes::probes($world);
+    accessSweepFindsHiddenThreads();
+    $answers = [];
+
+    foreach (array_filter($names, fn (string $name): bool => str_contains($probes[$name]['uri'], $world->thread->public_id)) as $name) {
+        $status = accessSweepSend($this, $world->other, $probes[$name], $probes[$name]['uri'])[0]->getStatusCode();
+
+        if ($status !== 404) {
+            $answers[$name] = $status;
+        }
+    }
+
+    expect($answers)->toBe(array_intersect_key(ACCESS_SWEEP_LOOKUP_IS_THE_CHECK, $answers));
+})->with('route chunks');
