@@ -28,34 +28,9 @@
             "reviewCount": 0,
             "hasAnyThreads": true,
             "facets": {
-                "sources": [
-                    {
-                        "key": "sentry",
-                        "label": "Sentry",
-                        "count": 1
-                    }
-                ],
-                "starters": [
-                    {
-                        "key": "yak",
-                        "name": "Yak",
-                        "avatarUrl": null,
-                        "count": 1
-                    },
-                    {
-                        "key": "no_owner",
-                        "name": "No owner",
-                        "avatarUrl": null,
-                        "count": 1
-                    }
-                ],
-                "repos": [
-                    {
-                        "key": "acme/api",
-                        "count": 1,
-                        "workingCount": 0
-                    }
-                ]
+                "sources": [],
+                "starters": [],
+                "repos": []
             },
             "attentionCount": 0,
             "grouping": "state",
@@ -116,7 +91,6 @@
                     "errorOwner": null
                 }
             ],
-            "quietErrorCount": 0,
             "views": []
         },
         "nav": {

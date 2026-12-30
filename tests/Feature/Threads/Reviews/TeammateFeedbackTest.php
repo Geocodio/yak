@@ -45,6 +45,7 @@ beforeEach(function (): void {
     $this->thread->update(['owner_user_id' => $this->jane->id]);
     useGitHubAppKey();
     config()->set('yak.channels.github.app_bot_login', 'yak-bot[bot]');
+    Http::fake([...gitHubTokenFake(), 'api.github.com/app' => Http::response(['slug' => 'yak-bot']), 'api.github.com/repos/acme/app/collaborators/*' => Http::response(['permission' => 'read', 'user' => ['id' => 99]])]);
     $this->jane->update(['github_id' => 1]);
     $this->sam = User::factory()->create(['name' => 'Sam Lee', 'github_login' => 'sam', 'github_id' => 2]);
     $this->kim = User::factory()->create(['name' => 'Kim Park', 'github_login' => 'kim', 'github_id' => 3]);
@@ -78,7 +79,6 @@ function syncFeedback(array $reviews = [], array $comments = [], array $threads 
         'api.github.com/repos/acme/app/pulls/214/reviews*' => Http::response($reviews),
         'api.github.com/repos/acme/app/issues/214/comments*' => Http::response($comments),
         'api.github.com/graphql' => Http::response(['data' => ['repository' => ['pullRequest' => ['reviewThreads' => ['pageInfo' => ['hasNextPage' => false, 'endCursor' => null], 'nodes' => $threads]]]]]),
-        'api.github.com/repos/acme/app/collaborators/*' => Http::response(['permission' => 'read', 'user' => ['id' => 99]]),
     ]);
     (new SyncPullRequestReviewThreadsJob('acme/app', 214))->handle(app(TeammateReviewSync::class));
     app()->call([Queue::pushed(ReadPullRequestFeedbackJob::class)->last(), 'handle']);
@@ -506,7 +506,7 @@ it('starts nothing for a reply that comes back in its thread', function (): void
     $this->travel(-10)->minutes();
     $thread = saidOnLine('sam', 2, 'Why?', FeedbackIntent::Question, ['github_comment_id' => 71, 'github_thread_id' => 'T1']);
     ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'pr_url' => FEEDBACK_URL, 'repo' => 'acme/app', 'pr_number' => 214, 'item_key' => "thread:{$thread->id}", 'kind' => ReviewAddressItem::KIND_TEAMMATE_THREAD, 'source' => 'teammate', 'author_login' => 'sam', 'status' => 'handled', 'reply_body' => 'Because.', 'reply_status' => 'posted', 'reply_github_id' => 900, 'reply_decided_by_user_id' => $this->jane->id]);
-    $this->travelBack();
+    $this->travel(10)->minutes();
 
     $node = fn (int $id, string $login, int $userId, string $body): array => ['databaseId' => $id, 'body' => $body, 'url' => null, 'diffHunk' => null, 'createdAt' => now()->toIso8601ZuluString(), 'author' => ['login' => $login, '__typename' => 'User', 'databaseId' => $userId], 'pullRequestReview' => null];
     syncFeedback(threads: [['id' => 'T1', 'isResolved' => false, 'isOutdated' => false, 'path' => 'app/A.php', 'line' => 3, 'originalLine' => 3, 'resolvedBy' => null, 'comments' => ['pageInfo' => ['hasNextPage' => false, 'endCursor' => null], 'nodes' => [[...$node(71, 'sam', 2, 'Why?'), 'createdAt' => now()->subMinutes(20)->toIso8601ZuluString()], $node(900, 'jane', 1, 'Because.')]]]]);
