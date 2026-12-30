@@ -300,9 +300,9 @@ type PaneProps = {
 /** What was asked and what was made: the description, the issues and Yak's review. */
 export function AboutPane({ tabs, tab, onTab, isFull, onFull, footer }: PaneProps) {
     const { isPhone } = useReview();
-    const current = tabs.find(({ key }) => key === tab) ?? tabs.find(({ key }) => key === 'link') ?? tabs[0];
+    const current = tabs.find(({ key }) => key === tab) ?? tabs.find(({ key }) => !['pr', 'yak', 'questions'].includes(key)) ?? tabs[0];
 
-    // A tab can go: an unlinked issue gives its place to "Link issue", any other tab to the first one.
+    // A tab can go: "Link issue" after the link, or an issue after the unlink. The first issue, or "Link issue", takes its place.
     useEffect(() => {
         if (current.key !== tab) {
             onTab(current.key);

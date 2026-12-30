@@ -727,6 +727,34 @@ test('an issue that only Linear links can be unlinked', async ({ yak, page }) =>
     await expect(page.getByTestId('review-link-issue')).toBeVisible();
 });
 
+test('the page opens the issue that is there after a link, and after one of two is unlinked', async ({ yak, page }) => {
+    let issue: Props = {};
+    await yak.open('review-page/change', (props: Props) => {
+        issue = { ...props.issues.items[0], origin: 'linear' };
+        props.issues.items = [];
+    });
+    yak.answer('GET', `${address}/linear-issues`, { json: { state: 'ready', data: [{ identifier: 'PLANT-12', title: 'Remind people', url: '', stateName: 'In Review', stateType: 'started' }], updatedAt: null, error: null } });
+    yak.answer('POST', `${address}/issue`, () => {
+        yak.props.issues = { ...yak.props.issues, items: [issue, { ...issue, identifier: 'PLANT-30' }] };
+
+        return { status: 202, json: { id: 900, kind: 'link-issue', status: 'pending', message: null, result: null, startedAt: '2026-03-02T09:30:00Z', finishedAt: null } };
+    });
+    await page.getByTestId('review-about-tab-link').click();
+    await page.getByLabel('Find a Linear issue').fill('remind');
+    await page.clock.runFor(500);
+    await page.getByRole('button', { name: /PLANT-12/ }).click();
+    await expect(page.getByTestId('review-about-tab-PLANT-12')).toHaveAttribute('aria-selected', 'true');
+
+    yak.answer('DELETE', `${address}/issue`, () => {
+        yak.props.issues = { ...yak.props.issues, items: [{ ...issue, identifier: 'PLANT-30' }] };
+
+        return { status: 202, json: { id: 901, kind: 'unlink-issue', status: 'pending', message: null, result: null, startedAt: '2026-03-02T09:30:00Z', finishedAt: null } };
+    });
+    await page.getByRole('button', { name: 'More for PLANT-12' }).click();
+    await page.getByRole('menuitem', { name: 'Unlink issue' }).click();
+    await expect(page.getByTestId('review-about-tab-PLANT-30')).toHaveAttribute('aria-selected', 'true');
+});
+
 for (const [origin, reason] of [['text', 'The title, branch or description names this issue.'], ['thread', 'The thread of this pull request is linked to this issue.']]) {
     test(`an issue that the ${origin} links says where to unlink it`, async ({ yak, page }) => {
         await yak.open('review-page/change', (props: Props) => {
