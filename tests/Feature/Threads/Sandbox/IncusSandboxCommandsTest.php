@@ -214,7 +214,7 @@ test('a failed resume, pause, start or destroy is an error', function (string $m
 
 test('start waits until the container answers, also one that already runs', function () {
     Process::fake([
-        '*incus?*start?*yak-thread*' => Process::result('', 'Error: The instance is already running', 1),
+        "*'incus' 'start' *" => Process::result('', 'Error: The instance is already running', 1),
         "*'--' 'true'" => Process::sequence()->push(Process::result('', 'not ready', 1))->push(Process::result()),
         '*' => Process::result(),
     ]);
