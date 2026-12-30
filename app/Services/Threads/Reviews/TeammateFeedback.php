@@ -46,6 +46,12 @@ class TeammateFeedback
     public const SETTLED = ['fixed', 'wont_fix', 'handled'];
 
     /**
+     * Characters that show nothing: control and format characters (also the tag characters that can spell out a hidden
+     * sentence), variation selectors, and the fillers and other characters that Unicode lets a font leave out.
+     */
+    private const INVISIBLE = '/(?![\n\t])[\p{Cc}\p{Cf}\p{Co}\p{Cn}]|[\x{034F}\x{115F}\x{1160}\x{17B4}\x{17B5}\x{180B}-\x{180F}\x{2800}\x{3164}\x{FE00}-\x{FE0F}\x{FFA0}\x{E0000}-\x{E0FFF}]/u';
+
+    /**
      * Everything with a text, the oldest first.
      *
      * @param  bool  $mayLookUp  whether GitHub may be asked who a person is; a page render never may
@@ -152,11 +158,14 @@ class TeammateFeedback
 
     /**
      * The words a person sees of a comment. HTML comments, tags and link targets do not show on the page, so they are left
-     * out here as well: a press of a person releases what they read and nothing behind it.
+     * out here as well, and so are characters that nobody sees: a press of a person releases what they read and nothing
+     * behind it.
      */
     public static function shownText(string $body): string
     {
-        return trim(html_entity_decode(strip_tags(Markdown::toHtml($body)), ENT_QUOTES | ENT_HTML5));
+        $text = html_entity_decode(strip_tags(Markdown::toHtml($body)), ENT_QUOTES | ENT_HTML5);
+
+        return trim((string) preg_replace(self::INVISIBLE, '', $text));
     }
 
     /**

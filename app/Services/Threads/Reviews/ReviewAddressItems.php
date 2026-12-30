@@ -369,7 +369,7 @@ class ReviewAddressItems
 
                 if (! str_starts_with($key, 'finding:')) {
                     // The person wants the code changed, also when the comment only asked something.
-                    $attributes = [...$attributes, 'is_question' => false, 'released_text' => $this->released($prUrl, (string) ($open['pr']['repo'] ?? $prior?->repo), $key, $seenHash)];
+                    $attributes = [...$attributes, 'is_question' => false, 'released_text' => $this->released($prUrl, (string) ($open['pr']['repo'] ?? $prior?->repo), $key, $seenHash, $prior?->released_text)];
                 }
             } else {
                 throw self::refused('Yak does not know that request.');
@@ -492,10 +492,13 @@ class ReviewAddressItems
 
     /**
      * The text of somebody from outside that the press lets Yak read, or null for a person whose words Yak reads anyway.
+     * The review bar shows no text, so a press there only repeats what a person released before.
+     *
+     * @param  string|null  $before  what an earlier press released
      *
      * @throws ThreadActionRefused
      */
-    private function released(string $prUrl, string $repo, string $key, ?string $seenHash): ?string
+    private function released(string $prUrl, string $repo, string $key, ?string $seenHash, ?string $before): ?string
     {
         $subject = $this->feedback->find($prUrl, $repo, $key);
 
@@ -503,11 +506,12 @@ class ReviewAddressItems
             return null;
         }
 
-        if ($seenHash === null || ! hash_equals(TeammateFeedback::textHash($subject['body']), $seenHash)) {
+        $text = TeammateFeedback::shownText($subject['body']);
+        $isSeen = $seenHash === null ? $before === $text : hash_equals(TeammateFeedback::textHash($subject['body']), $seenHash);
+
+        if (! $isSeen) {
             throw self::refused('The comment changed. Read it again before Yak works on it.');
         }
-
-        $text = TeammateFeedback::shownText($subject['body']);
 
         return $text === '' ? throw self::refused('There is no text to read in this comment.') : $text;
     }
