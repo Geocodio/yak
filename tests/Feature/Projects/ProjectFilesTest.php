@@ -383,6 +383,29 @@ it('tells the thread that made a version that it is back after a later one was w
     expect($this->project->files()->sole()->current_version)->toBe(4);
 })->with(['between two turns' => false, 'during its turn' => true]);
 
+it('takes an older text that a thread goes back to, also after its version came back under a new number', function (): void {
+    $owner = User::factory()->create();
+    $private = projectThread($this->project, 'acme/app');
+    $private->update(['project_id' => null, 'visibility' => ThreadVisibility::Private, 'created_by_user_id' => $owner->id, 'owner_user_id' => $owner->id]);
+    sharedByThread($this->giver, 'plan.md', 'one');
+    givesFile($this->giver, 'plan.md');
+    sharedByThread($this->giver, 'plan.md', 'two');
+    $this->files->followThread($this->giver);
+    $move = app(ProjectMoves::class)->move($private, $this->project, $owner);
+    app(ProjectSandbox::class)->bringUpToDate($private->refresh());
+    sharedByThread($private, 'plan.md', 'three');
+    givesFile($private, 'plan.md');
+    app(ProjectMoves::class)->undo($move, $owner);
+
+    sharedByThread($this->giver, 'plan.md', 'one');
+    $this->files->followThread($this->giver);
+
+    $file = $this->project->files()->sole();
+    expect($file->current_version)->toBe(5)
+        ->and(textOf($file, 4))->toBe('two')
+        ->and(textOf($file, 5))->toBe('one');
+});
+
 it('tells Claude once that a file that did not open is there now', function (bool $isTriedAgain): void {
     sharedByThread($this->giver, 'plan.md', 'one');
     givesFile($this->giver, 'plan.md');
