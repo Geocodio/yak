@@ -43,7 +43,8 @@ export function useReviewFiles(address: PullAddress, { headSha, baseBranch }: { 
         files: changed === null || (range.kind === 'since' && all === null) ? null : changed.filter(({ path }) => paths === null || paths.has(path)),
         isFailed: isPartFailed || isWholeFailed,
         isRewritten,
-        isTruncated: part.answer?.data?.isTruncated === true,
+        // A cut list of all files also hides the files of the range that it does not name.
+        isTruncated: part.answer?.data?.isTruncated === true || (paths !== null && whole.answer?.data?.isTruncated === true),
         retry: () => {
             if (isPartFailed) {
                 part.retry();

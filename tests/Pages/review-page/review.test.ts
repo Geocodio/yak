@@ -375,6 +375,20 @@ test('the new commits say when GitHub left files out', async ({ yak, page }) => 
     await expect(page.getByTestId('review-truncated')).toHaveCount(0);
 });
 
+test('the new commits say when GitHub cut the list of all files', async ({ yak, page }) => {
+    serveRanges(yak);
+    await yak.open('review-page/change', (props: Props) => {
+        pullOf(props).lastReview = { sha: middle, state: 'changes_requested', at: '2026-02-27T09:30:00Z', url: 'https://github.com/acme/plants-web/pull/41#pullrequestreview-1' };
+    }, undefined, (saved) => {
+        const { data } = (saved.answers as Props)[`${address}/files`];
+        const [changed] = (saved.answers as Props)[`${address}/range`].data.files;
+        data.files = data.files.filter(({ path }: Props) => path !== changed.path);
+        data.isTruncated = true;
+    });
+    await expect(page.getByTestId('review-truncated')).toBeVisible();
+    await expect(page.getByTestId('review-file')).toHaveCount(0);
+});
+
 test('the new commits wait for the list of all files, and offer another try when that failed', async ({ yak, page }) => {
     let whole: Props = { state: 'unreachable', data: null, updatedAt: null, error: null };
     yak.answer('GET', `${address}/files`, ({ query }) => ({ json: query.from === undefined ? whole : yak.answers[`${address}/range`] }));
@@ -531,7 +545,16 @@ test('the fixes of a self-review go to the thread of the pull request', async ({
     await expect(page.getByRole('button', { name: 'Ask Yak to fix this' })).toBeEnabled();
     await page.getByLabel('Something to fix').fill('Use bigger photos, please.');
     await page.getByRole('button', { name: 'Ask Yak to fix this' }).click();
-    expect((await yak.waitForSent('POST', `${at}/fixes`, 3)).body.send_key).not.toBe(first.send_key);
+    const third = (await yak.waitForSent('POST', `${at}/fixes`, 3)).body;
+    expect(third.send_key).not.toBe(first.send_key);
+    await expect(page.getByRole('button', { name: 'Ask Yak to fix this' })).toBeEnabled();
+
+    // A comment from after that try is not in the first thread, so it has to go out as a new request.
+    yak.props.draft.comments = [{ id: 'own-1', place: 'all', startLine: null, headSha: null, body: 'Also the names.', quote: null, state: 'kept', error: null }];
+    await page.clock.runFor(31_000);
+    await expect(page.getByTestId('review-finish-button')).toContainText('1');
+    await page.getByRole('button', { name: 'Ask Yak to fix this' }).click();
+    expect((await yak.waitForSent('POST', `${at}/fixes`, 4)).body).toMatchObject({ message: third.message, send_key: expect.not.stringMatching(third.send_key) });
 });
 
 for (const [name, change, words] of [
