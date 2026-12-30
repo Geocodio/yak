@@ -19,7 +19,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Puts the review status of a pull request on its "Yak review" check, whether or not the deep review is on. It is
+ * Puts the review status of a pull request on its "Yak check" check, whether or not the deep review is on. It is
  * queued only when the status key, the conclusion or the head commit changed since the check last said so. The check never fails: an
  * open finding ends it neutral, so it cannot block a merge. A head that has no review yet gets no check, so a required
  * check stays pending until a review starts, as it does without the loop.
@@ -130,7 +130,7 @@ class UpdateReviewCheckJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
     }
 
     /**
-     * The check run the deep review's own start made for this head, so one head has one "Yak review" check.
+     * The check run the deep review's own start made for this head, so one head has one "Yak check" check.
      */
     private function runOfReviewTask(string $sha): ?int
     {

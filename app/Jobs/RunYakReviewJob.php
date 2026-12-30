@@ -1124,7 +1124,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         );
 
         if ($placed->outOfDiff !== []) {
-            TaskLogger::info($this->task, 'Some findings landed outside the diff hunks — folded into the comment body', [
+            TaskLogger::info($this->task, 'Some findings landed outside the diff hunks, folded into the comment body', [
                 'out_of_diff_count' => count($placed->outOfDiff),
                 'line_comment_count' => count($placed->lineComments),
             ]);
@@ -1416,7 +1416,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                     (int) $response['id'],
                 );
             } catch (\Throwable $e) {
-                TaskLogger::warning($this->task, 'Failed to fetch comments after posting — reaction tracking will miss this check', [
+                TaskLogger::warning($this->task, 'Failed to fetch comments after posting, so reaction tracking will miss this check', [
                     'error' => $e->getMessage(),
                 ]);
             }
