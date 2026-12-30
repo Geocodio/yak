@@ -208,7 +208,14 @@ class ReviewCopyShells
     /** Ends every process that still has the operator's variables, once for each sandbox. */
     public function restartWithoutVariables(ReviewCopy $copy): void
     {
-        if (($copy->status === DeploymentStatus::Running || $copy->runsForShell()) && $this->mustRestart($copy) && $this->copies->sleep($copy)) {
+        if (($copy->status !== DeploymentStatus::Running && ! $copy->runsForShell()) || ! $this->mustRestart($copy)) {
+            return;
+        }
+
+        // The copy can have started over since this was asked for, and a new sandbox has the variables again.
+        $this->sandbox->removePrivateAccess($copy->container_name);
+
+        if ($this->copies->sleep($copy)) {
             $copy->putState(['variables_out' => true]);
             $this->copies->wake($copy);
         }

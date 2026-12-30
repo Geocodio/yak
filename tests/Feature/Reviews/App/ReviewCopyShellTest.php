@@ -265,6 +265,22 @@ test('a sandbox that ran with the variables of the operator restarts once withou
     expect(implode("\n", $this->ran))->not->toContain('incus stop');
 });
 
+test('a sandbox that is new since the restart was asked for loses the variables of the operator too', function (): void {
+    config(['yak.agent_passthrough_env' => 'NPM_TOKEN']);
+    app()->call([new PrepareCopyShellJob($this->copy->id), 'handle']);
+    $this->ran = [];
+    $this->commandFailures = ['environment.NPM_TOKEN' => 'busy'];
+    rescue(fn () => runReviewCopyJob($this->copy, 'variables'), report: false);
+    expect($this->copy->refresh()->review_state['variables_out'] ?? null)->toBeNull()
+        ->and(implode("\n", $this->ran))->not->toContain('incus stop');
+
+    $this->commandFailures = [];
+    $this->ran = [];
+    runReviewCopyJob($this->copy, 'variables');
+    $ran = implode("\n", $this->ran);
+    expect(strpos($ran, 'environment.NPM_TOKEN'))->toBeInt()->toBeLessThan(strpos($ran, 'incus stop'));
+});
+
 test('a start or a case is not interrupted to take the variables of the operator out', function (DeploymentStatus $status, array $state): void {
     config(['yak.agent_passthrough_env' => 'NPM_TOKEN']);
     $this->copy->delete();
