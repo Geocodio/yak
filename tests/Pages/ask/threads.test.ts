@@ -206,7 +206,7 @@ test('an answer with sensitive data makes a private thread, and says why', async
     await expect(form.getByTestId('start-visibility-team')).toBeDisabled();
 });
 
-const prepared = { title: 'Search the docs from the palette', description: 'Use full-text search.\n\nShow a snippet.', repo: 'acme/billing', kind: 'fix' as const };
+const prepared = { title: 'Search the docs from the palette', description: 'Use full-text search.\n\nShow a snippet.', repo: 'acme/billing', kind: 'fix' as const, files: [] };
 
 /** Yak prepared a thread with the last answer of the saved conversation. */
 const preparing = (change: object = {}) => (saved: SavedPage): void => { Object.assign(saved.answers!['/ask/messages'].messages.at(-1), { threadDraft: { ...prepared, ...change } }); };

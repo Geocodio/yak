@@ -126,12 +126,9 @@ class PrReviewForPrController extends Controller
     private function titleFor(?PrReview $review, int $prNumber): string
     {
         $description = (string) ($review?->task->description ?? '');
-        $prefix = "Review PR #{$prNumber}: ";
+        // Descriptions stored before "check" say "Review PR".
+        $title = (string) preg_replace("/^(?:Check|Review) PR #{$prNumber}: /", '', $description);
 
-        if ($description !== '' && str_starts_with($description, $prefix)) {
-            return substr($description, strlen($prefix));
-        }
-
-        return $description !== '' ? $description : "PR #{$prNumber}";
+        return $title !== '' ? $title : "PR #{$prNumber}";
     }
 }

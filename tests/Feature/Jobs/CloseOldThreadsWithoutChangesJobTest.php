@@ -48,12 +48,12 @@ function infraCloseOldThreads(): void
 it('closes an old thread that finished without changes', function (string $source, string $reply) {
     $thread = infraOldThread($source, reply: $reply);
     $viewer = User::factory()->create();
-    expect(ThreadList::for($viewer, withSidebarExtras: true)['quietErrorCount'])->toBe(1);
+    expect(ThreadList::errorFixesFor($viewer)['quietCount'])->toBe(1);
 
     infraCloseOldThreads();
 
     expect($thread->refresh())->status->toBe(ThreadStatus::Closed)->close_reason->toBe('nothing_to_do')
-        ->and(ThreadList::for($viewer, withSidebarExtras: true))->not->toHaveKey('quietErrorCount');
+        ->and(ThreadList::errorFixesFor($viewer)['quietCount'])->toBe(0);
 })->with([
     'flaky test' => ['flaky-test', 'The tests pass on main.'],
     'Sentry issue' => ['sentry', 'The error is gone.'],

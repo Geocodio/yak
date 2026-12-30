@@ -10,6 +10,7 @@ use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\PublicRepos\RepositoryMix;
+use App\Services\Threads\Repos\AddRepository;
 use App\Services\Threads\YakToolRouter;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
@@ -38,6 +39,7 @@ function fakeReachableRepositories(array $reachable = ['acme/docs']): void
             'permissions' => $request->data()['permissions'] ?? ['contents' => 'read', 'metadata' => 'read'],
         ], 201),
         ...installationFakes(['contents' => 'write', 'metadata' => 'read'], ['acme/app', 'acme/docs']),
+        'api.github.com/app' => Http::response(['slug' => 'yak-app']),
     ];
 
     foreach ($reachable as $slug) {
@@ -173,8 +175,6 @@ it('keeps a repository whose setup failed and tells Claude to stop and ask', fun
 
 it('returns the existing path for a duplicate without recloning', function () {
     ThreadRepository::factory()->changes()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/docs', 'sandbox_path' => '/home/yak/extras/docs']);
-    Http::fake();
-
     $result = app(YakToolRouter::class)->handle($this->thread, addRepositoryCall(['repo' => 'acme/docs']));
 
     expect($result->isError)->toBeFalse()
@@ -258,3 +258,23 @@ it('mints scoped tokens that include the new repository', function () {
         ->map(fn (array $pair): array => $pair[0]->data()['repositories'])->first();
     expect($scoped)->toEqualCanonicalizing(['app', 'docs']);
 });
+
+it('takes no repository a thread may not work with, and looks nothing up', function (Closure $prepare, string $role, string $message) {
+    Repository::factory()->create(['slug' => 'acme/docs', 'github_full_name' => 'acme/docs', 'github_installation_id' => 7]);
+    $prepare($this->thread);
+
+    $outcome = app(AddRepository::class)->add($this->thread->refresh(), 'acme/docs', RepositoryRole::from($role), '');
+
+    expect($outcome->status)->toBe('invalid')
+        ->and($outcome->message)->toContain($message)
+        ->and($this->thread->repositories()->count())->toBe(1);
+    Http::assertNothingSent();
+})->with([
+    'a thread with public repository limits' => [function (Thread $thread): void {
+        DB::table('threads')->where('id', $thread->id)->update(['has_public_repo_limits' => true]);
+    }, 'context', RepositoryMix::LIMITED_THREAD_HAS_NO_EXTRAS],
+    'an idea that would change it' => [function (Thread $thread): void {
+        DB::table('threads')->where('id', $thread->id)->update(['is_idea' => true]);
+    }, 'changes', 'An idea only reads repositories.'],
+    'another GitHub account' => [function (Thread $thread): void {}, 'context', 'belongs to another GitHub account'],
+]);

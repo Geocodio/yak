@@ -79,7 +79,7 @@ export function ThreadDrawing() {
             <rect x="1158" y="112" width="86" height="24" rx="12" fill="var(--ok-soft)" />
             <text x="1172" y="129" fontSize="12" fill="var(--ok)">3 passed</text>
             <rect x="1252" y="112" width="86" height="24" rx="12" fill="var(--info-soft)" />
-            <text x="1270" y="129" fontSize="12" fill="var(--info)">Review</text>
+            <text x="1270" y="129" fontSize="12" fill="var(--info)">Feedback</text>
             <Line x={1158} y={156} width={200} />
             <rect x="1140" y="198" width="280" height="104" rx="10" fill="var(--panel)" stroke="var(--border)" />
             <Line x={1158} y={220} width={90} tone="var(--text)" />

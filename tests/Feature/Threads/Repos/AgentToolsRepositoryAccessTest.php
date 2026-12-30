@@ -23,6 +23,7 @@ use App\Models\ThreadAccessRequest;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Remote\RemoteAudience;
 use App\Services\Stacks\StackRules;
 use App\Services\Threads\Repos\RepositoryAccess;
 use App\Services\Threads\YakToolRouter;
@@ -84,11 +85,17 @@ it('says that a person must connect GitHub, or that Yak could not check yet', fu
 it('lets work that nobody asked for bring in what everyone who sees the thread can open', function () {
     $thread = ($this->threadAskedBy)();
 
-    expect(app(RepositoryAccess::class)->refusalForThread($thread, 'acme/secret'))->toContain('Not everyone');
+    $offered = fn (): array => app(RepositoryAccess::class)->openToEveryoneIn($thread, Repository::query()->get())->pluck('slug')->all();
+
+    expect(app(RepositoryAccess::class)->refusalForThread($thread, 'acme/secret'))->toContain('Not everyone')
+        ->and($offered())->toBe(['acme/app']);
 
     letOpen($this->secret, RepositoryPermission::Read, $this->priya);
 
-    expect(app(RepositoryAccess::class)->refusalForThread($thread, 'acme/secret'))->toBeNull();
+    app()->forgetScopedInstances();
+
+    expect(app(RepositoryAccess::class)->refusalForThread($thread, 'acme/secret'))->toBeNull()
+        ->and($offered())->toBe(['acme/app', 'acme/secret']);
 });
 
 it('offers a plan only the repositories that everyone in the thread can open', function () {
@@ -119,6 +126,11 @@ it('answers a repository that the person cannot open like one that Yak does not 
     $known = fn (string $repo): string => str_replace($repo, 'the repository', (string) json_encode($this->actingAs($this->priya)->getJson(route('threads.repository-access', ['repo' => $repo]))->json(), JSON_UNESCAPED_SLASHES));
 
     expect($known('acme/secret'))->toBe($known('acme/nothing'));
+
+    // Also without a signed-in request, where no visibility scope hides the row.
+    auth()->forgetUser();
+    expect(app(RepositoryAccess::class)->lookup('acme/secret', RemoteAudience::forUser($this->priya))['result']->reason)
+        ->toBe('Install the Yak GitHub app on acme/secret, or ask an admin.');
 });
 
 it('does not start a sub-thread in a repository that somebody who asked cannot open', function () {

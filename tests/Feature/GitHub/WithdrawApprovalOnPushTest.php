@@ -101,7 +101,7 @@ it('dismisses the standing approval on a push and queues one review for the head
     deliverPush();
     deliverPush();
 
-    expect(dismissalMessages())->toBe(['New commits since Yak approved. Reviewing again.'])
+    expect(dismissalMessages())->toBe(['New commits since Yak approved. Checking again.'])
         ->and($approval->fresh()->dismissed_at?->toDateTimeString())->toBe(now()->toDateTimeString())
         ->and(reviewsQueuedByPush())->toBe(['incremental']);
     Queue::assertNotPushed(DismissYakApprovalJob::class);

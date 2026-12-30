@@ -50,7 +50,7 @@ export function QuietErrors({ quiet, count }: { quiet: QuietError[]; count: numb
     return (
         <section id="nothing-to-merge" className="mt-8 scroll-mt-4" aria-labelledby="nothing-to-merge-title" data-testid="errors-quiet">
             <div className="flex items-center gap-3">
-                <h2 id="nothing-to-merge-title" className="min-w-0 flex-1 text-[14px] font-semibold text-body">
+                <h2 id="nothing-to-merge-title" className="min-w-0 flex-1 text-[15px] font-semibold tracking-tight text-body">
                     Nothing to merge <span className="tnum ml-1 font-normal text-muted">{count}</span>
                 </h2>
                 {mayClose.length > 0 ? (

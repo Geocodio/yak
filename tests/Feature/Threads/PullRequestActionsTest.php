@@ -788,7 +788,7 @@ it('says who started a run and whether the viewer is that person', function () {
         ->assertJsonPath('pullRequests.0.actionRuns.merge.startedBy', ['name' => $world['user']->name, 'isYou' => false]);
 });
 
-it('blocks while required checks are running, even when GitHub says the pull request is unstable', function () {
+it('blocks while required CI is running, even when GitHub says the pull request is unstable', function () {
     $world = mergeWorld();
     $running = ['__typename' => 'CheckRun', 'name' => 'tests', 'status' => 'IN_PROGRESS', 'conclusion' => null, 'detailsUrl' => null, 'isRequired' => true];
     Http::fake(['api.github.com/graphql' => Http::response(githubPullRequest(['mergeStateStatus' => 'UNSTABLE'], 'WRITE', [$running]))]);
@@ -796,7 +796,7 @@ it('blocks while required checks are running, even when GitHub says the pull req
     $result = runMerge($world)->result;
 
     expect($result['outcome'])->toBe('blocked')
-        ->and($result['blockers'][0]['label'])->toBe('Required checks are running');
+        ->and($result['blockers'][0]['label'])->toBe('Required CI is running');
     Http::assertNotSent(fn (Request $request): bool => $request->method() === 'PUT');
 });
 

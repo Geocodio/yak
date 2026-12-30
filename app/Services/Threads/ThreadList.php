@@ -72,6 +72,8 @@ use Illuminate\Support\Str;
  *
  * An open root row the viewer snoozed also has `snoozedUntil: string`. With `withSidebarExtras` those rows are in `snoozed`, soonest back first, instead of the other lists, and the badge leaves them out; elsewhere they stay where they were.
  *
+ * With `withSidebarExtras`, a thread that was started from an idea is not a row of its own while its idea is in the same list: it is in `builds` of the idea, which only then has that key, {@see withBuildsUnderIdeas()}.
+ *
  * With `withSidebarExtras`, each pull request of a row also has `review`: the glyph of its review (`array{tone: 'fail'|'warn'|'ok'|null, mustFix: int, activity: 'running'|'held'|'limit'|null}`), or null when there is nothing to show. An open root row also has `startedAt: ?string`, which open threads are sorted by.
  *
  * A row is `array{id: string, title: string, repo: string, status: string, isQueued: bool,
@@ -121,7 +123,7 @@ class ThreadList
      * @param  bool  $withReviewCount  false for callers that discard `reviewCount`, which skips its queries
      * @param  bool  $withSidebarExtras  true only for the web sidebar, which alone shows `merged` and `unthreadedPullRequests`
      * @param  bool  $withReviewWork  false for callers that read neither `viewerState`, `attentionCount` nor the `state` of a sub-thread, which skips the queries behind them
-     * @return array{starred: list<array<string, mixed>>, needsYou: list<array<string, mixed>>, threads: list<array<string, mixed>>, needsOwner?: list<array<string, mixed>>, errorFixes?: list<array<string, mixed>>, quietErrorCount?: int, snoozed?: list<array<string, mixed>>, needsYouCount: int, reviewCount: int, review?: array{needsGitHubLink: bool, backToYou: list<array<string, mixed>>, notReviewed: list<array<string, mixed>>, withYak: list<array<string, mixed>>, approved: list<array<string, mixed>>}, hasAnyThreads: bool, facets: array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>, repos: list<array{key: string, count: int, workingCount: int}>}, attentionCount: int, grouping: string, arrangement: object, collapsedGroups: list<string>, merged?: list<array<string, mixed>>, unthreadedPullRequests?: array<string, mixed>}
+     * @return array{starred: list<array<string, mixed>>, needsYou: list<array<string, mixed>>, threads: list<array<string, mixed>>, needsOwner?: list<array<string, mixed>>, errorFixes?: list<array<string, mixed>>, snoozed?: list<array<string, mixed>>, needsYouCount: int, reviewCount: int, review?: array{needsGitHubLink: bool, backToYou: list<array<string, mixed>>, notReviewed: list<array<string, mixed>>, withYak: list<array<string, mixed>>, approved: list<array<string, mixed>>}, hasAnyThreads: bool, facets: array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>, repos: list<array{key: string, count: int, workingCount: int}>}, attentionCount: int, grouping: string, arrangement: object, collapsedGroups: list<string>, merged?: list<array<string, mixed>>, unthreadedPullRequests?: array<string, mixed>}
      */
     public static function for(User $user, ThreadListFilter $filter = ThreadListFilter::Mine, ?string $search = null, array $sources = [], array $starters = [], bool $withReviewCount = true, array $repos = [], bool $withSidebarExtras = false, bool $withReviewWork = true): array
     {
@@ -165,9 +167,11 @@ class ThreadList
         $rows = array_slice($builtRows, 0, $roots->count());
         $ownerlessRows = array_slice($builtRows, $roots->count(), $extraRoots->count());
         $errorFixes = $hasOwnerGroup ? self::errorFixRows($rows, $roots, $user, array_slice($builtRows, $roots->count() + $extraRoots->count()), $errorRoots) : [];
-        // A filter picks among the rows, and these have none.
-        $quietErrorCount = $hasOwnerGroup && $sources === [] && $starters === [] && $repos === [] ? self::quietErrorCount($user, $errorFixes, $errorRoots) : 0;
         $errorFixes = array_values(array_filter($errorFixes, fn (array $row): bool => ErrorFixSection::from($row['section'])->isOpenError()));
+        // A search shows each thread it finds as a row of its own.
+        $hasBuildsUnderIdeas = $withSidebarExtras && $searchText === '' && $filter !== ThreadListFilter::Review;
+        $ownRows = array_column($rows, null, 'id');
+        $rows = $hasBuildsUnderIdeas ? self::withBuildsUnderIdeas($rows, $roots) : $rows;
         $rows = $filter === ThreadListFilter::Review ? $rows : self::withFailuresGrouped($rows);
         $summaries = $filter === ThreadListFilter::Review ? self::reviewSummaries($roots, $user) : [];
 
@@ -177,12 +181,16 @@ class ThreadList
         // The badge counts the viewer's whole Mine set, whatever tab, search or filter is showing.
         $attentionCount = match (true) {
             ! $isOtherTab => self::attentionCountOf($rows, $isAwake),
-            $mineRoots !== null => self::attentionCountOf(self::withFailuresGrouped(self::mineRowsOf($builtRows, $roots->concat($extraRoots), $mineRoots)), $isAwake),
-            default => self::attentionCountOf(self::withFailuresGrouped(self::rows(self::mineRoots($user, $quietIdeaIds), $user)), $isAwake),
+            $mineRoots !== null => self::attentionCountOf(self::asListedInMine(self::mineRowsOf($builtRows, $roots->concat($extraRoots), $mineRoots), $mineRoots, $withSidebarExtras), $isAwake),
+            default => self::attentionCountOf(self::asListedInMine(self::rows($allMineRoots = self::mineRoots($user, $quietIdeaIds), $user), $allMineRoots, $withSidebarExtras), $isAwake),
         };
         // They wait for anybody, so neither count includes them.
         $needsOwner = $hasOwnerGroup ? self::needsOwnerRows($ownerlessRows, $extraRoots, $user) : [];
-        $facets = self::withPickedKeys(self::facets(array_values(array_column([...$rows, ...$needsOwner, ...$errorFixes], null, 'id')), $user, withNoOwner: $withSidebarExtras), $sources, $starters, $repos);
+        // A filter and its counts look at an idea and each of its builds on their own, as a build can have another starter, source or repository.
+        $rows = array_merge(...array_map(fn (array $row): array => isset($row['builds']) ? [$ownRows[$row['id']], ...array_reverse($row['builds'])] : [$row], $rows));
+        // The list shows an error only while the viewer snoozes it.
+        $snoozedErrors = array_filter($errorFixes, fn (array $row): bool => ! $isAwake($row));
+        $facets = self::withPickedKeys(self::facets(array_values(array_column([...$rows, ...$needsOwner, ...$snoozedErrors], null, 'id')), $user, withNoOwner: $withSidebarExtras), $sources, $starters, $repos);
         $isWithoutOwnerOnly = in_array(self::NO_OWNER_KEY, $starters, true);
         $starters = array_values(array_diff($starters, [self::NO_OWNER_KEY]));
 
@@ -191,7 +199,8 @@ class ThreadList
             && ($starters === [] || in_array($row['starter']['key'], $starters, true))
             && (! $isWithoutOwnerOnly || $row['hasNoOwner'])
             && ($repos === [] || array_intersect(array_keys($row['repoWork']), $repos) !== []);
-        $rows = array_map(self::withoutListKeys(...), array_filter($rows, $isPicked));
+        $rows = array_filter($rows, $isPicked);
+        $rows = array_map(self::withoutListKeys(...), $hasBuildsUnderIdeas ? self::withBuildsUnderIdeas(array_values($rows), $roots) : $rows);
         $needsOwner = array_values(array_map(self::withoutListKeys(...), array_filter($needsOwner, $isPicked)));
         $errorFixes = array_values(array_map(self::withoutListKeys(...), array_filter($errorFixes, $isPicked)));
         $snoozed = array_values(array_filter(array_column([...$errorFixes, ...$rows, ...$needsOwner], null, 'id'), fn (array $row): bool => ! $isAwake($row)));
@@ -258,9 +267,8 @@ class ThreadList
             $response['needsOwner'] = $needsOwner;
         }
 
-        if ($errorFixes !== [] || $quietErrorCount > 0) {
+        if ($errorFixes !== []) {
             $response['errorFixes'] = $errorFixes;
-            $response['quietErrorCount'] = $quietErrorCount;
         }
 
         if ($snoozed !== []) {
@@ -412,20 +420,6 @@ class ThreadList
             'errorOwner' => ErrorFixes::ownerOf($owner, $viewer),
             'hasNoOwner' => $owner === null,
         ];
-    }
-
-    /**
-     * How many open error threads led to nothing: all of them but the ones a row says something else about.
-     *
-     * @param  list<array<string, mixed>>  $errorRows
-     * @param  Collection<int, Thread>  $roots
-     */
-    private static function quietErrorCount(User $user, array $errorRows, Collection $roots): int
-    {
-        $other = count(array_filter($errorRows, fn (array $row): bool => $row['section'] !== ErrorFixSection::Nothing->value));
-        $left = $roots->count() < ErrorFixes::LIMIT ? 0 : ErrorFixes::open($user)->where(ErrorFixes::mayAskForSomething(...))->whereNotIn('threads.public_id', array_column($errorRows, 'id'))->count();
-
-        return max(0, ErrorFixes::openCount($user) - $other - $left);
     }
 
     /**
@@ -867,6 +861,101 @@ class ThreadList
     }
 
     /**
+     * The rows as the Mine tab has them, for the badge that every tab shows.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @param  Collection<int, Thread>  $threads  the threads of the rows
+     * @return list<array<string, mixed>>
+     */
+    private static function asListedInMine(array $rows, Collection $threads, bool $withSidebarExtras): array
+    {
+        return self::withFailuresGrouped($withSidebarExtras ? self::withBuildsUnderIdeas($rows, $threads) : $rows);
+    }
+
+    /**
+     * Moves each build into the row of the idea it was started from, oldest first, when both are in the list. A build that
+     * the viewer starred or snoozed keeps its own place, and so do the builds of a snoozed idea.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @param  Collection<int, Thread>  $threads  the threads of the rows
+     * @return list<array<string, mixed>>
+     */
+    private static function withBuildsUnderIdeas(array $rows, Collection $threads): array
+    {
+        $ideaIds = $threads->where('is_idea', true)->pluck('public_id', 'id');
+        $ideaOfBuild = $threads->where('is_idea', false)->whereNotNull('idea_thread_id')
+            ->mapWithKeys(fn (Thread $build): array => [$build->public_id => $ideaIds->get($build->idea_thread_id)])->filter()->all();
+        $places = array_flip(array_column($rows, 'id'));
+        $builds = [];
+
+        foreach ($rows as $index => $row) {
+            $place = $places[$ideaOfBuild[$row['id']] ?? ''] ?? null;
+
+            if ($place !== null && ! $row['isStarred'] && ! isset($row['snoozedUntil']) && ! isset($rows[$place]['snoozedUntil'])) {
+                $builds[$place][] = $row;
+                unset($rows[$index]);
+            }
+        }
+
+        foreach ($builds as $place => $rowsOfBuilds) {
+            $rows[$place] = self::withBuilds($rows[$place], array_reverse($rowsOfBuilds));
+        }
+
+        return array_values($rows);
+    }
+
+    /**
+     * The row of an idea with its builds in it. As with sub-threads, it says what the most urgent one asks or does.
+     * Builds merge one by one, so one that is ready to merge counts too.
+     *
+     * @param  array<string, mixed>  $row
+     * @param  non-empty-list<array<string, mixed>>  $builds
+     * @return array<string, mixed>
+     */
+    private static function withBuilds(array $row, array $builds): array
+    {
+        $newest = collect([$row, ...$builds])->sortByDesc('lastActivityAt')->first() ?? $row;
+        $own = ThreadState::from($row['viewerState']);
+        $states = array_map(fn (array $build): ThreadState => ThreadState::from($build['viewerState']), $builds);
+        $urgent = collect($states)
+            ->reject(fn (ThreadState $state): bool => in_array($state, [ThreadState::Teleported, ThreadState::Merged, ThreadState::Closed], true))
+            ->sortBy(fn (ThreadState $state): int => $state->priority())->first();
+        $needy = array_values(array_filter($builds, fn (array $build): bool => $build['needsYouReason'] !== null));
+
+        if ($row['needsYouReason'] === null && $needy !== []) {
+            $name = Str::limit($needy[0]['title'], 40);
+            $row['needsYouReason'] = $needy[0]['needsYouReason'];
+            $row['needsYouLabel'] = match (true) {
+                count($needy) > 1 => count($needy) . ' builds need you',
+                $needy[0]['needsYouReason'] === NeedsYouReason::Question->value => "{$name} asks you",
+                default => "{$name}: {$needy[0]['needsYouLabel']}",
+            };
+            $row['needsYouDetail'] = count($needy) === 1 ? $needy[0]['needsYouDetail'] : null;
+            $row['isFailed'] = in_array(true, array_column($needy, 'isFailed'), true);
+        }
+
+        // An idea that waits for its next message goes on once its builds report, and has nothing of its own to say.
+        $isIdle = $own === ThreadState::YourTurn && $row['stateLine'] === null && in_array($urgent, [ThreadState::YourTurn, ThreadState::Working, ThreadState::ChecksRunning], true);
+
+        if ($urgent !== null && ($isIdle || $urgent->priority() < $own->priority())) {
+            $count = count(array_filter($states, fn (ThreadState $state): bool => $state === $urgent));
+            $row['viewerState'] = $urgent->value;
+            $row['stateLine'] = $urgent === ThreadState::NeedsYou ? $row['needsYouLabel'] : $count . ' of ' . count($builds) . ' builds · ' . str_replace('ci ', 'CI ', strtolower($urgent->label()));
+        }
+
+        return [
+            ...$row,
+            'isUnread' => $row['isUnread'] || in_array(true, array_column($builds, 'isUnread'), true),
+            'isDusty' => $row['isDusty'] && ! in_array(false, array_column($builds, 'isDusty'), true),
+            'lastActivityAt' => $newest['lastActivityAt'],
+            'group' => $newest['group'],
+            'pullRequests' => array_values(array_column(array_merge($row['pullRequests'], ...array_column($builds, 'pullRequests')), null, 'url')),
+            'repoWork' => array_reduce($builds, fn (array $work, array $build): array => self::mergedRepoWork($work, $build['repoWork']), $row['repoWork']),
+            'builds' => $builds,
+        ];
+    }
+
+    /**
      * Gives each open pull request of the rows its review glyph.
      *
      * @param  list<array<string, mixed>>  $rows
@@ -1061,8 +1150,10 @@ class ThreadList
     {
         unset($row['repoWork'], $row['hasNoOwner'], $row['newReplyAt'], $row['lastTurnState'], $row['isAsking']);
 
-        if (isset($row['children']) && is_array($row['children'])) {
-            $row['children'] = array_map(self::withoutListKeys(...), $row['children']);
+        foreach (['children', 'builds'] as $key) {
+            if (isset($row[$key]) && is_array($row[$key])) {
+                $row[$key] = array_map(self::withoutListKeys(...), $row[$key]);
+            }
         }
 
         return $row;
@@ -1775,8 +1866,8 @@ class ThreadList
         $groups = [];
 
         foreach ($rows as $index => $row) {
-            // A snoozed thread has a place of its own, so it never stands for the others.
-            if ($row['isFailed'] === true && ! isset($row['snoozedUntil'])) {
+            // A snoozed thread has a place of its own, so it never stands for the others. An idea only passes on what its build says.
+            if ($row['isFailed'] === true && ! isset($row['snoozedUntil']) && ! isset($row['builds'])) {
                 $groups[Str::lower(trim((string) $row['title']))][] = $index;
             }
         }

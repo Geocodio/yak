@@ -120,6 +120,7 @@ test('finds a repository by name', function () {
 test('finds a thread pull request and a reviewed pull request by number, with and without #', function () {
     $thread = Thread::factory()->create(['title' => 'Add exports', 'repo' => 'acme/widgets']);
     ThreadRepository::factory()->withPullRequest(777)->create(['thread_id' => $thread->id, 'repo' => 'acme/widgets']);
+    Repository::factory()->create(['slug' => 'acme/api']);
     PrReview::factory()->create(['repo' => 'acme/api', 'pr_number' => 888]);
     PrReview::factory()->create(['repo' => 'acme/api', 'pr_number' => 888, 'github_review_id' => 5550001]);
 
@@ -141,7 +142,7 @@ test('finds a thread pull request and a reviewed pull request by number, with an
             'repo' => 'acme/api',
             'url' => 'https://github.com/acme/api/pull/888',
             'threadId' => null,
-            'reviewUrl' => route('pr-reviews.for-pr', ['acme/api', 888]),
+            'reviewUrl' => route('reviews.show', ['acme/api', 888]),
         ]);
     }
 });

@@ -4,7 +4,7 @@ export const ALL_REPOSITORIES = '*';
 
 export const TEAM_WORK: TeamWork[] = ['reviews', 'observations', 'setup'];
 
-export const WORK_LABEL: Record<RoutedWork, string> = { reviews: 'Reviews', observations: 'Observations', setup: 'Setup', threads: 'Your threads' };
+export const WORK_LABEL: Record<RoutedWork, string> = { reviews: 'Yak checks', observations: 'Observations', setup: 'Setup', threads: 'Your threads' };
 
 export const ROWS_SHOWN = 8;
 

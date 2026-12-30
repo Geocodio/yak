@@ -31,7 +31,7 @@ class ReviewPullRequestOnceJob extends ThreadActionJob
 
     protected function failureMessage(): string
     {
-        return "Yak couldn't start the review. Try again.";
+        return "Yak couldn't start the check. Try again.";
     }
 
     protected function perform(ActionRun $run): void
@@ -42,7 +42,7 @@ class ReviewPullRequestOnceJob extends ThreadActionJob
         $run->heartbeat('Checking your access on GitHub');
 
         if (! app(GitHubWriteAccess::class)->hasWriteAccess($repository, $person)) {
-            throw self::refused('Only people with write access to the repository can start this review.');
+            throw self::refused('Only people with write access to the repository can start this check.');
         }
 
         $run->heartbeat("Loading pull request #{$this->number} from GitHub");
@@ -59,11 +59,11 @@ class ReviewPullRequestOnceJob extends ThreadActionJob
         $refusal = (bool) ($pullRequest['draft'] ?? false) ? ReviewSkipCode::Draft : ($skip === ReviewSkipCode::RepositoryInactive ? $skip : $reasons[1] ?? null);
 
         if ($refusal !== null) {
-            throw self::refused("Yak will not review this pull request: {$refusal->message()}.");
+            throw self::refused("Yak will not check this pull request: {$refusal->message()}.");
         }
 
         if ($enqueue->dispatch($repository, $pullRequest, 'full', null, $skip) === null) {
-            throw self::refused('A review of this pull request is already queued.');
+            throw self::refused('A check of this pull request is already queued.');
         }
 
         ThreadPageRevision::bump($run->subject_id);
