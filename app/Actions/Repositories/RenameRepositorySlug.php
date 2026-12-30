@@ -35,7 +35,6 @@ class RenameRepositorySlug
         'pr_teammate_comments',
         'pr_teammate_reviews',
         'pr_teammate_review_threads',
-        'pr_teammate_comments',
         'pull_requests',
         'review_address_items',
         'review_address_rounds',
