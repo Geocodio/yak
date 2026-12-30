@@ -8,7 +8,6 @@ use App\Models\User;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
-use Illuminate\Support\Str;
 
 const REVIEW_HEAD = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const REVIEW_BASE = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
@@ -77,7 +76,7 @@ function reviewWorld(object $test, array $pullRequest = []): void
         return match (true) {
             str_contains($command, 'is-system-running') => Process::result('running'),
             str_contains($command, 'plan.json') => Process::result(json_encode($test->plan ?? [])),
-            str_starts_with($command, 'incus list') => Process::result(Str::match('/deploy-[\w-]+/', $command) . ',10.0.0.5 (eth0)'),
+            preg_match('/^incus list .*?(deploy-[a-z0-9-]+)/', $command, $listed) === 1 => Process::result("{$listed[1]},10.0.0.5 (eth0)"),
             str_contains($command, 'MemAvailable') || str_contains($command, 'meminfo') => Process::result('MemAvailable: 900000000 kB'),
             default => Process::result(''),
         };
