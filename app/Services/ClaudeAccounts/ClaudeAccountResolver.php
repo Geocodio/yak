@@ -112,13 +112,16 @@ class ClaudeAccountResolver
     public function forObservation(string $repo): ResolvedAccount
     {
         $routed = $this->routedAccountFor($repo, ClaudeAccountWork::Observations);
-        $account = $routed === null ? null : $this->teamStandIn($routed);
+        $account = $routed === null ? null : $this->teamStandIn($routed, isObservation: true);
 
         return new ResolvedAccount($account, $account->default_model ?? (string) config('yak.default_model'), $account?->default_effort);
     }
 
-    /** The shared account that covers this one, for a new thread. A person who covers lends theirs to reviews and setup, never to threads. */
-    private function teamStandIn(ClaudeAccount $account): ClaudeAccount
+    /**
+     * The account that covers this one, for a new thread. A person's own account takes no threads, except the ones Yak
+     * opens by itself when an admin made it the fallback.
+     */
+    private function teamStandIn(ClaudeAccount $account, bool $isObservation = false): ClaudeAccount
     {
         $standIn = $this->standIns[$account->id] ?? $account->standIn();
 
@@ -126,7 +129,7 @@ class ClaudeAccountResolver
             $this->standIns[$account->id] = $standIn;
         }
 
-        return $standIn->isSystem() ? $standIn : $account;
+        return $standIn->isSystem() || ($isObservation && $standIn->is_fallback) ? $standIn : $account;
     }
 
     /**

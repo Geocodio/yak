@@ -1,11 +1,12 @@
 import { Head, router, usePoll } from '@inertiajs/react';
-import { Badge, Button, ConfirmDialog, PageHeader, StatusPill } from '@geocodio/console-ui';
+import { Badge, Button, ConfirmDialog, PageHeader, StatusPill, cn } from '@geocodio/console-ui';
 import { AlertTriangle, ExternalLink, RotateCw, Trash2 } from 'lucide-react';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
 import type { PaletteAction } from '@/commandPalette/types';
 import { useEmbed } from '@/embed/useEmbed';
 import { AppLayout } from '@/layouts/AppLayout';
+import { SETTINGS_COLUMN, settingsCrumbs } from '@/layouts/SettingsLayout';
 import { AppsCard } from '@/components/deployments/AppsCard';
 import { ActivityLog } from '@/components/deployments/ActivityLog';
 import { HibernationCard } from '@/components/deployments/HibernationCard';
@@ -82,7 +83,7 @@ export default function Show({ deployment, apps, hibernation, manifest, shareLin
                 </div>
             ) : (
                 <PageHeader
-                    crumbs={['Deployments', `${deployment.repoSlug} / ${deployment.branch}`]}
+                    crumbs={settingsCrumbs('deployments', `${deployment.repoSlug} / ${deployment.branch}`)}
                     actions={
                         <Button variant="primary" icon={<ExternalLink size={13} />} onClick={() => window.open(deployment.url, '_blank', 'noopener')}>
                             Open preview
@@ -96,7 +97,7 @@ export default function Show({ deployment, apps, hibernation, manifest, shareLin
             )}
 
             <div className="min-h-0 flex-1 overflow-auto">
-                <div className="mx-auto max-w-[1200px] px-4 py-6 sm:px-8">
+                <div className={cn(SETTINGS_COLUMN, 'py-6')}>
                     <div className="mb-6 flex flex-wrap items-start justify-between gap-6">
                         <div className="min-w-0">
                             <div className="flex items-center gap-2.5">

@@ -33,7 +33,7 @@
                     "isQueued": false,
                     "needsYouReason": "question",
                     "needsYouLabel": "Asked you a question",
-                    "needsYouDetail": null,
+                    "needsYouDetail": "Which screens first?",
                     "isFailed": false,
                     "isPausedForUpdate": false,
                     "failureCount": 1,
@@ -119,8 +119,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -132,7 +132,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -202,9 +202,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -213,7 +214,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "sint-aut-iure-voluptates",
+            "name": "rerum-fugiat-voluptatibus",
             "title": "Plan the contacts screens",
             "repo": "acme/app",
             "kind": "general",
@@ -306,7 +307,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "non quibusdam",
+            "accountName": "Clarissa's account",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -342,7 +343,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -403,7 +404,7 @@
                     "older": []
                 }
             ],
-            "accountName": "non quibusdam",
+            "accountName": "Clarissa's account",
             "nextAttachmentNumber": 1,
             "context": null,
             "autoCompact": null,
@@ -414,7 +415,7 @@
                 "sonnet": 1000000,
                 "haiku": 1000000,
                 "claude-fable-5-2": 1000000,
-                "claude-opus-5-5": 1000000,
+                "claude-opus-5-6": 1000000,
                 "claude-sonnet-5-5": 1000000,
                 "claude-haiku-5-5": 1000000
             },
@@ -433,17 +434,17 @@
         "notice": null,
         "modelLabels": {
             "claude-fable-5-2": "Fable 5.2",
-            "claude-opus-5-5": "Opus 5.5",
+            "claude-opus-5-6": "Opus 5.6",
             "claude-sonnet-5-5": "Sonnet 5.5",
             "claude-haiku-5-5": "Haiku 5.5",
-            "opus": "Opus 5.5",
+            "opus": "Opus 5.6",
             "fable": "Fable 5.2",
             "sonnet": "Sonnet 5.5",
             "haiku": "Haiku 5.5"
         },
         "stackParent": null,
         "question": {
-            "taskId": "8nz9w8d8",
+            "taskId": "xh42hx2h",
             "expiresAt": null,
             "questions": [
                 {
@@ -563,10 +564,10 @@
         },
         "runDetails": {
             "runCount": 1,
-            "stepCount": 29,
+            "stepCount": 33,
             "attempts": null,
-            "durationSeconds": 321,
-            "costUsd": 1.2276,
+            "durationSeconds": 779,
+            "costUsd": 0.3948,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
@@ -627,6 +628,7 @@
         "openQuestions": [],
         "waitingForPlace": null,
         "sendRun": null,
+        "claudeWait": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -644,10 +646,11 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": []
     },
     "url": "/threads/thread01",
-    "version": "54ddffe2080a2296f9b338eae6150fe9",
+    "version": "a1635e2ef4e15b4e84634d152ab67b76",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -661,6 +664,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",
@@ -679,7 +683,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "005cfd3df3f3"
+                        "showKey": "4e66a913ce74"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -704,12 +708,16 @@
             "pullRequest": null,
             "deployment": null,
             "account": {
-                "name": "non quibusdam",
+                "name": "Clarissa's account",
                 "kind": "setup_token",
                 "isYours": false,
                 "ownerName": null,
-                "isShared": false
+                "isShared": false,
+                "icon": "briefcase",
+                "color": "violet"
             },
+            "accountOptions": [],
+            "finishingAccount": null,
             "model": "sonnet",
             "effort": null,
             "startedBy": {
@@ -741,7 +749,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -802,7 +810,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "non quibusdam",
+            "parentAccountName": "Clarissa's account",
             "usage": {
                 "turnCount": 1,
                 "costUsd": 0,

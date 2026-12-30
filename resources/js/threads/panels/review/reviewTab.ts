@@ -1,4 +1,4 @@
-import { isElsewhere, type ReviewStatus, type ReviewStatusKey } from '../../reviewStatus.ts';
+import { fixesOf, isElsewhere, type ReviewStatus, type ReviewStatusKey } from '../../reviewStatus.ts';
 import type { AddressQuestions, AddressStep, PullRequestReview, ReviewTab, ReviewTabCommit, ReviewTabItem, ReviewTabRound, ThreadReviews } from '@/types/reviews';
 
 /**
@@ -137,13 +137,37 @@ export function pressed(item: ReviewTabItem, action: ItemAction, option: string 
 export type ItemAction = 'fix' | 'dismiss' | 'retry' | 'option' | 'revert' | 'undo';
 export type LoopAction = 'fix_all' | 'continue' | 'review';
 export type StatusAction = { kind: 'select'; label: string; select: string } | { kind: 'thread'; label: string; threadId: string } | { kind: 'loop'; label: string; action: LoopAction; isDisabled: boolean } | { kind: 'once' } | { kind: 'merge' }
-    | { kind: 'assign'; label: string } | { kind: 'ask_to_fix' } | { kind: 'change'; label: string; action: 'ready' | 'update-branch' } | { kind: 'github' };
+    | { kind: 'assign'; label: string } | { kind: 'ask_to_fix'; label: string } | { kind: 'open_fix'; label: string; url: string; isPullRequest: boolean } | { kind: 'change'; label: string; action: 'ready' | 'update-branch' } | { kind: 'github' };
+
+/** Opens the one fix that covers every failed check. */
+function openFix(status: ReviewStatus): Extract<StatusAction, { kind: 'open_fix' }> | null {
+    const fixes = fixesOf(status);
+    const [fix] = fixes ?? [];
+
+    return fixes?.length !== 1 || fix.url === null || fix.state === 'merged' ? null : { kind: 'open_fix', label: fix.number === null ? 'Open thread' : `Open #${fix.number}`, url: fix.url, isPullRequest: fix.number !== null };
+}
+
+/** Lets Yak fix the failed checks in this thread; nothing to press while it updates the branch with a merged fix. */
+function fixHere({ review, status }: Pick<ReviewView, 'review' | 'status'>): Extract<StatusAction, { kind: 'ask_to_fix' }> | null {
+    const fixes = fixesOf(status);
+
+    if (!review.canAskToFix || fixes?.every(({ state }) => state === 'merged') === true) {
+        return null;
+    }
+
+    return { kind: 'ask_to_fix', label: fixes !== null ? 'Fix here anyway' : status.blockers.some(({ fix }) => fix !== undefined) ? 'Ask Yak to fix the rest' : 'Ask Yak to fix' };
+}
+
+/** The quiet second button beside the one that opens the fix. */
+export function fixAnyway(view: ReviewView): Extract<StatusAction, { kind: 'ask_to_fix' }> | null {
+    return view.status.key === 'reviewed' && openFix(view.status) !== null ? fixHere(view) : null;
+}
 
 /** What a person can do about the first thing that stands before the merge. */
 function blockerAction({ review, status }: ReviewView): StatusAction | null {
     switch (status.blockers[0]?.kind) {
-        case 'checks':
-        case 'conflict': return review.canAskToFix ? { kind: 'ask_to_fix' } : null;
+        case 'checks': return openFix(status) ?? fixHere({ review, status });
+        case 'conflict': return review.canAskToFix ? { kind: 'ask_to_fix', label: 'Ask Yak to fix' } : null;
         case 'draft': return { kind: 'change', label: 'Mark ready', action: 'ready' };
         case 'behind': return { kind: 'change', label: 'Update branch', action: 'update-branch' };
         case 'teammate': return { kind: 'assign', label: status.people.isAsked ? 'Change' : 'Ask again' };
@@ -174,8 +198,8 @@ export function notFixedReason({ tries, foundIn }: Pick<ReviewTabItem, 'tries' |
     const fixes = tries.filter((entry) => entry.outcome === 'fixed').length;
 
     switch (last?.outcome) {
-        case undefined: return `${foundIn.kind === 'deep' ? 'Found by the deep review. ' : foundIn.kind === 'round' && (foundIn.round ?? 1) > 1 ? `New in round ${foundIn.round}. ` : ''}Not tried yet.`;
-        case 'fixed': return `Fixed ${fixes === 1 ? 'once' : fixes === 2 ? 'twice' : `${fixes} times`}. ${last.review ?? 'The review found it again.'}`;
+        case undefined: return `${foundIn.kind === 'deep' ? 'Found by the deep check. ' : foundIn.kind === 'round' && (foundIn.round ?? 1) > 1 ? `New in round ${foundIn.round}. ` : ''}Not tried yet.`;
+        case 'fixed': return `Fixed ${fixes === 1 ? 'once' : fixes === 2 ? 'twice' : `${fixes} times`}. ${last.review ?? 'The check found it again.'}`;
         case 'failed': return last.what ?? 'The fix failed.';
         case 'not_pushed': return 'The fix is not on GitHub.';
         default: return last.what ?? 'Yak left it as it is.';
@@ -188,7 +212,7 @@ export function keepFixing({ review, status }: ReviewView): Extract<StatusAction
 }
 
 /**
- * The one thing a person can do about a status, the same on the bar and in the Review tab; null when nothing is asked.
+ * The one thing a person can do about a status, the same on the bar and in the Feedback tab; null when nothing is asked.
  * The review loop takes presses only from the thread that owns the pull request.
  */
 export function actionOf(view: ReviewView, now: number): StatusAction | null {
@@ -216,7 +240,7 @@ export function actionOf(view: ReviewView, now: number): StatusAction | null {
         case 'paused': return loop('continue', 'Continue', status.at !== null && Date.parse(status.at) > now);
         case 'failed': return loop('review', 'Retry');
         case 'unreviewed_commits':
-        case 'not_reviewed': return loop('review', 'Review now');
+        case 'not_reviewed': return loop('review', 'Check now');
         case 'skipped':
         case 'off': return review.canReviewOnce || review.reviewOnce?.status === 'pending' ? { kind: 'once' } : null;
         case 'ready': return { kind: 'merge' };
@@ -256,7 +280,7 @@ export function roundSentence(round: ReviewTabRound): string {
             : round.state === 'held'
               ? 'Held: it waits for the usage limit. What it proved so far is in the list.'
               : round.state === 'failed'
-                ? "Didn't finish. The fast review stands."
+                ? "Didn't finish. The first check stands."
                 : 'Proving the findings with a test or a trace.';
     }
 

@@ -3,7 +3,8 @@ import { Button, ConfirmDialog, Toggle } from '@geocodio/console-ui';
 import { ArrowLeft, CheckCircle2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useRouterAction } from '@/lib/useRouterAction';
-import { SettingsLayout } from '@/layouts/SettingsLayout';
+import { AppLayout } from '@/layouts/AppLayout';
+import { FORM_WIDTH, SettingsLayout } from '@/layouts/SettingsLayout';
 import { redirect } from '@/routes/auth/linear';
 import { index as connections } from '@/routes/connections';
 import { disconnect, update } from '@/routes/settings/linear';
@@ -40,7 +41,7 @@ export default function Linear({ linear }: Props) {
             <Head title="Linear connection" />
             <Link href={connections.url()} className="mb-4 inline-flex items-center gap-1 text-[12.5px] text-muted hover:text-body"><ArrowLeft className="size-3.5" aria-hidden />All connections</Link>
 
-            <div className="flex flex-col gap-4">
+            <div className={`flex flex-col gap-4 ${FORM_WIDTH}`} data-testid="linear-settings">
                 {!linear.oauthConfigured && (
                     <Card className="border-warn/30">
                         <div className="text-[13px] font-medium">OAuth is not configured</div>
@@ -137,4 +138,4 @@ export default function Linear({ linear }: Props) {
     );
 }
 
-Linear.layout = (page: ReactNode) => <SettingsLayout slug="connections">{page}</SettingsLayout>;
+Linear.layout = (page: ReactNode) => <AppLayout><SettingsLayout slug="connections">{page}</SettingsLayout></AppLayout>;

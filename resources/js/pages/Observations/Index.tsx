@@ -1,8 +1,9 @@
 import { Head, InfiniteScroll, router, usePoll } from '@inertiajs/react';
-import { Button, PageHeader, Spinner, TextInput } from '@geocodio/console-ui';
+import { Button, Spinner, TextInput } from '@geocodio/console-ui';
 import { Eye, FunnelX } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { ObservationEntry } from '@/components/observations/ObservationEntry';
+import { ObservationsHeader } from '@/components/observations/ObservationsHeader';
 import { timelineOf } from '@/components/observations/timeline';
 import { WeekSummary } from '@/components/observations/WeekSummary';
 import { filterField, type MenuSection } from '@/components/viewMenu/menuSpec';
@@ -75,13 +76,13 @@ export default function Index({ observations, week, filters }: Props) {
         <AppLayout>
             <Head title="Observations" />
 
-            <PageHeader crumbs={['Observations']}>
-                <div className="flex flex-wrap items-center gap-2">
+            <ObservationsHeader current="timeline">
+                <div className="flex flex-wrap items-center gap-2 max-md:w-full max-md:py-2">
                     <ViewMenu title="Everything" sections={sections} filters={names} onClearFilters={clearMenu} testId="observations-view" />
                     <TextInput type="search" aria-label="Search observations" placeholder="Search" maxLength={100} value={search} onChange={(event) => searchFor(event.target.value)} className="w-44 max-md:w-full" />
                     {isFiltered && <Button variant="tertiary" icon={<FunnelX size={13} />} onClick={clear}>Clear</Button>}
                 </div>
-            </PageHeader>
+            </ObservationsHeader>
 
             <div className="@container flex-1 overflow-auto">
                 <div className="grid max-w-[1800px] gap-x-9 px-4 pb-12 sm:px-5 @4xl:grid-cols-[minmax(0,1fr)_272px]">

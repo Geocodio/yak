@@ -25,7 +25,7 @@ it('describes checks that never reported', function () {
     $stop = TaskStop::ciNeverReported(45, 'd');
 
     expect($stop->kind)->toBe(StopKind::YakStopped)
-        ->and($stop->summary)->toBe("The automated checks on Yak's change didn't report back within 45 minutes, so Yak stopped waiting.")
+        ->and($stop->summary)->toBe("CI on Yak's change didn't report back within 45 minutes, so Yak stopped waiting.")
         ->and($stop->ask)->toBeNull()
         ->and($stop->detail)->toBe('d');
 });
@@ -34,12 +34,12 @@ it('describes checks that keep failing', function () {
     $stop = TaskStop::ciStillFailing(3, ['lint', 'tests'], 'd');
 
     expect($stop->kind)->toBe(StopKind::YakStopped)
-        ->and($stop->summary)->toBe("Yak's change still fails the automated checks after 3 tries (failing: lint, tests).")
+        ->and($stop->summary)->toBe("Yak's change still fails CI after 3 tries (failing: lint, tests).")
         ->and($stop->ask)->toBeNull()
         ->and($stop->detail)->toBe('d');
 
     expect(TaskStop::ciStillFailing(2, [], 'x')->summary)
-        ->toBe("Yak's change still fails the automated checks after 2 tries.");
+        ->toBe("Yak's change still fails CI after 2 tries.");
 });
 
 it('describes a problem on the Yak side', function () {

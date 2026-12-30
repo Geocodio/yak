@@ -196,11 +196,11 @@ test('guests are sent to log in', function () {
     $this->get(route('repos.runs.index', $this->repository))->assertRedirect(route('login'));
 });
 
-test('the tab sits after Sandbox in the settings sections', function () {
+test('the tab sits after Dataset in the settings sections', function () {
     $this->get(route('repos.runs.index', $this->repository))
         ->assertInertia(fn (Assert $page) => $page
-            ->where('header.sections.5.slug', 'runs')
-            ->where('header.sections.5.url', route('repos.runs.index', $this->repository)));
+            ->where('header.sections.6.slug', 'runs')
+            ->where('header.sections.6.url', route('repos.runs.index', $this->repository)));
 });
 
 test('running setup or research again lands on the new run', function () {

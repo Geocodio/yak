@@ -28,7 +28,7 @@ class UsageLimitsController extends Controller
                     'detail.limit' => ['required', 'integer', 'min:1', 'max:' . UsageBreakdown::MAX_ITEMS],
                 ])['detail'];
 
-                return $breakdown->detail((int) $detail['account'], $detail['group'], (int) $detail['days'], (int) $detail['limit'], CarbonImmutable::now());
+                return $breakdown->detail((int) $detail['account'], $detail['group'], (int) $detail['days'], (int) $detail['limit'], CarbonImmutable::now(), $user);
             }),
         ]);
     }

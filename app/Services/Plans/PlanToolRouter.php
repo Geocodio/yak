@@ -121,7 +121,7 @@ class PlanToolRouter implements YakToolRouter
 
         ThreadPageRevision::bump($thread->id);
 
-        return new YakToolResult(false, $text === '' ? 'Nothing is left. The thread closes after its last merge.' : 'Saved. A merge keeps the thread open, unless the person who merges chooses to close it.');
+        return new YakToolResult(false, $text === '' ? 'Nothing is left. The thread closes after its last merge.' : 'Saved. After the last merge the thread stays open and Yak starts your next turn with this text, unless the person who merges chooses to close the thread.');
     }
 
     /**

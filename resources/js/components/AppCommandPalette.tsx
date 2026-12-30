@@ -1,7 +1,8 @@
-import { router } from '@inertiajs/react';
-import { CommandPalette, ConfirmDialog, type CommandPaletteSection } from '@geocodio/console-ui';
+import { router, usePage } from '@inertiajs/react';
+import { CommandPalette, ConfirmDialog, type CommandPaletteItem, type CommandPaletteSection } from '@geocodio/console-ui';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type React from 'react';
+import { usePaletteAsk } from '@/ask/usePaletteAsk';
 import { openNewThread } from '@/components/Sidebar';
 import { NEW_THREAD_ID, NEW_THREAD_KEYWORDS, useGlobalActions } from '@/commandPalette/globalActions';
 import { splitNewThreadQuery } from '@/commandPalette/newThreadPrompt';
@@ -9,17 +10,22 @@ import { isMacPlatform } from '@/commandPalette/platform';
 import { KeyboardShortcutsDialog } from '@/commandPalette/KeyboardShortcutsDialog';
 import { PALETTE_ATTRIBUTE, ShortcutListener } from '@/commandPalette/ShortcutListener';
 import { boostFor, pickedFirst, recordPick } from '@/commandPalette/rankingMemory';
-import { gitHubPullRequestResultAction, pullRequestResultAction, repositoryResultAction, threadResultAction, type ResultEnvironment } from '@/commandPalette/resultActions';
+import { DocResultLabel } from '@/commandPalette/DocResultLabel';
+import { docResultAction, gitHubPullRequestResultAction, pullRequestResultAction, repositoryResultAction, threadResultAction, type ResultEnvironment } from '@/commandPalette/resultActions';
+import { ThreadResultEnd, ThreadResultLabel } from '@/commandPalette/ThreadResult';
+import { searchStatusSection } from '@/commandPalette/searchStatus';
 import { usePaletteSearch } from '@/commandPalette/usePaletteSearch';
 import { show as showThread } from '@/routes/threads';
 import { buildSections, placeResults } from '@/commandPalette/sections';
 import { decideSelection, popStep, pushStep } from '@/commandPalette/selection';
 import { keycapsFor } from '@/commandPalette/shortcuts';
 import type { PaletteAction, PaletteStep } from '@/commandPalette/types';
+import type { SharedProps } from '@/types/shared';
 import { useActionGroups } from '@/commandPalette/useCommandPaletteActions';
 
 const isMac = isMacPlatform();
 const resultEnvironment: ResultEnvironment = { threadUrl: (threadId) => showThread.url(threadId), openNewThread };
+type TitledSection = CommandPaletteSection & { title: string };
 const WIDE_SCREEN = '(min-width: 640px)';
 
 function useIsWideScreen(): boolean {
@@ -37,6 +43,7 @@ function useIsWideScreen(): boolean {
 }
 
 export function AppCommandPalette() {
+    const hasAsk = usePage<SharedProps>().props.hasAsk === true;
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
     const [steps, setSteps] = useState<PaletteStep[]>([]);
@@ -152,15 +159,15 @@ export function AppCommandPalette() {
         };
     }, [open, close]);
 
-    const buildItems = (): CommandPaletteSection[] => {
+    const buildItems = (): { actionSections: TitledSection[]; resultSections: TitledSection[]; docsSections: TitledSection[] } => {
         const toItem = ({ action, disabledReason }: { action: PaletteAction; disabledReason?: string }) => {
             const more = action.more;
 
             return {
             id: action.id,
             testId: `palette-action-${action.id}`,
-            label: action.label,
-            hint: action.hint,
+            label: action.thread ? <ThreadResultLabel thread={action.thread} /> : action.doc ? <DocResultLabel doc={action.doc} /> : action.label,
+            hint: action.thread ? <ThreadResultEnd thread={action.thread} /> : action.hint,
             href: action.href,
             destructive: action.destructive,
             shortcut: action.shortcut && isWide ? keycapsFor(action.shortcut, isMac) : undefined,
@@ -172,7 +179,7 @@ export function AppCommandPalette() {
         };
 
         if (step !== null) {
-            return [{ items: stepActions.map((action) => toItem({ action, disabledReason: action.unavailable })) }];
+            return { actionSections: [{ title: '', items: stepActions.map((action) => toItem({ action, disabledReason: action.unavailable })) }], resultSections: [], docsSections: [] };
         }
 
         const pinned = newThreadSplit ? { id: NEW_THREAD_ID, query: query.trim().split(/\s+/)[0] } : null;
@@ -186,21 +193,67 @@ export function AppCommandPalette() {
             .filter((section) => section.rows.length > 0)
             .map((section) => ({ title: section.title, items: pickedFirst(section.rows, boostFor).map((action) => toItem({ action })) }));
 
-        return placeResults(actionSections, resultSections);
+        const docs = searchResults.docs.map((row) => toItem({ action: docResultAction(row) }));
+
+        return { actionSections, resultSections, docsSections: docs.length > 0 ? [{ title: 'Docs', items: docs }] : [] };
+    };
+
+    const { actionSections, resultSections, docsSections } = buildItems();
+    const found = placeResults(actionSections, resultSections);
+    const askPalette = usePaletteAsk({
+        isOn: hasAsk && step === null,
+        query,
+        commandLabels: groups.flatMap((group) => group.actions.map((action) => action.label)),
+        hasResults: found.length > 0 || searchResults.isPending,
+        isMac,
+        input: () => inputRef.current,
+        close,
+    });
+    // Only without results: those of the previous query stay until the next answer. It stands last, because a row that moves under a still pointer gets selected.
+    const status = resultSections.length === 0 ? searchStatusSection(searchResults) : [];
+    // Almost any text matches something in the docs, so they stand after the rest and are no reason to put the results before Ask Yak.
+    const sections = [...(askPalette.order === 'results' ? [...found, ...askPalette.sections] : [...askPalette.sections, ...found]), ...docsSections, ...status];
+
+    // Enter on words that the search still looks up waits for the answer, so a name typed fast never becomes a question.
+    const isUndecided = hasAsk && step === null && askPalette.order === 'results' && found.length === 0 && searchResults.isPending;
+    const heldEnter = useRef<string | null>(null);
+    const firstRow = useRef<CommandPaletteItem>(undefined);
+    firstRow.current = sections.flatMap((section) => section.items).find((item) => !item.disabled);
+
+    useEffect(() => {
+        if (!isUndecided) {
+            const isSameQuery = heldEnter.current === query;
+            heldEnter.current = null;
+
+            if (isSameQuery && open) {
+                firstRow.current?.onSelect();
+            }
+        }
+    }, [isUndecided, query, open]);
+
+    const onInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+        if (!askPalette.onKeyDown(event) && event.key === 'Enter' && isUndecided) {
+            event.preventDefault();
+            heldEnter.current = query;
+        }
     };
 
     return (
         <>
-            <ShortcutListener />
-            <KeyboardShortcutsDialog />
+            <ShortcutListener hasAsk={hasAsk} />
+            <KeyboardShortcutsDialog hasAsk={hasAsk} />
             <CommandPalette
                 open={open}
                 onOpenChange={onOpenChange}
                 inputRef={inputRef}
                 query={query}
                 onQueryChange={setQuery}
-                placeholder={step?.placeholder ?? 'Search or run a command…'}
-                sections={buildItems()}
+                placeholder={step?.placeholder ?? askPalette.placeholder ?? 'Search or run a command…'}
+                sections={sections}
+                onInputKeyDown={onInputKeyDown}
+                onPaste={askPalette.onPaste}
+                onDragOver={askPalette.onDragOver}
+                onDrop={askPalette.onDrop}
                 step={step ? { title: step.title } : undefined}
                 onBack={() => {
                     setStepActions([]);
@@ -211,6 +264,7 @@ export function AppCommandPalette() {
                 {...{ [PALETTE_ATTRIBUTE]: '' }}
                 inputProps={{ 'data-testid': 'app-palette' } as React.InputHTMLAttributes<HTMLInputElement>}
             >
+                {askPalette.footer}
                 {pendingConfirm?.confirm ? (
                     <ConfirmDialog
                         open

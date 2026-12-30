@@ -41,8 +41,9 @@ test('a private repo shows no limits and no badge', async ({ yak, page }) => {
     await expect(page.getByTestId('settings-header').getByTestId('public-repo-badge')).toHaveCount(0);
 });
 
-test('the sidebar row of a public thread shows the globe only, with its name for a screen reader', async ({ yak, page }) => {
+test('a sidebar row that names its repository shows the globe only for a public one, with its name for a screen reader', async ({ yak, page }) => {
     await yak.open('threads/new', (props) => {
+        props.threadList.arrangement = { details: ['status', 'repo'] };
         props.threadList.threads.find((row: { id: string }) => row.id === 'unread01').isPublic = true;
     });
 

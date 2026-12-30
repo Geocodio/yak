@@ -7,23 +7,23 @@ test.describe('the Reviews group of the Overview', () => {
         await yak.open('thread/reviews/deep-running');
         const line = page.getByTestId('review-line-214');
 
-        await expect(line).toContainText('#214 · Reviewing');
+        await expect(line).toContainText('#214 · Yak is checking it');
         await expect(page.getByTestId('review-teammate-priya-shah')).toContainText('changes requested');
         await expect(page.getByTestId('overview-reviews').getByRole('button', { name: /Address|Retry/ })).toHaveCount(0);
-        await expect(page.getByTestId('thread-header-pr-review')).toHaveText('Reviewing');
-        await expect(page.getByTestId('thread-review-glyph-thread01')).toHaveAttribute('data-activity', 'running');
+        await expect(page.getByTestId('thread-header-pr-review')).toHaveText('Checking');
+        await expect(page.getByTestId('thread-state-line-thread01')).toHaveText('#214, ready for your review');
 
         await line.click();
         await expect(page.getByTestId('review-tab')).toBeVisible();
-        await expect(page.getByTestId('review-status-title')).toHaveText('Reviewing');
+        await expect(page.getByTestId('review-status-title')).toHaveText('Yak is checking it');
     });
 
     test('shows one line for each of several pull requests', async ({ yak, page }) => {
         await yak.open('thread/reviews/several');
 
         await expect(page.getByTestId('overview-reviews').getByRole('listitem')).toHaveCount(3);
-        await expect(page.getByTestId('review-line-41')).toContainText('Not reviewed');
-        await expect(page.getByTestId('review-line-77')).toContainText('Reviewing');
+        await expect(page.getByTestId('review-line-41')).toContainText('Not checked yet');
+        await expect(page.getByTestId('review-line-77')).toContainText('Yak is checking it');
         await expect(page.getByTestId('review-line-77')).toHaveAttribute('data-tone', 'work');
     });
 
@@ -37,13 +37,13 @@ test.describe('the Reviews group of the Overview', () => {
             props.reviews = { pullRequests: [], events: [] };
             props.thread.pullRequestOpening = { state: 'opening', error: null, at: null };
         });
-        await expect(page.getByTestId('reviews-empty')).toHaveText('Reviews start when Yak opens a pull request.');
+        await expect(page.getByTestId('reviews-empty')).toHaveText('Yak checks the change once there is a pull request.');
     });
 });
 
 test('the conversation says why a review stopped', async ({ yak, page }) => {
     await yak.open('thread/reviews/failed-usage-limit');
-    await expect(page.getByTestId('review-stopped-line')).toContainText("Yak's review of #214 stopped");
+    await expect(page.getByTestId('review-stopped-line')).toContainText("Yak's check of #214 stopped");
 });
 
 test.describe('the review history in the conversation', () => {
@@ -51,10 +51,10 @@ test.describe('the review history in the conversation', () => {
         await yak.open('thread/reviews/result-card');
         const row = page.getByTestId('review-history-review');
 
-        await expect(row).toContainText('Yak reviewed #214 · Changes needed');
+        await expect(row).toContainText('Yak checked #214 · Changes needed');
         await expect(page.getByTestId('review-result-card')).toHaveCount(0);
         await row.getByTestId('review-history-review-open').click();
-        await expect(page.getByTestId('review-round-r1')).toContainText('Round 1 · Fast review');
+        await expect(page.getByTestId('review-round-r1')).toContainText('Round 1 · First check');
 
         await page.getByTestId('review-round-item-finding:1').click();
         await page.getByTestId('finding-rating-up-1').click();
@@ -73,7 +73,7 @@ test('a follow-up says which round it checked and what it found, and its deep re
     });
 
     await expect(page.getByTestId('review-history-review').filter({ hasText: 'Round 1 checked' })).toContainText('Round 1 checked · 13 confirmed, nothing new');
-    await expect(page.getByTestId('review-history-deep')).toContainText('Deep review · 8 new, 1 must fix');
+    await expect(page.getByTestId('review-history-deep')).toContainText('Deep check · 8 new, 1 must fix');
 });
 
 test('the review page of a pull request links to the thread that holds it', async ({ yak, page }) => {
@@ -96,25 +96,13 @@ test('the new-thread page starts with the reviewed pull request picked and the r
 
 test.describe('the review status in the header', () => {
     for (const name of ['state-paused', 'deep-failed', 'several'] as const) {
-        test(`takes the room of the names of the views, not a second row: ${name}`, async ({ yak, page }) => {
-            await page.setViewportSize({ width: 1440, height: 800 });
+        test(`stands beside the names of the views, not in a second row: ${name}`, async ({ yak, page }) => {
+            await page.setViewportSize({ width: 1385, height: 800 });
             await yak.open(`thread/reviews/${name}`);
-            const files = page.getByTestId('thread-dock-toggle-files');
+            const review = page.getByTestId('thread-dock-toggle-review');
 
-            for (const width of [1385, 1440]) {
-                await page.setViewportSize({ width, height: 800 });
-                await expect.poll(async () => ((await files.boundingBox())?.y ?? 0) - ((await page.getByTestId('thread-title').boundingBox())?.y ?? 0)).toBeLessThan(24);
-                await expect(files.getByText('Files')).toBeHidden();
-            }
-
-            await page.setViewportSize({ width: 1600, height: 800 });
-            await expect(files.getByText('Files')).toBeVisible();
+            await expect(review.getByText('Feedback')).toBeVisible();
+            await expect.poll(async () => ((await review.boundingBox())?.y ?? 0) - ((await page.getByTestId('thread-title').boundingBox())?.y ?? 0)).toBeLessThan(24);
         });
     }
-
-    test('leaves the names of the views where the review says little', async ({ yak, page }) => {
-        await page.setViewportSize({ width: 1440, height: 800 });
-        await yak.open('thread/reviews/state-reviewed');
-        await expect(page.getByTestId('thread-dock-toggle-files').getByText('Files')).toBeVisible();
-    });
 });

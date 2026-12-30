@@ -33,7 +33,7 @@
                     "isQueued": false,
                     "needsYouReason": "question",
                     "needsYouLabel": "Asked you a question",
-                    "needsYouDetail": null,
+                    "needsYouDetail": "Does an invited person count?",
                     "isFailed": false,
                     "isPausedForUpdate": false,
                     "failureCount": 1,
@@ -299,7 +299,7 @@
                     "family": "sonnet",
                     "latest": {
                         "value": "sonnet",
-                        "label": "Sonnet 5.6",
+                        "label": "Sonnet 5.5",
                         "description": "Most efficient for simpler tasks",
                         "efforts": [
                             "low",
@@ -337,10 +337,11 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "hasAwakeIdea": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -512,7 +513,7 @@
         ]
     },
     "url": "/ideas",
-    "version": "23aa9d4eccdbf70d12bf974767f7987a",
+    "version": "a1635e2ef4e15b4e84634d152ab67b76",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -526,6 +527,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "hasAwakeIdea",
         "yakUpdate",
         "docs",

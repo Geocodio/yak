@@ -42,6 +42,18 @@
   register: yak_redis_link_stop
   failed_when: yak_redis_link_stop is failed and 'Could not find' not in yak_redis_link_stop.msg | default('')
 
+# telemetryd too, see roles/telemetryd.
+- name: Stop the telemetry link
+  ansible.builtin.systemd:
+    name: "{{ item.name }}"
+    enabled: "{{ item.enabled | default(omit) }}"
+    state: stopped
+  loop:
+    - { name: yak-telemetry-link.socket, enabled: false }
+    - { name: yak-telemetry-link.service }
+  register: yak_telemetry_link_stop
+  failed_when: yak_telemetry_link_stop is failed and 'Could not find' not in yak_telemetry_link_stop.msg | default('')
+
 # A deploy that was cut off may leave the container of the config check behind.
 - name: Remove a left check of the Redis config
   ansible.builtin.command: docker rm -f -v yak-redis-check
@@ -55,6 +67,15 @@
     tasks_from: ufw-close
   vars:
     yak_redis_link_sources: []
+
+- name: Close the telemetry port to the runners
+  ansible.builtin.include_role:
+    name: redis
+    tasks_from: ufw-close
+  vars:
+    yak_ufw_sources: []
+    yak_ufw_port: "4319"
+    yak_ufw_comment: Yak telemetry link
 
 # The sandboxes of the runners, see roles/yak-broker.
 - name: Close the auth proxy to the runners
@@ -80,6 +101,8 @@
     - /etc/systemd/system/yak-redis-link.socket
     - /etc/systemd/system/yak-redis-link.service
     - /usr/local/sbin/yak-redis-check
+    - /etc/systemd/system/yak-telemetry-link.socket
+    - /etc/systemd/system/yak-telemetry-link.service
     - "/etc/wireguard/{{ yak_link_interface }}.conf"
 
 # The key and certificate that the runners trusted. config.yml stays: a container that still mounts

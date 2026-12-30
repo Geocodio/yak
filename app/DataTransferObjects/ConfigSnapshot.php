@@ -32,6 +32,12 @@ final readonly class ConfigSnapshot
         return $this->files[$name] ?? null;
     }
 
+    /** Whether the settings can still move into `.yak/`: a file with only agent instructions, such as a review rule, holds none. */
+    public function canMigrateSettings(): bool
+    {
+        return array_diff(array_keys($this->files), ['AGENTS.md']) === [];
+    }
+
     public function data(string $name): mixed
     {
         return $this->file($name)?->data;

@@ -6,6 +6,7 @@ use App\Jobs\RefreshRemoteReadJob;
 use App\Jobs\SyncThreadCiChecksJob;
 use App\Jobs\Threads\RerunThreadCiChecksJob;
 use App\Models\ActionRun;
+use App\Models\CiFailureClaim;
 use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -113,6 +114,22 @@ it('carries the wait of a later push, also when the default branch runs the same
     expect($checks['sharedWithDefaultBranch'])->toBeTrue()
         ->and($checks['defaultBranchWait'])->toBe(['since' => '2026-11-27T14:10:00+00:00', 'limitHours' => 24]);
 });
+
+it('names the fix in another thread only when it covers every failing check', function (array $failing, ?array $expected) {
+    $thread = ciThread($this->user, 'success');
+    $fix = YakTask::factory()->create(['repo' => 'org/app', 'source' => 'ci-failure', 'pr_url' => 'https://github.com/org/app/pull/9', 'pr_number' => 9]);
+    CiFailureClaim::factory()->create(['repo' => 'org/app', 'job_name' => 'Audit', 'yak_task_id' => $fix->id]);
+    ThreadRepository::query()->updateOrCreate(['thread_id' => $thread->id, 'repo' => 'org/app'], ['role' => 'primary', 'sandbox_path' => '/workspace', 'ci_status' => 'failing'])
+        ->forceFill(['ci_checks' => array_map(fn (string $name): array => ['name' => $name, 'state' => 'failing', 'testClasses' => []], $failing), 'waiting_on_default_branch_at' => now(), 'awaited_fix_task_ids' => [$fix->id]])->save();
+    fakeChecks(array_map(fn (string $name): array => checkRun($name, 'completed', 'failure'), $failing));
+
+    $checks = readThreadChecks($thread, $this->user);
+
+    expect($checks['fix'])->toBe($expected)->and($checks['defaultBranchWait'])->toBeNull();
+})->with([
+    'all' => [['Audit'], ['state' => 'open', 'number' => 9, 'url' => 'https://github.com/org/app/pull/9', 'isAwaited' => true]],
+    'some' => [['Audit', 'Tests'], null],
+]);
 
 it('carries no wait for a shared failure Yak is not waiting on', function () {
     $thread = ciThread($this->user, 'failed');

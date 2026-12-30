@@ -4,10 +4,14 @@ use App\Models\Artifact;
 use App\Models\YakTask;
 use Illuminate\Support\Facades\Storage;
 
-function makePublicArtifact(string $role, string $filename = 'walkthrough-preview.gif'): Artifact
+beforeEach(function (): void {
+    Storage::fake('artifacts');
+});
+
+function makeServedArtifact(string $role, string $filename, array $task = []): Artifact
 {
-    $task = YakTask::factory()->create();
-    Storage::disk('artifacts')->put("{$task->id}/{$filename}", 'GIF89a-bytes');
+    $task = YakTask::factory()->create($task);
+    Storage::disk('artifacts')->put("{$task->id}/{$filename}", 'file-bytes');
 
     return Artifact::create([
         'yak_task_id' => $task->id,
@@ -15,79 +19,64 @@ function makePublicArtifact(string $role, string $filename = 'walkthrough-previe
         'role' => $role,
         'filename' => $filename,
         'disk_path' => "{$task->id}/{$filename}",
-        'size_bytes' => 12,
+        'size_bytes' => 10,
     ]);
 }
 
-it('serves a preview gif by token with a long cache header', function (): void {
-    Storage::fake('artifacts');
-    $artifact = makePublicArtifact('preview');
-
-    $this->get($artifact->publicUrl())
+it('serves a public image by its token, cached for a year', function (string $role, string $filename, string $type): void {
+    $response = $this->get(makeServedArtifact($role, $filename)->publicUrl())
         ->assertOk()
-        ->assertHeader('Content-Type', 'image/gif')
-        ->assertHeader('Cache-Control', 'max-age=31536000, public');
-});
+        ->assertHeader('Content-Type', $type)
+        ->assertHeader('Cache-Control', 'max-age=31536000, public')
+        ->assertHeader('Content-Disposition', "inline; filename={$filename}");
 
-it('serves a thumbnail by token', function (): void {
-    Storage::fake('artifacts');
-    $artifact = makePublicArtifact('thumbnail', 'walkthrough-thumbnail.jpg');
+    expect($response->baseResponse->getFile()->getContent())->toBe('file-bytes');
+})->with([
+    ['preview', 'walkthrough-preview.gif', 'image/gif'],
+    ['thumbnail', 'walkthrough-thumbnail.jpg', 'image/jpeg'],
+    ['pr-image', 'image.png', 'image/png'],
+]);
 
-    $this->get($artifact->publicUrl())->assertOk()->assertHeader('Content-Type', 'image/jpeg');
-});
-
-it('serves description images by token', function (): void {
-    Storage::fake('artifacts');
-    $artifact = makePublicArtifact('pr-image', 'image.png');
-
-    $this->get($artifact->publicUrl())->assertOk()->assertHeader('Content-Type', 'image/png');
-});
-
-it('gives a new screenshot no token', function (): void {
-    Storage::fake('artifacts');
-
-    expect(makePublicArtifact('screenshot', 'image.png')->public_token)->toBeNull();
-});
-
-it('serves a screenshot that has a token and 404s one without', function (): void {
-    Storage::fake('artifacts');
-    $artifact = makePublicArtifact('screenshot', 'image.png');
-    $artifact->task->update(['pr_url' => 'https://github.com/acme/web/pull/1']);
-
-    $this->get(route('artifacts.public', ['token' => str_repeat('a', 26)]))->assertNotFound();
+it('serves a screenshot only while it has a token and its pull request is open', function (): void {
+    $artifact = makeServedArtifact('screenshot', 'image.png', ['pr_url' => 'https://github.com/acme/web/pull/1']);
+    expect($artifact->public_token)->toBeNull();
 
     $artifact->issuePublicToken();
-    $this->get($artifact->publicUrl())->assertOk()->assertHeader('Content-Type', 'image/png');
-
     $url = $artifact->publicUrl();
+
+    $this->get($url)->assertOk()
+        ->assertHeader('Content-Type', 'image/png')
+        ->assertHeader('Cache-Control', 'no-store, private');
+
+    foreach (['pr_merged_at', 'pr_closed_at'] as $ended) {
+        $artifact->task->update(['pr_merged_at' => null, 'pr_closed_at' => null]);
+        $artifact->task->update([$ended => now()]);
+        $this->get($url)->assertNotFound();
+    }
+
+    $artifact->task->update(['pr_closed_at' => null]);
+    $this->get($url)->assertOk();
+
     $artifact->revokePublicToken();
     $this->get($url)->assertNotFound();
 });
 
-it('still 404s a cut with a forced token', function (): void {
-    Storage::fake('artifacts');
-    $artifact = makePublicArtifact('cut', 'reviewer-cut.mp4');
-    $artifact->update(['public_token' => '01ARZ3NDEKTSV4RRFFQ69G5FAV']);
+it('answers 404 for a role that is not served, an unknown token and a missing file', function (): void {
+    $cut = makeServedArtifact('cut', 'reviewer-cut.mp4');
+    $cut->update(['public_token' => '01ARZ3NDEKTSV4RRFFQ69G5FAV']);
+    $this->get($cut->publicUrl())->assertNotFound();
 
-    $this->get(route('artifacts.public', ['token' => '01ARZ3NDEKTSV4RRFFQ69G5FAV']))->assertNotFound();
-});
-
-it('404s a token whose row is not a public role', function (): void {
-    Storage::fake('artifacts');
-    $artifact = makePublicArtifact('preview');
-    $artifact->update(['role' => 'cut']);
-
-    $this->get(route('artifacts.public', ['token' => $artifact->public_token]))->assertNotFound();
-});
-
-it('404s an unknown token', function (): void {
     $this->get(route('artifacts.public', ['token' => str_repeat('a', 26)]))->assertNotFound();
+
+    $preview = makeServedArtifact('preview', 'walkthrough-preview.gif');
+    Storage::disk('artifacts')->delete($preview->disk_path);
+    $this->get($preview->publicUrl())->assertNotFound();
 });
 
-it('404s when the file is gone', function (): void {
-    Storage::fake('artifacts');
-    $artifact = makePublicArtifact('preview');
-    Storage::disk('artifacts')->delete($artifact->disk_path);
-
-    $this->get($artifact->publicUrl())->assertNotFound();
+it('never renders a runnable file inline', function (): void {
+    $this->get(makeServedArtifact('pr-image', 'drawing.svg')->publicUrl())
+        ->assertOk()
+        ->assertHeader('Content-Disposition', 'attachment; filename=drawing.svg')
+        ->assertHeader('Content-Security-Policy', 'sandbox')
+        ->assertHeader('X-Content-Type-Options', 'nosniff');
 });

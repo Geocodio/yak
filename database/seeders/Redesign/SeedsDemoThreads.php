@@ -40,7 +40,7 @@ trait SeedsDemoThreads
     private function closedThread(): void
     {
         $this->setClock(5);
-        [$closed, $task] = $this->thread('Speed up the invoice export', 'acme-app', ['source' => ThreadSource::Slack, 'status' => ThreadStatus::Closed, 'closed_at' => $this->start->addMinutes(20), 'close_reason' => 'merged', 'last_activity_at' => $this->start->addMinutes(20)], 'The invoice export times out for large accounts. Can you look at it?', $this->jane, ['pr_merged_at' => $this->start->addMinutes(20)]);
+        [$closed, $task] = $this->thread('Speed up the invoice export', 'acme-app', ['source' => ThreadSource::Slack, 'status' => ThreadStatus::Closed, 'closed_at' => $this->start->addMinutes(20), 'close_reason' => 'pr_merged', 'last_activity_at' => $this->start->addMinutes(20)], 'The invoice export times out for large accounts. Can you look at it?', $this->jane, ['pr_merged_at' => $this->start->addMinutes(20)]);
         $this->answered($closed, $task, 5, 18, $this->jane);
         $closed->primaryRepository?->forceFill(['pull_request_number' => 212, 'pull_request_state' => 'merged', 'pull_request_url' => 'https://github.com/acme/app/pull/212', 'pull_request_title' => $closed->title, 'ci_status' => 'passing', 'additions' => 64, 'deletions' => 21, 'changed_files' => 3])->save();
         $this->say($closed, $this->assistant('The export now streams rows in chunks, so large accounts no longer time out. The pull request is open for review.'));

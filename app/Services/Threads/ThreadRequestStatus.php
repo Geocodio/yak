@@ -36,7 +36,7 @@ final class ThreadRequestStatus
     private const array STOPPED_TASK_STATUSES = [TaskStatus::Failed, TaskStatus::Expired, TaskStatus::Cancelled];
 
     /** Only a turn moves such a task on, so without one it stands still. */
-    private const array TURN_TASK_STATUSES = [TaskStatus::Pending, TaskStatus::Running, TaskStatus::Retrying];
+    public const array TURN_TASK_STATUSES = [TaskStatus::Pending, TaskStatus::Running, TaskStatus::Retrying];
 
     private const array WORKING_TASK_STATUSES = [TaskStatus::Pending, TaskStatus::Running, TaskStatus::Retrying, TaskStatus::AwaitingCi];
 
@@ -52,6 +52,25 @@ final class ThreadRequestStatus
         };
 
         return self::describe($key);
+    }
+
+    /**
+     * The status keys of many threads, with one query for each key instead of a few for each thread.
+     *
+     * @param  list<int>  $threadIds
+     * @return array<int, string>
+     */
+    public static function keysOf(array $threadIds): array
+    {
+        $keys = array_fill_keys($threadIds, 'done');
+
+        foreach ($threadIds === [] ? [] : array_reverse(array_diff(self::KEYS, ['done'])) as $key) {
+            foreach (self::scope(Thread::query()->withoutVisibilityScope()->whereIn('threads.id', $threadIds), [$key])->pluck('threads.id') as $id) {
+                $keys[(int) $id] = $key;
+            }
+        }
+
+        return $keys;
     }
 
     /**
@@ -152,6 +171,16 @@ final class ThreadRequestStatus
 
         return WalkthroughTurn::hasFailedChecks($latestRun)
             || ($latestRun->endedInError() && ! app(WalkthroughTurn::class)->isRecording($latestRun) && ! ReviewLoop::isFixTurn($latestRun));
+    }
+
+    /**
+     * The run of the request that failed after the work was done, or null when the last request did not fail that way.
+     */
+    public static function failedLaterRun(Thread $thread, ?YakTask $head): ?TaskRun
+    {
+        $latestRun = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first();
+
+        return self::hasLaterRequestFailed($head?->status, $latestRun) && ThreadTurns::activeTurn($thread) === null ? $latestRun : null;
     }
 
     private static function keyForOpenThread(Thread $thread): string

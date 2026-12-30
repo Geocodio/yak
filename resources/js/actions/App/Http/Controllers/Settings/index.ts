@@ -14,13 +14,16 @@ import WritingStyleController from './WritingStyleController'
 import LookController from './LookController'
 import NotificationController from './NotificationController'
 import ThreadListPreferenceController from './ThreadListPreferenceController'
+import LinearTicketListPreferenceController from './LinearTicketListPreferenceController'
 import ListArrangementController from './ListArrangementController'
 import PushDeviceController from './PushDeviceController'
 import VideoThemeController from './VideoThemeController'
 import ClaudeAccountController from './ClaudeAccountController'
 import ClaudeAccountRouteController from './ClaudeAccountRouteController'
+import AskAccountController from './AskAccountController'
 import DeviceController from './DeviceController'
 import DevicePairingCodeController from './DevicePairingCodeController'
+import DatasetLoginController from './DatasetLoginController'
 import LimitsController from './LimitsController'
 import PeopleController from './PeopleController'
 import SshKeyController from './SshKeyController'
@@ -42,13 +45,16 @@ const Settings = {
     LookController: Object.assign(LookController, LookController),
     NotificationController: Object.assign(NotificationController, NotificationController),
     ThreadListPreferenceController: Object.assign(ThreadListPreferenceController, ThreadListPreferenceController),
+    LinearTicketListPreferenceController: Object.assign(LinearTicketListPreferenceController, LinearTicketListPreferenceController),
     ListArrangementController: Object.assign(ListArrangementController, ListArrangementController),
     PushDeviceController: Object.assign(PushDeviceController, PushDeviceController),
     VideoThemeController: Object.assign(VideoThemeController, VideoThemeController),
     ClaudeAccountController: Object.assign(ClaudeAccountController, ClaudeAccountController),
     ClaudeAccountRouteController: Object.assign(ClaudeAccountRouteController, ClaudeAccountRouteController),
+    AskAccountController: Object.assign(AskAccountController, AskAccountController),
     DeviceController: Object.assign(DeviceController, DeviceController),
     DevicePairingCodeController: Object.assign(DevicePairingCodeController, DevicePairingCodeController),
+    DatasetLoginController: Object.assign(DatasetLoginController, DatasetLoginController),
     LimitsController: Object.assign(LimitsController, LimitsController),
     PeopleController: Object.assign(PeopleController, PeopleController),
     SshKeyController: Object.assign(SshKeyController, SshKeyController),

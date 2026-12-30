@@ -80,7 +80,7 @@ test.describe('the cards and the composer on a phone', () => {
         await page.getByTestId('mobile-nav-toggle').click();
         await expect(page.getByTestId('mobile-nav')).toBeVisible();
         const switcher = page.locator('[data-testid="mobile-section-switcher"] button');
-        await expect(switcher).toHaveCount(4);
+        await expect(switcher).toHaveCount(2);
         for (const button of await switcher.all()) {
             expect((await boxOf(button)).height).toBeGreaterThanOrEqual(43.5);
         }
@@ -90,11 +90,10 @@ test.describe('the cards and the composer on a phone', () => {
         await yak.open('thread/phone/stopped');
         await expect(page.getByTestId('mobile-tab-bar')).toBeHidden();
         await page.getByTestId('mobile-nav-toggle').click();
-        await expect(page.getByTestId('mobile-nav')).toContainText('New thread');
-        await expect(page.getByTestId('mobile-section-switcher')).toContainText('Operations');
+        await expect(page.getByTestId('mobile-nav').getByRole('button', { name: 'New thread' })).toBeVisible();
         await expect(page.getByTestId('mobile-section-switcher')).toContainText('Settings');
-        await page.getByTestId('mobile-section-operations').click();
-        await expect(page.getByTestId('mobile-nav')).toContainText('PR reviews');
+        await page.getByTestId('mobile-section-settings').click();
+        await expect(page.getByTestId('mobile-nav')).toContainText("Yak's comments");
         await expect(page.getByTestId('mobile-nav').locator('nav')).toContainText('Repositories');
     });
 
@@ -103,8 +102,6 @@ test.describe('the cards and the composer on a phone', () => {
         await expect(page.getByTestId('mobile-nav')).toHaveCount(0);
         await page.getByTestId('mobile-nav-toggle').click();
         await expect(page.getByTestId('mobile-section-threads')).toHaveText(/Threads/);
-        await expect(page.getByTestId('mobile-section-operations')).toHaveText(/Operations/);
-        await expect(page.getByTestId('mobile-section-insights')).toHaveText(/Insights/);
         await expect(page.getByTestId('mobile-section-settings')).toHaveText(/Settings/);
 
         await page.getByTestId('mobile-nav').getByTestId('thread-search-button').click();
@@ -187,7 +184,7 @@ test.describe('on the short phone', () => {
         })).toBe(true);
     });
 
-    test('keeps a queued message, the field and Send on rows of their own inside the composer', async ({ yak, page }) => {
+    test('keeps a queued message in the thread, and the field and Send inside the composer', async ({ yak, page }) => {
         await yak.open('thread/phone/running');
         await expect(page.getByTestId('thread-queued-messages')).toBeVisible();
         await page.getByTestId('thread-composer-input').click();

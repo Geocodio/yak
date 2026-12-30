@@ -150,9 +150,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -165,7 +166,7 @@
                 "name": "gadgets",
                 "state": "ready",
                 "position": null,
-                "detail": "Setup finished. PR review off.",
+                "detail": "Setup finished. Yak checks off.",
                 "prReviewEnabled": false,
                 "repositoryUrl": "/repos/acme/gadgets/edit",
                 "setupUrl": null
@@ -185,7 +186,7 @@
                 "name": "sprockets",
                 "state": "waiting",
                 "position": 1,
-                "detail": "Waiting for a free setup slot, number 1 in line. PR review on.",
+                "detail": "Waiting for a free setup slot, number 1 in line. Yak checks on.",
                 "prReviewEnabled": true,
                 "repositoryUrl": "/repos/acme/sprockets/edit",
                 "setupUrl": null
@@ -217,6 +218,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",

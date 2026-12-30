@@ -2,6 +2,7 @@
 
 use App\Channels\Slack\CoOwnerBlocks;
 use App\Enums\CoOwnerRequestStatus;
+use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
 
@@ -200,6 +201,15 @@ it('keeps a long rationale under the field limit and has no double space for an 
 
     $empty = heldRequest(['matched_areas' => [['name' => 'A', 'risk' => 'high', 'rationale' => '', 'paths' => []]]]);
     expect(CoOwnerBlocks::threadHeld($empty)[1]['text']['text'])->toContain('It touches A (high risk). Changes to areas');
+});
+
+it('names the person who started the main thread when a sub-thread has no starter', function () {
+    $main = Thread::factory()->create();
+    YakTask::factory()->create(['thread_id' => $main->id, 'started_by_user_id' => User::factory()->create(['name' => 'Ada Ray'])->id]);
+    $request = heldRequest();
+    $request->task->update(['started_by_user_id' => null, 'author_name' => null, 'slack_user_id' => null, 'thread_id' => Thread::factory()->create(['parent_thread_id' => $main->id, 'root_thread_id' => $main->id])->id]);
+
+    expect(allText(CoOwnerBlocks::directMessage($request->fresh(), User::factory()->create())))->toContain('Ada');
 });
 
 it('falls back to a generic name and skips the PR button when data is missing', function () {

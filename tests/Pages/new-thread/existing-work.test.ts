@@ -47,8 +47,8 @@ test.describe('picking the work', () => {
 
         await rows(page).filter({ hasText: 'Add saved views' }).click();
         await expect(page.getByTestId('work-chip')).toHaveText('#482 Add saved views to the orders table');
-        await expect(page.getByTestId('work-note')).toHaveText('Yak adds commits to feat/saved-views, fixes failed checks and answers reviews on #482. It never force-pushes.');
-        await expect(description(page)).toHaveAttribute('placeholder', 'What should Yak do next on this work?');
+        await expect(page.getByTestId('work-note')).toHaveText('Yak adds commits to feat/saved-views, fixes failed CI and answers reviews on #482. It never force-pushes.');
+        await expect(description(page)).toHaveAttribute('placeholder', 'What should Yak do next?');
 
         await description(page).fill('Fix the failed checks');
         await page.getByRole('button', { name: 'Start on #482' }).click();
@@ -221,7 +221,7 @@ test.describe('your pull requests under the start screen', () => {
     test('continues one in the text box and opens the thread of another', async ({ yak, page }) => {
         await yak.open('home/start', remember(fetched('ready', [pullRequest({ failedChecks: 2 }), list.pullRequests[1]])));
 
-        await expect(section(page)).toContainText('acme/app #482, draft, 2 checks failed');
+        await expect(section(page)).toContainText('acme/app #482, draft, 2 CI jobs failed');
         await expect(section(page).getByRole('link', { name: 'Open thread of #479' })).toHaveAttribute('href', '/threads/thread01');
 
         await section(page).getByRole('button', { name: 'Continue #482' }).click();

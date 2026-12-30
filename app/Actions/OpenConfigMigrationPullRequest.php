@@ -19,7 +19,7 @@ class OpenConfigMigrationPullRequest
     public const TITLE = 'Move Yak settings into .yak/';
 
     private const FILE_SOURCES = [
-        '.yak/config.yml' => 'Description, CI system, public site URL, PR review settings',
+        '.yak/config.yml' => 'Description, CI system, public site URL, Yak check settings',
         '.yak/preview.yml' => 'Branch deployment manifest',
         '.yak/AGENTS.md' => 'Agent instructions',
     ];
@@ -44,11 +44,11 @@ class OpenConfigMigrationPullRequest
             throw new RepositoryActionRefused("Could not read .yak/ for {$repository->slug} from GitHub; try again once the settings page shows the current config.");
         }
 
-        if ($snapshot->files !== []) {
+        if (! $snapshot->canMigrateSettings()) {
             throw new RepositoryActionRefused("{$repository->slug} already has .yak/ files");
         }
 
-        $migration = $this->configFiles->forMigration($repository);
+        $migration = $this->configFiles->forMigration($repository, $snapshot);
 
         $sources = [];
         foreach (array_keys($migration['files']) as $path) {

@@ -5,9 +5,11 @@ use App\DataTransferObjects\ConfigFile;
 use App\DataTransferObjects\ConfigSnapshot;
 use App\Jobs\RecordThreadStatesJob;
 use App\Jobs\RefreshRemoteReadJob;
+use App\Models\Connection;
 use App\Models\Repository;
 use App\Models\TelemetryEvent;
 use App\Models\Thread;
+use App\Models\ThreadConnectionUse;
 use App\Models\User;
 use App\Providers\ChannelServiceProvider;
 use App\Services\PreviewAccess;
@@ -26,6 +28,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Filesystem\LocalFilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -33,6 +36,7 @@ use Illuminate\Support\Facades\ParallelTesting;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Illuminate\Support\Testing\Fakes\QueueFake;
 use Illuminate\Testing\TestResponse;
@@ -41,7 +45,10 @@ use PHPUnit\Framework\Assert;
 use Symfony\Component\Yaml\Yaml;
 use Tests\Support\FakeSessionFileSync;
 use Tests\Support\OpenRepositoryPeople;
+use Tests\Support\StrictHttpFactory;
 use Tests\TestCase;
+
+require_once __DIR__ . '/Helpers/HarnessHelpers.php';
 
 /*
 |--------------------------------------------------------------------------
@@ -60,6 +67,11 @@ pest()->extend(TestCase::class)
         // Thread tests never reach Incus or the pipe broker. Tests that need
         // the real Redis streams construct RedisBrokerStreams themselves.
         app()->singleton(SandboxManager::class, FakeSandboxManager::class);
+
+        // tests/Harness/diagnose.php runs the tests again at moments where dates go wrong.
+        if (getenv('YAK_TEST_NOW') !== false) {
+            freezeTestClock();
+        }
 
         // Most tests are not about who may open a repository on GitHub; askGitHubWhoOpensRepositories() brings the rule back.
         app()->bind(RepositoryPeople::class, OpenRepositoryPeople::class);
@@ -113,6 +125,41 @@ pest()->extend(TestCase::class)
         config(['yak.co_owner_gate.default_mode' => 'off']);
     })
     ->in('Contract', 'E2e');
+
+// Rewritten areas start each test at one moment, never sleep and never reach the network. See tests/README.md.
+pest()
+    ->beforeEach(function (): void {
+        $this->processorSecondsAtStart = processorSeconds();
+        freezeTestClock();
+        Http::swap(new StrictHttpFactory);
+        Sleep::fake(syncWithCarbon: true);
+    })
+    ->afterEach(function (): void {
+        $http = Http::getFacadeRoot();
+        expect($http instanceof StrictHttpFactory ? $http->unanswered->getArrayCopy() : ['the HTTP client was swapped'])
+            ->toBe([], 'The code sent requests that have no fake answer. Add them to Http::fake().');
+        if (getenv('CI') !== false) {
+            failSlowTest(processorSeconds() - $this->processorSecondsAtStart);
+        }
+    })
+    ->in(...rewrittenTestFolders('Feature'));
+
+// Unit tests have no app to clean up after them, and the next test of the process can be of an area that needs the real clock.
+pest()
+    ->beforeEach(function (): void {
+        $this->processorSecondsAtStart = processorSeconds();
+        freezeTestClock();
+        Sleep::fake(syncWithCarbon: true);
+    })
+    ->afterEach(function (): void {
+        Sleep::fake(false);
+        Carbon::setTestNow();
+        CarbonImmutable::setTestNow();
+        if (getenv('CI') !== false) {
+            failSlowTest(processorSeconds() - $this->processorSecondsAtStart);
+        }
+    })
+    ->in(...rewrittenTestFolders('Unit'));
 
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
@@ -179,7 +226,7 @@ function runPushedJobs(string $jobClass): void
 
 function useGitHubAppKey(): void
 {
-    openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]), $privateKey);
+    $privateKey = testRsaKey();
     config()->set('yak.channels.github.app_id', '999');
     config()->set('yak.channels.github.private_key', $privateKey);
 }
@@ -298,8 +345,7 @@ function fakeUnreachableYakRead(array $slugs): void
  */
 function fakeGithubConfigPullRequestApi(int $pullRequestStatus = 201, array $overrides = []): void
 {
-    $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-    openssl_pkey_export($keyPair, $privateKey);
+    $privateKey = testRsaKey();
     config()->set('yak.channels.github.app_id', '12345');
     config()->set('yak.channels.github.private_key', $privateKey);
     config()->set('yak.channels.github.installation_id', 99999);
@@ -345,14 +391,20 @@ function bindConfigSnapshot(ConfigSnapshot $snapshot): void
     });
 }
 
+/** From here on only the stored config answers. A read from GitHub fails the test. */
+function allowOnlyStoredConfig(): void
+{
+    $stored = app(RepositoryConfig::class)->fromStorage(new Repository);
+    test()->mock(RepositoryConfig::class)->shouldReceive('fromStorage')->andReturn($stored);
+}
+
 /**
  * Give the GitHub App a real signing key, an app id and an installation id,
  * so AppService can mint installation tokens against Http::fake().
  */
 function configureFakeGitHubApp(): void
 {
-    $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-    openssl_pkey_export($keyPair, $privateKey);
+    $privateKey = testRsaKey();
     config()->set('yak.channels.github.app_id', '12345');
     config()->set('yak.channels.github.private_key', $privateKey);
     config()->set('yak.channels.github.installation_id', 99999);
@@ -627,6 +679,16 @@ function previewCookie(string $host, ?int $userId = null): string
 }
 
 /**
+ * Marks the thread family as one that read a connection with sensitive data.
+ */
+function readsSensitiveConnection(Thread $thread): Thread
+{
+    ThreadConnectionUse::query()->create(['root_thread_id' => $thread->root_thread_id ?? $thread->id, 'connection_id' => Connection::factory()->sensitive()->create()->id]);
+
+    return $thread;
+}
+
+/**
  * The ParaTest worker token ("1", "2", ... or "0" outside a parallel run),
  * for prefixing Redis keys so parallel workers never share state.
  */
@@ -748,4 +810,12 @@ function reachableServer(string $server, array $reading = []): void
         'load1' => 0.5, 'cpu_threads' => 8, 'pool_used' => 25, 'pool_total' => 100,
         ...$reading,
     ]);
+}
+
+/**
+ * The body of an answer without the address that a Yak page repeats, to compare the answers of two addresses.
+ */
+function withoutPageAddress(string|false $body): string
+{
+    return (string) preg_replace('/"url":"(?:[^"\\\\]|\\\\.)*","version"/', '"url":"","version"', (string) $body);
 }

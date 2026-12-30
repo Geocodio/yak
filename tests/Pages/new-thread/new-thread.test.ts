@@ -1,7 +1,8 @@
+import type { Page } from 'playwright/test';
 import { expect, test } from '../support/yak.ts';
 
-const placeholder = 'What should Yak do? Say what is wrong or what you want, and where to look if you know.';
-const description = (page: import('playwright/test').Page) => page.getByTestId('start-thread-description');
+const placeholder = 'What should Yak do?';
+const description = (page: Page) => page.getByTestId('start-thread-description');
 
 test.describe('ready to start', () => {
     test('shows the start controls and no tips under the composer', async ({ yak, page }) => {
@@ -56,11 +57,10 @@ test.describe('ready to start', () => {
         yak.answer('POST', '/threads', () => {});
 
         await expect(page.getByTestId('start-visibility-private')).toHaveAttribute('aria-pressed', 'true');
-        await expect(page.getByTestId('start-private-note')).toContainText('Only you can see this thread.');
+        await expect(page.getByTestId('start-private-note')).toHaveCount(0);
 
         await page.getByTestId('start-visibility-team').click();
 
-        await expect(page.getByTestId('start-private-note')).toHaveCount(0);
         await description(page).fill('Try another cache');
         await page.getByTestId('start-thread-submit').click();
         expect((await yak.waitForSent('POST', '/threads')).body).toMatchObject({ visibility: 'team' });
@@ -90,6 +90,33 @@ test.describe('ready to start', () => {
         await description(page).press('Meta+Enter');
         expect((await yak.waitForSent('POST', '/threads')).body).toMatchObject({ repo: 'acme/site', mode: 'research', repositories: [{ repo: 'acme/api', role: 'changes' }] });
         await expect.poll(stored).toBeNull();
+    });
+
+    /** What the browser sees when Yak was updated: the page the start leads to answers 409, and Inertia loads it whole. */
+    const updatedAnswer = (path: string) => ({ status: 409, headers: { 'x-inertia-location': `http://yak.test${path}`, 'x-inertia-version': 'new-version' } });
+    const storedPrompt = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('yak.newThreadDraft') ?? '{}').description);
+
+    test('clears the prompt when Yak was updated and the new thread loads as a whole page', async ({ yak, page }) => {
+        await yak.open('new-thread/ready');
+        yak.serve('thread/cards/ready-for-pull-request');
+        yak.answer('POST', '/threads', updatedAnswer('/threads/thread01'));
+        await description(page).fill('Fix the flaky checkout test');
+        await expect.poll(() => storedPrompt(page)).toBe('Fix the flaky checkout test');
+
+        await page.getByTestId('start-thread-submit').click();
+        await page.waitForURL('**/threads/thread01');
+        expect(await storedPrompt(page)).toBeUndefined();
+    });
+
+    test('keeps the prompt when Yak was updated and the start leads to no thread', async ({ yak, page }) => {
+        const saved = await yak.open('new-thread/ready');
+        yak.answer('POST', '/threads', updatedAnswer(saved.url));
+        await description(page).fill('Fix the flaky checkout test');
+
+        const reloaded = page.waitForEvent('load');
+        await page.getByTestId('start-thread-submit').click();
+        await reloaded;
+        await expect(description(page)).toHaveValue('Fix the flaky checkout test');
     });
 
     test('restores a prompt the earlier version saved, and ignores a stored repo that is gone', async ({ yak, page }) => {
@@ -259,6 +286,134 @@ test('falls back to the shared account when the person has none of their own', a
     await page.getByTestId('start-thread-submit').click();
 
     await yak.waitForSent('POST', '/threads');
+});
+
+test.describe('the usage in the account menu', () => {
+    const RESETS_LATER = '2099-01-01T00:00:00Z';
+    const used = (percent: number, resetsAt = RESETS_LATER) => ({ percent, resetsAt });
+    const openMenu = async (page: Page) => {
+        await page.getByRole('button', { name: 'Claude account' }).click();
+        await expect(page.getByTestId('account-picker-menu')).toBeVisible();
+    };
+    const row = (page: Page, name: string) => page.getByRole('menuitemcheckbox', { name, exact: true });
+
+    test('shows what each account has used of the limits it has', async ({ yak, page }) => {
+        await yak.open('new-thread/ready', (props) => {
+            const [main, spare] = props.picker.accounts;
+            Object.assign(main, { fiveHour: null, weekly: used(41) });
+            Object.assign(spare, { fiveHour: used(82), weekly: used(100, '2020-01-01T00:00:00Z') });
+            props.picker.accounts.push(
+                { ...spare, id: 90, name: 'Key', kind: 'api_key', fiveHour: null, weekly: null },
+                { ...spare, id: 91, name: 'New', fiveHour: null, weekly: null },
+                { ...spare, id: 92, name: 'Old', usable: false },
+            );
+        });
+        await openMenu(page);
+
+        await expect(page.getByTestId('account-picker-heads')).toHaveText('Used5-hourWeekly');
+        await expect(row(page, 'Main')).toHaveAccessibleDescription('5-hour: No limit Weekly: 41% used');
+        // The weekly limit of Spare reset since the page was made.
+        await expect(row(page, 'Spare')).toHaveAccessibleDescription('5-hour: 82% used Weekly: 0% used');
+        await expect(row(page, 'Key')).toContainText('No limits');
+        await expect(row(page, 'New')).toContainText('No reading yet');
+        await expect(row(page, 'Old (needs a new secret)')).not.toContainText('%');
+    });
+
+    test('leaves out the 5-hour column when no account has that limit', async ({ yak, page }) => {
+        await yak.open('new-thread/ready', (props) => {
+            props.picker.accounts.forEach((account: { weekly: unknown }) => { account.weekly = used(41); });
+        });
+        await openMenu(page);
+
+        await expect(page.getByTestId('account-picker-heads')).toHaveText('UsedWeekly');
+        await expect(row(page, 'Main')).not.toContainText('No limit');
+    });
+
+    test('shows no column heads before the first reading', async ({ yak, page }) => {
+        await yak.open('new-thread/ready');
+        await openMenu(page);
+
+        await expect(row(page, 'Main')).toContainText('No reading yet');
+        await expect(page.getByTestId('account-picker-heads')).toHaveCount(0);
+    });
+});
+
+test.describe('the account follows the repository', () => {
+    const SPARE = 2;
+    const openRouted = (yak: any) => yak.open('new-thread/ready', (props: any) => {
+        props.picker.defaultsByRepo['acme/site'].accountId = SPARE;
+    });
+    const account = (page: any) => page.getByRole('button', { name: 'Claude account' });
+    const pickRepository = async (page: any, name: string) => {
+        await page.getByTestId('start-thread-repo').click();
+        await page.getByTestId('repo-option').filter({ hasText: name }).click();
+    };
+
+    test('another repository switches it, also after a pick by hand', async ({ yak, page }) => {
+        await openRouted(yak);
+        yak.answer('POST', '/threads', () => {});
+        await expect(account(page)).toContainText('Main');
+
+        await pickRepository(page, 'site');
+        await expect(account(page)).toContainText('Spare');
+
+        await account(page).click();
+        await page.getByRole('menuitemcheckbox', { name: 'Main', exact: true }).click();
+        await expect(page.getByTestId('start-account-mismatch')).toContainText('acme/site is set to run on Spare.');
+        await page.getByRole('button', { name: 'Use Spare' }).click();
+        await expect(account(page)).toContainText('Spare');
+        await expect(page.getByTestId('start-account-mismatch')).toHaveCount(0);
+
+        await account(page).click();
+        await page.getByRole('menuitemcheckbox', { name: 'Main', exact: true }).click();
+        await pickRepository(page, 'api');
+        await pickRepository(page, 'site');
+        await expect(account(page)).toContainText('Spare');
+
+        await description(page).fill('Fix the footer');
+        await page.getByTestId('start-thread-submit').click();
+        expect((await yak.waitForSent('POST', '/threads')).body).toMatchObject({ repo: 'acme/site', claude_account_id: null });
+    });
+
+    const pickSpare = async (page: any) => {
+        await account(page).click();
+        await page.getByRole('menuitemcheckbox', { name: 'Spare', exact: true }).click();
+        await expect(account(page)).toContainText('Spare');
+    };
+
+    test('a repository picked with @ drops the account picked by hand', async ({ yak, page }) => {
+        await yak.open('new-thread/ready');
+        await pickSpare(page);
+
+        await description(page).fill('Fix the cart @sit');
+        await page.getByTestId('at-repo-option').click();
+
+        await expect(page.getByTestId('start-thread-repo')).toContainText('site');
+        await expect(account(page)).toContainText('Main');
+    });
+
+    test('a pull request link of another repository drops the account picked by hand', async ({ yak, page }) => {
+        yak.answer('GET', '/threads/new/existing-work', { json: { state: 'ready', data: null, pullRequests: [{ repo: 'acme/site', number: 12, title: 'Fix the footer', branch: 'fix-footer', isFork: false, thread: null }], branches: [] } });
+        await yak.open('new-thread/ready');
+        await pickSpare(page);
+
+        await description(page).focus();
+        await page.keyboard.insertText('Finish https://github.com/acme/site/pull/12');
+
+        await expect(page.getByTestId('start-thread-repo')).toContainText('site');
+        await expect(account(page)).toContainText('Main');
+    });
+
+    test('a second repository on another account gets a warning, and the thread can start', async ({ yak, page }) => {
+        await openRouted(yak);
+        yak.answer('GET', '/threads/new/repository-access', { json: { allowed: true, reason: null, state: 'ready' } });
+        await page.evaluate(() => localStorage.setItem('yak.newThreadDraft', JSON.stringify({ description: 'Fix the footer', repositories: [{ repo: 'acme/site', role: 'changes' }] })));
+        await page.reload();
+
+        await expect(account(page)).toContainText('Main');
+        await expect(page.getByTestId('start-account-mismatch')).toContainText('acme/site is set to run on Spare.');
+        await expect(page.getByTestId('start-thread-submit')).toBeEnabled();
+    });
 });
 
 test('names the broken repo default and the account the task runs on', async ({ yak, page }) => {

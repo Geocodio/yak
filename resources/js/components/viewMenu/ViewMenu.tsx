@@ -16,7 +16,7 @@ function ChoiceContent({ entry }: { entry: MenuChoice }) {
         <>
             <span className={cn('min-w-0 flex-1 truncate', entry.isMono && 'font-mono text-[12px]', entry.isPicked && 'font-medium')}>{entry.label}</span>
             {entry.isWorking && <span role="img" aria-label="Threads working now" title="Threads working now" className="size-1.5 shrink-0 rounded-full bg-info" data-testid={entry.testId && `${entry.testId}-working`} />}
-            {entry.note !== undefined && <span className="text-[12px] text-muted">{entry.note}</span>}
+            {entry.note !== undefined && <span className="max-w-[60%] truncate text-[12px] text-muted" title={entry.note}>{entry.note}</span>}
             {entry.count !== undefined && <span className="tnum text-[12px] text-muted" data-testid={entry.testId && `${entry.testId}-count`}>{entry.count}</span>}
             <span className="flex size-3.5 shrink-0 text-accent-text">{entry.isPicked && <Check size={14} aria-hidden />}</span>
         </>
@@ -173,13 +173,31 @@ function ViewSheet({ sections, testId, trigger }: { sections: MenuSection[]; tes
     );
 }
 
+/** The filters that are on, in words; one click takes them off. Nothing while none is on. */
+export function ShownFilters({ filters, onClear, testId, className }: { filters: string[]; onClear: () => void; testId: string; className?: string }) {
+    const summary = filters.join(', ');
+
+    return filters.length === 0 ? null : (
+        <button
+            type="button"
+            title={`Remove filters: ${summary}`}
+            onClick={onClear}
+            className={cn('flex h-7 min-w-0 items-center gap-1 rounded-control px-1.5 text-[12px] text-muted hover:bg-panel-2 hover:text-body max-md:h-10', className)}
+            data-testid={`${testId}-filters`}
+        >
+            <span className="sr-only">Remove filters: </span>
+            <span className="truncate">{summary}</span>
+            <X size={12} className="shrink-0" aria-hidden />
+        </button>
+    );
+}
+
 /**
  * The title of a list, which is also its menu: which view it shows, what it leaves out, how it is grouped and sorted,
- * and what each row says. The filters that are on stand beside the title, and one click takes them off.
+ * and what each row says. The filters that are on stand beside the title, unless the list shows them itself.
  */
-export function ViewMenu({ title, note, sections, filters, onClearFilters, testId, className }: { title: string; note?: string; sections: MenuSection[]; filters: string[]; onClearFilters: () => void; testId: string; className?: string }) {
+export function ViewMenu({ title, note, sections, filters = [], onClearFilters, testId, className }: { title: string; note?: string; sections: MenuSection[]; filters?: string[]; onClearFilters?: () => void; testId: string; className?: string }) {
     const isPhone = useMediaQuery('(max-width: 767px)');
-    const summary = filters.join(', ');
     // The name keeps its whole width until only the least of the filters is left beside it; a shrinking flex item loses a fraction and cuts it.
     const triggerClass = cn(TRIGGER, filters.length > 0 ? 'max-w-[calc(100%-3.75rem)]' : 'max-w-full');
     const label = (
@@ -216,19 +234,7 @@ export function ViewMenu({ title, note, sections, filters, onClearFilters, testI
                     </Menu.Portal>
                 </Menu.Root>
             )}
-            {filters.length > 0 && (
-                <button
-                    type="button"
-                    title={`Remove filters: ${summary}`}
-                    onClick={onClearFilters}
-                    className="flex h-7 min-w-0 items-center gap-1 rounded-control px-1.5 text-[12px] text-muted hover:bg-panel-2 hover:text-body max-md:h-10"
-                    data-testid={`${testId}-filters`}
-                >
-                    <span className="sr-only">Remove filters: </span>
-                    <span className="truncate">{summary}</span>
-                    <X size={12} className="shrink-0" aria-hidden />
-                </button>
-            )}
+            {onClearFilters === undefined ? null : <ShownFilters filters={filters} onClear={onClearFilters} testId={testId} />}
         </div>
     );
 }

@@ -17,7 +17,7 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
 #[Signature('yak:tune-pr-reviews {--dry-run : Say whether a run would start, without starting it}')]
-#[Description('Start the weekly research task that suggests changes to the PR reviews from the last four weeks of feedback')]
+#[Description('Start the weekly research task that suggests changes to Yak checks from the last four weeks of feedback')]
 class TunePrReviewsCommand extends Command
 {
     public const SOURCE = 'tune-pr-reviews';
@@ -25,7 +25,7 @@ class TunePrReviewsCommand extends Command
     public function handle(BuiltInAutomations $builtIns, ReviewFeedbackStep $step, BuiltInStarter $starter): int
     {
         if (! $builtIns->isOn(BuiltInAutomation::TunePrReviews)) {
-            $this->components->info('Tune PR reviews is turned off.');
+            $this->components->info('Tune Yak checks is turned off.');
 
             return self::SUCCESS;
         }
@@ -34,7 +34,7 @@ class TunePrReviewsCommand extends Command
         $repository = $this->hostRepository($slugs);
 
         if ($repository === null) {
-            $this->components->info('No repository reviews pull requests here, so there is nothing to tune.');
+            $this->components->info('Yak checks no repository here, so there is nothing to tune.');
 
             return self::SUCCESS;
         }

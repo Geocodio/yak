@@ -196,9 +196,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -658,6 +659,7 @@
         "openQuestions": [],
         "waitingForPlace": null,
         "sendRun": null,
+        "claudeWait": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -677,10 +679,12 @@
         "idea": {
             "rest": null,
             "tickets": [],
-            "isLimited": false
+            "isLimited": false,
+            "builds": []
         },
         "isWithoutRepository": true,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": []
     },
     "url": "/threads/dream011",
     "version": "23aa9d4eccdbf70d12bf974767f7987a",
@@ -697,6 +701,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",
@@ -717,6 +722,8 @@
             "pullRequest": null,
             "deployment": null,
             "account": null,
+            "accountOptions": null,
+            "finishingAccount": null,
             "model": "sonnet",
             "effort": null,
             "startedBy": {

@@ -1,6 +1,7 @@
 import { toast } from '@geocodio/console-ui';
 import { progress, router } from '@inertiajs/react';
 import { useEffect, useSyncExternalStore } from 'react';
+import { forgetAsk } from '@/ask/askStore';
 import { csrfToken } from '@/lib/csrfToken';
 import { home, logout } from '@/routes';
 import { store as storeComment } from '@/routes/threads/comments';
@@ -141,6 +142,7 @@ async function forgetAll(): Promise<void> {
     const kept = store;
     store = null;
     outbox.clear();
+    forgetAsk();
     await kept?.clear();
 }
 

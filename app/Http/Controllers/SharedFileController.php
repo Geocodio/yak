@@ -18,8 +18,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * One shared file by its unguessable id. People who can read the thread may always open it; when the file is shared
- * with the team any signed-in user may. Everyone else gets the 404 a missing file gets, and nothing here names the
- * thread, so a teammate without thread access sees the file alone.
+ * with the team any signed-in user may. Everyone else gets a 404, which ThreadUnavailablePage turns into a page that
+ * offers to ask the thread's owner for access. Nothing here names the thread, so a teammate without thread access sees
+ * the file alone.
  */
 class SharedFileController extends Controller
 {

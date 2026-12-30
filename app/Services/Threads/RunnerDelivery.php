@@ -40,6 +40,9 @@ class RunnerDelivery
      */
     private const LOCK_WAIT_SECONDS = 30;
 
+    /** What Incus says when a command is meant for a stopped container. */
+    private const STOPPED = 'Instance is not running';
+
     public function __construct(private readonly IncusSandboxManager $sandbox) {}
 
     /**
@@ -80,6 +83,13 @@ class RunnerDelivery
 
             return true;
         } catch (Throwable $exception) {
+            // A deploy, an out-of-memory restart or a person can stop a sandbox at any time. The caller tries again later.
+            if (str_contains($exception->getMessage(), self::STOPPED)) {
+                Log::channel('yak')->warning('Runner bundle not delivered: the sandbox is stopped', ['container' => $container]);
+
+                return false;
+            }
+
             Log::channel('yak')->warning('Runner bundle delivery failed; the sandbox keeps its current runner', [
                 'container' => $container,
                 'error' => $exception->getMessage(),
@@ -147,7 +157,14 @@ class RunnerDelivery
     {
         $directory = self::RUNNER_DIRECTORY;
         $command = "printf '%s\\n%s\\n' \"$(cat {$directory}/.deps-version 2>/dev/null)\" \"$(cat {$directory}/.src-version 2>/dev/null)\"";
-        $lines = explode("\n", $this->sandbox->run($container, $command, timeout: 10, asRoot: true)->output());
+        $result = $this->sandbox->run($container, $command, timeout: 10, asRoot: true);
+
+        // Incus pushes files into a stopped container too, so without this check only the unpack would fail.
+        if (str_contains($result->errorOutput(), self::STOPPED)) {
+            throw new RuntimeException('Reading the runner versions failed: ' . trim($result->errorOutput()));
+        }
+
+        $lines = explode("\n", $result->output());
 
         return [trim($lines[0]), trim($lines[1] ?? '')];
     }

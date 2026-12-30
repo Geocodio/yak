@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { actionOf, excerptFromPatch, focusOf, groupsOf, hasBar, itemOf, itemView, keepFixing, nextOpenStep, notFixedItems, notFixedReason, pressed, tabBadgeOf } from './reviewTab.ts';
 
 const item = (key, state, extra = {}) => ({ key, state, request: null, choice: null, reply: null, sha: null, stepId: null, question: null, tries: [], earlierKeys: [], foundIn: { kind: 'round', round: 1 }, ...extra });
-const status = (key, tone, extra = {}) => ({ key, tone, at: null, reason: null, blockers: [], hasOpenQuestion: false, stop: null, ...extra, counts: { done: 0, total: 0, questions: 0, stuck: 0, replies: 0, toFix: 0, newCommits: 0, round: 1, ...extra.counts } });
+const status = (key, tone, extra = {}) => ({ key, tone, at: null, reason: null, blockers: [], hasOpenQuestion: false, stop: null, ...extra, counts: { done: 0, total: 0, questions: 0, stuck: 0, replies: 0, toFix: 0, newCommits: 0, round: 1, retries: 0, asked: 0, ...extra.counts } });
 const view = (shown, items = [], review = {}) => ({ status: shown, tab: { items }, review: { isPrimary: true, canReviewOnce: false, reviewOnce: null, ...review } });
 const choice = { label: 'ISO 8601', reason: 'Sorts as text', options: [{ label: 'Local date', description: '' }] };
 const NOW = Date.parse('2026-03-02T09:30:00Z');
@@ -64,7 +64,7 @@ test('each status has at most one action', () => {
     assert.equal(label(status('blocked', 'you', { counts: { toFix: 4 } })), 'Fix all 4');
     assert.equal(label(status('blocked', 'you', { reason: 'Yak cannot push', counts: { toFix: 4 } })), null);
     assert.equal(label(status('failed', 'you')), 'Retry');
-    assert.equal(label(status('unreviewed_commits', 'idle')), 'Review now');
+    assert.equal(label(status('unreviewed_commits', 'idle')), 'Check now');
     assert.equal(label(status('reviewed', 'good')), null);
     assert.equal(actionOf(view(status('ready', 'good')), NOW).kind, 'merge');
 });
@@ -93,9 +93,9 @@ test('an item that is not fixed says what happened to it', () => {
 
     assert.equal(reason([]), 'Not tried yet.');
     assert.equal(reason([], { kind: 'round', round: 3 }), 'New in round 3. Not tried yet.');
-    assert.equal(reason([], { kind: 'deep', round: 1 }), 'Found by the deep review. Not tried yet.');
+    assert.equal(reason([], { kind: 'deep', round: 1 }), 'Found by the deep check. Not tried yet.');
     assert.equal(reason([tried('fixed'), tried('fixed', { review: 'It also changes the stored name.' })]), 'Fixed twice. It also changes the stored name.');
-    assert.equal(reason([tried('fixed')]), 'Fixed once. The review found it again.');
+    assert.equal(reason([tried('fixed')]), 'Fixed once. The check found it again.');
     assert.equal(reason([tried('failed', { what: 'The import test failed.' })]), 'The import test failed.');
     assert.equal(reason([tried('not_pushed')]), 'The fix is not on GitHub.');
 });

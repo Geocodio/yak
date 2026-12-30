@@ -41,7 +41,10 @@ export function createYakTools({ write, timeoutMs = TOOL_CALL_TIMEOUT_MS, random
     createServer: (definitions) => createSdkMcpServer({ name: 'yak', tools: definitions.map(define) }),
     resolveToolResult(command) {
       const text = typeof command.content === 'string' ? command.content : JSON.stringify(command.content ?? '');
-      settle(command.call_id, textResult(text, !!command.is_error));
+      const result = textResult(text, !!command.is_error);
+      // An image that Claude has to look at, such as a screenshot it took.
+      if (command.image) result.content.push({ type: 'image', data: command.image.data, mimeType: command.image.mimeType });
+      settle(command.call_id, result);
     },
     rejectAll(message) {
       for (const callId of [...pending.keys()]) settle(callId, textResult(message, true));

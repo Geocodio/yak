@@ -65,6 +65,11 @@ telemetryd_data_path: /home/yak/telemetryd-data
 telemetryd_image_tag: "0.72.2"
 telemetryd_disk_budget: "10GiB"
 telemetryd_memory_limit: "1g"
+# The collector of a runner. The checksum is that of the release's .deb.sha256 file, so both change together.
+yak_otelcol_version: "0.167.0"
+yak_otelcol_sha256: 2e4ef4cf8de3249834de36409ea2b58b0acc77910630a1bbc6a60f89ef92f943
+# What a runner writes to telemetryd with, so the token of the app never leaves the main server.
+yak_runner_ingest_token: "{{ ('yak-runner-telemetry:' ~ telemetryd_ingest_token) | hash('sha256') }}"
 
 # Incus sandbox settings
 # incus_zfs_device: /dev/sdb  # Uncomment and set to a dedicated disk for best performance
@@ -124,6 +129,7 @@ yak_thread_app_notes: false
 # The Yak.dmg link of the fixed mac-latest release, e.g. https://github.com/<owner>/<repo>/releases/download/mac-latest/Yak.dmg. Empty hides the Mac app card.
 yak_mac_download_url: ""
 
-# Login values for dataset commands, by the names a repository's .yak/config.yml lists under
-# `secrets:`. Set the values in the vault; each becomes YAK_DATASET_SECRET_<NAME> in the container.
+# Login values for dataset commands. Prefer Settings, Dataset logins in Yak, which encrypts them and needs no
+# deploy. A name here, as in `secrets:` of a repository's .yak/config.yml, becomes YAK_DATASET_SECRET_<NAME> in the
+# container, and Yak uses it only while no login with that name is saved there.
 yak_dataset_secrets: {}

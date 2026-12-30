@@ -50,7 +50,7 @@ export function PathExcludes({
     return (
         <div className="rounded-card border border-hair bg-panel px-4 py-3 shadow-card">
             <div className="flex items-center justify-between">
-                <div className="text-[13px] font-medium">PR review path filters</div>
+                <div className="text-[13px] font-medium">Check path filters</div>
                 {!usingDefaults && (
                     <Button variant="link" className="text-[12px]" onClick={() => onChange(null)}>
                         Reset to defaults
@@ -58,7 +58,7 @@ export function PathExcludes({
                 )}
             </div>
             <p className="mt-1 text-[12px] text-muted">
-                Glob patterns matching files Yak's PR review skips -- vendored code, lockfiles, and minified assets by default.
+                Glob patterns matching files Yak's check skips -- vendored code, lockfiles, and minified assets by default.
                 {usingDefaults && ' Using global defaults.'}
             </p>
             <div className="mt-2 flex flex-wrap gap-1.5">

@@ -9,6 +9,7 @@ import { ConfigSnippet } from '@/components/settings/ssh/ConfigSnippet';
 import { GithubKeysSection } from '@/components/settings/ssh/GithubKeysSection';
 import { KeyList } from '@/components/settings/ssh/KeyList';
 import { DESKTOP_SESSION_NOTICE } from '@/lib/desktopSession';
+import { AppLayout } from '@/layouts/AppLayout';
 import { SettingsLayout } from '@/layouts/SettingsLayout';
 import { destroy } from '@/routes/settings/ssh-keys';
 import type { PageProps } from '@/types/shared';
@@ -92,4 +93,4 @@ export default function SshKeys({ githubKeys, uploadedKeys, github, config, isDe
     );
 }
 
-SshKeys.layout = (page: ReactNode) => <SettingsLayout slug="ssh-keys">{page}</SettingsLayout>;
+SshKeys.layout = (page: ReactNode) => <AppLayout><SettingsLayout slug="ssh-keys">{page}</SettingsLayout></AppLayout>;

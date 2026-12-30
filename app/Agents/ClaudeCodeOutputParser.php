@@ -6,6 +6,7 @@ use App\DataTransferObjects\AgentRunResult;
 use App\DataTransferObjects\ClarificationQuestion;
 use App\DataTransferObjects\RunUsage;
 use App\Enums\PreviewRepairVerdict;
+use App\Services\ClaudeAccounts\ClaudeApiError;
 use App\Support\ReplyTrailers;
 
 class ClaudeCodeOutputParser
@@ -45,6 +46,7 @@ class ClaudeCodeOutputParser
             suggestedRepository: $wrongRepository['suggested_repository'] ?? null,
             clarificationQuestions: self::extractClarificationQuestions($resultText),
             ciDiagnosis: $ciDiagnosis,
+            classifiedStop: ClaudeApiError::stopFor($decoded, $resultText),
         );
     }
 

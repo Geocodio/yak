@@ -33,7 +33,7 @@
                     "isQueued": false,
                     "needsYouReason": "question",
                     "needsYouLabel": "Asked you a question",
-                    "needsYouDetail": null,
+                    "needsYouDetail": "Should I also change the export?",
                     "isFailed": false,
                     "isPausedForUpdate": false,
                     "failureCount": 1,
@@ -61,7 +61,7 @@
                     "group": "today",
                     "children": [
                         {
-                            "id": "m8yjfrnt",
+                            "id": "gr8y786q",
                             "title": "Replace the invite links",
                             "repo": "acme/app",
                             "workType": null,
@@ -70,7 +70,7 @@
                             "isQueued": false,
                             "needsYouReason": "question",
                             "needsYouLabel": "Asked you a question",
-                            "needsYouDetail": null,
+                            "needsYouDetail": "Which page replaces it?",
                             "isFailed": false,
                             "isPausedForUpdate": false,
                             "failureCount": 1,
@@ -168,8 +168,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -181,7 +181,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -251,9 +251,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -420,7 +421,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -492,7 +493,7 @@
                 "sonnet": 1000000,
                 "haiku": 1000000,
                 "claude-fable-5-2": 1000000,
-                "claude-opus-5-5": 1000000,
+                "claude-opus-5-6": 1000000,
                 "claude-sonnet-5-5": 1000000,
                 "claude-haiku-5-5": 1000000
             },
@@ -504,10 +505,10 @@
         "notice": null,
         "modelLabels": {
             "claude-fable-5-2": "Fable 5.2",
-            "claude-opus-5-5": "Opus 5.5",
+            "claude-opus-5-6": "Opus 5.6",
             "claude-sonnet-5-5": "Sonnet 5.5",
             "claude-haiku-5-5": "Haiku 5.5",
-            "opus": "Opus 5.5",
+            "opus": "Opus 5.6",
             "fable": "Fable 5.2",
             "sonnet": "Sonnet 5.5",
             "haiku": "Haiku 5.5"
@@ -633,7 +634,7 @@
             "agents": [],
             "subThreads": [
                 {
-                    "id": "m8yjfrnt",
+                    "id": "gr8y786q",
                     "name": "website",
                     "title": "Replace the invite links",
                     "kind": "implement",
@@ -667,7 +668,7 @@
             "rows": [
                 {
                     "key": "website",
-                    "threadId": "m8yjfrnt",
+                    "threadId": "gr8y786q",
                     "position": null,
                     "name": "Replace the invite links",
                     "title": "Replace the invite links",
@@ -748,7 +749,7 @@
             {
                 "id": "01JX0000000000000000000001",
                 "kind": "sub_thread",
-                "threadId": "m8yjfrnt",
+                "threadId": "gr8y786q",
                 "from": "website",
                 "forName": null,
                 "questions": [
@@ -765,6 +766,7 @@
         ],
         "waitingForPlace": null,
         "sendRun": null,
+        "claudeWait": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -782,10 +784,11 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": []
     },
     "url": "/threads/thread01",
-    "version": "54ddffe2080a2296f9b338eae6150fe9",
+    "version": "a1635e2ef4e15b4e84634d152ab67b76",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -799,6 +802,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",
@@ -819,6 +823,8 @@
             "pullRequest": null,
             "deployment": null,
             "account": null,
+            "accountOptions": null,
+            "finishingAccount": null,
             "model": "sonnet",
             "effort": null,
             "startedBy": {
@@ -838,7 +844,7 @@
             "parent": null,
             "children": [
                 {
-                    "id": "m8yjfrnt",
+                    "id": "gr8y786q",
                     "name": "website",
                     "title": "Replace the invite links",
                     "kind": "implement",
@@ -872,7 +878,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",

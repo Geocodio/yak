@@ -46,10 +46,10 @@ enum ThreadState: string
         return $this === self::NeedsYou || $this === self::ReviewForYou;
     }
 
-    /** The states that fade after the viewer's dust threshold. */
+    /** The states of an open thread that fade after the viewer's dust threshold. */
     public function canCollectDust(): bool
     {
-        return in_array($this, [self::YourTurn, self::Working, self::ChecksRunning, self::WaitingOnOthers], true);
+        return in_array($this, [self::YourTurn, self::Working, self::ChecksRunning, self::WaitingOnOthers, self::Merged], true);
     }
 
     public function label(): string
@@ -61,7 +61,7 @@ enum ThreadState: string
             self::YourTurn => 'Your turn',
             self::Teleported => 'Teleported',
             self::Working => 'Working',
-            self::ChecksRunning => 'Checks running',
+            self::ChecksRunning => 'CI is running',
             self::WaitingOnOthers => 'Waiting on others',
             self::Merged => 'Merged',
             self::Closed => 'Closed',

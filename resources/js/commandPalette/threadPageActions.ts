@@ -55,6 +55,8 @@ export function showActions({ threadId, dockPanelIds, hasChanges, parent, canAdd
         },
         ...panel('terminal', 'Show terminal', ['shell', 'console', 'command line'], { shortcut: 'showTerminal' }),
         ...panel('preview', 'Show preview panel', ['site', 'app', 'browser']),
+        ...panel('agents', 'Show subagents', ['agents', 'helpers']),
+        ...panel('review', 'Show feedback', ['review', 'findings', 'pull request']),
         { id: 'thread-show-conversation', label: 'Show conversation', keywords: ['chat', 'messages', 'close panel'], shortcut: 'showConversation', run: () => handlers.showConversation() },
         ...(hasOverview ? [{ id: 'thread-toggle-overview', label: 'Toggle the overview', keywords: ['rail', 'sidebar', 'environment', 'details'], run: () => handlers.toggleOverview() }] : []),
         ...(canAddSubThread ? [{ id: 'thread-add-sub-thread', label: 'Add a sub-thread', keywords: ['stack', 'child', 'split', 'new'], run: () => handlers.addSubThread() }] : []),

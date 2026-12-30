@@ -8,6 +8,7 @@ use App\Enums\IdeaState;
 use App\Enums\QueuePauseReason;
 use App\Enums\RestoreStepStatus;
 use App\Enums\RunnerState;
+use App\Enums\TaskStatus;
 use App\Enums\TeleportState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadCloseReason;
@@ -24,6 +25,8 @@ use App\Enums\TurnState;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Concerns\RecordsThreadStates;
 use App\Models\Scopes\VisibleThreadScope;
+use App\Services\Repositories\RepositoryPeople;
+use App\Services\Threads\Preview\ThreadPreviewRestore;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadTurns;
 use Carbon\CarbonImmutable;
@@ -60,6 +63,7 @@ use Illuminate\Support\Str;
  * @property string|null $branch
  * @property string|null $effort
  * @property string|null $runner_effort
+ * @property int|null $runner_claude_account_id the account the runner was started with; a thread that switched differs until its next turn
  * @property bool $fresh_session_pending
  * @property array{project?: string}|null $settings_baseline
  * @property string|null $settings_baseline_commit
@@ -71,7 +75,7 @@ use Illuminate\Support\Str;
  * @property array{file: string|null, content: string|null, isAbsent: bool, isTooLarge: bool, isRedacted?: bool, toolUseId: string|null, stepLabel?: string|null, isChangedInSession?: bool, threadId: int, at: string, inspection: array{variant: string, changedInCommit: array{sha: string, message: string, branch: string, url: string}|null, mainChangedIn: array{prNumber: int|null, title: string, mergedAt: string|null}|null}|null}|null $settings_stop
  * @property int $sandbox_oom_kills_seen
  * @property bool $needs_sandbox_restart
- * @property array{memory_limit: ?string, note: string, occurrence: int}|null $oom_restart
+ * @property array{memory_limit: ?string, note: string, occurrence: int, stopped?: bool}|null $oom_restart
  * @property string|null $sandbox_ip
  * @property int|null $owner_user_id
  * @property int|null $parent_thread_id
@@ -146,7 +150,7 @@ use Illuminate\Support\Str;
  * @property CarbonImmutable|null $publish_acknowledged_at
  * @property int|null $brief_by_user_id The person who wrote the brief of a sub-thread anew; null while it has the brief it started with.
  * @property list<string>|null $brief_files Names from the shared folder of the parent that the sub-thread gets a copy of with its brief.
- * @property list<int>|null $asked_by_user_ids People who asked for the sub-thread besides the one it works for.
+ * @property list<int>|null $asked_by_user_ids People who asked for the sub-thread, also after they deleted their account.
  * @property list<array{title: string, state: 'pending'|'active'|'done'}>|null $steps
  * @property string|null $remaining_work what the agent says is still to do after the open pull requests; a merge then keeps the family open. Only on the main thread
  * @property list<array{id: string, userId: ?int, runId: ?int, questions: list<array{text: string, options: list<string>}>}>|null $open_questions
@@ -167,6 +171,9 @@ use Illuminate\Support\Str;
  * @property bool $has_public_repo_limits
  * @property bool $holds_text_of_another_thread Claude wrote its first request in another thread, or it goes on from a thread that may hold private text.
  * @property bool $is_idea
+ * @property int|null $idea_thread_id the idea that this thread builds, when a person started it from the text of one
+ * @property string|null $idea_request the file of that text, such as `build.md`
+ * @property int|null $idea_request_version the version of that file that the thread was started with; null when nobody knows
  * @property CarbonImmutable|null $idea_let_go_at
  * @property CarbonImmutable|null $idea_rested_at since when it rests; kept after its day came until somebody opens it or writes in it
  * @property int|null $idea_rested_by_user_id
@@ -228,6 +235,7 @@ class Thread extends Model
             'destroy_after_hours' => 'integer',
             'last_note_number' => 'integer',
             'fresh_session_pending' => 'boolean',
+            'runner_claude_account_id' => 'integer',
             'settings_baseline' => 'array',
             'settings_baseline_skills' => 'array',
             'settings_changed_at' => 'datetime',
@@ -293,6 +301,11 @@ class Thread extends Model
     protected static function booted(): void
     {
         static::saving(fn (self $thread) => $thread->settlePublicRepoLimits());
+        static::saved(function (self $thread): void {
+            if ($thread->wasRecentlyCreated || $thread->wasChanged(['repo', 'root_thread_id', 'owner_user_id'])) {
+                app(RepositoryPeople::class)->forgetFamilies();
+            }
+        });
     }
 
     /**
@@ -570,6 +583,16 @@ class Thread extends Model
     }
 
     /**
+     * True when something is about to give the thread its sandbox: its first task is being picked up, which writes a turn
+     * only once the sandbox runs, or a turn waits. False while the thread is blocked and after that task ended.
+     */
+    public function isAboutToGetSandbox(): bool
+    {
+        return $this->blocked_reason === null
+            && (in_array($this->headTask()?->status, [TaskStatus::Pending, TaskStatus::Running, TaskStatus::Retrying], true) || ThreadTurns::activeTurn($this) !== null);
+    }
+
+    /**
      * Reads the head task once for the rest of this instance's life. Only a short-lived request that builds a page uses it:
      * a task added later is not seen.
      */
@@ -819,6 +842,23 @@ class Thread extends Model
         $restoreBeganAt = $this->restoreSteps()->whereNotIn('status', [RestoreStepStatus::Succeeded, RestoreStepStatus::Skipped])->value('created_at');
 
         return $restoreBeganAt !== null && ! $this->runs()->where('agent_started_at', '>=', $restoreBeganAt)->exists();
+    }
+
+    /**
+     * True while a running sandbox still gets its checkout and setup. The first start of a sub-thread copies the sandbox of
+     * its parent and records no steps; its start request stands until that start ended. A step that began too long ago
+     * belongs to a job that died.
+     */
+    public function isSandboxBeingBuilt(): bool
+    {
+        if ($this->sandbox_state !== ThreadSandboxState::Running) {
+            return false;
+        }
+
+        return $this->start_requested_at !== null
+            || ($this->restoreSteps()->where('status', RestoreStepStatus::Failed)->doesntExist()
+                && $this->hasUnfinishedRestore()
+                && $this->restoreSteps()->where('started_at', '>=', now()->subSeconds(ThreadPreviewRestore::RUNNING_STEP_SECONDS))->exists());
     }
 
     /**

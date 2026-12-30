@@ -114,6 +114,8 @@ export type ThreadReviews = {
     address?: ReviewAddress;
     /** What the Review tab shows of each pull request, in the order of `pullRequests`; absent with them. */
     tabs?: ReviewTab[];
+    /** What "Merge all" would merge now, in merge order; absent below two. `openCount` counts the ones that are not ready too. */
+    mergeAll?: { numbers: number[]; openCount: number };
 };
 
 /** The one state a person reads of a review item. Mirrors `ThreadReviewTabData`. */

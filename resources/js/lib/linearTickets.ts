@@ -4,18 +4,13 @@ export type TicketScope = 'cycle' | 'next' | 'open';
 
 export const SCOPE_LABELS: Record<TicketScope, string> = { cycle: 'This cycle', next: 'Next cycle', open: 'All open' };
 
-const PRIORITIES: Record<number, string> = { 1: 'Urgent', 2: 'High', 3: 'Medium', 4: 'Low' };
-
-/** The states of a thread that wait for the viewer. */
-const WAITS_FOR_VIEWER = ['needs_you', 'review_for_you', 'ready_to_merge', 'your_turn'];
+export const PRIORITIES: Record<number, string> = { 1: 'Urgent', 2: 'High', 3: 'Medium', 4: 'Low' };
 
 const DAY_MS = 86_400_000;
 
 export const priorityLabel = (ticket: LinearTicket): string | null => PRIORITIES[ticket.priority] ?? null;
 
 export const isDone = (ticket: LinearTicket): boolean => ticket.stateType === 'completed';
-
-const byPriority = (first: LinearTicket, second: LinearTicket): number => (first.priority || 5) - (second.priority || 5);
 
 /** The teams the list is about: the picked one, or all of them. */
 export const teamsOf = (list: LinearTicketList, teamKey: string | null): LinearTeam[] => list.teams.filter((team) => teamKey === null || team.key === teamKey);
@@ -53,36 +48,32 @@ export function ticketsIn(list: LinearTicketList, scope: TicketScope, teamKey: s
     return list.tickets.filter((ticket) => (teamKey === null || ticket.teamKey === teamKey) && isInScope(ticket));
 }
 
-export type TicketGroup = { key: 'waiting' | 'going' | 'todo' | 'loose' | 'held'; label: string | null; tickets: LinearTicket[] };
+/** Whether tickets are missing from what is on screen. A long backlog says nothing about the tickets of this cycle. */
+export function isCutOff({ cutOff, teams }: Pick<LinearTicketList, 'cutOff' | 'teams'>, scope: TicketScope, isOwnTab: boolean): boolean {
+    if (isOwnTab) {
+        return cutOff.includes('mine') || (scope === 'cycle' && cutOff.includes('done'));
+    }
+    const showsRest = scope === 'open' || (scope === 'cycle' && teams.some((team) => team.active === null && team.next === null));
 
-/** The viewer's open tickets, the ones that wait for them first, and the finished ones apart. */
-export function ownGroups(tickets: LinearTicket[]): { groups: TicketGroup[]; done: LinearTicket[] } {
-    const mine = tickets.filter((ticket) => ticket.isMine);
-    const open = mine.filter((ticket) => !isDone(ticket));
-    const waiting = open.filter((ticket) => ticket.thread !== null && WAITS_FOR_VIEWER.includes(ticket.thread.state));
-    const going = open.filter((ticket) => !waiting.includes(ticket) && (ticket.thread !== null || ticket.stateType === 'started'));
-    const todo = open.filter((ticket) => !waiting.includes(ticket) && !going.includes(ticket)).sort(byPriority);
-    const groups: TicketGroup[] = [
-        { key: 'waiting', label: 'Waiting for you', tickets: waiting },
-        { key: 'going', label: 'In progress', tickets: going },
-        { key: 'todo', label: 'Not started', tickets: todo },
-    ];
-
-    return { groups: groups.filter((group) => group.tickets.length > 0), done: mine.filter(isDone) };
+    return cutOff.includes('free') || (showsRest && cutOff.includes('rest'));
 }
 
-/** The tickets without an owner, the ones somebody already has a thread for last. */
-export function freeGroups(tickets: LinearTicket[]): TicketGroup[] {
-    const free = tickets.filter((ticket) => !ticket.isMine).sort(byPriority);
-    const groups: TicketGroup[] = [
-        { key: 'loose', label: null, tickets: free.filter((ticket) => ticket.thread === null) },
-        { key: 'held', label: 'Somebody has a thread', tickets: free.filter((ticket) => ticket.thread !== null) },
-    ];
+/** A ticket that nobody works on yet, as far as Linear and Yak know. Only these ask for a start. */
+export const isReadyToStart = (ticket: LinearTicket): boolean => ticket.thread === null && !['started', 'completed'].includes(ticket.stateType);
 
-    return groups.filter((group) => group.tickets.length > 0);
+/** Why a ticket is no longer one to start, for the line above its text; null when it still is one, or has a thread of the viewer. */
+export function underWayLine(ticket: LinearTicket): string | null {
+    if (ticket.thread !== null) {
+        return ticket.thread.ownerName === null ? null : `${ticket.thread.ownerName} already has a thread for this ticket.`;
+    }
+    if (isReadyToStart(ticket)) {
+        return null;
+    }
+    const pulls = ticket.pullRequests;
+    const withPulls = pulls.length === 0 ? '' : pulls.length === 1 ? `, with pull request #${pulls[0].number}` : `, with ${pulls.length} pull requests`;
+
+    return `Linear has this ticket in “${ticket.stateName}”${withPulls}.${pulls.length === 0 && !isDone(ticket) ? ' It knows no pull request for it yet.' : ''}`;
 }
-
-export const countOf = (groups: TicketGroup[]): number => groups.reduce((sum, group) => sum + group.tickets.length, 0);
 
 function dayWords(iso: string, now: number): string {
     const at = new Date(iso);
@@ -107,6 +98,13 @@ export function cycleLine(scope: TicketScope, teams: LinearTeam[], now: number =
     const dates = new Set(lines.map((line) => line.date));
 
     return { label: labels.size === 1 ? lines[0].label : SCOPE_LABELS[scope], date: dates.size === 1 ? lines[0].date : null };
+}
+
+/** The names of the cycles behind a scope, for the choice of one; undefined where there are none. */
+export function cycleNames(scope: TicketScope, teams: LinearTeam[]): string | undefined {
+    const names = teams.flatMap((team) => (scope === 'cycle' ? team.active : scope === 'next' ? team.next : null)?.label ?? []);
+
+    return [...new Set(names)].join(', ') || undefined;
 }
 
 /** What starting a thread does to the ticket in Linear. */

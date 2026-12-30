@@ -181,6 +181,37 @@ test('the sandbox was removed: the sentence and Restore preview, and the respons
     await expect(page.getByTestId('api-response-body')).toBeVisible();
 });
 
+for (const state of ['not_created', 'not_started', 'create_failed', 'waiting_for_slot']) {
+    test(`no sandbox was created yet (${state}): no send, and the responses can be read`, async ({ yak, page }) => {
+        yak.answer('GET', '/threads/thread01/preview/status', { json: { state, steps: [], log: [], error: null, url: null } });
+        await open(yak, page, 'apireq01', undefined, (props) => {
+            inState(state)(props);
+            props.thread.sandboxState = 'none';
+        });
+
+        await expect(page.getByTestId('api-send')).toBeDisabled();
+        await expect(page.getByTestId('api-response-body')).toBeVisible();
+    });
+}
+
+test('a held thread says that its sandbox waits, not that it is being created', async ({ yak, page }) => {
+    yak.answer('GET', '/threads/thread01/preview/status', { json: { state: 'not_started', steps: [], log: [], error: null, url: null } });
+    await open(yak, page, 'apireq01', undefined, inState('not_started'));
+
+    await expect(page.getByTestId('preview-progress-current')).toHaveText('Waiting to create the sandbox');
+});
+
+test('the card of a sandbox that is being created goes away once the app is ready', async ({ yak, page }) => {
+    yak.answer('GET', '/threads/thread01/preview/status', { json: { state: 'not_created', steps: [], log: [], error: null, url: null } });
+    await open(yak, page, 'apireq01', undefined, inState('not_created'));
+    await expect(page.getByTestId('preview-progress-current')).toHaveText('Creating the sandbox');
+
+    yak.answer('GET', '/threads/thread01/preview/status', { json: { state: 'ready', steps: [], log: [], error: null, url: 'https://t-acmeapp01.yak.example.com/' } });
+    await page.clock.fastForward(2000);
+
+    await expect(page.getByTestId('preview-progress')).toHaveCount(0);
+});
+
 test('the app failed to start: the existing card with its actions, and the responses can be read', async ({ yak, page }) => {
     await open(yak, page, 'apireq01', undefined, (props) => {
         inState('failing')(props);

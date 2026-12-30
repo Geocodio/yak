@@ -43,13 +43,72 @@
                 "state": "unreachable",
                 "items": []
             },
+            "errorFixes": [
+                {
+                    "id": "vxc3sf0k",
+                    "title": "Fix flaky test: Tests\\Billing\\Integration\\Listeners\\SendMonthlyReportByEmailTest > it posts the alert",
+                    "repo": "a-repository-with-a-deliberately-long-slug-name",
+                    "workType": "change",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": true,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "sentry",
+                        "label": "Sentry",
+                        "reference": "flaky-test:commit:a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                        "url": "https://sentry.example.com/organizations/acme/issues/7012345678/"
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": null,
+                    "group": "today",
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null,
+                    "startedAt": "2026-03-02T09:30:00+00:00",
+                    "section": "working",
+                    "errorKind": "alert",
+                    "errorOwner": null
+                }
+            ],
             "views": []
         },
         "nav": {
             "activeTaskCount": 0,
             "needsYouCount": 0
         },
-        "operationsPanel": null,
+        "operationsPanel": {
+            "counts": {
+                "repositories": 1,
+                "deployments": 1,
+                "prReviews": 0,
+                "observations": 2
+            },
+            "deploymentsRunning": 0,
+            "prReviewsOpen": 0,
+            "observationsNew": 2,
+            "tuningSuggestions": 0
+        },
         "setup": {
             "hasOwnAccount": false,
             "brokenAccount": null,
@@ -57,7 +116,7 @@
             "latestDeviceName": null,
             "needsYakAccount": false,
             "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -69,7 +128,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -139,9 +198,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -552,7 +612,7 @@
             {
                 "runId": 1,
                 "taskId": 1,
-                "taskUrl": "/threads/ydk3fqyc",
+                "taskUrl": "/threads/kfcykmrb",
                 "externalId": "OSP-4242",
                 "repo": "acme/widgets",
                 "kind": "initial",
@@ -662,7 +722,7 @@
                     "repo": "acme/widgets",
                     "source": "slack",
                     "taskId": 1,
-                    "taskUrl": "/threads/ydk3fqyc",
+                    "taskUrl": "/threads/kfcykmrb",
                     "durationMs": null,
                     "value": null,
                     "properties": {
@@ -680,7 +740,7 @@
                     "repo": "acme/widgets",
                     "source": "slack",
                     "taskId": 1,
-                    "taskUrl": "/threads/ydk3fqyc",
+                    "taskUrl": "/threads/kfcykmrb",
                     "durationMs": null,
                     "value": null,
                     "properties": {
@@ -694,7 +754,7 @@
                     "repo": "acme/widgets",
                     "source": "slack",
                     "taskId": 1,
-                    "taskUrl": "/threads/ydk3fqyc",
+                    "taskUrl": "/threads/kfcykmrb",
                     "durationMs": null,
                     "value": null,
                     "properties": {
@@ -708,7 +768,7 @@
                     "repo": "acme/widgets",
                     "source": "slack",
                     "taskId": 1,
-                    "taskUrl": "/threads/ydk3fqyc",
+                    "taskUrl": "/threads/kfcykmrb",
                     "durationMs": null,
                     "value": null,
                     "properties": {
@@ -719,7 +779,7 @@
         }
     },
     "url": "/analytics",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "db4f9a26053727be33129224104db222",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -733,6 +793,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",

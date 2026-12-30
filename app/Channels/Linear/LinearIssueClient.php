@@ -7,6 +7,7 @@ use App\Services\Linear\LinearTickets;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
@@ -16,6 +17,7 @@ use RuntimeException;
  *
  * @phpstan-import-type RawList from LinearTickets
  * @phpstan-import-type LinearTicketText from LinearTickets
+ * @phpstan-import-type RelatedTicket from LinearTickets
  */
 class LinearIssueClient
 {
@@ -33,7 +35,22 @@ class LinearIssueClient
     /** For reads of a whole list, which only queued jobs do. */
     private const LIST_TIMEOUT_SECONDS = 15;
 
-    private const ISSUE_FIELDS = 'id identifier title url createdAt team { id } state { name type } assignee { name email }';
+    /** The most tickets that Linear gives on one page and still allows with the fields of the list. */
+    private const TICKETS_PER_PAGE = 250;
+
+    /** shortcut: at most 1,500 tickets after the first pages, which also bounds the size of the start screen; search in Linear when teams reach that. */
+    private const MAX_MORE_PAGES = 6;
+
+    /** When the list stops asking for more pages, so that its job ends in time. */
+    private const MORE_PAGES_SECONDS = 30;
+
+    /** How many tickets that a text links to show their title and state. */
+    private const MAX_MENTIONS = 30;
+
+    /** A ticket that another one names: enough to show it as Linear does, and to say who may see it. */
+    private const RELATED_FIELDS = 'identifier title url team { key visibility } state { name type color }';
+
+    private const ISSUE_FIELDS = 'id identifier title url createdAt team { id key visibility } state { name type } assignee { name email }';
 
     /**
      * Find a ticket by UUID, identifier (ENG-42) or Linear issue link.
@@ -129,6 +146,30 @@ class LinearIssueClient
     }
 
     /**
+     * The tickets a pull request belongs to: the ones Linear has the pull request attached to, then those its own text
+     * names. A name counts only with the key of a team, because UTF-8 looks like a ticket too.
+     *
+     * @param  list<string>  $named  what looks like a ticket in the text of the pull request
+     * @return list<string>
+     *
+     * @throws RuntimeException
+     */
+    public function ticketsOfPullRequestOrFail(string $url, array $named): array
+    {
+        $json = $this->post('query($url: String!) { attachmentsForURL(url: $url) { nodes { issue { identifier } } } teams(first: 250) { nodes { key } } }', ['url' => $url]);
+        $teamKeys = data_get($json, 'data.teams.nodes.*.key');
+
+        if (! is_array($teamKeys)) {
+            throw new RuntimeException('Linear could not be reached.');
+        }
+
+        return array_values(array_unique([
+            ...array_filter((array) data_get($json, 'data.attachmentsForURL.nodes.*.issue.identifier'), is_string(...)),
+            ...array_filter($named, fn (string $identifier): bool => in_array(Str::beforeLast($identifier, '-'), $teamKeys, true)),
+        ]));
+    }
+
+    /**
      * Everything the hover card of a ticket shows, as Linear returns it; null when Linear has no such ticket.
      *
      * @return array<string, mixed>|null
@@ -161,8 +202,9 @@ class LinearIssueClient
      */
     public function ticketsOrFail(string $email, bool $isPublicOnly): array
     {
+        $startedAt = now();
         $who = $this->post(
-            'query($email: String!) { organization { urlKey } users(first: 1, filter: { email: { eqIgnoreCase: $email }, active: { eq: true } }) { nodes { id name teams(first: 50) { nodes { id key name visibility cyclesEnabled activeCycle { name number endsAt } cycles(first: 1, filter: { isNext: { eq: true } }) { nodes { name number startsAt } } } } } } }',
+            'query($email: String!) { organization { urlKey } users(first: 1, filter: { email: { eqIgnoreCase: $email }, active: { eq: true } }) { nodes { id name teams(first: 50) { nodes { id key name visibility cyclesEnabled activeCycle { name number endsAt } cycles(first: 1, filter: { isNext: { eq: true } }) { nodes { name number startsAt } } states(first: 20, filter: { type: { eq: "started" } }) { nodes { name position } } } } } } }',
             ['email' => $email],
             self::LIST_TIMEOUT_SECONDS,
         ) ?? throw new RuntimeException('Linear could not be reached.');
@@ -170,7 +212,7 @@ class LinearIssueClient
         $person = data_get($who, 'data.users.nodes.0');
 
         if (! is_array($person)) {
-            return ['person' => null, 'urlKey' => $urlKey, 'teams' => [], 'tickets' => [], 'hasMore' => false];
+            return ['person' => null, 'urlKey' => $urlKey, 'teams' => [], 'tickets' => [], 'cutOff' => []];
         }
 
         $teams = array_values(array_filter($person['teams']['nodes'] ?? [], fn (array $team): bool => ! $isPublicOnly || $team['visibility'] === 'public'));
@@ -191,33 +233,72 @@ class LinearIssueClient
                 ];
             }, $teams),
             'tickets' => [],
-            'hasMore' => false,
+            'cutOff' => [],
         ];
 
         if ($teams === []) {
             return $list;
         }
 
-        // shortcut: the first 100 of each kind and 50 unassigned outside these two cycles, as the list says when there are more; follow the cursor when teams reach that.
-        $fields = 'pageInfo { hasNextPage } nodes { id identifier title url priority estimate team { key } state { name type } project { name } cycle { isActive isNext } }';
+        $startedStates = [];
+
+        foreach ($teams as $team) {
+            $states = $team['states']['nodes'] ?? [];
+            usort($states, fn (array $first, array $second): int => $first['position'] <=> $second['position']);
+            $startedStates[$team['key']] = array_column($states, 'name');
+        }
+
+        // Linear refuses a query above 10,000 points. The first one has about 7,900, most of them for the labels and the pull requests, and a page after it about 5,700.
+        $fields = 'pageInfo { hasNextPage endCursor } nodes { id identifier title url priority estimate createdAt updatedAt team { key } state { name type color position } project { name } parent { identifier } cycle { isActive isNext name number startsAt endsAt } labels(first: 5) { nodes { name color } } attachments(first: 5, filter: { url: { contains: "/pull/" } }) { nodes { title url metadata } } }';
         $isOpen = 'state: { type: { nin: ["completed", "canceled", "duplicate"] } }';
+        $isOwn = 'assignee: { id: { eq: $user } }, team: { id: { in: $teams } }';
+        $isFree = 'assignee: { null: true }, team: { id: { in: $teams } }';
+        $filters = [
+            'mine' => "{$isOwn}, {$isOpen}",
+            'done' => "{$isOwn}, cycle: { isActive: { eq: true } }, state: { type: { eq: \"completed\" } }",
+            'free' => "{$isFree}, {$isOpen}, or: [{ cycle: { isActive: { eq: true } } }, { cycle: { isNext: { eq: true } } }]",
+            'rest' => "{$isFree}, {$isOpen}, or: [{ cycle: { null: true } }, { cycle: { isActive: { eq: false }, isNext: { eq: false } } }]",
+        ];
+        $part = fn (string $kind, string $page): string => " {$kind}: issues({$page}, orderBy: updatedAt, filter: { {$filters[$kind]} }) { {$fields} }";
+        $variables = ['user' => $person['id'], 'teams' => array_column($teams, 'id')];
         $found = $this->post(
-            'query($user: ID!, $teams: [ID!]!) {'
-            . " mine: issues(first: 100, orderBy: updatedAt, filter: { assignee: { id: { eq: \$user } }, team: { id: { in: \$teams } }, {$isOpen} }) { {$fields} }"
-            . " done: issues(first: 100, orderBy: updatedAt, filter: { assignee: { id: { eq: \$user } }, team: { id: { in: \$teams } }, cycle: { isActive: { eq: true } }, state: { type: { eq: \"completed\" } } }) { {$fields} }"
-            . " free: issues(first: 100, orderBy: updatedAt, filter: { assignee: { null: true }, team: { id: { in: \$teams } }, {$isOpen}, or: [{ cycle: { isActive: { eq: true } } }, { cycle: { isNext: { eq: true } } }] }) { {$fields} }"
-            . " rest: issues(first: 50, orderBy: updatedAt, filter: { assignee: { null: true }, team: { id: { in: \$teams } }, {$isOpen}, or: [{ cycle: { null: true } }, { cycle: { isActive: { eq: false }, isNext: { eq: false } } }] }) { {$fields} } }",
-            ['user' => $person['id'], 'teams' => array_column($teams, 'id')],
+            'query($user: ID!, $teams: [ID!]!) {' . $part('mine', 'first: 100') . $part('done', 'first: 100') . $part('free', 'first: 100') . $part('rest', 'first: 50') . ' }',
+            $variables,
             self::LIST_TIMEOUT_SECONDS,
         ) ?? throw new RuntimeException('Linear could not be reached.');
 
         $publicKeys = array_column(array_filter($teams, fn (array $team): bool => $team['visibility'] === 'public'), 'key');
 
-        foreach (['mine', 'done', 'free', 'rest'] as $kind) {
-            $list['hasMore'] = $list['hasMore'] || data_get($found, "data.{$kind}.pageInfo.hasNextPage") === true;
+        $morePages = 0;
+        $tickets = [];
 
-            foreach (data_get($found, "data.{$kind}.nodes") ?? [] as $node) {
-                $list['tickets'][] = [
+        foreach (array_keys($filters) as $kind) {
+            $nodes = data_get($found, "data.{$kind}.nodes") ?? [];
+            $pageInfo = data_get($found, "data.{$kind}.pageInfo");
+
+            while (($pageInfo['hasNextPage'] ?? false) === true) {
+                $page = $morePages < self::MAX_MORE_PAGES && $startedAt->diffInSeconds(now()) < self::MORE_PAGES_SECONDS ? $this->post(
+                    // Linear refuses a query that declares a variable and does not use it.
+                    'query(' . (str_contains($filters[$kind], '$user') ? '$user: ID!, ' : '') . '$teams: [ID!]!, $after: String!) {' . $part($kind, 'first: ' . self::TICKETS_PER_PAGE . ', after: $after') . ' }',
+                    [...$variables, 'after' => (string) ($pageInfo['endCursor'] ?? '')],
+                    self::LIST_TIMEOUT_SECONDS,
+                ) : null;
+                $morePages++;
+
+                // The tickets that did arrive are worth more than none, and the list says that it is not complete.
+                if ($page === null) {
+                    $list['cutOff'][] = $kind;
+
+                    break;
+                }
+
+                $nodes = [...$nodes, ...(data_get($page, "data.{$kind}.nodes") ?? [])];
+                $pageInfo = data_get($page, "data.{$kind}.pageInfo");
+            }
+
+            foreach ($nodes as $node) {
+                // A ticket that changes between two pages can be on both.
+                $tickets[(string) $node['id']] ??= [
                     'id' => (string) $node['id'],
                     'identifier' => (string) $node['identifier'],
                     'title' => (string) $node['title'],
@@ -227,6 +308,15 @@ class LinearIssueClient
                     'teamKey' => (string) $node['team']['key'],
                     'stateName' => (string) $node['state']['name'],
                     'stateType' => (string) $node['state']['type'],
+                    'stateColor' => self::color($node['state']['color'] ?? null),
+                    'statePosition' => (float) ($node['state']['position'] ?? 0),
+                    'stateProgress' => self::progress((string) $node['state']['type'], array_search($node['state']['name'], $startedStates[$node['team']['key']] ?? [], true), count($startedStates[$node['team']['key']] ?? [])),
+                    'createdAt' => (string) ($node['createdAt'] ?? ''),
+                    'updatedAt' => (string) ($node['updatedAt'] ?? ''),
+                    'parentIdentifier' => $node['parent']['identifier'] ?? null,
+                    'labels' => array_values(array_map(fn (array $tag): array => ['name' => (string) $tag['name'], 'color' => self::color($tag['color'] ?? null)], $node['labels']['nodes'] ?? [])),
+                    'pullRequests' => self::pullRequests($node['attachments']['nodes'] ?? []),
+                    'cycleSpan' => ($node['cycle'] ?? null) === null || ! isset($node['cycle']['number']) ? null : ['label' => $label($node['cycle']), 'startsAt' => (string) $node['cycle']['startsAt'], 'endsAt' => (string) $node['cycle']['endsAt']],
                     'projectName' => $node['project']['name'] ?? null,
                     'cycle' => match (true) {
                         ($node['cycle']['isActive'] ?? false) === true => 'active',
@@ -238,6 +328,8 @@ class LinearIssueClient
                 ];
             }
         }
+
+        $list['tickets'] = array_values($tickets);
 
         return $list;
     }
@@ -252,8 +344,9 @@ class LinearIssueClient
      */
     public function ticketTextOrFail(string $identifier): ?array
     {
+        $related = self::RELATED_FIELDS;
         $json = $this->post(
-            'query($id: String!) { issue(id: $id) { identifier title url description assignee { name email } labels { nodes { name } } comments(first: 50) { nodes { body createdAt user { name } botActor { name } } } } }',
+            "query(\$id: String!) { issue(id: \$id) { {$related} description priority estimate labels { nodes { name color } } assignee { name email } parent { {$related} children(first: 50) { nodes { state { type } } } } children(first: 50) { nodes { {$related} } } relations(first: 20) { nodes { type relatedIssue { {$related} } } } inverseRelations(first: 20) { nodes { type issue { {$related} } } } comments(first: 50) { nodes { body createdAt user { name } botActor { name } } } } }",
             ['id' => $identifier],
             self::LIST_TIMEOUT_SECONDS,
         );
@@ -275,6 +368,17 @@ class LinearIssueClient
         ], $issue['comments']['nodes'] ?? []);
         usort($comments, fn (array $first, array $second): int => $first['createdAt'] <=> $second['createdAt']);
 
+        $siblings = array_column($issue['parent']['children']['nodes'] ?? [], 'state');
+        $relations = [];
+
+        foreach ($issue['relations']['nodes'] ?? [] as $relation) {
+            $relations[] = ['kind' => $relation['type'] === 'blocks' ? 'blocking' : 'related', 'ticket' => self::relatedTicket($relation['relatedIssue'])];
+        }
+
+        foreach ($issue['inverseRelations']['nodes'] ?? [] as $relation) {
+            $relations[] = ['kind' => $relation['type'] === 'blocks' ? 'blockedBy' : 'related', 'ticket' => self::relatedTicket($relation['issue'])];
+        }
+
         return [
             'identifier' => (string) $issue['identifier'],
             'title' => (string) $issue['title'],
@@ -282,9 +386,117 @@ class LinearIssueClient
             'description' => (string) ($issue['description'] ?? ''),
             'assigneeName' => $issue['assignee']['name'] ?? null,
             'assigneeEmail' => $issue['assignee']['email'] ?? null,
-            'labels' => array_column($issue['labels']['nodes'] ?? [], 'name'),
+            'ticket' => [
+                ...self::relatedTicket($issue),
+                'priority' => (int) ($issue['priority'] ?? 0),
+                'estimate' => $issue['estimate'] ?? null,
+                'labels' => array_values(array_map(fn (array $label): array => ['name' => (string) $label['name'], 'color' => self::color($label['color'] ?? null)], $issue['labels']['nodes'] ?? [])),
+            ],
+            'parent' => ($issue['parent'] ?? null) === null ? null : [
+                ...self::relatedTicket($issue['parent']),
+                'childCount' => count($siblings),
+                'doneCount' => count(array_filter($siblings, fn (array $state): bool => $state['type'] === 'completed')),
+            ],
+            'children' => array_values(array_map(self::relatedTicket(...), $issue['children']['nodes'] ?? [])),
+            'relations' => $relations,
+            'mentions' => $this->mentionedTickets(implode("\n", [(string) ($issue['description'] ?? ''), ...array_column($comments, 'body')])),
             'comments' => $comments,
         ];
+    }
+
+    /**
+     * The tickets a text links to. Without an answer from Linear the links stay plain, which is no reason to fail the ticket.
+     *
+     * @return list<RelatedTicket>
+     */
+    private function mentionedTickets(string $text): array
+    {
+        preg_match_all('#https://linear\.app/[^/\s]+/issue/([A-Z][A-Z0-9]*)-(\d{1,9})#', $text, $links, PREG_SET_ORDER);
+        $wanted = array_slice(array_values(array_unique(array_map(fn (array $link): string => "{$link[1]}-{$link[2]}", $links))), 0, self::MAX_MENTIONS);
+
+        if ($wanted === []) {
+            return [];
+        }
+
+        $nodes = $this->request(
+            'query($filter: IssueFilter!) { issues(first: ' . self::MAX_MENTIONS . ', filter: $filter) { nodes { ' . self::RELATED_FIELDS . ' } } }',
+            ['filter' => ['or' => array_map(fn (string $identifier): array => ['team' => ['key' => ['eq' => Str::beforeLast($identifier, '-')]], 'number' => ['eq' => (int) Str::afterLast($identifier, '-')]], $wanted)]],
+            'data.issues.nodes',
+        );
+
+        return is_array($nodes) ? array_values(array_map(self::relatedTicket(...), $nodes)) : [];
+    }
+
+    /**
+     * @param  array<string, mixed>  $node
+     * @return RelatedTicket
+     */
+    private static function relatedTicket(array $node): array
+    {
+        return [
+            'identifier' => (string) $node['identifier'],
+            'title' => (string) $node['title'],
+            'url' => (string) $node['url'],
+            'teamKey' => (string) ($node['team']['key'] ?? ''),
+            // A team that Linear says nothing about counts as private.
+            'isTeamPrivate' => ($node['team']['visibility'] ?? null) !== 'public',
+            'stateName' => (string) $node['state']['name'],
+            'stateColor' => self::color($node['state']['color'] ?? null),
+            'stateType' => (string) $node['state']['type'],
+            'stateProgress' => self::progress((string) $node['state']['type'], false, 0),
+        ];
+    }
+
+    /**
+     * How full the ring of a state is, from 0 to 1. A team orders the states of its running work, so the later ones are fuller.
+     */
+    private static function progress(string $type, int|string|false $place, int $count): float
+    {
+        return match (true) {
+            $type === 'completed' => 1.0,
+            $type !== 'started' => 0.0,
+            is_int($place) => round(($place + 1) / ($count + 1), 2),
+            default => 0.5,
+        };
+    }
+
+    /** A colour goes into the style of an element, so nothing but a hex colour gets through. */
+    private static function color(mixed $color): string
+    {
+        return is_string($color) && preg_match('/^#[0-9a-f]{3,8}$/i', $color) === 1 ? $color : '#95a2b3';
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $attachments
+     * @return list<array{number: int, title: string, url: string, state: 'open'|'draft'|'merged'|'closed'|null}>
+     */
+    private static function pullRequests(array $attachments): array
+    {
+        $found = [];
+
+        foreach ($attachments as $attachment) {
+            $url = (string) ($attachment['url'] ?? '');
+
+            if (preg_match('#^https://[^\s"]+/pull/(\d+)#', $url, $match) !== 1) {
+                continue;
+            }
+
+            $status = strtolower((string) ($attachment['metadata']['status'] ?? ''));
+            $found[$match[0]] = [
+                'number' => (int) $match[1],
+                'title' => (string) ($attachment['title'] ?? ''),
+                'url' => $match[0],
+                'state' => match (true) {
+                    in_array($status, ['merged', 'closed', 'draft'], true) => $status,
+                    ($attachment['metadata']['draft'] ?? false) === true => 'draft',
+                    // Anything else it says, such as in review or approved, is a kind of open. Without a status the state is not known.
+                    $status !== '' => 'open',
+                    default => null,
+                },
+            ];
+        }
+
+        return array_values($found);
     }
 
     /**
@@ -325,6 +537,18 @@ class LinearIssueClient
             'data.attachmentDelete',
             successPath: 'data.attachmentDelete.success',
         ) !== null;
+    }
+
+    /**
+     * Takes a pull request off a ticket. True also when Linear does not have it there any more.
+     */
+    public function detachPullRequest(string $url, string $issueId): bool
+    {
+        $attachments = $this->request('query($url: String!) { attachmentsForURL(url: $url) { nodes { id issue { id } } } }', ['url' => $url], 'data.attachmentsForURL.nodes');
+
+        return is_array($attachments) && collect($attachments)
+            ->filter(fn (array $attachment): bool => data_get($attachment, 'issue.id') === $issueId)
+            ->every(fn (array $attachment): bool => $this->removeAttachment($attachment['id']));
     }
 
     public function setState(string $issueId, string $stateId): bool

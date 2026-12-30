@@ -7,8 +7,9 @@ import type { MergeMethod, PullRequestRow } from '@/types/thread-pull-requests';
 import { armedTitle, armLabel, isYakWorking, prefersArming } from './armedMerge';
 import { ArmedMergeBox } from './ArmedMergeBox';
 import { usePullRequestFlow, runOf, type PullRequestFlow } from './PullRequestFlow';
-import { blockerCount, commonMethods, defaultCommonMethod, defaultMethod, holdReason, mergeAllPlan, mergeChoices, methodLabel, othersOpen } from './mergeFlow';
-import { rowSummary, statusLines, type StatusLine } from './statusRows';
+import { blockerCount, commonMethods, defaultCommonMethod, defaultMethod, holdReason, mergeAllPlan, mergeChoices, methodLabel, othersOpen, type MergeLabels } from './mergeFlow';
+import { ReviewPageLink, StatusMarkBy } from './ReviewPageLink';
+import { reviewPageLabel, rowSummary, statusLines, type StatusLine } from './statusRows';
 import { ActionButton, ActionLink, Chip, Spinner } from './ui';
 
 const MENU_LINE = 'mx-1 flex h-[30px] w-[calc(100%-0.5rem)] max-lg:mx-2 max-lg:w-[calc(100%-1rem)] max-lg:px-3 cursor-pointer items-center gap-[9px] rounded-[6px] border-0 bg-transparent px-2.5 text-left text-[12.5px] text-body no-underline hover:bg-panel-2 disabled:cursor-default disabled:opacity-50 max-lg:h-11 max-lg:gap-3 max-lg:text-[15px] [&_svg]:shrink-0 [&_svg]:text-muted max-lg:[&_svg]:size-[18px]';
@@ -41,18 +42,13 @@ const TONE_ICON: Record<StatusLine['tone'], ReactNode> = {
     running: <Spinner size={14} className="text-info" />,
 };
 
-function Stat({ line, flow, row }: { line: StatusLine; flow: PullRequestFlow; row: PullRequestRow }) {
+function Stat({ line }: { line: StatusLine }) {
     return (
         <div className={cn('flex items-start gap-[9px] text-[12.5px] leading-[18px] max-lg:gap-2.5 max-lg:text-[14.5px] max-lg:leading-6', line.tone === 'muted' && 'text-muted')} data-testid={`status-${line.key}`} data-tone={line.tone}>
-            <span className="mt-0.5 shrink-0 max-lg:mt-[5px]">{TONE_ICON[line.tone]}</span>
+            <span className="mt-0.5 flex shrink-0 max-lg:mt-[5px]">{line.by === undefined ? TONE_ICON[line.tone] : <StatusMarkBy by={line.by} />}</span>
             <span className="min-w-0 flex-1">{line.label}</span>
             {line.note !== undefined && <span className="tnum text-[11.5px] text-muted max-lg:text-[13px] max-lg:leading-6">{line.note}</span>}
             {line.chip !== undefined && <span className="flex h-[18px] items-center max-lg:h-6"><Chip tone="muted">{line.chip}</Chip></span>}
-            {line.action === 'mark_reviewed' && (
-                <ActionButton size="sm" className="-my-[3px] max-lg:-my-2" onClick={() => flow.markReviewed(row)} data-testid="mark-reviewed">
-                    Mark reviewed
-                </ActionButton>
-            )}
         </div>
     );
 }
@@ -109,7 +105,7 @@ function MergeSplit({ label, methods, method, onMethod, onMerge, testId, icon, a
     );
 }
 
-/** What Claude says is still to do after the merge, which is why the thread stays open. */
+/** What Claude says is still to do after the merge, which Yak starts on then. */
 function RemainingWork({ text }: { text: string }) {
     return (
         <div className="flex items-start gap-2 rounded-[7px] bg-info-soft px-2.5 py-2 text-[12px] leading-[17px] text-body max-lg:text-[14px] max-lg:leading-5" data-testid="remaining-work">
@@ -123,6 +119,11 @@ function RemainingWork({ text }: { text: string }) {
 
 function Caption({ children, testId }: { children: ReactNode; testId?: string }) {
     return <div className="text-[11.5px] text-muted max-lg:text-[13px]" data-testid={testId}>{children}</div>;
+}
+
+/** Under the green button: what its merge does beside the merge itself. */
+function ContinueCaption() {
+    return <Caption testId="continue-after-merge">Yak starts on this right after the merge.</Caption>;
 }
 
 /** The merge control of one open pull request, in the state the person finds it. */
@@ -169,13 +170,13 @@ function MergeControl({ row, flow }: { row: PullRequestRow; flow: PullRequestFlo
     }
 
     const usualArm = armLabel(methodLabel(row, method));
-    const armChoices = mergeChoices(remainingWork, { usual: usualArm, keep: 'Merge when ready, keep open', close: 'Merge when ready, close thread' });
+    const armChoices = mergeChoices(remainingWork, { usual: usualArm, keep: 'Merge when ready, keep open', continue: 'Merge when ready and continue', close: 'Merge when ready, close thread' });
     const others = flow.data === null ? null : othersOpen(flow.data, [row.rowId]);
 
     if (prefersArming(row) && isYakWorking(row)) {
         // The turn that works on the review stops with the merge, so only another pull request takes the choice away.
         const closeNow = 'Merge now, close thread';
-        const now = others !== null ? [{ label: 'Merge now', keepsOpen: null }] : mergeChoices(remainingWork, { usual: closeNow, keep: 'Merge now, keep open', close: closeNow });
+        const now = others !== null ? [{ label: 'Merge now', keepsOpen: null }] : mergeChoices(remainingWork, { usual: closeNow, keep: 'Merge now, keep open', continue: 'Merge now and continue', close: closeNow });
 
         return (
             <div className="flex flex-col gap-1.5">
@@ -199,10 +200,11 @@ function MergeControl({ row, flow }: { row: PullRequestRow; flow: PullRequestFlo
             <div className="flex flex-col gap-1.5">
                 {note}
                 <MergeSplit label={main.label} icon={<Clock size={13} strokeWidth={2.4} aria-hidden />} methods={row.merge.methods} method={method} onMethod={setMethod} onMerge={() => flow.armMerge(row, method, false, main.keepsOpen)} testId="arm-button" />
+                {remainingWork !== null && <ContinueCaption />}
                 <ActionButton className="w-full" onClick={() => flow.armMerge(row, method, false, other.keepsOpen)} data-testid="arm-other">
                     {other.label}
                 </ActionButton>
-                {remainingWork === null && <Caption testId="after-merge">{usualArm} also closes this thread.</Caption>}
+                {remainingWork === null && <Caption testId="after-merge">{usualArm} also closes this thread. If you keep it open, Yak waits for your message.</Caption>}
             </div>
         );
     }
@@ -223,7 +225,7 @@ function MergeControl({ row, flow }: { row: PullRequestRow; flow: PullRequestFlo
         <MergePair
             flow={flow}
             rowIds={[row.rowId]}
-            labels={{ usual: methodLabel(row, method), keep: 'Merge and keep open', close: 'Merge and close thread' }}
+            labels={{ usual: methodLabel(row, method), keep: 'Merge and keep open', continue: 'Merge and continue', close: 'Merge and close thread' }}
             methods={row.merge.methods}
             method={method}
             onMethod={setMethod}
@@ -235,7 +237,7 @@ function MergeControl({ row, flow }: { row: PullRequestRow; flow: PullRequestFlo
     );
 }
 
-type MergePairProps = Omit<Parameters<typeof MergeSplit>[0], 'label' | 'onMerge'> & { flow: PullRequestFlow; /** The pull requests that the click merges. */ rowIds: number[]; labels: { usual: string; keep: string; close: string }; onMerge: (keepsOpen: boolean | null, trigger: Element) => void };
+type MergePairProps = Omit<Parameters<typeof MergeSplit>[0], 'label' | 'onMerge'> & { flow: PullRequestFlow; /** The pull requests that the click merges. */ rowIds: number[]; labels: MergeLabels; onMerge: (keepsOpen: boolean | null, trigger: Element) => void };
 
 /**
  * The merge button and, under it, the other choice for the thread. What Claude recorded picks the green one. When other
@@ -249,7 +251,7 @@ function MergePair({ flow, rowIds, labels, onMerge, testId, ...split }: MergePai
         return (
             <div className="flex flex-col gap-1.5">
                 <MergeSplit {...split} label={labels.usual} onMerge={(trigger) => onMerge(null, trigger)} testId={testId} />
-                <Caption testId="after-merge">The thread stays open: {held}.</Caption>
+                <Caption testId="after-merge">The thread stays open: {held}.{remainingWork !== null && othersOpen(flow.data!, rowIds) !== null && ' Yak continues after the last merge.'}</Caption>
             </div>
         );
     }
@@ -260,10 +262,11 @@ function MergePair({ flow, rowIds, labels, onMerge, testId, ...split }: MergePai
         <div className="flex flex-col gap-1.5">
             {remainingWork !== null && <RemainingWork text={remainingWork} />}
             <MergeSplit {...split} label={main.label} onMerge={(trigger) => onMerge(main.keepsOpen, trigger)} testId={testId} />
+            {remainingWork !== null && <ContinueCaption />}
             <ActionButton className="w-full" onClick={(event) => onMerge(other.keepsOpen, event.currentTarget)} data-testid={`${testId}-other`}>
                 {other.label}
             </ActionButton>
-            {remainingWork === null && <Caption testId="after-merge">{rowIds.length > 1 ? 'Merging them' : labels.usual} also closes this thread.</Caption>}
+            {remainingWork === null && <Caption testId="after-merge">{rowIds.length > 1 ? 'Merging them' : labels.usual} also closes this thread. If you keep it open, Yak waits for your message.</Caption>}
         </div>
     );
 }
@@ -325,16 +328,20 @@ export function SinglePullRequestMenu({ row, canDrive, onRecordWalkthrough, isRe
                 </div>
             </div>
             {row.state === 'merged' ? (
-                <MergedBlock row={row} flow={flow} />
+                <>
+                    <MergedBlock row={row} flow={flow} />
+                    <ReviewPageLink url={row.url} label={reviewPageLabel(row.state)} className="w-full" wrapperClassName="flex px-3.5 pb-3 max-lg:px-5" />
+                </>
             ) : row.state === 'closed' ? (
                 <div className="px-3.5 max-lg:px-5 py-3 text-[12.5px] text-muted">Closed without merging</div>
             ) : (
                 <>
                     <div className="flex flex-col gap-2 px-3.5 max-lg:px-5 py-3" data-testid="pull-request-status">
                         {lines.map((line) => (
-                            <Stat key={line.key} line={line} flow={flow} row={row} />
+                            <Stat key={line.key} line={line} />
                         ))}
                     </div>
+                    <ReviewPageLink url={row.url} label={reviewPageLabel(row.state, row.approval)} className="w-full" wrapperClassName="flex px-3.5 pb-1.5 max-lg:px-5" />
                     {!canDrive && <p className="m-0 px-3.5 max-lg:px-5 pb-3 text-[12.5px] text-muted max-lg:text-[13.5px]" data-testid="merge-viewer-note">Only people who can work in this thread can merge it from here.</p>}
                     {canDrive && (
                         <div className="px-3.5 max-lg:px-5 pb-3">
@@ -394,11 +401,12 @@ function PullRequestLine({ row, index, flow, canDrive, isFirstMergeable, hasOwnC
     const method = defaultMethod(row);
 
     return (
-        <li className="group flex items-center gap-2.5 rounded-[7px] px-2.5 py-2 hover:bg-panel-2" data-testid={`pull-request-line-${row.number}`} data-state={row.state}>
+        <li className="group flex items-center gap-2.5 rounded-[7px] px-2.5 py-2 hover:bg-panel-2 max-lg:flex-wrap max-lg:justify-end" data-testid={`pull-request-line-${row.number}`} data-state={row.state}>
             <span className={cn('tnum inline-flex size-[18px] shrink-0 items-center justify-center rounded-full bg-panel-2 text-[10.5px] font-semibold text-muted group-hover:bg-panel', row.state === 'merged' && 'bg-merged-soft text-merged')} aria-label={`Number ${index + 1} in merge order`}>
                 {row.state === 'merged' ? <GitMerge size={11} strokeWidth={2.4} aria-hidden /> : index + 1}
             </span>
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            {/* A phone has no room for the name beside three buttons, so they take a line of their own. */}
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5 max-lg:basis-[calc(100%-1.75rem)]">
                 <div className="flex min-w-0 items-center gap-1.5 text-[12.5px] max-lg:text-[14.5px]">
                     <span className="tnum shrink-0 font-mono text-muted">#{row.number}</span>
                     <span className="truncate">{row.title}</span>
@@ -407,6 +415,7 @@ function PullRequestLine({ row, index, flow, canDrive, isFirstMergeable, hasOwnC
                     <span className="font-mono">{showRepository ? row.repo : row.repo.split('/').pop()}</span> · <span className={SUB_TONE[summary.tone]}>{summary.text}</span>
                 </div>
             </div>
+            {row.state !== 'closed' && <ReviewPageLink url={row.url} label="Review" size="sm" className="max-lg:h-11" />}
             {row.state === 'open' && <RowMenu row={row} flow={flow} />}
             {row.state !== 'open' && (
                 <ActionLink variant="ghost" size="sm" href={row.url} target="_blank" rel="noreferrer" aria-label={`Open #${row.number} on GitHub`} data-testid={`row-open-${row.number}`}>
@@ -468,7 +477,7 @@ export function SeveralPullRequestsList({ rows, canDrive, showRepository }: { ro
                         <MergePair
                             flow={flow}
                             rowIds={plan.toMerge.map((row) => row.rowId)}
-                            labels={{ usual: plan.button, keep: `${plan.button}, keep open`, close: `${plan.button}, close thread` }}
+                            labels={{ usual: plan.button, keep: `${plan.button}, keep open`, continue: `${plan.button} and continue`, close: `${plan.button}, close thread` }}
                             methods={common === null ? null : commonMethods(open)}
                             method={common === null ? null : method}
                             onMethod={setMethod}

@@ -43,16 +43,15 @@ class CoverSharedAccount
     }
 
     /**
-     * Whether the shared account can run the team work of an account that is at its limit: a person's own, or another
-     * shared one when this one is the fallback.
+     * Whether this account can run the team work of one that is at its limit: the fallback for any, else a shared one for a
+     * person's own.
      */
-    public function canStandIn(ClaudeAccount $shared, ClaudeAccount $account): bool
+    public function canStandIn(ClaudeAccount $cover, ClaudeAccount $account): bool
     {
-        return $shared->isSystem()
-            && $shared->id !== $account->id
-            && (! $account->isSystem() || $shared->is_fallback)
-            && $shared->isUsable()
-            && $this->limitResetsAt($shared) === null
+        return $cover->id !== $account->id
+            && ($cover->is_fallback || ($cover->isSystem() && ! $account->isSystem()))
+            && $cover->isUsable()
+            && $this->limitResetsAt($cover) === null
             && $this->limitResetsAt($account) !== null;
     }
 

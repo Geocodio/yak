@@ -22,6 +22,14 @@ test.describe('the .yak files', () => {
         await expect(page.getByText('Open a config PR')).toBeVisible();
     });
 
+    test('still offers the config pull request when the only file holds agent instructions', async ({ yak, page }) => {
+        await yak.open(general, (props) => {
+            props.yakConfig.data.files = [{ name: 'AGENTS.md', valid: true, error: null, validCommitSha: 'abc1234', errorCommitSha: null, errorCommitUrl: null, errorPullRequest: null, blobUrl: null, editUrl: null }];
+        });
+
+        await expect(page.getByTestId('yak-config-migrate')).toBeVisible();
+    });
+
     test('shows a running setup instead of offering a second one', async ({ yak, page }) => {
         await yak.open(general, (props) => {
             props.yakConfig.data.setupStatus = 'running';
@@ -70,8 +78,8 @@ test.describe('the section navigation', () => {
         await yak.open(general);
 
         await expect(page.getByTestId('section-nav')).toBeVisible();
-        await expect(page.locator('[data-testid^="section-nav-"]')).toHaveCount(8);
-        await expect(page.getByTestId('header-defcon')).toContainText('DEFCON 1 · review only');
+        await expect(page.locator('[data-testid^="section-nav-"]')).toHaveCount(9);
+        await expect(page.getByTestId('header-defcon')).toContainText('DEFCON 1 · check only');
 
         await page.getByTestId('section-nav-approvals').click();
 
@@ -272,7 +280,7 @@ test.describe('PR review', () => {
     test('turns PR review on without the open pull requests when the box is unticked', async ({ yak, page }) => {
         await yak.open('repositories/settings/review');
 
-        await page.getByRole('switch', { name: 'Review pull requests' }).click();
+        await page.getByRole('switch', { name: 'Check pull requests' }).click();
         await page.getByTestId('review-open-prs-checkbox').click();
         await page.getByTestId('review-turn-on-confirm').click();
 
@@ -283,7 +291,7 @@ test.describe('PR review', () => {
     test('also asks for the open pull requests when the box stays ticked', async ({ yak, page }) => {
         await yak.open('repositories/settings/review');
 
-        await page.getByRole('switch', { name: 'Review pull requests' }).click();
+        await page.getByRole('switch', { name: 'Check pull requests' }).click();
         await page.getByTestId('review-turn-on-confirm').click();
 
         const sent = await yak.waitForSent('PATCH', '/repos/acme/site');
@@ -317,9 +325,9 @@ test.describe('the actions of a repository that run in the background', () => {
     });
 
     test('shows what review open PRs queued, with a link', async ({ yak, page }) => {
-        await yak.open(review, enableReview(actionRun('review-open-prs', 'done', null, { message: 'Queued reviews for 3 open PRs.', link: { label: 'See reviews in progress', href: '/pr-reviews' } })));
+        await yak.open(review, enableReview(actionRun('review-open-prs', 'done', null, { message: 'Queued checks for 3 open PRs.', link: { label: 'See reviews in progress', href: '/pr-reviews' } })));
 
-        await expect(page.getByTestId('review-open-prs-done')).toContainText('Queued reviews for 3 open PRs.');
+        await expect(page.getByTestId('review-open-prs-done')).toContainText('Queued checks for 3 open PRs.');
         await expect(page.getByRole('link', { name: 'See reviews in progress' })).toBeVisible();
     });
 

@@ -19,16 +19,18 @@ use App\Services\DeploymentContainerManager;
 use App\Services\IncusSandboxManager;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
+use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\PublicRepos\RenewTokensOfPrivateThreads;
 use App\Services\Threads\PublicRepos\RepositoryReach;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 
 beforeEach(function () {
-    openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]), $privateKey);
+    $privateKey = testRsaKey();
     config()->set('yak.channels.github', ['app_id' => '999', 'private_key' => $privateKey, 'installation_id' => 42] + (array) config('yak.channels.github'));
 });
 
@@ -97,17 +99,6 @@ function reachThread(array $attributes, string ...$contextSlugs): Thread
     return $thread;
 }
 
-it('gives a limited thread tokens for its own repo only', function () {
-    reachGitHub(['acme/widgets' => false, 'acme/secret' => true]);
-    reachRepository('widgets', 'public');
-    reachRepository('secret');
-    $thread = reachThread(['repo' => 'acme/widgets', 'has_public_repo_limits' => true]);
-
-    app(ThreadGitHubCredentials::class)->install($thread);
-
-    expect(reachedRepositories())->toBe([['widgets'], ['widgets']]);
-});
-
 it('never names a public repo in a token of a private session', function () {
     reachGitHub(['acme/app' => true, 'acme/other' => true, 'acme/open' => false]);
     reachRepository('app');
@@ -149,6 +140,20 @@ it('gives a limited thread tokens for its primary repo only, whatever other repo
     app(ThreadGitHubCredentials::class)->install($thread);
 
     expect(reachedRepositories())->toBe([['widgets'], ['widgets']]);
+});
+
+it('gives a thread that lost its private access no gh token, also when it has a private extra repo', function () {
+    reachGitHub(['acme/app' => true, 'acme/lib' => true]);
+    $app = reachRepository('app');
+    reachRepository('lib');
+    $thread = reachThread(['repo' => 'acme/app'], 'acme/lib');
+    $app->update(['github_visibility' => GitHubVisibility::Public]);
+
+    app(ThreadGitHubCredentials::class)->install($thread);
+
+    // Only a git token that reads is left.
+    expect(reachedRepositories())->toBe([['lib']])
+        ->and(Http::recorded(fn (Request $request): bool => isset($request['repositories']))->sole()[0]['permissions'])->toBe(['contents' => 'read', 'metadata' => 'read']);
 });
 
 it('leaves a repo without a Yak row out of the git token', function () {
@@ -201,22 +206,19 @@ it('falls back to the private repos registered in Yak when GitHub cannot list th
 });
 
 it('asks for at most 500 repos', function () {
-    $installed = [];
+    $listed = array_fill_keys(array_map(fn (int $number): string => "acme/repo-{$number}", range(1, 501)), true);
+    reachGitHub($listed);
+    $app = reachRepository('app');
+    reachRepository('open', 'public');
+    $reach = app(RepositoryReach::class);
 
-    foreach (range(1, 600) as $number) {
-        $installed["acme/repo-{$number}"] = true;
-    }
+    // More than a token takes: the repos registered in Yak stand in.
+    expect($reach->nonPublicNames())->toBe(['app']);
 
-    reachGitHub($installed);
-    reachRepository('app');
+    $row = Arr::except($app->getAttributes(), ['id']);
+    Repository::query()->insert(array_map(fn (string $fullName): array => [...$row, 'slug' => $fullName, 'github_full_name' => $fullName], array_keys($listed)));
 
-    expect(app(RepositoryReach::class)->nonPublicNames())->toBe(['app']);
-
-    foreach (range(1, 600) as $number) {
-        Repository::factory()->create(['slug' => "acme/repo-{$number}", 'github_full_name' => "acme/repo-{$number}"]);
-    }
-
-    expect(app(RepositoryReach::class)->nonPublicNames())->toHaveCount(500);
+    expect($reach->nonPublicNames())->toHaveCount(500);
 });
 
 it('gives a public repo its own name and a private one every non-public repo', function () {
@@ -228,17 +230,6 @@ it('gives a public repo its own name and a private one every non-public repo', f
 
     expect($reach->namesFor($open))->toBe(['open'])
         ->and($reach->namesFor(Repository::where('slug', 'acme/app')->first()))->toEqualCanonicalizing(['app', 'lib']);
-});
-
-it('gives setup, review and preview of a public repo a token for that repo only', function () {
-    reachGitHub(['acme/app' => true, 'acme/open' => false]);
-    reachRepository('app');
-    $open = reachRepository('open', 'public');
-    Process::fake();
-
-    app(IncusSandboxManager::class)->injectGitCredentials('yak-task-1', $open);
-
-    expect(reachedRepositories())->toBe([['open'], ['open']]);
 });
 
 it('gives setup, review and preview of a public repo tokens for that repo only, through their own caller', function (Closure $run) {
@@ -301,6 +292,13 @@ it('refuses a token that reaches more than was asked', function () {
 
     app(AppService::class)->getAgentInstallationToken(42, ['app']);
 })->throws(RuntimeException::class, 'not limited to the requested repositories');
+
+it('refuses to mint an agent token when the installation grants no agent permission', function () {
+    Http::fake(['api.github.com/app/installations/42' => Http::response(['permissions' => ['workflows' => 'write']])]);
+
+    expect(fn () => app(AppService::class)->getAgentInstallationToken(42, ['app']))->toThrow(RuntimeException::class, 'grants none of the agent permissions');
+    expect(reachedRepositories())->toBe([]);
+});
 
 it('refuses to mint an agent token without a repository name', function () {
     Http::fake(['api.github.com/app/installations/42' => Http::response(['permissions' => ['contents' => 'read']])]);
@@ -377,13 +375,23 @@ function reachRevokedTokens(): array
 }
 
 it('takes a repo that became public out of the tokens of other private threads', function () {
-    [, , , $open] = reachThreadsWithTokens();
+    [, $sleeping, , $open] = reachThreadsWithTokens();
     expect(reachedRepositories()[1])->toEqualCanonicalizing(['app', 'open']);
 
     app(RenewTokensOfPrivateThreads::class)->handle(new RepositoryBecamePublic($open));
 
     expect(reachRevokedTokens())->toEqualCanonicalizing(['ghs_1', 'ghs_2', 'ghs_3', 'ghs_4'])
         ->and(array_slice(reachedRepositories(), 6))->toBe([['app'], ['app']]);
+
+    // A sandbox that slept mints again when it wakes, without the repo.
+    $sleeping->update(['sandbox_state' => ThreadSandboxState::Running]);
+    // Only a real sandbox is renewed; the fake one never is.
+    $sandboxes = Mockery::mock(IncusThreadSandboxManager::class)->shouldIgnoreMissing();
+    $sandboxes->shouldReceive('exec')->andReturn(Process::result());
+    app()->instance(SandboxManager::class, $sandboxes);
+    app(ThreadGitHubCredentials::class)->ensureFresh($sleeping);
+
+    expect(array_slice(reachedRepositories(), 8))->toBe([['app'], ['app']]);
 });
 
 it('finishes the other threads when one fails, and the retry finishes that one', function () {
@@ -399,17 +407,21 @@ it('finishes the other threads when one fails, and the retry finishes that one',
     $failing = '';
     $listener->handle(new RepositoryBecamePublic($open));
 
-    expect(reachRevokedTokens())->toContain('ghs_1', 'ghs_2', 'ghs_3', 'ghs_4')->not->toContain('ghs_5', 'ghs_6');
+    expect(reachRevokedTokens())->toContain('ghs_1', 'ghs_2', 'ghs_3', 'ghs_4')->not->toContain('ghs_5')->not->toContain('ghs_6');
 });
 
 it('leaves a limited thread and the threads of the repo itself alone', function () {
     [, , , $open] = reachThreadsWithTokens();
+    $open->update(['github_visibility' => GitHubVisibility::Private]);
     $own = reachThread(['repo' => 'acme/open', 'sandbox_state' => ThreadSandboxState::Running]);
+    app(ThreadGitHubCredentials::class)->install($own);
+    $open->update(['github_visibility' => GitHubVisibility::Public]);
 
     app(RenewTokensOfPrivateThreads::class)->handle(new RepositoryBecamePublic($open));
 
-    expect(reachRevokedTokens())->not->toContain('ghs_5', 'ghs_6')
-        ->and(app(ThreadGitHubCredentials::class)->holdsTokensToTakeBack($own))->toBeFalse();
+    // ghs_7 and ghs_8 are the tokens of the thread of the repo itself, which another listener stops.
+    expect(reachRevokedTokens())->toContain('ghs_1')->not->toContain('ghs_5')->not->toContain('ghs_6')->not->toContain('ghs_7')->not->toContain('ghs_8')
+        ->and(app(ThreadGitHubCredentials::class)->holdsTokensToTakeBack($own))->toBeTrue();
 });
 
 it('gives a limited sub-thread in another repo than its parent no token at all', function () {
@@ -425,7 +437,9 @@ it('gives a limited sub-thread in another repo than its parent no token at all',
 
     app(ThreadGitHubCredentials::class)->install($child);
 
-    expect(reachedRepositories())->toBe([]);
+    $removed = collect(app(SandboxManager::class)->calls)->where('operation', 'exec')->pluck('arguments.command')->map(fn (array $command): string => implode(' ', $command));
+    expect(reachedRepositories())->toBe([])
+        ->and($removed)->toContain('rm -f /home/yak/.config/yak/git-token', 'rm -f /home/yak/.config/yak/gh-token');
 });
 
 it('gives a repaired login the reach of its thread and never every repo', function (bool $isLimited, array $expected) {

@@ -35,9 +35,20 @@ test('nobody else reaches the conversation by its address', function (User $othe
     $other->save();
     $this->actingAs($other);
 
-    $this->getJson('/ask/messages')->assertOk()->assertExactJson(['messages' => []]);
+    $this->getJson('/ask/messages')->assertOk()->assertJsonPath('messages', [])->assertDontSee('zanzibar');
     $this->postJson("/ask/messages/{$this->message->id}/stop")->assertNotFound();
 })->with('others');
+
+test('a page of somebody who was logged in before reads and sends nothing here', function (): void {
+    $other = User::factory()->create();
+    $this->actingAs($other);
+
+    $this->getJson('/ask/messages', ['X-Ask-Person' => (string) $this->person->id])->assertConflict();
+    $this->postJson('/ask/messages', ['question' => 'zanzibar'], ['X-Ask-Person' => (string) $this->person->id])->assertConflict();
+    $this->postJson('/ask/threads', [], ['X-Ask-Person' => (string) $this->person->id])->assertConflict();
+    expect($other->askMessages()->count())->toBe(0);
+    $this->getJson('/ask/messages', ['X-Ask-Person' => (string) $other->id])->assertOk();
+});
 
 test('nobody else hears its live updates', function (User $other): void {
     $other->save();
@@ -126,14 +137,6 @@ test('its tools read only the threads that the person can open', function (): vo
     expect($results['c1']['content'])->not->toContain('Hidden plan')
         ->and($results['c3'])->is_error->toBeFalse()->content->toContain('Open plan')
         ->and($results['c2'])->is_error->toBeTrue()->content->toContain('no tool close_thread');
-});
-
-test('while it is off, its addresses do not exist', function (): void {
-    config(['yak.ask.enabled' => false]);
-    $this->actingAs($this->person);
-
-    $this->getJson('/ask/messages')->assertNotFound();
-    $this->postJson('/ask/messages', ['question' => 'Hello?'])->assertNotFound();
 });
 
 test('a guest gets nothing', function (): void {

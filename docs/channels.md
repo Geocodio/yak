@@ -2,7 +2,7 @@
 
 A channel connects Yak to another tool: Slack, Linear, Sentry, email, GitHub or Drone. Each channel creates a task, and the task runs as a turn in a thread (see [Concepts](concepts.md)). To see where your channels stand, open **Settings > Channels**.
 
-> **Scope.** The channel driver interfaces (InputDriver, NotificationDriver, CIDriver, CIBuildScanner) cover task workflows. PR review and branch deployments integrate with GitHub directly and do not go through a channel driver.
+> **Scope.** The channel driver interfaces (InputDriver, NotificationDriver, CIDriver, CIBuildScanner) cover task workflows. PR checks and branch deployments integrate with GitHub directly and do not go through a channel driver.
 
 Every external integration in Yak is a pluggable channel. A channel can fill up to three roles:
 
@@ -139,9 +139,9 @@ The GitHub App subscribes to:
 - `check_run.completed` and `status`: refresh the pull request's mergeability, and stamp the thread's last pull request event. Needs the `statuses: read` permission, which existing installations accept when the App updates
 - `workflow_job.completed` (**Workflow jobs**): spots GitHub Actions jobs that fail on several branches for a shared cause, so Yak can open one PR to fix it
 - `pull_request.closed`: merge/close tracking (also denormalizes onto `pr_reviews`)
-- `pull_request.opened` / `ready_for_review` / `reopened`: triggers a full PR review when `pr_review_enabled` is on
-- `pull_request.synchronize`: refreshes the branch preview and re-runs the `yak / config` check. It does not trigger a review
-- `pull_request.review_requested`: re-requesting review from the Yak bot triggers an incremental PR review
+- `pull_request.opened` / `ready_for_review` / `reopened`: triggers a full PR check when `pr_review_enabled` is on
+- `pull_request.synchronize`: refreshes the branch preview and re-runs the `yak / config` check. It does not trigger a check by Yak
+- `pull_request.review_requested`: re-requesting review from the Yak bot triggers an incremental PR check. So does a `/yak check` comment
 - `issue_comment.created`: `/yak` comments on an issue or an open PR (see [Issues](#issues) and [Follow-ups](#follow-ups) below)
 - `pull_request_review.submitted`: review feedback on Yak's PRs, and `/yak` summons in reviews and inline comments on any PR (see [Follow-ups](#follow-ups) below)
 - `pull_request_review_comment.created`: `/yak` follow-up replies on an inline review comment (the file, line, and diff hunk are passed to Yak as context)
@@ -151,7 +151,7 @@ The GitHub App subscribes to:
 - `repository.renamed` / `repository.transferred`: keeps Yak's record of where the repo lives on GitHub current
 - `issues` (**Issues**) and `release` (**Releases**): wake automations that listen for a new or labelled issue, or a published release. **Issues** also lets a new issue that starts with `/yak` start work. Existing installs must add both to the GitHub App's event subscriptions; in a public repository only issues and pull requests by owners, members and collaborators count
 
-Webhook URL: `https://{your-domain}/webhooks/ci/github` for CI; `https://{your-domain}/webhooks/github` for PR review and follow-up events.
+Webhook URL: `https://{your-domain}/webhooks/ci/github` for CI; `https://{your-domain}/webhooks/github` for PR check and follow-up events.
 
 > **Subscribing an existing app.** Freshly provisioned apps include these events and permissions via the Ansible manifest. If you reuse a pre-existing GitHub App, add **Workflow jobs** (or shared CI failures go unnoticed), **Issue comments**, **Pull request reviews**, **Pull request review comments**, and **Pull request review threads** to its event subscriptions (or follow-ups won't fire) and bump **Issues** to **Read & Write** (or the 👀 acknowledgement on PR conversation comments will 403). Grant **Workflows: Read & Write** too, or GitHub rejects any push whose commits change a file under `.github/workflows/`. GitHub will prompt installations to re-accept the new permission.
 
@@ -178,9 +178,9 @@ GitHub redirects requests for a repository's old path, so the stale name Yak hol
 
 If your repos use GitHub Actions for CI, set `ci_system: github_actions` in the repo definition. Nothing else is required -- the GitHub App receives check suite events automatically.
 
-When a workflow run fails, Yak first re-runs its failed jobs once on the same commit, so a flaky test does not cost an agent retry. Only a job that fails twice counts as a CI failure. The exception is a branch that is behind a default branch which has passed the failing checks: Yak updates that branch before any re-run, and the updated commit gets the one re-run if it fails. The retry prompt then includes the lines of each failed job's log leading up to the error.
+When a workflow run fails, Yak first re-runs its failed jobs once on the same commit, so a flaky test does not cost an agent retry. Only a job that fails twice counts as a CI failure. The exception is a branch that is behind a default branch which has passed the failing CI: Yak updates that branch before any re-run, and the updated commit gets the one re-run if it fails. The retry prompt then includes the lines of each failed job's log leading up to the error.
 
-**Important:** the GitHub App must NOT be in your branch protection bypass list. Risk-based review approval is an explicit per-repository opt-in; Yak still has no merge authority.
+**Important:** the GitHub App must NOT be in your branch protection bypass list. Risk-based approval is an explicit per-repository opt-in; Yak still has no merge authority.
 
 ### Issues
 
@@ -221,7 +221,7 @@ Once Yak has opened a PR, you can keep refining it without a local checkout. Com
 
 Yak reacts 👀 on the comment to acknowledge receipt, runs a follow-up turn in the same thread, applies the feedback and pushes follow-up commits to the **same branch**. It then posts a result comment when the push lands. CI re-runs and the existing auto-retry applies. The follow-up shows as a chained task under the original on the dashboard.
 
-- **Who may trigger Yak.** A person on GitHub starts or steers Yak (a prefixed comment, a review, `/yak review`, resolving a review thread) only when their GitHub account is linked to a Yak user (**Settings**) who can open that repository on GitHub, or they have write access to the repository. Everyone else is ignored without a reply, and bots never count. Linking is by GitHub account id, so a renamed or reused login does not match.
+- **Who may trigger Yak.** A person on GitHub starts or steers Yak (a prefixed comment, a review, `/yak check`, resolving a review thread) only when their GitHub account is linked to a Yak user (**Settings**) who can open that repository on GitHub, or they have write access to the repository. Everyone else is ignored without a reply, and bots never count. Linking is by GitHub account id, so a renamed or reused login does not match.
 - **Who may change the PR.** A `/yak` comment or review answers by default and changes code only for the PR's author and the owner of the thread that owns the PR (their GitHub login is matched case-insensitively). For anyone else who may trigger Yak, a small classifier reads the text: only a clear, explicit request such as "rename the field to `email`" makes changes. Questions, requests for an explanation and anything unclear, or a classifier failure, get an answer-only run that never pushes and is not queued behind a code run. On a pull request Yak opened, a review that requests changes always counts as a change request.
 - **Private threads.** When the thread that owns the PR is private and the commenter cannot see it, the comment never reaches that thread. Yak answers in a separate guest thread for the PR instead, which later comments from anyone reuse. On a guest thread only the PR's author may have the PR changed.
 - **Trigger prefixes** are configurable via `YAK_FOLLOWUP_GITHUB_PREFIXES` (default `/yak,@yak-bot[bot],yak:`, case-insensitive). A comment without a prefix is ignored.
@@ -241,7 +241,7 @@ Yak reacts 👀 and replies in the same thread with a link to the task. It then 
 
 These runs differ from follow-ups on Yak's own PRs:
 
-- **Only a prefixed comment triggers work.** Yak reviews many human PRs; a plain review or comment without the prefix does nothing.
+- **Only a prefixed comment triggers work.** Yak checks many PRs that people opened; a plain review or comment without the prefix does nothing.
 - **Yak never rewrites your branch.** It adds new commits only. If you pushed while it worked, it rebases its commits onto yours and does a plain push. It never force-pushes, and it never edits the PR description.
 - **Yak replies and stops.** When the push lands it replies with a summary and a link to the commit. It does not wait for CI or retry on a CI failure. From there the branch is yours.
 - **Yak answers people it may act for.** If it cannot act, it replies with the reason: the PR comes from a fork, the PR is closed, the repository is not set up in Yak, or the branch name has characters Yak will not use in a shell. A second request while a run is in progress is queued, and Yak says so.
@@ -441,7 +441,11 @@ Follow-up messages inside the agent session are supported. Once a PR is open, co
 
 #### Start from a ticket
 
-The start screen of the dashboard lists your Linear tickets. **Assigned to you** has the ones that wait for you first, then what is in progress and what is not started. **Unassigned** has the tickets in your teams that nobody has yet. The menu at the top switches between this cycle, the next cycle and everything that is open. A team without cycles shows all its open tickets.
+The start screen of the dashboard lists your Linear tickets. Tickets that a thread works on come first, then the tickets that are ready to start, in the order of your Linear states. Work that is under way without a thread, and finished work, is folded: select the line of a group to open it. **Unassigned** has the tickets in your teams that nobody has yet. Select the title of the list to switch between this cycle, the next cycle and everything that is open. A team without cycles shows all its open tickets. Yak reads up to about 1,500 tickets, and says so under the list when it could not load them all.
+
+The same menu filters, groups and sorts the tickets, and sets what each row shows. Yak keeps these choices on your account, also which groups are folded.
+
+Select a ticket to read it. The panel gets wider and shows the text with its images, the properties, sub-issues, related tickets, pull requests and the latest comments. The arrows go to the previous and the next ticket. A ticket that is under way or done has no **Start** button, because there is probably a pull request for it already. To work on it anyway, open the ticket and pick **Start a thread anyway** in its menu.
 
 - **Open** goes to the thread that already works on a ticket. You only see threads that you may read.
 - **Start** puts the ticket in the form. Add a note if you like, check the repository, and start. Yak suggests the repository of the last ticket you started in that Linear team. A ticket of a private Linear team starts a thread that only you can see, unless you pick **Team**. The first message holds the title, text and comments of the ticket as a quote, and its images.

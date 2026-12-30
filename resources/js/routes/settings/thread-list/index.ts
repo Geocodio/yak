@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Settings\ThreadListPreferenceController::__invoke
-* @see app/Http/Controllers/Settings/ThreadListPreferenceController.php:15
+* @see app/Http/Controllers/Settings/ThreadListPreferenceController.php:16
 * @route '/settings/thread-list'
 */
 export const update = (options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -16,7 +16,7 @@ update.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\ThreadListPreferenceController::__invoke
-* @see app/Http/Controllers/Settings/ThreadListPreferenceController.php:15
+* @see app/Http/Controllers/Settings/ThreadListPreferenceController.php:16
 * @route '/settings/thread-list'
 */
 update.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ update.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Settings\ThreadListPreferenceController::__invoke
-* @see app/Http/Controllers/Settings/ThreadListPreferenceController.php:15
+* @see app/Http/Controllers/Settings/ThreadListPreferenceController.php:16
 * @route '/settings/thread-list'
 */
 update.patch = (options?: RouteQueryOptions): RouteDefinition<'patch'> => ({

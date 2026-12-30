@@ -4,12 +4,13 @@ namespace App\Mail;
 
 use App\Models\HeldThreadEvent;
 use App\Models\Thread;
+use App\Services\Threads\ThreadNotificationGuard;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Support\Str;
 
 /**
- * Every notice about a thread. The title and content of a private thread never leave Yak, so its notice only says that
- * there is something to open, whatever the notice is about.
+ * Every notice about a thread. The notice of a thread that read a sensitive connection only says that there is
+ * something to open, whatever the notice is about.
  */
 class ThreadNoticeMail extends NoticeMail
 {
@@ -91,19 +92,24 @@ class ThreadNoticeMail extends NoticeMail
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: $this->thread->isPrivate()
+        return new Envelope(subject: $this->hidesContent()
             ? 'A private thread needs you'
             : ($this->subjectStart ?? $this->badge) . ": {$this->thread->title}");
     }
 
+    private function hidesContent(): bool
+    {
+        return app(ThreadNotificationGuard::class)->hidesContent($this->thread);
+    }
+
     protected function notice(): array
     {
-        if ($this->thread->isPrivate()) {
+        if ($this->hidesContent()) {
             return [
                 'tone' => 'warn',
                 'badge' => 'Needs you',
                 'title' => 'A private thread needs you',
-                'sentence' => 'Open Yak to see what happened. Emails never show the title or content of a private thread.',
+                'sentence' => 'Open Yak to see what happened. This thread read sensitive data, so its emails do not show the title or the content.',
                 'buttons' => ['Open thread in Yak' => route('threads.show', $this->thread)],
                 'footer' => self::OWNER,
             ];

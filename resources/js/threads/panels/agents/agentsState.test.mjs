@@ -56,6 +56,15 @@ test('a replayed start event does not undo the progress or the end the page was 
     assert.equal(mergeAgents([agent('a', { startedAt, status: 'completed' })], { a: agent('a', { startedAt: '2026-11-20T10:09:00Z' }) })[0].status, 'running');
 });
 
+test('a replayed earlier run of a resumed agent does not undo the later run the page was loaded with', () => {
+    const [first, second] = ['2026-11-20T10:00:00Z', '2026-11-20T10:09:00Z'];
+    const statusOf = (loaded, live) => mergeAgents([agent('a', loaded)], { a: agent('a', live) })[0].status;
+
+    assert.equal(statusOf({ startedAt: second, status: 'completed' }, { startedAt: first }), 'completed');
+    assert.equal(statusOf({ startedAt: second }, { startedAt: first, status: 'completed' }), 'running');
+    assert.equal(statusOf({ startedAt: second }, { startedAt: second, status: 'completed' }), 'completed');
+});
+
 test('durations and tokens read like the mockup', () => {
     assert.equal(formatAgentDuration(372000), '6m 12s');
     assert.equal(formatAgentDuration(62000), '1m 02s');

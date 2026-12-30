@@ -12,7 +12,7 @@ export function AwakeSandboxesCard({ slots }: { slots: AwakeSlots }) {
     const atShare = slots.people.find((person) => person.awake >= slots.perPersonCap);
 
     return (
-        <section className="mb-6 rounded-card border border-hair bg-app p-4" data-testid="awake-sandboxes">
+        <section className="rounded-card border border-hair bg-app p-4" data-testid="awake-sandboxes">
             <h2 className="text-[14px] font-semibold text-body">Awake sandboxes</h2>
 
             <div className="mt-3 flex flex-wrap gap-1.5">
