@@ -1,4 +1,4 @@
-import { Head, router, usePage, usePoll } from '@inertiajs/react';
+import { Head, Link, router, usePage, usePoll } from '@inertiajs/react';
 import { Button, EmptyState, PageHeader, Skeleton, cn } from '@geocodio/console-ui';
 import { CircleCheck, WifiOff } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -6,9 +6,11 @@ import { useLiveProps } from '@/components/async/useLiveProps';
 import { ErrorRow } from '@/components/errorFixes/ErrorRow';
 import { QuietErrors } from '@/components/errorFixes/QuietErrors';
 import { SECTIONS, repoCounts } from '@/components/errorFixes/errorFixes';
+import { ObservationViews } from '@/components/observations/ObservationViews';
 import { repoNamer } from '@/components/shell/repoNames';
 import { AppLayout } from '@/layouts/AppLayout';
 import { useRetained } from '@/lib/useRetained';
+import { observations } from '@/routes';
 import type { ErrorFixesPageProps } from '@/types/errorFixes';
 import type { PageProps } from '@/types/shared';
 
@@ -27,7 +29,7 @@ function LoadingErrors() {
     );
 }
 
-export default function Index({ errorFixes: latest, isSentryDown }: PageProps<ErrorFixesPageProps>) {
+export default function Open({ errorFixes: latest, isSentryDown }: PageProps<ErrorFixesPageProps>) {
     // A visit that brings the page again, as after a claim, comes without its errors at first.
     const errors = useRetained('error-fixes', latest);
     const [hasFailed, setHasFailed] = useState(false);
@@ -45,7 +47,7 @@ export default function Index({ errorFixes: latest, isSentryDown }: PageProps<Er
         return () => offs.forEach((off) => off());
     }, []);
 
-    // The link of the sidebar names a part of the page that is there only once the errors are in.
+    // The link of the thread list names a part of the page that is there only once the errors are in.
     useEffect(() => {
         if (errors !== undefined && !hasScrolled.current && window.location.hash !== '') {
             hasScrolled.current = true;
@@ -65,8 +67,10 @@ export default function Index({ errorFixes: latest, isSentryDown }: PageProps<Er
 
     return (
         <AppLayout>
-            <Head title="Error fixes" />
-            <PageHeader crumbs={['Error fixes']} />
+            <Head title="Observations" />
+            <PageHeader crumbs={['Observations']}>
+                <ObservationViews current="open" />
+            </PageHeader>
 
             <div className="flex-1 overflow-auto p-4 sm:p-6">
                 <div className="mx-auto w-full max-w-[820px] pb-10" data-testid="error-fixes-page">
@@ -110,7 +114,7 @@ export default function Index({ errorFixes: latest, isSentryDown }: PageProps<Er
                                 </div>
                             ) : null}
 
-                            {isCalm ? <EmptyState className="mt-10" icon={<CircleCheck size={28} className="text-ok" aria-hidden />} title="Nothing is broken" body="New errors show up here when Yak starts on them." data-testid="errors-calm" /> : null}
+                            {isCalm ? <EmptyState className="mt-10" icon={<CircleCheck size={28} className="text-ok" aria-hidden />} title="Nothing is open" body="New errors show up here when Yak starts on them. The timeline has what Yak noticed before." action={<Link href={observations.url()} className="text-[13px] text-accent-text hover:underline">Open the timeline</Link>} data-testid="errors-calm" /> : null}
 
                             {SECTIONS.map(({ key, title }) => {
                                 const inSection = rows.filter((row) => row.section === key);

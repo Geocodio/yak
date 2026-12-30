@@ -3,7 +3,7 @@
 namespace App\Enums;
 
 /**
- * Where a thread stands on the Error fixes page, for the whole team and not for one person.
+ * Where a thread stands in the Open view of Observations, for the whole team and not for one person.
  */
 enum ErrorFixSection: string
 {

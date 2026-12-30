@@ -2,7 +2,7 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../
 /**
 * @see \App\Http\Controllers\ErrorFixController::index
 * @see app/Http/Controllers/ErrorFixController.php:24
-* @route '/error-fixes'
+* @route '/observations/open'
 */
 export const index = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: index.url(options),
@@ -11,13 +11,13 @@ export const index = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 index.definition = {
     methods: ["get","head"],
-    url: '/error-fixes',
+    url: '/observations/open',
 } satisfies RouteDefinition<["get","head"]>
 
 /**
 * @see \App\Http\Controllers\ErrorFixController::index
 * @see app/Http/Controllers/ErrorFixController.php:24
-* @route '/error-fixes'
+* @route '/observations/open'
 */
 index.url = (options?: RouteQueryOptions) => {
     return index.definition.url + queryParams(options)
@@ -26,7 +26,7 @@ index.url = (options?: RouteQueryOptions) => {
 /**
 * @see \App\Http\Controllers\ErrorFixController::index
 * @see app/Http/Controllers/ErrorFixController.php:24
-* @route '/error-fixes'
+* @route '/observations/open'
 */
 index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: index.url(options),
@@ -36,7 +36,7 @@ index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 /**
 * @see \App\Http\Controllers\ErrorFixController::index
 * @see app/Http/Controllers/ErrorFixController.php:24
-* @route '/error-fixes'
+* @route '/observations/open'
 */
 index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: index.url(options),
@@ -46,7 +46,7 @@ index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 /**
 * @see \App\Http\Controllers\ErrorFixController::close
 * @see app/Http/Controllers/ErrorFixController.php:39
-* @route '/error-fixes/close'
+* @route '/observations/open/close'
 */
 export const close = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: close.url(options),
@@ -55,13 +55,13 @@ export const close = (options?: RouteQueryOptions): RouteDefinition<'post'> => (
 
 close.definition = {
     methods: ["post"],
-    url: '/error-fixes/close',
+    url: '/observations/open/close',
 } satisfies RouteDefinition<["post"]>
 
 /**
 * @see \App\Http\Controllers\ErrorFixController::close
 * @see app/Http/Controllers/ErrorFixController.php:39
-* @route '/error-fixes/close'
+* @route '/observations/open/close'
 */
 close.url = (options?: RouteQueryOptions) => {
     return close.definition.url + queryParams(options)
@@ -70,7 +70,7 @@ close.url = (options?: RouteQueryOptions) => {
 /**
 * @see \App\Http\Controllers\ErrorFixController::close
 * @see app/Http/Controllers/ErrorFixController.php:39
-* @route '/error-fixes/close'
+* @route '/observations/open/close'
 */
 close.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: close.url(options),

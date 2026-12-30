@@ -3,7 +3,7 @@ import { Button, ConfirmDialog, cn } from '@geocodio/console-ui';
 import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { formatDay } from '@/lib/format';
-import { close } from '@/routes/error-fixes';
+import { close } from '@/routes/observations';
 import { show } from '@/routes/threads';
 import { refreshThreadList } from '@/lib/threadStar';
 import type { ErrorKind, QuietError } from '@/types/errorFixes';

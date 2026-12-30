@@ -23,8 +23,9 @@ import {
     Zap,
 } from 'lucide-react';
 import type { ComponentType } from 'react';
-import { analytics, channels, costs, deployments, health, ideas, observations, prReviews, prompts, repos, skills, system, usage } from '@/routes';
+import { analytics, channels, costs, deployments, health, ideas, prReviews, prompts, repos, skills, system, usage } from '@/routes';
 import { index as automationsIndex } from '@/routes/automations';
+import { open as openObservations } from '@/routes/observations';
 import { index as connectionsIndex } from '@/routes/connections';
 import { edit as profileEdit } from '@/routes/profile';
 import { log as threadLog } from '@/routes/threads';
@@ -43,7 +44,7 @@ export type NavItem = {
 export const NAV_ITEMS: NavItem[] = [
     { label: 'Thread log', icon: ClipboardList, url: threadLog.url() },
     { label: 'Ideas', icon: Lightbulb, url: ideas.url() },
-    { label: 'Observations', icon: Eye, url: observations.url() },
+    { label: 'Observations', icon: Eye, url: openObservations.url() },
     { label: 'Automations', icon: Zap, url: automationsIndex.url() },
     { label: 'Repositories', icon: Code2, url: repos.url() },
     { label: 'Deployments', icon: Rocket, url: deployments.url() },

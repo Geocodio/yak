@@ -357,7 +357,7 @@ class ThreadList
     }
 
     /**
-     * Whether the Error fixes page puts this open thread under "Nothing to merge" now, also while its close is queued.
+     * Whether the Open view of Observations puts this open thread under "Nothing to merge" now, also while its close is queued.
      */
     public static function hasNothingToMerge(Thread $thread, User $user): bool
     {
@@ -429,7 +429,7 @@ class ThreadList
     }
 
     /**
-     * Every error thread for the Error fixes page: the open ones, and those that closed because their pull request merged
+     * Every error thread for the Open view of Observations: the open ones, and those that closed because their pull request merged
      * within the Merged window.
      *
      * @return array{rows: list<array<string, mixed>>, quiet: list<array<string, mixed>>, quietCount: int}

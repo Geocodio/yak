@@ -266,7 +266,7 @@ class VisibilityRoutes
             // Sign-in and OAuth hand-offs: no thread data.
             'auth.google', 'auth.google.callback', 'auth.linear.redirect', 'auth.linear.callback',
             // Closes only threads that the list of the page shows the person, and answers with a number. ErrorFixesTest covers which ones.
-            'error-fixes.close',
+            'observations.close',
             // Deploy-wide configuration screens: repositories, skills, MCP, prompts, channels, health, settings.
             'channels', 'health', 'health.refresh', 'health.check.refresh',
             // The answer comes from GitHub and says nothing about a thread. RepositoryAccessSweepTest covers who sees which repository.
@@ -559,7 +559,7 @@ class VisibilityRoutes
      */
     public static function lists(): array
     {
-        return ['tasks', 'threads.list', 'threads.log', 'deployments', 'costs', 'analytics', 'system', 'servers.index', 'pr-reviews', 'observations', 'palette.search', 'ideas', 'error-fixes'];
+        return ['tasks', 'threads.list', 'threads.log', 'deployments', 'costs', 'analytics', 'system', 'servers.index', 'pr-reviews', 'observations', 'palette.search', 'ideas', 'observations.open'];
     }
 
     /**

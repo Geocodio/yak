@@ -375,9 +375,9 @@ Route::middleware(['auth'])->group(function () {
         ->where('repository', '.+');
 
     Route::get('observations', ObservationController::class)->name('observations');
+    Route::get('observations/open', [ErrorFixController::class, 'index'])->name('observations.open');
+    Route::post('observations/open/close', [ErrorFixController::class, 'close'])->name('observations.close');
     Route::get('ideas', IdeaController::class)->name('ideas');
-    Route::get('error-fixes', [ErrorFixController::class, 'index'])->name('error-fixes');
-    Route::post('error-fixes/close', [ErrorFixController::class, 'close'])->name('error-fixes.close');
 
     Route::get('yak-update', YakUpdateController::class)->name('yak-update');
     Route::get('changelog', [ChangelogController::class, 'index'])->name('changelog');

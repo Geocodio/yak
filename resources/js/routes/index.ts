@@ -35,7 +35,7 @@ logout.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\Home\HomeController::__invoke
-* @see app/Http/Controllers/Home/HomeController.php:25
+* @see app/Http/Controllers/Home/HomeController.php:21
 * @route '/'
 */
 export const home = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -50,7 +50,7 @@ home.definition = {
 
 /**
 * @see \App\Http\Controllers\Home\HomeController::__invoke
-* @see app/Http/Controllers/Home/HomeController.php:25
+* @see app/Http/Controllers/Home/HomeController.php:21
 * @route '/'
 */
 home.url = (options?: RouteQueryOptions) => {
@@ -59,7 +59,7 @@ home.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Home\HomeController::__invoke
-* @see app/Http/Controllers/Home/HomeController.php:25
+* @see app/Http/Controllers/Home/HomeController.php:21
 * @route '/'
 */
 home.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -69,7 +69,7 @@ home.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Home\HomeController::__invoke
-* @see app/Http/Controllers/Home/HomeController.php:25
+* @see app/Http/Controllers/Home/HomeController.php:21
 * @route '/'
 */
 home.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -122,7 +122,7 @@ install.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 })
 
 /**
-* @see routes/web.php:218
+* @see routes/web.php:219
 * @route '/letmein'
 */
 export const letmein = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -136,7 +136,7 @@ letmein.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:218
+* @see routes/web.php:219
 * @route '/letmein'
 */
 letmein.url = (options?: RouteQueryOptions) => {
@@ -144,7 +144,7 @@ letmein.url = (options?: RouteQueryOptions) => {
 }
 
 /**
-* @see routes/web.php:218
+* @see routes/web.php:219
 * @route '/letmein'
 */
 letmein.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -153,7 +153,7 @@ letmein.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 })
 
 /**
-* @see routes/web.php:218
+* @see routes/web.php:219
 * @route '/letmein'
 */
 letmein.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -510,50 +510,6 @@ ideas.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 */
 ideas.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: ideas.url(options),
-    method: 'head',
-})
-
-/**
-* @see \App\Http\Controllers\ErrorFixController::errorFixes
-* @see app/Http/Controllers/ErrorFixController.php:24
-* @route '/error-fixes'
-*/
-export const errorFixes = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
-    url: errorFixes.url(options),
-    method: 'get',
-})
-
-errorFixes.definition = {
-    methods: ["get","head"],
-    url: '/error-fixes',
-} satisfies RouteDefinition<["get","head"]>
-
-/**
-* @see \App\Http\Controllers\ErrorFixController::errorFixes
-* @see app/Http/Controllers/ErrorFixController.php:24
-* @route '/error-fixes'
-*/
-errorFixes.url = (options?: RouteQueryOptions) => {
-    return errorFixes.definition.url + queryParams(options)
-}
-
-/**
-* @see \App\Http\Controllers\ErrorFixController::errorFixes
-* @see app/Http/Controllers/ErrorFixController.php:24
-* @route '/error-fixes'
-*/
-errorFixes.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
-    url: errorFixes.url(options),
-    method: 'get',
-})
-
-/**
-* @see \App\Http\Controllers\ErrorFixController::errorFixes
-* @see app/Http/Controllers/ErrorFixController.php:24
-* @route '/error-fixes'
-*/
-errorFixes.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
-    url: errorFixes.url(options),
     method: 'head',
 })
 

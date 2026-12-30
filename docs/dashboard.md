@@ -166,6 +166,10 @@ Feedback on the reviews Yak writes on pull requests. View all comments or the to
 
 ## Observations
 
+What Yak starts by itself, in two views. **Open** has the threads that Yak started for an error, a failed check or a broken preview, where you answer, claim and close them. See [Errors Yak works on](threads.md#errors-yak-works-on). **Timeline** has every decision, also the ones that led to no thread.
+
+### Timeline
+
 A timeline of what Yak noticed and what it decided, including the times it took no action. Each entry says what happened, the decision and the reason for it, and where a thread exists, how that thread stands. Entries of one day that repeat the same decision fold into one.
 
 Open an entry to see the checks Yak ran in order and the one that ended them, what Yak saw (branch, commit, step, error) and what came of the thread.

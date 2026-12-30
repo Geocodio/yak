@@ -1,8 +1,8 @@
 import { expect, savedPage, test, type Yak } from '../support/yak.ts';
 
-/* The Error fixes page and its group in the sidebar. `error-fixes/every-section` has ten errors: three with Jane or Priya as the owner. */
+/* The Open view of Observations and its group in the thread list. `observations/open-every-section` has ten errors: three with Jane or Priya as the owner. */
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
-const everySection = 'error-fixes/every-section';
+const everySection = 'observations/open-every-section';
 const isDeferred = (page: Json) => {
     delete page.props.errorFixes;
     page.deferredProps = { default: ['errorFixes'] };
@@ -11,7 +11,7 @@ const isDeferred = (page: Json) => {
 /** Answers the visits of the page itself; `errors` comes only when it is asked for, as from the server. */
 function answerErrors(yak: Yak, errors: () => { status: number; body: string } | Json): void {
     const saved = savedPage(everySection);
-    yak.answer('GET', '/error-fixes', async (_, headers) => {
+    yak.answer('GET', '/observations/open', async (_, headers) => {
         if (headers['x-inertia'] !== 'true') {
             return undefined;
         }
@@ -63,7 +63,7 @@ test('a claim that fails says so on its row', async ({ yak, page }) => {
 test('closes the errors with nothing to merge after a question, but not the one a teammate has', async ({ yak, page }) => {
     await yak.open(everySection);
     let tries = 0;
-    yak.answer('POST', '/error-fixes/close', () => {
+    yak.answer('POST', '/observations/open/close', () => {
         tries += 1;
 
         const { errorFixes } = yak.props;
@@ -76,7 +76,7 @@ test('closes the errors with nothing to merge after a question, but not the one 
     await expect(close).toHaveText('Close 3');
     await close.click();
     await expect(page.getByRole('alertdialog')).toContainText('Close 3 threads?');
-    expect(yak.sentTo('POST', '/error-fixes/close')).toHaveLength(0);
+    expect(yak.sentTo('POST', '/observations/open/close')).toHaveLength(0);
     await page.getByTestId('errors-close-confirm').click();
     await expect(page.getByTestId('errors-close-failed')).toBeVisible();
     await close.click();
@@ -85,7 +85,7 @@ test('closes the errors with nothing to merge after a question, but not the one 
     await expect(page.getByTestId('errors-quiet').getByRole('heading')).toHaveText(/^Nothing to merge\s*1$/);
     await expect(page.getByTestId('errors-close-failed')).toHaveCount(0);
     await expect(close).toHaveCount(0);
-    expect(yak.sentTo('POST', '/error-fixes/close').at(-1)?.body.threads.toSorted()).toEqual(['error007', 'error008', 'error010']);
+    expect(yak.sentTo('POST', '/observations/open/close').at(-1)?.body.threads.toSorted()).toEqual(['error007', 'error008', 'error010']);
 });
 
 test('one repository leaves only its own errors, also in what the button closes', async ({ yak, page }) => {
@@ -98,12 +98,28 @@ test('one repository leaves only its own errors, also in what the button closes'
     await expect(page.getByTestId('errors-close-all')).toHaveText('Close all 1');
 });
 
-test('says that nothing is broken, and that Sentry does not answer', async ({ yak, page }) => {
-    await yak.open('error-fixes/empty', (props: Json) => (props.isSentryDown = true));
+test('says that nothing is open, with a way to the timeline, and that Sentry does not answer', async ({ yak, page }) => {
+    await yak.open('observations/open-empty', (props: Json) => (props.isSentryDown = true));
 
-    await expect(page.getByTestId('errors-calm')).toContainText('Nothing is broken');
+    await expect(page.getByTestId('errors-calm')).toContainText('Nothing is open');
+    await expect(page.getByTestId('errors-calm').getByRole('link', { name: 'Open the timeline' })).toHaveAttribute('href', '/observations');
     await expect(page.getByTestId('errors-sentry-down')).toContainText('Yak cannot reach Sentry');
     await expect(page.getByTestId('thread-group-error-fixes')).toHaveCount(0);
+});
+
+test('switches between the open work and the timeline, with the thread list beside both', async ({ yak, page }) => {
+    await yak.open(everySection);
+    yak.serve('observations/timeline');
+    const views = page.getByTestId('observation-views');
+
+    await expect(views.getByRole('link', { name: 'Open' })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('rail-observations')).toHaveAttribute('aria-current', 'page');
+    await views.getByRole('link', { name: 'Timeline' }).click();
+
+    await expect(page).toHaveURL(/\/observations$/);
+    await expect(views.getByRole('link', { name: 'Timeline' })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('rail-observations')).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('sidebar-panel')).not.toHaveAttribute('aria-hidden', 'true');
 });
 
 test('shows that it loads, and offers another try when that fails', async ({ yak, page }) => {
@@ -140,7 +156,7 @@ test.describe('the group in the sidebar', () => {
         await expect(group.locator('[data-thread-row]')).toHaveCount(0);
         await group.getByTestId('error-fixes-link').click();
 
-        await expect(page).toHaveURL(/\/error-fixes$/);
+        await expect(page).toHaveURL(/\/observations\/open$/);
         await expect(group.getByTestId('error-fixes-link')).toHaveAttribute('aria-current', 'page');
     });
 

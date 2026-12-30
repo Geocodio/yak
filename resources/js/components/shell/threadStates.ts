@@ -221,7 +221,7 @@ export function listGroups(data: ThreadListData, { grouping, subgroup, order }: 
         foldedGroup('snoozed', 'Snoozed', data.snoozed),
         // For everybody on the team, so they stand below what is the person's own.
         { ...foldedGroup('no_owner', NO_OWNER_LABEL, data.needsOwner), isClaimable: true },
-        { ...foldedGroup('error_fixes', 'Error fixes', sortErrors(data.errorFixes ?? [])), quietCount: data.quietErrorCount ?? 0 },
+        { ...foldedGroup('error_fixes', 'Observations', sortErrors(data.errorFixes ?? [])), quietCount: data.quietErrorCount ?? 0 },
     ].filter((candidate) => candidate.rows.length + candidate.pullRequests.length + (candidate.quietCount ?? 0) > 0);
 }
 

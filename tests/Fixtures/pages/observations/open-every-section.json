@@ -1,5 +1,5 @@
 {
-    "component": "ErrorFixes/Index",
+    "component": "Observations/Open",
     "props": {
         "errors": [],
         "userActionRuns": null,
@@ -501,7 +501,7 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -868,8 +868,8 @@
             "quietCount": 4
         }
     },
-    "url": "/error-fixes",
-    "version": "db4f9a26053727be33129224104db222",
+    "url": "/observations/open",
+    "version": "4bf4dcddc2f9ec14972b5988a6193e91",
     "sharedProps": [
         "errors",
         "userActionRuns",

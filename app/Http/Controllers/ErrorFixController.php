@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use Inertia\Response;
 
+/** The "Open" view of Observations: the threads that Yak started for an error, a failed check or a broken preview. */
 class ErrorFixController extends Controller
 {
     public function index(Request $request): Response
@@ -25,7 +26,7 @@ class ErrorFixController extends Controller
         /** @var User $viewer */
         $viewer = $request->user();
 
-        return Inertia::render('ErrorFixes/Index', [
+        return Inertia::render('Observations/Open', [
             'errorFixes' => Inertia::defer(fn (): array => ThreadList::errorFixesFor($viewer)),
             'isSentryDown' => fn (): bool => app(ChannelRegistry::class)->for('sentry')?->enabled() === true
                 && (HealthResults::one('sentry', RemoteAudience::forUser($viewer->id, ['isSentryDown']))['data']['status'] ?? null) === 'fail',

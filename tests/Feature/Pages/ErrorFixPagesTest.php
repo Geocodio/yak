@@ -12,7 +12,7 @@ use App\Models\YakTask;
 use Tests\Support\SavedPage;
 
 /*
- * The Error fixes page in the states the server builds, saved for the page tests in tests/Pages/error-fixes.
+ * The Open view of Observations in the states the server builds, saved for the page tests in tests/Pages/observations/open.test.ts.
  * UPDATE_PAGE_FIXTURES=1 saves them again.
  */
 beforeEach(function (): void {
@@ -22,7 +22,7 @@ beforeEach(function (): void {
 });
 
 it('saves the page without errors', function (): void {
-    SavedPage::matches('error-fixes/empty', $this->get(route('error-fixes')));
+    SavedPage::matches('observations/open-empty', $this->get(route('observations.open')));
 });
 
 it('saves the page with an error in every section', function (): void {
@@ -52,5 +52,5 @@ it('saves the page with an error in every section', function (): void {
     $error('error009', 'Checkout test fails now and then', '2026-02-18 09:00:00', ['owner_user_id' => $priya->id, 'source' => ThreadSource::Github], $check);
     $error('error010', 'Preview of the docs does not start', '2026-02-12 09:00:00', ['source' => ThreadSource::PreviewRepair], ['source' => 'preview-repair']);
 
-    SavedPage::matches('error-fixes/every-section', $this->get(route('error-fixes')));
+    SavedPage::matches('observations/open-every-section', $this->get(route('observations.open')));
 });
