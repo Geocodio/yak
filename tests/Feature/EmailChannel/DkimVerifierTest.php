@@ -12,12 +12,12 @@ use Illuminate\Support\Facades\Process;
 /**
  * @param  list<string>  $headers
  */
-function rawEmail(array $headers = ['From: Alex Morgan <amorgan@example.com>', 'To: yak@yak.example.test']): string
+function emailDkimRaw(array $headers = ['From: Alex Morgan <amorgan@example.com>', 'To: yak@yak.example.test']): string
 {
     return implode("\r\n", ['DKIM-Signature: v=1; a=rsa-sha256; d=example.com; s=sel; h=from:to:subject; bh=abc; b=def', ...$headers, 'Subject: Fwd: Budget', 'Message-ID: <forward-1@example.com>']) . "\r\n\r\nNote\r\n";
 }
 
-function verifies(string $raw, string $sender = 'amorgan@example.com'): bool
+function emailDkimVerifies(string $raw, string $sender = 'amorgan@example.com'): bool
 {
     return app(DkimVerifier::class)->verify($raw, $sender, 'yak@yak.example.test');
 }
@@ -25,30 +25,30 @@ function verifies(string $raw, string $sender = 'amorgan@example.com'): bool
 /**
  * @param  list<string>  $signedHeaders
  */
-function fakeDkimScript(array $signedHeaders = ['from', 'subject', 'to'], int $exitCode = 0): void
+function emailDkimScript(array $signedHeaders = ['from', 'subject', 'to'], int $exitCode = 0): void
 {
     Process::fake(['*' => Process::result(json_encode($signedHeaders), exitCode: $exitCode)]);
 }
 
 it('accepts a message whose signature verifies and signs the To header naming Yak', function () {
-    fakeDkimScript();
+    emailDkimScript();
 
-    expect(verifies(rawEmail()))->toBeTrue();
+    expect(emailDkimVerifies(emailDkimRaw()))->toBeTrue();
 
     Process::assertRan(fn (PendingProcess $process) => $process->command === ['python3', app_path('Channels/Email/dkim_verify.py'), 'example.com']
-        && $process->input === rawEmail());
+        && $process->input === emailDkimRaw());
 });
 
 it('accepts Yak in a signed Cc header', function () {
-    fakeDkimScript(['cc', 'from', 'subject', 'to']);
+    emailDkimScript(['cc', 'from', 'subject', 'to']);
 
-    expect(verifies(rawEmail(['From: amorgan@example.com', 'To: someone@example.com', 'Cc: Team <team@example.com>, Yak <YAK@yak.example.test>'])))->toBeTrue();
+    expect(emailDkimVerifies(emailDkimRaw(['From: amorgan@example.com', 'To: someone@example.com', 'Cc: Team <team@example.com>, Yak <YAK@yak.example.test>'])))->toBeTrue();
 });
 
 it('rejects a replayed message that was not addressed to Yak, without running the script', function (array $headers) {
     Process::fake();
 
-    expect(verifies(rawEmail($headers)))->toBeFalse();
+    expect(emailDkimVerifies(emailDkimRaw($headers)))->toBeFalse();
     Process::assertNothingRan();
 })->with([
     'addressed to someone else' => [['From: amorgan@example.com', 'To: victim@example.test']],
@@ -57,15 +57,15 @@ it('rejects a replayed message that was not addressed to Yak, without running th
 ]);
 
 it('rejects when the header naming Yak is not signed', function () {
-    fakeDkimScript(['from', 'subject']);
+    emailDkimScript(['from', 'subject']);
 
-    expect(verifies(rawEmail()))->toBeFalse();
+    expect(emailDkimVerifies(emailDkimRaw()))->toBeFalse();
 });
 
 it('rejects duplicated headers that the signature or Yak reads', function (array $headers) {
-    fakeDkimScript();
+    emailDkimScript();
 
-    expect(verifies(rawEmail($headers)))->toBeFalse();
+    expect(emailDkimVerifies(emailDkimRaw($headers)))->toBeFalse();
 })->with([
     'two To' => [['From: amorgan@example.com', 'To: yak@yak.example.test', 'To: x@evil.test']],
     'two Cc' => [['From: amorgan@example.com', 'To: yak@yak.example.test', 'Cc: a@b.c', 'Cc: d@e.f']],
@@ -73,9 +73,9 @@ it('rejects duplicated headers that the signature or Yak reads', function (array
 ]);
 
 it('rejects when the raw From differs from the sender Postmark reported', function (array $fromHeaders) {
-    fakeDkimScript();
+    emailDkimScript();
 
-    expect(verifies(rawEmail([...$fromHeaders, 'To: yak@yak.example.test'])))->toBeFalse();
+    expect(emailDkimVerifies(emailDkimRaw([...$fromHeaders, 'To: yak@yak.example.test'])))->toBeFalse();
 })->with([
     'another address' => [['From: attacker@example.com']],
     'display name that looks like the sender' => [['From: "amorgan@example.com" <attacker@example.com>']],
@@ -85,26 +85,26 @@ it('rejects when the raw From differs from the sender Postmark reported', functi
 ]);
 
 it('rejects when no signature verifies', function () {
-    fakeDkimScript([], exitCode: 1);
+    emailDkimScript([], exitCode: 1);
 
-    expect(verifies(rawEmail()))->toBeFalse();
+    expect(emailDkimVerifies(emailDkimRaw()))->toBeFalse();
 });
 
 it('rejects output that is not a list of header names', function (string $output) {
     Process::fake(['*' => Process::result($output)]);
 
-    expect(verifies(rawEmail()))->toBeFalse();
+    expect(emailDkimVerifies(emailDkimRaw()))->toBeFalse();
 })->with(['', 'signature ok', '{"to": true}']);
 
 it('rejects an empty raw message', function () {
     Process::fake();
 
-    expect(verifies(''))->toBeFalse();
+    expect(emailDkimVerifies(''))->toBeFalse();
     Process::assertNothingRan();
 });
 
 it('rejects when the script cannot run', function () {
     Process::fake(['*' => fn () => throw new RuntimeException('python3: not found')]);
 
-    expect(verifies(rawEmail()))->toBeFalse();
+    expect(emailDkimVerifies(emailDkimRaw()))->toBeFalse();
 });
