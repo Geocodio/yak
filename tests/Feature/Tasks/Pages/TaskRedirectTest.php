@@ -57,24 +57,23 @@ it('answers 404 for tasks without a page and for unknown ones', function () {
     expect(Thread::query()->withoutGlobalScopes()->count())->toBe(0);
 });
 
-it('sends another person on a private thread to the page that takes an access request', function () {
+it('sends another person on a private thread to the page that takes an access request, but never by number or for a review', function () {
     $thread = Thread::factory()->private()->create(['title' => 'Quarterly layoff plan']);
     $task = tasksG6TaskOn($thread);
+    $review = tasksG6TaskOn(Thread::factory()->private()->create(), ['mode' => TaskMode::Review, 'pr_number' => 4]);
 
     $this->get('/tasks/' . $task->public_id)->assertStatus(302)->assertRedirect(route('threads.show', $thread));
+    $this->get('/tasks/' . $task->id)->assertNotFound()->assertHeaderMissing('Location');
+    $this->get('/tasks/' . $review->public_id)->assertNotFound()->assertHeaderMissing('Location');
     $this->followingRedirects()->get('/tasks/' . $task->public_id)->assertForbidden()->assertDontSee('Quarterly layoff plan');
 });
 
-it('gives nothing away about a private thread for a numeric id, a review or a repository the viewer cannot open', function () {
+it('gives nothing away about a private thread of a repository the viewer cannot open', function () {
     askGitHubWhoOpensRepositories();
     Repository::factory()->create(['slug' => 'acme/payroll', 'people_read_at' => now()]);
-    $private = tasksG6TaskOn(Thread::factory()->private()->create());
-    $review = tasksG6TaskOn(Thread::factory()->private()->create(), ['mode' => TaskMode::Review, 'pr_number' => 4]);
-    $closedRepository = tasksG6TaskOn(Thread::factory()->private()->create(['repo' => 'acme/payroll']), ['repo' => 'acme/payroll']);
+    $task = tasksG6TaskOn(Thread::factory()->private()->create(['repo' => 'acme/payroll']), ['repo' => 'acme/payroll']);
 
-    foreach ([$private->id, $review->public_id, $closedRepository->public_id] as $task) {
-        $this->get("/tasks/{$task}")->assertNotFound()->assertHeaderMissing('Location');
-    }
+    $this->get('/tasks/' . $task->public_id)->assertNotFound()->assertHeaderMissing('Location');
 });
 
 it('redirects the owner and a person the thread is shared with', function (bool $isOwner) {
