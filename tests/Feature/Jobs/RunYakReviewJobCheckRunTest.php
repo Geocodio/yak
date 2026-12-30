@@ -42,7 +42,7 @@ it('shows the review as a check and a status line from the start to the deep rev
         ->and($world->context()['review_check_run_id'])->toBe(8800)
         ->and($updates)->toHaveCount(2)
         ->and([$updates[0][2], $updates[1][2]])->toBe([8800, 8800])
-        ->and($updates[0][3])->toMatchArray(['status' => 'in_progress', 'output' => ['title' => 'First check posted. Deep check running.', 'summary' => 'The first check is posted. The deeper check tests its findings by running code.']])
+        ->and($updates[0][3])->toMatchArray(['name' => 'Yak check', 'status' => 'in_progress', 'output' => ['title' => 'First check posted. Deep check running.', 'summary' => 'The first check is posted. The deeper check tests its findings by running code.']])
         ->and($updates[1][3])->toMatchArray(['status' => 'completed', 'conclusion' => 'neutral'])->toHaveKey('completed_at')
         ->and($updates[1][3]['output']['title'])->toBe('Done · 2 block merge')
         ->and($posted)->toStartWith($running . "\n\n")

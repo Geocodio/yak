@@ -183,7 +183,7 @@ class ReviewCheck
                 return false;
             }
 
-            return app(GitHubAppService::class)->updateCheckRun($this->installationId(), (string) $repositoryName, (int) $checkRunId, $changes);
+            return app(GitHubAppService::class)->updateCheckRun($this->installationId(), (string) $repositoryName, (int) $checkRunId, ['name' => ReviewWording::CHECK_NAME, ...$changes]);
         } catch (\Throwable $exception) {
             Log::warning('Could not update the Yak review check', ['task_id' => $task->id, 'error' => $exception->getMessage()]);
 

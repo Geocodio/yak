@@ -387,7 +387,7 @@ it('updates the same check run when the status changes on the same head', functi
     addressFinding($this->review, 'must_fix');
     (new UpdateReviewCheckJob($this->url))->handle(app(AppService::class), app(ReviewLoop::class));
 
-    Http::assertSent(fn ($request): bool => $request->method() === 'PATCH' && str_ends_with($request->url(), '/check-runs/77') && $request['status'] === 'in_progress');
+    Http::assertSent(fn ($request): bool => $request->method() === 'PATCH' && str_ends_with($request->url(), '/check-runs/77') && $request['status'] === 'in_progress' && $request['name'] === 'Yak check');
 });
 
 it('queues the check again when only its conclusion changed', function (): void {

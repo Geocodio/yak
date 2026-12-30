@@ -104,6 +104,8 @@ class UpdateReviewCheckJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
         $task = YakTask::query()->withoutGlobalScopes()->where('mode', TaskMode::Review)->where('pr_url', $this->pullRequestUrl)->latest('id')->first();
         $changes = array_filter([
+            // A run from before the check was renamed takes the name that branch rules require.
+            'name' => ReviewWording::CHECK_NAME,
             'status' => $check['status'],
             'conclusion' => $check['conclusion'],
             'completed_at' => $check['status'] === 'completed' ? now()->toIso8601String() : null,
@@ -116,7 +118,6 @@ class UpdateReviewCheckJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
         if (! $isDone) {
             $runId = $github->createCheckRun($installationId, $repository->github_full_name, array_filter([
-                'name' => ReviewWording::CHECK_NAME,
                 'head_sha' => $sha,
                 'details_url' => $task === null ? null : TaskPageUrl::forGitHub($task),
                 ...$changes,
@@ -149,7 +150,7 @@ class UpdateReviewCheckJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
     private static function postedKey(string $url): string
     {
-        return 'review-check-posted:' . sha1($url);
+        return 'yak-check-posted:' . sha1($url);
     }
 
     private static function runKey(string $url, string $sha): string
