@@ -387,6 +387,18 @@
         }
     }, true);
 
+    // After a click in the page the keys go to it. The viewer around it gets the ones that the page has no use for.
+    window.addEventListener('keydown', function (event) {
+        if (event.defaultPrevented || noteMode || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || isEditable(event.target)) {
+            return;
+        }
+        var isArrow = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
+
+        if (event.key === 'Escape' || (isArrow && document.documentElement.scrollWidth <= window.innerWidth)) {
+            send({ type: 'yak.notes.turn', key: event.key });
+        }
+    });
+
     var sentHeight = null;
     var heightScheduled = false;
 

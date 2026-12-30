@@ -12,6 +12,8 @@ export type FrameMessage =
     | { type: 'yak.notes.scroll'; x: number; y: number; maxY: number | null; pageHeight: number | null }
     | { type: 'yak.notes.pointer'; anchor: FrameAnchor | null; x: number; y: number; mode: 'point' | 'note' }
     | { type: 'yak.notes.key'; key: 'n' | 'Escape' }
+    /** A key that the page itself has no use for, so the viewer around it can turn to the next page or close. */
+    | { type: 'yak.notes.turn'; key: 'ArrowLeft' | 'ArrowRight' | 'Escape' }
     | { type: 'yak.notes.typing'; on: boolean }
     | { type: 'yak.notes.location'; path: string }
     | { type: 'yak.notes.empty'; on: boolean; error: string | null }
@@ -149,6 +151,8 @@ export function readFrameMessage(data: unknown): FrameMessage | null {
         }
         case 'yak.notes.key':
             return data.key === 'n' || data.key === 'Escape' ? { type: data.type, key: data.key } : null;
+        case 'yak.notes.turn':
+            return data.key === 'ArrowLeft' || data.key === 'ArrowRight' || data.key === 'Escape' ? { type: data.type, key: data.key } : null;
         case 'yak.notes.typing':
             return typeof data.on === 'boolean' ? { type: data.type, on: data.on } : null;
         case 'yak.notes.location':

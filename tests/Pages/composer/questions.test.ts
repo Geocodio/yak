@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { Locator } from 'playwright/test';
+import type { QuestionAttachmentData, QuestionData } from '../../../resources/js/types/tasks.ts';
 import { expect, test, type Yak } from '../support/yak.ts';
 
 const LONG_QUESTION = "Who needs a second reviewer before a pull request opens? The check is off today unless a repository turns it on. A risky change is one that touches an area listed in the repository's risk profile.";
@@ -598,5 +599,148 @@ test.describe('what Claude attaches to a question', () => {
         await expect(page.locator('[data-testid="question-option-card"] img[alt="Charlie chart"]')).toBeVisible();
         const labels = await page.getByTestId('question-q1').getByRole('radio').evaluateAll((rows) => rows.map((row) => (row as HTMLElement).innerText.trim().split('\n')[0]));
         expect(labels).toEqual(['Alpha', 'Bravo', 'Charlie', 'Other']);
+    });
+});
+
+test.describe('the options at full size', () => {
+    const notes = readFileSync('public/yak-notes.js', 'utf8');
+    const viewer = (page: import('playwright/test').Page) => page.getByTestId('option-viewer');
+    const shown = (page: import('playwright/test').Page) => page.getByTestId('option-viewer-name');
+    const frameOf = (page: import('playwright/test').Page, name: string) => page.frameLocator(`iframe[data-testid="option-viewer-page"][title="${name}"]`);
+    const report = (id: string, alt: string) => ({ id, name: `${id}.html`, alt, kind: 'report' as QuestionAttachmentData['kind'], url: `/files/${id}`, rawUrl: `/files/${id}/raw` });
+    const LABELS = ['Two columns (Recommended)', 'Columns with bars', 'Second line'];
+
+    /** Three options with a tall page each, and one without a picture. */
+    const openQuestion = async (yak: Yak, change: (question: QuestionData) => void = () => undefined) => {
+        yak.answer('GET', /^\/files\/.+\/raw$/, (sent) => ({ body: `<!doctype html><meta name="viewport" content="width=device-width"><script>${notes}</script><body style="margin:0;font-family:sans-serif"><h1>${sent.path.split('/')[2]}</h1><div style="height:3000px;background:linear-gradient(#fff,#9bc)"></div>`, contentType: 'text/html' }));
+        await yak.open('thread/questions/attachments', (props) => {
+            const question = props.question!.questions[0];
+            question.question = 'Which layout should the account menu use?';
+            question.context = [];
+            question.options = [...LABELS.map((label, index) => ({ label, description: `What option ${index + 1} does.`, previewHtml: null, attachments: [report(`page${index + 1}`, `Mockup ${index + 1}`)] })), { label: 'Keep it', description: 'Nothing changes.', previewHtml: null, attachments: [] }];
+            change(question);
+        });
+    };
+    const openFrom = (page: import('playwright/test').Page, position: number) => page.getByTestId('question-option-pictures').nth(position).getByTestId('question-picture-open').click();
+
+    test('opens on the option of the picture, turns with the names and the arrow keys, and picks', async ({ yak, page }) => {
+        await openQuestion(yak);
+        await openFrom(page, 1);
+        await expect(shown(page)).toHaveText('Columns with bars');
+        await expect(frameOf(page, 'Mockup 2').getByRole('heading')).toBeInViewport();
+
+        await viewer(page).press('ArrowLeft');
+        await expect(shown(page)).toHaveText('Two columnsRecommended');
+        await expect(frameOf(page, 'Mockup 1').getByRole('heading')).toBeInViewport();
+        await viewer(page).press('ArrowLeft');
+        await expect(shown(page)).toHaveText('Two columnsRecommended');
+
+        await page.getByTestId('option-viewer-tab').filter({ hasText: 'Keep it' }).click();
+        await expect(viewer(page).getByText('No picture for this option')).toBeInViewport();
+        await expect(page.getByTestId('option-viewer-download')).toHaveCount(0);
+
+        await page.getByTestId('option-viewer-tab').filter({ hasText: 'Second line' }).click();
+        await expect(page.getByTestId('option-viewer-download')).toHaveAttribute('href', '/files/page3/raw?download=1');
+        await page.getByTestId('option-viewer-pick').click();
+        await expect(viewer(page)).toHaveCount(0);
+        await expect(page.getByRole('radio', { name: /Second line/ })).toBeChecked();
+
+        await page.getByTestId('questions-submit').click();
+        expect((await yak.waitForSent('POST', answers)).body.answers.q1).toEqual({ choices: ['Second line'], other: null });
+    });
+
+    test('shows the same spot of the next design, also after the keys went to the page', async ({ yak, page }) => {
+        await openQuestion(yak);
+        await openFrom(page, 0);
+        const placeOf = (name: string) => frameOf(page, name).locator('body').evaluate(() => window.scrollY);
+        await frameOf(page, 'Mockup 1').locator('body').click();
+        await page.mouse.wheel(0, 700);
+        await expect.poll(() => placeOf('Mockup 1')).toBeGreaterThanOrEqual(700);
+        const place = await placeOf('Mockup 1');
+
+        await page.keyboard.press('ArrowRight');
+
+        await expect(shown(page)).toHaveText('Columns with bars');
+        await expect.poll(() => placeOf('Mockup 2')).toBe(place);
+        await frameOf(page, 'Mockup 2').locator('body').click();
+        await page.keyboard.press('Escape');
+        await expect(viewer(page)).toHaveCount(0);
+    });
+
+    test('stays open to pick more when a question takes several answers', async ({ yak, page }) => {
+        await openQuestion(yak, (question) => {
+            question.multiSelect = true;
+        });
+        await openFrom(page, 0);
+        await page.getByTestId('option-viewer-pick').click();
+        await expect(page.getByTestId('option-viewer-pick')).toHaveText('Picked');
+        await viewer(page).press('ArrowRight');
+        await page.getByTestId('option-viewer-pick').click();
+        await expect(page.getByTestId('option-viewer-tab').getByLabel('Picked')).toHaveCount(2);
+
+        await page.keyboard.press('Escape');
+
+        await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(2);
+    });
+
+    test('says that a picture is missing or does not load, and shows a wide image at its own size on a press', async ({ yak, page }) => {
+        yak.answer('GET', '/files/wide', { body: '<svg xmlns="http://www.w3.org/2000/svg" width="3000" height="1500"><rect width="3000" height="1500" fill="#9bc"/></svg>', contentType: 'image/svg+xml' });
+        yak.answer('GET', '/files/broken', { status: 404, body: '' });
+        const image = (id: string) => ({ ...report(id, id), kind: 'image' as const });
+        await openQuestion(yak, (question) => {
+            question.options[0].attachments = [image('wide')];
+            question.options[1].attachments = [image('broken')];
+            question.options[2].attachments = [{ ...image('gone'), missing: true }];
+        });
+        await openFrom(page, 0);
+        const widthOf = async () => Math.round((await viewer(page).getByRole('img', { name: 'wide' }).boundingBox())!.width);
+        await expect.poll(widthOf).toBe(page.viewportSize()!.width);
+        await viewer(page).getByRole('button', { name: 'Show at actual size' }).click();
+        await expect.poll(widthOf).toBe(3000);
+
+        for (let turn = 0; turn < 2; turn++) {
+            await viewer(page).press('ArrowRight');
+            await expect(page.getByTestId('option-viewer-slide').nth(turn + 1).getByText('This picture is not available')).toBeInViewport();
+        }
+        await expect(page.getByTestId('option-viewer-pick')).toBeEnabled();
+    });
+
+    test('lines the note up with the left edge of the picture', async ({ yak, page }) => {
+        await openQuestion(yak);
+        await page.getByRole('radio', { name: /Two columns/ }).click();
+        const left = async (locator: Locator) => Math.round((await locator.boundingBox())!.x);
+        const picture = await left(page.getByTestId('question-option-pictures').first());
+
+        await page.getByTestId('question-q1-add-note').click();
+
+        expect(await left(page.getByTestId('question-q1-note'))).toBe(picture);
+    });
+
+    test.describe('on a phone', () => {
+        test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+        test('turns with a swipe over the page and with the buttons, and keeps the option when the phone turns', async ({ yak, page }) => {
+            await openQuestion(yak);
+            await openFrom(page, 0);
+            await expect(frameOf(page, 'Mockup 1').getByRole('heading')).toBeInViewport();
+            await expect(viewer(page).getByText('1 of 4')).toBeVisible();
+
+            const session = await page.context().newCDPSession(page);
+            const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x: number) => session.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: 400 }] });
+            await touch('touchStart', 320);
+            for (let x = 300; x >= 40; x -= 20) {
+                await touch('touchMove', x);
+            }
+            await touch('touchEnd', 40);
+            await expect(shown(page)).toHaveText('Columns with bars');
+            await expect(frameOf(page, 'Mockup 2').getByRole('heading')).toBeInViewport({ ratio: 0.99 });
+
+            await page.getByTestId('option-viewer-next').click();
+            await expect(shown(page)).toHaveText('Second line');
+            await page.setViewportSize({ width: 844, height: 390 });
+            await expect(shown(page)).toHaveText('Second line');
+            await expect(frameOf(page, 'Mockup 3').getByRole('heading')).toBeInViewport({ ratio: 0.99 });
+            await expect(page.getByTestId('option-viewer-pick')).toBeInViewport({ ratio: 1 });
+        });
     });
 });
