@@ -70,9 +70,11 @@ it('keeps a login out of the stack trace of the exception it throws', function (
         ini_set('zend.exception_ignore_args', $previous);
     }
 
-    $arguments = var_export(array_column($trace, 'args'), true);
+    // Only the frames of this class: the test runner's own frames hold the whole application.
+    $frames = array_filter($trace, fn (array $frame): bool => ($frame['class'] ?? null) === DatasetSecrets::class);
+    $arguments = print_r(array_column($frames, 'args'), true);
 
-    expect($trace)->not->toBeEmpty()
+    expect($frames)->not->toBeEmpty()
         ->and($arguments)->not->toContain('unique-hunter22');
 });
 

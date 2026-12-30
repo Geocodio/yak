@@ -8,6 +8,7 @@ use App\Http\Resources\AskMessageData;
 use App\Http\Resources\AskSetupData;
 use App\Models\AskMessage;
 use App\Models\AskPicture;
+use App\Models\TaskAttachment;
 use App\Models\User;
 use App\Services\Ask\AskConversation;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -23,7 +24,7 @@ class AskController extends Controller
     public function index(#[CurrentUser] User $person): JsonResponse
     {
         return response()->json([
-            'messages' => AskMessageData::list($person->askMessages()->with(['pictures' => fn ($pictures) => $pictures->select(AskPicture::WITHOUT_BODY)])->oldest('id')->get()),
+            'messages' => AskMessageData::list($person->askMessages()->with(['pictures' => fn ($pictures) => $pictures->select(AskPicture::WITHOUT_BODY), 'attachments'])->oldest('id')->get()),
             'setup' => AskSetupData::for($person),
         ])
             ->header('Cache-Control', 'no-store, private');
@@ -31,7 +32,7 @@ class AskController extends Controller
 
     public function store(AskRequest $request, #[CurrentUser] User $person, AskConversation $conversation): JsonResponse
     {
-        $message = $conversation->ask($person, $request->string('question')->toString(), $request->validated('page_path'), $request->validated('page_title'), $request->filled('instead_of') ? $request->integer('instead_of') : null, $request->validated('send_key'));
+        $message = $conversation->ask($person, $request->string('question')->toString(), $request->validated('page_path'), $request->validated('page_title'), $request->filled('instead_of') ? $request->integer('instead_of') : null, $request->validated('send_key'), fn (AskMessage $message) => TaskAttachment::storeFromRequest($request, ['context' => TaskAttachment::CONTEXT_ASK, 'ask_message_id' => $message->id]));
 
         return response()->json(['message' => AskMessageData::from($message)], 201);
     }

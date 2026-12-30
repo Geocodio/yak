@@ -1,20 +1,10 @@
 import { cn } from '@geocodio/console-ui';
-import type { LucideIcon } from 'lucide-react';
 import type { ObservationFilterValues, ObservationWeek } from '@/types/observations';
+import { FilterLine } from './FilterLine';
 import { reasonIcon, THREAD_STATES } from './presentation';
 import { endOfDay, weekDays } from './timeline';
 
 const BAR_HEIGHT = 84;
-
-function FilterLine({ icon: Icon, ink = 'text-muted', label, count, isPressed, onClick }: { icon: LucideIcon; ink?: string; label: string; count: number; isPressed: boolean; onClick: () => void }) {
-    return (
-        <button type="button" aria-pressed={isPressed} onClick={onClick} className={cn('-mx-2 flex w-[calc(100%+16px)] cursor-pointer items-center gap-2 rounded-control px-2 py-1 text-left text-[13px]', isPressed ? 'bg-accent-soft font-medium' : 'hover:bg-panel-2')}>
-            <Icon size={13} className={cn('shrink-0', ink)} aria-hidden />
-            <span className="min-w-0 flex-1">{label}</span>
-            <span className="tnum text-muted">{count}</span>
-        </button>
-    );
-}
 
 /** The last seven days in numbers. Every part of it narrows the timeline; a second click takes that away again. */
 export function WeekSummary({ week, filters, onFilter }: { week: ObservationWeek; filters: ObservationFilterValues; onFilter: (next: Partial<ObservationFilterValues>) => void }) {

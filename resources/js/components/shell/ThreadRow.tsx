@@ -1,15 +1,15 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { ConfirmDialog, cn } from '@geocodio/console-ui';
-import { AlarmClock, ChevronRight, Star, Sun, Trash2 } from 'lucide-react';
+import { AlarmClock, ChevronRight, Hammer, Star, Sun, Trash2 } from 'lucide-react';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { YakAvatar } from '@/components/brand/YakAvatar';
 import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
 import { ownerWords } from '@/components/errorFixes/errorFixes';
 import { formatTime } from '@/components/shell/formatTime';
 import { pullRequestsAtTheEnd, threadLine } from '@/components/shell/threadLine';
-import { familyRests } from '@/components/shell/threadRowState';
+import { buildsRest, familyRests, rowsUnder } from '@/components/shell/threadRowState';
 import { ThreadStateIcon } from '@/components/shell/ThreadStateIcon';
-import { DEFAULT_ARRANGEMENT, stateOf } from '@/components/shell/threadStates';
+import { DEFAULT_ARRANGEMENT, STATE_LABELS, stateOf } from '@/components/shell/threadStates';
 import { ThreadStatusDot } from '@/components/shell/ThreadStatusDot';
 import { ThreadTip } from '@/components/shell/ThreadTip';
 import { ClaimButton, useClaimThread } from '@/components/threads/claim/ClaimButton';
@@ -90,6 +90,43 @@ function SubThreadRow({ row, active }: { row: ThreadListRow; active: boolean }) 
     );
 }
 
+const UNDER_ROW = 'ml-[17px] flex flex-col gap-px border-l border-hair-strong pl-1.5';
+
+/** A build of an idea in one line. It is a main thread, so it has the icon of one, and its own sub-threads stand under it. */
+function BuildRow({ row, activeThreadId }: { row: ThreadListRow; activeThreadId: string | null }) {
+    const state = stateOf(row);
+    const active = row.id === activeThreadId;
+    const isUnread = row.isUnread && !active;
+
+    return (
+        <li data-testid={`thread-row-${row.id}`} data-thread-row={row.id}>
+            <ThreadTip row={row}>
+                <Link
+                    href={show.url(row.id)}
+                    aria-current={active ? 'page' : undefined}
+                    className={cn('flex h-7 min-w-0 items-center gap-2 rounded-control pr-2.5 pl-2 text-[12.5px] text-body hover:bg-panel-2 focus-visible:-outline-offset-2 max-md:h-10', active ? 'bg-brand-soft hover:bg-brand-soft' : (row.isDusty || state === 'merged' || state === 'closed') && 'text-muted')}
+                >
+                    <ThreadStateIcon id={row.id} state={state} isFailed={row.isFailed} isQueued={row.isQueued === true} isDusty={row.isDusty === true} />
+                    <span className={cn('relative truncate', isUnread && 'font-semibold')} data-testid={`thread-title-${row.id}`}>{row.title}</span>
+                    {isUnread ? <Unread id={row.id} /> : null}
+                    {row.isFailed ? (
+                        <span aria-hidden className={cn(PILL, 'bg-fail-soft text-fail')} data-testid={`thread-failed-${row.id}`}>Failed</span>
+                    ) : state === 'needs_you' ? (
+                        <span aria-hidden className={cn(PILL, 'bg-accent-soft text-accent-text')}>{STATE_LABELS.needs_you}</span>
+                    ) : row.pullRequests.length > 0 ? (
+                        <PullRequestNumber row={row} className="ml-auto text-[12px] text-muted" />
+                    ) : null}
+                </Link>
+            </ThreadTip>
+            {row.children.length === 0 ? null : (
+                <div className={UNDER_ROW} data-testid={`thread-children-${row.id}`}>
+                    {row.children.map((child) => <SubThreadRow key={child.id} row={child} active={child.id === activeThreadId} />)}
+                </div>
+            )}
+        </li>
+    );
+}
+
 /** The icons of what the thread is for and where it came from. The tooltip shows the same icons beside their names. */
 function RowMarks({ row }: { row: ThreadListRow }) {
     const type = row.workType ? WORK_TYPES[row.workType] : null;
@@ -119,15 +156,16 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
     const shows = (detail: ThreadRowDetail) => details.includes(detail);
     const state = stateOf(row);
     const claim = useClaimThread(row.id);
-    const holdsActiveChild = activeThreadId !== null && row.children.some((child) => child.id === activeThreadId);
+    const builds = row.builds ?? [];
+    const holdsActiveChild = activeThreadId !== null && rowsUnder(row).some((under) => under.id === activeThreadId);
     const [isUnfolded, setIsUnfolded] = useState<boolean | null>(holdsActiveChild || null);
-    // An open sub-thread is never hidden by a collapsed parent.
+    // An open sub-thread or build is never hidden by a collapsed parent.
     useEffect(() => {
         if (holdsActiveChild) {
             setIsUnfolded(true);
         }
     }, [holdsActiveChild]);
-    const isExpanded = isUnfolded ?? !familyRests(row.children);
+    const isExpanded = isUnfolded ?? !(familyRests(row.children) && buildsRest(builds));
     const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
     const presence = useThreadPresence();
     const myId = usePage<SharedProps>().props.auth.user?.id ?? null;
@@ -135,7 +173,9 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
     const others = active && presence.threadId === row.id ? othersOf(presence.members, myId) : [];
     // Your own face on every row says nothing; somebody else's does.
     const isStartedByMe = row.starter.key === `user:${myId}`;
-    const hasChildren = row.children.length > 0;
+    const underCount = row.children.length + builds.length;
+    const hasChildren = underCount > 0;
+    const underWords = [row.children.length > 0 && 'sub-threads', builds.length > 0 && 'builds'].filter(Boolean).join(' and ');
     const isClosed = row.status === 'closed';
     const isSnoozed = row.snoozedUntil !== undefined;
     const isDusty = row.isDusty === true;
@@ -165,13 +205,13 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
     const foldToggle = hasChildren ? (
         <button
             type="button"
-            aria-label={isExpanded ? 'Collapse sub-threads' : 'Expand sub-threads'}
+            aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${underWords}`}
             aria-expanded={isExpanded}
             data-testid={`thread-toggle-${row.id}`}
             onClick={() => setIsUnfolded(!isExpanded)}
             className={cn('tnum relative -mr-1 flex h-5 shrink-0 items-center gap-0.5 rounded-pill px-1.5 text-[11px] text-muted hover:bg-panel hover:text-body after:absolute after:-inset-x-1 after:-inset-y-2', !hasSecondLine && 'opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100')}
         >
-            {row.children.length}
+            {underCount}
             <ChevronRight size={11} aria-hidden className={cn('transition-transform motion-reduce:transition-none', isExpanded && 'rotate-90')} />
         </button>
     ) : null;
@@ -291,11 +331,19 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
                     router.delete(destroy.url(row.id), { preserveScroll: true, onFinish: refreshThreadList });
                 }}
             />
-            {hasChildren && isExpanded ? (
-                <div className="mt-0.5 mb-1 ml-[17px] flex flex-col gap-px border-l border-hair-strong pl-1.5" data-testid={`thread-children-${row.id}`}>
+            {row.children.length > 0 && isExpanded ? (
+                <div className={cn(UNDER_ROW, 'mt-0.5', builds.length === 0 && 'mb-1')} data-testid={`thread-children-${row.id}`}>
                     {row.children.map((child) => (
                         <SubThreadRow key={child.id} row={child} active={child.id === activeThreadId} />
                     ))}
+                </div>
+            ) : null}
+            {builds.length > 0 && isExpanded ? (
+                <div className={cn(UNDER_ROW, 'mt-0.5 mb-1 border-dashed')} data-testid={`thread-builds-${row.id}`}>
+                    <span aria-hidden className="flex items-center gap-1.5 px-2 pt-1 pb-0.5 text-[11px] text-muted"><Hammer size={12} />Builds</span>
+                    <ul aria-label={`Builds of ${row.title}`} className="m-0 flex list-none flex-col gap-px p-0">
+                        {builds.map((build) => <BuildRow key={build.id} row={build} activeThreadId={activeThreadId} />)}
+                    </ul>
                 </div>
             ) : null}
         </div>

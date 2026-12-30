@@ -54,6 +54,7 @@ const PAGES = [
   { file: "channels.md", title: "Channels", description: "Configure Slack, Linear, Sentry, email, GitHub and Drone.", group: "configure", order: 1 },
   { file: "repositories.md", title: "Repositories", description: "Add and manage repositories, setup, routing and per-repository settings.", group: "configure", order: 2 },
   { file: "repo-config.md", title: "Repository config", description: "Commit .yak/ files to a repository to control how Yak behaves there.", group: "configure", order: 3 },
+  { file: "datasets.md", title: "Datasets", description: "Give threads and previews a test database or other large data: set it up, approve it, manage its logins and read its status.", group: "configure", order: 3.5 },
   { file: "prompting.md", title: "Prompting", description: "How Yak builds what Claude sees: prompt layers, templates, tools and MCP servers.", group: "configure", order: 4 },
   { file: "connections.md", title: "Connections", description: "Remote tools and data for threads: sign-in, sensitive data and who may use them.", group: "configure", order: 5 },
   { file: "setup.md", title: "Setup", description: "Provision a Yak server with Ansible.", group: "run", order: 1 },

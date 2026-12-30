@@ -16,8 +16,8 @@ use Illuminate\Support\Collection;
  * @phpstan-type Progress array{id: int, state: string, activity: ?string, failure: ?string, isAccountProblem: bool, retryAt: ?string}
  * @phpstan-type Picture array{id: int, title: string, isDrawing: bool, width: int, height: int}
  * @phpstan-type StartedThread array{id: string, title: string, url: string, label: string, tone: string, repo: ?string, isPrivate: bool}
- * @phpstan-type ThreadDraft array{title: string, description: string, repo: ?string, kind: string}
- * @phpstan-type Message array{id: int, state: string, activity: ?string, failure: ?string, isAccountProblem: bool, retryAt: ?string, question: string, answer: ?string, answerHtml: ?string, isNew: bool, seconds: ?float, thread: ?StartedThread, threadDraft: ?ThreadDraft, pictures: list<Picture>, pagePath: ?string, pageTitle: ?string, pageRepository: ?string, sensitiveConnections: list<string>, askedAt: string}
+ * @phpstan-type ThreadDraft array{title: string, description: string, repo: ?string, kind: string, files: list<int>}
+ * @phpstan-type Message array{id: int, state: string, activity: ?string, failure: ?string, isAccountProblem: bool, retryAt: ?string, question: string, answer: ?string, answerHtml: ?string, isNew: bool, seconds: ?float, thread: ?StartedThread, threadDraft: ?ThreadDraft, pictures: list<Picture>, attachments: list<array<string, mixed>>, pagePath: ?string, pageTitle: ?string, pageRepository: ?string, sensitiveConnections: list<string>, askedAt: string}
  */
 final class AskMessageData
 {
@@ -73,8 +73,9 @@ final class AskMessageData
                 'isNew' => $message->isNew(),
                 'seconds' => $message->answer_ms === null ? null : round($message->answer_ms / 1000, 1),
                 'thread' => $thread === null ? null : self::thread($thread, ThreadRequestStatus::describe($statusKeys[$thread->id])),
-                'threadDraft' => $message->thread_draft,
+                'threadDraft' => $message->thread_draft === null ? null : [...$message->thread_draft, 'files' => $message->thread_draft['files'] ?? []],
                 'pictures' => array_values($message->pictures->map(fn (AskPicture $picture): array => ['id' => $picture->id, 'title' => $picture->title, 'isDrawing' => $picture->is_drawing, 'width' => $picture->width, 'height' => $picture->height])->all()),
+                'attachments' => array_values($message->attachments->map(AttachmentData::from(...))->all()),
                 'pagePath' => $message->page_path,
                 'pageTitle' => $message->page_title,
                 'pageRepository' => $repositories->get($pages->get($message->id) ?? ''),

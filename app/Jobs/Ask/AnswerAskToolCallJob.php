@@ -11,6 +11,7 @@ use App\Models\AskSession;
 use App\Models\Connection;
 use App\Models\Repository;
 use App\Models\User;
+use App\Services\Ask\AskAttachments;
 use App\Services\Ask\AskPictures;
 use App\Services\Ask\AskSandboxes;
 use App\Services\Ask\AskSessions;
@@ -57,7 +58,7 @@ class AnswerAskToolCallJob implements ShouldBeEncrypted, ShouldQueue
         return now()->setTimestamp($this->dispatchedAt)->addSeconds(AskSessions::TOOL_TIMEOUT_SECONDS);
     }
 
-    public function handle(AskTools $tools, AskSandboxes $sandboxes, ConnectionCaller $connections, AskPictures $pictures): void
+    public function handle(AskTools $tools, AskSandboxes $sandboxes, ConnectionCaller $connections, AskPictures $pictures, AskAttachments $attachments): void
     {
         $session = AskSession::query()->live()->with('user')->find($this->sessionId);
         $message = AskMessage::query()->where('state', AskMessageState::Running)->find($this->messageId);
@@ -70,8 +71,22 @@ class AnswerAskToolCallJob implements ShouldBeEncrypted, ShouldQueue
         match ($this->tool) {
             AskTools::CONNECTION_CALL => $this->callConnection($session, $session->user, $message, $tools, $connections),
             AskTools::SHOW_PICTURE => $this->showPicture($session, $session->user, $message, $tools, $sandboxes, $pictures),
+            AskTools::OPEN_ATTACHMENT => $this->openAttachment($session, $session->user, $tools, $attachments),
             default => $this->runInRepository($session, $session->user, $message, $tools, $sandboxes),
         };
+    }
+
+    private function openAttachment(AskSession $session, User $person, AskTools $tools, AskAttachments $attachments): void
+    {
+        try {
+            [$text, $image] = $attachments->open($person, (int) ($this->input['file'] ?? 0), (int) ($this->input['part'] ?? 1), isset($this->input['page']) ? (int) $this->input['page'] : null);
+        } catch (PictureRefused $refusal) {
+            $tools->answer($session, $this->callId, $refusal->getMessage(), isError: true);
+
+            return;
+        }
+
+        $tools->answer($session, $this->callId, $text, image: $image);
     }
 
     private function showPicture(AskSession $session, User $person, AskMessage $message, AskTools $tools, AskSandboxes $sandboxes, AskPictures $pictures): void
@@ -193,6 +208,7 @@ class AnswerAskToolCallJob implements ShouldBeEncrypted, ShouldQueue
             app(AskTools::class)->answer($session, $this->callId, match ($this->tool) {
                 AskTools::CONNECTION_CALL => 'The connection did not answer.',
                 AskTools::SHOW_PICTURE => 'The picture could not be made. Answer without it.',
+                AskTools::OPEN_ATTACHMENT => 'The file could not be opened. Tell the person.',
                 default => 'No sandbox could start for this. Tell the person that Yak could not read the code now.',
             }, isError: true);
         }

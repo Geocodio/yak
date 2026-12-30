@@ -68,7 +68,7 @@ class ReviewController extends Controller
     {
         $runs = [];
 
-        foreach (['submit', 'ask', 'merge', 'link-issue'] as $action) {
+        foreach (['submit', 'ask', 'merge', 'link-issue', 'unlink-issue'] as $action) {
             $kind = "review.{$action}:{$repository->id}:{$number}";
             $run = ActionRunData::forKinds($user, [$kind], 10)[$kind] ?? null;
 
