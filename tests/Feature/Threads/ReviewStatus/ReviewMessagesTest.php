@@ -10,7 +10,8 @@ use App\Services\FollowUpTaskFactory;
 use App\Services\ReviewFeedbackFormatter;
 use Illuminate\Support\Facades\Queue;
 
-function reviewFeedbackFixture(): array
+/** @return array<string, mixed> */
+function reviewMessageFeedback(): array
 {
     return app(ReviewFeedbackFormatter::class)->toReviewFeedback('commented', '', [[
         'id' => 4683388661,
@@ -22,14 +23,14 @@ function reviewFeedbackFixture(): array
     ]], 'alice', 'https://github.com/acme/web/pull/9', 500);
 }
 
-function reviewRoot(): YakTask
+function reviewMessageRoot(): YakTask
 {
     return YakTask::factory()->success()->create(['source' => 'github', 'pr_url' => 'https://github.com/acme/web/pull/9', 'pr_number' => 9, 'branch_name' => 'yak/x']);
 }
 
-it('shows a review follow-up as a review instead of its prompt text', function () {
+it('shows a review follow-up as a review instead of its prompt text', function (): void {
     Queue::fake();
-    $child = app(FollowUpTaskFactory::class)->create(reviewRoot(), 'instructions with [c:4683388661]', 'github', authorName: 'alice', reviewFeedback: reviewFeedbackFixture());
+    $child = app(FollowUpTaskFactory::class)->create(reviewMessageRoot(), 'instructions with [c:4683388661]', 'github', authorName: 'alice', reviewFeedback: reviewMessageFeedback());
     $run = TaskRun::factory()->create(['yak_task_id' => $child->id, 'thread_id' => $child->thread_id]);
     ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'text' => null]);
 
@@ -48,23 +49,19 @@ it('shows a review follow-up as a review instead of its prompt text', function (
         ->and($message['review']['comments'][0]['bodyHtml'])->toContain('<strong>fix</strong>');
 });
 
-it('keeps the review on a steered message after its queued row is drained', function () {
-    $root = reviewRoot();
-    $steer = PendingSteeringMessage::queueFor($root, 'instructions', 'github_review', reviewerLogin: 'alice', authorName: 'alice', reviewFeedback: reviewFeedbackFixture());
-    $run = TaskRun::factory()->create(['yak_task_id' => $root->id, 'thread_id' => $root->thread_id]);
-
-    PendingSteeringMessage::drain($root, collect([$steer]), $run);
-
-    $message = collect(ThreadMessagesData::for(Thread::query()->findOrFail($root->thread_id)))->firstWhere('authorName', 'alice');
-
-    expect($message['review']['comments'][0]['file'])->toBe('app/Billing.php')
-        ->and($message['isReply'])->toBeTrue();
-});
-
-it('shows a plain message with no review', function () {
-    $root = reviewRoot();
+it('keeps the review on a steered message after its queued row is drained, and none on a plain one', function (): void {
+    Queue::fake();
+    $root = reviewMessageRoot();
+    $steer = PendingSteeringMessage::queueFor($root, 'instructions', 'github_review', reviewerLogin: 'alice', authorName: 'alice', reviewFeedback: reviewMessageFeedback());
     $run = TaskRun::factory()->create(['yak_task_id' => $root->id, 'thread_id' => $root->thread_id]);
     ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'text' => 'hello']);
 
-    expect(ThreadMessagesData::for(Thread::query()->findOrFail($root->thread_id))[0]['review'])->toBeNull();
+    PendingSteeringMessage::drain($root, collect([$steer]), $run);
+
+    $messages = collect(ThreadMessagesData::for(Thread::query()->findOrFail($root->thread_id)));
+    $steered = $messages->firstWhere('authorName', 'alice');
+
+    expect($steered['review']['comments'][0]['file'])->toBe('app/Billing.php')
+        ->and($steered['isReply'])->toBeTrue()
+        ->and($messages->firstWhere('text', 'hello')['review'])->toBeNull();
 });
