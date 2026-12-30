@@ -1,6 +1,6 @@
 import { router } from '@inertiajs/react';
 import { useSyncExternalStore } from 'react';
-import { noteNewVersion } from '@/lib/useNewVersion';
+import { holdForLostActionWarning, noteNewVersion } from '@/lib/useNewVersion';
 import { isPanelFrameUrl } from '@/threads/dock/panelFrame';
 
 /**
@@ -33,6 +33,7 @@ router.on('finish', ({ detail: { visit } }) => void actionsInFlight.delete(visit
 
 function set(next: YakUpdating | null): void {
     state = next;
+    holdForLostActionWarning(next?.mayHaveLostAction ?? false);
     listeners.forEach((listener) => listener());
 }
 
@@ -79,6 +80,8 @@ window.addEventListener(FRAME_EVENT, (event) => noteYakUpdating((event as Custom
 export function noteYakUpdating(mayHaveLostAction = actionsInFlight.size > 0): void {
     if (window.parent !== window && isPanelFrameUrl(window.location.href)) {
         window.parent.dispatchEvent(new CustomEvent(FRAME_EVENT, { detail: mayHaveLostAction }));
+        // The page around it shows the warning, and only there can the person dismiss it.
+        mayHaveLostAction = false;
     }
 
     if (state !== null && !state.isBack) {

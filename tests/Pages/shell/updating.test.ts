@@ -105,6 +105,41 @@ test('the warning that an action may not be saved stays when Yak is back, until 
     await expect(card(page)).toHaveCount(0);
 });
 
+test('a hidden tab that also missed a script keeps the warning and does not reload itself', async ({ yak, page }) => {
+    yak.expectedErrors = /dynamically imported module|503/;
+    let isDown = true;
+    yak.serve('reviews/list');
+    yak.answer('GET', '/up', () => (isDown ? down : { body: 'ok' }));
+    yak.answer('POST', '/settings/profile/email-addresses', down);
+    await yak.open('settings/profile');
+    await page.route('**/build/assets/*.js', (route) => route.fulfill(down));
+    await openReviews(page);
+    await expect(card(page)).toContainText('Yak is updating');
+    await page.getByTestId('add-email-address').fill('jane@new.example.com');
+    await page.getByRole('button', { name: 'Add address' }).click();
+    await expect(card(page)).toContainText('Your last action may not be saved.');
+
+    let loads = 0;
+    page.on('load', () => loads++);
+    // Text in a field holds the page too, so only the warning is left to do it here.
+    const fields = page.locator('input:not([type=checkbox])');
+    await expect(fields).toHaveCount(4);
+    for (const field of await fields.all()) {
+        await field.fill('');
+        await expect(field).toHaveValue('');
+    }
+    await page.evaluate(() => Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' }));
+    isDown = false;
+    await page.clock.runFor(4000);
+    await expect(card(page)).toContainText('Yak is back');
+    await page.clock.runFor(2000);
+    await expect(card(page)).toContainText('Your last action may not be saved. Check it now.');
+    expect(loads).toBe(0);
+
+    await page.getByTestId('updating-dismiss').click();
+    await expect(page.getByTestId('new-version-reload')).toBeVisible();
+});
+
 test('on a phone the card is at the top', async ({ yak, page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await yak.open('settings/profile');
