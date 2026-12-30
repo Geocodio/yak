@@ -7,6 +7,7 @@ use App\Enums\RepositoryPermission;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadVisibility;
+use App\Exceptions\ThreadActionRefused;
 use App\Jobs\Projects\DeliverProjectFilesJob;
 use App\Models\ActionRun;
 use App\Models\Artifact;
@@ -147,8 +148,10 @@ it('keeps a file that can hold a key of the thread out of the project, and still
 
     sharedByThread($this->giver, 'login.md', 'Log in with hunter222!');
     sharedByThread($this->giver, 'login.zip', "PK\x03\x04\0");
+    sharedByThread($this->giver, 'login-hunter222!.md', 'no key in here');
     expect(givesFile($this->giver, 'login.md'))->toContain('holds a key')
         ->and(givesFile($this->giver, 'login.zip'))->toContain('cannot check it');
+    expect(fn () => $this->files->give($this->giver, Artifact::query()->where('filename', 'login-hunter222!.md')->sole()))->toThrow(ThreadActionRefused::class, 'holds a key');
 
     sharedByThread($this->giver, 'env.md', 'KEY=hunter222!');
     sharedByThread($this->giver, 'plan.md', 'two');

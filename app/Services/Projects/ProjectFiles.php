@@ -54,7 +54,7 @@ class ProjectFiles
         $path = Storage::disk('artifacts')->path((string) $artifact->disk_path);
         $hash = is_file($path) ? (string) hash_file('sha256', $path) : throw ThreadActionRefused::because('file_missing', "{$artifact->filename} is not in the shared folder.");
 
-        if (($reason = $this->keyReason($thread, $path)) !== null) {
+        if (($reason = $this->keyReason($thread, $artifact, $path)) !== null) {
             throw ThreadActionRefused::because('file_holds_key', "{$artifact->filename} stays in this thread: {$reason}.");
         }
 
@@ -137,7 +137,7 @@ class ProjectFiles
             // `withdraw` can have brought the given version back under a new number. The thread did not change it, and must still hear of that number.
             $isUnchanged = $given === null ? $use->file?->versions->where('version', '>', $use->given_version)->contains('hash', $hash) : $given->hash === $hash;
 
-            if (! $isUnchanged && $this->keyReason($thread, $path) === null) {
+            if (! $isUnchanged && $this->keyReason($thread, $use->artifact, $path) === null) {
                 $this->give($thread, $use->artifact, knowsLatest: false);
             }
         }
@@ -145,9 +145,9 @@ class ProjectFiles
 
     /**
      * Why the file must not leave the thread. The other threads of the project do not know its keys, so they would neither
-     * hide one nor stop a push of it.
+     * hide one nor stop a push of it. The name counts too: it is in the prompt of each of those threads.
      */
-    private function keyReason(Thread $thread, string $path): ?string
+    private function keyReason(Thread $thread, Artifact $artifact, string $path): ?string
     {
         // A file can be large, so it is read only when there is a key to look for.
         if ($this->secrets->seenValues($thread) === []) {
@@ -157,7 +157,7 @@ class ProjectFiles
         $content = (string) file_get_contents($path);
 
         return match (true) {
-            $this->secrets->bringsUnknownKey($content, $thread, null) => 'it holds a key that a person shared with this thread',
+            $this->secrets->bringsUnknownKey("{$artifact->filename}\n{$content}", $thread, null) => 'it holds a key that a person shared with this thread',
             $this->secrets->mayHideUnknownKey($content, $thread, null) => 'it is neither text nor a picture, so Yak cannot check it for the keys of this thread',
             default => null,
         };
