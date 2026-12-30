@@ -66,7 +66,7 @@ A thread also has a runner state (`RunnerState`: none, starting, idle, busy, sto
 
 | Queue | Processes | Timeout | Used for |
 |---|---|---|---|
-| `yak-claude`, `yak-one-shots` | 8 | 3600 s | entry jobs, after-turn jobs, setup, review |
+| `yak-claude`, `yak-one-shots` | 8 | 3600 s | entry jobs, after-turn jobs, setup, review, starts of running copies |
 | `default` | 3 | 30 s | CI results, PR creation, notifications, webhooks |
 | `yak-render` | 1 | 900 s | walkthrough renders, template copies to runner servers |
 | `yak-deployments` | 2 | 900 s | branch deployments |

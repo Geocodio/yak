@@ -4,7 +4,7 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefa
 * @see app/Http/Controllers/Repositories/RepositoryAutomationBudgetController.php:15
 * @route '/repos/{repository}/automation-budget'
 */
-const RepositoryAutomationBudgetController = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
+const RepositoryAutomationBudgetController = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
     url: RepositoryAutomationBudgetController.url(args, options),
     method: 'put',
 })
@@ -19,7 +19,7 @@ RepositoryAutomationBudgetController.definition = {
 * @see app/Http/Controllers/Repositories/RepositoryAutomationBudgetController.php:15
 * @route '/repos/{repository}/automation-budget'
 */
-RepositoryAutomationBudgetController.url = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions) => {
+RepositoryAutomationBudgetController.url = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { repository: args }
     }
@@ -52,7 +52,7 @@ RepositoryAutomationBudgetController.url = (args: { repository: string | number 
 * @see app/Http/Controllers/Repositories/RepositoryAutomationBudgetController.php:15
 * @route '/repos/{repository}/automation-budget'
 */
-RepositoryAutomationBudgetController.put = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
+RepositoryAutomationBudgetController.put = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
     url: RepositoryAutomationBudgetController.url(args, options),
     method: 'put',
 })

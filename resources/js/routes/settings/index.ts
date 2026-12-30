@@ -240,7 +240,7 @@ video.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Settings\ClaudeAccountController::claudeAccounts
-* @see app/Http/Controllers/Settings/ClaudeAccountController.php:31
+* @see app/Http/Controllers/Settings/ClaudeAccountController.php:32
 * @route '/settings/claude-accounts'
 */
 export const claudeAccounts = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -255,7 +255,7 @@ claudeAccounts.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\ClaudeAccountController::claudeAccounts
-* @see app/Http/Controllers/Settings/ClaudeAccountController.php:31
+* @see app/Http/Controllers/Settings/ClaudeAccountController.php:32
 * @route '/settings/claude-accounts'
 */
 claudeAccounts.url = (options?: RouteQueryOptions) => {
@@ -264,7 +264,7 @@ claudeAccounts.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Settings\ClaudeAccountController::claudeAccounts
-* @see app/Http/Controllers/Settings/ClaudeAccountController.php:31
+* @see app/Http/Controllers/Settings/ClaudeAccountController.php:32
 * @route '/settings/claude-accounts'
 */
 claudeAccounts.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -274,7 +274,7 @@ claudeAccounts.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Settings\ClaudeAccountController::claudeAccounts
-* @see app/Http/Controllers/Settings/ClaudeAccountController.php:31
+* @see app/Http/Controllers/Settings/ClaudeAccountController.php:32
 * @route '/settings/claude-accounts'
 */
 claudeAccounts.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -416,7 +416,7 @@ prReview.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Settings\PeopleController::people
-* @see app/Http/Controllers/Settings/PeopleController.php:16
+* @see app/Http/Controllers/Settings/PeopleController.php:17
 * @route '/settings/people'
 */
 export const people = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -431,7 +431,7 @@ people.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\PeopleController::people
-* @see app/Http/Controllers/Settings/PeopleController.php:16
+* @see app/Http/Controllers/Settings/PeopleController.php:17
 * @route '/settings/people'
 */
 people.url = (options?: RouteQueryOptions) => {
@@ -440,7 +440,7 @@ people.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Settings\PeopleController::people
-* @see app/Http/Controllers/Settings/PeopleController.php:16
+* @see app/Http/Controllers/Settings/PeopleController.php:17
 * @route '/settings/people'
 */
 people.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -450,7 +450,7 @@ people.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Settings\PeopleController::people
-* @see app/Http/Controllers/Settings/PeopleController.php:16
+* @see app/Http/Controllers/Settings/PeopleController.php:17
 * @route '/settings/people'
 */
 people.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({

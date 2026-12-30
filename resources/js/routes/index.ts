@@ -35,7 +35,7 @@ logout.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\Home\HomeController::__invoke
-* @see app/Http/Controllers/Home/HomeController.php:22
+* @see app/Http/Controllers/Home/HomeController.php:21
 * @route '/'
 */
 export const home = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -50,7 +50,7 @@ home.definition = {
 
 /**
 * @see \App\Http\Controllers\Home\HomeController::__invoke
-* @see app/Http/Controllers/Home/HomeController.php:22
+* @see app/Http/Controllers/Home/HomeController.php:21
 * @route '/'
 */
 home.url = (options?: RouteQueryOptions) => {
@@ -59,7 +59,7 @@ home.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Home\HomeController::__invoke
-* @see app/Http/Controllers/Home/HomeController.php:22
+* @see app/Http/Controllers/Home/HomeController.php:21
 * @route '/'
 */
 home.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -69,7 +69,7 @@ home.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Home\HomeController::__invoke
-* @see app/Http/Controllers/Home/HomeController.php:22
+* @see app/Http/Controllers/Home/HomeController.php:21
 * @route '/'
 */
 home.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -122,7 +122,7 @@ install.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 })
 
 /**
-* @see routes/web.php:208
+* @see routes/web.php:229
 * @route '/letmein'
 */
 export const letmein = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -136,7 +136,7 @@ letmein.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:208
+* @see routes/web.php:229
 * @route '/letmein'
 */
 letmein.url = (options?: RouteQueryOptions) => {
@@ -144,7 +144,7 @@ letmein.url = (options?: RouteQueryOptions) => {
 }
 
 /**
-* @see routes/web.php:208
+* @see routes/web.php:229
 * @route '/letmein'
 */
 letmein.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -153,7 +153,7 @@ letmein.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 })
 
 /**
-* @see routes/web.php:208
+* @see routes/web.php:229
 * @route '/letmein'
 */
 letmein.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -251,7 +251,7 @@ tasks.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\CostDashboardController::__invoke
-* @see app/Http/Controllers/CostDashboardController.php:22
+* @see app/Http/Controllers/CostDashboardController.php:27
 * @route '/costs'
 */
 export const costs = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -266,7 +266,7 @@ costs.definition = {
 
 /**
 * @see \App\Http\Controllers\CostDashboardController::__invoke
-* @see app/Http/Controllers/CostDashboardController.php:22
+* @see app/Http/Controllers/CostDashboardController.php:27
 * @route '/costs'
 */
 costs.url = (options?: RouteQueryOptions) => {
@@ -275,7 +275,7 @@ costs.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\CostDashboardController::__invoke
-* @see app/Http/Controllers/CostDashboardController.php:22
+* @see app/Http/Controllers/CostDashboardController.php:27
 * @route '/costs'
 */
 costs.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -285,7 +285,7 @@ costs.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\CostDashboardController::__invoke
-* @see app/Http/Controllers/CostDashboardController.php:22
+* @see app/Http/Controllers/CostDashboardController.php:27
 * @route '/costs'
 */
 costs.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -603,7 +603,7 @@ changelog.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\HealthController::health
-* @see app/Http/Controllers/HealthController.php:38
+* @see app/Http/Controllers/HealthController.php:39
 * @route '/health'
 */
 export const health = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -618,7 +618,7 @@ health.definition = {
 
 /**
 * @see \App\Http\Controllers\HealthController::health
-* @see app/Http/Controllers/HealthController.php:38
+* @see app/Http/Controllers/HealthController.php:39
 * @route '/health'
 */
 health.url = (options?: RouteQueryOptions) => {
@@ -627,7 +627,7 @@ health.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\HealthController::health
-* @see app/Http/Controllers/HealthController.php:38
+* @see app/Http/Controllers/HealthController.php:39
 * @route '/health'
 */
 health.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -637,7 +637,7 @@ health.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\HealthController::health
-* @see app/Http/Controllers/HealthController.php:38
+* @see app/Http/Controllers/HealthController.php:39
 * @route '/health'
 */
 health.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -647,7 +647,7 @@ health.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\SystemController::__invoke
-* @see app/Http/Controllers/SystemController.php:31
+* @see app/Http/Controllers/SystemController.php:30
 * @route '/system/{path?}'
 */
 export const system = (args?: { path?: string | number } | [path: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -662,7 +662,7 @@ system.definition = {
 
 /**
 * @see \App\Http\Controllers\SystemController::__invoke
-* @see app/Http/Controllers/SystemController.php:31
+* @see app/Http/Controllers/SystemController.php:30
 * @route '/system/{path?}'
 */
 system.url = (args?: { path?: string | number } | [path: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -693,7 +693,7 @@ system.url = (args?: { path?: string | number } | [path: string | number ] | str
 
 /**
 * @see \App\Http\Controllers\SystemController::__invoke
-* @see app/Http/Controllers/SystemController.php:31
+* @see app/Http/Controllers/SystemController.php:30
 * @route '/system/{path?}'
 */
 system.get = (args?: { path?: string | number } | [path: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -703,7 +703,7 @@ system.get = (args?: { path?: string | number } | [path: string | number ] | str
 
 /**
 * @see \App\Http\Controllers\SystemController::__invoke
-* @see app/Http/Controllers/SystemController.php:31
+* @see app/Http/Controllers/SystemController.php:30
 * @route '/system/{path?}'
 */
 system.head = (args?: { path?: string | number } | [path: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -884,6 +884,50 @@ prompts.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 */
 prompts.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: prompts.url(options),
+    method: 'head',
+})
+
+/**
+* @see \App\Http\Controllers\Reviews\ReviewListController::reviews
+* @see app/Http/Controllers/Reviews/ReviewListController.php:22
+* @route '/reviews'
+*/
+export const reviews = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: reviews.url(options),
+    method: 'get',
+})
+
+reviews.definition = {
+    methods: ["get","head"],
+    url: '/reviews',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+* @see \App\Http\Controllers\Reviews\ReviewListController::reviews
+* @see app/Http/Controllers/Reviews/ReviewListController.php:22
+* @route '/reviews'
+*/
+reviews.url = (options?: RouteQueryOptions) => {
+    return reviews.definition.url + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Reviews\ReviewListController::reviews
+* @see app/Http/Controllers/Reviews/ReviewListController.php:22
+* @route '/reviews'
+*/
+reviews.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: reviews.url(options),
+    method: 'get',
+})
+
+/**
+* @see \App\Http\Controllers\Reviews\ReviewListController::reviews
+* @see app/Http/Controllers/Reviews/ReviewListController.php:22
+* @route '/reviews'
+*/
+reviews.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: reviews.url(options),
     method: 'head',
 })
 

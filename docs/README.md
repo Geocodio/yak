@@ -19,7 +19,7 @@ Documentation for using and running Yak. These markdown files are the source. Th
 - **[Keys and logins](keys.md)**: share an API key or a login with one thread, from 1Password or by pasting it
 - **[yak CLI](cli.md)**: command and flag reference
 - **[Claude accounts](claude-accounts.md)**: add accounts, choose which one a thread uses, handle usage limits
-- **[Automations](automations.md)**: work that starts by itself at a time, on a call from another tool, or when a number looks wrong
+- **[Automations](automations.md)**: work that starts by itself at a time, on an event, on a call from another tool, or when a number looks wrong
 - **[Notifications](notifications.md)**: push notifications, Slack direct messages, email
 - **[PR Review](pr-review.md)**: let Yak review pull requests
 - **[Video walkthroughs](video-walkthroughs.md)**: recorded walkthroughs of UI, API, CLI and logic changes and the video theme

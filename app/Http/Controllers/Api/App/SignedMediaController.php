@@ -2,12 +2,12 @@
 
 namespace App\Http\Controllers\Api\App;
 
-use App\Channels\GitHub\AppService;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\TaskAttachmentController;
 use App\Http\Controllers\Tasks\PullRequestImageController;
 use App\Models\TaskAttachment;
 use App\Models\YakTask;
+use App\Services\Repositories\PullRequestImages;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -25,10 +25,10 @@ class SignedMediaController extends Controller
         return app(TaskAttachmentController::class)($request, TaskAttachment::query()->findOrFail($attachment));
     }
 
-    public function pullRequestImage(string $task, string $asset, AppService $github): Response
+    public function pullRequestImage(string $task, string $asset, PullRequestImages $images): Response
     {
         $run = YakTask::query()->where('public_id', $task)->firstOrFail();
 
-        return app(PullRequestImageController::class)($run, $asset, $github, isTimeBounded: true);
+        return app(PullRequestImageController::class)($run, $asset, $images, isTimeBounded: true);
     }
 }

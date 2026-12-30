@@ -231,7 +231,7 @@ wake.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Internal\PreviewAuthController::__invoke
-* @see app/Http/Controllers/Internal/PreviewAuthController.php:17
+* @see app/Http/Controllers/Internal/PreviewAuthController.php:21
 * @route '/internal/deployments/preview-auth'
 */
 export const previewAuth = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -246,7 +246,7 @@ previewAuth.definition = {
 
 /**
 * @see \App\Http\Controllers\Internal\PreviewAuthController::__invoke
-* @see app/Http/Controllers/Internal/PreviewAuthController.php:17
+* @see app/Http/Controllers/Internal/PreviewAuthController.php:21
 * @route '/internal/deployments/preview-auth'
 */
 previewAuth.url = (options?: RouteQueryOptions) => {
@@ -255,7 +255,7 @@ previewAuth.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Internal\PreviewAuthController::__invoke
-* @see app/Http/Controllers/Internal/PreviewAuthController.php:17
+* @see app/Http/Controllers/Internal/PreviewAuthController.php:21
 * @route '/internal/deployments/preview-auth'
 */
 previewAuth.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -265,7 +265,7 @@ previewAuth.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Internal\PreviewAuthController::__invoke
-* @see app/Http/Controllers/Internal/PreviewAuthController.php:17
+* @see app/Http/Controllers/Internal/PreviewAuthController.php:21
 * @route '/internal/deployments/preview-auth'
 */
 previewAuth.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({

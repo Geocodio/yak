@@ -178,7 +178,7 @@ export const SETTINGS_SECTIONS: SettingsNavSection[] = [
             {
                 slug: 'pr-reviews',
                 href: prReviews.url(),
-                label: 'PR reviews',
+                label: "Yak's comments",
                 icon: icon(MessageSquare),
                 description: 'The comments Yak left on pull requests, and how people reacted to them.',
                 keywords: ['comments', 'suggestions', 'reviewer'],

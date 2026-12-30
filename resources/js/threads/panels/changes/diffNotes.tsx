@@ -60,6 +60,8 @@ export function placeNotes(notes: CodeNote[], visible: VisibleLines): { covered:
 
 /** What the rows of a diff need to select lines and draw notes; absent when notes are not wanted. */
 export type DiffNoteUi = {
+    /** False on the review page: the rows have no pins, and a click anywhere on a line selects it. */
+    hasPins?: false;
     canAdd: boolean;
     isLayerOn: boolean;
     selection: { side: DiffSide; startLine: number; endLine: number } | null;
