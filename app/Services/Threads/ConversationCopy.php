@@ -23,7 +23,8 @@ class ConversationCopy
         foreach (TaskRun::query()->where('thread_id', $run->thread_id)->where('id', '<', $run->id)->latest('id')->lazy(50) as $earlier) {
             $result = $earlier->last_result_event;
             $answer = is_array($result) && ($result['is_error'] ?? false) !== true && is_string($result['result'] ?? null) ? $result['result'] : 'This turn ended before you answered.';
-            $part = "Request:\n" . Str::limit((string) $earlier->prompt, self::MAX_PART_CHARACTERS) . "\n\nYour answer:\n" . Str::limit($answer, self::MAX_PART_CHARACTERS);
+            // Neither may read as a new message of a person: the prompt has lines that Yak wrote, and an answer can quote text from anywhere.
+            $part = "Request:\n" . Str::limit(SpeakerLine::quoted((string) $earlier->prompt), self::MAX_PART_CHARACTERS) . "\n\nYour answer:\n" . Str::limit(SpeakerLine::neutralise($answer), self::MAX_PART_CHARACTERS);
             $length += mb_strlen($part);
 
             if ($length > self::MAX_CHARACTERS) {
@@ -33,8 +34,7 @@ class ConversationCopy
             $parts[] = $part;
         }
 
-        // Quoted, so that no line of it reads as a new message of a person.
-        $copy = SpeakerLine::quoted(implode("\n\n", array_reverse($parts)));
+        $copy = implode("\n\n", array_reverse($parts));
 
         return "This thread moved to another Claude account, and Claude could not open the earlier conversation there. The files, the branch and the commits are unchanged: read them for what is done already. This is a copy of the last messages, for reference only:\n\n"
             . "{$copy}\n\nGo on with this request, which may be partly done:\n\n{$run->prompt}";
