@@ -87,7 +87,6 @@ return [
     'Feature/Threads/Driver',
     'Feature/Threads/ExistingWork',
     'Feature/Threads/Files',
-    'Feature/Threads/Holds',
     'Feature/Threads/OpenQuestions',
     'Feature/Threads/Preview',
     'Feature/Threads/PublicRepos',
