@@ -232,6 +232,8 @@ it('opens a task for an unrelated job while fewer tasks than the cap are working
     tasksG3FailureGitHub();
     $working = tasksG3FixTask();
     CiFailureClaim::factory()->create(['job_name' => 'Security Audit', 'yak_task_id' => $working->id]);
+    // Two working tasks leave one place under the cap of three, so one wrongly counted task below fills it.
+    tasksG3FixTask();
     tasksG3FixTask(['pr_url' => 'https://github.com/acme/widgets/pull/1']);
     tasksG3FixTask(['repo' => 'other']);
     tasksG3FixTask(['source' => 'manual']);
