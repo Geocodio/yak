@@ -51,7 +51,7 @@ async function findSameFile<T extends { file: File }>(file: File, candidates: T[
     return null;
 }
 
-function hasFiles(event: DragEvent | globalThis.DragEvent): boolean {
+export function hasFiles(event: DragEvent | globalThis.DragEvent): boolean {
     return Array.from(event.dataTransfer?.types ?? []).includes('Files');
 }
 
@@ -64,6 +64,17 @@ function renamePastedImage(file: File): File {
     const extension = file.type.split('/')[1]?.replace('jpeg', 'jpg') ?? 'png';
 
     return new File([file], `pasted-image-${stamp}.${extension}`, { type: file.type, lastModified: file.lastModified });
+}
+
+/**
+ * The files of a paste that attach instead of pasting. Rich text from an
+ * office app also carries a picture of itself, so a clipboard with both
+ * HTML and plain text has none: its text is pasted.
+ */
+export function pastedFiles(clipboard: DataTransfer): File[] {
+    const isRichText = clipboard.types.includes('text/html') && clipboard.getData('text/plain').trim() !== '';
+
+    return isRichText ? [] : Array.from(clipboard.files).map(renamePastedImage);
 }
 
 /**
@@ -338,25 +349,17 @@ export function useAttachmentDraft({
 
     /**
      * Files on the clipboard (a screenshot, an image copied from a page, a
-     * file copied in Finder) attach instead of pasting. Rich text from an
-     * office app also carries a picture of itself, so a clipboard with
-     * both HTML and plain text pastes the text and ignores the image.
+     * file copied in Finder) attach instead of pasting.
      */
     const onPaste = (event: ClipboardEvent) => {
-        const files = Array.from(event.clipboardData.files);
+        const files = pastedFiles(event.clipboardData);
 
         if (!enabled || files.length === 0) {
             return;
         }
 
-        const isRichText = event.clipboardData.types.includes('text/html') && event.clipboardData.getData('text/plain').trim() !== '';
-
-        if (isRichText) {
-            return;
-        }
-
         event.preventDefault();
-        add(files.map(renamePastedImage));
+        add(files);
     };
 
     const dropzoneProps = {

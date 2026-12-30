@@ -28,6 +28,9 @@ class FakeDatasetSandbox extends DatasetSandbox
 
     public string $tail = '';
 
+    /** @var array<string, string> the logins that start() got */
+    public array $startedWith = [];
+
     /** Runs at the end of create(), as a change of the world while the sandbox is made. */
     public ?Closure $afterCreate = null;
 
@@ -50,8 +53,9 @@ class FakeDatasetSandbox extends DatasetSandbox
         return $config->isCommand() ? str_repeat('a', 40) : null;
     }
 
-    public function start(Dataset $dataset, DatasetConfig $config, array $versions): void
+    public function start(Dataset $dataset, DatasetConfig $config, DatasetSecrets $secrets, array $versions): void
     {
+        $this->startedWith = $secrets->environment();
         $this->record('start');
     }
 

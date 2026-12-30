@@ -23,6 +23,7 @@ use App\Services\Stacks\StackRules;
 use App\Services\Threads\Repos\RepositoryAccess;
 use App\Services\Threads\ThreadActions;
 use App\Services\Threads\ThreadPageRevision;
+use App\Services\Threads\ThreadRequesters;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -261,7 +262,7 @@ class ThreadPlans
             DB::transaction(function () use ($child, $part, $requester): void {
                 // A part that no person wrote works for nobody: it never gets the person of the turn or the owner instead.
                 $child->tasks()->update(['started_by_user_id' => $requester?->id, 'description' => $part->brief]);
-                $child->forceFill(['brief' => $part->brief, 'brief_files' => $part->files, 'asked_by_user_ids' => $part->asked_by_user_ids, 'title' => $part->title, 'title_source' => ThreadTitleSource::Typed, 'opens_pull_request' => true])->save();
+                $child->forceFill(['brief' => $part->brief, 'brief_files' => $part->files, 'asked_by_user_ids' => ThreadRequesters::withPeople($part->asked_by_user_ids, $requester?->id), 'title' => $part->title, 'title_source' => ThreadTitleSource::Typed, 'opens_pull_request' => true])->save();
                 $child->primaryRepository()->update(['merge_position' => $part->position, 'merge_reason' => $part->why]);
                 $part->forceFill(['child_thread_id' => $child->id, 'start_error' => null])->save();
             });

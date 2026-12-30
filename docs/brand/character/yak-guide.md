@@ -14,7 +14,7 @@ Do not put the full one in a corner of the screen where it watches people work. 
 In the product, also when it is the full one:
 
 - Its eyes stay under the fringe. It never looks at a person, waves or smiles. The sunglasses of the sign-in page and the shaved half of the yak that improves Yak are the only exceptions.
-- It moves only when something happened or when somebody points at it, and once. Then it stands still.
+- It moves only when something happened or when somebody points at it, and once. Then it stands still. The blow-dry goes on for as long as Yak is updating: there it is the loading indicator.
 - What people see many times a day tells them something, and takes less than half a second.
 
 ## Never redraw the yak
@@ -145,6 +145,7 @@ Do not use an image generator for the final drawing. It makes a slightly differe
 | --- | --- |
 | `yak.js` | The yak: drawing, joints, springs, moods and moves. No dependencies |
 | `variations.js` | Poses and things |
+| `blowDry.js` | The move of the `blow-dry` variation, for as long as Yak itself is updating. The card on open pages and the update page that Caddy serves both use it |
 | `draw.mjs` | Draws SVG files and checks the rules. Needs only Node |
 | `assets.mjs` | Draws every picture that the product uses, from this one drawing: icons, avatars, logos, share cards, the sign-in video, the sleeping loop, the artwork of the macOS and iOS apps, and `markArtwork.ts` |
 | `reference/` | The seven moods as they must look. The check compares against them |

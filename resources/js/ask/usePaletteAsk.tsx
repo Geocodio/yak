@@ -1,7 +1,8 @@
 import { Kbd, type CommandPaletteItem, type CommandPaletteSection } from '@geocodio/console-ui';
-import type { KeyboardEvent, ReactNode } from 'react';
+import type { ClipboardEvent, DragEvent, KeyboardEvent, ReactNode } from 'react';
+import { hasFiles, pastedFiles } from '@/components/attachments/useAttachmentDraft';
 import type { AskMessage } from '@/types/ask';
-import { ask, openConversation, startWork, useAsk } from './askStore';
+import { ask, fillComposer, openConversation, startWork, useAsk } from './askStore';
 import { askedBefore, paletteOrder, repositoryFrom, shortAnswer, type PaletteOrder } from './askText';
 import { flyText } from './motion';
 import { currentPage } from './page';
@@ -27,6 +28,10 @@ type PaletteAsk = {
     footer: ReactNode;
     /** Takes Cmd+Enter, which asks and opens the conversation. Says whether it did. */
     onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => boolean;
+    /** Files have no place in the one line of the palette, so they open the conversation. */
+    onPaste?: (event: ClipboardEvent) => void;
+    onDragOver?: (event: DragEvent) => void;
+    onDrop?: (event: DragEvent) => void;
 };
 
 const hint = (text: string): ReactNode => <span className="inline-block max-w-[9rem] truncate align-bottom sm:max-w-[17rem]">{text}</span>;
@@ -66,6 +71,13 @@ export function usePaletteAsk({ isOn, query, commandLabels, hasResults, isMac, i
         close();
         openConversation(id);
     };
+    const takeFiles = (event: ClipboardEvent | DragEvent, files: File[]) => {
+        if (files.length > 0) {
+            event.preventDefault();
+            close();
+            fillComposer(text, files);
+        }
+    };
     const quoted = (verb: string): ReactNode => <><strong className="font-semibold">{verb}</strong> <span className="text-muted">“{text}”</span></>;
     const askRow: CommandPaletteItem = { id: 'ask-yak', testId: 'palette-ask', label: quoted('Ask Yak'), onSelect: sendWith(() => ask(text, currentPage())) };
     const threadRow: CommandPaletteItem = {
@@ -98,6 +110,16 @@ export function usePaletteAsk({ isOn, query, commandLabels, hasResults, isMac, i
                 </p>
             </div>
         ),
+        onPaste: (event) => takeFiles(event, pastedFiles(event.clipboardData)),
+        onDragOver: (event) => {
+            if (hasFiles(event)) {
+                event.preventDefault();
+                // The page below marks everything but its own fields as no place to drop.
+                event.stopPropagation();
+                event.dataTransfer.dropEffect = 'copy';
+            }
+        },
+        onDrop: (event) => takeFiles(event, Array.from(event.dataTransfer.files)),
         onKeyDown: (event) => {
             if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey) || event.nativeEvent.isComposing) {
                 return false;

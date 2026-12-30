@@ -51,7 +51,10 @@ it('runs no setup script and no refresh command of an extra repo that counts as 
     $results = app(ExtraRepositorySetup::class)->setUpAll($thread, collect([$row]));
     $executed = collect($sandboxes->calls)->where('operation', 'exec')->count();
 
-    expect($results[0]->status)->toBe($status)->and($executed)->toBe($isPublic ? 2 : 3);
+    $inspection = collect($sandboxes->calls)->where('operation', 'exec')->values()[1]['arguments'];
+
+    expect($results[0]->status)->toBe($status)->and($executed)->toBe($isPublic ? 2 : 3)
+        ->and(str_contains(json_encode($inspection, JSON_UNESCAPED_SLASHES), 'cat .yak/config.yml'))->toBe(! $isPublic);
 })->with([
     'public extra' => [true, RepositorySetupStatus::Ready],
     'private extra' => [false, RepositorySetupStatus::Ready],
@@ -73,7 +76,8 @@ it('marks a research sub-thread listed on its own with the flag of its parent', 
 
     Thread::query()->withoutGlobalScopes()->whereKey($parent->id)->update(['has_public_repo_limits' => true]);
 
-    expect(ThreadList::rowFor($owner, $research)['isPublic'] ?? null)->toBeTrue();
+    expect(ThreadList::rowFor($owner, $research)['isPublic'] ?? null)->toBeTrue()
+        ->and(collect(ThreadList::rowFor($owner, $parent)['children'])->sole()['isPublic'])->toBeTrue();
 });
 
 it('does not tell a limited agent to leave workflow files alone', function (): void {

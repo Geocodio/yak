@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { closable, ownerWords, quietKinds, repoCounts, sortErrors } from './errorFixes.ts';
+import { NO_ERROR_FILTERS, closable, countErrors, filterErrors, ownerWords, quietKinds, reposOf, sortErrors, unclaimed } from './errorFixes.ts';
 
 const quiet = (id, kind, owner = null, repo = 'acme/web') => ({ id, title: id, repo, kind, at: null, owner });
 
@@ -16,10 +16,33 @@ test('the owner of an error is you, a teammate by first name, or nobody', () => 
     assert.equal(ownerWords(null), null);
 });
 
-test('a repository counts its open errors, not the ones that are fixed', () => {
-    const rows = [{ repo: 'acme/api', section: 'ready' }, { repo: 'acme/api', section: 'done' }];
+const row = (section, repo = 'acme/api', errorKind = 'alert', errorOwner = null) => ({ section, repo, errorKind, errorOwner });
+const errors = {
+    rows: [row('asks'), row('look', 'acme/api', 'check'), row('ready', 'acme/web'), row('done', 'acme/docs')],
+    quiet: [quiet('a', 'check'), quiet('b', 'alert', null, 'acme/old')],
+    quietCount: 5,
+};
 
-    assert.deepEqual(repoCounts({ rows, quiet: [quiet('a', 'check'), quiet('b', 'alert')], quietCount: 2 }), [{ repo: 'acme/web', count: 2 }, { repo: 'acme/api', count: 1 }]);
+test('only an error without an owner that a person must act on counts as unclaimed', () => {
+    const rows = [row('asks'), row('look'), row('ready'), row('working'), row('done'), row('asks', 'acme/api', 'alert', { name: 'Sam Lee', isYou: false }), { ...row('look'), snoozedUntil: '2026-03-02T09:00:00Z' }];
+
+    assert.deepEqual(unclaimed(rows).map(({ section }) => section), ['asks', 'look', 'ready']);
+});
+
+test('the filters narrow the errors together, and a section leaves the threads with nothing to merge out', () => {
+    const { rows, quiet: left, quietCount } = filterErrors(errors, { section: null, repo: 'acme/api', kind: 'check' });
+
+    assert.deepEqual([rows.map(({ section }) => section), left.length, quietCount], [['look'], 0, 0]);
+    assert.equal(filterErrors(errors, { ...NO_ERROR_FILTERS, section: 'asks' }).quiet.length, 0);
+    assert.equal(filterErrors(errors, NO_ERROR_FILTERS).quietCount, 5);
+});
+
+test('a repository counts its open work, unless a section is picked', () => {
+    assert.equal(countErrors(errors, NO_ERROR_FILTERS), 3);
+    assert.equal(countErrors(errors, { ...NO_ERROR_FILTERS, section: 'done' }), 1);
+    assert.equal(countErrors(errors, { ...NO_ERROR_FILTERS, section: 'nothing' }), 5);
+    assert.equal(countErrors(errors, { ...NO_ERROR_FILTERS, section: 'nothing', repo: 'acme/old' }), 1);
+    assert.deepEqual(reposOf(errors), ['acme/api', 'acme/web', 'acme/old']);
 });
 
 test('threads with nothing to merge are listed by what started them, and a teammate closes their own', () => {

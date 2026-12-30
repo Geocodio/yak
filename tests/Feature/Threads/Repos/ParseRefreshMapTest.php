@@ -2,15 +2,10 @@
 
 use App\Services\Threads\RefreshTriggers;
 
-test('a valid refresh map is returned', function () {
-    expect(app(RefreshTriggers::class)->parseRefreshMap("refresh:\n  composer.lock: composer install\n", 1))
-        ->toBe(['composer.lock' => 'composer install']);
-});
-
-test('invalid yaml gives an empty map', function () {
-    expect(app(RefreshTriggers::class)->parseRefreshMap("refresh: [unclosed\n  : :", 1))->toBe([]);
-});
-
-test('non string values give an empty map', function () {
-    expect(app(RefreshTriggers::class)->parseRefreshMap("refresh:\n  composer.lock:\n    - one\n", 1))->toBe([]);
-});
+test('reads the refresh map and ignores one it cannot use', function (string $yaml, array $map) {
+    expect(app(RefreshTriggers::class)->parseRefreshMap($yaml, 1))->toBe($map);
+})->with([
+    'valid' => ["refresh:\n  composer.lock: composer install\n", ['composer.lock' => 'composer install']],
+    'invalid yaml' => ["refresh: [unclosed\n  : :", []],
+    'a command that is not text' => ["refresh:\n  composer.lock:\n    - one\n", []],
+]);

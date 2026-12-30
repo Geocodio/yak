@@ -339,7 +339,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('repos/{repository}/settings/{section}', [RepositorySettingsController::class, 'show'])
         ->name('repos.settings.show')
         ->where('repository', '.+')
-        ->whereIn('section', ['review', 'previews', 'sandbox', 'accounts', 'danger']);
+        ->whereIn('section', ['review', 'previews', 'sandbox', 'dataset', 'accounts', 'danger']);
     Route::put('repos/{repository}/review-deep-settings', [PrReviewSettingsController::class, 'updateRepository'])
         ->name('repos.review-deep.update')
         ->middleware('can:manageRepository,repository')
@@ -482,6 +482,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('reviewers', [ReviewActionController::class, 'askForReview'])->name('ask');
         Route::post('merge', [ReviewActionController::class, 'merge'])->name('merge');
         Route::post('issue', [ReviewActionController::class, 'linkIssue'])->name('link-issue');
+        Route::delete('issue', [ReviewActionController::class, 'unlinkIssue'])->name('unlink-issue');
         Route::post('self-review', [ReviewActionController::class, 'approveOwn'])->name('self-review');
         Route::post('fixes', [ReviewActionController::class, 'askForFixes'])->name('fixes');
         Route::get('questions', [ReviewQuestionController::class, 'index'])->name('questions.index');
@@ -489,6 +490,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('app', [ReviewAppController::class, 'show'])->name('app.show');
         Route::post('app', [ReviewAppController::class, 'open'])->middleware('throttle:30,1')->name('app.open');
         Route::post('app/restart', [ReviewAppController::class, 'restart'])->middleware('throttle:10,1')->name('app.restart');
+        Route::get('app/output', [ReviewAppController::class, 'output'])->name('app.output');
         Route::get('app/frame', [ReviewAppController::class, 'frame'])->name('app.frame');
         Route::post('app/case', [ReviewAppController::class, 'choose'])->middleware('throttle:60,1')->name('app.choose');
         Route::post('app/cases', [ReviewAppController::class, 'request'])->middleware('throttle:10,1')->name('app.cases.store');
