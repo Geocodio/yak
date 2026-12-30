@@ -179,7 +179,7 @@ test('the group costs the same number of queries for 1 thread and for 5', functi
     };
     ownerlessWithPullRequest(automationThread(), 'passing');
     $one = $count();
-    collect(range(1, 19))->each(fn () => ownerlessWithPullRequest(automationThread(), 'passing'));
+    collect(range(1, 4))->each(fn () => ownerlessWithPullRequest(automationThread(), 'passing'));
 
     expect($count())->toBe($one);
 });
