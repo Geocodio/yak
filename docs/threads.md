@@ -233,7 +233,7 @@ The pill beside the thread title shows what the thread is doing. It shows nothin
 | Rebuild failed | A rebuild step failed | **Retry from this step** (see [Sandbox lifecycle and restore](#sandbox-lifecycle-and-restore)) |
 | Waiting for the account | The account is already running its most turns at once | Wait. You see your place in line |
 | Waiting for a sandbox | Every awake sandbox slot is in use, or you used your share | Wait. Yak starts the thread when a slot frees up |
-| Token problem | The account token was rejected or expired, the account hit its usage limit, or a credential was exposed | Read the card. The owner of the account replaces the secret, or you start a new thread on your own account |
+| Token problem | The account token was rejected or expired, the account hit its usage limit, or a credential was exposed | Read the card. The owner of the account replaces the secret, or you switch the thread to another account on the card (see [Switch the account of a thread](claude-accounts.md#switch-the-account-of-a-thread)) |
 | Stopped | The runaway guard stopped the turn | Select **Keep going** or send a message |
 
 ## The runaway guard
