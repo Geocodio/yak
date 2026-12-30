@@ -178,7 +178,8 @@ it('leaves no file that a thread may not have when the tokens cannot be changed 
 
     app(ThreadGitHubCredentials::class)->ensureFresh($thread);
 
-    expect($this->world->gh)->toBe([]);
+    expect($this->world->gh)->toBe([])
+        ->and($this->world->git)->toBe($author === null ? [] : ['box' => 'write-stale']);
 })->with([
     'a person without a linked account' => [function (Thread $thread): void {}, 'thread'],
     'private access lost' => [function (Thread $thread): void {
