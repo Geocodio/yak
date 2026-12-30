@@ -81,6 +81,7 @@ use Illuminate\Support\Str;
  *     isClosed: bool,
  *     canSendAsPerson: bool,
  *     connectGitHubUrl: string,
+ *     reviewPageUrl: string,
  *     headline: FeedbackHeadline,
  *     people: list<FeedbackPerson>,
  *     items: list<FeedbackItem>,
@@ -135,7 +136,8 @@ final class ThreadFeedbackData
             'isClosed' => $isClosed,
             'canSendAsPerson' => $viewer?->github_access_token !== null,
             'connectGitHubUrl' => GitHubAccountController::connectUrl(route('threads.show', $page, false)),
-            'headline' => self::headline($people, $items, $status, $isClosed, $row),
+            'reviewPageUrl' => route('reviews.show', [$held->repo, $held->pull_request_number], false),
+            'headline' => self::headline($people, $items, $status, $isClosed, $row, $held->feedback_synced_at !== null),
             'people' => $people,
             'items' => $items,
             'events' => self::events($subjects, $items, $reviews, $people, $url),
@@ -183,14 +185,14 @@ final class ThreadFeedbackData
             'line' => $subject['line'],
             'url' => $subject['url'],
             'at' => $subject['at']?->toIso8601String(),
-            'sentence' => ThreadReviewsData::sentence($subject['body']),
+            'sentence' => self::sentence($subject['body']),
             'html' => self::html($subject['body']),
             'textHash' => TeammateFeedback::textHash($subject['body']),
             'code' => $subject['row'] instanceof PrTeammateReviewThread ? self::code($subject['row']) : [],
             'talk' => self::talk($subject, $authors, $answers, $deciders),
             'reply' => ! $isWaitingReply || $last === null ? null : [
                 'body' => (string) $last->reply_body,
-                'isFromYak' => $last->reply_decided_by_user_id === null && $last->status !== 'wont_fix',
+                'isFromYak' => $last->reply_decided_by_user_id === null && ! ($last->status === 'wont_fix' && $last->requested_by_user_id !== null),
                 'error' => $state === 'not_posted' ? ($last->reply_error ?? PostReviewReplyJob::NO_ANSWER) : null,
                 'needsGitHub' => $last->reply_status === 'ready' && $last->reply_error !== null,
             ],
@@ -335,7 +337,7 @@ final class ThreadFeedbackData
      * @param  ReviewRow  $row
      * @return FeedbackHeadline
      */
-    private static function headline(array $people, array $items, array $status, bool $isClosed, array $row): array
+    private static function headline(array $people, array $items, array $status, bool $isClosed, array $row, bool $isRead): array
     {
         $all = collect($items);
         $make = function (string $kind, array $authors = [], ?string $itemKey = null, ?string $at = null, ?Collection $of = null) use ($all): array {
@@ -365,7 +367,7 @@ final class ThreadFeedbackData
         }
 
         // Somebody who asked for changes holds the merge back, and what is left to do about that is said below.
-        if ($status['tone'] === 'you' && $status['key'] !== 'reply') {
+        if (($status['tone'] === 'you' && $status['key'] !== 'reply') || $status['hasOpenQuestion']) {
             return $make('status');
         }
 
@@ -397,7 +399,8 @@ final class ThreadFeedbackData
             return $make('approved', array_column($approved, 'author'));
         }
 
-        return $make($people === [] && $row['teammates'] === [] && $status['people']['canAssign'] ? 'nobody' : 'status');
+        // Before GitHub answered once, nobody knows whether somebody looked.
+        return $make($isRead && $people === [] && $row['teammates'] === [] && $status['people']['canAssign'] ? 'nobody' : 'status');
     }
 
     /**
@@ -544,6 +547,17 @@ final class ThreadFeedbackData
         $bare = fn (string $value): string => strtolower((string) preg_replace('/\[bot\]$/', '', $value));
 
         return $bare($login) === $bare((string) config('yak.channels.github.app_bot_login'));
+    }
+
+    /**
+     * The first sentence, with the words of a link or a picture in the place of its Markdown.
+     */
+    private static function sentence(string $body): string
+    {
+        $text = (string) preg_replace('/<!--.*?(-->|$)/s', '', $body);
+        $text = (string) preg_replace_callback('/(!?)\[([^\]]*)\]\([^)]*\)/', fn (array $link): string => $link[2] !== '' ? $link[2] : ($link[1] === '' ? '' : 'Picture'), $text);
+
+        return ThreadReviewsData::sentence($text);
     }
 
     /**

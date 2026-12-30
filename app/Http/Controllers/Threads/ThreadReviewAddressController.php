@@ -180,6 +180,8 @@ class ThreadReviewAddressController extends Controller
 
         $person = $this->person();
         $asComment = $request->boolean('as_comment');
+        // From here on nobody changes the text that this person sends.
+        $item->update(['reply_status' => 'posting', 'reply_error' => null]);
         ActionRuns::startAndDispatch($thread, PostReviewReplyJob::kind($item->id), $person, fn (ActionRun $run) => PostReviewReplyJob::dispatch($run->id, $item->id, $person->id, $asComment));
 
         return back();

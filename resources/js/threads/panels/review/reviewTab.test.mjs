@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { actionOf, excerptFromPatch, focusOf, groupsOf, hasBar, itemOf, itemView, keepFixing, nextOpenStep, notFixedItems, notFixedReason, pressed, tabBadgeOf } from './reviewTab.ts';
+import { actionOf, excerptFromPatch, focusOf, groupsOf, hasBar, itemOf, itemView, keepFixing, nextOpenStep, notFixedItems, notFixedReason, pressed } from './reviewTab.ts';
 
 const item = (key, state, extra = {}) => ({ key, state, request: null, choice: null, reply: null, sha: null, stepId: null, question: null, tries: [], earlierKeys: [], foundIn: { kind: 'round', round: 1 }, ...extra });
 const status = (key, tone, extra = {}) => ({ key, tone, at: null, reason: null, blockers: [], hasOpenQuestion: false, stop: null, ...extra, counts: { done: 0, total: 0, questions: 0, stuck: 0, replies: 0, toFix: 0, newCommits: 0, round: 1, retries: 0, asked: 0, ...extra.counts } });
@@ -140,13 +140,6 @@ test('a thread that does not own the pull request can merge it, but not steer it
     assert.equal(action(status('ready', 'good')).kind, 'merge');
 });
 
-test('what waits in another thread gives this one no badge', () => {
-    const asking = (reason) => view(status('needs_you', 'you', { reason, counts: { questions: 1 } }));
-
-    assert.deepEqual(tabBadgeOf([asking(null)]), { kind: 'count', count: 1 });
-    assert.equal(tabBadgeOf([asking('In another thread')]), null);
-});
-
 test('Continue waits for the usage limit to reset', () => {
     assert.equal(actionOf(view(status('paused', 'you', { at: '2026-03-02T10:00:00Z' })), NOW).isDisabled, true);
     assert.equal(actionOf(view(status('paused', 'you', { at: '2026-03-02T09:00:00Z' })), NOW).isDisabled, false);
@@ -158,10 +151,6 @@ test('on a thread with several pull requests the one that needs the person leads
 
     assert.equal(focusOf([working, asking]), asking);
     assert.equal(focusOf([]), null);
-    assert.deepEqual(tabBadgeOf([working, asking]), { kind: 'count', count: 2 });
-    assert.deepEqual(tabBadgeOf([view(status('failed', 'you'))]), { kind: 'alert' });
-    assert.deepEqual(tabBadgeOf([view(status('ready', 'good'))]), { kind: 'ready' });
-    assert.equal(tabBadgeOf([working]), null);
 });
 
 test('a merged pull request and one without reviews have no bar', () => {

@@ -453,7 +453,7 @@
         },
         "thread": {
             "id": "dream012",
-            "name": "quod-dicta-velit",
+            "name": "at-quia",
             "title": "Dark invoices",
             "repo": "workspace",
             "kind": "general",
@@ -1314,7 +1314,7 @@
                     "verdict": "Looks good",
                     "verdictTone": "ok",
                     "summaryHtml": "<p>Looks good.</p>\n",
-                    "githubUrl": "https://github.com/acme/widgets/pull/41#pullrequestreview-5493844",
+                    "githubUrl": "https://github.com/acme/widgets/pull/41#pullrequestreview-5889446",
                     "totalFindings": 0,
                     "mustFix": 0,
                     "findings": [],
@@ -1338,7 +1338,7 @@
                     "verdict": "Looks good",
                     "verdictTone": "ok",
                     "summaryHtml": "<p>Looks good.</p>\n",
-                    "githubUrl": "https://github.com/acme/widgets/pull/42#pullrequestreview-1362400",
+                    "githubUrl": "https://github.com/acme/widgets/pull/42#pullrequestreview-4845140",
                     "totalFindings": 0,
                     "mustFix": 0,
                     "findings": [],
@@ -1362,7 +1362,7 @@
                     "verdict": "Looks good",
                     "verdictTone": "ok",
                     "summaryHtml": "<p>Looks good.</p>\n",
-                    "githubUrl": "https://github.com/acme/widgets/pull/43#pullrequestreview-5732166",
+                    "githubUrl": "https://github.com/acme/widgets/pull/43#pullrequestreview-7652912",
                     "totalFindings": 0,
                     "mustFix": 0,
                     "findings": [],
@@ -1427,7 +1427,7 @@
                                 "proved": 0,
                                 "withdrawn": 0
                             },
-                            "githubUrl": "https://github.com/acme/widgets/pull/41#pullrequestreview-5493844"
+                            "githubUrl": "https://github.com/acme/widgets/pull/41#pullrequestreview-5889446"
                         }
                     ],
                     "commits": [],
@@ -1465,6 +1465,26 @@
                         },
                         "hasOpenQuestion": false,
                         "stop": null
+                    },
+                    "feedback": {
+                        "load": "loading",
+                        "syncedAt": null,
+                        "isClosed": false,
+                        "canSendAsPerson": true,
+                        "connectGitHubUrl": "/settings/github/connect?return=%2Fthreads%2Fdream012",
+                        "reviewPageUrl": "/reviews/acme/app/41",
+                        "headline": {
+                            "kind": "status",
+                            "people": [],
+                            "itemKey": null,
+                            "count": 0,
+                            "fixed": 0,
+                            "answered": 0,
+                            "at": null
+                        },
+                        "people": [],
+                        "items": [],
+                        "events": []
                     }
                 },
                 {
@@ -1493,7 +1513,7 @@
                                 "proved": 0,
                                 "withdrawn": 0
                             },
-                            "githubUrl": "https://github.com/acme/widgets/pull/42#pullrequestreview-1362400"
+                            "githubUrl": "https://github.com/acme/widgets/pull/42#pullrequestreview-4845140"
                         }
                     ],
                     "commits": [],
@@ -1531,6 +1551,26 @@
                         },
                         "hasOpenQuestion": false,
                         "stop": null
+                    },
+                    "feedback": {
+                        "load": "loading",
+                        "syncedAt": null,
+                        "isClosed": false,
+                        "canSendAsPerson": true,
+                        "connectGitHubUrl": "/settings/github/connect?return=%2Fthreads%2Fdream012",
+                        "reviewPageUrl": "/reviews/acme/app/42",
+                        "headline": {
+                            "kind": "status",
+                            "people": [],
+                            "itemKey": null,
+                            "count": 0,
+                            "fixed": 0,
+                            "answered": 0,
+                            "at": null
+                        },
+                        "people": [],
+                        "items": [],
+                        "events": []
                     }
                 },
                 {
@@ -1559,7 +1599,7 @@
                                 "proved": 0,
                                 "withdrawn": 0
                             },
-                            "githubUrl": "https://github.com/acme/widgets/pull/43#pullrequestreview-5732166"
+                            "githubUrl": "https://github.com/acme/widgets/pull/43#pullrequestreview-7652912"
                         }
                     ],
                     "commits": [],
@@ -1597,6 +1637,26 @@
                         },
                         "hasOpenQuestion": false,
                         "stop": null
+                    },
+                    "feedback": {
+                        "load": "loading",
+                        "syncedAt": null,
+                        "isClosed": false,
+                        "canSendAsPerson": true,
+                        "connectGitHubUrl": "/settings/github/connect?return=%2Fthreads%2Fdream012",
+                        "reviewPageUrl": "/reviews/acme/app/43",
+                        "headline": {
+                            "kind": "status",
+                            "people": [],
+                            "itemKey": null,
+                            "count": 0,
+                            "fixed": 0,
+                            "answered": 0,
+                            "at": null
+                        },
+                        "people": [],
+                        "items": [],
+                        "events": []
                     }
                 }
             ],
@@ -1653,7 +1713,7 @@
         "openLog": null
     },
     "url": "/threads/dream012",
-    "version": "7b0b2884ec67c6cfdde63839555e74fe",
+    "version": "15864db1aa5620dcab50241b00c532d0",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1815,6 +1875,8 @@
             "pullRequest": null,
             "deployment": null,
             "account": null,
+            "accountOptions": null,
+            "finishingAccount": null,
             "model": "sonnet",
             "effort": null,
             "startedBy": {

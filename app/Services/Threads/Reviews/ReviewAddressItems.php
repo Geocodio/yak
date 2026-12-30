@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadReviews;
 use App\Services\Threads\ThreadTurns;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -285,7 +286,12 @@ class ReviewAddressItems
             throw new ThreadActionRefused(ThreadActionRefused::REVIEW_ADDRESS, "The reply on {$key} is already posted.", [], 422);
         }
 
-        $item->update(['reply_body' => Str::limit($body, 4000), 'reply_status' => 'ready', 'reply_error' => null]);
+        // The status decides in the same write, so a text that a person just sent is never swapped for another one.
+        if (ReviewAddressItem::query()->whereKey($item->id)->where(fn (Builder $query) => $query->whereNull('reply_status')->orWhereNotIn('reply_status', ['posting', 'posted']))->update(['reply_body' => Str::limit($body, 4000), 'reply_status' => 'ready', 'reply_error' => null]) === 0) {
+            throw new ThreadActionRefused(ThreadActionRefused::REVIEW_ADDRESS, "The reply on {$key} is on its way already.", [], 422);
+        }
+
+        $item->refresh();
         ThreadPageRevision::bump($thread->id);
 
         return $item;
@@ -494,7 +500,9 @@ class ReviewAddressItems
             throw self::refused('The comment changed. Read it again before Yak works on it.');
         }
 
-        return $subject['body'];
+        $text = TeammateFeedback::shownText($subject['body']);
+
+        return $text === '' ? throw self::refused('There is no text to read in this comment.') : $text;
     }
 
     private static function refused(string $sentence): ThreadActionRefused
@@ -550,7 +558,7 @@ class ReviewAddressItems
                 'isSuggestion' => false,
                 'file' => $subject['file'],
                 'line' => $subject['line'],
-                'summary' => self::firstLine($subject['body']),
+                'summary' => TeammateFeedback::summary($subject),
                 'body' => TeammateFeedback::textForYak($subject),
                 'author' => $subject['author'],
                 'commentAuthors' => array_values(array_unique([$subject['author'], ...array_column(TeammateFeedback::permittedComments($subject), 'author')])),

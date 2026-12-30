@@ -194,7 +194,7 @@ class FeedbackActions
             'author_login' => $subject['author'],
             'file_path' => $subject['file'],
             'line_number' => $subject['line'],
-            'summary' => Str::limit(ReviewAddressItems::firstLine($subject['body']), 290),
+            'summary' => Str::limit(TeammateFeedback::summary($subject), 290),
             ...$attributes,
         ]);
     }

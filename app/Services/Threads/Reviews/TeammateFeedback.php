@@ -9,6 +9,7 @@ use App\Models\PrTeammateReview;
 use App\Models\PrTeammateReviewThread;
 use App\Models\Repository;
 use App\Models\ReviewAddressItem;
+use App\Support\Markdown;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -147,6 +148,27 @@ class TeammateFeedback
     public static function permittedComments(array $subject): array
     {
         return array_values(array_filter($subject['comments'], fn (array $comment): bool => $comment['isPermitted']));
+    }
+
+    /**
+     * The words a person sees of a comment. HTML comments, tags and link targets do not show on the page, so they are left
+     * out here as well: a press of a person releases what they read and nothing behind it.
+     */
+    public static function shownText(string $body): string
+    {
+        return trim(html_entity_decode(strip_tags(Markdown::toHtml($body)), ENT_QUOTES | ENT_HTML5));
+    }
+
+    /**
+     * The first sentence of a comment in Yak's lists. What somebody from outside wrote gives only the released text.
+     *
+     * @param  FeedbackSubject  $subject
+     */
+    public static function summary(array $subject): string
+    {
+        $text = $subject['isPermitted'] ? $subject['body'] : $subject['last']?->released_text;
+
+        return ReviewAddressItems::firstLine($text ?? self::shownText($subject['body']));
     }
 
     /**

@@ -11,11 +11,11 @@ test.describe('the Reviews group of the Overview', () => {
         await expect(page.getByTestId('review-teammate-priya-shah')).toContainText('changes requested');
         await expect(page.getByTestId('overview-reviews').getByRole('button', { name: /Address|Retry/ })).toHaveCount(0);
         await expect(page.getByTestId('thread-header-pr-review')).toHaveText('Reviewing');
-        await expect(page.getByTestId('thread-state-line-thread01')).toHaveText('#214, ready for your review');
+        await expect(page.getByTestId('thread-state-line-thread01')).toHaveText('#214, Yak checks the fixes');
 
         await line.click();
         await expect(page.getByTestId('review-tab')).toBeVisible();
-        await expect(page.getByTestId('review-status-title')).toHaveText('Reviewing');
+        await expect(page.getByTestId('review-voice-yak')).toHaveText('Reviewing');
     });
 
     test('shows one line for each of several pull requests', async ({ yak, page }) => {
@@ -101,7 +101,7 @@ test.describe('the review status in the header', () => {
             await yak.open(`thread/reviews/${name}`);
             const review = page.getByTestId('thread-dock-toggle-review');
 
-            await expect(review.getByText('Review')).toBeVisible();
+            await expect(review.getByText('Feedback')).toBeVisible();
             await expect.poll(async () => ((await review.boundingBox())?.y ?? 0) - ((await page.getByTestId('thread-title').boundingBox())?.y ?? 0)).toBeLessThan(24);
         });
     }

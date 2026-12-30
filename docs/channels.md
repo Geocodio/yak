@@ -143,6 +143,7 @@ The GitHub App subscribes to:
 - `pull_request.synchronize`: refreshes the branch preview and re-runs the `yak / config` check. It does not trigger a review
 - `pull_request.review_requested`: re-requesting review from the Yak bot triggers an incremental PR review
 - `issue_comment.created`: `/yak` comments on an issue or an open PR (see [Issues](#issues) and [Follow-ups](#follow-ups) below)
+- `issue_comment.created` / `edited` / `deleted` on a pull request of a thread: what people say there shows in the thread's **Feedback** tab (see [The review in a thread](pr-review.md#the-review-in-a-thread))
 - `pull_request_review.submitted`: review feedback on Yak's PRs, and `/yak` summons in reviews and inline comments on any PR (see [Follow-ups](#follow-ups) below)
 - `pull_request_review_comment.created`: `/yak` follow-up replies on an inline review comment (the file, line, and diff hunk are passed to Yak as context)
 - `pull_request_review_thread.resolved` / `unresolved`: keeps the count of open review threads on a pull request current. Existing installs must enable **Pull request review thread** in the GitHub App's event subscriptions, or resolving a thread on GitHub does not update Yak. Pull requests that were already open get their teammates' reviews synced automatically: the deploy's migrations run `php artisan yak:sync-teammate-reviews` once. Run it again by hand to resync

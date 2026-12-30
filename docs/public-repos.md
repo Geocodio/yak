@@ -21,6 +21,7 @@ A thread in a public repo:
 - cannot add a repo, start work in another repo or propose automations
 - gets a pull request that Yak builds without the thread link, the channel or ticket, the dashboard links, links to private pull requests, or any person's name except a GitHub login. The branch is named from a public id, not from a ticket. The text the agent writes is only guided by instructions to keep private facts out, so a person reads it
 - gets commits with the name and GitHub noreply address of the person Yak works for, as when they commit on their own computer
+- keeps what people from outside write away from Claude until a person who may start Yak presses **Let Yak fix it** on it
 - answers review comments with a fixed text ("Fixed in 1a2b3c4.", "Not fixing this."). Yak fixes review feedback by itself there too, but what the agent writes about a fix stays in the thread
 
 Reviews, setup and previews of a public repo get the same limited sandbox, with a git token that only reads. Setup runs `.yak/setup.sh` without build credentials, and a template that was built before the repo counted as public is destroyed and set up again before any thread or preview uses it. A preview that waits for that ends with a message; start it again when setup is done. A preview that was already running when a repo was public before this version is not ended; a person removes it.

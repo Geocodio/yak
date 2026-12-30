@@ -234,6 +234,7 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
                                             {line === null ? null : <span className="text-faint" aria-hidden>·</span>}
                                         </span>
                                     )}
+                                    {row.statePerson !== undefined && line !== null && line.text === row.stateLine && !claim.hasFailed && <span className="mr-1 self-center" data-testid={`thread-state-person-${row.id}`}><PersonAvatar name={row.statePerson.name} avatarUrl={row.statePerson.avatarUrl} size={16} /></span>}
                                     {claim.hasFailed ? (
                                         <span className="truncate text-fail" role="alert">Could not claim</span>
                                     ) : line === null ? null : (

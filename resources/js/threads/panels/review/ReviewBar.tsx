@@ -8,6 +8,7 @@ import { AssignReviewer } from './AssignReviewer';
 import { MergeAllBar } from './MergeAllBar';
 import { ReviewWaitTip } from './ReviewWaitTip';
 import { FailedChecks, FixAnywayButton, KeepFixingButton, STATUS_SURFACE, StatusButton, statusWords } from './ReviewStatusParts';
+import { waitingHeadline } from './feedback/feedbackWords';
 import { ErrorLine, Sentence } from './ReviewParts';
 import { useItemActions } from './useReviewActions';
 import { fixAnyway, focusOf, hasBar, keepFixing, notFixedItems, notFixedReason, questionOf, viewsOf } from './reviewTab';
@@ -36,15 +37,16 @@ export function ReviewBar({ threadId, reviews, onOpenReview, canDrive = true, me
     }
 
     // What waits for the person stays in sight beside it; the rest is in the list of the menu.
-    if (mergeAll !== false && view.status.tone !== 'you') {
+    if (mergeAll !== false && view.status.tone !== 'you' && waitingHeadline(view) === null) {
         return mergeAll;
     }
 
     const { number, repo } = view.review.pullRequest;
-    const isMergeOnCard = view.status.key === 'ready' && isCardInView;
-    const canAssign = view.status.key === 'ready' && view.status.people.canAssign && canDrive;
+    const waiting = waitingHeadline(view);
+    const isMergeOnCard = waiting === null && view.status.key === 'ready' && isCardInView;
+    const canAssign = waiting === null && view.status.key === 'ready' && view.status.people.canAssign && canDrive;
     const isFolded = isMergeOnCard && !canAssign;
-    const { title, detail } = isMergeOnCard && canAssign ? { title: 'No reviewer assigned', detail: 'Review is optional here' } : statusWords(view.status);
+    const { title, detail } = waiting !== null ? { title: waiting.title, detail: waiting.sub } : isMergeOnCard && canAssign ? { title: 'No reviewer assigned', detail: 'Review is optional here' } : statusWords(view.status);
     const notFixed = items.withPresses(notFixedItems(view)).filter((item) => item.request === null && item.state !== 'wont_fix');
     // Findings that Yak could not fix are decided one by one, so there is no button for all of them.
     const isDecidedPerItem = view.status.stop?.reason === 'returned' && notFixedItems(view).length > 0;
@@ -54,14 +56,14 @@ export function ReviewBar({ threadId, reviews, onOpenReview, canDrive = true, me
     const rounds = question === undefined && notFixed.length > 0 && view.status.counts.questions === 0 && view.status.stop?.reason === 'rounds' ? view.status.stop.rounds : null;
     const line = question ?? (rounds === null ? detail : null);
     // The button to the fix and the one beside it go below the words where the bar is narrow.
-    const hasTwoButtons = canDrive && fixAnyway(view) !== null;
+    const hasTwoButtons = canDrive && waiting === null && fixAnyway(view) !== null;
     const open = (key: string) => onOpenReview({ number, repo }, key);
 
     return (
         <>
         {mergeAll}
         <div className={cn('@container review-bar-fold', isFolded && 'is-folded')} inert={isFolded} data-testid="review-bar-fold">
-            <section className={cn('min-h-0 overflow-hidden rounded-card border border-hair-strong transition-colors duration-300 motion-reduce:transition-none', STATUS_SURFACE[isMergeOnCard ? 'idle' : view.status.tone])} aria-label={`Review of #${number}`} data-testid="review-bar" data-status={view.status.key}>
+            <section className={cn('min-h-0 overflow-hidden rounded-card border border-hair-strong transition-colors duration-300 motion-reduce:transition-none', STATUS_SURFACE[isMergeOnCard ? 'idle' : (waiting?.tone ?? view.status.tone)])} aria-label={`Review of #${number}`} data-testid="review-bar" data-status={view.status.key}>
                 <div className={cn('flex min-h-12 items-center gap-x-3 pr-2.5 pl-3 max-sm:min-h-14', hasTwoButtons && 'flex-wrap justify-end')}>
                     <div className={cn('min-w-0 flex-1 py-2.5 text-[13.5px] leading-5 text-body', hasTwoButtons && 'basis-64')}>
                         <p className="m-0 font-semibold" role="status">
@@ -69,12 +71,13 @@ export function ReviewBar({ threadId, reviews, onOpenReview, canDrive = true, me
                             {rounds !== null && <span className="font-normal text-muted" data-testid="review-bar-rounds"> after {rounds} {rounds === 1 ? 'round' : 'rounds'}</span>}
                             {views.length > 1 && <span className="font-normal text-muted"> · #{number}</span>}
                         </p>
-                        {refusal !== null ? <p role="alert" className="m-0 text-[12.5px] leading-[18px] text-fail" data-testid="review-bar-refusal">{refusal}</p> : line === null ? <FailedChecks view={view} testId="review-bar-detail" /> : <p className="m-0 line-clamp-2 text-[12.5px] leading-[18px] text-muted" data-testid="review-bar-detail">{question === undefined ? line : <Sentence text={question} />}<ReviewWaitTip status={view.status} /></p>}
+                        {refusal !== null ? <p role="alert" className="m-0 text-[12.5px] leading-[18px] text-fail" data-testid="review-bar-refusal">{refusal}</p> : line === null ? <FailedChecks view={view} testId="review-bar-detail" /> : <p className="m-0 line-clamp-2 text-[12.5px] leading-[18px] text-muted" data-testid="review-bar-detail">{question === undefined ? line : <Sentence text={question} />}{waiting === null && <ReviewWaitTip status={view.status} />}</p>}
                     </div>
                     {canAssign && <AssignReviewer view={view} place="review-bar-assign" label="Assign reviewer" variant={isMergeOnCard ? 'secondary' : 'tertiary'} className="shrink-0 max-sm:h-11" />}
                     {canDrive && !isDecidedPerItem && <KeepFixingButton threadId={threadId} view={view} variant="tertiary" onRefusal={setRefusal} testId="review-bar-keep-fixing" className="-mr-1.5 shrink-0 max-sm:h-11" />}
-                    {canDrive && <FixAnywayButton view={view} testId="review-bar-fix-anyway" className="-mr-1.5 mb-2.5 shrink-0 max-sm:h-11 @min-[30rem]:mb-0" />}
-                    {canDrive && !isMergeOnCard && !(isDecidedPerItem && question === undefined) && <StatusButton threadId={threadId} view={view} isPrimary={view.status.key === 'ready'} onSelect={open} onRefusal={setRefusal} testId="review-bar-action" className={cn('shrink-0 max-sm:h-11', hasTwoButtons && 'mb-2.5 @min-[30rem]:mb-0')} />}
+                    {hasTwoButtons && <FixAnywayButton view={view} testId="review-bar-fix-anyway" className="-mr-1.5 mb-2.5 shrink-0 max-sm:h-11 @min-[30rem]:mb-0" />}
+                    {canDrive && waiting !== null && <Button variant="primary" className="shrink-0 max-sm:h-11" onClick={() => open(waiting.itemKey)} data-testid="review-bar-action">{waiting.button}</Button>}
+                    {canDrive && waiting === null && !isMergeOnCard && !(isDecidedPerItem && question === undefined) && <StatusButton threadId={threadId} view={view} isPrimary={view.status.key === 'ready'} onSelect={open} onRefusal={setRefusal} testId="review-bar-action" className={cn('shrink-0 max-sm:h-11', hasTwoButtons && 'mb-2.5 @min-[30rem]:mb-0')} />}
                 </div>
                 {notFixed.length > 0 && (
                     <ul className="m-0 list-none border-t border-hair px-3 py-1.5" aria-label="Not fixed" data-testid="review-bar-not-fixed">

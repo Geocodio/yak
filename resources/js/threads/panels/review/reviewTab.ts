@@ -31,26 +31,6 @@ export function focusOf(views: ReviewView[]): ReviewView | null {
     return [...views].sort((a, b) => rankOf(a) - rankOf(b))[0] ?? null;
 }
 
-/** How many questions, failed fixes and replies wait for the person in this thread, over every pull request. */
-export function needsCount(views: ReviewView[]): number {
-    return views.reduce((sum, { status }) => sum + (status.tone === 'idle' || isElsewhere(status) ? 0 : status.counts.questions + status.counts.stuck + status.counts.replies), 0);
-}
-
-/** The dock tab's badge: how much waits for the person, or a check when every pull request is ready. */
-export function tabBadgeOf(views: ReviewView[]): { kind: 'count'; count: number } | { kind: 'ready' } | { kind: 'alert' } | null {
-    const count = needsCount(views);
-
-    if (count > 0) {
-        return { kind: 'count', count };
-    }
-
-    if (views.some((view) => view.status.tone === 'you' && !isElsewhere(view.status))) {
-        return { kind: 'alert' };
-    }
-
-    return views.length > 0 && views.every((view) => view.status.key === 'ready') ? { kind: 'ready' } : null;
-}
-
 export type ItemGroup = 'questions' | 'needs_you' | 'progress' | 'choices' | 'done';
 
 /** The one mark in an item row's icon column. */

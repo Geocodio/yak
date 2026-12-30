@@ -113,14 +113,16 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
 
     const app = useReviewApp({ repoSlug: repository.slug, number, userId, isOn: hasRunningCopy });
     // Null until the person picks a tab: the page opens on the app, and on the files once Yak knows that there is no app.
-    const [pickedTab, setTab] = useState<Tab | null>(isPhone ? 'about' : hasRunningCopy ? null : 'files');
+    // A link from a thread names the line that somebody commented on.
+    const [linked] = useState(() => linkedLine(window.location.search));
+    const [pickedTab, setTab] = useState<Tab | null>(linked !== null ? 'files' : isPhone ? 'about' : hasRunningCopy ? null : 'files');
     const openingTab: RightTab = hasRunningCopy && !isWithoutApp(app.state) ? 'app' : 'files';
     const tab = pickedTab ?? openingTab;
     const [aboutTab, setAboutTab] = useState<string | null>(null);
     const [full, setFull] = useState<'about' | 'files' | null>(null);
     const [spot, setSpot] = useState<Spot | null>(null);
     const [areCommentsShown, setAreCommentsShown] = useState(true);
-    const [target, setTarget] = useState<{ path: string; line: number | null; key: number } | null>(null);
+    const [target, setTarget] = useState<{ path: string; line: number | null; key: number } | null>(linked);
     const [shownText, setShownText] = useState<ShownText | null>(null);
     const [isFinishOpen, setIsFinishOpen] = useState(false);
     const [isAskOpen, setIsAskOpen] = useState(false);
@@ -471,6 +473,15 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
         </QuestionsProvider>
         </ReviewProvider>
     );
+}
+
+/** The file and line in the address, such as `?file=app/Export.php&line=42`. */
+function linkedLine(search: string): { path: string; line: number | null; key: number } | null {
+    const query = new URLSearchParams(search);
+    const path = query.get('file');
+    const line = Number(query.get('line'));
+
+    return path === null || path === '' ? null : { path, line: Number.isInteger(line) && line > 0 ? line : null, key: 0 };
 }
 
 const NO_FINDINGS: never[] = [];
