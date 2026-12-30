@@ -13,6 +13,9 @@ use Illuminate\Support\Facades\Process;
  */
 class ShellSandboxManager extends FakeSandboxManager
 {
+    /** A login shell reads the profiles of the machine that runs the tests, which can cost more than the command. */
+    public bool $usesLoginShell = true;
+
     private ?string $failingText = null;
 
     /** A shell command that contains this text runs and then reports a failure. */
@@ -29,7 +32,7 @@ class ShellSandboxManager extends FakeSandboxManager
             return $recorded;
         }
 
-        $result = ($stdin === null ? Process::env($env) : Process::env($env)->input($stdin))->run($command);
+        $result = ($stdin === null ? Process::env($env) : Process::env($env)->input($stdin))->run($this->usesLoginShell ? $command : array_replace($command, [1 => '-c']));
 
         if ($this->failingText !== null && str_contains($command[2], $this->failingText)) {
             return Process::result(errorOutput: 'disk full', exitCode: 1);

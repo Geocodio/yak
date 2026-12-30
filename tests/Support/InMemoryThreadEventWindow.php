@@ -24,7 +24,7 @@ class InMemoryThreadEventWindow extends ThreadEventWindow
         ksort($this->events[$threadId]);
     }
 
-    public function since(int $threadId, int $after, int $limit): ?array
+    public function since(int $threadId, int $after, int $limit, ?int $before = null): ?array
     {
         $events = $this->events[$threadId] ?? [];
 
@@ -33,7 +33,7 @@ class InMemoryThreadEventWindow extends ThreadEventWindow
         }
 
         return [
-            'events' => array_slice(array_values(array_filter($events, fn (array $event): bool => $event['sequence'] > $after)), 0, $limit),
+            'events' => array_slice(array_values(array_filter($events, fn (array $event): bool => $event['sequence'] > $after && ($before === null || $event['sequence'] < $before))), 0, $limit),
             'newestSequence' => array_key_last($events),
         ];
     }
