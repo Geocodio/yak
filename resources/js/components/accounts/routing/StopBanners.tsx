@@ -15,7 +15,7 @@ type Props = {
 };
 
 function textOf({ account, kind, repos }: StopBanner, standIn: RoutedAccount | undefined, fallback: RoutedAccount | undefined): { title: string; details: string[] } {
-    const reviews = account.stoppedReviews.length > 0 ? [`${plural(account.stoppedReviews.length, 'review')} stopped`] : [];
+    const reviews = account.stoppedReviews.length > 0 ? [`${plural(account.stoppedReviews.length, 'Yak check')} stopped`] : [];
     const where = repos.length > 3 ? `${repos.slice(0, 2).join(', ')} and ${repos.length - 2} more` : repos.join(', ');
     const limit = `${account.name} reached its ${account.stop?.window === 'five_hour' ? '5-hour' : 'weekly'} limit`;
 
@@ -28,7 +28,7 @@ function textOf({ account, kind, repos }: StopBanner, standIn: RoutedAccount | u
                 details: [
                     `Until ${formatMoment(account.standIn?.until ?? '')}`,
                     ...(account.waitingThreads > 0 ? [`${plural(account.waitingThreads, 'thread')} that already started ${account.waitingThreads === 1 ? 'waits' : 'wait'} for that time`] : []),
-                    ...(account.stoppedReviews.length > 0 ? [`${plural(account.stoppedReviews.length, 'stopped review')} ${account.stoppedReviews.length === 1 ? 'runs' : 'run'} again on it`] : []),
+                    ...(account.stoppedReviews.length > 0 ? [`${plural(account.stoppedReviews.length, 'stopped Yak check')} ${account.stoppedReviews.length === 1 ? 'runs' : 'run'} again on it`] : []),
                 ],
             };
         case 'bothLimited': {
@@ -41,9 +41,9 @@ function textOf({ account, kind, repos }: StopBanner, standIn: RoutedAccount | u
         case 'secret':
             return { title: `${account.name} needs a new secret`, details: [where, ...reviews] };
         case 'standIn':
-            return { title: `${standIn?.name ?? 'The shared account'} runs the ${standIn?.isShared === false ? 'reviews and setup' : 'team work'} of ${account.name} until ${formatMoment(account.standIn?.until ?? '')}`, details: [where, ...reviews] };
+            return { title: `${standIn?.name ?? 'The shared account'} runs the ${standIn?.isShared === false ? 'checks and setup' : 'team work'} of ${account.name} until ${formatMoment(account.standIn?.until ?? '')}`, details: [where, ...reviews] };
         case 'reviews':
-            return { title: `${plural(account.stoppedReviews.length, 'review')} stopped on ${account.name}`, details: [[...new Set(account.stoppedReviews.map((review) => review.repo))].join(', ')] };
+            return { title: `${plural(account.stoppedReviews.length, 'Yak check')} stopped on ${account.name}`, details: [[...new Set(account.stoppedReviews.map((review) => review.repo))].join(', ')] };
     }
 }
 
@@ -65,7 +65,7 @@ export function StopBanners({ routing, only, onRoute, onReplaceSecret }: Props) 
 
     const runReviews = (account: RoutedAccount) => router.post(runStoppedReviews.url(account.id), {}, options(`run-${account.id}`, () => {
         setStarted((current) => [...current, account.id]);
-        toast.success(`${plural(account.stoppedReviews.length, 'review')} started`);
+        toast.success(`${plural(account.stoppedReviews.length, 'Yak check')} started`);
     }));
 
     return stopBanners(routing).map((banner) => {
@@ -102,7 +102,7 @@ export function StopBanners({ routing, only, onRoute, onReplaceSecret }: Props) 
                             items={targets.map((target) => ({ key: String(target.id), label: target.name, icon: <AccountMark appearance={target} size={18} />, onSelect: () => move(target) }))}
                         />
                     )}
-                    {hasReviews && <Button variant="primary" pending={busy === `run-${account.id}`} onClick={() => runReviews(account)}>Run {plural(account.stoppedReviews.length, 'review')}</Button>}
+                    {hasReviews && <Button variant="primary" pending={busy === `run-${account.id}`} onClick={() => runReviews(account)}>Run {plural(account.stoppedReviews.length, 'Yak check')}</Button>}
                     {(kind === 'standIn' || kind === 'fallback') && <Button variant="secondary" pending={busy === `undo-${account.id}`} onClick={() => router.delete(endStandIn.url(account.id), options(`undo-${account.id}`))}>{kind === 'fallback' ? `Stop using ${fallback?.name}` : 'Undo'}</Button>}
                 </div>
             </div>

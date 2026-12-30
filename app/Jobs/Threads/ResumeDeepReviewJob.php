@@ -33,7 +33,7 @@ class ResumeDeepReviewJob extends ThreadActionJob
 
     protected function failureMessage(): string
     {
-        return "Yak couldn't resume the deep review. Try again.";
+        return "Yak couldn't resume the deep check. Try again.";
     }
 
     protected function perform(ActionRun $run): void
@@ -44,10 +44,10 @@ class ResumeDeepReviewJob extends ThreadActionJob
         $task = $review === null ? null : YakTask::query()->find($review->yak_task_id);
 
         if ($review === null || $task === null || ! isset($review->deep_review['held']) || $task->status !== TaskStatus::Pending) {
-            throw new ThreadActionRefused(ThreadActionRefused::REVIEW_ADDRESS, 'The deep review is no longer held.', [], 422);
+            throw new ThreadActionRefused(ThreadActionRefused::REVIEW_ADDRESS, 'The deep check is no longer held.', [], 422);
         }
 
-        $run->heartbeat('Starting the deep review');
+        $run->heartbeat('Starting the deep check');
         $review->update(['deep_review' => [...$review->deep_review, 'held' => null, 'usage_override' => true]]);
 
         // The held job waits in the queue holding the task's unique lock.

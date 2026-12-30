@@ -9,7 +9,7 @@ A thread is one piece of work with Claude. Each thread has:
 - one sandbox, a private machine where Claude runs your repository's code
 - one Claude session, so Claude keeps the whole conversation in mind
 - one branch for each repository that changes (a thread can also start with no repository and add one when the work needs it)
-- one Claude account, fixed when the thread starts
+- one Claude account at a time, picked when the thread starts
 
 You work in a thread from the dashboard: you read what Claude does, send messages, look at the changes and open pull requests. See [Threads](threads.md).
 
@@ -53,7 +53,7 @@ A thread without a repository works in a workspace: an empty folder in its sandb
 
 ## Claude account
 
-A Claude account is the subscription or API key a thread runs on. Yak picks it when the thread starts and never switches it, so cost and usage limits stay with one account. See [Claude accounts](claude-accounts.md).
+A Claude account is the subscription or API key a thread runs on. Yak picks it when the thread starts and never switches it by itself, so cost and usage limits stay with one account. A person can [move the thread to another account](claude-accounts.md#switch-the-account-of-a-thread). See [Claude accounts](claude-accounts.md).
 
 ## GitHub account
 
@@ -61,7 +61,7 @@ Yak's GitHub App does Yak's own work: automations, CI fixes and follow-ups. In a
 
 ## Where the work ends
 
-Yak opens pull requests for human review. It never merges or deploys on its own. It merges a pull request only when a person asks, with that person's own GitHub account, once the checks pass, and it stops to ask them when anything new comes in first (see [Merge a pull request](threads.md#merge-a-pull-request)). It pushes the default branch or a new tag only when a person in the thread explicitly asks for that push, everyone who asked in the thread has write access to the repository on GitHub, and never past branch protection. You can also look at a running preview of the branch (see [Previews](previews.md)). A person reviews and merges.
+Yak opens pull requests for human review. It never merges or deploys on its own. It merges a pull request only when a person asks, with that person's own GitHub account, once CI passes, and it stops to ask them when anything new comes in first (see [Merge a pull request](threads.md#merge-a-pull-request)). It pushes the default branch or a new tag only when a person in the thread explicitly asks for that push, everyone who asked in the thread has write access to the repository on GitHub, and never past branch protection. You can also look at a running preview of the branch (see [Previews](previews.md)). A person reviews and merges.
 
 ## Term map
 
@@ -81,5 +81,5 @@ Yak opens pull requests for human review. It never merges or deploys on its own.
 | Claude account | The subscription or key a thread runs on | [Claude accounts](claude-accounts.md) |
 | Notifications | Push alerts when a thread needs you | [Notifications](notifications.md) |
 | Dashboard | The other pages: costs, analytics, health, settings | [Dashboard](dashboard.md) |
-| PR review | Reviews Yak writes on pull requests | [PR review](pr-review.md) |
+| Yak check | Yak's check of a pull request; a review is what a person does | [Pull request checks](pr-review.md) |
 | Video walkthrough | A recorded demo of a change, attached to a pull request | [Video walkthroughs](video-walkthroughs.md) |

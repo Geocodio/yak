@@ -153,7 +153,7 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -224,8 +224,8 @@
                         "reasons": [
                             "the change is small (38 lines of code, the limit is 400)",
                             "it touches no risk area",
-                            "the first review found nothing that blocks the merge",
-                            "the first review did not ask for a closer look"
+                            "the first check found nothing that blocks the merge",
+                            "the first check did not ask for a closer look"
                         ]
                     },
                     "postFirst": {

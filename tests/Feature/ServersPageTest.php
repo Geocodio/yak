@@ -425,7 +425,7 @@ it('names three runners that are down, with the date of an older silence, and co
 
 it('links to the pages of the docs about sandbox servers', function (): void {
     $this->actingAs($this->admin)->get(route('servers.index'))->assertInertia(fn (Assert $page) => $page
-        ->where('docs.addServer', 'https://geocodio.github.io/yak/setup/#add-a-sandbox-server')
-        ->where('docs.serverTrouble', 'https://geocodio.github.io/yak/troubleshooting/#a-sandbox-server-does-not-work')
-        ->where('docs.telemetry', 'https://geocodio.github.io/yak/dashboard/#system'));
+        ->where('docs.addServer', 'https://geocodio.github.io/yak/docs/setup/#add-a-sandbox-server')
+        ->where('docs.serverTrouble', 'https://geocodio.github.io/yak/docs/troubleshooting/#a-sandbox-server-does-not-work')
+        ->where('docs.telemetry', 'https://geocodio.github.io/yak/docs/dashboard/#system'));
 });

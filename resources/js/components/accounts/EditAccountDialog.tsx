@@ -34,7 +34,7 @@ export function EditAccountDialog({ account, models, onClose }: { account: Claud
                     <Field label="Concurrent turns" error={form.errors.max_concurrent_turns}>
                         <TextInput type="number" min={1} max={64} data-testid="account-max-concurrent-turns" value={String(form.data.max_concurrent_turns)} onChange={(event) => form.setData('max_concurrent_turns', Number(event.target.value))} />
                     </Field>
-                    <Field label="Deep reviews at once" error={form.errors.max_concurrent_deep_reviews}>
+                    <Field label="Deep checks at once" error={form.errors.max_concurrent_deep_reviews}>
                         <TextInput type="number" min={1} max={64} data-testid="account-max-concurrent-deep-reviews" value={String(form.data.max_concurrent_deep_reviews)} onChange={(event) => form.setData('max_concurrent_deep_reviews', Number(event.target.value))} />
                     </Field>
                 </div>

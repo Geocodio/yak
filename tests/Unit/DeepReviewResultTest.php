@@ -278,7 +278,7 @@ it('reads a reply whose JSON strings contain triple backticks', function () {
 
 it('rejects an empty reply', function () {
     DeepReviewResult::fromAgentReply('   ');
-})->throws(InvalidDeepReviewResult::class, 'The deep review reply did not contain a result.');
+})->throws(InvalidDeepReviewResult::class, 'The deep check reply did not contain a result.');
 
 it('rejects a truncated reply', function () {
     $json = deepResultJson([deepCandidate()]);

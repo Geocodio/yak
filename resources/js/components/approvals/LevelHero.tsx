@@ -19,7 +19,7 @@ export function LevelHero({ approval, draft, isDirty }: { approval: ApprovalSett
     const shown = LEVELS[draft.level - 1];
     const isOff = draft.level === 1;
     const isArmed = !isOff && draft.mode === 'enforce';
-    const modeWord = isOff ? 'REVIEW ONLY' : isArmed ? 'ARMED' : 'SHADOW';
+    const modeWord = isOff ? 'CHECK ONLY' : isArmed ? 'ARMED' : 'SHADOW';
     const modeText = isOff ? 'Every PR waits for a human.' : isArmed ? 'Yak submits real approvals.' : 'Yak records what it would approve, without approving.';
     const ModeIcon = isOff ? UserRound : isArmed ? Zap : Eye;
 

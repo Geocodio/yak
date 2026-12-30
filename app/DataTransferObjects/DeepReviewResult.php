@@ -57,7 +57,7 @@ final readonly class DeepReviewResult
         }
 
         if ($candidates === []) {
-            throw new InvalidDeepReviewResult('The deep review reply did not contain a result.');
+            throw new InvalidDeepReviewResult('The deep check reply did not contain a result.');
         }
 
         foreach ($candidates as $candidate) {
@@ -75,29 +75,29 @@ final readonly class DeepReviewResult
     public static function fromJson(string $json): self
     {
         if (strlen($json) > self::MAX_BYTES) {
-            throw new InvalidDeepReviewResult('Deep review result is too large (limit 2 MB).');
+            throw new InvalidDeepReviewResult('Deep check result is too large (limit 2 MB).');
         }
 
         try {
             $data = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException $exception) {
-            throw new InvalidDeepReviewResult('Deep review result is not valid JSON: ' . $exception->getMessage(), 0, $exception);
+            throw new InvalidDeepReviewResult('Deep check result is not valid JSON: ' . $exception->getMessage(), 0, $exception);
         }
 
         if (! is_array($data)) {
-            throw new InvalidDeepReviewResult('Deep review result must be a JSON object.');
+            throw new InvalidDeepReviewResult('Deep check result must be a JSON object.');
         }
 
         if (($data['version'] ?? null) !== 1) {
-            throw new InvalidDeepReviewResult('Unsupported deep review result version, expected 1.');
+            throw new InvalidDeepReviewResult('Unsupported deep check result version, expected 1.');
         }
 
         if (! is_string($data['summary'] ?? null)) {
-            throw new InvalidDeepReviewResult('Deep review result "summary" must be a string.');
+            throw new InvalidDeepReviewResult('Deep check result "summary" must be a string.');
         }
 
         if (! is_array($data['candidates'] ?? null)) {
-            throw new InvalidDeepReviewResult('Deep review result "candidates" must be an array.');
+            throw new InvalidDeepReviewResult('Deep check result "candidates" must be an array.');
         }
 
         $candidates = [];

@@ -19,6 +19,8 @@ use App\Jobs\RenderVideoJob;
 use App\Jobs\ResearchFollowUpJob;
 use App\Jobs\ResearchYakJob;
 use App\Jobs\RetryYakJob;
+use App\Jobs\Reviews\PickReviewCasesJob;
+use App\Jobs\Reviews\RecordReviewVideoJob;
 use App\Jobs\RunFollowUpJob;
 use App\Jobs\RunYakJob;
 use App\Jobs\RunYakReviewJob;
@@ -269,7 +271,7 @@ class TaskActions
         try {
             $pullRequest = app(GitHubAppService::class)->getPullRequest($installationId, (string) $task->repo, (int) $prNumber, $isTimeBounded);
         } catch (Throwable $e) {
-            Log::channel('yak')->warning('Could not fetch the pull request to re-run a review', ['task_id' => $task->id, 'error' => $e->getMessage()]);
+            Log::channel('yak')->warning('Could not fetch the pull request to re-run a check', ['task_id' => $task->id, 'error' => $e->getMessage()]);
             $pullRequest = [];
         }
 
@@ -279,7 +281,7 @@ class TaskActions
 
         $statusBefore = $this->locked($task, function (YakTask $locked) use ($pullRequest): TaskStatus {
             if (in_array($locked->status, [TaskStatus::Pending, TaskStatus::Running], true)) {
-                throw ThreadActionRefused::because(ThreadActionRefused::REVIEW_ALREADY_QUEUED, 'A review is already queued for this PR.');
+                throw ThreadActionRefused::because(ThreadActionRefused::REVIEW_ALREADY_QUEUED, 'A check is already queued for this PR.');
             }
 
             /** @var TaskStatus $statusBefore */
@@ -326,7 +328,7 @@ class TaskActions
 
         $this->dispatcher->dispatch($task, RunYakReviewJob::class);
 
-        return new TaskActionOutcome('queued', 'Re-running review for this PR.');
+        return new TaskActionOutcome('queued', 'Re-running check for this PR.');
     }
 
     public function retryRender(YakTask $task): TaskActionOutcome
@@ -370,7 +372,7 @@ class TaskActions
 
         /** @var array{thread: ?Thread, from: string, to: string, statusBefore: TaskStatus, wasInFlight: bool}|null $moved */
         $moved = $this->locked($task, function (YakTask $locked) use ($repoSlug, $mover): ?array {
-            $canReroute = ! in_array($locked->mode, [TaskMode::Setup, TaskMode::Review], true) && $locked->pr_url === null && ! $locked->buildsOnExistingBranch();
+            $canReroute = ! in_array($locked->mode, TaskMode::withoutThread(), true) && $locked->pr_url === null && ! $locked->buildsOnExistingBranch();
 
             if (! $canReroute) {
                 throw ThreadActionRefused::because(ThreadActionRefused::TASK_NOT_REROUTABLE, 'This task cannot be moved to another repo.');
@@ -475,7 +477,7 @@ class TaskActions
     private function stopTurnBeforeMove(YakTask $task, string $repoSlug): void
     {
         $thread = $task->thread;
-        $canMove = ! in_array($task->mode, [TaskMode::Setup, TaskMode::Review], true) && $task->pr_url === null && ! $task->buildsOnExistingBranch();
+        $canMove = ! in_array($task->mode, TaskMode::withoutThread(), true) && $task->pr_url === null && ! $task->buildsOnExistingBranch();
 
         if (! $canMove || $thread === null || ! $thread->hasRepository() || $repoSlug === (string) $task->repo || ! $thread->isOpen()) {
             return;
@@ -514,11 +516,11 @@ class TaskActions
     private function assertReviewCanRerun(YakTask $task): void
     {
         if ($task->mode !== TaskMode::Review) {
-            throw ThreadActionRefused::because(ThreadActionRefused::NOT_A_REVIEW, 'This task is not a review.');
+            throw ThreadActionRefused::because(ThreadActionRefused::NOT_A_REVIEW, 'This task is not a Yak check.');
         }
 
         if (in_array($task->status, [TaskStatus::Pending, TaskStatus::Running], true)) {
-            throw ThreadActionRefused::because(ThreadActionRefused::REVIEW_ALREADY_QUEUED, 'A review is already queued for this PR.');
+            throw ThreadActionRefused::because(ThreadActionRefused::REVIEW_ALREADY_QUEUED, 'A check is already queued for this PR.');
         }
     }
 
@@ -555,6 +557,8 @@ class TaskActions
             TaskMode::Setup => SetupYakJob::class,
             TaskMode::Research => $task->parent_task_id !== null ? ResearchFollowUpJob::class : ResearchYakJob::class,
             TaskMode::Review => RunYakReviewJob::class,
+            TaskMode::ReviewCases => PickReviewCasesJob::class,
+            TaskMode::ReviewVideo => RecordReviewVideoJob::class,
             default => RunYakJob::class,
         };
 
@@ -783,7 +787,7 @@ class TaskActions
      */
     private function withQueuedReplies(YakTask $task, TaskMode $mode, ?PendingSteeringMessage $withNote): string
     {
-        if (in_array($mode, [TaskMode::Setup, TaskMode::Review], true)) {
+        if (in_array($mode, TaskMode::withoutThread(), true)) {
             return $task->description;
         }
 

@@ -16,9 +16,16 @@ export function heldMessage({ toolUseID, agentID } = {}) {
 export const NOT_IN_THREADS_MESSAGE = 'This tool is not available here. Go on without it.';
 export const NO_QUESTIONS_MESSAGE = 'Ask your question in your reply instead.';
 
+// Claude Code's check on a variable that could be empty names how to write the command safely, so a person is asked
+// only when Claude's next try is flagged too. A removal flagged for its target, such as a home directory, is held at once.
+const RISKY_REMOVAL = /^Dangerous rm(dir)? operation on possibly-empty variable path\b/;
+export const rewriteMessage = (reason) => `Not run: ${reason}. Rewrite the command so that it removes only what you meant to remove, with a literal path or a guarded variable such as "\${DIR:?}", and run it again.`;
+
 export function createQuestionBridge({ write, onHeld = () => {}, onRefused = () => {}, randomUuid = () => crypto.randomUUID() }) {
   const pending = new Map();
   let isAllowingSteps = false;
+  // The agents that had their one rewrite in this turn.
+  const rewriting = new Set();
 
   const settle = (id, result, reason) => {
     const entry = pending.get(id);
@@ -51,12 +58,22 @@ export function createQuestionBridge({ write, onHeld = () => {}, onRefused = () 
         onRefused(options.toolUseID);
         return Promise.resolve(deny(NOT_IN_THREADS_MESSAGE));
       }
+      const reason = options?.decisionReason ?? '';
+      const agent = options?.agentID ?? 'main';
+      if (RISKY_REMOVAL.test(reason) && !rewriting.has(agent)) {
+        rewriting.add(agent);
+        onRefused(options.toolUseID);
+        return Promise.resolve(deny(rewriteMessage(reason)));
+      }
       onHeld(toolName, input, options);
       return Promise.resolve(deny(heldMessage(options)));
     },
     // True while the session is not in auto mode: no classifier judges a call, so the callback allows it.
     allowSteps(isAllowed) {
       isAllowingSteps = isAllowed;
+    },
+    endTurn() {
+      rewriting.clear();
     },
     // A thread that takes no live questions still passes canUseTool, so escalated steps are never allowed implicitly.
     // AskUserQuestion is in its disallowedTools; the refusal here only covers a CLI that offers it anyway.

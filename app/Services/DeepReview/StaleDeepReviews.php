@@ -36,7 +36,7 @@ class StaleDeepReviews
                 $review->update(['deep_review' => [
                     ...$review->deep_review,
                     'status' => 'cancelled',
-                    'cancelled_reason' => 'A newer review round started.',
+                    'cancelled_reason' => 'A newer check round started.',
                     'held' => null,
                 ]]);
 

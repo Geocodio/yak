@@ -61,7 +61,7 @@ enum ThreadState: string
             self::YourTurn => 'Your turn',
             self::Teleported => 'Teleported',
             self::Working => 'Working',
-            self::ChecksRunning => 'Checks running',
+            self::ChecksRunning => 'CI is running',
             self::WaitingOnOthers => 'Waiting on others',
             self::Merged => 'Merged',
             self::Closed => 'Closed',

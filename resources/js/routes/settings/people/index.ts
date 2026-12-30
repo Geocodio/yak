@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Settings\PeopleController::update
-* @see app/Http/Controllers/Settings/PeopleController.php:30
+* @see app/Http/Controllers/Settings/PeopleController.php:31
 * @route '/settings/people/{user}'
 */
 export const update = (args: { user: number | { id: number } } | [user: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -16,7 +16,7 @@ update.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\PeopleController::update
-* @see app/Http/Controllers/Settings/PeopleController.php:30
+* @see app/Http/Controllers/Settings/PeopleController.php:31
 * @route '/settings/people/{user}'
 */
 update.url = (args: { user: number | { id: number } } | [user: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ update.url = (args: { user: number | { id: number } } | [user: number | { id: nu
 
 /**
 * @see \App\Http\Controllers\Settings\PeopleController::update
-* @see app/Http/Controllers/Settings/PeopleController.php:30
+* @see app/Http/Controllers/Settings/PeopleController.php:31
 * @route '/settings/people/{user}'
 */
 update.patch = (args: { user: number | { id: number } } | [user: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({

@@ -42,10 +42,14 @@ test('Merge elsewhere on the page opens the menu that the header has', () => {
     assert.equal(menu({ isFamily: true }, { isDesktop: false }), 'phone-pull-request');
 });
 
-test('there is no menu to open for a viewer, nor on a desktop in a closed thread or for the pull request of a sub-thread alone', () => {
+test('where the header has no menu, Merge opens the one over the review bar, and there is none for a viewer or without the bar', () => {
     const menu = (over) => mergeMenuOf({ isFamily: false, only: link(7) }, { isDesktop: true, canDrive: true, isThreadOpen: true, pullRequest: link(7), ...over });
 
-    assert.equal(menu({ canDrive: false }), null);
+    for (const over of [{ isIdea: true }, { isIdea: true, isDesktop: false }, { pullRequest: null }]) {
+        assert.equal(menu({ ...over, hasBar: true }), 'review-bar-pull-requests');
+    }
+    assert.equal(menu({ hasBar: true }), 'view-pull-request');
+    assert.equal(menu({ canDrive: false, hasBar: true }), null);
     assert.equal(menu({ isIdea: true }), null);
     assert.equal(menu({ isThreadOpen: false }), null);
     assert.equal(menu({ isThreadOpen: false, isDesktop: false }), 'phone-pull-request');

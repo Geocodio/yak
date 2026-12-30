@@ -93,9 +93,9 @@ class ThreadQueue
     }
 
     /**
-     * Lifts the pause, records who did it, and starts the next request when nothing runs.
+     * Lifts the pause, records who did it (nobody when Yak goes on by itself), and starts the next request when nothing runs.
      */
-    public function resume(Thread $thread, User $user): void
+    public function resume(Thread $thread, ?User $user): void
     {
         $wasPaused = ShortLockWait::threadTransaction(function () use ($thread): bool {
             $locked = Thread::query()->lockForUpdate()->findOrFail($thread->id);
@@ -112,7 +112,7 @@ class ThreadQueue
             return $wasPaused;
         });
 
-        if ($wasPaused) {
+        if ($wasPaused && $user !== null) {
             $this->announce($thread, 'queue.resumed', $user);
         }
 

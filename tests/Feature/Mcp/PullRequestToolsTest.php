@@ -100,7 +100,7 @@ it('queues the review of a thread with a pull request once, without calling GitH
     [$secondError, $second] = prTool(RequestReview::class, ['thread' => $this->target->public_id], $this->ana, $this->caller);
 
     expect($isError)->toBeFalse()->and($text)->toStartWith('Queued.')
-        ->and($secondError)->toBeFalse()->and($second)->toBe('A review of that pull request is already queued.')
+        ->and($secondError)->toBeFalse()->and($second)->toBe('A check of that pull request is already queued.')
         ->and(lastActionKind($this->target))->toBe('review.requested')
         ->and(actionCount($this->target))->toBe(1);
     Queue::assertPushed(RunThreadTaskActionJob::class, 1);
@@ -136,8 +136,8 @@ it('queues the review of a pull request by repository and number once, only for 
     [$isError, $text] = $review(['repo' => 'acme/widgets', 'pr' => 42]);
     [, $second] = $review(['repo' => 'acme/widgets', 'pr' => 42]);
 
-    expect($isError)->toBeFalse()->and($text)->toBe('Queued. Yak reads pull request #42 and starts the review.')
-        ->and($second)->toBe('A review of that pull request is already queued.');
+    expect($isError)->toBeFalse()->and($text)->toBe('Queued. Yak reads pull request #42 and starts the check.')
+        ->and($second)->toBe('A check of that pull request is already queued.');
     Queue::assertPushed(RerunPullRequestReviewJob::class, fn ($job) => $job->number === 42);
     Queue::assertPushed(RerunPullRequestReviewJob::class, 1);
 });

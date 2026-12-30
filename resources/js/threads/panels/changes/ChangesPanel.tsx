@@ -31,6 +31,7 @@ import { useReportNotesHere } from '@/threads/notes/notesHere';
 import { buildFileTree, fileKey } from './buildFileTree';
 import { OPEN_BY_DEFAULT, useThreadDiff } from './useThreadDiff';
 import { formatCount } from '@/lib/format';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 
 /** How long the header says the diff was just updated. */
 const UPDATED_NOTE_MILLISECONDS = 2500;
@@ -199,6 +200,8 @@ export function ChangesPanel({ isNarrow, isShown = true, thread, canDrive, stack
         </div>
     );
 
+    const entrance = useContentEntrance(diff === null && isLoading);
+
     if (diff === null && isLoading) {
         return <ChangesSkeleton isNarrow={isNarrow} actions={diffSwitch || undefined} />;
     }
@@ -226,7 +229,7 @@ export function ChangesPanel({ isNarrow, isShown = true, thread, canDrive, stack
         );
 
         return (
-            <div className="flex min-h-0 flex-1 flex-col gap-3 p-4" data-testid="changes-panel">
+            <div className={cn('flex min-h-0 flex-1 flex-col gap-3 p-4', entrance)} data-testid="changes-panel">
                 {modeSwitch !== undefined && <div className="w-[250px]">{modeSwitch}</div>}
                 {diffSwitch}
                 <div className="flex flex-1 items-center justify-center p-6">
@@ -280,7 +283,7 @@ export function ChangesPanel({ isNarrow, isShown = true, thread, canDrive, stack
     );
 
     return (
-        <div className="flex min-h-0 flex-1 flex-col" data-testid="changes-panel">
+        <div className={cn('flex min-h-0 flex-1 flex-col', entrance)} data-testid="changes-panel">
             <div className="flex min-h-[45px] shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-hair px-3 py-2">
                 {summary}
                 {!isNarrow && thread.branch !== null && (

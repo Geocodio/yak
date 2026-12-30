@@ -226,6 +226,149 @@
 }
 
 /*
+ * Motion of what opens and closes. Popovers, menus, tooltips, dialogs and folds share one pace: slow enough to see where
+ * a surface comes from, and quicker on the way out. console-ui's own curve does most of its way in two frames, which
+ * reads as no motion. The rule for Reduce Motion in console-ui stops all of it.
+ */
+:root {
+    --motion-in: 200ms;
+    --motion-out: 130ms;
+    --motion-fold: 220ms;
+    --ease-motion: cubic-bezier(0.25, 0.6, 0.3, 1);
+}
+
+.ui-floating,
+.ui-popup,
+.ui-palette,
+.ui-backdrop {
+    transition:
+        opacity var(--motion-in) ease-out,
+        transform var(--motion-in) var(--ease-motion);
+}
+
+.ui-floating[data-ending-style],
+.ui-popup[data-ending-style],
+.ui-palette[data-ending-style],
+.ui-backdrop[data-ending-style] {
+    transition-duration: var(--motion-out);
+}
+
+/* A popover comes out of the control it belongs to. */
+.ui-floating[data-side='bottom'],
+.ui-floating[data-side='inline-end'],
+.ui-floating[data-side='right'] {
+    --floating-from: -4px;
+}
+
+.ui-floating[data-starting-style],
+.ui-floating[data-ending-style] {
+    transform: translateY(var(--floating-from, 4px)) scale(0.97);
+}
+
+.ui-floating:is([data-side='left'], [data-side='right'], [data-side='inline-start'], [data-side='inline-end']):is([data-starting-style], [data-ending-style]) {
+    transform: translateX(var(--floating-from, 4px)) scale(0.97);
+}
+
+/* A list that a field draws itself, without a popover: `floating-enter-up` stands above its field. */
+.floating-enter,
+.floating-enter-up {
+    transform-origin: top;
+    animation: floating-enter var(--motion-in) var(--ease-motion) backwards;
+}
+
+.floating-enter-up {
+    --floating-from: 4px;
+    transform-origin: bottom;
+}
+
+@keyframes floating-enter {
+    from {
+        opacity: 0;
+        transform: translateY(var(--floating-from, -4px)) scale(0.97);
+    }
+}
+
+/* What takes the place of a skeleton. */
+.content-enter {
+    animation: dock-view-enter var(--motion-in) ease-out backwards;
+}
+
+/* The panel of `Fold`. It clips only while it moves, so an open one does not cut off focus rings and menus. */
+@layer components {
+    .fold {
+        display: flow-root;
+        height: var(--collapsible-panel-height);
+        transition:
+            height var(--motion-fold) var(--ease-motion),
+            margin-top var(--motion-fold) var(--ease-motion),
+            opacity var(--motion-fold) ease-out,
+            overflow var(--motion-fold) step-end allow-discrete;
+    }
+
+    /* Keeps the last margin inside the height that is measured, so the panel does not jump by it at the end. An empty box would not count. */
+    .fold::after {
+        display: block;
+        height: 1px;
+        margin-top: -1px;
+        content: '';
+    }
+
+    .fold[data-starting-style],
+    .fold[data-ending-style] {
+        height: 0;
+        margin-top: calc(-1 * var(--fold-gap, 0px));
+        opacity: 0;
+        overflow: clip;
+    }
+
+    /* The gap is measured after the first style pass, so the margin has to take it at once. */
+    .fold[data-starting-style] {
+        transition-property: height, opacity;
+    }
+
+    .fold[data-ending-style] {
+        transition-property: height, margin-top, opacity;
+    }
+}
+
+/* The same for the browser's own fold. A browser that cannot animate to `auto` opens it at once. */
+@supports (interpolate-size: allow-keywords) {
+    details {
+        interpolate-size: allow-keywords;
+    }
+
+    details::details-content {
+        display: flow-root;
+        height: 0;
+        opacity: 0;
+        overflow: clip;
+        transition:
+            height var(--motion-fold) var(--ease-motion),
+            opacity var(--motion-fold) ease-out,
+            content-visibility var(--motion-fold) allow-discrete;
+    }
+
+    details[open]::details-content {
+        height: auto;
+        opacity: 1;
+        overflow: visible;
+        transition:
+            height var(--motion-fold) var(--ease-motion),
+            opacity var(--motion-fold) ease-out,
+            content-visibility var(--motion-fold) allow-discrete,
+            overflow var(--motion-fold) step-end allow-discrete;
+    }
+
+    /* The rule for Reduce Motion in console-ui matches elements only, and this is a pseudo-element. */
+    @media (prefers-reduced-motion: reduce) {
+        details::details-content,
+        details[open]::details-content {
+            transition: none;
+        }
+    }
+}
+
+/*
  * Motion on touch screens. A tap shrinks the pressed control a little so it
  * answers before the next page arrives, and rows that join a list fade in
  * (`useRowEntrance` assigns the classes). Reduce Motion turns all of it off.
@@ -1267,6 +1410,54 @@ details[open] > summary > .activity-chevron {
     background: color-mix(in srgb, var(--note-ink, var(--accent)) 5%, transparent);
 }
 
+/* A text of a review whose lines take comments. The button of a line sits in the margin and shows for a pointer or the keyboard. */
+.annotated-text [data-line] {
+    position: relative;
+    cursor: pointer;
+    border-radius: 4px;
+}
+
+.annotated-text [data-line]:hover:not(:has([data-line]:hover, .text-line-notes:hover)),
+.annotated-text [data-line][data-picked] {
+    background: color-mix(in srgb, var(--accent) 7%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+.annotated-text .text-line-button {
+    position: absolute;
+    top: 0.15em;
+    left: -23px;
+    display: grid;
+    width: 18px;
+    height: 18px;
+    place-items: center;
+    border-radius: 5px;
+    background: var(--accent);
+    color: var(--accent-ink);
+    font: 600 13px/1 var(--font-sans, inherit);
+    cursor: pointer;
+    opacity: 0;
+}
+
+.annotated-text li > .text-line-button {
+    left: -43px;
+}
+
+.annotated-text .text-line-button:focus-visible {
+    opacity: 1;
+}
+
+/* A finger has no hover, and a tap on the text itself opens the editor. */
+@media (hover: hover) {
+    .annotated-text [data-line]:hover:not(:has([data-line]:hover)) > .text-line-button {
+        opacity: 1;
+    }
+}
+
+.annotated-text .text-line-notes {
+    cursor: auto;
+}
+
 .note-range-selected {
     background: color-mix(in srgb, var(--accent) 9%, transparent);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent);
@@ -1494,6 +1685,15 @@ details[open] > summary > .activity-chevron {
     from {
         opacity: 0;
         transform: translateY(var(--new-version-rise, 14px)) scale(0.96);
+    }
+}
+
+@keyframes updating-slide {
+    from {
+        transform: translateX(-100%);
+    }
+    to {
+        transform: translateX(290%);
     }
 }
 

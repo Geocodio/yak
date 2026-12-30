@@ -21,7 +21,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('thread_pull_request')]
-#[Description('The pull request of one thread, per repository: its link and state, the last CI result with failing checks, the latest review verdict with open findings, the preview and the walkthrough. Read only, from what Yak stored last; it never calls GitHub. Use the id that find_threads or list_threads returned.')]
+#[Description('The pull request of one thread, per repository: its link and state, the last CI result with failing checks, the latest Yak check verdict with open findings, the preview and the walkthrough. Read only, from what Yak stored last; it never calls GitHub. Use the id that find_threads or list_threads returned.')]
 class ThreadPullRequest extends YakTool
 {
     /**
@@ -80,10 +80,10 @@ class ThreadPullRequest extends YakTool
         $review = PrReview::query()->where('pr_url', $pullRequestUrl)->whereNull('dismissed_at')->latest('id')->first();
 
         if ($review === null) {
-            return ['  Review: none yet'];
+            return ['  Yak check: none yet'];
         }
 
-        $lines = ['  Review: ' . ThreadText::oneLine((string) ($review->verdict ?? 'no verdict'))];
+        $lines = ['  Yak check: ' . ThreadText::oneLine((string) ($review->verdict ?? 'no verdict'))];
         $open = PrReviewComment::query()->whereHas('review', fn ($reviews) => $reviews->where('pr_url', $pullRequestUrl))
             ->whereHas('review', fn ($reviews) => $reviews->whereNull('dismissed_at'))
             ->where(fn ($status) => $status->whereNull('resolution_status')->orWhereNotIn('resolution_status', PrReviewFinding::CLOSED_STATUSES))->orderBy('id')->limit(20)->get();

@@ -35,7 +35,6 @@ const menuBar = () => {
   const hair = [cap, ...strands].map(d => `<path d="${d}"/>`).join('');
   return svg('-25 -73 50 66', `<defs><mask id="cut" maskUnits="userSpaceOnUse" x="-40" y="-90" width="80" height="100"><path d="${body}" fill="#fff"/><g fill="#000" stroke="#000" stroke-width="5">${hair}</g><rect x="-9.4" y="-25" width="18.8" height="12.4" rx="4" fill="#000"/><g fill="#000" stroke="#000" stroke-width="5">${hair}</g><rect x="-6.6" y="-21.6" width="13.2" height="6.2" rx="2" fill="#fff"/><g fill="#fff">${hair}${horns.map(d => `<path d="${d}"/>`).join('')}</g></mask></defs><rect x="-40" y="-90" width="80" height="100" mask="url(#cut)"/>`);
 };
-const UFO = readFileSync(join(brand, 'character/ufo.svg'), 'utf8');
 const wordmark = () => readFileSync(join(brand, 'logo/logo-horizontal.svg'), 'utf8').match(/<path d="[^"]*" fill="#2f3a42"\/>(?=<\/svg>)/)[0];
 const card = tagline => svg('0 0 1200 630', `<rect width="1200" height="630" fill="${PAPER}"/><g transform="translate(330 548) scale(6)">${standing()}</g><g transform="translate(330 340) scale(1.9)">${wordmark()}</g>${tagline.map((line, i) => `<text x="600" y="${438 + i * 44}" font-family="JetBrains Mono" font-weight="800" font-size="29" fill="${INK}">${line}</text>`).join('')}`);
 const picture = () => {
@@ -104,7 +103,7 @@ await paint([
   [face(), at('public/apple-touch-icon.png'), 180], [face(), at('public/icon-192.png'), 192], [face(), at('public/icon-512.png'), 512], [face('-40 -89 80 80'), at('public/icon-maskable-512.png'), 512],
   [face(ROUND), at('public/bot-avatar.png'), 1024], [face(ROUND, PAPER, .5), at('public/mascot-avatar.png'), 192], [svg(FULL, `<rect x="-37" y="-73.5" width="74" height="74" fill="${INK}"/><g transform="translate(0 -7) scale(.8)">${cropped()}</g>`), at('docs/brand/avatar/avatar-flat-1024.png'), 1024],
   [svg(FULL, cropped()), at('docs/brand/mark/mark-1024.png'), 1024], [horizontal, at('docs/brand/logo/logo-horizontal-1200.png'), 1200, 565], [onDark, at('docs/brand/logo/logo-horizontal-on-dark-1200.png'), 1200, 565],
-  [svg(MASCOT, CALM), at('public/mascot.png'), 1024, 1090], [svg(MASCOT, standing({pose: {hornL: -25, hornR: 25, lean: 2, capY: .5}})), at('public/mascot-failed.png'), 1024, 1090], [svg(SLEEP, ASLEEP), at('public/mascot-sleeping.png'), 520, 459], [UFO, at('public/ufo.png'), 1036, 585],
+  [svg(MASCOT, CALM), at('public/mascot.png'), 1024, 1090], [svg(MASCOT, standing({pose: {hornL: -25, hornR: 25, lean: 2, capY: .5}})), at('public/mascot-failed.png'), 1024, 1090], [svg(SLEEP, ASLEEP), at('public/mascot-sleeping.png'), 520, 459],
   [card(['Works the issue end to end.', 'Opens a PR for your review.']), at('docs/brand/social-card-1200x630.png'), 1200, 630], [picture(), at('docs/what-yak-does.png'), 1408, 768],
   [macTile(), at('desktop/shell/build/icon.png'), 1024], [svg('-30 -72 60 60', cropped()), at(`${quick}/mascot.imageset/mascot.png`), 256],
   ...[['', 1], ['@2x', 2]].flatMap(([suffix, scale]) => [[menuBar(), at(`${quick}/menubar.imageset/menubar${suffix}.png`), 18 * scale], [svg(WALKER, CALM), at(`${quick}/walker.imageset/walker${suffix}.png`), 120 * scale], [svg(WALKER, ASLEEP), at(`${quick}/sleeping.imageset/sleeping${suffix}.png`), 120 * scale]]),

@@ -175,7 +175,7 @@
                         "key": "user:1",
                         "name": "Test person"
                     },
-                    "stateLine": "Checks passed · your review",
+                    "stateLine": "CI passed · your review",
                     "status": "stopped",
                     "step": null,
                     "title": "Tidy the README",
@@ -329,7 +329,7 @@
                         "key": "user:1",
                         "name": "Test person"
                     },
-                    "stateLine": "Checks running",
+                    "stateLine": "CI is running",
                     "status": "stopped",
                     "step": null,
                     "title": "Speed up the importer",

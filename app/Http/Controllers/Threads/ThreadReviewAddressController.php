@@ -47,7 +47,7 @@ class ThreadReviewAddressController extends Controller
     {
         $number = $request->validated('number');
 
-        return $this->attempt(fn (): string => $flow->address($thread, $this->person(), $number === null ? null : (int) $number, $request->validated('repo'))->notice ?? 'Yak is addressing the review feedback.');
+        return $this->attempt(fn (): string => $flow->address($thread, $this->person(), $number === null ? null : (int) $number, $request->validated('repo'))->notice ?? 'Yak is fixing the feedback.');
     }
 
     /**

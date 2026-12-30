@@ -146,7 +146,7 @@ function runnerReviewExpectWaitsAgain(ReviewJobWorld $world, RunYakReviewJob $jo
         ->and($world->comments)->toBe([])
         ->and($world->checkCreates)->toHaveCount(1)
         ->and(array_filter($world->checkUpdates, fn (array $update): bool => ($update[3]['status'] ?? null) === 'completed'))->toBe([])
-        ->and(runnerReviewLogCount($world, "{$reason} The review starts again on another server."))->toBe(1)
+        ->and(runnerReviewLogCount($world, "{$reason} The check starts again on another server."))->toBe(1)
         ->and(runnerReviewLogCount($world, '%failed%'))->toBe(0);
     Queue::assertNotPushed(SendNotificationJob::class);
     $job->assertReleased(5);
@@ -270,14 +270,14 @@ it('runs a review whose git fails on a runner again, and fails it on the main se
     $world->failingCommand = 'git checkout';
     runnerReviewServers($world, 'runner-1');
 
-    runnerReviewExpectWaitsAgain($world, $world->attempt(), 'The review could not run on runner-1.');
+    runnerReviewExpectWaitsAgain($world, $world->attempt(), 'The check could not run on runner-1.');
     expect(app(SandboxServers::class)->isPaused('runner-1'))->toBeFalse();
 
     $world->attempt();
 
     expect($world->servers)->toBe(['runner-1', 'local'])
         ->and($world->task->fresh()->status)->toBe(TaskStatus::Failed)
-        ->and($world->task->fresh()->error_log)->toBe('Could not check out the review head commit.');
+        ->and($world->task->fresh()->error_log)->toBe('Could not check out the head commit.');
     Queue::assertPushed(SendNotificationJob::class);
 });
 
@@ -307,7 +307,7 @@ it('logs only the class of an error on a runner', function () {
     $fault = RunnerFault::from($exception, 'runner-1', false);
 
     expect($fault?->getPrevious())->toBeNull();
-    $log->shouldHaveReceived('warning')->with('An error on a sandbox server stopped a review', ['server' => 'runner-1', 'exception' => ProcessTimedOutException::class]);
+    $log->shouldHaveReceived('warning')->with('An error on a sandbox server stopped a check', ['server' => 'runner-1', 'exception' => ProcessTimedOutException::class]);
 });
 
 it('ends on the main server after both runners are lost, and records each lost run', function () {
@@ -660,8 +660,8 @@ it('ends a review that waited too long for a place, and tells it once', function
     (new RunYakReviewJob($world->task->fresh()))->failed(new MaxAttemptsExceededException('again'));
 
     expect($world->task->fresh()->status)->toBe(TaskStatus::Failed)
-        ->and($world->task->fresh()->error_log)->toBe('The review waited too long for its turn and was stopped. Run it again.')
-        ->and(runnerReviewLogCount($world, 'Review failed'))->toBe(1);
+        ->and($world->task->fresh()->error_log)->toBe('The check waited too long for its turn and was stopped. Run it again.')
+        ->and(runnerReviewLogCount($world, 'Yak could not finish its check'))->toBe(1);
     Queue::assertPushedTimes(SendNotificationJob::class, 1);
 });
 

@@ -28,7 +28,7 @@ class ArmedMergeController extends Controller
 {
     public function store(ArmMergeRequest $request, Thread $thread, int $row, MergeOrder $mergeOrder, ArmedMerges $armedMerges): JsonResponse
     {
-        [$user, $pullRequest] = $this->start($request, $thread, $row, $mergeOrder);
+        [$user, $pullRequest, $thread] = $this->start($request, $thread, $row, $mergeOrder);
         $method = $request->validated('method');
         $armed = $armedMerges->arm($thread, $pullRequest, $user, (string) $request->validated('head_sha'), is_string($method) ? $method : null, 'menu', $request->boolean('tells_only'), $request->keepsOpen());
 
@@ -72,7 +72,7 @@ class ArmedMergeController extends Controller
      */
     public function address(Request $request, Thread $thread, int $row, MergeOrder $mergeOrder, ArmedMerges $armedMerges, ThreadMessageSender $sender): JsonResponse
     {
-        [$user, $pullRequest] = $this->start($request, $thread, $row, $mergeOrder);
+        [$user, $pullRequest, $thread] = $this->start($request, $thread, $row, $mergeOrder);
         $armed = $armedMerges->openFor([$pullRequest->id])->get($pullRequest->id) ?? abort(404);
         abort_if($armed->state === 'armed', 422, 'This merge is not paused or held.');
 
@@ -100,7 +100,7 @@ class ArmedMergeController extends Controller
             'comment' => "Address the comment {$author} left on {$pullRequest} after I asked to merge it{$quote}{$link}.",
             'review' => "Address the review {$author} left on {$pullRequest} after I asked to merge it{$quote}{$link}.",
             'commit' => "New commits came in on {$pullRequest} after I asked to merge it. Look at them and address anything that needs it.",
-            'check_failed' => "Fix the failing checks on {$pullRequest}: " . implode(', ', (array) ($detail['checks'] ?? [])) . '.',
+            'check_failed' => "Fix the failing CI on {$pullRequest}: " . implode(', ', (array) ($detail['checks'] ?? [])) . '.',
             'changes_requested' => "Address the changes requested on {$pullRequest}.",
             'conflicts' => "Resolve the conflicts of {$pullRequest} with its base branch.",
             'behind' => "Bring {$pullRequest} up to date with its base branch.",
@@ -111,7 +111,7 @@ class ArmedMergeController extends Controller
             return "{$ask} Do not merge it: I asked to be told when it is ready.";
         }
 
-        return "{$ask} Yak merges the commit you push next as me once its checks pass. If nothing needs to change, say so and push nothing: the merge then goes ahead on the current commit.";
+        return "{$ask} Yak merges the commit you push next as me once its CI passes. If nothing needs to change, say so and push nothing: the merge then goes ahead on the current commit.";
     }
 
     private function outside(Thread $thread, int $id): ArmedMerge
@@ -137,18 +137,21 @@ class ArmedMergeController extends Controller
     }
 
     /**
-     * @return array{0: User, 1: ThreadRepository}
+     * The thread in the answer is the one that works on the pull request, when that is a sub-thread in the main thread's own
+     * repository: the merge is armed there, and Yak addresses there what stops it.
+     *
+     * @return array{0: User, 1: ThreadRepository, 2: Thread}
      */
     private function start(Request $request, Thread $thread, int $row, MergeOrder $mergeOrder, bool $needsToken = true): array
     {
         $user = $this->driver($request, $thread);
-        $pullRequest = $mergeOrder->forThread($thread)->first(fn (ThreadRepository $candidate): bool => $candidate->id === $row && $candidate->hasOpenPullRequest());
+        $pullRequest = $mergeOrder->forMenu($thread)->first(fn (ThreadRepository $candidate): bool => $candidate->id === $row && $candidate->hasOpenPullRequest());
         abort_if($pullRequest === null, 404);
 
         if ($needsToken) {
             $this->requireToken($user);
         }
 
-        return [$user, $pullRequest];
+        return [$user, $pullRequest, $mergeOrder->isInSet($thread, $pullRequest) ? $thread : Thread::query()->withoutGlobalScopes()->findOrFail($pullRequest->thread_id)];
     }
 }

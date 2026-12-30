@@ -251,6 +251,9 @@ final class ThreadReviewAddressData
         $rounds = ReviewAddressRound::query()->where('thread_id', $thread->id)->orderBy('id')->get();
         $handled = ReviewAddressItem::query()->whereIn('task_run_id', $rounds->pluck('task_run_id')->filter()->all())->where('status', 'handled')->get(['task_run_id', 'pr_url'])->countBy(fn (ReviewAddressItem $item): string => "{$item->task_run_id}|{$item->pr_url}");
 
+        $runIds = $rounds->pluck('task_run_id')->filter()->unique()->all();
+        $quickRunIds = ThreadTurnMessage::query()->whereIn('task_run_id', TaskRun::query()->whereKey($runIds)->pluck('id'))->where('intent', ReviewAddressFlow::INTENT_APPLY)->pluck('task_run_id')->flip();
+
         return array_values($rounds->map(fn (ReviewAddressRound $round): array => [
             'id' => $round->id,
             'at' => (string) $round->created_at?->toIso8601String(),
@@ -264,8 +267,7 @@ final class ThreadReviewAddressData
             'alreadyFixed' => $handled->get("{$round->task_run_id}|{$round->pr_url}", 0) + ($round->pushed_shas === [] ? $round->fixed_count : 0),
             'skipped' => $round->skipped_count,
             'open' => $round->open_count,
-            'isQuick' => TaskRun::query()->whereKey($round->task_run_id)->exists()
-                && ThreadTurnMessage::query()->where('task_run_id', $round->task_run_id)->where('intent', ReviewAddressFlow::INTENT_APPLY)->exists(),
+            'isQuick' => $quickRunIds->has($round->task_run_id ?? 0),
         ])->all());
     }
 }
