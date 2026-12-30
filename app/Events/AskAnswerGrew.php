@@ -18,7 +18,7 @@ class AskAnswerGrew implements ShouldBroadcastNow, ShouldRescue
     use Dispatchable;
     use InteractsWithSockets;
 
-    public function __construct(private readonly int $userId, private readonly int $messageId, private readonly int $offset, private readonly string $text) {}
+    public function __construct(private readonly int $userId, private readonly int $messageId, private readonly int $offset, private readonly string $text, private readonly bool $isAboutReview = false) {}
 
     /**
      * @return list<Channel>
@@ -30,7 +30,7 @@ class AskAnswerGrew implements ShouldBroadcastNow, ShouldRescue
 
     public function broadcastAs(): string
     {
-        return 'ask.grew';
+        return $this->isAboutReview ? 'review-question.grew' : 'ask.grew';
     }
 
     /**

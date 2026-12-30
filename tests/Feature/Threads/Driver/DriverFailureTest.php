@@ -5,15 +5,18 @@ use App\Enums\ClaudeAccountStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\TurnState;
 use App\Events\TurnFailed;
+use App\Jobs\Threads\ContinueSwitchedThreadJob;
 use App\Models\ClaudeAccount;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\AccountFailure;
 use App\Services\ClaudeAccounts\AccountFailureKind;
+use App\Services\ClaudeAccounts\UsageLimitNotice;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\ThreadDriver;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 
 require_once __DIR__ . '/../../../Support/ThreadTurnHelpers.php';
 require_once __DIR__ . '/../../../Support/ThreadTurnsHelpers.php';
@@ -43,6 +46,32 @@ it('blocks the thread and marks the account when authentication fails', function
         ->and($run->refresh()->turn_state)->toBe(TurnState::Failed);
     Event::assertDispatchedTimes(TurnFailed::class, 1);
 });
+
+it('lets a turn go on by itself when its thread already left the account that has the problem', function (AccountFailureKind $kind) {
+    Event::fake([TurnFailed::class]);
+    Queue::fake();
+    bindTrackerChanges([new TurnTrackerChange(ended: true, failure: new AccountFailure($kind))]);
+    [$thread, $run] = runningTurnFor();
+    $new = ClaudeAccount::factory()->create();
+    $thread->forceFill(['claude_account_id' => $new->id])->save();
+    $notice = $this->spy(UsageLimitNotice::class);
+
+    pushRunnerLine($thread, 1, ['type' => 'assistant']);
+
+    $earlier = $run->claudeAccount->refresh();
+    expect($thread->refresh()->blocked_reason)->toBeNull()
+        ->and($run->refresh()->turn_state)->toBe(TurnState::Failed)
+        ->and($kind === AccountFailureKind::UsageLimit ? $earlier->usage_limit_resets_at !== null : $earlier->status === ClaudeAccountStatus::Invalid)->toBeTrue()
+        ->and($new->refresh())->status->toBe(ClaudeAccountStatus::Active)->usage_limit_resets_at->toBeNull();
+    Event::assertDispatched(TurnFailed::class, fn (TurnFailed $event): bool => $event->isContinued);
+    Queue::assertPushed(ContinueSwitchedThreadJob::class, fn (ContinueSwitchedThreadJob $job): bool => $job->taskRunId === $run->id);
+
+    if ($kind === AccountFailureKind::UsageLimit) {
+        $notice->shouldHaveReceived('send')->once()->withArgs(fn (ClaudeAccount $account): bool => $account->is($earlier));
+    } else {
+        $notice->shouldNotHaveReceived('send');
+    }
+})->with(['usage limit' => [AccountFailureKind::UsageLimit], 'refused token' => [AccountFailureKind::AuthFailed]]);
 
 it('keeps the turn running through a transient rate limit', function () {
     Event::fake([TurnFailed::class]);

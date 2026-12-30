@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../wayfinder'
 /**
 * @see \App\Http\Controllers\PaletteSearchController::__invoke
-* @see app/Http/Controllers/PaletteSearchController.php:12
+* @see app/Http/Controllers/PaletteSearchController.php:13
 * @route '/palette/search'
 */
 export const search = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ search.definition = {
 
 /**
 * @see \App\Http\Controllers\PaletteSearchController::__invoke
-* @see app/Http/Controllers/PaletteSearchController.php:12
+* @see app/Http/Controllers/PaletteSearchController.php:13
 * @route '/palette/search'
 */
 search.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ search.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\PaletteSearchController::__invoke
-* @see app/Http/Controllers/PaletteSearchController.php:12
+* @see app/Http/Controllers/PaletteSearchController.php:13
 * @route '/palette/search'
 */
 search.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -35,7 +35,7 @@ search.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\PaletteSearchController::__invoke
-* @see app/Http/Controllers/PaletteSearchController.php:12
+* @see app/Http/Controllers/PaletteSearchController.php:13
 * @route '/palette/search'
 */
 search.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({

@@ -83,9 +83,10 @@ import '@/threads/panels/index';
 import { Overview } from '@/threads/panels/environment/Overview';
 import { resolveFilesMode, type FilesMode, type FocusRequest } from '@/threads/panels/files/filesMode';
 import { ReviewCodeProvider, ThreadReviewsProvider, type ReviewCodeActions, type ReviewFocus, type ReviewTarget } from '@/threads/panels/review/reviewFocus';
+import { BarMergeMenu } from '@/threads/panels/review/BarMergeMenu';
 import { ReviewBar } from '@/threads/panels/review/ReviewBar';
 import { focusOf, shownSteps, viewsOf } from '@/threads/panels/review/reviewTab';
-import { mergeMenuOf, pullRequestFamily } from '@/components/threads/header/pullRequestFamily';
+import { BAR_MENU, mergeMenuOf, PHONE_PULL_REQUEST_MENU, pullRequestFamily } from '@/components/threads/header/pullRequestFamily';
 import { PullRequestFlowProvider } from '@/components/threads/header/merge/PullRequestFlow';
 import { AddChildDialog } from '@/threads/panels/stack/AddChildDialog';
 import { useFailedStartBar } from '@/components/threads/stack/FailedStartBar';
@@ -509,7 +510,8 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
         setPhoneTab('review');
     };
     const headerPullRequests = pullRequestFamily({ isSubThread: breadcrumbParent(thread, stackParent) !== null, familyPullRequests, pullRequest, rows: board?.rows ?? [] });
-    const mergeMenuId = showsChrome ? mergeMenuOf(headerPullRequests, { isIdea, isDesktop, canDrive, isThreadOpen: thread.status === 'open', pullRequest }) : null;
+    const hasReviewBar = !isEmbed && composer.state !== 'readonly' && focusOf(viewsOf(reviews)) !== null;
+    const mergeMenuId = showsChrome ? mergeMenuOf(headerPullRequests, { isIdea, isDesktop, canDrive, isThreadOpen: thread.status === 'open', pullRequest, hasBar: hasReviewBar }) : null;
     const reviewCodeActions: ReviewCodeActions | null = isEmbed ? null : { openReview, openFinding: (pullRequest, findingId) => openReview(pullRequest, `finding:${findingId}`), openRange: openReviewRange, mergeMenuId };
     const previewRequestCounter = useRef(0);
     const [previewRequest, setPreviewRequest] = useState<PanelProps['previewRequest']>(ideaOpening.target === null ? null : { target: ideaOpening.target, noteNumber: null, id: 0 });
@@ -787,9 +789,16 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
         subThreads: thread.preview.targets.map((target) => ({ threadId: target.threadId, title: target.title })),
     };
 
-    const reviewBar = isEmbed || composer.state === 'readonly' || focusOf(viewsOf(reviews)) === null ? null : (
-        <ReviewBar threadId={thread.id} reviews={reviews} onOpenReview={openReview} canDrive={canDrive} />
-    );
+    const { only: onlyPullRequest, isFamily, threadIdOf, withoutPullRequest } = headerPullRequests;
+    const isRecording = walkthrough?.isRecording ?? false;
+    const reviewBar = hasReviewBar ? (
+        <BarMergeMenu
+            family={isFamily ? { pullRequests: familyPullRequests, threadIdOf, withoutPullRequest, address: reviews?.address } : null}
+            only={onlyPullRequest === null ? null : { thread, pullRequest: onlyPullRequest, isRecording, canRecord: pullRequest !== null, subThreadId: pullRequest === null ? threadIdOf(onlyPullRequest.url) : undefined }}
+        >
+            <ReviewBar threadId={thread.id} reviews={reviews} onOpenReview={openReview} canDrive={canDrive} mergeAllMenuId={isDesktop || isIdea ? BAR_MENU : PHONE_PULL_REQUEST_MENU} />
+        </BarMergeMenu>
+    ) : null;
     const showConversation = () => {
         if (pane !== null) {
             openThreadInMain(thread.id);

@@ -2,9 +2,13 @@
 
 namespace App\Http\Controllers\Internal;
 
+use App\DataTransferObjects\PreviewWakeOutcome;
+use App\Enums\DeploymentStatus;
 use App\Models\Repository;
-use App\Models\Thread;
+use App\Models\ReviewCopy;
+use App\Services\DeploymentWaker;
 use App\Services\PreviewAccess;
+use App\Services\Reviews\App\ReviewCopies;
 use App\Services\Threads\Preview\ThreadPreviewActivity;
 use App\Services\Threads\Preview\ThreadPreviewHosts;
 use App\Services\Threads\Preview\ThreadPreviewWaker;
@@ -25,6 +29,8 @@ class ThreadPreviewWakeController
         private readonly PreviewAccess $previewAccess,
         private readonly ThreadPreviewWaker $waker,
         private readonly ThreadPreviewActivity $activity,
+        private readonly ReviewCopies $copies,
+        private readonly DeploymentWaker $deploymentWaker,
     ) {}
 
     public function __invoke(Request $request): Response
@@ -35,12 +41,18 @@ class ThreadPreviewWakeController
         $thread = $this->hosts->threadForHost($hostname);
         $app = PreviewHost::resolve($hostname)?->app;
 
-        if ($thread === null || (is_string($cookie) && $this->previewAccess->cookieIsHidden($hostname, $cookie))) {
+        $copy = $thread === null ? $this->hosts->reviewCopyForHost($hostname) : null;
+
+        if (($thread === null && $copy === null) || (is_string($cookie) && $this->previewAccess->cookieIsHidden($hostname, $cookie))) {
             return $this->notFound();
         }
 
         if (! is_string($cookie) || ! $this->previewAccess->verifyCookie($hostname, $cookie)) {
             return redirect($this->bounceUrl('https://' . $hostname . $forwardedUri));
+        }
+
+        if ($thread === null) {
+            return $this->answerForCopy($copy, $app);
         }
 
         if ($app !== null && $this->waker->isAppDeclared($thread, $app) === false) {
@@ -63,10 +75,32 @@ class ThreadPreviewWakeController
                     ->header('X-Upstream-Host', (string) $outcome->host)
                     ->header('X-Upstream-Port', (string) $port)
                     ->header('X-Yak-Thread-Id', (string) $thread->id),
-                $thread,
+                $thread->repo,
             ),
             'waking', 'waiting_for_slot' => response()->view('threads.preview.waking', ['outcome' => $outcome], 425),
             'failing', 'no_manifest', 'destroyed' => response()->view('threads.preview.waking', ['outcome' => $outcome], 502),
+            default => $this->notFound(),
+        };
+    }
+
+    /** A copy of a reviewer runs in the sandbox of a branch deployment, so that deployment's own waker finds its address. */
+    private function answerForCopy(ReviewCopy $copy, ?string $app): Response
+    {
+        $this->copies->touch($copy);
+
+        if ($copy->status === DeploymentStatus::Hibernated) {
+            $this->copies->wake($copy);
+        }
+
+        $answer = $copy->status === DeploymentStatus::Pending ? ['state' => 'pending'] : $this->deploymentWaker->ensureReady($copy, $app);
+
+        return match ($answer['state']) {
+            'ready' => $this->withAppNotesPolicy(
+                response('', 200)->header('X-Upstream-Host', $answer['host'])->header('X-Upstream-Port', (string) $answer['port']),
+                $copy->repository->slug,
+            ),
+            'pending' => response()->view('threads.preview.waking', ['outcome' => PreviewWakeOutcome::waking()], 425),
+            'failed' => response()->view('threads.preview.waking', ['outcome' => PreviewWakeOutcome::failing($answer['reason']), 'isCopy' => true], 502),
             default => $this->notFound(),
         };
     }
@@ -76,9 +110,9 @@ class ThreadPreviewWakeController
      * Only a repository that turned the setting on gets it, and only while the
      * install setting is on; otherwise no query runs and no header is added.
      */
-    private function withAppNotesPolicy(Response $response, Thread $thread): Response
+    private function withAppNotesPolicy(Response $response, string $repo): Response
     {
-        if (config('yak.threads.app_notes') && Repository::query()->where('slug', $thread->repo)->value('preview_notes_policy_rewrite_enabled')) {
+        if (config('yak.threads.app_notes') && Repository::query()->where('slug', $repo)->value('preview_notes_policy_rewrite_enabled')) {
             $response->headers->set('X-Yak-App-Notes-Policy', 'rewrite');
         }
 
