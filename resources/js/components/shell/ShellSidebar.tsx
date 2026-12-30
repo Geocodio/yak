@@ -8,6 +8,7 @@ import { SettingsPanel } from '@/components/shell/SettingsPanel';
 import { railPageForUrl, sectionForUrl, type RailSection } from '@/components/shell/sections';
 import { ThreadListPanel } from '@/components/shell/ThreadListPanel';
 import { RestartToUpdate, VersionLine } from '@/components/shell/VersionLine';
+import { isReviewUrl } from '@/components/shell/threadUrl';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { useMarkThreadSeen } from '@/components/shell/useMarkThreadSeen';
 import { useThreadDocked } from '@/components/shell/useThreadDocked';
@@ -46,9 +47,11 @@ export function ShellSidebar() {
     // Ideas and Automations are single pages with their own rail entries, so they open without a section panel. The
     // open work of Observations is a group of the thread list, so that page keeps the list.
     const pageWithoutPanel = railPage === 'observations' ? null : railPage;
+    // The review of a pull request needs the width for its texts and its code.
+    const hasNoPanel = pageWithoutPanel !== null || (picked === null && isReviewUrl(url));
     // The thread page of an idea has the thread list like any thread, and the light bulb stays its place in the rail.
     const isIdea = props.idea !== undefined;
-    const isPanelHidden = pageWithoutPanel !== null || isCollapsed || (isDocked && !isListBesidePanel && !isOpenedOverDock);
+    const isPanelHidden = hasNoPanel || isCollapsed || (isDocked && !isListBesidePanel && !isOpenedOverDock);
 
     useMarkThreadSeen(url);
 
@@ -86,7 +89,7 @@ export function ShellSidebar() {
     const showThreads = () => select('threads');
 
     const togglePanel = () => {
-        if (pageWithoutPanel !== null) {
+        if (hasNoPanel) {
             showThreads();
         } else if (isPanelHidden) {
             open();
@@ -105,7 +108,7 @@ export function ShellSidebar() {
 
     return (
         <aside className="hidden shrink-0 border-r border-hair bg-sidebar pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] lg:flex" data-testid="sidebar">
-            <IconRail active={railPage !== null || (isIdea && active === 'threads') ? null : active} railPage={isIdea ? 'ideas' : railPage} onSelect={select} onShowThreads={isPanelHidden && pageWithoutPanel === null ? open : undefined} />
+            <IconRail active={railPage !== null || hasNoPanel || (isIdea && active === 'threads') ? null : active} railPage={isIdea ? 'ideas' : railPage} onSelect={select} onShowThreads={isPanelHidden && !hasNoPanel ? open : undefined} />
             <div
                 className={cn('min-h-0 overflow-hidden transition-[width] duration-200 ease-out motion-reduce:transition-none', isPanelHidden ? 'w-0' : 'w-[300px] min-[1920px]:w-[360px]')}
                 aria-hidden={isPanelHidden || undefined}

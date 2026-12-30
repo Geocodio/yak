@@ -1612,7 +1612,7 @@ class ThreadList
         return $thread->is_idea ? 'idea' : match ($thread->tasks->first()?->mode) {
             TaskMode::Research => 'research',
             TaskMode::Fix, null => 'change',
-            TaskMode::Setup, TaskMode::Review => null,
+            TaskMode::Setup, TaskMode::Review, TaskMode::ReviewCases, TaskMode::ReviewVideo => null,
         };
     }
 

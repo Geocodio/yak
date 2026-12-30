@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Api\App\Threads\Preview\PreviewRestoreController::__invoke
-* @see app/Http/Controllers/Api/App/Threads/Preview/PreviewRestoreController.php:13
+* @see app/Http/Controllers/Api/App/Threads/Preview/PreviewRestoreController.php:14
 * @route '/api/app/v1/threads/{thread}/preview/restore'
 */
 const PreviewRestoreController = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ PreviewRestoreController.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\Preview\PreviewRestoreController::__invoke
-* @see app/Http/Controllers/Api/App/Threads/Preview/PreviewRestoreController.php:13
+* @see app/Http/Controllers/Api/App/Threads/Preview/PreviewRestoreController.php:14
 * @route '/api/app/v1/threads/{thread}/preview/restore'
 */
 PreviewRestoreController.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ PreviewRestoreController.url = (args: { thread: string | { public_id: string } }
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\Preview\PreviewRestoreController::__invoke
-* @see app/Http/Controllers/Api/App/Threads/Preview/PreviewRestoreController.php:13
+* @see app/Http/Controllers/Api/App/Threads/Preview/PreviewRestoreController.php:14
 * @route '/api/app/v1/threads/{thread}/preview/restore'
 */
 PreviewRestoreController.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({

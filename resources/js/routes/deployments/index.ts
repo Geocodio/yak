@@ -3,7 +3,7 @@ import hibernation from './hibernation'
 import share from './share'
 /**
 * @see \App\Http\Controllers\Deployments\DeploymentController::show
-* @see app/Http/Controllers/Deployments/DeploymentController.php:37
+* @see app/Http/Controllers/Deployments/DeploymentController.php:58
 * @route '/deployments/{deployment}'
 */
 export const show = (args: { deployment: string | { public_id: string } } | [deployment: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -18,7 +18,7 @@ show.definition = {
 
 /**
 * @see \App\Http\Controllers\Deployments\DeploymentController::show
-* @see app/Http/Controllers/Deployments/DeploymentController.php:37
+* @see app/Http/Controllers/Deployments/DeploymentController.php:58
 * @route '/deployments/{deployment}'
 */
 show.url = (args: { deployment: string | { public_id: string } } | [deployment: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -51,7 +51,7 @@ show.url = (args: { deployment: string | { public_id: string } } | [deployment: 
 
 /**
 * @see \App\Http\Controllers\Deployments\DeploymentController::show
-* @see app/Http/Controllers/Deployments/DeploymentController.php:37
+* @see app/Http/Controllers/Deployments/DeploymentController.php:58
 * @route '/deployments/{deployment}'
 */
 show.get = (args: { deployment: string | { public_id: string } } | [deployment: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -61,7 +61,7 @@ show.get = (args: { deployment: string | { public_id: string } } | [deployment: 
 
 /**
 * @see \App\Http\Controllers\Deployments\DeploymentController::show
-* @see app/Http/Controllers/Deployments/DeploymentController.php:37
+* @see app/Http/Controllers/Deployments/DeploymentController.php:58
 * @route '/deployments/{deployment}'
 */
 show.head = (args: { deployment: string | { public_id: string } } | [deployment: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -231,7 +231,7 @@ wake.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Internal\PreviewAuthController::__invoke
-* @see app/Http/Controllers/Internal/PreviewAuthController.php:17
+* @see app/Http/Controllers/Internal/PreviewAuthController.php:21
 * @route '/internal/deployments/preview-auth'
 */
 export const previewAuth = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -246,7 +246,7 @@ previewAuth.definition = {
 
 /**
 * @see \App\Http\Controllers\Internal\PreviewAuthController::__invoke
-* @see app/Http/Controllers/Internal/PreviewAuthController.php:17
+* @see app/Http/Controllers/Internal/PreviewAuthController.php:21
 * @route '/internal/deployments/preview-auth'
 */
 previewAuth.url = (options?: RouteQueryOptions) => {
@@ -255,7 +255,7 @@ previewAuth.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Internal\PreviewAuthController::__invoke
-* @see app/Http/Controllers/Internal/PreviewAuthController.php:17
+* @see app/Http/Controllers/Internal/PreviewAuthController.php:21
 * @route '/internal/deployments/preview-auth'
 */
 previewAuth.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -265,7 +265,7 @@ previewAuth.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Internal\PreviewAuthController::__invoke
-* @see app/Http/Controllers/Internal/PreviewAuthController.php:17
+* @see app/Http/Controllers/Internal/PreviewAuthController.php:21
 * @route '/internal/deployments/preview-auth'
 */
 previewAuth.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({

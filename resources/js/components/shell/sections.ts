@@ -1,7 +1,7 @@
-import { Eye, Lightbulb, Zap } from 'lucide-react';
+import { Eye, GitPullRequest, Lightbulb, Zap } from 'lucide-react';
 import type { NavItem } from '@/components/Sidebar';
 import { SETTINGS_SECTIONS } from '@/components/shell/settingsSections';
-import { ideas, observations } from '@/routes';
+import { ideas, observations, reviews } from '@/routes';
 import { index as automationsIndex } from '@/routes/automations';
 import { open as openObservations } from '@/routes/observations';
 
@@ -10,9 +10,10 @@ export type RailSection = 'threads' | 'settings';
 export const RAIL_SECTIONS: RailSection[] = ['threads', 'settings'];
 
 /** Pages with their own rail entry. Observations keeps the thread list beside it, the others have no section panel. The phone's drawer lists them above the settings. */
-export type RailPage = 'ideas' | 'automations' | 'observations';
+export type RailPage = 'reviews' | 'ideas' | 'automations' | 'observations';
 
 export const RAIL_PAGE_ITEMS: (NavItem & { page: RailPage })[] = [
+    { page: 'reviews', label: 'Reviews', icon: GitPullRequest, url: reviews.url() },
     { page: 'ideas', label: 'Ideas', icon: Lightbulb, url: ideas.url() },
     { page: 'automations', label: 'Automations', icon: Zap, url: automationsIndex.url() },
     { page: 'observations', label: 'Observations', icon: Eye, url: openObservations.url() },

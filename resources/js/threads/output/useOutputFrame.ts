@@ -5,6 +5,7 @@ import type { PreviewPageState } from '@/threads/panels/preview/previewTroubleRu
 type Pick = { anchor: FrameAnchor; rect: FrameRect };
 type TrackedAnchor = { key: string; anchor: FrameAnchor };
 type PointerReport = { anchor: FrameAnchor | null; x: number; y: number; mode: 'point' | 'note' };
+export type CaseAsk = { id: number; step: Record<string, unknown> } | { id: number; expect: string[] };
 
 export type OutputFrame = {
     isReady: boolean;
@@ -24,6 +25,9 @@ export type OutputFrame = {
     track: (anchors: TrackedAnchor[]) => void;
     scrollTo: (x: number, y: number) => void;
     setPointerReports: (on: boolean) => void;
+    /** Asks the page to take one step of a review case, or to look for its texts. The answer comes with the same id. */
+    askCase: (ask: CaseAsk) => void;
+    onCase: (handler: (answer: { id: number; error: string | null }) => void) => () => void;
     onPick: (handler: (pick: Pick) => void) => () => void;
     onKey: (handler: (key: 'n' | 'Escape') => void) => () => void;
     onPointer: (handler: (pointer: PointerReport) => void) => () => void;
@@ -50,6 +54,7 @@ export function useOutputFrame(frame: HTMLIFrameElement | null, src: string, ori
     const pointerReportsRef = useRef(false);
     const anchorsRef = useRef<TrackedAnchor[]>([]);
     const scrollToRef = useRef<{ x: number; y: number } | null>(null);
+    const caseHandlers = useRef(new Set<(answer: { id: number; error: string | null }) => void>());
     const pickHandlers = useRef(new Set<(pick: Pick) => void>());
     const keyHandlers = useRef(new Set<(key: 'n' | 'Escape') => void>());
     const pointerHandlers = useRef(new Set<(pointer: PointerReport) => void>());
@@ -100,6 +105,9 @@ export function useOutputFrame(frame: HTMLIFrameElement | null, src: string, ori
                     break;
                 case 'yak.notes.pick':
                     pickHandlers.current.forEach((handler) => handler({ anchor: message.anchor, rect: message.rect }));
+                    break;
+                case 'yak.notes.case':
+                    caseHandlers.current.forEach((handler) => handler({ id: message.id, error: message.error }));
                     break;
                 case 'yak.notes.hover':
                     setHover(message.rect);
@@ -188,6 +196,14 @@ export function useOutputFrame(frame: HTMLIFrameElement | null, src: string, ori
         return () => void pointerHandlers.current.delete(handler);
     }, []);
 
+    const askCase = useCallback((ask: CaseAsk): void => post({ type: 'yak.notes.case', ...ask }), [post]);
+
+    const onCase = useCallback((handler: (answer: { id: number; error: string | null }) => void) => {
+        caseHandlers.current.add(handler);
+
+        return () => void caseHandlers.current.delete(handler);
+    }, []);
+
     const onPick = useCallback((handler: (pick: Pick) => void) => {
         pickHandlers.current.add(handler);
 
@@ -200,5 +216,5 @@ export function useOutputFrame(frame: HTMLIFrameElement | null, src: string, ori
         return () => void keyHandlers.current.delete(handler);
     }, []);
 
-    return { isReady, startCount, isTyping, location, pageState, scroll, rects, hover, setMode, track, scrollTo, setPointerReports, onPick, onKey, onPointer };
+    return { isReady, startCount, isTyping, location, pageState, scroll, rects, hover, setMode, track, scrollTo, setPointerReports, askCase, onCase, onPick, onKey, onPointer };
 }

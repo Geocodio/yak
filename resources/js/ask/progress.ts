@@ -5,7 +5,7 @@ import type { AskMessage, AskProgress } from '@/types/ask';
 export const isOpen = (message: Pick<AskMessage, 'state'>): boolean => message.state === 'waiting' || message.state === 'running';
 
 /** Applies an `ask.changed` event. `needsRead` says that the event told less than the page has to show. */
-export function withProgress(messages: AskMessage[], progress: AskProgress): { messages: AskMessage[]; needsRead: boolean } {
+export function withProgress<Message extends Pick<AskMessage, 'id' | 'state' | 'activity'>>(messages: Message[], progress: AskProgress): { messages: Message[]; needsRead: boolean } {
     const known = messages.find((message) => message.id === progress.id);
 
     // A finished answer, a line about a thread or what another window saw comes with a read.
@@ -22,7 +22,7 @@ export function withProgress(messages: AskMessage[], progress: AskProgress): { m
 }
 
 /** Applies an `ask.grew` event: the text up to `offset` stays. The server counts whole characters, so an emoji is one. */
-export function withGrowth(messages: AskMessage[], growth: { id: number; offset: number; text: string }): { messages: AskMessage[]; needsRead: boolean } {
+export function withGrowth<Message extends Pick<AskMessage, 'id' | 'state' | 'answer'>>(messages: Message[], growth: { id: number; offset: number; text: string }): { messages: Message[]; needsRead: boolean } {
     const known = messages.find((message) => message.id === growth.id);
     const characters = [...(known?.answer ?? '')];
 
@@ -40,7 +40,7 @@ export function withGrowth(messages: AskMessage[], growth: { id: number; offset:
 }
 
 /** Takes a fresh read. Text that arrived live while the read was on its way is newer than the text of the read. */
-export function withRead(current: AskMessage[], read: AskMessage[]): AskMessage[] {
+export function withRead<Message extends Pick<AskMessage, 'id' | 'state' | 'answer'>>(current: Message[], read: Message[]): Message[] {
     return read.map((message) => {
         const shown = current.find((other) => other.id === message.id);
 
