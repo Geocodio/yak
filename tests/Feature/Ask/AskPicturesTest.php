@@ -150,6 +150,23 @@ describe('a screenshot', function (): void {
             ->and(getimagesizefromstring($seen)[1])->toBe(8_000);
     });
 
+    test('from a phone is turned upright', function (int $orientation, string $corner): void {
+        // Stored with a white top left corner: `$corner` is where a viewer shows it.
+        $photo = imagecreatetruecolor(80, 40);
+        imagefilledrectangle($photo, 0, 0, 39, 19, (int) imagecolorallocate($photo, 255, 255, 255));
+        ob_start();
+        imagejpeg($photo, null, 95);
+        $exif = "Exif\0\0MM\0\x2a" . pack('NnnnNnnN', 8, 1, 0x0112, 3, 1, $orientation, 0, 0);
+        $jpeg = substr_replace((string) ob_get_clean(), "\xff\xe1" . pack('n', strlen($exif) + 2) . $exif, 2, 0);
+
+        $seen = imagecreatefromstring(app(AskPictures::class)->forClaude($jpeg));
+        [$width, $height] = [imagesx($seen), imagesy($seen)];
+        $isWhite = fn (float $x, float $y): bool => (imagecolorat($seen, (int) ($width * $x), (int) ($height * $y)) & 0xFF) > 200;
+        $white = array_keys(array_filter(['top left' => $isWhite(.25, .25), 'top right' => $isWhite(.75, .25), 'bottom left' => $isWhite(.25, .75), 'bottom right' => $isWhite(.75, .75)]));
+
+        expect([$width, $height])->toBe($orientation >= 5 ? [40, 80] : [80, 40])->and($white)->toBe([$corner]);
+    })->with([[1, 'top left'], [2, 'top right'], [3, 'bottom right'], [4, 'bottom left'], [5, 'top left'], [6, 'top right'], [7, 'bottom right'], [8, 'bottom left']]);
+
     test('with too many pixels is refused before it is unpacked', function (): void {
         // Only the head of a PNG: unpacking it would give another reason.
         $huge = "\x89PNG\r\n\x1a\n" . pack('N', 13) . 'IHDR' . pack('NN', 5001, 5000) . "\x08\x02\0\0\0" . pack('N', 0);

@@ -11,7 +11,7 @@ FROM ghcr.io/cboxdk/php-baseimages/php-fpm-nginx:8.5-trixie-v2@sha256:a2fc8abce9
 ARG PHP_MINIMUM_VERSION="8.5.14"
 RUN php -r 'exit(version_compare(PHP_VERSION, getenv("PHP_MINIMUM_VERSION"), ">=") ? 0 : 1);' \
     || { echo "PHP $(php -r 'echo PHP_VERSION;') is older than the required $PHP_MINIMUM_VERSION. Move the base image digest."; exit 1; }
-RUN for extension in pdo_mysql pdo_sqlite mbstring xml gd zip bcmath pcntl sockets intl redis; do \
+RUN for extension in pdo_mysql pdo_sqlite mbstring xml gd exif zip bcmath pcntl sockets intl redis; do \
         php -r "exit(extension_loaded('$extension') ? 0 : 1);" || { echo "The base image has no $extension extension."; exit 1; }; \
     done
 

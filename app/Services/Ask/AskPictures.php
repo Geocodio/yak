@@ -122,7 +122,36 @@ class AskPictures
             throw new PictureRefused('This image is broken.');
         }
 
-        return $image;
+        return $size[2] === IMAGETYPE_JPEG ? $this->upright($image, $bytes) : $image;
+    }
+
+    /** A phone stores a photo as its sensor saw it, with a note how to turn it. GD ignores that note, and the copy does not have it. */
+    private function upright(GdImage $image, string $bytes): GdImage
+    {
+        $stream = fopen('php://memory', 'r+b') ?: throw new RuntimeException('The image could not be read');
+        fwrite($stream, $bytes);
+        rewind($stream);
+        $orientation = (@exif_read_data($stream) ?: [])['Orientation'] ?? 1;
+        fclose($stream);
+
+        // Counterclockwise, as GD turns.
+        $degrees = match ($orientation) {
+            3, 4 => 180,
+            5, 6 => 270,
+            7, 8 => 90,
+            default => 0,
+        };
+        $turned = $degrees === 0 ? $image : imagerotate($image, $degrees, 0);
+
+        if ($turned === false) {
+            throw new RuntimeException('The image could not be turned');
+        }
+
+        if (in_array($orientation, [2, 4, 5, 7], true)) {
+            imageflip($turned, IMG_FLIP_HORIZONTAL);
+        }
+
+        return $turned;
     }
 
     /**
