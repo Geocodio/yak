@@ -15,6 +15,9 @@ it('shares the live counts on the pages of Settings and null elsewhere', functio
     $this->get(route('repos'))
         ->assertInertia(fn (Assert $page) => $page->has('operationsPanel.counts')->missing('operationsPanel.repositories'));
     $this->get(route('profile.edit'))->assertInertia(fn (Assert $page) => $page->has('operationsPanel.counts'));
+    foreach (['observations', 'observations.open'] as $view) {
+        $this->get(route($view))->assertInertia(fn (Assert $page) => $page->has('operationsPanel.counts'));
+    }
     $this->get(route('changelog'))->assertInertia(fn (Assert $page) => $page->where('operationsPanel', null));
 });
 

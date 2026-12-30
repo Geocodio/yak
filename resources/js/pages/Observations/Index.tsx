@@ -3,6 +3,7 @@ import { Button, PageHeader, Spinner, TextInput } from '@geocodio/console-ui';
 import { Eye, FunnelX } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { ObservationEntry } from '@/components/observations/ObservationEntry';
+import { ObservationViews } from '@/components/observations/ObservationViews';
 import { timelineOf } from '@/components/observations/timeline';
 import { WeekSummary } from '@/components/observations/WeekSummary';
 import { filterField, type MenuSection } from '@/components/viewMenu/menuSpec';
@@ -77,6 +78,7 @@ export default function Index({ observations, week, filters }: Props) {
 
             <PageHeader crumbs={['Observations']}>
                 <div className="flex flex-wrap items-center gap-2">
+                    <ObservationViews current="timeline" />
                     <ViewMenu title="Everything" sections={sections} filters={names} onClearFilters={clearMenu} testId="observations-view" />
                     <TextInput type="search" aria-label="Search observations" placeholder="Search" maxLength={100} value={search} onChange={(event) => searchFor(event.target.value)} className="w-44 max-md:w-full" />
                     {isFiltered && <Button variant="tertiary" icon={<FunnelX size={13} />} onClick={clear}>Clear</Button>}

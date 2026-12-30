@@ -238,8 +238,8 @@
             "sharedWorkStartedAt": null,
             "preview": {
                 "state": "starting_dev_server",
-                "url": "https://t-cqw5fitkqo.yak.example.com/",
-                "host": "t-cqw5fitkqo.yak.example.com",
+                "url": "https://t-gsqwyebnbp.yak.example.com/",
+                "host": "t-gsqwyebnbp.yak.example.com",
                 "repoLabel": "acme/app",
                 "canRestore": false,
                 "safariFallback": true,
@@ -248,13 +248,13 @@
                         "threadId": "thread01",
                         "title": "Add rate limit headers",
                         "kind": "general",
-                        "url": "https://t-cqw5fitkqo.yak.example.com/",
+                        "url": "https://t-gsqwyebnbp.yak.example.com/",
                         "state": "starting_dev_server",
                         "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
-                                "url": "https://t-cqw5fitkqo.yak.example.com/",
+                                "url": "https://t-gsqwyebnbp.yak.example.com/",
                                 "path": "/",
                                 "isDefault": true,
                                 "hasApi": false
@@ -269,7 +269,7 @@
                 "apps": [
                     {
                         "name": "default",
-                        "url": "https://t-cqw5fitkqo.yak.example.com/",
+                        "url": "https://t-gsqwyebnbp.yak.example.com/",
                         "path": "/",
                         "isDefault": true,
                         "hasApi": false
@@ -618,7 +618,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "3caad5f88f6a2b3e9e11aa496dc3e43b",
+    "version": "7eca4240e02c0e17443d87ccf4fddd5c",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -682,6 +682,8 @@
             "pullRequest": null,
             "deployment": null,
             "account": null,
+            "accountOptions": null,
+            "finishingAccount": null,
             "model": "sonnet",
             "effort": null,
             "startedBy": {
