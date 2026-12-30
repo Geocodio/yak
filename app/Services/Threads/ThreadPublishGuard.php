@@ -11,8 +11,8 @@ use App\Models\User;
 use App\Services\CoOwner\PushHold;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
+use App\Support\PersonName;
 use Closure;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -51,7 +51,7 @@ class ThreadPublishGuard
     {
         $name = User::query()->whereKey($thread->effectiveOwnerUserId())->value('name');
 
-        return $name === null ? 'its owner' : Str::before($name, ' ');
+        return $name === null ? 'its owner' : PersonName::first($name);
     }
 
     /**
