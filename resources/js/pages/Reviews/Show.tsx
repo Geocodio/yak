@@ -360,7 +360,7 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
     const commitAt = useCallback((at: ReviewSpot) => commitOfLine(at.place, standing(at), shownRange, headSha), [standing, shownRange, headSha]);
     const questions = useMemo<Questions>(() => ({ ...asked, ask: askAt, standing, commitOfLine: commitAt, shownPlaces }), [asked, askAt, standing, commitAt, shownPlaces]);
 
-    const aboutTabs = useAboutTabs({ issues, yakReview, actionRuns, questionCount: asked.questions.length });
+    const aboutTabs = useAboutTabs({ issues, yakReview, actionRuns, questionCount: asked.questions.length, address, onTab: setAboutTab });
     const toggleComments = useCallback(() => setAreCommentsShown((now) => !now), []);
 
     // Where Yak cannot run apps, it cannot film one, so the Video tab is there only for a walkthrough that exists.
@@ -374,7 +374,6 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
     if (shownTab === 'app' && !wasAppShown) {
         setWasAppShown(true);
     }
-    const hasVideo = (video !== null && video.url !== null) || app.state?.video.state === 'ready';
     const count = draft.comments.length;
     const finishLabel = pull.isAuthor ? 'Finish self-review' : 'Finish review';
     const finish = isReading && (
@@ -445,7 +444,7 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
                             {/* The app keeps its size behind the other tabs: a case can still be on its way through the page. */}
                             {wasAppShown && (
                                 <div className={cn('flex min-h-0 min-w-0', shownTab === 'app' ? 'flex-1' : cn('invisible absolute inset-y-0 right-0', isPhone ? 'left-0' : 'left-[clamp(19rem,31%,27rem)]'))}>
-                                    <ReviewAppPanel app={app} isShown={shownTab === 'app'} onOpenPlace={showPlace} onReadCode={() => setTab('files')} onWatchVideo={hasVideo ? () => setTab('video') : undefined} />
+                                    <ReviewAppPanel app={app} isShown={shownTab === 'app'} onOpenPlace={showPlace} onReadCode={() => setTab('files')} />
                                 </div>
                             )}
                             {shownTab === 'video' && (video !== null ? <VideoPane video={video} recorder={canRecord && <ReviewVideoPanel app={app} />} /> : <ReviewVideoPanel app={app} />)}

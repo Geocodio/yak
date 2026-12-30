@@ -1,14 +1,14 @@
 import type { SettingsNavSection } from '@geocodio/console-ui';
-import { Activity, BarChart3, Bell, Bot, Code2, DollarSign, FileText, Gauge, GitPullRequestArrow, Heart, IdCard, Inbox, KeyRound, MessageSquare, MonitorSmartphone, Palette, Plug, Puzzle, Rocket, ScrollText, SlidersHorizontal, Type, User, Users, Video as VideoIcon } from 'lucide-react';
+import { Activity, BarChart3, Bell, Bot, Code2, Database, DollarSign, FileText, Gauge, GitPullRequestArrow, Heart, IdCard, Inbox, KeyRound, MessageSquare, MonitorSmartphone, Palette, Plug, Puzzle, Rocket, ScrollText, SlidersHorizontal, Type, User, Users, Video as VideoIcon } from 'lucide-react';
 import { createElement } from 'react';
 import { analytics, channels, costs, deployments, health, prompts, prReviews, repos, skills, system, usage } from '@/routes';
 import { index as connections } from '@/routes/connections';
 import { edit as profileEdit } from '@/routes/profile';
-import { agentsMd, claudeAccounts, devices, limits, look, notifications, people, prReview, sshKeys, video } from '@/routes/settings';
+import { agentsMd, claudeAccounts, datasetLogins, devices, limits, look, notifications, people, prReview, sshKeys, video } from '@/routes/settings';
 import { show as automations } from '@/routes/settings/automations';
 import { log as threadLog } from '@/routes/threads';
 
-export type SettingsSlug = 'profile' | 'look' | 'notifications' | 'claude-accounts' | 'devices' | 'ssh-keys' | 'agents-md' | 'prompts' | 'skills' | 'connections' | 'video' | 'repositories' | 'pr-reviews' | 'pr-review' | 'deployments' | 'people' | 'channels' | 'limits' | 'automations' | 'analytics' | 'costs' | 'usage' | 'health' | 'system' | 'thread-log';
+export type SettingsSlug = 'profile' | 'look' | 'notifications' | 'claude-accounts' | 'devices' | 'ssh-keys' | 'agents-md' | 'prompts' | 'skills' | 'connections' | 'video' | 'repositories' | 'pr-reviews' | 'pr-review' | 'deployments' | 'people' | 'channels' | 'limits' | 'dataset-logins' | 'automations' | 'analytics' | 'costs' | 'usage' | 'health' | 'system' | 'thread-log';
 
 const icon = (component: typeof User) => createElement(component, { size: 15 });
 
@@ -178,10 +178,10 @@ export const SETTINGS_SECTIONS: SettingsNavSection[] = [
             {
                 slug: 'pr-review',
                 href: prReview.url(),
-                label: 'Review rules',
+                label: 'Check rules',
                 icon: icon(GitPullRequestArrow),
-                description: 'When a pull request gets a deep review, and which specialists run it. Only admins see this page. A repository can override these on its own PR review settings.',
-                keywords: ['pr review', 'deep review', 'specialists', 'threshold', 'models'],
+                description: 'When a pull request gets a deep check, and which specialists run it. Only admins see this page. A repository can override these on its own Yak checks settings.',
+                keywords: ['pr review', 'deep review', 'review rules', 'deep check', 'specialists', 'threshold', 'models'],
             },
             {
                 slug: 'deployments',
@@ -224,10 +224,18 @@ export const SETTINGS_SECTIONS: SettingsNavSection[] = [
                     { id: 'limits-sub-threads', label: 'Sub-threads' },
                     { id: 'limits-previews', label: 'Previews' },
                     { id: 'limits-spend', label: 'Tasks and spend', keywords: ['budget', 'money'] },
-                    { id: 'limits-reviews', label: 'PR reviews' },
+                    { id: 'limits-reviews', label: 'Yak checks', keywords: ['pr reviews', 'review'] },
                     { id: 'limits-retention', label: 'Keeping data', keywords: ['retention', 'cleanup'] },
                     { id: 'limits-sidebar', label: 'Sidebar' },
                 ],
+            },
+            {
+                slug: 'dataset-logins',
+                href: datasetLogins.url(),
+                label: 'Dataset logins',
+                icon: icon(Database),
+                description: 'What the download commands of datasets sign in with. Yak encrypts each value and never shows it again. Only admins see this page.',
+                keywords: ['data', 'secret', 'password', 'token', 'credentials'],
             },
             {
                 slug: 'automations',
@@ -256,7 +264,7 @@ export const SETTINGS_SECTIONS: SettingsNavSection[] = [
                     { id: 'analytics-slowest-runs', label: 'Slowest runs' },
                     { id: 'analytics-failures', label: 'Failures', keywords: ['errors'] },
                     { id: 'analytics-webhooks', label: 'Webhooks' },
-                    { id: 'analytics-review-quality', label: 'Review quality' },
+                    { id: 'analytics-review-quality', label: 'Check quality', keywords: ['review quality'] },
                 ],
             },
             {
@@ -309,7 +317,7 @@ export const SETTINGS_SECTIONS: SettingsNavSection[] = [
 ];
 
 /** Settings pages only admins can open; the list hides them for members. */
-const ADMIN_ONLY_SLUGS = ['people', 'limits', 'pr-review'];
+const ADMIN_ONLY_SLUGS = ['people', 'limits', 'dataset-logins', 'pr-review'];
 
 /** Sections that only admins see on a page that everyone can open. */
 const ADMIN_ONLY_ROWS = ['awake-heading'];

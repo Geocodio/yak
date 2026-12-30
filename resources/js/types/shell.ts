@@ -75,6 +75,8 @@ export type ThreadListRow = {
     startedAt?: string | null;
     group: 'today' | 'this_week' | 'older';
     children: ThreadListRow[];
+    /** The threads that were started from this idea, each a main thread of its own. Absent without any, and from an older server. */
+    builds?: ThreadListRow[];
     /** The pull requests of the thread and, on a main thread, of its sub-threads, in merge order. */
     pullRequests: (PullRequestLink & { review?: ReviewGlyph | null })[];
     /** The latest task failed; it needs the viewer only when `needsYouReason` says so. */
@@ -97,7 +99,7 @@ export type ThreadListRow = {
     /** Quiet longer than the viewer's dust setting: the row fades and shows `idleDays`. */
     isDusty?: boolean;
     idleDays?: number | null;
-    /** One short line that says who and why, such as "Checks passed · your review". */
+    /** One short line that says who and why, such as "CI passed · your review". */
     stateLine?: string | null;
     /** The person that `stateLine` names. Absent when it names nobody. */
     statePerson?: { name: string; avatarUrl: string | null };

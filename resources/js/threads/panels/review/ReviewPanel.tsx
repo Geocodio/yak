@@ -87,7 +87,7 @@ function QuietActions({ threadId, view, onRefusal }: { threadId: string; view: R
         <>
             {status.key === 'unreviewed_commits' && codeActions !== null && <button type="button" onClick={() => codeActions.openRange({ number, repo })} className={QUIET} data-testid="review-view-changes">View changes</button>}
             {status.key === 'failed' && <a href={review.runLogUrl} className={QUIET} data-testid="review-view-log">View log</a>}
-            {(status.key === 'off' || status.key === 'skipped') && review.settingsUrl !== null && <a href={review.settingsUrl} className={QUIET} data-testid="review-settings">Review settings</a>}
+            {(status.key === 'off' || status.key === 'skipped') && review.settingsUrl !== null && <a href={review.settingsUrl} className={QUIET} data-testid="review-settings">Check settings</a>}
             {status.key === 'deep_waiting' && review.canResumeDeep && (
                 <Button
                     variant="secondary"
@@ -115,7 +115,7 @@ function QuietActions({ threadId, view, onRefusal }: { threadId: string; view: R
                     className={QUIET}
                     data-testid="review-again"
                 >
-                    {loop.isPending ? 'Starting…' : 'Review again'}
+                    {loop.isPending ? 'Starting…' : 'Check again'}
                 </button>
             )}
         </>
@@ -200,20 +200,20 @@ function yakVoice({ status, tab }: ReviewView): Voice {
     const isDone = key === 'ready' || key === 'reviewed';
     const words = (() => {
         switch (key) {
-            case 'reviewing': return 'Reviewing';
+            case 'reviewing': return 'Checking';
             case 'fixing': return 'Fixing';
             case 'resolving': return 'Fixing the conflict';
             case 'checking': return 'Checking the fixes';
-            case 'deep_waiting': return 'Deep review waits';
+            case 'deep_waiting': return 'Deep check waits';
             case 'paused': return 'Paused';
             case 'failed': return 'Failed';
             case 'needs_you':
             case 'reply': return [counts.questions > 0 ? `${counts.questions} ${counts.questions === 1 ? 'question' : 'questions'}` : null, counts.stuck > 0 ? `${counts.stuck} not fixed` : null].filter(Boolean).join(', ') || `${counts.replies} ${counts.replies === 1 ? 'reply' : 'replies'} ready`;
             case 'blocked': return `${counts.toFix} to fix`;
             case 'ready':
-            case 'reviewed': return status.blockers.some(({ kind }) => kind === 'findings') ? 'Reviewed' : 'Looks good';
+            case 'reviewed': return status.blockers.some(({ kind }) => kind === 'findings') ? 'Checked' : 'Looks good';
             case 'unreviewed_commits': return 'New commits';
-            default: return 'Not reviewed';
+            default: return 'Not checked yet';
         }
     })();
 

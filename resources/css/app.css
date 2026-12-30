@@ -1547,6 +1547,15 @@ details[open] > summary > .activity-chevron {
     }
 }
 
+@keyframes updating-slide {
+    from {
+        transform: translateX(-100%);
+    }
+    to {
+        transform: translateX(290%);
+    }
+}
+
 @keyframes new-version-out {
     to {
         opacity: 0;

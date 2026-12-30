@@ -71,7 +71,7 @@ it('starts one fix turn for a finished review with findings and counts the round
     expect(($this->row)()->review_rounds)->toBe(1)
         ->and(ReviewLoop::isFixTurn($run))->toBeTrue()
         ->and(ThreadTurnMessage::query()->where('task_run_id', $run->id)->first())->author_user_id->toBeNull()->source->toBe('system')
-        ->and($run->prompt)->toContain("finding:{$this->finding->id}")->toContain('ADDRESSING REVIEW FEEDBACK')
+        ->and($run->prompt)->toContain("finding:{$this->finding->id}")->toContain('ADDRESSING FEEDBACK')
         ->and(ReviewAddressItem::query()->where('task_run_id', $run->id)->pluck('item_key')->all())->toBe(["finding:{$this->finding->id}"]);
 });
 

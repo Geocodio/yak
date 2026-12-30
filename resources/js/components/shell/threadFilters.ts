@@ -17,7 +17,7 @@ export type ThreadFilters = {
 
 export const NO_FILTERS: ThreadFilters = { repos: [], sources: [], starters: [], states: [], pullRequests: [], days: [], isUnread: false };
 
-export const PULL_REQUEST_LABELS: Record<PullRequestKind, string> = { open: 'Open', draft: 'Draft', failing: 'Checks failing', merged: 'Merged', closed: 'Closed', none: 'No pull request' };
+export const PULL_REQUEST_LABELS: Record<PullRequestKind, string> = { open: 'Open', draft: 'Draft', failing: 'CI failing', merged: 'Merged', closed: 'Closed', none: 'No pull request' };
 export const DAY_LABELS: Record<DayKey, string> = { today: 'Today', this_week: 'This week', older: 'Older' };
 
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []);

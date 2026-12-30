@@ -80,7 +80,7 @@
                     "viewerState": "working",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Fixing review feedback",
+                    "stateLine": "Fixing feedback",
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
@@ -695,11 +695,11 @@
                         "reasons": [
                             {
                                 "code": "deep_review",
-                                "text": "A deep review was called for."
+                                "text": "A deep check was called for."
                             },
                             {
                                 "code": "must_fix",
-                                "text": "A review raised a must-fix finding."
+                                "text": "A check raised a must-fix finding."
                             },
                             {
                                 "code": "high_risk",
@@ -1195,7 +1195,7 @@
                                         "key": "said:thread:1",
                                         "verdict": "comment",
                                         "at": "2026-03-02T09:30:00+00:00",
-                                        "url": "https://github.com/acme/widgets/pull/42#discussion_r897243440",
+                                        "url": "https://github.com/acme/widgets/pull/42#discussion_r95132960",
                                         "itemKeys": [
                                             "thread:1"
                                         ]
@@ -1220,11 +1220,11 @@
                                 "isOutside": true,
                                 "file": "routes/web.php",
                                 "line": 212,
-                                "url": "https://github.com/acme/widgets/pull/42#discussion_r897243440",
+                                "url": "https://github.com/acme/widgets/pull/42#discussion_r95132960",
                                 "at": "2026-03-02T09:30:00+00:00",
-                                "sentence": "Ea deserunt nam et.",
-                                "html": "<p>Ea deserunt nam et.</p>\n",
-                                "textHash": "b46656dac458c9cad0d425e50d7844106c80eea8",
+                                "sentence": "Odio commodi molestiae est incidunt esse dolor quo ut.",
+                                "html": "<p>Odio commodi molestiae est incidunt esse dolor quo ut.</p>\n",
+                                "textHash": "d4549d070031084f55c8c8e56b606bd8f374088f",
                                 "code": [
                                     {
                                         "number": 1,
@@ -1260,7 +1260,7 @@
                                 },
                                 "isOutside": true,
                                 "verdict": "comment",
-                                "url": "https://github.com/acme/widgets/pull/42#discussion_r897243440",
+                                "url": "https://github.com/acme/widgets/pull/42#discussion_r95132960",
                                 "html": "",
                                 "itemKeys": [
                                     "thread:1"
@@ -1276,6 +1276,9 @@
                 }
             ]
         },
+        "reviewPages": {
+            "https://github.com/acme/app/pull/214": "/reviews/acme/app/214"
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -1286,7 +1289,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "15864db1aa5620dcab50241b00c532d0",
+    "version": "3167ba9f7da5225d48be3936c3805614",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1396,8 +1399,8 @@
         },
         "/threads/thread01/diff": {
             "diff": {
-                "baseSha": "d08ee085b429268b3f37b84ca596014f67803cd6",
-                "headSha": "b5276e440057dafb78d3c16a5f7caff5a7688a15",
+                "baseSha": "95a2191d8ff386c5206242d2cb5cd4f351194fce",
+                "headSha": "adc1988ae1d954743fd0f648d875c748cebdb3d0",
                 "capturedAt": "2026-03-02T09:30:00+00:00",
                 "isTruncated": false,
                 "filesCount": 3,
@@ -1410,8 +1413,8 @@
                         "repo": "acme/app",
                         "role": "primary",
                         "isThrowaway": false,
-                        "baseSha": "d08ee085b429268b3f37b84ca596014f67803cd6",
-                        "headSha": "b5276e440057dafb78d3c16a5f7caff5a7688a15",
+                        "baseSha": "95a2191d8ff386c5206242d2cb5cd4f351194fce",
+                        "headSha": "adc1988ae1d954743fd0f648d875c748cebdb3d0",
                         "filesCount": 3,
                         "additions": 3,
                         "deletions": 3,
@@ -1645,7 +1648,7 @@
                             {
                                 "login": "priya-shah",
                                 "isResolved": false,
-                                "url": "https://github.com/acme/widgets/pull/42#discussion_r897243440",
+                                "url": "https://github.com/acme/widgets/pull/42#discussion_r95132960",
                                 "comments": [
                                     {
                                         "author": "priya-shah",

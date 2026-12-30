@@ -120,7 +120,6 @@ class VisibilityRoutes
         'threads.review-items.reply.update' => ['PUT', '/threads/{thread}/review-items/999999/reply', ['body' => 'Thanks'], 404],
         'threads.review-items.reply.post' => ['POST', '/threads/{thread}/review-items/999999/reply', [], 404],
         'threads.pull-requests.order' => ['PUT', '/threads/{thread}/pull-requests/order', ['order' => [999999]], 302],
-        'threads.pull-requests.mark-reviewed' => ['POST', '/threads/{thread}/pull-requests/7/mark-reviewed', [], 422],
         'threads.pull-requests.fix' => ['POST', '/threads/{thread}/pull-requests/{row}/fix', [], 202],
         'threads.pull-requests.merge' => ['POST', '/threads/{thread}/pull-requests/{row}/merge', ['head_sha' => 'abc1234'], 202],
         'threads.pull-requests.merge-all' => ['POST', '/threads/{thread}/pull-requests/merge-all', ['heads' => ['1' => 'abc1234']], 422],
@@ -299,7 +298,7 @@ class VisibilityRoutes
             'review-findings.rating',
             // One pull request as GitHub shows it to this person, with their own draft. ReviewPageTest covers who sees which repository, and only a thread the person can open is linked.
             'reviews.show', 'reviews.files', 'reviews.tree', 'reviews.content', 'reviews.images.show', 'reviews.linear-issues',
-            'reviews.viewed', 'reviews.comments.save', 'reviews.comments.delete', 'reviews.submit', 'reviews.ask', 'reviews.merge', 'reviews.link-issue', 'reviews.self-review', 'reviews.fixes',
+            'reviews.viewed', 'reviews.comments.save', 'reviews.comments.delete', 'reviews.submit', 'reviews.ask', 'reviews.merge', 'reviews.link-issue', 'reviews.unlink-issue', 'reviews.self-review', 'reviews.fixes',
             // Account usage readings, no thread data; UsageLimitsPageTest covers that a person sees only their own and the shared accounts.
             'usage',
             // Covering a shared account with one's own, no thread data; the controller checks who may start and stop a cover.
@@ -359,6 +358,8 @@ class VisibilityRoutes
             'shared-files.mermaid',
             // Admin-only people list and role change; user records only, no thread data.
             'settings.people', 'settings.people.update',
+            // Admin-only dataset logins: names and who asks for them, never a value; no thread data.
+            'settings.dataset-logins', 'settings.dataset-logins.store', 'settings.dataset-logins.update', 'settings.dataset-logins.destroy',
             // Creates a task; reads nothing of another person's thread.
             // Token-only public image roles for PR bodies; the route lists nothing and resolves by a 26 character token.
             'artifacts.public',

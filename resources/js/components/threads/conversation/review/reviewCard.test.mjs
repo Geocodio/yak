@@ -58,7 +58,7 @@ test('the thread has one part per check, and no gaps once all are done', () => {
 });
 
 test('names the pull request and where it stands', () => {
-    assert.equal(cardTitle('reviewed', 702), 'Yak reviewed #702');
+    assert.equal(cardTitle('reviewed', 702), 'Yak checked #702');
     assert.equal(cardTitle('ready', 702), '#702 is ready to merge');
     assert.equal(cardTitle('merged', 702), '#702 merged');
 });

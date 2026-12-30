@@ -141,7 +141,7 @@
                             "viewerState": "review_for_you",
                             "isDusty": false,
                             "idleDays": 0,
-                            "stateLine": "Checks passed · your review"
+                            "stateLine": "CI passed · your review"
                         },
                         {
                             "id": "cd000002",
@@ -961,7 +961,8 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": []
     },
     "url": "/threads/cd000001",
     "version": "d5221ac6f6f1889db0bd047a6d5bad55",
@@ -1323,7 +1324,7 @@
                             "viewerState": "review_for_you",
                             "isDusty": false,
                             "idleDays": 0,
-                            "stateLine": "Checks passed · your review"
+                            "stateLine": "CI passed · your review"
                         },
                         {
                             "id": "cd000002",

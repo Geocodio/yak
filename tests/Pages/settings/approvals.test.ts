@@ -21,8 +21,8 @@ test.describe('the approvals of a repository', () => {
 
         await expect(page.getByTestId('open-pr-row-4')).toContainText('Waiting');
         await expect(page.getByTestId('open-pr-review-4')).toBeVisible();
-        await expect(page.locator('[data-testid="open-pr-row-6"] [aria-live]')).toContainText('Yak is reviewing');
-        await expect(page.getByTestId('open-pr-reason-6')).toContainText('Yak is reviewing this commit now.');
+        await expect(page.locator('[data-testid="open-pr-row-6"] [aria-live]')).toContainText('Yak is checking');
+        await expect(page.getByTestId('open-pr-reason-6')).toContainText('Yak is checking this commit now.');
         await expect(page.getByTestId('open-pr-review-6')).toHaveCount(0);
 
         yak.answer('POST', '/repos/acme/app/approvals/review/4', () => {
@@ -30,7 +30,7 @@ test.describe('the approvals of a repository', () => {
         });
         await page.getByTestId('open-pr-review-4').click();
         await yak.waitForSent('POST', '/repos/acme/app/approvals/review/4');
-        await expect(page.locator('[data-testid="open-pr-row-4"] [aria-live]')).toContainText('Yak is reviewing');
+        await expect(page.locator('[data-testid="open-pr-row-4"] [aria-live]')).toContainText('Yak is checking');
     });
 
     test('polls while a check is pending, goes on while Yak reviews, and stops when nothing is left to wait for', async ({ yak, page }) => {
@@ -124,13 +124,13 @@ test.describe('the approvals of a repository', () => {
         test('shows the check of branch protection while it is pending', async ({ yak, page }) => {
             await yak.open('settings/approvals', withRun('pending', null));
 
-            await expect(page.getByTestId('pending-action')).toContainText('Checking required status checks on GitHub before arming');
+            await expect(page.getByTestId('pending-action')).toContainText('Reading the required CI on GitHub before arming');
         });
 
         test('says why arming failed', async ({ yak, page }) => {
-            await yak.open('settings/approvals', withRun('failed', 'Arming is locked: main has no required status checks.'));
+            await yak.open('settings/approvals', withRun('failed', 'Arming is locked: main has no required CI.'));
 
-            await expect(page.getByTestId('job-failure')).toContainText('Arming is locked: main has no required status checks.');
+            await expect(page.getByTestId('job-failure')).toContainText('Arming is locked: main has no required CI.');
         });
     });
 

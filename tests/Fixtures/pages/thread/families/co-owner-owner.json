@@ -179,13 +179,13 @@
                             "viewerState": "review_for_you",
                             "isDusty": false,
                             "idleDays": 0,
-                            "stateLine": "Checks passed · your review"
+                            "stateLine": "CI passed · your review"
                         }
                     ],
                     "viewerState": "review_for_you",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Checks passed · your review",
+                    "stateLine": "CI passed · your review",
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
@@ -1048,7 +1048,10 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": {
+            "https://github.com/acme/docs/pull/19": "/reviews/acme/docs/19"
+        }
     },
     "url": "/threads/thread01",
     "version": "15864db1aa5620dcab50241b00c532d0",

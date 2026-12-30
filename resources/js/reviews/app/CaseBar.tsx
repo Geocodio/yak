@@ -1,8 +1,9 @@
 import { Button, Textarea, cn } from '@geocodio/console-ui';
-import { Database, Loader2, Plus, X } from 'lucide-react';
+import { Loader2, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { commandsOf, sourceLabel } from './appRules';
 import { WhatYakRan } from './CaseOutput';
+import { CopyOutput } from './CopyOutput';
 import type { ReviewCase, Side } from './types';
 import type { ReviewApp } from './useReviewApp';
 
@@ -14,18 +15,17 @@ type Props = {
     hasTrouble: boolean;
     onChoose: (row: ReviewCase) => void;
     onOpenPlace: (place: string) => void;
-    /** Goes to the video of this pull request. Leave it out when there is none. */
-    onWatchVideo?: () => void;
 };
 
 const LINK = 'shrink-0 cursor-pointer whitespace-nowrap text-[12.5px] font-medium text-accent-text hover:underline max-sm:min-h-8';
 
 /** The cases of a pull request, why they were picked, and what Yak ran for the open one. */
-export function CaseBar({ app, selected, side, hasTrouble, onChoose, onOpenPlace, onWatchVideo }: Props) {
+export function CaseBar({ app, selected, side, hasTrouble, onChoose, onOpenPlace }: Props) {
     const [showsWhy, setShowsWhy] = useState(false);
     const [showsRan, setShowsRan] = useState(false);
     const [isWriting, setIsWriting] = useState(false);
     const state = app.state!;
+    const copy = side === 'base' ? state.copies.base : state.copies.head;
     const isPicking = state.picking.state === 'picking' || state.picking.state === 'none';
 
     return (
@@ -82,19 +82,16 @@ export function CaseBar({ app, selected, side, hasTrouble, onChoose, onOpenPlace
             )}
             {isWriting && <OwnCase app={app} onClose={() => setIsWriting(false)} />}
 
-            <div className="flex items-center gap-x-4 gap-y-1 text-[12.5px] text-muted max-sm:overflow-x-auto sm:flex-wrap">
-                <span className="inline-flex shrink-0 items-center gap-1.5 sm:mr-auto" title="Your own copy. Nobody else sees it.">
-                    <Database size={13} aria-hidden />
-                    <span className="max-sm:sr-only">Your own copy. Nobody else sees it.</span>
-                </span>
-                {onWatchVideo !== undefined && <button type="button" className={LINK} onClick={onWatchVideo}>Watch it in the video</button>}
-                {state.cases.length > 0 && <button type="button" className={LINK} aria-expanded={showsWhy} onClick={() => setShowsWhy(!showsWhy)}>{showsWhy ? 'Hide' : 'Why these cases?'}</button>}
-                {selected !== null && <button type="button" className={LINK} aria-expanded={showsRan} onClick={() => setShowsRan(!showsRan)}>{showsRan ? 'Hide what Yak ran' : 'Show what Yak ran'}</button>}
-            </div>
+            {(state.cases.length > 0 || selected !== null) && (
+                <div className="flex items-center justify-end gap-x-4 gap-y-1 text-[12.5px] max-sm:justify-start max-sm:overflow-x-auto sm:flex-wrap" data-testid="review-cases-links">
+                    {state.cases.length > 0 && <button type="button" className={LINK} aria-expanded={showsWhy} onClick={() => setShowsWhy(!showsWhy)}>{showsWhy ? 'Hide' : 'Why these cases?'}</button>}
+                    {selected !== null && <button type="button" className={LINK} aria-expanded={showsRan} onClick={() => setShowsRan(!showsRan)}>{showsRan ? 'Hide what Yak ran' : 'Show what Yak ran'}</button>}
+                </div>
+            )}
 
             {showsWhy && (
                 <div className="rounded-card border border-hair bg-panel px-3.5 py-2.5 text-[12.5px]" data-testid="review-cases-why">
-                    <p className="text-muted">Yak picks the cases when it reviews the pull request, and again after new commits. It reads the issue with its comments, the description, the code and the tests.</p>
+                    <p className="text-muted">Yak picks the cases when it checks the pull request, and again after new commits. It reads the issue with its comments, the description, the code and the tests.</p>
                     <ul>
                         {state.cases.map((row) => (
                             <li key={`${row.setId}:${row.key}`} className="flex flex-wrap items-start gap-x-4 gap-y-0.5 border-t border-hair py-2 first:mt-2 last:pb-0">
@@ -113,7 +110,8 @@ export function CaseBar({ app, selected, side, hasTrouble, onChoose, onOpenPlace
                     </ul>
                 </div>
             )}
-            {showsRan && selected !== null && <WhatYakRan commands={commandsOf(selected, side === 'base' ? state.copies.base : state.copies.head)} />}
+            {showsRan && selected !== null && <WhatYakRan commands={commandsOf(selected, copy)} />}
+            {showsRan && selected !== null && copy?.state === 'running' && <CopyOutput key={side} app={app} side={side} copy={copy} />}
         </div>
     );
 }

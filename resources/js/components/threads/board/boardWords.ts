@@ -65,7 +65,7 @@ export function boardTitle(board: Pick<ThreadBoard, 'isWaitingForStart' | 'isPla
     return finished === rows.length ? `${plural(rows.length, 'pull request')} ready` : `${finished} of ${rows.length} ready`;
 }
 
-const CHECK_WORDS = { passing: 'checks passed', pending: 'checks are running', failing: 'checks failed', no_answer: 'no answer from CI', none: 'no checks' } as const;
+const CHECK_WORDS = { passing: 'CI passed', pending: 'CI is running', failing: 'CI failed', no_answer: 'no answer from CI', none: 'no CI' } as const;
 
 /** The quiet line under a name: the work before the start, what happens now, then what it changed. An open row shows the reason of a failure in its own list. */
 export function rowLine(row: BoardRow, isOpen = false): string {
@@ -111,17 +111,17 @@ function workLine(row: BoardRow, isOpen: boolean): string {
 
 const asksYou = (row: Pick<BoardRow, 'stateText'>): boolean => row.stateText === 'Asks you';
 
-/** The checks passed, but Yak still works on the review. */
-const REVIEW_WORDS = ['Fixing review feedback', 'Yak reviewing'] as const;
+/** The CI passed, but Yak still works on the review. */
+const REVIEW_WORDS = ['Fixing feedback', 'Yak is checking'] as const;
 
-/** What Yak does on the review of a row whose checks passed; null for every other row, also one whose checks still run. */
+/** What Yak does on the review of a row whose CI passed; null for every other row, also one whose checks still run. */
 export function reviewWorkOf(row: { state?: BoardRowState; stateText?: string }): (typeof REVIEW_WORDS)[number] | null {
     return row.state === 'checks' ? (REVIEW_WORDS.find((words) => words === row.stateText) ?? null) : null;
 }
 
 /** Yak stopped on the review of the row and left findings to a person; `SubThreadState::FINDINGS_OPEN` gives these words. */
 export function hasFindingsOpen(row: { state?: BoardRowState; stateText?: string }): boolean {
-    return row.state === 'waiting' && row.stateText === 'Review findings open';
+    return row.state === 'waiting' && row.stateText === 'Yak found problems';
 }
 
 /** The state in one or two words, for the pill of a row and for the screen reader. Only the person who is asked reads "Asks you". */
@@ -145,7 +145,7 @@ export function stateWord(row: Pick<BoardRow, 'state' | 'stateText'>): string {
         waiting: 'Waiting',
         working: 'Working',
         needs_you: asksYou(row) ? 'Asks you' : 'Needs you',
-        checks: 'Checks running',
+        checks: 'CI is running',
         ready: 'Ready',
         merged: 'Merged',
         closed: 'Closed',

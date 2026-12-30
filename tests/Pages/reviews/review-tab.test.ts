@@ -23,8 +23,8 @@ const itemOf = (props: { reviews: ThreadReviews }, key: string) => {
 
 test.describe('one status in three places', () => {
     const states = [
-        ['not-reviewed', 'Not reviewed', 'Review now'],
-        ['reviewing', 'Reviewing', null],
+        ['not-reviewed', 'Not checked yet', 'Check now'],
+        ['reviewing', 'Yak is checking it', null, 'Checking'],
         ['fixing', 'Fixing 3 of 5', 'Answer'],
         ['questions', '3 questions for you', 'Answer'],
         ['stuck', '1 fix did not work', 'Open'],
@@ -61,7 +61,7 @@ test.describe('one status in three places', () => {
 
 test.describe('with a person in the sentence, the tab names them and the bar keeps its words', () => {
     for (const [state, onBar, inTab, action] of [
-        ['new-commits', 'New commits to review', 'Priya did not look again yet', 'Change'],
+        ['new-commits', 'New commits to check', 'Priya did not look again yet', 'Change'],
         ['reviewed', 'Waiting for Priya to review', 'Priya did not look again yet', 'Change'],
         ['reply', "Check Yak's reply to Priya", 'A reply to Priya is ready', 'Read it'],
         ['ready', 'Ready to merge', 'Priya approved it', 'Merge'],
@@ -134,7 +134,7 @@ test('the bar names each finding that is not fixed and why, and the tab shows ev
     await expect(rows).toHaveText([/The export breaks when a name holds a line break.*Fixed twice\. The last fix also changes the stored name\./, /No test covers an empty export.*Not tried yet\./]);
 
     await rows.first().getByRole('button').click();
-    await expect(page.getByTestId('review-tries').getByRole('listitem')).toHaveText([/Put quotes around the name\. a41c9e2.*Review: A line break still starts a new row in the preview\./, /Removed line breaks before the export\. 7be03d5.*Review: The last fix also changes the stored name\./]);
+    await expect(page.getByTestId('review-tries').getByRole('listitem')).toHaveText([/Put quotes around the name\. a41c9e2.*Check: A line break still starts a new row in the preview\./, /Removed line breaks before the export\. 7be03d5.*Check: The last fix also changes the stored name\./]);
     await expect(page.locator('[data-testid^="review-item-word-"]').filter({ hasText: '2 tries' })).toHaveCount(1);
 });
 
@@ -316,7 +316,7 @@ test.describe('the items', () => {
 test.describe('the whole review', () => {
     test('new commits name the next review and can be reviewed now; a refusal stands in the bar', async ({ yak, page }) => {
         await yak.open('thread/reviews/state-new-commits');
-        await expect(page.getByTestId('review-bar-detail')).toHaveText('Waiting for the thread to settle · Review at 9:40 AM');
+        await expect(page.getByTestId('review-bar-detail')).toHaveText('Waiting for the thread to settle · Yak checks at 9:40 AM');
         const why = page.getByTestId('review-bar').getByRole('button', { name: 'Why wait?' });
         const tip = page.getByTestId('review-wait-tip');
         await why.hover();

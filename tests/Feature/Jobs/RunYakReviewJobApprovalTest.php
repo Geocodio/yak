@@ -36,7 +36,7 @@ it('takes back an approval when new commits arrived while it was submitted', fun
 
     $review = $world->review();
     expect($world->reviews[0][4])->toBe('APPROVE')
-        ->and($world->dismissals)->toBe($canDismiss ? [[12345, 'acme/widgets', 42, 7001, 'New commits arrived while Yak was approving. Reviewing again.']] : [])
+        ->and($world->dismissals)->toBe($canDismiss ? [[12345, 'acme/widgets', 42, 7001, 'New commits arrived while Yak was approving. Checking again.']] : [])
         ->and($review->dismissed_at !== null)->toBe($canDismiss);
     Queue::assertPushedTimes(DismissYakApprovalJob::class, $canDismiss ? 0 : 1);
     if (! $canDismiss) {

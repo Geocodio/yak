@@ -87,7 +87,7 @@
                     "viewerState": "review_for_you",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Checks passed · your review",
+                    "stateLine": "CI passed · your review",
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
@@ -909,7 +909,8 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": []
     },
     "url": "/threads/thread01",
     "version": "15864db1aa5620dcab50241b00c532d0",
@@ -1133,7 +1134,7 @@
             "state": "blocked",
             "banner": {
                 "title": "Blocked: CI is failing in acme/web",
-                "body": "Fix it before merging in order. The other pull request does not depend on this check, but merging half of a change leaves the web and the api out of step.",
+                "body": "Fix it before merging in order. The other pull request does not depend on this CI job, but merging half of a change leaves the web and the api out of step.",
                 "tone": "danger"
             },
             "openCount": 2,
@@ -1219,7 +1220,10 @@
                         "changesRequestedBy": [],
                         "requestedReviewers": [],
                         "isReviewedByYou": false,
-                        "canMarkReviewed": false
+                        "canMarkReviewed": false,
+                        "isOwn": false,
+                        "isAskedOfYou": false,
+                        "selfReview": "none"
                     },
                     "merge": {
                         "isMergeable": false,
@@ -1323,7 +1327,10 @@
                         "changesRequestedBy": [],
                         "requestedReviewers": [],
                         "isReviewedByYou": false,
-                        "canMarkReviewed": false
+                        "canMarkReviewed": false,
+                        "isOwn": false,
+                        "isAskedOfYou": false,
+                        "selfReview": "none"
                     },
                     "merge": {
                         "isMergeable": false,

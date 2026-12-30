@@ -1571,7 +1571,7 @@ class AppService
      */
     private function isReviewCheck(array $run): bool
     {
-        if (($run['name'] ?? null) !== ReviewWording::CHECK_NAME) {
+        if (! ReviewWording::isCheckName($run['name'] ?? null)) {
             return false;
         }
 

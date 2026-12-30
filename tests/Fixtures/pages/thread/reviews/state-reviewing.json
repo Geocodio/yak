@@ -80,7 +80,7 @@
                     "viewerState": "checks_running",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Yak reviewing",
+                    "stateLine": "Yak is checking",
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
@@ -230,7 +230,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "at-quia",
+            "name": "perferendis-voluptatem-vel-est-delectus",
             "title": "Export usage as CSV",
             "repo": "acme/app",
             "kind": "general",
@@ -811,6 +811,9 @@
                 }
             ]
         },
+        "reviewPages": {
+            "https://github.com/acme/app/pull/214": "/reviews/acme/app/214"
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -821,7 +824,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "c95234a9cf7a9e86f3a2fffbb36b57b8",
+    "version": "3167ba9f7da5225d48be3936c3805614",
     "sharedProps": [
         "errors",
         "userActionRuns",

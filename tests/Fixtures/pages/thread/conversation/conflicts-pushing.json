@@ -824,7 +824,10 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": {
+            "https://github.com/acme/widgets/pull/214": "/reviews/acme/app/214"
+        }
     },
     "url": "/threads/thread01",
     "version": "15864db1aa5620dcab50241b00c532d0",

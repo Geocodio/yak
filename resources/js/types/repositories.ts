@@ -18,6 +18,8 @@ export type RepositorySummary = {
     tasks7d: number;
     prReviewEnabled: boolean;
     prReviews30d: number;
+    /** Its dataset waits for an admin. False for people who are no admin of Yak. */
+    needsDatasetApproval: boolean;
     approvalLevel: number;
     approvalMode: 'off' | 'shadow' | 'enforce';
 };

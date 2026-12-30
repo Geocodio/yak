@@ -2,13 +2,17 @@ import { Link } from '@inertiajs/react';
 import { Button, cn } from '@geocodio/console-ui';
 import { ArrowRight, ImageOff, MessagesSquare } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { MessageWithAttachments } from '@/components/attachments/Attachments';
+import { findTokens } from '@/components/attachments/attachmentTokens';
+import { MediaLightbox } from '@/components/tasks/MediaLightbox';
 import { Prose } from '@/components/Prose';
 import { formatMoment } from '@/components/accounts/routing/routes';
 import { claudeAccounts } from '@/routes/settings';
 import { renderStreamingMarkdown } from '@/threads/streaming/streamingMarkdown';
 import type { AskMessage, AskPicture, AskSetup, StartedThread } from '@/types/ask';
+import type { AttachmentData, MediaItem } from '@/types/tasks';
 import { Trail } from './AskLandscape';
-import { askAgain, closeDraft, dropUnsent, editWork, openDraft, putWorkAway, sendAgain, startThread, stopQuestion, type ThreadDraft, type Unsent } from './askStore';
+import { askAgain, closeDraft, dropUnsent, editWork, openDraft, putWorkAway, sendAgain, startThread, stopQuestion, writeAgain, type ThreadDraft, type Unsent } from './askStore';
 import { answerParts } from './askText';
 import { isCalm, SOFT_SPRING } from './motion';
 import { Picture } from './Picture';
@@ -22,8 +26,25 @@ const TEXT_BUTTON = 'cursor-pointer rounded-[3px] text-[12.5px] text-muted under
 const DOT: Record<string, string> = { ok: 'bg-ok', info: 'bg-info', warn: 'bg-warn', bad: 'bg-fail' };
 const LABEL: Record<string, string> = { ok: 'text-ok', warn: 'text-warn', bad: 'text-fail', info: 'text-info' };
 
-function Question({ text }: { text: string }) {
-    return <h3 className="text-[14.5px] leading-relaxed font-normal whitespace-pre-line break-words text-muted">{text}</h3>;
+function Question({ text, attachments = [] }: { text: string; attachments?: AttachmentData[] }) {
+    const [shown, setShown] = useState<{ media: MediaItem[]; index: number } | null>(null);
+    const words: ReactNode[] = [];
+    let end = 0;
+
+    for (const token of findTokens(text, new Set(attachments.map(({ reference }) => reference ?? '')))) {
+        words.push(text.slice(end, token.start), <span key={token.start} className="attachment-ref cursor-pointer" data-attachment-ref={token.ref}>{text.slice(token.start, token.end)}</span>);
+        end = token.end;
+    }
+    words.push(text.slice(end));
+
+    return (
+        <div className={cn(attachments.length > 0 && 'mb-3')}>
+            <MessageWithAttachments attachments={attachments} onOpenMedia={(media, index) => setShown({ media, index })}>
+                <h3 className="text-[14.5px] leading-relaxed font-normal whitespace-pre-line break-words text-muted">{words}</h3>
+            </MessageWithAttachments>
+            {shown !== null && <MediaLightbox media={shown.media} index={shown.index} onIndexChange={(index) => setShown({ ...shown, index })} onOpenChange={(isOpen) => !isOpen && setShown(null)} />}
+        </div>
+    );
 }
 
 /** Where a picture stands before its size is known: Yak still writes. */
@@ -121,7 +142,7 @@ export function Exchange({ message, pictures, draft, setup, isFirstOpen }: { mes
 
     return (
         <article id={`ask-${message.id}`} className="ask-exchange" data-testid="ask-exchange" data-state={message.state}>
-            <Question text={message.question} />
+            <Question text={message.question} attachments={message.attachments} />
             {html !== '' && <Answer html={html} text={text} pictures={pictures} isWriting={isOpen(message)} />}
             {isOpen(message) && <Working message={message} isFirst={isFirstOpen} />}
             {message.state === 'failed' && (
@@ -154,14 +175,14 @@ export function UnsentExchange({ entry, draft, setup }: { entry: Unsent; draft: 
 
     return (
         <article className="ask-exchange" data-testid="ask-unsent" data-state={entry.status}>
-            <Question text={entry.text} />
+            <Question text={entry.text} attachments={entry.attachments} />
             {entry.status === 'sending' && <div className="mt-1"><Trail /><p role="status" className="text-[13px] text-muted">{isThread ? 'Starting a thread' : 'Sending'}</p></div>}
             {entry.status === 'offline' && <p role="status" className="mt-1 flex items-baseline gap-3 text-[13px] text-muted">Waiting for your connection <button type="button" className={TEXT_BUTTON} onClick={() => dropUnsent(entry.key)}>Do not send</button></p>}
             {entry.status === 'failed' && (
                 <Trouble actions={
                     <>
-                        <Button variant="secondary" onClick={() => sendAgain(entry)} data-testid="ask-again">Try again</Button>
-                        {isThread && <button type="button" className={TEXT_BUTTON} onClick={() => editWork(entry.key)}>Change it</button>}
+                        {entry.isLost ? <Button variant="secondary" onClick={() => writeAgain(entry)} data-testid="ask-write-again">Write it again</Button> : <Button variant="secondary" onClick={() => sendAgain(entry)} data-testid="ask-again">Try again</Button>}
+                        {isThread && !entry.isLost && <button type="button" className={TEXT_BUTTON} onClick={() => editWork(entry.key)}>Change it</button>}
                         <button type="button" className={TEXT_BUTTON} onClick={() => dropUnsent(entry.key)}>Remove</button>
                     </>
                 }>

@@ -64,7 +64,7 @@ test('each status has at most one action', () => {
     assert.equal(label(status('blocked', 'you', { counts: { toFix: 4 } })), 'Fix all 4');
     assert.equal(label(status('blocked', 'you', { reason: 'Yak cannot push', counts: { toFix: 4 } })), null);
     assert.equal(label(status('failed', 'you')), 'Retry');
-    assert.equal(label(status('unreviewed_commits', 'idle')), 'Review now');
+    assert.equal(label(status('unreviewed_commits', 'idle')), 'Check now');
     assert.equal(label(status('reviewed', 'good')), null);
     assert.equal(actionOf(view(status('ready', 'good')), NOW).kind, 'merge');
 });
@@ -93,9 +93,9 @@ test('an item that is not fixed says what happened to it', () => {
 
     assert.equal(reason([]), 'Not tried yet.');
     assert.equal(reason([], { kind: 'round', round: 3 }), 'New in round 3. Not tried yet.');
-    assert.equal(reason([], { kind: 'deep', round: 1 }), 'Found by the deep review. Not tried yet.');
+    assert.equal(reason([], { kind: 'deep', round: 1 }), 'Found by the deep check. Not tried yet.');
     assert.equal(reason([tried('fixed'), tried('fixed', { review: 'It also changes the stored name.' })]), 'Fixed twice. It also changes the stored name.');
-    assert.equal(reason([tried('fixed')]), 'Fixed once. The review found it again.');
+    assert.equal(reason([tried('fixed')]), 'Fixed once. The check found it again.');
     assert.equal(reason([tried('failed', { what: 'The import test failed.' })]), 'The import test failed.');
     assert.equal(reason([tried('not_pushed')]), 'The fix is not on GitHub.');
 });

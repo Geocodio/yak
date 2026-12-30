@@ -20,9 +20,9 @@ export function FeedbackEntry({ event, tab }: { event: FeedbackEvent; tab: Revie
 
     if (event.kind !== 'reviewed') {
         return event.kind === 'asked_again' ? (
-            <HistoryRow icon={Eye} title={lineOf(event)} testId="feedback-asked-again" pullRequest={pullRequest} />
+            <HistoryRow icon={<Eye size={13} aria-hidden className="text-faint" />} title={lineOf(event)} testId="feedback-asked-again" pullRequest={pullRequest} />
         ) : (
-            <HistoryRow icon={Wrench} title={lineOf(event)} sub={event.commitUrl === null ? event.sha : <a href={event.commitUrl} target="_blank" rel="noreferrer" className="font-mono text-[11.5px] hover:underline">{event.sha}</a>} testId="feedback-fixed" pullRequest={pullRequest} select={event.itemKeys[0]} />
+            <HistoryRow icon={<Wrench size={13} aria-hidden className="text-faint" />} title={lineOf(event)} sub={event.commitUrl === null ? event.sha : <a href={event.commitUrl} target="_blank" rel="noreferrer" className="font-mono text-[11.5px] hover:underline">{event.sha}</a>} testId="feedback-fixed" pullRequest={pullRequest} select={event.itemKeys[0]} />
         );
     }
 

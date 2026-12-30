@@ -80,7 +80,7 @@
                     "viewerState": "working",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Fixing review feedback",
+                    "stateLine": "Fixing feedback",
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
@@ -1044,6 +1044,9 @@
                 }
             ]
         },
+        "reviewPages": {
+            "https://github.com/acme/app/pull/214": "/reviews/acme/app/214"
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -1054,7 +1057,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "c95234a9cf7a9e86f3a2fffbb36b57b8",
+    "version": "3167ba9f7da5225d48be3936c3805614",
     "sharedProps": [
         "errors",
         "userActionRuns",

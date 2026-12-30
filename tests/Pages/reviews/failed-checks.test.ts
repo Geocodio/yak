@@ -18,7 +18,7 @@ test('the bar and the Review tab name the failed checks, each with a link to its
     await yak.open('thread/reviews/state-reviewed', failing([check('Tests (1/2)', 1), check('Tests (2/2)', 2), check('PHPStan', 3), check('Lint', 4), check('Docs', 5)]));
     const detail = page.getByTestId('review-bar-detail');
 
-    await expect(page.getByTestId('review-bar-title')).toHaveText('Checks failed');
+    await expect(page.getByTestId('review-bar-title')).toHaveText('CI failed');
     await expect(detail).toHaveText('Tests (1/2), Tests (2/2), PHPStan and 2 more');
     await expect(detail.getByRole('link', { name: 'PHPStan' })).toHaveAttribute('href', 'https://github.com/acme/app/actions/runs/1/job/3');
     await expect(detail.getByRole('link', { name: '2 more' })).toHaveAttribute('href', 'https://github.com/acme/app/pull/214/checks');
@@ -29,10 +29,10 @@ test('the bar and the Review tab name the failed checks, each with a link to its
     await expect(page.getByTestId('review-status-detail')).toHaveText('Lint');
 });
 
-test('the bar says only that checks failed when nobody knows which', async ({ yak, page }) => {
+test('the bar says only that CI failed when nobody knows which', async ({ yak, page }) => {
     await yak.open('thread/reviews/state-reviewed', failing([{ kind: 'checks', name: null }]));
 
-    await expect(page.getByTestId('review-bar-title')).toHaveText('Checks failed');
+    await expect(page.getByTestId('review-bar-title')).toHaveText('CI failed');
     await expect(page.getByTestId('review-bar-detail')).toHaveCount(0);
 });
 
@@ -65,7 +65,7 @@ test('with one check covered the bar offers to fix the rest', async ({ yak, page
         props.reviews.pullRequests[0].canAskToFix = true;
     });
 
-    await expect(page.getByTestId('review-bar-title')).toHaveText('Checks failed');
+    await expect(page.getByTestId('review-bar-title')).toHaveText('CI failed');
     await expect(page.getByTestId('review-bar-detail')).toContainText('Security Audit is already fixed in #9');
     await expect(page.getByTestId('review-bar-action')).toHaveText('Ask Yak to fix the rest');
 });
@@ -77,6 +77,6 @@ test('nothing is asked of a person while Yak updates the branch with the merged 
     });
 
     await expect(page.getByTestId('review-bar-title')).toHaveText('Updating this branch');
-    await expect(page.getByTestId('review-bar-detail')).toHaveText('#9 merged, so the checks run again with the fix');
+    await expect(page.getByTestId('review-bar-detail')).toHaveText('#9 merged, so CI runs again with the fix');
     await expect(page.getByTestId('review-bar-action')).toHaveCount(0);
 });

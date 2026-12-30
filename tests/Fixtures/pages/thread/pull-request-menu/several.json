@@ -98,7 +98,7 @@
                     "viewerState": "review_for_you",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Checks passed · your review",
+                    "stateLine": "CI passed · your review",
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
@@ -1169,7 +1169,12 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": {
+            "https://github.com/acme/widgets/pull/418": "/reviews/acme/api/418",
+            "https://github.com/acme/widgets/pull/419": "/reviews/acme/web/419",
+            "https://github.com/acme/widgets/pull/420": "/reviews/acme/docs/420"
+        }
     },
     "url": "/threads/thread01",
     "version": "15864db1aa5620dcab50241b00c532d0",
@@ -1438,7 +1443,7 @@
             "state": "ready",
             "banner": {
                 "title": "Ready to merge",
-                "body": "Checks pass. Merge in the order below.",
+                "body": "CI passed. Merge in the order below.",
                 "tone": "success"
             },
             "openCount": 3,
@@ -1551,7 +1556,10 @@
                         "changesRequestedBy": [],
                         "requestedReviewers": [],
                         "isReviewedByYou": false,
-                        "canMarkReviewed": true
+                        "canMarkReviewed": true,
+                        "isOwn": true,
+                        "isAskedOfYou": false,
+                        "selfReview": "none"
                     },
                     "merge": {
                         "isMergeable": true,
@@ -1674,7 +1682,10 @@
                         "changesRequestedBy": [],
                         "requestedReviewers": [],
                         "isReviewedByYou": false,
-                        "canMarkReviewed": true
+                        "canMarkReviewed": true,
+                        "isOwn": true,
+                        "isAskedOfYou": false,
+                        "selfReview": "none"
                     },
                     "merge": {
                         "isMergeable": false,
@@ -1799,7 +1810,10 @@
                         "changesRequestedBy": [],
                         "requestedReviewers": [],
                         "isReviewedByYou": false,
-                        "canMarkReviewed": true
+                        "canMarkReviewed": true,
+                        "isOwn": true,
+                        "isAskedOfYou": false,
+                        "selfReview": "none"
                     },
                     "merge": {
                         "isMergeable": false,

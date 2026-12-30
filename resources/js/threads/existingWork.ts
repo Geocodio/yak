@@ -22,7 +22,7 @@ export function workOfBranch(repo: string, { name, thread }: OpenBranch): Picked
     return { repo, branch: name, pullRequest: null, thread };
 }
 
-const failedChecksText = (count: number): string | null => (count === 0 ? null : `${count} ${count === 1 ? 'check' : 'checks'} failed`);
+const failedChecksText = (count: number): string | null => (count === 0 ? null : `${count} CI ${count === 1 ? 'job' : 'jobs'} failed`);
 
 /** "#482, feat/saved-views, by dana" in the list of one repository. */
 export function pullRequestLine(pullRequest: OpenPullRequest): string {
@@ -31,7 +31,7 @@ export function pullRequestLine(pullRequest: OpenPullRequest): string {
         .join(', ');
 }
 
-/** "acme/website #482, draft, 2 checks failed" where pull requests of several repositories stand together. */
+/** "acme/website #482, draft, 2 CI jobs failed" where pull requests of several repositories stand together. */
 export function ownPullRequestLine(pullRequest: OpenPullRequest): string {
     return [`${pullRequest.repo} #${pullRequest.number}`, pullRequest.isDraft ? 'draft' : null, failedChecksText(pullRequest.failedChecks)].filter(Boolean).join(', ');
 }
@@ -60,7 +60,7 @@ export function workNote(work: PickedWork, isResearch: boolean): string {
 
     return work.pullRequest === null
         ? `Yak adds commits to ${work.branch} and opens a pull request for it. It never force-pushes.`
-        : `Yak adds commits to ${work.branch}, fixes failed checks and answers reviews on #${work.pullRequest.number}. It never force-pushes.`;
+        : `Yak adds commits to ${work.branch}, fixes failed CI and answers reviews on #${work.pullRequest.number}. It never force-pushes.`;
 }
 
 /** "Start on #482", "Research this branch", "Queue on #482". */

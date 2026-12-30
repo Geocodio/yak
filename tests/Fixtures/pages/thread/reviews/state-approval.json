@@ -80,7 +80,7 @@
                     "viewerState": "review_for_you",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Checks passed · your review",
+                    "stateLine": "CI passed · your review",
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
@@ -687,7 +687,7 @@
                         "reasons": [
                             {
                                 "code": "must_fix",
-                                "text": "A review raised a must-fix finding."
+                                "text": "A check raised a must-fix finding."
                             }
                         ]
                     },
@@ -1435,7 +1435,10 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": {
+            "https://github.com/acme/app/pull/214": "/reviews/acme/app/214"
+        }
     },
     "url": "/threads/thread01",
     "version": "c95234a9cf7a9e86f3a2fffbb36b57b8",
@@ -1781,7 +1784,7 @@
             "state": "ready",
             "banner": {
                 "title": "Ready to merge",
-                "body": "Checks pass. Merge in the order below.",
+                "body": "CI passed. Merge in the order below.",
                 "tone": "success"
             },
             "openCount": 1,
@@ -1883,7 +1886,10 @@
                         "changesRequestedBy": [],
                         "requestedReviewers": [],
                         "isReviewedByYou": false,
-                        "canMarkReviewed": false
+                        "canMarkReviewed": false,
+                        "isOwn": false,
+                        "isAskedOfYou": false,
+                        "selfReview": "none"
                     },
                     "merge": {
                         "isMergeable": false,

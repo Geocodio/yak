@@ -9,7 +9,7 @@ const editing = (change: (messages: AskMessage[]) => void) => (saved: SavedPage)
 const open = (yak: Yak, change: (messages: AskMessage[]) => void = () => undefined, name: 'ask/home' | 'ask/thread' = 'ask/home') => yak.open(name, undefined, undefined, editing(change));
 
 function question(text: string, change: Partial<AskMessage> = {}): AskMessage {
-    return { id: 90, state: 'waiting', activity: null, failure: null, isAccountProblem: false, retryAt: null, question: text, answer: null, answerHtml: null, isNew: false, seconds: null, thread: null, pictures: [], pagePath: '/', pageTitle: 'Threads', pageRepository: null, threadDraft: null, sensitiveConnections: [], askedAt: '2026-03-02T09:30:00Z', ...change };
+    return { id: 90, state: 'waiting', activity: null, failure: null, isAccountProblem: false, retryAt: null, question: text, answer: null, answerHtml: null, isNew: false, seconds: null, thread: null, pictures: [], attachments: [], pagePath: '/', pageTitle: 'Threads', pageRepository: null, threadDraft: null, sensitiveConnections: [], askedAt: '2026-03-02T09:30:00Z', ...change };
 }
 
 /** The server keeps each question it takes. */

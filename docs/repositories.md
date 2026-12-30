@@ -4,7 +4,7 @@ A repository is a codebase Yak can work in. This page covers how to add one, wha
 
 ## Who Can See A Repository
 
-Yak follows GitHub. You see a repository in Yak when you can open it on GitHub, and nobody gets an exception, Yak admins included. A repository that you cannot open is not in any list, search, picker or count, and a link to it answers "not found". The same goes for its threads, reviews, previews, runs and files, on the web, in the apps and over SSH.
+Yak follows GitHub. You see a repository in Yak when you can open it on GitHub, and nobody gets an exception, Yak admins included. A repository that you cannot open is not in any list, search, picker or count, and a link to it answers "not found". The same goes for its threads, pull requests, previews, runs and files, on the web, in the apps and over SSH.
 
 | Your access on GitHub | What you can do in Yak |
 |---|---|
@@ -21,7 +21,7 @@ Yak follows GitHub. You see a repository in Yak when you can open it on GitHub, 
 - **A repository that was removed from Yak** leaves its threads to their owners.
 - **A repository that is gone from GitHub**, or that the GitHub App can no longer reach, closes for everyone after 24 hours. Somebody with access to the server removes it with `yak:remove-repository <slug>`, which switches it off when it has tasks.
 - **Automations** work with the access of the person who made them. "All repositories" means every repository that person can open.
-- **Setup, reviews and previews of a private repository** run with a token that reads every private repository the GitHub App is installed on, so that an install can fetch private packages and submodules. It cannot push. Code in one of these sandboxes can therefore read a repository that the person who started it cannot open. Leave a repository out of the GitHub App's installation when that is not acceptable.
+- **Setup, Yak checks and previews of a private repository** run with a token that reads every private repository the GitHub App is installed on, so that an install can fetch private packages and submodules. It cannot push. Code in one of these sandboxes can therefore read a repository that the person who started it cannot open. Leave a repository out of the GitHub App's installation when that is not acceptable.
 - **Slack, Linear, email and pull request comments**: Yak checks the person who asks. Everyone in a Slack channel can read what Yak answers there, so ask about a private repository in a private channel or in Yak.
 
 ## Adding A Repository
@@ -30,8 +30,8 @@ You can add a repository that you administer on GitHub. A Yak admin can add ever
 
 1. Open **Repositories** and choose **Add repository** (`/repos/create`).
 2. The page lists your repositories that the GitHub App can reach and that are not on Yak yet. If one is missing, **Give the Yak app access to more** opens the App's settings on GitHub. **Active** (the default) leaves out archived repositories and those not pushed to in a year; **All** shows everything; **Selected** shows your picks. Search matches the name and the description.
-3. Tick the repositories to add. Each one gets a **Review PRs** switch (on by default). Open a row to change its display name, default branch, description, CI system and Sentry projects; Yak detects the CI system and guesses a Sentry project when you tick a row.
-4. In **For every repository you add**, choose whether Yak also reviews the pull requests that are open now, and who the responsible person is.
+3. Tick the repositories to add. Each one gets a **Check pull requests** switch (on by default). Open a row to change its display name, default branch, description, CI system and Sentry projects; Yak detects the CI system and guesses a Sentry project when you tick a row.
+4. In **For every repository you add**, choose whether Yak also checks the pull requests that are open now, and who the responsible person is.
 5. Choose **Add N repositories**. Yak creates every valid one and shows a reason in the row of any it could not add; the others are not held back. A progress page then follows each setup (see [The Setup Task](#the-setup-task)). At most two setups run at once; the rest wait their turn.
 
 The repository must be reachable by the GitHub App installation. Yak clones over HTTPS with the App's token.
@@ -59,11 +59,11 @@ The default starts work that names no repository, for people who can open it. Ma
 
 ## The Repository Page
 
-Open a repository from the **Repositories** list. The list shows each repository's slug, name, your access on GitHub, CI system, setup status, base version, active state, default flag, task counts (total and last 7 days), whether PR review is on and its approval level.
+Open a repository from the **Repositories** list. The list shows each repository's slug, name, your access on GitHub, CI system, setup status, base version, active state, default flag, task counts (total and last 7 days), whether the check is on and its approval level.
 
 ![The repository settings page showing the General section](screenshot-repository-page.png)
 
-A repository's settings are split into sections: **General**, **PR review**, **Auto-approval**, **Previews**, **Sandbox**, **Accounts** and **Danger zone**. A list sits at the left of the page, and a menu replaces it on a phone. The header shows the slug, whether the repository is active, whether PR review and previews are on, the approval level, and **View on GitHub**.
+A repository's settings are split into sections: **General**, **Yak check**, **Auto-approval**, **Previews**, **Sandbox**, **Accounts** and **Danger zone**. A list sits at the left of the page, and a menu replaces it on a phone. The header shows the slug, whether the repository is active, whether the check and previews are on, the approval level, and **View on GitHub**.
 
 Administrators of the repository on GitHub change these settings, and so do Yak admins who can open it. Everyone else who can open the repository reads them.
 
@@ -91,21 +91,21 @@ A public repo shows a list of what Yak can use there and what is off. The limits
 | Default responsible | The person who owns tasks that nobody started, such as Sentry alerts and CI scans. Saves at once. |
 | CI system | None, GitHub Actions or Drone. Where Yak reads CI results after it pushes a branch. Locked by `ci`. Saves at once. |
 
-A **Getting started** checklist shows above the fields until the sandbox, the config file, PR review, the protected assets file and two weeks of shadow approvals are all done.
+A **Getting started** checklist shows above the fields until the sandbox, the config file, the check, the protected assets file and two weeks of shadow approvals are all done.
 
-### PR review
+### Yak check
 
 | Field | What it does |
 |---|---|
-| Review pull requests | Yak reviews every open, non-draft pull request. Locked by `review.enabled`. Turning it on asks whether to review the open PRs too. See [PR review](pr-review.md). |
-| Review open PRs | Button that queues a review for each open, non-draft pull request. |
-| PR review path filters | Globs Yak leaves out of reviews. Locked by `review.exclude_paths`. |
+| Check pull requests | Yak checks every open, non-draft pull request. Locked by `review.enabled`. Turning it on asks whether to check the open PRs too. See [Pull request checks](pr-review.md). |
+| Check open PRs | Button that queues a check for each open, non-draft pull request. |
+| Check path filters | Globs Yak leaves out of its checks. Locked by `review.exclude_paths`. |
 | Co-owner gate | Status only: whether the gate is on, and whether owners can be asked. The mode is set in `.yak/config.yml`. See [Repository config](repo-config.md#the-co-owner-gate). |
 | Concerns | The kinds of change a human must look at, kept in `.yak/risk-profile.yml` and managed on the Approvals page. Draft them with Yak, which opens a PR. See [Repository config](repo-config.md#risk-profileyml). |
 
 ### Auto-approval
 
-The approval level and whether Yak is armed. See [PR review](pr-review.md#risk-based-approval-opt-in).
+The approval level and whether Yak is armed. See [Pull request checks](pr-review.md#risk-based-approval-opt-in).
 
 ### Previews
 
@@ -121,7 +121,7 @@ The approval level and whether Yak is armed. See [PR review](pr-review.md#risk-b
 | Field | What it does |
 |---|---|
 | Template | The snapshot new sandboxes start from and the yak-base version. A warning badge shows when a newer base version is available. **Run setup again** rebuilds it. |
-| Activity | Task and review counts for the repository. |
+| Activity | Task and check counts for the repository. |
 | Setup history | The repository's setup tasks, with status, start time and duration. |
 
 ### Accounts
@@ -143,7 +143,7 @@ A repository that was added before it had a `.yak/` directory shows "Settings ar
 
 ### Datasets
 
-A repository can declare a large dataset in `.yak/config.yml` that Yak downloads once and clones into its sandboxes and previews. An admin approves the logins and the size before the first download. Sandboxes of public repositories get no data, and data downloaded with a login is also never given to them. Deleting the repository removes its data. See [Repository config](repo-config.md#datasets) and [Operations](operations.md#datasets).
+A repository can declare a large dataset in `.yak/config.yml` that Yak downloads once and clones into its sandboxes and previews. An admin approves the logins and the size before the first download, in the **Dataset** section of the repository's settings. That section also shows the state of the dataset, and the repository list has a badge when one waits for approval. Sandboxes of public repositories get no data. Deleting the repository removes its data. See [Datasets](datasets.md).
 
 ## The Setup Task
 
@@ -255,9 +255,11 @@ Treat `CLAUDE.md` as a living document. Every bad Yak PR is a signal that `CLAUD
 - `/repos/create`: the add form.
 - `/repos/{slug}/edit`: the General section of the repository page described above. The other sections are at `/repos/{slug}/settings/review`, `/previews`, `/sandbox`, `/accounts` and `/danger`, and Auto-approval is at `/repos/{slug}/approvals`.
 
-## PR Review Toggle
+<a id="pr-review-toggle"></a>
 
-The **Review pull requests** switch in the **PR review** section turns on reviews for the repository. Path filters narrow what Yak reviews. See [PR review](pr-review.md) for the flow, the filters and risk-based approval.
+## Check Pull Requests Toggle
+
+The **Check pull requests** switch in the **Yak check** section turns on the check for the repository. Path filters narrow what Yak checks. See [Pull request checks](pr-review.md) for the flow, the filters and risk-based approval.
 
 ## Repo Refresh
 

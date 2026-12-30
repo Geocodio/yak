@@ -854,7 +854,10 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": {
+            "https://github.com/acme/docs/pull/19": "/reviews/acme/docs/19"
+        }
     },
     "url": "/threads/thread01",
     "version": "d5221ac6f6f1889db0bd047a6d5bad55",

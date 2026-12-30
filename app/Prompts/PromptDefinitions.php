@@ -108,8 +108,8 @@ class PromptDefinitions
             ],
             'tasks-tune-pr-reviews' => [
                 'view' => 'prompts.tasks.tune-pr-reviews',
-                'label' => 'Tune PR reviews',
-                'description' => 'Sent once a week to a research task that reads the last four weeks of review feedback (ratings, "don\'t fix" answers, withdrawn findings, missed issues) from a file in the sandbox and suggests changes to the review prompts, the deep review settings and the path filters for admins to apply or dismiss.',
+                'label' => 'Tune Yak checks',
+                'description' => 'Sent once a week to a research task that reads the last four weeks of feedback (ratings, "don\'t fix" answers, withdrawn findings, missed issues) from a file in the sandbox and suggests changes to the check prompts, the deep review settings and the path filters for admins to apply or dismiss.',
                 'category' => 'advanced',
                 'type' => 'task',
                 'variables' => ['inputPath', 'weeks', 'promptSlugs', 'specialists'],
@@ -133,7 +133,7 @@ class PromptDefinitions
             'tasks-retry' => [
                 'view' => 'prompts.tasks.retry',
                 'label' => 'Retry',
-                'description' => "Sent when a task is re-run after its CI checks failed. Gives Claude the original task description, the previous attempt's summary, and the CI failure output so it can diagnose and fix the regression on the same branch. Yak adds a note after this prompt when another thread already fixes one of the failing checks.",
+                'description' => "Sent when a task is re-run after its CI failed. Gives Claude the original task description, the previous attempt's summary, and the CI failure output so it can diagnose and fix the regression on the same branch. Yak adds a note after this prompt when another thread already fixes one of the failing checks.",
                 'category' => 'advanced',
                 'type' => 'task',
                 'variables' => ['taskDescription', 'previousSummary', 'failureOutput'],
@@ -165,7 +165,7 @@ class PromptDefinitions
             'tasks-review-cases' => [
                 'view' => 'prompts.tasks.review-cases',
                 'label' => 'Review cases',
-                'description' => 'Sent when Yak picks the cases that a reviewer opens in their own running copy of a pull request, after a review, after new commits, and when a reviewer asks for a case in words. Yak runs each case twice itself and drops the wrong ones.',
+                'description' => 'Sent when Yak picks the cases that a reviewer opens in their own running copy of a pull request, after a check, after new commits, and when a reviewer asks for a case in words. Yak runs each case twice itself and drops the wrong ones.',
                 'category' => 'advanced',
                 'type' => 'task',
                 'variables' => ['pullRequest', 'baseSha', 'planPath', 'dataPath', 'appUrl', 'appError', 'request', 'earlierPlan'],
@@ -188,8 +188,8 @@ class PromptDefinitions
             ],
             'tasks-review' => [
                 'view' => 'prompts.tasks.review',
-                'label' => 'PR Review',
-                'description' => 'Sent when Yak reviews a pull request, either the full diff or an incremental review of changes since the last pass. Gives Claude the PR metadata and diff context, plus prior unresolved findings to re-triage on incremental reviews.',
+                'label' => 'Pull request check',
+                'description' => 'Sent when Yak checks a pull request, either the full diff or only the changes since the last pass. Gives Claude the PR metadata and diff context, plus prior unresolved findings to re-triage on later passes.',
                 'category' => 'high_touch',
                 'type' => 'task',
                 'variables' => [
@@ -202,8 +202,8 @@ class PromptDefinitions
             ],
             'tasks-review-deep' => [
                 'view' => 'prompts.tasks.review-deep',
-                'label' => 'PR Deep Review',
-                'description' => 'Sent to the lead agent of the second, deeper pull request review. Tells it to dispatch read-only specialist reviewers in parallel, merge their candidate findings, prove each one by running code in the sandbox, and return a JSON result as its final reply.',
+                'label' => 'Deep check',
+                'description' => 'Sent to the lead agent of the second, deeper check of a pull request. Tells it to dispatch read-only specialist reviewers in parallel, merge their candidate findings, prove each one by running code in the sandbox, and return a JSON result as its final reply.',
                 'category' => 'high_touch',
                 'type' => 'task',
                 'variables' => [

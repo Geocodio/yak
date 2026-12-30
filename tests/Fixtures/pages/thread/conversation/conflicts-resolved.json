@@ -76,7 +76,7 @@
                     "viewerState": "checks_running",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Checks running",
+                    "stateLine": "CI is running",
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
@@ -519,7 +519,7 @@
             },
             {
                 "key": "checks_running",
-                "label": "Checks running",
+                "label": "CI is running",
                 "tone": "running",
                 "url": null,
                 "runId": "2",
@@ -833,7 +833,10 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": {
+            "https://github.com/acme/widgets/pull/214": "/reviews/acme/app/214"
+        }
     },
     "url": "/threads/thread01",
     "version": "15864db1aa5620dcab50241b00c532d0",

@@ -204,6 +204,7 @@ it('lets a clean merge go without review only after a review that answered for t
     'an open nit' => [fn (PrReview $review) => addressFinding($review, 'consider'), true],
     'an open must-fix' => [fn (PrReview $review) => addressFinding($review, 'must_fix'), false],
     'an approval that waits for a review of the new head' => [fn (PrReview $review) => $review->update(['risk_assessment' => ['event' => 'COMMENT', 'reasons' => [ReviewApprovalPolicy::CHANGED_SINCE_REVIEW]]]), false],
+    'an approval that waits for a review of the new head, held under the former sentence' => [fn (PrReview $review) => $review->update(['risk_assessment' => ['event' => 'COMMENT', 'reasons' => [ReviewApprovalPolicy::FORMER_CHANGED_SINCE_REVIEW]]]), false],
     'a later review that failed' => [fn (PrReview $review) => YakTask::factory()->create(['mode' => TaskMode::Review, 'repo' => 'acme/app', 'pr_url' => $review->pr_url, 'status' => TaskStatus::Failed]), false],
 ]);
 

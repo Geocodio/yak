@@ -680,7 +680,7 @@
                         "reasons": [
                             {
                                 "code": "must_fix",
-                                "text": "A review raised a must-fix finding."
+                                "text": "A check raised a must-fix finding."
                             }
                         ]
                     },
@@ -1025,6 +1025,9 @@
                 }
             ]
         },
+        "reviewPages": {
+            "https://github.com/acme/app/pull/214": "/reviews/acme/app/214"
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -1035,7 +1038,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "15864db1aa5620dcab50241b00c532d0",
+    "version": "3167ba9f7da5225d48be3936c3805614",
     "sharedProps": [
         "errors",
         "userActionRuns",

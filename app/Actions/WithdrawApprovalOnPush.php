@@ -41,7 +41,7 @@ class WithdrawApprovalOnPush
                     $repository->github_full_name,
                     (int) $pullRequest['number'],
                     (int) $approval->github_review_id,
-                    'New commits since Yak approved. Reviewing again.',
+                    'New commits since Yak approved. Checking again.',
                 );
 
                 $approval->update(['dismissed_at' => now()]);

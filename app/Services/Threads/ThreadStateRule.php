@@ -164,7 +164,7 @@ class ThreadStateRule
 
         // Between two turns of the review loop nothing runs, but the next fix is about to change the head commit.
         if (array_filter($live, fn (array $pr): bool => $pr['isYakFixing']) !== []) {
-            return [ThreadState::Working, 'Fixing review feedback'];
+            return [ThreadState::Working, 'Fixing feedback'];
         }
 
         // Somebody waits for an answer of the owner, also while the checks run.
@@ -177,7 +177,7 @@ class ThreadStateRule
         $isYakReviewing = array_filter($live, fn (array $pr): bool => $pr['isYakReviewRunning']) !== [];
 
         if ($isCiPending || $isYakReviewing) {
-            $parts = array_keys(array_filter(['Checks running' => $isCiPending, 'Yak reviewing' => $isYakReviewing]));
+            $parts = array_keys(array_filter(['CI is running' => $isCiPending, 'Yak is checking' => $isYakReviewing]));
 
             return [ThreadState::ChecksRunning, ucfirst(implode(' · ', $parts))];
         }
@@ -190,7 +190,7 @@ class ThreadStateRule
             $unreviewed = array_filter($ready, fn (array $pr): bool => self::hasPassedRequiredChecks($pr) && ! $pr['isReviewedByViewer'] && ! $pr['hasChangesRequested']);
 
             if ($unreviewed !== []) {
-                return [ThreadState::ReviewForYou, 'Checks passed · your review'];
+                return [ThreadState::ReviewForYou, 'CI passed · your review'];
             }
 
             $isEveryOneReady = $live === $ready && array_filter($ready, fn (array $pr): bool => ! (
@@ -241,10 +241,10 @@ class ThreadStateRule
         return match (true) {
             $hasChangesRequested => [ThreadState::YourTurn, 'Changes requested'],
             $hasConflicts => [ThreadState::YourTurn, 'Conflicts'],
-            $hasFailingChecks => [ThreadState::YourTurn, 'Checks failed'],
-            $hasOpenFindings => [ThreadState::YourTurn, 'Review findings open'],
+            $hasFailingChecks => [ThreadState::YourTurn, 'CI failed'],
+            $hasOpenFindings => [ThreadState::YourTurn, 'Yak found problems'],
             $isBehind => [ThreadState::YourTurn, 'Branch behind'],
-            $hasDraft => [ThreadState::YourTurn, 'Draft · checks passed'],
+            $hasDraft => [ThreadState::YourTurn, 'Draft · CI passed'],
             $isUnknownToGitHub => [ThreadState::ChecksRunning, 'Checking with GitHub'],
             default => [ThreadState::WaitingOnOthers, self::reviewersLine($ready)],
         };
@@ -325,6 +325,6 @@ class ThreadStateRule
     {
         $count = count(array_filter($childStates, fn (ThreadState $childState): bool => $childState === $state));
 
-        return $count . ' of ' . count($childStates) . ' sub-threads · ' . strtolower($state->label());
+        return $count . ' of ' . count($childStates) . ' sub-threads · ' . str_replace('ci ', 'CI ', strtolower($state->label()));
     }
 }

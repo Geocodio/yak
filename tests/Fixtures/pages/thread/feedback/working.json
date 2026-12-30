@@ -230,7 +230,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "numquam-dicta-accusamus-non-laboriosam",
+            "name": "vitae-qui-minima-eveniet",
             "title": "Export the audit log as CSV",
             "repo": "acme/app",
             "kind": "general",
@@ -530,10 +530,10 @@
         },
         "runDetails": {
             "runCount": 1,
-            "stepCount": 81,
+            "stepCount": 17,
             "attempts": null,
-            "durationSeconds": 201,
-            "costUsd": 2.1867,
+            "durationSeconds": 668,
+            "costUsd": 1.9237,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:28:00+00:00",
@@ -652,7 +652,7 @@
                         "reasons": [
                             {
                                 "code": "must_fix",
-                                "text": "A review raised a must-fix finding."
+                                "text": "A check raised a must-fix finding."
                             },
                             {
                                 "code": "changes_requested",
@@ -732,7 +732,7 @@
                     "verdict": "Looks good",
                     "verdictTone": "fail",
                     "summaryHtml": "<p>Two things to fix.</p>\n",
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-9269477",
                     "totalFindings": 2,
                     "mustFix": 1,
                     "findings": [],
@@ -1009,7 +1009,7 @@
                                 "proved": 0,
                                 "withdrawn": 0
                             },
-                            "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775"
+                            "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-9269477"
                         }
                     ],
                     "commits": [],
@@ -1355,6 +1355,9 @@
                 }
             ]
         },
+        "reviewPages": {
+            "https://github.com/acme/app/pull/214": "/reviews/acme/app/214"
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -1365,7 +1368,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "15864db1aa5620dcab50241b00c532d0",
+    "version": "3167ba9f7da5225d48be3936c3805614",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1605,7 +1608,7 @@
                     "evidence": null,
                     "proofRun": null,
                     "change": null,
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-9269477",
                     "discussion": {
                         "thumbsUp": null,
                         "thumbsDown": null,
@@ -1628,7 +1631,7 @@
                     "evidence": null,
                     "proofRun": null,
                     "change": null,
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-9269477",
                     "discussion": {
                         "thumbsUp": null,
                         "thumbsDown": null,

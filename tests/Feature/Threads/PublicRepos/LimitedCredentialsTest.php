@@ -1,8 +1,11 @@
 <?php
 
+use App\Enums\RepositorySetupStatus;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\RefreshTriggers;
 use App\Services\Threads\Repos\ExtraRepositorySetup;
 
@@ -39,3 +42,14 @@ it('exports no build credentials in the setup of an extra repository of a limite
     'limited' => [true, false],
     'not limited' => [false, true],
 ]);
+
+it('sets up no extra repository in a limited thread and runs nothing for it', function (): void {
+    $thread = buildCredentialThread(true);
+    $row = ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/credentials']);
+
+    $results = app(ExtraRepositorySetup::class)->setUpAll($thread, collect([$row]));
+
+    expect($results[0]->status)->toBe(RepositorySetupStatus::Failed)
+        ->and($row->fresh()->setup_error)->toBe(RepositoryMix::LIMITED_THREAD_HAS_NO_EXTRAS)
+        ->and(app(SandboxManager::class)->calls)->toBe([]);
+});
