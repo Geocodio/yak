@@ -66,6 +66,12 @@ test.describe('the dataset of a repository', () => {
         await expect(page.getByTestId('dataset-login-STORE_PASSWORD')).toContainText('No value yet');
         await expect(page.getByTestId('dataset-approval')).toHaveCount(0);
         await expect(page.getByRole('link', { name: 'Add a value for STORE_PASSWORD' })).toHaveCount(0);
+
+        // An admin gets both buttons in this state.
+        await yak.open(saved, (props) => { props.canApprove = false; props.dataset.state = 'failed'; });
+        await expect(page.getByTestId('dataset-status')).toHaveAttribute('data-state', 'failed');
+        await expect(page.getByTestId('dataset-update')).toHaveCount(0);
+        await expect(page.getByTestId('dataset-disable')).toHaveCount(0);
     });
 
     test('explains the data block when there is none, and waits while the config is read', async ({ yak, page }) => {
