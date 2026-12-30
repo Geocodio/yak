@@ -31,11 +31,19 @@ const RETRY_MS = 5000;
 /** The server takes no longer quote. */
 const QUOTE_LENGTH = 5000;
 
-function read(key: string): DraftChange[] {
+function parse(value: string | null): DraftChange[] {
     try {
-        const stored: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
+        const stored: unknown = JSON.parse(value ?? '[]');
 
         return Array.isArray(stored) ? (stored as DraftChange[]) : [];
+    } catch {
+        return [];
+    }
+}
+
+function readChanges(key: string): DraftChange[] {
+    try {
+        return parse(localStorage.getItem(key));
     } catch {
         return [];
     }
@@ -64,13 +72,26 @@ export function useReviewDraft({ address, userId, server, isOnline }: { address:
     const { repoSlug, number } = address;
     const storageKey = reviewKey(userId, address);
     const [known, setKnown] = useState(server);
-    const [changes, setChanges] = useState<DraftChange[]>(() => read(storageKey));
+    const [changes, setChanges] = useState<DraftChange[]>(() => readChanges(storageKey));
     const [attempt, setAttempt] = useState(0);
     const isSending = useRef(false);
     const shownBefore = useRef<ShownComment[]>([]);
 
     useEffect(() => setKnown(server), [server]);
     useEffect(() => keep(storageKey, changes.length === 0 ? null : JSON.stringify(changes)), [storageKey, changes]);
+
+    // Every tab of this review shares the changes that wait. Each tab sends them, which is safe: a comment keeps its id.
+    useEffect(() => {
+        const follow = (event: StorageEvent) => {
+            if (event.key === storageKey) {
+                // A change that is on its way stays the same object, so its answer still takes it away.
+                setChanges((current) => parse(event.newValue).map((one) => current.find((known) => JSON.stringify(known) === JSON.stringify(one)) ?? one));
+            }
+        };
+        window.addEventListener('storage', follow);
+
+        return () => window.removeEventListener('storage', follow);
+    }, [storageKey]);
 
     const change = nextChange(changes);
 
@@ -82,10 +103,10 @@ export function useReviewDraft({ address, userId, server, isOnline }: { address:
         isSending.current = true;
         const request =
             change.kind === 'viewed'
-                ? sendReviewRequest<ReviewDraft>(viewedRoute({ repoSlug, number }), { paths: change.paths, is_viewed: change.isViewed })
+                ? sendReviewRequest<ReviewDraft>(viewedRoute({ repoSlug, number }), userId, { paths: change.paths, is_viewed: change.isViewed })
                 : change.kind === 'delete'
-                  ? sendReviewRequest<ReviewDraft>(deleteComment({ repoSlug, number, comment: change.id }))
-                  : sendReviewRequest<ReviewDraft>(saveComment({ repoSlug, number, comment: change.id }), { place: change.place, start_line: change.startLine, head_sha: change.headSha, page_sha: change.pageSha, body: change.body, quote: change.quote, is_kept: change.isKept });
+                  ? sendReviewRequest<ReviewDraft>(deleteComment({ repoSlug, number, comment: change.id }), userId)
+                  : sendReviewRequest<ReviewDraft>(saveComment({ repoSlug, number, comment: change.id }), userId, { place: change.place, start_line: change.startLine, head_sha: change.headSha, page_sha: change.pageSha, body: change.body, quote: change.quote, is_kept: change.isKept });
 
         request
             .then((answer) => {
@@ -105,7 +126,7 @@ export function useReviewDraft({ address, userId, server, isOnline }: { address:
                     setTimeout(() => setAttempt((value) => value + 1), RETRY_MS);
                 }
             });
-    }, [change, isOnline, attempt, repoSlug, number]);
+    }, [change, isOnline, attempt, repoSlug, number, userId]);
 
     return useMemo((): ReviewDraftHandle => {
         const put = (next: DraftChange) => setChanges((current) => addChange(current, next));

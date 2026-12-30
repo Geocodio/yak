@@ -54,7 +54,7 @@ Before saving, Yak checks the secret with a one-word test message on Haiku ("Sen
 
 When a thread starts, Yak uses the first of these that applies:
 
-1. The account you pick under **Runs on** on the new thread page. It must be yours or a Yak account. The pick is for that one thread.
+1. The account you pick under **Runs on** on the new thread page. It must be yours or a Yak account. The pick is for that one thread. The menu shows how much of its 5-hour and weekly limit each account has used, by its last turn in Yak.
 2. The account you set for that repository under "Your Claude account for this repo" on the repository's page.
 3. Your default account.
 4. A shared account: the one this repository has its own Observations route to, else the default Yak account.

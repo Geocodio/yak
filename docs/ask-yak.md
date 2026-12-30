@@ -66,4 +66,12 @@ Ask Yak needs a shared Claude account, or an account of your own that you picked
 | --- | --- | --- |
 | `YAK_ASK_MODEL` | `sonnet` | The model family that answers |
 
-Limits on sandboxes, memory and conversations at the same time are in [Operations](operations.md). `php artisan yak:ask-measure {email} {file}` measures how fast Yak answers a list of questions, one per line of the file. Add `--model=haiku` to compare a model.
+Limits on sandboxes, memory and conversations at the same time are in [Operations](operations.md). `php artisan yak:ask-measure {email} {file}` measures how fast Yak answers a list of questions, one per line of the file. Add `--model=haiku` to compare a model. Add `--review=owner/repo#12` to ask the questions about a pull request.
+
+## Questions in a review
+
+A question about a place in a pull request runs like a question of this conversation: the same account, queue and limits. It differs in these ways:
+
+- It stays out of the conversation, and Yak keeps it after the merge. Only you can read it.
+- Claude gets the description, the Linear issues you can see in Linear with their comments, the checks and Yak's review, and reads the code at the newest commit of the pull request. It gets no threads and no connections.
+- **Add to review** puts a comment into your pending review on GitHub. Nothing else goes to GitHub.

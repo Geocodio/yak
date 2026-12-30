@@ -6,6 +6,7 @@ use App\Jobs\Repositories\SyncRepositoryPeopleJob;
 use App\Jobs\Reviews\SyncRepositoryPullRequestsJob;
 use App\Models\PrReview;
 use App\Models\PrReviewFinding;
+use App\Models\PrReviewRating;
 use App\Models\PullRequest;
 use App\Models\Repository;
 use App\Models\User;
@@ -69,14 +70,31 @@ it('brings a reviewed pull request back after new commits unless it was approved
 it('says what the list says about a pull request', function (): void {
     User::factory()->withGitHub(2, 'noor')->create(['name' => 'Noor Sand']);
     $pullRequest = PullRequest::factory()->reviewedBy('noor')->asking('robin')->create(['author_login' => 'noor-bot', 'unsent_comments' => ['robin' => 2, 'ida' => 9]]);
-    PrReview::factory()->create(['repo' => 'acme/api', 'pr_number' => $pullRequest->number]);
+    $review = PrReview::factory()->create(['repo' => 'acme/api', 'pr_number' => $pullRequest->number]);
 
     expect(listedReviewRow($pullRequest))->toMatchArray(['approvedBy' => ['Noor Sand'], 'unsentComments' => 2, 'yakReview' => 'ok']);
 
-    PrReviewFinding::factory()->create(['repo' => 'acme/api', 'pr_number' => $pullRequest->number]);
+    PrReviewFinding::factory()->create(['repo' => 'acme/api', 'pr_number' => $pullRequest->number, 'pr_review_id' => $review->id]);
 
     expect(listedReviewRow($pullRequest)['yakReview'])->toBe('notes');
 });
+
+it('counts the reviews and findings of Yak that the review page counts', function (Closure $change, string $mark): void {
+    $pullRequest = PullRequest::factory()->asking('robin')->create();
+    $of = ['repo' => 'acme/api', 'pr_number' => $pullRequest->number, 'pr_url' => $pullRequest->url];
+    $review = PrReview::factory()->create([...$of, 'review_scope' => 'full', 'verdict' => 'Approve']);
+    $finding = PrReviewFinding::factory()->create([...$of, 'pr_review_id' => $review->id, 'resolution_status' => null]);
+    expect(listedReviewRow($pullRequest)['yakReview'])->toBe('notes');
+
+    $change($of, $review, $finding);
+
+    expect(listedReviewRow($pullRequest)['yakReview'])->toBe($mark);
+})->with([
+    'the only review was dismissed' => [fn (array $of, PrReview $review) => $review->update(['dismissed_at' => now()]), 'none'],
+    'a later review of everything found nothing' => [fn (array $of) => PrReview::factory()->create([...$of, 'review_scope' => 'full', 'verdict' => 'Approve']), 'ok'],
+    'a later review read only the new commits' => [fn (array $of) => PrReview::factory()->create([...$of, 'review_scope' => 'incremental', 'verdict' => 'Approve']), 'notes'],
+    'the person called it no problem' => [fn (array $of, PrReview $review, PrReviewFinding $finding) => PrReviewRating::factory()->create(['user_id' => test()->me->id, 'pr_review_finding_id' => $finding->id, 'value' => 'down']), 'ok'],
+]);
 
 it('leaves out a closed pull request and a repository that the person cannot open', function (): void {
     askGitHubWhoOpensRepositories();

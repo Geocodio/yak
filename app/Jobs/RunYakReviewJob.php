@@ -53,6 +53,7 @@ use App\Services\DeepReview\FirstReviewStatus;
 use App\Services\DeepReview\ReviewCheck;
 use App\Services\DeepReview\StaleDeepReviews;
 use App\Services\IncusSandboxManager;
+use App\Services\Linear\LinearTickets;
 use App\Services\PriorFindingsHydrator;
 use App\Services\PriorFindingsRollup;
 use App\Services\PullRequestDescription\OwnedPullRequest;
@@ -63,6 +64,7 @@ use App\Services\ReviewGraphics\ReviewBodyComposer;
 use App\Services\ReviewGraphics\ReviewBodyParts;
 use App\Services\ReviewGraphics\ReviewItem;
 use App\Services\ReviewOutputParser;
+use App\Services\Reviews\App\ReviewCasePicking;
 use App\Services\Sandboxes\RunnerFault;
 use App\Services\Sandboxes\SandboxPlacement;
 use App\Services\Sandboxes\SandboxServers;
@@ -193,6 +195,18 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         } finally {
             TaskContext::clear();
             rescue(fn () => app(ReviewLoop::class)->reviewEnded($this->task->refresh()));
+            rescue(fn () => $this->pickCases());
+        }
+    }
+
+    /** A reviewer finds the cases ready, so Yak picks them as soon as its own review is there. */
+    private function pickCases(): void
+    {
+        $repository = $this->task->status === TaskStatus::Success ? Repository::query()->withoutVisibilityScope()->where('slug', $this->task->repo)->first() : null;
+        $number = $this->task->pullRequestNumber();
+
+        if ($repository !== null && $number !== null) {
+            app(ReviewCasePicking::class)->request($repository, $number);
         }
     }
 
@@ -904,7 +918,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
     }
 
     /**
-     * The comments of a ticket in a public team. A review can quote a comment, and everybody who can
+     * The comments of a ticket in a public team that everybody may read. A review can quote a comment, and everybody who can
      * open the repository reads the review. Without its comments the ticket is still worth reading.
      *
      * @return list<string>
@@ -912,7 +926,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
     private function ticketComments(string $identifier): array
     {
         try {
-            if (app(LinearIssueClient::class)->lookup($identifier)->snapshot?->isTeamPrivate !== false) {
+            if (! app(LinearTickets::class)->isOpenTo(null) || app(LinearIssueClient::class)->lookup($identifier)->snapshot?->isTeamPrivate !== false) {
                 return [];
             }
 

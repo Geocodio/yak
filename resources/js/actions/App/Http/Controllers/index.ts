@@ -36,6 +36,8 @@ import AskController from './AskController'
 import AskPictureController from './AskPictureController'
 import AskThreadController from './AskThreadController'
 import Reviews from './Reviews'
+import ReviewQuestionController from './ReviewQuestionController'
+import ReviewAppController from './ReviewAppController'
 import Devices from './Devices'
 import Cli from './Cli'
 import Api from './Api'
@@ -83,6 +85,8 @@ const Controllers = {
     AskPictureController: Object.assign(AskPictureController, AskPictureController),
     AskThreadController: Object.assign(AskThreadController, AskThreadController),
     Reviews: Object.assign(Reviews, Reviews),
+    ReviewQuestionController: Object.assign(ReviewQuestionController, ReviewQuestionController),
+    ReviewAppController: Object.assign(ReviewAppController, ReviewAppController),
     Devices: Object.assign(Devices, Devices),
     Cli: Object.assign(Cli, Cli),
     Api: Object.assign(Api, Api),

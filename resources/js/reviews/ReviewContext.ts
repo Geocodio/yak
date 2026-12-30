@@ -17,6 +17,8 @@ export type Review = {
     draft: ReviewDraftHandle;
     isPhone: boolean;
     areCommentsShown: boolean;
+    /** Whether the page has the tab "App", so that a place in the app can be opened. */
+    hasApp: boolean;
     spot: Spot | null;
     openSpot: (spot: Spot) => void;
     closeSpot: () => void;
@@ -24,7 +26,7 @@ export type Review = {
     texts: { get: (key: string) => string | undefined; set: (key: string, text: string) => void };
     /** Shows a line of the code in Files. */
     showCode: (path: string, line: number | null) => void;
-    /** Opens the place that a place string names: a line of the code or of a text, or the video. */
+    /** Opens the place that a place string names: a line of the code or of a text, the video, or the app. */
     showPlace: (place: string) => void;
     /** The line of a text that `showPlace` opened last. */
     shownText: ShownText | null;

@@ -1,16 +1,18 @@
 import { Button, EmptyState, cn } from '@geocodio/console-ui';
 import { MessageSquarePlus } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { MediaLightbox } from '@/components/tasks/MediaLightbox';
 import type { ReviewVideo } from '@/types/review-page';
 import type { MediaItem } from '@/types/tasks';
 import { DraftCard } from './CommentCards';
 import { SpotEditor } from './CommentEditor';
-import { parsePlace, videoTime } from './place';
+import { parsePlace, placeLabel, videoTime } from './place';
+import { useQuestions } from './questions/context';
+import { PlaceQuestions } from './questions/QuestionsList';
 import { useReview } from './ReviewContext';
 
-/** The walkthrough with its chapters, and the screenshots. A comment on the video keeps the second it is about. */
-export function VideoPane({ video }: { video: ReviewVideo }) {
+/** The walkthrough with its chapters, and the screenshots. `recorder` takes the place of a walkthrough that does not exist. A comment on the video keeps the second it is about. */
+export function VideoPane({ video, recorder }: { video: ReviewVideo; recorder?: ReactNode }) {
     const { draft, spot, openSpot, headSha } = useReview();
     const player = useRef<HTMLVideoElement>(null);
     const [second, setSecond] = useState(0);
@@ -23,6 +25,7 @@ export function VideoPane({ video }: { video: ReviewVideo }) {
 
         return place.kind === 'video' ? [{ comment, second: place.second }] : [];
     }).sort((first, next) => first.second - next.second);
+    const asked = useQuestions().shownPlaces.filter((place) => parsePlace(place).kind === 'video');
     const seek = (to: number) => {
         if (player.current !== null) {
             player.current.currentTime = to;
@@ -39,6 +42,7 @@ export function VideoPane({ video }: { video: ReviewVideo }) {
     return (
         <section className="relative min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain" aria-label="Video" data-testid="review-video">
             <div className="mx-auto flex max-w-[62rem] flex-col gap-6 p-5 max-lg:p-4">
+                {video.url === null && recorder}
                 {video.url !== null && (hasFailed ? (
                     <EmptyState title="The video did not load" body="It can be gone, or the connection was lost." action={<Button onClick={() => setHasFailed(false)}>Try again</Button>} />
                 ) : (
@@ -56,6 +60,12 @@ export function VideoPane({ video }: { video: ReviewVideo }) {
                         {comments.map(({ comment: one, second: at }) => <DraftCard key={one.key} comment={one} label={`Video at ${videoTime(at)}`} />)}
                     </div>
                 )}
+                {asked.map((place) => (
+                    <section key={place} aria-label={placeLabel(place)}>
+                        <h2 className="m-0 mb-2 text-[13.5px] font-semibold">{placeLabel(place)}</h2>
+                        <PlaceQuestions place={place} />
+                    </section>
+                ))}
                 {video.chapters.length > 0 && (
                     <section>
                         <h2 className="m-0 mb-2 text-[13.5px] font-semibold">In this video</h2>

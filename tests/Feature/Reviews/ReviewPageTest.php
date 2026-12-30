@@ -8,10 +8,14 @@ use App\Channels\Linear\LinearIssueLookup;
 use App\DataTransferObjects\LinearIssueSnapshot;
 use App\DataTransferObjects\ThreadMessageInput;
 use App\DataTransferObjects\ThreadMessageResult;
+use App\Enums\ConnectionAccess;
+use App\Enums\ConnectionKind;
+use App\Http\Middleware\EnsureAskPerson;
 use App\Jobs\Reviews\AskForReviewJob;
 use App\Jobs\Reviews\LinkReviewIssueJob;
 use App\Models\ActionRun;
 use App\Models\ClaudeAccount;
+use App\Models\Connection;
 use App\Models\Repository;
 use App\Models\ReviewDraft;
 use App\Models\Thread;
@@ -203,20 +207,27 @@ it('answers a second try with the thread that got the comments', function (): vo
     $this->postJson(route('reviews.fixes', ['acme/api', 7]), ['send_key' => (string) Str::uuid()])->assertUnprocessable();
 });
 
-it('keeps the words of a private issue out of the thread that gets the fixes', function (bool $isPrivate, string $point): void {
+it('keeps the words of a private issue out of the thread that gets the fixes', function (bool $isPrivate, string $point, string $issue = 'SEC-3', bool $isLimited = false): void {
     $this->github->pull['viewerDidAuthor'] = true;
     linearIssueOfTeam('SEC-3', $isPrivate, ['SEC']);
     app(LinearTickets::class)->readForReview($this->jane, 'SEC-3');
+
+    if ($isLimited) {
+        Connection::factory()->create(['kind' => ConnectionKind::Linear, 'access' => ConnectionAccess::Chosen])->users()->attach($this->jane);
+    }
+
     $thread = Thread::factory()->create(['repo' => 'acme/api', 'created_by_user_id' => $this->jane->id, 'owner_user_id' => $this->jane->id]);
     ThreadRepository::factory()->for($thread)->changes()->withPullRequest(7)->create(['repo' => 'acme/api']);
     $this->get(route('reviews.show', ['acme/api', 7]));
-    $this->putJson(route('reviews.comments.save', ['acme/api', 7, (string) Str::uuid()]), ['place' => 'issue:SEC-3:1', 'body' => 'This part is missing.', 'quote' => 'The old keys'])->assertOk();
+    $this->putJson(route('reviews.comments.save', ['acme/api', 7, (string) Str::uuid()]), ['place' => "issue:{$issue}:1", 'body' => 'This part is missing.', 'quote' => 'The old keys'])->assertOk();
     $this->mock(ThreadMessageSender::class)->shouldReceive('send')->once()->andReturn(new ThreadMessageResult('sent', null, $thread->public_id))->withArgs(fn (Thread $to, User $user, ThreadMessageInput $input): bool => str_ends_with($input->text, $point));
 
     $this->postJson(route('reviews.fixes', ['acme/api', 7]), ['send_key' => (string) Str::uuid()])->assertOk();
 })->with([
     'of a private team' => [true, "\n\n1. On the issue, line 1:\n   This part is missing."],
     'of a public team' => [false, "\n\n1. On SEC-3, line 1:\n   > The old keys\n   This part is missing."],
+    'that Yak never read' => [false, "\n\n1. On the issue, line 1:\n   This part is missing.", 'OPS-9'],
+    'of a connection for chosen people' => [false, "\n\n1. On the issue, line 1:\n   This part is missing.", 'SEC-3', true],
 ]);
 
 it('asks somebody for a review as the person, and shows why GitHub refused', function (bool $isTaken): void {
@@ -228,3 +239,27 @@ it('asks somebody for a review as the person, and shows why GitHub refused', fun
     expect($run->refresh()->status)->toBe($isTaken ? 'done' : 'failed')
         ->and($run->message)->toBe($isTaken ? null : 'Reviews may only be requested from collaborators.');
 })->with([true, false]);
+
+it('shows, finds and links no issue for a person the Linear connection is not for', function (): void {
+    linearConnection();
+    Connection::factory()->create(['kind' => ConnectionKind::Linear, 'access' => ConnectionAccess::Chosen]);
+    $linear = $this->mock(LinearIssueClient::class);
+    $linear->shouldNotReceive('searchOrFail', 'lookup', 'ticketsOfPullRequestOrFail', 'addThreadAttachment');
+
+    $this->getJson(route('reviews.linear-issues', ['acme/api', 7, 'q' => 'keys']))->assertNotFound();
+    $this->get(route('reviews.show', ['acme/api', 7]))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->where('issues.canLink', false)->where('issues.items', []));
+    $this->postJson(route('reviews.link-issue', ['acme/api', 7]), ['identifier' => 'SEC-3'])->assertStatus(202);
+    expect(ActionRun::query()->where('kind', LinkReviewIssueJob::kindFor($this->repository->id, 7))->sole()->status)->toBe('failed');
+});
+
+it('knows the private teams of a person whose ticket list Yak has not read yet', function (): void {
+    linearConnection();
+    Queue::fake();
+    $this->mock(LinearIssueClient::class)->shouldReceive('ticketsOrFail')->once()->andReturn(['person' => 'Jane', 'urlKey' => 'acme', 'cutOff' => [], 'teams' => [['key' => 'SEC', 'name' => 'Security', 'hasCycles' => false, 'active' => null, 'next' => null]], 'tickets' => []]);
+
+    expect(app(LinearTickets::class)->canSee($this->jane, new LinearIssueSnapshot('issue-1', 'SEC-3', 'Rotate the keys', 'https://linear.app/acme/issue/SEC-3', teamKey: 'SEC', isTeamPrivate: true)))->toBeTrue();
+});
+
+it('takes no change from a page that another person opened', function (): void {
+    $this->putJson(route('reviews.viewed', ['acme/api', 7]), ['paths' => ['a.php'], 'is_viewed' => true], [EnsureAskPerson::PERSON_HEADER => (string) ($this->jane->id + 1)])->assertStatus(409);
+});

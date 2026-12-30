@@ -1,6 +1,6 @@
 import { Button, EmptyState, IconButton, Skeleton, Spinner, TextInput, Tooltip, cn } from '@geocodio/console-ui';
 import { router } from '@inertiajs/react';
-import { ExternalLink, FileText, GitPullRequest, Link2, Maximize2, Minimize2 } from 'lucide-react';
+import { ExternalLink, FileText, GitPullRequest, Link2, Maximize2, MessageCircleQuestion, Minimize2 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Prose } from '@/components/Prose';
 import { JobFailure } from '@/components/async/JobFailure';
@@ -17,10 +17,12 @@ import type { ReviewIssue, ReviewPageProps, YakReviewData } from '@/types/review
 import { AnnotatedText, LostComments } from './AnnotatedText';
 import { SEVERITY_DOT } from '@/components/threads/reviews/reviewWords';
 import { placeLabel, codePlace } from './place';
+import { QuestionsList } from './questions/QuestionsList';
 import { firstName, useReview } from './ReviewContext';
 import { useFollowedRun } from './useFollowedRun';
 
-export type AboutTab = { key: string; icon: ReactNode; label: string; count?: number; content: ReactNode };
+/** `countWord` says what the count holds, when it is not open findings. */
+export type AboutTab = { key: string; icon: ReactNode; label: string; count?: number; countWord?: string; content: ReactNode };
 
 const prPlace = (line: number): string => `pr:${line}`;
 
@@ -205,8 +207,8 @@ export function TextSkeleton({ label }: { label: string }) {
     );
 }
 
-/** The tabs of the left side in their order. A new part of the review, such as questions, is one more entry here. */
-export function useAboutTabs({ issues, yakReview, actionRuns }: Pick<ReviewPageProps, 'issues' | 'yakReview' | 'actionRuns'>): AboutTab[] {
+/** The tabs of the left side in their order. */
+export function useAboutTabs({ issues, yakReview, actionRuns, questionCount }: Pick<ReviewPageProps, 'issues' | 'yakReview' | 'actionRuns'> & { questionCount: number }): AboutTab[] {
     const retry = () => router.reload({ data: { retry: 1 }, only: ['issues'], replace: true });
 
     return [
@@ -219,6 +221,7 @@ export function useAboutTabs({ issues, yakReview, actionRuns }: Pick<ReviewPageP
         })),
         ...(issues.items.length === 0 && issues.canLink ? [{ key: 'link', icon: <Link2 size={15} aria-hidden />, label: 'Link issue', content: <LinkIssue run={actionRuns['link-issue']} /> }] : []),
         ...(yakReview === null ? [] : [{ key: 'yak', icon: <YakMarkFace className="size-[18px]" />, label: "Yak's review", count: yakReview.findings.filter(({ isOpen }) => isOpen).length, content: <YakReview review={yakReview} /> }]),
+        { key: 'questions', icon: <MessageCircleQuestion size={15} aria-hidden />, label: 'Questions', count: questionCount, countWord: 'asked', content: <QuestionsList /> },
     ];
 }
 
@@ -248,7 +251,7 @@ export function AboutPane({ tabs, tab, onTab, isFull, onFull, footer }: PaneProp
         <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-panel" aria-label="About this pull request" data-testid="review-about">
             <div className={cn('flex shrink-0 items-center gap-1 border-b border-hair px-3', isPhone ? 'h-14 overflow-x-auto' : 'h-[45px]')} data-testid="review-about-tabs">
                 <div role="tablist" aria-label="About" className={cn('flex h-full min-w-0 flex-1 items-center', isPhone ? 'gap-2' : 'gap-1')}>
-                    {tabs.map(({ key, icon, label, count }) => {
+                    {tabs.map(({ key, icon, label, count, countWord = 'open' }) => {
                         const isCurrent = key === current.key;
                         const button = (
                             <button
@@ -256,7 +259,7 @@ export function AboutPane({ tabs, tab, onTab, isFull, onFull, footer }: PaneProp
                                 type="button"
                                 role="tab"
                                 aria-selected={isCurrent}
-                                aria-label={count ? `${label}, ${count} open` : label}
+                                aria-label={count ? `${label}, ${count} ${countWord}` : label}
                                 onClick={() => onTab(key)}
                                 data-testid={`review-about-tab-${key}`}
                                 className={cn(

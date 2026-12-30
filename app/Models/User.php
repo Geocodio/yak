@@ -125,7 +125,17 @@ class User extends Authenticatable
      */
     public function askMessages(): HasMany
     {
-        return $this->hasMany(AskMessage::class)->chaperone()->where('created_at', '>', now()->subDays((int) config('yak.ask.keep_days')));
+        return $this->hasMany(AskMessage::class)->chaperone()->whereNull('review_number')->where('created_at', '>', now()->subDays((int) config('yak.ask.keep_days')));
+    }
+
+    /**
+     * The person's questions about places in reviews. Only they read them, and they stay after the merge.
+     *
+     * @return HasMany<AskMessage, $this>
+     */
+    public function reviewQuestions(): HasMany
+    {
+        return $this->hasMany(AskMessage::class)->chaperone()->whereNotNull('review_number');
     }
 
     /**

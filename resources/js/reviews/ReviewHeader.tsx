@@ -1,19 +1,21 @@
 import { Popover } from '@base-ui/react/popover';
 import { Badge, IconButton, Spinner, Tooltip, cn, toast } from '@geocodio/console-ui';
 import { Link } from '@inertiajs/react';
-import { ArrowLeft, Check, CircleMinus, Copy, ExternalLink, FileDiff, GitBranch, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, CirclePlay, UserPlus, X } from 'lucide-react';
+import { AppWindow, ArrowLeft, Check, CircleMinus, Copy, ExternalLink, FileDiff, GitBranch, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, CirclePlay, UserPlus, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { REVIEWS_URL } from '@/commandPalette/globalActions';
 import { formatAgoLong } from '@/lib/format';
 import { ask } from '@/routes/reviews';
 import type { PossibleReviewer, ReviewCheck, ReviewedPull } from '@/types/review-page';
+import { useQuestions } from './questions/context';
 import { useReview } from './ReviewContext';
 import type { FollowedRun } from './useFollowedRun';
 
-export type RightTab = 'video' | 'files';
+export type RightTab = 'app' | 'video' | 'files';
 
 export const RIGHT_TABS: Record<RightTab, { label: string; icon: ReactNode }> = {
+    app: { label: 'App', icon: <AppWindow size={14} aria-hidden /> },
     video: { label: 'Video', icon: <CirclePlay size={14} aria-hidden /> },
     files: { label: 'Files', icon: <FileDiff size={14} aria-hidden /> },
 };
@@ -58,15 +60,23 @@ const DOT: Record<ReturnType<typeof checksSummary>['tone'], string> = { fail: 'b
 
 function Checks({ checks }: { checks: ReviewCheck[] }) {
     const { tone, label } = checksSummary(checks);
+    const { ask } = useQuestions();
+    const [isOpen, setIsOpen] = useState(false);
+    const askWhy = (name: string) => {
+        setIsOpen(false);
+        // The name comes from the pull request, so it goes as quoted words and never as part of the question.
+        ask({ place: 'all', quote: `Check: ${name}` }, 'Why does this check fail?');
+    };
 
     return (
-        <FactMenu label={`Checks: ${label}`} testId="review-checks" trigger={<><span aria-hidden className={cn('size-2 shrink-0 rounded-pill', DOT[tone])} /><span className="max-w-48 truncate @max-[18rem]:sr-only">{label}</span></>}>
+        <FactMenu open={isOpen} onOpenChange={setIsOpen} label={`Checks: ${label}`} testId="review-checks" trigger={<><span aria-hidden className={cn('size-2 shrink-0 rounded-pill', DOT[tone])} /><span className="max-w-48 truncate @max-[18rem]:sr-only">{label}</span></>}>
             {checks.length === 0 && <p className="m-0 px-2 py-1.5 text-muted">No checks ran for this commit.</p>}
             <ul className="m-0 list-none p-0">
                 {[...checks].sort((first, next) => CHECK_ORDER.indexOf(first.state) - CHECK_ORDER.indexOf(next.state)).map((check, index) => (
                     <li key={`${check.name}:${index}`} className="flex min-h-8 items-center gap-2.5 rounded-control px-2 py-1">
                         {CHECK_ICON[check.state]}
                         <span className="min-w-0 flex-1 truncate" title={check.name}>{check.name}</span>
+                        {check.state === 'failing' && <button type="button" onClick={() => askWhy(check.name)} className="shrink-0 cursor-pointer rounded-control px-1.5 py-0.5 text-[12px] font-medium text-accent-text hover:bg-panel-2">Ask Yak why</button>}
                         {check.url !== null && <a href={check.url} target="_blank" rel="noreferrer" aria-label={`Open ${check.name}`} className="text-muted hover:text-body"><ExternalLink size={13} aria-hidden /></a>}
                     </li>
                 ))}

@@ -239,7 +239,7 @@ final class FakeReviewGitHub
             'head' => ['nodes' => [['commit' => ['statusCheckRollup' => ['contexts' => ['nodes' => [['__typename' => 'CheckRun', 'name' => 'Browser tests', 'status' => 'COMPLETED', 'conclusion' => 'FAILURE', 'detailsUrl' => null], ['__typename' => 'CheckRun', 'name' => 'Browser tests', 'status' => 'COMPLETED', 'conclusion' => 'SUCCESS', 'detailsUrl' => null]]]]]]]],
             'files' => ['pageInfo' => ['hasNextPage' => false, 'endCursor' => null], 'nodes' => array_map(fn (string $path, string $state): array => ['path' => $path, 'viewerViewedState' => $state], array_keys($this->files), $this->files)],
             'reviewThreads' => ['pageInfo' => ['hasNextPage' => false, 'endCursor' => null], 'nodes' => $threads],
-            'reviews' => ['nodes' => $this->pending === null ? [] : [['id' => $this->pending['id']]]],
+            'reviews' => ['nodes' => $this->pending === null ? [] : [['id' => $this->pending['id'], 'body' => $this->pending['body'] ?? '']]],
             ...$this->pull,
         ];
     }

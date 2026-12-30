@@ -34,7 +34,7 @@ final class ReviewIssues
     {
         $connection = LinearOauthConnection::active();
 
-        if ($connection === null) {
+        if ($connection === null || ! $this->tickets->isOpenTo($viewer)) {
             return ['canLink' => false, 'state' => 'ready', 'items' => []];
         }
 
@@ -88,12 +88,14 @@ final class ReviewIssues
     }
 
     /**
+     * The issues linked to the threads that hold the pull request. With `$isSharedOnly` a private thread adds none.
+     *
      * @return list<string>
      */
-    private function ofThreads(User $viewer, Repository $repository, int $number): array
+    public function ofThreads(User $viewer, Repository $repository, int $number, bool $isSharedOnly = false): array
     {
         $threadIds = ThreadRepository::query()->where('repo', $repository->slug)->where('pull_request_number', $number)->pluck('thread_id');
-        $rootIds = Thread::query()->visibleTo($viewer)->whereIn('id', $threadIds)->get()->map(fn (Thread $thread): int => $thread->root_thread_id ?? $thread->id);
+        $rootIds = Thread::query()->visibleTo($viewer)->whereIn('id', $threadIds)->get()->reject(fn (Thread $thread): bool => $isSharedOnly && $thread->isPrivate())->map(fn (Thread $thread): int => $thread->root_thread_id ?? $thread->id);
 
         return array_values(ThreadLinearIssue::query()->whereIn('thread_id', $rootIds)->orderBy('id')->pluck('identifier')->all());
     }
@@ -104,7 +106,7 @@ final class ReviewIssues
      * @param  array{title: string, headBranch: string, body: string}  $pull
      * @return list<string>
      */
-    private static function named(array $pull): array
+    public static function named(array $pull): array
     {
         preg_match_all('/(?<![A-Z0-9-])[A-Z][A-Z0-9]{1,9}-[1-9]\d{0,8}\b/', implode("\n", [$pull['title'], strtoupper(str_replace('/', "\n", $pull['headBranch'])), $pull['body']]), $matches);
 

@@ -117,6 +117,18 @@ function desktopCoverageAllowed(): array
             'ask.seen',
             'ask.threads.store',
         ],
+        'Asks a question about a pull request, in a sandbox without network, or adds a comment to the pending review that only the person sees; issues no credential' => [
+            'reviews.questions.store',
+        ],
+        'Runs, changes or removes the running copy, a case or the video of a pull request, or starts a thread as the person; issues no credential' => [
+            'reviews.app.open',
+            'reviews.app.restart',
+            'reviews.app.choose',
+            'reviews.app.cases.store',
+            'reviews.app.cases.destroy',
+            'reviews.app.fix',
+            'reviews.video.record',
+        ],
         'Work inside a thread as the person; issues no credential that outlives the Mac' => [
             'pr-reviews.for-pr.rerun',
             'pr-reviews.for-pr.runs.rerun',
@@ -199,6 +211,7 @@ function desktopCoverageAllowed(): array
             'threads.pull-requests.armed-merge.address',
             'threads.armed-merges.destroy',
             'threads.armed-merges.again',
+            'threads.pull-requests.mark-reviewed',
             'threads.pull-requests.order',
             'threads.queue.order',
             'threads.queue.resume',

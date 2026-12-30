@@ -33,7 +33,7 @@ class StoppedTaskReplies
     {
         return in_array($task->status, [TaskStatus::Failed, TaskStatus::Expired], true)
             && $task->pr_url === null
-            && ! in_array($task->mode, [TaskMode::Review, TaskMode::Setup], true)
+            && ! in_array($task->mode, TaskMode::withoutThread(), true)
             && ! $task->acceptsFollowUp();
     }
 

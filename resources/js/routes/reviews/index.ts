@@ -2,6 +2,9 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefa
 import views from './views'
 import images from './images'
 import comments from './comments'
+import questions from './questions'
+import app from './app'
+import video from './video'
 /**
 * @see \App\Http\Controllers\Reviews\ReviewListController::sync
 * @see app/Http/Controllers/Reviews/ReviewListController.php:38
@@ -38,7 +41,7 @@ sync.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewController::show
-* @see app/Http/Controllers/Reviews/ReviewController.php:26
+* @see app/Http/Controllers/Reviews/ReviewController.php:27
 * @route '/reviews/{repoSlug}/{number}'
 */
 export const show = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -53,7 +56,7 @@ show.definition = {
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewController::show
-* @see app/Http/Controllers/Reviews/ReviewController.php:26
+* @see app/Http/Controllers/Reviews/ReviewController.php:27
 * @route '/reviews/{repoSlug}/{number}'
 */
 show.url = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions) => {
@@ -79,7 +82,7 @@ show.url = (args: { repoSlug: string | number, number: string | number } | [repo
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewController::show
-* @see app/Http/Controllers/Reviews/ReviewController.php:26
+* @see app/Http/Controllers/Reviews/ReviewController.php:27
 * @route '/reviews/{repoSlug}/{number}'
 */
 show.get = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -89,7 +92,7 @@ show.get = (args: { repoSlug: string | number, number: string | number } | [repo
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewController::show
-* @see app/Http/Controllers/Reviews/ReviewController.php:26
+* @see app/Http/Controllers/Reviews/ReviewController.php:27
 * @route '/reviews/{repoSlug}/{number}'
 */
 show.head = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -282,7 +285,7 @@ content.head = (args: { repoSlug: string | number, number: string | number } | [
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewIssueSearchController::__invoke
-* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:19
+* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:20
 * @route '/reviews/{repoSlug}/{number}/linear-issues'
 */
 export const linearIssues = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -297,7 +300,7 @@ linearIssues.definition = {
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewIssueSearchController::__invoke
-* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:19
+* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:20
 * @route '/reviews/{repoSlug}/{number}/linear-issues'
 */
 linearIssues.url = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions) => {
@@ -323,7 +326,7 @@ linearIssues.url = (args: { repoSlug: string | number, number: string | number }
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewIssueSearchController::__invoke
-* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:19
+* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:20
 * @route '/reviews/{repoSlug}/{number}/linear-issues'
 */
 linearIssues.get = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -333,7 +336,7 @@ linearIssues.get = (args: { repoSlug: string | number, number: string | number }
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewIssueSearchController::__invoke
-* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:19
+* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:20
 * @route '/reviews/{repoSlug}/{number}/linear-issues'
 */
 linearIssues.head = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -715,6 +718,9 @@ const reviews = {
     linkIssue: Object.assign(linkIssue, linkIssue),
     selfReview: Object.assign(selfReview, selfReview),
     fixes: Object.assign(fixes, fixes),
+    questions: Object.assign(questions, questions),
+    app: Object.assign(app, app),
+    video: Object.assign(video, video),
 }
 
 export default reviews

@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\ConnectionAccess;
+use App\Enums\ConnectionKind;
 use App\Enums\RepositoryPermission;
 use App\Models\Artifact;
 use App\Models\Connection;
@@ -73,6 +74,38 @@ it('shows no word of an issue of a private team to somebody outside of it, not e
     }
 
     expect(reviewProp('issues'))->toMatchArray(['state' => 'ready', 'items' => []]);
+});
+
+it('gives the lines of a description and of an issue to comment on', function (): void {
+    linearIssueOfTeam('ENG-3', isPrivate: false, teamsOfPerson: ['ENG']);
+    reviewProp('issues');
+
+    expect(reviewProp('pull.data.pull.bodyHtml'))->toContain('data-line="1"')
+        ->and(json_encode(reviewProp('issues')))->toContain('data-line=\\"1\\"');
+});
+
+it('shows and finds no issue for a person whom the Linear connection leaves out', function (): void {
+    linearIssueOfTeam('ENG-3', isPrivate: false, teamsOfPerson: ['ENG']);
+    $connection = Connection::factory()->create(['kind' => ConnectionKind::Linear, 'access' => ConnectionAccess::Chosen]);
+
+    expect(reviewProp('issues'))->toBe(['canLink' => false, 'state' => 'ready', 'items' => []]);
+    $this->getJson(route('reviews.linear-issues', ['acme/api', 7, 'q' => 'keys']))->assertNotFound();
+
+    $connection->users()->attach($this->jane);
+    reviewProp('issues');
+
+    expect(reviewProp('issues'))->toMatchArray(['canLink' => true])->and(reviewProp('issues.items.0.identifier'))->toBe('ENG-3');
+});
+
+it('takes no change of a page that belongs to somebody else', function (): void {
+    $beside = ['X-Ask-Person' => (string) User::factory()->create()->id];
+    $id = (string) Str::uuid();
+
+    $this->putJson(route('reviews.comments.save', ['acme/api', 7, $id]), ['place' => 'all', 'body' => 'Mine', 'head_sha' => str_repeat('a', 40)], $beside)->assertConflict();
+    $this->postJson(route('reviews.submit', ['acme/api', 7]), ['event' => 'APPROVE', 'message' => '', 'head_sha' => str_repeat('a', 40)], $beside)->assertConflict();
+    $this->postJson(route('reviews.merge', ['acme/api', 7]), ['head_sha' => str_repeat('a', 40)], $beside)->assertConflict();
+
+    expect($this->github->mutations)->toBe([]);
 });
 
 it('waits for the teams of a person before it leaves out an issue of a private team', function (): void {
