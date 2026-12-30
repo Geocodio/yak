@@ -24,6 +24,7 @@ beforeEach(function () {
     Storage::fake('artifacts');
     app()->instance(SessionFileSync::class, new FakeSessionFileSync);
     $this->sandbox = new ShellSandboxManager;
+    $this->sandbox->usesLoginShell = false;
     app()->instance(SandboxManager::class, $this->sandbox);
     $this->workspace = sys_get_temp_dir() . '/yak-putback-' . uniqid();
     $this->shared = "{$this->workspace}/.yak-artifacts/shared";
