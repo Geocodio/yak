@@ -67,6 +67,10 @@ test('a failing query gives the configured names, is reported, and is tried agai
     expect($servers->names())->toBe(['local', 'runner-1'])
         ->and($servers->names())->toBe(['local', 'runner-1']);
     Exceptions::assertReportedCount(1);
+
+    $this->travel(31)->seconds();
+    $servers->names();
+    Exceptions::assertReportedCount(2);
 });
 
 test('a failing query keeps the names known before', function (): void {
