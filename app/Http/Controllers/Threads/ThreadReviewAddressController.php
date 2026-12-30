@@ -35,6 +35,7 @@ use App\Services\Threads\ThreadTurns;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The buttons of addressing review feedback in a thread: Address, Apply, the review question card, taking an item off
@@ -178,23 +179,28 @@ class ThreadReviewAddressController extends Controller
     public function postReply(PostReviewReplyRequest $request, Thread $thread, ReviewAddressItem $item): RedirectResponse
     {
         $this->guard($thread, $item->thread_id);
-        abort_unless($item->isFromTeammate() && $item->reply_body !== null && $item->reply_status !== 'posted', 422, 'There is no reply to post.');
-
         $person = $this->person();
-        $asComment = $request->boolean('as_comment');
-        $run = $item->reply_status === 'posting' ? ActionRuns::latest($thread, PostReviewReplyJob::kind($item->id)) : null;
-
-        if ($run?->status === 'pending' && ! $run->isStale()) {
-            return back();
-        }
-
-        // One write takes the reply, with the text on this person's screen. An older page sends none; then the stored one must not change meanwhile.
         $body = $request->validated('body');
-        $claimed = ReviewAddressItem::query()->whereKey($item->id)->where('reply_status', $item->reply_status)
-            ->when($body === null, fn (Builder $query) => $query->where('reply_body', $item->reply_body))
-            ->update(['reply_body' => $body ?? $item->reply_body, 'reply_status' => 'posting', 'reply_error' => null, 'reply_decided_by_user_id' => $person->id]);
-        abort_if($claimed === 0, 422, 'The reply changed. Read it again before you send it.');
-        ActionRuns::startAndDispatch($thread, PostReviewReplyJob::kind($item->id), $person, fn (ActionRun $run) => PostReviewReplyJob::dispatch($run->id, $item->id, $person->id, $asComment));
+        $asComment = $request->boolean('as_comment');
+        $seen = $item->reply_body;
+
+        // One press at a time: the check, the text that goes out and the run belong together.
+        DB::transaction(function () use ($thread, $item, $person, $body, $asComment, $seen): void {
+            Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->lockForUpdate()->first();
+            $item->refresh();
+            abort_unless($item->isFromTeammate() && $item->reply_body !== null && $item->reply_status !== 'posted', 422, 'There is no reply to post.');
+
+            $run = $item->reply_status === 'posting' ? ActionRuns::latest($thread, PostReviewReplyJob::kind($item->id)) : null;
+
+            if ($run?->status === 'pending' && ! $run->isStale()) {
+                return;
+            }
+
+            // An older page sends no text; then the stored one must be the one the request found.
+            abort_if($body === null && $item->reply_body !== $seen, 422, 'The reply changed. Read it again before you send it.');
+            $item->update(['reply_body' => $body ?? $item->reply_body, 'reply_status' => 'posting', 'reply_error' => null, 'reply_decided_by_user_id' => $person->id]);
+            ActionRuns::startAndDispatch($thread, PostReviewReplyJob::kind($item->id), $person, fn (ActionRun $run) => PostReviewReplyJob::dispatch($run->id, $item->id, $person->id, $asComment)->afterCommit());
+        });
 
         return back();
     }

@@ -52,6 +52,11 @@ class PostReviewReplyJob extends ThreadActionJob
             return;
         }
 
+        // The text on the row belongs to the last person who pressed Send. A late job of somebody else must not sign it.
+        if ($item->reply_decided_by_user_id !== null && $item->reply_decided_by_user_id !== $person->id) {
+            throw new ThreadActionRefused('refused', 'Somebody else sent a reply here.');
+        }
+
         $item->update(['reply_status' => 'posting', 'reply_error' => null, 'reply_decided_by_user_id' => $person->id]);
         ThreadPageRevision::bump($item->thread_id);
         $run->heartbeat('Posting your reply on GitHub');

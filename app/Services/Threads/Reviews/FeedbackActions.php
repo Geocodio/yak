@@ -88,6 +88,8 @@ class FeedbackActions
             }
 
             $item->update(['reply_body' => $body, 'reply_status' => 'posting', 'reply_error' => null, 'reply_decided_by_user_id' => $person->id]);
+            // Under the same lock, so nobody finds a reply on its way without a run and takes it again.
+            ActionRuns::startAndDispatch($thread, PostReviewReplyJob::kind($item->id), $person, fn (ActionRun $run) => PostReviewReplyJob::dispatch($run->id, $item->id, $person->id)->afterCommit());
 
             return $item;
         });
@@ -101,7 +103,6 @@ class FeedbackActions
         }
 
         ThreadPageRevision::bump($thread->id);
-        ActionRuns::startAndDispatch($thread, PostReviewReplyJob::kind($item->id), $person, fn (ActionRun $run) => PostReviewReplyJob::dispatch($run->id, $item->id, $person->id));
     }
 
     /**

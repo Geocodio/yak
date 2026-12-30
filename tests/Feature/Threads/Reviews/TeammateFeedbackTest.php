@@ -243,6 +243,22 @@ it('sends the text on the screen of the person, and Yak never swaps a text that 
     expect($item->refresh())->reply_body->toBe('Jane sees this.')->reply_status->toBe('posting')->reply_decided_by_user_id->toBe($this->jane->id);
 });
 
+it('never signs the reply of one person with the name of another', function (): void {
+    Queue::fake();
+    Http::preventStrayRequests();
+    connectGitHub($this->jane);
+    $question = saidOnLine('sam', 2, 'Why not a queue?', FeedbackIntent::Question);
+    $item = ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => FEEDBACK_URL, 'item_key' => "thread:{$question->id}", 'kind' => ReviewAddressItem::KIND_TEAMMATE_THREAD, 'source' => 'teammate', 'author_login' => 'sam', 'status' => 'handled', 'reply_body' => 'Yak wrote this.', 'reply_status' => 'ready']);
+
+    $this->actingAs($this->jane)->post(route('threads.review-items.reply.post', [$this->thread, $item]), ['body' => 'Jane wrote this.']);
+    $item->update(['reply_body' => 'Kim wrote this.', 'reply_decided_by_user_id' => $this->kim->id]);
+    Queue::pushed(PostReviewReplyJob::class)->sole()->handle();
+
+    Http::assertNothingSent();
+    expect($item->refresh())->reply_body->toBe('Kim wrote this.')->reply_decided_by_user_id->toBe($this->kim->id)
+        ->and(ActionRun::query()->latest('id')->first())->status->toBe('failed');
+});
+
 it('sends a reply once when it is pressed twice', function (): void {
     Queue::fake();
     connectGitHub($this->jane);
