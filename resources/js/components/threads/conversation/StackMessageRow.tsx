@@ -2,6 +2,7 @@ import { Link } from '@inertiajs/react';
 import { cn } from '@geocodio/console-ui';
 import { ArrowDownLeft, ArrowUpRight, CircleAlert, CircleQuestionMark, type LucideIcon } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
+import { Fold } from '@/components/Fold';
 import { show } from '@/routes/threads';
 import { useSubThreadLinkClick } from '@/threads/dock/SubThreadPanel';
 import type { ConversationItem } from './conversationItem';
@@ -52,11 +53,13 @@ export function StackRow({ tone, at, seconds = null, isStacked, isOpen, onToggle
             >
                 {line}
             </FoldLine>
-            {isOpen && (
-                <div id={bodyId} className="mt-1 mb-2 ml-[30px] flex flex-col @max-[34rem]:ml-9 gap-3 text-[13px] text-body">
-                    {children}
-                </div>
-            )}
+            <Fold isOpen={isOpen}>
+                {isOpen && (
+                    <div id={bodyId} className="mt-1 mb-2 ml-[30px] flex flex-col @max-[34rem]:ml-9 gap-3 text-[13px] text-body">
+                        {children}
+                    </div>
+                )}
+            </Fold>
         </div>
     );
 }

@@ -59,12 +59,16 @@ export function useListPreferences(data: ThreadListData | null, view: ThreadList
 /**
  * The list as drawn. A refresh that changes the place of a row, or brings or takes one, moves the whole list as one; see
  * `playListMotion`. `listGeneration` grows with each answer for a newly picked tab or filter: that answer is a new list,
- * not rows that move, so it shows at once.
+ * not rows that move, so it shows at once. Call `willFold` right before a change of `collapsed`, and the rows below the
+ * group slide along with it.
  */
-export function useListMotion(list: RefObject<HTMLElement | null>, data: ThreadListData | null, listGeneration = 0): ThreadListData | null {
+export function useListMotion(list: RefObject<HTMLElement | null>, data: ThreadListData | null, listGeneration: number, collapsed: string[]): { data: ThreadListData | null; willFold: () => void } {
     const [shown, setShown] = useState(data);
     const shownGeneration = useRef(listGeneration);
     const before = useRef<ListPlaces | null>(null);
+    const isFold = useRef(false);
+    // Each answer of the server brings a new array, which is not a fold.
+    const foldedGroups = collapsed.join();
 
     // Before paint, so a refresh never shows the old rows for a frame.
     useLayoutEffect(() => {
@@ -72,6 +76,7 @@ export function useListMotion(list: RefObject<HTMLElement | null>, data: ThreadL
             return;
         }
         before.current = shown !== null && shownGeneration.current === listGeneration ? placesBefore(list.current) : null;
+        isFold.current = false;
         shownGeneration.current = listGeneration;
         setShown(data);
         // Only a new answer from the server is a change to draw.
@@ -80,10 +85,17 @@ export function useListMotion(list: RefObject<HTMLElement | null>, data: ThreadL
 
     useLayoutEffect(() => {
         if (before.current !== null && list.current !== null) {
-            playListMotion(list.current, before.current);
+            playListMotion(list.current, before.current, isFold.current);
         }
         before.current = null;
-    }, [list, shown]);
+        isFold.current = false;
+    }, [list, shown, foldedGroups]);
 
-    return data === null || shown === null ? data : shown;
+    return {
+        data: data === null || shown === null ? data : shown,
+        willFold: () => {
+            before.current = placesBefore(list.current);
+            isFold.current = true;
+        },
+    };
 }

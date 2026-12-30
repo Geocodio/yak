@@ -4,7 +4,7 @@ test.describe('home', () => {
     test('shows the splash and no checklist once a repository and an account exist', async ({ yak, page }) => {
         await yak.open('home/start');
 
-        await expect(page.getByRole('heading', { name: 'Where to next?' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'What should Yak do first?' })).toBeVisible();
         await expect(page.getByTestId('start-screen')).toBeVisible();
         await expect(page.getByTestId('contour-field')).toBeVisible();
         await expect(page.getByTestId('start-thread-form')).toBeVisible();

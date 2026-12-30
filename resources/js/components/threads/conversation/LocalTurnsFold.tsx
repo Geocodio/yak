@@ -1,6 +1,7 @@
 import { cn } from '@geocodio/console-ui';
 import { ChevronRight, Laptop } from 'lucide-react';
 import { Fragment, useState } from 'react';
+import { Fold } from '@/components/Fold';
 import { fetchJsonWithRetry } from '@/lib/fetchJsonWithRetry';
 import type { LocalTurn, LocalTurnsData, ThreadMessage } from '@/types/threads';
 import { ClaudeMessage } from './ClaudeMessage';
@@ -94,35 +95,37 @@ export function LocalTurnsFold({ threadId, localTurns, modelLabels = {} }: { thr
                     <ChevronRight size={12} className={cn('transition-transform duration-150', isOpen && 'rotate-90')} aria-hidden />
                 </span>
             </button>
-            {isOpen && (
-                <div className="flex flex-col gap-4 border-t border-hair px-3 pt-3 pb-3.5">
-                    {hasMore && (
-                        <button type="button" onClick={loadEarlier} disabled={isLoading} className="cursor-pointer self-start py-[3px] text-[12px] font-medium text-accent-text hover:underline disabled:opacity-60" data-testid="local-turns-load-earlier">
-                            {isLoading ? 'Loading earlier turns…' : failed ? 'Could not load. Try again' : `Load ${Math.min(PAGE_SIZE, count - turns.length).toLocaleString()} earlier turns`}
-                        </button>
-                    )}
-                    {turns.map((turn) => {
-                        const day = turn.at.slice(0, 10);
-                        const showDay = day !== previousDay;
-                        previousDay = day;
+            <Fold isOpen={isOpen}>
+                {isOpen && (
+                    <div className="flex flex-col gap-4 border-t border-hair px-3 pt-3 pb-3.5">
+                        {hasMore && (
+                            <button type="button" onClick={loadEarlier} disabled={isLoading} className="cursor-pointer self-start py-[3px] text-[12px] font-medium text-accent-text hover:underline disabled:opacity-60" data-testid="local-turns-load-earlier">
+                                {isLoading ? 'Loading earlier turns…' : failed ? 'Could not load. Try again' : `Load ${Math.min(PAGE_SIZE, count - turns.length).toLocaleString()} earlier turns`}
+                            </button>
+                        )}
+                        {turns.map((turn) => {
+                            const day = turn.at.slice(0, 10);
+                            const showDay = day !== previousDay;
+                            previousDay = day;
 
-                        return (
-                            <Fragment key={turn.id}>
-                                {showDay && <DayDivider iso={turn.at} />}
-                                <PersonMessage message={personMessageOf(turn, localTurns)} pending={false} origin="local" modelLabels={modelLabels} onOpenMedia={() => undefined} />
-                                {turn.items.map((item) =>
-                                    item.kind === 'text' ? (
-                                        <ClaudeMessage key={item.key} modelLabels={modelLabels} item={{ kind: 'text', key: item.key, sequence: 0, role: 'assistant', html: item.html, model: item.model ?? undefined }} />
-                                    ) : (
-                                        <ToolSteps key={item.key} live={false} item={{ kind: 'tools', key: item.key, sequence: 0, role: 'assistant', steps: item.steps }} />
-                                    ),
-                                )}
-                            </Fragment>
-                        );
-                    })}
-                    <p className="text-center text-[11px] text-faint">{hasMore ? `Showing the latest ${turns.length.toLocaleString()} of ${count.toLocaleString()}` : `That is all ${count.toLocaleString()} ${count === 1 ? 'turn' : 'turns'} from your computer. Read only.`}</p>
-                </div>
-            )}
+                            return (
+                                <Fragment key={turn.id}>
+                                    {showDay && <DayDivider iso={turn.at} />}
+                                    <PersonMessage message={personMessageOf(turn, localTurns)} pending={false} origin="local" modelLabels={modelLabels} onOpenMedia={() => undefined} />
+                                    {turn.items.map((item) =>
+                                        item.kind === 'text' ? (
+                                            <ClaudeMessage key={item.key} modelLabels={modelLabels} item={{ kind: 'text', key: item.key, sequence: 0, role: 'assistant', html: item.html, model: item.model ?? undefined }} />
+                                        ) : (
+                                            <ToolSteps key={item.key} live={false} item={{ kind: 'tools', key: item.key, sequence: 0, role: 'assistant', steps: item.steps }} />
+                                        ),
+                                    )}
+                                </Fragment>
+                            );
+                        })}
+                        <p className="text-center text-[11px] text-faint">{hasMore ? `Showing the latest ${turns.length.toLocaleString()} of ${count.toLocaleString()}` : `That is all ${count.toLocaleString()} ${count === 1 ? 'turn' : 'turns'} from your computer. Read only.`}</p>
+                    </div>
+                )}
+            </Fold>
         </div>
     );
 }

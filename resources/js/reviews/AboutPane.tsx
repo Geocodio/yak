@@ -11,6 +11,7 @@ import { LabelPill, PointsIcon, PriorityIcon, StateIcon, pointsLabel } from '@/c
 import { TicketText } from '@/components/start/linear/TicketText';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { useLinearAnswer } from '@/components/threads/linear/useLinearAnswer';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 import { PRIORITIES } from '@/lib/linearTickets';
 import { formatAgoLong, formatDay } from '@/lib/format';
 import { linearIssues as searchIssues, linkIssue, unlinkIssue } from '@/routes/reviews';
@@ -81,6 +82,7 @@ function IssueMenu({ issue, unlinking }: { issue: ReviewIssue; unlinking: Unlink
 function Issue({ issue, onRetry, unlinking }: { issue: ReviewIssue; onRetry: () => void; unlinking: Unlinking }) {
     const [placeOf] = useState(() => (line: number) => `issue:${issue.identifier}:${line}`);
     const { data } = issue;
+    const entrance = useContentEntrance(data === null && issue.state !== 'unreachable');
 
     if (data === null) {
         return issue.state === 'unreachable' ? (
@@ -93,7 +95,7 @@ function Issue({ issue, onRetry, unlinking }: { issue: ReviewIssue; onRetry: () 
     const { ticket } = data;
 
     return (
-        <article data-testid="review-issue">
+        <article className={entrance} data-testid="review-issue">
             <header className="mb-5 border-b border-hair pb-5">
                 <div className="flex items-start gap-3">
                     <h2 className="m-0 min-w-0 flex-1 text-[19px] leading-snug font-semibold text-balance">{ticket.title}</h2>
@@ -210,6 +212,7 @@ function LinkIssue({ run }: { run: ActionRun | undefined }) {
     const { start, isPending, failure } = useFollowedRun(run);
     const wanted = query.trim();
     const { answer, retry } = useLinearAnswer<FoundIssue[]>(wanted.length < 2 ? null : searchIssues.url(address, { query: { q: wanted } }), { delayMs: 250 });
+    const entrance = useContentEntrance(answer?.state === 'loading');
     const link = (identifier: string) => {
         setLinking(identifier);
         start(linkIssue(address), { identifier });
@@ -225,8 +228,8 @@ function LinkIssue({ run }: { run: ActionRun | undefined }) {
             {failure !== null && <JobFailure title="The issue is not linked" message={failure} />}
             {answer?.state === 'loading' && <Skeleton className="h-9" />}
             {answer?.state === 'unreachable' && <p className="m-0 text-[13px] text-muted">Linear could not be reached. <button type="button" className="cursor-pointer text-accent-text hover:underline" onClick={retry}>Try again</button></p>}
-            {answer?.data?.length === 0 && answer.state === 'ready' && <p className="m-0 text-[13px] text-muted">No issue found.</p>}
-            <ul className="m-0 flex list-none flex-col gap-1 p-0">
+            {answer?.data?.length === 0 && answer.state === 'ready' && <p className={cn('m-0 text-[13px] text-muted', entrance)}>No issue found.</p>}
+            <ul className={cn('m-0 flex list-none flex-col gap-1 p-0', entrance)}>
                 {(answer?.data ?? []).map((issue) => (
                     <li key={issue.identifier}>
                         <button type="button" disabled={isPending} onClick={() => link(issue.identifier)} className="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-control px-2.5 py-1.5 text-left text-[13px] hover:bg-panel-2 disabled:cursor-default">

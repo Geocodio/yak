@@ -9,8 +9,11 @@ const LEAVE = { id: 'list-leave', duration: 90, easing: 'ease-out', fill: 'forwa
 const SLIDE = { id: 'list-slide', duration: 220, easing: 'cubic-bezier(0.165, 0.84, 0.44, 1)', fill: 'backwards' } as const;
 const ARRIVE = { id: 'list-arrive', duration: 160, easing: 'ease-out', fill: 'backwards' } as const;
 const TINT = { id: 'list-tint', duration: 900, easing: 'ease-out', fill: 'backwards' } as const;
-/** How long the rows have been sliding when the way is free for the row that comes in. */
+/** A row that was there all along, in a group that the person opens. */
+const UNFOLD = { ...ARRIVE, id: 'list-unfold' } as const;
+/** How long the rows have been sliding when the way is free for the row that comes in. A group that opens makes room for all its rows at once. */
 const WAY_IS_FREE_AFTER = 150;
+const GROUP_IS_FREE_AFTER = 60;
 
 const isTitle = (part: string): boolean => part.startsWith('title:');
 
@@ -79,14 +82,15 @@ function fadeOutInPlace(list: HTMLElement, { element, box }: { element: HTMLElem
     ghost.animate([{ opacity: 1 }, { opacity: 0 }], LEAVE).onfinish = () => ghost.remove();
 }
 
-/** Moves the list from the places it had to the ones it has now, as one: nothing passes over anything else. */
-export function playListMotion(list: HTMLElement, before: ListPlaces): void {
+/** Moves the list from the places it had to the ones it has now, as one: nothing passes over anything else. `isFold`: the person folded a group, so its rows are not news and get no tint. */
+export function playListMotion(list: HTMLElement, before: ListPlaces, isFold = false): void {
     const after = placesIn(list);
     const sliding = partsThatSlide([...before.keys()], [...after.keys()]);
     const view = list.getBoundingClientRect();
     const isInView = ({ top, bottom }: DOMRect) => bottom > view.top && top < view.bottom;
     // A row that already folded away has no height, and needs no goodbye.
     const leaving = [...before].filter(([part, { box }]) => !sliding.has(part) && box.height > 0 && isInView(box));
+    const wayIsFreeAfter = isFold ? GROUP_IS_FREE_AFTER : WAY_IS_FREE_AFTER;
     const startsAfter = leaving.length > 0 ? LEAVE.duration : 0;
 
     leaving.forEach(([, place]) => fadeOutInPlace(list, place));
@@ -99,9 +103,9 @@ export function playListMotion(list: HTMLElement, before: ListPlaces): void {
                 element.animate([{ transform: `translateY(${distance}px)` }, { transform: 'none' }], { ...SLIDE, delay: startsAfter });
             }
         } else if (isInView(box)) {
-            element.animate([{ opacity: 0 }, { opacity: 1 }], { ...ARRIVE, delay: startsAfter + WAY_IS_FREE_AFTER });
-            if (!isTitle(part)) {
-                element.animate([{ backgroundColor: 'var(--accent-soft)' }, { backgroundColor: 'transparent' }], { ...TINT, delay: startsAfter + WAY_IS_FREE_AFTER });
+            element.animate([{ opacity: 0 }, { opacity: 1 }], { ...(isFold ? UNFOLD : ARRIVE), delay: startsAfter + wayIsFreeAfter });
+            if (!isTitle(part) && !isFold) {
+                element.animate([{ backgroundColor: 'var(--accent-soft)' }, { backgroundColor: 'transparent' }], { ...TINT, delay: startsAfter + wayIsFreeAfter });
             }
         }
     });

@@ -88,9 +88,9 @@ export function StartScreen({ testId, myPullRequests, linearTickets, addressStar
                     <ContourField anchorRef={composerRef} handleRef={handleRef} />
                     <div className="relative z-[2] flex w-full min-w-0 max-w-[700px] flex-col items-center" data-testid="start-screen">
                         <YakMark className="mb-2.5 size-[52px] drop-shadow-[0_6px_10px_rgba(26,26,31,0.14)] sm:size-[60px]" title="Yak" />
-                        <h1 className="start-glow text-center text-[clamp(28px,5.4vw,40px)] font-semibold leading-[1.1] tracking-[-0.028em] text-balance text-body">{welcomeName === undefined || !isBlocked ? 'Where to next?' : `Welcome to Yak, ${welcomeName}`}</h1>
+                        <h1 className="start-glow text-center text-[clamp(28px,5.4vw,40px)] font-semibold leading-[1.1] tracking-[-0.028em] text-balance text-body">{welcomeName === undefined ? 'Where to next?' : isBlocked ? `Welcome to Yak, ${welcomeName}` : 'What should Yak do first?'}</h1>
                         <p className="start-glow mb-[26px] mt-3 max-w-[44ch] text-center text-[15px] leading-normal text-balance text-muted">
-                            Point Yak at a problem. You get a preview to click through and a pull request to review.
+                            {welcomeName !== undefined && !isBlocked ? 'Start with one thread. When the work grows, you can make it a project.' : 'Point Yak at a problem. You get a preview to click through and a pull request to review.'}
                         </p>
 
                         <div ref={composerRef} className="w-full">

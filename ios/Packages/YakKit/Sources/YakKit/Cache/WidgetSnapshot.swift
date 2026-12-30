@@ -4,10 +4,10 @@ public struct WidgetItem: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable { case thread, task }
     public let kind: Kind
     public let id: String
-    /// Nil for a private thread or a task of one; the widget shows "A private thread".
+    /// Nil only in a snapshot of an older app, which left out the titles of private threads.
     public let title: String?
     public let isPrivate: Bool
-    /// The server's needs-you label, or a non-private running thread's step.
+    /// The server's needs-you label, or a running thread's step.
     public let detail: String?
     public let lastActivityAt: Date?
     /// The row's `needsYouReason` raw value, at most 32 characters; nil for running items.
@@ -72,30 +72,27 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
     /// Rows the walk reads in one list.
     static let rowLimit = 500
 
-    /// A private thread's or task's title is dropped here, so no later step can leak it. Tasks and threads of
-    /// unknown kinds that the app cannot show are skipped. Every text and count is bounded.
+    /// Tasks and threads of unknown kinds that the app cannot show are skipped. Every text and count is bounded.
     public static func make(from list: ThreadList, instanceName: String, now: Date) -> WidgetSnapshot {
         var rowsRead = 0
         return make(from: list, instanceName: instanceName, now: now, rowsRead: &rowsRead)
     }
 
     static func make(from list: ThreadList, instanceName: String, now: Date, rowsRead: inout Int) -> WidgetSnapshot {
-        func title(_ text: String, isPrivate: Bool) -> String? {
-            isPrivate ? nil : WidgetText.bounded(text, limit: WidgetText.titleLimit)
-        }
+        func title(_ text: String) -> String { WidgetText.bounded(text, limit: WidgetText.titleLimit) }
         func detail(_ text: String?) -> String? {
             text.map { WidgetText.bounded($0, limit: WidgetText.detailLimit) }.flatMap { $0.isEmpty ? nil : $0 }
         }
         func needsYouItem(_ row: ThreadRow) -> WidgetItem {
             WidgetItem(
-                kind: .thread, id: row.id, title: title(row.title, isPrivate: row.isPrivate),
+                kind: .thread, id: row.id, title: title(row.title),
                 isPrivate: row.isPrivate, detail: detail(row.needsYouLabel),
                 lastActivityAt: date(row.lastActivityAt), needsYouReason: row.needsYouReason?.rawValue)
         }
         func runningItem(_ row: ThreadRow) -> WidgetItem {
             WidgetItem(
-                kind: .thread, id: row.id, title: title(row.title, isPrivate: row.isPrivate),
-                isPrivate: row.isPrivate, detail: row.isPrivate ? nil : detail(row.step),
+                kind: .thread, id: row.id, title: title(row.title),
+                isPrivate: row.isPrivate, detail: detail(row.step),
                 lastActivityAt: date(row.lastActivityAt))
         }
         let needsYou: [WidgetItem] = list.needsYou.prefix(itemLimit * 4).compactMap { entry in
@@ -103,7 +100,7 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
             case .thread(let row): needsYouItem(row)
             case .task(let task):
                 WidgetItem(
-                    kind: .task, id: task.taskId.value, title: title(task.title, isPrivate: task.isPrivate),
+                    kind: .task, id: task.taskId.value, title: title(task.title),
                     isPrivate: task.isPrivate, detail: detail(task.needsYouLabel),
                     lastActivityAt: date(task.lastActivityAt), needsYouReason: task.needsYouReason.rawValue)
             case .unknown: nil

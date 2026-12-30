@@ -6,8 +6,8 @@ use App\Enums\ThreadListFilter;
 use App\Models\User;
 
 /**
- * The one "needs you" number: threads that need the person plus tasks outside
- * an open thread that do. It never depends on a list's filter or search.
+ * The one "needs you" number: threads that need the person plus tasks without a
+ * thread that do. It never depends on a list's filter or search.
  */
 class NeedsYouCount
 {

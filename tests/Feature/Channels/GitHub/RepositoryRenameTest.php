@@ -8,6 +8,7 @@ use App\Models\Automation;
 use App\Models\AutomationDraft;
 use App\Models\AutomationMemoryVersion;
 use App\Models\BranchDeployment;
+use App\Models\ProjectFile;
 use App\Models\Repository;
 use App\Models\RepositorySlugAlias;
 use App\Models\ReviewTuningSuggestion;
@@ -18,6 +19,7 @@ use App\Providers\ChannelServiceProvider;
 use App\Services\Automations\AutomationVersions;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 
 beforeEach(function () {
@@ -92,11 +94,14 @@ it('renames the slug everywhere, keeps the old one as an alias and lets no new r
     $task = YakTask::factory()->create(['repo' => 'acme/old-name']);
     $thread = Thread::factory()->create(['repo' => 'acme/old-name']);
     $suggestion = ReviewTuningSuggestion::factory()->create(['scope' => 'acme/old-name']);
+    Storage::fake('artifacts');
+    $file = ProjectFile::factory()->containing('x')->create(['repositories' => ['acme/app', 'acme/old-name']]);
 
     postRepositoryDelivery(repositoryRenamed('acme/new-name'))->assertOk();
 
     expect($repository->refresh()->only('slug', 'github_full_name', 'git_url'))->toBe(['slug' => 'acme/new-name', 'github_full_name' => 'acme/new-name', 'git_url' => 'https://github.com/acme/new-name.git'])
         ->and([$task->refresh()->repo, $thread->refresh()->repo, $suggestion->refresh()->scope])->toBe(['acme/new-name', 'acme/new-name', 'acme/new-name'])
+        ->and([$file->refresh()->repositories, $file->versions()->sole()->repositories])->toBe([['acme/app', 'acme/new-name'], ['acme/app', 'acme/new-name']])
         ->and(RepositorySlugAlias::query()->pluck('repository_id', 'slug')->all())->toBe(['acme/old-name' => $repository->id])
         ->and(Repository::findBySlugOrAlias('acme/old-name')?->id)->toBe($repository->id)
         ->and(Repository::resolveFromGitHub(999, 'acme/old-name'))->toBeNull()

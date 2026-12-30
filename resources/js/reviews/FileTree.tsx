@@ -1,7 +1,9 @@
 import { Button, Checkbox, Menu, Skeleton, cn } from '@geocodio/console-ui';
 import { Check, ChevronDown, ChevronRight, File, Folder } from 'lucide-react';
 import { useMemo, useState, type ReactNode, type Ref } from 'react';
+import { Fold } from '@/components/Fold';
 import { useLinearAnswer } from '@/components/threads/linear/useLinearAnswer';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 import { FilterInput } from '@/threads/panels/changes/FilterInput';
 import { StatusTile } from '@/threads/panels/changes/StatusTile';
 import { tree as treeRoute } from '@/routes/reviews';
@@ -14,11 +16,11 @@ export type GroupBy = 'purpose' | 'folder';
 
 const ROW = 'flex h-[26px] w-full cursor-pointer items-center gap-1.5 rounded-control pr-2 text-left font-mono text-[12.5px] outline-offset-[-2px] hover:bg-panel-2 max-lg:h-11 max-lg:text-[14px]';
 
-function Tree<Item>({ nodes, depth = 0, isOpenAtFirst, renderFile }: { nodes: TreeNode<Item>[]; depth?: number; isOpenAtFirst: boolean; renderFile: (file: Item, name: string, padding: number) => ReactNode }) {
+function Tree<Item>({ nodes, depth = 0, isOpenAtFirst, renderFile, className }: { className?: string; nodes: TreeNode<Item>[]; depth?: number; isOpenAtFirst: boolean; renderFile: (file: Item, name: string, padding: number) => ReactNode }) {
     const [toggled, setToggled] = useState<Set<string>>(new Set());
 
     return (
-        <ul className="m-0 list-none p-0">
+        <ul className={cn('m-0 list-none p-0', className)}>
             {nodes.map((node) => {
                 const padding = 4 + depth * 14;
 
@@ -39,11 +41,13 @@ function Tree<Item>({ nodes, depth = 0, isOpenAtFirst, renderFile }: { nodes: Tr
                 return (
                     <li key={node.path}>
                         <button type="button" className={cn(ROW, 'text-muted')} style={{ paddingLeft: padding }} aria-expanded={isOpen} onClick={toggle}>
-                            {isOpen ? <ChevronDown size={12} aria-hidden className="shrink-0" /> : <ChevronRight size={12} aria-hidden className="shrink-0" />}
+                            <ChevronRight size={12} aria-hidden className={cn('shrink-0', 'transition-[rotate] duration-150 motion-reduce:transition-none', isOpen && 'rotate-90')} />
                             <Folder size={14} aria-hidden className="shrink-0" />
                             <span className="truncate" title={node.path}>{node.name}</span>
                         </button>
-                        {isOpen && <Tree nodes={node.children} depth={depth + 1} isOpenAtFirst={isOpenAtFirst} renderFile={renderFile} />}
+                        <Fold isOpen={isOpen}>
+                            <Tree nodes={node.children} depth={depth + 1} isOpenAtFirst={isOpenAtFirst} renderFile={renderFile} />
+                        </Fold>
                     </li>
                 );
             })}
@@ -61,9 +65,11 @@ function AllFiles({ filter, changed, current, onPick }: { filter: string; change
     const found = useMemo(() => (paths ?? []).filter((path) => path.toLowerCase().includes(filter)), [paths, filter]);
     const nodes = useMemo(() => folderTree((filter === '' ? found : found.slice(0, MAX_FOUND)).map((path) => ({ path }))), [found, filter]);
 
+    const entrance = useContentEntrance(paths === null);
+
     if (paths === null) {
         return answer?.state === 'unreachable' || answer?.state === 'ready' ? (
-            <div className="flex flex-col items-start gap-2 text-[12.5px] text-muted">
+            <div className={cn('flex flex-col items-start gap-2 text-[12.5px] text-muted', entrance)}>
                 {answer.state === 'ready' ? 'This repository has too many files to list here.' : 'GitHub did not give the list of files.'}
                 {answer.state === 'unreachable' && <Button onClick={retry}>Try again</Button>}
             </div>
@@ -77,6 +83,7 @@ function AllFiles({ filter, changed, current, onPick }: { filter: string; change
             <Tree
                 // The folders open for a search and close again after it.
                 key={filter === '' ? 'all' : 'found'}
+                className={entrance}
                 nodes={nodes}
                 isOpenAtFirst={filter !== ''}
                 renderFile={({ path }, name, padding) => (
