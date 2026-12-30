@@ -8,8 +8,9 @@ import { isChangelogUnread } from '@/lib/changelogSeen';
 import { YakMarkFace } from '@/components/brand/YakMark';
 import { phoneApp } from '@/lib/phoneApp';
 import { useMediaQuery } from '@/lib/useMediaQuery';
-import { changelog, home, ideas, observations, reviews } from '@/routes';
+import { changelog, home, ideas, reviews } from '@/routes';
 import { index as automationsIndex } from '@/routes/automations';
+import { open as openObservations } from '@/routes/observations';
 import { logOut } from '@/threads/outbox/useOutbox';
 import type { SharedProps } from '@/types/shared';
 import { useBadgeCount } from '@/components/shell/useThreadList';
@@ -70,7 +71,7 @@ function RailLink({ href, label, tooltip = label, icon: Icon, active, dotLabel, 
     );
 }
 
-/** `active` is null on a page that has no section panel, such as Ideas, Automations or Observations; `railPage` names that page. */
+/** `active` is null on a page that has no section panel, such as Ideas or Automations; `railPage` names that page. */
 export function IconRail({ active, railPage = null, onSelect, onShowThreads }: { active: RailSection | null; railPage?: RailPage | null; onSelect: (section: RailSection) => void; onShowThreads?: () => void }) {
     const { props, url } = usePage<SharedProps>();
     const badge = useBadgeCount(props);
@@ -108,7 +109,7 @@ export function IconRail({ active, railPage = null, onSelect, onShowThreads }: {
             <RailLink href={reviews.url()} label="Reviews" icon={GitPullRequest} active={railPage === 'reviews'} badge={props.reviewCount} testId="rail-reviews" />
             <RailLink href={ideas.url()} label="Ideas" icon={Lightbulb} active={railPage === 'ideas'} dotLabel={props.hasAwakeIdea === true ? 'One is back today' : undefined} testId="rail-ideas" />
             <RailLink href={automationsIndex.url()} label="Automations" icon={Zap} active={railPage === 'automations'} testId="rail-automations" />
-            <RailLink href={observations.url()} label="Observations" icon={Eye} active={railPage === 'observations'} testId="rail-observations" />
+            <RailLink href={openObservations.url()} label="Observations" icon={Eye} active={railPage === 'observations'} testId="rail-observations" />
             <div className="mt-auto flex flex-col items-center gap-2">
                 <Tooltip label="What's new" side="right">
                     <Link href={changelog.url()} aria-label="What's new" aria-current={isChangelog ? 'page' : undefined} className={railControl(isChangelog)} data-testid="rail-changelog">

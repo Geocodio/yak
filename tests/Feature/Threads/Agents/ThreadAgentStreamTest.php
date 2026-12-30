@@ -8,6 +8,7 @@ use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
 use App\Events\TurnStarted;
 use App\Http\Resources\ThreadAgentsData;
+use App\Models\ClaudeAccount;
 use App\Models\TaskRun;
 use App\Models\ThreadAgent;
 use App\Models\ThreadEvent;
@@ -83,6 +84,19 @@ it('turns a task-notification reply into one AgentFollowUp run linked to the age
         ->and(ThreadAgents::isQuietTurn($followUp))->toBeFalse()
         ->and(ThreadRequestStatus::for($thread)['key'])->toBe('done');
     Event::assertDispatchedTimes(TurnCompleted::class, 2);
+});
+
+it('counts a reply to an agent to the account of the runner that writes it, after the thread switched to another', function () {
+    [$thread, $run] = agentFixtureTurn();
+    $firstResult = agentFixtureIndexAfter(BACKGROUND_FIXTURE, fn (array $line): bool => ($line['type'] ?? null) === 'result');
+    playAgentFixture($thread, BACKGROUND_FIXTURE, 0, $firstResult + 1);
+    $this->travel(60)->seconds();
+    app(ThreadDriver::class)->tick();
+    $thread->refresh()->forceFill(['claude_account_id' => ClaudeAccount::factory()->create()->id, 'runner_claude_account_id' => $run->claude_account_id])->save();
+
+    playAgentFixture($thread, BACKGROUND_FIXTURE, $firstResult + 1);
+
+    expect(TaskRun::query()->where('thread_id', $thread->id)->where('kind', TaskRunKind::AgentFollowUp)->sole()->claude_account_id)->toBe($run->claude_account_id);
 });
 
 it('treats a reply to one agent as quiet while another still runs', function () {
