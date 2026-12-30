@@ -439,7 +439,7 @@ it('does not say that a push failed after a later one took the work', function (
     });
 });
 
-it('tells an admin nothing about a private thread of somebody else', function (): void {
+it('names a private thread to an admin, but no thread in a repository that they cannot open', function (): void {
     $jane = User::factory()->create(['name' => 'Jane Cooper']);
     $directory = sys_get_temp_dir() . '/yak-drain-' . uniqid();
     mkdir($directory);
@@ -449,10 +449,16 @@ it('tells an admin nothing about a private thread of somebody else', function ()
         $thread = drainThread(['title' => 'Buy the competitor', 'branch' => $git->branch, 'publish_acknowledged_at' => now(), 'visibility' => 'private', 'owner_user_id' => $jane->id]);
         runDrainJob($thread);
 
+        $held = drainStatus()['held'][0];
+        expect($held)->toMatchArray(['title' => 'Buy the competitor', 'url' => route('threads.show', $thread)])
+            ->and($held['reason'])->toStartWith('Yak could not push its work: ');
+
+        Repository::factory()->create(['slug' => $thread->repo, 'github_visibility' => 'private']);
+        askGitHubWhoOpensRepositories();
         expect(drainStatus()['held'])->toBe([[
-            'id' => $thread->id, 'title' => 'A private thread of Jane Cooper', 'url' => null,
+            'id' => $thread->id, 'title' => 'A thread of Jane Cooper', 'url' => null,
             'reason' => 'Yak could not push its work. Yak tries again every hour.',
-        ]])->and(drainStatus($jane)['held'][0]['title'])->toBe('Buy the competitor');
+        ]]);
     } finally {
         File::deleteDirectory($directory);
     }

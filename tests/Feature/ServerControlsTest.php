@@ -140,11 +140,11 @@ it('gives a member the badge, and no settings and no thread', function (): void 
     ]);
 
     $response = $this->get(route('servers.show', 'runner-1'));
-    expect($response->getContent())->toContain('A private thread of Jane Cooper')->not->toContain('Buy the competitor')->not->toContain($thread->public_id);
+    expect($response->getContent())->toContain('Buy the competitor')->toContain($thread->public_id);
 
     $response = $this->actingAs(User::factory()->create())->get(route('servers.show', 'runner-1'));
     $response->assertInertia(fn (Assert $page) => $page->where('servers.1.state', 'draining')->where('controls', null));
-    expect($response->getContent())->not->toContain('Jane Cooper');
+    expect($response->getContent())->not->toContain('Buy the competitor')->not->toContain($thread->public_id);
 });
 
 it('refuses "Try again" on a copy while the server drains', function (): void {

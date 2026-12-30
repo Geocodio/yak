@@ -12,10 +12,10 @@ use App\Models\SandboxServer;
 use App\Models\SandboxWarmup;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\Preview\ThreadPreviewActivity;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\SandboxCapacity;
-use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\WipPreserver;
@@ -179,7 +179,8 @@ class ServerDrain
                 continue;
             }
 
-            $canSee = app(ThreadAccess::class)->canSee($viewer, $thread);
+            // An admin has to find the thread that holds the server up, also a private one. Only its repository can hide it.
+            $canSee = app(RepositoryPeople::class)->canSeeThread($viewer, $thread);
             $reason = $this->reason($thread, $row, $canSee);
 
             if ($reason === null) {
@@ -282,7 +283,7 @@ class ServerDrain
             $failure === WipPreserver::WITHOUT_BRANCH => 'It has changed files that are not on a branch. They stay until the thread continues or is deleted.',
             $failure === WipPreserver::NOT_FOR_PUBLIC => 'It has work for another repository that is public, so Yak does not push that work. Delete the thread when nobody needs it.',
             $failure === WipPreserver::CONVERSATION_NOT_SAVED => 'Yak could not save its conversation. Yak tries again every hour.',
-            // The error can name the branch, which says what a private thread is about.
+            // The error can name the branch, which says what the thread is about.
             default => 'Yak could not push its work' . ($canSee ? $this->pushError($failure) : '') . '. Yak tries again every hour.',
         };
     }
@@ -298,7 +299,7 @@ class ServerDrain
     {
         $owner = $this->ownerName($thread);
 
-        return ($thread->isPrivate() ? 'A private thread' : 'A thread') . ($owner === null ? ' that you cannot open' : " of {$owner}");
+        return 'A thread' . ($owner === null ? ' that you cannot open' : " of {$owner}");
     }
 
     private function ownerName(Thread $thread): ?string

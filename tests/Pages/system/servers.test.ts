@@ -508,14 +508,16 @@ test('a drain that did not start says so, and Retry starts it', async ({ yak, pa
     await expect(page.getByTestId('job-failure')).toHaveCount(0);
 });
 
-test('a server that drains names the threads that stay, a private one without a link, and can be used again', async ({ yak, page }) => {
-    await yak.open('system/server-draining');
+test('a server that drains names the threads that stay, one in a repository of others without a link, and can be used again', async ({ yak, page }) => {
+    await yak.open('system/server-draining', (props) => {
+        Object.assign(props.controls.drain.held[0], { title: 'A thread of Priya Shah', url: null });
+    });
     const drain = page.getByTestId('drain');
 
     await expect(drain).toContainText('2 threads keep the server from being empty');
     await expect(drain.getByRole('link', { name: 'Fix the invoice export' })).toHaveAttribute('href', /\/threads\//);
     await expect(drain).toContainText('Yak could not push its work: the branch is protected. Yak tries again every hour.');
-    await expect(drain).toContainText('A private thread of Priya Shah');
+    await expect(drain).toContainText('A thread of Priya Shah');
     await expect(drain).toContainText('Priya can publish it, or delete the thread.');
     await expect(drain.getByRole('link')).toHaveCount(1);
 
