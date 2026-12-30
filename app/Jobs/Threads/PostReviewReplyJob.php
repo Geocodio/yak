@@ -6,6 +6,7 @@ use App\Channels\GitHub\GitHubAsPerson;
 use App\Exceptions\GitHubNeedsToken;
 use App\Exceptions\GitHubRequestFailed;
 use App\Exceptions\ThreadActionRefused;
+use App\Jobs\RecordThreadStatesJob;
 use App\Models\ActionRun;
 use App\Models\PrTeammateReviewThread;
 use App\Models\Repository;
@@ -65,7 +66,7 @@ class PostReviewReplyJob extends ThreadActionJob
         }
 
         $item->update(['reply_status' => 'posted', 'reply_github_id' => $id]);
-        ThreadPageRevision::bump($item->thread_id);
+        $this->tellPages($item);
     }
 
     /**
@@ -145,6 +146,15 @@ class PostReviewReplyJob extends ThreadActionJob
     }
 
     /**
+     * The thread list says whether a reply waits or did not post, so the open sidebars hear of it too.
+     */
+    private function tellPages(ReviewAddressItem $item): void
+    {
+        ThreadPageRevision::bump($item->thread_id);
+        RecordThreadStatesJob::dispatchFor($item->thread_id);
+    }
+
+    /**
      * Keeps the text for another try and ends the run with the reason.
      *
      * @throws ThreadActionRefused
@@ -152,7 +162,7 @@ class PostReviewReplyJob extends ThreadActionJob
     private function keep(ReviewAddressItem $item, string $reason, string $error, string $status = 'failed'): never
     {
         $item->update(['reply_status' => $status, 'reply_error' => Str::limit($error, 250)]);
-        ThreadPageRevision::bump($item->thread_id);
+        $this->tellPages($item);
 
         throw new ThreadActionRefused($reason, $reason === 'refused' ? self::REFUSED : $error);
     }

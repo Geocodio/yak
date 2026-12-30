@@ -47,7 +47,8 @@ final class FeedbackState
             $last?->reply_status === 'failed' => 'not_posted',
             $subject['isResolved'] => 'resolved',
             $subject['clash'] !== null => 'choose',
-            $last?->reply_status === 'ready' && $subject['isSettled'] && $last->status !== 'fixed' => 'answer',
+            // Yak's own line under a fix needs nobody, but the words of a person wait there until they went out.
+            $last?->reply_status === 'ready' && $subject['isSettled'] && ($last->status !== 'fixed' || $last->reply_decided_by_user_id !== null) => 'answer',
             $subject['isSettled'] => match (true) {
                 $last?->status === 'fixed' => 'fixed',
                 $last?->reply_status === 'posted' => 'answered',

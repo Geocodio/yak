@@ -4,6 +4,7 @@ use App\Ai\Agents\FeedbackReading;
 use App\Enums\FeedbackIntent;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Resources\ThreadReviewsData;
+use App\Jobs\RecordThreadStatesJob;
 use App\Jobs\SyncPullRequestReviewThreadsJob;
 use App\Jobs\Threads\AdvanceReviewLoopJob;
 use App\Jobs\Threads\PostReviewReplyJob;
@@ -24,6 +25,8 @@ use App\Services\Threads\Reviews\ReviewAddressItems;
 use App\Services\Threads\Reviews\TeammateFeedback;
 use App\Services\Threads\ThreadList;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -276,6 +279,24 @@ it('sends a reply once when it is pressed twice', function (): void {
 
     Queue::assertPushed(PostReviewReplyJob::class, 1);
     Http::assertSentCount(1);
+});
+
+it('keeps a reply under a fixed comment on the page until it went out, and the fix when nobody replies', function (): void {
+    Queue::fake();
+    Http::preventStrayRequests();
+    $comment = saidOnLine('sam', 2, 'Rename it', FeedbackIntent::Request);
+    ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'pr_url' => FEEDBACK_URL, 'repo' => 'acme/app', 'pr_number' => 214, 'item_key' => "thread:{$comment->id}", 'kind' => ReviewAddressItem::KIND_TEAMMATE_THREAD, 'source' => 'teammate', 'author_login' => 'sam', 'status' => 'fixed', 'sha' => 'a41c9e2ffff', 'reply_body' => 'Fixed in a41c9e2.', 'reply_status' => 'ready']);
+    expect(feedbackStates($this))->toBe(['Rename it' => 'fixed']);
+
+    // Jane has no connected account, so the reply waits for her.
+    Cache::lock('laravel_unique_job:' . RecordThreadStatesJob::class . ':' . $this->thread->id)->forceRelease();
+    Bus::fake([RecordThreadStatesJob::class]);
+    sendReply($this, "thread:{$comment->id}", 'Renamed, also in the docs.');
+    expect(feedbackOf($this)['items'][0])->state->toBe('answer')->reply->body->toBe('Renamed, also in the docs.');
+    Bus::assertDispatched(RecordThreadStatesJob::class);
+
+    $this->actingAs($this->jane)->post(route('threads.review-items', $this->thread), ['repo' => 'acme/app', 'number' => 214, 'key' => "thread:{$comment->id}", 'action' => 'dismiss'])->assertSessionMissing('error')->assertSessionHasNoErrors();
+    expect(feedbackOf($this)['items'][0])->state->toBe('fixed')->sha->toBe('a41c9e2');
 });
 
 it('refuses a second person while a reply is on its way, and sends nothing of theirs', function (): void {

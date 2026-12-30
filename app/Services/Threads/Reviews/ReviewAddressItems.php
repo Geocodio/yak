@@ -423,6 +423,13 @@ class ReviewAddressItems
             $this->waitingRequest($thread, $key)?->delete();
             $draft?->update(['reply_status' => 'withdrawn']);
 
+            // The fix stands; only the reply under it goes.
+            if ($open === null && $draft->status === 'fixed') {
+                ThreadPageRevision::bump($thread->id);
+
+                return $draft;
+            }
+
             if ($open === null) {
                 $item = $draft->replicate(['task_run_id', 'request', 'reply_body', 'reply_status', 'reply_github_id', 'reply_error', 'reply_decided_by_user_id', 'released_text']);
                 $item->fill(['status' => 'wont_fix', 'why' => "Dismissed by {$person->name}.", 'requested_by_user_id' => $person->id])->save();
