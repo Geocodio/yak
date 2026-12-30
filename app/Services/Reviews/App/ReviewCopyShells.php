@@ -318,9 +318,10 @@ SH);
         return "review-copy-shell-ready:{$copy->id}:" . ($copy->review_state['started_at'] ?? 0) . ':' . ($copy->review_state['awake'] ?? 0);
     }
 
+    /** Belongs to one start of the sandbox: a shell of an earlier one ended with it. */
     private function openKey(ReviewCopy $copy): string
     {
-        return "review-copy-shell-open:{$copy->id}";
+        return "review-copy-shell-open:{$copy->id}:" . ($copy->review_state['started_at'] ?? 0);
     }
 
     private function keysKey(ReviewCopy $copy): string

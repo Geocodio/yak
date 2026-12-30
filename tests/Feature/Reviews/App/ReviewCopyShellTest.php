@@ -294,6 +294,38 @@ test('a copy whose app failed gets its sandbox back for a shell, and the app sta
     redeemCopyShell(copyShellToken($this->copy))->assertOk();
 });
 
+test('a start that fails under an open shell leaves the sandbox and its place to that shell', function (bool $hasShell): void {
+    $this->copy->delete();
+    $this->copy = ReviewCopy::factory()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id, 'template_version' => 4]);
+    // The shell opens while the start waits for the app.
+    $this->commandAnswers = ['incus list' => function () use ($hasShell) {
+        if ($hasShell) {
+            redeemCopyShell(copyShellToken($this->copy->fresh()))->assertOk();
+        }
+
+        throw new RuntimeException('No answer on port 8000');
+    }];
+
+    runReviewCopyJob($this->copy, 'start');
+
+    expect($this->copy->status)->toBe(DeploymentStatus::Failed)
+        ->and($this->copy->runsForShell())->toBe($hasShell)
+        ->and(str_contains(implode("\n", $this->ran), "incus stop {$this->copy->container_name}"))->toBe(! $hasShell);
+    checkCopyShell($this->copy, $this->person)->assertStatus($hasShell ? 200 : 403);
+})->with(['with a shell' => true, 'without a shell' => false]);
+
+test('a shell of the deleted sandbox does not count for a restart that fails', function (): void {
+    $this->copy->putState(['started_at' => now()->subHour()->getTimestamp()]);
+    redeemCopyShell(copyShellToken($this->copy))->assertOk();
+    $this->commandFailures = ['incus copy' => 'no space left'];
+
+    app(ReviewCopies::class)->restart($this->copy);
+    runReviewCopyJob($this->copy, 'restart');
+
+    expect($this->copy->status)->toBe(DeploymentStatus::Failed)
+        ->and($this->copy->runsForShell())->toBeFalse();
+});
+
 test('a shell in a failed copy needs a free place like every running copy', function (): void {
     config(['yak.review_app.running_cap' => 1]);
     ReviewCopy::factory()->running()->create(['repository_id' => $this->repository->id]);
