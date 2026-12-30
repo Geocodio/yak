@@ -102,6 +102,24 @@ test('code in a comment from an answer stays as it is', () => {
     assert.equal(commentFrom(answer), answer);
 });
 
+test('a span ends at a run of as many backticks as it began with', () => {
+    for (const answer of ['``a ` <b> ``', '`a `` <b>`', '`<b>` and ``<b>``']) {
+        assert.equal(commentFrom(answer), answer);
+    }
+
+    assert.doesNotMatch(commentFrom('`a ``<b>``` c'), /<b/);
+});
+
+test('long runs of backticks do not hold up the page', () => {
+    const started = performance.now();
+
+    for (const answer of [`\`a ${'`'.repeat(5_000)}`, `\`\`a ${'` '.repeat(5_000)}`, `\`a ${'``'.repeat(5_000)} b`]) {
+        commentFrom(answer);
+    }
+
+    assert.ok(performance.now() - started < 2_000);
+});
+
 test('no tag comes back together after another one is taken out', () => {
     assert.doesNotMatch(commentFrom('<<a>img src="x">'), /<[a-z]/i);
 });

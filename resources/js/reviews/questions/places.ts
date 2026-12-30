@@ -38,8 +38,11 @@ function withoutLinks(text: string): string {
     );
 }
 
-/** Code as GitHub shows it in the plain cases: a fenced block at the margin, and a span within one line. */
-const CODE = /^((`|~)\2{2,})(?:(?<=~)|(?=[^`\n]*$))[^\n]*\n(?:[^]*?\n)?? {0,3}\1\2*[ \t]*$|(?<![\\`])(`+)(?!`)(?:(?!\3)[^\n|]|(?<=`)\3|\3(?=`))*?(?<!`)\3(?!`)/gm;
+/**
+ * Code as GitHub shows it in the plain cases: a fenced block at the margin, and a span within one line. A run of backticks
+ * is one unit, so there is only one way to read it and a long run cannot hold up the page.
+ */
+const CODE = /^((`|~)\2{2,})(?:(?<=~)|(?=[^`\n]*$))[^\n]*\n(?:[^]*?\n)?? {0,3}\1\2*[ \t]*$|(?<![\\`])(`+)(?!`)(?:[^\n|`]|(?!\3(?!`))`+(?!`))*\3(?!`)/gm;
 
 /** Outside of code, any of these can make GitHub read the code of a text another way than {@link CODE} does. */
 const DOUBT = /`|~~~|<[a-z!/?]|\]\(|\]:/i;
