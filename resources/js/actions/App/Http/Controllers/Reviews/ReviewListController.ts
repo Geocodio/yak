@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Reviews\ReviewListController::index
-* @see app/Http/Controllers/Reviews/ReviewListController.php:22
+* @see app/Http/Controllers/Reviews/ReviewListController.php:21
 * @route '/reviews'
 */
 export const index = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ index.definition = {
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewListController::index
-* @see app/Http/Controllers/Reviews/ReviewListController.php:22
+* @see app/Http/Controllers/Reviews/ReviewListController.php:21
 * @route '/reviews'
 */
 index.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ index.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewListController::index
-* @see app/Http/Controllers/Reviews/ReviewListController.php:22
+* @see app/Http/Controllers/Reviews/ReviewListController.php:21
 * @route '/reviews'
 */
 index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -35,7 +35,7 @@ index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewListController::index
-* @see app/Http/Controllers/Reviews/ReviewListController.php:22
+* @see app/Http/Controllers/Reviews/ReviewListController.php:21
 * @route '/reviews'
 */
 index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -45,7 +45,7 @@ index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewListController::retry
-* @see app/Http/Controllers/Reviews/ReviewListController.php:38
+* @see app/Http/Controllers/Reviews/ReviewListController.php:37
 * @route '/reviews/sync'
 */
 export const retry = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -60,7 +60,7 @@ retry.definition = {
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewListController::retry
-* @see app/Http/Controllers/Reviews/ReviewListController.php:38
+* @see app/Http/Controllers/Reviews/ReviewListController.php:37
 * @route '/reviews/sync'
 */
 retry.url = (options?: RouteQueryOptions) => {
@@ -69,7 +69,7 @@ retry.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewListController::retry
-* @see app/Http/Controllers/Reviews/ReviewListController.php:38
+* @see app/Http/Controllers/Reviews/ReviewListController.php:37
 * @route '/reviews/sync'
 */
 retry.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({

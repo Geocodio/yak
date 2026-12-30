@@ -229,7 +229,7 @@ test('a change of the review goes out in the name of the person whose page it is
         return { json: yak.props.draft };
     });
     await yak.open('review-page/change');
-    await file(page, service).getByRole('checkbox', { name: 'Viewed' }).check();
+    await file(page, service).getByRole('checkbox', { name: 'Viewed' }).click();
 
     await expect.poll(() => person).toBe(String(yak.props.auth.user.id));
 });

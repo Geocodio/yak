@@ -5,7 +5,7 @@ import comments from './comments'
 import questions from './questions'
 /**
 * @see \App\Http\Controllers\Reviews\ReviewListController::sync
-* @see app/Http/Controllers/Reviews/ReviewListController.php:38
+* @see app/Http/Controllers/Reviews/ReviewListController.php:37
 * @route '/reviews/sync'
 */
 export const sync = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -20,7 +20,7 @@ sync.definition = {
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewListController::sync
-* @see app/Http/Controllers/Reviews/ReviewListController.php:38
+* @see app/Http/Controllers/Reviews/ReviewListController.php:37
 * @route '/reviews/sync'
 */
 sync.url = (options?: RouteQueryOptions) => {
@@ -29,7 +29,7 @@ sync.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewListController::sync
-* @see app/Http/Controllers/Reviews/ReviewListController.php:38
+* @see app/Http/Controllers/Reviews/ReviewListController.php:37
 * @route '/reviews/sync'
 */
 sync.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
