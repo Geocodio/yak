@@ -92,7 +92,7 @@ class PostReviewReplyJob extends ThreadActionJob
 
         // GitHub can have taken an earlier try whose answer never arrived.
         $earlier = ActionRun::query()->where('subject_type', $run->subject_type)->where('subject_id', $run->subject_id)->where('kind', $run->kind)->whereKeyNot($run->id)->oldest('id')->first();
-        $sent = $earlier === null ? null : $github->findOwnComment($person, $repoFullName, $item->pr_number, $body, $earlier->created_at->subMinutes(self::CLOCK_MINUTES), $thread !== null);
+        $sent = $earlier === null ? null : $github->findOwnComment($person, $repoFullName, $item->pr_number, $body, $earlier->created_at->subMinutes(self::CLOCK_MINUTES), $thread?->github_comment_id, $this->otherReplies($item));
 
         if ($sent !== null) {
             return $sent;
@@ -111,6 +111,16 @@ class PostReviewReplyJob extends ThreadActionJob
         }
 
         $this->keep($item, 'refused', (string) ($outcome['message'] ?? self::REFUSED));
+    }
+
+    /**
+     * The comments on GitHub that other replies of this pull request became.
+     *
+     * @return list<int>
+     */
+    private function otherReplies(ReviewAddressItem $item): array
+    {
+        return array_values(ReviewAddressItem::query()->where('pr_url', $item->pr_url)->whereKeyNot($item->id)->whereNotNull('reply_github_id')->pluck('reply_github_id')->map(fn (mixed $id): int => (int) $id)->all());
     }
 
     /**

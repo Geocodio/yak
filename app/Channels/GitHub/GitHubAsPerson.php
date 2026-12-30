@@ -379,14 +379,15 @@ GRAPHQL;
      * The id of a comment with exactly this text that the person wrote since then, so a try whose answer got lost is not
      * sent again. Null when there is none.
      *
-     * @param  bool  $isInReviewThread  whether to look at the comments on lines and not at those on the pull request
+     * @param  int|null  $threadCommentId  the first comment of the review thread to look in; null for the comments on the pull request itself
+     * @param  list<int>  $knownIds  comments that are another reply, also when the words are the same
      *
      * @throws GitHubNeedsToken
      * @throws GitHubRequestFailed
      */
-    public function findOwnComment(User $user, string $repoFullName, int $number, string $body, CarbonInterface $since, bool $isInReviewThread): ?int
+    public function findOwnComment(User $user, string $repoFullName, int $number, string $body, CarbonInterface $since, ?int $threadCommentId, array $knownIds): ?int
     {
-        $list = $isInReviewThread ? 'pulls' : 'issues';
+        $list = $threadCommentId === null ? 'issues' : 'pulls';
         $response = $this->send($user, fn (PendingRequest $client): Response => $client->get("https://api.github.com/repos/{$repoFullName}/{$list}/{$number}/comments", ['since' => $since->toIso8601ZuluString(), 'per_page' => 100]));
 
         if (! $response->successful()) {
@@ -395,6 +396,8 @@ GRAPHQL;
 
         $own = collect((array) $response->json())->first(fn (mixed $comment): bool => is_array($comment)
             && strcasecmp((string) data_get($comment, 'user.login'), (string) $user->github_login) === 0
+            && ($threadCommentId === null || (int) ($comment['in_reply_to_id'] ?? 0) === $threadCommentId)
+            && ! in_array((int) ($comment['id'] ?? 0), $knownIds, true)
             && str_replace("\r\n", "\n", trim((string) ($comment['body'] ?? ''))) === str_replace("\r\n", "\n", trim($body)));
 
         return is_array($own) ? (int) $own['id'] : null;

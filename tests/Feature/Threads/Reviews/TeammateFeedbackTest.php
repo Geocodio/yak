@@ -322,6 +322,28 @@ it('keeps the text when GitHub refuses, and a new try does not repeat a reply th
     expect(feedbackStates($this))->toBe(['Why?' => 'answered'])->and($sent)->toBe(['@sam Because.', '@sam Because.']);
 });
 
+it('does not take the same words in another thread, or of another reply, for the reply that got lost', function (): void {
+    Queue::fake();
+    connectGitHub($this->jane);
+    $comment = saidOnLine('sam', 2, 'Rename it', FeedbackIntent::Request, ['github_comment_id' => 71]);
+    ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'pr_url' => FEEDBACK_URL, 'repo' => 'acme/app', 'pr_number' => 214, 'item_key' => 'thread:0', 'source' => 'teammate', 'reply_body' => 'Done.', 'reply_status' => 'posted', 'reply_github_id' => 801]);
+    $tries = 0;
+    Http::fake([
+        'api.github.com/repos/acme/app/pulls/214/comments/71/replies' => function () use (&$tries) {
+            return ++$tries === 1 ? Http::response([], 502) : Http::response(['id' => 900], 201);
+        },
+        'api.github.com/repos/acme/app/pulls/214/comments*' => Http::response([
+            ['id' => 800, 'body' => 'Done.', 'user' => ['login' => 'jane'], 'in_reply_to_id' => 70],
+            ['id' => 801, 'body' => 'Done.', 'user' => ['login' => 'jane'], 'in_reply_to_id' => 71],
+        ]),
+    ]);
+
+    sendReply($this, "thread:{$comment->id}", 'Done.');
+    sendReply($this, "thread:{$comment->id}", 'Done.');
+
+    expect($tries)->toBe(2)->and(ReviewAddressItem::query()->where('item_key', "thread:{$comment->id}")->sole()->reply_github_id)->toBe(900);
+});
+
 it('changes nothing when two people want different things, until a person chooses', function (): void {
     Queue::fake();
     connectGitHub($this->jane);
