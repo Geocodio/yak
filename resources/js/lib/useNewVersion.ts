@@ -19,6 +19,7 @@ let latest: LatestChangelogEntry | null = null;
 let isNoting = false;
 let syncVisitsInFlight = 0;
 let latestVersionNotedAt: number | null = null;
+let hasLostActionWarning = false;
 const listeners = new Set<() => void>();
 
 // A visit that the person started loads the whole new page by itself when the version changed; only a reload in the
@@ -44,9 +45,14 @@ function hasAutoReloadedRecently(): boolean {
     return Date.now() - Number(sessionStorage.getItem(AUTO_RELOADED_AT_KEY) ?? 0) < AUTO_RELOAD_WINDOW_MS;
 }
 
-/** True while a page load would lose something the person made on this page. */
+/** A warning that an action may be lost holds the page until the person has read it, also before React has drawn it. */
+export function holdForLostActionWarning(isWarning: boolean): void {
+    hasLostActionWarning = isWarning;
+}
+
+/** True while a page load would lose something the person made on this page, or a warning about it. */
 export function hasUnsavedText(): boolean {
-    if (holdsCardDrafts()) {
+    if (hasLostActionWarning || holdsCardDrafts()) {
         return true;
     }
 

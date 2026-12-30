@@ -4,13 +4,11 @@ import {
     Button,
     IconButton,
     Skeleton,
-    Tooltip,
     cn,
 } from "@geocodio/console-ui";
 import { useEffect, useRef, type ReactNode } from "react";
 import { ArrowLeft, PanelLeftClose, Plus, Search } from "lucide-react";
-import { shortcutLabel } from "@/commandPalette/shortcuts";
-import { isMacPlatform } from "@/commandPalette/platform";
+import { ShortcutTip } from "@/components/ShortcutTip";
 import { TAB_LABELS, asListTab } from "@/components/shell/listTab";
 import { isSameState, stateOfView } from "@/components/shell/savedViews";
 import { NO_FILTERS, narrowList } from "@/components/shell/threadFilters";
@@ -173,25 +171,23 @@ export function ThreadListPanel({
                     {title}
                     {onCollapse ? (
                         // It keeps its place while it is hidden, so that nothing moves when a pointer comes here.
-                        <IconButton
-                            label="Hide threads"
-                            onClick={onCollapse}
-                            className={cn(iconButton, "opacity-0 transition-[opacity,color,background-color] group-hover/header:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100")}
-                            data-testid="collapse-thread-list"
-                        >
-                            <PanelLeftClose size={16} aria-hidden />
-                        </IconButton>
+                        <ShortcutTip label="Hide threads" shortcut="toggleSidebar" side="bottom">
+                            <IconButton
+                                label="Hide threads"
+                                onClick={onCollapse}
+                                className={cn(iconButton, "opacity-0 transition-[opacity,color,background-color] group-hover/header:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100")}
+                                data-testid="collapse-thread-list"
+                            >
+                                <PanelLeftClose size={16} aria-hidden />
+                            </IconButton>
+                        </ShortcutTip>
                     ) : null}
-                    <Tooltip
-                        label={`Search ${shortcutLabel("openPalette", isMacPlatform())}`}
-                    >
+                    <ShortcutTip label="Search" shortcut="openPalette" side="bottom">
                         <IconButton label="Search" onClick={openPalette} className={iconButton} data-testid="thread-search-button">
                             <Search size={16} aria-hidden />
                         </IconButton>
-                    </Tooltip>
-                    <Tooltip
-                        label={`New thread ${shortcutLabel("newThread", isMacPlatform())}`}
-                    >
+                    </ShortcutTip>
+                    <ShortcutTip label="New thread" shortcut="newThread" side="bottom">
                         <Button
                             variant="secondary"
                             icon={<Plus size={14} />}
@@ -202,7 +198,7 @@ export function ThreadListPanel({
                         >
                             New
                         </Button>
-                    </Tooltip>
+                    </ShortcutTip>
                 </div>
             )}
             {viewActions.dialogs}
