@@ -106,6 +106,10 @@
                 "state": "loading",
                 "items": []
             },
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
             "views": []
         },
         "nav": {
@@ -591,6 +595,13 @@
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
+        "project": {
+            "current": null,
+            "canMove": true,
+            "question": null,
+            "offer": null,
+            "lastMoveId": null
+        },
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
@@ -609,7 +620,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "41714a10ccd766d316ee03937f9f9f21",
+    "version": "9f49668e2c2bf2114639d458a3f67a6c",
     "sharedProps": [
         "errors",
         "userActionRuns",

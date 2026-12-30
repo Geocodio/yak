@@ -57,6 +57,8 @@ import { EditsBlock } from './EditsBlock';
 import type { ConversationEntry } from './mergeConversation';
 import { useConversation } from './useConversation';
 import { PersonMessage } from './PersonMessage';
+import { decisionTextOf } from '@/components/projects/thread/decisionText';
+import { KeepAsDecision } from '@/components/projects/thread/KeepAsDecision';
 import { AllowancesEndedRow } from '../holds/AllowancesEndedRow';
 import { AutoModeOffRow } from '../holds/AutoModeOffRow';
 import { SettingsStopCard } from '../holds/SettingsStopCard';
@@ -97,6 +99,7 @@ import { useAgents } from '@/threads/panels/agents/AgentsContext';
 import { continuedByRun } from '@/threads/panels/agents/agentsState';
 import type { ThreadAgent } from '@/types/thread-agents';
 import type { ThreadEventState } from '@/types/thread-events';
+import type { SharedProps } from '@/types/shared';
 import type { ThreadNote } from '@/types/thread-notes';
 
 /** What the decision rows of the conversation need from the page: the files, who may answer, and the answers themselves. */
@@ -122,13 +125,13 @@ const isStackRow = (entry: ConversationEntry | undefined): boolean => entry?.typ
 /** One array for a page without held steps, so the projection is not run again for a new empty one. */
 const NO_HOLDS: StepHold[] = [];
 
-function EventRow({ missingRequests = null, canAddDetails = true, isAnnounced = false, item, canDrive, isLast, threadId, modelLabels, onOpenChanges, requester = null, decisions = null, isStacked = false, showsModel = false, onToggle }: { missingRequests?: Set<string> | null; canAddDetails?: boolean; isAnnounced?: boolean; isStacked?: boolean; showsModel?: boolean; onToggle?: () => void; decisions?: DecisionRows | null; requester?: PersonRef | null; onOpenChanges?: (path?: string) => void; modelLabels: Record<string, string>; item: ConversationItem; canDrive: boolean; isLast: boolean; threadId: string }) {
+function EventRow({ missingRequests = null, canAddDetails = true, isAnnounced = false, isLastMove = false, item, canDrive, isLast, threadId, modelLabels, onOpenChanges, requester = null, decisions = null, isStacked = false, showsModel = false, onToggle }: { missingRequests?: Set<string> | null; canAddDetails?: boolean; isAnnounced?: boolean; isLastMove?: boolean; isStacked?: boolean; showsModel?: boolean; onToggle?: () => void; decisions?: DecisionRows | null; requester?: PersonRef | null; onOpenChanges?: (path?: string) => void; modelLabels: Record<string, string>; item: ConversationItem; canDrive: boolean; isLast: boolean; threadId: string }) {
     if (item.kind === 'child') {
         return <ChildCard item={item} canDrive={canDrive} />;
     }
 
     if (item.kind === 'action') {
-        return item.action && item.at ? <ActionRow action={item.action} at={item.at} /> : null;
+        return item.action && item.at ? <ActionRow action={item.action} at={item.at} isLastMove={isLastMove} /> : null;
     }
 
     if (item.kind === 'compaction') {
@@ -380,7 +383,10 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
     runs.filter((run) => run.isRetry).forEach((run, position) => retryNumbers.set(run.runId, position + 1));
     const [lightboxMedia, setLightboxMedia] = useState<MediaItem[] | null>(null);
     const [lightboxIndex, setLightboxIndex] = useState(0);
+    const viewerId = usePage<SharedProps>().props.auth.user?.id ?? null;
     const firstPerson = entries.find((entry) => entry.type === 'person');
+    const lastMove = entries.filter((entry) => entry.type === 'event' && entry.item.action !== undefined && /^project\.(moved|left|made|followed|unfollowed)$/.test(entry.item.action.kind)).at(-1);
+    const newestToKeep = entries.filter((entry) => entry.type === 'person' && decisionTextOf(entry.message, viewerId) !== null).at(-1);
     const pinnableRequests = useMemo(() => entries.flatMap((entry) => (entry.type === 'person' && (isPinnableRequest(entry.message) || endsPinnedRequest(entry.message)) ? [entry.message] : [])), [entries]);
     const unreadIndex = unread === null ? null : unreadPosition(entries, unread.afterSequence, unread.since);
     const isUnreadLineShown = unreadIndex !== null;
@@ -625,7 +631,7 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
                                 {(continuedBefore.get(index) ?? []).map((group) => (
                                     <AgentContinuedRow key={`agent-continued-${group[0].id}`} agents={group} />
                                 ))}
-                                {stopCard !== null && isStopLine(entry.item) ? stopCard : <div className="contents" data-step-anchor={entry.item.key}>{entry.item.kind === 'steps' ? renderSteps(entry.item) : <EventRow missingRequests={missingRequests} canAddDetails={canAddDetails} isAnnounced={liveLimitKeys.has(entry.item.key)} decisions={decisionRows} requester={requesterAt.get(index) ?? null} modelLabels={modelLabels} key={entry.item.key} item={entry.item} canDrive={!readonly} isLast={index === entries.length - 1} threadId={threadId} onOpenChanges={onOpenChanges} isStacked={isStackRow(entry) && isStackRow(entries[index - 1]) && [boardAfter, reportAfter, footersAfter, filesAfter, updatesAfter, walkthroughsAfter].every((placed) => !placed.has(index - 1))} onToggle={() => toggle(entry.item.key)} showsModel={modelShownAt.has(index)} />}</div>}
+                                {stopCard !== null && isStopLine(entry.item) ? stopCard : <div className="contents" data-step-anchor={entry.item.key}>{entry.item.kind === 'steps' ? renderSteps(entry.item) : <EventRow missingRequests={missingRequests} canAddDetails={canAddDetails} isAnnounced={liveLimitKeys.has(entry.item.key)} isLastMove={entry === lastMove} decisions={decisionRows} requester={requesterAt.get(index) ?? null} modelLabels={modelLabels} key={entry.item.key} item={entry.item} canDrive={!readonly} isLast={index === entries.length - 1} threadId={threadId} onOpenChanges={onOpenChanges} isStacked={isStackRow(entry) && isStackRow(entries[index - 1]) && [boardAfter, reportAfter, footersAfter, filesAfter, updatesAfter, walkthroughsAfter].every((placed) => !placed.has(index - 1))} onToggle={() => toggle(entry.item.key)} showsModel={modelShownAt.has(index)} />}</div>}
                                 {(boardAfter.get(index) ?? []).map(({ card }) => (
                                     <Fragment key="board">{card}</Fragment>
                                 ))}
@@ -672,6 +678,7 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
                                 isRequest={entry === firstPerson}
                                 showsModel={modelShownAt.has(index)}
                                 modelLabels={modelLabels}
+                                footer={<KeepAsDecision message={entry.message} threadId={threadId} isNewest={entry === newestToKeep} />}
                                 notes={notes}
                                 isLayerOn={isLayerOn}
                                 onShowNotePin={onShowNotePin}

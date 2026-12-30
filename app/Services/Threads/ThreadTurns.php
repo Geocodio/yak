@@ -34,12 +34,14 @@ use App\Models\ThreadComment;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Prompts\ProjectRules;
 use App\Services\Automations\AutomationOutcomes;
 use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Connections\ConnectionReadyTurn;
 use App\Services\Connections\ThreadConnections;
 use App\Services\Devices\ShortLockWait;
+use App\Services\Projects\ProjectSandbox;
 use App\Services\Remote\ActionRuns;
 use App\Services\Sandboxes\LostServers;
 use App\Services\Stacks\ResearchChildRunner;
@@ -632,9 +634,25 @@ class ThreadTurns
     }
 
     /**
-     * The run's prompt followed by the files its message carried, pushed into the sandbox.
+     * What changed in the project since the session last heard of it, the run's prompt, and the files its message
+     * carried, pushed into the sandbox. The caller saves the thread.
      */
     private function promptWithAttachments(Thread $thread, TaskRun $run): string
+    {
+        // Claude reads what follows `/compact` as wishes for the summary, so the news waits for the next message.
+        if (preg_match('#^\s*/compact(\s|$)#', (string) $run->prompt) === 1) {
+            return $this->ownPromptWithAttachments($thread, $run);
+        }
+
+        $fileNews = app(ProjectSandbox::class)->bringUpToDate($thread);
+        $news = array_filter([ProjectRules::update($thread), $fileNews === null ? null : "[Yak: {$fileNews}]"]);
+        $prompt = $this->ownPromptWithAttachments($thread, $run);
+
+        // A slash command works only as the first word.
+        return implode("\n\n", app(SlashCommands::class)->startsWithKnownCommand($thread, (string) $run->prompt) ? [$prompt, ...$news] : [...$news, $prompt]);
+    }
+
+    private function ownPromptWithAttachments(Thread $thread, TaskRun $run): string
     {
         $attachments = ThreadTurnMessage::query()->where('uuid', $run->prompt_uuid)->first()?->attachments->all() ?? [];
         $prompt = (string) $run->prompt;
