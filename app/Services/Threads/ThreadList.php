@@ -194,8 +194,8 @@ class ThreadList
         $needsOwner = $hasOwnerGroup ? self::needsOwnerRows($ownerlessRows, $extraRoots, $user) : [];
         // A filter and its counts look at an idea and each of its builds on their own, as a build can have another starter, source or repository.
         $rows = array_merge(...array_map(fn (array $row): array => isset($row['builds']) ? [$ownRows[$row['id']], ...array_reverse($row['builds'])] : [$row], $rows));
-        // An idea and its build can be in different projects, so each counts for its own.
-        $mineRows = $isOtherTab ? $mineRows : $rows;
+        // A build stands under its idea and failed threads of one title share a row, but each can be in another project, so each counts for its own.
+        $mineRows = $isOtherTab ? $mineRows : array_values($ownRows);
         // The list shows an error only while the viewer snoozes it.
         $snoozedErrors = array_filter($errorFixes, fn (array $row): bool => ! $isAwake($row));
         $facets = self::withPickedKeys(self::facets(array_values(array_column([...$rows, ...$needsOwner, ...$snoozedErrors], null, 'id')), $user, withNoOwner: $withSidebarExtras), $sources, $starters, $repos);

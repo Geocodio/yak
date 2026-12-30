@@ -332,6 +332,19 @@ it('counts a build for its own project in the sidebar, also when it stands under
     }
 });
 
+it('counts failed threads with one title each for their own project in the sidebar', function (): void {
+    foreach ([$this->project, Project::factory()->create(['name' => 'Usage billing'])] as $project) {
+        YakTask::factory()->failed()->create(['thread_id' => threadHere($project, $this->person, ['title' => 'Nightly import'])->id]);
+    }
+
+    $list = ThreadList::for($this->person, withSidebarExtras: true);
+    $counts = fn (array $list): array => array_map(fn (array $project): array => [$project['name'], $project['waitingCount']], $list['projects']['yours']);
+
+    expect(array_column([...$list['needsYou'], ...$list['threads']], 'failureCount'))->toBe([2])
+        ->and($counts($list))->toBe([['Checkout redesign', 1], ['Usage billing', 1]])
+        ->and($counts(ThreadList::for($this->person, ThreadListFilter::Everyone, withSidebarExtras: true)))->toBe($counts($list));
+});
+
 it('says on the thread what it uses and gave, and asks for a file again', function (): void {
     $writer = threadHere($this->project, $this->person, ['title' => 'Pictures']);
     $thread = threadHere($this->project, $this->person);
