@@ -22,6 +22,9 @@ class ReviewApprovalPolicy
     /** The approval waits for a review of the new head, so nothing may stand in for that review. */
     public const CHANGED_SINCE_REVIEW = 'Pull request changed since the check; Yak will check again.';
 
+    /** How the reason above read before. Reviews held then keep that text. */
+    public const FORMER_CHANGED_SINCE_REVIEW = 'Pull request changed since the review; Yak will review again.';
+
     public const CONCERNS_MISSING = 'No concerns file (.yak/risk-profile.yml) on the default branch.';
 
     /**
