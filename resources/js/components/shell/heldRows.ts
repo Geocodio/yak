@@ -1,3 +1,4 @@
+import { rowsUnder } from './threadRowState.ts';
 import type { ThreadListData, ThreadListRow } from '@/types/shell';
 
 const LISTS = ['starred', 'needsYou', 'needsOwner', 'threads', 'snoozed', 'errorFixes'] as const;
@@ -6,6 +7,7 @@ function idsOf(rows: ThreadListRow[], into: Set<string>): Set<string> {
     for (const row of rows) {
         into.add(row.id);
         idsOf(row.children ?? [], into);
+        idsOf(row.builds ?? [], into);
     }
 
     return into;
@@ -13,7 +15,7 @@ function idsOf(rows: ThreadListRow[], into: Set<string>): Set<string> {
 
 /** The row of a thread or sub-thread, wherever the list has it. */
 export function findRow(data: ThreadListData | null, threadId: string | null): ThreadListRow | null {
-    const rows = data === null ? [] : [...LISTS, 'merged' as const].flatMap((list) => data[list] ?? []).flatMap((row) => [row, ...(row.children ?? [])]);
+    const rows = data === null ? [] : [...LISTS, 'merged' as const].flatMap((list) => data[list] ?? []).flatMap((row) => [row, ...rowsUnder(row)]);
 
     return rows.find((row) => row.id === threadId) ?? null;
 }
@@ -23,7 +25,15 @@ function keepInList(previous: ThreadListRow[], next: ThreadListRow[], held: Read
     const merged = next.map((row) => {
         const before = previousById.get(row.id);
 
-        return before === undefined || (before.children ?? []).length === 0 ? row : { ...row, children: keepInList(before.children, row.children ?? [], held, inNext) };
+        if (before === undefined) {
+            return row;
+        }
+
+        return {
+            ...row,
+            ...((before.children ?? []).length > 0 && { children: keepInList(before.children, row.children ?? [], held, inNext) }),
+            ...(before.builds !== undefined && { builds: keepInList(before.builds, row.builds ?? [], held, inNext) }),
+        };
     });
 
     previous.forEach((row, index) => {
@@ -57,7 +67,11 @@ export function keepHeldRows(previous: ThreadListData | null, next: ThreadListDa
 }
 
 function withoutInList(rows: ThreadListRow[], hidden: ReadonlySet<string>): ThreadListRow[] {
-    return rows.filter((row) => !hidden.has(row.id)).map((row) => ((row.children ?? []).length === 0 ? row : { ...row, children: withoutInList(row.children, hidden) }));
+    return rows.filter((row) => !hidden.has(row.id)).map((row) => ({
+        ...row,
+        ...((row.children ?? []).length > 0 && { children: withoutInList(row.children, hidden) }),
+        ...(row.builds !== undefined && { builds: withoutInList(row.builds, hidden) }),
+    }));
 }
 
 /**

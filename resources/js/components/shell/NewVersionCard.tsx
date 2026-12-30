@@ -2,16 +2,19 @@ import { Button, cn, toast } from '@geocodio/console-ui';
 import { LoaderCircle, RotateCw, Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { takeLatestVersionNote, useNewVersion } from '@/lib/useNewVersion';
+import { useYakUpdating } from '@/lib/yakUpdating';
+import { UpdatingCard } from './UpdatingCard';
 
 const LEAVE_MS = 180;
 const LATEST_TOAST_MS = 2400;
 
 /**
  * Tells a person that Yak was updated under the open page, which no longer updates live until it reloads. Bottom right
- * above the toasts (`className` lifts it clear of a tab bar or composer); on a phone, at the top under the status bar.
+ * above the toasts, and before that, while the deploy replaces Yak, that it is updating (`className` lifts it clear of a tab bar or composer); on a phone, at the top under the status bar.
  */
 export function NewVersionCard({ className }: { className?: string }) {
     const { state, latest, later, reload } = useNewVersion();
+    const updating = useYakUpdating();
     const [isLeaving, setIsLeaving] = useState(false);
     const shownAs = useRef<'card' | 'pill'>('card');
     const reloadButton = useRef<HTMLButtonElement>(null);
@@ -56,14 +59,16 @@ export function NewVersionCard({ className }: { className?: string }) {
             role="status"
             aria-live="polite"
             data-testid="new-version"
-            data-state={isShown ? (isReloading ? 'reloading' : shownAs.current) : 'none'}
+            data-state={updating !== null ? 'updating' : isShown ? (isReloading ? 'reloading' : shownAs.current) : 'none'}
             className={cn(
                 'fixed right-6 bottom-6 z-[60] flex justify-end [--new-version-rise:14px]',
                 'max-sm:inset-x-3 max-sm:top-[calc(env(safe-area-inset-top)+0.75rem)] max-sm:bottom-auto max-sm:justify-center max-sm:[--new-version-rise:-14px]',
                 className,
             )}
         >
-            {!isShown ? null : isPill ? (
+            {updating !== null ? (
+                <UpdatingCard updating={updating} />
+            ) : !isShown ? null : isPill ? (
                 <button
                     type="button"
                     data-testid="new-version-pill"

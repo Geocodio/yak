@@ -79,6 +79,7 @@ export default defineConfig({
             { slug: 'docs/channels' },
             { slug: 'docs/repositories' },
             { slug: 'docs/repo-config' },
+            { slug: 'docs/datasets' },
             { slug: 'docs/connections' },
             { slug: 'docs/prompting' },
           ],

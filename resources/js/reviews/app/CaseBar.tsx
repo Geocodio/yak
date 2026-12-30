@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Fold } from '@/components/Fold';
 import { commandsOf, sourceLabel } from './appRules';
 import { WhatYakRan } from './CaseOutput';
+import { CopyOutput } from './CopyOutput';
 import type { ReviewCase, Side } from './types';
 import type { ReviewApp } from './useReviewApp';
 
@@ -27,6 +28,7 @@ export function CaseBar({ app, selected, side, hasTrouble, onChoose, onOpenPlace
     const [showsRan, setShowsRan] = useState(false);
     const [isWriting, setIsWriting] = useState(false);
     const state = app.state!;
+    const copy = side === 'base' ? state.copies.base : state.copies.head;
     const isPicking = state.picking.state === 'picking' || state.picking.state === 'none';
 
     return (
@@ -117,7 +119,12 @@ export function CaseBar({ app, selected, side, hasTrouble, onChoose, onOpenPlace
                 </div>
             </Fold>
             <Fold isOpen={showsRan && selected !== null}>
-                {showsRan && selected !== null && <WhatYakRan commands={commandsOf(selected, side === 'base' ? state.copies.base : state.copies.head)} />}
+                {showsRan && selected !== null && (
+                    <div className="flex flex-col gap-2">
+                        <WhatYakRan commands={commandsOf(selected, copy)} />
+                        {copy?.state === 'running' && <CopyOutput key={side} app={app} side={side} copy={copy} />}
+                    </div>
+                )}
             </Fold>
         </div>
     );

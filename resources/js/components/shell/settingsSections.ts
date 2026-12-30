@@ -1,14 +1,14 @@
 import type { SettingsNavSection } from '@geocodio/console-ui';
-import { Activity, BarChart3, Bell, Bot, Code2, DollarSign, FileText, Gauge, GitPullRequestArrow, Heart, IdCard, Inbox, KeyRound, MessageSquare, MonitorSmartphone, Palette, Plug, Puzzle, Rocket, ScrollText, SlidersHorizontal, Type, User, Users, Video as VideoIcon } from 'lucide-react';
+import { Activity, BarChart3, Bell, Bot, Code2, Database, DollarSign, FileText, Gauge, GitPullRequestArrow, Heart, IdCard, Inbox, KeyRound, MessageSquare, MonitorSmartphone, Palette, Plug, Puzzle, Rocket, ScrollText, SlidersHorizontal, Type, User, Users, Video as VideoIcon } from 'lucide-react';
 import { createElement } from 'react';
 import { analytics, channels, costs, deployments, health, prompts, prReviews, repos, skills, system, usage } from '@/routes';
 import { index as connections } from '@/routes/connections';
 import { edit as profileEdit } from '@/routes/profile';
-import { agentsMd, claudeAccounts, devices, limits, look, notifications, people, prReview, sshKeys, video } from '@/routes/settings';
+import { agentsMd, claudeAccounts, datasetLogins, devices, limits, look, notifications, people, prReview, sshKeys, video } from '@/routes/settings';
 import { show as automations } from '@/routes/settings/automations';
 import { log as threadLog } from '@/routes/threads';
 
-export type SettingsSlug = 'profile' | 'look' | 'notifications' | 'claude-accounts' | 'devices' | 'ssh-keys' | 'agents-md' | 'prompts' | 'skills' | 'connections' | 'video' | 'repositories' | 'pr-reviews' | 'pr-review' | 'deployments' | 'people' | 'channels' | 'limits' | 'automations' | 'analytics' | 'costs' | 'usage' | 'health' | 'system' | 'thread-log';
+export type SettingsSlug = 'profile' | 'look' | 'notifications' | 'claude-accounts' | 'devices' | 'ssh-keys' | 'agents-md' | 'prompts' | 'skills' | 'connections' | 'video' | 'repositories' | 'pr-reviews' | 'pr-review' | 'deployments' | 'people' | 'channels' | 'limits' | 'dataset-logins' | 'automations' | 'analytics' | 'costs' | 'usage' | 'health' | 'system' | 'thread-log';
 
 const icon = (component: typeof User) => createElement(component, { size: 15 });
 
@@ -230,6 +230,14 @@ export const SETTINGS_SECTIONS: SettingsNavSection[] = [
                 ],
             },
             {
+                slug: 'dataset-logins',
+                href: datasetLogins.url(),
+                label: 'Dataset logins',
+                icon: icon(Database),
+                description: 'What the download commands of datasets sign in with. Yak encrypts each value and never shows it again. Only admins see this page.',
+                keywords: ['data', 'secret', 'password', 'token', 'credentials'],
+            },
+            {
                 slug: 'automations',
                 href: automations.url(),
                 label: 'Automation limits',
@@ -309,7 +317,7 @@ export const SETTINGS_SECTIONS: SettingsNavSection[] = [
 ];
 
 /** Settings pages only admins can open; the list hides them for members. */
-const ADMIN_ONLY_SLUGS = ['people', 'limits', 'pr-review'];
+const ADMIN_ONLY_SLUGS = ['people', 'limits', 'dataset-logins', 'pr-review'];
 
 /** Sections that only admins see on a page that everyone can open. */
 const ADMIN_ONLY_ROWS = ['awake-heading'];
