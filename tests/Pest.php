@@ -395,6 +395,13 @@ function bindConfigSnapshot(ConfigSnapshot $snapshot): void
     });
 }
 
+/** From here on only the stored config answers. A read from GitHub fails the test. */
+function allowOnlyStoredConfig(): void
+{
+    $stored = app(RepositoryConfig::class)->fromStorage(new Repository);
+    test()->mock(RepositoryConfig::class)->shouldReceive('fromStorage')->andReturn($stored);
+}
+
 /**
  * Give the GitHub App a real signing key, an app id and an installation id,
  * so AppService can mint installation tokens against Http::fake().

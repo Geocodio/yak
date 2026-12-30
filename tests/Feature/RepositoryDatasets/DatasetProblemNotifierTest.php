@@ -47,10 +47,10 @@ it('tells each Yak admin once, by direct message and email, with the last output
     dataUpdateNotify('a pause that the output line replaces');
     dataUpdateNotify();
 
-    expect(dataUpdateSlackMessages())->toBe([['channel' => 'UADMIN', 'text' => 'The data of acme/app does not download. Last output: `403 &lt;!channel&gt; rm &amp; [redacted] https://[redacted]@store.example/x`. Sandboxes keep the data they have. Retry on the server with `php artisan yak:dataset-fetch acme-app`.']])
+    expect(dataUpdateSlackMessages())->toBe([['channel' => 'UADMIN', 'text' => 'The data of acme/app does not download. Last output: `403 &lt;!channel&gt; rm &amp; [redacted] https://[redacted]@store.example/x`. Sandboxes keep the data they have. <' . route('repos.settings.show', ['repository' => 'acme-app', 'section' => 'dataset']) . '|Open the dataset in Yak>']])
         ->and($this->dataset->fresh()->admins_notified_at?->toDateTimeString())->toBe(now()->toDateTimeString());
     Mail::assertSent(DatasetProblemMail::class, fn (DatasetProblemMail $mail): bool => $mail->hasTo($this->admin->email)
-        && $mail->repositoryName === 'acme/app' && $mail->repositorySlug === 'acme-app' && $mail->pause === ''
+        && $mail->repositoryName === 'acme/app' && str_ends_with($mail->datasetUrl, '/repos/acme-app/settings/dataset') && $mail->pause === ''
         && $mail->lastLine === '403 <!channel> `rm` & [redacted] https://[redacted]@store.example/x');
     Mail::assertSentCount(1);
 });
@@ -62,7 +62,7 @@ it('says the pause sentence when there is no output, and cuts a long line at 300
 
     dataUpdateNotify($pause);
 
-    expect(dataUpdateSlackMessages()[0]['text'])->toBe("The data of acme/app does not download.{$detail} Sandboxes keep the data they have. Retry on the server with `php artisan yak:dataset-fetch acme-app`.");
+    expect(dataUpdateSlackMessages()[0]['text'])->toBe("The data of acme/app does not download.{$detail} Sandboxes keep the data they have. <" . route('repos.settings.show', ['repository' => 'acme-app', 'section' => 'dataset']) . '|Open the dataset in Yak>');
 })->with([
     'a pause' => ['', 'Disk <full>.', ' Disk &lt;full&gt;.'],
     'nothing to say' => ['', null, ''],

@@ -78,7 +78,7 @@ test.describe('the section navigation', () => {
         await yak.open(general);
 
         await expect(page.getByTestId('section-nav')).toBeVisible();
-        await expect(page.locator('[data-testid^="section-nav-"]')).toHaveCount(8);
+        await expect(page.locator('[data-testid^="section-nav-"]')).toHaveCount(9);
         await expect(page.getByTestId('header-defcon')).toContainText('DEFCON 1 · review only');
 
         await page.getByTestId('section-nav-approvals').click();

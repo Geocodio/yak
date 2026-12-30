@@ -11,6 +11,7 @@ use App\Jobs\Reviews\AskForReviewJob;
 use App\Jobs\Reviews\LinkReviewIssueJob;
 use App\Jobs\Reviews\MergeReviewedPullRequestJob;
 use App\Jobs\Reviews\SubmitReviewJob;
+use App\Jobs\Reviews\UnlinkReviewIssueJob;
 use App\Models\ActionRun;
 use App\Services\Remote\ActionRuns;
 use App\Services\Reviews\ReviewDrafts;
@@ -27,6 +28,8 @@ use Illuminate\Http\Request;
 class ReviewActionController extends Controller
 {
     private const SHA_RULE = ['required', 'string', 'regex:/^[0-9a-f]{7,64}$/i'];
+
+    private const ISSUE_RULE = ['required', 'string', 'regex:/^[A-Z][A-Z0-9]*-\d+$/'];
 
     public function submit(SubmitReviewRequest $request, string $repoSlug, int $number): JsonResponse
     {
@@ -63,9 +66,21 @@ class ReviewActionController extends Controller
     public function linkIssue(Request $request, string $repoSlug, int $number): JsonResponse
     {
         [$user, $repository] = ReviewController::resolve($request, $repoSlug);
-        $identifier = (string) $request->validate(['identifier' => ['required', 'string', 'regex:/^[A-Z][A-Z0-9]*-\d+$/']])['identifier'];
+        $identifier = (string) $request->validate(['identifier' => self::ISSUE_RULE])['identifier'];
 
         $run = ActionRuns::startAndDispatch($user, LinkReviewIssueJob::kindFor($repository->id, $number), $user, fn (ActionRun $run) => LinkReviewIssueJob::dispatch($run->id, $user->id, $repository->id, $number, $identifier));
+
+        return response()->json(ActionRunData::for($run), 202);
+    }
+
+    public function unlinkIssue(Request $request, string $repoSlug, int $number): JsonResponse
+    {
+        [$user, $repository] = ReviewController::resolve($request, $repoSlug);
+        $identifier = (string) $request->validate(['identifier' => self::ISSUE_RULE])['identifier'];
+
+        $run = ActionRuns::startAndDispatch($user, UnlinkReviewIssueJob::kindFor($repository->id, $number), $user, fn (ActionRun $run) => UnlinkReviewIssueJob::dispatch($run->id, $user->id, $repository->id, $number, $identifier), ['identifier' => $identifier]);
+        // A click joins the pending run, which can be the one of another issue.
+        abort_if($run->status === 'pending' && ($run->result['identifier'] ?? $identifier) !== $identifier, 422, 'Yak is still unlinking another issue. Try again in a moment.');
 
         return response()->json(ActionRunData::for($run), 202);
     }
