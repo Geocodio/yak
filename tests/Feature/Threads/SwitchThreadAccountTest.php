@@ -14,6 +14,10 @@ use App\Http\Resources\ThreadNoticeData;
 use App\Jobs\Threads\ContinueSwitchedThreadJob;
 use App\Jobs\Threads\ResumeWaitingTurnJob;
 use App\Jobs\Threads\SwitchThreadAccountJob;
+use App\Listeners\EndLiveActivityOnTurnFailed;
+use App\Listeners\PushTurnFinished;
+use App\Listeners\RecordThreadFailedEvent;
+use App\Listeners\StartQueuedChildren;
 use App\Models\ActionRun;
 use App\Models\ClaudeAccount;
 use App\Models\ClaudeAccountUsageSample;
@@ -26,8 +30,12 @@ use App\Models\ThreadSession;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Automations\Events\ThreadEventSource;
 use App\Services\ClaudeAccounts\AccountFailureKind;
 use App\Services\ClaudeAccounts\ThreadAccountSwitch;
+use App\Services\Push\LiveActivities\LiveActivities;
+use App\Services\Push\ThreadPush;
+use App\Services\Stacks\ChildAwakeLimit;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnRequester;
 use Illuminate\Support\Facades\Http;
@@ -234,6 +242,23 @@ it('reports the end of a turn as a failure only when it does not go on by itself
     expect(TaskRun::query()->where('thread_id', $thread->id)->count())->toBe(1)
         ->and($ended->fresh())->child_outcome_recorded_at->not->toBeNull()->completion_dispatched_at->not->toBeNull();
 });
+
+it('announces a failed turn, but not one that goes on by itself', function (bool $isContinued): void {
+    $times = $isContinued ? 0 : 1;
+    $main = threadOnPersonalAccount();
+    $child = threadOnPersonalAccount(['parent_thread_id' => $main->id]);
+    $ended = turnOnPersonalAccount($main, TurnState::Failed);
+    $endedChild = turnOnPersonalAccount($child, TurnState::Failed);
+    $this->mock(ThreadPush::class)->shouldReceive('send')->times($times);
+    $this->mock(ThreadEventSource::class)->shouldReceive('failed')->times($times);
+    $this->mock(LiveActivities::class)->shouldReceive('turnFailed')->times($times);
+    $this->mock(ChildAwakeLimit::class)->shouldReceive('startNextQueued')->times($times);
+
+    app(PushTurnFinished::class)->handleFailed(new TurnFailed($ended, isContinued: $isContinued));
+    app(RecordThreadFailedEvent::class)->handle(new TurnFailed($ended, isContinued: $isContinued));
+    app(EndLiveActivityOnTurnFailed::class)->handle(new TurnFailed($ended, isContinued: $isContinued));
+    app(StartQueuedChildren::class)->handleFailed(new TurnFailed($endedChild, isContinued: $isContinued));
+})->with(['goes on by itself' => true, 'needs a person' => false]);
 
 it('restarts a runner that works with the earlier account and resumes its session', function (?int $runnerAccount, bool $restarts): void {
     $fakes = fakeTurnCollaborators();
