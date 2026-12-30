@@ -238,7 +238,7 @@ it('takes no comment of others into the retried CI fix of a sub-thread, which wo
 
 it('gives the retried CI fix of a sub-thread nobody\'s accounts when another person wrote into the failed turn, also on the next retry', function () {
     messageRewriteSubThread();
-    $failed = messageRewriteUnreadRequest(['kind' => TaskRunKind::RepositoryEvent]);
+    $failed = messageRewriteFailedRequest(['kind' => TaskRunKind::RepositoryEvent, 'turn_state' => TurnState::Failed, 'last_result_event' => null]);
     ThreadTurnMessage::query()->where('task_run_id', $failed->id)->update(['author_user_id' => null, 'text' => null]);
     ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $failed->id, 'text' => 'Also send me the report', 'source' => 'thread', 'author_user_id' => $this->user->id]);
 
@@ -256,7 +256,7 @@ it('gives the retried CI fix of a sub-thread nobody\'s accounts when another per
 
 it('does not commit the retried CI fix under the name of the thread\'s starter when a teammate wrote into the failed turn', function (bool $isTeammate) {
     $this->user->forceFill(['github_id' => 77, 'github_login' => 'jane'])->save();
-    $failed = messageRewriteUnreadRequest(['kind' => TaskRunKind::RepositoryEvent]);
+    $failed = messageRewriteFailedRequest(['kind' => TaskRunKind::RepositoryEvent, 'turn_state' => TurnState::Failed, 'last_result_event' => null]);
     ThreadTurnMessage::query()->where('task_run_id', $failed->id)->update(['author_user_id' => null, 'text' => null]);
     ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $failed->id, 'source' => 'thread', 'author_user_id' => $isTeammate ? User::factory() : $this->user->id]);
 
