@@ -53,7 +53,7 @@ class DismissYakApprovalJob implements ShouldQueue
                 $repository->github_full_name,
                 (int) $review->pr_number,
                 (int) $review->github_review_id,
-                'New commits since Yak approved. Reviewing again.',
+                'New commits since Yak approved. Checking again.',
             );
         } catch (RequestException $exception) {
             if ($exception->response->status() !== 422) {

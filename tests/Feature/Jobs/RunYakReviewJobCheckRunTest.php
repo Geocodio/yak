@@ -9,8 +9,8 @@ use App\Services\DeepReview\ReviewCheck;
 use App\Support\TaskPageUrl;
 use Tests\Support\ReviewJobWorld;
 
-const REVIEW_RUNNING_LABELS = '**A deep review is running.** It runs because the first review found a problem that blocks the merge. Yak will add a second review with sandbox-checked findings.';
-const REVIEW_RUNNING_PLAIN = '**First pass done. A deeper review is still running** because the first review found a problem that blocks the merge. It checks its findings by running code, so it can take ten minutes or more. Watch the *Yak review* check.';
+const REVIEW_RUNNING_LABELS = '**A deep check is running.** It runs because the first check found a problem that blocks the merge. Yak will add a second comment with findings it tried in the sandbox.';
+const REVIEW_RUNNING_PLAIN = '**First check done. A deep check is still running** because the first check found a problem that blocks the merge. It checks its findings by running code, so it can take ten minutes or more. Watch *Yak check* on this pull request.';
 
 /**
  * Approval is enforced, so the body after the status line carries the policy note.
@@ -35,14 +35,14 @@ it('shows the review as a check and a status line from the start to the deep rev
     $posted = $world->reviews[0][3];
     expect($create)->toHaveCount(1)
         ->and($create[0])->toBe([12345, 'acme/widgets', [
-            'name' => 'Yak review', 'head_sha' => 'abc123', 'status' => 'in_progress',
+            'name' => 'Yak check', 'head_sha' => 'abc123', 'status' => 'in_progress',
             'details_url' => TaskPageUrl::for($world->task),
-            'output' => ['title' => 'Reviewing', 'summary' => 'The first review is running.'],
+            'output' => ['title' => 'Yak is checking it', 'summary' => 'The first check is running.'],
         ]])
         ->and($world->context()['review_check_run_id'])->toBe(8800)
         ->and($updates)->toHaveCount(2)
         ->and([$updates[0][2], $updates[1][2]])->toBe([8800, 8800])
-        ->and($updates[0][3])->toMatchArray(['status' => 'in_progress', 'output' => ['title' => 'First review posted. Deep review running.', 'summary' => 'The first review is posted. The deeper review checks its findings by running code.']])
+        ->and($updates[0][3])->toMatchArray(['name' => 'Yak check', 'status' => 'in_progress', 'output' => ['title' => 'First check posted. Deep check running.', 'summary' => 'The first check is posted. The deeper check tests its findings by running code.']])
         ->and($updates[1][3])->toMatchArray(['status' => 'completed', 'conclusion' => 'neutral'])->toHaveKey('completed_at')
         ->and($updates[1][3]['output']['title'])->toBe('Done · 2 block merge')
         ->and($posted)->toStartWith($running . "\n\n")
@@ -51,8 +51,8 @@ it('shows the review as a check and a status line from the start to the deep rev
         expect($posted)->toBe($running . "\n\n" . $world->review()->deep_review['fast']['body']);
     }
 })->with([
-    'labels' => ['labels', REVIEW_RUNNING_LABELS, '**The deep review is finished.** See the next review.'],
-    'plain' => ['plain', REVIEW_RUNNING_PLAIN, '**First pass.** The deeper review is finished. See the review below.'],
+    'labels' => ['labels', REVIEW_RUNNING_LABELS, '**The deep check is finished.** See the next comment.'],
+    'plain' => ['plain', REVIEW_RUNNING_PLAIN, '**First check.** The deep check is finished. See its result below.'],
 ]);
 
 it('says on the status line and the check that the deep review did not finish', function (string $style, string $line) {
@@ -68,10 +68,10 @@ it('says on the status line and the check that the deep review did not finish', 
         ->and($world->comments)->toHaveCount(1)
         ->and($world->checkUpdates)->toHaveCount(2)
         ->and($last[3])->toMatchArray(['status' => 'completed', 'conclusion' => 'neutral'])
-        ->and($last[3]['output']['title'])->toBe('First review posted. The deep review did not finish.');
+        ->and($last[3]['output']['title'])->toBe('First check posted. The deep check did not finish.');
 })->with([
-    'labels' => ['labels', '**The deep review did not finish.** This review stands alone.'],
-    'plain' => ['plain', '**First pass.** The deeper review did not finish, so this review stands alone.'],
+    'labels' => ['labels', '**The deep check did not finish.** This check stands alone.'],
+    'plain' => ['plain', '**First check.** The deep check did not finish, so this check stands alone.'],
 ]);
 
 it('completes the check right after the first review when no deep review runs', function () {
@@ -119,7 +119,7 @@ it('completes the check once as neutral when the review job fails', function () 
     expect($world->task->fresh()->status)->toBe(TaskStatus::Failed)
         ->and($world->checkUpdates)->toHaveCount(1)
         ->and($world->checkUpdates[0][3])->toMatchArray(['status' => 'completed', 'conclusion' => 'neutral'])
-        ->and($world->checkUpdates[0][3]['output']['title'])->toBe('The review did not finish.');
+        ->and($world->checkUpdates[0][3]['output']['title'])->toBe('Yak could not finish its check');
 });
 
 it('completes a running check when the job fails for good', function () {
@@ -130,7 +130,7 @@ it('completes a running check when the job fails for good', function () {
     expect($world->checkUpdates)->toHaveCount(1)
         ->and($world->checkUpdates[0][2])->toBe(8800)
         ->and($world->checkUpdates[0][3])->toMatchArray(['status' => 'completed', 'conclusion' => 'neutral'])
-        ->and($world->checkUpdates[0][3]['output']['title'])->toBe('The review did not finish.')
+        ->and($world->checkUpdates[0][3]['output']['title'])->toBe('Yak could not finish its check')
         ->and($world->context()['review_check_completed'])->toBeTrue();
 });
 
@@ -168,7 +168,7 @@ it('reviews anyway when GitHub will not show the check', function (int|Throwable
         ->and($world->checkCreates)->toHaveCount(1)
         ->and($world->checkUpdates)->toHaveCount($updates)
         // Without a check the status line does not send the reader to one.
-        ->and(strstr($world->reviews[0][3], "\n\n", true))->toBe($hasCheck ? REVIEW_RUNNING_PLAIN : str_replace(' Watch the *Yak review* check.', '', REVIEW_RUNNING_PLAIN));
+        ->and(strstr($world->reviews[0][3], "\n\n", true))->toBe($hasCheck ? REVIEW_RUNNING_PLAIN : str_replace(' Watch *Yak check* on this pull request.', '', REVIEW_RUNNING_PLAIN));
 })->with([
     'the app may not create checks' => [null, true, 0],
     'creating fails' => [fn () => new RuntimeException('GitHub is down'), true, 0],

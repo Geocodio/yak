@@ -1,9 +1,11 @@
 import { Button, EmptyState, IconButton, Skeleton, Spinner, TextInput, Tooltip, cn } from '@geocodio/console-ui';
+import { Menu as BaseMenu } from '@base-ui/react/menu';
 import { router } from '@inertiajs/react';
-import { ExternalLink, FileText, GitPullRequest, Link2, Maximize2, MessageCircleQuestion, Minimize2 } from 'lucide-react';
+import { Ellipsis, ExternalLink, FileText, GitPullRequest, Link2, Maximize2, MessageCircleQuestion, Minimize2 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Prose } from '@/components/Prose';
 import { JobFailure } from '@/components/async/JobFailure';
+import { PendingAction } from '@/components/async/PendingAction';
 import { YakMarkFace } from '@/components/brand/YakMark';
 import { LabelPill, PointsIcon, PriorityIcon, StateIcon, pointsLabel } from '@/components/start/linear/TicketMarks';
 import { TicketText } from '@/components/start/linear/TicketText';
@@ -12,7 +14,7 @@ import { useLinearAnswer } from '@/components/threads/linear/useLinearAnswer';
 import { useContentEntrance } from '@/lib/useContentEntrance';
 import { PRIORITIES } from '@/lib/linearTickets';
 import { formatAgoLong, formatDay } from '@/lib/format';
-import { linearIssues as searchIssues, linkIssue } from '@/routes/reviews';
+import { linearIssues as searchIssues, linkIssue, unlinkIssue } from '@/routes/reviews';
 import type { ActionRun } from '@/types/async';
 import type { ReviewIssue, ReviewPageProps, YakReviewData } from '@/types/review-page';
 import { AnnotatedText, LostComments } from './AnnotatedText';
@@ -46,7 +48,38 @@ function Description() {
 
 const Fact = ({ icon, children }: { icon?: ReactNode; children: ReactNode }) => <span className="inline-flex items-center gap-1.5 text-[13px] text-muted">{icon}{children}</span>;
 
-function Issue({ issue, onRetry }: { issue: ReviewIssue; onRetry: () => void }) {
+type Unlinking = { start: () => void; isBusy: boolean; isPending: boolean; run: ActionRun | undefined; failure: string | null };
+
+/** Why taking the pull request off the issue in Linear would not remove it from this page. */
+const KEPT_BY: Record<ReviewIssue['origin'], string | null> = {
+    linear: null,
+    text: 'The title, branch or description names this issue. Take it out there to unlink it.',
+    thread: 'The thread of this pull request is linked to this issue. Unlink it there.',
+};
+
+function IssueMenu({ issue, unlinking }: { issue: ReviewIssue; unlinking: Unlinking }) {
+    const keptBy = KEPT_BY[issue.origin];
+
+    return (
+        <BaseMenu.Root>
+            <BaseMenu.Trigger disabled={unlinking.isBusy} aria-label={`More for ${issue.identifier}`} data-testid="review-issue-menu" className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-control text-muted hover:bg-panel-2 hover:text-body disabled:cursor-default disabled:opacity-40 max-sm:size-9">
+                <Ellipsis size={15} aria-hidden />
+            </BaseMenu.Trigger>
+            <BaseMenu.Portal>
+                <BaseMenu.Positioner align="end" sideOffset={4} className="z-50 outline-none">
+                    <BaseMenu.Popup className="ui-floating max-w-[260px] min-w-[140px] rounded-card border border-hair bg-panel p-1 shadow-overlay outline-none">
+                        <BaseMenu.Item disabled={keptBy !== null} onClick={unlinking.start} className="cursor-pointer rounded-control px-2.5 py-1.5 text-[13px] text-body outline-none data-[disabled]:cursor-default data-[disabled]:text-muted data-[highlighted]:bg-panel-2">
+                            Unlink issue
+                            {keptBy !== null && <span className="mt-0.5 block text-[12px] text-muted">{keptBy}</span>}
+                        </BaseMenu.Item>
+                    </BaseMenu.Popup>
+                </BaseMenu.Positioner>
+            </BaseMenu.Portal>
+        </BaseMenu.Root>
+    );
+}
+
+function Issue({ issue, onRetry, unlinking }: { issue: ReviewIssue; onRetry: () => void; unlinking: Unlinking }) {
     const [placeOf] = useState(() => (line: number) => `issue:${issue.identifier}:${line}`);
     const { data } = issue;
     const entrance = useContentEntrance(data === null && issue.state !== 'unreachable');
@@ -66,10 +99,21 @@ function Issue({ issue, onRetry }: { issue: ReviewIssue; onRetry: () => void }) 
             <header className="mb-5 border-b border-hair pb-5">
                 <div className="flex items-start gap-3">
                     <h2 className="m-0 min-w-0 flex-1 text-[19px] leading-snug font-semibold text-balance">{ticket.title}</h2>
+                    <IssueMenu issue={issue} unlinking={unlinking} />
                     <a href={ticket.url} target="_blank" rel="noreferrer" aria-label={`Open ${issue.identifier} in Linear`} className="mt-1 text-muted hover:text-body">
                         <ExternalLink size={15} aria-hidden />
                     </a>
                 </div>
+                {unlinking.isPending && (
+                    <div className="mt-3">
+                        <PendingAction run={unlinking.run?.status === 'pending' ? unlinking.run : { status: 'pending', startedAt: new Date().toISOString(), message: null }} status="Unlinking the issue" />
+                    </div>
+                )}
+                {unlinking.failure !== null && (
+                    <div className="mt-3">
+                        <JobFailure title="The issue is not unlinked" message={unlinking.failure} onRetry={unlinking.start} />
+                    </div>
+                )}
                 <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
                     <Fact icon={<StateIcon state={ticket} isNamed={false} />}>{ticket.stateName}</Fact>
                     {PRIORITIES[ticket.priority] !== undefined && <Fact icon={<PriorityIcon priority={ticket.priority} isNamed={false} />}>{PRIORITIES[ticket.priority]}</Fact>}
@@ -123,11 +167,11 @@ function YakReview({ review }: { review: YakReviewData }) {
 
     return (
         <div data-testid="review-yak">
-            <h2 className="m-0 text-[17px] font-semibold">Yak&apos;s review</h2>
+            <h2 className="m-0 text-[17px] font-semibold">Yak&apos;s findings</h2>
             <p className="m-0 mt-1 mb-4 text-[12.5px] text-muted">
                 {review.submittedAt !== null && `${formatAgoLong(review.submittedAt)}. `}
                 {review.sha !== null && review.sha !== headSha && 'There are newer commits. '}
-                <a href={review.url} className="text-accent-text hover:underline">Open the whole review</a>
+                <a href={review.url} className="text-accent-text hover:underline">Open the whole check</a>
             </p>
             {groups[0].findings.length === 0 && <p className="text-[13px] text-muted">Yak found nothing that is still open.</p>}
             {groups.map(({ label, findings }) => findings.length > 0 && (
@@ -211,8 +255,28 @@ export function TextSkeleton({ label }: { label: string }) {
 }
 
 /** The tabs of the left side in their order. */
-export function useAboutTabs({ issues, yakReview, actionRuns, questionCount }: Pick<ReviewPageProps, 'issues' | 'yakReview' | 'actionRuns'> & { questionCount: number }): AboutTab[] {
+export function useAboutTabs({ issues, yakReview, actionRuns, questionCount, address, onTab }: Pick<ReviewPageProps, 'issues' | 'yakReview' | 'actionRuns'> & Pick<PaneProps, 'onTab'> & { questionCount: number; address: { repoSlug: string; number: number } }): AboutTab[] {
     const retry = () => router.reload({ data: { retry: 1 }, only: ['issues'], preserveUrl: true });
+    // Kept here and not in the tab, so it stays when the person looks at another tab.
+    const [unlinkedIssue, setUnlinkedIssue] = useState<string | null>(null);
+    const unlink = useFollowedRun(actionRuns['unlink-issue']);
+    // Also a run of before a reload, or of another tab.
+    const pendingRun = actionRuns['unlink-issue']?.status === 'pending' ? actionRuns['unlink-issue'] : null;
+    const unlinkingOf = (identifier: string): Unlinking => {
+        const isThis = unlinkedIssue === identifier;
+
+        return {
+            start: () => {
+                onTab(identifier);
+                setUnlinkedIssue(identifier);
+                unlink.start(unlinkIssue(address), { identifier });
+            },
+            isBusy: unlink.isPending || pendingRun !== null,
+            isPending: (isThis && unlink.isPending) || pendingRun?.result?.identifier === identifier,
+            run: actionRuns['unlink-issue'],
+            failure: isThis ? unlink.failure : null,
+        };
+    };
 
     return [
         { key: 'pr', icon: <GitPullRequest size={15} aria-hidden />, label: 'PR description', content: <Description /> },
@@ -220,10 +284,10 @@ export function useAboutTabs({ issues, yakReview, actionRuns, questionCount }: P
             key: issue.identifier,
             icon: issue.data === null ? <FileText size={15} aria-hidden /> : <StateIcon state={issue.data.ticket} isNamed={false} />,
             label: issue.identifier,
-            content: <Issue key={issue.identifier} issue={issue} onRetry={retry} />,
+            content: <Issue key={issue.identifier} issue={issue} onRetry={retry} unlinking={unlinkingOf(issue.identifier)} />,
         })),
         ...(issues.items.length === 0 && issues.canLink ? [{ key: 'link', icon: <Link2 size={15} aria-hidden />, label: 'Link issue', content: <LinkIssue run={actionRuns['link-issue']} /> }] : []),
-        ...(yakReview === null ? [] : [{ key: 'yak', icon: <YakMarkFace className="size-[18px]" />, label: "Yak's review", count: yakReview.findings.filter(({ isOpen }) => isOpen).length, content: <YakReview review={yakReview} /> }]),
+        ...(yakReview === null ? [] : [{ key: 'yak', icon: <YakMarkFace className="size-[18px]" />, label: "Yak's findings", count: yakReview.findings.filter(({ isOpen }) => isOpen).length, content: <YakReview review={yakReview} /> }]),
         { key: 'questions', icon: <MessageCircleQuestion size={15} aria-hidden />, label: 'Questions', count: questionCount, countWord: 'asked', content: <QuestionsList /> },
     ];
 }
@@ -241,9 +305,9 @@ type PaneProps = {
 /** What was asked and what was made: the description, the issues and Yak's review. */
 export function AboutPane({ tabs, tab, onTab, isFull, onFull, footer }: PaneProps) {
     const { isPhone } = useReview();
-    const current = tabs.find(({ key }) => key === tab) ?? tabs[0];
+    const current = tabs.find(({ key }) => key === tab) ?? tabs.find(({ key }) => !['pr', 'yak', 'questions'].includes(key)) ?? tabs[0];
 
-    // A tab that goes, such as "Link issue" after the link, gives its place to the first issue.
+    // A tab can go: "Link issue" after the link, or an issue after the unlink. The first issue, or "Link issue", takes its place.
     useEffect(() => {
         if (current.key !== tab) {
             onTab(current.key);

@@ -1,9 +1,9 @@
 import { Checkbox, Combobox, Field, Select, TextInput, Textarea, Toggle, cn } from '@geocodio/console-ui';
 import { ChevronDown, Loader2, Lock, X } from 'lucide-react';
+import { Fold } from '@/components/Fold';
 import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
 import { formatAgo } from '@/lib/format';
 import type { AddableRepository, RepositoryOptions, SentryProjectOption } from '@/types/repositories';
-import { Fold } from '@/components/Fold';
 
 /** What the person has chosen for one selected repository. */
 export type RowChoice = {
@@ -62,7 +62,7 @@ export function AddRepositoryRow({ repository, choice, errors, options, sentryPr
                 <span className="hidden text-[12px] text-muted sm:block">
                     {isSelected && (choice.isDetectingCi ? <span className="inline-flex items-center gap-1"><Loader2 size={11} className="animate-spin" aria-hidden /> Detecting…</span> : ciLabel)}
                 </span>
-                <span className="hidden sm:block">{isSelected && <Toggle label={`Review PRs on ${repository.name}`} checked={choice.review} onCheckedChange={(review) => onChange({ review })} />}</span>
+                <span className="hidden sm:block">{isSelected && <Toggle label={`Check PRs on ${repository.name}`} checked={choice.review} onCheckedChange={(review) => onChange({ review })} />}</span>
                 {isSelected ? (
                     <button type="button" aria-label={isOpen ? `Hide details of ${repository.name}` : `Show details of ${repository.name}`} aria-expanded={isOpen} onClick={() => onChange({ isExpanded: !choice.isExpanded })} className="flex size-7 items-center justify-center rounded text-muted hover:bg-panel-2" data-testid={`expand-${repository.fullName}`}>
                         <ChevronDown size={14} className={cn('transition-[rotate] duration-150 motion-reduce:transition-none', isOpen && 'rotate-180')} aria-hidden />
@@ -83,8 +83,8 @@ export function AddRepositoryRow({ repository, choice, errors, options, sentryPr
             <Fold isOpen={isOpen}>
                 {isOpen && (
                     <div className="mx-4 mb-3 grid grid-cols-1 gap-4 rounded-card border border-hair bg-panel p-4 sm:grid-cols-2" data-testid={`details-${repository.fullName}`}>
-                        <Field label="Review pull requests" className="sm:hidden">
-                            <Toggle label={`Review PRs on ${repository.name}`} checked={choice.review} onCheckedChange={(review) => onChange({ review })} />
+                        <Field label="Check pull requests" className="sm:hidden">
+                            <Toggle label={`Check PRs on ${repository.name}`} checked={choice.review} onCheckedChange={(review) => onChange({ review })} />
                         </Field>
                         <Field label="Display name">
                             <TextInput value={choice.name} onChange={(event) => onChange({ name: event.target.value })} />

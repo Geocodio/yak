@@ -38,16 +38,16 @@ beforeEach(function (): void {
 
 it('posts the request as the person\'s message with its chip, and a second press joins the running turn', function (): void {
     $this->mock(ThreadMessageSender::class, function ($mock): void {
-        $mock->shouldReceive('send')->once()->withArgs(fn (Thread $thread, $user, ThreadMessageInput $input): bool => $input->text === 'Address the review feedback on #214' && $input->intent === ReviewAddressFlow::INTENT_ADDRESS && $user->is($this->jane))
+        $mock->shouldReceive('send')->once()->withArgs(fn (Thread $thread, $user, ThreadMessageInput $input): bool => $input->text === 'Address the feedback on #214' && $input->intent === ReviewAddressFlow::INTENT_ADDRESS && $user->is($this->jane))
             ->andReturn(new ThreadMessageResult('sent', 'u', null));
     });
 
     $this->actingAs($this->jane)->post(route('threads.reviews.address', $this->thread), ['number' => 214])->assertSessionHas('success');
 
     $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'running']);
-    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => '3f0c1c52-6f0e-4b1c-9a53-0c8f5a1d2101', 'kind' => TurnMessageKind::Prompt, 'state' => 'sent', 'text' => 'Address the review feedback on #214', 'intent' => ReviewAddressFlow::INTENT_ADDRESS]);
+    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => '3f0c1c52-6f0e-4b1c-9a53-0c8f5a1d2101', 'kind' => TurnMessageKind::Prompt, 'state' => 'sent', 'text' => 'Address the feedback on #214', 'intent' => ReviewAddressFlow::INTENT_ADDRESS]);
 
-    $this->actingAs($this->jane)->post(route('threads.reviews.address', $this->thread), ['number' => 214])->assertSessionHas('success', 'Yak is already addressing the review feedback.');
+    $this->actingAs($this->jane)->post(route('threads.reviews.address', $this->thread), ['number' => 214])->assertSessionHas('success', 'Yak is already fixing the feedback.');
 });
 
 it('leaves a guest thread read-only and refuses a pull request the thread does not hold', function (): void {
@@ -55,7 +55,7 @@ it('leaves a guest thread read-only and refuses a pull request the thread does n
     YakTask::factory()->create(['thread_id' => $guest->id, 'repo' => 'acme/app', 'pr_url' => 'https://github.com/acme/app/pull/214', 'targets_external_pr' => true]);
     addressPullRequest($guest, 214);
 
-    $this->actingAs($this->jane)->post(route('threads.reviews.address', $guest), ['number' => 214])->assertSessionHas('error', 'This thread does not hold #214, so it cannot address its review.');
+    $this->actingAs($this->jane)->post(route('threads.reviews.address', $guest), ['number' => 214])->assertSessionHas('error', 'This thread does not hold #214, so it cannot address its feedback.');
     $this->actingAs($this->jane)->post(route('threads.reviews.address', $this->thread), ['number' => 999])->assertSessionHas('error');
 
     expect(ThreadReviewsData::for($guest, $this->jane)['address']['pullRequests'][0]['canAddress'])->toBeFalse();
@@ -77,7 +77,7 @@ it('covers the pull requests of sub-threads from the main thread, and leaves the
 
     expect(app(YakToolRouter::class)->handle($this->thread, new YakToolCall('c2', 'request_follow_up_review', ['pr' => 128]))->content)->toContain('A sub-thread holds #128');
 
-    $this->mock(ThreadMessageSender::class, fn ($mock) => $mock->shouldReceive('send')->once()->withArgs(fn ($thread, $user, ThreadMessageInput $input): bool => $input->text === 'Address the review feedback on #214 and #128')->andReturn(new ThreadMessageResult('sent', 'u', null)));
+    $this->mock(ThreadMessageSender::class, fn ($mock) => $mock->shouldReceive('send')->once()->withArgs(fn ($thread, $user, ThreadMessageInput $input): bool => $input->text === 'Address the feedback on #214 and #128')->andReturn(new ThreadMessageResult('sent', 'u', null)));
     ThreadTurns::activeTurn($this->thread)?->update(['turn_state' => 'completed']);
     $this->actingAs($this->jane)->post(route('threads.reviews.address', $this->thread))->assertSessionHas('success');
 });
@@ -102,7 +102,7 @@ it('lets late deep review results join the running plan and withdraws their ques
 
     expect(ReviewAddressItem::query()->where('item_key', "finding:{$withdrawn->id}")->value('status'))->toBe('withdrawn')
         ->and(ReviewAddressItem::query()->where('item_key', "finding:{$added->id}")->value('status'))->toBe('queued')
-        ->and(app(ReviewQuestionCards::class)->open($this->thread)->steps[0]['removedReason'])->toBe('Deep review withdrew this finding.')
+        ->and(app(ReviewQuestionCards::class)->open($this->thread)->steps[0]['removedReason'])->toBe('Deep check withdrew this finding.')
         ->and($steered[0])->toContain("New on the plan: finding:{$added->id}")
         ->and($steered[0])->toContain("Off the plan, do not work on them: finding:{$withdrawn->id}");
 });
@@ -142,24 +142,24 @@ it('offers a thread to a pull request no thread holds, and opens the one that do
     expect(PullRequestThreadHoldData::for('acme/app', 214, $this->jane))->toMatchArray(['isHeld' => true, 'threadUrl' => route('threads.show', $this->thread->public_id)]);
     expect(PullRequestThreadHoldData::for('acme/app', 77, $this->jane))->toBe(['isHeld' => false, 'threadUrl' => null, 'startUrl' => route('threads.new', ['address' => 'acme/app#77'])]);
 
-    YakTask::query()->whereKey($this->review->yak_task_id)->update(['branch_name' => 'feature/usage-export', 'description' => 'Review PR #214: Export usage as CSV']);
+    YakTask::query()->whereKey($this->review->yak_task_id)->update(['branch_name' => 'feature/usage-export', 'description' => 'Check PR #214: Export usage as CSV']);
     $this->actingAs($this->jane);
 
     expect(PullRequestThreadHoldData::start('acme/app#214'))->toBe([
         'work' => ['repo' => 'acme/app', 'branch' => 'feature/usage-export', 'pullRequest' => ['number' => 214, 'title' => 'Export usage as CSV'], 'thread' => null],
-        'text' => 'Address the review feedback on #214',
+        'text' => 'Address the feedback on #214',
     ]);
 
     $this->withoutVite()->get('/pr-reviews/for/acme/app/214')->assertInertia(fn (Assert $page) => $page->where('threadHold.isHeld', true));
-    $this->withoutVite()->get(route('threads.new', ['address' => 'acme/app#214']))->assertInertia(fn (Assert $page) => $page->where('addressStart.text', 'Address the review feedback on #214'));
+    $this->withoutVite()->get(route('threads.new', ['address' => 'acme/app#214']))->assertInertia(fn (Assert $page) => $page->where('addressStart.text', 'Address the feedback on #214'));
 });
 
 it('fills in the request for a repository whose slug has no owner part', function (): void {
     $review = addressReview(9, repo: 'app');
-    YakTask::query()->whereKey($review->yak_task_id)->update(['branch_name' => 'feature/x', 'description' => 'Review PR #9: Fix it']);
+    YakTask::query()->whereKey($review->yak_task_id)->update(['branch_name' => 'feature/x', 'description' => 'Check PR #9: Fix it']);
     $this->actingAs($this->jane);
 
-    expect(PullRequestThreadHoldData::start('app#9'))->toMatchArray(['text' => 'Address the review feedback on #9'])
+    expect(PullRequestThreadHoldData::start('app#9'))->toMatchArray(['text' => 'Address the feedback on #9'])
         ->and(PullRequestThreadHoldData::start('app#9')['work']['repo'] ?? null)->toBe('app');
 });
 

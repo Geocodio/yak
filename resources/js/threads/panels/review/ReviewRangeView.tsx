@@ -51,7 +51,7 @@ function Commits({ commits }: { commits: ReviewRange['commits'] }) {
     const [isOpen, setIsOpen] = useState(false);
 
     return (
-        <section className="rounded-card border border-hair bg-panel" aria-label="Commits since the review" data-testid="range-commits">
+        <section className="rounded-card border border-hair bg-panel" aria-label="Commits since the check" data-testid="range-commits">
             <ul className="m-0 flex list-none flex-col divide-y divide-hair p-0">
                 {commits.slice(0, SHOWN_COMMITS).map(commitRow)}
             </ul>
@@ -97,7 +97,7 @@ function TouchesBox({ findings, range, onOpen }: { findings: ReviewFindingDetail
                     {untouchedCount} other open {untouchedCount === 1 ? 'finding is' : 'findings are'} in files these commits don't touch.
                 </p>
             )}
-            <p className="m-0 border-t border-hair px-3 py-2 text-[11.5px] text-muted">A guess from the changed lines. The next review confirms which findings are fixed.</p>
+            <p className="m-0 border-t border-hair px-3 py-2 text-[11.5px] text-muted">A guess from the changed lines. The next check confirms which findings are fixed.</p>
         </section>
     );
 }
@@ -142,7 +142,7 @@ export function ReviewRangeView({ thread, pullRequest, isNarrow, onBack }: Props
                     Back to changes
                 </Button>
                 <h2 className="m-0 text-[13px] font-medium text-body" data-testid="range-title">
-                    Changes since Yak's review
+                    Changes since Yak's check
                     {range !== null && (
                         <span className="font-normal text-muted">
                             {' '}
@@ -179,7 +179,7 @@ export function ReviewRangeView({ thread, pullRequest, isNarrow, onBack }: Props
                         </div>
                     )}
                     {fetched !== null && fetched.state !== 'loading' && fetched.state !== 'unreachable' && range === null && (
-                        <p className="text-[13px] text-muted" data-testid="range-none">No commits were pushed since Yak's review.</p>
+                        <p className="text-[13px] text-muted" data-testid="range-none">No commits were pushed since Yak's check.</p>
                     )}
                     {range !== null && fetched?.state === 'unreachable' && (
                         <p className="m-0 flex items-center gap-1.5 text-[11.5px] text-muted" data-testid="range-stale">

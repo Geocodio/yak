@@ -362,11 +362,11 @@ class ThreadReviews
                 && $finding->resolution_status !== 'withdrawn');
 
             if ($needsDeep) {
-                $reasons['deep_review'] = 'A deep review was called for.';
+                $reasons['deep_review'] = 'A deep check was called for.';
             }
 
             if ($hasMustFix) {
-                $reasons['must_fix'] = 'A review raised a must-fix finding.';
+                $reasons['must_fix'] = 'A check raised a must-fix finding.';
             }
 
             if ($risk === 'high') {

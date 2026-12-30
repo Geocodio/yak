@@ -91,7 +91,7 @@ class TimeoutAwaitingCiCommand extends Command
             $greenHeadSha = $isCiStillPending ? null : $this->greenHeadSha($task);
 
             if ($greenHeadSha !== null) {
-                TaskLogger::info($task, 'CI timeout reached but every check on the branch passed, opening the pull request', ['head_sha' => $greenHeadSha]);
+                TaskLogger::info($task, 'CI timeout reached but all CI on the branch passed, opening the pull request', ['head_sha' => $greenHeadSha]);
 
                 ProcessCIResultJob::dispatch($task, passed: true, commitSha: $greenHeadSha);
 
@@ -154,7 +154,7 @@ class TimeoutAwaitingCiCommand extends Command
             // The wait ends with the stop. A retry that waits for CI again would otherwise count as overdue at once.
             $task->update(['status' => TaskStatus::Failed, 'completed_at' => now(), 'waiting_on_default_branch_at' => null, 'default_branch_wait_checks' => null]);
 
-            TaskLogger::warning($task, $isForFix ? 'Task failed -- the fix in another thread did not merge in time' : 'Task failed -- the default branch kept failing the same checks', ['checks' => $checks]);
+            TaskLogger::warning($task, $isForFix ? 'Task failed -- the fix in another thread did not merge in time' : 'Task failed -- the default branch kept failing the same CI', ['checks' => $checks]);
 
             StopNotifier::notify($task, $isForFix ? TaskStop::waitedOnFix(DefaultBranchCi::WAIT_LIMIT_HOURS, $checks) : TaskStop::waitedOnDefaultBranch(DefaultBranchCi::WAIT_LIMIT_HOURS, $checks));
 

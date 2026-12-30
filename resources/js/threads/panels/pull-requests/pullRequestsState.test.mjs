@@ -11,7 +11,7 @@ test('moves a row one step and stops at the ends', () => {
 });
 
 test('labels checks and durations', () => {
-    assert.equal(checksLabel(2, 3), '2 of 3 checks');
+    assert.equal(checksLabel(2, 3), '2 of 3 CI jobs');
     assert.equal(checksLabel(0, 0), null);
     assert.equal(durationLabel(160), '2m 40s');
     assert.equal(durationLabel(28), '28s');

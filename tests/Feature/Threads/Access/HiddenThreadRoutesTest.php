@@ -39,7 +39,7 @@ const ACCESS_SWEEP_CHUNK = 8;
 const ACCESS_SWEEP_LOOKS_UP_FIRST = ['threads.terminal-sessions.store', 'pr-reviews.for-pr', 'deployments.auth-bounce'];
 
 /** @var array<string, int> routes that refuse with another status than a missing thread once the lookup finds a hidden one */
-const ACCESS_SWEEP_LOOKUP_IS_THE_CHECK = ['threads.show' => 403, 'threads.pull-requests.mark-reviewed' => 403];
+const ACCESS_SWEEP_LOOKUP_IS_THE_CHECK = ['threads.show' => 403];
 
 beforeEach(function (): void {
     $this->withoutVite();
@@ -101,8 +101,9 @@ it('puts every route in exactly one chunk', function (): void {
 it('answers a stranger on a hidden thread exactly like a missing id', function (array $names): void {
     $world = VisibilityWorld::build();
     $probes = VisibilityRoutes::probes($world);
+    // The PR number goes before the row ids: an id of 7 would otherwise split 77.
     $normalise = fn (?string $text): string => str_replace(
-        [(string) $world->missingId, 'zzzzzzzz', $world->thread->public_id, $world->child->public_id, $world->task->public_id, $world->deployment->public_id, (string) $world->thread->id, (string) $world->task->id, (string) $world->deployment->id, (string) $world->attachment->id, (string) $world->prReview->pr_number, urlencode(VisibilityWorld::HOSTNAME), 'missing-preview.test', VisibilityWorld::HOSTNAME],
+        [(string) $world->missingId, 'zzzzzzzz', $world->thread->public_id, $world->child->public_id, $world->task->public_id, $world->deployment->public_id, (string) $world->prReview->pr_number, (string) $world->thread->id, (string) $world->task->id, (string) $world->deployment->id, (string) $world->attachment->id, urlencode(VisibilityWorld::HOSTNAME), 'missing-preview.test', VisibilityWorld::HOSTNAME],
         '#',
         (string) $text,
     );

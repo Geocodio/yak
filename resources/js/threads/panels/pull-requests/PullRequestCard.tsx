@@ -83,7 +83,7 @@ export function PullRequestCard({ row, position, isFirst, isLast, canDrive, isBu
                 {badge !== null && (
                     <div className="border-t border-hair">
                         <div className="flex items-center gap-2 px-3 py-2">
-                            <button type="button" aria-expanded={isExpanded} aria-label="Show checks" disabled={!hasChecks} onClick={() => setIsExpanded((value) => !value)} className="cursor-pointer disabled:cursor-default" data-testid={`ci-toggle-${testKey}`}>
+                            <button type="button" aria-expanded={isExpanded} aria-label="Show CI jobs" disabled={!hasChecks} onClick={() => setIsExpanded((value) => !value)} className="cursor-pointer disabled:cursor-default" data-testid={`ci-toggle-${testKey}`}>
                                 <ChevronRight size={12} aria-hidden className={cn('transition-[rotate] duration-150 motion-reduce:transition-none', isExpanded && 'rotate-90')} />
                             </button>
                             <Badge tone={badge.tone}>{badge.label}</Badge>

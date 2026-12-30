@@ -6,7 +6,7 @@ import { coverUntilText, usageSummary } from '@/pages/UsageLimits/usageLimits';
 import { store } from '@/routes/usage/cover';
 import type { UsageAccount } from '@/types/usageLimits';
 
-/** Lends one of the person's own accounts to a shared account at its limit: its reviews run there until the reset. */
+/** Lends one of the person's own accounts to a shared account at its limit: its Yak checks run there until the reset. */
 export function CoverDialog({ shared, until, options, now, open, onOpenChange }: { shared: UsageAccount; until: string; options: UsageAccount[]; now: number; open: boolean; onOpenChange: (open: boolean) => void }) {
     const form = useForm({ account_id: options[0]?.id ?? 0 });
     const untilText = coverUntilText(until, now);
@@ -37,7 +37,7 @@ export function CoverDialog({ shared, until, options, now, open, onOpenChange }:
             }
         >
             <div className="flex flex-col gap-3.5">
-                <p className="m-0 text-[13px] leading-normal text-muted">Reviews on {shared.name} run on the account you pick until its limit resets. Threads keep waiting for the reset.</p>
+                <p className="m-0 text-[13px] leading-normal text-muted">Yak checks on {shared.name} run on the account you pick until its limit resets. Threads keep waiting for the reset.</p>
                 <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
                     <legend className="sr-only">Account</legend>
                     {options.map((option) => {

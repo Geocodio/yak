@@ -50,7 +50,7 @@ it('fails tasks when CI reported but timed out', function () {
     expect($stuck->status)->toBe(TaskStatus::Failed)
         ->and($stuck->error_log)->toStartWith(TimeoutAwaitingCiCommand::TIMEOUT_ERROR_PREFIX)
         ->and($stuck->stop_kind)->toBe(StopKind::YakStopped)
-        ->and($stuck->stop_summary)->toBe("The automated checks on Yak's change didn't report back within 30 minutes, so Yak stopped waiting.");
+        ->and($stuck->stop_summary)->toBe("CI on Yak's change didn't report back within 30 minutes, so Yak stopped waiting.");
 
     Queue::assertPushed(SendNotificationJob::class, 1);
     Queue::assertNotPushed(ProcessCIResultJob::class);

@@ -145,7 +145,7 @@ test('a task parked past the wait limit is failed with a clear stop', function (
     $task = $this->task->fresh();
     expect($task->status)->toBe(TaskStatus::Failed)
         ->and($task->stop_kind)->toBe(StopKind::YakStopped)
-        ->and($task->stop_summary)->toContain('default branch kept failing the same checks')
+        ->and($task->stop_summary)->toContain('default branch kept failing the same CI')
         ->and($task->stop_summary)->toContain('Security Audit');
 });
 

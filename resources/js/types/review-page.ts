@@ -64,7 +64,8 @@ export type ReviewIssueText = {
     comments: { author: string; html: string; createdAt: string }[];
 };
 
-export type ReviewIssue = { identifier: string; state: Fetched<unknown>['state']; data: ReviewIssueText | null };
+/** `origin` is what links it: a thread, the text of the pull request, or only Linear. */
+export type ReviewIssue = { identifier: string; origin: 'thread' | 'text' | 'linear'; state: Fetched<unknown>['state']; data: ReviewIssueText | null };
 
 export type YakFinding = Pick<ReviewFindingDetail, 'id' | 'severity' | 'isQuestion' | 'file' | 'line' | 'startLine' | 'change'> & { isOpen: boolean; /** The commit whose lines it counts. */ sha: string | null; restHtml: string; title: string; titleHtml: string };
 
@@ -88,7 +89,7 @@ export type ReviewPageProps = {
     reviewers: PossibleReviewer[];
     next: { title: string; repo: string; number: number; url: string } | null;
     threadUrl: string | null;
-    actionRuns: Partial<Record<'submit' | 'ask' | 'merge' | 'link-issue', ActionRun>>;
+    actionRuns: Partial<Record<'submit' | 'ask' | 'merge' | 'link-issue' | 'unlink-issue', ActionRun>>;
 };
 
 /** A file of the change as GitHub lists it. Without a patch it is binary, or too large for GitHub. */

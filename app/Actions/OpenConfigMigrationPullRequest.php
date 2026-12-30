@@ -19,7 +19,7 @@ class OpenConfigMigrationPullRequest
     public const TITLE = 'Move Yak settings into .yak/';
 
     private const FILE_SOURCES = [
-        '.yak/config.yml' => 'Description, CI system, public site URL, PR review settings',
+        '.yak/config.yml' => 'Description, CI system, public site URL, Yak check settings',
         '.yak/preview.yml' => 'Branch deployment manifest',
         '.yak/AGENTS.md' => 'Agent instructions',
     ];

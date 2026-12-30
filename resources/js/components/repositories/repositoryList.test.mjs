@@ -10,7 +10,7 @@ const shown = ({ picks = {}, levels = [], sort = 'active' } = {}) => arrangeRepo
 test('values of one filter add up, and two filters both have to fit', () => {
     assert.deepEqual(shown({ picks: { setup: ['Failed'], status: [] } }), ['docs']);
     assert.deepEqual(shown({ picks: { ci: ['Drone', 'GitHub Actions'] } }), ['site', 'app', 'docs', 'legacy']);
-    assert.deepEqual(shown({ picks: { ci: ['GitHub Actions'], review: ['Review on'] } }), ['site', 'docs']);
+    assert.deepEqual(shown({ picks: { ci: ['GitHub Actions'], review: ['Yak checks on'] } }), ['site', 'docs']);
 });
 
 test('each order sorts as it says, and Active first keeps the order of the server', () => {

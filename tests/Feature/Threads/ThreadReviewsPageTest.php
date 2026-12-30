@@ -364,7 +364,7 @@ it('does not bump the page for a review of a pull request no thread holds', func
     expect((int) DB::table('threads')->where('id', $this->thread->id)->value('page_revision'))->toBe($before);
 });
 
-it('says Yak is reviewing in the pull request panel while a review is queued, running or in its deep pass', function (string $state) {
+it('says Yak is checking in the pull request panel while a review is queued, running or in its deep pass', function (string $state) {
     match ($state) {
         'queued' => reviewsPageTask(['status' => TaskStatus::Pending]),
         'reviewing' => reviewsPageTask(['status' => TaskStatus::Running]),

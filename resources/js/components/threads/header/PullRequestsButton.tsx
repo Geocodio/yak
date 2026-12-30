@@ -16,6 +16,7 @@ import { address as addressReview } from '@/routes/threads/reviews';
 import { prefetchJson } from '@/threads/panels/useJson';
 import { usePullRequestFlow } from '@/components/threads/header/merge/PullRequestFlow';
 import { MenuLine, SeveralPullRequestsList } from '@/components/threads/header/merge/PullRequestMenu';
+import { ReviewPageLink } from '@/components/threads/header/merge/ReviewPageLink';
 import type { BoardRow, PullRequestLink } from '@/types/redesign';
 import { ReviewStatusChip } from '@/threads/panels/review/ReviewStatusParts';
 import type { ReviewStatus } from '@/threads/reviewStatus';
@@ -64,7 +65,12 @@ function PullRequestLinkLine({ pullRequest, href, isThread = false, position, sh
         </>
     );
 
-    return <li>{isThread ? <Link href={href} className={className} data-testid={testId}>{content}</Link> : <a href={href} target="_blank" rel="noreferrer" className={className} data-testid={testId}>{content}</a>}</li>;
+    return (
+        <li className="flex items-center gap-1 [&>:first-child]:min-w-0 [&>:first-child]:flex-1">
+            {isThread ? <Link href={href} className={className} data-testid={testId}>{content}</Link> : <a href={href} target="_blank" rel="noreferrer" className={className} data-testid={testId}>{content}</a>}
+            {pullRequest.state !== 'closed' && <ReviewPageLink url={pullRequest.url} label="Review" size="sm" className="max-lg:h-11" />}
+        </li>
+    );
 }
 
 type DetailsProps = { pullRequests: PullRequestLink[]; /** The sub-thread that a pull request belongs to. */ threadIdOf: (url: string) => string | null; /** Addressing review feedback. */ address?: ReviewAddress; withoutPullRequest: Pick<BoardRow, 'key' | 'threadId' | 'name' | 'state' | 'stateText'>[]; /** What draws the heading, which names the popover or the sheet around this. */ Title: ElementType<{ className?: string; children?: ReactNode }> };
@@ -158,7 +164,7 @@ export function PullRequestsDetails({ pullRequests, threadIdOf, withoutPullReque
                         testId="address-review-feedback"
                         trailing={<span className="tnum text-[11.5px] text-muted">{addressable} {addressable === 1 ? 'item' : 'items'}</span>}
                     >
-                        Address review feedback
+                        Address feedback
                     </MenuLine>
                 </div>
             )}

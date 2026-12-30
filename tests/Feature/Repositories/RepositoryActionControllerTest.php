@@ -150,13 +150,13 @@ test('review open prs says what happened for each case', function (array $pulls,
     $run = ActionRun::where('kind', 'review-open-prs')->firstOrFail();
     expect($run->status)->toBe('done')
         ->and($run->result['message'])->toBe($message)
-        ->and($run->result['link'])->toBe($hasLink ? ['label' => 'See reviews in progress', 'href' => route('pr-reviews', ['repo' => 'acme/planner'])] : null);
+        ->and($run->result['link'])->toBe($hasLink ? ['label' => 'See checks in progress', 'href' => route('pr-reviews', ['repo' => 'acme/planner'])] : null);
 })->with([
-    'only already reviewing' => [[['number' => 1]], [1], '1 open PR is already being reviewed. Nothing new to queue.', true],
-    'several already reviewing' => [[['number' => 1], ['number' => 2]], [1, 2], '2 open PRs are already being reviewed. Nothing new to queue.', true],
-    'queued and already reviewing' => [[['number' => 1], ['number' => 2], ['number' => 3], ['number' => 4]], [4], 'Queued reviews for 3 open PRs. 1 more is already being reviewed.', true],
-    'queued only' => [[['number' => 1], ['number' => 2], ['number' => 3]], [], 'Queued reviews for 3 open PRs.', true],
-    'one queued' => [[['number' => 1]], [], 'Queued a review for 1 open PR.', true],
-    'nothing reviewable' => [[['number' => 1, 'draft' => true], ['number' => 2, 'author' => 'yak-bot[bot]']], [], 'No PRs to review. 2 open PRs are drafts, forks or opened by Yak.', false],
+    'only already reviewing' => [[['number' => 1]], [1], '1 open PR is already being checked. Nothing new to queue.', true],
+    'several already reviewing' => [[['number' => 1], ['number' => 2]], [1, 2], '2 open PRs are already being checked. Nothing new to queue.', true],
+    'queued and already reviewing' => [[['number' => 1], ['number' => 2], ['number' => 3], ['number' => 4]], [4], 'Queued checks for 3 open PRs. 1 more is already being checked.', true],
+    'queued only' => [[['number' => 1], ['number' => 2], ['number' => 3]], [], 'Queued checks for 3 open PRs.', true],
+    'one queued' => [[['number' => 1]], [], 'Queued a check for 1 open PR.', true],
+    'nothing reviewable' => [[['number' => 1, 'draft' => true], ['number' => 2, 'author' => 'yak-bot[bot]']], [], 'No PRs to check. 2 open PRs are drafts, forks or opened by Yak.', false],
     'no open prs' => [[], [], 'Acme/planner has no open pull requests.', false],
 ]);
