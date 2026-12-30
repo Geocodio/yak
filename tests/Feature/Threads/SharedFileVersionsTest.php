@@ -93,9 +93,9 @@ it('keeps a file over the tag cap as written, without ids', function () {
         ->and(Storage::disk('artifacts')->get($file->versionPath(2)))->toBe($page('Two'));
 });
 
-it('keeps a file the id pass cannot parse within its memory limit as written, with little memory to spare', function () {
+it('keeps a file the id pass cannot parse within its memory limit as written, with little memory to spare', function (string $before, string $after) {
     // Formatting tags left open in front of many blocks are rebuilt inside every block.
-    $html = '<html><body><p>' . implode('', array_map(fn (int $i): string => "<b a={$i}>", range(1, 100))) . str_repeat('<p>x', 5000);
+    $html = $before . implode('', array_map(fn (int $i): string => "<b a={$i}>", range(1, 100))) . str_repeat('<p>x', 5000) . $after;
     $limit = (string) ini_get('memory_limit');
     ini_set('memory_limit', (string) (memory_get_usage(true) + 96 * 1024 * 1024));
 
@@ -107,7 +107,10 @@ it('keeps a file the id pass cannot parse within its memory limit as written, wi
 
     expect($file->content_hash)->toBe(md5($html))
         ->and(Storage::disk('artifacts')->get($file->versionPath(1)))->toBe($html);
-});
+})->with([
+    'as sent' => ['<html><body><p>', ''],
+    'only once the pass has written it out' => ['<html><body><form><math><mtext></form><form><mglyph><style></math><p>', '</style></mglyph></form></mtext></math></form></body></html>'],
+]);
 
 it('keeps a file over the byte cap as written without reading it whole', function () {
     $reads = recordArtifactReads();
