@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Jobs\Reviews\SubmitReviewJob;
 use App\Jobs\Sandboxes\CopyTemplateToServerJob;
 use App\Jobs\Settings\RunSkillActionJob;
 use App\Jobs\Settings\ValidateClaudeAccountJob;
@@ -66,6 +67,7 @@ class ActionRun extends Model
         'task.' => ThreadActionJob::TIMEOUT_SECONDS,
         'co-owner.' => ThreadActionJob::TIMEOUT_SECONDS,
         'early-warning.' => ThreadActionJob::TIMEOUT_SECONDS,
+        'review.' => SubmitReviewJob::TIMEOUT_SECONDS,
         'skills.' => RunSkillActionJob::TIMEOUT_SECONDS,
         'claude-account.validate:' => ValidateClaudeAccountJob::TIMEOUT_SECONDS,
         'template-copy' => CopyTemplateToServerJob::TIMEOUT_SECONDS,

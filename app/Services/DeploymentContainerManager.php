@@ -333,9 +333,10 @@ class DeploymentContainerManager
         // (Laravel's bootstrap/cache, storage/*) as their own user
         // (root or www-data). Yak then can't unlink files inside those
         // dirs during checkout. Reclaim ownership as root first.
-        $this->exec($deployment, 'reclaim_workspace', $this->reclaimWorkspaceCommand($workspace), $manifest->checkoutRefreshTimeoutSeconds, asRoot: true);
+        $this->exec($deployment, 'reclaim_workspace', self::reclaimWorkspaceCommand($workspace), $manifest->checkoutRefreshTimeoutSeconds, asRoot: true);
 
-        $this->exec($deployment, 'fetch', "cd {$workspace} && git fetch --all --prune", $manifest->checkoutRefreshTimeoutSeconds);
+        // After a force push no branch leads to an earlier commit any more, so it is asked for by its name.
+        $this->exec($deployment, 'fetch', "cd {$workspace} && git fetch --all --prune && { git cat-file -e {$commitSha}^{commit} 2>/dev/null || git fetch origin {$commitSha}; }", $manifest->checkoutRefreshTimeoutSeconds);
         $this->exec($deployment, 'checkout', "cd {$workspace} && git checkout --force {$commitSha}", $manifest->checkoutRefreshTimeoutSeconds);
 
         $hasRepoHook = Process::timeout(self::QUERY_TIMEOUT)->run("incus exec {$deployment->container_name} -- test -f {$workspace}/.yak/preview.sh")
@@ -368,7 +369,7 @@ class DeploymentContainerManager
      * set costs nothing and leaves service state intact. A workspace that
      * is not a git checkout keeps the blanket behaviour.
      */
-    private function reclaimWorkspaceCommand(string $workspace): string
+    public static function reclaimWorkspaceCommand(string $workspace): string
     {
         return <<<SH
         cd {$workspace} || exit 1

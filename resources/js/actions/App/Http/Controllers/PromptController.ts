@@ -159,7 +159,7 @@ update.put = (args: { slug: string | number } | [slug: string | number ] | strin
 
 /**
 * @see \App\Http\Controllers\PromptController::reset
-* @see app/Http/Controllers/PromptController.php:142
+* @see app/Http/Controllers/PromptController.php:111
 * @route '/prompts/{slug}'
 */
 export const reset = (args: { slug: string | number } | [slug: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -174,7 +174,7 @@ reset.definition = {
 
 /**
 * @see \App\Http\Controllers\PromptController::reset
-* @see app/Http/Controllers/PromptController.php:142
+* @see app/Http/Controllers/PromptController.php:111
 * @route '/prompts/{slug}'
 */
 reset.url = (args: { slug: string | number } | [slug: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -201,7 +201,7 @@ reset.url = (args: { slug: string | number } | [slug: string | number ] | string
 
 /**
 * @see \App\Http\Controllers\PromptController::reset
-* @see app/Http/Controllers/PromptController.php:142
+* @see app/Http/Controllers/PromptController.php:111
 * @route '/prompts/{slug}'
 */
 reset.delete = (args: { slug: string | number } | [slug: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({

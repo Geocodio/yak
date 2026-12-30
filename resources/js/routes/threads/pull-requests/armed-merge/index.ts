@@ -107,7 +107,7 @@ destroy.delete = (args: { thread: string | { public_id: string }, row: string | 
 
 /**
 * @see \App\Http\Controllers\Threads\PullRequests\ArmedMergeController::address
-* @see app/Http/Controllers/Threads/PullRequests/ArmedMergeController.php:71
+* @see app/Http/Controllers/Threads/PullRequests/ArmedMergeController.php:73
 * @route '/threads/{thread}/pull-requests/{row}/armed-merge/address'
 */
 export const address = (args: { thread: string | { public_id: string }, row: string | number } | [thread: string | { public_id: string }, row: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -122,7 +122,7 @@ address.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\PullRequests\ArmedMergeController::address
-* @see app/Http/Controllers/Threads/PullRequests/ArmedMergeController.php:71
+* @see app/Http/Controllers/Threads/PullRequests/ArmedMergeController.php:73
 * @route '/threads/{thread}/pull-requests/{row}/armed-merge/address'
 */
 address.url = (args: { thread: string | { public_id: string }, row: string | number } | [thread: string | { public_id: string }, row: string | number ], options?: RouteQueryOptions) => {
@@ -150,7 +150,7 @@ address.url = (args: { thread: string | { public_id: string }, row: string | num
 
 /**
 * @see \App\Http\Controllers\Threads\PullRequests\ArmedMergeController::address
-* @see app/Http/Controllers/Threads/PullRequests/ArmedMergeController.php:71
+* @see app/Http/Controllers/Threads/PullRequests/ArmedMergeController.php:73
 * @route '/threads/{thread}/pull-requests/{row}/armed-merge/address'
 */
 address.post = (args: { thread: string | { public_id: string }, row: string | number } | [thread: string | { public_id: string }, row: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({

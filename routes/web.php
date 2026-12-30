@@ -90,7 +90,17 @@ use App\Http\Controllers\Repositories\RepositoryRunController;
 use App\Http\Controllers\Repositories\RepositorySettingsController;
 use App\Http\Controllers\Repositories\SentryAlertController;
 use App\Http\Controllers\RetryTemplateCopyController;
+use App\Http\Controllers\ReviewAppController;
 use App\Http\Controllers\ReviewPillController;
+use App\Http\Controllers\ReviewQuestionController;
+use App\Http\Controllers\Reviews\ReviewActionController;
+use App\Http\Controllers\Reviews\ReviewCodeController;
+use App\Http\Controllers\Reviews\ReviewController;
+use App\Http\Controllers\Reviews\ReviewDraftController;
+use App\Http\Controllers\Reviews\ReviewImageController;
+use App\Http\Controllers\Reviews\ReviewIssueSearchController;
+use App\Http\Controllers\Reviews\ReviewListController;
+use App\Http\Controllers\Reviews\ReviewViewController;
 use App\Http\Controllers\ServersController;
 use App\Http\Controllers\Settings\ConnectionController;
 use App\Http\Controllers\Settings\ConnectionSignInController;
@@ -451,6 +461,39 @@ Route::middleware(['auth'])->group(function () {
         Route::post('threads', AskThreadController::class)->middleware('throttle:30,1')->name('threads.store');
         Route::post('messages/{message}/stop', [AskController::class, 'stop'])->whereNumber('message')->name('stop');
     });
+    Route::get('reviews', [ReviewListController::class, 'index'])->name('reviews');
+    Route::post('reviews/sync', [ReviewListController::class, 'retry'])->middleware('throttle:6,1')->name('reviews.sync');
+    Route::post('reviews/views', [ReviewViewController::class, 'store'])->name('reviews.views.store');
+    Route::delete('reviews/views/{view}', [ReviewViewController::class, 'destroy'])->name('reviews.views.destroy');
+    Route::middleware(EnsureAskPerson::class)->prefix('reviews/{repoSlug}/{number}')->name('reviews.')->where(['repoSlug' => '.+', 'number' => '[0-9]{1,10}'])->group(function (): void {
+        Route::get('/', [ReviewController::class, 'show'])->name('show');
+        Route::get('files', [ReviewCodeController::class, 'files'])->name('files');
+        Route::get('tree', [ReviewCodeController::class, 'tree'])->name('tree');
+        Route::get('content', [ReviewCodeController::class, 'content'])->name('content');
+        Route::get('images/{asset}', ReviewImageController::class)->name('images.show')->whereUuid('asset');
+        Route::get('linear-issues', ReviewIssueSearchController::class)->name('linear-issues');
+        Route::put('viewed', [ReviewDraftController::class, 'markViewed'])->name('viewed');
+        Route::put('comments/{comment}', [ReviewDraftController::class, 'saveComment'])->name('comments.save');
+        Route::delete('comments/{comment}', [ReviewDraftController::class, 'deleteComment'])->name('comments.delete');
+        Route::post('submit', [ReviewActionController::class, 'submit'])->name('submit');
+        Route::post('reviewers', [ReviewActionController::class, 'askForReview'])->name('ask');
+        Route::post('merge', [ReviewActionController::class, 'merge'])->name('merge');
+        Route::post('issue', [ReviewActionController::class, 'linkIssue'])->name('link-issue');
+        Route::post('self-review', [ReviewActionController::class, 'approveOwn'])->name('self-review');
+        Route::post('fixes', [ReviewActionController::class, 'askForFixes'])->name('fixes');
+        Route::get('questions', [ReviewQuestionController::class, 'index'])->name('questions.index');
+        Route::post('questions', [ReviewQuestionController::class, 'store'])->middleware('throttle:30,1')->name('questions.store');
+        Route::get('app', [ReviewAppController::class, 'show'])->name('app.show');
+        Route::post('app', [ReviewAppController::class, 'open'])->middleware('throttle:30,1')->name('app.open');
+        Route::post('app/restart', [ReviewAppController::class, 'restart'])->middleware('throttle:10,1')->name('app.restart');
+        Route::get('app/frame', [ReviewAppController::class, 'frame'])->name('app.frame');
+        Route::post('app/case', [ReviewAppController::class, 'choose'])->middleware('throttle:60,1')->name('app.choose');
+        Route::post('app/cases', [ReviewAppController::class, 'request'])->middleware('throttle:10,1')->name('app.cases.store');
+        Route::delete('app/cases/{set}', [ReviewAppController::class, 'forget'])->whereNumber('set')->name('app.cases.destroy');
+        Route::post('app/fix', [ReviewAppController::class, 'fix'])->middleware('throttle:10,1')->name('app.fix');
+        Route::post('video', [ReviewAppController::class, 'record'])->middleware('throttle:10,1')->name('video.record');
+    });
+
     Route::get('pr-reviews', PrReviewFeedbackController::class)->name('pr-reviews');
     Route::post('pr-reviews/suggestions/apply-prompts', [ReviewTuningSuggestionController::class, 'applyAllPrompts'])->middleware('can:manageYak')->name('pr-reviews.suggestions.apply-prompts');
     Route::post('pr-reviews/suggestions/{suggestion}/apply', [ReviewTuningSuggestionController::class, 'apply'])->middleware('can:manageYak')->name('pr-reviews.suggestions.apply');
@@ -849,9 +892,6 @@ Route::middleware(['auth'])->group(function () {
         ->name('threads.pull-requests.show');
     Route::put('threads/{thread}/pull-requests/order', MergeOrderController::class)
         ->name('threads.pull-requests.order');
-    Route::post('threads/{thread}/pull-requests/{number}/mark-reviewed', MarkReviewedController::class)
-        ->name('threads.pull-requests.mark-reviewed')
-        ->whereNumber('number');
     Route::post('threads/{thread}/pull-requests/{repository}/fix', AskToFixController::class)
         ->name('threads.pull-requests.fix')
         ->where(['repository' => '[0-9]+']);
@@ -869,6 +909,10 @@ Route::middleware(['auth'])->group(function () {
     Route::post('threads/{thread}/pull-requests/{row}/update-branch', [PullRequestActionsController::class, 'updateBranch'])
         ->name('threads.pull-requests.update-branch')
         ->whereNumber('row');
+    // Pages from before the review page still send it. Remove it one release after that page.
+    Route::post('threads/{thread}/pull-requests/{number}/mark-reviewed', MarkReviewedController::class)
+        ->name('threads.pull-requests.mark-reviewed')
+        ->whereNumber('number');
     Route::post('threads/{thread}/pull-requests/{row}/request-review', [PullRequestActionsController::class, 'requestReview'])
         ->name('threads.pull-requests.request-review')
         ->whereNumber('row');
@@ -1051,7 +1095,10 @@ Route::middleware(['restrict-to-ingress'])
 
 // Ticket exchange for a preview host. Caddy rewrites
 // https://<preview>/_yak/auth here; it sets the host-only preview cookie.
+// It runs without the web group, whose session and XSRF cookies would replace
+// the ones of the app under review.
 Route::middleware(['restrict-to-ingress'])
+    ->withoutMiddleware('web')
     ->get('/internal/deployments/preview-auth', PreviewAuthController::class)
     ->name('deployments.preview-auth');
 
