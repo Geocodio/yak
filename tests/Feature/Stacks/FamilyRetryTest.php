@@ -30,6 +30,7 @@ use App\Services\Stacks\StackActions;
 use App\Services\Stacks\StackMessenger;
 use App\Services\Teleport\EnsurePushedBranch;
 use App\Services\Threads\QueuedMessageRunner;
+use App\Services\Threads\ThreadRecovery;
 use App\Services\Threads\ThreadShell;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use Illuminate\Support\Facades\Queue;
@@ -269,3 +270,17 @@ function startRecording(YakTask $task, Thread $child): TaskRun
 
     return $recording;
 }
+
+it('a first turn that goes on on another Claude account finishes like a first turn', function (bool $isPressed) {
+    ['task' => $task, 'run' => $run, 'child' => $child, 'asker' => $asker] = retryFamily();
+    $task->update(['branch_name' => null]);
+    $child->update(['opens_pull_request' => false]);
+    $run->update(['assistant_turns' => 3]);
+
+    $second = app(ThreadRecovery::class)->retryFailedRequest($child->refresh(), $run->refresh(), $isPressed ? $asker : null);
+    endRunOf($second, TurnState::Completed, resultEvent('The docs are written'));
+    announceEnd($second);
+
+    expect($second->kind)->toBe(TaskRunKind::Initial)
+        ->and($task->fresh()->status)->not->toBe(TaskStatus::Failed);
+})->with(['by itself' => false, 'by a person who switched the account' => true]);

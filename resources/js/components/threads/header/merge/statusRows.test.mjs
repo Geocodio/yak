@@ -19,9 +19,9 @@ test('failing required checks, a behind branch and conflicts show as failures', 
     assert.deepEqual(lines.filter(({ tone }) => tone === 'fail').map(({ label }) => label), ['Required checks failing', 'Branch is behind', 'Merge conflicts']);
 });
 
-test('the author who cannot approve gets Mark reviewed', () => {
+test('the author who cannot approve gets a self-review', () => {
     const line = statusLines(row({ approval: { ...row().approval, canMarkReviewed: true } })).find(({ key }) => key === 'approval');
-    assert.equal(line.action, 'mark_reviewed');
+    assert.equal(line.action, 'self_review');
 });
 
 test('a draft shows its checks and that nobody reviews it', () => {

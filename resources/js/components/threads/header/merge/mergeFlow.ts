@@ -27,6 +27,13 @@ export function stoppedDialog(result: MergeAllResult): { rowId: number; result: 
     return { rowId: result.stoppedAt.rowId, result: result.stoppedAt.result, dialog: dialogFor(result.stoppedAt.result) };
 }
 
+/** Why a merge of several stopped, in one sentence for the bar. */
+export function stoppedReason(result: Pick<MergeResult, 'outcome' | 'blockers' | 'reason'>): string {
+    const why = result.outcome === 'head_moved' ? 'It has new commits' : (result.blockers[0]?.label ?? result.reason ?? 'GitHub did not merge it');
+
+    return `${why.replace(/\.$/, '')}.`;
+}
+
 /** The method a merge starts with: the person's usual one when the repository allows it, else the first allowed. */
 export function defaultMethod(row: Pick<PullRequestRow, 'merge'>): MergeMethod | null {
     const methods = row.merge.methods ?? [];
@@ -72,21 +79,21 @@ export function mergeChoices(remainingWork: string | null, labels: MergeLabels):
 type Facts = Pick<PullRequestRow, 'headSha' | 'hasConflicts' | 'mergeableState' | 'isDraft' | 'requiredChecks' | 'ci' | 'approval' | 'merge'>;
 
 /** Whether the facts of the pull request no longer show this blocker. */
-function looksCleared(blocker: MergeBlocker, row: Facts, baseline: Facts): boolean {
+function looksCleared(blocker: MergeBlocker, row: Facts, earlier: Facts): boolean {
     switch (blocker.kind) {
         case 'failing_check':
             return row.requiredChecks !== null ? row.requiredChecks.passed >= row.requiredChecks.total : row.ci?.status === 'passing';
         case 'conflicts':
-            return !row.hasConflicts;
+            return !row.hasConflicts && row.mergeableState !== 'unknown';
         case 'behind':
-            return row.mergeableState !== 'behind';
+            return row.mergeableState !== 'behind' && row.mergeableState !== 'unknown';
         case 'draft':
             return !row.isDraft;
         case 'other':
-            // GitHub named no fact for it (still computing, a rule it does not list): new facts since the dialog opened are the signal to try again.
-            return row.headSha !== baseline.headSha || row.mergeableState !== baseline.mergeableState;
+            // GitHub named no fact for it (still computing, a rule it does not list): new facts since an earlier look are the signal to try again.
+            return row.headSha !== earlier.headSha || row.mergeableState !== earlier.mergeableState;
         case 'missing_approval':
-            return row.approval.approvedBy.length > baseline.approval.approvedBy.length;
+            return row.approval.approvedBy.length > earlier.approval.approvedBy.length;
         default:
             return false;
     }
@@ -94,29 +101,48 @@ function looksCleared(blocker: MergeBlocker, row: Facts, baseline: Facts): boole
 
 /**
  * How a blocker stands now. GitHub named it when the merge was tried, so a fact that already looked fine then (Yak's copy
- * of it lags) does not clear it: only a change since `baseline`, the facts when the dialog opened, or a pull request
- * that became mergeable since.
+ * of it lags) does not clear it: only a change since one of the looks in `seen`, the facts from the stop until now, or a
+ * pull request that became mergeable since one of them.
  */
-export function isCleared(blocker: MergeBlocker, row: Facts, baseline: Facts): boolean {
-    return (row.merge.isMergeable && !baseline.merge.isMergeable) || (looksCleared(blocker, row, baseline) && (blocker.kind === 'missing_approval' || blocker.kind === 'other' || !looksCleared(blocker, baseline, baseline)));
+export function isCleared(blocker: MergeBlocker, row: Facts, seen: Facts[]): boolean {
+    return seen.some((earlier) => (row.merge.isMergeable && !earlier.merge.isMergeable) || (looksCleared(blocker, row, earlier) && (blocker.kind === 'missing_approval' || blocker.kind === 'other' || !looksCleared(blocker, earlier, earlier))));
 }
 
 /** What the meter and the footer button read. */
-export function blockerProgress(blockers: MergeBlocker[], row: Facts, baseline: Facts): { cleared: boolean[]; clearedCount: number; total: number; isAllCleared: boolean } {
-    const cleared = blockers.map((blocker) => isCleared(blocker, row, baseline));
+export function blockerProgress(blockers: MergeBlocker[], row: Facts, seen: Facts[]): { cleared: boolean[]; clearedCount: number; total: number; isAllCleared: boolean } {
+    const cleared = blockers.map((blocker) => isCleared(blocker, row, seen));
     const clearedCount = cleared.filter(Boolean).length;
 
     return { cleared, clearedCount, total: blockers.length, isAllCleared: clearedCount === blockers.length };
 }
 
-/** The pull request numbers before this one in the merge order that are still open. */
-export function earlierOpen(rows: Pick<PullRequestRow, 'rowId' | 'state' | 'merge'>[], rowId: number): Pick<PullRequestRow, 'rowId' | 'state' | 'merge'>[] {
-    const position = rows.find((row) => row.rowId === rowId)?.merge.position ?? null;
-
-    return position === null ? [] : rows.filter((row) => row.state === 'open' && row.merge.position !== null && row.merge.position < position);
+/** The looks at a pull request since its merge stopped, with this one added when it shows something new. */
+export function withLook<T extends Facts>(seen: T[], row: T): T[] {
+    return JSON.stringify(seen.at(-1)) === JSON.stringify(row) ? seen : [...seen, row];
 }
 
-type MergeRow = Pick<PullRequestRow, 'number' | 'state' | 'isDraft' | 'hasConflicts' | 'mergeableState' | 'merge' | 'ci'>;
+const UNNAMED: MergeBlocker = { kind: 'other', label: '', detail: '', fix: null };
+
+/**
+ * Whether the pull request that stopped a merge of several still holds it: it is open, and what stopped it is not cleared.
+ * New commits stop it only until the page shows them.
+ */
+export function isStillStopped(result: Pick<MergeResult, 'outcome' | 'headSha' | 'blockers'>, row: (Facts & Pick<PullRequestRow, 'state'>) | undefined, seen: Facts[]): boolean {
+    if (row === undefined || row.state !== 'open' || (result.outcome === 'head_moved' && result.headSha !== null && row.headSha === result.headSha)) {
+        return false;
+    }
+
+    return !blockerProgress(result.blockers.length === 0 ? [UNNAMED] : result.blockers, row, seen).isAllCleared;
+}
+
+/** The open pull requests that this one builds on, in merge order. One that merges by itself has none. */
+export function earlierOpen<T extends Pick<PullRequestRow, 'rowId' | 'state' | 'mergeAll'>>(rows: T[], rowId: number): T[] {
+    const after = rows.find((row) => row.rowId === rowId)?.mergeAll?.mergesAfter ?? [];
+
+    return rows.filter((row) => row.state === 'open' && after.includes(row.rowId));
+}
+
+type MergeRow = Pick<PullRequestRow, 'number' | 'state' | 'isDraft' | 'hasConflicts' | 'mergeableState' | 'merge' | 'ci' | 'mergeAll' | 'reviewStatus'>;
 
 /** Why a pull request does not merge yet, in a few words. */
 export function stayReason(row: MergeRow): string {
@@ -133,26 +159,37 @@ export function stayReason(row: MergeRow): string {
         return 'its checks failed';
     }
 
+    const review = row.reviewStatus;
+
+    if (review?.blockers.some(({ kind }) => kind === 'teammate' || kind === 'approval')) {
+        return 'it needs a review';
+    }
+    if (review?.blockers.some(({ kind }) => kind === 'checks_running')) {
+        return 'its checks are running';
+    }
+    if (review != null && !['ready', 'reviewed', 'off', 'skipped'].includes(review.key)) {
+        return "Yak's review is not done";
+    }
+
     return 'it is not ready';
 }
 
 /**
- * The pull requests "Merge #a and #b" merges: the open ones from the front of the merge order up to the first that cannot
- * merge. The rest stay, and the caption says why.
+ * The pull requests "Merge #a and #b" merges: every one the server says is ready and waits for no other. The rest stay,
+ * and the caption says why.
  */
 export function mergeAllPlan<T extends MergeRow>(rows: T[], methodLabelText: string | null): { toMerge: T[]; button: string; caption: string } | null {
     const open = rows.filter((row) => row.state === 'open');
-    const stopAt = open.findIndex((row) => row.isDraft || !row.merge.isMergeable);
-    const toMerge = stopAt === -1 ? open : open.slice(0, stopAt);
+    const toMerge = open.filter((row) => row.mergeAll?.isIncluded);
 
     if (toMerge.length < 2) {
         return null;
     }
 
-    const stays = open.slice(toMerge.length);
+    const stays = open.filter((row) => !row.mergeAll?.isIncluded);
     const names = toMerge.map((row) => `#${row.number}`);
     const button = stays.length === 0 && toMerge.length > 2 ? `Merge all ${toMerge.length}` : `Merge ${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
-    const staysText = stays.map((row, index) => (index === 0 ? `#${row.number} stays: ${stayReason(row)}.` : `#${row.number} waits for it.`)).join(' ');
+    const staysText = stays.map((row) => (row.mergeAll?.waitsFor == null ? `#${row.number} stays: ${stayReason(row)}.` : `#${row.number} waits for ${row.mergeAll.waitsFor}.`)).join(' ');
 
     return { toMerge, button, caption: `In order, ${methodLabelText === null ? "each repo's default method" : shortMethod(methodLabelText).toLowerCase()}.${staysText === '' ? '' : ` ${staysText}`}` };
 }

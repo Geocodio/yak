@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\AskThreadController::__invoke
-* @see app/Http/Controllers/AskThreadController.php:29
+* @see app/Http/Controllers/AskThreadController.php:35
 * @route '/ask/threads'
 */
 const AskThreadController = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ AskThreadController.definition = {
 
 /**
 * @see \App\Http\Controllers\AskThreadController::__invoke
-* @see app/Http/Controllers/AskThreadController.php:29
+* @see app/Http/Controllers/AskThreadController.php:35
 * @route '/ask/threads'
 */
 AskThreadController.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ AskThreadController.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\AskThreadController::__invoke
-* @see app/Http/Controllers/AskThreadController.php:29
+* @see app/Http/Controllers/AskThreadController.php:35
 * @route '/ask/threads'
 */
 AskThreadController.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({

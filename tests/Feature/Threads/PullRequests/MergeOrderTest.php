@@ -45,8 +45,23 @@ it('leaves a sub-thread of the same repository out of the set, and gives it a se
     }
 
     expect(app(MergeOrder::class)->forThread($root)->pluck('id')->all())->toBe($set)
-        ->and(app(MergeOrder::class)->forThread($same)->pluck('id')->all())->toBe([$inSame->id]);
+        ->and(app(MergeOrder::class)->forThread($same)->pluck('id')->all())->toBe([$inSame->id])
+        ->and(app(MergeOrder::class)->forMenu($root)->pluck('id')->all())->toEqualCanonicalizing([...$set, $inSame->id])
+        ->and(app(MergeOrder::class)->forMenu($same)->pluck('id')->all())->toBe([$inSame->id]);
 })->with(['alone' => false, 'beside another repository' => true]);
+
+it('lists a pull request that a sub-thread shares with its main thread once, and saves an order of the whole menu', function () {
+    Queue::fake();
+    $root = Thread::factory()->create(['repo' => 'acme/a']);
+    $own = ThreadRepository::factory()->for($root)->withPullRequest(1)->create(['repo' => 'acme/a']);
+    $child = fn (): Thread => Thread::factory()->create(['repo' => 'acme/a', 'parent_thread_id' => $root->id, 'root_thread_id' => $root->id]);
+    ThreadRepository::factory()->for($child())->withPullRequest(1)->create(['repo' => 'acme/a', 'pull_request_url' => $own->pull_request_url]);
+    $other = ThreadRepository::factory()->for($child())->withPullRequest(2)->create(['repo' => 'acme/a']);
+
+    app(MergeOrder::class)->set($root, [$other->id, $own->id]);
+
+    expect(app(MergeOrder::class)->forMenu($root)->pluck('id')->all())->toBe([$other->id, $own->id]);
+});
 
 it('rejects missing, repeated or foreign rows without writing', function () {
     Queue::fake();

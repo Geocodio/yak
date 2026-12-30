@@ -17,7 +17,14 @@ const menuData = (yak: Yak) => yak.answers[MENU];
 
 /** Opens a saved page after the change to the answer of the menu's own request. */
 function openWith(yak: Yak, name: string, edit: (data: any) => void): Promise<unknown> {
-    return yak.open(name, undefined, undefined, (saved) => edit(saved.answers![MENU]));
+    return yak.open(name, undefined, undefined, (saved) => {
+        const data = saved.answers![MENU];
+        edit(data);
+
+        for (const row of data.pullRequests) {
+            row.mergeAll = { isIncluded: row.merge.isMergeable, waitsFor: null, mergesAfter: row.mergeAll?.mergesAfter ?? [] };
+        }
+    });
 }
 
 /** The server starts a run: it answers 202 with the run the saved page already holds for that action. */

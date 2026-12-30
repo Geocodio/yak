@@ -6,14 +6,14 @@ use App\Models\Thread;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 
-test('a guest sees the landing page', function () {
-    $this->get('/')
-        ->assertOk()
-        ->assertViewIs('welcome')
-        ->assertSee('Beam it up to Yak')
-        ->assertSee('Meets you where you are')
-        ->assertSee('curl -fsSL ' . route('install') . ' | sh')
-        ->assertSee(route('login'));
+test('a guest is sent to the login page', function () {
+    $this->get('/')->assertRedirect(route('login'));
+});
+
+test('a guest who opened a page still lands on it after a visit to the homepage', function () {
+    $this->get('/settings/claude-accounts')->assertRedirect(route('login'));
+
+    $this->get('/')->assertSessionHas('url.intended', url('/settings/claude-accounts'));
 });
 
 test('a guest in the desktop app is sent to the login page', function () {

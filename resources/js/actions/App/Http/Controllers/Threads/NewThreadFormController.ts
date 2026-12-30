@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Threads\NewThreadFormController::__invoke
-* @see app/Http/Controllers/Threads/NewThreadFormController.php:13
+* @see app/Http/Controllers/Threads/NewThreadFormController.php:14
 * @route '/threads/new/form'
 */
 const NewThreadFormController = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ NewThreadFormController.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\NewThreadFormController::__invoke
-* @see app/Http/Controllers/Threads/NewThreadFormController.php:13
+* @see app/Http/Controllers/Threads/NewThreadFormController.php:14
 * @route '/threads/new/form'
 */
 NewThreadFormController.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ NewThreadFormController.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Threads\NewThreadFormController::__invoke
-* @see app/Http/Controllers/Threads/NewThreadFormController.php:13
+* @see app/Http/Controllers/Threads/NewThreadFormController.php:14
 * @route '/threads/new/form'
 */
 NewThreadFormController.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -35,7 +35,7 @@ NewThreadFormController.get = (options?: RouteQueryOptions): RouteDefinition<'ge
 
 /**
 * @see \App\Http\Controllers\Threads\NewThreadFormController::__invoke
-* @see app/Http/Controllers/Threads/NewThreadFormController.php:13
+* @see app/Http/Controllers/Threads/NewThreadFormController.php:14
 * @route '/threads/new/form'
 */
 NewThreadFormController.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({

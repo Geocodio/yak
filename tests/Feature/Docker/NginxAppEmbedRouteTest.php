@@ -24,6 +24,12 @@ it('never serves dotfiles', function () {
     expect(file_get_contents(base_path('docker/nginx-locations.conf')))->toContain("location ~ /\\.(?!well-known).* {\n    deny all;\n}");
 });
 
+it('sends the review of a repository whose name starts with a dot to Laravel', function (string $route, string $prefix) {
+    expect(route($route, ['acme/.github', 41], absolute: false))->toStartWith($prefix)
+        ->and(file_get_contents(base_path('docker/nginx-locations.conf')))->toContain("location ^~ {$prefix} {\n    try_files \$uri /index.php?\$query_string;\n}")
+        ->and(file_exists(public_path($prefix)))->toBeFalse();
+})->with([['reviews.show', '/reviews/'], ['pr-reviews.for-pr', '/pr-reviews/for/']]);
+
 it('runs php-fpm without permission to run its pool as root', function () {
     expect(containerProcesses('web')['php-fpm']['command'])->toBe(['php-fpm', '-F']);
 });

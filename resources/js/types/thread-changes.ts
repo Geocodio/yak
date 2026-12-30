@@ -1,3 +1,6 @@
+import type { Appearance } from '@/types/claudeAccounts';
+import type { AccountOption } from '@/types/threads';
+
 /** Mirrors the array shapes in `App\Http\Resources\ThreadDiffData` and `ThreadEnvironmentData`. */
 
 export type DiffFileStatus = 'added' | 'modified' | 'deleted' | 'renamed';
@@ -71,7 +74,11 @@ export type ThreadEnvironment = {
     branch: string | null;
     pullRequest: { number: number; url: string; state: string } | null;
     deployment: { url: string; status: string } | null;
-    account: { name: string; kind: string; isYours: boolean; ownerName: string | null; isShared: boolean } | null;
+    account: (Appearance & { name: string; kind: string; isYours: boolean; ownerName: string | null; isShared: boolean }) | null;
+    /** Null when the viewer cannot switch the account of this thread. */
+    accountOptions: AccountOption[] | null;
+    /** The account the running turn still uses after a switch. */
+    finishingAccount: { id: number; name: string } | null;
     model: string | null;
     startedBy: { name: string; at: string } | null;
     stoppedAfterMinutes: number;

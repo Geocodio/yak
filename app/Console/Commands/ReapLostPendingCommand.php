@@ -8,6 +8,8 @@ use App\Enums\ThreadStatus;
 use App\Jobs\Middleware\PausesDuringDrain;
 use App\Jobs\ResearchFollowUpJob;
 use App\Jobs\ResearchYakJob;
+use App\Jobs\Reviews\PickReviewCasesJob;
+use App\Jobs\Reviews\RecordReviewVideoJob;
 use App\Jobs\RunYakJob;
 use App\Jobs\RunYakReviewJob;
 use App\Jobs\SetupYakJob;
@@ -158,7 +160,7 @@ class ReapLostPendingCommand extends Command
     }
 
     /**
-     * @return class-string<RunYakJob|ResearchYakJob|ResearchFollowUpJob|RunYakReviewJob|SetupYakJob>
+     * @return class-string<RunYakJob|ResearchYakJob|ResearchFollowUpJob|RunYakReviewJob|PickReviewCasesJob|RecordReviewVideoJob|SetupYakJob>
      */
     private function jobClassFor(YakTask $task): string
     {
@@ -169,6 +171,8 @@ class ReapLostPendingCommand extends Command
             TaskMode::Setup => SetupYakJob::class,
             TaskMode::Research => $task->parent_task_id !== null ? ResearchFollowUpJob::class : ResearchYakJob::class,
             TaskMode::Review => RunYakReviewJob::class,
+            TaskMode::ReviewCases => PickReviewCasesJob::class,
+            TaskMode::ReviewVideo => RecordReviewVideoJob::class,
             default => RunYakJob::class,
         };
     }
