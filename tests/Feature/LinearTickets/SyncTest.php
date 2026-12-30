@@ -171,8 +171,8 @@ it('keeps a ticket shared by two families in review until both merge', function 
 });
 
 it('leaves the thread name out of the thread link on a private thread', function (): void {
-    foreach ([['private', 'secret-plan'], ['team', 'open-plan']] as [$visibility, $name]) {
-        app(LinearIssueSync::class)->linked(linearticketsRow(Thread::factory()->create(['visibility' => $visibility, 'name' => $name])));
+    foreach ([['private', 'Secret plan'], ['team', 'Open plan']] as [$visibility, $name]) {
+        app(LinearIssueSync::class)->linked(linearticketsRow(Thread::factory()->create(['visibility' => $visibility, 'title' => $name])));
     }
 
     $titles = Http::recorded(fn (Request $request): bool => str_contains($request['query'], 'attachmentCreate'))
