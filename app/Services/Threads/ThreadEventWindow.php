@@ -49,13 +49,13 @@ class ThreadEventWindow
     }
 
     /**
-     * Events with a sequence after `$after` and the newest sequence the window holds, or null when the window no
+     * Events with a sequence after `$after`, and before `$before` when it is given, and the newest sequence the window holds, or null when the window no
      * longer covers `$after`. The newest sequence is what the window has received, which can trail the database
      * while an event waits for its commit to publish.
      *
      * @return array{events: list<array{sequence: int, type: string, data: array<string, mixed>, createdAt: string}>, newestSequence: int}|null
      */
-    public function since(int $threadId, int $after, int $limit): ?array
+    public function since(int $threadId, int $after, int $limit, ?int $before = null): ?array
     {
         $client = $this->client();
         $key = $this->key($threadId);
@@ -66,7 +66,7 @@ class ThreadEventWindow
             return null;
         }
 
-        $members = $client->zRangeByScore($key, '(' . $after, '+inf', ['limit' => [0, $limit]]);
+        $members = $client->zRangeByScore($key, '(' . $after, $before === null ? '+inf' : '(' . $before, ['limit' => [0, $limit]]);
 
         $newest = $client->zRange($key, -1, -1, true);
 

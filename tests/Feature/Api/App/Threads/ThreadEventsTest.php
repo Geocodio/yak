@@ -62,7 +62,7 @@ it('falls back to the database when Redis fails', function () {
     Exceptions::fake();
     $window = new class extends InMemoryThreadEventWindow
     {
-        public function since(int $threadId, int $after, int $limit): ?array
+        public function since(int $threadId, int $after, int $limit, ?int $before = null): ?array
         {
             throw new RedisException('down');
         }

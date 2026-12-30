@@ -8,6 +8,7 @@ use App\Models\PrReviewFinding;
 use App\Models\PrReviewRating;
 use App\Models\ReviewAddressItem;
 use App\Models\ReviewQuestionCard;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
@@ -110,7 +111,8 @@ final class ThreadReviewTabData
         $steps = self::stepsByItem([$thread->id, ...array_diff(array_column($rows, 'threadId'), [$thread->id])]);
         $holders = Thread::query()->withoutGlobalScopes()->whereIn('id', array_column($rows, 'threadId'))->get();
         $threads = $holders->whereNotIn('id', [$thread->id])->pluck('public_id', 'id')->all();
-        $activeRunIds = $holders->mapWithKeys(fn (Thread $holder): array => [$holder->id => ThreadTurns::activeTurn($holder)?->id]);
+        // The last one of a thread wins, as in ThreadTurns::activeTurn().
+        $activeRunIds = TaskRun::query()->whereIn('thread_id', $holders->modelKeys())->whereIn('turn_state', ThreadTurns::ACTIVE_STATES)->orderBy('id')->pluck('id', 'thread_id');
         $openTeammateItems = collect(app(ReviewAddressItems::class)->openTeammateItems($thread, $rows))->groupBy(fn (array $item): string => $item['pr']['url']);
         $repositoryRows = ThreadRepository::query()->whereIn('pull_request_url', $urls)->orderBy('id')->get()->keyBy(fn (ThreadRepository $held): string => $held->pull_request_url . '|' . $held->thread_id);
 
