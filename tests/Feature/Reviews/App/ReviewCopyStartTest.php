@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\DeploymentContainerManager;
 use App\Services\PreviewRepair\PreviewFailureFingerprint;
+use App\Services\Reviews\App\ReviewCaseRunner;
 use App\Services\Reviews\App\ReviewCopies;
 use App\Services\Reviews\App\ReviewCopyOutput;
 use App\Services\Reviews\App\ReviewStartLimit;
@@ -290,4 +291,15 @@ test('a log that fits in one read exactly is not cut', function (): void {
 
     expect($output['isCut'])->toBeFalse()
         ->and($output['lines'][1]['text'])->toBe('line 1');
+});
+
+test('what a case command prints has no passthrough secret, also where the text is cut', function (): void {
+    config(['yak.agent_passthrough_env' => 'REVIEW_TEST_SECRET']);
+    putenv('REVIEW_TEST_SECRET=plain-passthrough-value');
+    $printed = str_repeat('x', 990) . 'plain-passthrough-value';
+
+    $answer = ReviewCaseRunner::clean(['error' => $printed, 'steps' => [$printed], 'ran' => [['command' => $printed, 'output' => $printed]], 'output' => $printed]);
+    putenv('REVIEW_TEST_SECRET');
+
+    expect(json_encode($answer))->not->toContain('plain-pass');
 });
