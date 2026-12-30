@@ -1381,6 +1381,7 @@
                                 },
                                 "clash": null,
                                 "reason": null,
+                                "isFixed": false,
                                 "sha": null,
                                 "commitUrl": null,
                                 "canUndo": false

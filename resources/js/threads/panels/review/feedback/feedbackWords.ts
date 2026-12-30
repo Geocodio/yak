@@ -93,12 +93,13 @@ export const VERDICTS: Record<'approved' | 'changes_requested' | 'commented', { 
 /** What a person can press on a comment, in the order of the buttons. */
 export type FeedbackButton = { action: 'fix' | 'dismiss' | 'undo' | 'reply' | 'revert'; label: string; isMain?: boolean };
 
-export function buttonsOf({ state, canUndo, sha }: Pick<FeedbackItem, 'state' | 'canUndo' | 'sha'>): FeedbackButton[] {
+export function buttonsOf({ state, canUndo, isFixed, sha }: Pick<FeedbackItem, 'state' | 'canUndo' | 'isFixed' | 'sha'>): FeedbackButton[] {
     const reply: FeedbackButton = { action: 'reply', label: 'Reply' };
+    const revert: FeedbackButton[] = sha === null ? [] : [{ action: 'revert', label: 'Revert' }];
 
     switch (state) {
         case 'answer':
-        case 'not_posted': return [{ action: 'fix', label: 'Change the code instead' }, { action: 'dismiss', label: 'Do not reply' }];
+        case 'not_posted': return [...(isFixed ? revert : [{ action: 'fix', label: 'Change the code instead' } as const]), { action: 'dismiss', label: 'Do not reply' }];
         case 'unclear': return [{ action: 'fix', label: 'Let Yak fix it', isMain: true }, reply, { action: 'dismiss', label: "Don't fix it" }];
         case 'outside': return [{ action: 'fix', label: 'Let Yak fix it', isMain: true }, reply, { action: 'dismiss', label: 'Leave it' }];
         case 'open':
@@ -108,7 +109,7 @@ export function buttonsOf({ state, canUndo, sha }: Pick<FeedbackItem, 'state' | 
         case 'note': return [{ action: 'fix', label: 'Let Yak fix it' }, reply];
         case 'answered':
         case 'left': return [{ action: 'fix', label: 'Let Yak fix it' }, reply];
-        case 'fixed': return [reply, ...(sha === null ? [] : [{ action: 'revert', label: 'Revert' } as const])];
+        case 'fixed': return [reply, ...revert];
         case 'resolved': return [reply];
         default: return [];
     }

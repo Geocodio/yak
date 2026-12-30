@@ -325,7 +325,7 @@ it('keeps a reply under a fixed comment on the page until it went out, and the f
     Cache::lock('laravel_unique_job:' . RecordThreadStatesJob::class . ':' . $this->thread->id)->forceRelease();
     Bus::fake([RecordThreadStatesJob::class]);
     sendReply($this, "thread:{$comment->id}", 'Renamed, also in the docs.');
-    expect(feedbackOf($this)['items'][0])->state->toBe('answer')->reply->body->toBe('Renamed, also in the docs.');
+    expect(feedbackOf($this)['items'][0])->state->toBe('answer')->reply->body->toBe('Renamed, also in the docs.')->isFixed->toBeTrue()->sha->toBe('a41c9e2')->commitUrl->toBe(FEEDBACK_URL . '/commits/a41c9e2ffff');
     Bus::assertDispatched(RecordThreadStatesJob::class);
 
     $this->actingAs($this->jane)->post(route('threads.review-items', $this->thread), ['repo' => 'acme/app', 'number' => 214, 'key' => "thread:{$comment->id}", 'action' => 'dismiss'])->assertSessionMissing('error')->assertSessionHasNoErrors();

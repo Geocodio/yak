@@ -69,6 +69,7 @@ use Illuminate\Support\Str;
  *     reply: ?FeedbackReply,
  *     clash: ?string,
  *     reason: ?string,
+ *     isFixed: bool,
  *     sha: ?string,
  *     commitUrl: ?string,
  *     canUndo: bool,
@@ -179,6 +180,9 @@ final class ThreadFeedbackData
     {
         $last = $subject['last'];
         $isWaitingReply = in_array($state, ['answer', 'not_posted', 'posting'], true);
+        // The fix stands under a reply that waits.
+        $isFixed = $state === 'fixed' || ($isWaitingReply && $subject['isSettled'] && $last?->status === 'fixed');
+        $sha = $isFixed ? $last?->sha : null;
 
         return [
             'key' => $subject['key'],
@@ -207,8 +211,9 @@ final class ThreadFeedbackData
             ],
             'clash' => $subject['clash'],
             'reason' => in_array($state, ['fixed', 'left', 'held', 'answered'], true) ? $last?->why : null,
-            'sha' => $state === 'fixed' && $last?->sha !== null ? substr($last->sha, 0, 7) : null,
-            'commitUrl' => $state === 'fixed' && $last?->sha !== null ? "{$url}/commits/{$last->sha}" : null,
+            'isFixed' => $isFixed,
+            'sha' => $sha === null ? null : substr($sha, 0, 7),
+            'commitUrl' => $sha === null ? null : "{$url}/commits/{$sha}",
             'canUndo' => $subject['isPressed'] && $last !== null && $last->task_run_id === null,
         ];
     }

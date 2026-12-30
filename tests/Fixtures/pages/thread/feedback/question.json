@@ -1164,6 +1164,7 @@
                                 "reply": null,
                                 "clash": null,
                                 "reason": "It uses the shared header list.",
+                                "isFixed": true,
                                 "sha": "b72d4f1",
                                 "commitUrl": "https://github.com/acme/app/pull/214/commits/b72d4f1000000000000000000000000000000000",
                                 "canUndo": false
@@ -1222,6 +1223,7 @@
                                 },
                                 "clash": null,
                                 "reason": null,
+                                "isFixed": false,
                                 "sha": null,
                                 "commitUrl": null,
                                 "canUndo": false
@@ -1276,6 +1278,7 @@
                                 "reply": null,
                                 "clash": null,
                                 "reason": null,
+                                "isFixed": false,
                                 "sha": null,
                                 "commitUrl": null,
                                 "canUndo": false
@@ -1304,6 +1307,7 @@
                                 "reply": null,
                                 "clash": null,
                                 "reason": null,
+                                "isFixed": false,
                                 "sha": null,
                                 "commitUrl": null,
                                 "canUndo": false

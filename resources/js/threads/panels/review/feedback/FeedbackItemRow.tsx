@@ -96,7 +96,7 @@ function Detail({ item, context }: { item: FeedbackItem; context: FeedbackItemCo
             {hasMore(item) && <Prose html={item.html} className="text-[13px]" />}
             <Talk item={item} />
             {item.reason !== null && item.reason !== '' && <p className="m-0 text-[13px] leading-5 text-muted"><Sentence text={item.reason} /></p>}
-            {item.state === 'fixed' && item.sha !== null && <p className="m-0 text-[13px] leading-5 text-body">Fixed in {item.commitUrl === null ? item.sha : <a href={item.commitUrl} target="_blank" rel="noreferrer" className="font-mono text-accent-text hover:underline" aria-label={`See the change ${item.sha}`} data-testid={`feedback-commit-${item.key}`}>{item.sha}</a>}</p>}
+            {item.sha !== null && <p className="m-0 text-[13px] leading-5 text-body">Fixed in {item.commitUrl === null ? item.sha : <a href={item.commitUrl} target="_blank" rel="noreferrer" className="font-mono text-accent-text hover:underline" aria-label={`See the change ${item.sha}`} data-testid={`feedback-commit-${item.key}`}>{item.sha}</a>}</p>}
             {hint !== null && <p className="m-0 text-[13px] leading-5 text-muted" data-testid={`feedback-hint-${item.key}`}>{hint}</p>}
             {item.state === 'choose' && canAct && <FeedbackChoice members={context.items.filter(({ clash }) => clash === item.clash)} onChoose={(login, reason) => actions.choose(item, login, reason)} />}
             {question !== null && <div className="overflow-hidden rounded-card border border-hair bg-panel">{question}</div>}

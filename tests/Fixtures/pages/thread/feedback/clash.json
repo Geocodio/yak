@@ -1092,6 +1092,7 @@
                                 "reply": null,
                                 "clash": "clash-1",
                                 "reason": null,
+                                "isFixed": false,
                                 "sha": null,
                                 "commitUrl": null,
                                 "canUndo": false
@@ -1146,6 +1147,7 @@
                                 "reply": null,
                                 "clash": "clash-1",
                                 "reason": null,
+                                "isFixed": false,
                                 "sha": null,
                                 "commitUrl": null,
                                 "canUndo": false

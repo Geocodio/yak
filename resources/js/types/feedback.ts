@@ -75,6 +75,8 @@ export type FeedbackItem = {
     /** The same for the comments that want different things. */
     clash: string | null;
     reason: string | null;
+    /** Whether Yak fixed it, also while a reply under the fix waits. */
+    isFixed: boolean;
     sha: string | null;
     commitUrl: string | null;
     canUndo: boolean;

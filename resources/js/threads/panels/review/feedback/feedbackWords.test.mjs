@@ -30,15 +30,22 @@ test('the sentence on top names who it is about', () => {
 test('every state that waits for a person leaves them something to press or to choose', () => {
     for (const state of ['not_posted', 'answer', 'unclear', 'outside']) {
         assert.equal(waitsForPerson({ state }), true);
-        assert.ok(buttonsOf({ state, canUndo: false, sha: null }).some(({ action }) => action === 'fix'), state);
-        assert.ok(buttonsOf({ state, canUndo: false, sha: null }).some(({ action }) => action === 'dismiss'), state);
+        assert.ok(buttonsOf({ state, canUndo: false, isFixed: false, sha: null }).some(({ action }) => action === 'fix'), state);
+        assert.ok(buttonsOf({ state, canUndo: false, isFixed: false, sha: null }).some(({ action }) => action === 'dismiss'), state);
     }
     assert.equal(waitsForPerson({ state: 'fixing' }), false);
 });
 
 test('a press that Yak did not take up yet can only be undone', () => {
-    assert.deepEqual(buttonsOf({ state: 'next', canUndo: true, sha: null }).map(({ action }) => action), ['undo']);
-    assert.deepEqual(buttonsOf({ state: 'fixed', canUndo: false, sha: 'b72d4f1' }).map(({ action }) => action), ['reply', 'revert']);
+    assert.deepEqual(buttonsOf({ state: 'next', canUndo: true, isFixed: false, sha: null }).map(({ action }) => action), ['undo']);
+    assert.deepEqual(buttonsOf({ state: 'fixed', canUndo: false, isFixed: true, sha: 'b72d4f1' }).map(({ action }) => action), ['reply', 'revert']);
+});
+
+test('a reply that waits under a fix offers what the server takes: revert it, and never another change', () => {
+    for (const state of ['answer', 'not_posted']) {
+        assert.deepEqual(buttonsOf({ state, canUndo: false, isFixed: true, sha: 'b72d4f1' }).map(({ action }) => action), ['revert', 'dismiss']);
+        assert.deepEqual(buttonsOf({ state, canUndo: false, isFixed: true, sha: null }).map(({ action }) => action), ['dismiss']);
+    }
 });
 
 test('the tab shows who waits for the person and how much is open', () => {
