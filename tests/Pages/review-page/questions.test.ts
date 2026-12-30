@@ -69,6 +69,17 @@ test('a line of the code, the description and the issue each take a question, an
     await expect(page.getByTestId('review-about-tab-questions')).toContainText('3');
 });
 
+test('the ready questions of a line at the bottom of the screen come into view', async ({ yak, page }) => {
+    keepQuestions(yak);
+    await yak.open('review-page/change');
+    await line(page, service, 17).evaluate((row) => row.scrollIntoView({ block: 'end' }));
+
+    await line(page, service, 17).click();
+
+    await expect(page.getByTestId('review-spot').getByRole('button', { name: 'Why is this needed?' })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('review-spot').getByRole('button', { name: 'Cancel' })).toBeInViewport({ ratio: 1 });
+});
+
 test('the whole pull request and a failing check are asked from their own button, and answered under Questions', async ({ yak, page }) => {
     keepQuestions(yak);
     await yak.open('review-page/change', (props: Props) => {
