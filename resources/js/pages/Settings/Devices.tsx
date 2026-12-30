@@ -60,7 +60,7 @@ function EmptyDevices({ isDesktopSession, macDownloadUrl }: { isDesktopSession?:
     const guideUrl = useDocsUrl('teleport/');
 
     return (
-        <div className="flex flex-col gap-4" data-testid="no-devices">
+        <div className="content-enter flex flex-col gap-4" data-testid="no-devices">
             <Card className="p-8">
                 <EmptyState
                     icon={<Monitor size={18} />}
@@ -231,7 +231,7 @@ export default function Devices({ devices, isDesktopSession, macDownloadUrl }: P
                         <Deferred data="devices" fallback={<LoadingRows />}>
                             {devices && devices.length > 0
                                 ? (
-                                    <div className="flex flex-col gap-4">
+                                    <div className="content-enter flex flex-col gap-4">
                                         <Card><ul className="divide-y divide-hair">{devices.map((device) => <DeviceRow key={device.id} device={device} onRevoke={setRevoking} />)}</ul></Card>
                                         {!isDesktopSession && <AddComputerCard heading="Add a computer" />}
                                         {!isDesktopSession && macDownloadUrl && <MacDownloadCard url={macDownloadUrl} />}

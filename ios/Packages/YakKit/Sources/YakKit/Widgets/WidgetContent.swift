@@ -27,7 +27,7 @@ public struct WidgetRowContent: Equatable, Sendable, Identifiable {
     public let link: URL
 }
 
-/// `.task` is a public task's title; views show it as "Task: <title>". `.unknown` is only used by `LastThread`
+/// `.task` is a task's title; views show it as "Task: <title>". `.unknown` is only used by `LastThread`
 /// when the title cannot be read, and is shown as "Your last thread".
 public enum WidgetRowTitle: Equatable, Sendable {
     case text(String)
@@ -71,7 +71,7 @@ struct WidgetContentParts {
     static func row(_ item: WidgetItem, instance: Instance?, running: Bool) -> WidgetRowContent? {
         guard let link = link(for: item, instance: instance) else { return nil }
         let title: WidgetRowTitle
-        if !item.isPrivate, let text = item.title {
+        if let text = item.title, !text.isEmpty {
             title = item.kind == .task ? .task(text) : .text(text)
         } else {
             title = .privateThread

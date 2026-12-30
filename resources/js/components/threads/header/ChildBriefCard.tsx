@@ -1,6 +1,7 @@
 import { cn } from '@geocodio/console-ui';
 import { ArrowUpRight } from 'lucide-react';
 import { useId, useState } from 'react';
+import { Fold } from '@/components/Fold';
 import { FoldLine, LineTime } from '@/components/threads/conversation/FoldLine';
 import type { ThreadPageData } from '@/types/threads';
 
@@ -26,21 +27,21 @@ export function ChildBriefCard({ brief, parentTitle, modelLabel, isInline = fals
                 >
                     <span className="font-medium">Brief:</span> {brief.text}
                 </FoldLine>
-                {isOpen && (
-                    <div id={bodyId} className="mb-2 ml-[30px] max-h-[40dvh] overflow-y-auto" tabIndex={0} role="region" aria-label="Brief" data-testid="child-brief-body">
-                        <p className="leading-relaxed whitespace-pre-wrap wrap-break-word text-body">{brief.text}</p>
-                        <p className="mt-2 text-[12px] text-muted">
-                            From {parentTitle}
-                            {modelLabel !== null && ` · ${modelLabel}`}
-                            {brief.branch && (
-                                <>
-                                    {' · Works on '}
-                                    <span className="font-mono">{brief.branch}</span>
-                                </>
-                            )}
-                        </p>
-                    </div>
-                )}
+                <Fold isOpen={isOpen}>
+                        <div id={bodyId} className="mb-2 ml-[30px] max-h-[40dvh] overflow-y-auto" tabIndex={0} role="region" aria-label="Brief" data-testid="child-brief-body">
+                            <p className="leading-relaxed whitespace-pre-wrap wrap-break-word text-body">{brief.text}</p>
+                            <p className="mt-2 text-[12px] text-muted">
+                                From {parentTitle}
+                                {modelLabel !== null && ` · ${modelLabel}`}
+                                {brief.branch && (
+                                    <>
+                                        {' · Works on '}
+                                        <span className="font-mono">{brief.branch}</span>
+                                    </>
+                                )}
+                            </p>
+                        </div>
+                </Fold>
             </div>
         </div>
     );

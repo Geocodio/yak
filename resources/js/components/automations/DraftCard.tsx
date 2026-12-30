@@ -9,6 +9,7 @@ import { evidenceRef, proposalRows, wantedWrites, type ProposalItem } from './pr
 import { TriggerTile } from './TriggerTile';
 import { WhoIsItFor } from './WhoIsItFor';
 import { WritePicker } from './WritePicker';
+import { Fold } from '@/components/Fold';
 
 type Draft = Extract<AutomationCard, { revision: string }>;
 
@@ -90,8 +91,8 @@ export function DraftCard({ card, onAskForChanges, onFailedChange, onCallUrl }: 
                         <ChevronRight size={13} className={cn('transition-transform duration-150 motion-reduce:transition-none', isEvidenceOpen && 'rotate-90')} aria-hidden="true" />
                         What it read ({evidence.length})
                     </button>
-                    {isEvidenceOpen && (
-                        <ul id={`evidence-${card.id}`} className="row-enter mt-2 grid gap-1.5">
+                    <Fold isOpen={isEvidenceOpen}>
+                        <ul id={`evidence-${card.id}`} className="mt-2 grid gap-1.5">
                             {evidence.map((entry, index) => (
                                 <li key={`${entry.ref}-${index}`} className="min-w-0 text-[12.5px] leading-snug">
                                     <code className="font-mono text-[12px] text-body wrap-anywhere">{evidenceRef(entry.ref)}</code>
@@ -99,7 +100,7 @@ export function DraftCard({ card, onAskForChanges, onFailedChange, onCallUrl }: 
                                 </li>
                             ))}
                         </ul>
-                    )}
+                    </Fold>
                 </div>
             )}
 
