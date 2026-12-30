@@ -16,8 +16,8 @@ const SOURCE_LINK = /\[((?:[^[\]]|\[[^\]]*\])*)\]\(#(?:code|pr|issue):(?:[^()]|\
 function withoutLinks(text: string): string {
     return (
         text
-            // No tag at all: taking out single tags lets the parts around one close up to a new tag.
-            .replace(/<(?=[a-z/!?])/gi, '&lt;')
+            // No tag at all. A space of no width breaks every one, and unlike an entity it looks right in code too.
+            .replace(/<(?=[a-z/!?])/gi, '<\u200B')
             .replace(/!?\[((?:[^[\]]|\[[^\]]*\])*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
             // What is left of a link or image in any other shape, such as one by reference, stops being one.
             .replace(/!\[/g, '[')
@@ -103,8 +103,8 @@ export function codeStanding(patch: string | null, side: 'old' | 'new', line: nu
         return 'there';
     }
 
-    // A line that the diff does not show can still hold the words, even when they also show elsewhere.
-    if (!isWholeChange || !lines.has(line)) {
+    // Lines that the diff does not show can still hold the words, even when they also show elsewhere.
+    if (!isWholeChange || !wanted.every((_, index) => lines.has(line - wanted.length + 1 + index))) {
         return 'unknown';
     }
 
