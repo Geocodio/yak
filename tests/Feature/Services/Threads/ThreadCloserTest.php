@@ -76,12 +76,12 @@ it('stops, closes and deletes a thread of another server on the channel of that 
     app(ThreadCloser::class)->close($closed, 'manual');
     app(ThreadDeleter::class)->delete($deleted);
 
-    // The plain channels stand for threads of the main server that have the same number.
+    // The channel on the main server goes too: the next runner there counts its lines from a new clock.
     expect($streams->channels('threads:'))
         ->not->toContain("threads:{$closed->id}@runner-1")
         ->not->toContain("threads:{$deleted->id}@runner-1")
-        ->toContain("threads:{$closed->id}")
-        ->toContain("threads:{$deleted->id}");
+        ->not->toContain("threads:{$closed->id}")
+        ->not->toContain("threads:{$deleted->id}");
 });
 
 /** A sub-thread whose copy on another server could not be deleted, so it waits with the name of that container. */

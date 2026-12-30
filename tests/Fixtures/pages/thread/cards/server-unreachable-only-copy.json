@@ -237,9 +237,9 @@
             "startedOnDevice": false,
             "sharedWorkStartedAt": null,
             "preview": {
-                "state": "starting_dev_server",
-                "url": "https://t-eupmejgnet.yak.example.com/",
-                "host": "t-eupmejgnet.yak.example.com",
+                "state": "failing",
+                "url": null,
+                "host": null,
                 "repoLabel": "acme/app",
                 "canRestore": false,
                 "safariFallback": true,
@@ -248,13 +248,13 @@
                         "threadId": "thread01",
                         "title": "Add rate limit headers",
                         "kind": "general",
-                        "url": "https://t-eupmejgnet.yak.example.com/",
-                        "state": "starting_dev_server",
+                        "url": null,
+                        "state": "failing",
                         "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
-                                "url": "https://t-eupmejgnet.yak.example.com/",
+                                "url": null,
                                 "path": "/",
                                 "isDefault": true,
                                 "hasApi": false
@@ -269,7 +269,7 @@
                 "apps": [
                     {
                         "name": "default",
-                        "url": "https://t-eupmejgnet.yak.example.com/",
+                        "url": null,
                         "path": "/",
                         "isDefault": true,
                         "hasApi": false
@@ -609,7 +609,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "86bdd63963f543bedaa47ef5be9448fb",
+    "version": "41714a10ccd766d316ee03937f9f9f21",
     "sharedProps": [
         "errors",
         "userActionRuns",
