@@ -70,7 +70,8 @@ export function createCatchUpRunner(options: {
                 if (!isSplit && Number.isFinite(result.latestSequence) && result.events.length >= EVENTS_PER_PAGE) {
                     isSplit = true;
                     const { events: more, error } = await fetchRanges(after, result.latestSequence);
-                    events.push(...more);
+                    // One by one: `push(...more)` passes each event as an argument, and a very long history has too many.
+                    more.forEach((event) => events.push(event));
                     after = more.at(-1)?.sequence ?? after;
 
                     if (error !== null) {

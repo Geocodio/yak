@@ -221,3 +221,12 @@ test('ranges that arrive after a failed one are left out, so the next look loads
 
     assert.deepEqual(seen.results.flat(), upTo(9800));
 });
+
+test('loads a history with more events than one function call can take as arguments', async () => {
+    const { runner, seen } = longThread(150_000);
+    await runner.request();
+
+    assert.equal(seen.statuses.at(-1), 'live');
+    assert.equal(seen.results.length, 1);
+    assert.equal(seen.results[0].length, 150_000);
+});
