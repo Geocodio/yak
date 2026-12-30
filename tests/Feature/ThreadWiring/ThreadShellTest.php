@@ -44,38 +44,44 @@ it('runs commands in the thread sandbox with the timeout of the caller', functio
         ->and(is_subclass_of(IncusSandboxManager::class, SandboxShell::class))->toBeTrue();
 });
 
-it('pushes and pulls large files and directories as the same bytes', function (): void {
+it('pushes a large file in parts that arrive as the same bytes', function (): void {
     app()->instance(SandboxManager::class, new ShellSandboxManager);
-    $shell = ThreadShell::for($this->thread);
     $local = "{$this->directory}/local.bin";
     $remote = "{$this->directory}/remote/large.bin";
-    $pulled = "{$this->directory}/pulled.bin";
     file_put_contents($local, random_bytes(3 * 1024 * 1024 + 1));
 
-    $shell->pushFile('x', $local, $remote);
+    ThreadShell::for($this->thread)->pushFile('x', $local, $remote);
 
     expect(md5_file($remote))->toBe(md5_file($local))
         ->and(wiringShellCommands())->toHaveCount(2)
         ->and(wiringShellCommands()[0])->toContain('base64 -d >')
         ->and(app(SandboxManager::class)->calls[0]['arguments']['stdin'])->toBe(base64_encode((string) file_get_contents($local, length: 3 * 1024 * 1024)));
+});
 
-    app(SandboxManager::class)->calls = [];
-    $shell->pullFile('x', $remote, $pulled);
+it('pulls a large file in parts from a private copy that it removes', function (): void {
+    app()->instance(SandboxManager::class, new ShellSandboxManager);
+    $remote = "{$this->directory}/large.bin";
+    $pulled = "{$this->directory}/pulled.bin";
+    file_put_contents($remote, random_bytes(3 * 1024 * 1024 + 1));
+
+    ThreadShell::for($this->thread)->pullFile('x', $remote, $pulled);
     $commands = wiringShellCommands();
     preg_match("~'(/tmp/yak-pull\.[^']+)'~", $commands[1], $copy);
 
-    expect(md5_file($pulled))->toBe(md5_file($local))
+    expect(md5_file($pulled))->toBe(md5_file($remote))
         ->and($commands)->toHaveCount(4)
         ->and($commands[1])->not->toContain($remote)
         ->and($commands[2])->toContain('skip=1')
         ->and($commands[3])->toContain('rm -f --')
         ->and(file_exists($copy[1]))->toBeFalse();
+});
 
+it('pulls a directory through an archive that it removes', function (): void {
+    app()->instance(SandboxManager::class, new ShellSandboxManager);
     mkdir("{$this->directory}/source/.yak-artifacts", recursive: true);
     file_put_contents("{$this->directory}/source/.yak-artifacts/shot.png", 'png-bytes');
-    app(SandboxManager::class)->calls = [];
 
-    $shell->pullDirectory('x', "{$this->directory}/source/.yak-artifacts", "{$this->directory}/destination");
+    ThreadShell::for($this->thread)->pullDirectory('x', "{$this->directory}/source/.yak-artifacts", "{$this->directory}/destination");
     $commands = wiringShellCommands();
     preg_match("~'(/tmp/yak-pull-[0-9a-f]+\.tar)'~", $commands[0], $archive);
 
