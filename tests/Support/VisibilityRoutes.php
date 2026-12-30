@@ -354,6 +354,8 @@ class VisibilityRoutes
             'shared-files.mermaid',
             // Admin-only people list and role change; user records only, no thread data.
             'settings.people', 'settings.people.update',
+            // Admin-only dataset logins: names and who asks for them, never a value; no thread data.
+            'settings.dataset-logins', 'settings.dataset-logins.store', 'settings.dataset-logins.update', 'settings.dataset-logins.destroy',
             // Creates a task; reads nothing of another person's thread.
             // Token-only public image roles for PR bodies; the route lists nothing and resolves by a 26 character token.
             'artifacts.public',

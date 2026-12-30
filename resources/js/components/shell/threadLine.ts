@@ -37,13 +37,15 @@ const PULL_REQUEST_WORDS: Record<string, string> = {
     'Fixing feedback': 'fixing feedback',
 };
 
-const FAMILY_WORDS: Record<string, (count: number) => string> = {
-    'needs you': (count) => `${plural(count, 'sub-thread')} ${count === 1 ? 'needs' : 'need'} you`,
-    'review for you': (count) => `${plural(count, 'sub-thread')} to review`,
-    'your turn': (count) => `${plural(count, 'sub-thread')} ${count === 1 ? 'waits' : 'wait'} for you`,
-    working: (count) => `${plural(count, 'sub-thread')} working`,
-    'CI is running': (count) => `CI runs on ${plural(count, 'sub-thread')}`,
-    'waiting on others': (count) => `${plural(count, 'sub-thread')} waiting`,
+/** `one` is what the line counts: a sub-thread, or a build of an idea. */
+const FAMILY_WORDS: Record<string, (count: number, one: string) => string> = {
+    'needs you': (count, one) => `${plural(count, one)} ${count === 1 ? 'needs' : 'need'} you`,
+    'review for you': (count, one) => `${plural(count, one)} to review`,
+    'ready to merge': (count, one) => `${plural(count, one)} ready to merge`,
+    'your turn': (count, one) => `${plural(count, one)} ${count === 1 ? 'waits' : 'wait'} for you`,
+    working: (count, one) => `${plural(count, one)} working`,
+    'CI is running': (count, one) => `CI runs on ${plural(count, one)}`,
+    'waiting on others': (count, one) => `${plural(count, one)} waiting`,
 };
 
 function pullRequestWords(line: string, isSecondReview: boolean): string | null {
@@ -59,10 +61,10 @@ function pullRequestWords(line: string, isSecondReview: boolean): string | null 
 
 /** What the server says about the thread itself. The reason that a person has to act stands there in its own words. */
 function threadWords(line: string, detail: string | null): string {
-    const [, count, state] = line.match(/^(\d+) of \d+ sub-threads · (.+)$/) ?? [];
+    const [, count, one, state] = line.match(/^(\d+) of \d+ (sub-thread|build)s · (.+)$/) ?? [];
 
     if (state in FAMILY_WORDS) {
-        return FAMILY_WORDS[state](Number(count));
+        return FAMILY_WORDS[state](Number(count), one);
     }
     if (detail && ['Asked you a question', 'Asks a question', 'Blocked'].includes(line)) {
         return detail;

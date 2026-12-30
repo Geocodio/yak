@@ -1,3 +1,4 @@
+import { Badge } from '@geocodio/console-ui';
 import { Link, router } from '@inertiajs/react';
 import { levelColor } from '@/components/approvals/levels';
 import type { RepositorySettingsHeader, SettingsSectionSlug } from '@/types/repositorySettings';
@@ -53,6 +54,7 @@ export function SectionNav({ header, active, dirtySections }: Props) {
                                 DEFCON {level}
                             </span>
                         )}
+                        {section.slug === 'dataset' && header.needsDatasetApproval && <Badge tone="warn">Approve</Badge>}
                         {dirtySections.includes(section.slug) && <span role="img" aria-label="Unsaved changes" className="size-2 rounded-full bg-warn" />}
                     </Link>
                 );

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { familyRests, familyState, stateDetail, subThreadSummary } from './threadRowState.ts';
+import { buildSummary, familyRests, familyState, stateDetail, subThreadSummary } from './threadRowState.ts';
 
 const pullRequest = (state = 'open', ciStatus = 'passing') => ({ number: 7, url: '#', state, ciStatus, repo: 'acme/app', additions: 1, deletions: 1, changedFiles: 1 });
 const children = (...states) => states.map((state) => ({ state }));
@@ -73,6 +73,10 @@ test('the tooltip counts the sub-threads by state', () => {
     assert.equal(subThreadSummary([{ state: 'checks', stateText: 'Fixing feedback' }, { state: 'checks', stateText: 'Checks are running' }, { state: 'waiting', stateText: 'Yak found problems' }, { state: 'checks', stateText: 'Yak is checking' }]), '4: 1 fixing feedback, 1 CI running, 1 findings open, 1 checking');
     // Whom a sub-thread asks is not a state of its own.
     assert.equal(subThreadSummary([{ state: 'waiting', stateText: 'Asks Jane' }, { state: 'waiting', stateText: 'Waits for a free place' }]), '2 waiting');
+});
+
+test('the tooltip counts the builds of an idea by state', () => {
+    assert.equal(buildSummary([{ viewerState: 'checks_running' }, { viewerState: 'working' }]), '2: 1 working, 1 CI running');
 });
 
 test('a family rests when none of its parts works, asks or is ready', () => {

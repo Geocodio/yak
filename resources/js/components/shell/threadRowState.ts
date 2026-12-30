@@ -1,10 +1,13 @@
 import { isPullRequestLive } from '../../lib/pullRequests.ts';
 import { hasFindingsOpen, reviewWorkOf, stateWord, type BoardTone } from '../threads/board/boardWords.ts';
-import { STATE_LABELS, stateOf } from './threadStates.ts';
+import { STATE_LABELS, STATE_ORDER, stateOf } from './threadStates.ts';
 import type { BoardRowState } from '@/types/redesign';
 import type { ThreadListRow } from '@/types/shell';
 
 export const plural = (count: number, one: string): string => `${count} ${one}${count === 1 ? '' : 's'}`;
+
+/** Every row that stands under this one: its sub-threads, and the builds of an idea with theirs. */
+export const rowsUnder = (row: Pick<ThreadListRow, 'children' | 'builds'>): ThreadListRow[] => [...row.children, ...(row.builds ?? []).flatMap((build) => [build, ...build.children])];
 
 /**
  * What the family of a main thread does now, in one short sentence with its colour; null when the repository says more.
@@ -72,6 +75,9 @@ export function familyRests(children: Pick<ThreadListRow, 'state' | 'stateText'>
     return children.every((child) => RESTING.includes(child.state ?? 'waiting') && !hasFindingsOpen(child));
 }
 
+/** Whether no build of an idea does anything now or asks the person for anything. */
+export const buildsRest = (builds: ThreadListRow[]): boolean => builds.every((build) => build.isDusty === true || ['waiting_on_others', 'merged', 'closed'].includes(stateOf(build)));
+
 /** What the tooltip says after the name of the state; null when the name says it all. */
 export function stateDetail(row: ThreadListRow): string | null {
     const detail =
@@ -84,7 +90,7 @@ export function stateDetail(row: ThreadListRow): string | null {
         familyState(row)?.text;
 
     // A teammate's failure asks nothing of the viewer, so the line of the state does not name it.
-    const failure = row.isFailed && detail !== 'Failed' ? 'Failed' : null;
+    const failure = row.isFailed && !detail?.endsWith('Failed') ? 'Failed' : null;
 
     return [failure, detail === STATE_LABELS[stateOf(row)] ? null : detail].filter(Boolean).join(' · ') || null;
 }
@@ -103,7 +109,18 @@ export function subThreadSummary(children: Pick<ThreadListRow, 'state' | 'stateT
         counts.set(word, (counts.get(word) ?? 0) + 1);
     }
 
+    return countsInWords(counts, children.length);
+}
+
+function countsInWords(counts: Map<string, number>, total: number): string {
     const states = [...counts].map(([word, count]) => `${count} ${word}`).join(', ');
 
-    return counts.size === 1 ? states : `${children.length}: ${states}`;
+    return counts.size === 1 ? states : `${total}: ${states}`;
+}
+
+/** The same for the builds of an idea, in the words for the states of a main thread; null without any. */
+export function buildSummary(builds: ThreadListRow[]): string | null {
+    const counts = new Map(STATE_ORDER.map((state) => [state === 'checks_running' ? 'CI running' : STATE_LABELS[state].toLowerCase(), builds.filter((build) => stateOf(build) === state).length] as const).filter(([, count]) => count > 0));
+
+    return builds.length === 0 ? null : countsInWords(counts, builds.length);
 }

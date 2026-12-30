@@ -75,6 +75,8 @@ export type ThreadListRow = {
     startedAt?: string | null;
     group: 'today' | 'this_week' | 'older';
     children: ThreadListRow[];
+    /** The threads that were started from this idea, each a main thread of its own. Absent without any, and from an older server. */
+    builds?: ThreadListRow[];
     /** The pull requests of the thread and, on a main thread, of its sub-threads, in merge order. */
     pullRequests: (PullRequestLink & { review?: ReviewGlyph | null })[];
     /** The latest task failed; it needs the viewer only when `needsYouReason` says so. */

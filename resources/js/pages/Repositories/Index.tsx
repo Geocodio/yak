@@ -148,6 +148,7 @@ export default function Index({ repositories, arrangement }: Props) {
                                                 <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 md:flex-nowrap md:whitespace-nowrap">
                                                     <span className="font-medium text-accent">{repo.slug}</span>
                                                     {repo.isPublic && !repo.isVisibilityUnknown && <PublicRepoBadge />}
+                                                    {repo.needsDatasetApproval && <Badge tone="warn">Dataset needs approval</Badge>}
                                                 </span>
                                                 {repo.name !== repo.slug && <span className="block text-[11px] text-muted">{repo.name}</span>}
                                             </StackedTd>
