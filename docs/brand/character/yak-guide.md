@@ -6,7 +6,7 @@ This is the only yak of the product: the favicon, the app icons, the avatars, th
 
 ## Two yaks for two jobs
 
-- **The quiet one is for the interface.** It is only the head, as in the logo. It has no eyes, no arms and no gestures. Its hair moves in a wave while Yak works. At rest a breeze goes through it every 6 to 13 seconds, and a tap makes it swing. That is all. Use it where the yak stays on screen: `new Yak(svg, {quiet: true})`. Add `still: true` beside text: then no breeze goes through it, and it moves only when you call `play`. The review card in a thread uses this one, as the clasp of a thread of wool.
+- **The quiet one is for the interface.** It is only the head, as in the logo. It has no eyes, no arms and no gestures. While Yak works, the head rocks, its hair moves in a wave and three dots jump between its horns, so a person sees it from the corner of the eye. With reduced motion the dots stand still. At rest a breeze goes through it every 6 to 13 seconds, and a tap makes it swing. That is all. Use it where the yak stays on screen: `new Yak(svg, {quiet: true})`. Add `still: true` beside text: then no breeze goes through it, and it moves only when you call `play`. The review card in a thread uses this one, as the clasp of a thread of wool.
 - **The full one is for pictures.** Empty states, the changelog, a finished job, stickers. It may wave and wear a hat.
 
 Do not put the full one in a corner of the screen where it watches people work. It then feels like an office assistant from 1997.

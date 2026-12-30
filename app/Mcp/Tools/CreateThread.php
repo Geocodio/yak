@@ -87,7 +87,6 @@ class CreateThread extends YakTool
 
         if ($from !== null) {
             $this->assertPersonAsked($from, $person);
-            $this->assertStaysInPublicRepository($from, $request);
         }
 
         $repository = Repository::findBySlugOrAlias((string) $request->get('repo'));
@@ -217,16 +216,6 @@ class CreateThread extends YakTool
 
         if ($turn === null || ! ThreadTurnMessage::query()->where('task_run_id', $turn->id)->where('author_user_id', $person->id)->whereIn('source', ['thread', ...TurnSpeaker::OUTSIDE_SOURCES])->exists()) {
             throw new ToolRefused('Only a person can ask for a separate thread, and no person wrote the request of this turn. You may suggest one in your reply.');
-        }
-    }
-
-    /**
-     * @throws ToolRefused
-     */
-    private function assertStaysInPublicRepository(Thread $from, Request $request): void
-    {
-        if ($from->hasPublicRepoLimits() && (strcasecmp((string) $request->get('repo'), $from->repo) !== 0 || (array) $request->get('repositories') !== [])) {
-            throw new ToolRefused("This thread works in a public repo, so it can start a separate thread only in {$from->repo}, without other repositories. The person can start any other thread with New thread.");
         }
     }
 
