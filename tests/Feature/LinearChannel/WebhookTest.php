@@ -248,6 +248,8 @@ it('records who started the issue and who is responsible', function (?array $ass
         ->and($task->responsible_name)->toBe($responsible)
         ->and($task->responsible_user_id)->toBe($responsible === 'Linear Delegator' ? $starter->id : $assigneeUser->id)
         ->and(json_decode((string) $task->context, true)['linear_creator_id'])->toBe('linear-user-1');
+    Http::assertSent(fn ($request): bool => str_contains((string) ($request['query'] ?? ''), 'agentSession(id: $id) { creator { id name email }')
+        && $request['variables'] === ['id' => 'session-uuid-001']);
 })->with([
     'an assignee' => [['name' => 'Issue Assignee', 'email' => 'assignee@example.com'], 'Issue Assignee'],
     'no assignee' => [null, 'Linear Delegator'],
