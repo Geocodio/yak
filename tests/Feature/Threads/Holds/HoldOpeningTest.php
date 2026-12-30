@@ -153,6 +153,20 @@ it('notifies by direct message and push for the first open step, not for another
     Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job) => $job->type === NotificationType::HeldStep && $job->directMessagesOnly && $job->message === 'Step held: Publish the package');
 })->with(['in a turn' => true, 'outside a turn' => false]);
 
+it('notifies again for a step held after the earlier one was answered, or in a later turn', function (bool $isAnswered) {
+    [$thread, $run] = runningTurnFor();
+    YakTask::factory()->create(['thread_id' => $thread->id]);
+    StepHold::factory()->create([
+        'thread_id' => $thread->id,
+        'task_run_id' => $isAnswered ? $run->id : null,
+        ...($isAnswered ? ['answer' => StepHoldAnswer::AllowOnce, 'answered_at' => now()] : []),
+    ]);
+
+    app(StepHolds::class)->open($thread, $run, holdRewriteHeldLine(['toolUseId' => 'toolu_2']));
+
+    Queue::assertPushed(SendNotificationJob::class, 1);
+})->with(['answered in this turn' => true, 'still open from outside this turn' => false]);
+
 it('tells the open pages once when a stop ends an answer still on its way', function (bool $hasOpenHold) {
     $thread = Thread::factory()->create();
     $unsent = StepHold::factory()->create(['thread_id' => $thread->id, 'answer' => StepHoldAnswer::AllowOnce, 'answered_at' => now()]);
