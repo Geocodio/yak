@@ -1,12 +1,4 @@
-Feature/DailyCostTest.php
-Feature/EnsureDailyBudgetTest.php
 Feature/Finish
-Feature/SteeringMessageTest.php
-Feature/TaskDetailRedirectTest.php
-Feature/TaskLoggerTest.php
-Feature/TaskMetricsAccumulatorTest.php
-Feature/TaskSourceUrlTest.php
-Feature/TaskStopStorageTest.php
 Feature/Tasks/AttachmentNumberingTest.php
 Feature/Tasks/CoOwnerPanelTest.php
 Feature/Tasks/EarlyWarningNoticeTest.php
@@ -25,5 +17,3 @@ Feature/Tasks/TaskPageUrlTest.php
 Feature/Tasks/TaskRedirectTest.php
 Feature/Tasks/TaskRowDataTest.php
 Feature/Tasks/TaskSandboxOnServerTest.php
-Feature/YakPersonalityTest.php
-Feature/YakPromptBuilderTest.php
