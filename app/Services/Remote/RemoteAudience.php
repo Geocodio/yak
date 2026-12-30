@@ -17,7 +17,7 @@ use Throwable;
 final readonly class RemoteAudience
 {
     /**
-     * @param  'user'|'repository'|'thread'  $kind
+     * @param  'user'|'repository'|'thread'|'nobody'  $kind
      * @param  list<string>  $props
      */
     private function __construct(public string $kind, public int $id, public array $props) {}
@@ -46,12 +46,18 @@ final readonly class RemoteAudience
         return new self('thread', $thread instanceof Thread ? (int) $thread->getKey() : $thread, $props);
     }
 
+    /** For a read whose fetcher tells people itself, and only when something changed. */
+    public static function nobody(): self
+    {
+        return new self('nobody', 0, []);
+    }
+
     /**
-     * The private channel a user or repository audience listens on; null for a thread.
+     * The private channel a user or repository audience listens on; null for a thread and for nobody.
      */
     public function channel(): ?string
     {
-        return $this->kind === 'thread' ? null : "{$this->kind}.{$this->id}";
+        return in_array($this->kind, ['thread', 'nobody'], true) ? null : "{$this->kind}.{$this->id}";
     }
 
     /**
@@ -63,6 +69,10 @@ final readonly class RemoteAudience
             if ($this->kind === 'thread') {
                 ThreadPageRevision::bump($this->id);
 
+                return;
+            }
+
+            if ($this->kind === 'nobody') {
                 return;
             }
 

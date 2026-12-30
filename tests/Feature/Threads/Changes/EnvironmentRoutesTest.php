@@ -27,6 +27,8 @@ it('answers empty values for a thread that has nothing yet', function () {
         'pullRequest' => null,
         'deployment' => null,
         'account' => null,
+        'accountOptions' => null,
+        'finishingAccount' => null,
         'model' => null,
         'effort' => null,
         'startedBy' => null,
@@ -65,7 +67,9 @@ it('shows the sandbox, branch, pull request, preview, account and who started', 
         'branch' => 'yak/fix-cache',
         'pullRequest' => ['number' => 42, 'url' => 'https://github.com/acme/widgets/pull/42', 'state' => 'open'],
         'deployment' => ['url' => 'https://widgets-fix.yak.example.com', 'status' => 'running'],
-        'account' => ['name' => 'Work token', 'kind' => 'setup_token', 'isYours' => true, 'ownerName' => null, 'isShared' => false],
+        'account' => ['name' => 'Work token', 'kind' => 'setup_token', 'isYours' => true, 'ownerName' => null, 'isShared' => false, 'icon' => 'briefcase', 'color' => 'violet'],
+        'accountOptions' => [],
+        'finishingAccount' => null,
         'model' => 'opus',
         'effort' => 'high',
         'startedBy' => ['name' => 'Ada Lovelace', 'at' => $thread->created_at->toIso8601String()],
@@ -90,7 +94,7 @@ it('describes a teammate\'s Claude account by its owner, never by the name they 
     $account = ClaudeAccount::factory()->create(['owner_user_id' => $owner->id, 'name' => 'Ada private label']);
     $thread = Thread::factory()->create(['claude_account_id' => $account->id]);
 
-    ($this->environment)($thread)->assertJsonPath('account', ['name' => "Ada's account", 'kind' => 'setup_token', 'isYours' => false, 'ownerName' => null, 'isShared' => false]);
+    ($this->environment)($thread)->assertJsonPath('account', ['name' => "Ada's account", 'kind' => 'setup_token', 'isYours' => false, 'ownerName' => null, 'isShared' => false, 'icon' => 'briefcase', 'color' => 'violet']);
 
     $thread->update(['shared_work_started_at' => now()]);
     ($this->environment)($thread)->assertJsonPath('account.ownerName', 'Ada Lovelace')->assertJsonPath('account.isShared', true);

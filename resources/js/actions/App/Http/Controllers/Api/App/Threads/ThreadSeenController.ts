@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadSeenController::__invoke
-* @see app/Http/Controllers/Api/App/Threads/ThreadSeenController.php:14
+* @see app/Http/Controllers/Api/App/Threads/ThreadSeenController.php:15
 * @route '/api/app/v1/threads/{thread}/seen'
 */
 const ThreadSeenController = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ ThreadSeenController.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadSeenController::__invoke
-* @see app/Http/Controllers/Api/App/Threads/ThreadSeenController.php:14
+* @see app/Http/Controllers/Api/App/Threads/ThreadSeenController.php:15
 * @route '/api/app/v1/threads/{thread}/seen'
 */
 ThreadSeenController.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ ThreadSeenController.url = (args: { thread: string | { public_id: string } } | [
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadSeenController::__invoke
-* @see app/Http/Controllers/Api/App/Threads/ThreadSeenController.php:14
+* @see app/Http/Controllers/Api/App/Threads/ThreadSeenController.php:15
 * @route '/api/app/v1/threads/{thread}/seen'
 */
 ThreadSeenController.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({

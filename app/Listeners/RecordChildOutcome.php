@@ -32,6 +32,10 @@ class RecordChildOutcome
 
     public function handleFailed(TurnFailed $event): void
     {
+        if ($event->isContinued) {
+            return;
+        }
+
         $child = $this->childOf($event->run->thread_id);
 
         // The parent did not lose this work: a person removed it. Only its card changes.

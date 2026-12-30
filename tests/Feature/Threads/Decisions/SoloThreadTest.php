@@ -30,7 +30,10 @@ it('lets one person alone raise nothing and runs no decisions query for them', f
     $forFiles = array_slice($statements, $before);
     app(QueuedMessages::class)->withdraw($thread->messagesRootTask(), $row->id, $world->priya);
 
-    expect(array_values(array_filter($statements, fn (string $sql): bool => str_contains($sql, 'thread_decisions'))))->toBe([])
+    // The sidebar finds the error threads of the whole team, and one that waits for a pick is among them. That reads threads, not the decisions of this one.
+    $ofThisThread = array_filter($statements, fn (string $sql): bool => preg_match('/^select .threads.\.\*.*merge_keeps_open/s', $sql) !== 1);
+
+    expect(array_values(array_filter($ofThisThread, fn (string $sql): bool => str_contains($sql, 'thread_decisions'))))->toBe([])
         ->and(array_values(array_filter($forFiles, fn (string $sql): bool => str_contains($sql, 'thread_turn_messages'))))->toBe([])
         ->and(ThreadDecision::query()->count())->toBe(0)
         ->and(ThreadEvent::query()->where('type', 'decision')->count())->toBe(0);

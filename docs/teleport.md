@@ -237,7 +237,7 @@ When you teleport up from the dashboard command, the dialog has a checkbox "Send
 
 | Where | Account |
 | --- | --- |
-| Thread on Yak | The thread's fixed Claude account. See [claude-accounts.md](claude-accounts.md). |
+| Thread on Yak | The thread's Claude account. See [claude-accounts.md](claude-accounts.md). |
 | Thread on your computer | Your local Claude Code login. |
 
 The command tells you both ways: "Yak runs it under the <account> Claude account; turns you run here use your local Claude login." and "Turns you run here use your local Claude login, not the <account> account."

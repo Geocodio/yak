@@ -100,7 +100,7 @@ it('words a token problem for the owner of the account and for a teammate, and l
         'accountSettingsUrl' => route('settings.claude-accounts'), 'startOnOwnAccountUrl' => route('threads.new'),
     ])->and(ThreadNoticeData::for($thread, User::factory()->create()))->toMatchArray([
         'isOwnerOfAccount' => false, 'title' => $teammateTitle,
-        'body' => "Anna's account, the account this thread runs on, {$verb}. Only Anna can replace it, and Yak already told them. This thread continues once they do. To keep going now, start a new thread on your own account.",
+        'body' => "Anna's account, the account this thread runs on, {$verb}. Only Anna can replace it, and Yak already told them. This thread continues once they do. To keep going now, switch this thread to another account.",
         'accountSettingsUrl' => null, 'startOnOwnAccountUrl' => route('threads.new'),
     ]);
 })->with([

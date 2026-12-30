@@ -23,8 +23,6 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadList;
 use App\Services\Threads\ThreadShowChanged;
-use App\Support\PublicId;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -34,10 +32,10 @@ use Inertia\Testing\AssertableInertia;
  * Threads that Yak started and nobody owns: the group without an owner in Mine, the "No owner" filter, and claiming one.
  */
 
-/** A thread from a Sentry alert whose first turn ended. */
-function ownerlessAlert(TurnState $turn = TurnState::Completed, array $task = [], array $thread = []): Thread
+/** A thread that an automation started and whose first turn ended. */
+function automationThread(TurnState $turn = TurnState::Completed, array $task = [], array $thread = []): Thread
 {
-    $created = Thread::factory()->create(['source' => ThreadSource::Sentry, 'last_activity_at' => now()->subHour(), ...$thread]);
+    $created = Thread::factory()->create(['source' => ThreadSource::Automation, 'last_activity_at' => now()->subHour(), ...$thread]);
     $request = YakTask::factory()->create(['thread_id' => $created->id, 'started_by_user_id' => null, 'status' => TaskStatus::Success, ...$task]);
     TaskRun::factory()->create(['yak_task_id' => $request->id, 'thread_id' => $created->id, 'turn_state' => $turn, 'driver_user_id' => null, 'finished_at' => $turn === TurnState::Completed ? now()->subHour() : null]);
 
@@ -68,12 +66,12 @@ beforeEach(function (): void {
 });
 
 test('the group lists the threads without an owner that wait for a person, and says for what', function () {
-    $asks = ownerlessAlert(task: ['status' => TaskStatus::AwaitingClarification]);
-    $failed = ownerlessAlert(TurnState::Failed, ['status' => TaskStatus::Failed]);
-    $blocked = ownerlessAlert(thread: ['blocked_reason' => ThreadBlockReason::AccountExpired]);
-    $toReview = ownerlessWithPullRequest(ownerlessAlert(), 'passing');
-    $finished = ownerlessAlert();
-    $merged = ownerlessWithPullRequest(ownerlessAlert(), 'passing');
+    $asks = automationThread(task: ['status' => TaskStatus::AwaitingClarification]);
+    $failed = automationThread(TurnState::Failed, ['status' => TaskStatus::Failed]);
+    $blocked = automationThread(thread: ['blocked_reason' => ThreadBlockReason::AccountExpired]);
+    $toReview = ownerlessWithPullRequest(automationThread(), 'passing');
+    $finished = automationThread();
+    $merged = ownerlessWithPullRequest(automationThread(), 'passing');
     $merged->repositories()->update(['pull_request_state' => 'merged', 'pull_request_closed_at' => now()]);
 
     expect(needsOwnerLines($this->jane))->toEqualCanonicalizing([
@@ -87,7 +85,7 @@ test('the group lists the threads without an owner that wait for a person, and s
 });
 
 test('a merged thread stays merged with an idle sub-thread that nobody started, in the group and for who claims it', function () {
-    $thread = ownerlessWithPullRequest(ownerlessAlert(), 'passing');
+    $thread = ownerlessWithPullRequest(automationThread(), 'passing');
     $thread->repositories()->update(['pull_request_state' => 'merged', 'pull_request_closed_at' => now()]);
     Thread::factory()->child($thread)->create(['result_summary' => 'Found the cause.']);
 
@@ -100,18 +98,18 @@ test('a merged thread stays merged with an idle sub-thread that nobody started, 
 });
 
 test('the group leaves out threads that work, wait for checks, review a pull request, never started or have a person', function () {
-    ownerlessAlert(TurnState::Running);
-    ownerlessWithPullRequest(ownerlessAlert(), 'pending');
-    ownerlessAlert(task: ['mode' => TaskMode::Review]);
-    Thread::factory()->create(['source' => ThreadSource::Sentry]);
-    ownerlessAlert(thread: ['owner_user_id' => $this->priya->id]);
-    ownerlessAlert(thread: ['created_by_user_id' => $this->priya->id]);
+    automationThread(TurnState::Running);
+    ownerlessWithPullRequest(automationThread(), 'pending');
+    automationThread(task: ['mode' => TaskMode::Review]);
+    Thread::factory()->create(['source' => ThreadSource::Automation]);
+    automationThread(thread: ['owner_user_id' => $this->priya->id]);
+    automationThread(thread: ['created_by_user_id' => $this->priya->id]);
 
     expect(ThreadList::for($this->jane, withSidebarExtras: true))->not->toHaveKey('needsOwner');
 });
 
 test('failed threads of one title keep a row each, so each can be claimed', function () {
-    $failed = collect(range(1, 3))->map(fn (): Thread => ownerlessAlert(TurnState::Failed, ['status' => TaskStatus::Failed], ['title' => 'Nightly import']));
+    $failed = collect(range(1, 3))->map(fn (): Thread => automationThread(TurnState::Failed, ['status' => TaskStatus::Failed], ['title' => 'Nightly import']));
 
     $this->actingAs($this->jane)->post(route('threads.claim', $failed[0]));
 
@@ -119,7 +117,7 @@ test('failed threads of one title keep a row each, so each can be claimed', func
 });
 
 test('the group leaves out a private thread whose owner has no account any more', function () {
-    $thread = ownerlessAlert(thread: ['visibility' => ThreadVisibility::Private]);
+    $thread = automationThread(thread: ['visibility' => ThreadVisibility::Private]);
     ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $this->jane->id]);
 
     expect(needsOwnerLines($this->jane))->toBe([])
@@ -128,8 +126,8 @@ test('the group leaves out a private thread whose owner has no account any more'
 
 test('a quiet thread leaves the group at the dust setting of the viewer, but a question stays', function () {
     $quiet = ['last_activity_at' => now()->subDays(8)];
-    $asks = ownerlessAlert(task: ['status' => TaskStatus::AwaitingClarification], thread: $quiet);
-    $finished = ownerlessAlert(thread: $quiet);
+    $asks = automationThread(task: ['status' => TaskStatus::AwaitingClarification], thread: $quiet);
+    $finished = automationThread(thread: $quiet);
     $this->priya->forceFill(['dust_after_days' => 0])->save();
 
     expect(array_keys(needsOwnerLines($this->jane)))->toBe([$asks->public_id])
@@ -137,7 +135,7 @@ test('a quiet thread leaves the group at the dust setting of the viewer, but a q
 });
 
 test('a quiet thread stays while a sub-thread asks a question, and leaves once that is answered', function (string $kind) {
-    $thread = ownerlessAlert(thread: ['last_activity_at' => now()->subDays(8)]);
+    $thread = automationThread(thread: ['last_activity_at' => now()->subDays(8)]);
     $child = Thread::factory()->child($thread)->create(['last_activity_at' => now()->subDays(8), 'open_questions' => $kind === 'open question' ? [['id' => 'q1', 'userId' => null, 'runId' => null, 'questions' => [['text' => 'Which one?', 'options' => []]]]] : null]);
     $task = YakTask::factory()->create(['thread_id' => $child->id, 'started_by_user_id' => null, 'status' => $kind === 'parked question' ? TaskStatus::AwaitingClarification : TaskStatus::Success]);
     $message = $kind === 'message' ? StackThreadMessage::factory()->create(['root_thread_id' => $thread->id, 'from_thread_id' => $child->id, 'to_thread_id' => $thread->id, 'kind' => StackThreadMessageKind::Question, 'created_at' => now()->subDays(8)]) : null;
@@ -154,23 +152,14 @@ test('a quiet thread stays while a sub-thread asks a question, and leaves once t
 
 test('the group looks at the newest 100 threads, also for a person who switched dust off', function () {
     $this->jane->forceFill(['dust_after_days' => 0])->save();
-    $oldest = ownerlessAlert(thread: ['created_at' => now()->subDay()]);
-    $newest = ownerlessAlert();
-    $request = YakTask::query()->where('thread_id', $newest->id)->sole();
-    $run = TaskRun::query()->where('thread_id', $newest->id)->sole();
-
-    // 99 more of the newest one, written as rows: 100 factory threads cost a second.
-    foreach (range(1, 99) as $copy) {
-        $threadId = DB::table('threads')->insertGetId([...Arr::except($newest->getRawOriginal(), 'id'), 'public_id' => PublicId::generate(), 'name' => "copy-{$copy}"]);
-        $taskId = DB::table('tasks')->insertGetId([...Arr::except((array) DB::table('tasks')->find($request->id), 'id'), 'thread_id' => $threadId, 'external_id' => "copy-{$copy}", 'public_id' => PublicId::generate()]);
-        DB::table('task_runs')->insert([...Arr::except((array) DB::table('task_runs')->find($run->id), 'id'), 'thread_id' => $threadId, 'yak_task_id' => $taskId]);
-    }
+    $oldest = automationThread(thread: ['created_at' => now()->subDay()]);
+    collect(range(1, 100))->each(fn () => automationThread());
 
     expect(needsOwnerLines($this->jane))->toHaveCount(100)->not->toHaveKey($oldest->public_id);
 });
 
 test('the counts and the lists of the apps leave out the threads without an owner', function () {
-    ownerlessAlert(task: ['status' => TaskStatus::AwaitingClarification]);
+    automationThread(task: ['status' => TaskStatus::AwaitingClarification]);
 
     $sidebar = ThreadList::for($this->jane, withSidebarExtras: true);
 
@@ -188,17 +177,17 @@ test('the group costs the same number of queries for 1 thread and for 5', functi
 
         return count(DB::getQueryLog());
     };
-    ownerlessWithPullRequest(ownerlessAlert(), 'passing');
+    ownerlessWithPullRequest(automationThread(), 'passing');
     $one = $count();
-    collect(range(1, 4))->each(fn () => ownerlessWithPullRequest(ownerlessAlert(), 'passing'));
+    collect(range(1, 19))->each(fn () => ownerlessWithPullRequest(automationThread(), 'passing'));
 
     expect($count())->toBe($one);
 });
 
 test('the filter finds every thread without an owner, together with the other filters', function () {
-    $working = ownerlessAlert(TurnState::Running);
-    $review = ownerlessAlert(task: ['mode' => TaskMode::Review], thread: ['source' => ThreadSource::Github]);
-    ownerlessAlert(thread: ['owner_user_id' => $this->priya->id]);
+    $working = automationThread(TurnState::Running);
+    $review = automationThread(task: ['mode' => TaskMode::Review], thread: ['source' => ThreadSource::Github]);
+    automationThread(thread: ['owner_user_id' => $this->priya->id]);
     $ids = fn (array $sources): array => collect(ThreadList::for($this->jane, ThreadListFilter::Everyone, sources: $sources, starters: [ThreadList::NO_OWNER_KEY], withSidebarExtras: true)['threads'])->pluck('id')->all();
 
     $facets = ThreadList::for($this->jane, ThreadListFilter::Everyone, withSidebarExtras: true)['facets']['starters'];
@@ -210,12 +199,9 @@ test('the filter finds every thread without an owner, together with the other fi
         ->and(array_column(ThreadList::for($this->jane, ThreadListFilter::Everyone)['facets']['starters'], 'key'))->not->toContain('no_owner');
 });
 
-test('a claimed thread moves to the lists of its owner, leaves the group for everybody and queues a state pass', function () {
-    $asks = ownerlessAlert(task: ['status' => TaskStatus::AwaitingClarification]);
-    $failed = ownerlessAlert(TurnState::Failed, ['status' => TaskStatus::Failed]);
-    // Making the thread already queued a pass, which holds the unique lock.
-    Cache::lock('laravel_unique_job:' . RecordThreadStatesJob::class . ':' . $asks->id)->forceRelease();
-    Bus::fake([RecordThreadStatesJob::class]);
+test('a claimed thread moves to the lists of its owner and leaves the group for everybody', function () {
+    $asks = automationThread(task: ['status' => TaskStatus::AwaitingClarification]);
+    $failed = automationThread(TurnState::Failed, ['status' => TaskStatus::Failed]);
 
     foreach ([$asks, $failed] as $thread) {
         $this->actingAs($this->jane)->from('/threads/log')->post(route('threads.claim', $thread))->assertRedirect('/threads/log')->assertSessionMissing('error');
@@ -235,7 +221,7 @@ test('a claimed thread moves to the lists of its owner, leaves the group for eve
 });
 
 test('a claim makes the open pages of the thread and its sub-threads load again, and a second one only says who was faster', function () {
-    $thread = ownerlessAlert();
+    $thread = automationThread();
     $child = Thread::factory()->child($thread)->create();
     $keys = fn (): array => [ThreadShowChanged::key($thread->id), ThreadShowChanged::key($child->id)];
     $before = $keys();
@@ -255,7 +241,7 @@ test('a claim makes the open pages of the thread and its sub-threads load again,
 });
 
 test('a sub-thread from before the claim that failed or is blocked shows in the group, and then needs the new owner', function (array $child, ?TaskStatus $status, string $line) {
-    $thread = ownerlessAlert();
+    $thread = automationThread();
     $sub = Thread::factory()->child($thread)->create(['name' => 'api', 'title' => 'Api', ...$child]);
     $status === null || YakTask::factory()->create(['thread_id' => $sub->id, 'started_by_user_id' => null, 'status' => $status]);
 
@@ -274,7 +260,7 @@ test('a sub-thread from before the claim that failed or is blocked shows in the 
 ]);
 
 test('a sub-thread that a teammate asked for stays theirs in the thread of its owner', function () {
-    $thread = ownerlessAlert(thread: ['owner_user_id' => $this->jane->id]);
+    $thread = automationThread(thread: ['owner_user_id' => $this->jane->id]);
     $child = Thread::factory()->child($thread)->create(['owner_user_id' => $this->jane->id, 'created_by_user_id' => $this->priya->id]);
 
     expect(ThreadList::for($this->jane, withSidebarExtras: true)['threads'][0]['children'][0]['viewerState'])->toBe('waiting_on_others')
@@ -282,8 +268,49 @@ test('a sub-thread that a teammate asked for stays theirs in the thread of its o
         ->and(ThreadList::for($this->priya, ThreadListFilter::Everyone)['threads'][0]['children'][0]['viewerState'])->toBe('your_turn');
 });
 
+test('a claim makes the open pages of the thread and its sub-threads load again, and a second one does not', function () {
+    $thread = automationThread();
+    $child = Thread::factory()->child($thread)->create();
+    $keys = fn (): array => [ThreadShowChanged::key($thread->id), ThreadShowChanged::key($child->id)];
+    $before = $keys();
+
+    $this->actingAs($this->jane)->post(route('threads.claim', $thread));
+    $after = $keys();
+    $told = ThreadEvent::query()->whereIn('thread_id', [$thread->id, $child->id])->distinct()->pluck('thread_id');
+    $this->actingAs($this->priya)->post(route('threads.claim', $thread));
+
+    expect(array_intersect($before, $after))->toBe([])
+        ->and($told)->toHaveCount(2)
+        ->and($keys())->toBe($after);
+});
+
+test('a claim queues a state pass, which records the thread for its new owner', function () {
+    $thread = automationThread(task: ['status' => TaskStatus::AwaitingClarification]);
+    // Making the thread already queued a pass, which holds the unique lock.
+    Cache::lock('laravel_unique_job:' . RecordThreadStatesJob::class . ':' . $thread->id)->forceRelease();
+    Bus::fake([RecordThreadStatesJob::class]);
+
+    $this->actingAs($this->jane)->post(route('threads.claim', $thread));
+
+    Bus::assertDispatched(RecordThreadStatesJob::class, fn (RecordThreadStatesJob $job): bool => $job->rootThreadId === $thread->id);
+
+    app()->call([new RecordThreadStatesJob($thread->id), 'handle']);
+
+    expect(ThreadViewerState::query()->where('thread_id', $thread->id)->pluck('state', 'user_id')->all())->toBe([$this->jane->id => ThreadState::NeedsYou]);
+});
+
+test('a second claim changes nothing and says who was faster', function () {
+    $thread = automationThread();
+    $this->actingAs($this->priya)->post(route('threads.claim', $thread));
+
+    $this->actingAs($this->jane)->post(route('threads.claim', $thread))->assertSessionHas('error', 'Priya Shah already claimed this thread.');
+    $this->actingAs($this->priya)->post(route('threads.claim', $thread))->assertSessionMissing('error');
+
+    expect($thread->refresh()->owner_user_id)->toBe($this->priya->id);
+});
+
 test('a thread that a teammate started is theirs, also while no owner is stored', function () {
-    $thread = ownerlessAlert(thread: ['source' => ThreadSource::Linear, 'created_by_user_id' => $this->priya->id]);
+    $thread = automationThread(thread: ['source' => ThreadSource::Linear, 'created_by_user_id' => $this->priya->id]);
 
     $this->actingAs($this->jane)->get(route('threads.show', $thread))->assertInertia(fn (AssertableInertia $page) => $page->missing('thread.canClaim'));
     $this->actingAs($this->jane)->post(route('threads.claim', $thread))->assertSessionHas('error');
@@ -294,7 +321,7 @@ test('a thread that a teammate started is theirs, also while no owner is stored'
 test('a person who may not see a thread gets the answer of a missing one and cannot claim it', function () {
     config()->set('app.debug', false);
     $private = Thread::factory()->private($this->priya)->create();
-    $elsewhere = ownerlessAlert(thread: ['repo' => 'acme/secret']);
+    $elsewhere = automationThread(thread: ['repo' => 'acme/secret']);
     askGitHubWhoOpensRepositories();
     letOpen(Repository::factory()->create(['slug' => 'acme/secret']), RepositoryPermission::Write, $this->priya);
     letOpen(Repository::factory()->create(['slug' => $private->repo]), RepositoryPermission::Write, $this->jane, $this->priya);
@@ -317,7 +344,7 @@ test('a person who may not see a thread gets the answer of a missing one and can
 });
 
 test('the thread page names the owner of a thread that Yak started', function () {
-    $thread = ownerlessAlert();
+    $thread = automationThread();
 
     $this->actingAs($this->jane)->get(route('threads.show', $thread))
         ->assertInertia(fn (AssertableInertia $page) => $page->where('thread.canClaim', true)->missing('thread.ownerName'));

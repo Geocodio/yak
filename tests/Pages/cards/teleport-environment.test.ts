@@ -226,9 +226,58 @@ test.describe('the environment rows', () => {
     test('say whose Claude account a shared thread runs on', async ({ yak, page }) => {
         await yak.open('thread/cards/environment');
 
-        await page.getByTestId('overview-fold-summary').click();
-
         await expect(page.getByTestId('environment-account')).toContainText("Runs on Priya's Claude account.");
         await expect(page.getByTestId('environment-account')).toContainText('Requests from everyone use it.');
+    });
+
+    test('switch the Claude account from the side panel, and back while the turn still runs on the earlier one', async ({ yak, page }) => {
+        await yak.open('thread/cards/usage-limit-switch', (props) => {
+            props.notice = null;
+        });
+        const environment = yak.answers['/threads/thread01/environment'];
+        const personal = environment.accountOptions.find((option: { name: string }) => option.name === 'Personal');
+        const side = environment.accountOptions.find((option: { name: string }) => option.name === 'Side projects');
+        Object.assign(personal, { state: 'ready', fiveHour: 92, resetsAt: null });
+        yak.append('thread', { status: 'open', sandboxState: 'none', runnerState: 'idle', blockedReason: null, showKey: 'nearly-out' });
+        yak.props.thread.title = 'Add rate limit headers to the API';
+        const account = page.getByTestId('environment-account');
+        const finish = (id: number): void => {
+            yak.props.actionRuns = { 'thread.switch-account': { id, kind: 'thread.switch-account', status: 'done', message: null, result: null, startedAt: '2026-03-02T09:30:01+00:00', finishedAt: '2026-03-02T09:30:02+00:00' } };
+        };
+        yak.answer('PUT', '/threads/thread01/account', (sent) => {
+            const isBack = sent.body.claude_account_id === personal.id;
+            environment.account.name = isBack ? 'Personal' : 'Side projects';
+            environment.finishingAccount = isBack ? null : { id: personal.id, name: 'Personal' };
+            personal.isCurrent = isBack;
+            side.isCurrent = !isBack;
+            finish(isBack ? 32 : 31);
+        });
+
+        await expect(account).toContainText('92% of the 5-hour limit used');
+        await account.getByTestId('switch-account').click();
+        await page.getByRole('menuitem', { name: 'Side projects' }).click();
+
+        await expect(account).toContainText('Side projects');
+        await expect(account).toContainText('Next turn');
+        await expect(account).toContainText('This turn ends on Personal.');
+        await account.getByTestId('switch-account-undo').click();
+
+        await expect(account).not.toContainText('Next turn');
+        expect(yak.sentTo('PUT', '/threads/thread01/account').map((sent) => sent.body.claude_account_id)).toEqual([side.id, personal.id]);
+    });
+
+    test('says how to get a second account, and shows no switch to a person who cannot use it', async ({ yak, page }) => {
+        await yak.open('thread/cards/usage-limit-switch', undefined, undefined, (saved) => {
+            const environment = saved.answers!['/threads/thread01/environment'];
+            environment.accountOptions = environment.accountOptions.filter((option: { isCurrent: boolean }) => option.isCurrent);
+        });
+        await page.getByTestId('environment-account').getByTestId('switch-account').click();
+        await expect(page.getByTestId('switch-account-menu')).toContainText('You have no other account to switch to.');
+        await expect(page.getByRole('link', { name: 'Add a Claude account' })).toHaveAttribute('href', /claude-accounts/);
+
+        yak.answers['/threads/thread01/environment'].accountOptions = null;
+        await page.reload();
+        await expect(page.getByTestId('environment-account')).toContainText('Personal');
+        await expect(page.getByTestId('environment-account').getByTestId('switch-account')).toHaveCount(0);
     });
 });

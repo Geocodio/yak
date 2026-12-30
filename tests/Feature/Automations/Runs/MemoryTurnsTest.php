@@ -87,6 +87,17 @@ it('saves what the agent wrote when a turn ends', function (): void {
                 ->and($run->refresh()->only(['memory_version_saved_id', 'memory_note']))->toBe(['memory_version_saved_id' => $saved->id, 'memory_note' => null])
                 ->and($run->state)->toBe(AutomationRunState::Result);
         },
+        'saves it and keeps the run open when the turn goes on by itself on another account' => function (): void {
+            [$run, $thread, $turn, $automation] = runsAreaRun();
+            ($this->outcomes)()->turnStarting($thread, $turn);
+            $this->sandbox->disks[$thread->id][$this->path] = "- half of the work\n";
+            $turn->update(['turn_state' => TurnState::Failed]);
+
+            event(new TurnFailed($turn, isContinued: true));
+
+            expect($this->memory->current($automation, 'acme/app')->content)->toBe("- half of the work\n")
+                ->and($run->refresh()->state)->toBe(AutomationRunState::Running);
+        },
         'saves nothing when the file did not change' => function (): void {
             [$run, $thread, $turn, $automation] = runsAreaRun();
             $this->memory->save($automation, 'acme/app', 'same');

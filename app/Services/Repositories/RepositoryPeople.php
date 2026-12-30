@@ -525,6 +525,35 @@ class RepositoryPeople
             ->all();
     }
 
+    /**
+     * Reads what these people can open in one query, for a list that asks {@see canSeeSlug()} about each of them.
+     *
+     * @param  iterable<User>  $users
+     */
+    public function readPermissions(iterable $users): void
+    {
+        $this->forgetWhenOld();
+        $users = collect($users)->filter(fn (User $user): bool => $user->hasLinkedGitHub());
+
+        if ($users->isEmpty()) {
+            return;
+        }
+
+        $public = array_fill_keys(Repository::query()->withoutVisibilityScope()->where('github_visibility', GitHubVisibility::Public)->pluck('slug')->all(), RepositoryPermission::Read);
+        $rows = RepositoryPerson::query()->toBase()
+            ->join('repositories', 'repositories.id', '=', 'repository_people.repository_id')
+            ->whereIn('repository_people.github_id', $users->pluck('github_id'))
+            ->where('repositories.people_read_at', '>=', now()->subHours(self::VALID_HOURS))
+            ->get(['repository_people.github_id', 'repository_people.permission', 'repositories.slug'])
+            ->groupBy('github_id');
+
+        foreach ($users as $user) {
+            $own = ($rows->get($user->github_id) ?? collect())->pluck('permission', 'slug')
+                ->map(fn (mixed $permission): RepositoryPermission => RepositoryPermission::tryFrom((string) $permission) ?? RepositoryPermission::Read)->all();
+            $this->visible["{$user->id}:{$user->github_id}"] = $own + $public;
+        }
+    }
+
     /** @return list<string> */
     private function openSlugs(User $user): array
     {

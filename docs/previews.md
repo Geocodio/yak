@@ -130,6 +130,28 @@ Each deployment's page has a timestamped activity log. Every command Yak runs in
 
 **The template is stale after a dependency update.** Use "Rebuild from latest template" on the deployment page, or "Rebuild all previews" in the repository's **Previews** section. A rebuild resets the container's database and files.
 
+## Running copies for a review
+
+A running copy is a sandbox with the code of a pull request for one reviewer. It opens at a case that shows the change, with made-up data that Yak prepared. The [review page](dashboard.md#review-a-pull-request) opens on it, under **App**, or on **Files** when Yak cannot run the app. On a phone the page opens on **About**.
+
+Running copies need the hostname of your previews (`YAK_DEPLOYMENTS_HOSTNAME_SUFFIX`, which the playbook sets). Without it, Yak starts nothing, picks no cases, and the **App** tab says that it cannot run the app. Turn on the Ansible variable `yak_thread_app_notes`, which is off by default, and run the playbook. It puts the script in the app that takes the steps of a case and lets a reviewer ask about a place. Without it, a case opens at its page, but Yak cannot take its steps there.
+
+- **One copy per person.** Two people who review the same pull request never see each other's data. The address of a copy opens only for its own person.
+- **The same start as a branch deployment.** A copy uses the repository's template and `.yak/preview.yml`, and gets no more access than a branch deployment. Yak is told to keep mail inside the sandbox, and shows a mail as a case of its own. There is no separate mailbox page.
+- **Before and after.** "Before" is a second copy with the code of the base branch and the same data. It starts at the first click.
+- **New commits change nothing by themselves.** The page offers "Update my copy".
+- **Life.** A copy starts when the review opens, sleeps after 15 minutes without use, and is removed after 24 hours without use or when the pull request closes. When every place is taken, a copy that nobody used for 3 minutes goes to sleep. When all are in use, the new one waits and starts by itself.
+
+Yak runs only pull requests from the repository itself, by people who can write to it. It never runs the code of a fork.
+
+### Cases
+
+Yak picks up to 5 cases when it has reviewed the pull request, and again after new commits. A case is a page, an API request, a command, an email or a test run, with the commands that make its data. Yak runs every case twice in a row and shows only the ones that were right both times. Before each case, the data goes back to how it was when the copy started, so a case also works after you changed things by hand. If you used the app before Yak had any case ready, the copy starts over once, at the first case you pick.
+
+A reviewer can describe a case in words. Only that person sees it.
+
+A repository without `.yak/preview.yml`, or an app that has no web page, gets cases that need no page, such as its build and its tests.
+
 ## Several apps
 
 A repository that runs more than one app, such as a `web` front end and an `api`, lists them under `apps` in `.yak/preview.yml`. See [Repository config](repo-config.md#previewyml) for the keys. Without `apps`, nothing changes: the preview serves one app on its base address.

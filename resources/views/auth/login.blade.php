@@ -20,6 +20,8 @@
         <p class="error">{{ $errors->first() }}</p>
     @endif
 
+    <a href="https://geocodio.github.io/yak/" target="_blank" rel="noopener" data-testid="how-yak-works" class="how">New here? See how Yak works</a>
+
     <script>
         (function () {
             const video = document.getElementById('yak-video');

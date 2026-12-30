@@ -9,6 +9,7 @@ use App\Models\ClaudeAccount;
 use App\Models\Thread;
 use App\Services\Threads\ThreadCommands;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -56,7 +57,7 @@ class DeleteClaudeAccountJob implements ShouldQueue
 
         Thread::query()
             ->withoutVisibilityScope()
-            ->where('claude_account_id', $account->id)
+            ->where(fn (Builder $threads) => $threads->where('claude_account_id', $account->id)->orWhere('runner_claude_account_id', $account->id))
             ->where('runner_state', '!=', RunnerState::None)
             ->whereDoesntHave('runs', fn ($runs) => $runs->whereIn('turn_state', $activeStates))
             ->get()

@@ -54,14 +54,29 @@ Before saving, Yak checks the secret with a one-word test message on Haiku ("Sen
 
 When a thread starts, Yak uses the first of these that applies:
 
-1. The account you pick under **Runs on** on the new thread page. It must be yours or a Yak account. The pick is for that one thread.
+1. The account you pick under **Runs on** on the new thread page. It must be yours or a Yak account. The pick is for that one thread. The menu shows how much of its 5-hour and weekly limit each account has used, by its last turn in Yak.
 2. The account you set for that repository under "Your Claude account for this repo" on the repository's page.
 3. Your default account.
 4. A shared account: the one this repository has its own Observations route to, else the default Yak account.
 
 Yak skips any account that is not usable (invalid, expired) and never uses another person's account. Threads that nobody started, such as Sentry alerts and flaky tests, run on the account of the **Observations** route. A thread started from Slack, Linear or email uses the account of the person who started it.
 
-The account is fixed for the life of the thread. Every turn runs on it, including turns sent by other people. This keeps Claude's prompt cache warm and means a teammate cannot spend your plan on a thread you did not start. To continue on a different account, start a new thread.
+Every turn of the thread runs on this account, including turns sent by other people. The thread keeps it until a person switches it. Yak never switches a thread that already ran by itself.
+
+### Switch the account of a thread
+
+Everyone who can send messages in a thread can move it to one of their own accounts or to a shared one. Click **Change** under **Runs on** in the side panel. The menu shows how much of each account's limits is used. An account that is at its limit or needs a new secret cannot be picked. From 90% of a limit, the panel shows a warning.
+
+When the thread stopped at a usage limit or because of its token, the notice has the button **Switch to <account> and continue**. It also continues the turn that stopped.
+
+What happens on a switch:
+
+- The branch, the files and the messages stay. The conversation shows who switched. Other people see a personal account only as, for example, "Jane's account".
+- A turn that is running ends on the earlier account. The next turn uses the new one. If the running turn reaches the earlier account's limit, Yak continues it on the new account.
+- Open sub-threads on the same account move too. Sub-threads on another account stay there.
+- Claude reads the whole conversation again on the new account, once. That uses more of its limit than a normal turn.
+- Subagents that still work in the background stop when the next turn starts.
+- Claude can refuse to open the conversation when the new account belongs to another organization. Yak then starts a new conversation with a copy of the last messages, and says so in the thread.
 
 If no account resolves at all, the task fails with "No Claude account is available. Ask an admin to add a Yak system account."
 
@@ -131,9 +146,9 @@ When an account that runs team work reaches its limit, the fallback covers it un
 - runs the reviews that stopped on that account again,
 - moves the threads that Yak opened and that still wait for their first turn (for the account, a sandbox or their repository) to the fallback.
 
-Every thread that already ran a turn waits for the reset. Its Claude conversation cannot safely continue on another account: Claude Code can refuse it with a 403 error when the account belongs to another organization, and Yak cannot tell which organization a token belongs to. Its notice says that a new thread can start on the fallback now.
+Every thread that already ran a turn waits for the reset, unless a person [switches its account](#switch-the-account-of-a-thread).
 
-A thread on a person's own account never moves, and neither does a thread on a shared account that the person picked. The fallback has no fallback of its own, and it takes nothing over while it is at its own limit.
+The fallback never takes over a thread on a person's own account, or on a shared account that the person picked. The fallback has no fallback of its own, and it takes nothing over while it is at its own limit.
 
 **Stop using** in the banner sends the work back to wait, until that limit resets. **Use <fallback> until the reset** starts it again.
 
@@ -163,7 +178,7 @@ When an account hits a usage limit:
    - The account owner gets a push notification, an email and, if Slack direct messages are on, a Slack direct message: `Claude account "Personal" hit its usage limit. It resets in 41 minutes.` For a Yak account, the admins get it.
    - The person who last drove the thread gets the same message, and a "Needs you" push for the thread (see [Notifications](notifications.md)).
    - Yak sends each of these once per account (and once per driver) per episode of up to six hours, however many threads are blocked.
-5. You can wait, choose **Check again** if you know the limit was reset early, or choose **Start a new thread on another account** in the notice.
+5. You can wait, choose **Check again** if you know the limit was reset early, or choose **Switch to <account> and continue** in the notice (see [Switch the account of a thread](#switch-the-account-of-a-thread)).
 
 Claude can reset a limit before the time it reported. Yak sends a tiny test message on each account at its limit every 15 minutes, and at once when you choose **Check again**. If Claude answers, Yak treats the limit as reset and ends any cover of the account.
 
@@ -175,7 +190,7 @@ When the reset time passes or a check succeeds, Yak lifts the block on every thr
 
 ## Invalid and expired tokens
 
-If Claude rejects the token (HTTP 401), Yak marks the account **Needs a new secret**, blocks its threads and tells the owner. Threads show **Token problem**. The owner sees "Your token stopped working" and a link to Settings > Claude accounts. Everyone else on the thread sees "<Owner>'s token stopped working" and can start a new thread on their own account. Yak never falls back to another account, because that would quietly bill someone else.
+If Claude rejects the token (HTTP 401), Yak marks the account **Needs a new secret**, blocks its threads and tells the owner. Threads show **Token problem**. The owner sees "Your token stopped working" and a link to Settings > Claude accounts. Everyone else on the thread sees "<Owner>'s token stopped working" and can switch the thread to another account. Yak never does that by itself, because it would quietly bill someone else.
 
 When a setup token reaches its expiry date, Yak marks the account **Expired** and the thread shows "Your token has expired". Yak warns the owner once, 14 days before the date (Slack direct message and email, "Claude account ... expires soon. Replace its token before it stops working"), and the account row shows an "Expires in N days" badge.
 
@@ -187,9 +202,9 @@ A blocked thread shows one notice above the message box. These are the reasons t
 
 | Status pill | Notice | Meaning | What to do |
 |---|---|---|---|
-| Token problem | Usage limit reached | The account hit a usage limit. | Wait for the reset time, choose **Check again** after an early reset, or start a new thread on another account. |
-| Token problem | Your token stopped working / Your token has expired | Claude rejected the token, or it passed its expiry date. | Replace the secret under Settings > Claude accounts. |
-| Token problem | "<Owner>'s token stopped working" / "has expired" | The same, on someone else's account. | Ask the owner to replace it, or start a new thread on your own account. |
+| Token problem | Usage limit reached | The account hit a usage limit. | Wait for the reset time, choose **Check again** after an early reset, or switch the thread to another account. |
+| Token problem | Your token stopped working / Your token has expired | Claude rejected the token, or it passed its expiry date. | Replace the secret under Settings > Claude accounts, or switch the thread to another account. |
+| Token problem | "<Owner>'s token stopped working" / "has expired" | The same, on someone else's account. | Ask the owner to replace it, or switch the thread to another account. |
 | Waiting for the account | Its place in line for the account | The account already runs its maximum number of turns. | Nothing. The turn starts when a slot frees up. |
 | Waiting for a sandbox | Its place in line for a sandbox | All sandbox slots are in use. | Nothing, or open a thread from the list and stop it. See [Threads](threads.md). |
 | Token problem | A credential was exposed | A secret appeared where it should not, so Yak stopped the thread. | Replace the secret and ask an admin to check the thread. |

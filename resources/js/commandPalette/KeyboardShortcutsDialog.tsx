@@ -1,7 +1,7 @@
 import { Dialog, Kbd } from '@geocodio/console-ui';
 import { useEffect, useState } from 'react';
 import { isMacPlatform } from './platform';
-import { BOARD_ROW_KEYS, keycapsFor, PALETTE_KEYS, SHORTCUTS, type ShortcutId } from './shortcuts';
+import { BOARD_ROW_KEYS, keycaps, keycapsFor, PALETTE_KEYS, REVIEW_PART_KEYS, SHORTCUTS, type ShortcutId } from './shortcuts';
 
 const isMac = isMacPlatform();
 
@@ -40,6 +40,7 @@ export function KeyboardShortcutsDialog({ hasAsk }: { hasAsk: boolean }) {
                             <Row key={id} testId={`shortcut-${id}`} label={SHORTCUTS[id].label} keys={keycapsFor(id, isMac)} />
                         ))}
                     {group === 'Board' ? BOARD_ROW_KEYS.map((entry) => <Row key={entry.label} testId="shortcut-openBoardRow" label={entry.label} keys={entry.keys} />) : null}
+                    {group === 'Review' ? REVIEW_PART_KEYS.map((entry) => <Row key={entry.label} label={entry.label} keys={keycaps(entry.keys, isMac)} />) : null}
                 </section>
             ))}
             <section className="break-inside-avoid">

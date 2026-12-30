@@ -304,15 +304,19 @@ it('stops the idle runners of a removed account, keeps busy ones and keeps every
     $idle = Thread::factory()->create(['claude_account_id' => $account->id, 'runner_state' => RunnerState::Idle]);
     $busy = Thread::factory()->create(['claude_account_id' => $account->id, 'runner_state' => RunnerState::Idle]);
     TaskRun::factory()->create(['thread_id' => $busy->id, 'turn_state' => TurnState::Running]);
+    // The thread moved to another account, and its runner still holds the removed one until the next turn.
+    $switched = Thread::factory()->create(['claude_account_id' => ClaudeAccount::factory()->for($this->user, 'owner')->create()->id, 'runner_claude_account_id' => $account->id, 'runner_state' => RunnerState::Idle]);
 
     $commands = Mockery::mock(ThreadCommands::class);
     $commands->shouldReceive('kill')->once()->withArgs(fn (Thread $thread) => $thread->is($idle));
+    $commands->shouldReceive('kill')->once()->withArgs(fn (Thread $thread) => $thread->is($switched));
     app()->instance(ThreadCommands::class, $commands);
 
     $this->delete(route('settings.claude-accounts.destroy', $account))->assertRedirect();
 
-    expect(ClaudeAccount::query()->count())->toBe(0)
+    expect(ClaudeAccount::query()->find($account->id))->toBeNull()
         ->and($idle->fresh()->runner_state)->toBe(RunnerState::None)
+        ->and($switched->fresh()->runner_state)->toBe(RunnerState::None)
         ->and($busy->fresh()->runner_state)->toBe(RunnerState::Idle)
         ->and($busy->fresh()->claude_account_id)->toBeNull();
 });

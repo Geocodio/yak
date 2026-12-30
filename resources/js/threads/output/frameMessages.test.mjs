@@ -15,6 +15,7 @@ test('accepts each message type', () => {
     assert.deepEqual(readFrameMessage({ type: 'yak.notes.scroll', x: 0, y: 300 }), { type: 'yak.notes.scroll', x: 0, y: 300, maxY: null, pageHeight: null });
     assert.deepEqual(readFrameMessage({ type: 'yak.notes.key', key: 'n' }), { type: 'yak.notes.key', key: 'n' });
     assert.deepEqual(readFrameMessage({ type: 'yak.notes.key', key: 'Escape' }), { type: 'yak.notes.key', key: 'Escape' });
+    assert.deepEqual(readFrameMessage({ type: 'yak.notes.turn', key: 'ArrowRight' }), { type: 'yak.notes.turn', key: 'ArrowRight' });
 });
 
 test('drops an unknown type, a string, a huge selector, a NaN rect and 501 items', () => {
@@ -29,6 +30,7 @@ test('drops an unknown type, a string, a huge selector, a NaN rect and 501 items
     assert.equal(readFrameMessage({ type: 'yak.notes.hover', rect: { ...rect, width: Infinity } }), null);
     assert.equal(readFrameMessage({ type: 'yak.notes.scroll', x: 'a', y: 1 }), null);
     assert.equal(readFrameMessage({ type: 'yak.notes.key', key: 'x' }), null);
+    assert.equal(readFrameMessage({ type: 'yak.notes.turn', key: 'Enter' }), null);
     assert.equal(readFrameMessage({ type: 'yak.notes.rects', items: Array.from({ length: 501 }, (_, index) => ({ key: `k${index}`, rect })) }), null);
     assert.equal(readFrameMessage({ type: 'yak.notes.rects', items: [{ key: 'k', rect: { ...rect, y: Number.NaN } }] }), null);
     assert.equal(readFrameMessage({ type: 'yak.notes.rects', items: 'x' }), null);

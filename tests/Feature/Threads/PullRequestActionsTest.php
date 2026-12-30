@@ -305,7 +305,10 @@ it('names conflicts, a branch that is behind, and a draft as blockers', function
 
     $blockers = runMerge($world)->result['blockers'];
 
-    expect(collect($blockers)->firstWhere('kind', $kind)['fix'])->toBe($fix);
+    expect(collect($blockers)->firstWhere('kind', $kind)['fix'])->toBe($fix)
+        // The page compares later facts with these, so they agree with the blocker.
+        ->and($world['row']->refresh()->pull_request_mergeable_state)->toBe(strtolower($status));
+    Queue::assertPushed(RefreshPullRequestMergeabilityJob::class, 1);
 })->with([
     'conflicts' => ['DIRTY', false, 'conflicts', 'ask_yak'],
     'behind' => ['BEHIND', false, 'behind', 'update_branch'],
