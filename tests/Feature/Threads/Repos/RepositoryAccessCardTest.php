@@ -2,6 +2,7 @@
 
 use App\DataTransferObjects\RepositoryAccessResult;
 use App\Enums\RepositoryPermission;
+use App\Enums\ThreadStatus;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\TaskRun;
@@ -82,7 +83,7 @@ it('lists every admin, the install link for a missing app, and nobody who asked 
         ->and($card['askedAt'])->toBeNull();
 });
 
-it('lets a member ask the admins once: every admin is pushed, the card names the asker, a repeat sends nothing', function () {
+it('lets a member ask the admins once: every admin is pushed, the card names the asker, a repeat within the hour sends nothing', function () {
     ($this->visible)(['acme/docs']);
     ($this->denied)();
     $sent = [];
@@ -104,6 +105,11 @@ it('lets a member ask the admins once: every admin is pushed, the card names the
         ->and(($this->cards)()[1]['askedAt'])->not->toBeNull()
         ->and(collect(($this->cards)()[1]['admins'])->pluck('name')->all())->toBe(['Ada Admin', 'Bo Admin'])
         ->and(($this->cards)()[1]['state'])->toBe('no_access');
+
+    $this->travel(61)->minutes();
+    $this->actingAs($this->priya)->post(route('threads.repository-access.ask', $this->thread), ['repo' => 'acme/docs'])->assertRedirect();
+
+    expect($sent)->toHaveCount(4);
 });
 
 it('shows a push payload that names the asker and the repository but no thread', function () {
@@ -410,6 +416,16 @@ it('does not continue a card stored without a cause', function () {
     $payload = json_decode($row->payload, true);
     unset($payload['cause']);
     DB::table('thread_events')->where('id', $row->id)->update(['payload' => json_encode($payload)]);
+
+    app(RepositoryConnection::class)->continueThread($this->thread, 'acme/docs');
+
+    expect(collect(($this->cards)())->last()['state'])->toBe('no_access');
+});
+
+it('does not continue a closed thread once the repository is connected', function () {
+    Repository::factory()->create(['slug' => 'acme/docs']);
+    ($this->denied)();
+    $this->thread->forceFill(['status' => ThreadStatus::Closed])->save();
 
     app(RepositoryConnection::class)->continueThread($this->thread, 'acme/docs');
 
