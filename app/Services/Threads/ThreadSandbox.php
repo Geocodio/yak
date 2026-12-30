@@ -608,7 +608,7 @@ class ThreadSandbox
 
         $this->placeholders->revoke($child);
         // The broker deletes the streams itself, after it ended the runner.
-        $this->streams->unregister($channel);
+        $this->closeChannels($child);
         $child->forceFill([
             'sandbox_container' => null,
             'sandbox_host' => null,
@@ -714,7 +714,7 @@ class ThreadSandbox
                 $this->revokeSharedPlaceholders($thread);
 
                 foreach ($this->sharing($thread) as $sharer) {
-                    $this->streams->unregister(ThreadChannel::for($sharer));
+                    $this->closeChannels($sharer);
                 }
 
                 $this->letGo($thread, $assertMayGo);
@@ -1244,6 +1244,19 @@ class ThreadSandbox
     }
 
     /**
+     * Closes the channel of the server that the thread leaves, and the one of the main server, where a command to a thread
+     * without a sandbox goes. That one would number the next runner there from an older clock, so its lines would count as old.
+     */
+    private function closeChannels(Thread $thread): void
+    {
+        $channel = ThreadChannel::for($thread);
+
+        foreach (array_unique([$channel, ThreadChannel::plain($channel)]) as $name) {
+            $this->streams->unregister($name);
+        }
+    }
+
+    /**
      * The sandbox is gone, so its threads belong to no server any more. Their channels there close first, while the rows
      * still name the server; the broker there then ends what is left of the runner and deletes the streams.
      */
@@ -1251,7 +1264,7 @@ class ThreadSandbox
     {
         foreach ($this->sharing($thread) as $sharer) {
             // The container is gone, so the row has to say that also when a channel stays behind.
-            rescue(fn () => $this->streams->unregister(ThreadChannel::for($sharer)));
+            rescue(fn () => $this->closeChannels($sharer));
         }
 
         $this->record($thread, ThreadSandboxState::Destroyed, ['sandbox_host' => null, 'sandbox_ip' => null, 'runner_state' => RunnerState::None]);

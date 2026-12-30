@@ -449,6 +449,19 @@ describe('the rebuild on another server', function (): void {
             ->and($thread->fresh()->sandbox_host)->toBe('local');
     });
 
+    test('the runner on the main server counts, although a channel of the thread was still open there', function (): void {
+        [$thread] = busyThreadOn();
+        app(BrokerStreams::class)->register("threads:{$thread->id}");
+        goesSilent();
+        app(LostServers::class)->sweep();
+
+        rebuildsElsewhere($thread);
+
+        // The broker opened that channel before the thread left, so its runner has a lower number than the time of leaving.
+        app(ThreadDriver::class)->handle(app(BrokerStreams::class)->pushOut("threads:{$thread->id}", 7, 1, ['type' => 'runner', 'event' => 'started']));
+        expect($thread->fresh()->only('sandbox_host', 'runner_generation'))->toBe(['sandbox_host' => 'local', 'runner_generation' => 7]);
+    });
+
     test('a second press joins the pending one', function (): void {
         [$thread] = busyThreadOn();
         goesSilent();
