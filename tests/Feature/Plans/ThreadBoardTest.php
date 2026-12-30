@@ -86,6 +86,28 @@ it('shows one row for each part in merge order with its state, pull request and 
     expect(ThreadBoardData::for($parent->refresh(), User::factory()->create())['rows'][1]['state'])->toBe('starting');
 });
 
+it('keeps the board at its own place in each thread, also when it is read again', function () {
+    $this->freezeSecond();
+    $viewer = User::factory()->create();
+    [$first, $second] = [Thread::factory()->create(), Thread::factory()->create()];
+    $children = [];
+
+    foreach ([[$first, 7], [$second, 12]] as [$parent, $sequence]) {
+        $children[] = endedSubThread($parent, ['created_at' => now()->subMinutes(10)]);
+        ThreadEvent::factory()->create(['thread_id' => $parent->id, 'sequence' => $sequence, 'created_at' => now()->subMinutes(11)]);
+        ThreadEvent::factory()->create(['thread_id' => $parent->id, 'sequence' => $sequence + 1, 'created_at' => now()->subMinutes(5)]);
+    }
+
+    $place = fn (Thread $parent): ?int => ThreadBoardData::for($parent->refresh(), $viewer)['anchorSequence'];
+
+    expect([$place($first), $place($second)])->toBe([7, 12])
+        ->and([$place($first), $place($second)])->toBe([7, 12]);
+
+    $children[0]->forceFill(['created_at' => now()->subMinutes(4)])->save();
+
+    expect($place($first))->toBe(8);
+});
+
 it('shows a waiting plan as planned parts that a person can change and start', function () {
     $parent = planParent();
     $plan = ThreadPlan::factory()->create(['thread_id' => $parent->id, 'headline' => '']);

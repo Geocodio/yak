@@ -13,6 +13,7 @@ import lists from './lists'
 import video6ca361 from './video'
 import claudeAccounts97a877 from './claude-accounts'
 import devices95ecd0 from './devices'
+import datasetLogins5af6a9 from './dataset-logins'
 import limits826b1a from './limits'
 import prReview3ef9f1 from './pr-review'
 import people9bdfa7 from './people'
@@ -326,6 +327,50 @@ devices.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 })
 
 /**
+* @see \App\Http\Controllers\Settings\DatasetLoginController::datasetLogins
+* @see app/Http/Controllers/Settings/DatasetLoginController.php:17
+* @route '/settings/dataset-logins'
+*/
+export const datasetLogins = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: datasetLogins.url(options),
+    method: 'get',
+})
+
+datasetLogins.definition = {
+    methods: ["get","head"],
+    url: '/settings/dataset-logins',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+* @see \App\Http\Controllers\Settings\DatasetLoginController::datasetLogins
+* @see app/Http/Controllers/Settings/DatasetLoginController.php:17
+* @route '/settings/dataset-logins'
+*/
+datasetLogins.url = (options?: RouteQueryOptions) => {
+    return datasetLogins.definition.url + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Settings\DatasetLoginController::datasetLogins
+* @see app/Http/Controllers/Settings/DatasetLoginController.php:17
+* @route '/settings/dataset-logins'
+*/
+datasetLogins.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: datasetLogins.url(options),
+    method: 'get',
+})
+
+/**
+* @see \App\Http\Controllers\Settings\DatasetLoginController::datasetLogins
+* @see app/Http/Controllers/Settings/DatasetLoginController.php:17
+* @route '/settings/dataset-logins'
+*/
+datasetLogins.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: datasetLogins.url(options),
+    method: 'head',
+})
+
+/**
 * @see \App\Http\Controllers\Settings\LimitsController::limits
 * @see app/Http/Controllers/Settings/LimitsController.php:18
 * @route '/settings/limits'
@@ -516,6 +561,7 @@ const settings = {
     video: Object.assign(video, video6ca361),
     claudeAccounts: Object.assign(claudeAccounts, claudeAccounts97a877),
     devices: Object.assign(devices, devices95ecd0),
+    datasetLogins: Object.assign(datasetLogins, datasetLogins5af6a9),
     limits: Object.assign(limits, limits826b1a),
     prReview: Object.assign(prReview, prReview3ef9f1),
     people: Object.assign(people, people9bdfa7),

@@ -9,7 +9,7 @@ const editing = (change: (messages: AskMessage[]) => void) => (saved: SavedPage)
 const open = (yak: Yak, change: (messages: AskMessage[]) => void = () => undefined, name: 'ask/home' | 'ask/thread' = 'ask/home') => yak.open(name, undefined, undefined, editing(change));
 
 function question(text: string, change: Partial<AskMessage> = {}): AskMessage {
-    return { id: 90, state: 'waiting', activity: null, failure: null, isAccountProblem: false, retryAt: null, question: text, answer: null, answerHtml: null, isNew: false, seconds: null, thread: null, pictures: [], pagePath: '/', pageTitle: 'Threads', pageRepository: null, threadDraft: null, sensitiveConnections: [], askedAt: '2026-03-02T09:30:00Z', ...change };
+    return { id: 90, state: 'waiting', activity: null, failure: null, isAccountProblem: false, retryAt: null, question: text, answer: null, answerHtml: null, isNew: false, seconds: null, thread: null, pictures: [], attachments: [], pagePath: '/', pageTitle: 'Threads', pageRepository: null, threadDraft: null, sensitiveConnections: [], askedAt: '2026-03-02T09:30:00Z', ...change };
 }
 
 /** The server keeps each question it takes. */
@@ -336,7 +336,7 @@ test('a question whose answer got lost is sent again with the same key and shows
     });
     await askFromPalette(yak, 'Does this wait?', 'Control+Enter');
     await expect(page.getByTestId('ask-unsent')).toContainText('Waiting for your connection');
-    await page.clock.runFor(16_000);
+    await page.clock.fastForward(16_000);
     await expect(page.getByTestId('ask-unsent')).toHaveCount(0);
     await expect(page.locator('article', { hasText: 'Does this wait?' })).toHaveCount(2);
     const [first, second] = yak.sentTo('POST', MESSAGES);

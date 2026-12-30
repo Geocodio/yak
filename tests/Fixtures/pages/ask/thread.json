@@ -237,11 +237,11 @@
             "startedOnDevice": false,
             "sharedWorkStartedAt": null,
             "preview": {
-                "state": "destroyed",
+                "state": "not_created",
                 "url": null,
                 "host": null,
                 "repoLabel": "acme/app",
-                "canRestore": true,
+                "canRestore": false,
                 "safariFallback": true,
                 "targets": [
                     {
@@ -249,8 +249,8 @@
                         "title": "Speed up the export",
                         "kind": "general",
                         "url": null,
-                        "state": "destroyed",
-                        "canRestore": true,
+                        "state": "not_created",
+                        "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
@@ -564,6 +564,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "claudeWait": null,
         "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
@@ -603,7 +604,6 @@
         "openQuestions": [],
         "waitingForPlace": null,
         "sendRun": null,
-        "claudeWait": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -624,7 +624,7 @@
         "openLog": null
     },
     "url": "/threads/expnrt01",
-    "version": "8dd586dae6ef093af2c12b910bc4705c",
+    "version": "8566e436e8ef22c8d2f993284b2cd329",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -780,7 +780,7 @@
                     "failure": null,
                     "isAccountProblem": false,
                     "retryAt": null,
-                    "question": "Why is the nightly export slow?",
+                    "question": "Why is the nightly export slow? The times are in [Image #1] and [File #2]",
                     "answer": "The export reads every row twice.\n\nIt loads the full list to count it, and then loads it again to write the file. A cursor does both in one pass.",
                     "answerHtml": "<p>The export reads every row twice.</p>\n<p>It loads the full list to count it, and then loads it again to write the file. A cursor does both in one pass.</p>\n",
                     "isNew": false,
@@ -796,6 +796,30 @@
                     },
                     "threadDraft": null,
                     "pictures": [],
+                    "attachments": [
+                        {
+                            "id": 1,
+                            "name": "export-times.png",
+                            "reference": "Image #1",
+                            "url": "http://localhost/task-attachments/1?expires=1772532000&signature=96eb30b445fe5f9a1485b8abac3d901491498bfb6e7058b27fbd4321102b7642",
+                            "mimeType": "image/png",
+                            "size": 48000,
+                            "isImage": true,
+                            "previewKind": "image",
+                            "downloadUrl": "http://localhost/task-attachments/1?download=1&expires=1772532000&signature=d521273675404847cee74c865fd9c5a2a269255ccb743fdc31c9b644a7d2b364"
+                        },
+                        {
+                            "id": 2,
+                            "name": "export.log",
+                            "reference": "File #2",
+                            "url": "http://localhost/task-attachments/2?expires=1772532000&signature=c37ca02b7dd25806701ed896deaedeca82d93a6ce46f719c8e69d72d78717f54",
+                            "mimeType": "text/plain",
+                            "size": 9400,
+                            "isImage": false,
+                            "previewKind": "text",
+                            "downloadUrl": "http://localhost/task-attachments/2?download=1&expires=1772532000&signature=7b0e4e3e3723744c576d8443aff804d17b5d9905063b83a8a2759de5d5e8b5bf"
+                        }
+                    ],
                     "pagePath": null,
                     "pageTitle": null,
                     "pageRepository": null,
@@ -817,6 +841,7 @@
                     "thread": null,
                     "threadDraft": null,
                     "pictures": [],
+                    "attachments": [],
                     "pagePath": null,
                     "pageTitle": null,
                     "pageRepository": null,
@@ -860,6 +885,7 @@
                             "height": 20
                         }
                     ],
+                    "attachments": [],
                     "pagePath": null,
                     "pageTitle": null,
                     "pageRepository": null,
@@ -881,6 +907,7 @@
                     "thread": null,
                     "threadDraft": null,
                     "pictures": [],
+                    "attachments": [],
                     "pagePath": null,
                     "pageTitle": null,
                     "pageRepository": null,

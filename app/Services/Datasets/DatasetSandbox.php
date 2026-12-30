@@ -126,10 +126,9 @@ class DatasetSandbox
      *
      * @param  list<string>  $versions  versions the volume already holds
      */
-    public function start(Dataset $dataset, DatasetConfig $config, array $versions): void
+    public function start(Dataset $dataset, DatasetConfig $config, DatasetSecrets $secrets, array $versions): void
     {
         $sandbox = $this->name($dataset);
-        $secrets = DatasetSecrets::for($config);
         $plain = ['YAK_DATA_DIR' => self::VOLUME_PATH, 'YAK_DATA_VERSIONS' => implode(' ', $versions)];
         $script = $config->command;
 

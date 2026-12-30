@@ -364,3 +364,29 @@ test('a tab whose first load fails shows its rows plainly when a later refresh b
     await expect(page.getByTestId('thread-list-failed')).toHaveCount(0);
     expect(await arrivals()).toEqual([]);
 });
+
+test('the builds of an idea stand under it in a group of their own, apart from its sub-threads', async ({ yak, page }) => {
+    await yak.open('threads/new', (props) => withStates(props, (list) => {
+        const { children: [child], ...idea } = list.threads.find((row: Json) => row.id === 'parent01');
+        const build = (id: string, title: string, viewerState: string, extra: Json = {}): Json => ({ ...idea, id, title, viewerState, stateLine: null, workType: 'change', children: [], ...extra });
+        list.threads = list.threads.map((row: Json) => (row.id !== 'parent01' ? row : {
+            ...idea, title: 'Offline maps', workType: 'idea', viewerState: 'needs_you', needsYouReason: 'blocked', needsYouLabel: 'Tile cache: Failed', stateLine: 'Tile cache: Failed', isFailed: true, children: [child],
+            builds: [build('build001', 'Tile cache', 'needs_you', { isFailed: true }), build('build002', 'Download screen', 'working', { children: [{ ...child, id: 'child002' }] }), build('build003', 'Storage limits', 'merged')],
+        }));
+    }));
+    const idea = page.getByTestId('thread-row-parent01');
+    const builds = idea.getByRole('list', { name: 'Builds of Offline maps' });
+
+    await expect(builds.locator('[data-thread-row]')).toHaveCount(3);
+    await expect(page.getByTestId('thread-builds-parent01')).toHaveCSS('border-left-style', 'dashed');
+    await expect(page.getByTestId('thread-children-parent01')).toHaveCSS('border-left-style', 'solid');
+    await expect(page.getByTestId('thread-children-parent01').getByTestId('thread-row-child001')).toBeVisible();
+    await expect(builds.getByTestId('thread-row-child002')).toBeVisible();
+    await expect(builds.getByTestId('thread-failed-build001')).toBeVisible();
+    await expect(page.getByTestId('thread-state-line-parent01')).toHaveText('Tile cache: Failed');
+    await expect(builds.getByRole('link', { name: /Tile cache/ })).toHaveAttribute('href', '/threads/build001');
+
+    await idea.getByRole('button', { name: 'Collapse sub-threads and builds' }).click();
+    await expect(builds).toHaveCount(0);
+    await expect(page.getByTestId('thread-toggle-parent01')).toHaveText('4');
+});

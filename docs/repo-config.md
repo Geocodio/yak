@@ -121,11 +121,12 @@ With `review.comment_style: plain`, Yak posts each review as text first, so a re
 
 ### Datasets
 
-The `data` block gives a repository large read-only data, such as a database fixture. Yak keeps it current and clones it into every sandbox and preview of the repository at `mount_path`. A missing or failed dataset never blocks a sandbox from starting. One block describes one folder; a command can fill several subfolders.
+The `data` block gives a repository large data, such as a test database, that Yak downloads and copies into every thread and preview at `mount_path`. [Datasets](datasets.md) explains it from start to finish, with an example command and the [rules for the command](datasets.md#rules-for-the-command).
 
-There are two forms, and a block uses exactly one of them.
+A block uses exactly one of two forms:
 
-The command form names a script of the repository:
+- **The command form** (`command`) runs a script of the repository. Only `name`, `mount_path` and `command` are required.
+- **The S3 form** (`prefix` and `version_key`) copies from the store that an operator sets up on the server. See [Read from an S3 store](datasets.md#read-from-an-s3-store).
 
 ```yaml
 data:
@@ -133,32 +134,11 @@ data:
   mount_path: /data/addresses
   command: .yak/data.sh
   check_every_hours: 6
-  version_file: DATA_VERSION
   secrets: [DATA_USERNAME, DATA_PASSWORD]
+  size_gb: 50
 ```
 
-Only `name`, `mount_path` and `command` are required. `version_file` has no effect yet: there is one version of the data for every branch.
-
-`mount_path` is a folder strictly inside `/workspace`, `/data`, `/mnt` or `/srv`. A mount inside the checkout covers the files at that path in the sandbox, and Yak's diff then shows them as deleted. Choose a folder the repository does not track, such as `/workspace/data` or `/data/<name>`.
-
-An admin approves the data once, with the logins and the size it asks for (see [Operations](operations.md#datasets)). A change to the logins or a larger size needs a new yes. The sandboxes of a public repository get no data, and data downloaded with a login is also never given to them. When you remove the `data` block, Yak stops new downloads. Sandboxes keep the last data until the repository is deleted.
-
-The S3 form (`prefix` and `version_key`) fetches from the S3-compatible store that an admin configures on the host (see [Operations](operations.md)). Yak fetches the version named in `version_key` when it changes. It takes `check_every_hours` and `size_gb` too.
-
-#### The contract of the command
-
-Yak runs the command from a checkout of the default branch, with these environment variables:
-
-- `YAK_DATA_DIR`: the folder to fill. It still holds the last content.
-- `YAK_DATA_VERSIONS`: the wanted values of `version_file`, separated by spaces, the default branch's first. Yak reads `version_file` but does not use it yet, so the variable is empty for now.
-- The secrets named in `secrets`.
-
-When the command exits with 0, the folder holds everything for those versions and nothing for others. The rules for the command:
-
-- It must be safe to run again after it was cut off.
-- It must stop every process it started before it exits.
-- It must not judge a file by its size alone. A cut-off file can have its full size and wrong content, so compare the modification time or a checksum too, or download to a temporary name first and rename it when it is complete.
-- It must finish fast when nothing changed.
+An admin approves the logins and the size before the first download. Other logins or a larger size need a new approval.
 
 ### The co-owner gate
 
@@ -171,7 +151,7 @@ co_owner_gate:
 
 A change to this file waits for a co-owner itself. `mode` is `enforce` (the default) or `off`. The **PR review** section shows the gate's status: whether a concerns file is present and whether the fallback owner resolves. If enforce is on and there is no fallback owner, the page says so, and held changes wait for anyone with write access who has linked their GitHub account, who can approve from the co-owner card on the thread.
 
-**What is held.** Yak checks everyone who asked in the thread. When one of them has only read access, a Yak PR waits for a co-owner when its changes touch any of the repository's concerns (Yak checks them against the diff), when that check is unsure or fails, or when it touches any of Yak's own config files (`.yak/config.yml`, `.yak/risk-profile.yml`, CODEOWNERS in any standard location: `CODEOWNERS`, `.github/CODEOWNERS` or `docs/CODEOWNERS`, `AGENTS.md`, `CLAUDE.md`). System tasks (setup and review modes, Sentry and flaky-test tasks) skip the concern check, but a change to one of those config files still holds them, and so does a compare that fails or lists 300 or more files. Without a concerns file, every change of such a thread waits. A research thread is judged like any other change as soon as it has commits to publish. A held task shows as "Needs co-owner" in the sidebar thread list and does not open its PR until someone approves.
+**What is held.** Yak checks everyone who asked in the thread. A sub-thread that Yak started by itself counts as asked for by the person who started the main thread. When one of them has only read access, a Yak PR waits for a co-owner when its changes touch any of the repository's concerns (Yak checks them against the diff), when that check is unsure or fails, or when it touches any of Yak's own config files (`.yak/config.yml`, `.yak/risk-profile.yml`, CODEOWNERS in any standard location: `CODEOWNERS`, `.github/CODEOWNERS` or `docs/CODEOWNERS`, `AGENTS.md`, `CLAUDE.md`). System tasks (setup and review modes, Sentry and flaky-test tasks) skip the concern check, but a change to one of those config files still holds them, and so does a compare that fails or lists 300 or more files. Without a concerns file, every change of such a thread waits. A research thread is judged like any other change as soon as it has commits to publish. A held task shows as "Needs co-owner" in the sidebar thread list and does not open its PR until someone approves.
 
 **Who is asked.** Up to three people, in this order:
 

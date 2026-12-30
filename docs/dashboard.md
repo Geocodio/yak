@@ -1,6 +1,6 @@
 # Dashboard pages
 
-A short tour of the dashboard pages that other docs do not explain. Threads have their own page: see [Threads](threads.md). Every signed-in user can open every page below except People, Limits and Review rules, which are for Yak admins, and sees there what belongs to the repositories that they can open on GitHub (see [Repositories](repositories.md#who-can-see-a-repository)). On the other pages, the only admin-only controls are the Yak accounts, the account of team work (see [Routing](claude-accounts.md#routing)) and the Awake share cards, which are limited to Yak admins (see [Claude accounts](claude-accounts.md)).
+A short tour of the dashboard pages that other docs do not explain. Threads have their own page: see [Threads](threads.md). Every signed-in user can open every page below except People, Limits, Dataset logins and Review rules, which are for Yak admins, and sees there what belongs to the repositories that they can open on GitHub (see [Repositories](repositories.md#who-can-see-a-repository)). On the other pages, the only admin-only controls are the Yak accounts, the account of team work (see [Routing](claude-accounts.md#routing)) and the Awake share cards, which are limited to Yak admins (see [Claude accounts](claude-accounts.md)).
 
 The icon rail on the left has Threads, Reviews, Ideas, Automations and Observations at the top and Settings at the bottom. Settings holds every other page: repositories, reviews, previews, costs and health are there too.
 
@@ -95,9 +95,11 @@ The palette can make a thread private, with **Make private (only me)**. It has n
 
 ### The thread list
 
-The sidebar opens on the tab that holds the thread you open (Mine, Everyone or Closed), highlights it, and scrolls to it once. A sub-thread is highlighted inside its main thread. A thread without an owner that waits for a person is in Mine for everybody. If that is not the tab you had, a small note says so and **Back to Mine** (or the tab you had) takes you back. Choosing a tab yourself clears the note.
+The sidebar opens on the tab that holds the thread you open (Mine, Everyone or Closed), highlights it, and scrolls to it once. A sub-thread is highlighted inside its main thread, and a build inside its idea. A thread without an owner that waits for a person is in Mine for everybody. If that is not the tab you had, a small note says so and **Back to Mine** (or the tab you had) takes you back. Choosing a tab yourself clears the note.
 
 Each row starts with the icon of its state. Under the title, one line says what happens now: the step Yak is at, the question it asked you, or what your pull request waits for, for example "#854, ready for your review". A thread whose pull requests are merged is one line, with the number at its end. A bold title means that there is something new for you. A row with a color over its whole surface waits for you, and it is red when the thread failed.
+
+A thread that you started from an idea stands under that idea, after a dashed line and the word **Builds**. Sub-threads have a solid line. The row of the idea says when a build needs you, as it does for a sub-thread. A build has a row of its own while its idea is not in the list, for example because the idea rests, when a filter fits the build and not the idea, and also when you star or snooze the build or search for it.
 
 Hover a row, or move the keyboard focus to it, to see everything else: the full title and state, what the thread is for (a change, research or an idea), where it came from, its repository, its pull requests in merge order, and who can read it. To have some of that in the row itself, open the menu of the list and pick it under **Row details**. A repository there leaves out its owner, unless the list also holds a repository of the same name from another owner.
 
@@ -105,7 +107,7 @@ Hover a row, or move the keyboard focus to it, to see everything else: the full 
 
 ### Keyboard shortcuts
 
-Hotkeys do not fire while a dialog or menu is open. Only `Cmd+K`, `Cmd+J` and `Cmd+Shift+O` (`Ctrl` elsewhere) also work while you type in a field. Press `?` to open the full list in a dialog.
+Hotkeys do not fire while a dialog or menu is open. Only `Cmd+K`, `Cmd+J` and `Cmd+Shift+O` (`Ctrl` elsewhere) also work while you type in a field. Press `?` to open the full list in a dialog. Point at a button of the sidebar, or move the keyboard focus to it, to see what it does and its keys.
 
 Keys written as `G H` are sequences: press `G`, then `H`. The second key must follow within one second, or the sequence starts over.
 
@@ -117,6 +119,13 @@ Keys written as `G H` are sequences: press `G`, then `H`. The second key must fo
 | General | `Cmd+Shift+O` / `Ctrl+Shift+O` | New thread |
 | General | `[` | Toggle the sidebar |
 | General | `G H` | Go to Home |
+| General | `G L` | Go to your threads |
+| General | `G V` | Go to Reviews |
+| General | `G I` | Go to Ideas |
+| General | `G U` | Go to Automations |
+| General | `G B` | Go to Observations |
+| General | `G W` | See what's new |
+| General | `G ,` | Open settings |
 | General | `G N` | Next thread that needs you |
 | General | `G Q` | Next thread with a question for you |
 | General | `G R` | Go to Reviews, outside a thread |
@@ -205,7 +214,7 @@ Feedback on the reviews Yak writes on pull requests. View all comments or the to
 
 ## Observations
 
-What Yak starts by itself, in two views. **Open** has the threads that Yak started for an error, a failed check or a broken preview, where you answer, claim and close them. See [Errors Yak works on](threads.md#errors-yak-works-on). **Timeline** has every decision, also the ones that led to no thread.
+What Yak starts by itself, in two tabs. **Open** has the threads that Yak started for an error, a failed check or a broken preview, where you answer, claim and close them. See [Errors Yak works on](threads.md#errors-yak-works-on). **Timeline** has every decision, also the ones that led to no thread.
 
 ### Timeline
 

@@ -70,7 +70,7 @@ All queues use Redis. The workers run inside the container under cbox-init, the 
 
 | Queue | Program | Processes | Timeout | Tries | Runs |
 |---|---|---|---|---|---|
-| `yak-claude`, `yak-one-shots` | `yak-claude-worker` | 8 | 3600s | 3 | Turn starts, finishers after a turn; setup, PR review runs and the start of a reviewer's running copy on `yak-one-shots`. |
+| `yak-claude`, `yak-one-shots` | `yak-claude-worker` | 8 | 3600s | 3 | Turn starts, finishers after a turn; setup, PR review runs and the start of a reviewer's running copy on `yak-one-shots`. A start of a copy can run for 58 minutes, so at most 4 run at once. |
 | `yak-claude` | `yak-thread-worker` | 2 | 3600s | 3 | Thread work only, so reviews and setup never take every worker a thread needs. |
 | `default` | `default-worker` | 3 | 30s | 3 | Webhooks, PR creation, CI results, notifications, follow-up batches. |
 | `yak-render` | `yak-render-worker` | 1 | 900s | 2 | Walkthrough video renders, and copies of sandbox templates to runner servers. |
@@ -232,24 +232,26 @@ How the runaway guard stops a turn is described in [Threads](threads.md). Accoun
 
 ## Datasets
 
-A dataset is large read-only data, such as a database fixture. A repository declares one in the `data:` section of `.yak/config.yml` (see [Repository config](repo-config.md#datasets)). Yak downloads it into a data sandbox and keeps it in one Incus volume for the repository. Each thread and preview sandbox of that repository gets a copy-on-write clone, attached as device `data` at `mount_path`. A repository without data costs no Incus call.
+This section is for the operator of the server. [Datasets](datasets.md) explains the feature: how to set one up, approve it, manage logins and read its status.
+
+Yak downloads a dataset into a data sandbox and keeps it in one Incus volume for the repository. Each thread and preview sandbox of that repository gets a copy-on-write clone, attached as device `data` at `mount_path`. A repository without data costs no Incus call.
 
 ### What starts an update
 
 A thread or a preview never starts a download. An update starts when all of these hold:
 
-- An admin turned the dataset on. Two ways exist, and both queue an update. The first is a request from an admin, `POST repos/{repository}/dataset/enable`, with the login names and the size the admin saw (`secret_names`, `size_gb`). It refuses with "The settings changed. Check them again." when the repository's config no longer asks for exactly those. The second is `php artisan yak:dataset-fetch acme/app`, which approves what the config asks for now. A change to the logins or a larger size needs a new yes. A member gets 403 from the three requests. There is no admin page for them yet.
+- An admin turned the dataset on. Two ways exist, and both queue an update. The first is **Approve and download** on the **Dataset** section of the repository's settings, which shows the login names and the size. It refuses with "The settings changed. Check them again." when the repository's config no longer asks for exactly those. The second is `php artisan yak:dataset-fetch acme/app` on the server, which approves what the config asks for now. A change to the logins or a larger size needs a new yes. Only an admin of Yak who can open the repository can approve, turn off or start an update.
 - The dataset is due. `data.check_every_hours` (default 24) sets how often Yak checks. A failed update is tried again after 10 minutes, then after 1 hour, then at the normal interval.
 - The storage pool is below its watermark (`YAK_THREADS_POOL_WATERMARK_PERCENT`, 80). Above it, an update does not start and a running one stops. Yak waits 30 minutes and tries again.
-- The repository is not public when the data needs a login (see below).
+- The repository is not public when the data needs a login (see [Public repositories](datasets.md#public-repositories)).
 
-`yak:dataset-updates` runs every minute and queues one step at a time. `POST repos/{repository}/dataset/disable` turns updates off and keeps the data. `POST repos/{repository}/dataset/retry` starts an update now, only after a failure, and two in a row start one update. `yak:dataset-fetch acme/app` also starts one now. An update that ends with the same files as the current version adds no version.
+`yak:dataset-updates` runs every minute and queues one step at a time. On the **Dataset** section, **Turn off** stops updates and keeps the data, and **Update now** (**Retry now** after a failure) starts an update at once. Two clicks start one update. `yak:dataset-fetch acme/app` also starts one now. An update that ends with the same files as the current version adds no version.
 
-### Logins
+### Logins in the server's environment
 
-The command of a dataset may need logins, named in `data.secrets`. Yak reads them from the server's environment as `YAK_DATASET_SECRET_<NAME>`: `DATA_PASSWORD` in the config is the variable `YAK_DATASET_SECRET_DATA_PASSWORD`. A repository can only ask for names with that prefix, so it cannot read other settings of the server. Every repository of the install can ask for every such name: an admin's approval of the dataset, which lists the names, is the only check. Approve a name only for a repository that should have that login. In the Ansible install, set them in the `yak_dataset_secrets` dictionary. The value must not contain a line break. The output of the command is redacted before Yak stores it. When the server has no value for a name, the update waits. `yak:dataset-fetch acme/app --status` shows which name is missing.
+Admins save the logins of datasets in the dashboard (see [Logins](datasets.md#logins)). Yak encrypts them in the database with `APP_KEY`. It also reads logins from the environment as `YAK_DATASET_SECRET_<NAME>`: `DATA_PASSWORD` in the config is the variable `YAK_DATASET_SECRET_DATA_PASSWORD`. In the Ansible install, they come from the `yak_dataset_secrets` dictionary. Yak uses a variable only while no login with that name is saved, so existing installs keep working. To move one, choose **Move into Yak** on the **Dataset logins** page, then remove it from `yak_dataset_secrets` and deploy. Yak copies the value itself. If you remove a saved login while its variable is still there, Yak uses the variable again.
 
-Data downloaded with a login is never given to the sandboxes of a public repository. A public repository cannot declare a login. When a repository becomes public after a download with a login, the admin sees: "This repository is public and its data was downloaded with a login, so sandboxes get none of it. Yak keeps the data; make the repository private to use it again."
+After a change of `APP_KEY` without the old key in `APP_PREVIOUS_KEYS`, Yak cannot read the saved logins, and updates wait as if they had no value. Save them again.
 
 ### S3 form
 
@@ -285,7 +287,7 @@ A sandbox does not change data while it runs. A thread start or a preview start 
 
 ### Failures
 
-When the first download fails, every admin hears about it once, by Slack direct message (when they allow it) and by email. The message names the repository and shows the last line of output with logins removed. It says how to retry. No page shows datasets yet. Read the newest update on the server: `docker exec yak php artisan yak:dataset-fetch acme/app --status`. Yak sends no second message until an update succeeds and a later one fails. The same rule applies when a dataset has had no successful check for 7 days.
+[When a download fails](datasets.md#when-a-download-fails) lists the reasons and what to do. On the server, `docker exec yak php artisan yak:dataset-fetch acme/app --status` shows the status, the error and the last line of output, with logins removed.
 
 ## Session Store
 
@@ -315,7 +317,7 @@ A deploy replaces the web container and starts a new worker container, and the `
 4. Runs `php artisan migrate --force` in a one-off container (`yak-migrate`) from the new image. The deploy fails if the migration fails, before any new container starts.
 5. Starts this release's worker container, `yak-workers-<first 12 characters of the image tag>`, with the command `worker`, and waits up to five minutes until its queue workers run. If they do not, the deploy fails: the new container is told to stop and the workers of the earlier release keep working. The new workers take no job yet, because a job they queue could have a class that the earlier release does not know.
 6. Retires the worker containers of earlier releases: sets their restart policy to `no` and sends SIGTERM. Each worker takes no new job, finishes the one it runs (up to 3600 seconds) and its container exits. The deploy does not wait for them. Then the new workers start to take jobs. If a deploy dies before this step, they start on their own 15 minutes after their container started.
-7. Replaces the web container `yak` (command `web`, 60 second stop timeout).
+7. Replaces the web container `yak` (command `web`, 60 second stop timeout). The file `/run/yak-updating` is there from just before the replacement until Yak answers `/up`, for at most about three minutes, or about eight when requests hang instead of failing. While it is there and Yak does not answer, Caddy answers 503 with the header `X-Yak-Updating`: open pages show the "Yak is updating" card, and a page load gets `/etc/caddy/yak/updating.html`, which opens Yak by itself when it is back. Without the file, a Yak that does not answer is a plain 502. The Caddy part comes from the `ssl` role, so run the playbook once with `--tags ssl` after an upgrade that changes it.
 8. Runs `yak:resume` to clear the drain flag, `yak:queue:move-database-jobs` to move leftover rows from the old database queue to Redis, and `yak:resume-interrupted-tasks` to requeue the tasks the drain failed. Then it removes exited worker containers and old images.
 
 On the move from the all-in-one container, the web container replaces it first (step 7 before step 5), so the new worker container starts only after the old workers are gone. `yak:queue:requeue-orphans` hands every job a killed worker still held back to its queue. The all-in-one container runs it on start. For a worker container the deploy runs it, just before the new workers start to take jobs: after that move, or when no other worker container was found. Otherwise it would take jobs a retiring worker still holds and run them twice.
