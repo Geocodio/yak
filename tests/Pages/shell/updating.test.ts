@@ -86,6 +86,25 @@ test('something that was sent during an update may not be saved, and the card sa
     await expect(card(page)).toContainText('Your last action may not be saved. Check it when Yak is back.');
 });
 
+test('the warning that an action may not be saved stays when Yak is back, until the person dismisses it', async ({ yak, page }) => {
+    let isDown = true;
+    yak.answer('GET', '/up', () => (isDown ? down : { body: 'ok' }));
+    await yak.open('settings/profile');
+    yak.answer('POST', '/settings/profile/email-addresses', down);
+    await page.getByTestId('add-email-address').fill('jane@new.example.com');
+    await page.getByRole('button', { name: 'Add address' }).click();
+    await expect(card(page)).toContainText('Yak is updating');
+
+    isDown = false;
+    await page.clock.runFor(3000);
+    await expect(card(page)).toContainText('Yak is back');
+    await page.clock.runFor(10_000);
+    await expect(card(page)).toContainText('Your last action may not be saved. Check it now.');
+
+    await page.getByTestId('updating-dismiss').click();
+    await expect(card(page)).toHaveCount(0);
+});
+
 test('on a phone the card is at the top', async ({ yak, page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await yak.open('settings/profile');

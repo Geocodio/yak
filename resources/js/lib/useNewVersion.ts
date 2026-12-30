@@ -46,7 +46,8 @@ function hasAutoReloadedRecently(): boolean {
 
 /** True while a page load would lose something the person made on this page. */
 export function hasUnsavedText(): boolean {
-    if (holdsCardDrafts()) {
+    // A warning that an action may be lost stays until the person has read it.
+    if (holdsCardDrafts() || document.querySelector('[data-testid="updating-dismiss"]') !== null) {
         return true;
     }
 

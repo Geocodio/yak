@@ -3,8 +3,11 @@ import { useSyncExternalStore } from 'react';
 import { noteNewVersion } from '@/lib/useNewVersion';
 import { isPanelFrameUrl } from '@/threads/dock/panelFrame';
 
-/** The deploy replaces Yak right now, so nothing answers. `mayHaveLostAction`: something the person sent went out meanwhile. */
-export type YakUpdating = { isLate: boolean; mayHaveLostAction: boolean };
+/**
+ * The deploy replaces Yak right now, so nothing answers. `mayHaveLostAction`: something the person sent went out meanwhile.
+ * `isBack`: Yak answers again, and only that warning is left until the person dismisses it.
+ */
+export type YakUpdating = { isLate: boolean; mayHaveLostAction: boolean; isBack: boolean };
 
 const CHECK_MS = 3000;
 const CHECK_TIMEOUT_MS = 10_000;
@@ -43,7 +46,7 @@ export async function checkYakIsBack(): Promise<void> {
         if (response.ok) {
             window.clearTimeout(checkTimer);
             window.clearTimeout(lateTimer);
-            set(null);
+            set(state?.mayHaveLostAction ? { isLate: false, mayHaveLostAction: true, isBack: true } : null);
 
             if (hasMissedScript) {
                 noteNewVersion();
@@ -64,6 +67,12 @@ export async function checkYakIsBack(): Promise<void> {
     checkTimer = window.setTimeout(() => void checkYakIsBack(), CHECK_MS);
 }
 
+export function dismissYakIsBack(): void {
+    if (state?.isBack) {
+        set(null);
+    }
+}
+
 window.addEventListener(FRAME_EVENT, (event) => noteYakUpdating((event as CustomEvent<boolean>).detail));
 
 /** An answer had the header that Caddy adds while the deploy replaces Yak. */
@@ -72,7 +81,7 @@ export function noteYakUpdating(mayHaveLostAction = actionsInFlight.size > 0): v
         window.parent.dispatchEvent(new CustomEvent(FRAME_EVENT, { detail: mayHaveLostAction }));
     }
 
-    if (state !== null) {
+    if (state !== null && !state.isBack) {
         if (mayHaveLostAction && !state.mayHaveLostAction) {
             set({ ...state, mayHaveLostAction });
         }
@@ -80,7 +89,7 @@ export function noteYakUpdating(mayHaveLostAction = actionsInFlight.size > 0): v
         return;
     }
 
-    set({ isLate: false, mayHaveLostAction });
+    set({ isLate: false, mayHaveLostAction: mayHaveLostAction || state !== null, isBack: false });
     checkTimer = window.setTimeout(() => void checkYakIsBack(), CHECK_MS);
     lateTimer = window.setTimeout(() => {
         if (state !== null) {

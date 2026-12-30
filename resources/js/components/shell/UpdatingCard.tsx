@@ -3,7 +3,7 @@ import '../../../../docs/brand/character/variations.js';
 import '../../../../docs/brand/character/blowDry.js';
 import { Button } from '@geocodio/console-ui';
 import { useEffect, useRef } from 'react';
-import { checkYakIsBack, type YakUpdating } from '@/lib/yakUpdating';
+import { checkYakIsBack, dismissYakIsBack, type YakUpdating } from '@/lib/yakUpdating';
 
 const VIEW_BOX = '-52 -78 104 82';
 
@@ -27,20 +27,24 @@ function BlowDryYak() {
 }
 
 /** Shown in the place of the new version card while the deploy replaces Yak, instead of an error for every failed request. */
-export function UpdatingCard({ updating: { isLate, mayHaveLostAction } }: { updating: YakUpdating }) {
+export function UpdatingCard({ updating: { isLate, mayHaveLostAction, isBack } }: { updating: YakUpdating }) {
     return (
         <div data-testid="updating-card" className="flex w-[360px] items-start gap-3 rounded-xl border border-hair bg-panel p-4 text-body shadow-overlay max-sm:w-full motion-safe:animate-[new-version-in_420ms_cubic-bezier(.16,1,.3,1)_both] motion-reduce:animate-[new-version-fade_200ms_both]">
             <BlowDryYak />
             <div className="flex min-w-0 flex-1 flex-col gap-[3px] pt-px">
-                <span className="text-sm leading-[1.35] font-semibold">{isLate ? 'The update takes longer than usual' : 'Yak is updating'}</span>
+                <span className="text-sm leading-[1.35] font-semibold">{isBack ? 'Yak is back' : isLate ? 'The update takes longer than usual' : 'Yak is updating'}</span>
                 <span className="text-[13px] leading-normal text-muted">
                     {mayHaveLostAction
-                        ? 'Your last action may not be saved. Check it when Yak is back.'
+                        ? `Your last action may not be saved. ${isBack ? 'Check it now.' : 'Check it when Yak is back.'}`
                         : isLate
                           ? 'Yak still does not answer. This page keeps trying.'
                           : 'Hold on, it will be back shortly. You can keep reading this page.'}
                 </span>
-                {isLate ? (
+                {isBack ? (
+                    <Button variant="tertiary" data-testid="updating-dismiss" onClick={dismissYakIsBack} className="mt-2 h-[34px] self-start px-3 max-sm:h-11">
+                        Dismiss
+                    </Button>
+                ) : isLate ? (
                     <Button variant="primary" data-testid="updating-try-now" onClick={() => void checkYakIsBack()} className="mt-2 h-[34px] self-start max-sm:h-11">
                         Try now
                     </Button>
