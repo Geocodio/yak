@@ -6,6 +6,7 @@ use App\Enums\CoOwnerRequestStatus;
 use App\Models\CoOwnerRequest;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\CoOwner\TaskRequester;
 use App\Support\PersonName;
 use App\Support\TaskPageUrl;
 use Carbon\CarbonImmutable;
@@ -466,9 +467,9 @@ class CoOwnerBlocks
 
     private static function requesterName(CoOwnerRequest $request): string
     {
-        $starter = $request->task->startedBy;
+        $task = $request->task;
 
-        return $starter !== null ? $starter->name : ($request->task->author_name ?? 'Someone');
+        return $task->startedBy->name ?? $task->author_name ?? app(TaskRequester::class)->for($task)->name ?? 'Someone';
     }
 
     private static function firstName(CoOwnerRequest $request): string

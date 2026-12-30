@@ -26,6 +26,7 @@ use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\Repos\ThreadRepositoryBranches;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\Secrets\ThreadSecrets;
+use App\Services\Threads\ThreadRequesters;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use App\YakPromptBuilder;
@@ -127,6 +128,8 @@ class ChildSpawner
                 'visibility' => $root->visibility,
                 'owner_user_id' => $root->owner_user_id,
                 'created_by_user_id' => $creatorId,
+                // The task forgets a person who deletes their account; this list does not, so the co-owner check still counts them.
+                'asked_by_user_ids' => ThreadRequesters::withPeople(null, $actor->id ?? $requester?->id),
                 'spawn_key' => $spawnKey,
                 'parent_thread_id' => $locked->id,
                 'root_thread_id' => $root->id,
