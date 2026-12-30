@@ -43,6 +43,9 @@ class TaskAttachment extends Model
     /** A file a person attached to a pinned note; it becomes a message attachment when the note is sent. */
     public const string CONTEXT_NOTE = 'note';
 
+    /** A file of a question to Ask Yak. Only the person who asked can open it, and it goes with the question. */
+    public const string CONTEXT_ASK = 'ask';
+
     /**
      * Formats both a browser and Claude's Read tool render as an image.
      * Everything else is offered as a download, so an uploaded SVG or
@@ -99,22 +102,25 @@ class TaskAttachment extends Model
      */
     public function scopeOfMessages(Builder $query): Builder
     {
-        return $query->where(fn (Builder $inner) => $inner->whereNull('context')->orWhereNotIn('context', [self::CONTEXT_NOTE_SCREENSHOT, self::CONTEXT_NOTE]));
+        return $query->where(fn (Builder $inner) => $inner->whereNull('context')->orWhereNotIn('context', [self::CONTEXT_NOTE_SCREENSHOT, self::CONTEXT_NOTE, self::CONTEXT_ASK]));
     }
 
     /**
      * The files of notes that were removed and can no longer be put back. Removing a note touches its files, so the
-     * undo window counts from the removal. Pruned one by one, so the `deleted` hook takes the file off the disk.
+     * undo window counts from the removal. Also the files of questions to Ask Yak that are gone.
+     * Pruned one by one, so the `deleted` hook takes the file off the disk.
      *
      * @return Builder<TaskAttachment>
      */
     public function prunable(): Builder
     {
-        return self::query()->withoutGlobalScopes()
-            ->where('context', self::CONTEXT_NOTE)
-            ->whereNotNull('thread_note_id')
-            ->whereNotExists(fn (QueryBuilder $notes) => $notes->selectRaw('1')->from('thread_notes')->whereColumn('thread_notes.id', 'task_attachments.thread_note_id'))
-            ->where('updated_at', '<', now()->subSeconds(ThreadNotes::UNDO_SECONDS));
+        return self::query()->withoutGlobalScopes()->where(fn (Builder $gone) => $gone
+            ->where(fn (Builder $notes) => $notes
+                ->where('context', self::CONTEXT_NOTE)
+                ->whereNotNull('thread_note_id')
+                ->whereNotExists(fn (QueryBuilder $known) => $known->selectRaw('1')->from('thread_notes')->whereColumn('thread_notes.id', 'task_attachments.thread_note_id'))
+                ->where('updated_at', '<', now()->subSeconds(ThreadNotes::UNDO_SECONDS)))
+            ->orWhere(fn (Builder $questions) => $questions->where('context', self::CONTEXT_ASK)->whereNull('ask_message_id')));
     }
 
     protected static function booted(): void
@@ -273,6 +279,14 @@ class TaskAttachment extends Model
     public function pendingSteeringMessage(): BelongsTo
     {
         return $this->belongsTo(PendingSteeringMessage::class);
+    }
+
+    /**
+     * @return BelongsTo<AskMessage, $this>
+     */
+    public function askMessage(): BelongsTo
+    {
+        return $this->belongsTo(AskMessage::class);
     }
 
     /**

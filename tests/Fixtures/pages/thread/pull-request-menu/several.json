@@ -98,7 +98,7 @@
                     "viewerState": "review_for_you",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Checks passed · your review",
+                    "stateLine": "CI passed · your review",
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
@@ -176,7 +176,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -249,7 +249,7 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -258,7 +258,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "quibusdam-itaque-ut-quia",
+            "name": "labore-voluptatem-asperiores-magnam",
             "title": "Move invoices to cursor pagination",
             "repo": "acme/api",
             "kind": "general",
@@ -297,11 +297,11 @@
             "startedOnDevice": false,
             "sharedWorkStartedAt": null,
             "preview": {
-                "state": "destroyed",
+                "state": "not_created",
                 "url": null,
                 "host": null,
                 "repoLabel": "acme/api",
-                "canRestore": true,
+                "canRestore": false,
                 "safariFallback": true,
                 "targets": [
                     {
@@ -309,8 +309,8 @@
                         "title": "Move invoices to cursor pagination",
                         "kind": "general",
                         "url": null,
-                        "state": "destroyed",
-                        "canRestore": true,
+                        "state": "not_created",
+                        "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
@@ -434,7 +434,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -506,7 +506,7 @@
                 "sonnet": 1000000,
                 "haiku": 1000000,
                 "claude-fable-5-2": 1000000,
-                "claude-opus-5-5": 1000000,
+                "claude-opus-5-6": 1000000,
                 "claude-sonnet-5-5": 1000000,
                 "claude-haiku-5-5": 1000000
             },
@@ -518,10 +518,10 @@
         "notice": null,
         "modelLabels": {
             "claude-fable-5-2": "Fable 5.2",
-            "claude-opus-5-5": "Opus 5.5",
+            "claude-opus-5-6": "Opus 5.6",
             "claude-sonnet-5-5": "Sonnet 5.5",
             "claude-haiku-5-5": "Haiku 5.5",
-            "opus": "Opus 5.5",
+            "opus": "Opus 5.6",
             "fable": "Fable 5.2",
             "sonnet": "Sonnet 5.5",
             "haiku": "Haiku 5.5"
@@ -629,6 +629,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "claudeWait": null,
         "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
@@ -668,7 +669,6 @@
         "openQuestions": [],
         "waitingForPlace": null,
         "sendRun": null,
-        "claudeWait": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -1109,10 +1109,15 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": {
+            "https://github.com/acme/widgets/pull/418": "/reviews/acme/api/418",
+            "https://github.com/acme/widgets/pull/419": "/reviews/acme/web/419",
+            "https://github.com/acme/widgets/pull/420": "/reviews/acme/docs/420"
+        }
     },
     "url": "/threads/thread01",
-    "version": "6c31e95d00e5ceaac22bd6a2c76eb2fa",
+    "version": "7b0b2884ec67c6cfdde63839555e74fe",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1145,7 +1150,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "2f02a878371d"
+                        "showKey": "3a1160ac0a35"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1159,7 +1164,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "192e5d87b5c5"
+                        "showKey": "0a262c125ef9"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1173,7 +1178,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "220ea2c16c86"
+                        "showKey": "70e0f9e63df1"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1187,7 +1192,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "73d75cf542b6"
+                        "showKey": "2480947203ea"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1201,7 +1206,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "8b1d40448c85"
+                        "showKey": "de8528df8a52"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 }
@@ -1222,6 +1227,8 @@
             },
             "deployment": null,
             "account": null,
+            "accountOptions": null,
+            "finishingAccount": null,
             "model": "sonnet",
             "effort": null,
             "startedBy": {
@@ -1293,7 +1300,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -1376,7 +1383,7 @@
             "state": "ready",
             "banner": {
                 "title": "Ready to merge",
-                "body": "Checks pass. Merge in the order below.",
+                "body": "CI passed. Merge in the order below.",
                 "tone": "success"
             },
             "openCount": 3,
@@ -1489,7 +1496,10 @@
                         "changesRequestedBy": [],
                         "requestedReviewers": [],
                         "isReviewedByYou": false,
-                        "canMarkReviewed": true
+                        "canMarkReviewed": true,
+                        "isOwn": true,
+                        "isAskedOfYou": false,
+                        "selfReview": "none"
                     },
                     "merge": {
                         "isMergeable": true,
@@ -1515,6 +1525,11 @@
                         "deletesBranchOnMerge": true
                     },
                     "actionRuns": [],
+                    "mergeAll": {
+                        "isIncluded": true,
+                        "waitsFor": null,
+                        "mergesAfter": []
+                    },
                     "armedMerge": null
                 },
                 {
@@ -1607,7 +1622,10 @@
                         "changesRequestedBy": [],
                         "requestedReviewers": [],
                         "isReviewedByYou": false,
-                        "canMarkReviewed": true
+                        "canMarkReviewed": true,
+                        "isOwn": true,
+                        "isAskedOfYou": false,
+                        "selfReview": "none"
                     },
                     "merge": {
                         "isMergeable": false,
@@ -1633,6 +1651,13 @@
                         "deletesBranchOnMerge": true
                     },
                     "actionRuns": [],
+                    "mergeAll": {
+                        "isIncluded": false,
+                        "waitsFor": null,
+                        "mergesAfter": [
+                            1
+                        ]
+                    },
                     "armedMerge": null
                 },
                 {
@@ -1725,7 +1750,10 @@
                         "changesRequestedBy": [],
                         "requestedReviewers": [],
                         "isReviewedByYou": false,
-                        "canMarkReviewed": true
+                        "canMarkReviewed": true,
+                        "isOwn": true,
+                        "isAskedOfYou": false,
+                        "selfReview": "none"
                     },
                     "merge": {
                         "isMergeable": false,
@@ -1751,6 +1779,14 @@
                         "deletesBranchOnMerge": true
                     },
                     "actionRuns": [],
+                    "mergeAll": {
+                        "isIncluded": false,
+                        "waitsFor": null,
+                        "mergesAfter": [
+                            1,
+                            2
+                        ]
+                    },
                     "armedMerge": null
                 }
             ],

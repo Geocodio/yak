@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\TaskStatus;
+use App\Enums\ThreadSource;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
 use App\Jobs\Threads\CloseOldThreadsWithoutChangesJob;
@@ -31,7 +32,7 @@ beforeEach(function () {
  */
 function infraOldThread(string $source = 'flaky-test', array $thread = [], array $task = [], int $filesCount = 0, string $reply = 'The tests pass on main.'): Thread
 {
-    $created = Thread::factory()->create(['owner_user_id' => null, 'created_by_user_id' => null, 'last_activity_at' => '2026-12-22 10:00', ...$thread]);
+    $created = Thread::factory()->create(['owner_user_id' => null, 'created_by_user_id' => null, 'last_activity_at' => '2026-12-22 10:00', 'source' => $source === 'sentry' ? ThreadSource::Sentry : ThreadSource::Dashboard, ...$thread]);
     $request = YakTask::factory()->create(['thread_id' => $created->id, 'source' => $source, 'started_by_user_id' => null, 'status' => TaskStatus::Success, ...$task]);
     $run = TaskRun::factory()->create(['yak_task_id' => $request->id, 'thread_id' => $created->id, 'turn_state' => TurnState::Completed, 'last_result_event' => resultEvent($reply)]);
     ThreadDiff::factory()->create(['thread_id' => $created->id, 'task_run_id' => $run->id, 'files_count' => $filesCount]);
@@ -47,12 +48,12 @@ function infraCloseOldThreads(): void
 it('closes an old thread that finished without changes', function (string $source, string $reply) {
     $thread = infraOldThread($source, reply: $reply);
     $viewer = User::factory()->create();
-    expect(ThreadList::for($viewer, withSidebarExtras: true)['needsOwner'])->toHaveCount(1);
+    expect(ThreadList::errorFixesFor($viewer)['quietCount'])->toBe(1);
 
     infraCloseOldThreads();
 
     expect($thread->refresh())->status->toBe(ThreadStatus::Closed)->close_reason->toBe('nothing_to_do')
-        ->and(ThreadList::for($viewer, withSidebarExtras: true))->not->toHaveKey('needsOwner');
+        ->and(ThreadList::errorFixesFor($viewer)['quietCount'])->toBe(0);
 })->with([
     'flaky test' => ['flaky-test', 'The tests pass on main.'],
     'Sentry issue' => ['sentry', 'The error is gone.'],

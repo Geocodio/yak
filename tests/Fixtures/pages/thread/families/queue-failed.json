@@ -142,7 +142,7 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -715,7 +715,8 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": []
     },
     "url": "/threads/thread01",
     "version": "54ddffe2080a2296f9b338eae6150fe9",
@@ -902,8 +903,12 @@
                 "kind": "setup_token",
                 "isYours": false,
                 "ownerName": "Priya Nair",
-                "isShared": true
+                "isShared": true,
+                "icon": "briefcase",
+                "color": "violet"
             },
+            "accountOptions": [],
+            "finishingAccount": null,
             "model": "sonnet",
             "effort": null,
             "startedBy": null,

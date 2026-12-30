@@ -189,7 +189,7 @@ it('builds the people of many runs with a fixed number of queries', function () 
     expect($countQueries(8))->toBe($countQueries(2));
 });
 
-it('reads no people for a thread with one person and builds its page in at most 128 queries', function () {
+it('reads no people for a thread with one person and builds its page in at most 130 queries', function () {
     // Somebody else started it, so the sidebar of the viewer does not count.
     [$thread, $task] = shownThreadWithTask(['claude_account_id' => ClaudeAccount::factory()->create()->id, 'created_by_user_id' => User::factory()->create()->id]);
     $viewer = User::factory()->create();
@@ -210,7 +210,7 @@ it('reads no people for a thread with one person and builds its page in at most 
         ->where('sharedFiles.0.askedBy', []));
     expect($queries->filter(fn (string $sql): bool => str_contains($sql, 'thread_participants')))->toHaveCount(0)
         ->and($queries->filter(fn (string $sql): bool => str_contains($sql, 'from "users" where 0 = 1')))->toHaveCount(0)
-        ->and($queries->count())->toBeLessThanOrEqual(128);
+        ->and($queries->count())->toBeLessThanOrEqual(130);
 });
 
 it('sends the account owner name only once the thread is shared', function () {

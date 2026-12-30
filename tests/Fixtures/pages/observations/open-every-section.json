@@ -1,0 +1,882 @@
+{
+    "component": "Observations/Open",
+    "props": {
+        "errors": [],
+        "userActionRuns": null,
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [
+                {
+                    "id": "error003",
+                    "title": "Division by zero in the price per seat",
+                    "repo": "acme/api",
+                    "workType": "change",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [
+                        {
+                            "number": 41,
+                            "url": "https://github.com/acme/api/pull/41",
+                            "state": "open",
+                            "ciStatus": "passing",
+                            "repo": "acme/api",
+                            "additions": null,
+                            "deletions": null,
+                            "changedFiles": null,
+                            "review": null
+                        }
+                    ],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": true,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "sentry",
+                        "label": "Sentry",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": "2026-03-01T12:00:00+00:00",
+                    "group": "older",
+                    "children": [],
+                    "viewerState": "review_for_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "CI passed · your review",
+                    "startedAt": "2026-03-01T12:00:00+00:00"
+                }
+            ],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": true,
+            "facets": {
+                "sources": [
+                    {
+                        "key": "sentry",
+                        "label": "Sentry",
+                        "count": 1
+                    }
+                ],
+                "starters": [
+                    {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null,
+                        "count": 1
+                    }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/api",
+                        "count": 1,
+                        "workingCount": 0
+                    }
+                ]
+            },
+            "attentionCount": 1,
+            "grouping": "state",
+            "arrangement": [],
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
+            },
+            "errorFixes": [
+                {
+                    "id": "error003",
+                    "title": "Division by zero in the price per seat",
+                    "repo": "acme/api",
+                    "workType": "change",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [
+                        {
+                            "number": 41,
+                            "url": "https://github.com/acme/api/pull/41",
+                            "state": "open",
+                            "ciStatus": "passing",
+                            "repo": "acme/api",
+                            "additions": null,
+                            "deletions": null,
+                            "changedFiles": null,
+                            "review": null
+                        }
+                    ],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": true,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "sentry",
+                        "label": "Sentry",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": "2026-03-01T12:00:00+00:00",
+                    "group": "older",
+                    "children": [],
+                    "viewerState": "review_for_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "CI passed · your review",
+                    "startedAt": "2026-03-01T12:00:00+00:00",
+                    "section": "ready",
+                    "errorKind": "alert",
+                    "errorOwner": {
+                        "name": "Jane Cooper",
+                        "isYou": true
+                    }
+                },
+                {
+                    "id": "error005",
+                    "title": "Preview of the login page does not start",
+                    "repo": "acme/api",
+                    "workType": "change",
+                    "step": null,
+                    "status": "running",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": true,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "preview_repair",
+                        "label": "Preview repair",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": "2026-03-02T09:20:00+00:00",
+                    "group": "today",
+                    "children": [],
+                    "viewerState": "working",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null,
+                    "startedAt": "2026-03-02T09:20:00+00:00",
+                    "section": "working",
+                    "errorKind": "preview",
+                    "errorOwner": null
+                },
+                {
+                    "id": "error001",
+                    "title": "Undefined key \"address\" in the order export",
+                    "repo": "acme/api",
+                    "workType": "change",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": "question",
+                    "needsYouLabel": "Asked you a question",
+                    "needsYouDetail": "May an order have no address?",
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": true,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "sentry",
+                        "label": "Sentry",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": "2026-03-02T08:40:00+00:00",
+                    "group": "today",
+                    "children": [],
+                    "viewerState": "needs_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Asks a question",
+                    "startedAt": "2026-03-02T08:40:00+00:00",
+                    "section": "asks",
+                    "errorKind": "alert",
+                    "errorOwner": null
+                },
+                {
+                    "id": "error004",
+                    "title": "Login test fails on main",
+                    "repo": "acme/web",
+                    "workType": "change",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [
+                        {
+                            "number": 42,
+                            "url": "https://github.com/acme/web/pull/42",
+                            "state": "open",
+                            "ciStatus": "passing",
+                            "repo": "acme/web",
+                            "additions": null,
+                            "deletions": null,
+                            "changedFiles": null,
+                            "review": null
+                        }
+                    ],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": true,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "github",
+                        "label": "GitHub",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": "2026-03-01T11:00:00+00:00",
+                    "group": "older",
+                    "children": [],
+                    "viewerState": "review_for_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "To review",
+                    "startedAt": "2026-03-01T11:00:00+00:00",
+                    "section": "ready",
+                    "errorKind": "check",
+                    "errorOwner": null
+                },
+                {
+                    "id": "error002",
+                    "title": "The invoice mail has no sender",
+                    "repo": "acme/web",
+                    "workType": "change",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": "blocked",
+                    "needsYouLabel": "Failed",
+                    "needsYouDetail": "The sandbox did not start.",
+                    "isFailed": true,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": true,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "sentry",
+                        "label": "Sentry",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": "2026-03-01T09:00:00+00:00",
+                    "group": "older",
+                    "children": [],
+                    "viewerState": "needs_you",
+                    "isDusty": false,
+                    "idleDays": 1,
+                    "stateLine": "Failed",
+                    "startedAt": "2026-03-01T09:00:00+00:00",
+                    "section": "look",
+                    "errorKind": "alert",
+                    "errorOwner": {
+                        "name": "Priya Shah",
+                        "isYou": false
+                    }
+                }
+            ],
+            "views": []
+        },
+        "nav": {
+            "activeTaskCount": 1,
+            "needsYouCount": 0
+        },
+        "operationsPanel": {
+            "counts": {
+                "repositories": 0,
+                "deployments": 0,
+                "prReviews": 0,
+                "observations": 0
+            },
+            "deploymentsRunning": 0,
+            "prReviewsOpen": 0,
+            "observationsNew": 0,
+            "tuningSuggestions": 0
+        },
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.6",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": null,
+            "readAt": null,
+            "canConnect": false
+        },
+        "version": null,
+        "hasAsk": true,
+        "yakUpdate": null,
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "isSentryDown": false,
+        "errorFixes": {
+            "rows": [
+                {
+                    "id": "error005",
+                    "title": "Preview of the login page does not start",
+                    "repo": "acme/api",
+                    "workType": "change",
+                    "step": null,
+                    "status": "running",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": true,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "preview_repair",
+                        "label": "Preview repair",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": "2026-03-02T09:20:00+00:00",
+                    "group": "today",
+                    "children": [],
+                    "viewerState": "working",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null,
+                    "startedAt": "2026-03-02T09:20:00+00:00",
+                    "section": "working",
+                    "errorKind": "preview",
+                    "errorOwner": null
+                },
+                {
+                    "id": "error001",
+                    "title": "Undefined key \"address\" in the order export",
+                    "repo": "acme/api",
+                    "workType": "change",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": "question",
+                    "needsYouLabel": "Asked you a question",
+                    "needsYouDetail": "May an order have no address?",
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": true,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "sentry",
+                        "label": "Sentry",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": "2026-03-02T08:40:00+00:00",
+                    "group": "today",
+                    "children": [],
+                    "viewerState": "needs_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Asks a question",
+                    "startedAt": "2026-03-02T08:40:00+00:00",
+                    "section": "asks",
+                    "errorKind": "alert",
+                    "errorOwner": null
+                },
+                {
+                    "id": "error003",
+                    "title": "Division by zero in the price per seat",
+                    "repo": "acme/api",
+                    "workType": "change",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [
+                        {
+                            "number": 41,
+                            "url": "https://github.com/acme/api/pull/41",
+                            "state": "open",
+                            "ciStatus": "passing",
+                            "repo": "acme/api",
+                            "additions": null,
+                            "deletions": null,
+                            "changedFiles": null,
+                            "review": null
+                        }
+                    ],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": true,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "sentry",
+                        "label": "Sentry",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": "2026-03-01T12:00:00+00:00",
+                    "group": "older",
+                    "children": [],
+                    "viewerState": "review_for_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "To review",
+                    "startedAt": "2026-03-01T12:00:00+00:00",
+                    "section": "ready",
+                    "errorKind": "alert",
+                    "errorOwner": {
+                        "name": "Jane Cooper",
+                        "isYou": true
+                    }
+                },
+                {
+                    "id": "error004",
+                    "title": "Login test fails on main",
+                    "repo": "acme/web",
+                    "workType": "change",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [
+                        {
+                            "number": 42,
+                            "url": "https://github.com/acme/web/pull/42",
+                            "state": "open",
+                            "ciStatus": "passing",
+                            "repo": "acme/web",
+                            "additions": null,
+                            "deletions": null,
+                            "changedFiles": null,
+                            "review": null
+                        }
+                    ],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": true,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "github",
+                        "label": "GitHub",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": "2026-03-01T11:00:00+00:00",
+                    "group": "older",
+                    "children": [],
+                    "viewerState": "review_for_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "To review",
+                    "startedAt": "2026-03-01T11:00:00+00:00",
+                    "section": "ready",
+                    "errorKind": "check",
+                    "errorOwner": null
+                },
+                {
+                    "id": "error002",
+                    "title": "The invoice mail has no sender",
+                    "repo": "acme/web",
+                    "workType": "change",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": "blocked",
+                    "needsYouLabel": "Failed",
+                    "needsYouDetail": "The sandbox did not start.",
+                    "isFailed": true,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": true,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "sentry",
+                        "label": "Sentry",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": "2026-03-01T09:00:00+00:00",
+                    "group": "older",
+                    "children": [],
+                    "viewerState": "needs_you",
+                    "isDusty": false,
+                    "idleDays": 1,
+                    "stateLine": "Failed",
+                    "startedAt": "2026-03-01T09:00:00+00:00",
+                    "section": "look",
+                    "errorKind": "alert",
+                    "errorOwner": {
+                        "name": "Priya Shah",
+                        "isYou": false
+                    }
+                },
+                {
+                    "id": "error006",
+                    "title": "Too many queries on the start page",
+                    "repo": "acme/api",
+                    "workType": "change",
+                    "step": null,
+                    "status": "closed",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [
+                        {
+                            "number": 40,
+                            "url": "https://github.com/acme/api/pull/40",
+                            "state": "merged",
+                            "ciStatus": "passing",
+                            "repo": "acme/api",
+                            "additions": null,
+                            "deletions": null,
+                            "changedFiles": null
+                        }
+                    ],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": true,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "sentry",
+                        "label": "Sentry",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": "2026-03-01T10:00:00+00:00",
+                    "group": "older",
+                    "children": [],
+                    "viewerState": "merged",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Merged",
+                    "section": "done",
+                    "errorKind": "alert",
+                    "errorOwner": null
+                }
+            ],
+            "quiet": [
+                {
+                    "id": "error007",
+                    "title": "Timeout in the nightly import",
+                    "repo": "acme/api",
+                    "kind": "alert",
+                    "at": "2026-02-20T09:00:00+00:00",
+                    "owner": null
+                },
+                {
+                    "id": "error009",
+                    "title": "Checkout test fails now and then",
+                    "repo": "acme/api",
+                    "kind": "check",
+                    "at": "2026-02-18T09:00:00+00:00",
+                    "owner": {
+                        "name": "Priya Shah",
+                        "isYou": false
+                    }
+                },
+                {
+                    "id": "error008",
+                    "title": "Connection reset while sending a webhook",
+                    "repo": "acme/web",
+                    "kind": "alert",
+                    "at": "2026-02-14T09:00:00+00:00",
+                    "owner": null
+                },
+                {
+                    "id": "error010",
+                    "title": "Preview of the docs does not start",
+                    "repo": "acme/api",
+                    "kind": "preview",
+                    "at": "2026-02-12T09:00:00+00:00",
+                    "owner": null
+                }
+            ],
+            "quietCount": 4
+        }
+    },
+    "url": "/observations/open",
+    "version": "621aa571876fef402612843a3a91c6b0",
+    "sharedProps": [
+        "errors",
+        "userActionRuns",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "repositoryAccess",
+        "version",
+        "hasAsk",
+        "yakUpdate",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "savedAt": "2026-03-02T09:30:00Z"
+}

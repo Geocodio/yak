@@ -257,18 +257,19 @@ test.describe('on a wide screen', () => {
         await expect(page.getByTestId('automation-describe')).toBeVisible();
     });
 
-    test('Observations has its own place in the rail below Automations and needs no section panel', async ({ yak, page }) => {
+    test('Observations has its own place in the rail below Automations and keeps the thread list', async ({ yak, page }) => {
         await yak.open('observations/timeline');
 
         await expect(page.getByTestId('rail-observations')).toHaveAttribute('aria-current', 'page');
-        await expect(page.getByTestId('sidebar-panel')).toHaveAttribute('aria-hidden', 'true');
+        await expect(page.getByTestId('rail-threads')).not.toHaveAttribute('aria-current', 'true');
+        await expect(page.getByTestId('sidebar-panel')).not.toHaveAttribute('aria-hidden', 'true');
 
         const order = await page.getByTestId('icon-rail').locator('a[data-testid^="rail-"], button[data-testid^="rail-"]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-testid')));
-        expect(order.slice(0, 7)).toEqual(['rail-home', 'rail-threads', 'rail-ideas', 'rail-automations', 'rail-observations', 'rail-changelog', 'rail-settings']);
+        expect(order.slice(0, 8)).toEqual(['rail-home', 'rail-threads', 'rail-reviews', 'rail-ideas', 'rail-automations', 'rail-observations', 'rail-changelog', 'rail-settings']);
 
         await page.getByTestId('rail-settings').click();
         await expect(page.getByTestId('section-panel-settings')).toBeVisible();
-        await expect(page.getByTestId('section-panel-settings').locator('a[href="/observations"]')).toHaveCount(0);
+        await expect(page.getByTestId('section-panel-settings').locator('a[href^="/observations"]')).toHaveCount(0);
     });
 
     test('the sidebar button opens the new thread dialog and keeps the page', async ({ yak, page }) => {

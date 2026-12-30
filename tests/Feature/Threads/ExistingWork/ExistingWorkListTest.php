@@ -9,13 +9,13 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\ExistingWork\ExistingWorkThreads;
+use App\Services\Threads\ExistingWork\OpenWorkList;
 use Illuminate\Http\Client\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
-    Cache::flush();
     config()->set('yak.channels.github.installation_id', 42);
     GitHubInstallationToken::query()->create(['installation_id' => 42, 'token' => 'ghs_x', 'expires_at' => now()->addHour()]);
     $this->user = User::factory()->create(['github_login' => 'jane-acme']);
@@ -112,7 +112,55 @@ it('answers with an error that the form can show when GitHub fails', function ()
     $url = route('threads.existing-work', ['repo' => 'acme/website']);
     $this->actingAs($this->user)->getJson($url)->assertOk()->assertJsonPath('state', 'loading');
     $this->getJson($url)->assertStatus(503)->assertJson(['message' => 'GitHub did not answer. Try again in a moment.', 'error' => 'github_unavailable', 'state' => 'unreachable']);
-    $this->actingAs($this->user)->getJson(route('threads.existing-work', ['repo' => 'acme/unknown']))->assertNotFound();
+});
+
+it('answers 404 for a repository a thread cannot be started in', function (Closure $make) {
+    $make();
+
+    $this->actingAs($this->user)->getJson(route('threads.existing-work', ['repo' => 'acme/other']))->assertNotFound();
+})->with([
+    'unknown' => [fn () => fn () => null],
+    'switched off' => [fn () => fn () => Repository::factory()->create(['slug' => 'acme/other', 'is_active' => false])],
+    'the workspace' => [fn () => fn () => Repository::factory()->create(['slug' => 'acme/other', 'is_workspace' => true])],
+]);
+
+it('answers 404 for a repository the person cannot open on GitHub', function () {
+    askGitHubWhoOpensRepositories();
+    $url = route('threads.existing-work', ['repo' => 'acme/website']);
+    Queue::fake();
+
+    $this->actingAs($this->user)->getJson($url)->assertNotFound();
+    Queue::assertNothingPushed();
+});
+
+it('names no thread to a person who cannot open the repository', function () {
+    $thread = Thread::factory()->create(['repo' => 'acme/website', 'last_activity_at' => now()]);
+    ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/website', 'pull_request_number' => 1, 'branch' => 'spare']);
+    askGitHubWhoOpensRepositories();
+
+    expect(app(ExistingWorkThreads::class)->find($this->user, 'acme/website', [1], ['spare']))->toBe(['pullRequests' => [], 'branches' => []]);
+});
+
+it('does not ask the personal account of a repository the person cannot open', function () {
+    Repository::query()->update(['github_installation_id' => 77, 'github_full_name' => 'acme/website']);
+    GitHubInstallationToken::query()->create(['installation_id' => 77, 'token' => 'ghs_personal', 'expires_at' => now()->addHour()]);
+    Http::fake(['api.github.com/graphql' => Http::response(['data' => ['search' => ['nodes' => []]]])]);
+    askGitHubWhoOpensRepositories();
+
+    expect(app(OpenWorkList::class)->fetchMine($this->user))->toBe([]);
+    Http::assertNothingSent();
+});
+
+it('answers the repository search of the form without asking GitHub, and queues the read', function () {
+    Queue::fake();
+    $admin = User::factory()->admin()->withGitHub()->create();
+    $admin->forceFill(['github_access_token' => 'gho_token'])->save();
+
+    $this->actingAs($admin)->getJson(route('repos.github-search'))->assertOk()->assertJsonPath('state', 'loading')->assertJsonPath('repos', []);
+    Queue::assertPushed(RefreshRemoteReadJob::class, 1);
+
+    $this->actingAs($this->user)->getJson(route('threads.existing-work', ['repo' => 'acme/website']))->assertOk()->assertJsonPath('state', 'loading')->assertJsonPath('defaultBranch', 'main');
+    Queue::assertPushed(RefreshRemoteReadJob::class, 2);
 });
 
 it('lists the own pull requests of a person with their failed checks', function () {
@@ -120,6 +168,7 @@ it('lists the own pull requests of a person with their failed checks', function 
     Http::fake(['api.github.com/graphql' => Http::response(['data' => ['search' => ['nodes' => [
         pullRequestNode(1, ['author' => ['login' => 'jane-acme'], 'repository' => ['nameWithOwner' => 'Acme/Website'], ...$checks]),
         pullRequestNode(2, ['author' => ['login' => 'jane-acme'], 'repository' => ['nameWithOwner' => 'acme/not-in-yak']]),
+        pullRequestNode(3, ['author' => ['login' => 'jane-acme'], 'repository' => ['nameWithOwner' => 'acme/website'], 'isCrossRepository' => true]),
         [],
     ]]]])]);
 
@@ -131,14 +180,12 @@ it('lists the own pull requests of a person with their failed checks', function 
     Http::assertSent(fn (Request $request): bool => $request['variables']['search'] === 'is:pr is:open archived:false sort:updated-desc author:jane-acme user:acme');
 });
 
-it('asks GitHub nothing for a person without a GitHub account', function () {
-    Http::fake();
-    $this->user->update(['github_login' => null]);
+it('asks GitHub nothing for a person without a usable GitHub login', function (?string $login) {
+    $this->user->update(['github_login' => $login]);
 
     $this->actingAs($this->user)->getJson(route('threads.my-pull-requests'))->assertOk()->assertJsonPath('pullRequests', []);
     $this->getJson(route('threads.my-pull-requests'))->assertOk()->assertJsonPath('state', 'ready')->assertJsonPath('pullRequests', []);
-    Http::assertNothingSent();
-});
+})->with(['none' => null, 'one that would add to the search' => 'jane-acme user:other']);
 
 it('brings the last read own pull requests with the start screen, without waiting on GitHub', function (string $url) {
     $open = fn (): mixed => $this->actingAs($this->user)->get($url)->assertOk()->inertiaProps('myPullRequests');

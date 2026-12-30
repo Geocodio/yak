@@ -25,7 +25,7 @@ class PromptFixtures
                     'data' => [
                         'inputPath' => '/home/yak/review-tuning/input.json',
                         'weeks' => 4,
-                        'promptSlugs' => [['slug' => 'tasks-review', 'label' => 'PR Review'], ['slug' => 'tasks-review-deep', 'label' => 'PR Deep Review']],
+                        'promptSlugs' => [['slug' => 'tasks-review', 'label' => 'Pull request check'], ['slug' => 'tasks-review-deep', 'label' => 'Deep check']],
                         'specialists' => ['logic', 'security', 'tests'],
                     ],
                 ],
@@ -74,7 +74,7 @@ class PromptFixtures
                     ],
                 ],
                 [
-                    'label' => 'Review or setup run',
+                    'label' => 'Check or setup run',
                     'data' => [
                         'taskId' => 'YAK-7890',
                         'devEnvironmentInstructions' => 'Use PHP 8.3 and Node 22.',
@@ -303,6 +303,13 @@ class PromptFixtures
             ],
             'tasks-record-walkthrough' => [
                 ['label' => 'Current change', 'data' => []],
+            ],
+            'tasks-review-cases' => [
+                ['label' => 'App runs', 'data' => ['pullRequest' => 'Pull request acme/shop#7: Show the total of an order', 'baseSha' => str_repeat('a', 40), 'planPath' => '/var/lib/yak-cases/plan.json', 'dataPath' => '/var/lib/yak-cases', 'appUrl' => 'http://localhost:8000', 'appError' => null, 'request' => null, 'earlierPlan' => null]],
+                ['label' => 'A case in words', 'data' => ['pullRequest' => 'Pull request acme/shop#7: Show the total of an order', 'baseSha' => str_repeat('a', 40), 'planPath' => '/var/lib/yak-cases/plan.json', 'dataPath' => '/var/lib/yak-cases', 'appUrl' => null, 'appError' => 'The app did not answer at /up', 'request' => 'An order with 200 lines', 'earlierPlan' => '{"cases": []}']],
+            ],
+            'tasks-review-video' => [
+                ['label' => 'App runs', 'data' => ['pullRequest' => 'Pull request acme/shop#7: Show the total of an order', 'baseSha' => str_repeat('a', 40), 'appUrl' => 'http://localhost:8000', 'cases' => '{"cases": []}']],
             ],
             'tasks-follow-up' => [
                 [

@@ -204,7 +204,9 @@ extension ShellWebPage: WKNavigationDelegate {
     {
         let http = response.response as? HTTPURLResponse
         if response.isForMainFrame, let http, let url = http.url, let model,
-            !model.mayShow(status: http.statusCode, of: url)
+            !model.mayShow(
+                status: http.statusCode, of: url,
+                isUpdating: http.value(forHTTPHeaderField: "X-Yak-Updating") != nil)
         {
             return .cancel
         }

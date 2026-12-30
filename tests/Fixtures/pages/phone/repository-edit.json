@@ -43,6 +43,54 @@
                 "state": "unreachable",
                 "items": []
             },
+            "errorFixes": [
+                {
+                    "id": "vxc3sf0k",
+                    "title": "Fix flaky test: Tests\\Billing\\Integration\\Listeners\\SendMonthlyReportByEmailTest > it posts the alert",
+                    "repo": "a-repository-with-a-deliberately-long-slug-name",
+                    "workType": "change",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": true,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "sentry",
+                        "label": "Sentry",
+                        "reference": "flaky-test:commit:a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                        "url": "https://sentry.example.com/organizations/acme/issues/7012345678/"
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": null,
+                    "group": "today",
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null,
+                    "startedAt": "2026-03-02T09:30:00+00:00",
+                    "section": "working",
+                    "errorKind": "alert",
+                    "errorOwner": null
+                }
+            ],
             "views": []
         },
         "nav": {
@@ -68,7 +116,7 @@
             "latestDeviceName": null,
             "needsYakAccount": false,
             "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -80,7 +128,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -153,7 +201,7 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -171,11 +219,12 @@
             "canEdit": false,
             "prReviewEnabled": false,
             "deploymentsEnabled": false,
+            "needsDatasetApproval": false,
             "approval": {
                 "level": 1,
                 "mode": "off"
             },
-            "configDocsUrl": "https://geocodio.github.io/yak/repo-config/",
+            "configDocsUrl": "https://geocodio.github.io/yak/docs/repo-config/",
             "sections": [
                 {
                     "slug": "general",
@@ -184,7 +233,7 @@
                 },
                 {
                     "slug": "review",
-                    "label": "PR review",
+                    "label": "Yak check",
                     "url": "/repos/a-repository-with-a-deliberately-long-slug-name/settings/review"
                 },
                 {
@@ -201,6 +250,11 @@
                     "slug": "sandbox",
                     "label": "Sandbox",
                     "url": "/repos/a-repository-with-a-deliberately-long-slug-name/settings/sandbox"
+                },
+                {
+                    "slug": "dataset",
+                    "label": "Dataset",
+                    "url": "/repos/a-repository-with-a-deliberately-long-slug-name/settings/dataset"
                 },
                 {
                     "slug": "runs",
@@ -293,20 +347,20 @@
         "publicLimits": null,
         "sandbox": {
             "snapshot": "yak-tpl-quibusdam-itaque-ut/ready",
-            "baseVersion": 12,
-            "latestBaseVersion": 12
+            "baseVersion": 15,
+            "latestBaseVersion": 15
         },
         "docsLinks": {
-            "guide": "https://geocodio.github.io/yak/repositories/",
-            "config": "https://geocodio.github.io/yak/repo-config/",
-            "adding": "https://geocodio.github.io/yak/repositories/#adding-a-repository",
-            "setup": "https://geocodio.github.io/yak/repositories/#the-setup-task",
-            "claudeMd": "https://geocodio.github.io/yak/repositories/#claudemd-the-highest-leverage-config-point",
-            "routing": "https://geocodio.github.io/yak/repositories/#routing-tasks-to-repos",
-            "prReview": "https://geocodio.github.io/yak/repositories/#pr-review-toggle",
-            "refresh": "https://geocodio.github.io/yak/repositories/#repo-refresh",
-            "rerunSetup": "https://geocodio.github.io/yak/repositories/#re-running-setup",
-            "previews": "https://geocodio.github.io/yak/previews/"
+            "guide": "https://geocodio.github.io/yak/docs/repositories/",
+            "config": "https://geocodio.github.io/yak/docs/repo-config/",
+            "adding": "https://geocodio.github.io/yak/docs/repositories/#adding-a-repository",
+            "setup": "https://geocodio.github.io/yak/docs/repositories/#the-setup-task",
+            "claudeMd": "https://geocodio.github.io/yak/docs/repositories/#claudemd-the-highest-leverage-config-point",
+            "routing": "https://geocodio.github.io/yak/docs/repositories/#routing-tasks-to-repos",
+            "prReview": "https://geocodio.github.io/yak/docs/repositories/#pr-review-toggle",
+            "refresh": "https://geocodio.github.io/yak/docs/repositories/#repo-refresh",
+            "rerunSetup": "https://geocodio.github.io/yak/docs/repositories/#re-running-setup",
+            "previews": "https://geocodio.github.io/yak/docs/previews/"
         },
         "shadowDays": 0,
         "concernsPullRequest": {
@@ -354,7 +408,7 @@
         "actionRuns": []
     },
     "url": "/repos/a-repository-with-a-deliberately-long-slug-name/edit",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "db4f9a26053727be33129224104db222",
     "sharedProps": [
         "errors",
         "userActionRuns",

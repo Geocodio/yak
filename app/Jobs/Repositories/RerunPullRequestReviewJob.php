@@ -37,13 +37,13 @@ class RerunPullRequestReviewJob extends RepositoryActionJob
         $originSkipReason = $enqueuePrReview->originSkipReason($repository, $pullRequest);
 
         if ($originSkipReason !== null) {
-            throw new RepositoryActionRefused("Yak will not review this pull request: {$originSkipReason}.");
+            throw new RepositoryActionRefused("Yak will not check this pull request: {$originSkipReason}.");
         }
 
         if ($enqueuePrReview->dispatch($repository, $pullRequest, 'full') === null) {
-            throw new RepositoryActionRefused('A review is already queued for this PR.');
+            throw new RepositoryActionRefused('A check is already queued for this PR.');
         }
 
-        return ['number' => $this->number, 'message' => 'Re-running review for this PR.'];
+        return ['number' => $this->number, 'message' => 'Re-running check for this PR.'];
     }
 }

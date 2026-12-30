@@ -153,7 +153,7 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -171,11 +171,12 @@
             "canEdit": false,
             "prReviewEnabled": true,
             "deploymentsEnabled": false,
+            "needsDatasetApproval": false,
             "approval": {
                 "level": 1,
                 "mode": "off"
             },
-            "configDocsUrl": "https://geocodio.github.io/yak/repo-config/",
+            "configDocsUrl": "https://geocodio.github.io/yak/docs/repo-config/",
             "sections": [
                 {
                     "slug": "general",
@@ -184,7 +185,7 @@
                 },
                 {
                     "slug": "review",
-                    "label": "PR review",
+                    "label": "Yak check",
                     "url": "/repos/acme/site/settings/review"
                 },
                 {
@@ -201,6 +202,11 @@
                     "slug": "sandbox",
                     "label": "Sandbox",
                     "url": "/repos/acme/site/settings/sandbox"
+                },
+                {
+                    "slug": "dataset",
+                    "label": "Dataset",
+                    "url": "/repos/acme/site/settings/dataset"
                 },
                 {
                     "slug": "runs",

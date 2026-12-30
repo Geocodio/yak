@@ -188,7 +188,7 @@ class CoOwnerGate
 
     private function isSetupOrReview(YakTask $task): bool
     {
-        return in_array($task->mode, [TaskMode::Setup, TaskMode::Review], true);
+        return in_array($task->mode, TaskMode::withoutThread(), true);
     }
 
     /**

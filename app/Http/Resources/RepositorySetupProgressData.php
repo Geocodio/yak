@@ -51,7 +51,7 @@ final class RepositorySetupProgressData
 
     private static function detail(Repository $repository, string $state, ?int $position): string
     {
-        $review = $repository->pr_review_enabled ? 'PR review on' : 'PR review off';
+        $review = $repository->pr_review_enabled ? 'Yak checks on' : 'Yak checks off';
         $task = $repository->setupTask;
 
         return match ($state) {

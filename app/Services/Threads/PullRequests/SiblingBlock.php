@@ -5,6 +5,7 @@ namespace App\Services\Threads\PullRequests;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /**
@@ -32,9 +33,29 @@ class SiblingBlock
         ]);
     }
 
-    public function render(Thread $thread, ThreadRepository $forRow): ?string
+    /**
+     * The GitHub name of each repository of these rows, by slug, read with one query.
+     *
+     * @param  iterable<ThreadRepository>  $rows
+     * @return array<string, string>
+     */
+    public function names(iterable $rows): array
     {
-        $rows = app(MergeOrder::class)->forStack($thread);
+        $slugs = (new Collection($rows))->pluck('repo')->unique()->values();
+        $names = Repository::query()->whereIn('slug', $slugs)->pluck('github_full_name', 'slug');
+
+        return $slugs->mapWithKeys(fn (string $slug): array => [$slug => (string) ($names->get($slug) ?: $slug)])->all();
+    }
+
+    /**
+     * @param  Collection<int, ThreadRepository>|null  $rows  the family in merge order, when the caller has it already
+     * @param  array<string, string>|null  $names  {@see names()} of these rows
+     */
+    public function render(Thread $thread, ThreadRepository $forRow, ?Collection $rows = null, ?array $names = null): ?string
+    {
+        $rows ??= app(MergeOrder::class)->forStack($thread);
+        $names ??= $this->names($rows);
+        $reference = fn (ThreadRepository $row): string => $names[$row->repo] . ($row->pull_request_number === null ? '' : "#{$row->pull_request_number}");
         $publicSlugs = Repository::publicAmongSlugs([$forRow->repo, ...$rows->pluck('repo')->all()]);
         $isPublic = in_array($forRow->repo, $publicSlugs, true);
 
@@ -56,7 +77,7 @@ class SiblingBlock
         $previous = null;
 
         foreach ($rows->values() as $index => $row) {
-            $line = ($index + 1) . '. ' . RepositoryTurnPrompts::pullRequestReference($row);
+            $line = ($index + 1) . '. ' . $reference($row);
 
             if ($showTitles && trim((string) $row->pull_request_title) !== '') {
                 $line .= ' ' . str_replace(["\r", "\n"], ' ', (string) $row->pull_request_title);
@@ -77,7 +98,7 @@ class SiblingBlock
             $lines[] = $line;
 
             if ($previous !== null) {
-                $lines[] = '   Merge after ' . RepositoryTurnPrompts::pullRequestReference($previous);
+                $lines[] = '   Merge after ' . $reference($previous);
             }
 
             $previous = $row;

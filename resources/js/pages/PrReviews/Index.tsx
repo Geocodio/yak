@@ -36,7 +36,7 @@ type Props = PageProps<{
 const SEVERITY_TONE = { must_fix: 'fail', should_fix: 'warn', consider: 'neutral' } as const;
 
 const SEVERITY_LABEL: Record<string, string> = { must_fix: 'Must fix', should_fix: 'Should fix', consider: 'Consider' };
-const SCOPE_LABEL: Record<string, string> = { full: 'Full review', incremental: 'Incremental review' };
+const SCOPE_LABEL: Record<string, string> = { full: 'Full check', incremental: 'Incremental check' };
 
 const pullRequestOf = (row: PrReviewCommentRow) => (row.repoSlug && row.prNumber ? `${row.repoSlug}#${row.prNumber}` : 'No pull request');
 
@@ -153,12 +153,12 @@ export default function Index({ comments, inProgress, stats, reviewerStats, tuni
     if (stats.reviews === 0) {
         return (
             <>
-                <Head title="PR reviews" />
+                <Head title="Yak's comments" />
                 <SettingsLayout slug="pr-reviews">
                     <InProgressStrip rows={inProgress} />
                     <div className="flex flex-col items-center gap-3 px-5 py-16 text-center text-[13px] text-muted">
                         <MessageCircle size={32} className="text-faint" />
-                        <p>No Yak reviews yet. Enable PR review on a repository to get started.</p>
+                        <p>No Yak checks yet. Turn on Yak checks for a repository to get started.</p>
                         <Link href={repos.url()} className="text-accent-text hover:underline">
                             Manage repositories
                         </Link>
@@ -197,14 +197,14 @@ export default function Index({ comments, inProgress, stats, reviewerStats, tuni
 
     return (
         <>
-            <Head title="PR reviews" />
+            <Head title="Yak's comments" />
             <SettingsLayout slug="pr-reviews" action={tabs}>
                 {isEmbed && <div className="mb-3" data-testid="embed-toolbar">{tabs}</div>}
 
                 <InProgressStrip rows={inProgress} />
 
                 <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-                    <StatTile label="Reviews" value={formatCount(stats.reviews)} sub="total" />
+                    <StatTile label="Yak checks" value={formatCount(stats.reviews)} sub="total" />
                     <StatTile label="Suggestions" value={formatCount(stats.suggestions)} sub="total" />
                     <StatTile label="👍 rate" value={`${stats.thumbsUpRate}%`} sub="of reacted comments" />
                     <StatTile label="Most 👎 category" value={stats.mostDownvotedCategory ?? '—'} sub="by downvotes" />

@@ -14,6 +14,10 @@ A walkthrough is footage from start to end: it opens straight on the first shot 
 
 Each shot proves one thing the change does, and its narration says only what is on screen. The people who watch include marketing, sales and support, so the narration is plain language and never reads out code, underscores or header names. Each caption is at most 14 words. Any goal of the request that no shot proves is named on the recap card, under its bullets, starting `Not shown:`. A change with nothing to confirm (a refactor, a dependency bump, tests or docs only) records nothing.
 
+## A video for a pull request made outside Yak
+
+A reviewer can ask Yak to record a video of a pull request that has none. Yak starts the branch in a sandbox and films its cases. The video shows only in Yak, and the pull request on GitHub does not change.
+
 ## Theming
 
 Open **Settings > Video walkthroughs** (sign-in required, like every settings page). One theme applies to the whole installation. Saving a change never touches videos that already rendered. It applies from the next render.

@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Enums\AskMessageState;
 use App\Models\AskMessage;
+use App\Models\Repository;
 use App\Models\User;
 use App\Services\Ask\AskSessions;
 use App\Support\Percentiles;
@@ -16,7 +17,7 @@ use Illuminate\Support\Sleep;
  * Asks real questions one after the other and prints how long each took. It prints no question and no answer. It hands the
  * questions to Claude itself, so it needs no queue worker for them.
  */
-#[Signature('yak:ask-measure {email : Whose conversation and accounts to use} {file : A text file with one question per line} {--model= : A family alias such as haiku, instead of the configured model}')]
+#[Signature('yak:ask-measure {email : Whose conversation and accounts to use} {file : A text file with one question per line} {--model= : A family alias such as haiku, instead of the configured model} {--review= : owner/repo#number, to ask the questions about this pull request}')]
 #[Description('Measure how fast Ask Yak answers a list of questions')]
 class AskMeasureCommand extends Command
 {
@@ -36,11 +37,25 @@ class AskMeasureCommand extends Command
 
         $model = is_string($this->option('model')) && $this->option('model') !== '' ? $this->option('model') : null;
         $rows = [];
+        $review = null;
+
+        if (is_string($this->option('review'))) {
+            [$slug, $number] = explode('#', $this->option('review'), 2) + [1 => ''];
+            $repository = Repository::query()->where('slug', $slug)->first();
+
+            if ($repository === null || (int) $number < 1) {
+                $this->components->error('Give --review as owner/repo#number of a repository of Yak.');
+
+                return self::FAILURE;
+            }
+
+            $review = ['review_repository_id' => $repository->id, 'review_number' => (int) $number, 'review_place' => 'all'];
+        }
 
         foreach ($questions as $index => $question) {
             // A worker can start a question too. The choice ends by itself when this command is stopped halfway.
             $sessions->useModel($person, $model, self::LONGEST_SECONDS + 60);
-            $message = AskMessage::query()->create(['user_id' => $person->id, 'state' => AskMessageState::Waiting, 'question' => $question, 'asked_at_ms' => AskMessage::nowInMilliseconds()]);
+            $message = AskMessage::query()->create(['user_id' => $person->id, 'state' => AskMessageState::Waiting, 'question' => $question, 'asked_at_ms' => AskMessage::nowInMilliseconds(), ...$review ?? []]);
             $sessions->advance($person);
             $deadline = now()->addSeconds(self::LONGEST_SECONDS);
 
