@@ -61,7 +61,7 @@ class ThreadSandboxesCommand extends Command
 
     /**
      * Records sandboxes that stopped, froze or woke behind our back, so the steps below act on what Incus
-     * reports. A failed lookup is left alone: it cannot tell a missing container from a slow daemon.
+     * reports. A missing container is left alone: a removal can be under way, and it records the end itself.
      */
     private function reconcile(SandboxManager $manager): void
     {
@@ -93,7 +93,9 @@ class ThreadSandboxesCommand extends Command
             'incus' => $actual->value,
         ]);
 
+        // A removal stops the container first, so the lookup can see it stopped just before the row says destroyed.
         Thread::withoutGlobalScopes()->where('sandbox_container', $thread->sandbox_container)
+            ->where('sandbox_state', $thread->sandbox_state)
             ->update(['sandbox_state' => $actual->value, 'sandbox_state_changed_at' => now()]);
     }
 

@@ -297,6 +297,15 @@ test('reconcile maps incus status to state', function (string $status, ThreadSan
     ['STOPPED', ThreadSandboxState::Stopped],
 ]);
 
+test('reconcile says destroyed only when incus has no such container', function (string $error, ThreadSandboxState $expected) {
+    Process::fake(['*' => Process::result('', $error, 1)]);
+
+    expect(incusManager()->reconcile(Thread::factory()->stopped()->create()))->toBe($expected);
+})->with([
+    ['Error: Failed to fetch instance "yak-thread-1" in project "default": Instance not found', ThreadSandboxState::Destroyed],
+    ['Error: Get "http://unix.socket/1.0": connection refused', ThreadSandboxState::Stopped],
+]);
+
 test('start records the sandbox address and destroy clears it', function () {
     Sleep::fake();
     Process::fake([

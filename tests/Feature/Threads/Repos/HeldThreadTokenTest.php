@@ -84,6 +84,7 @@ beforeEach(function () {
         $world->files["yak-thread-{$target->id}"] = $world->files[$source->sandbox_container];
     });
     $sandboxes->shouldReceive('cpuCores')->andReturn(16);
+    $sandboxes->shouldReceive('reconcile')->andReturnUsing(fn (Thread $thread): ThreadSandboxState => $thread->sandbox_state);
     $sandboxes->shouldReceive('exec')->andReturnUsing(function (Thread $thread, array $command, ?string $stdin = null) use ($world) {
         if ($world->isSandboxStuck) {
             return Process::result(exitCode: 1);

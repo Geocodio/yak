@@ -217,7 +217,8 @@ class ThreadSandbox
             $isWoken = null;
 
             // Deleting a thread discards its sandbox as is: nothing is synced or pushed, so the branch stays untouched.
-            if ($preserveWork) {
+            // A container that is gone already, as after a removal that was cut off, has nothing left to save.
+            if ($preserveWork && ! $this->isGone($thread)) {
                 $priorState = $thread->sandbox_state;
                 $isWoken = $this->wakeForPreserveUnlessDataStops($thread);
 
@@ -298,6 +299,7 @@ class ThreadSandbox
 
         try {
             $thread->refresh();
+            $this->recordIfGone($thread);
 
             if ($this->isRestoreUnfinished($thread)) {
                 return $this->restoreAwake($thread);
@@ -475,6 +477,7 @@ class ThreadSandbox
 
         try {
             $thread->refresh();
+            $this->recordIfGone($thread);
 
             return $this->restoreAwake($thread)->ready;
         } finally {
@@ -496,6 +499,7 @@ class ThreadSandbox
 
         try {
             $thread->refresh();
+            $this->recordIfGone($thread);
 
             $needed = $this->isRestoreUnfinished($thread)
                 || in_array($thread->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed], true);
@@ -873,6 +877,27 @@ class ThreadSandbox
     private function exists(Thread $thread): bool
     {
         return ! in_array($thread->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroyed], true);
+    }
+
+    /** Whether Incus says that it has no such container. False when Incus gives no answer. */
+    private function isGone(Thread $thread): bool
+    {
+        return $this->sandboxes->reconcile($thread) === ThreadSandboxState::Destroyed;
+    }
+
+    /**
+     * A removal that was cut off deletes the container but leaves the row at stopped. Such a sandbox can never start
+     * again, so it counts as deleted, and the wake builds a new one from the pushed branch.
+     */
+    private function recordIfGone(Thread $thread): void
+    {
+        if ($thread->sandbox_state !== ThreadSandboxState::Stopped || ! $this->isGone($thread)) {
+            return;
+        }
+
+        Log::warning('The container of a stopped thread sandbox is gone', ['thread' => $thread->id, 'container' => $thread->sandbox_container]);
+        $this->record($thread, ThreadSandboxState::Destroyed);
+        $this->revokeSharedPlaceholders($thread);
     }
 
     /**

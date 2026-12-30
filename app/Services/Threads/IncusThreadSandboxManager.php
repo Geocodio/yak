@@ -395,7 +395,10 @@ class IncusThreadSandboxManager implements SandboxManager
         return $thread->sandbox_state;
     }
 
-    /** One `incus info`, for the sweep to catch a container changed behind our back. */
+    /**
+     * One `incus info`, to catch a container changed behind our back. Destroyed only when Incus says that it has no such
+     * container; any other failure cannot tell a missing container from a slow daemon, so it gives the recorded state.
+     */
     public function reconcile(Thread $thread): ThreadSandboxState
     {
         if (! $this->servers->isReachable($thread->sandboxServer())) {
@@ -405,7 +408,7 @@ class IncusThreadSandboxManager implements SandboxManager
         $result = Process::timeout(self::QUERY_TIMEOUT)->run(['incus', 'info', $this->containerName($thread)]);
 
         if ($result->failed()) {
-            return ThreadSandboxState::Destroyed;
+            return str_contains($result->errorOutput(), 'Instance not found') ? ThreadSandboxState::Destroyed : $thread->sandbox_state;
         }
 
         preg_match('/^Status:\s*(\w+)/mi', $result->output(), $match);

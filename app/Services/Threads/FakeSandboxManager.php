@@ -35,6 +35,9 @@ class FakeSandboxManager implements SandboxManager
     /** @var array<int, true> */
     private array $leftRunning = [];
 
+    /** @var array<int, true> */
+    private array $lost = [];
+
     /** @var array<int, ThreadSandboxState> */
     private array $states = [];
 
@@ -52,6 +55,13 @@ class FakeSandboxManager implements SandboxManager
     {
         $this->states[$thread->id] = ThreadSandboxState::Running;
         $this->leftRunning[$thread->id] = true;
+    }
+
+    /** The container is gone although the thread's row says otherwise, as after a removal that was cut off. */
+    public function loseContainer(Thread $thread): void
+    {
+        $this->states[$thread->id] = ThreadSandboxState::Destroyed;
+        $this->lost[$thread->id] = true;
     }
 
     public function queueExecResult(ProcessResult|Throwable $result): void
@@ -102,7 +112,11 @@ class FakeSandboxManager implements SandboxManager
 
     public function destroy(Thread $thread): void
     {
-        $this->move($thread, 'destroy', [ThreadSandboxState::Running, ThreadSandboxState::Paused, ThreadSandboxState::Stopped], ThreadSandboxState::Destroyed);
+        // Incus answers "not found" for a container that is gone, which counts as deleted.
+        $lost = isset($this->lost[$thread->id]) ? [ThreadSandboxState::Destroyed] : [];
+        unset($this->lost[$thread->id]);
+
+        $this->move($thread, 'destroy', [ThreadSandboxState::Running, ThreadSandboxState::Paused, ThreadSandboxState::Stopped, ...$lost], ThreadSandboxState::Destroyed);
     }
 
     public function exec(Thread $thread, array $command, #[\SensitiveParameter] ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResult

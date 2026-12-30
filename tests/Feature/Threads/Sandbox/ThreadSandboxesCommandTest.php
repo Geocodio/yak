@@ -203,6 +203,25 @@ test('the sweep records the state incus reports when the row has drifted', funct
         ->and($unknown->fresh()->sandbox_state)->toBe(ThreadSandboxState::Paused);
 });
 
+test('the sweep does not bring back a sandbox that was removed while it looked', function () {
+    $thread = Thread::factory()->paused()->create(['last_activity_at' => now()]);
+    app()->instance(SandboxManager::class, new IncusThreadSandboxManager(app(IncusSandboxManager::class), app(SandboxServers::class), fn (): ?string => null));
+    config(['yak.threads.memory_floor_gb' => 0]);
+    Process::fake(function ($process) use ($thread) {
+        if (is_array($process->command) && array_slice($process->command, 0, 2) === ['incus', 'info']) {
+            $thread->update(['sandbox_state' => ThreadSandboxState::Destroyed]);
+
+            return Process::result("Status: STOPPED\n");
+        }
+
+        return Process::result("space used: \"0\"\ntotal space: \"100\"\n");
+    });
+
+    sweep();
+
+    expect($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed);
+});
+
 test('scheduled every minute without overlap', function () {
     $event = collect(app(Schedule::class)->events())->first(fn ($event): bool => Str::contains($event->command, 'yak:thread-sandboxes'));
 
