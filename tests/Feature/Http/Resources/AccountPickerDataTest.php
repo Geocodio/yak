@@ -1,11 +1,14 @@
 <?php
 
+use App\Enums\ClaudeAccountKind;
 use App\Http\Resources\AccountPickerData;
 use App\Models\ClaudeAccount;
+use App\Models\ClaudeAccountUsageSample;
 use App\Models\Repository;
 use App\Models\User;
 use App\Models\UserRepositorySetting;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
+use Database\Factories\ClaudeAccountUsageSampleFactory;
 use Illuminate\Support\Facades\DB;
 
 function checkedPickerAccount(ClaudeAccount $account): ClaudeAccount
@@ -26,11 +29,40 @@ it('lists the own and the shared accounts by name, never those of another person
     expect(array_column($data['accounts'], 'id'))->toBe([$system->id, $mine->id])
         ->and($data['accounts'][0])->toBe([
             'id' => $system->id, 'name' => 'A yak', 'kind' => 'setup_token', 'icon' => 'briefcase', 'color' => 'violet',
-            'isSystem' => true, 'isDefault' => false, 'defaultModel' => 'sonnet', 'defaultEffort' => null, 'usable' => true, 'status' => 'active',
+            'isSystem' => true, 'isDefault' => false, 'defaultModel' => 'sonnet', 'defaultEffort' => null, 'usable' => true, 'status' => 'active', 'fiveHour' => null, 'weekly' => null,
         ])
         ->and($data['models'])->toBe(app(ClaudeModelCatalog::class)->families())
         ->and(json_encode($data))->not->toContain('sk-ant-')
         ->and(array_column(AccountPickerData::forUser(null)['accounts'], 'id'))->toBe([$system->id]);
+});
+
+it('gives each account the latest reading of the limits it has', function () {
+    $this->travelTo('2026-03-02 12:00:00');
+    $me = User::factory()->create();
+    [$both, $weeklyOnly, $reset, $unread, $apiKey] = array_map(
+        fn (string $name): ClaudeAccount => checkedPickerAccount(ClaudeAccount::factory()->for($me, 'owner')->create(['name' => $name])),
+        ['A both', 'B weekly only', 'C reset', 'D unread', 'E key'],
+    );
+    $apiKey->update(['kind' => ClaudeAccountKind::ApiKey]);
+    $reading = fn (ClaudeAccount $account): ClaudeAccountUsageSampleFactory => ClaudeAccountUsageSample::factory()->for($account);
+    $reading($both)->at(now()->subHour())->create(['utilisation' => 0.9]);
+    $reading($both)->create(['utilisation' => 0.64]);
+    $reading($both)->fiveHour()->create(['utilisation' => 0.82, 'resets_at' => now()->addHours(2)]);
+    $reading($weeklyOnly)->create(['utilisation' => 0.41]);
+    // A 5-hour limit the account no longer has.
+    $reading($weeklyOnly)->fiveHour()->at(now()->subDays(8))->create(['utilisation' => 0.3]);
+    $reading($reset)->at(now()->subDay())->create(['utilisation' => 1.0, 'resets_at' => now()->subHour()]);
+    $reading($apiKey)->create();
+
+    $accounts = collect(AccountPickerData::forUser($me)['accounts'])->keyBy('id');
+    $percents = fn (ClaudeAccount $account): array => [$accounts[$account->id]['fiveHour']['percent'] ?? null, $accounts[$account->id]['weekly']['percent'] ?? null];
+
+    expect($percents($both))->toBe([82, 64])
+        ->and($accounts[$both->id]['fiveHour']['resetsAt'])->toBe(now()->addHours(2)->toIso8601String())
+        ->and($percents($weeklyOnly))->toBe([null, 41])
+        ->and($percents($reset))->toBe([null, 0])
+        ->and($percents($unread))->toBe([null, null])
+        ->and($percents($apiKey))->toBe([null, null]);
 });
 
 it('excludes unchecked throwaway rows and flags unusable accounts', function () {

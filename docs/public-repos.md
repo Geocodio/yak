@@ -25,6 +25,8 @@ A thread in a public repo:
 
 Reviews, setup and previews of a public repo get the same limited sandbox, with a git token that only reads. Setup runs `.yak/setup.sh` without build credentials, and a template that was built before the repo counted as public is destroyed and set up again before any thread or preview uses it. A preview that waits for that ends with a message; start it again when setup is done. A preview that was already running when a repo was public before this version is not ended; a person removes it.
 
+A reviewer's running copy of a pull request, its cases and its video have the same limits, and get no dataset and no Linear issue.
+
 Yak can still find and read other threads, as in a private repo: only threads that the person who asked can open, and that everybody who sees the current thread can open too. A turn that no person asked for reads only team threads of the same repo that ran under these limits and never used a connection or looked up another thread, because those can hold private text. A sub-thread works for the person who wrote its brief, also in a turn that Yak starts by itself, such as a new try after a failed check, so it can read what that person may open. When nobody wrote the brief, it follows the rule for a turn without a person. A follow-up thread is told which thread it follows, so it can read what was done there.
 
 A thread in a [project](projects.md) gets the files, instructions and decisions of that project, also when it works in a public repo. Its instructions say that they are private and must not go into commits, branches or pull requests. That is an instruction and not a lock, so read the pull request with that in mind.

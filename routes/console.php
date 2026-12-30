@@ -25,6 +25,7 @@ use App\Models\TaskAttachment;
 use App\Services\ClaudeAccounts\FallbackAccounts;
 use App\Services\Devices\DeviceFlow;
 use App\Services\Devices\PairingCodes;
+use App\Services\Reviews\App\ReviewCopies;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -67,6 +68,7 @@ Schedule::command('yak:recover-stopped-tasks')->everyFifteenMinutes()->withoutOv
 // scheduler report every failing run, even a single blip, as an exception.
 Schedule::command('yak:healthcheck --exit-zero')->everyFifteenMinutes();
 Schedule::command('yak:scan-ci')->everyTwoHours()->withoutOverlapping(180);
+Schedule::command('yak:sync-pull-requests')->everyTenMinutes()->withoutOverlapping(10);
 Schedule::command('yak:tune-pr-reviews')->weeklyOn(1, '08:00')->withoutOverlapping(120);
 Schedule::command('yak:observations:prune')->daily();
 Schedule::command('yak:telemetry:prune')->daily();
@@ -100,6 +102,7 @@ Schedule::command('automations:drain-events')->everyMinute()->withoutOverlapping
 Schedule::command('yak:sweep-api-requests')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:thread-sandboxes')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:ask-sweep')->everyMinute()->withoutOverlapping(15);
+Schedule::call(fn () => app(ReviewCopies::class)->sweep())->everyMinute()->name('review-copies:sweep')->withoutOverlapping(15);
 Schedule::command('yak:warm-sandboxes')->everyFifteenSeconds()->withoutOverlapping(1);
 Schedule::command('yak:report-stuck-turns')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:reap-account-slots')->everyMinute()->withoutOverlapping(15);

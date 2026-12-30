@@ -7,8 +7,8 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * A page of Ask Yak says whose it is, because another person can log in beside it in the same browser: what it still wants
- * to send must not go into the conversation of that person.
+ * A page of Ask Yak or of a review says whose it is, because another person can log in beside it in the same browser: what it still wants
+ * to send must not go into the conversation or the review of that person.
  */
 class EnsureAskPerson
 {

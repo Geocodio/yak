@@ -4,10 +4,10 @@ import { Menu as MenuIcon, MessagesSquare, ScanSearch, SquarePen, type LucideIco
 import type { MouseEvent } from 'react';
 import { YakButton } from '@/ask/YakButton';
 import { useMediaQuery } from '@/lib/useMediaQuery';
-import { isThreadsSectionUrl, threadIdOfUrl } from '@/components/shell/threadUrl';
+import { isReviewUrl, isThreadsSectionUrl, threadIdOfUrl } from '@/components/shell/threadUrl';
 import { isActive, openMobileNav, openNewThread } from '@/components/Sidebar';
 import { useBadgeCount } from '@/components/shell/useThreadList';
-import { home, prReviews } from '@/routes';
+import { home, reviews } from '@/routes';
 import { index as projects } from '@/routes/projects';
 import type { SharedProps } from '@/types/shared';
 
@@ -22,15 +22,15 @@ function scrollPageToTop(): boolean {
     return scrolled.length > 0;
 }
 
-function SlotContent({ icon: Icon, label, isActive: isCurrent, badge = null }: { icon: LucideIcon; label: string; isActive: boolean; badge?: number | null }) {
+function SlotContent({ icon: Icon, label, isActive: isCurrent, badge = null, badgeLabel = 'need you', badgeTestId = 'mobile-tab-tasks-badge' }: { icon: LucideIcon; label: string; isActive: boolean; badge?: number | null; badgeLabel?: string; badgeTestId?: string }) {
     return (
         <>
             <span className="relative">
                 <Icon size={22} strokeWidth={isCurrent ? 2.25 : 1.9} aria-hidden />
                 {badge !== null && badge > 0 && (
-                    <span className="tnum absolute -top-1.5 left-full -ml-2.5 min-w-[17px] rounded-pill border-2 border-panel bg-accent px-[3px] text-center text-[10px] leading-[13px] font-semibold text-accent-ink" data-testid="mobile-tab-tasks-badge">
+                    <span className="tnum absolute -top-1.5 left-full -ml-2.5 min-w-[17px] rounded-pill border-2 border-panel bg-accent px-[3px] text-center text-[10px] leading-[13px] font-semibold text-accent-ink" data-testid={badgeTestId}>
                         {badge > 99 ? '99+' : badge}
-                        <span className="sr-only"> need you</span>
+                        <span className="sr-only"> {badgeLabel}</span>
                     </span>
                 )}
             </span>
@@ -40,7 +40,7 @@ function SlotContent({ icon: Icon, label, isActive: isCurrent, badge = null }: {
 }
 
 /**
- * The bar at the bottom edge of every page below `lg`, except a thread, which has the whole screen: its list of threads, a
+ * The bar at the bottom edge of every page below `lg`, except a thread and the review of a pull request, which have the whole screen: its list of threads, a
  * new thread, the reviews, and the drawer with everything else. It has its own room, so it never covers the page.
  */
 export function MobileTabBar() {
@@ -48,12 +48,12 @@ export function MobileTabBar() {
     const badge = useBadgeCount(props);
     const isWide = useMediaQuery('(min-width: 56.25rem)');
 
-    if (threadIdOfUrl(url) !== null) {
+    if (threadIdOfUrl(url) !== null || isReviewUrl(url)) {
         return null;
     }
 
     const isThreads = isThreadsSectionUrl(url);
-    const isReviews = isActive(url, prReviews.url());
+    const isReviews = isActive(url, reviews.url());
     // The projects stand in the list of threads, so none of the tabs is the way to them.
     const isMore = !isThreads && !isReviews && !isActive(url, projects.url());
     const tone = (isCurrent: boolean) => cn(SLOT, isCurrent ? 'text-accent-text' : 'text-muted');
@@ -76,8 +76,8 @@ export function MobileTabBar() {
                     <SlotContent icon={SquarePen} label="New thread" isActive={false} />
                 </button>
                 {props.hasAsk && !isWide && <YakButton place="bar" />}
-                <Link href={prReviews.url()} {...link(isReviews)} data-testid="mobile-tab-reviews">
-                    <SlotContent icon={ScanSearch} label="Reviews" isActive={isReviews} />
+                <Link href={reviews.url()} {...link(isReviews)} data-testid="mobile-tab-reviews">
+                    <SlotContent icon={ScanSearch} label="Reviews" isActive={isReviews} badge={props.reviewCount} badgeLabel="to review" badgeTestId="mobile-tab-reviews-badge" />
                 </Link>
                 <button type="button" onClick={openMobileNav} aria-haspopup="dialog" className={tone(isMore)} data-testid="mobile-nav-trigger">
                     <SlotContent icon={MenuIcon} label="More" isActive={isMore} />

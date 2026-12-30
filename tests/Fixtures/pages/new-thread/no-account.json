@@ -178,7 +178,9 @@
                     "defaultModel": "sonnet",
                     "defaultEffort": null,
                     "usable": false,
-                    "status": "expired"
+                    "status": "expired",
+                    "fiveHour": null,
+                    "weekly": null
                 }
             ],
             "defaultsByRepo": {

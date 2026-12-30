@@ -162,6 +162,22 @@ class PromptDefinitions
                 'type' => 'task',
                 'variables' => [],
             ],
+            'tasks-review-cases' => [
+                'view' => 'prompts.tasks.review-cases',
+                'label' => 'Review cases',
+                'description' => 'Sent when Yak picks the cases that a reviewer opens in their own running copy of a pull request, after a review, after new commits, and when a reviewer asks for a case in words. Yak runs each case twice itself and drops the wrong ones.',
+                'category' => 'advanced',
+                'type' => 'task',
+                'variables' => ['pullRequest', 'baseSha', 'planPath', 'dataPath', 'appUrl', 'appError', 'request', 'earlierPlan'],
+            ],
+            'tasks-review-video' => [
+                'view' => 'prompts.tasks.review-video',
+                'label' => 'Review video',
+                'description' => 'Sent when a reviewer asks for a video of a pull request that was made outside Yak. Tells Claude to film the change with the visual capture rules, without changing code.',
+                'category' => 'advanced',
+                'type' => 'task',
+                'variables' => ['pullRequest', 'baseSha', 'appUrl', 'cases'],
+            ],
             'tasks-follow-up' => [
                 'view' => 'prompts.tasks.follow-up',
                 'label' => 'Follow-up',

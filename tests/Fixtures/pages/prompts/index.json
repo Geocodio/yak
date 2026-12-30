@@ -308,6 +308,20 @@
                         "customized": false
                     },
                     {
+                        "slug": "tasks-review-cases",
+                        "label": "Review cases",
+                        "type": "task",
+                        "description": "Sent when Yak picks the cases that a reviewer opens in their own running copy of a pull request, after a review, after new commits, and when a reviewer asks for a case in words. Yak runs each case twice itself and drops the wrong ones.",
+                        "customized": false
+                    },
+                    {
+                        "slug": "tasks-review-video",
+                        "label": "Review video",
+                        "type": "task",
+                        "description": "Sent when a reviewer asks for a video of a pull request that was made outside Yak. Tells Claude to film the change with the visual capture rules, without changing code.",
+                        "customized": false
+                    },
+                    {
                         "slug": "tasks-follow-up",
                         "label": "Follow-up",
                         "type": "task",
@@ -491,7 +505,7 @@
         "versions": []
     },
     "url": "/prompts/tasks-risk-profile",
-    "version": "b80457fe6e41ff6fefdae255f9c0c821",
+    "version": "3caad5f88f6a2b3e9e11aa496dc3e43b",
     "sharedProps": [
         "errors",
         "userActionRuns",

@@ -288,6 +288,56 @@ test('falls back to the shared account when the person has none of their own', a
     await yak.waitForSent('POST', '/threads');
 });
 
+test.describe('the usage in the account menu', () => {
+    const RESETS_LATER = '2099-01-01T00:00:00Z';
+    const used = (percent: number, resetsAt = RESETS_LATER) => ({ percent, resetsAt });
+    const openMenu = async (page: Page) => {
+        await page.getByRole('button', { name: 'Claude account' }).click();
+        await expect(page.getByTestId('account-picker-menu')).toBeVisible();
+    };
+    const row = (page: Page, name: string) => page.getByRole('menuitemcheckbox', { name, exact: true });
+
+    test('shows what each account has used of the limits it has', async ({ yak, page }) => {
+        await yak.open('new-thread/ready', (props) => {
+            const [main, spare] = props.picker.accounts;
+            Object.assign(main, { fiveHour: null, weekly: used(41) });
+            Object.assign(spare, { fiveHour: used(82), weekly: used(100, '2020-01-01T00:00:00Z') });
+            props.picker.accounts.push(
+                { ...spare, id: 90, name: 'Key', kind: 'api_key', fiveHour: null, weekly: null },
+                { ...spare, id: 91, name: 'New', fiveHour: null, weekly: null },
+                { ...spare, id: 92, name: 'Old', usable: false },
+            );
+        });
+        await openMenu(page);
+
+        await expect(page.getByTestId('account-picker-heads')).toHaveText('Used5-hourWeekly');
+        await expect(row(page, 'Main')).toHaveAccessibleDescription('5-hour: No limit Weekly: 41% used');
+        // The weekly limit of Spare reset since the page was made.
+        await expect(row(page, 'Spare')).toHaveAccessibleDescription('5-hour: 82% used Weekly: 0% used');
+        await expect(row(page, 'Key')).toContainText('No limits');
+        await expect(row(page, 'New')).toContainText('No reading yet');
+        await expect(row(page, 'Old (needs a new secret)')).not.toContainText('%');
+    });
+
+    test('leaves out the 5-hour column when no account has that limit', async ({ yak, page }) => {
+        await yak.open('new-thread/ready', (props) => {
+            props.picker.accounts.forEach((account: { weekly: unknown }) => { account.weekly = used(41); });
+        });
+        await openMenu(page);
+
+        await expect(page.getByTestId('account-picker-heads')).toHaveText('UsedWeekly');
+        await expect(row(page, 'Main')).not.toContainText('No limit');
+    });
+
+    test('shows no column heads before the first reading', async ({ yak, page }) => {
+        await yak.open('new-thread/ready');
+        await openMenu(page);
+
+        await expect(row(page, 'Main')).toContainText('No reading yet');
+        await expect(page.getByTestId('account-picker-heads')).toHaveCount(0);
+    });
+});
+
 test.describe('the account follows the repository', () => {
     const SPARE = 2;
     const openRouted = (yak: any) => yak.open('new-thread/ready', (props: any) => {

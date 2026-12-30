@@ -174,6 +174,44 @@ class IssueFetcher
     }
 
     /**
+     * The description and the comments of an issue, oldest comment first. Null when Linear cannot say.
+     *
+     * @return array{title: string, description: string, comments: list<array{author: string, createdAt: string, body: string}>}|null
+     */
+    public function fetchWithComments(string $identifier): ?array
+    {
+        $accessToken = $this->resolveAccessToken();
+
+        if ($accessToken === null) {
+            return null;
+        }
+
+        try {
+            $issue = Http::withToken($accessToken)->timeout(self::TIMEOUT_SECONDS)->post(self::GRAPHQL_ENDPOINT, [
+                'query' => 'query($id: String!) { issue(id: $id) { title description comments(last: 30) { nodes { body createdAt user { name } } } } }',
+                'variables' => ['id' => $identifier],
+            ])->json('data.issue');
+        } catch (\Throwable $e) {
+            Log::channel('yak')->warning('LinearIssueFetcher: fetch with comments failed', ['identifier' => $identifier, 'error' => $e->getMessage()]);
+
+            return null;
+        }
+
+        if (! is_array($issue)) {
+            return null;
+        }
+
+        $comments = array_map(fn (array $comment): array => [
+            'author' => (string) ($comment['user']['name'] ?? 'someone'),
+            'createdAt' => (string) ($comment['createdAt'] ?? ''),
+            'body' => (string) ($comment['body'] ?? ''),
+        ], array_values((array) data_get($issue, 'comments.nodes', [])));
+        usort($comments, fn (array $first, array $second): int => strcmp($first['createdAt'], $second['createdAt']));
+
+        return ['title' => (string) ($issue['title'] ?? ''), 'description' => (string) ($issue['description'] ?? ''), 'comments' => $comments];
+    }
+
+    /**
      * The bytes of a file on Linear's upload host, or null when it cannot be
      * read or is over the attachment limit. The access token only ever goes
      * to that host, and redirects are not followed. The token reads a file

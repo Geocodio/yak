@@ -34,6 +34,8 @@ export type SharedProps = {
     hasMacApp?: true;
     nav: { activeTaskCount: number; needsYouCount: number; attentionCount?: number; hasLinearTickets?: true } | null;
     threadList: ThreadListData | null;
+    /** How many pull requests wait for the person's review; 0 in the phone's web view. */
+    reviewCount?: number;
     /** Present only while the person's look is not the default. */
     look?: LookView;
     newThread?: Omit<NewThreadPageData, 'emailToYakAddress'> & { /** Whether the start screen has Linear tickets to start from. */ hasLinear?: boolean };

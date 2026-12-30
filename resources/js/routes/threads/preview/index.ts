@@ -243,7 +243,7 @@ restore.post = (args: { thread: string | { public_id: string } } | [thread: stri
 
 /**
 * @see \App\Http\Controllers\Internal\ThreadPreviewWakeController::__invoke
-* @see app/Http/Controllers/Internal/ThreadPreviewWakeController.php:30
+* @see app/Http/Controllers/Internal/ThreadPreviewWakeController.php:36
 * @route '/internal/threads/preview/wake'
 */
 export const wake = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -258,7 +258,7 @@ wake.definition = {
 
 /**
 * @see \App\Http\Controllers\Internal\ThreadPreviewWakeController::__invoke
-* @see app/Http/Controllers/Internal/ThreadPreviewWakeController.php:30
+* @see app/Http/Controllers/Internal/ThreadPreviewWakeController.php:36
 * @route '/internal/threads/preview/wake'
 */
 wake.url = (options?: RouteQueryOptions) => {
@@ -267,7 +267,7 @@ wake.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Internal\ThreadPreviewWakeController::__invoke
-* @see app/Http/Controllers/Internal/ThreadPreviewWakeController.php:30
+* @see app/Http/Controllers/Internal/ThreadPreviewWakeController.php:36
 * @route '/internal/threads/preview/wake'
 */
 wake.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -277,7 +277,7 @@ wake.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Internal\ThreadPreviewWakeController::__invoke
-* @see app/Http/Controllers/Internal/ThreadPreviewWakeController.php:30
+* @see app/Http/Controllers/Internal/ThreadPreviewWakeController.php:36
 * @route '/internal/threads/preview/wake'
 */
 wake.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -287,7 +287,7 @@ wake.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Internal\ThreadPreviewHostStatusController::__invoke
-* @see app/Http/Controllers/Internal/ThreadPreviewHostStatusController.php:14
+* @see app/Http/Controllers/Internal/ThreadPreviewHostStatusController.php:15
 * @route '/internal/threads/preview/status'
 */
 export const hostStatus = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -302,7 +302,7 @@ hostStatus.definition = {
 
 /**
 * @see \App\Http\Controllers\Internal\ThreadPreviewHostStatusController::__invoke
-* @see app/Http/Controllers/Internal/ThreadPreviewHostStatusController.php:14
+* @see app/Http/Controllers/Internal/ThreadPreviewHostStatusController.php:15
 * @route '/internal/threads/preview/status'
 */
 hostStatus.url = (options?: RouteQueryOptions) => {
@@ -311,7 +311,7 @@ hostStatus.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Internal\ThreadPreviewHostStatusController::__invoke
-* @see app/Http/Controllers/Internal/ThreadPreviewHostStatusController.php:14
+* @see app/Http/Controllers/Internal/ThreadPreviewHostStatusController.php:15
 * @route '/internal/threads/preview/status'
 */
 hostStatus.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -321,7 +321,7 @@ hostStatus.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Internal\ThreadPreviewHostStatusController::__invoke
-* @see app/Http/Controllers/Internal/ThreadPreviewHostStatusController.php:14
+* @see app/Http/Controllers/Internal/ThreadPreviewHostStatusController.php:15
 * @route '/internal/threads/preview/status'
 */
 hostStatus.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
