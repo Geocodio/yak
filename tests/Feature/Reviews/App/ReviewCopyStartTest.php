@@ -3,9 +3,11 @@
 use App\Enums\DeploymentStatus;
 use App\Exceptions\PreviewStartTooSlow;
 use App\Jobs\Reviews\RunReviewCopyJob;
+use App\Models\ClaudeAccount;
 use App\Models\DeploymentLog;
 use App\Models\ReviewCopy;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\DeploymentContainerManager;
 use App\Services\Reviews\App\ReviewCopies;
 use App\Services\Reviews\App\ReviewCopyOutput;
@@ -173,4 +175,18 @@ test('one person cannot take every start', function (): void {
     ReviewCopy::factory()->count(2)->sequence(['pr_number' => 8], ['pr_number' => 9])->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id, 'status' => DeploymentStatus::Starting]);
 
     expect(app(ReviewCopies::class)->takePlace($this->copy))->toBeFalse();
+});
+
+test('the request to fix a copy fits in the text of a task, and keeps the end of the output', function (): void {
+    $this->copy->forceFill(['status' => DeploymentStatus::Failed, 'failure_reason' => 'Boom'])->saveQuietly();
+    $log = DeploymentLog::record($this->copy, 'error', 'refresh', '$ make build');
+    $log->chunks()->create(['chunk' => str_repeat(str_repeat('é', 1500) . "\n", 100) . 'the last line', 'created_at' => now()]);
+    ClaudeAccount::factory()->system()->default()->create();
+
+    $this->actingAs($this->person)->postJson('/reviews/acme/widgets/7/app/fix')->assertCreated();
+
+    $description = (string) YakTask::query()->withoutGlobalScopes()->latest('id')->value('description');
+
+    expect(strlen($description))->toBeLessThan(65535)
+        ->and($description)->toContain('the last line');
 });

@@ -153,7 +153,8 @@ class ReviewAppController extends Controller
         $copy = $this->copies->find($person, $repository, $request->number());
         abort_if($copy?->status !== DeploymentStatus::Failed, 409, 'Your copy did not fail.');
 
-        $output = implode("\n", array_column(array_slice(ReviewCopyOutput::read($copy)['lines'], -150), 'text'));
+        // The text of a task holds 64 KB, and the rest of the request needs room too.
+        $output = mb_strcut(implode("\n", array_column(array_slice(ReviewCopyOutput::read($copy)['lines'], -150), 'text')), -50000);
         $key = 'review-fix-' . substr(sha1("{$copy->id}:{$copy->failure_reason}"), 0, 24);
 
         // Two clicks start one thread.
