@@ -66,7 +66,7 @@ export function useThreadEventFeed(threadId: string): ThreadEventFeed & { link: 
         lastSequence.current = start.state.lastSequence;
 
         const runner = createCatchUpRunner({
-            fetchAfter: (after) => fetchOpenThreadEvents(threadId, after),
+            fetchAfter: (after, before) => fetchOpenThreadEvents(threadId, after, before),
             getLastSequence: () => lastSequence.current,
             onResult: ({ events, latestSequence }) => {
                 hasCaughtUp = true;

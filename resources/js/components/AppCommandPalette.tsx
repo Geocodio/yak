@@ -251,6 +251,9 @@ export function AppCommandPalette() {
                 placeholder={step?.placeholder ?? askPalette.placeholder ?? 'Search or run a command…'}
                 sections={sections}
                 onInputKeyDown={onInputKeyDown}
+                onPaste={askPalette.onPaste}
+                onDragOver={askPalette.onDragOver}
+                onDrop={askPalette.onDrop}
                 step={step ? { title: step.title } : undefined}
                 onBack={() => {
                     setStepActions([]);

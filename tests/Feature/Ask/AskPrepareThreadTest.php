@@ -41,7 +41,7 @@ test('a prepared thread waits in its answer, encrypted, and nothing starts', fun
         ->and(DB::table('ask_messages')->value('thread_draft'))->not->toContain('Search');
     $this->actingAs($this->person)->getJson('/ask/messages')
         ->assertJsonPath('messages.0.id', $message->id)
-        ->assertJsonPath('messages.0.threadDraft', ['title' => 'Search the docs', 'description' => 'Use [redacted].', 'repo' => 'acme/app', 'kind' => 'fix']);
+        ->assertJsonPath('messages.0.threadDraft', ['title' => 'Search the docs', 'description' => 'Use [redacted].', 'repo' => 'acme/app', 'kind' => 'fix', 'files' => []]);
 });
 
 test('Claude hears what is wrong with a thread, and nothing is kept', function (array $change): void {

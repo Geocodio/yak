@@ -158,7 +158,8 @@ The **Open** view of Observations has these sections:
 | **Nothing to merge** | Threads that ended without a pull request or a question, folded by what started them |
 
 - **Claim** makes you the owner. The error stays in the group with **Yours** or the name of its owner, and it is in the owner's own list too.
-- With errors in more than one repository, pick a repository at the top to see only its errors.
+- The column on the right says how many errors have no owner, and narrows the list by where they stand, by repository and by what started them. Choose a line again to take it away. On a narrow screen the same filters are in the menu **Everything** above the list.
+- The Observations button in the sidebar and the **Open** tab show how many errors nobody has claimed yet, out of **Asks a question**, **Needs a look** and **Has a fix**. An error that you snoozed does not count.
 - **Close all** under **Nothing to merge** closes those threads after a confirmation. Yak closes them one after another. It leaves the threads that a teammate claimed, and a thread that has work again by then stays open.
 - Work in a sub-thread counts as work of its error.
 - The view shows the 100 newest errors that need something and the 300 newest with nothing to merge.
@@ -179,6 +180,8 @@ While a turn runs, its steps are one line that shows the current step and a cloc
 ### Held steps
 
 Yak runs Claude in auto mode. A safety check reviews each step and holds a risky one, for example a push or a public comment after reading untrusted text. A held step shows as a card in the thread, and the thread moves to **Needs you**. While a step is held, only answers to the card reach Yak.
+
+An `rm` that Claude Code flags because a variable in its path could be empty gets no card at first. Yak tells Claude why and asks for a safe rewrite. If such an `rm` is flagged again in the same turn, the card shows. Other flagged deletes get a card at once.
 
 Anyone in the thread with write access to the repository can answer:
 
