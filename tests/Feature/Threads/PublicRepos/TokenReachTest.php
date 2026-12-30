@@ -19,6 +19,7 @@ use App\Services\DeploymentContainerManager;
 use App\Services\IncusSandboxManager;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
+use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\PublicRepos\RenewTokensOfPrivateThreads;
 use App\Services\Threads\PublicRepos\RepositoryReach;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
@@ -374,13 +375,23 @@ function reachRevokedTokens(): array
 }
 
 it('takes a repo that became public out of the tokens of other private threads', function () {
-    [, , , $open] = reachThreadsWithTokens();
+    [, $sleeping, , $open] = reachThreadsWithTokens();
     expect(reachedRepositories()[1])->toEqualCanonicalizing(['app', 'open']);
 
     app(RenewTokensOfPrivateThreads::class)->handle(new RepositoryBecamePublic($open));
 
     expect(reachRevokedTokens())->toEqualCanonicalizing(['ghs_1', 'ghs_2', 'ghs_3', 'ghs_4'])
         ->and(array_slice(reachedRepositories(), 6))->toBe([['app'], ['app']]);
+
+    // A sandbox that slept mints again when it wakes, without the repo.
+    $sleeping->update(['sandbox_state' => ThreadSandboxState::Running]);
+    // Only a real sandbox is renewed; the fake one never is.
+    $sandboxes = Mockery::mock(IncusThreadSandboxManager::class)->shouldIgnoreMissing();
+    $sandboxes->shouldReceive('exec')->andReturn(Process::result());
+    app()->instance(SandboxManager::class, $sandboxes);
+    app(ThreadGitHubCredentials::class)->ensureFresh($sleeping);
+
+    expect(array_slice(reachedRepositories(), 8))->toBe([['app'], ['app']]);
 });
 
 it('finishes the other threads when one fails, and the retry finishes that one', function () {
@@ -401,12 +412,16 @@ it('finishes the other threads when one fails, and the retry finishes that one',
 
 it('leaves a limited thread and the threads of the repo itself alone', function () {
     [, , , $open] = reachThreadsWithTokens();
+    $open->update(['github_visibility' => GitHubVisibility::Private]);
     $own = reachThread(['repo' => 'acme/open', 'sandbox_state' => ThreadSandboxState::Running]);
+    app(ThreadGitHubCredentials::class)->install($own);
+    $open->update(['github_visibility' => GitHubVisibility::Public]);
 
     app(RenewTokensOfPrivateThreads::class)->handle(new RepositoryBecamePublic($open));
 
-    expect(reachRevokedTokens())->not->toContain('ghs_5')->not->toContain('ghs_6')
-        ->and(app(ThreadGitHubCredentials::class)->holdsTokensToTakeBack($own))->toBeFalse();
+    // ghs_7 and ghs_8 are the tokens of the thread of the repo itself, which another listener stops.
+    expect(reachRevokedTokens())->toContain('ghs_1')->not->toContain('ghs_5')->not->toContain('ghs_6')->not->toContain('ghs_7')->not->toContain('ghs_8')
+        ->and(app(ThreadGitHubCredentials::class)->holdsTokensToTakeBack($own))->toBeTrue();
 });
 
 it('gives a limited sub-thread in another repo than its parent no token at all', function () {
@@ -422,7 +437,9 @@ it('gives a limited sub-thread in another repo than its parent no token at all',
 
     app(ThreadGitHubCredentials::class)->install($child);
 
-    expect(reachedRepositories())->toBe([]);
+    $removed = collect(app(SandboxManager::class)->calls)->where('operation', 'exec')->pluck('arguments.command')->map(fn (array $command): string => implode(' ', $command));
+    expect(reachedRepositories())->toBe([])
+        ->and($removed)->toContain('rm -f /home/yak/.config/yak/git-token', 'rm -f /home/yak/.config/yak/gh-token');
 });
 
 it('gives a repaired login the reach of its thread and never every repo', function (bool $isLimited, array $expected) {

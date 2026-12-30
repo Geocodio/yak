@@ -6,6 +6,7 @@ use App\Channels\GitHub\NotificationDriver as PublicTextsGitHubDriver;
 use App\DataTransferObjects\PullRequestChangeReport;
 use App\DataTransferObjects\PullRequestRiskReport;
 use App\DataTransferObjects\TaskStop;
+use App\Enums\CoOwnerRequestStatus;
 use App\Enums\DeploymentStatus;
 use App\Enums\NotificationType;
 use App\Enums\StopKind;
@@ -26,6 +27,7 @@ use App\Models\YakTask;
 use App\Services\ClarificationMessage;
 use App\Services\DeploymentGitHubSync;
 use App\Services\PullRequestDescription\OwnedPullRequest;
+use App\Services\PullRequestDescription\RiskReporter;
 use App\Services\PullRequestTitle;
 use App\Services\Stacks\ChildSpawner;
 use App\Services\Tasks\StopMessage;
@@ -252,6 +254,42 @@ it('names no private repository in the reroute notice on GitHub', function () {
 
     expect($named('acme/secret'))->toBe('acme/secret');
 });
+
+it('writes no co-owner name and no page of this Yak when it syncs a public pull request', function (): void {
+    config()->set('yak.channels.github.installation_id', 77);
+    $task = publicTextsTask('public', ['pr_number' => 9]);
+    $approver = User::factory()->create(['name' => 'Grace Hopper']);
+    CoOwnerRequest::factory()->create(['task_id' => $task->id, 'root_task_id' => $task->id, 'status' => CoOwnerRequestStatus::Approved, 'decided_by_user_id' => $approver->id]);
+    $body = "<!-- yak:header -->\n\n<!-- /yak:header -->\n\n<!-- yak:risk -->\n\n<!-- /yak:risk -->";
+    $this->mock(RiskReporter::class)->shouldReceive('report')->andReturn(PullRequestRiskReport::judged('touched', 'high', 9, 3, [['name' => 'Billing', 'approval' => 'always_human', 'evidence' => 'Changes charges.']]));
+    $github = $this->mock(AppService::class)->shouldIgnoreMissing();
+    $github->shouldReceive('getPullRequest')->andReturnUsing(function () use (&$body): array {
+        return ['state' => 'open', 'head' => ['sha' => 'sha-1'], 'user' => ['login' => 'yak-bot[bot]', 'type' => 'Bot'], 'body' => $body];
+    });
+    $github->shouldReceive('confirmedAppBotLogin', 'appBotLogin')->andReturn('yak-bot[bot]');
+    $github->shouldReceive('listPullRequestFilesOrFail')->andReturn([['filename' => 'app/Foo.php', 'additions' => 4, 'deletions' => 1]]);
+    $github->shouldReceive('updatePullRequest')->andReturnUsing(function (int $installation, string $repo, int $number, array $data) use (&$body): array {
+        $body = $data['body'];
+
+        return [];
+    });
+
+    app()->call([new SyncPullRequestDescriptionJob($task->repo, 9), 'handle']);
+
+    expect($body)->toContain('Billing')->not->toContain('Grace')->not->toContain('](' . url('/'));
+});
+
+it('leaves the name of the person who cancels out of the notice on GitHub', function (string $visibility, string $notice): void {
+    Queue::fake();
+    $task = publicTextsTask($visibility);
+
+    app(TaskActions::class)->cancel($task, User::factory()->create(['name' => 'Jane Cooper']));
+
+    Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job): bool => $job->message === $notice);
+})->with([
+    'public' => ['public', 'Task cancelled from the dashboard.'],
+    'private' => ['private', 'Task cancelled from the dashboard by Jane Cooper.'],
+]);
 
 it('signs a public pull request without a task with Yak alone', function () {
     $task = publicTextsTask('public');

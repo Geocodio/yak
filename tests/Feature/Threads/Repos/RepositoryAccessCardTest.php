@@ -14,6 +14,7 @@ use App\Services\Threads\Repos\RepositoryAccess;
 use App\Services\Threads\Repos\RepositoryAccessRequests;
 use App\Services\Threads\Repos\RepositoryCardPublisher;
 use App\Services\Threads\Repos\RepositoryConnection;
+use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -130,6 +131,14 @@ it('answers somebody who cannot see the thread as if it were missing', function 
     $this->thread->forceFill(['visibility' => 'private'])->save();
 
     $this->actingAs(User::factory()->create())->post(route("threads.repository-access.{$action}", $this->thread), ['repo' => 'acme/docs'])->assertNotFound();
+    expect(($this->cards)())->toHaveCount(1);
+})->with(['ask', 'check']);
+
+it('refuses a person who may see the thread but not drive it', function (string $action) {
+    ($this->denied)();
+    $this->partialMock(ThreadAccess::class)->shouldReceive('canDrive')->andReturn(false);
+
+    $this->actingAs($this->priya)->post(route("threads.repository-access.{$action}", $this->thread), ['repo' => 'acme/docs'])->assertForbidden();
     expect(($this->cards)())->toHaveCount(1);
 })->with(['ask', 'check']);
 

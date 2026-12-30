@@ -19,6 +19,7 @@ use App\Jobs\Deployments\DestroyDeploymentJob;
 use App\Models\Automation;
 use App\Models\BranchDeployment;
 use App\Models\ClaudeAccount;
+use App\Models\Connection;
 use App\Models\Repository;
 use App\Models\Teleport;
 use App\Models\Thread;
@@ -282,8 +283,11 @@ it('tells every thread with private access to keep private facts out of text for
 
 it('refuses a connection check on a public repo when saved, moved or run', function (): void {
     $user = User::factory()->create();
-    $check = ['connectionId' => 1, 'tool' => 'count', 'path' => 'n', 'everyMinutes' => 60, 'rule' => ['kind' => 'above', 'value' => 5]];
+    $connection = Connection::factory()->create(['tools' => [['name' => 'count', 'description' => 'Counts.', 'inputSchema' => ['type' => 'object'], 'isReadOnly' => true]]]);
+    $check = ['connectionId' => $connection->id, 'tool' => 'count', 'path' => 'n', 'everyMinutes' => 60, 'rule' => ['kind' => 'above', 'value' => 5]];
     $automation = Automation::factory()->create(['created_by_user_id' => $user->id, 'repository' => 'acme/open', 'is_active' => false]);
+
+    $this->actingAs($user)->post(route('automations.store'), ['name' => 'Count', 'prompt' => 'Look.', 'repository' => 'acme/open', 'check' => $check])->assertSessionHasErrors(['check' => RepositoryMix::AUTOMATION_CHECK]);
 
     $this->actingAs($user)->patch(route('automations.update', $automation), ['check' => $check])->assertSessionHasErrors(['check' => RepositoryMix::AUTOMATION_CHECK]);
 
@@ -351,6 +355,16 @@ it('refuses a public primary for the new thread of a session whose closed thread
         ->assertStatus(422)->assertJsonPath('message', 'This session may hold private work and acme/open is public on GitHub. Start a separate thread for acme/open.');
 });
 
+it('adds no repo to a limited thread from an upload', function () {
+    [$device, $token] = makeDevice();
+    $session = 'c2c2c2c2-0000-4000-8000-0000000000b4';
+    mixTeleportBegin($this, $token, [mixTeleportEntry('acme/open', 'primary')], $session)->assertOk();
+    Teleport::query()->update(['state' => TeleportState::Cancelled]);
+
+    mixTeleportBegin($this, $token, [mixTeleportEntry('acme/open', 'primary'), mixTeleportEntry('acme/inner', 'context')], $session)
+        ->assertStatus(422)->assertJsonPath('message', RepositoryMix::LIMITED_THREAD_HAS_NO_EXTRAS);
+});
+
 it('checks the repo that arranging made the primary like any repo a person picks', function () {
     app()->instance(RepositoryAccess::class, new class extends RepositoryAccess
     {
@@ -394,7 +408,9 @@ it('never pushes or opens a pull request for a second repo that is public or unk
     expect($publishes($thread, 'acme/inner'))->toBeTrue()
         ->and($publishes($thread, 'acme/vault'))->toBeTrue()
         // A thread of a public repo publishes to it, however the name is spelled.
-        ->and($publishes(Thread::factory()->create(['repo' => 'acme/open']), 'Acme/Open'))->toBeTrue();
+        ->and($publishes(Thread::factory()->create(['repo' => 'acme/open']), 'Acme/Open'))->toBeTrue()
+        // A name without a repository counts as public, and the thread's own repo is still its own.
+        ->and($publishes(Thread::factory()->create(['repo' => 'acme/ghost']), 'Acme/Ghost'))->toBeTrue();
 
     foreach ([[GitHubVisibility::Public, false], [null, false], [GitHubVisibility::Private, true]] as [$visibility, $isPublished]) {
         Repository::query()->where('slug', 'acme/vault')->update(['github_visibility' => $visibility]);
@@ -414,6 +430,8 @@ it('makes a second repo that became public context only, in every open thread wi
     $hiddenRow = $hidden->repositories()->create(['repo' => 'acme/vault', 'role' => RepositoryRole::Changes, 'sandbox_path' => '/home/yak/extras/vault']);
     $limited = Thread::factory()->create(['repo' => 'acme/open']);
     $limitedRow = $limited->repositories()->create(['repo' => 'acme/vault', 'role' => RepositoryRole::Changes, 'sandbox_path' => '/home/yak/extras/vault']);
+    $closed = Thread::factory()->create(['repo' => 'acme/inner', 'status' => ThreadStatus::Closed, 'closed_at' => now()]);
+    $closedRow = $closed->repositories()->create(['repo' => 'acme/vault', 'role' => RepositoryRole::Changes, 'sandbox_path' => '/home/yak/extras/vault']);
     $repository = Repository::query()->where('slug', 'acme/vault')->firstOrFail();
     $repository->update(['github_visibility' => GitHubVisibility::Public]);
     $this->actingAs(User::factory()->create());
@@ -425,7 +443,8 @@ it('makes a second repo that became public context only, in every open thread wi
     expect($row->role)->toBe(RepositoryRole::Context)->and($row->branch)->toBeNull()
         ->and($hiddenRow->fresh()->role)->toBe(RepositoryRole::Context)
         ->and($thread->repositories()->where('repo', 'acme/inner')->value('role'))->toBe(RepositoryRole::Primary)
-        ->and($limitedRow->fresh()->role)->toBe(RepositoryRole::Changes);
+        ->and($limitedRow->fresh()->role)->toBe(RepositoryRole::Changes)
+        ->and($closedRow->fresh()->role)->toBe(RepositoryRole::Changes);
 
     $hiddenRow->update(['role' => RepositoryRole::Changes]);
     $thread->repositories()->where('repo', 'acme/vault')->update(['role' => RepositoryRole::Changes]);
@@ -446,7 +465,7 @@ it('makes a second repo that became public context only, in every open thread wi
     };
 
     expect(fn () => (new DemoteExtrasOfPublicRepo($failing))->handle(new RepositoryBecamePublic($repository)))->toThrow(RuntimeException::class)
-        ->and(ThreadRepository::query()->where('repo', 'acme/vault')->where('role', RepositoryRole::Context)->count())->toBe(1);
+        ->and(ThreadRepository::query()->where('repo', 'acme/vault')->whereIn('thread_id', [$thread->id, $hidden->id])->where('role', RepositoryRole::Context)->count())->toBe(1);
 });
 
 it('removes the previews of a repo that became public whoever is signed in', function () {

@@ -85,11 +85,17 @@ it('says that a person must connect GitHub, or that Yak could not check yet', fu
 it('lets work that nobody asked for bring in what everyone who sees the thread can open', function () {
     $thread = ($this->threadAskedBy)();
 
-    expect(app(RepositoryAccess::class)->refusalForThread($thread, 'acme/secret'))->toContain('Not everyone');
+    $offered = fn (): array => app(RepositoryAccess::class)->openToEveryoneIn($thread, Repository::query()->get())->pluck('slug')->all();
+
+    expect(app(RepositoryAccess::class)->refusalForThread($thread, 'acme/secret'))->toContain('Not everyone')
+        ->and($offered())->toBe(['acme/app']);
 
     letOpen($this->secret, RepositoryPermission::Read, $this->priya);
 
-    expect(app(RepositoryAccess::class)->refusalForThread($thread, 'acme/secret'))->toBeNull();
+    app()->forgetScopedInstances();
+
+    expect(app(RepositoryAccess::class)->refusalForThread($thread, 'acme/secret'))->toBeNull()
+        ->and($offered())->toBe(['acme/app', 'acme/secret']);
 });
 
 it('offers a plan only the repositories that everyone in the thread can open', function () {

@@ -105,12 +105,14 @@ test('a failed clone keeps the row as failed and skips setup', function () {
     $thread = extrasThread();
     $row = extraRow($thread, 'acme/one');
 
-    queueExtras(cloneOutput([[128, 'fatal: repository not found']]), inspectOutput([]));
+    // A setup script that would run, if a failed clone were still inspected.
+    queueExtras(cloneOutput([[128, 'fatal: repository not found']]), inspectOutput([[true, 'aaa', '', '']]));
 
     $result = app(ExtraRepositorySetup::class)->setUp($thread, $row);
 
     expect($result->status)->toBe(RepositorySetupStatus::Failed)
-        ->and($row->fresh()->setup_error)->toBe('fatal: repository not found (exit 128)');
+        ->and($row->fresh()->setup_error)->toBe('fatal: repository not found (exit 128)')
+        ->and(collect(app(SandboxManager::class)->calls)->where('operation', 'exec'))->toHaveCount(1);
 });
 
 test('scrubs build credentials from stored output', function () {

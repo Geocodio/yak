@@ -15,6 +15,7 @@ use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\PullRequestBodySections;
+use App\Services\PullRequestBodyUpdater;
 use App\Services\PullRequestDescription\DescriptionImages;
 use App\Services\PullRequestDescription\DescriptionSections;
 use App\Services\PullRequestDescription\OwnedPullRequest;
@@ -137,6 +138,7 @@ it('lists only public pull requests in a public one', function () {
     $first = ThreadRepository::factory()->for($thread)->create(['repo' => 'acme/open', 'pull_request_number' => 1, 'pull_request_title' => 'Open title', 'merge_position' => 1]);
     ThreadRepository::factory()->for($thread)->changes()->create(['repo' => 'acme/secret', 'pull_request_number' => 2, 'pull_request_title' => 'Secret title', 'merge_position' => 2]);
     ThreadRepository::factory()->for($thread)->changes()->create(['repo' => 'acme/open-two', 'pull_request_number' => 3, 'pull_request_title' => 'Other open title', 'merge_position' => 3]);
+    ThreadRepository::factory()->for($thread)->context()->create(['repo' => 'acme/secret-context']);
 
     $text = app(SiblingBlock::class)->render($thread, $first);
 
@@ -212,4 +214,25 @@ it('puts a walkthrough into a public pull request without the address of its pla
 
     expect(implode($blocks))->toContain('https://yak.example.com/artifacts/poster')
         ->not->toContain(WalkthroughPrSection::playerUrl($task));
+
+    // Without an image the text would be the plain link to the player.
+    expect(implode(app(PullRequestBodyBuilder::class)->mediaBlocks($task)))->not->toContain(WalkthroughPrSection::playerUrl($task));
+});
+
+it('writes a finished walkthrough into an older public body without the address of its player', function (): void {
+    Repository::factory()->public()->create(['slug' => 'acme/open', 'github_full_name' => 'acme/open']);
+    $task = publicPullRequestTask('acme/open', 'slack', ['pr_url' => 'https://github.com/acme/open/pull/5', 'pr_number' => 5]);
+    $written = '';
+    $github = Mockery::mock(AppService::class);
+    $github->shouldReceive('getPullRequest')->andReturn(['body' => "Intro\n\n<!-- yak:walkthrough -->\nRendering\n<!-- /yak:walkthrough -->"]);
+    $github->shouldReceive('updatePullRequest')->once()->andReturnUsing(function (int $installation, string $repo, int $number, array $data) use (&$written): array {
+        $written = $data['body'];
+
+        return [];
+    });
+    app()->instance(AppService::class, $github);
+
+    app(PullRequestBodyUpdater::class)->setWalkthroughMedia('acme/open', 5, $task, 'https://yak.example.com/artifacts/poster', 12.0);
+
+    expect($written)->toContain('Intro')->not->toContain('Rendering')->not->toContain(WalkthroughPrSection::playerUrl($task));
 });

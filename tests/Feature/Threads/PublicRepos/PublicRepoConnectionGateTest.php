@@ -43,6 +43,7 @@ use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnOrigin;
 use App\Services\Threads\TurnRequester;
 use App\Services\Threads\YakToolRouter;
+use App\Services\Walkthroughs\WalkthroughTurn;
 use App\YakPromptBuilder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
@@ -86,6 +87,8 @@ function publicGateThread(array $attributes = []): Thread
 /** The thread of a Sentry alert with nobody in it, its alert turn, and a Sentry connection beside the other one. */
 function publicGateAlertThread(array $attributes = []): Thread
 {
+    // The other connection reads too, so only the rule for Sentry keeps it away.
+    test()->connection->update(['tools' => [['name' => 'read_report', 'description' => 'Reads.', 'inputSchema' => ['type' => 'object'], 'isReadOnly' => true]]]);
     Connection::factory()->create(['name' => 'Acme Errors', 'slug' => 'acme-errors', 'url' => 'https://mcp.sentry.dev/mcp', 'tools' => [
         ['name' => 'read_report', 'description' => '', 'inputSchema' => ['type' => 'object'], 'isReadOnly' => true],
         ['name' => 'update_issue', 'description' => '', 'inputSchema' => ['type' => 'object'], 'isReadOnly' => false],
@@ -164,6 +167,7 @@ it('counts a turn as a person turn only when every message has a person and a so
     }
 
     publicGateTurn($thread, null, startsTurn: false, message: ['intent' => RunnerRecovery::INTENT]);
+    publicGateTurn($thread, null, startsTurn: false, message: ['intent' => WalkthroughTurn::SKIP_INTENT]);
     expect(publicGateReason($thread))->toBeNull();
 
     publicGateTurn($thread, null, message: ['intent' => RunnerRecovery::INTENT]);

@@ -300,7 +300,12 @@ it('does not let a sandbox that exists take the limits of a repo it was not buil
 
     $thread->update(['repo' => $public->slug]);
 
-    expect($thread->fresh()->hasPublicRepoLimits())->toBeFalse()->and($thread->fresh()->lostPrivateAccess())->toBeTrue();
+    // A container that is recorded and not started yet counts as made.
+    $copied = publicRepoThreadIn($private, ['sandbox_container' => 'yak-copy']);
+    $copied->update(['repo' => $public->slug]);
+
+    expect($thread->fresh()->hasPublicRepoLimits())->toBeFalse()->and($thread->fresh()->lostPrivateAccess())->toBeTrue()
+        ->and($copied->fresh()->hasPublicRepoLimits())->toBeFalse();
 });
 
 it('starts the queued messages of a repo when its visibility becomes known as not public', function (): void {

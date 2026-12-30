@@ -322,6 +322,16 @@ describe('with the co-owner gate', function () {
         expect($credentials->isCurrent($this->thread))->toBeTrue();
     });
 
+    test('a failed renewal leaves no gh token of Yak that may open a pull request', function () {
+        ($this->askedBy)($this->jane, RepositoryPermission::Read);
+        $this->world->gh['box'] = 'ghs_bot';
+        $this->world->isMintDown = true;
+
+        app(ThreadGitHubCredentials::class)->ensureFresh($this->thread);
+
+        expect($this->world->gh)->toBe([]);
+    });
+
     test('the gh token of Yak opens no pull request while a text from outside directs the thread', function () {
         $ghToken = function (): string {
             app(ThreadGitHubCredentials::class)->refresh($this->thread);

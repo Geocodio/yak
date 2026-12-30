@@ -13,6 +13,7 @@ use App\Models\ClaudeAccount;
 use App\Models\HeldThreadEvent;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
+use App\Models\StackMessage;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -171,6 +172,16 @@ it('goes the whole road of a public part: plan, start, tokens, finish', function
 
     // The report that reaches the main thread says where it comes from.
     expect(ThreadTurnMessage::query()->pluck('text')->implode("\n"))->toContain('Built the page.')->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE);
+});
+
+it('marks the result of a public part that waits for a root on a computer', function (): void {
+    $this->parent->forceFill(['owner_side' => ThreadOwnerSide::Device])->save();
+    $child = roadPublicChild($this->parent);
+    $run = TaskRun::factory()->create(['thread_id' => $child->id, 'yak_task_id' => YakTask::factory()->create(['thread_id' => $child->id])->id, 'turn_state' => TurnState::Completed, 'finished_at' => now(), 'last_result_event' => ['result' => 'Built the page.']]);
+
+    app(ChildOutcomeRecorder::class)->recordFinished($child, $run);
+
+    expect(StackMessage::query()->where('thread_id', $this->parent->id)->sole()->text)->toContain('Built the page.')->toEndWith(StackResultBatcher::PUBLIC_RESULT_SENTENCE);
 });
 
 it('refuses a sub-thread of a limited parent only when it works in another repo', function (): void {

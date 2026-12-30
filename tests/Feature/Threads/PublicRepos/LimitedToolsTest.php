@@ -105,7 +105,9 @@ it('knows every Yak tool as allowed or refused', function (): void {
 
     expect($names)->toContain('request_details')
         ->and(array_values(array_diff($names, PublicRepoToolRouter::ALLOWED_TOOLS)))->toEqualCanonicalizing($refused)
-        ->and(array_diff(PublicRepoToolRouter::ALLOWED_TOOLS, $names))->toBe([]);
+        ->and(array_diff(PublicRepoToolRouter::ALLOWED_TOOLS, $names))->toBe([])
+        // The runner of a limited thread does not even offer the refused ones.
+        ->and(array_diff(PublicRepoToolRouter::HIDDEN_TOOLS, YakToolCatalog::hiddenFor(limitedToolsThread())))->toBe([]);
 });
 
 it('offers no connection to a limited thread', function (): void {
@@ -172,7 +174,7 @@ it('keeps a request for details as plain text of limited length and starts no tu
     $thread = limitedToolsThread();
     $other = limitedToolsThread();
     $text = '<script>alert(1)</script>' . str_repeat('x', 5000);
-    callLimitedToolsTool($other, 'request_details', ['source' => "a\u{200B}b\u{202E}c\u{2066}d\u{FEFF}", 'needed' => 'x']);
+    callLimitedToolsTool($other, 'request_details', ['source' => "a\u{200B}b\u{202E}c\u{2066}d\u{FEFF}\x07\x1B\x7F", 'needed' => 'x']);
     expect(ThreadEvent::query()->where('thread_id', $other->id)->sole()->payload['source'])->toBe('abcd');
     ThreadEvent::query()->where('thread_id', $other->id)->delete();
 
@@ -196,7 +198,10 @@ it('holds at most twenty requests for details in a thread', function (): void {
     }
 
     expect(callLimitedToolsTool($thread, 'request_details', ['source' => 'Tracker', 'needed' => 'ENG-21'])->isError)->toBeTrue()
-        ->and(ThreadEvent::query()->where('thread_id', $thread->id)->count())->toBe(20);
+        ->and(ThreadEvent::query()->where('thread_id', $thread->id)->count())->toBe(20)
+        // The cards of one thread neither fill up another nor count as its own.
+        ->and(callLimitedToolsTool(limitedToolsThread(), 'request_details', ['source' => 'Tracker', 'needed' => 'ENG-1'])->isError)->toBeFalse()
+        ->and(ThreadEvent::query()->where('type', 'public_limit')->count())->toBe(21);
 });
 
 it('names no sibling in list_threads of a limited sub-thread', function (): void {
