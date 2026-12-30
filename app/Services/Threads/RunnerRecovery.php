@@ -185,8 +185,16 @@ class RunnerRecovery
 
         if ($earlierRefusals === 1 && $this->isFirstTurnOnAccount($run)) {
             $thread->forceFill(['fresh_session_pending' => true]);
-            app(ThreadActions::class)->recordByYak($thread, 'account.started_over', $run->claudeAccount?->teamName());
             $this->recover($thread, $events);
+
+            // A turn that ended instead, such as at the restart cap, sent no copy: the next turn must not start without one.
+            if (ThreadTurns::runningTurn($thread) === null) {
+                $thread->forceFill(['fresh_session_pending' => false]);
+
+                return;
+            }
+
+            app(ThreadActions::class)->recordByYak($thread, 'account.started_over', $run->claudeAccount?->teamName());
 
             return;
         }

@@ -19,6 +19,7 @@ use App\Models\Repository;
 use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadEvent;
 use App\Models\ThreadSession;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
@@ -309,6 +310,19 @@ it('starts a new session with a copy of the messages when Claude refuses the old
     'an account that was deleted' => [fn () => [['claude_account_id' => null]]],
     'a first turn on the new account that was refused' => [fn () => [['claude_account_id' => ClaudeAccount::factory()->create()->id], ['turn_state' => TurnState::Failed, 'assistant_turns' => 1, 'last_result_event' => proxyRefusedResultLine()]]],
 ]);
+
+it('keeps the earlier session when the restart cap ends the turn instead of starting over', function () {
+    config(['yak.threads.runner_restart_cap' => 1]);
+    [$thread, $run, $commands] = onceRefusedTurnAfter([['claude_account_id' => ClaudeAccount::factory()->create()->id]]);
+    $commands->shouldNotReceive('startRunner');
+    $commands->shouldIgnoreMissing();
+
+    pushRunnerLine($thread, 1, proxyRefusedResultLine());
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Failed)
+        ->and($thread->refresh()->fresh_session_pending)->toBeFalse()
+        ->and(ThreadEvent::query()->where('thread_id', $thread->id)->where('payload->kind', 'account.started_over')->exists())->toBeFalse();
+});
 
 it('leaves the restart to the backoff when the auth proxy refuses during it', function () {
     [$thread, $run, $commands] = lostRunnerTurn(['restart_count' => 1]);
