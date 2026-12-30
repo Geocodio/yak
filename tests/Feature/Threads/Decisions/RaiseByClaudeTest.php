@@ -219,3 +219,14 @@ it('looks for a match among the 20 newest completed turns only', function () {
 
     expect($found())->toBe($newest->id);
 });
+
+it('weighs the request the tool names, also when a newer one stands after it', function () {
+    $world = decisionFixture();
+    $named = decisionTurn($world, $world->priya, 'Sort each stage by next step');
+    decisionTurn($world, User::factory()->create(), 'Show the end date');
+    decisionTurn($world, $world->jonas, 'Group the board by owner', TurnState::Running);
+
+    decisionRaiseTool($world);
+
+    expect(ThreadDecision::query()->sole()->first_task_run_id)->toBe($named->id);
+});
