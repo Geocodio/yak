@@ -80,14 +80,15 @@ class ThreadPullRequestsPanel
         $botLogin = $this->github->knownAppBotLogin();
         $repositories = Repository::query()->whereIn('slug', $rows->pluck('repo')->unique())->get()->keyBy('slug');
         $runs = $this->withStarters(ActionRunData::forKinds($thread, ['pull-request.*'], 30), $viewer);
-        $reviewStates = collect($this->reviews->forPullRequestRows($rows->filter(fn (ThreadRepository $row): bool => $row->hasOpenPullRequest() && $row->pull_request_url !== null)->unique('pull_request_url')))
-            ->mapWithKeys(fn (array $review): array => [$review['pullRequest']['url'] => $review['state']]);
+        $reviews = array_column(array_map(fn (array $review): array => ['url' => $review['pullRequest']['url'], 'review' => $review], $this->reviews->forPullRequestRows($rows->filter(fn (ThreadRepository $row): bool => $row->hasOpenPullRequest() && $row->pull_request_url !== null)->unique('pull_request_url'))), 'review', 'url');
         $login = $viewer?->github_login === null ? null : strtolower($viewer->github_login);
         $openPosition = 0;
+        $family = $rows->isEmpty() ? null : $this->mergeOrder->forStack($thread);
+        $names = $this->siblingBlock->names([...$rows, ...$family ?? []]);
         $reviewStatuses = [];
 
         foreach ($rows->filter(fn (ThreadRepository $row): bool => $row->hasOpenPullRequest()) as $row) {
-            $reviewStatuses[$row->id] = ReviewStatusData::for($row);
+            $reviewStatuses[$row->id] = ReviewStatusData::for($row, $reviews[(string) $row->pull_request_url] ?? null);
         }
 
         $mergeAll = $this->mergeAllPlan->for($thread, $rows, array_map(fn (array $status): string => $status['key'], $reviewStatuses));
@@ -100,7 +101,7 @@ class ThreadPullRequestsPanel
 
             $pullRequests[] = [
                 'rowId' => $row->id,
-                'repo' => Repository::githubNameFor($row->repo),
+                'repo' => $names[$row->repo],
                 'repoInitials' => self::initials($row->repo),
                 'role' => $row->role->value,
                 'number' => $row->pull_request_number,
@@ -112,17 +113,17 @@ class ThreadPullRequestsPanel
                 'ci' => $this->ci($row),
                 'hasUnansweredChecks' => $isOpen && $row->hasUnansweredChecks(),
                 'mergeAfter' => $isOpen && $previousOpen !== null ? [
-                    'repo' => Repository::githubNameFor($previousOpen->repo),
+                    'repo' => $names[$previousOpen->repo],
                     'number' => $previousOpen->pull_request_number,
                     'reason' => $row->merge_reason,
                 ] : null,
-                'siblingBlock' => $siblingBlock = $this->siblingBlock->render($thread, $row),
+                'siblingBlock' => $siblingBlock = $this->siblingBlock->render($thread, $row, $family, $names),
                 'siblingBlockHtml' => SiblingBlock::toPanelHtml($siblingBlock),
                 'canAskToFix' => $canDrive && $isOpen && ($this->isFailing($row) || $row->pull_request_mergeable_state === 'dirty'),
                 'authorLogin' => $row->pull_request_author_login,
                 'authorIsYak' => $authorIsYak,
                 'canConnectGitHub' => $authorIsYak && $isStarterWithoutToken,
-                ...$this->mergeFacts($row, $thread, $viewer, $login, $repositories->get($row->repo), in_array($reviewStates->get((string) $row->pull_request_url), ['queued', 'reviewing', 'deep_running', 'deep_held'], true), $isOpen ? ++$openPosition : null, $runs, $reviewStatuses[$row->id] ?? null),
+                ...$this->mergeFacts($row, $thread, $viewer, $login, $repositories->get($row->repo), in_array($reviews[(string) $row->pull_request_url]['state'] ?? null, ['queued', 'reviewing', 'deep_running', 'deep_held'], true), $isOpen ? ++$openPosition : null, $runs, $reviewStatuses[$row->id] ?? null),
                 'mergeAll' => $mergeAll[$row->id] ?? null,
                 'armedMerge' => $isOpen && ($armed = $armedMerges->get($row->id)) !== null ? [...ArmedMergeData::for($armed), 'isOutside' => false] : null, // Here it sits on its own pull request, whoever asked.
             ];

@@ -15,7 +15,7 @@ import { dialogFor, earlierOpen, intentKey, isResumable, newlyMerged, parseInten
 
 const IDLE_POLL_MILLISECONDS = 10_000;
 const BUSY_POLL_MILLISECONDS = 2_000;
-/** While a run this browser started is pending: its end (the confetti, a dialog) shows within a moment. */
+/** While a run on one pull request that this browser started is pending: its end (the confetti, a dialog) shows within a moment. A merge of several takes longer, and its list costs the server more. */
 const STARTED_POLL_MILLISECONDS = 750;
 /** How long a resumed action waits for GitHub to finish connecting before it gives up. */
 const CONNECT_WAIT_MILLISECONDS = 30_000;
@@ -148,6 +148,7 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
     const [arming, setArming] = useState<number[]>([]);
     const [resume, setResume] = useState(() => (typeof window === 'undefined' ? null : readIntent(thread.id)));
     const hasPending = started.some((entry) => !entry.isHandled);
+    const hasPendingSingle = started.some((entry) => !entry.isHandled && entry.type !== 'merge-all');
     const isEnabled = openMenu !== null || assigning !== null || dialog !== null || hasPending || resume !== null;
     const { data, isLoading, error, reload } = useJson<ThreadPullRequestsData>(show.url(thread.id), isEnabled);
     const hasPendingRun = hasPending || (data?.pullRequests.some((row) => Object.values(Array.isArray(row.actionRuns) ? {} : row.actionRuns).some((run) => run?.status === 'pending')) ?? false) || data?.mergeAllRun?.status === 'pending';
@@ -167,10 +168,10 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
             return undefined;
         }
 
-        const interval = setInterval(() => document.visibilityState === 'visible' && reload(), hasPending ? STARTED_POLL_MILLISECONDS : hasPendingRun || dialog !== null || resume !== null ? BUSY_POLL_MILLISECONDS : IDLE_POLL_MILLISECONDS);
+        const interval = setInterval(() => document.visibilityState === 'visible' && reload(), hasPendingSingle ? STARTED_POLL_MILLISECONDS : hasPendingRun || dialog !== null || resume !== null ? BUSY_POLL_MILLISECONDS : IDLE_POLL_MILLISECONDS);
 
         return () => clearInterval(interval);
-    }, [isEnabled, hasPending, hasPendingRun, dialog, resume, reload]);
+    }, [isEnabled, hasPendingSingle, hasPendingRun, dialog, resume, reload]);
 
     const track = useCallback((entry: Started) => {
         setStarted((previous) => [...previous.filter((candidate) => candidate.runId !== entry.runId), entry]);

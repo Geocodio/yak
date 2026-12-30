@@ -6,6 +6,7 @@ use App\Http\Resources\ThreadReviewsData;
 use App\Jobs\Threads\MergeAllPullRequestsJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
 use App\Models\ArmedMerge;
+use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadPlan;
@@ -17,8 +18,10 @@ use App\Services\Remote\ActionRuns;
 use App\Services\Threads\PullRequests\ArmedMerges;
 use App\Services\Threads\PullRequests\MergeAllPlan;
 use App\Services\Threads\PullRequests\MergeOrder;
+use App\Services\Threads\PullRequests\ThreadPullRequestsPanel;
 use App\Services\Threads\ThreadMessageSender;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -191,6 +194,30 @@ it('asks the sub-thread to address what stopped its merge, also from the main th
 
     $this->actingAs($this->person)->postJson(route('threads.pull-requests.armed-merge.address', ['thread' => $this->root, 'row' => $row->id]))->assertCreated();
     expect(ArmedMerge::query()->open()->sole()->thread_id)->toBe($row->thread_id);
+});
+
+it('reads what the pull requests of the menu share once', function () {
+    Repository::query()->update(['pr_review_enabled' => true]);
+    $queries = function (): int {
+        app()->forgetScopedInstances();
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        app(ThreadPullRequestsPanel::class)->build($this->root->fresh(), $this->person);
+
+        return count(DB::getQueryLog());
+    };
+    foreach ([1, 2] as $number) {
+        $row = mergePart("part{$number}", $number);
+        PrReview::factory()->create(['pr_url' => $row->pull_request_url, 'pr_number' => $number, 'repo' => 'acme/app', 'commit_sha_reviewed' => $row->pull_request_head_sha, 'verdict' => 'Approve', 'review_scope' => 'full']);
+    }
+    $queries();
+    $before = $queries();
+    $row = mergePart('part3', 3);
+    PrReview::factory()->create(['pr_url' => $row->pull_request_url, 'pr_number' => 3, 'repo' => 'acme/app', 'commit_sha_reviewed' => $row->pull_request_head_sha, 'verdict' => 'Approve', 'review_scope' => 'full']);
+    $queries();
+
+    // What is left belongs to the review status of the one pull request.
+    expect($queries() - $before)->toBeLessThan(45);
 });
 
 it('fixes the checks of a sub-thread\'s pull request in that sub-thread', function () {
