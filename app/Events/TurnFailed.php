@@ -18,6 +18,7 @@ class TurnFailed
 
     /**
      * @param  bool  $isRemoval  the turn was cut short because its thread is closed or deleted: listeners only tidy up, and start nothing
+     * @param  bool  $isContinued  Yak goes on with the request in a new turn by itself, so nobody hears of a failure and no work follows this turn
      */
-    public function __construct(public readonly TaskRun $run, public readonly bool $isRemoval = false) {}
+    public function __construct(public readonly TaskRun $run, public readonly bool $isRemoval = false, public readonly bool $isContinued = false) {}
 }

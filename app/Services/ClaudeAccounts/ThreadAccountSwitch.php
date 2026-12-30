@@ -9,6 +9,7 @@ use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
 use App\Enums\UsageWindow;
+use App\Events\TurnFailed;
 use App\Exceptions\ThreadActionRefused;
 use App\Jobs\Threads\ResumeWaitingTurnJob;
 use App\Models\ClaudeAccount;
@@ -24,6 +25,7 @@ use App\Services\Threads\ThreadQueue;
 use App\Services\Threads\ThreadRecovery;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Collection;
+use Throwable;
 
 /**
  * A person moves a thread, and its sub-threads on the same account, to one of their own accounts or a shared one. What an
@@ -135,8 +137,20 @@ class ThreadAccountSwitch
     {
         $thread = Thread::query()->withoutGlobalScopes()->find($failedRun->thread_id);
 
-        if ($thread !== null && $thread->status === ThreadStatus::Open) {
-            $this->goOn($thread, null);
+        if ($thread === null || $thread->status !== ThreadStatus::Open) {
+            return;
+        }
+
+        try {
+            $isContinued = $this->continueLastTurn($thread, null);
+        } catch (Throwable $exception) {
+            report($exception);
+            $isContinued = false;
+        }
+
+        // The end of the turn told nobody that it failed, because it was to go on by itself.
+        if (! $isContinued && ! TaskRun::query()->where('thread_id', $thread->id)->where('id', '>', $failedRun->id)->exists()) {
+            event(new TurnFailed($failedRun));
         }
     }
 
@@ -161,25 +175,36 @@ class ThreadAccountSwitch
     /**
      * Continues the turn that the account ended, or else starts the next waiting request.
      */
-    private function goOn(Thread $thread, ?User $user): void
+    private function goOn(Thread $thread, User $user): void
+    {
+        if (! $this->continueLastTurn($thread, $user)) {
+            $this->runner->startNext($thread, resumedBecause: 'moved to another Claude account');
+        }
+    }
+
+    /**
+     * False when the last turn did not end by its account, or cannot go on now.
+     */
+    private function continueLastTurn(Thread $thread, ?User $user): bool
     {
         $lastRun = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first();
 
-        if ($lastRun !== null && $lastRun->turn_state === TurnState::Failed && $this->wasEndedByAccount($lastRun)) {
-            try {
-                $this->recovery->retryFailedRequest($thread, $lastRun, $user);
-
-                if ($thread->refresh()->queue_paused_reason === QueuePauseReason::Failed) {
-                    $this->queue->resume($thread, $user);
-                }
-
-                return;
-            } catch (ThreadActionRefused) {
-                // The thread did switch. What keeps the turn from going on, such as a held step, shows in the thread.
-            }
+        if ($lastRun === null || $lastRun->turn_state !== TurnState::Failed || ! $this->wasEndedByAccount($lastRun)) {
+            return false;
         }
 
-        $this->runner->startNext($thread, resumedBecause: 'moved to another Claude account');
+        try {
+            $this->recovery->retryFailedRequest($thread, $lastRun, $user);
+        } catch (ThreadActionRefused) {
+            // The thread did switch. What keeps the turn from going on, such as a held step, shows in the thread.
+            return false;
+        }
+
+        if ($thread->refresh()->queue_paused_reason === QueuePauseReason::Failed) {
+            $this->queue->resume($thread, $user);
+        }
+
+        return true;
     }
 
     private function wasEndedByAccount(TaskRun $run): bool

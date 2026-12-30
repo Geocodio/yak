@@ -2,9 +2,11 @@
 
 use App\Enums\QueuePauseReason;
 use App\Enums\RunnerState;
+use App\Enums\TaskRunKind;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
+use App\Events\TurnFailed;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Resources\ThreadEnvironmentData;
 use App\Http\Resources\ThreadNoticeData;
@@ -14,6 +16,7 @@ use App\Jobs\Threads\SwitchThreadAccountJob;
 use App\Models\ActionRun;
 use App\Models\ClaudeAccount;
 use App\Models\ClaudeAccountUsageSample;
+use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadSession;
@@ -166,6 +169,21 @@ it('goes on with the new account when the turn that was still running reaches th
     'the request of somebody else' => ['jane', 'bob'],
     'a turn that Yak started' => ['yak', null],
 ]);
+
+it('reports the end of a turn as a failure only when it does not go on by itself', function (): void {
+    $thread = threadOnPersonalAccount(['claude_account_id' => $this->work->id, 'parent_thread_id' => threadOnPersonalAccount()->id]);
+    $ended = turnOnPersonalAccount($thread, TurnState::Failed, ['tracker_state' => json_encode(['failure' => ['kind' => 'usage_limit']]), 'kind' => TaskRunKind::FollowUp]);
+
+    event(new TurnFailed($ended, isContinued: true));
+    expect($ended->fresh())->child_outcome_recorded_at->toBeNull()->completion_dispatched_at->toBeNull();
+
+    // A held step keeps the request from going on.
+    StepHold::factory()->create(['thread_id' => $thread->id]);
+    app()->call([new ContinueSwitchedThreadJob($ended->id), 'handle']);
+
+    expect(TaskRun::query()->where('thread_id', $thread->id)->count())->toBe(1)
+        ->and($ended->fresh())->child_outcome_recorded_at->not->toBeNull()->completion_dispatched_at->not->toBeNull();
+});
 
 it('restarts a runner that works with the earlier account and resumes its session', function (?int $runnerAccount, bool $restarts): void {
     $fakes = fakeTurnCollaborators();

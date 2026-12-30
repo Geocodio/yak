@@ -34,6 +34,7 @@ use App\Models\ThreadTurnMessage;
 use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\ClaudeAccounts\AccountFailure;
 use App\Services\ClaudeAccounts\AccountFailureKind;
+use App\Services\ClaudeAccounts\UsageLimitNotice;
 use App\Services\ClaudeAccounts\UsageReadings;
 use App\Services\TaskLogger;
 use App\Services\Teleport\ThreadOwnership;
@@ -938,7 +939,13 @@ class ThreadDriver
             $this->finishTurn($thread, $run, TurnState::Failed, $events);
 
             if ($isSwitched) {
+                $events = array_map(fn (object $event): object => $event instanceof TurnFailed ? new TurnFailed($event->run, isContinued: true) : $event, $events);
                 $events[] = fn () => ContinueSwitchedThreadJob::dispatch($run->id);
+            }
+
+            // For a thread that is not switched, its block sends the notice.
+            if ($isSwitched && $account !== null && $change->failure->kind === AccountFailureKind::UsageLimit) {
+                $events[] = fn () => app(UsageLimitNotice::class)->send($account, $account->usage_limit_resets_at, $run->driver);
             }
 
             return;

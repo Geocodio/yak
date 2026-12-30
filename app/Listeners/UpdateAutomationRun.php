@@ -22,7 +22,7 @@ class UpdateAutomationRun
 
     public function handleFailed(TurnFailed $event): void
     {
-        if ($event->run->thread !== null && $event->run->thread->automation_run_id !== null) {
+        if (! $event->isContinued && $event->run->thread !== null && $event->run->thread->automation_run_id !== null) {
             $this->outcomes->turnFailed($event->run->thread, $event->run, $event->isRemoval);
         }
     }
