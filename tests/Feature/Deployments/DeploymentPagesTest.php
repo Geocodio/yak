@@ -119,6 +119,12 @@ it('shows a deployment to a person who manages its repository', function () {
         ->where('apps', [['name' => 'default', 'url' => 'https://foo.yak.example.com', 'shareUrl' => null, 'isDefault' => true, 'needsRebuild' => false]]));
 });
 
+it('does not count a feature branch as one that stays on by itself', function () {
+    $deployment = BranchDeployment::factory()->running()->create(['branch_name' => 'feat/x']);
+
+    expect(deploymentProps($deployment, 'hibernation')['autoLongLived'])->toBeFalse();
+});
+
 it('gives a person who cannot manage the repository no recipe to edit', function () {
     $deployment = BranchDeployment::factory()->running()->create(['preview_manifest' => ['port' => 3000]]);
 
