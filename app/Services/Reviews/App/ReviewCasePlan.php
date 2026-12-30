@@ -4,7 +4,6 @@ namespace App\Services\Reviews\App;
 
 use App\Services\PreviewAccess;
 use App\Services\Reviews\ReviewPlace;
-use App\Support\SecretRedactor;
 use Illuminate\Support\Str;
 
 /**
@@ -179,6 +178,6 @@ class ReviewCasePlan
 
     private static function text(mixed $value, int $limit): string
     {
-        return is_string($value) ? trim(Str::limit(SecretRedactor::redact(mb_scrub($value)), $limit)) : '';
+        return is_string($value) ? trim(Str::limit(ReviewCopyOutput::redact(mb_scrub($value)), $limit)) : '';
     }
 }

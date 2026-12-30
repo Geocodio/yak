@@ -186,10 +186,10 @@ test('a copy that slept says that the earlier shells ended, and opens a new one'
     await tab(page, 'terminal').click();
     await connected(page);
 
-    Object.assign(state.copies.head, { state: 'starting', step: null, hadShell: true });
+    Object.assign(state.copies.head, { state: 'starting', step: 'copy', hadShell: true });
     await nextPoll(page);
     await expect(page.getByTestId('review-terminal')).toContainText('The shells you had open ended.');
-    Object.assign(state.copies.head, { state: 'starting', step: 'start' });
+    Object.assign(state.copies.head, { state: 'starting', step: 'probe' });
     await page.clock.runFor(2_500);
     await connected(page);
     expect(sockets).toHaveLength(2);
@@ -215,7 +215,7 @@ test('a wait for the sandbox ends by itself', async ({ yak, page }) => {
     await host(yak, page);
     let asked = 0;
     yak.answer('POST', sessions, () => (++asked < 3 ? { status: 202, json: { state: 'waiting', limit: null, restoring: false } } : { json: { url: 'wss://bridge.example.test/terminal/ws?token=head' } }));
-    await openReview(yak, (state) => Object.assign(state.copies.head, { state: 'starting', step: 'start' }));
+    await openReview(yak, (state) => Object.assign(state.copies.head, { state: 'starting', step: 'probe' }));
     await tab(page, 'terminal').click();
     await expect(page.getByTestId('terminal-waiting')).toContainText('Getting the sandbox ready');
     await page.clock.runFor(5_000);
@@ -259,11 +259,11 @@ const settings: Record<string, Setting> = {
         shows: 'Your copy before this change',
     },
     '03-copy-starts': { copy: { state: 'starting', step: 'copy', sha: null, startedAt: 1772443800 }, shows: 'Your copy is starting' },
-    '04-sandbox-gets-ready': { copy: { state: 'starting', step: 'start' }, before: waits(null), shows: 'Getting the sandbox ready' },
+    '04-sandbox-gets-ready': { copy: { state: 'starting', step: 'probe' }, before: waits(null), shows: 'Getting the sandbox ready' },
     '05-open-after-a-failed-start': { copy: { state: 'failed', code: 'start_failed', reason: 'No answer on port 8000' }, shows: 'The app in this copy did not start' },
     '06-no-free-place': { copy: { state: 'waiting', code: 'waiting' }, shows: 'Every place for a running copy is taken' },
     '07-no-free-place-for-a-failed-copy': { copy: { state: 'failed', code: 'start_failed' }, before: waits('review_places'), shows: 'Every place for a running copy is taken' },
-    '08-wakes-up': { copy: { state: 'starting', step: null, hadShell: true, startedAt: 1772443800 }, shows: 'The shells you had open ended' },
+    '08-wakes-up': { copy: { state: 'starting', step: 'copy', hadShell: true, startedAt: 1772443800 }, shows: 'The shells you had open ended' },
     '09-connection-lost': { shows: 'The terminal lost its connection', act: async (_page, sockets) => sockets[0].close({ code: 1011 }) },
     '10-closes-soon': { shows: 'This shell closes in 5 minutes', act: async (page) => page.clock.fastForward(25.5 * 60_000) },
     '11-closed-unused': { shows: 'nobody typed for 30 minutes', act: async (_page, sockets) => sockets[0].close({ code: 4408 }) },

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { commandsOf, copySteps, isBusy, isWithoutApp, placeOf, shownCase } from './appRules.ts';
+import { canHaveShell, commandsOf, copySteps, isBusy, isWithoutApp, placeOf, shownCase } from './appRules.ts';
+import { addOutput, NO_OUTPUT } from './copyOutput.ts';
 import { nextTask, walkStart, withAnswer } from './caseWalk.ts';
 
 const copy = { state: 'running', step: null, startedAt: null, code: null, reason: null, host: 'h', sha: 'a', hasNewCommits: false, shown: null };
@@ -14,9 +15,32 @@ test('the page asks often only while something changes by itself', () => {
     assert.equal(isBusy({ ...state, video: { state: 'recording' } }), true);
 });
 
-test('a start shows its steps, and a wake never says that it copies the branch', () => {
-    assert.deepEqual(copySteps({ ...copy, step: 'start' }, false).map((step) => step.state), ['done', 'current', 'upcoming']);
-    assert.deepEqual(copySteps(copy, true).map((step) => step.key), ['start', 'data']);
+test('a start marks the busy step, and a failed start marks the step that failed', () => {
+    const steps = [{ key: 'copy', label: 'Copy the sandbox' }, { key: 'build', label: 'Build this branch' }, { key: 'data', label: 'Set up the case' }];
+    const states = (state) => copySteps({ ...copy, state, steps, step: 'build' }).map((step) => step.state);
+
+    assert.deepEqual(states('starting'), ['done', 'current', 'upcoming']);
+    assert.deepEqual(states('failed'), ['done', 'failed', 'upcoming']);
+});
+
+test('a terminal opens once the checkout and the build are over, and during a wake', () => {
+    const steps = ['copy', 'docker', 'branch', 'build', 'probe', 'data'].map((key) => ({ key, label: key }));
+    const open = (all, step) => canHaveShell({ ...copy, state: 'starting', steps: all, step });
+
+    assert.deepEqual(steps.filter(({ key }) => open(steps, key)).map(({ key }) => key), ['probe', 'data']);
+    const ofWake = steps.filter(({ key }) => key !== 'branch' && key !== 'build');
+    assert.deepEqual(ofWake.filter(({ key }) => open(ofWake, key)).map(({ key }) => key), ['docker', 'probe', 'data']);
+});
+
+test('new lines of the output come after the earlier ones, and only the last part stays', () => {
+    const page = (count) => ({ lines: Array.from({ length: count }, (_, index) => ({ text: `${index}`, isCommand: false })), cursor: 'x', isCut: false });
+    const first = addOutput(NO_OUTPUT, page(2));
+    const long = addOutput(first, page(2_000));
+
+    assert.deepEqual(addOutput(first, page(1)).lines.map((line) => line.id), [0, 1, 2]);
+    assert.equal(long.lines.length, 2_000);
+    assert.equal(long.lines[0].id, 2);
+    assert.equal(long.isCut, true);
 });
 
 test('a place in the app is one line that the server takes', () => {

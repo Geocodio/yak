@@ -105,7 +105,7 @@ Hover a row, or move the keyboard focus to it, to see everything else: the full 
 
 ### Keyboard shortcuts
 
-Hotkeys do not fire while a dialog or menu is open. Only `Cmd+K`, `Cmd+J` and `Cmd+Shift+O` (`Ctrl` elsewhere) also work while you type in a field. Press `?` to open the full list in a dialog.
+Hotkeys do not fire while a dialog or menu is open. Only `Cmd+K`, `Cmd+J` and `Cmd+Shift+O` (`Ctrl` elsewhere) also work while you type in a field. Press `?` to open the full list in a dialog. Point at a button of the sidebar, or move the keyboard focus to it, to see what it does and its keys.
 
 Keys written as `G H` are sequences: press `G`, then `H`. The second key must follow within one second, or the sequence starts over.
 
@@ -117,6 +117,13 @@ Keys written as `G H` are sequences: press `G`, then `H`. The second key must fo
 | General | `Cmd+Shift+O` / `Ctrl+Shift+O` | New thread |
 | General | `[` | Toggle the sidebar |
 | General | `G H` | Go to Home |
+| General | `G L` | Go to your threads |
+| General | `G V` | Go to Reviews |
+| General | `G I` | Go to Ideas |
+| General | `G U` | Go to Automations |
+| General | `G B` | Go to Observations |
+| General | `G W` | See what's new |
+| General | `G ,` | Open settings |
 | General | `G N` | Next thread that needs you |
 | General | `G Q` | Next thread with a question for you |
 | General | `G R` | Go to Reviews, outside a thread |

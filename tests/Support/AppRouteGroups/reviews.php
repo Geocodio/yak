@@ -12,6 +12,7 @@ return [
         'reviews.questions.index',
         'reviews.questions.store',
         'reviews.app.show',
+        'reviews.app.output',
         'reviews.app.open',
         'reviews.app.restart',
         'reviews.app.frame',

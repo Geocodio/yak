@@ -18,6 +18,7 @@ export const tab = (page: Page, key: string) => page.getByTestId(`review-tab-${k
 export function answerForApp(yak: Yak, state: Props): void {
     const asked: Props[] = [];
     yak.answer('GET', `${address}/app`, () => ({ json: state }));
+    yak.answer('GET', `${address}/app/output`, () => ({ json: { lines: [], cursor: '', isCut: false } }));
     yak.answer('POST', `${address}/app`, () => ({ json: state }));
     yak.answer('POST', `${address}/app/case`, ({ body }) => {
         const row = state.cases.find(({ key }: Props) => key === body.key);

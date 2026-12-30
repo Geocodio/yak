@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\Datasets\DatasetClones;
 use App\Services\Repositories\RepositoryPeople;
 use App\Services\Reviews\App\ReviewCopies;
+use App\Services\Reviews\App\ReviewStartLimit;
 use App\Services\Ssh\SandboxShellUser;
 use App\Services\Ssh\SandboxSshAddress;
 use App\Services\Ssh\TerminalTokens;
@@ -412,6 +413,17 @@ test('a shell in a failed copy needs a free place like every running copy', func
 
     askForCopyShell($this->person)->assertStatus(202)->assertJsonPath('limit', 'review_places');
     expect(implode("\n", $this->ran))->not->toContain('incus start');
+});
+
+test('a shell in a failed copy does not wait for the starts of other copies', function (): void {
+    ReviewCopy::factory()->count(ReviewStartLimit::STARTS_AT_ONCE)->create(['repository_id' => $this->repository->id, 'status' => DeploymentStatus::Starting]);
+    config(['yak.review_app.running_cap' => ReviewStartLimit::STARTS_AT_ONCE + 1]);
+    $this->copy->forceFill(['status' => DeploymentStatus::Failed])->save();
+    $this->copy->putState(['code' => 'too_slow']);
+
+    runReviewCopyJob($this->copy, 'shell');
+
+    expect($this->copy->runsForShell())->toBeTrue();
 });
 
 test('a failed copy that runs for a shell takes a place until nobody uses it', function (): void {

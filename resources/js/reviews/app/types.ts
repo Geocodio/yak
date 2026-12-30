@@ -36,7 +36,14 @@ export type ShownCase = {
 
 export type ReviewCopy = {
     state: 'asleep' | 'failed' | 'running' | 'starting' | 'waiting';
-    step: 'copy' | 'data' | 'start' | null;
+    /** The steps of the current start, and the busy one. A failed start keeps the step that it failed in. */
+    steps: { key: string; label: string }[];
+    step: string;
+    stepSince: number | null;
+    /** Yak's own sentence about a failure. */
+    note: string | null;
+    /** Set when the recipe allows more than Yak waits. */
+    limitNote: string | null;
     startedAt: number | null;
     code: string | null;
     reason: string | null;

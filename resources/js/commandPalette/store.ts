@@ -50,7 +50,7 @@ export function subscribe(listener: () => void): () => void {
 
 export function findActionByShortcut(id: ShortcutId): PaletteAction | null {
     for (const { actions } of snapshot) {
-        const found = actions.find((action) => action.shortcut === id);
+        const found = actions.find((action) => action.shortcut === id || action.otherShortcut === id);
         if (found) {
             return found;
         }

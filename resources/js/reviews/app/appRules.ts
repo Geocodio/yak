@@ -17,11 +17,15 @@ function steps<Key extends string>(labels: Record<Key, string>, current: Key): T
     return keys.map((key, index) => ({ key, label: labels[key], state: index < keys.indexOf(current) ? 'done' : key === current ? 'current' : 'upcoming' }));
 }
 
-export function copySteps(copy: ReviewCopy, isWaking: boolean): TerrainStep[] {
-    return isWaking
-        ? steps({ start: 'Start the app', data: 'Set up the case' }, copy.step === 'data' ? 'data' : 'start')
-        : steps({ copy: 'Copy the branch', start: 'Start the app', data: 'Make test data' }, copy.step ?? 'copy');
+export function copySteps(copy: ReviewCopy): TerrainStep[] {
+    const current = copy.steps.findIndex((step) => step.key === copy.step);
+    const state = copy.state === 'failed' ? 'failed' : 'current';
+
+    return copy.steps.map((step, index) => ({ ...step, state: index < current ? 'done' : index === current ? state : 'upcoming' }));
 }
+
+/** After this time a start is not a short wait any more, and the page says that a person can leave. */
+export const USUAL_START_MS = 5 * 60_000;
 
 export function videoSteps(video: ReviewVideo): TerrainStep[] {
     return steps({ queue: 'Wait for a free place', start: 'Start the branch', film: 'Film the change', render: 'Make the video' }, video.step ?? 'queue');
@@ -32,10 +36,18 @@ export function isWithoutApp(state: ReviewAppState | null): boolean {
     return state?.canRun === false || ['closed', 'no_recipe', 'refused'].includes(state?.copies.head?.code ?? '');
 }
 
+/** The checkout and the build of the branch are over, or this start has none. Before that Yak gives no shell. */
+function isBuilt(copy: ReviewCopy): boolean {
+    const current = copy.steps.findIndex((step) => step.key === copy.step);
+
+    // The first step makes or wakes the sandbox.
+    return current > 0 && !copy.steps.slice(current).some((step) => step.key === 'branch' || step.key === 'build');
+}
+
 /** Whether a terminal can open: the sandbox runs, also when the app in it still starts or did not start. */
 export function canHaveShell(copy: ReviewCopy): boolean {
     return copy.state === 'running'
-        || (copy.state === 'starting' && (copy.step === 'start' || copy.step === 'data'))
+        || (copy.state === 'starting' && isBuilt(copy))
         || (copy.state === 'failed' && !['closed', 'no_recipe', 'refused'].includes(copy.code ?? ''));
 }
 

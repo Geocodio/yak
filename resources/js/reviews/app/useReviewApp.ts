@@ -14,6 +14,8 @@ const QUIET_POLL_MS = 20_000;
 export type ReviewApp = {
     repoSlug: string;
     number: number;
+    /** The headers that say who asks. */
+    ofPerson: Record<string, string>;
     load: 'loading' | 'ready' | 'failed';
     state: ReviewAppState | null;
     isOnline: boolean;
@@ -138,6 +140,7 @@ export function useReviewApp({ repoSlug, number, userId, isOn }: { repoSlug: str
     return {
         repoSlug,
         number,
+        ofPerson,
         load,
         state,
         isOnline,

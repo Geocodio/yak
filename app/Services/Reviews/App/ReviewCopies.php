@@ -100,7 +100,7 @@ class ReviewCopies
     /** A new copy in the place of this one: for new commits, to try again, and with `$keepsCommit` for clean data. */
     public function restart(ReviewCopy $copy, bool $keepsCommit = false): void
     {
-        $this->move($copy, DeploymentStatus::Pending, ['failure_reason' => null, 'last_accessed_at' => now(), 'review_state' => null, 'current_commit_sha' => $keepsCommit ? $copy->current_commit_sha : null]);
+        $this->move($copy, DeploymentStatus::Pending, ['failure_reason' => null, 'last_accessed_at' => now(), 'review_state' => ['log_from' => ReviewCopyOutput::mark($copy)], 'current_commit_sha' => $keepsCommit ? $copy->current_commit_sha : null]);
         RunReviewCopyJob::dispatch($copy->id, 'restart');
     }
 
@@ -111,7 +111,7 @@ class ReviewCopies
         $copy->refresh();
 
         if ($isMine) {
-            $copy->putState(['step' => 'start', 'started_at' => now()->getTimestamp()]);
+            $copy->putState(['step' => 'start', 'started_at' => now()->getTimestamp(), 'is_wake' => true, 'code' => null, 'note' => null, 'log_from' => ReviewCopyOutput::mark($copy)]);
             RunReviewCopyJob::dispatch($copy->id, 'wake');
         }
     }
@@ -137,6 +137,15 @@ class ReviewCopies
                 ->where(fn (Builder $query) => $query->whereIn('status', [DeploymentStatus::Starting->value, DeploymentStatus::Running->value])
                     ->orWhere(fn (Builder $failed) => $failed->where('status', DeploymentStatus::Failed->value)->whereNotNull('review_state->awake')))
                 ->whereKeyNot($copy->id)->oldest('last_accessed_at')->get();
+
+            // A long start holds a worker for up to an hour, so one person cannot take all of the starts either. A sandbox for a
+            // terminal starts without its app, so it waits for no start.
+            $starting = $awake->where('status', DeploymentStatus::Starting);
+            $ownOthers = $starting->where('review_user_id', $copy->review_user_id)->filter(fn (ReviewCopy $other): bool => $other->pr_number !== $copy->pr_number || $other->repository_id !== $copy->repository_id);
+
+            if (! $forShell && ($starting->count() >= ReviewStartLimit::STARTS_AT_ONCE || $ownOthers->count() >= max(1, (int) config('yak.review_app.per_person_cap')))) {
+                return false;
+            }
 
             // The person's own review of another pull request goes to sleep first, also when it was used just now.
             $others = $awake->where('review_user_id', $copy->review_user_id)->filter(fn (ReviewCopy $other): bool => $other->pr_number !== $copy->pr_number || $other->repository_id !== $copy->repository_id);
@@ -233,7 +242,7 @@ class ReviewCopies
     {
         $all = ReviewCopy::query()->withoutGlobalScopes()->whereNotNull('review_user_id')->with(['person', 'repository' => fn ($query) => $query->withoutGlobalScopes()])->get();
         $goesAfter = now()->subHours((int) config('yak.review_app.remove_hours'));
-        $isLostAfter = now()->subMinutes(45);
+        $isLostAfter = now()->subSeconds(ReviewStartLimit::LOST_SECONDS);
 
         foreach ($all as $copy) {
             $isOver = $copy->lastUsedAt()->lt($goesAfter) || $copy->status === DeploymentStatus::Destroyed

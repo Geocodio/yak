@@ -6,6 +6,13 @@ export const SHORTCUTS = {
     newThread: { keys: ['mod', 'shift', 'O'], label: 'New thread', group: 'General' },
     toggleSidebar: { keys: ['['], label: 'Toggle the sidebar', group: 'General' },
     goHome: { keys: ['G', 'H'], label: 'Go to Home', group: 'General' },
+    goThreads: { keys: ['G', 'L'], label: 'Go to your threads', group: 'General' },
+    goReviews: { keys: ['G', 'V'], label: 'Go to Reviews', group: 'General' },
+    goIdeas: { keys: ['G', 'I'], label: 'Go to Ideas', group: 'General' },
+    goAutomations: { keys: ['G', 'U'], label: 'Go to Automations', group: 'General' },
+    goObservations: { keys: ['G', 'B'], label: 'Go to Observations', group: 'General' },
+    goChangelog: { keys: ['G', 'W'], label: "See what's new", group: 'General' },
+    openSettings: { keys: ['G', ','], label: 'Open settings', group: 'General' },
     nextNeedsYou: { keys: ['G', 'N'], label: 'Next thread that needs you', group: 'General' },
     nextQuestion: { keys: ['G', 'Q'], label: 'Next thread with a question for you', group: 'General' },
     openPreview: { keys: ['G', 'P'], label: 'Open preview in a new window', group: 'Thread' },
@@ -59,6 +66,13 @@ export const REVIEW_PART_KEYS: { keys: string[]; label: string }[] = [
 /** The keycaps to render for a shortcut, with `mod` and `shift` resolved for the platform. */
 export function keycapsFor(id: ShortcutId, isMac: boolean): string[] {
     return keycaps(SHORTCUTS[id].keys, isMac);
+}
+
+/** True for keys that are pressed one after the other, such as G and then H. */
+export function isSequence(id: ShortcutId): boolean {
+    const keys: readonly string[] = SHORTCUTS[id].keys;
+
+    return keys.length > 1 && !['mod', 'shift', 'alt'].includes(keys[0]);
 }
 
 export function keycaps(keys: readonly string[], isMac: boolean): string[] {

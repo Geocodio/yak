@@ -311,13 +311,13 @@
             ]
         },
         "video": {
-            "url": "/walkthroughs/53hw009h/video",
+            "url": "/walkthroughs/kt3mg9xb/video",
             "posterUrl": null,
             "durationSeconds": 22,
             "chapters": [],
             "screenshots": [
                 {
-                    "url": "/artifacts/53hw009h/plant.png?expires=1773050400&signature=a5c1f7c1bc19049416454f491086dbc4b6dd25524819eca4db17716ab5665e06",
+                    "url": "/artifacts/kt3mg9xb/plant.png?expires=1773050400&signature=2e75c92d0c55558525853f74b26658f0dd706421b9cc5baa0caa15b551188394",
                     "caption": "The page with the switch"
                 }
             ]

@@ -311,13 +311,13 @@
             ]
         },
         "video": {
-            "url": "/walkthroughs/651y5t1t/video",
+            "url": "/walkthroughs/0a4whg7c/video",
             "posterUrl": null,
             "durationSeconds": 22,
             "chapters": [],
             "screenshots": [
                 {
-                    "url": "/artifacts/651y5t1t/plant.png?expires=1773050400&signature=d3333a314e61e3b2b581b7830b36226293a370a42aebc4355abae5786086c189",
+                    "url": "/artifacts/0a4whg7c/plant.png?expires=1773050400&signature=9de948a817b73baaffef9ae88730ae566644038cd7e31ccc900b9375f0a887d7",
                     "caption": "The page with the switch"
                 }
             ]
@@ -487,7 +487,28 @@
             "copies": {
                 "head": {
                     "state": "running",
-                    "step": null,
+                    "steps": [
+                        {
+                            "key": "copy",
+                            "label": "Copy the sandbox"
+                        },
+                        {
+                            "key": "branch",
+                            "label": "Get this branch"
+                        },
+                        {
+                            "key": "probe",
+                            "label": "Wait for the app to answer"
+                        },
+                        {
+                            "key": "data",
+                            "label": "Set up the case"
+                        }
+                    ],
+                    "step": "copy",
+                    "stepSince": null,
+                    "note": null,
+                    "limitNote": null,
                     "startedAt": null,
                     "code": null,
                     "reason": null,
@@ -561,7 +582,28 @@
             "copies": {
                 "head": {
                     "state": "running",
-                    "step": null,
+                    "steps": [
+                        {
+                            "key": "copy",
+                            "label": "Copy the sandbox"
+                        },
+                        {
+                            "key": "branch",
+                            "label": "Get this branch"
+                        },
+                        {
+                            "key": "probe",
+                            "label": "Wait for the app to answer"
+                        },
+                        {
+                            "key": "data",
+                            "label": "Set up the case"
+                        }
+                    ],
+                    "step": "copy",
+                    "stepSince": null,
+                    "note": null,
+                    "limitNote": null,
                     "startedAt": null,
                     "code": null,
                     "reason": null,
