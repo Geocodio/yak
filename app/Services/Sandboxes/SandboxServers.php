@@ -99,6 +99,15 @@ class SandboxServers
     }
 
     /**
+     * Whether YAK_SANDBOX_NETWORKS lists the runner. Without it no address there can be checked, so new work goes elsewhere:
+     * a new release can start before the playbook wrote that setting.
+     */
+    public function hasNetwork(string $server): bool
+    {
+        return $this->network($server) !== null;
+    }
+
+    /**
      * The first address and the size of the sandbox network that YAK_SANDBOX_NETWORKS lists for a runner.
      *
      * @return array{int, int}|null

@@ -70,7 +70,7 @@ pest()->extend(TestCase::class)
         app()->singleton(SandboxManager::class, FakeSandboxManager::class);
 
         // Wide enough for the addresses that the tests give their sandboxes. The tests of the check set their own.
-        config(['yak.sandbox.networks' => 'runner-1=10.0.0.0/8,runner-2=10.0.0.0/8']);
+        config(['yak.sandbox.networks' => implode(',', array_map(fn (int $number): string => "runner-{$number}=10.0.0.0/8", range(1, 10)))]);
 
         // tests/Harness/diagnose.php runs the tests again at moments where dates go wrong.
         if (getenv('YAK_TEST_NOW') !== false) {

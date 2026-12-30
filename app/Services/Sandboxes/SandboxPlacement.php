@@ -389,7 +389,7 @@ class SandboxPlacement
         $server = $runner->name;
         $reading = $this->servers->reading($server);
 
-        if ($reading === null || $this->servers->isPaused($server) || Cache::has($this->avoidKey($task, $server))) {
+        if ($reading === null || ! $this->servers->hasNetwork($server) || $this->servers->isPaused($server) || Cache::has($this->avoidKey($task, $server))) {
             return null;
         }
 
@@ -464,7 +464,7 @@ class SandboxPlacement
         foreach ($names as $name) {
             $reading = $this->servers->reading($name);
 
-            if ($reading !== null && ! $this->servers->isPaused($name) && ! $this->capacity->isPoolUseOverWatermark($reading->poolUsedPercent())) {
+            if ($reading !== null && $this->servers->hasNetwork($name) && ! $this->servers->isPaused($name) && ! $this->capacity->isPoolUseOverWatermark($reading->poolUsedPercent())) {
                 $readings[$name] = $reading;
             }
         }

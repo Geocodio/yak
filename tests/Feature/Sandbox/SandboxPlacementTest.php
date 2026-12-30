@@ -108,6 +108,7 @@ test('a runner that may not take the review is passed over', function (Closure $
     'gives no answer' => [fn () => test()->readings->offsetUnset('runner-1')],
     'paused' => [fn () => app(SandboxServers::class)->pause('runner-1')],
     'avoided' => [fn (SandboxServer $runner, YakTask $task) => app(SandboxPlacement::class)->avoid($task, 'runner-1')],
+    'its network is not in the settings yet' => [fn () => config(['yak.sandbox.networks' => 'runner-2=10.0.0.0/8'])],
     'no copy' => [fn () => SandboxTemplateCopy::query()->update(['status' => TemplateCopyStatus::Pending])],
     'at its limit' => [function (SandboxServer $runner): void {
         $runner->update(['review_cap' => 1]);
