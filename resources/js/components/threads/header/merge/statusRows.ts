@@ -53,12 +53,12 @@ function approvalLine(row: RowFacts): StatusLine {
         return line('ok', `${names(approval.approvedBy)} approved it`, approval.approvedBy[0]);
     }
 
-    if (approval.selfReview === 'older') {
-        return line('muted', 'New commits since your self-review');
-    }
-
     if (row.reviewStatus?.blockers.some(({ kind }) => kind === 'approval') === true) {
         return line('fail', 'Approval needed');
+    }
+
+    if (approval.selfReview === 'older') {
+        return line('muted', 'New commits since your self-review');
     }
 
     if (approval.isOwn) {

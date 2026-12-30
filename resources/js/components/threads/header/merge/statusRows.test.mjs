@@ -81,3 +81,10 @@ test('a row of a list keeps running CI and a request for changes over what Yak f
     assert.equal(rowSummary(row({ reviewStatus, requiredChecks: null, ci: { status: 'pending', passedChecks: 1, totalChecks: 2 } })).text, 'CI is running');
     assert.deepEqual(rowSummary(row({ reviewStatus, approval: { ...row().approval, changesRequestedBy: ['noor'] } })), { text: 'noor asked for changes', tone: 'fail' });
 });
+
+test('a needed approval still shows after a push on a self-review', () => {
+    const reviewStatus = { key: 'reviewed', tone: 'idle', counts: {}, blockers: [{ kind: 'approval', name: null }] };
+    const lines = statusLines(row({ reviewStatus, approval: { ...row().approval, isOwn: true, selfReview: 'older' } }));
+
+    assert.equal(lines.find(({ key }) => key === 'approval').label, 'Approval needed');
+});
