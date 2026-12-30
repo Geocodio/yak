@@ -117,7 +117,7 @@ final class ReviewDrafts
     {
         DB::transaction(function () use ($draft, $paths, $isViewed): void {
             $stored = ReviewDraft::query()->lockForUpdate()->findOrFail($draft->id);
-            $stored->forceFill(['viewed_changes' => [...$stored->viewed_changes ?? [], ...array_fill_keys($paths, $isViewed)], 'viewed_error' => null])->save();
+            $stored->forceFill(['viewed_changes' => array_replace($stored->viewed_changes ?? [], array_fill_keys($paths, $isViewed)), 'viewed_error' => null])->save();
         });
 
         self::sync($draft);

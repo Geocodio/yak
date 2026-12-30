@@ -322,6 +322,26 @@ it('marks files as viewed on GitHub and takes marks back', function (): void {
         ->and(ReviewDraft::query()->sole()->viewed_changes)->toBeNull();
 });
 
+it('marks a file whose name is a number, and keeps it beside other marks', function (): void {
+    Queue::fake();
+    $this->putJson(route('reviews.viewed', ['acme/api', 7]), ['paths' => ['404'], 'is_viewed' => true])->assertOk();
+    $this->putJson(route('reviews.viewed', ['acme/api', 7]), ['paths' => ['500', REVIEWED_FILE], 'is_viewed' => true])->assertOk();
+    $draft = ReviewDraft::query()->sole();
+    expect($draft->viewed_changes)->toBe([404 => true, 500 => true, REVIEWED_FILE => true]);
+    $this->github->files = ['404' => 'UNVIEWED', '500' => 'UNVIEWED', REVIEWED_FILE => 'UNVIEWED'];
+
+    app(ReviewDrafts::class)->flush($draft);
+
+    expect($this->github->files)->toBe([404 => 'VIEWED', 500 => 'VIEWED', REVIEWED_FILE => 'VIEWED'])->and($draft->refresh()->viewed_changes)->toBeNull();
+});
+
+it('keeps the longest comment that the page takes', function (): void {
+    $body = str_repeat('✓', 60_000);
+    writeComment('all', $body);
+
+    expect(ReviewDraftComment::query()->sole()->body)->toBe($body);
+});
+
 it('keeps the marks and says why when GitHub does not take them', function (): void {
     $this->github->refuse('markFileAsViewed', 'GitHub did not answer.');
     $this->putJson(route('reviews.viewed', ['acme/api', 7]), ['paths' => [REVIEWED_FILE], 'is_viewed' => true])->assertOk();
