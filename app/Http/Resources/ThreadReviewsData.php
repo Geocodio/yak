@@ -20,6 +20,8 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\RemoteAudience;
+use App\Services\Threads\PullRequests\MergeAllPlan;
+use App\Services\Threads\PullRequests\MergeOrder;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadReviews;
 use App\Services\Threads\ThreadTasks;
@@ -105,7 +107,7 @@ final class ThreadReviewsData
     private const SEVERITY_ORDER = ['must_fix' => 0, 'should_fix' => 1, 'consider' => 2];
 
     /**
-     * @return array{pullRequests: list<PullRequestReviewStatus>, events: list<ReviewEvent>, address?: ReviewAddress, tabs?: list<ReviewTab>}
+     * @return array{pullRequests: list<PullRequestReviewStatus>, events: list<ReviewEvent>, address?: ReviewAddress, tabs?: list<ReviewTab>, mergeAll?: array{numbers: list<int>, openCount: int}}
      */
     public static function for(Thread $thread, ?User $viewer): array
     {
@@ -165,7 +167,29 @@ final class ThreadReviewsData
 
         $tabs = array_map(fn (array $tab): array => [...$tab, 'status' => $statuses[$tab['url']]], ThreadReviewTabData::for($thread, $viewer, $rows, $address['isAddressing']));
 
-        return ['pullRequests' => $pullRequests, 'events' => $events, 'address' => $address, 'tabs' => $tabs];
+        return ['pullRequests' => $pullRequests, 'events' => $events, 'address' => $address, 'tabs' => $tabs, ...self::mergeAll($thread, $statuses)];
+    }
+
+    /**
+     * What "Merge all" of a main thread would merge now, in merge order. Left out when that is fewer than two.
+     *
+     * @param  array<string, ReviewStatus>  $statuses  by pull request URL
+     * @return array{mergeAll?: array{numbers: list<int>, openCount: int}}
+     */
+    private static function mergeAll(Thread $thread, array $statuses): array
+    {
+        $rows = $thread->isRoot() ? app(MergeOrder::class)->forMenu($thread) : new Collection;
+        $open = $rows->filter(fn (ThreadRepository $row): bool => $row->hasOpenPullRequest())->values();
+
+        if ($open->count() < 2) {
+            return [];
+        }
+
+        ThreadRepository::loadChecksSettings($open);
+        $plan = app(MergeAllPlan::class)->for($thread, $rows, $open->mapWithKeys(fn (ThreadRepository $row): array => [$row->id => ($statuses[(string) $row->pull_request_url] ?? ReviewStatusData::for($row))['key']])->all());
+        $numbers = array_values($open->filter(fn (ThreadRepository $row): bool => $plan[$row->id]['isIncluded'])->map(fn (ThreadRepository $row): int => (int) $row->pull_request_number)->all());
+
+        return count($numbers) < 2 ? [] : ['mergeAll' => ['numbers' => $numbers, 'openCount' => $open->count()]];
     }
 
     /**

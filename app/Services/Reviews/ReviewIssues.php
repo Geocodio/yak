@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\Linear\LinearTickets;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Remote\RemoteRead;
+use App\Services\Threads\ThreadAccess;
 
 /**
  * The Linear issues a pull request works on: the ones linked to the thread that holds it, the ones Linear has it attached
@@ -24,7 +25,7 @@ final class ReviewIssues
     /** A description can name many tickets; more tabs than this help nobody. */
     private const MAX_ISSUES = 5;
 
-    public function __construct(private readonly LinearTickets $tickets) {}
+    public function __construct(private readonly LinearTickets $tickets, private readonly ThreadAccess $access) {}
 
     /**
      * @param  array{title: string, headBranch: string, body: string, url: string}|null  $pull  null while GitHub has not answered
@@ -88,14 +89,14 @@ final class ReviewIssues
     }
 
     /**
-     * The issues linked to the threads that hold the pull request. With `$isSharedOnly` a private thread adds none.
+     * The issues linked to the threads that hold the pull request. With `$isForQuestion` a private thread adds them only for its owner.
      *
      * @return list<string>
      */
-    public function ofThreads(User $viewer, Repository $repository, int $number, bool $isSharedOnly = false): array
+    public function ofThreads(User $viewer, Repository $repository, int $number, bool $isForQuestion = false): array
     {
         $threadIds = ThreadRepository::query()->where('repo', $repository->slug)->where('pull_request_number', $number)->pluck('thread_id');
-        $rootIds = Thread::query()->visibleTo($viewer)->whereIn('id', $threadIds)->get()->reject(fn (Thread $thread): bool => $isSharedOnly && $thread->isPrivate())->map(fn (Thread $thread): int => $thread->root_thread_id ?? $thread->id);
+        $rootIds = Thread::query()->visibleTo($viewer)->whereIn('id', $threadIds)->get()->reject(fn (Thread $thread): bool => $isForQuestion && $thread->isPrivate() && ! $this->access->isOwner($viewer, $thread))->map(fn (Thread $thread): int => $thread->root_thread_id ?? $thread->id);
 
         return array_values(ThreadLinearIssue::query()->whereIn('thread_id', $rootIds)->orderBy('id')->pluck('identifier')->all());
     }

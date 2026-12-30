@@ -153,6 +153,7 @@ class VisibilityRoutes
         'threads.settings.accept' => ['POST', '/threads/{thread}/settings/accept'],
         'threads.ci.refresh' => ['POST', '/threads/{thread}/ci/refresh'],
         'threads.usage-limit.check' => ['POST', '/threads/{thread}/usage-limit/check'],
+        'threads.account.update' => ['PUT', '/threads/{thread}/account', ['claude_account_id' => 1]],
         'threads.cancel' => ['POST', '/threads/{thread}/cancel'],
         'threads.move' => ['POST', '/threads/{thread}/move', ['repo' => 'nope']],
         'threads.setup-and-continue' => ['POST', '/threads/{thread}/setup-and-continue'],

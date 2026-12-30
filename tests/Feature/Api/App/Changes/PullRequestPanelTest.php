@@ -41,9 +41,10 @@ it('shows a blocked panel with two pull requests', function () {
         ->assertJsonPath('pullRequests.1.canAskToFix', true)
         ->assertJsonPath('pullRequests.0.canAskToFix', false)
         ->assertJsonPath('pullRequests.1.mergeAfter.number', 41)
+        ->assertJsonPath('pullRequests.1.mergeAll.mergesAfter', [$this->api->id])
         ->assertJsonPath('canDrive', true);
 
-    ContractFixture::assertMatches('app', 'pull-requests', $response->json(), volatile: ['pullRequests.*.rowId']);
+    ContractFixture::assertMatches('app', 'pull-requests', $response->json(), volatile: ['pullRequests.*.rowId', 'pullRequests.*.mergeAll.mergesAfter.*']);
 });
 
 it('shows an empty panel with a context repository', function () {
@@ -99,6 +100,16 @@ it('asks Yak to fix failing CI once', function () {
 
     Queue::assertPushed(RetryRepositoryCiJob::class, 1);
     ContractFixture::assertMatches('app', 'pull-request-fix', $response->json());
+});
+
+it('asks the sub-thread that works on a listed pull request to fix it', function () {
+    $child = Thread::factory()->create(['repo' => $this->thread->repo, 'parent_thread_id' => $this->thread->id, 'root_thread_id' => $this->thread->id, 'owner_user_id' => $this->owner->id, 'created_by_user_id' => $this->owner->id]);
+    $row = ThreadRepository::factory()->for($child)->withPullRequest(43)->create(['repo' => $this->thread->repo, 'ci_status' => 'failing', 'ci_checks' => [['name' => 'lint', 'state' => 'failing']]]);
+    $listed = collect($this->getJson(($this->path)(), $this->headers)->json('pullRequests'))->firstWhere('rowId', $row->id);
+    expect($listed['canAskToFix'])->toBeTrue();
+
+    $this->postJson(($this->path)("/{$row->id}/fix"), [], $this->headers)->assertOk();
+    Queue::assertPushed(RetryRepositoryCiJob::class, fn (RetryRepositoryCiJob $job): bool => $job->threadRepositoryId === $row->id);
 });
 
 it('refuses a fix that does not apply', function () {

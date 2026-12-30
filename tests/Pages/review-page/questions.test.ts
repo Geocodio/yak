@@ -70,6 +70,29 @@ test('a line of the code, the description and the issue each take a question, an
     await expect(page.getByTestId('review-about-tab-questions')).toContainText('3');
 });
 
+test('the ready questions of a line at the bottom of the screen come into view', async ({ yak, page }) => {
+    keepQuestions(yak);
+    await yak.open('review-page/change');
+    await line(page, service, 17).evaluate((row) => row.scrollIntoView({ block: 'end' }));
+
+    await line(page, service, 17).click();
+
+    await expect(page.getByTestId('review-spot').getByRole('button', { name: 'Why is this needed?' })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('review-spot').getByRole('button', { name: 'Cancel' })).toBeInViewport({ ratio: 1 });
+});
+
+test('the editor stays in view when a Shift-click moves it to a lower line', async ({ yak, page }) => {
+    keepQuestions(yak);
+    await yak.open('review-page/change');
+    await line(page, service, 10).click();
+    await line(page, service, 17).evaluate((row) => row.scrollIntoView({ block: 'end' }));
+
+    await line(page, service, 17).click({ modifiers: ['Shift'] });
+
+    await expect(page.getByTestId('review-spot')).toContainText('Lines 10 to 17');
+    await expect(page.getByTestId('review-spot').getByRole('button', { name: 'Cancel' })).toBeInViewport({ ratio: 1 });
+});
+
 test('the whole pull request and a failing check are asked from their own button, and answered under Questions', async ({ yak, page }) => {
     keepQuestions(yak);
     await yak.open('review-page/change', (props: Props) => {
@@ -146,7 +169,6 @@ test('a source outside of the change opens beside the chosen commits, and a ques
 
     // With every change on screen the page knows that the file is outside of them.
     await page.getByRole('button', { name: 'Show everything' }).click();
-    await page.getByRole('button', { name: 'Back to the changes' }).click();
     await expect(page.getByTestId('review-file')).toHaveCount(8);
     await source.click();
     await line(page, 'app/Models/Owner.php', 50).click();
@@ -174,7 +196,7 @@ test('an answer read at one commit becomes a comment on that commit', async ({ y
 test('an answer about a line that is gone, or that only part of the change counts, becomes a kept comment', async ({ yak, page }) => {
     keepQuestions(yak, [
         question(1, `code:${service}:RIGHT:17`, { quote: 'a line that nobody wrote', question: 'Is it gone?' }),
-        question(2, `code:${service}:LEFT:12`, { quote: 'an old line', question: 'And the old one?' }),
+        question(2, `code:${service}:LEFT:17`, { quote: '        return $this->nextWatering($plant)->isTomorrow();', question: 'And the old one?' }),
     ]);
     yak.answer('GET', `${address}/files`, ({ query }) => ({ json: yak.answers[query.from === undefined ? `${address}/files` : `${address}/range`] }));
     await yak.open('review-page/change');
@@ -194,7 +216,7 @@ test('an answer about a line that is gone, or that only part of the change count
     });
     await expect(page.getByTestId('review-file')).toHaveCount(1);
     await page.getByTestId('review-about-tab-questions').click();
-    expect(await add('And the old one?', 2)).toMatchObject({ place: `code:${service}:LEFT:12`, is_kept: true });
+    expect(await add('And the old one?', 2)).toMatchObject({ place: `code:${service}:LEFT:17`, is_kept: true });
 });
 
 test('a source link to a file outside the changes opens it, with its question under the line', async ({ yak, page }) => {
@@ -212,6 +234,56 @@ test('a source link to a file outside the changes opens it, with its question un
     await expect(page.getByText('This pull request does not change this file.')).toBeVisible();
     await expect(line(page, other, 3)).toBeInViewport();
     await expect(file(page, other).getByTestId('review-question')).toContainText('What is this line?');
+});
+
+test('picking a commit closes a file from outside the changes', async ({ yak, page }) => {
+    const other = 'app/Models/Owner.php';
+    keepQuestions(yak, [question(1, 'all', { answerHtml: `<p><a href="#code:${other}:RIGHT:3">Owner line 3</a></p>` })]);
+    yak.answer('GET', `${address}/files`, ({ query }) => ({ json: yak.answers[query.from === undefined ? `${address}/files` : `${address}/range`] }));
+    await yak.open('review-page/change');
+    await page.getByTestId('review-about-tab-questions').click();
+    await page.getByRole('link', { name: 'Owner line 3' }).click();
+    await expect(file(page, other)).toBeVisible();
+
+    await page.keyboard.press('c');
+    await page.getByRole('menuitemcheckbox', { name: /Show the next watering/ }).or(page.getByRole('menuitem', { name: /Show the next watering/ })).click();
+
+    await expect(file(page, service)).toBeVisible();
+    await expect(file(page, other)).toHaveCount(0);
+});
+
+test('the buttons of the banner close a file from outside the changes, also after new commits', async ({ yak, page }) => {
+    const other = 'app/Models/Owner.php';
+    keepQuestions(yak, [question(1, 'all', { answerHtml: `<p><a href="#code:${other}:RIGHT:3">Owner line 3</a></p>` })]);
+    yak.answer('GET', `${address}/files`, ({ query }) => ({ json: yak.answers[query.from === undefined ? `${address}/files` : `${address}/range`] }));
+    await yak.open('review-page/change', (props: Props) => {
+        props.pull.data.pull.lastReview = { sha: props.pull.data.pull.commits[props.pull.data.pull.commits.length - 2].sha, state: 'changes_requested', at: '2026-02-27T09:30:00Z', url: 'https://github.com/acme/plants-web/pull/41#pullrequestreview-1' };
+    });
+    await page.getByTestId('review-about-tab-questions').click();
+
+    for (const name of ['Show everything', 'Show what changed']) {
+        await page.getByRole('link', { name: 'Owner line 3' }).click();
+        await expect(file(page, other)).toBeVisible();
+        await page.getByTestId('review-before').getByRole('button', { name }).click();
+        await expect(file(page, other)).toHaveCount(0);
+        await expect(file(page, service)).toBeVisible();
+    }
+});
+
+test('another commit after a jump shows its own files', async ({ yak, page }) => {
+    keepQuestions(yak, [question(1, 'code:app/Models/Plant.php:RIGHT:24')]);
+    yak.answer('GET', `${address}/files`, ({ query }) => ({ json: yak.answers[query.from === undefined ? `${address}/files` : `${address}/range`] }));
+    await yak.open('review-page/change');
+    await page.getByTestId('review-about-tab-questions').click();
+    await page.getByTestId('review-questions').getByRole('button', { name: /Plant\.php/ }).click();
+    await expect(line(page, 'app/Models/Plant.php', 24)).toBeInViewport();
+
+    await page.keyboard.press('c');
+    await page.getByRole('menuitemcheckbox', { name: /Show the next watering/ }).or(page.getByRole('menuitem', { name: /Show the next watering/ })).click();
+
+    await expect(page.getByTestId('review-commits')).toContainText('Show the next watering');
+    await expect(file(page, service)).toBeVisible();
+    await expect(page.getByText('This pull request does not change this file.')).toHaveCount(0);
 });
 
 test('a question that Yak looks into says so, and one that failed stays with its reason and asks again', async ({ yak, page }) => {

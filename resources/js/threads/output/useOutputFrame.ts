@@ -5,6 +5,7 @@ import type { PreviewPageState } from '@/threads/panels/preview/previewTroubleRu
 type Pick = { anchor: FrameAnchor; rect: FrameRect };
 type TrackedAnchor = { key: string; anchor: FrameAnchor };
 type PointerReport = { anchor: FrameAnchor | null; x: number; y: number; mode: 'point' | 'note' };
+export type TurnKey = Extract<FrameMessage, { type: 'yak.notes.turn' }>['key'];
 export type CaseAsk = { id: number; step: Record<string, unknown> } | { id: number; expect: string[] };
 
 export type OutputFrame = {
@@ -30,6 +31,8 @@ export type OutputFrame = {
     onCase: (handler: (answer: { id: number; error: string | null }) => void) => () => void;
     onPick: (handler: (pick: Pick) => void) => () => void;
     onKey: (handler: (key: 'n' | 'Escape') => void) => () => void;
+    /** An arrow or Escape that was pressed inside the framed page and that the page has no use for. */
+    onTurnKey: (handler: (key: TurnKey) => void) => () => void;
     onPointer: (handler: (pointer: PointerReport) => void) => () => void;
 };
 
@@ -57,6 +60,7 @@ export function useOutputFrame(frame: HTMLIFrameElement | null, src: string, ori
     const caseHandlers = useRef(new Set<(answer: { id: number; error: string | null }) => void>());
     const pickHandlers = useRef(new Set<(pick: Pick) => void>());
     const keyHandlers = useRef(new Set<(key: 'n' | 'Escape') => void>());
+    const turnKeyHandlers = useRef(new Set<(key: TurnKey) => void>());
     const pointerHandlers = useRef(new Set<(pointer: PointerReport) => void>());
 
     const post = useCallback(
@@ -134,6 +138,9 @@ export function useOutputFrame(frame: HTMLIFrameElement | null, src: string, ori
                     readyRef.current = false;
                     setIsReady(false);
                     setPageState(message.on ? { kind: 'unreachable' } : null);
+                    break;
+                case 'yak.notes.turn':
+                    turnKeyHandlers.current.forEach((handler) => handler(message.key));
                     break;
                 case 'yak.notes.key':
                     keyHandlers.current.forEach((handler) => handler(message.key));
@@ -216,5 +223,11 @@ export function useOutputFrame(frame: HTMLIFrameElement | null, src: string, ori
         return () => void keyHandlers.current.delete(handler);
     }, []);
 
-    return { isReady, startCount, isTyping, location, pageState, scroll, rects, hover, setMode, track, scrollTo, setPointerReports, askCase, onCase, onPick, onKey, onPointer };
+    const onTurnKey = useCallback((handler: (key: TurnKey) => void) => {
+        turnKeyHandlers.current.add(handler);
+
+        return () => void turnKeyHandlers.current.delete(handler);
+    }, []);
+
+    return { isReady, startCount, isTyping, location, pageState, scroll, rects, hover, setMode, track, scrollTo, setPointerReports, askCase, onCase, onPick, onKey, onTurnKey, onPointer };
 }

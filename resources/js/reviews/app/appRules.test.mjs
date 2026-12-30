@@ -4,7 +4,7 @@ import { commandsOf, copySteps, isBusy, isWithoutApp, placeOf, shownCase } from 
 import { nextTask, walkStart, withAnswer } from './caseWalk.ts';
 
 const copy = { state: 'running', step: null, startedAt: null, code: null, reason: null, host: 'h', sha: 'a', hasNewCommits: false, shown: null };
-const state = { isEnabled: true, copies: { head: copy, base: null }, picking: { state: 'ready', error: null, notes: [] }, cases: [], ownRequests: [], video: { state: 'none', step: null } };
+const state = { canRun: true, copies: { head: copy, base: null }, picking: { state: 'ready', error: null, notes: [] }, cases: [], ownRequests: [], video: { state: 'none', step: null } };
 
 test('the page asks often only while something changes by itself', () => {
     assert.equal(isBusy(state), false);
@@ -29,6 +29,7 @@ test('a review opens on its files only when Yak can never run the app', () => {
 
     assert.deepEqual(['no_recipe', 'refused', 'closed', 'start_failed', 'waiting', null].map((code) => isWithoutApp(withCode(code))), [true, true, true, false, false, false]);
     assert.equal(isWithoutApp(null), false);
+    assert.equal(isWithoutApp({ ...state, canRun: false, copies: { head: null, base: null } }), true);
     assert.equal(isWithoutApp({ ...state, copies: { head: null, base: null } }), false);
 });
 

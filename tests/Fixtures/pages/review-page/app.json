@@ -483,7 +483,7 @@
             "questions": []
         },
         "POST /reviews/acme/plants-web/41/app": {
-            "isEnabled": true,
+            "canRun": true,
             "copies": {
                 "head": {
                     "state": "running",
@@ -555,7 +555,7 @@
             }
         },
         "/reviews/acme/plants-web/41/app": {
-            "isEnabled": true,
+            "canRun": true,
             "copies": {
                 "head": {
                     "state": "running",

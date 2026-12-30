@@ -35,7 +35,7 @@ logout.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\Home\HomeController::__invoke
-* @see app/Http/Controllers/Home/HomeController.php:25
+* @see app/Http/Controllers/Home/HomeController.php:21
 * @route '/'
 */
 export const home = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -50,7 +50,7 @@ home.definition = {
 
 /**
 * @see \App\Http\Controllers\Home\HomeController::__invoke
-* @see app/Http/Controllers/Home/HomeController.php:25
+* @see app/Http/Controllers/Home/HomeController.php:21
 * @route '/'
 */
 home.url = (options?: RouteQueryOptions) => {
@@ -59,7 +59,7 @@ home.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Home\HomeController::__invoke
-* @see app/Http/Controllers/Home/HomeController.php:25
+* @see app/Http/Controllers/Home/HomeController.php:21
 * @route '/'
 */
 home.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -69,7 +69,7 @@ home.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Home\HomeController::__invoke
-* @see app/Http/Controllers/Home/HomeController.php:25
+* @see app/Http/Controllers/Home/HomeController.php:21
 * @route '/'
 */
 home.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -122,7 +122,7 @@ install.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 })
 
 /**
-* @see routes/web.php:231
+* @see routes/web.php:232
 * @route '/letmein'
 */
 export const letmein = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -136,7 +136,7 @@ letmein.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:231
+* @see routes/web.php:232
 * @route '/letmein'
 */
 letmein.url = (options?: RouteQueryOptions) => {
@@ -144,7 +144,7 @@ letmein.url = (options?: RouteQueryOptions) => {
 }
 
 /**
-* @see routes/web.php:231
+* @see routes/web.php:232
 * @route '/letmein'
 */
 letmein.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -153,7 +153,7 @@ letmein.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 })
 
 /**
-* @see routes/web.php:231
+* @see routes/web.php:232
 * @route '/letmein'
 */
 letmein.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -889,7 +889,7 @@ prompts.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewListController::reviews
-* @see app/Http/Controllers/Reviews/ReviewListController.php:22
+* @see app/Http/Controllers/Reviews/ReviewListController.php:21
 * @route '/reviews'
 */
 export const reviews = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -904,7 +904,7 @@ reviews.definition = {
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewListController::reviews
-* @see app/Http/Controllers/Reviews/ReviewListController.php:22
+* @see app/Http/Controllers/Reviews/ReviewListController.php:21
 * @route '/reviews'
 */
 reviews.url = (options?: RouteQueryOptions) => {
@@ -913,7 +913,7 @@ reviews.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewListController::reviews
-* @see app/Http/Controllers/Reviews/ReviewListController.php:22
+* @see app/Http/Controllers/Reviews/ReviewListController.php:21
 * @route '/reviews'
 */
 reviews.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -923,7 +923,7 @@ reviews.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewListController::reviews
-* @see app/Http/Controllers/Reviews/ReviewListController.php:22
+* @see app/Http/Controllers/Reviews/ReviewListController.php:21
 * @route '/reviews'
 */
 reviews.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({

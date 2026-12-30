@@ -41,13 +41,16 @@ final class UnsentComments
 
     /**
      * Reads the pending reviews of a person in a job, because GitHub tells nobody when somebody changes one there.
+     *
+     * @param  int|null  $pullRequestId  the one pull request that there is news about; null reads all open ones
      */
-    public static function read(User $user, bool $hasNews = false): void
+    public static function read(User $user, bool $hasNews = false, ?int $pullRequestId = null): void
     {
         $userId = $user->id;
+        $key = "unsent-comments:{$userId}" . ($pullRequestId === null ? '' : ":{$pullRequestId}");
 
-        RemoteRead::read("unsent-comments:{$userId}", $hasNews ? self::FRESH_SECONDS_AFTER_NEWS : self::FRESH_SECONDS, static function () use ($userId): bool {
-            app(self::class)->countAll(User::query()->findOrFail($userId));
+        RemoteRead::read($key, $hasNews ? self::FRESH_SECONDS_AFTER_NEWS : self::FRESH_SECONDS, static function () use ($userId, $pullRequestId): bool {
+            app(self::class)->countAll(User::query()->findOrFail($userId), $pullRequestId);
 
             return true;
         }, RemoteAudience::nobody());
@@ -62,9 +65,10 @@ final class UnsentComments
         return array_column(array_filter(array_merge(...array_column($pull['threads'] ?? [], 'comments')), fn (array $comment): bool => $comment['isPending']), 'id');
     }
 
-    private function countAll(User $user): void
+    private function countAll(User $user, ?int $pullRequestId): void
     {
         $open = ReviewQueue::open($user);
+        $open = $pullRequestId === null ? $open : $open->where('id', $pullRequestId)->values();
         $repositories = Repository::query()->withoutGlobalScopes()->whereIn('slug', $open->pluck('repo')->unique())->get()->keyBy('slug');
         $drafts = ReviewDraft::query()->with('comments')->where('user_id', $user->id)->get()->keyBy(fn (ReviewDraft $draft): string => "{$draft->repository_id}#{$draft->number}");
         $numbers = [];

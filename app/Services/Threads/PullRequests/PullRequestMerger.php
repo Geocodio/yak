@@ -54,6 +54,8 @@ class PullRequestMerger
     /** How many times the merge state is read while GitHub still answers UNKNOWN. */
     private const STATE_READS = 3;
 
+    private const REFRESH_AFTER_SECONDS = 15;
+
     public function __construct(
         private readonly GitHubAsPerson $github,
         private readonly RepositoryMergeSettings $settings,
@@ -93,6 +95,8 @@ class PullRequestMerger
         }
 
         if ($state['mergeStateStatus'] === 'UNKNOWN') {
+            $this->recordMergeState($row, $state['mergeStateStatus']);
+
             return $this->result($row, 'blocked', ['blockers' => [['kind' => 'other', 'label' => self::STILL_WORKING_OUT, 'detail' => 'Try again in a moment.', 'fix' => null]], 'headSha' => $state['headSha']]);
         }
 
@@ -103,6 +107,8 @@ class PullRequestMerger
             $canMergeAnyway = $this->isOnlyYaksOwnBlocker($state);
 
             if ((! $bypass || ! $canBypass) && ! ($force && $canMergeAnyway)) {
+                $this->recordMergeState($row, $state['mergeStateStatus']);
+
                 return $this->result($row, 'blocked', ['blockers' => $blockers, 'canBypass' => $canBypass, 'canMergeAnyway' => $canMergeAnyway, 'bypassRole' => $canBypass ? $this->bypassRole($state['viewerPermission']) : null, 'headSha' => $state['headSha']]);
             }
         }
@@ -138,6 +144,18 @@ class PullRequestMerger
         }
 
         return $this->result($row, 'merged', ['method' => $method, 'branchDeleted' => (bool) ($settings['deletesBranchOnMerge'] ?? false), 'closesThread' => $this->closesThread($row)]);
+    }
+
+    /**
+     * Keeps what GitHub just said about a merge that it stopped, so the page starts from the same facts as the blockers and
+     * sees them clear. The refresh waits a moment: GitHub has only just answered.
+     */
+    private function recordMergeState(ThreadRepository $row, string $status): void
+    {
+        if ($row->exists) {
+            $row->forceFill(['pull_request_mergeable_state' => strtolower($status)])->save();
+            RefreshPullRequestMergeabilityJob::dispatch(Repository::githubNameFor($row->repo), (int) $row->pull_request_number)->delay(self::REFRESH_AFTER_SECONDS);
+        }
     }
 
     private function recordChoice(ThreadRepository $row, ?bool $keepsOpen, ?int $mergedByUserId): void

@@ -8,7 +8,7 @@ use Illuminate\Support\Str;
 
 test('a review of a repository that the person cannot open answers like a missing one', function (string $method, string $name, array $parameters = [], array $payload = []): void {
     Queue::fake();
-    config(['yak.review_app.enabled' => true, 'yak.channels.github.installation_id' => 7]);
+    config(['yak.channels.github.installation_id' => 7]);
     askGitHubWhoOpensRepositories();
     $secret = Repository::factory()->create(['slug' => 'acme/secret']);
     $member = User::factory()->create();

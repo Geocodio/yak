@@ -60,6 +60,11 @@
                 "position": 1
             },
             "mergeAfter": null,
+            "mergeAll": {
+                "isIncluded": false,
+                "mergesAfter": [],
+                "waitsFor": null
+            },
             "mergeableState": null,
             "number": 41,
             "optionalFailures": [],
@@ -152,6 +157,13 @@
                 "number": 41,
                 "reason": "It uses the new upload endpoint.",
                 "repo": "example/api"
+            },
+            "mergeAll": {
+                "isIncluded": false,
+                "mergesAfter": [
+                    "<volatile:int>"
+                ],
+                "waitsFor": null
             },
             "mergeableState": null,
             "number": 12,

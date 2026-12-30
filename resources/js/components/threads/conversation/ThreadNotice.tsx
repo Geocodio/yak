@@ -40,7 +40,7 @@ export function ThreadNotice({ notice, threadId, repo, branch, readonly = false 
     }
 
     if (notice.kind === 'account_invalid' || notice.kind === 'account_expired' || notice.kind === 'credential_exposure' || notice.kind === 'push_failed' || notice.kind === 'sandbox_deleted') {
-        return <AccountProblemCard notice={notice} />;
+        return <AccountProblemCard notice={notice} threadId={threadId} readonly={readonly} />;
     }
 
     if (notice.kind === 'usage_limit') {

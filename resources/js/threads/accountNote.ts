@@ -1,9 +1,9 @@
 import type { ThreadEnvironment } from '@/types/thread-changes';
 
-/** The note under the Account row: how the account is set up, or whose it is once several people use the thread. */
-export function accountNote(account: NonNullable<ThreadEnvironment['account']>): string {
+/** The note under the account: whose it is, once several people use the thread. */
+export function accountNote(account: NonNullable<ThreadEnvironment['account']>): string | null {
     if (!account.isShared) {
-        return 'Setup token. Fixed for this thread.';
+        return null;
     }
 
     if (account.isYours) {

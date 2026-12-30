@@ -636,7 +636,6 @@ return [
     */
 
     'review_app' => [
-        'enabled' => (bool) env('YAK_REVIEW_APP_ENABLED', false),
         'running_cap' => (int) env('YAK_REVIEW_APP_RUNNING_CAP', 6),
         'per_person_cap' => (int) env('YAK_REVIEW_APP_PER_PERSON_CAP', 2),
         'idle_minutes' => (int) env('YAK_REVIEW_APP_IDLE_MINUTES', 15),

@@ -65,7 +65,7 @@ const failed = (code: string, reason: string | null = null) => (state: Props): v
 };
 const nextPoll = (page: Page) => page.clock.runFor(2_500);
 
-test('without running copies the page has no App, records no video and asks for nothing', async ({ yak, page }) => {
+test('a repository that Yak does not work on has no App, records no video and asks for nothing', async ({ yak, page }) => {
     await yak.open('review-page/change', (props: Props) => {
         props.video = null;
     });
@@ -76,6 +76,21 @@ test('without running copies the page has no App, records no video and asks for 
     }
     await page.clock.runFor(60_000);
     expect(yak.sent.filter(({ path }) => path.startsWith(`${address}/app`) || path === `${address}/video`)).toEqual([]);
+});
+
+test('where previews are not set up the page opens on the files, and the App tab says why there is no app', async ({ yak, page }) => {
+    await openReview(yak, (state) => {
+        state.canRun = false;
+        state.copies = { head: null, base: null };
+        state.cases = [];
+    }, (props) => {
+        props.video = null;
+    });
+
+    await expect(page.getByTestId('review-file')).not.toHaveCount(0);
+    await expect(page.getByTestId('review-tab-video')).toHaveCount(0);
+    await page.getByTestId('review-tab-app').click();
+    await expect(page.getByTestId('review-cannot-run')).toContainText('Yak cannot run the app');
 });
 
 test('a review opens on the app, and a case brings the person to its place', async ({ yak, page }) => {

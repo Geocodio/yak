@@ -21,6 +21,7 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\AccountConcurrency;
+use App\Services\ClaudeAccounts\ThreadAccountSwitch;
 use App\Services\Sandboxes\LostServers;
 use App\Services\Sandboxes\SandboxPlacement;
 use App\Services\Threads\PublicRepos\RepositoryMix;
@@ -42,7 +43,9 @@ use Illuminate\Support\Str;
  * The one notice shown above the composer: a block on the thread's account or
  * sandbox, a guard stop, or a restore in progress. Null when nothing needs saying.
  *
- * @phpstan-type Notice array{kind: 'account_invalid'|'account_expired'|'usage_limit'|'waiting_for_account'|'waiting_for_sandbox'|'waiting_for_repository'|'repository_setup_failed'|'repository_became_public'|'credential_exposure'|'restore_failed'|'server_unreachable'|'guard_turns'|'guard_time'|'restoring'|'moved'|'push_failed'|'sandbox_deleted'|'publish_held'|'work_rescued', title: string, body: string, resetsAt: ?string, isOwnerOfAccount: bool, canContinue: bool, accountSettingsUrl: ?string, startOnOwnAccountUrl: ?string, repositoryUrl?: ?string, rescueCompareUrl?: ?string, canContinueAfterSetup?: bool, failedSetupRunUrl?: ?string, canPublish?: bool, server?: array{name: string, lostAt: string, savedAt: ?string, holdsOnlyCopy: bool, onlyOwner: ?string}, repo?: ?string, branch?: ?string, threadId?: ?string, threadTitle?: ?string, restoreSteps: list<array{key: string, label: string, detail: string, status: 'pending'|'running'|'done'|'failed', error: ?string, durationSeconds: ?float, outputTail: list<string>, exitCode: ?int}>, waiting: ?array{position: ?int, turnsRunning: int, turnsLimit: int, accountName: string, slots: list<array{state: 'running'|'paused', idleMinutes: ?int, isMine: bool, isThis: bool, isOfOwner: bool, threadId: ?string, title: ?string, runningSeconds: ?int}>, ownSlotsUsed: ?int, ownSlotsCap: ?int, stoppableThreadId: ?string, awakeCap: int, idleGraceMinutes: int, reason: 'person_share'|'global_cap'|'memory_floor'|null}}
+ * @phpstan-import-type AccountOption from ThreadAccountSwitch
+ *
+ * @phpstan-type Notice array{accountSwitch?: array{suggestedId: ?int, options: list<AccountOption>}, kind: 'account_invalid'|'account_expired'|'usage_limit'|'waiting_for_account'|'waiting_for_sandbox'|'waiting_for_repository'|'repository_setup_failed'|'repository_became_public'|'credential_exposure'|'restore_failed'|'server_unreachable'|'guard_turns'|'guard_time'|'restoring'|'moved'|'push_failed'|'sandbox_deleted'|'publish_held'|'work_rescued', title: string, body: string, resetsAt: ?string, isOwnerOfAccount: bool, canContinue: bool, accountSettingsUrl: ?string, startOnOwnAccountUrl: ?string, repositoryUrl?: ?string, rescueCompareUrl?: ?string, canContinueAfterSetup?: bool, failedSetupRunUrl?: ?string, canPublish?: bool, server?: array{name: string, lostAt: string, savedAt: ?string, holdsOnlyCopy: bool, onlyOwner: ?string}, repo?: ?string, branch?: ?string, threadId?: ?string, threadTitle?: ?string, restoreSteps: list<array{key: string, label: string, detail: string, status: 'pending'|'running'|'done'|'failed', error: ?string, durationSeconds: ?float, outputTail: list<string>, exitCode: ?int}>, waiting: ?array{position: ?int, turnsRunning: int, turnsLimit: int, accountName: string, slots: list<array{state: 'running'|'paused', idleMinutes: ?int, isMine: bool, isThis: bool, isOfOwner: bool, threadId: ?string, title: ?string, runningSeconds: ?int}>, ownSlotsUsed: ?int, ownSlotsCap: ?int, stoppableThreadId: ?string, awakeCap: int, idleGraceMinutes: int, reason: 'person_share'|'global_cap'|'memory_floor'|null}}
  */
 final class ThreadNoticeData
 {
@@ -94,8 +97,8 @@ final class ThreadNoticeData
 
         if ($thread->blocked_reason !== null) {
             [$title, $body] = match ($thread->blocked_reason) {
-                ThreadBlockReason::AccountInvalid, ThreadBlockReason::AccountExpired => self::accountProblem($thread->blocked_reason, $accountName, $isOwnerOfAccount, $ownerFirstName),
-                ThreadBlockReason::UsageLimit => ['Usage limit reached', "{$sentenceAccountName} has used its Claude limit for now. Messages you send now start when the limit resets." . self::fallbackSentence($thread, $viewer)],
+                ThreadBlockReason::AccountInvalid, ThreadBlockReason::AccountExpired => self::accountProblem($thread->blocked_reason, $accountName, $isOwnerOfAccount, $ownerFirstName, ThreadAccountSwitch::isPossible($thread, $viewer)),
+                ThreadBlockReason::UsageLimit => ['Usage limit reached', "{$sentenceAccountName} has used its Claude limit for now. Messages you send now start when the limit resets."],
                 ThreadBlockReason::WaitingForAccount => ['Waiting for the account', "{$sentenceAccountName} is running its maximum number of turns. " . self::queuePositionSentence($thread) . 'Yak starts this one as soon as a slot frees up. Your message is saved and nothing needs doing.'],
                 ThreadBlockReason::WaitingForSandbox => ['Waiting for a free sandbox', self::allInUseSentence($thread) . ' Yak stops a paused one after ' . (int) config('yak.threads.eviction_grace_minutes') . ' idle minutes and starts this one soon. Your message is saved and nothing needs doing.'],
                 ThreadBlockReason::WaitingForRepository, ThreadBlockReason::RepositorySetupFailed => ['Waiting for repository setup', RepositorySetupProgress::waitingNotice(Repository::query()->where('slug', $thread->repo)->first(), $thread->repo)],
@@ -108,6 +111,12 @@ final class ThreadNoticeData
             };
 
             $notice = self::notice($thread->blocked_reason->value, $title, $body, $isOwnerOfAccount, false, $steps, $thread->blocked_reason === ThreadBlockReason::UsageLimit ? self::usageResetsAt($thread) : null, self::waiting($thread, $viewer, $accountName));
+
+            if ($viewer !== null && in_array($thread->blocked_reason, [ThreadBlockReason::UsageLimit, ThreadBlockReason::AccountInvalid, ThreadBlockReason::AccountExpired], true) && ThreadAccountSwitch::isPossible($thread, $viewer)) {
+                $options = app(ThreadAccountSwitch::class)->options($thread, $viewer);
+                $notice['accountSwitch'] = ['suggestedId' => ThreadAccountSwitch::suggestedId($options), 'options' => $options];
+            }
+
             $isRepositoryBlock = in_array($thread->blocked_reason, [ThreadBlockReason::WaitingForRepository, ThreadBlockReason::RepositorySetupFailed], true);
 
             if ($thread->blocked_reason === ThreadBlockReason::ServerUnreachable) {
@@ -319,7 +328,7 @@ final class ThreadNoticeData
     /**
      * @return array{0: string, 1: string}
      */
-    private static function accountProblem(ThreadBlockReason $reason, string $accountName, bool $isOwnerOfAccount, string $ownerFirstName): array
+    private static function accountProblem(ThreadBlockReason $reason, string $accountName, bool $isOwnerOfAccount, string $ownerFirstName, bool $canSwitch): array
     {
         $verb = $reason === ThreadBlockReason::AccountExpired ? 'has expired' : 'was rejected by Claude';
 
@@ -334,7 +343,7 @@ final class ThreadNoticeData
 
         return [
             "{$owner}'s token " . ($reason === ThreadBlockReason::AccountExpired ? 'has expired' : 'stopped working'),
-            ucfirst($accountName) . ", the account this thread runs on, {$verb}. Only {$owner} can replace it, and Yak already told them. This thread continues once they do. To keep going now, start a new thread on your own account.",
+            ucfirst($accountName) . ", the account this thread runs on, {$verb}. Only {$owner} can replace it, and Yak already told them. This thread continues once they do. To keep going now, " . ($canSwitch ? 'switch this thread to another account.' : 'start a new thread on your own account.'),
         ];
     }
 
@@ -585,14 +594,6 @@ final class ThreadNoticeData
         }
 
         return Str::plural('minute', $minutes, true);
-    }
-
-    /** Names the fallback account while it covers the one of the thread, to a person who can start a thread on it. */
-    private static function fallbackSentence(Thread $thread, ?User $viewer): string
-    {
-        $cover = $thread->claudeAccount?->standIn();
-
-        return $cover !== null && $cover->is_fallback && $cover->isVisibleTo($viewer) && ! $cover->is($thread->claudeAccount) ? " A new thread can start now on {$cover->name}." : '';
     }
 
     private static function usageResetsAt(Thread $thread): ?string
