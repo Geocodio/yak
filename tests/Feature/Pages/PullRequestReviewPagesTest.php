@@ -6,6 +6,8 @@ use App\Models\Artifact;
 use App\Models\PrReview;
 use App\Models\PrReviewFinding;
 use App\Models\Repository;
+use App\Models\ReviewCaseSet;
+use App\Models\ReviewCopy;
 use App\Models\User;
 use App\Models\VideoMetric;
 use App\Models\YakTask;
@@ -15,7 +17,7 @@ use Tests\Support\SavedPage;
 
 /*
  * The review page of one pull request, saved for the page tests in tests/Pages/review-page: a teammate's, with a finding of
- * Yak, a Linear issue and a video, and the person's own. UPDATE_PAGE_FIXTURES=1 saves them again.
+ * Yak, a Linear issue and a video, the same one with a running copy of the app, and the person's own. UPDATE_PAGE_FIXTURES=1 saves them again.
  */
 const PLANTS_HEAD = 'c3f0a1b2c3d4e5f60718293a4b5c6d7e8f901234';
 const PLANTS_SECOND = 'b2e0a1b2c3d4e5f60718293a4b5c6d7e8f901234';
@@ -123,6 +125,26 @@ it('saves the review of a pull request of somebody else', function (): void {
     collect(reviewPageAnswers($url))->each(fn (string $address) => $this->getJson($address)->assertOk());
 
     SavedPage::matches('review-page/change', $this->get($url), reviewPageAnswers($url));
+});
+
+it('saves the review with a running copy of the app', function (): void {
+    config(['yak.review_app.enabled' => true]);
+    $repository = Repository::query()->where('slug', 'acme/plants-web')->sole();
+    $set = ReviewCaseSet::factory()->for($repository)->ready([
+        ['name' => 'A plant that needs water', 'kind' => 'page', 'page' => '/plants/1', 'reason' => 'The issue asks for a switch on this page.', 'source' => ['place' => 'issue:PLANT-12:5', 'quote' => 'with a switch for each plant'], 'setup' => 'php artisan plants:make --due=tomorrow', 'expect' => ['Remind me'], 'stand_ins' => ['The mail server']],
+        ['name' => 'The daily command', 'kind' => 'command', 'command' => 'php artisan plants:send-reminders', 'reason' => 'It sends the reminders.', 'setup' => ''],
+    ], ['The time of 18:00 is not checked.'])->create(['pr_number' => 41, 'head_sha' => PLANTS_HEAD]);
+    ReviewCopy::factory()->running()->for($repository)->create([
+        'pr_number' => 41, 'review_user_id' => $this->jane->id, 'hostname' => 't-plants.yak.example.com', 'current_commit_sha' => PLANTS_HEAD,
+        'review_state' => ['latest_sha' => PLANTS_HEAD, 'base_sha' => PLANTS_FIRST],
+    ]);
+    $url = route('reviews.show', ['acme/plants-web', 41], absolute: false);
+    $this->get($url)->assertOk();
+    $this->get($url)->assertOk();
+    collect(reviewPageAnswers($url))->each(fn (string $address) => $this->getJson($address)->assertOk());
+
+    // The page opens the copy with a POST that answers like this read. The frame of the app shows something harmless.
+    SavedPage::matches('review-page/app', $this->get($url), [...reviewPageAnswers($url), "POST {$url}/app" => "{$url}/app?side=head", "{$url}/app" => "{$url}/app?side=head", "{$url}/app/frame" => "{$url}/questions"]);
 });
 
 it('saves the review of the own pull request, in a repository where another person must approve', function (): void {

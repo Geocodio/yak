@@ -3,6 +3,8 @@ import views from './views'
 import images from './images'
 import comments from './comments'
 import questions from './questions'
+import app from './app'
+import video from './video'
 /**
 * @see \App\Http\Controllers\Reviews\ReviewListController::sync
 * @see app/Http/Controllers/Reviews/ReviewListController.php:37
@@ -39,7 +41,7 @@ sync.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewController::show
-* @see app/Http/Controllers/Reviews/ReviewController.php:26
+* @see app/Http/Controllers/Reviews/ReviewController.php:27
 * @route '/reviews/{repoSlug}/{number}'
 */
 export const show = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -54,7 +56,7 @@ show.definition = {
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewController::show
-* @see app/Http/Controllers/Reviews/ReviewController.php:26
+* @see app/Http/Controllers/Reviews/ReviewController.php:27
 * @route '/reviews/{repoSlug}/{number}'
 */
 show.url = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions) => {
@@ -80,7 +82,7 @@ show.url = (args: { repoSlug: string | number, number: string | number } | [repo
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewController::show
-* @see app/Http/Controllers/Reviews/ReviewController.php:26
+* @see app/Http/Controllers/Reviews/ReviewController.php:27
 * @route '/reviews/{repoSlug}/{number}'
 */
 show.get = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -90,7 +92,7 @@ show.get = (args: { repoSlug: string | number, number: string | number } | [repo
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewController::show
-* @see app/Http/Controllers/Reviews/ReviewController.php:26
+* @see app/Http/Controllers/Reviews/ReviewController.php:27
 * @route '/reviews/{repoSlug}/{number}'
 */
 show.head = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -717,6 +719,8 @@ const reviews = {
     selfReview: Object.assign(selfReview, selfReview),
     fixes: Object.assign(fixes, fixes),
     questions: Object.assign(questions, questions),
+    app: Object.assign(app, app),
+    video: Object.assign(video, video),
 }
 
 export default reviews

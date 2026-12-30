@@ -161,6 +161,13 @@ class PreviewAccess
 
     private function mayEnterDeployment(string $host, User $user): bool
     {
+        $ownerId = $this->deploymentIdentity($host)?->review_user_id;
+
+        // The copy of a reviewer is open to that person only.
+        if ($ownerId !== null && $ownerId !== $user->id) {
+            return false;
+        }
+
         $thread = $this->threadForDeployment($host);
 
         if ($thread !== null) {

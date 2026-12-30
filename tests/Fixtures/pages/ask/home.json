@@ -205,7 +205,7 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -255,7 +255,9 @@
                     "defaultModel": "sonnet",
                     "defaultEffort": null,
                     "usable": true,
-                    "status": "active"
+                    "status": "active",
+                    "fiveHour": null,
+                    "weekly": null
                 },
                 {
                     "id": 1,
@@ -268,7 +270,9 @@
                     "defaultModel": "sonnet",
                     "defaultEffort": null,
                     "usable": true,
-                    "status": "active"
+                    "status": "active",
+                    "fiveHour": null,
+                    "weekly": null
                 }
             ],
             "defaultsByRepo": {

@@ -132,7 +132,7 @@ it('keeps an approval that GitHub dismissed, so new commits do not bring the pul
     expect(PullRequest::query()->sole()->isWaitingFor('robin', 'yak'))->toBeFalse();
 });
 
-it('keeps an approval as it was when a comment follows it', function (string $approval): void {
+it('keeps an approval when a comment on a later commit follows it, and counts new commits from that comment', function (string $approval): void {
     $review = fn (string $state, string $sha): array => ['state' => $state, 'author' => ['login' => 'robin'], 'commit' => ['oid' => $sha], 'submittedAt' => null];
     answerWithPullRequestNode(githubPullRequestNode(['headRefOid' => 'first', 'reviewRequests' => ['nodes' => []], 'reviews' => ['nodes' => [$review('APPROVED', 'first')]]]));
     app(PullRequestSync::class)->sync($this->repository, 7);
@@ -141,7 +141,7 @@ it('keeps an approval as it was when a comment follows it', function (string $ap
         answerWithPullRequestNode(githubPullRequestNode(['headRefOid' => 'next', 'reviewRequests' => ['nodes' => []], 'reviews' => ['nodes' => [$review($state, 'first'), $review('COMMENTED', 'next')]]]));
         app(PullRequestSync::class)->sync($this->repository, 7);
 
-        expect(PullRequest::query()->sole()->reviewOf('robin'))->toMatchArray(['state' => 'approved', 'commitSha' => 'first', 'dismissed' => $state === 'DISMISSED'])
+        expect(PullRequest::query()->sole()->reviewOf('robin'))->toMatchArray(['state' => 'approved', 'commitSha' => 'next', 'dismissed' => $state === 'DISMISSED'])
             ->and(PullRequest::query()->sole()->hasNewCommitsSince('robin'))->toBeFalse();
     }
 })->with(['APPROVED', 'DISMISSED']);
@@ -155,7 +155,7 @@ it('keeps the commit count of an approval when a comment on the approved commit 
     app(PullRequestSync::class)->sync($this->repository, 7);
 
     expect($approved)->not->toBeNull()
-        ->and(PullRequest::query()->sole()->reviewOf('robin')['commented'])->toBe(['commitSha' => 'first', 'commits' => $approved]);
+        ->and(PullRequest::query()->sole()->reviewOf('robin'))->toMatchArray(['commitSha' => 'first', 'commits' => $approved]);
 });
 
 it('keeps the pull requests of a deactivated repository fresh', function (): void {

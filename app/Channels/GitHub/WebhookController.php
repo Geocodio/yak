@@ -53,6 +53,8 @@ use App\Services\PullRequestDescription\OwnedPullRequest;
 use App\Services\Repositories\RepositoryVisibility;
 use App\Services\RepositoryConfig;
 use App\Services\RepositoryConfigCheck;
+use App\Services\Reviews\App\ReviewCasePicking;
+use App\Services\Reviews\App\ReviewCopies;
 use App\Services\TaskLogger;
 use App\Services\Threads\PullRequests\ArmedMerges;
 use App\Services\Threads\PullRequests\CiCheckDetails;
@@ -343,6 +345,10 @@ class WebhookController extends Controller
 
         if ($action === 'reopened') {
             app(ThreadPullRequestSync::class)->recordReopened((string) $request->input('pull_request.html_url', ''));
+        }
+
+        if (in_array($action, ['closed', 'synchronize'], true)) {
+            $this->updateReviewCopies($request, $action);
         }
 
         if ($action === 'closed') {
@@ -1255,6 +1261,27 @@ class WebhookController extends Controller
         } catch (\Throwable $exception) {
             Log::warning('Dispatching the description sync failed', ['error' => $exception->getMessage()]);
         }
+    }
+
+    /** New commits get new cases and a notice in the copies of the reviewers; the end of a pull request removes both. */
+    private function updateReviewCopies(Request $request, string $action): void
+    {
+        $repository = $this->resolveRepositoryFromPayload($request);
+        $number = (int) $request->input('pull_request.number');
+
+        if ($repository === null || $number === 0) {
+            return;
+        }
+
+        if ($action === 'closed') {
+            app(ReviewCopies::class)->removeForPullRequest($repository, $number);
+
+            return;
+        }
+
+        $headSha = (string) $request->input('pull_request.head.sha');
+        app(ReviewCopies::class)->recordNewCommits($repository, $number, $headSha);
+        app(ReviewCasePicking::class)->request($repository, $number, pushedSha: $headSha);
     }
 
     private function maybeDispatchConfigCheck(Request $request, string $action): void

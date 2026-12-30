@@ -9,6 +9,8 @@ export type Questions = Omit<ReviewQuestions, 'ask'> & {
     ask: (spot: ReviewSpot, question: string) => void;
     /** Where the words of a question are now. */
     standing: (spot: ReviewSpot) => Standing;
+    /** The commit that GitHub counts the line of a place in now; null when it can take no comment there. */
+    commitOfLine: (spot: ReviewSpot) => string | null;
     /** The places that show an answer under their line. */
     shownPlaces: string[];
 };

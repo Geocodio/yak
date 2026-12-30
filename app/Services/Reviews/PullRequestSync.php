@@ -178,10 +178,11 @@ class PullRequestSync
 
     /**
      * Each person's latest word. A comment never replaces an approval or a change request, and a dismissed approval is
-     * remembered as one, so new commits alone do not bring the pull request back.
+     * remembered as one, so new commits alone do not bring the pull request back. `commitSha` is the last commit the
+     * person said something about; `approvedSha` names the commit they approved when a comment followed.
      *
      * @param  list<array<string, mixed>>  $nodes  oldest first
-     * @return array<string, array{state: string, commitSha: string|null, commits: int|null, dismissed: bool, name: string, commented?: array{commitSha: string|null, commits: int|null}}>
+     * @return array<string, array{state: string, commitSha: string|null, commits: int|null, dismissed: bool, name: string, approvedSha?: string|null}>
      */
     private function reviews(PullRequest $pullRequest, array $nodes, string $headSha, int $commits): array
     {
@@ -199,42 +200,29 @@ class PullRequestSync
             $stored = $pullRequest->reviewOf($login);
             $sha = data_get($node, 'commit.oid');
             $isDismissed = $state === 'dismissed';
+            $approvedSha = null;
 
             if ($isDismissed) {
-                $state = $stored !== null && $stored['state'] === 'approved' && $stored['commitSha'] === $sha ? 'approved' : 'dismissed';
-            } elseif ($state === 'commented' && ($before['state'] ?? null) === 'approved') {
-                // The approval stays as it was: a later dismissal is matched to it by its commit. What the person
-                // saw since then counts for "new commits".
-                $seen = $sha === $before['commitSha'] ? $before : ($stored['commented'] ?? null);
-                $reviews[$login] = self::review('approved', $before['commitSha'], $before['commits'], $before['dismissed'], $before['name'], ['commitSha' => $sha, 'commits' => $sha === $headSha ? $commits : ($seen !== null && $seen['commitSha'] === $sha ? $seen['commits'] : null)]);
-
-                continue;
-            } elseif ($state === 'commented' && ($before['state'] ?? null) === 'changes_requested') {
+                $state = $stored !== null && $stored['state'] === 'approved' && ($stored['approvedSha'] ?? $stored['commitSha']) === $sha ? 'approved' : 'dismissed';
+            } elseif ($state === 'commented' && in_array($before['state'] ?? null, ['approved', 'changes_requested'], true)) {
                 $state = $before['state'];
+                $isDismissed = $before['dismissed'];
+                // GitHub names the commit of the approval when it dismisses it later.
+                $approvedSha = $state === 'approved' ? ($before['approvedSha'] ?? $before['commitSha']) : null;
             }
 
-            $reviews[$login] = self::review(
-                $state,
-                $sha,
+            $reviews[$login] = [
+                'state' => $state,
+                'commitSha' => $sha,
                 // How many commits there were then, known only when Yak saw the review while its commit was the head.
-                $sha === $headSha ? $commits : ($stored !== null && $stored['commitSha'] === $sha ? $stored['commits'] : null),
-                $isDismissed,
-                (string) (data_get($node, 'author.name') ?: data_get($node, 'author.login')),
-            );
+                'commits' => $sha === $headSha ? $commits : ($stored !== null && $stored['commitSha'] === $sha ? $stored['commits'] : null),
+                'dismissed' => $isDismissed,
+                'name' => (string) (data_get($node, 'author.name') ?: data_get($node, 'author.login')),
+                'approvedSha' => $approvedSha,
+            ];
         }
 
         return $reviews;
-    }
-
-    /**
-     * @param  array{commitSha: string|null, commits: int|null}|null  $commented  a comment on a later commit than an approval
-     * @return array{state: string, commitSha: string|null, commits: int|null, dismissed: bool, name: string, commented?: array{commitSha: string|null, commits: int|null}}
-     */
-    private static function review(string $state, ?string $commitSha, ?int $commits, bool $isDismissed, string $name, ?array $commented = null): array
-    {
-        $review = ['state' => $state, 'commitSha' => $commitSha, 'commits' => $commits, 'dismissed' => $isDismissed, 'name' => $name];
-
-        return $commented === null ? $review : [...$review, 'commented' => $commented];
     }
 
     /**

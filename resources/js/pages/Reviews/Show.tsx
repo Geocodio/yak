@@ -17,6 +17,10 @@ import { connect } from '@/routes/settings/github';
 import { pollWhileVisible } from '@/threads/realtime/pollWhileVisible';
 import type { ReviewDraft, ReviewPageProps, ReviewedPull } from '@/types/review-page';
 import type { SharedProps } from '@/types/shared';
+import { isWithoutApp } from '@/reviews/app/appRules';
+import { ReviewAppPanel } from '@/reviews/app/ReviewAppPanel';
+import { ReviewVideoPanel } from '@/reviews/app/ReviewVideoPanel';
+import { useReviewApp } from '@/reviews/app/useReviewApp';
 import { AboutPane, TextSkeleton, useAboutTabs } from '@/reviews/AboutPane';
 import { NextStep, SentView, type SentReview } from '@/reviews/AfterReview';
 import { FilesPane } from '@/reviews/FilesPane';
@@ -25,7 +29,7 @@ import { parsePlace } from '@/reviews/place';
 import { sinceReview, type Range } from '@/reviews/ranges';
 import { AskWhole } from '@/reviews/questions/AskWhole';
 import { isAtItsLine, QuestionsProvider, type Questions } from '@/reviews/questions/context';
-import { codeStanding, textStanding, type Standing } from '@/reviews/questions/places';
+import { codeStanding, commitOfLine, textStanding, type Standing } from '@/reviews/questions/places';
 import type { ReviewSpot } from '@/reviews/questions/types';
 import { useReviewQuestions } from '@/reviews/questions/useReviewQuestions';
 import { ReviewProvider, firstName, type Review, type ShownText, type Spot } from '@/reviews/ReviewContext';
@@ -51,25 +55,32 @@ function Banner({ icon, tone, children, action, testId }: { icon: ReactNode; ton
 
 const REVIEWED = { approved: 'You approved this', changes_requested: 'You asked for changes', commented: 'You commented', dismissed: 'You reviewed this' } as const;
 
+function readTexts(key: string): Map<string, string> {
+    try {
+        return new Map(Object.entries(JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, string>));
+    } catch {
+        return new Map();
+    }
+}
+
 /** What the person wrote at a line and did not add yet. It outlives a closed editor and a reload. */
 function useTexts(key: string): Review['texts'] {
-    const [texts] = useState(() => {
-        try {
-            return new Map(Object.entries(JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, string>));
-        } catch {
-            return new Map<string, string>();
-        }
-    });
+    const [texts] = useState(() => readTexts(key));
 
     return useMemo(() => ({
         get: (place) => texts.get(place),
         set: (place, text) => {
-            if (text.trim() === '') {
-                texts.delete(place);
-            } else {
-                texts.set(place, text);
+            // Another tab of this review keeps its texts here too.
+            const all = readTexts(key);
+
+            for (const known of [texts, all]) {
+                if (text.trim() === '') {
+                    known.delete(place);
+                } else {
+                    known.set(place, text);
+                }
             }
-            keep(key, texts.size === 0 ? null : JSON.stringify(Object.fromEntries(texts)));
+            keep(key, all.size === 0 ? null : JSON.stringify(Object.fromEntries(all)));
         },
     }), [key, texts]);
 }
@@ -77,11 +88,12 @@ function useTexts(key: string): Review['texts'] {
 type Tab = 'about' | RightTab;
 
 function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: ReviewPageProps; userId: number }) {
-    const { repository, number, issues, yakReview, video, reviewers, next, threadUrl, actionRuns } = page;
+    const { repository, number, issues, yakReview, video, hasRunningCopy, reviewers, next, threadUrl, actionRuns } = page;
     const isPhone = !useMediaQuery('(min-width: 56.25rem)');
     const isOnline = useIsOnline();
     const address = useMemo(() => ({ repoSlug: repository.slug, number }), [repository.slug, number]);
     const storageKey = reviewKey(userId, address);
+    // Before the draft, which sends what waits in the browser as soon as the page opens.
     const draft = useReviewDraft({ address, userId, server: page.draft, isOnline });
     const texts = useTexts(`${storageKey}:texts`);
     const [message, setMessage] = useReviewMessage(`${storageKey}:message`);
@@ -99,7 +111,11 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
     const range = useMemo<Range>(() => chosenRange ?? since ?? { kind: 'all' }, [chosenRange, since]);
     const shown = useReviewFiles(address, { headSha, baseBranch: pull.baseBranch }, range);
 
-    const [tab, setTab] = useState<Tab>(isPhone ? 'about' : 'files');
+    const app = useReviewApp({ repoSlug: repository.slug, number, userId, isOn: hasRunningCopy });
+    // Null until the person picks a tab: the page opens on the app, and on the files once Yak knows that there is no app.
+    const [pickedTab, setTab] = useState<Tab | null>(isPhone ? 'about' : hasRunningCopy ? null : 'files');
+    const openingTab: RightTab = hasRunningCopy && !isWithoutApp(app.state) ? 'app' : 'files';
+    const tab = pickedTab ?? openingTab;
     const [aboutTab, setAboutTab] = useState<string | null>(null);
     const [full, setFull] = useState<'about' | 'files' | null>(null);
     const [spot, setSpot] = useState<Spot | null>(null);
@@ -140,14 +156,18 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
     }, []);
 
     const shownFiles = shown.files;
+    const pullFiles = shown.all;
+    // After a force push every change shows, whatever range the person picked.
+    const shownRange = shown.isRewritten ? ALL : range;
     const showCode = useCallback((path: string, line: number | null) => {
-        if (shownFiles !== null && !shownFiles.some((file) => file.path === path)) {
-            changeRange({ kind: 'all' });
+        // A file outside of the pull request opens on its own, and the range stays.
+        if (shownFiles?.some((file) => file.path === path) === false && pullFiles?.some((file) => file.path === path) !== false) {
+            changeRange(ALL);
         }
         setFull((now) => (now === 'about' ? null : now));
         setTab('files');
         setTarget((now) => ({ path, line, key: (now?.key ?? 0) + 1 }));
-    }, [shownFiles, changeRange]);
+    }, [shownFiles, pullFiles, changeRange]);
     const showPlace = useCallback((place: string) => {
         const parsed = parsePlace(place);
 
@@ -165,8 +185,13 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
         } else if (parsed.kind === 'video') {
             setFull(null);
             setTab('video');
+        } else if (parsed.kind === 'app' && hasRunningCopy) {
+            setFull(null);
+            setSpot(null);
+            setShownText((now) => ({ place, key: (now?.key ?? 0) + 1 }));
+            setTab('app');
         }
-    }, [showCode, isPhone]);
+    }, [showCode, isPhone, hasRunningCopy]);
 
     // Everything the person wrote goes to the server first, so the review holds it.
     useEffect(() => {
@@ -275,25 +300,20 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
         return () => document.removeEventListener('keydown', leave);
     }, [canLeave, spot]);
 
-    const review = useMemo<Review>(() => ({ address, pull, headSha, draft, isPhone, areCommentsShown, spot, openSpot, closeSpot, texts, showCode, showPlace, shownText }), [address, pull, headSha, draft, isPhone, areCommentsShown, spot, openSpot, closeSpot, texts, showCode, showPlace, shownText]);
+    const review = useMemo<Review>(() => ({ address, pull, headSha, draft, isPhone, areCommentsShown, hasApp: hasRunningCopy, spot, openSpot, closeSpot, texts, showCode, showPlace, shownText }), [address, pull, headSha, draft, isPhone, areCommentsShown, hasRunningCopy, spot, openSpot, closeSpot, texts, showCode, showPlace, shownText]);
     const issueItems = issues.items;
     const standing = useCallback((at: ReviewSpot): Standing => {
         const place = parsePlace(at.place);
         const quote = at.quote ?? null;
 
         if (place.kind === 'code') {
-            // Only these lines carry the numbers of the pull request: not those of one commit, nor of an older old side.
-            if (range.kind !== 'all' && !(range.kind === 'since' && place.side === 'new')) {
-                return 'unknown';
-            }
-
             const file = shownFiles?.find(({ path }) => path === place.path);
 
             if (shownFiles === null) {
                 return 'unknown';
             }
 
-            return file === undefined ? (range.kind === 'all' ? 'outside' : 'unknown') : codeStanding(file.patch, place.side, place.line, quote, range.kind === 'all');
+            return file === undefined ? (shownRange.kind === 'all' ? 'outside' : 'unknown') : codeStanding(file.patch, place.side, place.line, quote, shownRange.kind === 'all');
         }
 
         if (place.kind !== 'pr' && place.kind !== 'issue') {
@@ -309,15 +329,14 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
         const text = new DOMParser().parseFromString(html, 'text/html').body;
 
         return textStanding(text.querySelector(`[data-line="${place.line}"]`)?.textContent ?? null, text.textContent ?? '', quote);
-    }, [shownFiles, range.kind, pull.bodyHtml, issueItems]);
+    }, [shownFiles, shownRange.kind, pull.bodyHtml, issueItems]);
 
     const sendQuestion = asked.ask;
     const askAt = useCallback((at: ReviewSpot, question: string) => {
         sendQuestion(at, question);
-        const { kind } = parsePlace(at.place);
 
-        // These have no line to show the answer at.
-        if (kind === 'all' || kind === 'app') {
+        // It has no line to show the answer at. An answer about the app shows below the app.
+        if (parsePlace(at.place).kind === 'all') {
             setFull((now) => (now === 'files' ? null : now));
             setAboutTab('questions');
             if (isPhone) {
@@ -332,14 +351,22 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
         [asked.questions, asked.unsent, standing],
     );
     const shownPlaces = useMemo(() => (shownKey === '' ? [] : shownKey.split('\n')), [shownKey]);
-    const questions = useMemo<Questions>(() => ({ ...asked, ask: askAt, standing, shownPlaces }), [asked, askAt, standing, shownPlaces]);
+    const commitAt = useCallback((at: ReviewSpot) => commitOfLine(at.place, standing(at), shownRange, headSha), [standing, shownRange, headSha]);
+    const questions = useMemo<Questions>(() => ({ ...asked, ask: askAt, standing, commitOfLine: commitAt, shownPlaces }), [asked, askAt, standing, commitAt, shownPlaces]);
 
     const aboutTabs = useAboutTabs({ issues, yakReview, actionRuns, questionCount: asked.questions.length });
     const toggleComments = useCallback(() => setAreCommentsShown((now) => !now), []);
 
-    const rightTabs: RightTab[] = video === null ? ['files'] : ['video', 'files'];
+    const rightTabs: RightTab[] = hasRunningCopy ? ['app', 'video', 'files'] : video === null ? ['files'] : ['video', 'files'];
     const phoneTabs: Tab[] = ['about', ...rightTabs];
-    const rightTab: RightTab = tab === 'video' && video !== null ? 'video' : 'files';
+    const rightTab: RightTab = rightTabs.find((key) => key === tab) ?? openingTab;
+    const shownTab = isPhone ? tab : rightTab;
+    const [wasAppShown, setWasAppShown] = useState(false);
+
+    if (shownTab === 'app' && !wasAppShown) {
+        setWasAppShown(true);
+    }
+    const hasVideo = (video !== null && video.url !== null) || app.state?.video.state === 'ready';
     const count = draft.comments.length;
     const finishLabel = pull.isAuthor ? 'Finish self-review' : 'Finish review';
     const finish = isReading && (
@@ -401,16 +428,22 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
                                 ))}
                             </div>
                         )}
-                        <div className="flex min-h-0 flex-1">
+                        <div className="relative flex min-h-0 flex-1">
                             {(!isPhone || tab === 'about') && (
                                 <div className={cn('flex min-h-0 min-w-0', isPhone ? 'flex-1' : full === 'about' ? 'fixed inset-0 z-30' : 'w-[clamp(19rem,31%,27rem)] shrink-0 border-r border-hair')}>
                                     <AboutPane tabs={aboutTabs} tab={aboutTab ?? issues.items[0]?.identifier ?? 'pr'} onTab={setAboutTab} isFull={full === 'about'} onFull={(isFull) => setFull(isFull ? 'about' : null)} footer={<AskWhole />} />
                                 </div>
                             )}
-                            {tab === 'video' && video !== null && <VideoPane video={video} />}
+                            {/* The app keeps its size behind the other tabs: a case can still be on its way through the page. */}
+                            {wasAppShown && (
+                                <div className={cn('flex min-h-0 min-w-0', shownTab === 'app' ? 'flex-1' : cn('invisible absolute inset-y-0 right-0', isPhone ? 'left-0' : 'left-[clamp(19rem,31%,27rem)]'))}>
+                                    <ReviewAppPanel app={app} isShown={shownTab === 'app'} onOpenPlace={showPlace} onReadCode={() => setTab('files')} onWatchVideo={hasVideo ? () => setTab('video') : undefined} />
+                                </div>
+                            )}
+                            {shownTab === 'video' && (video !== null ? <VideoPane video={video} recorder={hasRunningCopy && <ReviewVideoPanel app={app} />} /> : <ReviewVideoPanel app={app} />)}
                             {/* The files stay open behind the other tabs, so the place in them is kept. */}
-                            <div className={cn('min-h-0 min-w-0 flex-1', tab === 'files' || (!isPhone && rightTab === 'files') ? 'flex' : 'hidden')}>
-                                <FilesPane shown={shown} range={range} since={since} onRange={changeRange} findings={yakReview?.findings ?? NO_FINDINGS} isFull={full === 'files'} onFull={(isFull) => setFull(isFull ? 'files' : null)} target={target} isOnline={isOnline} onToggleComments={toggleComments} nextRef={goToNextFile} />
+                            <div className={cn('min-h-0 min-w-0 flex-1', shownTab === 'files' ? 'flex' : 'hidden')}>
+                                <FilesPane isShown={shownTab === 'files' && full !== 'about'} shown={shown} range={range} since={since} onRange={changeRange} findings={yakReview?.findings ?? NO_FINDINGS} isFull={full === 'files'} onFull={(isFull) => setFull(isFull ? 'files' : null)} target={target} isOnline={isOnline} onToggleComments={toggleComments} nextRef={goToNextFile} />
                             </div>
                         </div>
                         {isPhone && (
@@ -435,6 +468,7 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
 }
 
 const NO_FINDINGS: never[] = [];
+const ALL: Range = { kind: 'all' };
 
 /** Asks GitHub again after it did not answer. The address keeps no `retry`, or every later reload would ask again too. */
 const readAgain = () => router.reload({ data: { retry: 1 }, preserveUrl: true });

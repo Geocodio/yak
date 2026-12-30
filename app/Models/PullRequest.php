@@ -32,7 +32,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $checks passing, failing or pending; null when the head has none
  * @property list<string>|null $requested_reviewers logins, and `team:{slug}` for a team
  * @property list<string>|null $assignees
- * @property array<string, array{state: string, commitSha: string|null, commits: int|null, dismissed: bool, name: string, commented?: array{commitSha: string|null, commits: int|null}}>|null $reviews by login
+ * @property array<string, array{state: string, commitSha: string|null, commits: int|null, dismissed: bool, name: string, approvedSha?: string|null}>|null $reviews by login
  * @property list<string>|null $linear_issues
  * @property array<string, int>|null $unsent_comments review comments not sent yet, by login
  * @property CarbonImmutable|null $opened_at
@@ -80,29 +80,17 @@ class PullRequest extends Model
         $query->where('state', 'open');
     }
 
-    /** @return array{state: string, commitSha: string|null, commits: int|null, dismissed: bool, name: string, commented?: array{commitSha: string|null, commits: int|null}}|null */
+    /** @return array{state: string, commitSha: string|null, commits: int|null, dismissed: bool, name: string, approvedSha?: string|null}|null */
     public function reviewOf(string $login): ?array
     {
         return $this->reviews[$login] ?? null;
     }
 
-    /**
-     * The newest commit this person reviewed or commented on, and how many commits there were then.
-     *
-     * @return array{commitSha: string|null, commits: int|null}|null
-     */
-    public function lastSeenBy(string $login): ?array
+    public function hasNewCommitsSince(string $login): bool
     {
         $review = $this->reviewOf($login);
 
-        return $review['commented'] ?? $review;
-    }
-
-    public function hasNewCommitsSince(string $login): bool
-    {
-        $seen = $this->lastSeenBy($login);
-
-        return $seen !== null && $seen['commitSha'] !== $this->head_sha;
+        return $review !== null && $review['commitSha'] !== $this->head_sha;
     }
 
     public function isRequestedFrom(string $login): bool

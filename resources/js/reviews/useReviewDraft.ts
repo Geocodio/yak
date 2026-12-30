@@ -31,11 +31,19 @@ const RETRY_MS = 5000;
 /** The server takes no longer quote. */
 const QUOTE_LENGTH = 5000;
 
-function read(key: string): DraftChange[] {
+function parse(value: string | null): DraftChange[] {
     try {
-        const stored: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
+        const stored: unknown = JSON.parse(value ?? '[]');
 
         return Array.isArray(stored) ? (stored as DraftChange[]) : [];
+    } catch {
+        return [];
+    }
+}
+
+function readChanges(key: string): DraftChange[] {
+    try {
+        return parse(localStorage.getItem(key));
     } catch {
         return [];
     }
@@ -64,13 +72,26 @@ export function useReviewDraft({ address, userId, server, isOnline }: { address:
     const { repoSlug, number } = address;
     const storageKey = reviewKey(userId, address);
     const [known, setKnown] = useState(server);
-    const [changes, setChanges] = useState<DraftChange[]>(() => read(storageKey));
+    const [changes, setChanges] = useState<DraftChange[]>(() => readChanges(storageKey));
     const [attempt, setAttempt] = useState(0);
     const isSending = useRef(false);
     const shownBefore = useRef<ShownComment[]>([]);
 
     useEffect(() => setKnown(server), [server]);
     useEffect(() => keep(storageKey, changes.length === 0 ? null : JSON.stringify(changes)), [storageKey, changes]);
+
+    // Every tab of this review shares the changes that wait. Each tab sends them, which is safe: a comment keeps its id.
+    useEffect(() => {
+        const follow = (event: StorageEvent) => {
+            if (event.key === storageKey) {
+                // A change that is on its way stays the same object, so its answer still takes it away.
+                setChanges((current) => parse(event.newValue).map((one) => current.find((known) => JSON.stringify(known) === JSON.stringify(one)) ?? one));
+            }
+        };
+        window.addEventListener('storage', follow);
+
+        return () => window.removeEventListener('storage', follow);
+    }, [storageKey]);
 
     const change = nextChange(changes);
 

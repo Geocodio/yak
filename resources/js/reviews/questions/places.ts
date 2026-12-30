@@ -1,6 +1,7 @@
 /** Rules about the places of questions. No component, so `node --test` runs them. The grammar is in `../place.ts`. */
 import { parsePatch } from 'diff';
 import { parsePlace } from '../place.ts';
+import type { Range } from '../ranges.ts';
 
 export const WHOLE_QUESTIONS = ['What does this change do?', 'What breaks if this is wrong?', 'Is this done?'];
 
@@ -14,9 +15,17 @@ const SOURCE_LINK = /\[((?:[^[\]]|\[[^\]]*\])*)\]\(#(?:code|pr|issue):(?:[^()]|\
  * comment would send what its address holds to another server.
  */
 function withoutLinks(text: string): string {
+    let rest = text;
+    let before: string;
+
+    // What stands around a link can form another one when it goes, so this runs until nothing is left to take.
+    do {
+        before = rest;
+        rest = rest.replace(/!?\[((?:[^[\]]|\[[^\]]*\])*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1');
+    } while (rest !== before);
+
     return (
-        text
-            .replace(/!?\[((?:[^[\]]|\[[^\]]*\])*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
+        rest
             // What is left of a link or image in any other shape, such as one by reference, stops being one.
             .replace(/!\[/g, '[')
             .replace(/\](?=[(:[])/g, '] ')
@@ -30,8 +39,11 @@ function withoutLinks(text: string): string {
     );
 }
 
-/** Code as GitHub shows it in the plain cases: a fenced block at the margin, and a span within one line. */
-const CODE = /^((`|~)\2{2,})(?:(?<=~)|(?=[^`\n]*$))[^\n]*\n(?:[^]*?\n)?? {0,3}\1\2*[ \t]*$|(?<![\\`])(`+)(?!`)(?:(?!\3)[^\n|]|(?<=`)\3|\3(?=`))*?(?<!`)\3(?!`)/gm;
+/**
+ * Code as GitHub shows it in the plain cases: a fenced block at the margin, and a span within one line. A run of backticks
+ * is one unit, so there is only one way to read it and a long run cannot hold up the page.
+ */
+const CODE = /^((`|~)\2{2,})(?:(?<=~)|(?=[^`\n]*$))[^\n]*\n(?:[^]*?\n)?? {0,3}\1\2*[ \t]*$|(?<![\\`])(`+)(?!`)(?:[^\n|`]|(?!\3(?!`))`+(?!`))*\3(?!`)/gm;
 
 /** Outside of code, any of these can make GitHub read the code of a text another way than {@link CODE} does. */
 const DOUBT = /`|~~~|<[a-z!/?]|\]\(|\]:/i;
@@ -70,6 +82,25 @@ export function commentFrom(answer: string): string {
  */
 export type Standing = 'there' | 'moved' | 'gone' | 'outside' | 'unknown';
 
+/** The server takes no longer quote. */
+const QUOTE_LENGTH = 60_000;
+
+/** The end of a long quote, in whole lines where it can: the place of a question is the last line of its quote. */
+export function cutQuote(quote: string): string {
+    if (quote.length <= QUOTE_LENGTH) {
+        return quote;
+    }
+
+    const lines = quote.split('\n');
+    let text = lines.pop() ?? '';
+
+    while (lines.length > 0 && text.length + 1 + lines[lines.length - 1].length <= QUOTE_LENGTH) {
+        text = `${lines.pop()}\n${text}`;
+    }
+
+    return text.length <= QUOTE_LENGTH ? text : [...text].slice(-QUOTE_LENGTH).join('');
+}
+
 /** The lines of one side of a diff by their number. */
 function sideOf(patch: string, side: 'old' | 'new'): Map<number, string> {
     const lines = new Map<number, string>();
@@ -99,13 +130,16 @@ export function codeStanding(patch: string | null, side: 'old' | 'new', line: nu
     }
 
     const wanted = quote.split('\n');
+    const shown = wanted.map((_, index) => lines.get(line - wanted.length + 1 + index));
+    // The first line of a quote that was cut can miss its start.
+    const isSame = (text: string, index: number): boolean => shown[index] === text || (index === 0 && quote.length >= QUOTE_LENGTH && shown[index]?.endsWith(text) === true);
 
-    if (wanted.every((text, index) => lines.get(line - wanted.length + 1 + index) === text)) {
+    if (wanted.every(isSame)) {
         return 'there';
     }
 
-    // Lines that the diff does not show can still hold the words, even when they also show elsewhere.
-    if (!isWholeChange || !wanted.every((_, index) => lines.has(line - wanted.length + 1 + index))) {
+    // The diff hides some of the lines, and the ones it shows are the same. The words elsewhere can be other code.
+    if (!isWholeChange || wanted.every((text, index) => shown[index] === undefined || isSame(text, index))) {
         return 'unknown';
     }
 
@@ -113,7 +147,21 @@ export function codeStanding(patch: string | null, side: 'old' | 'new', line: nu
         return 'moved';
     }
 
-    return 'gone';
+    return lines.has(line) ? 'gone' : 'unknown';
+}
+
+/**
+ * The commit that GitHub counts the line of a place in, for a comment on it. Null when GitHub cannot take the line: the
+ * words are not there now, or the old side belongs to another commit than the base branch.
+ */
+export function commitOfLine(place: string, standing: Standing, range: Range, headSha: string): string | null {
+    const parsed = parsePlace(place);
+
+    if (parsed.kind !== 'code' || standing !== 'there' || (parsed.side === 'old' && range.kind !== 'all')) {
+        return null;
+    }
+
+    return range.kind === 'commit' ? range.commit.sha : headSha;
 }
 
 /** The words of a question about a text: `block` is the text at its line now, `whole` the whole text. */

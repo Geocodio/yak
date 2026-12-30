@@ -160,9 +160,9 @@ class LinearTickets
 
     /**
      * Whether the rule of the Linear connection lets this person use it. A review reads Linear with the sign-in of Yak,
-     * so the rule is checked here.
+     * so the rule is checked here. Null stands for work that everybody reads: then the connection has to be open to all.
      */
-    public function isOpenTo(User $viewer): bool
+    public function isOpenTo(?User $viewer): bool
     {
         return Connection::query()->where('kind', ConnectionKind::Linear)->get()->every(fn (Connection $linear): bool => app(ConnectionAccess::class)->mayUse($viewer, $linear));
     }
@@ -185,13 +185,14 @@ class LinearTickets
     }
 
     /**
-     * Whether everybody in the organization can read this issue in Linear, as far as Yak read it. False when that is not known.
+     * Whether everybody in the organization may read this issue: its team is public, as far as Yak read it, and the
+     * Linear connection is open to all. False when the team is not known.
      */
     public static function isOfPublicTeam(string $identifier): bool
     {
         $connection = LinearOauthConnection::active();
 
-        return $connection !== null && (RemoteRead::lastGood(self::textKey($connection, $identifier))['ticket']['isTeamPrivate'] ?? true) === false;
+        return $connection !== null && app(self::class)->isOpenTo(null) && (RemoteRead::lastGood(self::textKey($connection, $identifier))['ticket']['isTeamPrivate'] ?? true) === false;
     }
 
     /**

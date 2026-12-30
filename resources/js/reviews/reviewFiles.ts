@@ -12,6 +12,8 @@ const PATIENT = { maxTries: 60 };
 export type ShownFiles = {
     /** Null while GitHub has not answered. */
     files: ReviewFile[] | null;
+    /** The files of the whole pull request, whatever range shows. Null while GitHub has not answered. */
+    all: ReviewFile[] | null;
     isFailed: boolean;
     /** The commits to compare are gone after a force push, so every change shows. */
     isRewritten: boolean;
@@ -30,7 +32,7 @@ export function useReviewFiles(address: PullAddress, { headSha, baseBranch }: { 
     const all = whole.answer?.data?.files ?? null;
 
     if (commits === null || isRewritten) {
-        return { files: all, isFailed: all === null && whole.answer?.state === 'unreachable', isRewritten, isTruncated: whole.answer?.data?.isTruncated === true, retry: whole.retry };
+        return { files: all, all, isFailed: all === null && whole.answer?.state === 'unreachable', isRewritten, isTruncated: whole.answer?.data?.isTruncated === true, retry: whole.retry };
     }
 
     const changed = part.answer?.data?.files ?? null;
@@ -40,6 +42,7 @@ export function useReviewFiles(address: PullAddress, { headSha, baseBranch }: { 
     const isWholeFailed = range.kind === 'since' && whole.answer?.state === 'unreachable' && all === null;
 
     return {
+        all,
         files: changed === null || (range.kind === 'since' && all === null) ? null : changed.filter(({ path }) => paths === null || paths.has(path)),
         isFailed: isPartFailed || isWholeFailed,
         isRewritten,

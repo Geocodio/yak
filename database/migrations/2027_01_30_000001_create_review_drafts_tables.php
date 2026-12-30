@@ -32,7 +32,7 @@ return new class extends Migration
             $table->text('place');
             $table->unsignedInteger('start_line')->nullable();
             $table->string('head_sha', 64)->nullable();
-            $table->text('body');
+            $table->mediumText('body');
             $table->text('quote')->nullable();
             $table->string('github_node_id')->nullable();
             $table->string('state', 16);

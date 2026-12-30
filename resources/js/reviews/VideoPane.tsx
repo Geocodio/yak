@@ -1,6 +1,6 @@
 import { Button, EmptyState, cn } from '@geocodio/console-ui';
 import { MessageSquarePlus } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { MediaLightbox } from '@/components/tasks/MediaLightbox';
 import type { ReviewVideo } from '@/types/review-page';
 import type { MediaItem } from '@/types/tasks';
@@ -11,8 +11,8 @@ import { useQuestions } from './questions/context';
 import { PlaceQuestions } from './questions/QuestionsList';
 import { useReview } from './ReviewContext';
 
-/** The walkthrough with its chapters, and the screenshots. A comment on the video keeps the second it is about. */
-export function VideoPane({ video }: { video: ReviewVideo }) {
+/** The walkthrough with its chapters, and the screenshots. `recorder` takes the place of a walkthrough that does not exist. A comment on the video keeps the second it is about. */
+export function VideoPane({ video, recorder }: { video: ReviewVideo; recorder?: ReactNode }) {
     const { draft, spot, openSpot, headSha } = useReview();
     const player = useRef<HTMLVideoElement>(null);
     const [second, setSecond] = useState(0);
@@ -42,6 +42,7 @@ export function VideoPane({ video }: { video: ReviewVideo }) {
     return (
         <section className="relative min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain" aria-label="Video" data-testid="review-video">
             <div className="mx-auto flex max-w-[62rem] flex-col gap-6 p-5 max-lg:p-4">
+                {video.url === null && recorder}
                 {video.url !== null && (hasFailed ? (
                     <EmptyState title="The video did not load" body="It can be gone, or the connection was lost." action={<Button onClick={() => setHasFailed(false)}>Try again</Button>} />
                 ) : (

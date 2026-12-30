@@ -24,11 +24,15 @@ use App\Models\ThreadLinearIssue;
 use App\Models\ThreadRepository;
 use App\Models\ThreadShare;
 use App\Models\User;
+use App\Services\Ask\AskSandboxes;
+use App\Services\Reviews\ReviewQuestionContext;
 use Illuminate\Contracts\Queue\Job;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Symfony\Component\Process\Process as SystemProcess;
 
 require_once __DIR__ . '/../../Support/AskHelpers.php';
 
@@ -148,6 +152,8 @@ test('code is read at the head of the pull request, in its own sandbox', functio
     }]);
     askReviewQuestion($this);
     $session = askSessionOf($this->person);
+    // Made before Claude asks for it, for the same commit.
+    Queue::assertPushed(PrepareAskSandboxJob::class, fn (PrepareAskSandboxJob $job): bool => $job->pullRequest === 7 && $job->headSha === 'aaa111');
     askClaudeSays($session, ['type' => 'yak.tool_call', 'call_id' => 'c2', 'tool' => 'run_in_repository', 'input' => ['command' => 'ls', 'repository' => 'acme/other']]);
     $job = Queue::pushed(AnswerAskToolCallJob::class)->last();
     $job->setJob(Mockery::mock(Job::class)->shouldIgnoreMissing());
@@ -159,6 +165,34 @@ test('code is read at the head of the pull request, in its own sandbox', functio
         ->and($sandbox->repository_id)->toBe($this->repository->id)
         // The commit the session was told about, against the commit of the base: a later push or merge changes neither.
         ->and($scripts[0])->toEndWith('.git aaa111 base000');
+});
+
+test('a checkout that fails gives no sandbox, so Yak never answers from old code', function (): void {
+    $script = null;
+    $this->mock(AppService::class, function ($mock): void {
+        $mock->shouldReceive('getPullRequestOrFail')->andReturn(['base' => ['sha' => 'base000']]);
+        $mock->shouldReceive('getScopedInstallationToken')->andReturn('ghs_readonlytoken');
+        $mock->shouldReceive('revokeInstallationToken');
+    });
+    askHost();
+    app(AskSandboxes::class)->sandboxFor($this->person, $this->repository, 7, 'aaa111');
+    Process::assertRan(function ($process) use (&$script): bool {
+        $script ??= is_array($process->command) ? collect($process->command)->first(fn (string $part): bool => str_contains($part, 'FETCH_HEAD')) : null;
+
+        return $script !== null;
+    });
+
+    $directory = sys_get_temp_dir() . '/yak-ask-' . Str::random(8);
+    File::makeDirectory("{$directory}/.git", recursive: true);
+    File::put("{$directory}/git", "#!/bin/sh\ncase \"$*\" in *checkout*) exit 1 ;; esac\n");
+    File::put("{$directory}/ip", "#!/bin/sh\necho default\n");
+    File::chmod("{$directory}/git", 0755);
+    File::chmod("{$directory}/ip", 0755);
+    $run = new SystemProcess(['bash', '-c', $script, 'bash', 'main', 'https://example.com/widgets.git', 'aaa111', 'base000'], $directory, ['PATH' => $directory . ':' . getenv('PATH')], "token\n");
+    $run->run();
+    File::deleteDirectory($directory);
+
+    expect($run->getExitCode())->toBe(1);
 });
 
 test('a question that fails stays with its reason, and asking again replaces it', function (): void {
@@ -220,6 +254,18 @@ test('a question that waits for a place reads nothing outside until there is one
     expect($question->state)->toBe(AskMessageState::Waiting)->and($question->activity)->toBe('Waiting for a free place');
 });
 
+test('a question takes the place of a session that nobody asks anything', function (): void {
+    config(['yak.ask.sessions' => 1]);
+    $other = User::factory()->create();
+    askYak($other, 'What is new?');
+    $quiet = askSessionOf($other);
+    askClaudeSays($quiet, askClaudeAnswers('Nothing.'));
+
+    $question = askReviewQuestion($this);
+
+    expect($question->state)->toBe(AskMessageState::Running)->and($quiet->refresh()->ended_at)->not->toBeNull();
+});
+
 test('a pull request that Yak cannot read fails its question and lets the next one go', function (): void {
     $this->mock(AppService::class)->shouldReceive('getPullRequestOrFail')->andThrow(new RuntimeException('GitHub is down'));
     $question = AskMessage::factory()->create(['user_id' => $this->person->id, 'review_repository_id' => $this->repository->id, 'review_number' => 7, 'review_place' => 'all']);
@@ -243,12 +289,31 @@ test('a person whom the Linear connection leaves out gets no issue', function ()
         ->and(askCommandsTo(askSessionOf($this->person), 'turn')[0]['text'])->toContain('Make it the morning.');
 });
 
+test('a question on the second issue keeps the order of the issues, so the session goes on', function (): void {
+    $issue = fn (string $identifier): LinearIssueLookup => LinearIssueLookup::found(LinearIssueSnapshot::fromGraphql(['id' => $identifier, 'identifier' => $identifier, 'title' => 'Reminders', 'url' => "https://linear.app/x/issue/{$identifier}", 'team' => ['id' => 't', 'key' => 'ABC', 'visibility' => 'public']]));
+    $linear = $this->mock(LinearIssueClient::class);
+    $linear->shouldReceive('ticketsOfPullRequestOrFail')->andReturn(['ABC-12', 'ABC-13']);
+    $linear->shouldReceive('lookup')->andReturnUsing($issue);
+    $this->mock(IssueFetcher::class)->shouldReceive('fetchWithComments')->andReturnUsing(fn (string $identifier): array => ['title' => "Words of {$identifier}", 'description' => '', 'comments' => []]);
+    $read = fn (?string $place): string => app(ReviewQuestionContext::class)->of($this->person, $this->repository, 7, $place)['text'];
+
+    expect($read('issue:ABC-13:1'))->toBe($read(null))
+        ->and($read('issue:ABC-40:1'))->toContain('Words of ABC-40', 'Words of ABC-13');
+});
+
 test('a page of another person neither reads nor asks', function (): void {
     $beside = ['X-Ask-Person' => (string) User::factory()->create()->id];
 
     $this->actingAs($this->person)->getJson('/reviews/acme/widgets/7/questions', $beside)->assertStatus(409);
     $this->actingAs($this->person)->postJson('/reviews/acme/widgets/7/questions', ['question' => 'Why?', 'place' => 'all', 'send_key' => (string) Str::uuid()], $beside)->assertStatus(409);
     expect(AskMessage::query()->count())->toBe(0);
+});
+
+test('a place in the app may be as long as the page makes it', function (): void {
+    $place = str_pad('app:main', 1000, ' > div');
+
+    $this->actingAs($this->person)->postJson('/reviews/acme/widgets/7/questions', ['question' => 'Why?', 'place' => $place, 'send_key' => (string) Str::uuid()])->assertCreated()->assertJsonPath('question.place', $place);
+    $this->putJson('/reviews/acme/widgets/7/comments/' . Str::uuid(), ['body' => 'Hm.', 'place' => $place, 'is_kept' => true])->assertOk()->assertJsonPath('comments.0.place', $place);
 });
 
 test('a send key that is no UUID is refused', function (): void {
@@ -261,6 +326,18 @@ test('an issue of a private Linear team stays out for a person who is not in it'
     askReviewQuestion($this);
 
     expect(askCommandsTo(askSessionOf($this->person), 'turn')[0]['text'])->not->toContain('Make it the morning.');
+});
+
+test('a rollback takes the review questions away and leaves the conversation', function (): void {
+    $conversation = AskMessage::factory()->create(['user_id' => $this->person->id]);
+    AskMessage::factory()->create(['user_id' => $this->person->id, 'review_repository_id' => $this->repository->id, 'review_number' => 7, 'review_place' => 'all']);
+    $migration = require database_path('migrations/2027_01_30_000001_add_review_questions_to_ask.php');
+
+    $migration->down();
+    $left = AskMessage::query()->pluck('id')->all();
+    $migration->up();
+
+    expect($left)->toBe([$conversation->id]);
 });
 
 test('the quoted lines keep their indentation', function (): void {

@@ -28,10 +28,11 @@ class ReviewQuestionContext
     public function __construct(private readonly AppService $github, private readonly IssueFetcher $issues, private readonly LinearIssueClient $linear, private readonly LinearTickets $tickets, private readonly ReviewIssues $shown) {}
 
     /**
+     * @param  User|null  $person  who asks; null for work that everybody who opens the pull request sees
      * @param  string|null  $place  where the question was asked; its issue is read too
      * @return array{text: string, headSha: string}
      */
-    public function of(User $person, Repository $repository, int $number, ?string $place = null): array
+    public function of(?User $person, Repository $repository, int $number, ?string $place = null): array
     {
         $name = Repository::githubNameFor($repository->slug);
         $installationId = (int) config('yak.channels.github.installation_id');
@@ -64,28 +65,42 @@ class ReviewQuestionContext
         ];
     }
 
+    /** Work on a public repository gets nothing private, as in a review of it. */
+    private function mayReadLinear(?User $person, Repository $repository): bool
+    {
+        return ! $repository->isPublicOnGitHub() && $this->tickets->isOpenTo($person);
+    }
+
     /**
-     * The issues the review page shows this person, and the one they ask on. A private Linear team they are not in stays out.
+     * The issues the review page shows this person, and the one they ask on. A private Linear team they are not in stays
+     * out, and every private team stays out of shared work.
      *
      * @param  array<string, mixed>  $pullRequest
      * @return list<string>
      */
-    private function issuesFor(User $person, Repository $repository, int $number, array $pullRequest, ?string $place): array
+    private function issuesFor(?User $person, Repository $repository, int $number, array $pullRequest, ?string $place): array
     {
-        if (LinearOauthConnection::active() === null || ! $this->tickets->isOpenTo($person)) {
+        if (LinearOauthConnection::active() === null || ! $this->mayReadLinear($person, $repository)) {
             return [];
         }
 
         $named = ReviewIssues::named(['title' => (string) ($pullRequest['title'] ?? ''), 'headBranch' => (string) data_get($pullRequest, 'head.ref'), 'body' => (string) ($pullRequest['body'] ?? '')]);
         $found = rescue(fn (): array => $this->linear->ticketsOfPullRequestOrFail((string) ($pullRequest['html_url'] ?? ''), $named), []);
         $asked = $place === null ? null : ReviewPlace::parse($place);
+        $linked = $person === null ? [] : $this->shown->ofThreads($person, $repository, $number, isForQuestion: true);
+        $read = array_slice(array_values(array_unique([...$linked, ...$found])), 0, self::ISSUES);
+
+        // The order stays when the asked issue is there already: other text would end the Claude session that waits.
+        if ($asked?->kind === 'issue' && ! in_array($asked->subject, $read, true)) {
+            $read = array_slice([(string) $asked->subject, ...$read], 0, self::ISSUES);
+        }
 
         return array_values(array_filter(
-            array_slice(array_values(array_unique([...($asked?->kind === 'issue' ? [(string) $asked->subject] : []), ...$this->shown->ofThreads($person, $repository, $number, isForQuestion: true), ...$found])), 0, self::ISSUES),
+            $read,
             function (string $identifier) use ($person): bool {
                 $issue = $this->linear->lookup($identifier)->snapshot;
 
-                return $issue !== null && $this->tickets->canSee($person, $issue);
+                return $issue !== null && ($person === null ? ! $issue->isTeamPrivate : $this->tickets->canSee($person, $issue));
             },
         ));
     }

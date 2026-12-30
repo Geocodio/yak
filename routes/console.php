@@ -24,6 +24,7 @@ use App\Models\TaskAttachment;
 use App\Services\ClaudeAccounts\FallbackAccounts;
 use App\Services\Devices\DeviceFlow;
 use App\Services\Devices\PairingCodes;
+use App\Services\Reviews\App\ReviewCopies;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -99,6 +100,7 @@ Schedule::command('automations:drain-events')->everyMinute()->withoutOverlapping
 Schedule::command('yak:sweep-api-requests')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:thread-sandboxes')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:ask-sweep')->everyMinute()->withoutOverlapping(15);
+Schedule::call(fn () => app(ReviewCopies::class)->sweep())->everyMinute()->name('review-copies:sweep')->withoutOverlapping(15);
 Schedule::command('yak:warm-sandboxes')->everyFifteenSeconds()->withoutOverlapping(1);
 Schedule::command('yak:report-stuck-turns')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:reap-account-slots')->everyMinute()->withoutOverlapping(15);

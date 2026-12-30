@@ -117,7 +117,7 @@ final class ReviewDrafts
     {
         DB::transaction(function () use ($draft, $paths, $isViewed): void {
             $stored = ReviewDraft::query()->lockForUpdate()->findOrFail($draft->id);
-            $stored->forceFill(['viewed_changes' => [...$stored->viewed_changes ?? [], ...array_fill_keys($paths, $isViewed)], 'viewed_error' => null])->save();
+            $stored->forceFill(['viewed_changes' => array_replace($stored->viewed_changes ?? [], array_fill_keys($paths, $isViewed)), 'viewed_error' => null])->save();
         });
 
         self::sync($draft);
@@ -246,7 +246,7 @@ final class ReviewDrafts
             }
         }
 
-        $viewedError = $this->pushViewed($user, $onGitHub['pullRequestId'], $draft);
+        [$viewedError, $refused] = $this->pushViewed($user, $onGitHub['pullRequestId'], $draft);
         $pull = ReviewReads::refreshPull($user, $repository, $draft->number);
         // GitHub's own answer shows them from now on.
         $draft->comments()->whereIn('state', [ReviewDraftComment::SAVED, ReviewDraftComment::DELETED])->delete();
@@ -255,6 +255,14 @@ final class ReviewDrafts
             // GitHub can delete a comment and lose only its answer.
             $draft->comments()->where('state', ReviewDraftComment::DELETE_FAILED)->whereNotIn('github_node_id', UnsentComments::pendingIds($pull))->delete();
         }
+
+        if ($pull !== null) {
+            // A file that left the pull request can never be marked, and the person sees it no more.
+            self::forgetViewed($draft, array_diff_key($refused, $pull['viewed']));
+            $refused = array_intersect_key($refused, $pull['viewed']);
+        }
+
+        $viewedError ??= $refused === [] ? null : 'GitHub refused the mark of ' . implode(', ', array_keys($refused)) . '.';
 
         if ($viewedError !== null) {
             $draft->newQuery()->whereKey($draft->id)->update(['viewed_error' => $viewedError]);
@@ -319,16 +327,12 @@ final class ReviewDrafts
     }
 
     /**
-     * @return string|null why GitHub did not take the marks
+     * @return array{string|null, array<string, bool>} why GitHub did not answer, and the marks it refused, which stay for the next try
      */
-    private function pushViewed(User $user, string $pullRequestId, ReviewDraft $draft): ?string
+    private function pushViewed(User $user, string $pullRequestId, ReviewDraft $draft): array
     {
         /** @var array<string, bool> $changes */
         $changes = $draft->refresh()->viewed_changes ?? [];
-
-        if ($changes === []) {
-            return null;
-        }
 
         $refused = [];
 
@@ -337,25 +341,25 @@ final class ReviewDrafts
             try {
                 $refusedNow = $this->github->setViewed($user, $pullRequestId, $chunk);
             } catch (GitHubRequestFailed $failure) {
-                return $failure->getMessage();
+                return [$failure->getMessage(), $refused];
             }
 
             self::forgetViewed($draft, array_diff_key($chunk, array_flip($refusedNow)));
-            $refused = [...$refused, ...$refusedNow];
+            $refused = array_replace($refused, array_intersect_key($chunk, array_flip($refusedNow)));
         }
 
-        return $refused === [] ? null : 'GitHub refused the mark of ' . implode(', ', $refused) . '.';
+        return [null, $refused];
     }
 
     /**
-     * @param  array<string, bool>  $taken  the marks GitHub has now
+     * @param  array<string, bool>  $answered  the marks that GitHub took, or can never take
      */
-    private static function forgetViewed(ReviewDraft $draft, array $taken): void
+    private static function forgetViewed(ReviewDraft $draft, array $answered): void
     {
-        DB::transaction(function () use ($draft, $taken): void {
+        DB::transaction(function () use ($draft, $answered): void {
             $stored = ReviewDraft::query()->lockForUpdate()->findOrFail($draft->id);
             // A mark the person changed again meanwhile stays for the next job.
-            $left = array_filter($stored->viewed_changes ?? [], fn (bool $isViewed, string|int $path): bool => ($taken[$path] ?? null) !== $isViewed, ARRAY_FILTER_USE_BOTH);
+            $left = array_filter($stored->viewed_changes ?? [], fn (bool $isViewed, string|int $path): bool => ($answered[$path] ?? null) !== $isViewed, ARRAY_FILTER_USE_BOTH);
             $stored->forceFill(['viewed_changes' => $left === [] ? null : $left, 'viewed_error' => null])->save();
         });
     }

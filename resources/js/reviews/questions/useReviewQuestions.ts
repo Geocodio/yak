@@ -7,7 +7,7 @@ import { index, store } from '@/routes/reviews/questions';
 import { getEcho } from '@/threads/realtime/echo';
 import { pollWhileVisible } from '@/threads/realtime/pollWhileVisible';
 import type { AskProgress } from '@/types/ask';
-import { isWorthReading } from './places';
+import { cutQuote, isWorthReading } from './places';
 import type { ReviewQuestion, ReviewSpot } from './types';
 
 const POLL_MS = 5_000;
@@ -31,7 +31,7 @@ export type ReviewQuestions = {
 // The server takes a UUID only; `randomUUID` is missing on a page without https.
 const newKey = (): string => crypto.randomUUID?.() ?? '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (digit) => (Number(digit) ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (Number(digit) / 4)))).toString(16));
 
-const watchOnline = (listener: () => void): (() => void) => {
+export const watchOnline = (listener: () => void): (() => void) => {
     window.addEventListener('online', listener);
     window.addEventListener('offline', listener);
 
@@ -41,9 +41,9 @@ const watchOnline = (listener: () => void): (() => void) => {
     };
 };
 
-async function post<T>(url: string, body: Record<string, unknown>, ofPerson: Record<string, string>): Promise<T> {
+export async function post<T>(url: string, body: Record<string, unknown>, ofPerson: Record<string, string>, method: 'POST' | 'DELETE' = 'POST'): Promise<T> {
     const response = await fetch(url, {
-        method: 'POST',
+        method,
         headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...ofPerson, 'X-XSRF-TOKEN': csrfToken(), 'X-Requested-With': 'XMLHttpRequest' },
         credentials: 'same-origin',
         body: JSON.stringify(body),
@@ -58,20 +58,16 @@ async function post<T>(url: string, body: Record<string, unknown>, ofPerson: Rec
         throw new Refused('You are logged out. Reload the page and log in again.');
     }
 
-    if (response.status === 409) {
-        throw new Refused('Somebody else is logged in here now. Reload the page.');
-    }
-
     if (response.status === 429) {
         throw new Refused('That was a lot at once. Try again in a minute.');
     }
 
-    const answer = (await response.json().catch(() => null)) as { errors?: Record<string, string[]> } | null;
+    const answer = (await response.json().catch(() => null)) as { errors?: Record<string, string[]>; message?: string } | null;
 
-    throw new Refused(Object.values(answer?.errors ?? {})[0]?.[0] ?? 'Yak could not take this. Try again.');
+    throw new Refused(Object.values(answer?.errors ?? {})[0]?.[0] ?? (response.status === 409 ? answer?.message || 'Somebody else is logged in here now. Reload the page.' : 'Yak could not take this. Try again.'));
 }
 
-class Refused extends Error {}
+export class Refused extends Error {}
 
 /** The questions of one person about one pull request: read, ask and the growing answer. */
 export function useReviewQuestions({ repoSlug, number, userId }: { repoSlug: string; number: number; userId: number }): ReviewQuestions {
@@ -110,7 +106,7 @@ export function useReviewQuestions({ repoSlug, number, userId }: { repoSlug: str
             }
 
             try {
-                const answer = await post<{ question: ReviewQuestion }>(store.url({ repoSlug, number }), { send_key: entry.key, place: entry.place, quote: entry.quote ?? null, question: entry.question, instead_of: entry.insteadOf ?? null }, ofPerson);
+                const answer = await post<{ question: ReviewQuestion }>(store.url({ repoSlug, number }), { send_key: entry.key, place: entry.place, quote: entry.quote == null ? null : cutQuote(entry.quote), question: entry.question, instead_of: entry.insteadOf ?? null }, ofPerson);
                 setQuestions((shown) => [...shown.filter((other) => other.id !== answer.question.id && other.id !== entry.insteadOf), answer.question]);
                 setUnsent((all) => all.filter((other) => other.key !== entry.key));
             } catch (failure) {

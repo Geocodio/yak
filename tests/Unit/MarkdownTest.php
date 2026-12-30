@@ -26,6 +26,14 @@ it('flattens markdown to a single plain line', function () {
     expect($text)->toBe('Summary Removes the dead continue guards and short-circuits the scan.');
 });
 
+it('writes the source line of each block that takes a comment, and only when asked', function () {
+    $text = "First.\n\n- one\n- two\n\n```\ncode\n```\n\n## Last";
+    preg_match_all('/<(\w+) data-line="(\d+)"/', Markdown::toHtml($text, hasLines: true), $found);
+
+    expect(array_map(null, $found[1], $found[2]))->toBe([['p', '1'], ['li', '3'], ['li', '4'], ['code', '6'], ['h2', '10']])
+        ->and(Markdown::toHtml($text))->not->toContain('data-line');
+});
+
 it('decodes entities when flattening', function () {
     expect(Markdown::toPlainText('Penalty <= 0 & "quoted"'))->toBe('Penalty <= 0 & "quoted"');
 });

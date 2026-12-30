@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { codeStanding, commentFrom, isWorthReading, readyQuestions, startLineOf, textStanding } from './places.ts';
+import { codeStanding, commentFrom, commitOfLine, cutQuote, isWorthReading, readyQuestions, startLineOf, textStanding } from './places.ts';
 
 test('the ready questions fit the place', () => {
     assert.equal(readyQuestions('code:a.php:RIGHT:1')[0], 'Why is this needed?');
@@ -35,6 +35,40 @@ test('code that moved is still there, changed or removed code is gone', () => {
     assert.equal(startLineOf('pr:3', 'a\nb'), null);
 });
 
+test('a long quote keeps its end, and still stands at its line', () => {
+    const lines = Array.from({ length: 1_200 }, (_, index) => `line ${index} ${'x'.repeat(50)}`);
+    const long = `@@ -0,0 +1,1200 @@\n${lines.map((line) => `+${line}`).join('\n')}`;
+    const quote = cutQuote(lines.join('\n'));
+    const wide = 'y'.repeat(70_000);
+
+    assert.ok(quote.length <= 60_000 && quote.startsWith('line ') && quote.endsWith(lines[1_199]));
+    assert.equal(codeStanding(long, 'new', 1_200, quote, true), 'there');
+    assert.equal(cutQuote('short\n'), 'short\n');
+    assert.equal(codeStanding(`@@ -0,0 +1 @@\n+${wide}`, 'new', 1, cutQuote(`a\n${wide}`), true), 'there');
+    assert.equal(codeStanding(`@@ -0,0 +1 @@\n+${'z'.repeat(70_000)}`, 'new', 1, cutQuote(wide), true), 'gone');
+});
+
+test('a line that the diff hides is unknown, also when its text stands elsewhere', () => {
+    assert.equal(codeStanding(patch, 'new', 40, 'return true;', true), 'unknown');
+    assert.equal(codeStanding(patch, 'new', 4, 'last\nfirst', true), 'unknown');
+    assert.equal(codeStanding(patch, 'new', 4, 'return true;\nlast', true), 'moved');
+});
+
+test('a comment names the commit whose lines the page shows, or no line at all', () => {
+    const place = (side) => `code:a.php:${side}:2`;
+    const one = { kind: 'commit', commit: { sha: 'older' } };
+    const since = { kind: 'since', from: 'older', commits: 1 };
+
+    assert.equal(commitOfLine(place('RIGHT'), 'there', { kind: 'all' }, 'head'), 'head');
+    assert.equal(commitOfLine(place('LEFT'), 'there', { kind: 'all' }, 'head'), 'head');
+    assert.equal(commitOfLine(place('RIGHT'), 'there', since, 'head'), 'head');
+    assert.equal(commitOfLine(place('RIGHT'), 'there', one, 'head'), 'older');
+    assert.equal(commitOfLine(place('LEFT'), 'there', since, 'head'), null);
+    assert.equal(commitOfLine(place('LEFT'), 'there', one, 'head'), null);
+    assert.equal(commitOfLine(place('RIGHT'), 'moved', { kind: 'all' }, 'head'), null);
+    assert.equal(commitOfLine('pr:3', 'there', { kind: 'all' }, 'head'), null);
+});
+
 test('words of a text are followed to another line', () => {
     assert.equal(textStanding('Text messages.', 'Text messages.', 'Text messages.'), 'there');
     assert.equal(textStanding('New line.', 'New line. Text messages.', 'Text messages.'), 'moved');
@@ -56,12 +90,34 @@ test('a comment from an answer loads nothing and links nowhere', () => {
 
     assert.doesNotMatch(comment, /!\[|\]\(|\]:|\]\[|<img|<a |:\/\/|&#|www\.evil/);
     assert.match(comment, /x here/);
+
+    for (const nested of ['<im<a>g src=//evil.example/a>', '<i[](x)mg src=//evil.example/a>', '<i<i<a>mg>mg src=//evil.example/a>', '![x](a) ![y<a>](//evil.example/z)']) {
+        assert.doesNotMatch(commentFrom(nested), /<img|<a|!\[|\]\(/, nested);
+    }
 });
 
 test('code in a comment from an answer stays as it is', () => {
     const answer = 'Use `a < b` and `Array<string>`, see `https://x.test`.\n\n```tsx\n<img src="https://x.test/a">\n```\n\nDone.';
 
     assert.equal(commentFrom(answer), answer);
+});
+
+test('a span ends at a run of as many backticks as it began with', () => {
+    for (const answer of ['``a ` <b> ``', '`a `` <b>`', '`<b>` and ``<b>``']) {
+        assert.equal(commentFrom(answer), answer);
+    }
+
+    assert.doesNotMatch(commentFrom('`a ``<b>``` c'), /<b/);
+});
+
+test('long runs of backticks do not hold up the page', () => {
+    const started = performance.now();
+
+    for (const answer of [`\`a ${'`'.repeat(5_000)}`, `\`\`a ${'` '.repeat(5_000)}`, `\`a ${'``'.repeat(5_000)} b`]) {
+        commentFrom(answer);
+    }
+
+    assert.ok(performance.now() - started < 2_000);
 });
 
 test('no tag comes back together after another one is taken out', () => {
