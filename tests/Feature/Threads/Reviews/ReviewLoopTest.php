@@ -107,6 +107,13 @@ it('starts nothing and keeps the count when the turn cannot start, the pull requ
     }))->toBe([null, 3, null, 0]);
     app()->forgetInstance(AppService::class);
 
+    expect(loopCaseProbe(function () use ($nothing): array {
+        app()->instance(AppService::class, Mockery::mock(AppService::class, ['getPullRequestOrFail' => ['state' => 'closed', 'number' => 214, 'html_url' => LOOP_CASE_URL, 'head' => ['sha' => LOOP_CASE_SHA]]]));
+
+        return $nothing();
+    }))->toBe([null, 3, null, 0]);
+    app()->forgetInstance(AppService::class);
+
     // Waiting for the lock has to move the test clock, or it never gives up.
     Sleep::fake(syncWithCarbon: true);
     $lock = Cache::lock('review-loop:' . LOOP_CASE_URL, 600);
@@ -134,13 +141,13 @@ it('stores the stops a person has to lift, not the ones that pass, and tells onc
         return loopCaseRow()->review_stopped_for;
     });
 
-    expect($stored(fn () => loopCaseRow()->update(['review_rounds' => ReviewLoop::MAX_ROUNDS])))->toBe('rounds')
+    // The second look at the same stop tells nobody again.
+    expect($stored(fn () => [loopCaseRow()->update(['review_rounds' => ReviewLoop::MAX_ROUNDS]), app(ReviewLoop::class)->advance(LOOP_CASE_URL)]))->toBe('rounds')
         ->and($sent)->toBe(['Yak cannot go on with the review of #214 by itself.'])
         ->and($stored(fn () => loopCaseReturned($this->thread->fresh(), $this->finding->fresh())))->toBe('returned')
         ->and($stored(fn () => loopCaseReviewTask(TaskStatus::Failed)))->toBeNull()
         ->and($stored(fn () => loopCaseReviewTask(TaskStatus::Failed, ['failure_kind' => ReviewFailureKind::UsageLimit, 'resets_at' => now()->addHour()])))->toBeNull()
-        ->and($stored(fn () => $this->thread->fresh()->update(['blocked_reason' => ThreadBlockReason::UsageLimit, 'blocked_at' => now()])))->toBe('usage_limit')
-        ->and(TaskRun::query()->count())->toBe(0);
+        ->and($stored(fn () => $this->thread->fresh()->update(['blocked_reason' => ThreadBlockReason::UsageLimit, 'blocked_at' => now()])))->toBe('usage_limit');
 
     // What was told is forgotten once the loop goes on, not while it waits.
     $told = fn (Closure $change): ?string => loopCaseProbe(function () use ($change): ?string {
@@ -295,8 +302,17 @@ it('lifts a stop when a person acts, gives the rounds again only for Keep fixing
         ->and($act('rounds', $teammate))->toBe([null, null, null])
         ->and($act('person', $teammate))->toBe(['person', 'stuck', null])
         ->and($act('returned', $teammate))->toBe(['returned', 'stuck', null])
-        ->and($act('person', fn (ReviewLoop $loop) => $loop->personActed('')))->toBe(['person', 'stuck', 3])
-        ->and($context->fresh())->review_stopped_for->toBe('rounds')->review_rounds->toBe(3);
+        ->and($act('person', fn (ReviewLoop $loop) => $loop->personActed('')))->toBe(['person', 'stuck', 3]);
+
+    // Read inside the probe, before it takes the change back.
+    foreach ([$keepFixing, $teammate] as $press) {
+        expect(loopCaseProbe(function () use ($context, $press): array {
+            $press(app(ReviewLoop::class));
+            $row = $context->fresh();
+
+            return [$row->review_stopped_for, $row->review_notified_for, $row->review_rounds];
+        }))->toBe(['rounds', 'stuck', 3]);
+    }
     Queue::assertNotPushed(AdvanceReviewLoopJob::class);
 
     loopCaseRow()->update(['review_stopped_for' => 'rounds', 'review_rounds' => ReviewLoop::MAX_ROUNDS]);

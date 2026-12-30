@@ -86,7 +86,8 @@ it('counts only a clean merge of main as reviewed, and only after a review that 
     $both = ['branch' => loopCaseMoney([0 => 'branch']), 'main' => loopCaseMoney([6 => 'main'])];
 
     expect(loopCaseCovered($this, $clean))->toBe($covered)
-        ->and(loopCaseCovered($this, [...$both, 'merge' => loopCaseMoney([0 => 'branch', 6 => 'main'])]))->toBe($covered);
+        ->and(loopCaseCovered($this, [...$both, 'merge' => loopCaseMoney([0 => 'branch', 6 => 'main'])]))->toBe($covered)
+        ->and(loopCaseCovered($this, [...$clean, 'from' => ['main' => 'app/Currency.php', 'merge' => 'app/Currency.php']]))->toBe($covered);
 
     foreach ([
         'a resolved conflict' => ['branch' => loopCaseMoney([3 => 'branch']), 'main' => loopCaseMoney([3 => 'main']), 'merge' => loopCaseMoney([3 => 'main'])],

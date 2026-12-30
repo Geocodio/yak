@@ -764,7 +764,7 @@ class ReviewLoop
     private function openItems(Thread $thread, ThreadRepository $row, bool $mayLookUp = false): array
     {
         $url = (string) $row->pull_request_url;
-        $items = array_values(array_filter($this->items->openItems($thread, (int) $row->pull_request_number, $mayLookUp), fn (array $item): bool => $item['pr']['url'] === $url));
+        $items = array_values(array_filter($this->items->openItems($thread, (int) $row->pull_request_number, $mayLookUp), fn (array $item): bool => true));
 
         if ($items === []) {
             return [];

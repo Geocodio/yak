@@ -7,6 +7,7 @@ use App\Enums\ReviewSkipCode;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadVisibility;
+use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Resources\ThreadReviewsData;
@@ -22,12 +23,15 @@ use App\Models\Repository;
 use App\Models\ReviewAddressItem;
 use App\Models\TaskRun;
 use App\Models\ThreadRepository;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\ActionRuns;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\PullRequests\ThreadPullRequestsPanel;
+use App\Services\Threads\Reviews\ReviewAddressFlow;
+use App\Services\Threads\Reviews\ReviewFixTurn;
 use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\Reviews\ReviewLoopActions;
 use App\Services\Threads\ThreadEventPublisher;
@@ -76,6 +80,7 @@ it('presses Fix everything, Continue and Review again only when they can do some
         ->and($refusal('continue', fn () => [$limit(), $this->travel(60)->minutes()]))->toBeNull()
         ->and($refusal('continue', fn () => [loopCaseRow()->update(['review_stopped_for' => 'usage_limit']), $this->thread->fresh()->update(['blocked_reason' => ThreadBlockReason::UsageLimit])]))->toBe('Claude is still at its usage limit. Continue after the reset.')
         ->and($refusal('review', fn () => loopCaseRow()->update(['review_fix_run_id' => loopCaseTurn($this->thread)->id])))->toBe('Yak is fixing. The next review starts when it is done.')
+        ->and($refusal('review', fn () => ThreadTurnMessage::factory()->create(['task_run_id' => loopCaseTurn($this->thread, 'running')->id, 'kind' => TurnMessageKind::Prompt, 'source' => ReviewFixTurn::SOURCE, 'intent' => ReviewAddressFlow::INTENT_ADDRESS])))->toBe('Yak is fixing. The next review starts when it is done.')
         ->and($refusal('review', fn () => [$this->review->fresh()->delete(), YakTask::query()->where('mode', 'review')->delete(), Repository::query()->update(['pr_review_enabled' => true])]))->toBeNull()
         ->and($refusal('review', $running(TaskStatus::Pending)))->toBe('A review of this pull request is already running.')
         ->and($refusal('review', $running(TaskStatus::Running)))->toBe('A review of this pull request is already running.')
@@ -208,6 +213,15 @@ it('reviews a pull request once, ignoring one reason and no other, for a person 
     $fork = ['head' => ['repo' => ['full_name' => 'outsider/app']]];
     $skipped = fn () => [$enabled(), PrReviewSkip::factory()->create(['pr_url' => LOOP_CASE_URL, 'code' => 'fork'])];
     $refused = fn (string $why): array => ["Yak will not review this pull request: {$why}.", null, 0];
+
+    expect(loopCaseProbe(function () use ($repository): bool {
+        RemoteRead::put(GitHubWriteAccess::readKey($repository->fresh(), $this->jane), 'write');
+        $run = ActionRuns::start($this->thread, 'review-once:acme/app#214', $this->jane);
+        $before = (int) $this->thread->fresh()->page_revision;
+        app()->call([new ReviewPullRequestOnceJob($run->id, $this->jane->id, 'acme/app', 214), 'handle']);
+
+        return (int) $this->thread->fresh()->page_revision > $before;
+    }))->toBeTrue();
 
     expect($once())->toBe([null, 'review_disabled', 0])
         ->and($repository->fresh()->pr_review_enabled)->toBeFalse()

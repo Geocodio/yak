@@ -27,7 +27,7 @@ function mergeContinuationWorld(array $merged = [], array $thread = []): array
  * @param  ?Closure(Thread): void  $onStart
  * @return array{turns: list<array{Thread, ?User, string, string}>, recorded: list<array{string, ?string}>}
  */
-function goOnAfterMerge(Thread $thread, ?ThreadRepository $merged, bool $mayContinue = true, ?string $keepsOpenBecause = null, bool $isClosedAfter = false): array
+function goOnAfterMerge(Thread $thread, ?ThreadRepository $merged, bool $mayContinue = true, ?string $keepsOpenBecause = null, bool $isClosedAfter = false, ?ArrayObject $asked = null): array
 {
     $calls = ['turns' => [], 'recorded' => []];
     $family = Mockery::mock(ThreadFamilyWork::class);
@@ -35,7 +35,11 @@ function goOnAfterMerge(Thread $thread, ?ThreadRepository $merged, bool $mayCont
     $family->shouldReceive('closedOneAfter')->andReturn($isClosedAfter);
     $family->shouldReceive('reasonToStayOpen')->andReturn($keepsOpenBecause);
     $turn = Mockery::mock(ConnectionReadyTurn::class);
-    $turn->shouldReceive('mayContinueAs')->andReturn($mayContinue);
+    $turn->shouldReceive('mayContinueAs')->andReturnUsing(function (User $person, Thread $root) use ($mayContinue, $asked): bool {
+        $asked?->append([$person->id, $root->id]);
+
+        return $mayContinue;
+    });
     $turn->shouldReceive('continueFor')->andReturnUsing(function (Thread $root, ?User $person, string $text, string $sendKey, Closure $onQueued) use (&$calls): void {
         $calls['turns'][] = [$root, $person, $text, $sendKey];
         $onQueued();
@@ -57,14 +61,16 @@ it('goes on once in the main thread, as the person who merged', function (?bool 
     [$root, $merged] = mergeContinuationWorld(['merged_by_user_id' => $person->id, 'merge_keeps_open' => $keepsOpen]);
     $child = Thread::factory()->child($root)->create();
 
-    $calls = goOnAfterMerge($child, $merged);
+    $asked = new ArrayObject;
+    $calls = goOnAfterMerge($child, $merged, asked: $asked);
 
     expect($calls['turns'])->toHaveCount(1)
         ->and($calls['turns'][0][0]->id)->toBe($root->id)
         ->and($calls['turns'][0][1]->id)->toBe($person->id)
         ->and($calls['turns'][0][2])->toBe(StackText::afterMerge('Add the export'))
         ->and($calls['turns'][0][3])->toBe('after-merge-31-7')
-        ->and($calls['recorded'])->toBe([['merge.continued', 'Add the export']]);
+        ->and($calls['recorded'])->toBe([['merge.continued', 'Add the export']])
+        ->and($asked->getArrayCopy())->toBe([[$person->id, $root->id]]);
 })->with([true, null]);
 
 it('uses nobody\'s accounts unless the person who merged may be acted for', function (?int $mergedBy, bool $mayContinue) {

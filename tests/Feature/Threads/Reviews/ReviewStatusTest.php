@@ -79,7 +79,7 @@ it('names why a fix that is due does not start', function (): void {
     $thread = fn (array $facts) => fn () => $this->thread->fresh()->update($facts);
 
     expect($status(fn () => null))->toBe(['fixing', null])
-        ->and($status($thread(['status' => 'closed'])))->not->toBe(['fixing', null])
+        ->and($status($thread(['status' => 'closed'])))->toBe(['blocked', 'The thread is closed'])
         ->and($status($thread(['owner_side' => ThreadOwnerSide::Device])))->toBe(['blocked', 'The thread runs on a computer'])
         ->and($status($thread(['queue_paused_reason' => 'stopped'])))->toBe(['blocked', 'The queue is paused'])
         ->and($status($thread(['blocked_reason' => ThreadBlockReason::AccountExpired])))->toBe(['blocked', 'Waits for a Claude account'])
@@ -203,6 +203,8 @@ it('names what stands before the merge, the thing to act on first', function ():
             ['name' => 'lint', 'state' => 'passing'], ['name' => ReviewWording::CHECK_NAME, 'state' => 'failing'], ['name' => 'phpstan', 'state' => 'failing'],
         ]])['blockers'])->toBe([['kind' => 'checks', 'name' => 'tests', 'url' => 'https://github.com/acme/app/actions/runs/1/job/2'], ['kind' => 'checks', 'name' => 'phpstan', 'url' => LOOP_CASE_URL . '/checks']])
         ->and($blockers(['ci_status' => 'running']))->toMatchArray(['tone' => 'idle', 'blockers' => [['kind' => 'checks_running', 'name' => null]]])
+        ->and($kinds(['ci_status' => 'running', 'pull_request_mergeable_state' => 'dirty']))->toBe(['conflict', 'checks_running'])
+        ->and($kinds(['ci_status' => 'running', 'pull_request_review_decision' => 'review_required']))->toBe(['approval', 'checks_running'])
         ->and($kinds(['ci_status' => null, 'pull_request_mergeable_state' => 'blocked', 'base_has_required_checks' => true]))->toBe(['checks_running'])
         ->and($kinds(['pull_request_mergeable_state' => 'blocked']))->toBe(['github'])
         ->and($kinds(['pull_request_mergeable_state' => 'blocked', 'pull_request_review_decision' => null]))->toBe(['approval'])

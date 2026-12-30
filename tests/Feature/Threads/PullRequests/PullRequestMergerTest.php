@@ -199,6 +199,15 @@ it('has the choice for the thread on the row before GitHub merges, then records 
         ->and($row->fresh()->merge_keeps_open)->toBeTrue();
     $this->outcome->shouldHaveReceived('record')->once()->withArgs(fn (...$arguments): bool => $arguments[0] === $row->pull_request_url && $arguments[1] === true && in_array('yak', $arguments, true));
     Queue::assertPushed(RefreshPullRequestMergeabilityJob::class, 1);
+    Queue::assertPushed(RefreshPullRequestMergeabilityJob::class, fn (RefreshPullRequestMergeabilityJob $job): bool => $job->repoFullName === 'acme/api' && $job->prNumber === 7);
+});
+
+it('says that the branch stays where the repository does not delete it', function () {
+    RemoteRead::put('merge-settings:acme/api', ['squash' => true, 'merge' => true, 'rebase' => true, 'deletesBranchOnMerge' => false]);
+    mergeRuleAnswer();
+    mergeRuleGitHubMerges();
+
+    expect(mergeRuleAttempt())->outcome->toBe('merged')->branchDeleted->toBeFalse();
 });
 
 it('records nothing on a pull request that no thread holds', function () {

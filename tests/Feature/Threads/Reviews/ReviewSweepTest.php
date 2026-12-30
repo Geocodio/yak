@@ -7,6 +7,7 @@ use App\Http\Resources\ReviewStatusData;
 use App\Jobs\SyncPullRequestReviewThreadsJob;
 use App\Jobs\Threads\AdvanceReviewLoopJob;
 use App\Jobs\Threads\FinishFixTurnJob;
+use App\Models\PrReviewFinding;
 use App\Models\PrTeammateReview;
 use App\Models\ReviewAddressItem;
 use App\Models\Thread;
@@ -85,6 +86,15 @@ it('holds the backlog while the loop works on another pull request, and leaves a
     expect(loopCaseQueued())->toBe([]);
 
     $running->delete();
+    $turn = loopCaseTurn($this->thread, 'running');
+    loopCaseSweep();
+    expect(loopCaseQueued())->toBe([]);
+
+    $turn->update(['turn_state' => 'completed']);
+    loopCaseRow()->update(['review_fix_run_id' => $turn->id]);
+    loopCaseSweep();
+    expect(loopCaseQueued())->toBe([]);
+    loopCaseRow()->update(['review_fix_run_id' => null]);
 
     foreach (['person', 'usage_limit'] as $stop) {
         loopCaseRow()->update(['review_stopped_for' => $stop]);
@@ -128,6 +138,19 @@ it('leaves alone a pull request that is merged or only read', function (): void 
 it('looks at an idle pull request again only after five minutes or a change to its row', function (): void {
     $this->finding->update(['resolution_status' => 'fixed']);
     $sweep = fn () => test()->artisan('yak:review-loops:sweep')->assertSuccessful();
+    $sweep();
+    addressFinding($this->review, 'must_fix');
+    $sweep();
+    expect(loopCaseQueued())->toBe([]);
+
+    $this->travel(1)->seconds();
+    loopCaseRow()->touch();
+    $sweep();
+    expect(loopCaseQueued())->toBe([214]);
+
+    PrReviewFinding::query()->update(['resolution_status' => 'fixed']);
+    Cache::lock('laravel_unique_job:' . AdvanceReviewLoopJob::class . ':' . LOOP_CASE_URL)->forceRelease();
+    Queue::fake();
     $sweep();
     addressFinding($this->review, 'must_fix');
     $sweep();

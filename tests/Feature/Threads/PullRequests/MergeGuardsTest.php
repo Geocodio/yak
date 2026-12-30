@@ -6,6 +6,7 @@ use App\Exceptions\ThreadActionRefused;
 use App\Jobs\RefreshRemoteReadJob;
 use App\Jobs\Threads\MergeAllPullRequestsJob;
 use App\Jobs\Threads\MergePullRequestJob;
+use App\Models\ActionRun;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -82,7 +83,8 @@ it('counts failing checks as optional only when GitHub names the required ones a
     $repository = Repository::factory()->make(['slug' => 'acme/api', 'default_branch' => 'main']);
     $github = Mockery::mock(AppService::class);
     $isAsked = $installationId !== 0 && in_array('failing', array_column($checks, 1), true);
-    $github->shouldReceive('getPullRequest')->times($isAsked && $base !== null ? 1 : 0)->andReturn($base === 'unnamed' ? [] : ['base' => ['ref' => $base]]);
+    $read = $github->shouldReceive('getPullRequest')->times($isAsked && $base !== null ? 1 : 0);
+    $base === 'unreadable' ? $read->andThrow(new RuntimeException('down')) : $read->andReturn($base === 'unnamed' ? [] : ['base' => ['ref' => $base]]);
     $expectation = $github->shouldReceive('requiredStatusChecks')->times($isAsked && ($base === null || $base === 'main') ? 1 : 0);
     $doesThrow ? $expectation->andThrow(new RuntimeException('down')) : $expectation->andReturn(['present' => $required[0], 'names' => $required[1]]);
 
@@ -97,6 +99,7 @@ it('counts failing checks as optional only when GitHub names the required ones a
         'optional, into the default branch' => [$optional, [true, ['tests']], 'main', true],
         'another base' => [$optional, [true, ['tests']], 'release', false],
         'a base GitHub does not name' => [$optional, [true, ['tests']], 'unnamed', false],
+        'the pull request cannot be read' => [$optional, [true, ['tests']], 'unreadable', false],
         'GitHub fails' => [$optional, [true, ['tests']], null, false, true],
         'nothing required' => [$optional, [false, ['tests']], null, false],
         'required without names' => [$optional, [true, []], null, false],
@@ -156,7 +159,8 @@ it('reads the merge settings from GitHub once, with GitHub\'s defaults', functio
     Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.github.com/repos/acme/api');
 })->with([
     'nothing said' => [[], ['squash' => true, 'merge' => true, 'rebase' => true, 'deletesBranchOnMerge' => false]],
-    'all said' => [['allow_squash_merge' => false, 'allow_merge_commit' => false, 'allow_rebase_merge' => false, 'delete_branch_on_merge' => true], ['squash' => false, 'merge' => false, 'rebase' => false, 'deletesBranchOnMerge' => true]],
+    'all said' => [['allow_squash_merge' => false, 'allow_merge_commit' => true, 'allow_rebase_merge' => false, 'delete_branch_on_merge' => true], ['squash' => false, 'merge' => true, 'rebase' => false, 'deletesBranchOnMerge' => true]],
+    'only rebase off' => [['allow_rebase_merge' => false], ['squash' => true, 'merge' => true, 'rebase' => false, 'deletesBranchOnMerge' => false]],
 ]);
 
 it('knows no merge settings when GitHub cannot say, and stores nothing', function () {
@@ -168,10 +172,11 @@ it('knows no merge settings when GitHub cannot say, and stores nothing', functio
 });
 
 /** @param  list<string>  $outcomes  one for each pull request that the job is to try */
-function mergeGuardMerger(array $outcomes, array &$calls): void
+function mergeGuardMerger(array $outcomes, array &$calls, array &$progress = []): void
 {
     $merger = Mockery::mock(PullRequestMerger::class);
-    $merger->shouldReceive('attempt')->times(count($outcomes))->andReturnUsing(function (User $user, ThreadRepository $row, string $sha, ?string $method, bool $bypass, bool $force = false, ?bool $keepsOpen = null) use (&$calls, $outcomes): array {
+    $merger->shouldReceive('attempt')->times(count($outcomes))->andReturnUsing(function (User $user, ThreadRepository $row, string $sha, ?string $method, bool $bypass, bool $force = false, ?bool $keepsOpen = null) use (&$calls, &$progress, $outcomes): array {
+        $progress[] = ActionRun::query()->sole()->message;
         $calls[] = [$row->pull_request_number, $sha, $method, $bypass, $force, $keepsOpen];
 
         return ['outcome' => $outcomes[count($calls) - 1], 'method' => 'squash', 'branchDeleted' => true, 'closesThread' => count($calls) === 2];
@@ -183,12 +188,14 @@ it('merges one pull request as asked and ends the run with what the merger said'
     $world = mergeGuardWorld();
     $run = ActionRuns::start($world['thread'], MergePullRequestJob::kindFor($world['seven']->id), $world['user']);
     $calls = [];
-    mergeGuardMerger(['blocked'], $calls);
+    $progress = [];
+    mergeGuardMerger(['blocked'], $calls, $progress);
     $job = new MergePullRequestJob($run->id, $world['user']->id, $world['seven']->id, 'abc123', 'rebase', true, true, $keepsOpen);
     $job->handle();
 
     expect($run->kind)->toBe("pull-request.merge:{$world['seven']->id}")
         ->and($calls)->toBe([[7, 'abc123', 'rebase', true, true, $keepsOpen]])
+        ->and($progress)->toBe(['Asking GitHub'])
         ->and($run->refresh())->status->toBe('done')->and($run->result['outcome'])->toBe('blocked');
 })->with([true, null]);
 
@@ -200,11 +207,13 @@ it('merges all in the stored order, without bypass, and stops at the first that 
     $world = mergeGuardWorld();
     $run = ActionRuns::start($world['thread'], MergeAllPullRequestsJob::KIND, $world['user']);
     $calls = [];
-    mergeGuardMerger($outcomes, $calls);
+    $progress = [];
+    mergeGuardMerger($outcomes, $calls, $progress);
 
     (new MergeAllPullRequestsJob($run->id, $world['thread']->id, $world['user']->id, [$world['seven']->id => 'abc123', $world['eight']->id => 'def456'], 'merge', false))->handle();
 
     expect($calls)->toBe(array_slice([[8, 'def456', 'merge', false, false, false], [7, 'abc123', 'merge', false, false, false]], 0, count($outcomes)));
+    expect($progress)->toBe(array_slice(['Merging #8', 'Merging #7'], 0, count($outcomes)));
     $result = $run->refresh()->result;
     $done = [
         ['rowId' => $world['eight']->id, 'number' => 8, 'repo' => 'acme/web', 'method' => 'squash', 'branchDeleted' => true],

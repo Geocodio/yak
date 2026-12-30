@@ -5,6 +5,7 @@ use App\Events\ThreadEventBroadcast;
 use App\Models\ReviewAddressRound;
 use App\Models\ReviewQuestionCard;
 use App\Models\TaskRun;
+use App\Models\ThreadRepository;
 use App\Services\Threads\PullRequests\PullRequestMerger;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
@@ -36,12 +37,15 @@ function mergeRuleCommits(?array $shas): void
     app()->instance(AppService::class, $github);
 }
 
-it('judges a new head only after the running fix turn has stored what it pushed', function () {
+it('judges a new head only after the running fix turn has stored what it pushed', function (bool $isOtherThread) {
     $world = mergeRuleWorld();
-    $world['row']->update(['review_fix_run_id' => TaskRun::factory()->create(['thread_id' => $world['thread']->id])->id]);
+    $holder = $isOtherThread
+        ? ThreadRepository::factory()->withPullRequest(7)->create(['repo' => 'acme/api', 'pull_request_url' => $world['row']->pull_request_url])
+        : $world['row'];
+    $holder->update(['review_fix_run_id' => TaskRun::factory()->create(['thread_id' => $holder->thread_id])->id]);
 
     expect(mergeRuleRun($world['armed'], mergeRuleState(['headSha' => 'fff999'])))->state->toBe('armed')->reason->toBeNull();
-});
+})->with(['on this row' => false, 'on the row of another thread' => true]);
 
 it('does not hold back a merge of the seen head, or one that only tells, while a fix turn runs', function (string $head, bool $tellsOnly, string $state) {
     $world = mergeRuleWorld(['tells_only' => $tellsOnly]);
@@ -78,6 +82,7 @@ it('accepts a new head only when every commit after the seen one is a fix of Yak
 })->with([
     'only fixes, so it says ready and does not merge' => [['ccc', 'fff999'], ['older', 'abc123', 'ccc', 'fff999'], 'cancelled', 'ready'],
     'nothing pushed by Yak' => [null, ['abc123', 'fff999'], 'paused', 'commit'],
+    'nothing pushed by Yak and a list that ends at the seen commit' => [null, ['abc123'], 'paused', 'commit'],
     'a person among the fixes' => [['fff999'], ['abc123', 'ccc', 'fff999'], 'paused', 'commit'],
     'the seen commit is not listed' => [['fff999'], ['fff999'], 'paused', 'commit'],
     'the list cannot be read' => [['fff999'], null, 'paused', 'commit'],

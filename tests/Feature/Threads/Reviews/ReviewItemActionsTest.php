@@ -302,7 +302,7 @@ it('answers not found, and changes nothing, to a person who may not see the thre
 });
 
 it('takes a queued item off the plan and tells the running turn', function (): void {
-    [, , $item] = reviewRouteTargets($this);
+    [$run, , $item] = reviewRouteTargets($this);
     $steered = [];
     $this->partialMock(ThreadTurns::class)->shouldReceive('steer')->andReturnUsing(function ($thread, string $text) use (&$steered) {
         $steered[] = $text;
@@ -311,6 +311,9 @@ it('takes a queued item off the plan and tells the running turn', function (): v
     });
     $canTakeOff = fn (?User $viewer): bool => ThreadReviewAddressData::for($this->thread, $viewer, [])['plan']['items'][0]['canTakeOff'];
     expect($canTakeOff($this->jane))->toBeTrue()->and($canTakeOff(null))->toBeFalse();
+    $run->update(['turn_state' => 'completed']);
+    expect($canTakeOff($this->jane))->toBeFalse();
+    $run->update(['turn_state' => 'running']);
     $takeOff = fn (ReviewAddressItem $target) => $this->actingAs($this->jane)->post(route('threads.review-items.take-off', [$this->thread, $target]));
 
     $takeOff($item)->assertSessionHas('success', 'Taken off the plan.');

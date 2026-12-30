@@ -96,6 +96,19 @@ it('leaves other people and the row alone when the pull request is not one of th
     expect($colleague->fresh()->state)->toBe('armed')->and($world['row']->fresh()->merge_keeps_open)->toBeTrue();
 });
 
+it('counts the pull request of a sub-thread in another repository as one of the main thread', function () {
+    $world = mergeRuleWorld(row: ['merge_keeps_open' => true]);
+    $root = Thread::factory()->create(['repo' => 'acme/web']);
+    $world['thread']->update(['parent_thread_id' => $root->id, 'root_thread_id' => $root->id]);
+    $colleague = mergeRuleOther($world, ['user_id' => User::factory()->create()->id]);
+
+    $armed = mergeRuleArm($world, ['thread' => $root]);
+
+    expect($colleague->fresh()->state)->toBe('cancelled')
+        ->and($world['row']->fresh()->merge_keeps_open)->toBeNull()
+        ->and($armed->fresh()->isOutside())->toBeFalse();
+});
+
 it('arms a merge of a pull request that no thread holds without saving its row', function () {
     $world = mergeRuleWorld();
     $rows = ThreadRepository::query()->count();
@@ -258,4 +271,13 @@ it('publishes to the asking thread and refreshes the page of the thread that hol
     expect(ThreadEvent::query()->where('type', 'armed_merge')->pluck('thread_id')->all())->toBe([$asking->id])
         ->and($revisions()[0])->toBeGreaterThan($before[0])
         ->and($revisions()[1])->toBeGreaterThan($before[1]);
+
+    // The thread that holds the pull request and asked for the merge hears of it once, as the asking thread above.
+    $perPublish = $revisions()[0] - $before[0];
+    $world['armed']->update(['thread_id' => $world['thread']->id]);
+    $held = $revisions()[1];
+
+    app(ArmedMerges::class)->publish($world['armed']->fresh());
+
+    expect($revisions()[1] - $held)->toBe($perPublish);
 });

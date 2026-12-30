@@ -1,11 +1,13 @@
 <?php
 
 use App\Channels\GitHub\AppService;
+use App\DataTransferObjects\ClarificationQuestion;
 use App\DataTransferObjects\SandboxWake;
 use App\Enums\ConflictFixState;
 use App\Enums\QueuePauseReason;
 use App\Enums\StepHoldAnswer;
 use App\Enums\TaskRunKind;
+use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadStatus;
@@ -120,6 +122,11 @@ it('leaves the conflicts to a person', function (Closure $change) {
     'somebody stopped the thread' => [fn ($test) => $test->thread->forceFill(['queue_paused_reason' => QueuePauseReason::Stopped])->save()],
     'a legacy thread' => [fn ($test) => $test->thread->forceFill(['is_legacy' => true])->save()],
     'a blocked thread' => [fn ($test) => $test->thread->forceFill(['blocked_reason' => ThreadBlockReason::cases()[0]])->save()],
+    'a question waits for an answer' => [function ($test): void {
+        YakTask::query()->whereKey($test->task->id)->update(['status' => TaskStatus::AwaitingClarification->value]);
+        $test->task->refresh()->recordClarificationRound([ClarificationQuestion::fromArray(['id' => 'which', 'header' => 'Which', 'question' => 'Which one?', 'options' => [['label' => 'A', 'description' => ''], ['label' => 'B', 'description' => '']], 'multi_select' => false])], 'I need one decision.');
+        $test->thread->forceFill(['open_questions' => null])->save();
+    }],
     'an open question' => [fn ($test) => $test->thread->forceFill(['open_questions' => [['question' => 'Which one?']]])->save()],
     'Yak tried this commit already' => [fn ($test) => $test->row->forceFill(['conflict_fix_head_sha' => 'aaaaaaa1'])->save()],
     'no known commit' => [fn ($test) => $test->row->forceFill(['pull_request_head_sha' => null, 'last_pushed_sha' => null])->save()],

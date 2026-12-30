@@ -93,7 +93,8 @@ it('retries only the sibling repository when its CI fails', function () {
 it('does not retry a sibling repository for a check suite of a fork that reuses the branch name', function () {
     siblingWebRow()->forceFill(['last_pushed_sha' => 'pushed'])->save();
 
-    checkSuiteEvent('acme/web', overrides: ['pull_requests' => [], 'head_sha' => 'forked', 'head_repository' => ['full_name' => 'evil/web']]);
+    checkSuiteEvent('acme/web', overrides: ['pull_requests' => [], 'head_sha' => 'forked', 'head_repository' => ['full_name' => 'evil/web']])
+        ->assertWebhookJson(['skipped' => 'commit is not the head of the branch on the repository']);
     settleQueuedCiFailures();
 
     Queue::assertNotPushed(RetryRepositoryCiJob::class);

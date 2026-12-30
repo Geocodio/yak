@@ -10,6 +10,7 @@ use App\Services\Push\ThreadPush;
 use App\Services\Threads\PullRequests\ArmedMergeNotice;
 use App\Services\Threads\ThreadNotificationGuard;
 use Illuminate\Mail\Message;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -80,6 +81,7 @@ it('tells of a merge by push alone', function () {
 });
 
 it('tells of a stop by push and Slack direct message, also when the push fails', function (bool $doesPushFail) {
+    Exceptions::fake();
     $push = Mockery::mock(ThreadPush::class);
     $expectation = $push->shouldReceive('send')->once()->withArgs(fn (PushEvent $event): bool => $event === PushEvent::NeedsYou);
     $doesPushFail ? $expectation->andThrow(new RuntimeException('push down')) : $expectation->andReturn(1);
@@ -90,6 +92,7 @@ it('tells of a stop by push and Slack direct message, also when the push fails',
         && $request['channel'] === 'U1' && $request['text'] === 'Holding the merge of #7: it is a draft. ' . route('threads.show', $armed->thread));
     Http::assertSentCount(1);
     Mail::assertNothingOutgoing();
+    Exceptions::assertReportedCount($doesPushFail ? 1 : 0);
 })->with([false, true]);
 
 it('emails when there is no Slack direct message to send', function (bool $isEnabled, string $token, ?string $slackId) {

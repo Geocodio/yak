@@ -92,10 +92,12 @@ it('keeps the queued item of a teammate with write access when teammates comment
     $status = fn (): ?string => ReviewAddressItem::query()->where('item_key', "thread:{$teammateThread->id}")->value('status');
     expect($status())->toBe('queued');
     Cache::flush();
+    $later = teammateThreadOn214(['author_github_id' => 7002, 'author_login' => 'sam-lee']);
 
     app(ReviewAddressFlow::class)->teammatesChanged($this->review->pr_url);
 
-    expect($status())->toBe('queued');
+    expect($status())->toBe('queued')
+        ->and(ReviewAddressItem::query()->where('item_key', "thread:{$later->id}")->value('status'))->toBe('queued');
 });
 
 it('withdraws an item Yak was asking about when it is no longer open, and removes its question', function (): void {

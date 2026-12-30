@@ -36,9 +36,9 @@ beforeEach(function (): void {
     $this->key = "finding:{$this->finding->id}";
 });
 
-function loopCaseSkip(): void
+function loopCaseSkip(?string $sha = null): void
 {
-    PrReviewSkip::factory()->create(['pr_url' => LOOP_CASE_URL, 'repo' => 'acme/app', 'pr_number' => 214, 'head_sha' => loopCaseRow()->pull_request_head_sha, 'skipped_at' => now()]);
+    PrReviewSkip::factory()->create(['pr_url' => LOOP_CASE_URL, 'repo' => 'acme/app', 'pr_number' => 214, 'head_sha' => $sha ?? loopCaseRow()->pull_request_head_sha, 'skipped_at' => now()]);
 }
 
 /** The head moved past the reviewed commit, an hour ago. */
@@ -70,10 +70,13 @@ it('stops after a failed review until a person acts, and after a usage limit unt
         ->and(loopCaseStep(fn () => [$fail(ReviewFailureKind::UsageLimit, 1), $acted(59)]))->toBe($step('stop', 'usage_limit'))
         ->and(loopCaseStep(fn () => [$fail(ReviewFailureKind::UsageLimit, 1), $acted(60)]))->toBe($step('review'))
         ->and(loopCaseStep(fn () => [$fail(ReviewFailureKind::UsageLimit, 1), $this->travel(2)->hours()]))->toBe($step('stop', 'usage_limit'))
+        ->and(loopCaseStep(fn () => [$fail(ReviewFailureKind::UsageLimit, 1), $acted(59), $this->travel(2)->hours()]))->toBe($step('stop', 'usage_limit'))
         ->and(loopCaseStep(fn () => [$fail(ReviewFailureKind::UsageLimit, null), $acted(1)]))->toBe($step('review'))
         // The review a person asked for was skipped since they asked, so asking again gives the same answer.
         ->and(loopCaseStep(fn () => [$fail(ReviewFailureKind::Timeout, null), $acted(0), $this->travel(1)->minutes(), $fail(ReviewFailureKind::Timeout, null), $acted(1), loopCaseSkip()]))->toBe($step('review'))
-        ->and(loopCaseStep(fn () => [$fail(ReviewFailureKind::Timeout, null), $acted(1), $this->travel(1)->minutes(), loopCaseSkip()]))->toBe($step('none', 'skipped'));
+        ->and(loopCaseStep(fn () => [$fail(ReviewFailureKind::Timeout, null), $acted(1), $this->travel(1)->minutes(), loopCaseSkip()]))->toBe($step('none', 'skipped'))
+        // A skip of an older head says nothing about this one.
+        ->and(loopCaseStep(fn () => [$fail(ReviewFailureKind::Timeout, null), $acted(1), $this->travel(1)->minutes(), loopCaseSkip(str_repeat('f', 40))]))->toBe($step('review'));
 });
 
 it('stops on the usage limit of a failed deep review only until a person acts after the reset', function (): void {
@@ -176,6 +179,7 @@ it('reviews new commits after ten quiet minutes, counted from the head, the last
         // A push of a fix turn is read at once.
         ->and(loopCaseStep(fn () => [loopCaseBehind(1), ReviewAddressRound::factory()->create(['pr_url' => LOOP_CASE_URL, 'state' => 'done', 'created_at' => now()])]))->toBe($review)
         ->and(loopCaseStep(fn () => [loopCaseBehind(), loopCaseSkip()]))->toBe(['step' => 'none', 'reason' => 'skipped'])
+        ->and(loopCaseStep(fn () => [loopCaseBehind(), loopCaseSkip(str_repeat('f', 40))]))->toBe($review)
         ->and(loopCaseStep(fn () => [loopCaseBehind(), $this->review->fresh()->delete(), loopCaseReviewTask(TaskStatus::Success)]))->toBe(['step' => 'none', 'reason' => null]);
 });
 
@@ -286,7 +290,9 @@ it('takes up only what nobody settled, took off or asked about', function (): vo
         ->and($keys(fn () => loopCaseCard($this->thread, [$this->key])))->toBe([])
         // A fix whose push no review has read yet is not taken again.
         ->and($keys(fn () => [$plan('fixed', ['created_at' => now()->addMinute()]), loopCaseBehind()]))->toBe([])
-        ->and($keys(fn () => $plan('fixed', ['created_at' => now()->addMinute()])))->toBe([$this->key]);
+        ->and($keys(fn () => $plan('fixed', ['created_at' => now()->addMinute()])))->toBe([$this->key])
+        // The same number in another repository is another pull request.
+        ->and($keys(fn () => [addressPullRequest($this->thread, 214, 'acme/web'), addressFinding(addressReview(214, repo: 'acme/web'), 'must_fix')]))->toBe([$this->key]);
 
     $again = fn (): string => 'finding:' . addressFinding($this->review, 'must_fix', ['repeats_finding_id' => $this->finding->id])->id;
     expect(loopCaseProbe(fn () => [$again(), loopCaseCard($this->thread, [$this->key]), $keys()][2]))->toBe([])
