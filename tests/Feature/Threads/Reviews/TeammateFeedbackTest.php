@@ -705,6 +705,18 @@ it('makes no call to GitHub in the request that reads again, and ends its run wi
     expect(ActionRun::query()->findOrFail($job->actionRunId)->status)->toBe('done');
 });
 
+it('reads again for the person who asks, also while a sync of a webhook waits', function (): void {
+    Queue::fake();
+    $ask = fn () => $this->actingAs($this->jane)->post(route('threads.feedback.sync', $this->thread), ['repo' => 'acme/app', 'number' => 214])->assertRedirect();
+
+    SyncPullRequestReviewThreadsJob::dispatch('acme/app', 214);
+    SyncPullRequestReviewThreadsJob::dispatch('acme/app', 214);
+    $ask();
+    $ask();
+
+    expect(Queue::pushed(SyncPullRequestReviewThreadsJob::class)->pluck('actionRunId')->all())->toBe([null, ActionRun::query()->sole()->id]);
+});
+
 it('changes nothing on a closed pull request', function (): void {
     Queue::fake();
     $comment = saidOnLine('sam', 2, 'Why?', FeedbackIntent::Question);
@@ -756,11 +768,11 @@ it('gives Yak its rounds again for a request in a review that only comments, and
     Queue::assertPushed(AdvanceReviewLoopJob::class);
 })->with(['a request' => ['request', null], 'a note' => ['note', 8]]);
 
-it('reads one pull request at a time, away from the webhooks', function (): void {
+it('reads one pull request at a time, away from the webhooks and the reviews', function (): void {
     $job = new ReadPullRequestFeedbackJob(FEEDBACK_URL, 'acme/app', 0, false, false);
     $lock = $job->middleware()[0];
 
-    expect($job->queue)->toBe('yak-one-shots')->and($lock)->toBeInstanceOf(WithoutOverlapping::class)->and($lock->key)->toBe(FEEDBACK_URL);
+    expect($job->queue)->toBe('yak-interactive')->and($lock)->toBeInstanceOf(WithoutOverlapping::class)->and($lock->key)->toBe(FEEDBACK_URL);
 });
 
 it('keeps what somebody from outside wrote in the thread of a teammate away from the reading', function (): void {

@@ -17,8 +17,9 @@ use Illuminate\Queue\Middleware\WithoutOverlapping;
 
 /**
  * Reads what the last sync of a pull request stored: what each new comment asks, and then who has to hear about it. A
- * model answers, which takes a while, so it runs beside the other one-off work and not with the webhooks. One reading of
- * a pull request at a time: the next one finds what the first one read and does not pay for it again.
+ * model answers, which takes a while, so it does not run with the webhooks, and not behind the reviews, which hold their
+ * workers for up to an hour. One reading of a pull request at a time: the next one finds what the first one read and does
+ * not pay for it again.
  */
 class ReadPullRequestFeedbackJob implements ShouldQueue
 {
@@ -38,7 +39,7 @@ class ReadPullRequestFeedbackJob implements ShouldQueue
      */
     public function __construct(public readonly string $prUrl, public readonly string $repo, public readonly int $since, public readonly bool $hasNew, public readonly bool $isCatchUp)
     {
-        $this->onQueue('yak-one-shots');
+        $this->onQueue('yak-interactive');
     }
 
     /**
