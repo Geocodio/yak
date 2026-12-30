@@ -32,6 +32,7 @@ class RenameRepositorySlug
         'pr_reviews',
         'pr_review_findings',
         'pr_review_skips',
+        'pr_teammate_comments',
         'pr_teammate_reviews',
         'pr_teammate_review_threads',
         'pull_requests',
