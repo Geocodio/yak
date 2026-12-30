@@ -22,6 +22,13 @@ const feedbackOf = (props: { reviews: ThreadReviews }) => {
     return feedback;
 };
 
+/** While the tab opens the browser can miss the typing; the text on the screen is what counts. */
+const typeReply = (page: Page, words: string) => expect(async () => {
+    const text = page.locator('[data-testid^="feedback-reply-text-"]');
+    await text.fill(words);
+    await expect(text).toHaveValue(words, { timeout: 500 });
+}).toPass();
+
 test('people stand before Yak, and a press on one shows only that one', async ({ yak, page }) => {
     await yak.open('thread/feedback/question');
     await openTab(page);
@@ -54,11 +61,7 @@ test('an answer goes out only after a press, with the text as the person left it
         await held;
         Object.assign(feedbackOf(yak.props).items.find(({ state }) => state === 'answer')!, { state: 'answered', isOpen: false, reply: null });
     });
-    // While the tab opens the browser can miss the typing; the text on the screen is what counts.
-    await expect(async () => {
-        await text.fill('They are gone from the invoice too.');
-        await expect(text).toHaveValue('They are gone from the invoice too.', { timeout: 500 });
-    }).toPass();
+    await typeReply(page, 'They are gone from the invoice too.');
     await page.getByRole('button', { name: 'Send as you' }).click();
     await expect(page.locator('[data-testid^="feedback-item-"][data-state="posting"]')).toContainText('Posting');
     await expect(page.getByRole('button', { name: 'Send as you' })).toHaveCount(0);
@@ -74,13 +77,29 @@ test('without a connected account the button connects it and the text stays', as
     });
     await openTab(page);
     const text = page.locator('[data-testid^="feedback-reply-text-"]');
-    await text.fill('My own words');
+    await typeReply(page, 'My own words');
     await expect(page.getByRole('button', { name: 'Connect GitHub to send' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Send as you' })).toHaveCount(0);
 
     await page.reload();
     await openTab(page);
     await expect(text).toHaveValue('My own words');
+});
+
+test('an old text of the person never passes for the newer answer of Yak', async ({ yak, page }) => {
+    await yak.open('thread/feedback/question');
+    await openTab(page);
+    const text = page.locator('[data-testid^="feedback-reply-text-"]');
+    await typeReply(page, 'My own words');
+
+    Object.assign(feedbackOf(yak.props).items.find(({ state }) => state === 'answer')!.reply!, { body: 'A newer answer.' });
+    await page.reload();
+    await openTab(page);
+    await expect(text).toHaveValue('My own words');
+    await expect(page.getByLabel('Your own text. The reply here changed since you wrote it.')).toBeVisible();
+    await page.getByRole('button', { name: 'Use the new reply' }).click();
+    await expect(text).toHaveValue('A newer answer.');
+    await expect(page.getByLabel('Yak wrote an answer. Change it, or send it as you.')).toBeVisible();
 });
 
 test('a reply that GitHub refused keeps its text and can be tried again', async ({ yak, page }) => {
