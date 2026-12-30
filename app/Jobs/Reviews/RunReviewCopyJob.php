@@ -191,7 +191,8 @@ class RunReviewCopyJob implements ShouldQueue
      */
     private function explain(ReviewCopy $copy, Throwable $exception, int $deadline): array
     {
-        if ($this->ranOutOfMemory($copy)) {
+        // The count of killed processes covers the whole life of the sandbox, so it says nothing about a start that ran into its limit.
+        if (! $exception instanceof PreviewStartTooSlow && $this->ranOutOfMemory($copy)) {
             return ['start_failed', sprintf('A process was stopped because the copy ran out of memory. A copy has %s GB.', round((int) config('yak.review_app.memory_mb') / 1024, 1))];
         }
 

@@ -272,3 +272,22 @@ test('an app that does not answer its health path in time is named', function ()
 
     expect(runReviewCopyJob($this->copy, 'start')->failure_reason)->toStartWith('The app did not answer at /slow within 1 seconds. The recipe sets this in health_probe_timeout_seconds.');
 });
+
+test('an earlier killed process does not hide that the start reached its limit', function (): void {
+    $this->commandAnswers = ['make build' => timesOut('make build'), 'memory.events' => "oom_kill 1\n"];
+
+    expect(runReviewCopyJob($this->copy, 'start')->review_state['code'])->toBe('too_slow');
+});
+
+test('a log that fits in one read exactly is not cut', function (): void {
+    $log = DeploymentLog::record($this->copy, 'info', 'refresh', '$ make build');
+
+    foreach (range(1, 200) as $number) {
+        $log->chunks()->create(['chunk' => "line {$number}\n", 'created_at' => now()]);
+    }
+
+    $output = ReviewCopyOutput::read($this->copy);
+
+    expect($output['isCut'])->toBeFalse()
+        ->and($output['lines'][1]['text'])->toBe('line 1');
+});

@@ -97,8 +97,10 @@ class ReviewCopyOutput
 
         // Rows before chunks: a row that says it is finished has all of its chunks by then.
         $logs = self::logs($copy)->get(['id', 'phase', 'message', 'metadata']);
-        $chunks = DeploymentLogChunk::query()->whereIn('deployment_log_id', $logs->modelKeys())->where('id', '>=', $chunkAt)->latest('id')->limit(self::CHUNKS)->get()->reverse()->values();
-        $isCut = $chunks->count() === self::CHUNKS && $chunks->first()?->id !== $chunkAt;
+        $chunks = DeploymentLogChunk::query()->whereIn('deployment_log_id', $logs->modelKeys())->where('id', '>=', $chunkAt)->latest('id')->limit(self::CHUNKS + 1)->get();
+        // One chunk more than a poll reads says whether any was left out.
+        $isCut = $chunks->count() > self::CHUNKS;
+        $chunks = $chunks->take(self::CHUNKS)->reverse()->values();
 
         if ($isCut) {
             $logSeen = max($logSeen, (int) $chunks->first()?->deployment_log_id - 1);
