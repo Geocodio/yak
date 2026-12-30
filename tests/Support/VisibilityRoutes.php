@@ -295,7 +295,7 @@ class VisibilityRoutes
             'review-findings.rating',
             // One pull request as GitHub shows it to this person, with their own draft. ReviewPageTest covers who sees which repository, and only a thread the person can open is linked.
             'reviews.show', 'reviews.files', 'reviews.tree', 'reviews.content', 'reviews.images.show', 'reviews.linear-issues',
-            'reviews.viewed', 'reviews.comments.save', 'reviews.comments.delete', 'reviews.submit', 'reviews.ask', 'reviews.merge', 'reviews.link-issue', 'reviews.self-review', 'reviews.fixes',
+            'reviews.viewed', 'reviews.comments.save', 'reviews.comments.delete', 'reviews.submit', 'reviews.ask', 'reviews.merge', 'reviews.link-issue', 'reviews.unlink-issue', 'reviews.self-review', 'reviews.fixes',
             // Account usage readings, no thread data; UsageLimitsPageTest covers that a person sees only their own and the shared accounts.
             'usage',
             // Covering a shared account with one's own, no thread data; the controller checks who may start and stop a cover.

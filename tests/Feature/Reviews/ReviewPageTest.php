@@ -13,6 +13,7 @@ use App\Enums\ConnectionKind;
 use App\Http\Middleware\EnsureAskPerson;
 use App\Jobs\Reviews\AskForReviewJob;
 use App\Jobs\Reviews\LinkReviewIssueJob;
+use App\Jobs\Reviews\UnlinkReviewIssueJob;
 use App\Models\ActionRun;
 use App\Models\ClaudeAccount;
 use App\Models\Connection;
@@ -23,6 +24,9 @@ use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Linear\LinearTickets;
 use App\Services\Remote\ActionRuns;
+use App\Services\Remote\RemoteRead;
+use App\Services\Reviews\ReviewIssues;
+use App\Services\Reviews\ReviewReads;
 use App\Services\Threads\ThreadMessageSender;
 use GuzzleHttp\Psr7\Response;
 use Illuminate\Http\Client\RequestException;
@@ -138,6 +142,29 @@ it('finds and links only the issues that the person can see in Linear', function
     $this->postJson(route('reviews.link-issue', ['acme/api', 7]), ['identifier' => 'SEC-3'])->assertStatus(202);
     expect(ActionRun::query()->where('kind', LinkReviewIssueJob::kindFor($this->repository->id, 7))->sole()->status)->toBe($isPrivate ? 'failed' : 'done');
 })->with([true, false]);
+
+it('unlinks an issue in Linear and takes it off the page', function (bool $isPrivate, bool $isDetached, string $status, array $left): void {
+    linearConnection();
+    $issue = new LinearIssueSnapshot('issue-1', 'SEC-3', 'Rotate the keys', 'https://linear.app/acme/issue/SEC-3', teamKey: 'SEC', isTeamPrivate: $isPrivate);
+    $linear = $this->mock(LinearIssueClient::class);
+    $linear->shouldReceive('lookup')->andReturn(LinearIssueLookup::found($issue));
+    $linear->shouldReceive('ticketsOrFail')->andReturn(['person' => 'Jane', 'urlKey' => 'acme', 'cutOff' => [], 'teams' => [], 'tickets' => []]);
+    $linear->shouldReceive('ticketsOfPullRequestOrFail')->andReturn(['SEC-3']);
+    $linear->shouldReceive('detachPullRequest')->times($isPrivate ? 0 : 1)->with('https://github.com/acme/api/pull/7', 'issue-1')->andReturn($isDetached);
+    $this->get(route('reviews.show', ['acme/api', 7]))->assertOk();
+    $pull = ReviewReads::knownPull($this->jane, $this->repository, 7);
+    $key = "review-issues:{$this->repository->id}:7:" . sha1(implode(',', ReviewIssues::named($pull)));
+    RemoteRead::put($key, ['SEC-3']);
+
+    $this->deleteJson(route('reviews.unlink-issue', ['acme/api', 7]), ['identifier' => 'SEC-3'])->assertStatus(202);
+
+    expect(ActionRun::query()->where('kind', UnlinkReviewIssueJob::kindFor($this->repository->id, 7))->sole()->status)->toBe($status)
+        ->and(RemoteRead::lastGood($key))->toBe($left);
+})->with([
+    'an issue the person can see' => [false, true, 'done', []],
+    'Linear refuses' => [false, false, 'failed', ['SEC-3']],
+    'an issue of a private team' => [true, true, 'failed', ['SEC-3']],
+]);
 
 it('keeps the commit that an author calls good, and the thread list knows it too', function (): void {
     $this->github->pull['viewerDidAuthor'] = true;

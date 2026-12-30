@@ -700,6 +700,44 @@ test('a change without a thread, an issue or a description still opens, and take
     await expect(page.getByTestId('job-failure')).toContainText('Linear refused it.');
 });
 
+test('an issue that only Linear links can be unlinked', async ({ yak, page }) => {
+    await yak.open('review-page/change', (props: Props) => {
+        props.issues.items[0].origin = 'linear';
+    });
+    let tries = 0;
+    yak.answer('DELETE', `${address}/issue`, () => {
+        tries += 1;
+        const run = { id: 900 + tries, kind: 'unlink-issue', status: 'pending', message: null, result: null, startedAt: '2026-03-02T09:30:00Z', finishedAt: null };
+        yak.props.actionRuns = { 'unlink-issue': tries === 1 ? { ...run, status: 'failed', message: 'Linear refused it.' } : run };
+
+        return { status: 202, json: run };
+    });
+    await page.getByRole('button', { name: 'More for PLANT-12' }).click();
+    await page.getByRole('menuitem', { name: 'Unlink issue' }).click();
+    expect((await yak.waitForSent('DELETE', `${address}/issue`)).body).toEqual({ identifier: 'PLANT-12' });
+    await expect(page.getByTestId('job-failure')).toContainText('Linear refused it.');
+
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await expect(page.getByTestId('pending-action')).toContainText('Unlinking the issue');
+    await expect(page.getByRole('button', { name: 'More for PLANT-12' })).toBeDisabled();
+
+    yak.props.actionRuns = { 'unlink-issue': { ...yak.props.actionRuns['unlink-issue'], status: 'done' } };
+    yak.props.issues = { ...yak.props.issues, items: [] };
+    await page.clock.runFor(16_000);
+    await expect(page.getByTestId('review-link-issue')).toBeVisible();
+});
+
+for (const [origin, reason] of [['text', 'The title, branch or description names this issue.'], ['thread', 'The thread of this pull request is linked to this issue.']]) {
+    test(`an issue that the ${origin} links says where to unlink it`, async ({ yak, page }) => {
+        await yak.open('review-page/change', (props: Props) => {
+            props.issues.items[0].origin = origin;
+        });
+        await page.getByRole('button', { name: 'More for PLANT-12' }).click();
+        await expect(page.getByRole('menuitem', { name: 'Unlink issue' })).toHaveAttribute('aria-disabled', 'true');
+        await expect(page.getByRole('menuitem', { name: 'Unlink issue' })).toContainText(reason);
+    });
+}
+
 test('300 files open without drawing them all', async ({ yak, page }) => {
     await yak.open('review-page/change', undefined, undefined, (saved) => {
         const { data } = saved.answers?.[`${address}/files`] ?? {};
