@@ -140,6 +140,18 @@ it('redacts the value that a running update started with after somebody replaced
         ->and($update->fresh()->login_values)->toBeNull();
 });
 
+it('ends a running update as failed, without its output, after the app key changed', function (): void {
+    $update = dataUpdateAdvance()->updates()->sole();
+    DB::table('dataset_updates')->update(['login_values' => (new Encrypter(random_bytes(32), 'AES-256-CBC'))->encryptString('[]')]);
+    $this->sandbox->tail = 'signed in with store-pass-9';
+
+    $dataset = dataUpdateAdvance();
+
+    expect($update->fresh()->only(['status', 'error', 'output_tail', 'login_values', 'sandbox_name']))
+        ->toBe(['status' => DatasetUpdateStatus::Failed, 'error' => 'The app key changed during the download.', 'output_tail' => null, 'login_values' => null, 'sandbox_name' => null])
+        ->and($dataset->failed_attempts)->toBe(1);
+});
+
 it('forgets the values of an update that ended well', function (): void {
     dataUpdateAdvance();
     $this->sandbox->unit = DatasetUnitState::Succeeded;

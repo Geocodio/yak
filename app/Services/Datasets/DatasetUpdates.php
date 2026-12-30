@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Services\Threads\Contracts\SandboxManager;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -229,9 +230,19 @@ class DatasetUpdates
             return;
         }
 
-        $secrets = DatasetSecrets::for($config)->alsoRedacting($active?->login_values);
+        $secrets = DatasetSecrets::for($config);
 
         if ($active !== null) {
+            try {
+                $secrets = $secrets->alsoRedacting($active->login_values);
+            } catch (DecryptException $exception) {
+                // Without the values it started with, the output cannot be redacted, so none of it is kept.
+                report($exception);
+                $this->end($active, DatasetUpdateStatus::Failed, 'The app key changed during the download.', isFailure: true);
+
+                return;
+            }
+
             $this->progress($dataset, $active, $config, $secrets);
 
             return;
