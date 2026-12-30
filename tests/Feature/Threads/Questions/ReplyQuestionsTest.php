@@ -17,6 +17,7 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\OpenQuestions\ThreadOpenQuestions;
+use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadList;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadParticipants;
@@ -332,3 +333,22 @@ function recordedActions(Thread $thread): array
     return ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'action')->orderBy('id')->get()
         ->map(fn (ThreadEvent $event): array => [$event->payload['kind'], $event->payload['actor']['name']])->all();
 }
+
+it("takes the viewer's own card first, names only other people and offers no answer to who may not drive", function () {
+    [$thread] = replyingThread();
+    $jane = User::factory()->create(['name' => 'Jane Cooper']);
+    $priya = User::factory()->create(['name' => 'Priya Shah']);
+    $entry = fn (string $id, User $asked): array => ['id' => $id, 'userId' => $asked->id, 'runId' => null, 'questions' => REPLY_QUESTION];
+    $thread->forceFill(['open_questions' => [$entry('for-jane', $jane), $entry('for-priya', $priya)]])->save();
+    $this->mock(ThreadMessageSender::class)->shouldReceive('send')->once()->andReturn(new ThreadMessageResult('sent', null, null));
+
+    expect(array_column(ThreadOpenQuestionsData::for($thread, $priya), 'forName'))->toBe(['Jane', null]);
+
+    $this->actingAs($priya)->postJson(route('threads.open-questions.answer', $thread), ['answers' => ['Old endpoint']])->assertOk();
+
+    expect(array_column($thread->fresh()->open_questions, 'id'))->toBe(['for-jane']);
+
+    $this->partialMock(ThreadAccess::class, fn ($mock) => $mock->shouldReceive('canDrive')->andReturnFalse());
+
+    expect(ThreadOpenQuestionsData::for($thread->fresh(), $priya)[0]['canAnswer'])->toBeFalse();
+});

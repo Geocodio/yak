@@ -4,6 +4,8 @@ use App\Enums\ReviewFailureKind;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadStatus;
+use App\Enums\ThreadVisibility;
+use App\Http\Resources\ReviewStatusData;
 use App\Models\PrReview;
 use App\Models\PrReviewFinding;
 use App\Models\PrReviewSkip;
@@ -12,6 +14,8 @@ use App\Models\PrTeammateReviewThread;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\ThreadShare;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadReviews;
 use Illuminate\Support\Facades\DB;
@@ -376,4 +380,19 @@ it('builds the rows from the database alone, in a fixed number of queries', func
     expect(app(ThreadReviews::class)->forThread($this->thread))->toHaveCount(3)
         ->and($queries)->toBe($withOne);
     Http::assertNothingSent();
+});
+
+it('offers no reviewer when only the owner or people who cannot see the thread could be asked', function (): void {
+    $owner = User::factory()->create(['github_login' => 'owner']);
+    $other = User::factory()->create(['github_login' => 'other']);
+    $this->thread->update(['visibility' => ThreadVisibility::Private, 'owner_user_id' => $owner->id]);
+    reviewRowsReview();
+    $this->holder->update(['ci_status' => 'passing', 'pull_request_mergeable_state' => 'clean', 'pull_request_review_decision' => 'none']);
+    $canAssign = fn (): bool => ReviewStatusData::for($this->holder->fresh())['people']['canAssign'];
+
+    expect($canAssign())->toBeFalse();
+
+    ThreadShare::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $other->id]);
+
+    expect($canAssign())->toBeTrue();
 });

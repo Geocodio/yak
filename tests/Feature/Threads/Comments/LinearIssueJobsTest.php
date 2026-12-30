@@ -53,7 +53,7 @@ it('links a ticket, fails the run with the reason when it cannot, and unlinks ag
         ->and($link('ENG-7')->status)->toBe('done');
 
     $row = ThreadLinearIssue::query()->sole();
-    expect([$row->thread_id, $row->identifier, $row->origin, $row->attachment_id])->toBe([$thread->id, 'ENG-7', 'linked', 'att-1']);
+    expect([$row->thread_id, $row->identifier, $row->origin, $row->attachment_id, $row->linked_by_user_id])->toBe([$thread->id, 'ENG-7', 'linked', 'att-1', $user->id]);
 
     (new UnlinkThreadLinearIssueJob($start(UnlinkThreadLinearIssueJob::kindFor($row->id))->id, $row->id))->handle();
 

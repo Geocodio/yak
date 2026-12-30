@@ -1,13 +1,16 @@
 <?php
 
 use App\DataTransferObjects\ThreadMessageResult;
+use App\Enums\GitHubVisibility;
 use App\Http\Resources\ThreadLinearIssuesData;
+use App\Jobs\RefreshRemoteReadJob;
 use App\Jobs\Threads\AnswerThreadLinearIssueJob;
 use App\Jobs\Threads\LinkThreadLinearIssueJob;
 use App\Jobs\Threads\RefreshThreadLinearIssuesJob;
 use App\Jobs\Threads\UnlinkThreadLinearIssueJob;
 use App\Models\ActionRun;
 use App\Models\LinearOauthConnection;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadLinearIssue;
 use App\Models\User;
@@ -107,9 +110,29 @@ it('lets only people who may see and drive the thread change its tickets, and on
         $response->assertForbidden();
     }
     Queue::assertNothingPushed();
+    expect(ThreadLinearIssuesData::forFamily($thread, auth()->user(), new Collection, null)['canEdit'])->toBeFalse();
 
     // Reading a ticket needs only the right to read the thread.
     $preview($thread, 'ENG-7')->assertOk();
+});
+
+it('links as the person who clicked, not the owner of the thread', function (): void {
+    [$owner, $clicker] = User::factory()->count(2)->create()->all();
+    $thread = Thread::factory()->create(['owner_user_id' => $owner->id, 'created_by_user_id' => $owner->id]);
+
+    $this->actingAs($clicker)->post(route('threads.linear-issues.store', $thread), ['issue' => 'ENG-7']);
+
+    Queue::assertPushed(LinkThreadLinearIssueJob::class, fn (LinkThreadLinearIssueJob $job): bool => $job->userId === $clicker->id);
+});
+
+it('creates no ticket from an idea of a public repository', function (): void {
+    LinearOauthConnection::factory()->create();
+    $repository = Repository::factory()->create(['github_visibility' => GitHubVisibility::Public]);
+    $idea = Thread::factory()->create(['is_idea' => true, 'repo' => $repository->slug]);
+    $this->mock(ThreadMessageSender::class)->shouldNotReceive('send');
+
+    $this->actingAs(User::factory()->create())->post(route('threads.linear-issues.create', $idea))
+        ->assertSessionHas('error', 'You cannot create tickets from this thread.');
 });
 
 it('creates a ticket through a message of the clicking person, only with a Linear connection', function (): void {
@@ -191,5 +214,7 @@ it('previews tickets through remote reads and tells a missing ticket from a Line
     $preview('ENG-9')->assertJson(['state' => 'ready', 'data' => null]);
     $preview('ENG-10')->assertJson(['state' => 'unreachable', 'data' => null]);
     Queue::assertCount(4);
+    // A hover card is read by one person, so only that person's page reloads.
+    Queue::assertPushed(RefreshRemoteReadJob::class, fn (RefreshRemoteReadJob $job): bool => $job->audience->kind === 'user' && $job->audience->id === auth()->id());
     $preview('ENG-10', ['retry' => 1])->assertJson(['state' => 'loading']);
 });

@@ -7,6 +7,7 @@ use App\Models\ThreadShare;
 use App\Models\User;
 use App\Services\Push\ThreadPresence;
 use App\Services\Push\ThreadPushNotification;
+use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadComments;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -185,4 +186,16 @@ it('reads no user for a comment without an at sign', function (): void {
     app(ThreadComments::class)->add($thread, $priya, 'No names here');
 
     expect($userSelects)->toBe([]);
+});
+
+it('offers the at menu everyone but the viewer, and only to who can see and drive the thread', function (): void {
+    [$priya, $jonas] = User::factory()->count(2)->create()->all();
+    $thread = Thread::factory()->create();
+    $people = fn (User $viewer, Thread $of) => $this->actingAs($viewer)->getJson(route('threads.people.index', $of));
+
+    expect(array_column($people($priya, $thread)->assertOk()->json('people'), 'id'))->toBe([$jonas->id]);
+    $people($jonas, Thread::factory()->private($priya)->create())->assertNotFound();
+
+    $this->partialMock(ThreadAccess::class, fn ($mock) => $mock->shouldReceive('canDrive')->andReturnFalse());
+    $people($priya, $thread)->assertForbidden();
 });

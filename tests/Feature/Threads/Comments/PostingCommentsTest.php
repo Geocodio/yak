@@ -1,8 +1,10 @@
 <?php
 
+use App\Enums\SteeringMode;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadSandboxState;
 use App\Events\ThreadEventBroadcast;
+use App\Http\Resources\ThreadQueuedMessagesData;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -10,6 +12,7 @@ use App\Models\ThreadComment;
 use App\Models\ThreadEvent;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadComments;
 use App\Services\Threads\ThreadDeleter;
@@ -126,4 +129,18 @@ it('keeps a comment when its author is deleted and removes it with the thread', 
     app(ThreadDeleter::class)->delete($thread);
 
     expect(ThreadComment::query()->count())->toBe(0);
+});
+
+it('lets a person change their waiting message only while they may drive the thread', function (): void {
+    $author = User::factory()->create();
+    $thread = Thread::factory()->create();
+    $task = YakTask::factory()->create(['thread_id' => $thread->id]);
+    PendingSteeringMessage::query()->create(['root_task_id' => $task->id, 'text' => 'Then update the docs', 'author_user_id' => $author->id, 'source' => 'thread', 'mode' => SteeringMode::Queue]);
+    $canEdit = fn (): bool => ThreadQueuedMessagesData::for($thread->fresh(), $author)[0]['canEditText'];
+
+    expect($canEdit())->toBeTrue();
+
+    $this->partialMock(ThreadAccess::class, fn ($mock) => $mock->shouldReceive('canDrive')->andReturnFalse());
+
+    expect($canEdit())->toBeFalse();
 });

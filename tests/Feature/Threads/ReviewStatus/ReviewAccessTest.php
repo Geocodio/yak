@@ -8,6 +8,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\ThreadAccess;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -75,3 +76,11 @@ it('sends a guest to sign in and queues nothing', function (): void {
 
     Queue::assertNothingPushed();
 });
+
+it('queues no CI work for a person who may not drive the thread', function (string $route): void {
+    $this->partialMock(ThreadAccess::class, fn ($mock) => $mock->shouldReceive('canDrive')->andReturnFalse());
+
+    $this->actingAs($this->owner)->post(route($route, $this->thread))->assertForbidden();
+
+    Queue::assertNothingPushed();
+})->with(['threads.ci.rerun', 'threads.ci.refresh']);

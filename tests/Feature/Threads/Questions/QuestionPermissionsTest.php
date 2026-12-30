@@ -3,13 +3,17 @@
 use App\Enums\RepositoryPermission;
 use App\Events\ThreadEventBroadcast;
 use App\Exceptions\ThreadActionRefused;
+use App\Models\AutomationRun;
 use App\Models\Repository;
 use App\Models\StepHold;
+use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\ClarificationAnswerSubmitter;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\RemoteRead;
+use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadEventPublisher;
 use App\Services\Threads\ThreadEventWindow;
 use App\Services\Threads\ThreadLiveQuestions;
@@ -123,4 +127,42 @@ it('leaves the answer of a person who may only read the repository to the next t
     expect(questionRunnerCommands($thread, 'answer_question'))->toBe([])
         ->and(questionRunnerCommands($thread, 'decline_question')[0]['message'])->toBe(ThreadLiveQuestions::TIMEOUT_MESSAGE)
         ->and($task->refresh()->clarificationAnswersAwaitingResume()['answered_by_user_id'])->toBe($reader->id);
+});
+
+it('refuses a person who can see the thread but may not drive it', function (string $method, string $route, array $input) {
+    [$thread, , $task, $owner] = threadWithRunningTurn();
+    questionLineFor($thread, [widthQuestion()]);
+    $card = [['id' => 'card-1', 'userId' => $owner->id, 'runId' => null, 'questions' => [['text' => 'Ship it?', 'options' => ['Yes', 'No']]]]];
+    $thread->forceFill(['open_questions' => $card])->save();
+    // Whoever can see a thread may drive it today, so the policy has to be told to say no.
+    $this->partialMock(ThreadAccess::class, fn ($mock) => $mock->shouldReceive('canDrive')->andReturnFalse());
+
+    if ($route === 'app') {
+        $this->json($method, appThreadPath($thread, '/clarification-answers'), $input, phoneHeadersFor($owner))->assertForbidden();
+    } else {
+        $this->actingAs($owner)->json($method, route($route, $thread), $input)->assertForbidden();
+    }
+
+    expect($thread->refresh()->open_questions)->toBe($card)
+        ->and($task->refresh()->liveClarificationRound())->not->toBeNull();
+})->with([
+    'answer the card' => ['post', 'threads.open-questions.answer', ['answers' => ['Yes']]],
+    'put the card away' => ['delete', 'threads.open-questions.dismiss', []],
+    'answer from the phone' => ['post', 'app', ['answers' => ['q1' => ['choices' => ['Laptop'], 'other' => null]]]],
+]);
+
+it("leaves a passed-on answer to the next turn when outside text once started the writer's thread", function () {
+    askGitHubWhoOpensRepositories();
+    config(['yak.co_owner_gate.default_mode' => 'enforce']);
+    [$thread, , $task, $owner] = threadWithRunningTurn();
+    letOpen(Repository::factory()->create(['slug' => $thread->repo]), RepositoryPermission::Write, $owner);
+    $run = AutomationRun::factory()->create(['payload' => 'A text from outside', 'created_at' => now()->subHour()]);
+    $thread->forceFill(['automation_run_id' => $run->id])->save();
+    // The writer wrote since, so no outside text directs the thread now: only the passed-on answer can carry it on.
+    ThreadTurnMessage::factory()->create(['task_run_id' => TaskRun::query()->sole()->id, 'author_user_id' => $owner->id, 'source' => 'thread']);
+    questionLineFor($thread, [widthQuestion()]);
+
+    app(ClarificationAnswerSubmitter::class)->submit($task->refresh(), ['q1' => ['choices' => ['Laptop'], 'other' => null]], null, $owner->name, 'agent', $owner);
+
+    expect(questionRunnerCommands($thread, 'decline_question')[0]['message'])->toBe(ThreadLiveQuestions::TIMEOUT_MESSAGE);
 });
