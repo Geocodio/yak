@@ -38,8 +38,8 @@ class ReviewAddressItems
     public function pullRequests(Thread $thread, ?int $number = null): array
     {
         return array_values(array_filter(
-            $this->reviews->forThread($thread),
-            fn (array $row): bool => $row['isPrimary'] && ($number === null || $row['pullRequest']['number'] === $number),
+            $this->reviews->forThread($thread, $number),
+            fn (array $row): bool => $row['isPrimary'],
         ));
     }
 

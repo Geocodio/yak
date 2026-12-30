@@ -3,6 +3,7 @@
 use App\Enums\ReviewFailureKind;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
+use App\Http\Resources\ThreadReviewAddressData;
 use App\Jobs\Threads\FinishAddressRoundJob;
 use App\Jobs\Threads\RerequestTeammatesJob;
 use App\Models\PrReviewFinding;
@@ -12,9 +13,11 @@ use App\Models\Repository;
 use App\Models\ReviewAddressItem;
 use App\Models\ReviewAddressRound;
 use App\Models\TaskRun;
+use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
 use App\Services\Remote\ActionRuns;
 use App\Services\ReviewFindings\ReferencedLines;
+use App\Services\Threads\Reviews\ReviewAddressFlow;
 use App\Services\Threads\Reviews\ReviewAddressRounds;
 use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\ThreadReviews;
@@ -313,4 +316,16 @@ it('keeps one round when Yak asks for the follow-up twice in a turn', function (
 
     expect($second->id)->toBe($first->id)
         ->and(ReviewAddressRound::query()->sole()->sha)->toBe('b72d4f1000');
+});
+
+it('calls only the rounds quick whose turn applied the suggested fixes', function (): void {
+    $quickRun = TaskRun::factory()->create(['thread_id' => $this->thread->id]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $quickRun->id, 'intent' => ReviewAddressFlow::INTENT_APPLY]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $this->run->id, 'intent' => ReviewAddressFlow::INTENT_ADDRESS]);
+
+    foreach ([$this->run->id, $quickRun->id, null] as $runId) {
+        ReviewAddressRound::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => $runId]);
+    }
+
+    expect(array_column(ThreadReviewAddressData::for($this->thread, $this->jane, [])['rounds'], 'isQuick'))->toBe([false, true, false]);
 });

@@ -77,20 +77,24 @@ export function ShellSidebar() {
         writeCollapsed(true);
     };
 
-    const select = (section: RailSection) => {
-        if (section === active && section === 'threads' && !isPanelHidden) {
-            collapse();
-            return;
-        }
+    const isThreadListShown = active === 'threads' && !isPanelHidden;
+
+    const show = (section: RailSection) => {
         setPicked(section);
         open();
     };
 
-    const showThreads = () => select('threads');
+    const select = (section: RailSection) => {
+        if (section === 'threads' && isThreadListShown) {
+            collapse();
+            return;
+        }
+        show(section);
+    };
 
     const togglePanel = () => {
         if (hasNoPanel) {
-            showThreads();
+            show('threads');
         } else if (isPanelHidden) {
             open();
         } else {
@@ -98,17 +102,27 @@ export function ShellSidebar() {
         }
     };
 
-    // The registered action reads the latest toggle without re-registering.
-    const togglePanelRef = useRef(togglePanel);
-    togglePanelRef.current = togglePanel;
+    // The registered actions read the latest functions without re-registering.
+    const latest = useRef({ togglePanel, show });
+    latest.current = { togglePanel, show };
 
     const isDesktop = useMediaQuery('(min-width: 900px)');
-    const actions = useMemo<PaletteAction[]>(() => (!isDesktop ? [] : [{ id: 'toggle-sidebar', label: 'Toggle the sidebar', keywords: ['sidebar', 'collapse', 'hide', 'show', 'threads', 'panel'], shortcut: 'toggleSidebar', run: () => togglePanelRef.current() }]), [isDesktop]);
+    const actions = useMemo<PaletteAction[]>(
+        () =>
+            !isDesktop
+                ? []
+                : [
+                      { id: 'toggle-sidebar', label: 'Toggle the sidebar', keywords: ['sidebar', 'collapse', 'hide', 'show', 'threads', 'panel'], shortcut: 'toggleSidebar', run: () => latest.current.togglePanel() },
+                      { id: 'show-threads', label: 'Show your threads', keywords: ['sidebar', 'list'], shortcut: 'goThreads', run: () => latest.current.show('threads') },
+                      { id: 'show-settings', label: 'Show the settings menu', keywords: ['sidebar'], shortcut: 'openSettings', run: () => latest.current.show('settings') },
+                  ],
+        [isDesktop],
+    );
     useCommandPaletteActions('View', actions);
 
     return (
         <aside className="hidden shrink-0 border-r border-hair bg-sidebar pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] lg:flex" data-testid="sidebar">
-            <IconRail active={railPage !== null || hasNoPanel || (isIdea && active === 'threads') ? null : active} railPage={isIdea ? 'ideas' : railPage} onSelect={select} onShowThreads={isPanelHidden && !hasNoPanel ? open : undefined} />
+            <IconRail active={railPage !== null || hasNoPanel || (isIdea && active === 'threads') ? null : active} railPage={isIdea ? 'ideas' : railPage} isThreadListShown={isThreadListShown} onSelect={select} onShowThreads={isPanelHidden && !hasNoPanel ? open : undefined} />
             <div
                 className={cn('min-h-0 overflow-hidden transition-[width] duration-200 ease-out motion-reduce:transition-none', isPanelHidden ? 'w-0' : 'w-[300px] min-[1920px]:w-[360px]')}
                 aria-hidden={isPanelHidden || undefined}

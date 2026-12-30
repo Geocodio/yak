@@ -7,6 +7,7 @@ use App\Enums\RepositoryRole;
 use App\Enums\RepositorySetupStatus;
 use App\Models\Concerns\HasCommitChecks;
 use App\Models\Concerns\RecordsThreadStates;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Stacks\StackProgress;
 use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadShowChanged;
@@ -130,7 +131,12 @@ class ThreadRepository extends Model
             }
         });
 
+        static::deleted(fn () => app(RepositoryPeople::class)->forgetFamilies());
         static::saved(function (self $row): void {
+            if ($row->wasRecentlyCreated || $row->wasChanged(['repo', 'thread_id'])) {
+                app(RepositoryPeople::class)->forgetFamilies();
+            }
+
             if ($row->wasChanged(['pull_request_state', 'pull_request_number', 'pull_request_url', 'ci_status', 'last_pushed_sha'])) {
                 DB::afterCommit(fn () => rescue(fn () => app(StackProgress::class)->check($row->thread_id)));
             }
