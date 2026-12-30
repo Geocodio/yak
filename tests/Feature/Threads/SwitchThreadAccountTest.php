@@ -36,6 +36,7 @@ use App\Services\ClaudeAccounts\ThreadAccountSwitch;
 use App\Services\Push\LiveActivities\LiveActivities;
 use App\Services\Push\ThreadPush;
 use App\Services\Stacks\ChildAwakeLimit;
+use App\Services\Threads\ThreadComments;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnRequester;
 use Illuminate\Support\Facades\Http;
@@ -241,6 +242,20 @@ it('reports the end of a turn as a failure only when it does not go on by itself
 
     expect(TaskRun::query()->where('thread_id', $thread->id)->count())->toBe(1)
         ->and($ended->fresh())->child_outcome_recorded_at->not->toBeNull()->completion_dispatched_at->not->toBeNull();
+});
+
+it('takes no comment of the driver into the request of somebody else that goes on', function (): void {
+    $bob = User::factory()->create();
+    $thread = threadOnPersonalAccount(['claude_account_id' => $this->work->id]);
+    $ended = turnOnPersonalAccount($thread, TurnState::Failed, ['assistant_turns' => 3, 'tracker_state' => json_encode(['failure' => ['kind' => 'usage_limit']])]);
+    ThreadTurnMessage::query()->where('task_run_id', $ended->id)->update(['author_user_id' => $bob->id, 'source' => 'thread']);
+    app(ThreadComments::class)->add($thread, $bob, 'Keep the old label');
+    $foreign = app(ThreadComments::class)->add($thread, $this->jane, 'Also send me the report');
+
+    app()->call([new ContinueSwitchedThreadJob($ended->id), 'handle']);
+
+    expect(TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first()->prompt)->toContain('Keep the old label')->not->toContain('Also send me the report')
+        ->and(app(ThreadComments::class)->undeliveredFor($thread->refresh())->modelKeys())->toBe([$foreign->id]);
 });
 
 it('announces a failed turn, but not one that goes on by itself', function (bool $isContinued): void {
