@@ -10,6 +10,7 @@ use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Http\Requests\Api\App\StoreThreadClarificationAnswersRequest;
 use App\Jobs\Threads\CloseThreadJob;
+use App\Mcp\ThreadReadAccess;
 use App\Mcp\ToolCaller;
 use App\Mcp\Tools\AnswerDecision;
 use App\Mcp\Tools\AnswerQuestion;
@@ -314,6 +315,18 @@ it('sends a message from a public repo thread to a private repo thread only in a
         ->and($target->fresh()->holds_text_of_another_thread)->toBe($isSent)
         ->and($send($hidden)->isError)->toBeTrue();
 })->with(['asked by the person' => ['thread', true], 'started by CI' => ['ci', false]]);
+
+it('marks a public repo thread that gets a message from a private repo thread as holding private text', function () {
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel');
+    [$target] = threadWithTask();
+    Thread::query()->whereKey($target->id)->update(['has_public_repo_limits' => true]);
+
+    [$error, $text] = mcpSteerCall(SendMessage::class, ['to' => $target->public_id, 'text' => 'Please add a test.'], $this->ana, $this->caller);
+
+    expect($error)->toBeFalse($text)
+        ->and($this->caller->hasPublicRepoLimits())->toBeFalse()
+        ->and(ThreadReadAccess::mayHoldPrivateText($target->fresh()))->toBeTrue();
+});
 
 it('does not mark its own stack when it messages a sub-thread by its public id', function () {
     fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel');
