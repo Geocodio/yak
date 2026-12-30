@@ -57,11 +57,11 @@ it('counts and lists only the work of repositories the person can open', functio
 ]);
 
 it('leaves the errors of a hidden repository out of the open work, its count and its closing', function () {
-    foreach (['open', 'secret'] as $name) {
+    foreach (['open' => 'open', 'secret' => 'hide'] as $name => $id) {
         $error = ['repo' => "acme/{$name}", 'source' => ThreadSource::Sentry];
-        Thread::factory()->create([...$error, 'public_id' => "{$name}-asks", 'open_questions' => [['id' => 'q1', 'userId' => null, 'runId' => null, 'questions' => [['text' => 'Which one?', 'options' => ['A', 'B']]]]]]);
-        Thread::factory()->create([...$error, 'public_id' => "{$name}-quiet", 'created_at' => now()->subDays(3), 'last_activity_at' => now()->subDays(3)]);
-        ThreadRepository::factory()->create(['repo' => "acme/{$name}", 'pull_request_state' => 'merged', 'pull_request_closed_at' => now(), 'thread_id' => Thread::factory()->create([...$error, 'public_id' => "{$name}-merged", 'status' => ThreadStatus::Closed, 'close_reason' => 'pr_merged', 'closed_at' => now()])->id]);
+        Thread::factory()->create([...$error, 'public_id' => "{$id}-ask", 'open_questions' => [['id' => 'q1', 'userId' => null, 'runId' => null, 'questions' => [['text' => 'Which one?', 'options' => ['A', 'B']]]]]]);
+        Thread::factory()->create([...$error, 'public_id' => "{$id}-old", 'created_at' => now()->subDays(3), 'last_activity_at' => now()->subDays(3)]);
+        ThreadRepository::factory()->create(['repo' => "acme/{$name}", 'pull_request_state' => 'merged', 'pull_request_closed_at' => now(), 'thread_id' => Thread::factory()->create([...$error, 'public_id' => "{$id}-end", 'status' => ThreadStatus::Closed, 'close_reason' => 'pr_merged', 'closed_at' => now()])->id]);
     }
     $errors = function (User $person): array {
         $found = [];
@@ -74,13 +74,13 @@ it('leaves the errors of a hidden repository out of the open work, its count and
         return [collect($found['rows'])->pluck('id')->sort()->values()->all(), array_column($found['quiet'], 'id'), $found['quietCount']];
     };
 
-    expect($errors($this->priya))->toBe([['open-asks', 'open-merged'], ['open-quiet'], 1])
-        ->and($errors($this->jane)[0])->toBe(['open-asks', 'open-merged', 'secret-asks', 'secret-merged'])
+    expect($errors($this->priya))->toBe([['open-ask', 'open-end'], ['open-old'], 1])
+        ->and($errors($this->jane)[0])->toBe(['hide-ask', 'hide-end', 'open-ask', 'open-end'])
         ->and($errors($this->jane)[2])->toBe(2)
         ->and(ThreadList::for($this->priya, withSidebarExtras: true)['quietErrorCount'])->toBe(1);
 
     Queue::fake();
-    $this->actingAs($this->priya)->post(route('observations.close'), ['threads' => ['secret-quiet']])->assertSessionHas('error');
+    $this->actingAs($this->priya)->post(route('observations.close'), ['threads' => ['hide-old']])->assertSessionHas('error');
     Queue::assertNotPushed(CloseQuietErrorThreadsJob::class);
 });
 
