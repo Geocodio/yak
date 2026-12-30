@@ -84,13 +84,12 @@ it('gives the lines of a description and of an issue to comment on', function ()
         ->and(json_encode(reviewProp('issues')))->toContain('data-line=\\"1\\"');
 });
 
-it('shows, finds and links no issue for a person whom the Linear connection leaves out', function (): void {
+it('shows and finds no issue for a person whom the Linear connection leaves out', function (): void {
     linearIssueOfTeam('ENG-3', isPrivate: false, teamsOfPerson: ['ENG']);
     $connection = Connection::factory()->create(['kind' => ConnectionKind::Linear, 'access' => ConnectionAccess::Chosen]);
 
     expect(reviewProp('issues'))->toBe(['canLink' => false, 'state' => 'ready', 'items' => []]);
     $this->getJson(route('reviews.linear-issues', ['acme/api', 7, 'q' => 'keys']))->assertNotFound();
-    $this->postJson(route('reviews.link-issue', ['acme/api', 7]), ['identifier' => 'ENG-3'])->assertNotFound();
 
     $connection->users()->attach($this->jane);
     reviewProp('issues');

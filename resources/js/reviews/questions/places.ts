@@ -18,14 +18,16 @@ function withoutLinks(text: string): string {
     let rest = text;
     let before: string;
 
-    // What stands around a tag or link can form another one when it goes, so this runs until nothing is left to take.
+    // What stands around a link can form another one when it goes, so this runs until nothing is left to take.
     do {
         before = rest;
-        rest = rest.replace(/<\/?(?:img|a|picture|source|video|audio)\b[^>]*>/gi, '').replace(/!?\[((?:[^[\]]|\[[^\]]*\])*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1');
+        rest = rest.replace(/!?\[((?:[^[\]]|\[[^\]]*\])*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1');
     } while (rest !== before);
 
     return (
+        // No tag at all, and last: what goes from inside of one could make it whole again.
         rest
+            .replace(/<(?=[a-z/!?])/gi, '&lt;')
             // What is left of a link or image in any other shape, such as one by reference, stops being one.
             .replace(/!\[/g, '[')
             .replace(/\](?=[(:[])/g, '] ')
@@ -36,9 +38,30 @@ function withoutLinks(text: string): string {
     );
 }
 
+/** Code as GitHub shows it in the plain cases: a fenced block at the margin, and a span within one line. */
+const CODE = /^((`|~)\2{2,})(?:(?<=~)|(?=[^`\n]*$))[^\n]*\n(?:[^]*?\n)?? {0,3}\1\2*[ \t]*$|(?<![\\`])(`+)(?!`)(?:(?!\3)[^\n|]|(?<=`)\3|\3(?=`))*?(?<!`)\3(?!`)/gm;
+
+/** Outside of code, any of these can make GitHub read the code of a text another way than {@link CODE} does. */
+const DOUBT = /`|~~~|<[a-z!/?]|\]\(|\]:/i;
+
+/** {@link withoutLinks} for everything but code, which GitHub shows as it is. When in doubt, nothing counts as code. */
+function withoutLinksOutsideCode(text: string): string {
+    const code = [...text.matchAll(CODE)];
+    const outside = code.map((match, index) => text.slice(index === 0 ? 0 : code[index - 1].index + code[index - 1][0].length, match.index));
+    const last = code[code.length - 1];
+    outside.push(text.slice(last === undefined ? 0 : last.index + last[0].length));
+
+    if (outside.some((part) => DOUBT.test(part))) {
+        return withoutLinks(text);
+    }
+
+    return outside.map((part, index) => withoutLinks(part) + (code[index]?.[0] ?? '')).join('');
+}
+
 /** A comment from an answer: without its last line when that line holds only its sources, and without links. */
 export function commentFrom(answer: string): string {
-    const lines = answer.trim().split('\n');
+    // JavaScript and Markdown have to agree on where a line ends, or code is not where {@link CODE} finds it.
+    const lines = answer.replace(/\r\n?/g, '\n').replace(/[\u2028\u2029]/g, ' ').trim().split('\n');
     const last = lines[lines.length - 1];
     const rest = last.replace(SOURCE_LINK, '').replace(/^\W*(sources?|from)\b/i, '').replace(/\band\b|[\s,;:.()*_|-]/gi, '');
 
@@ -46,7 +69,7 @@ export function commentFrom(answer: string): string {
         lines.pop();
     }
 
-    return withoutLinks(lines.join('\n').replace(SOURCE_LINK, '$1')).trim();
+    return withoutLinksOutsideCode(lines.join('\n').replace(SOURCE_LINK, '$1')).trim();
 }
 
 /**
@@ -56,7 +79,7 @@ export function commentFrom(answer: string): string {
 export type Standing = 'there' | 'moved' | 'gone' | 'outside' | 'unknown';
 
 /** The server takes no longer quote. */
-const QUOTE_LENGTH = 2000;
+const QUOTE_LENGTH = 60_000;
 
 /** The end of a long quote, in whole lines where it can: the place of a question is the last line of its quote. */
 export function cutQuote(quote: string): string {

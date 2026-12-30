@@ -10,7 +10,6 @@ use App\Models\PrReview;
 use App\Models\PrReviewFinding;
 use App\Models\Repository;
 use App\Models\User;
-use App\Services\Connections\ConnectionAccess;
 use App\Services\Linear\LinearTickets;
 use App\Support\SecretRedactor;
 use Illuminate\Support\Str;
@@ -18,7 +17,7 @@ use RuntimeException;
 
 /**
  * What Yak is told about a pull request before it answers a question about it. It reads GitHub and Linear, so only a
- * queued job calls it. No thread is read here, so nothing of a private thread can reach an answer.
+ * queued job calls it. Only the linked issues of shared threads are read, so nothing of a private thread reaches an answer.
  */
 class ReviewQuestionContext
 {
@@ -26,7 +25,7 @@ class ReviewQuestionContext
 
     private const int ISSUES = 5;
 
-    public function __construct(private readonly AppService $github, private readonly IssueFetcher $issues, private readonly ConnectionAccess $access, private readonly LinearIssueClient $linear, private readonly LinearTickets $tickets) {}
+    public function __construct(private readonly AppService $github, private readonly IssueFetcher $issues, private readonly LinearIssueClient $linear, private readonly LinearTickets $tickets, private readonly ReviewIssues $shown) {}
 
     /**
      * @param  User|null  $person  who asks; null for work that everybody who opens the pull request sees
@@ -47,7 +46,7 @@ class ReviewQuestionContext
             $this->block('description', $this->numbered($body)),
         ];
 
-        foreach ($this->issuesFor($person, $repository, $pullRequest, $place) as $identifier) {
+        foreach ($this->issuesFor($person, $repository, $number, $pullRequest, $place) as $identifier) {
             $issue = $this->issues->fetchWithComments($identifier);
 
             if ($issue !== null) {
@@ -69,7 +68,7 @@ class ReviewQuestionContext
     /** Work on a public repository gets nothing private, as in a review of it. */
     private function mayReadLinear(?User $person, Repository $repository): bool
     {
-        return ! $repository->isPublicOnGitHub() && $this->access->mayUseLinear($person);
+        return ! $repository->isPublicOnGitHub() && $this->tickets->isOpenTo($person);
     }
 
     /**
@@ -79,7 +78,7 @@ class ReviewQuestionContext
      * @param  array<string, mixed>  $pullRequest
      * @return list<string>
      */
-    private function issuesFor(?User $person, Repository $repository, array $pullRequest, ?string $place): array
+    private function issuesFor(?User $person, Repository $repository, int $number, array $pullRequest, ?string $place): array
     {
         if (LinearOauthConnection::active() === null || ! $this->mayReadLinear($person, $repository)) {
             return [];
@@ -88,7 +87,8 @@ class ReviewQuestionContext
         $named = ReviewIssues::named(['title' => (string) ($pullRequest['title'] ?? ''), 'headBranch' => (string) data_get($pullRequest, 'head.ref'), 'body' => (string) ($pullRequest['body'] ?? '')]);
         $found = rescue(fn (): array => $this->linear->ticketsOfPullRequestOrFail((string) ($pullRequest['html_url'] ?? ''), $named), []);
         $asked = $place === null ? null : ReviewPlace::parse($place);
-        $read = array_slice($found, 0, self::ISSUES);
+        $linked = $person === null ? [] : $this->shown->ofThreads($person, $repository, $number, isSharedOnly: true);
+        $read = array_slice(array_values(array_unique([...$linked, ...$found])), 0, self::ISSUES);
 
         // The order stays when the asked issue is there already: other text would end the Claude session that waits.
         if ($asked?->kind === 'issue' && ! in_array($asked->subject, $read, true)) {

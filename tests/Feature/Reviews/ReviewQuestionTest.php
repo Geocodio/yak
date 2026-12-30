@@ -9,6 +9,8 @@ use App\Enums\AskFailure;
 use App\Enums\AskMessageState;
 use App\Enums\ConnectionAccess;
 use App\Enums\ConnectionKind;
+use App\Enums\RepositoryPermission;
+use App\Enums\ThreadVisibility;
 use App\Jobs\Ask\AdvanceAskJob;
 use App\Jobs\Ask\AnswerAskToolCallJob;
 use App\Jobs\Ask\PrepareAskSandboxJob;
@@ -17,6 +19,9 @@ use App\Models\AskSandbox;
 use App\Models\Connection;
 use App\Models\LinearOauthConnection;
 use App\Models\Repository;
+use App\Models\Thread;
+use App\Models\ThreadLinearIssue;
+use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Ask\AskSandboxes;
 use App\Services\Reviews\ReviewQuestionContext;
@@ -332,4 +337,42 @@ test('a rollback takes the review questions away and leaves the conversation', f
     $migration->up();
 
     expect($left)->toBe([$conversation->id]);
+});
+
+test('the quoted lines keep their indentation', function (): void {
+    $question = askReviewQuestion($this, with: ['quote' => "    return true;\n}"]);
+
+    expect($question->review_quote)->toBe("    return true;\n}");
+});
+
+test('a long selection is quoted whole, so its lines can still be counted', function (): void {
+    $quote = implode("\n", array_fill(0, 200, '    $total += $row->amount;'));
+
+    expect(askReviewQuestion($this, with: ['quote' => $quote])->review_quote)->toBe($quote);
+});
+
+test('an issue linked to the thread of the pull request is read, but not one of a private thread', function (ThreadVisibility $visibility, bool $isRead): void {
+    $this->mock(LinearIssueClient::class, function ($mock): void {
+        $mock->shouldReceive('ticketsOfPullRequestOrFail')->andReturn([]);
+        $mock->shouldReceive('lookup')->andReturn(LinearIssueLookup::found(LinearIssueSnapshot::fromGraphql(['id' => 'uuid', 'identifier' => 'ABC-12', 'title' => 'Reminders', 'url' => 'https://linear.app/x/issue/ABC-12', 'team' => ['id' => 't', 'key' => 'ABC', 'visibility' => 'public']])));
+    });
+    $thread = Thread::factory()->create(['created_by_user_id' => $this->person->id, 'visibility' => $visibility]);
+    ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/widgets', 'pull_request_number' => 7]);
+    ThreadLinearIssue::factory()->create(['thread_id' => $thread->id, 'identifier' => 'ABC-12']);
+
+    askReviewQuestion($this);
+
+    expect(str_contains(askCommandsTo(askSessionOf($this->person), 'turn')[0]['text'], 'Make it the morning.'))->toBe($isRead);
+})->with([
+    'a team thread' => [ThreadVisibility::Team, true],
+    'a private thread' => [ThreadVisibility::Private, false],
+]);
+
+test('a person who cannot open the repository neither reads nor asks its questions', function (): void {
+    $this->mock(AppService::class)->shouldNotReceive('getPullRequestOrFail');
+    askGitHubWhoOpensRepositories();
+    letOpen($this->repository, RepositoryPermission::Write, User::factory()->create());
+
+    $this->actingAs($this->person)->getJson(route('reviews.questions.index', ['acme/widgets', 7]))->assertNotFound();
+    $this->actingAs($this->person)->postJson(route('reviews.questions.store', ['acme/widgets', 7]), ['question' => 'Why?', 'place' => 'all', 'send_key' => (string) Str::uuid()])->assertNotFound();
 });

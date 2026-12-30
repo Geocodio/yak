@@ -176,19 +176,6 @@ export function FilesPane({ isShown, shown, range, since, onRange, findings, isF
 
     useEffect(() => () => stopReveal.current?.(), []);
 
-    useEffect(() => {
-        if (target === null || files === null) {
-            return;
-        }
-
-        if (files.some(({ path }) => path === target.path)) {
-            goTo(target.path, target.line);
-        } else {
-            showOther(target.path, target.line);
-        }
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- a new target, or the first files, not every change of the files
-    }, [target?.key, files === null]);
-
     /** The file a person looks at: the one they went to while any of it shows, else the first one on screen. */
     const lookedAt = useCallback((): string | null => {
         const window = scroller.current?.getBoundingClientRect();
@@ -256,6 +243,19 @@ export function FilesPane({ isShown, shown, range, since, onRange, findings, isF
             })
             .catch((error: Error) => setOther((now) => (now?.path === path ? { path, patch: null, error: error.message } : now)));
     }, [address, headSha, closeSpot]);
+
+    useEffect(() => {
+        if (target === null || files === null) {
+            return;
+        }
+
+        if (files.some(({ path }) => path === target.path)) {
+            goTo(target.path, target.line);
+        } else {
+            showOther(target.path, target.line);
+        }
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- a new target, or the first files, not every change of the files
+    }, [target?.key, files === null]);
 
     const findFile = useCallback(() => {
         if (isWide) {

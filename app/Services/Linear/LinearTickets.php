@@ -5,10 +5,13 @@ namespace App\Services\Linear;
 use App\Channels\Linear\IssueImages;
 use App\Channels\Linear\LinearIssueClient;
 use App\DataTransferObjects\LinearIssueSnapshot;
+use App\Enums\ConnectionKind;
+use App\Models\Connection;
 use App\Models\LinearOauthConnection;
 use App\Models\Thread;
 use App\Models\ThreadLinearIssue;
 use App\Models\User;
+use App\Services\Connections\ConnectionAccess;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\ThreadList;
@@ -156,13 +159,29 @@ class LinearTickets
     }
 
     /**
-     * Whether this person can see an issue in Linear: every public team, and the private teams they are in.
+     * Whether the rule of the Linear connection lets this person use it. A review reads Linear with the sign-in of Yak,
+     * so the rule is checked here. Null stands for work that everybody reads: then the connection has to be open to all.
+     */
+    public function isOpenTo(?User $viewer): bool
+    {
+        return Connection::query()->where('kind', ConnectionKind::Linear)->get()->every(fn (Connection $linear): bool => app(ConnectionAccess::class)->mayUse($viewer, $linear));
+    }
+
+    /**
+     * Whether this person can see an issue in Linear: every public team, and the private teams they are in. Only a job
+     * calls it: it asks Linear for the teams when Yak does not have them yet.
      */
     public function canSee(User $viewer, LinearIssueSnapshot $issue): bool
     {
         $connection = LinearOauthConnection::active();
 
-        return ! $issue->isTeamPrivate || ($connection !== null && in_array($issue->teamKey, $this->ownTeams($viewer, $connection), true));
+        if (! $issue->isTeamPrivate || $connection === null) {
+            return ! $issue->isTeamPrivate;
+        }
+
+        $list = $this->readList($viewer, $connection)['data'] ?? rescue(fn (): array => $this->fetchListNow($viewer, $connection));
+
+        return in_array($issue->teamKey, array_column($list['teams'] ?? [], 'key'), true);
     }
 
     /**
@@ -181,6 +200,17 @@ class LinearTickets
     private function ownTeams(User $viewer, LinearOauthConnection $connection): array
     {
         return array_column($this->readList($viewer, $connection)['data']['teams'] ?? [], 'key');
+    }
+
+    /**
+     * @return RawList
+     */
+    private function fetchListNow(User $viewer, LinearOauthConnection $connection): array
+    {
+        $list = app(LinearIssueClient::class)->ticketsOrFail($viewer->linearEmail(), self::seesPublicTeamsOnly($viewer));
+        RemoteRead::put('linear-tickets-3:' . self::listScope($viewer, $connection), $list);
+
+        return $list;
     }
 
     private static function reviewKey(User $viewer, string $identifier): string

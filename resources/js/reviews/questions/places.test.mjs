@@ -36,16 +36,16 @@ test('code that moved is still there, changed or removed code is gone', () => {
 });
 
 test('a long quote keeps its end, and still stands at its line', () => {
-    const lines = Array.from({ length: 100 }, (_, index) => `line ${index} ${'x'.repeat(50)}`);
-    const long = `@@ -0,0 +1,100 @@\n${lines.map((line) => `+${line}`).join('\n')}`;
+    const lines = Array.from({ length: 1_200 }, (_, index) => `line ${index} ${'x'.repeat(50)}`);
+    const long = `@@ -0,0 +1,1200 @@\n${lines.map((line) => `+${line}`).join('\n')}`;
     const quote = cutQuote(lines.join('\n'));
-    const wide = 'y'.repeat(3_000);
+    const wide = 'y'.repeat(70_000);
 
-    assert.ok(quote.length <= 2_000 && quote.startsWith('line ') && quote.endsWith(lines[99]));
-    assert.equal(codeStanding(long, 'new', 100, quote, true), 'there');
+    assert.ok(quote.length <= 60_000 && quote.startsWith('line ') && quote.endsWith(lines[1_199]));
+    assert.equal(codeStanding(long, 'new', 1_200, quote, true), 'there');
     assert.equal(cutQuote('short\n'), 'short\n');
     assert.equal(codeStanding(`@@ -0,0 +1 @@\n+${wide}`, 'new', 1, cutQuote(`a\n${wide}`), true), 'there');
-    assert.equal(codeStanding(`@@ -0,0 +1 @@\n+${'z'.repeat(3_000)}`, 'new', 1, cutQuote(wide), true), 'gone');
+    assert.equal(codeStanding(`@@ -0,0 +1 @@\n+${'z'.repeat(70_000)}`, 'new', 1, cutQuote(wide), true), 'gone');
 });
 
 test('a line that the diff hides is unknown, also when its text stands elsewhere', () => {
@@ -93,5 +93,53 @@ test('a comment from an answer loads nothing and links nowhere', () => {
 
     for (const nested of ['<im<a>g src=//evil.example/a>', '<i[](x)mg src=//evil.example/a>', '<i<i<a>mg>mg src=//evil.example/a>', '![x](a) ![y<a>](//evil.example/z)']) {
         assert.doesNotMatch(commentFrom(nested), /<img|<a|!\[|\]\(/, nested);
+    }
+});
+
+test('code in a comment from an answer stays as it is', () => {
+    const answer = 'Use `a < b` and `Array<string>`, see `https://x.test`.\n\n```tsx\n<img src="https://x.test/a">\n```\n\nDone.';
+
+    assert.equal(commentFrom(answer), answer);
+});
+
+test('no tag comes back together after another one is taken out', () => {
+    assert.doesNotMatch(commentFrom('<<a>img src="x">'), /<[a-z]/i);
+});
+
+test('what only looks like code is read as text', () => {
+    const image = '![x](https://evil.example/a)';
+
+    for (const answer of [
+        `\` one\n\` ${image} \``,
+        `- a\n\n  \`\`\`\n${image}\n  \`\`\``,
+        `<div>\n\`\`\`\n<img src="https://evil.example">\n\`\`\``,
+        `| \`a | ${image} \` |`,
+        `[a](b\`c) ${image} \``,
+        `\\\` ${image} \``,
+        `\`\`\`\ncode\n\`\`\`~\n\`\`\`\n${image}\n\`\`\`\n${image}`,
+        `\`\`\`\ncode\n   \`\`\`\n${image}\n\`\`\``,
+        `~~~\ncode\n  ~~~\n${image}\n~~~`,
+        `  ~~~\ncode\n~~~\n${image}\n~~~`,
+        `> ~~~\n~~~\n\n${image}\n~~~`,
+        `\`\`\`\ncode\n\`\`\`\r\n${image}\n\`\`\``,
+    ]) {
+        assert.doesNotMatch(commentFrom(answer), /!\[x\]\(https:\/\/|<img/, answer);
+    }
+});
+
+test('words that also show elsewhere are not called moved while their own line is out of view', () => {
+    assert.equal(codeStanding(patch, 'new', 40, 'return true;', true), 'unknown');
+});
+
+test('a line ends in a comment from an answer where Markdown ends it', () => {
+    const image = '![x](https://evil.example/a)';
+    const fence = '```';
+
+    for (const odd of ['\r', '\u2028', '\u2029']) {
+        for (const answer of [`a${odd}${fence}\n${image}\n${fence}`, `${fence}\ncode\n${fence}${odd}${image}\n${fence}`, `\`a${odd}${image}\``, `~~~\ncode${odd}~~~\n${image}\n~~~`]) {
+            const comment = commentFrom(answer);
+            // Either the image is gone, or it stays inside code that GitHub closes too.
+            assert.ok(!comment.includes(image) || /^(```|~~~|`)/m.test(comment.slice(0, comment.indexOf(image))), JSON.stringify(answer));
+        }
     }
 });

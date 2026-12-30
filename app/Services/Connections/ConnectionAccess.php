@@ -3,7 +3,6 @@
 namespace App\Services\Connections;
 
 use App\Enums\ConnectionAccess as Access;
-use App\Enums\ConnectionKind;
 use App\Models\Connection;
 use App\Models\User;
 
@@ -15,12 +14,6 @@ class ConnectionAccess
     public function mayUse(?User $user, Connection $connection): bool
     {
         return $connection->is_active && ! $connection->trashed() && $this->isFor($user, $connection);
-    }
-
-    /** Yak reads Linear with its own sign-in, so whoever shows or uses what it read asks here first. Null is work that everybody sees. */
-    public function mayUseLinear(?User $user): bool
-    {
-        return Connection::query()->where('kind', ConnectionKind::Linear)->get()->every(fn (Connection $linear): bool => $this->mayUse($user, $linear));
     }
 
     /**

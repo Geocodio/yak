@@ -46,7 +46,6 @@ use App\Models\ReviewAddressItem;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
-use App\Services\Connections\ConnectionAccess;
 use App\Services\DeepReview\DeepReviewPlanner;
 use App\Services\DeepReview\DeepReviewRunner;
 use App\Services\DeepReview\DeepReviewSettings;
@@ -54,6 +53,7 @@ use App\Services\DeepReview\FirstReviewStatus;
 use App\Services\DeepReview\ReviewCheck;
 use App\Services\DeepReview\StaleDeepReviews;
 use App\Services\IncusSandboxManager;
+use App\Services\Linear\LinearTickets;
 use App\Services\PriorFindingsHydrator;
 use App\Services\PriorFindingsRollup;
 use App\Services\PullRequestDescription\OwnedPullRequest;
@@ -926,7 +926,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
     private function ticketComments(string $identifier): array
     {
         try {
-            if (! app(ConnectionAccess::class)->mayUseLinear(null) || app(LinearIssueClient::class)->lookup($identifier)->snapshot?->isTeamPrivate !== false) {
+            if (! app(LinearTickets::class)->isOpenTo(null) || app(LinearIssueClient::class)->lookup($identifier)->snapshot?->isTeamPrivate !== false) {
                 return [];
             }
 

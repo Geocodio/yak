@@ -8,10 +8,14 @@ use App\Channels\Linear\LinearIssueLookup;
 use App\DataTransferObjects\LinearIssueSnapshot;
 use App\DataTransferObjects\ThreadMessageInput;
 use App\DataTransferObjects\ThreadMessageResult;
+use App\Enums\ConnectionAccess;
+use App\Enums\ConnectionKind;
+use App\Http\Middleware\EnsureAskPerson;
 use App\Jobs\Reviews\AskForReviewJob;
 use App\Jobs\Reviews\LinkReviewIssueJob;
 use App\Models\ActionRun;
 use App\Models\ClaudeAccount;
+use App\Models\Connection;
 use App\Models\Repository;
 use App\Models\ReviewDraft;
 use App\Models\Thread;
@@ -228,3 +232,27 @@ it('asks somebody for a review as the person, and shows why GitHub refused', fun
     expect($run->refresh()->status)->toBe($isTaken ? 'done' : 'failed')
         ->and($run->message)->toBe($isTaken ? null : 'Reviews may only be requested from collaborators.');
 })->with([true, false]);
+
+it('shows, finds and links no issue for a person the Linear connection is not for', function (): void {
+    linearConnection();
+    Connection::factory()->create(['kind' => ConnectionKind::Linear, 'access' => ConnectionAccess::Chosen]);
+    $linear = $this->mock(LinearIssueClient::class);
+    $linear->shouldNotReceive('searchOrFail', 'lookup', 'ticketsOfPullRequestOrFail', 'addThreadAttachment');
+
+    $this->getJson(route('reviews.linear-issues', ['acme/api', 7, 'q' => 'keys']))->assertNotFound();
+    $this->get(route('reviews.show', ['acme/api', 7]))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->where('issues.canLink', false)->where('issues.items', []));
+    $this->postJson(route('reviews.link-issue', ['acme/api', 7]), ['identifier' => 'SEC-3'])->assertStatus(202);
+    expect(ActionRun::query()->where('kind', LinkReviewIssueJob::kindFor($this->repository->id, 7))->sole()->status)->toBe('failed');
+});
+
+it('knows the private teams of a person whose ticket list Yak has not read yet', function (): void {
+    linearConnection();
+    Queue::fake();
+    $this->mock(LinearIssueClient::class)->shouldReceive('ticketsOrFail')->once()->andReturn(['person' => 'Jane', 'urlKey' => 'acme', 'cutOff' => [], 'teams' => [['key' => 'SEC', 'name' => 'Security', 'hasCycles' => false, 'active' => null, 'next' => null]], 'tickets' => []]);
+
+    expect(app(LinearTickets::class)->canSee($this->jane, new LinearIssueSnapshot('issue-1', 'SEC-3', 'Rotate the keys', 'https://linear.app/acme/issue/SEC-3', teamKey: 'SEC', isTeamPrivate: true)))->toBeTrue();
+});
+
+it('takes no change from a page that another person opened', function (): void {
+    $this->putJson(route('reviews.viewed', ['acme/api', 7]), ['paths' => ['a.php'], 'is_viewed' => true], [EnsureAskPerson::PERSON_HEADER => (string) ($this->jane->id + 1)])->assertStatus(409);
+});

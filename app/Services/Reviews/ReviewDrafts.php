@@ -162,14 +162,15 @@ final class ReviewDrafts
             $repository = $draft->repository;
             abort_if($user === null || $repository === null, 404);
 
-            ['pull' => $before, 'pullRequestId' => $pullRequestId, 'reviewId' => $reviewId] = $this->push($draft);
+            ['pull' => $before, 'pullRequestId' => $pullRequestId, 'reviewId' => $reviewId, 'reviewBody' => $written] = $this->push($draft);
 
             if ($draft->comments()->whereIn('state', [ReviewDraftComment::FAILED, ReviewDraftComment::DELETE_FAILED])->exists()) {
                 throw new ThreadActionRefused('comments_failed', 'GitHub did not take one of your comments. Change it, delete it or try again.');
             }
 
             $kept = $draft->comments()->where('state', ReviewDraftComment::KEPT)->orderBy('id')->get();
-            $body = self::text($message, $kept, $repository->isPublicOnGitHub());
+            // GitHub replaces the text of the pending review, so what the person wrote there goes along.
+            $body = implode("\n\n", array_filter([trim($written), self::text($message, $kept, $repository->isPublicOnGitHub())], filled(...)));
             $pending = count(UnsentComments::pendingIds($before));
 
             if ($event === 'COMMENT' && $body === '' && $pending === 0) {
@@ -224,7 +225,7 @@ final class ReviewDrafts
     }
 
     /**
-     * @return array{pull: ReviewedPullRequest|null, pullRequestId: string, reviewId: ?string}
+     * @return array{pull: ReviewedPullRequest|null, pullRequestId: string, reviewId: ?string, reviewBody: string}
      */
     private function push(ReviewDraft $draft): array
     {
@@ -259,11 +260,11 @@ final class ReviewDrafts
             $draft->newQuery()->whereKey($draft->id)->update(['viewed_error' => $viewedError]);
         }
 
-        return ['pull' => $pull, 'pullRequestId' => $onGitHub['pullRequestId'], 'reviewId' => $reviewId];
+        return ['pull' => $pull, 'pullRequestId' => $onGitHub['pullRequestId'], 'reviewId' => $reviewId, 'reviewBody' => $onGitHub['reviewBody']];
     }
 
     /**
-     * @param  array{pullRequestId: string, headSha: string, reviewId: ?string, comments: list<array{id: string, path: string, side: 'new'|'old', line: ?int, startLine: ?int, body: string}>}  $onGitHub
+     * @param  array{pullRequestId: string, headSha: string, reviewId: ?string, reviewBody: string, comments: list<array{id: string, path: string, side: 'new'|'old', line: ?int, startLine: ?int, body: string}>}  $onGitHub
      * @return string|null the pending review, which the first comment starts
      */
     private function pushComment(User $user, string $repoFullName, array $onGitHub, ?string $reviewId, ReviewDraftComment $comment): ?string
@@ -329,22 +330,34 @@ final class ReviewDrafts
             return null;
         }
 
-        try {
-            $refused = $this->github->setViewed($user, $pullRequestId, $changes);
-        } catch (GitHubRequestFailed $failure) {
-            return $failure->getMessage();
+        $refused = [];
+
+        // One request at a time, so a failure later on keeps only what GitHub has not taken.
+        foreach (array_chunk($changes, GitHubReviewsAsPerson::VIEWED_PER_REQUEST, preserve_keys: true) as $chunk) {
+            try {
+                $refusedNow = $this->github->setViewed($user, $pullRequestId, $chunk);
+            } catch (GitHubRequestFailed $failure) {
+                return $failure->getMessage();
+            }
+
+            self::forgetViewed($draft, array_diff_key($chunk, array_flip($refusedNow)));
+            $refused = [...$refused, ...$refusedNow];
         }
 
-        $changes = array_diff_key($changes, array_flip($refused));
+        return $refused === [] ? null : 'GitHub refused the mark of ' . implode(', ', $refused) . '.';
+    }
 
-        DB::transaction(function () use ($draft, $changes): void {
+    /**
+     * @param  array<string, bool>  $taken  the marks GitHub has now
+     */
+    private static function forgetViewed(ReviewDraft $draft, array $taken): void
+    {
+        DB::transaction(function () use ($draft, $taken): void {
             $stored = ReviewDraft::query()->lockForUpdate()->findOrFail($draft->id);
             // A mark the person changed again meanwhile stays for the next job.
-            $left = array_filter($stored->viewed_changes ?? [], fn (bool $isViewed, string|int $path): bool => ($changes[$path] ?? null) !== $isViewed, ARRAY_FILTER_USE_BOTH);
+            $left = array_filter($stored->viewed_changes ?? [], fn (bool $isViewed, string|int $path): bool => ($taken[$path] ?? null) !== $isViewed, ARRAY_FILTER_USE_BOTH);
             $stored->forceFill(['viewed_changes' => $left === [] ? null : $left, 'viewed_error' => null])->save();
         });
-
-        return $refused === [] ? null : 'GitHub refused the mark of ' . implode(', ', $refused) . '.';
     }
 
     /**

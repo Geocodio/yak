@@ -186,7 +186,7 @@ test('a change says whose page it is, and one that is refused for that stays', a
     await page.keyboard.type('Which time zone?');
     await page.keyboard.press('Control+Enter');
 
-    await expect(file(page, service).getByTestId('review-draft-comment')).toContainText('Somebody else is signed in here now.');
+    await expect(file(page, service).getByTestId('review-draft-comment')).toContainText('Somebody else signed in in this browser.');
     await expect(file(page, service).getByTestId('review-draft-comment')).toContainText('Which time zone?');
     expect(person).toBe(String(yak.props.auth.user.id));
 });
@@ -608,6 +608,16 @@ for (const [name, change, words] of [
         await expect(page.getByTestId('review-unavailable')).toContainText(words);
     });
 }
+
+test('a pull request that GitHub did not answer about says that it is from an earlier read', async ({ yak, page }) => {
+    await yak.open('review-page/change', (props: Props) => {
+        props.pull.state = 'unreachable';
+    });
+
+    await expect(page.getByTestId('review-stale')).toContainText('GitHub did not answer');
+    await expect(page.getByTestId('review-file')).toHaveCount(8);
+    await expect(page.getByTestId('review-stale').getByRole('button', { name: 'Try again' })).toBeVisible();
+});
 
 test('the page shows its shape until GitHub answered', async ({ yak, page }) => {
     let ready: Props | null = null;
