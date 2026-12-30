@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * The account an admin chose, a shared one or their own, to take new team work while another account that runs team work
  * waits for its usage limit. It starts the same cover a person can start by hand, so the work moves the same way. A thread
- * that ran a turn never moves: its conversation cannot safely go on with the credential of another organization.
+ * that ran a turn never moves by itself: its conversation cannot safely go on with the credential of another organization.
  */
 class FallbackAccounts
 {
