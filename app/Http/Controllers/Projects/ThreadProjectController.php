@@ -21,6 +21,7 @@ use App\Services\Projects\ProjectMoves;
 use App\Services\Remote\ActionRuns;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -67,14 +68,19 @@ class ThreadProjectController extends Controller
                 $move = $this->moves->move($thread, $made, $user, cause: ProjectMoveCause::Make, hasCreatedProject: true);
             });
             $root = $thread->rootThread()->refresh();
+            $left = [];
 
             foreach (Artifact::query()->shared()->whereIn('yak_task_id', $root->tasks()->withoutGlobalScopes()->select('id'))->orderBy('id')->get()->keyBy('filename') as $artifact) {
                 // A file that cannot be copied stays with the thread; the project exists either way.
-                rescue(fn () => $files->give($root, $artifact, by: $user, isQuiet: true));
+                if (rescue(fn () => $files->give($root, $artifact, by: $user, isQuiet: true)) === null) {
+                    $left[] = $artifact->filename;
+                }
             }
 
+            $names = count($left) > 5 ? [...array_slice($left, 0, 4), (count($left) - 4) . ' more'] : $left;
+
             return redirect()->route('projects.show', [$project, 'made' => 1])
-                ->with('success', "{$project->name} is a project now." . ($move?->was_private ? ' Everyone on the team sees the thread.' : ''))
+                ->with('success', "{$project->name} is a project now." . ($move?->was_private ? ' Everyone on the team sees the thread.' : '') . ($left === [] ? '' : ' These files stay in the thread only: ' . Arr::join($names, ', ', ' and ') . '.'))
                 ->with('flashUndo', route('projects.moves.undo', $move));
         });
     }

@@ -7,7 +7,7 @@ Every project is for the whole team. Everyone sees it, and the threads in it are
 ## Start a project
 
 - **New project.** Select **All projects** in the sidebar, then **New project**. A name is enough, and two projects cannot have the same name, also when one is closed. Searching for a name that does not exist offers a project with that name.
-- **From a thread.** Open the **…** menu of the thread, or the project line above its title, and choose **Make this thread a project**. The thread goes on, and the files it shared come along. The project gets the title of the thread as its name. When another project has that name, Yak asks for a different one.
+- **From a thread.** Open the **…** menu of the thread, or the project line above its title, and choose **Make this thread a project**. The thread goes on, and the files it shared come along. Yak names the files that stay behind, such as a PDF or a zip when Claude has seen a [shared key](keys.md) in the thread: Yak cannot check those for the key. The project gets the title of the thread as its name. When another project has that name, Yak asks for a different one.
 - **From Linear.** See [Projects in Linear](#projects-in-linear).
 
 ## Find a project

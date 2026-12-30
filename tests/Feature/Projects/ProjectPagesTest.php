@@ -16,6 +16,7 @@ use App\Models\ProjectMove;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadLinearIssue;
+use App\Models\ThreadSecret;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Projects\ProjectFiles;
@@ -147,6 +148,22 @@ it('makes a thread a project with its files, and Undo takes both back unless ano
     expect($thread->refresh()->project_id)->toBeNull()
         ->and(Project::query()->whereKey($project->id)->exists())->toBe($hasOtherVersion);
 })->with(['alone' => [false], 'with a version of another thread' => [true]]);
+
+it('names the files that stay with the thread when it becomes a project', function (): void {
+    $thread = threadHere(null, $this->person);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id]);
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $thread->id]);
+
+    foreach (['plan.md' => 'the plan', 'report.pdf' => '%PDF-1.7', 'pages.zip' => "PK\x03\x04\0"] as $name => $content) {
+        Storage::disk('artifacts')->put("1/shared/{$name}", $content);
+        Artifact::factory()->create(['yak_task_id' => $task->id, 'filename' => $name, 'role' => Artifact::SHARED_ROLE, 'disk_path' => "1/shared/{$name}"]);
+    }
+
+    $this->post(route('threads.project.make', $thread), ['name' => 'Passkeys'])
+        ->assertSessionHas('success', 'Passkeys is a project now. These files stay in the thread only: report.pdf and pages.zip.');
+
+    expect($thread->refresh()->project->files()->pluck('name')->all())->toBe(['plan.md']);
+});
 
 it('moves a thread by hand and says when somebody was faster', function (): void {
     $thread = threadHere(null, $this->person);
