@@ -216,6 +216,24 @@ it('gives a sub-thread with its own sandbox the file of its main thread, without
         ->and($this->sandboxes->disks[$this->giver->id]['/home/yak/project/plan.md'] ?? null)->toBeNull();
 });
 
+it('tells a sub-thread with its own sandbox of a new version, also when its main thread had it first', function (): void {
+    $child = Thread::factory()->child($this->reader)->create(['repo' => 'acme/app', 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'yak-child']);
+    $sandbox = app(ProjectSandbox::class);
+    sharedByThread($this->giver, 'plan.md', 'one');
+    givesFile($this->giver, 'plan.md');
+    $sandbox->bringUpToDate($this->reader);
+    expect($sandbox->bringUpToDate($child))->toBeNull();
+
+    sharedByThread($this->giver, 'plan.md', 'two');
+    $this->files->followThread($this->giver);
+    $late = Thread::factory()->child($this->reader)->create(['repo' => 'acme/app', 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'yak-late']);
+
+    expect($sandbox->bringUpToDate($this->reader))->toContain('have a new version')
+        ->and($sandbox->bringUpToDate($child))->toContain('have a new version')->toContain('plan.md')
+        // It never had an older one.
+        ->and($sandbox->bringUpToDate($late))->toBeNull();
+});
+
 it('takes the files of the old project away, also when the runner started again after the thread left', function (): void {
     sharedByThread($this->giver, 'plan.md', 'one');
     givesFile($this->giver, 'plan.md');

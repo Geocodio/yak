@@ -140,7 +140,10 @@ class ProjectSandbox
 
         foreach ($outdated as $publicId => $file) {
             $use = $uses->get($file->id);
-            $knownVersion = max((int) $use?->delivered_version, (int) $use?->given_version);
+            // The uses are kept for the whole family, so a sub-thread counts only what its own sandbox has and what it gave itself.
+            $isGiver = ($use->artifact->task->thread_id ?? $root->id) === $thread->id;
+            $deliveredVersion = $present[$publicId]['version'] ?? ($thread->is($root) ? (int) $use?->delivered_version : 0);
+            $knownVersion = max($deliveredVersion, $isGiver ? (int) $use?->given_version : 0);
             $isDelivered = in_array($publicId, $delivered, true);
             $this->remember($file, $root, $use, $isDelivered);
 
