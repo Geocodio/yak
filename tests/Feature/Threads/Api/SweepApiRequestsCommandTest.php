@@ -10,53 +10,25 @@ require_once __DIR__ . '/../../../Support/ApiRequestHelpers.php';
 
 beforeEach(fn () => Queue::fake());
 
-it('ends a send that stayed sending past 400 seconds', function () {
+it('ends a send that stayed sending past 400 seconds and gives its place to a queued one', function (): void {
     $thread = apiThread();
     $lost = apiRow($thread, ApiResponseState::Sending, ['sent_at' => now()->subSeconds(401), 'method' => 'POST']);
-    $running = apiRow($thread, ApiResponseState::Sending, ['sent_at' => now()->subSeconds(399)]);
+    $running = collect(range(1, 2))->map(fn () => apiRow($thread, ApiResponseState::Sending, ['sent_at' => now()->subSeconds(400)]));
+    $queued = apiRow($thread, ApiResponseState::Queued);
 
     $this->artisan('yak:sweep-api-requests')->assertSuccessful();
 
     expect($lost->fresh()->state)->toBe(ApiResponseState::Failed)
         ->and($lost->fresh()->error)->toBe('Yak lost the connection. The app may still have done the work.')
-        ->and($running->fresh()->state)->toBe(ApiResponseState::Sending);
-});
-
-it('resumes waiting rows whose preview is ready and leaves the others waiting', function () {
-    wakerAnswers(PreviewWakeOutcome::ready('10.0.0.7', 3000));
-    $waiting = apiRow(apiThread(), ApiResponseState::Waiting);
-
-    $this->artisan('yak:sweep-api-requests')->assertSuccessful();
-
-    expect($waiting->fresh()->state)->toBe(ApiResponseState::Queued);
-    Queue::assertPushed(SendApiRequestJob::class, fn (SendApiRequestJob $job): bool => $job->responseId === $waiting->id);
-});
-
-it('keeps waiting while the preview is starting', function () {
-    wakerAnswers(PreviewWakeOutcome::waking());
-    $waiting = apiRow(apiThread(), ApiResponseState::Waiting);
-
-    $this->artisan('yak:sweep-api-requests')->assertSuccessful();
-
-    expect($waiting->fresh()->state)->toBe(ApiResponseState::Waiting);
-    Queue::assertNothingPushed();
-});
-
-it('starts queued rows that have a free place and a lost send frees one', function () {
-    $thread = apiThread();
-    $lost = collect(range(1, 3))->map(fn () => apiRow($thread, ApiResponseState::Sending, ['sent_at' => now()->subSeconds(500)]));
-    $queued = apiRow($thread, ApiResponseState::Queued);
-
-    $this->artisan('yak:sweep-api-requests')->assertSuccessful();
-
+        ->and($running[0]->fresh()->state)->toBe(ApiResponseState::Sending)
+        ->and($running[1]->fresh()->state)->toBe(ApiResponseState::Sending);
     Queue::assertPushed(SendApiRequestJob::class, fn (SendApiRequestJob $job): bool => $job->responseId === $queued->id);
 });
 
-it('keeps sweeping the other threads when one fails', function () {
+it('queues the waiting rows whose preview is ready, also when another thread fails', function (): void {
     $broken = apiThread();
-    $fine = apiThread();
     $first = apiRow($broken, ApiResponseState::Waiting);
-    $second = apiRow($fine, ApiResponseState::Waiting);
+    $second = apiRow(apiThread(), ApiResponseState::Waiting);
     wakerAnswers(PreviewWakeOutcome::ready('10.0.0.7', 3000), function ($thread) use ($broken): void {
         if ($thread->id === $broken->id) {
             throw new RuntimeException('sandbox exploded');
@@ -66,4 +38,15 @@ it('keeps sweeping the other threads when one fails', function () {
     $this->artisan('yak:sweep-api-requests')->assertSuccessful();
 
     expect($first->fresh()->state)->toBe(ApiResponseState::Waiting)->and($second->fresh()->state)->toBe(ApiResponseState::Queued);
+    Queue::assertPushed(SendApiRequestJob::class, fn (SendApiRequestJob $job): bool => $job->responseId === $second->id);
+});
+
+it('keeps waiting while the preview is starting', function (): void {
+    wakerAnswers(PreviewWakeOutcome::waking());
+    $waiting = apiRow(apiThread(), ApiResponseState::Waiting);
+
+    $this->artisan('yak:sweep-api-requests')->assertSuccessful();
+
+    expect($waiting->fresh()->state)->toBe(ApiResponseState::Waiting);
+    Queue::assertNothingPushed();
 });

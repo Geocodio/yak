@@ -239,7 +239,7 @@ function GitHubLink({ href, label = 'GitHub' }: { href: string; label?: string }
 function BlockedDialog({ flow, row, isBypass }: { flow: PullRequestFlow; row: PullRequestRow; isBypass: boolean }) {
     const dialog = flow.dialog!;
     const blockers = dialog.result?.blockers ?? [];
-    const progress = blockerProgress(blockers, row, dialog.baseline ?? row);
+    const progress = blockerProgress(blockers, row, dialog.seen);
     const method = dialog.method ?? defaultMethod(row);
     const keepsOpen = dialog.keepsOpen;
     const staysOpen = flow.data !== null && (holdReason(flow.data, [row.rowId]) !== null || (keepsOpen ?? flow.data.afterMerge.remainingWork !== null));
@@ -396,7 +396,7 @@ function NoTokenDialog({ flow, row }: { flow: PullRequestFlow; row: PullRequestR
 
 function OutOfOrderDialog({ flow, row }: { flow: PullRequestFlow; row: PullRequestRow }) {
     const rows = flow.data?.pullRequests ?? [];
-    const earlier = earlierOpen(rows, row.rowId) as PullRequestRow[];
+    const earlier = earlierOpen(rows, row.rowId);
     const method = flow.dialog?.method ?? defaultMethod(row);
     const keepsOpen = flow.dialog?.keepsOpen;
     const inOrder = [...earlier, row];

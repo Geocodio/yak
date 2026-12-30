@@ -49,6 +49,7 @@ use App\Http\Controllers\Deployments\DeploymentController;
 use App\Http\Controllers\Deployments\ShareLinkController;
 use App\Http\Controllers\Desktop\SessionController as DesktopSessionController;
 use App\Http\Controllers\Devices\DeviceApprovalController;
+use App\Http\Controllers\ErrorFixController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\Home\HomeController;
 use App\Http\Controllers\Ideas\IdeaController;
@@ -145,6 +146,7 @@ use App\Http\Controllers\Threads\StepHoldAnswerController;
 use App\Http\Controllers\Threads\StoreThreadController;
 use App\Http\Controllers\Threads\TerminalSessionController;
 use App\Http\Controllers\Threads\ThreadAccessRequestController;
+use App\Http\Controllers\Threads\ThreadAccountController;
 use App\Http\Controllers\Threads\ThreadAgentController;
 use App\Http\Controllers\Threads\ThreadAllowanceController;
 use App\Http\Controllers\Threads\ThreadApiRequestController;
@@ -384,6 +386,8 @@ Route::middleware(['auth'])->group(function () {
         ->where('repository', '.+');
 
     Route::get('observations', ObservationController::class)->name('observations');
+    Route::get('observations/open', [ErrorFixController::class, 'index'])->name('observations.open');
+    Route::post('observations/open/close', [ErrorFixController::class, 'close'])->name('observations.close');
     Route::get('ideas', IdeaController::class)->name('ideas');
 
     Route::get('yak-update', YakUpdateController::class)->name('yak-update');
@@ -600,6 +604,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('threads/{thread}/settings/reset', ThreadSettingsResetController::class)->name('threads.settings.reset');
         Route::post('threads/{thread}/settings/accept', ThreadSettingsAcceptController::class)->name('threads.settings.accept');
         Route::post('threads/{thread}/usage-limit/check', ThreadUsageLimitCheckController::class)->name('threads.usage-limit.check');
+        Route::put('threads/{thread}/account', [ThreadAccountController::class, 'update'])->name('threads.account.update');
         Route::post('threads/{thread}/ci/refresh', ThreadCiRefreshController::class)->name('threads.ci.refresh');
         Route::post('threads/{thread}/run-next', ThreadRunNextController::class)->name('threads.run-next');
         Route::post('threads/{thread}/cancel', [ThreadTaskActionController::class, 'cancel'])->name('threads.cancel');

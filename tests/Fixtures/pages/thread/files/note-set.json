@@ -1086,8 +1086,12 @@
                 "kind": "setup_token",
                 "isYours": false,
                 "ownerName": "Soledad Olson",
-                "isShared": true
+                "isShared": true,
+                "icon": "briefcase",
+                "color": "violet"
             },
+            "accountOptions": [],
+            "finishingAccount": null,
             "model": "sonnet",
             "effort": null,
             "startedBy": {

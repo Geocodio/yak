@@ -186,8 +186,8 @@ function Rules({ isShared }: { isShared: boolean }) {
         ['ok', 'Moves to the fallback until the reset', isShared
             ? 'Reviews, repository setup, threads that Yak opens by itself, new threads of people without their own account, and threads that Yak opened and that still wait for their first turn.'
             : 'Reviews, repository setup, and threads that Yak opens by itself, such as Sentry alerts, also when they still wait for their first turn.'],
-        ['warn', 'Waits for the reset', 'Every thread that already ran a turn. Its conversation can\'t safely continue on another account, so it stays where it is.' + (isShared ? '' : ' New threads of people without their own account and automations of the team wait too, because the fallback is a person\'s own account.')],
-        ['fail', 'Never moves', 'A thread on a person\'s own account or on an account they picked. The fallback has no fallback of its own.'],
+        ['warn', 'Waits for the reset', 'Every thread that already ran a turn, unless a person switches its account.' + (isShared ? '' : ' New threads of people without their own account and automations of the team wait too, because the fallback is a person\'s own account.')],
+        ['fail', 'Never taken over', 'A thread on a person\'s own account or on an account they picked. The fallback has no fallback of its own.'],
     ] as const;
 
     return (
