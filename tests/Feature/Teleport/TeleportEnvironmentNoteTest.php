@@ -76,30 +76,28 @@ it('lists extra repositories under /home/yak/extras', function () {
     ])->and($sections['Directories that are not here'])->toBe(['/Users/ada/shared']);
 });
 
-it('maps the sandbox path to the local path going down', function () {
-    $teleport = Teleport::factory()->down()->create(['thread_id' => $this->thread->id, 'device_id' => $this->device->id, 'payload' => ['os' => 'darwin', 'arch' => 'arm64', 'local_path' => '/Users/ada/widgets']]);
-
-    $sections = app(TeleportEnvironmentNote::class)->forDown($this->thread, $teleport);
-
-    expect($sections['Machine switch'])->toContain('darwin arm64')->and($sections['Paths'])->toContain('That is /Users/ada/widgets');
-});
-
-it('lists each repo refresh commands as suggested commands going down', function () {
+it('describes the way down: path mapping, refresh commands and context repositories', function () {
     Repository::factory()->create(['slug' => 'acme/lib', 'github_full_name' => 'acme/lib']);
-    ThreadRepository::factory()->role(RepositoryRole::Changes)->create(['thread_id' => $this->thread->id, 'repo' => 'acme/lib', 'sandbox_path' => '/home/yak/extras/lib']);
-    $teleport = Teleport::factory()->down()->create(['thread_id' => $this->thread->id, 'device_id' => $this->device->id, 'manifest' => ['repos' => [
-        ['repo' => 'acme/lib', 'refresh' => [['glob' => 'composer.lock', 'command' => 'composer install'], ['glob' => 'package-lock.json', 'command' => 'npm ci']]],
-    ]]]);
-
-    expect(app(TeleportEnvironmentNote::class)->forDown($this->thread, $teleport)['Extra repositories'])->toBe(['acme/lib at /home/yak/extras/lib (refresh: composer install, npm ci)']);
-});
-
-it('says context repos were not brought down', function () {
     Repository::factory()->create(['slug' => 'acme/docs', 'github_full_name' => 'acme/docs']);
-    ThreadRepository::factory()->role(RepositoryRole::Context)->create(['thread_id' => $this->thread->id, 'repo' => 'acme/docs', 'sandbox_path' => '/home/yak/extras/docs']);
-    $teleport = Teleport::factory()->down()->create(['thread_id' => $this->thread->id, 'device_id' => $this->device->id]);
+    ThreadRepository::factory()->role(RepositoryRole::Changes)->create(['thread_id' => $this->thread->id, 'repo' => 'acme/lib', 'sandbox_path' => '/home/yak/extras/lib']);
+    $teleport = Teleport::factory()->down()->create([
+        'thread_id' => $this->thread->id, 'device_id' => $this->device->id,
+        'payload' => ['os' => 'darwin', 'arch' => 'arm64', 'local_path' => '/Users/ada/elsewhere'],
+        'manifest' => ['repos' => [['repo' => 'acme/lib', 'refresh' => [['glob' => 'composer.lock', 'command' => 'composer install'], ['glob' => 'package-lock.json', 'command' => 'npm ci']]]]],
+    ]);
+    $note = app(TeleportEnvironmentNote::class);
 
-    $sections = app(TeleportEnvironmentNote::class)->forDown($this->thread, $teleport);
+    $sections = $note->forDown($this->thread, $teleport);
+
+    expect($sections['Machine switch'])->toContain('darwin arm64')
+        ->and($sections['Paths'])->toContain('That is /Users/ada/elsewhere')
+        ->and($sections['Extra repositories'])->toBe(['acme/lib at /home/yak/extras/lib (refresh: composer install, npm ci)'])
+        ->and($sections)->not->toHaveKey('Context repositories');
+
+    ThreadRepository::query()->where('repo', 'acme/lib')->delete();
+    ThreadRepository::factory()->role(RepositoryRole::Context)->create(['thread_id' => $this->thread->id, 'repo' => 'acme/docs', 'sandbox_path' => '/home/yak/extras/docs']);
+
+    $sections = $note->forDown($this->thread, $teleport);
 
     expect($sections['Context repositories'])->toContain('acme/docs')->toContain('were not brought down')
         ->and($sections)->not->toHaveKey('Extra repositories');
