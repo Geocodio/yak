@@ -2,9 +2,17 @@
 
 use App\Channels\GitHub\AppService;
 use App\Enums\ThreadVisibility;
+use App\Models\ArmedMerge;
+use App\Models\ReviewAddressItem;
+use App\Models\ReviewQuestionCard;
 use App\Models\Thread;
+use App\Models\ThreadAccessRequest;
+use App\Models\ThreadConnectionRequest;
+use App\Models\ThreadDecision;
 use App\Models\ThreadDiff;
 use App\Models\ThreadDiffFile;
+use App\Models\ThreadLinearIssue;
+use App\Models\ThreadNote;
 use App\Models\User;
 use App\Services\Threads\ThreadEventWindow;
 use Illuminate\Support\Facades\Auth;
@@ -186,3 +194,49 @@ it('refuses a stranger behind the lookup of a hidden thread', function (array $n
 
     expect($answers)->toBe(array_intersect_key(ACCESS_SWEEP_LOOKUP_IS_THE_CHECK, $answers));
 })->with('route chunks');
+
+/**
+ * The probes above name records that do not exist, so some answer the owner with 404 too and prove nothing. Here the
+ * record exists: the owner gets past the lookup of it, so a stranger is refused by the check on the thread.
+ */
+it('refuses a stranger behind the lookup when the record in the URL exists', function (): void {
+    $world = VisibilityWorld::build();
+    $world->thread->forceFill(['is_idea' => true])->saveQuietly();
+    $probes = VisibilityRoutes::probes($world);
+    $on = ['thread_id' => $world->thread->id];
+    $item = ReviewAddressItem::factory()->create([...$on, 'source' => 'teammate', 'kind' => 'thread', 'reply_body' => 'Done', 'reply_status' => 'draft']);
+    ArmedMerge::factory()->create([...$on, 'thread_repository_id' => $world->pullRequestRow->id]);
+    $records = [
+        'decisions/5' => 'decisions/' . ThreadDecision::factory()->create($on)->id,
+        'notes/5' => 'notes/' . ThreadNote::factory()->create($on)->id,
+        'connection-requests/5' => 'connection-requests/' . ThreadConnectionRequest::factory()->create([...$on, 'kind' => 'sensitive'])->id,
+        'access-requests/5' => 'access-requests/' . ThreadAccessRequest::factory()->create($on)->id,
+        'linear-issues/5' => 'linear-issues/' . ThreadLinearIssue::factory()->create([...$on, 'check_state' => 'asking'])->id,
+        'review-questions/999999' => 'review-questions/' . ReviewQuestionCard::factory()->create($on)->id,
+        'review-items/999999' => "review-items/{$item->id}",
+        'reviews/12' => "reviews/{$world->pullRequestRow->pull_request_number}",
+        'example/web' => VisibilityWorld::REPO,
+    ];
+    $names = [
+        'threads.access-requests.approve', 'threads.access-requests.decline', 'threads.connection-requests.decide',
+        'threads.decisions.choose', 'threads.decisions.pick', 'threads.decisions.prefer', 'threads.decisions.withdraw',
+        'threads.idea.update', 'threads.linear-issues.answer', 'threads.linear-issues.destroy', 'threads.notes.destroy',
+        'threads.notes.update', 'threads.pull-requests.armed-merge.destroy', 'threads.review-items.reply.post',
+        'threads.review-items.reply.update', 'threads.review-items.take-off', 'threads.review-questions.draft',
+        'threads.review-questions.send', 'threads.reviews.findings', 'threads.reviews.range',
+    ];
+    accessSweepFindsHiddenThreads();
+    $wrong = [];
+
+    foreach ($names as $name) {
+        $uri = strtr($probes[$name]['uri'], $records);
+        $owner = accessSweepSend($this, $world->owner, $probes[$name], $uri)[0]->getStatusCode();
+        $stranger = accessSweepSend($this, $world->other, $probes[$name], $uri)[0]->getStatusCode();
+
+        if ($owner === 404 || ! in_array($stranger, [403, 404], true)) {
+            $wrong[$name] = "owner {$owner}, stranger {$stranger}";
+        }
+    }
+
+    expect($wrong)->toBe([]);
+});
