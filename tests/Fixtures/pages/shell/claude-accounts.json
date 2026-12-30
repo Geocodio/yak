@@ -157,7 +157,7 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -232,7 +232,7 @@
                 "older": []
             }
         ],
-        "docsUrl": "https://geocodio.github.io/yak/claude-accounts/",
+        "docsUrl": "https://geocodio.github.io/yak/docs/claude-accounts/",
         "accounts": [],
         "yakAccounts": [],
         "routing": {

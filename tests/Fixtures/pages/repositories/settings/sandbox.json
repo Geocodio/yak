@@ -157,7 +157,7 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -179,7 +179,7 @@
                 "level": 1,
                 "mode": "off"
             },
-            "configDocsUrl": "https://geocodio.github.io/yak/repo-config/",
+            "configDocsUrl": "https://geocodio.github.io/yak/docs/repo-config/",
             "sections": [
                 {
                     "slug": "general",
@@ -238,16 +238,16 @@
             "reviews30d": 0
         },
         "docsLinks": {
-            "guide": "https://geocodio.github.io/yak/repositories/",
-            "config": "https://geocodio.github.io/yak/repo-config/",
-            "adding": "https://geocodio.github.io/yak/repositories/#adding-a-repository",
-            "setup": "https://geocodio.github.io/yak/repositories/#the-setup-task",
-            "claudeMd": "https://geocodio.github.io/yak/repositories/#claudemd-the-highest-leverage-config-point",
-            "routing": "https://geocodio.github.io/yak/repositories/#routing-tasks-to-repos",
-            "prReview": "https://geocodio.github.io/yak/repositories/#pr-review-toggle",
-            "refresh": "https://geocodio.github.io/yak/repositories/#repo-refresh",
-            "rerunSetup": "https://geocodio.github.io/yak/repositories/#re-running-setup",
-            "previews": "https://geocodio.github.io/yak/previews/"
+            "guide": "https://geocodio.github.io/yak/docs/repositories/",
+            "config": "https://geocodio.github.io/yak/docs/repo-config/",
+            "adding": "https://geocodio.github.io/yak/docs/repositories/#adding-a-repository",
+            "setup": "https://geocodio.github.io/yak/docs/repositories/#the-setup-task",
+            "claudeMd": "https://geocodio.github.io/yak/docs/repositories/#claudemd-the-highest-leverage-config-point",
+            "routing": "https://geocodio.github.io/yak/docs/repositories/#routing-tasks-to-repos",
+            "prReview": "https://geocodio.github.io/yak/docs/repositories/#pr-review-toggle",
+            "refresh": "https://geocodio.github.io/yak/docs/repositories/#repo-refresh",
+            "rerunSetup": "https://geocodio.github.io/yak/docs/repositories/#re-running-setup",
+            "previews": "https://geocodio.github.io/yak/docs/previews/"
         },
         "yakConfig": {
             "state": "ready",

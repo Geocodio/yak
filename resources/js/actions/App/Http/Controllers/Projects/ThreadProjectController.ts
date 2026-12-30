@@ -343,7 +343,7 @@ useLinear.post = (args: { thread: string | { public_id: string } } | [thread: st
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::deliverFiles
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:139
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:144
 * @route '/threads/{thread}/project/files/retry'
 */
 export const deliverFiles = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -358,7 +358,7 @@ deliverFiles.definition = {
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::deliverFiles
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:139
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:144
 * @route '/threads/{thread}/project/files/retry'
 */
 deliverFiles.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -391,7 +391,7 @@ deliverFiles.url = (args: { thread: string | { public_id: string } } | [thread: 
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::deliverFiles
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:139
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:144
 * @route '/threads/{thread}/project/files/retry'
 */
 deliverFiles.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({

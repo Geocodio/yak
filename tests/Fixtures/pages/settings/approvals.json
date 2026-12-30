@@ -157,7 +157,7 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": "yak@yak.example.test",
         "attachmentLimits": {
@@ -179,7 +179,7 @@
                 "level": 2,
                 "mode": "shadow"
             },
-            "configDocsUrl": "https://geocodio.github.io/yak/repo-config/",
+            "configDocsUrl": "https://geocodio.github.io/yak/docs/repo-config/",
             "sections": [
                 {
                     "slug": "general",

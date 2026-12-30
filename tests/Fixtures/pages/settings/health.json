@@ -157,7 +157,7 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": "yak@yak.example.test",
         "attachmentLimits": {
@@ -168,7 +168,7 @@
             {
                 "id": "queue-worker",
                 "name": "Queue Worker",
-                "docsUrl": "https://geocodio.github.io/yak/troubleshooting/"
+                "docsUrl": "https://geocodio.github.io/yak/docs/troubleshooting/"
             },
             {
                 "id": "redis",
@@ -178,7 +178,7 @@
             {
                 "id": "last-task-completed",
                 "name": "Last Task Completed",
-                "docsUrl": "https://geocodio.github.io/yak/troubleshooting/"
+                "docsUrl": "https://geocodio.github.io/yak/docs/troubleshooting/"
             },
             {
                 "id": "video-render",
@@ -193,7 +193,7 @@
             {
                 "id": "incus-daemon",
                 "name": "Incus Daemon",
-                "docsUrl": "https://geocodio.github.io/yak/architecture/#sandboxes"
+                "docsUrl": "https://geocodio.github.io/yak/docs/architecture/#sandboxes"
             },
             {
                 "id": "disk-space",
@@ -203,22 +203,22 @@
             {
                 "id": "sandbox-base-template",
                 "name": "Sandbox Base Template",
-                "docsUrl": "https://geocodio.github.io/yak/architecture/#sandboxes"
+                "docsUrl": "https://geocodio.github.io/yak/docs/architecture/#sandboxes"
             },
             {
                 "id": "claude-accounts",
                 "name": "Claude accounts",
-                "docsUrl": "https://geocodio.github.io/yak/claude-accounts/"
+                "docsUrl": "https://geocodio.github.io/yak/docs/claude-accounts/"
             },
             {
                 "id": "repositories",
                 "name": "Repositories Reachable",
-                "docsUrl": "https://geocodio.github.io/yak/repositories/"
+                "docsUrl": "https://geocodio.github.io/yak/docs/repositories/"
             },
             {
                 "id": "webhook-signatures",
                 "name": "Webhook Signatures",
-                "docsUrl": "https://geocodio.github.io/yak/troubleshooting/#webhooks-not-arriving"
+                "docsUrl": "https://geocodio.github.io/yak/docs/troubleshooting/#webhooks-not-arriving"
             },
             {
                 "id": "telemetry",

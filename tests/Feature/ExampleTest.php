@@ -2,11 +2,11 @@
 
 use App\Models\User;
 
-test('guests see the login page at the homepage', function () {
-    $response = $this->get(route('home'));
+test('guests who open the homepage see the login page', function () {
+    $response = $this->followingRedirects()->get(route('home'));
 
     $response->assertOk();
-    $response->assertSee('Sign in');
+    $response->assertSee('Continue with Google');
 });
 
 test('authenticated users with no threads see the welcome page at the homepage', function () {

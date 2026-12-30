@@ -157,7 +157,7 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": "yak@yak.example.test",
         "attachmentLimits": {
@@ -174,7 +174,7 @@
                 "isChecking": false,
                 "isStale": false,
                 "description": "Required. Yak opens PRs against your GitHub org via a GitHub App. CI check runs trigger retries. Write /yak on an issue to start work.",
-                "docsUrl": "https://geocodio.github.io/yak/channels/#github-required",
+                "docsUrl": "https://geocodio.github.io/yak/docs/channels/#github-required",
                 "enabled": false,
                 "required": true,
                 "address": null
@@ -188,7 +188,7 @@
                 "isChecking": false,
                 "isStale": false,
                 "description": "Users mention @yak in a channel or thread; Yak replies with a Block Kit card and opens a PR.",
-                "docsUrl": "https://geocodio.github.io/yak/channels/#slack-optional",
+                "docsUrl": "https://geocodio.github.io/yak/docs/channels/#slack-optional",
                 "enabled": false,
                 "required": false,
                 "address": null
@@ -202,7 +202,7 @@
                 "isChecking": false,
                 "isStale": false,
                 "description": "Yak installs as a Linear Agent. Assign any issue to Yak and it takes over in the agent session.",
-                "docsUrl": "https://geocodio.github.io/yak/channels/#linear-optional",
+                "docsUrl": "https://geocodio.github.io/yak/docs/channels/#linear-optional",
                 "enabled": false,
                 "required": false,
                 "address": null
@@ -216,7 +216,7 @@
                 "isChecking": false,
                 "isStale": false,
                 "description": "Sentry alerts routed to Yak by an issue alert rule become fix tasks.",
-                "docsUrl": "https://geocodio.github.io/yak/channels/#sentry-optional",
+                "docsUrl": "https://geocodio.github.io/yak/docs/channels/#sentry-optional",
                 "enabled": false,
                 "required": false,
                 "address": null
@@ -230,7 +230,7 @@
                 "isChecking": true,
                 "isStale": false,
                 "description": "Forward an email with a note on top and Yak starts a task. Accepted from your sign-in address and the extra addresses on your profile.",
-                "docsUrl": "https://geocodio.github.io/yak/channels/#email-optional",
+                "docsUrl": "https://geocodio.github.io/yak/docs/channels/#email-optional",
                 "enabled": true,
                 "required": false,
                 "address": "yak@yak.example.test"
@@ -244,7 +244,7 @@
                 "isChecking": false,
                 "isStale": false,
                 "description": "Polled for CI results when a repo uses Drone instead of GitHub Actions. No webhooks needed.",
-                "docsUrl": "https://geocodio.github.io/yak/channels/#drone-ci-optional",
+                "docsUrl": "https://geocodio.github.io/yak/docs/channels/#drone-ci-optional",
                 "enabled": false,
                 "required": false,
                 "address": null
