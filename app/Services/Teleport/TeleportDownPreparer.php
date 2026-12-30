@@ -137,6 +137,7 @@ class TeleportDownPreparer
             $teleport->progressStep(TeleportStep::WakeSandbox, 'running', match (true) {
                 $wake->waitingForSlot => 'waiting for a free sandbox',
                 $wake->wakingElsewhere => 'waiting for another wake of this sandbox to finish',
+                $wake->isServerSilent => 'waiting for the server of the sandbox, which does not answer',
                 default => 'restoring the sandbox snapshot',
             });
 
