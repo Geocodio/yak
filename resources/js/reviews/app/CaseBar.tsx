@@ -1,6 +1,7 @@
 import { Button, Textarea, cn } from '@geocodio/console-ui';
 import { Database, Loader2, Plus, X } from 'lucide-react';
 import { useState } from 'react';
+import { Fold } from '@/components/Fold';
 import { commandsOf, sourceLabel } from './appRules';
 import { WhatYakRan } from './CaseOutput';
 import type { ReviewCase, Side } from './types';
@@ -80,7 +81,9 @@ export function CaseBar({ app, selected, side, hasTrouble, onChoose, onOpenPlace
                     <button type="button" className={LINK} disabled={app.pending !== null} onClick={app.pickAgain}>Try again</button>
                 </p>
             )}
-            {isWriting && <OwnCase app={app} onClose={() => setIsWriting(false)} />}
+            <Fold isOpen={isWriting}>
+                <OwnCase app={app} onClose={() => setIsWriting(false)} />
+            </Fold>
 
             <div className="flex items-center gap-x-4 gap-y-1 text-[12.5px] text-muted max-sm:overflow-x-auto sm:flex-wrap">
                 <span className="inline-flex shrink-0 items-center gap-1.5 sm:mr-auto" title="Your own copy. Nobody else sees it.">
@@ -92,7 +95,7 @@ export function CaseBar({ app, selected, side, hasTrouble, onChoose, onOpenPlace
                 {selected !== null && <button type="button" className={LINK} aria-expanded={showsRan} onClick={() => setShowsRan(!showsRan)}>{showsRan ? 'Hide what Yak ran' : 'Show what Yak ran'}</button>}
             </div>
 
-            {showsWhy && (
+            <Fold isOpen={showsWhy}>
                 <div className="rounded-card border border-hair bg-panel px-3.5 py-2.5 text-[12.5px]" data-testid="review-cases-why">
                     <p className="text-muted">Yak picks the cases when it reviews the pull request, and again after new commits. It reads the issue with its comments, the description, the code and the tests.</p>
                     <ul>
@@ -112,8 +115,10 @@ export function CaseBar({ app, selected, side, hasTrouble, onChoose, onOpenPlace
                         ))}
                     </ul>
                 </div>
-            )}
-            {showsRan && selected !== null && <WhatYakRan commands={commandsOf(selected, side === 'base' ? state.copies.base : state.copies.head)} />}
+            </Fold>
+            <Fold isOpen={showsRan && selected !== null}>
+                {showsRan && selected !== null && <WhatYakRan commands={commandsOf(selected, side === 'base' ? state.copies.base : state.copies.head)} />}
+            </Fold>
         </div>
     );
 }

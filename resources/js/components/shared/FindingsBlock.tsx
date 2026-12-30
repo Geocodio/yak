@@ -1,6 +1,7 @@
 import { Badge, cn } from '@geocodio/console-ui';
 import { ChevronRight } from 'lucide-react';
 import { useState, Fragment } from 'react';
+import { Fold } from '@/components/Fold';
 import { Prose } from '@/components/Prose';
 import { FindingRating } from '@/components/prReviews/FindingRating';
 import type { FindingComment, FindingsData } from '@/types/tasks';
@@ -23,11 +24,11 @@ function CommentRow({ comment }: { comment: FindingComment }) {
                     {comment.line ? `:${comment.line}` : ''}
                 </span>
             </button>
-            {open && (
-                <div className="px-3 pb-3">
-                    <Prose html={comment.bodyHtml} className="text-[12px]" />
-                </div>
-            )}
+            <Fold isOpen={open}>
+                    <div className="px-3 pb-3">
+                        <Prose html={comment.bodyHtml} className="text-[12px]" />
+                    </div>
+            </Fold>
         </div>
     );
 }

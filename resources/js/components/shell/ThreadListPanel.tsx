@@ -79,7 +79,7 @@ export function ThreadListPanel({
     const activeView = views.find((view) => view.id === viewId && !view.isHidden && (asListTab(view.filter) ?? 'mine') === filter) ?? null;
     const { hasStates, own, arrangement, arrange, resetView, collapsed, toggleGroup } = useListPreferences(latest ?? props.threadList, activeView);
     const listRef = useRef<HTMLDivElement>(null);
-    const data = useListMotion(listRef, latest, listGeneration);
+    const { data, willFold } = useListMotion(listRef, latest, listGeneration, collapsed);
     const viewerStarterKey = props.auth.user
         ? `user:${props.auth.user.id}`
         : null;
@@ -277,7 +277,7 @@ export function ThreadListPanel({
                             </ListNote>
                         )}
                         {groups.map((group, index) => {
-                            const shared = { group, isCollapsed: isFolded(group, collapsed), onToggle: () => toggleGroup(group.key), hasLine: index > 0 && index === firstAside, activeThreadId, details, repoName };
+                            const shared = { group, isCollapsed: isFolded(group, collapsed), onToggle: () => { willFold(); toggleGroup(group.key); }, hasLine: index > 0 && index === firstAside, activeThreadId, details, repoName };
 
                             return group.quietCount === undefined ? <ThreadGroup key={group.key} {...shared} /> : <ErrorFixGroup key={group.key} {...shared} surface={isPage ? "bg-app" : touch ? "bg-panel" : "bg-sidebar"} />;
                         })}

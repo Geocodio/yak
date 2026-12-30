@@ -2,6 +2,7 @@ import { Link, router } from '@inertiajs/react';
 import { Button, Kbd, Skeleton, cn } from '@geocodio/console-ui';
 import { Plus, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from 'react';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 import { isPageBlocked } from '@/commandPalette/ShortcutListener';
 import { useKeyboardOffset } from '@/lib/useKeyboardOffset';
 import { claudeAccounts } from '@/routes/settings';
@@ -172,6 +173,7 @@ export function AskConversation({ isClosing }: { isClosing: boolean }) {
         return () => window.removeEventListener('keydown', onKeyDown);
     }, []);
 
+    const entrance = useContentEntrance(load === 'loading' && messages.length === 0);
     let day: string | null = null;
 
     return (
@@ -189,7 +191,7 @@ export function AskConversation({ isClosing }: { isClosing: boolean }) {
                 }}
                 onClick={followInside}
             >
-                <div ref={log} className="mx-auto flex min-h-full w-full max-w-[680px] flex-col justify-end gap-8 px-6 pt-10 pb-7" data-testid="ask-log">
+                <div ref={log} className={cn('mx-auto flex min-h-full w-full max-w-[680px] flex-col justify-end gap-8 px-6 pt-10 pb-7', entrance)} data-testid="ask-log">
                     {load === 'loading' && messages.length === 0 && (
                         <div role="status" aria-label="Loading the conversation" className="flex flex-col gap-3" data-testid="ask-loading">
                             {['w-1/3', 'w-3/4', 'w-11/12', 'w-1/2'].map((width) => <Skeleton key={width} className={cn('h-4', width)} />)}

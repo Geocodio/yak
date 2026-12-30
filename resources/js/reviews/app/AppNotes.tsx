@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Fold } from '@/components/Fold';
 import { DraftCard } from '@/reviews/CommentCards';
 import { parsePlace } from '@/reviews/place';
 import { useQuestions } from '@/reviews/questions/context';
@@ -48,7 +49,7 @@ export function AppNotes({ lastPick }: { lastPick: { place: string } | null }) {
                 <span>Your questions and comments about the app <span className="tnum">{count}</span></span>
                 <span className="text-accent-text">{isOpen ? 'Hide' : 'Show'}</span>
             </button>
-            {isOpen && (
+            <Fold isOpen={isOpen} className="flex min-h-0 flex-col">
                 <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-3 pb-3">
                     {drafts.map((comment) => <DraftCard key={comment.id} comment={comment} label={comment.quote ?? undefined} />)}
                     {inOrder.map((place) => (
@@ -58,7 +59,7 @@ export function AppNotes({ lastPick }: { lastPick: { place: string } | null }) {
                         </section>
                     ))}
                 </div>
-            )}
+            </Fold>
         </section>
     );
 }

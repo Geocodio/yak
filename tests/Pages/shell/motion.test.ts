@@ -1,0 +1,82 @@
+import type { Page } from 'playwright/test';
+import { expect, test, type Json } from '../support/yak.ts';
+
+/** Every motion stands still at its start, so a test can look at it and then let it end. */
+const slowMotion = (page: Page) => page.addStyleTag({ content: ':root { --motion-in: 1000s !important; --motion-out: 1000s !important; --motion-fold: 1000s !important; }' });
+const moving = (page: Page, testId: string) => page.getByTestId(testId).evaluate((element) => {
+    const panel = element.closest('.fold') ?? element;
+
+    return panel.getAnimations().map((animation) => (animation as CSSTransition).transitionProperty).sort();
+});
+const finish = (page: Page) => page.evaluate(() => document.getAnimations().filter((animation) => animation instanceof CSSTransition).forEach((animation) => animation.finish()));
+
+test('sub-threads that show from the start do not move, and fold and unfold smoothly after', async ({ yak, page }) => {
+    await yak.open('threads/new');
+    const children = page.getByTestId('thread-children-parent01');
+    await expect(children).toBeVisible();
+    expect(await moving(page, 'thread-children-parent01')).toEqual([]);
+    await slowMotion(page);
+
+    await page.getByTestId('thread-toggle-parent01').click();
+    await expect.poll(() => moving(page, 'thread-children-parent01')).toEqual(['height', 'opacity']);
+    await finish(page);
+    await expect(children).toHaveCount(0);
+
+    await page.getByTestId('thread-toggle-parent01').click();
+    await expect.poll(() => moving(page, 'thread-children-parent01')).toEqual(['height', 'opacity', 'overflow-x', 'overflow-y']);
+    await finish(page);
+    await expect(children).toBeVisible();
+    await expect(page.locator('.fold', { has: children })).toHaveCSS('overflow', 'visible');
+});
+
+test('folding a group slides the rows below it, without the tint of a row that is new', async ({ yak, page }) => {
+    await yak.open('threads/new', (props: Json) => {
+        props.threadList.collapsedGroups = [];
+    });
+    const toggle = page.locator('[data-testid^="thread-group-toggle-"]').first();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const motions = () => page.evaluate(() => document.getAnimations().map(({ id }) => id).filter((id) => id.startsWith('list-')));
+    // Read in the same step as the click, before a motion can end.
+    const click = () => toggle.evaluate(async (button) => {
+        (button as HTMLElement).click();
+        await Promise.resolve();
+    }).then(motions);
+
+    expect(await click()).toContain('list-slide');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    const opening = await click();
+    expect(opening).toContain('list-unfold');
+    expect(opening).not.toContain('list-tint');
+});
+
+test('the pull request popover grows when its details arrive', async ({ yak, page }) => {
+    let arrive = () => {};
+    const held = new Promise<void>((resolve) => (arrive = resolve));
+    yak.answer('GET', /^\/threads\/[^/]+\/pull-requests$/, async () => {
+        await held;
+    });
+    await yak.open('thread/pull-request-menu/one-clean');
+    await page.getByTestId('view-pull-request-menu').click();
+    const popup = page.getByTestId('pull-request-popup');
+    await expect(page.getByTestId('pull-request-menu-loading')).toBeVisible();
+    await expect(popup).toHaveCSS('opacity', '1');
+    const low = (await popup.boundingBox())!.height;
+    const heights = popup.evaluate((element) => new Promise<number[]>((resolve) => {
+        const seen: number[] = [];
+        const look = () => {
+            seen.push(element.getBoundingClientRect().height);
+            const isDone = element.querySelector('[data-testid="pull-request-status"]') !== null && element.getAnimations({ subtree: true }).length === 0;
+            if (isDone) {
+                resolve(seen);
+            } else {
+                requestAnimationFrame(look);
+            }
+        };
+        look();
+    }));
+    arrive();
+
+    const high = Math.max(...(await heights));
+    expect(high).toBeGreaterThan(low + 100);
+    expect((await heights).some((height) => height > low + 5 && height < high - 5)).toBe(true);
+});

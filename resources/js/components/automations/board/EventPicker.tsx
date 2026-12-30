@@ -3,6 +3,7 @@ import { IconBrandGithub, IconBrandSentry } from '@tabler/icons-react';
 import { ChevronRight, MessagesSquare, Search, SquareCheck, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { FILTER_LABELS, filterFieldsFor, keptFilters, parseFilterValues, searchEvents, serviceOf, eventName, type EventService, type FilterField } from './eventGroups.ts';
+import { Fold } from '@/components/Fold';
 
 export type EventTrigger = { kinds: string[]; batch: string; filters: Record<string, unknown> };
 
@@ -60,7 +61,7 @@ export function EventPicker({ trigger, onChange }: { trigger: EventTrigger; onCh
                                 <span className={cn('ml-auto text-[11.5px]', picked > 0 ? 'font-medium text-brand' : 'text-faint')}>{picked > 0 ? `${picked} of ${kinds.length}` : kinds.length}</span>
                                 <ChevronRight size={14} className={cn('text-faint transition-transform', isOpen && 'rotate-90')} aria-hidden />
                             </button>
-                            {isOpen && (
+                            <Fold isOpen={isOpen}>
                                 <div className="grid gap-2 border-t border-hair px-2.5 py-2">
                                     {group.sections.map((section) => (
                                         <div key={section.name ?? group.service} className="grid gap-1.5">
@@ -71,7 +72,7 @@ export function EventPicker({ trigger, onChange }: { trigger: EventTrigger; onCh
                                         </div>
                                     ))}
                                 </div>
-                            )}
+                            </Fold>
                         </div>
                     );
                 })}

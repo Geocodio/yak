@@ -204,7 +204,7 @@ test('a place in the app takes a question and a comment, which show below the ap
     await page.getByTestId('review-app-ask').click();
     await frame(page).getByRole('heading', { name: 'Monstera' }).click();
     await page.getByLabel('Comment', { exact: true }).fill('Show the nickname too.');
-    await page.getByRole('button', { name: 'Add to review' }).click();
+    await page.getByTestId('review-comment-editor').getByRole('button', { name: 'Add to review' }).click();
     expect((await yak.waitForSent('PUT', new RegExp('/comments/'))).body).toMatchObject({ quote: 'Monstera', is_kept: true });
     await expect(page.getByTestId('review-app-notes').getByTestId('review-draft-comment')).toContainText('Show the nickname too.');
 

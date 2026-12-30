@@ -1,9 +1,12 @@
 import { Skeleton } from '@geocodio/console-ui';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 import type { PanelProps } from '@/threads/panels';
 import { OverviewGroup, OverviewList, OverviewRow } from './OverviewRow';
 
 /** Whose request runs or who stopped it, and who is responsible. The header says the state itself, so this is hidden when it has no name to add. */
 export function RequestGroup({ request, runs = [] }: PanelProps) {
+    const entrance = useContentEntrance(request === undefined);
+
     if (request === undefined) {
         return (
             <OverviewGroup title="Now" testId="overview-request-loading">
@@ -25,7 +28,7 @@ export function RequestGroup({ request, runs = [] }: PanelProps) {
 
     return (
         <OverviewGroup title="Now" testId="overview-request">
-            <OverviewList>
+            <OverviewList className={entrance}>
                 {person !== null && (
                     <OverviewRow label="Status" testId="request-status">
                         <span>

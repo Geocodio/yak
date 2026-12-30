@@ -1,6 +1,7 @@
 import { Dialog, Sheet, Skeleton, cn } from '@geocodio/console-ui';
 import { Link } from '@inertiajs/react';
 import { SquareCheck, X } from 'lucide-react';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 import { JobFailure } from '@/components/async/JobFailure';
 import { repositoryIn } from '@/components/ideas/screen/ideaScreen';
 import { useMediaQuery } from '@/lib/useMediaQuery';
@@ -53,6 +54,7 @@ export function NewThreadDialog({
     const isDesktop = useMediaQuery('(min-width: 900px)');
     const keyboardOffset = useKeyboardOffset();
     const isKeyboardUp = useIsKeyboardUp();
+    const entrance = useContentEntrance(data === undefined && !hasFailed);
     const failure = <JobFailure title="Could not load the form" message="Check your connection and try again." onRetry={onRetry} />;
     const panel = (isSheet: boolean) => data !== undefined && (
         <StartThreadPanel key={openingCount} {...data} {...(idea === undefined ? {} : { idea, defaultRepo: null, defaultVisibility: idea.isPrivate ? 'private' as const : data.defaultVisibility })} initialRepository={idea === undefined ? initialRepository : repositoryIn(initialPrompt ?? '', data.repos)} initialDescription={initialPrompt} initialMode={initialMode} initialPullRequest={initialPullRequest} reloadOnly={['newThread']} autoFocus isEmbedded isSheet={isSheet} onStarted={() => onOpenChange(false)} onDismiss={() => onOpenChange(false)} />
@@ -94,7 +96,7 @@ export function NewThreadDialog({
                     <X size={18} aria-hidden="true" />
                 </button>
             </div>
-            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+            <div className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain', entrance)}>
                 {data !== undefined ? panel(true) : hasFailed ? <div className="px-4 pt-2">{failure}</div> : <FormSkeleton />}
             </div>
         </Sheet>

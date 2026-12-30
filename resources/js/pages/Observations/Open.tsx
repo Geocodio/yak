@@ -13,6 +13,7 @@ import { useRetained } from '@/lib/useRetained';
 import { observations } from '@/routes';
 import type { ErrorFixesPageProps } from '@/types/errorFixes';
 import type { PageProps } from '@/types/shared';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 
 const reloadErrors = () => router.reload({ only: ['errorFixes'] });
 
@@ -36,6 +37,8 @@ export default function Open({ errorFixes: latest, isSentryDown }: PageProps<Err
     const [repo, setRepo] = useState<string | null>(null);
     const userId = usePage<PageProps>().props.auth.user?.id;
     const hasScrolled = useRef(false);
+
+    const entrance = useContentEntrance(errors === undefined && !hasFailed);
 
     usePoll(15000, { only: ['errorFixes'] });
     useLiveProps({ channel: userId === undefined ? null : `user.${userId}`, props: ['isSentryDown'], isWaiting: isSentryDown });
@@ -96,7 +99,7 @@ export default function Open({ errorFixes: latest, isSentryDown }: PageProps<Err
                             />
                         ) : <LoadingErrors />
                     ) : (
-                        <>
+                        <div className={entrance}>
                             {repos.length > 1 ? (
                                 <div role="group" aria-label="Repository" className="mt-5 flex flex-wrap gap-1.5" data-testid="errors-repos">
                                     {[{ repo: null, count: repos.reduce((total, entry) => total + entry.count, 0) }, ...repos].map((entry) => (
@@ -130,7 +133,7 @@ export default function Open({ errorFixes: latest, isSentryDown }: PageProps<Err
                             })}
 
                             {quiet.length > 0 ? <QuietErrors quiet={quiet} count={quietCount} /> : null}
-                        </>
+                        </div>
                     )}
                 </div>
             </div>

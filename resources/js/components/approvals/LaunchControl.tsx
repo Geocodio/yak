@@ -5,6 +5,7 @@ import { Callout } from '@/components/approvals/Callout';
 import type { Fetched } from '@/types/async';
 import type { ApprovalConcerns, ApprovalLevel, ApprovalShadow, ApprovalsRepository, RequiredChecks } from '@/types/approvals';
 import { ARM_HELP } from './levels';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 
 type Kind = 'ok' | 'blocked' | 'manual';
 
@@ -43,6 +44,7 @@ export function LaunchControl({ repository, requiredChecks, concerns, shadow, dr
     onArmedChange: (armed: boolean) => void;
     children?: ReactNode;
 }) {
+    const entrance = useContentEntrance(requiredChecks.data === null && requiredChecks.state !== 'unreachable');
     const isOff = draftLevel === 1;
     const checks: 'present' | 'missing' | 'unknown' | undefined = requiredChecks.data ? (requiredChecks.data.present ? 'present' : 'missing') : requiredChecks.state === 'unreachable' ? 'unknown' : undefined;
     const checkNames = requiredChecks.data?.names ?? [];
@@ -68,7 +70,7 @@ export function LaunchControl({ repository, requiredChecks, concerns, shadow, dr
             {checks === undefined ? (
                 <Skeleton className="h-16 w-full rounded-card" />
             ) : checks === 'missing' ? (
-                <div data-testid="approvals-arm-locked">
+                <div className={entrance} data-testid="approvals-arm-locked">
                     <Callout tone="warn" icon={<Lock size={16} className="text-warn" />}>
                         <p>
                             <strong>Arming is locked.</strong> <code className="font-mono">{branch}</code> has no required status checks, so an approval from Yak could clear a PR with failing CI. Add at least one required check.{' '}
@@ -79,7 +81,7 @@ export function LaunchControl({ repository, requiredChecks, concerns, shadow, dr
                     </Callout>
                 </div>
             ) : checks === 'unknown' ? (
-                <div data-testid="approvals-arm-locked">
+                <div className={entrance} data-testid="approvals-arm-locked">
                     <Callout tone="warn" icon={<Lock size={16} className="text-warn" />}>
                         <p><strong>Arming is locked.</strong> Could not check branch protection on GitHub.</p>
                     </Callout>

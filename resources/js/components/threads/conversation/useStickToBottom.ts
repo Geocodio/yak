@@ -5,6 +5,8 @@ import { NEAR_BOTTOM_PIXELS, readerLeftBottom } from './readerLeftBottom';
 const DETACHED_BOTTOM_PIXELS = 4;
 const READER_SCROLL_WINDOW_MS = 500;
 const INTERACT_HOLD_MS = 1000;
+/** A little longer than a fold takes to open (`--motion-fold`). */
+const FOLD_MS = 300;
 
 /**
  * A card in the `footer` element after the content is followed like content: it is scrolled into view when the reader is at the bottom, and raises `hasNew` when the reader has scrolled up.
@@ -66,7 +68,7 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
         let footerHeight = footerElement?.offsetHeight ?? 0;
         let wasFooterPinned = box.dataset.footerPinned;
         let holdUntil = 0;
-        // Set by a click on a control that opens or folds something, until the content has grown from it.
+        // Set by a click on a control that opens or folds something, until the content has grown past the bottom from it.
         let isOpening = false;
         // The scroll height the follow last pinned or measured. A scroll event that sees another height ran after the
         // content grew, so its distance from the bottom is the growth and not the reader leaving; the resize observer
@@ -294,7 +296,8 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
             if (isHeld && isOpening) {
                 isAtBottom.current = isAtBottom.current && distanceFromBottom() < DETACHED_BOTTOM_PIXELS;
                 isDetached = !isAtBottom.current;
-                isOpening = false;
+                // A fold grows a few pixels at a time: it has opened once it takes the reader off the bottom.
+                isOpening = isAtBottom.current;
             }
 
             if (isAtBottom.current && isHeld) {
@@ -336,6 +339,7 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
             }
         };
 
+        let anchorTimer = 0;
         const onInteract = (event: MouseEvent): void => {
             holdUntil = Date.now() + INTERACT_HOLD_MS;
             isOpening = event.target instanceof Element && event.target.closest('[aria-expanded], summary') !== null;
@@ -344,7 +348,8 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
             // row that opens; the row would then grow upwards, out of view.
             if (isOpening) {
                 box.style.overflowAnchor = 'none';
-                requestAnimationFrame(() => requestAnimationFrame(() => (box.style.overflowAnchor = '')));
+                clearTimeout(anchorTimer);
+                anchorTimer = window.setTimeout(() => (box.style.overflowAnchor = ''), FOLD_MS);
             }
         };
 
@@ -368,6 +373,7 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
             window.removeEventListener('pageshow', onVisibilityChange);
             stopFollow();
             clearTimeout(holdTimer);
+            clearTimeout(anchorTimer);
             reattach.current = () => {};
             detach.current = () => {};
             finishFollow.current = () => {};

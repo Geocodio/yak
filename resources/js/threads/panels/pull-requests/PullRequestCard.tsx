@@ -1,6 +1,7 @@
-import { Badge, Button } from '@geocodio/console-ui';
+import { Badge, Button, cn } from '@geocodio/console-ui';
 import { ArrowDown, ArrowUp, ChevronRight, ExternalLink, GitBranch } from 'lucide-react';
 import { useState } from 'react';
+import { Fold } from '@/components/Fold';
 import { connect as githubConnect } from '@/routes/settings/github';
 import type { PullRequestRow } from '@/types/thread-pull-requests';
 import { checksBadge, checksLabel, durationLabel } from './pullRequestsState';
@@ -83,7 +84,7 @@ export function PullRequestCard({ row, position, isFirst, isLast, canDrive, isBu
                     <div className="border-t border-hair">
                         <div className="flex items-center gap-2 px-3 py-2">
                             <button type="button" aria-expanded={isExpanded} aria-label="Show checks" disabled={!hasChecks} onClick={() => setIsExpanded((value) => !value)} className="cursor-pointer disabled:cursor-default" data-testid={`ci-toggle-${testKey}`}>
-                                <ChevronRight size={12} aria-hidden className={isExpanded ? 'rotate-90' : ''} />
+                                <ChevronRight size={12} aria-hidden className={cn('transition-[rotate] duration-150 motion-reduce:transition-none', isExpanded && 'rotate-90')} />
                             </button>
                             <Badge tone={badge.tone}>{badge.label}</Badge>
                             {summary && <span className="text-[12px] text-muted">{summary}</span>}
@@ -91,7 +92,7 @@ export function PullRequestCard({ row, position, isFirst, isLast, canDrive, isBu
                                 <Button variant="secondary" pending={isBusy} onClick={onAskToFix} data-testid={`ask-to-fix-${testKey}`} className="ml-auto">Ask Yak to fix</Button>
                             )}
                         </div>
-                        {isExpanded && hasChecks && (
+                        <Fold isOpen={isExpanded && hasChecks}>
                             <ul className="border-t border-hair px-3 py-1.5" data-testid={`ci-checks-${testKey}`}>
                                 {row.ci?.checks.map((check) => (
                                     <li key={check.name} className="py-1">
@@ -104,7 +105,7 @@ export function PullRequestCard({ row, position, isFirst, isLast, canDrive, isBu
                                     </li>
                                 ))}
                             </ul>
-                        )}
+                        </Fold>
                     </div>
                 )}
 

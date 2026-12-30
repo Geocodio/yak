@@ -2,6 +2,7 @@ import { Link, router, usePage } from '@inertiajs/react';
 import { ConfirmDialog, cn } from '@geocodio/console-ui';
 import { AlarmClock, ChevronRight, Star, Sun, Trash2 } from 'lucide-react';
 import { useEffect, useState, type CSSProperties } from 'react';
+import { Fold } from '@/components/Fold';
 import { YakAvatar } from '@/components/brand/YakAvatar';
 import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
 import { ownerWords } from '@/components/errorFixes/errorFixes';
@@ -291,13 +292,13 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
                     router.delete(destroy.url(row.id), { preserveScroll: true, onFinish: refreshThreadList });
                 }}
             />
-            {hasChildren && isExpanded ? (
+            <Fold isOpen={hasChildren && isExpanded}>
                 <div className="mt-0.5 mb-1 ml-[17px] flex flex-col gap-px border-l border-hair-strong pl-1.5" data-testid={`thread-children-${row.id}`}>
                     {row.children.map((child) => (
                         <SubThreadRow key={child.id} row={child} active={child.id === activeThreadId} />
                     ))}
                 </div>
-            ) : null}
+            </Fold>
         </div>
     );
 }

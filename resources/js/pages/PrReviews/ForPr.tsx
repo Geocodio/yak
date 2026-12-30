@@ -24,6 +24,7 @@ import { useLiveProps } from '@/components/async/useLiveProps';
 import type { ActionRun } from '@/types/async';
 import type { PullRequestThreadHold } from '@/types/reviews';
 import type { PrReviewForPrSummary, PrReviewPullRequest, PrReviewRun, PrReviewRunStatus } from '@/types/prReviews';
+import { Fold } from '@/components/Fold';
 
 type Props = PageProps<{
     pr: PrReviewForPrSummary;
@@ -105,40 +106,42 @@ function RunCard({ run, pr, modelLabels, isNewest, isShown, onToggle, onOpenLog 
                     </Button>
                 )}
             </div>
-            {isExpanded && (
-                <div className="mt-3 space-y-3">
-                    {run.isLive && (
-                        <p className="text-[13px] text-muted" data-testid="run-live">
-                            {run.latestActivity ?? (run.status === 'queued' ? 'Waiting for a free sandbox.' : 'Starting the review.')}
-                        </p>
-                    )}
-                    {run.error !== null && (
-                        <div data-testid="run-error">
-                            <p className="text-[13px] font-medium text-body">Review could not finish.</p>
-                            <p className="mt-1 whitespace-pre-wrap break-words text-[13px] text-muted">{showDetails && run.errorDetails !== null ? run.errorDetails : run.error}</p>
-                            {run.errorIsTruncated && (
-                                <button type="button" onClick={() => setShowDetails((value) => !value)} className="mt-1 text-[12px] text-accent-text hover:underline" data-testid="run-error-toggle">
-                                    {showDetails ? 'Hide details' : 'Show details'}
-                                </button>
-                            )}
-                        </div>
-                    )}
-                    {run.findings === null && run.verdict !== null && <Prose html={run.verdict} className="text-[13px]" />}
-                    {run.findings !== null && <FindingsBlock findings={run.findings} variant="table" />}
-                    {!isEmbed && run.canRerun && (isFailed || run.status === 'cancelled') && (
-                        <div>
-                            <Button
-                                variant="secondary"
-                                pending={form.processing}
-                                onClick={() => form.post(rerunRun.url({ repoSlug: pr.repoSlug, prNumber: pr.number, task: run.id }), { preserveScroll: true })}
-                                data-testid="run-rerun"
-                            >
-                                Re-run this review
-                            </Button>
-                        </div>
-                    )}
-                </div>
-            )}
+            <Fold isOpen={isExpanded}>
+                {isExpanded && (
+                    <div className="mt-3 space-y-3">
+                        {run.isLive && (
+                            <p className="text-[13px] text-muted" data-testid="run-live">
+                                {run.latestActivity ?? (run.status === 'queued' ? 'Waiting for a free sandbox.' : 'Starting the review.')}
+                            </p>
+                        )}
+                        {run.error !== null && (
+                            <div data-testid="run-error">
+                                <p className="text-[13px] font-medium text-body">Review could not finish.</p>
+                                <p className="mt-1 whitespace-pre-wrap break-words text-[13px] text-muted">{showDetails && run.errorDetails !== null ? run.errorDetails : run.error}</p>
+                                {run.errorIsTruncated && (
+                                    <button type="button" onClick={() => setShowDetails((value) => !value)} className="mt-1 text-[12px] text-accent-text hover:underline" data-testid="run-error-toggle">
+                                        {showDetails ? 'Hide details' : 'Show details'}
+                                    </button>
+                                )}
+                            </div>
+                        )}
+                        {run.findings === null && run.verdict !== null && <Prose html={run.verdict} className="text-[13px]" />}
+                        {run.findings !== null && <FindingsBlock findings={run.findings} variant="table" />}
+                        {!isEmbed && run.canRerun && (isFailed || run.status === 'cancelled') && (
+                            <div>
+                                <Button
+                                    variant="secondary"
+                                    pending={form.processing}
+                                    onClick={() => form.post(rerunRun.url({ repoSlug: pr.repoSlug, prNumber: pr.number, task: run.id }), { preserveScroll: true })}
+                                    data-testid="run-rerun"
+                                >
+                                    Re-run this review
+                                </Button>
+                            </div>
+                        )}
+                    </div>
+                )}
+            </Fold>
         </div>
     );
 }

@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { YakAvatar } from '@/components/brand/YakAvatar';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { initialsOfLogin, teammateText } from '@/components/threads/reviews/reviewWords';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 import type { PanelProps } from '@/threads/panels';
 import { STATUS_DOT, statusWords } from '@/threads/panels/review/ReviewStatusParts';
 import { useReviewCodeActions } from '@/threads/panels/review/reviewFocus';
@@ -37,6 +38,7 @@ export function ReviewsGroup({ thread, reviews }: Pick<PanelProps, 'thread' | 'r
     const views = useMemo(() => viewsOf(reviews), [reviews]);
     const actions = useReviewCodeActions();
     const rows = reviews?.pullRequests ?? [];
+    const entrance = useContentEntrance(reviews === undefined);
     const isOpeningPullRequest = thread.pullRequestOpening?.state === 'opening' || thread.pullRequestOpening?.state === 'held';
 
     if (reviews !== undefined && rows.length === 0 && !isOpeningPullRequest) {
@@ -62,11 +64,11 @@ export function ReviewsGroup({ thread, reviews }: Pick<PanelProps, 'thread' | 'r
                     <Skeleton className="h-4 w-5/6" />
                 </div>
             ) : views.length === 0 ? (
-                <p className="m-0 text-[12.5px] text-muted" data-testid="reviews-empty">
+                <p className={cn('m-0 text-[12.5px] text-muted', entrance)} data-testid="reviews-empty">
                     Reviews start when Yak opens a pull request.
                 </p>
             ) : (
-                <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                <ul className={cn('m-0 flex list-none flex-col gap-1 p-0', entrance)}>
                     {views.map((view) => {
                         const { title, detail } = statusWords(view.status);
                         const { pullRequest } = view.review;
