@@ -269,9 +269,11 @@ it('backs off for a minute after the head lookup throws', function () {
     $this->github->branchStatus = 0;
 
     $this->repository->settings();
+    $callsOfFirstLookup = $this->github->branchCalls;
     $this->repository->refresh()->settings();
 
-    expect($this->github->branchCalls)->toBe(1);
+    expect($callsOfFirstLookup)->toBeGreaterThan(0)
+        ->and($this->github->branchCalls)->toBe($callsOfFirstLookup);
 });
 
 it('does not persist an enforce marker from a read that rolled back', function () {

@@ -155,11 +155,20 @@ class AppService
      * Callers chain `->timeout()`, `->get()`, etc. as usual. Centralizes
      * the auth+header setup that the four channel/health/notification
      * sites used to repeat verbatim.
+     *
+     * A read whose connection drops is sent once more. A write is not, because GitHub may have
+     * applied it, and neither is a timeout, because that doubles a long wait.
      */
     public function installationClient(int $installationId, bool $isTimeBounded = false): PendingRequest
     {
         return Http::withToken($this->getInstallationToken($installationId, $isTimeBounded))
-            ->when($isTimeBounded, fn (PendingRequest $request) => $request->connectTimeout(2)->timeout(3))
+            ->when(
+                $isTimeBounded,
+                fn (PendingRequest $request) => $request->connectTimeout(2)->timeout(3),
+                fn (PendingRequest $request) => $request->retry(2, 200, fn (\Throwable $exception, PendingRequest $pending, ?string $method): bool => $method === 'GET'
+                    && $exception instanceof ConnectionException
+                    && ! str_contains($exception->getMessage(), 'cURL error 28'), throw: false),
+            )
             ->withHeaders(['Accept' => 'application/vnd.github+json'])
             // GitHub 301s requests for a renamed repository to its new path.
             // Guzzle's default (non-strict) handling replays a redirected
