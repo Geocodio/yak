@@ -92,7 +92,9 @@ it('does not open a pull request for a plain recording or when one is open', fun
     Queue::assertNothingPushed();
 });
 
-it('gives the thread page its recording and artifacts', function () {
+it('gives the thread page its recording and artifacts, or null without any', function () {
+    $this->actingAs($this->user)->get("/threads/{$this->thread->public_id}")->assertInertia(fn (Assert $page) => $page->where('walkthrough', null));
+
     $this->task->update(['pr_url' => 'https://github.com/acme/web/pull/9']);
     Artifact::create(['yak_task_id' => $this->task->id, 'type' => 'screenshot', 'role' => 'screenshot', 'filename' => 'form.png', 'disk_path' => "{$this->task->id}/form.png", 'size_bytes' => 1, 'caption' => 'The form']);
 
@@ -104,16 +106,10 @@ it('gives the thread page its recording and artifacts', function () {
         ->where('walkthrough.screenshots.0.caption', 'The form'));
 });
 
-it('marks the page as recording while a walkthrough turn runs', function () {
-    $run = requestedRun($this->thread, $this->task, 'record_walkthrough');
-    $run->update(['turn_state' => TurnState::Running]);
+it('reads as recording while a walkthrough turn runs', function () {
+    requestedRun($this->thread, $this->task, 'record_walkthrough')->update(['turn_state' => TurnState::Running]);
 
-    $this->actingAs($this->user)->get("/threads/{$this->thread->public_id}")->assertInertia(fn (Assert $page) => $page
-        ->where('walkthrough.isRecording', true));
-});
-
-it('gives a thread without a recording a null walkthrough', function () {
-    $this->actingAs($this->user)->get("/threads/{$this->thread->public_id}")->assertInertia(fn (Assert $page) => $page->where('walkthrough', null));
+    expect(ThreadWalkthroughData::for($this->thread->fresh())['isRecording'])->toBeTrue();
 });
 
 it('refreshes only the screenshots of an open pull request', function () {

@@ -1,6 +1,7 @@
 import { Button, Textarea, cn } from '@geocodio/console-ui';
 import { Loader2, Plus, X } from 'lucide-react';
 import { useState } from 'react';
+import { Fold } from '@/components/Fold';
 import { commandsOf, sourceLabel } from './appRules';
 import { WhatYakRan } from './CaseOutput';
 import { CopyOutput } from './CopyOutput';
@@ -85,16 +86,18 @@ export function CaseBar({ app, selected, side, hasTrouble, onChoose, onOpenPlace
                     A case starts with clean data, so what you changed in the terminal goes away{copy.startsOver && app.openShells > 0 ? ' and your open shells end' : ''}.
                 </p>
             )}
-            {isWriting && <OwnCase app={app} onClose={() => setIsWriting(false)} />}
+            <Fold isOpen={isWriting}>
+                <OwnCase app={app} onClose={() => setIsWriting(false)} />
+            </Fold>
 
             {(state.cases.length > 0 || selected !== null) && (
                 <div className="flex items-center justify-end gap-x-4 gap-y-1 text-[12.5px] max-sm:justify-start max-sm:overflow-x-auto sm:flex-wrap" data-testid="review-cases-links">
-                    {state.cases.length > 0 && <button type="button" className={LINK} aria-expanded={showsWhy} onClick={() => setShowsWhy(!showsWhy)}>{showsWhy ? 'Hide' : 'Why these cases?'}</button>}
-                    {selected !== null && <button type="button" className={LINK} aria-expanded={showsRan} onClick={() => setShowsRan(!showsRan)}>{showsRan ? 'Hide what Yak ran' : 'Show what Yak ran'}</button>}
-                </div>
+                {state.cases.length > 0 && <button type="button" className={LINK} aria-expanded={showsWhy} onClick={() => setShowsWhy(!showsWhy)}>{showsWhy ? 'Hide' : 'Why these cases?'}</button>}
+                {selected !== null && <button type="button" className={LINK} aria-expanded={showsRan} onClick={() => setShowsRan(!showsRan)}>{showsRan ? 'Hide what Yak ran' : 'Show what Yak ran'}</button>}
+            </div>
             )}
 
-            {showsWhy && (
+            <Fold isOpen={showsWhy}>
                 <div className="rounded-card border border-hair bg-panel px-3.5 py-2.5 text-[12.5px]" data-testid="review-cases-why">
                     <p className="text-muted">Yak picks the cases when it checks the pull request, and again after new commits. It reads the issue with its comments, the description, the code and the tests.</p>
                     <ul>
@@ -114,9 +117,15 @@ export function CaseBar({ app, selected, side, hasTrouble, onChoose, onOpenPlace
                         ))}
                     </ul>
                 </div>
-            )}
-            {showsRan && selected !== null && <WhatYakRan commands={commandsOf(selected, copy)} />}
-            {showsRan && selected !== null && copy?.state === 'running' && <CopyOutput key={side} app={app} side={side} copy={copy} />}
+            </Fold>
+            <Fold isOpen={showsRan && selected !== null}>
+                {showsRan && selected !== null && (
+                    <div className="flex flex-col gap-2">
+                        <WhatYakRan commands={commandsOf(selected, copy)} />
+                        {copy?.state === 'running' && <CopyOutput key={side} app={app} side={side} copy={copy} />}
+                    </div>
+                )}
+            </Fold>
         </div>
     );
 }
