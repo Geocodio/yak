@@ -56,7 +56,7 @@ test('a large change also gets the large change label', function () {
 });
 
 test('an approved pull request opens with the starter token, is labelled, assigned and sent to the approver for review', function () {
-    tasksG1GitHub(['api.github.com/repos/*/pulls/5/requested_reviewers' => Http::response([], 201)]);
+    tasksG1GitHub(['api.github.com/repos/*/pulls/5/requested_reviewers' => Http::response([], 201), 'api.github.com/repos/*/pulls/5' => Http::response([])]);
     $starter = User::factory()->withGitHub(1, 'alice')->create(['github_access_token' => 'ghu_alice', 'github_access_token_expires_at' => now()->addHour()]);
     $approver = User::factory()->create(['github_login' => 'carol']);
     $task = tasksG1Task(['started_by_user_id' => $starter->id, 'thread_id' => null, 'responsible_user_id' => $starter->id]);
@@ -111,7 +111,7 @@ test('the title says what was asked, with the setup prefix only for setup work',
 });
 
 test('a public repository never gets the request as its title', function () {
-    tasksG1GitHub(repository: ['github_visibility' => 'public']);
+    tasksG1GitHub(['api.github.com/repos/*/pulls/5' => Http::response([])], ['github_visibility' => 'public']);
 
     app()->call([new CreatePullRequestJob(tasksG1Task(['description' => 'Customer Acme cannot log in'])), 'handle']);
 
@@ -235,4 +235,15 @@ test("a person's linked pull request stays theirs when the job finds it by its b
 
     expect($row->refresh()->pull_request_opened_by_yak)->toBeFalse()
         ->and(YakPullRequests::isYaks('org/my-repo', 7, 'alice'))->toBeFalse();
+});
+
+test('an approval without a known approver asks nobody for a review', function () {
+    tasksG1GitHub(['api.github.com/repos/*/pulls/5' => Http::response([])]);
+    $task = tasksG1Task();
+    $approved = CoOwnerRequest::factory()->create(['task_id' => $task->id, 'root_task_id' => $task->id, 'status' => CoOwnerRequestStatus::Approved, 'decided_by_user_id' => null]);
+
+    app()->call([new CreatePullRequestJob($task, approvedRequest: $approved), 'handle']);
+
+    expect($task->fresh()->pr_number)->toBe(5);
+    Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/requested_reviewers'));
 });

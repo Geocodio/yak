@@ -250,3 +250,30 @@ it('answers 502 when GitHub does not return the pull request', function () {
 
     expect(fn () => app(RequestReReview::class)(tasksG1ReviewTask()))->toThrow(fn (HttpException $e) => expect($e->getStatusCode())->toBe(502));
 });
+
+it('does not review for a repository that is switched off or has reviews off', function (string $column, string $reason) {
+    Http::fake();
+    $this->repository->update([$column => false]);
+    $pull = tasksG1Pull(['user' => ['type' => 'Bot']]);
+
+    expect(app(EnqueuePrReview::class)->skipCode($this->repository, $pull)?->value)->toBe($reason)
+        ->and(app(EnqueuePrReview::class)->dispatchReReview($this->repository, $pull))->toBeNull();
+})->with([
+    'inactive' => ['is_active', 'repository_inactive'],
+    'reviews off' => ['pr_review_enabled', 'review_disabled'],
+]);
+
+it('says in one sentence what happened to the open pull requests', function (int $queued, int $already, int $skipped, string $sentence) {
+    $outcome = ['queued' => $queued, 'alreadyReviewing' => $already, 'skipped' => $skipped, 'totalOpen' => $queued + $already + $skipped];
+
+    expect(ApplyPrReviewToOpenPulls::sentence($outcome, 'acme/web'))->toBe($sentence);
+})->with([
+    'nothing open' => [0, 0, 0, 'acme/web has no open pull requests.'],
+    'one queued' => [1, 0, 0, 'Queued a check for 1 open PR.'],
+    'queued and one running' => [2, 1, 0, 'Queued checks for 2 open PRs. 1 more is already being checked.'],
+    'queued and more running' => [1, 2, 0, 'Queued a check for 1 open PR. 2 more are already being checked.'],
+    'one running' => [0, 1, 0, '1 open PR is already being checked. Nothing new to queue.'],
+    'more running' => [0, 2, 1, '2 open PRs are already being checked. Nothing new to queue.'],
+    'one skipped' => [0, 0, 1, 'No PRs to check. 1 open PR is a draft, a fork or opened by Yak.'],
+    'more skipped' => [0, 0, 2, 'No PRs to check. 2 open PRs are drafts, forks or opened by Yak.'],
+]);

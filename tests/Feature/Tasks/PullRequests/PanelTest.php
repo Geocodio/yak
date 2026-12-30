@@ -91,7 +91,7 @@ it('offers a person who cannot open the repository neither as reviewer nor to dr
         ->and($panel['canDrive'])->toBeTrue()
         ->and($panel['pullRequests'][0]['canAskToFix'])->toBeTrue()
         ->and($refused['canDrive'])->toBeFalse()
-        ->and($refused['pullRequests'][0]['canAskToFix'] ?? false)->toBeFalse();
+        ->and($refused['pullRequests'][0]['canAskToFix'])->toBeFalse();
 });
 
 it('renders the title and the related pull requests text from their Markdown, without the heading', function () {
