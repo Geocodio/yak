@@ -205,7 +205,7 @@ class PullRequestSync
             } elseif ($state === 'commented' && ($before['state'] ?? null) === 'approved') {
                 // The approval stays as it was: a later dismissal is matched to it by its commit. What the person
                 // saw since then counts for "new commits".
-                $seen = $stored['commented'] ?? null;
+                $seen = $sha === $before['commitSha'] ? $before : ($stored['commented'] ?? null);
                 $reviews[$login] = self::review('approved', $before['commitSha'], $before['commits'], $before['dismissed'], $before['name'], ['commitSha' => $sha, 'commits' => $sha === $headSha ? $commits : ($seen !== null && $seen['commitSha'] === $sha ? $seen['commits'] : null)]);
 
                 continue;
