@@ -723,6 +723,30 @@ test.describe('the options at full size', () => {
         await expect(page.getByTestId('option-viewer-slide').first().getByText('This picture is not available')).toHaveCount(0);
     });
 
+    test('keeps the arrow keys working after a click in an image, also when a swipe turns to the next option', async ({ yak, page }) => {
+        yak.answer('GET', /^\/files\/wide\d$/, { body: '<svg xmlns="http://www.w3.org/2000/svg" width="3000" height="1500"><rect width="3000" height="1500" fill="#9bc"/></svg>', contentType: 'image/svg+xml' });
+        await openQuestion(yak, (question) => {
+            question.options.slice(0, 3).forEach((option, index) => {
+                option.attachments = [{ ...report(`wide${index}`, `Wide ${index}`), kind: 'image' }];
+            });
+        });
+        const clickImage = (position: number) => page.getByTestId('option-viewer-slide').nth(position).getByRole('button', { name: 'Show at actual size' }).click();
+        await openFrom(page, 0);
+
+        await clickImage(0);
+        await page.keyboard.press('ArrowRight');
+        await expect(shown(page)).toHaveText('Columns with bars');
+        await page.keyboard.press('ArrowRight');
+        await expect(shown(page)).toHaveText('Second line');
+
+        await clickImage(2);
+        // A trackpad moves the track itself.
+        await page.getByTestId('option-viewer-track').evaluate((track) => track.scrollTo({ left: track.clientWidth }));
+        await expect(shown(page)).toHaveText('Columns with bars');
+        await page.keyboard.press('ArrowLeft');
+        await expect(shown(page)).toHaveText('Two columnsRecommended');
+    });
+
     test('lines the note up with the left edge of the picture', async ({ yak, page }) => {
         await openQuestion(yak);
         await page.getByRole('radio', { name: /Two columns/ }).click();

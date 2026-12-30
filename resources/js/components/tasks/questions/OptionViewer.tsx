@@ -31,7 +31,7 @@ export function OptionViewer({ question, options, startAt, choices, multiSelect,
     // How far down the shown picture is scrolled. The others follow, so turning shows the same spot of the next design.
     const [place, setPlace] = useState(0);
     const popup = useRef<HTMLDivElement>(null);
-    const pickButton = useRef<HTMLButtonElement>(null);
+    const footer = useRef<HTMLElement>(null);
     const embed = useEmbed();
     const { option, attachment } = slides[index];
     const { name, isRecommended } = optionName(option.label);
@@ -40,14 +40,17 @@ export function OptionViewer({ question, options, startAt, choices, multiSelect,
 
     const turnTo = (next: number) => setIndex(Math.min(slides.length - 1, Math.max(0, next)));
 
+    // However a person turns, a name or a picture that had the focus belongs to the option before, and a hidden one would swallow the next key.
+    // The buttons in the footer act on the option shown, so they keep it.
+    useEffect(() => {
+        if (footer.current?.querySelector(':focus:enabled') == null) {
+            popup.current?.focus();
+        }
+    }, [index]);
+
     const onKey = (key: string): boolean => {
         if (key === 'ArrowLeft' || key === 'ArrowRight') {
             turnTo(index + (key === 'ArrowLeft' ? -1 : 1));
-
-            // A name or a page that had the focus belongs to the option before, and a hidden page would swallow the next key.
-            if (document.activeElement !== pickButton.current) {
-                popup.current?.focus();
-            }
 
             return true;
         }
@@ -133,7 +136,7 @@ export function OptionViewer({ question, options, startAt, choices, multiSelect,
                 ))}
             </Track>
 
-            <footer className="flex shrink-0 items-center gap-x-4 gap-y-2 border-t border-hair px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] max-sm:flex-col max-sm:items-stretch max-sm:px-3">
+            <footer ref={footer} className="flex shrink-0 items-center gap-x-4 gap-y-2 border-t border-hair px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] max-sm:flex-col max-sm:items-stretch max-sm:px-3">
                 <div className="flex min-w-0 flex-1 items-center gap-1 max-sm:flex-none">
                     <button type="button" onClick={() => turnTo(index - 1)} disabled={index === 0} aria-label="Previous" className={cn(ICON_BUTTON, 'lg:hidden')} data-testid="option-viewer-previous"><ChevronLeft size={20} aria-hidden /></button>
                     <div className="min-w-0 flex-1 max-lg:text-center" aria-live="polite">
@@ -155,7 +158,6 @@ export function OptionViewer({ question, options, startAt, choices, multiSelect,
                     </span>
                 )}
                 <Button
-                    ref={pickButton}
                     variant={isPicked ? 'secondary' : 'primary'}
                     icon={isPicked ? <Check className="size-3.5" strokeWidth={2.5} aria-hidden /> : undefined}
                     aria-pressed={isPicked}
