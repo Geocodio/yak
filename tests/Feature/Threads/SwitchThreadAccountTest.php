@@ -19,6 +19,7 @@ use App\Models\ClaudeAccountUsageSample;
 use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadAgent;
 use App\Models\ThreadSession;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
@@ -169,6 +170,22 @@ it('goes on with the new account when the turn that was still running reaches th
     'the request of somebody else' => ['jane', 'bob'],
     'a turn that Yak started' => ['yak', null],
 ]);
+
+it('goes on with a reply to a background agent for the person whose turn started the agent', function (): void {
+    $bob = User::factory()->create();
+    $thread = threadOnPersonalAccount(['claude_account_id' => $this->work->id, 'parent_thread_id' => threadOnPersonalAccount()->id, 'brief_by_user_id' => $this->jane->id]);
+    $started = turnOnPersonalAccount($thread, TurnState::Completed);
+    ThreadTurnMessage::query()->where('task_run_id', $started->id)->update(['author_user_id' => $bob->id, 'source' => 'thread']);
+    $reply = turnOnPersonalAccount($thread, TurnState::Failed, ['kind' => TaskRunKind::AgentFollowUp, 'prompt' => null, 'assistant_turns' => 2, 'tracker_state' => json_encode(['failure' => ['kind' => 'usage_limit']])]);
+    ThreadTurnMessage::query()->where('task_run_id', $reply->id)->delete();
+    ThreadAgent::factory()->create(['thread_id' => $thread->id, 'task_run_id' => $started->id, 'follow_up_run_id' => $reply->id]);
+
+    app()->call([new ContinueSwitchedThreadJob($reply->id), 'handle']);
+
+    $next = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first();
+    expect($next->id)->not->toBe($reply->id)
+        ->and(TurnRequester::of($next)->user?->id)->toBe($bob->id);
+});
 
 it('reports the end of a turn as a failure only when it does not go on by itself', function (): void {
     $thread = threadOnPersonalAccount(['claude_account_id' => $this->work->id, 'parent_thread_id' => threadOnPersonalAccount()->id]);

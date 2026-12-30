@@ -115,8 +115,11 @@ class ThreadRecovery
         // else wrote into the failed turn, Claude still knows their words, so the new turn works for nobody.
         $workFor = $speaker->isNobody() ? ($thread->isChild() ? ActiveRequester::ofSubThread($thread) : PullRequestAuthor::forThread($thread)) : null;
 
-        if ($workFor !== null && ActiveRequester::writerOf($failedRun, $workFor) === null) {
-            $speaker = TurnSpeaker::betweenThreads(null);
+        $writer = $speaker->isNobody() ? ActiveRequester::writerOf($failedRun, $workFor) : null;
+
+        // A reply to background agents has a writer too: the person whose turn started them.
+        if ($speaker->isNobody() && $writer?->id !== $workFor?->id) {
+            $speaker = TurnSpeaker::betweenThreads($writer);
         }
 
         // Who presses Retry on the request of somebody else must not put words into a turn with that person's accounts by
