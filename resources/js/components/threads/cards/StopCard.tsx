@@ -1,6 +1,7 @@
 import { usePage } from '@inertiajs/react';
 import { Button } from '@geocodio/console-ui';
 import { ChevronRight, OctagonX, RotateCcw } from 'lucide-react';
+import { Fold } from '@/components/Fold';
 import { RUN_KIND, useThreadRun } from '@/components/threads/actions/threadActionRuns';
 import { cardDraftKey, useCardDraft } from '@/components/threads/cards/useCardDraft';
 import { useRouterAction } from '@/lib/useRouterAction';
@@ -58,9 +59,9 @@ export function StopCard({ threadId, stopped, actions, onMove, onShowLog, title 
                     <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-control bg-panel-2 p-2 font-mono text-[11px]">{stopped.detail}</pre>
                 </details>
             )}
-            {onShowLog === null && isDetailShown && (
+            <Fold isOpen={onShowLog === null && isDetailShown}>
                 <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-control bg-panel-2 p-2 font-mono text-[11px]" data-testid="stop-inline-detail">{stopped.detail}</pre>
-            )}
+            </Fold>
             {error !== null && <p role="alert" id="stop-error" className="mt-3 rounded-control bg-fail-soft px-3 py-2 text-[13px]" data-testid="stop-error">{error}</p>}
             {retryFailure !== null && !isRetryQueued && <p role="alert" className="mt-3 rounded-control bg-fail-soft px-3 py-2 text-[13px]" data-testid="stop-retry-failure">Retry did not start. {retryFailure}</p>}
             <div className="mt-3 flex flex-wrap gap-2 max-sm:flex-col">

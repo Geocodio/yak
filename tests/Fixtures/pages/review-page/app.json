@@ -43,6 +43,10 @@
                 "state": "ready",
                 "items": []
             },
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
             "views": []
         },
         "nav": {
@@ -312,13 +316,13 @@
             ]
         },
         "video": {
-            "url": "/walkthroughs/7hab15ze/video",
+            "url": "/walkthroughs/mkd8551x/video",
             "posterUrl": null,
             "durationSeconds": 22,
             "chapters": [],
             "screenshots": [
                 {
-                    "url": "/artifacts/7hab15ze/plant.png?expires=1773050400&signature=ef4ed4a98b17c8ba11c874f457c7bbb94cfd4503e47625ecba58d38c726df6de",
+                    "url": "/artifacts/mkd8551x/plant.png?expires=1773050400&signature=cfc7d239ea753974a9bd068f10eaccbc30e755355d7eb48b86a416091839869e",
                     "caption": "The page with the switch"
                 }
             ]
@@ -338,7 +342,7 @@
         "actionRuns": []
     },
     "url": "/reviews/acme/plants-web/41",
-    "version": "0bbcd1eb1479f1506840507b705e9fe2",
+    "version": "41a5225d900896b3fd1d82b7538d63b8",
     "sharedProps": [
         "errors",
         "userActionRuns",

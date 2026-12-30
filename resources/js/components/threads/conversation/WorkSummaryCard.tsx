@@ -1,5 +1,6 @@
 import { FileText, SquareCheckBig } from 'lucide-react';
 import { useState } from 'react';
+import { Fold } from '@/components/Fold';
 import { Prose } from '@/components/Prose';
 import type { WorkSummary } from '@/types/thread-events';
 import { SummaryPoints, SummaryToggle } from './SummaryPoints';
@@ -29,7 +30,9 @@ export function WorkSummaryCard({ summary }: { summary: WorkSummary }) {
                 </div>
             )}
 
-            {isOpen && summary.restHtml !== '' && <Prose html={summary.restHtml} className="mx-4 border-t border-hair py-3" />}
+            <Fold isOpen={isOpen && summary.restHtml !== ''}>
+                <Prose html={summary.restHtml} className="mx-4 border-t border-hair py-3" />
+            </Fold>
 
             {canOpen && <SummaryToggle isOpen={isOpen} onToggle={() => setIsOpen(!isOpen)} testId="work-summary-toggle" />}
         </section>

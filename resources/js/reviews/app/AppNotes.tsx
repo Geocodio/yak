@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Fold } from '@/components/Fold';
 import { DraftCard } from '@/reviews/CommentCards';
 import { parsePlace } from '@/reviews/place';
 import { useQuestions } from '@/reviews/questions/context';
@@ -48,17 +49,20 @@ export function AppNotes({ lastPick }: { lastPick: { place: string } | null }) {
                 <span>Your questions and comments about the app <span className="tnum">{count}</span></span>
                 <span className="text-accent-text">{isOpen ? 'Hide' : 'Show'}</span>
             </button>
-            {isOpen && (
-                <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-3 pb-3">
-                    {drafts.map((comment) => <DraftCard key={comment.id} comment={comment} label={comment.quote ?? undefined} />)}
-                    {inOrder.map((place) => (
-                        <section key={place} aria-label={quoteOf(place)}>
-                            <h3 className="m-0 mb-1.5 truncate text-[12.5px] font-medium text-muted">{quoteOf(place)}</h3>
-                            <PlaceQuestions place={place} />
-                        </section>
-                    ))}
-                </div>
-            )}
+            {/* The scroller is around the fold, so the fold measures the notes at their full height. */}
+            <div className="min-h-0 overflow-y-auto">
+                <Fold isOpen={isOpen}>
+                    <div className="flex flex-col gap-3 px-3 pb-3">
+                        {drafts.map((comment) => <DraftCard key={comment.id} comment={comment} label={comment.quote ?? undefined} />)}
+                        {inOrder.map((place) => (
+                            <section key={place} aria-label={quoteOf(place)}>
+                                <h3 className="m-0 mb-1.5 truncate text-[12.5px] font-medium text-muted">{quoteOf(place)}</h3>
+                                <PlaceQuestions place={place} />
+                            </section>
+                        ))}
+                    </div>
+                </Fold>
+            </div>
         </section>
     );
 }

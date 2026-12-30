@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\TaskMode;
+use App\Enums\ThreadStatus;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadShare;
@@ -23,6 +24,22 @@ it('redirects a work task to its thread for good, carrying only the walkthrough 
         ->assertStatus(301)
         ->assertRedirect(route('threads.show', $thread) . '?walkthrough=95&repo=acme%2Fwidgets');
     $this->get('/tasks/' . $task->id)->assertStatus(301)->assertRedirect(route('threads.show', $thread));
+});
+
+it('leads a widget only to an open thread, for its task and for the thread itself', function () {
+    $thread = Thread::factory()->create();
+    $task = tasksG6TaskOn($thread);
+    $links = [route('tasks.show', [$task, 'if_open' => 1]), route('threads.show', [$thread, 'if_open' => 1])];
+
+    foreach ($links as $link) {
+        $this->get($link)->assertStatus(302)->assertRedirect(route('threads.show', $thread));
+    }
+
+    $thread->update(['status' => ThreadStatus::Closed]);
+
+    foreach ($links as $link) {
+        $this->get($link)->assertStatus(302)->assertRedirect(route('home'));
+    }
 });
 
 it('keeps the log of a legacy conversation in the redirect', function () {

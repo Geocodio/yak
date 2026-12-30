@@ -1,7 +1,8 @@
-import { Button } from '@geocodio/console-ui';
+import { Button, cn } from '@geocodio/console-ui';
 import { Loader2, RefreshCw, WifiOff } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { formatAgo } from '@/lib/format';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 import type { Fetched } from '@/types/async';
 import { fetchedView } from './asyncState';
 
@@ -54,6 +55,7 @@ export function FetchedSection<T>({ fetched, label, skeleton, children, onRetry,
     const now = useNow(fetched.state === 'refreshing');
     const view = fetchedView(fetched, now);
     const data = fetched.data;
+    const entrance = useContentEntrance(view === 'skeleton');
 
     if (view === 'skeleton') {
         return (
@@ -69,7 +71,7 @@ export function FetchedSection<T>({ fetched, label, skeleton, children, onRetry,
 
     if (view === 'empty-unreachable' || data === null) {
         return (
-            <div data-testid={testId} data-state="unreachable" role="status" className="flex items-center gap-2 rounded-card border border-hair bg-warn-soft px-4 py-3 text-[13px] text-warn">
+            <div data-testid={testId} data-state="unreachable" role="status" className={cn('flex items-center gap-2 rounded-card border border-hair bg-warn-soft px-4 py-3 text-[13px] text-warn', entrance)}>
                 <WifiOff size={14} className="shrink-0" aria-hidden="true" />
                 <span className="min-w-0 flex-1">Could not reach {source}.</span>
                 <RetryButton onRetry={onRetry} />
@@ -78,7 +80,7 @@ export function FetchedSection<T>({ fetched, label, skeleton, children, onRetry,
     }
 
     return (
-        <div data-testid={testId} data-state={view === 'refreshing' ? 'refreshing' : view === 'stale-unreachable' ? 'unreachable' : 'ready'}>
+        <div className={entrance} data-testid={testId} data-state={view === 'refreshing' ? 'refreshing' : view === 'stale-unreachable' ? 'unreachable' : 'ready'}>
             {view === 'stale-unreachable' && (
                 <div role="status" className="mb-2 flex items-center gap-2 rounded-card border border-hair bg-warn-soft px-3.5 py-2 text-[12.5px] text-warn">
                     <WifiOff size={13} className="shrink-0" aria-hidden="true" />

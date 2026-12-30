@@ -1,6 +1,7 @@
 import { createContext, useContext, useState } from 'react';
 import { cn } from '@geocodio/console-ui';
-import { ChevronDown, ChevronUp, CornerDownLeft, FileText, GitCommitHorizontal, MessageCircle } from 'lucide-react';
+import { ChevronDown, CornerDownLeft, FileText, GitCommitHorizontal, MessageCircle } from 'lucide-react';
+import { Fold } from '@/components/Fold';
 import { Prose } from '@/components/Prose';
 import { SummaryPoints, SummaryToggle } from './SummaryPoints';
 import type { RunSummary } from '@/types/thread-events';
@@ -27,7 +28,9 @@ export function RunSummaryCard({ summary }: { summary: RunSummary }) {
                 {summary.changes.length > 0 && <span className="text-[12.5px] text-muted">{summary.changes.length === 1 ? '1 change' : `${summary.changes.length} changes`}</span>}
             </div>
 
-            {isOpen && summary.introHtml !== '' && <Prose html={summary.introHtml} className="px-4 pt-3" />}
+            <Fold isOpen={isOpen && summary.introHtml !== ''}>
+                <Prose html={summary.introHtml} className="px-4 pt-3" />
+            </Fold>
 
             {summary.changes.length > 0 && <SummaryPoints points={summary.changes} isOpen={isOpen} className="px-4 pt-3 pb-1.5" testId="run-summary-changes" />}
 
@@ -40,27 +43,27 @@ export function RunSummaryCard({ summary }: { summary: RunSummary }) {
                         </span>
                         {!isOpen && summary.replies.length === 1 && <CommentLink comment={comments.get(summary.replies[0].commentId)} className="ml-auto" />}
                     </div>
-                    {isOpen && (
-                        <div className="mt-2 flex flex-col gap-2 pl-6.5">
-                            {summary.replies.map((reply) => {
-                                const comment = comments.get(reply.commentId);
+                    <Fold isOpen={isOpen}>
+                            <div className="mt-2 flex flex-col gap-2 pl-6.5">
+                                {summary.replies.map((reply) => {
+                                    const comment = comments.get(reply.commentId);
 
-                                return (
-                                    <div key={reply.commentId} className="flex flex-col gap-2 rounded-lg border border-hair bg-panel-2/50 px-3.5 py-3" data-testid="run-summary-reply">
-                                        <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-muted">
-                                            {comment?.author && <span className="font-medium text-body">{comment.author}</span>}
-                                            <CommentLink comment={comment} prefix={comment?.author ? 'on' : undefined} />
+                                    return (
+                                        <div key={reply.commentId} className="flex flex-col gap-2 rounded-lg border border-hair bg-panel-2/50 px-3.5 py-3" data-testid="run-summary-reply">
+                                            <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-muted">
+                                                {comment?.author && <span className="font-medium text-body">{comment.author}</span>}
+                                                <CommentLink comment={comment} prefix={comment?.author ? 'on' : undefined} />
+                                            </div>
+                                            {comment && <Prose html={comment.bodyHtml} className="text-muted [&_p]:m-0" />}
+                                            <div className="flex items-start gap-2">
+                                                <CornerDownLeft className="mt-1 size-3.5 shrink-0 text-faint" aria-hidden />
+                                                <Prose html={reply.html} className="min-w-0 flex-1 [&_p]:m-0" />
+                                            </div>
                                         </div>
-                                        {comment && <Prose html={comment.bodyHtml} className="text-muted [&_p]:m-0" />}
-                                        <div className="flex items-start gap-2">
-                                            <CornerDownLeft className="mt-1 size-3.5 shrink-0 text-faint" aria-hidden />
-                                            <Prose html={reply.html} className="min-w-0 flex-1 [&_p]:m-0" />
-                                        </div>
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    )}
+                                    );
+                                })}
+                            </div>
+                    </Fold>
                 </div>
             )}
 
@@ -73,10 +76,12 @@ export function RunSummaryCard({ summary }: { summary: RunSummary }) {
                         </span>
                         <button type="button" onClick={() => setIsDescriptionOpen(!isDescriptionOpen)} aria-expanded={isDescriptionOpen} className="ml-auto inline-flex cursor-pointer items-center gap-1 text-[12.5px] text-accent-text hover:underline" data-testid="run-summary-description-toggle">
                             {isDescriptionOpen ? 'Hide' : 'Show'}
-                            {isDescriptionOpen ? <ChevronUp className="size-3" aria-hidden /> : <ChevronDown className="size-3" aria-hidden />}
+                            <ChevronDown className={cn('size-3 transition-[rotate] duration-150 motion-reduce:transition-none', isDescriptionOpen && 'rotate-180')} aria-hidden />
                         </button>
                     </div>
-                    {isDescriptionOpen && <Prose html={summary.descriptionHtml} className="mt-2 rounded-lg border border-hair px-4 py-3" />}
+                    <Fold isOpen={isDescriptionOpen}>
+                        <Prose html={summary.descriptionHtml} className="mt-2 rounded-lg border border-hair px-4 py-3" />
+                    </Fold>
                 </div>
             )}
 

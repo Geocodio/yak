@@ -1,3 +1,4 @@
+import { cn } from '@geocodio/console-ui';
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -70,7 +71,7 @@ export function FloatingBox({ anchor, placement = 'below', align = 'end', inset 
     }
 
     return createPortal(
-        <div ref={box} className={className ?? 'rounded-card border border-hair bg-panel p-2.5 shadow-overlay'} style={{ position: 'fixed', zIndex: 60, top: position?.top ?? -9999, ...(position?.left === undefined ? { right: position?.right ?? 0 } : { left: position.left }) }}>
+        <div ref={box} className={cn(placement === 'above' ? 'floating-enter-up' : 'floating-enter', className ?? 'rounded-card border border-hair bg-panel p-2.5 shadow-overlay')} style={{ position: 'fixed', zIndex: 60, top: position?.top ?? -9999, ...(position?.left === undefined ? { right: position?.right ?? 0 } : { left: position.left }) }}>
             {children}
         </div>,
         container ?? document.body,
