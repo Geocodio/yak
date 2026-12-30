@@ -145,3 +145,24 @@ test('a rejected push throws without the remote address and still pushes the oth
         ->and($thread->fresh()->wip_commit_sha)->toBeNull()
         ->and(trim(Process::path($bare)->run(['git', 'show', "{$this->git->branch}:extra.txt"])->output()))->toBe('extra');
 });
+
+test('a push error hides every address that the server sends back', function () {
+    $thread = pushingThread($this->git);
+    file_put_contents("{$this->git->workspace}/work.txt", 'x');
+    file_put_contents("{$this->git->bare}/hooks/pre-receive", "#!/bin/sh\necho see https://user:hunter2@mirror.test/r\nexit 1\n");
+    chmod("{$this->git->bare}/hooks/pre-receive", 0755);
+
+    expect(fn () => app(WipPreserver::class)->preserve($thread))->toThrow(function (SandboxCommandFailed $exception) {
+        expect($exception->getMessage())->toContain('WIP push failed')->not->toContain('mirror.test');
+    });
+});
+
+test('a commit that fails is an error and nothing is pushed', function () {
+    $thread = pushingThread($this->git);
+    file_put_contents("{$this->git->workspace}/work.txt", 'x');
+    file_put_contents("{$this->git->workspace}/.git/hooks/pre-commit", "#!/bin/sh\nexit 1\n");
+    chmod("{$this->git->workspace}/.git/hooks/pre-commit", 0755);
+
+    expect(fn () => app(WipPreserver::class)->preserve($thread))->toThrow(SandboxCommandFailed::class, 'WIP commit failed');
+    expect($this->git->git(['branch', '--list', $this->git->branch]))->toBe('');
+});

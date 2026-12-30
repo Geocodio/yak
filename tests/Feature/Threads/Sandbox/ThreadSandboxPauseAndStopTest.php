@@ -10,11 +10,14 @@ use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Services\RepositoryConfig;
+use App\Services\Threads\AuthProxyPlaceholders;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\ThreadSandbox;
+use App\Services\Threads\WipPreserver;
+use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
@@ -64,6 +67,7 @@ test('a sandbox that is in use or already moving is not paused', function (Closu
 
     expect(pauseStopCalls())->toBe([]);
 })->with([
+    'it is a research child in the sandbox of its parent' => [fn (Thread $thread) => $thread->update(['kind' => ThreadKind::Research, 'parent_thread_id' => Thread::factory()->create(['sandbox_container' => $thread->sandbox_container])->id])],
     'a turn runs' => [fn (Thread $thread) => TaskRun::factory()->create(['thread_id' => $thread->id, 'turn_state' => TurnState::Running])],
     'a session is open' => [fn (Thread $thread) => app(ThreadSandbox::class)->markSessionOpen($thread)],
     'a hold is on' => [fn (Thread $thread) => app(ThreadSandbox::class)->holdAwake($thread, 60)],
@@ -291,3 +295,47 @@ test('stopping or destroying a research child syncs its transcript, removes its 
         ->and($child->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
         ->and($parent->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running);
 })->with([['stop', false], ['stop', true], ['destroy', false]]);
+
+test('a late end of the runner sends nothing to a sandbox that was stopped meanwhile', function () {
+    $thread = previewSandboxThread(['runner_state' => RunnerState::Idle]);
+    Thread::query()->whereKey($thread->id)->update(['sandbox_state' => ThreadSandboxState::Stopped->value]);
+
+    app(ThreadSandbox::class)->endRunner($thread);
+
+    expect(app(BrokerStreams::class)->commands("threads:{$thread->id}"))->toBe([]);
+});
+
+test('a destroy syncs on a best effort and removes the sandbox when the session cannot be read', function () {
+    app()->instance(SessionFileSync::class, new class implements SessionFileSync
+    {
+        public function syncFromSandbox(Thread $thread): void
+        {
+            throw new RuntimeException('boom');
+        }
+
+        public function restoreIntoSandbox(Thread $thread): void {}
+    });
+    $thread = previewSandboxThread(['runner_state' => RunnerState::None]);
+    $this->mock(WipPreserver::class)->shouldReceive('preserveAll')->andReturnFalse();
+
+    app(ThreadSandbox::class)->destroy($thread);
+
+    expect($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed);
+});
+
+test('a research child is released, and loses its placeholder, also when its folders cannot be removed', function () {
+    $parent = previewSandboxThread();
+    $child = Thread::factory()->child($parent)->create(['kind' => ThreadKind::Research, 'sandbox_container' => $parent->sandbox_container, 'sandbox_state' => ThreadSandboxState::Running]);
+    app()->instance(SandboxManager::class, new class extends FakeSandboxManager
+    {
+        public function exec(Thread $thread, array $command, ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResult
+        {
+            throw new RuntimeException('incus exec failed');
+        }
+    });
+    $this->mock(AuthProxyPlaceholders::class)->shouldReceive('revoke')->once()->withArgs(fn (Thread $given) => $given->is($child));
+
+    app(ThreadSandbox::class)->destroy($child);
+
+    expect($child->fresh()->sandbox_container)->toBeNull();
+});

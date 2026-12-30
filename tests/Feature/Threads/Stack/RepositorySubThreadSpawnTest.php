@@ -183,3 +183,12 @@ it('refuses research in a repository of another GitHub account, which an impleme
     expect(fn () => spawnSubThreadInRepo($parent, 'acme/website', ThreadKind::Research, 'look'))->toThrow(StackRuleViolation::class, 'That repository belongs to another account.')
         ->and(spawnSubThreadInRepo($parent, 'acme/website')->repo)->toBe('acme/website');
 });
+
+it('refuses a repository that is not active', function () {
+    $parent = spawningThread();
+    Repository::query()->where('slug', 'acme/website')->update(['is_active' => false]);
+    app()->forgetInstance(RepositoryAccess::class);
+
+    expect(fn () => spawnSubThreadInRepo($parent, 'acme/website'))->toThrow(StackRuleViolation::class, 'acme/website');
+    expect(Thread::query()->where('parent_thread_id', $parent->id)->exists())->toBeFalse();
+});

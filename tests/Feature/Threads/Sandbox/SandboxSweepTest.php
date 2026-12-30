@@ -70,6 +70,9 @@ test('a sweep moves each sandbox on after its idle time and leaves the others', 
     TaskRun::factory()->create(['thread_id' => $busyPaused->id, 'turn_state' => TurnState::Running]);
     TaskRun::factory()->create(['thread_id' => $busyStopped->id, 'turn_state' => TurnState::Running]);
 
+    $justUsed = Thread::factory()->create([...$running, 'sandbox_container' => 'c-used', 'sandbox_state_changed_at' => now()->subMinutes(6), 'last_activity_at' => now()->subMinute()]);
+    $justWoken = Thread::factory()->create([...$running, 'sandbox_container' => 'c-woken', 'sandbox_state_changed_at' => now()->subMinute(), 'last_activity_at' => now()->subMinutes(6)]);
+
     runSandboxSweep();
 
     $states = fn (Thread ...$threads): array => array_map(fn (Thread $thread): ThreadSandboxState => $thread->fresh()->sandbox_state, $threads);
@@ -77,6 +80,7 @@ test('a sweep moves each sandbox on after its idle time and leaves the others', 
         ->and($states($stoppedLong, $stoppedShort, $closed))->toBe([ThreadSandboxState::Destroyed, ThreadSandboxState::Stopped, ThreadSandboxState::Destroyed])
         ->and($states($longerRepo, $shorterRepo, $hugeDelay))->toBe([ThreadSandboxState::Stopped, ThreadSandboxState::Destroyed, ThreadSandboxState::Destroyed])
         ->and($states($wokenLong, $wokenShort))->toBe([ThreadSandboxState::Paused, ThreadSandboxState::Running])
+        ->and($states($justUsed, $justWoken))->toBe([ThreadSandboxState::Running, ThreadSandboxState::Running])
         ->and($states($busyPaused, $busyStopped))->toBe([ThreadSandboxState::Paused, ThreadSandboxState::Stopped]);
 });
 

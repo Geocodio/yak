@@ -109,7 +109,13 @@ test('nothing starts for a repository or a host that cannot take it', function (
     'stale template' => [fn (Repository $repository) => $repository->update(['sandbox_base_version' => 0]) ? null : null],
     'inactive' => [fn (Repository $repository) => $repository->update(['is_active' => false]) ? null : null],
     'with a data copy' => [fn (Repository $repository) => Dataset::factory()->create(['repository_id' => $repository->id, 'current_version_id' => 1]) ? null : null],
-    'the workspace' => [fn () => Repository::query()->where('slug', Repository::WORKSPACE_SLUG)->first() ?? Repository::factory()->workspace()->create()],
+    'the workspace, even with a template' => [function () {
+        $workspace = Repository::query()->where('slug', Repository::WORKSPACE_SLUG)->first() ?? Repository::factory()->workspace()->create();
+        $workspace->update(['setup_status' => 'ready', 'sandbox_snapshot' => 'yak-tpl-workspace/v1', 'sandbox_base_version' => test()->repository->sandbox_base_version, 'is_active' => true]);
+
+        return $workspace->fresh();
+    }],
+    'no template yet' => [fn (Repository $repository) => $repository->update(['sandbox_snapshot' => null]) ? null : null],
     'all but one place used' => [fn () => config(['yak.threads.awake_cap' => 1]) ?? null],
     'a thread waits for a place' => [fn () => Thread::factory()->create(['blocked_reason' => ThreadBlockReason::WaitingForSandbox]) ? null : null],
     'memory below the floor' => [fn () => leaseHost('1024')],
@@ -206,13 +212,14 @@ test('the sweep deletes ended leases, claims nobody adopted and containers nothi
     $expired = SandboxWarmup::factory()->expired()->create($mine);
     $abandoned = SandboxWarmup::factory()->create([...$mine, 'thread_id' => Thread::factory()->create()->id, 'updated_at' => now()->subMinutes(11)]);
     $waiting = SandboxWarmup::factory()->create([...$mine, 'thread_id' => Thread::factory()->create()->id, 'updated_at' => now()->subMinutes(9)]);
+    $adopted = SandboxWarmup::factory()->create([...$mine, 'state' => SandboxWarmupState::Adopted, 'thread_id' => Thread::factory()->create()->id, 'updated_at' => now()->subMinutes(11)]);
     $measured = SandboxWarmup::factory()->create([...$mine, 'state' => SandboxWarmupState::Adopted, 'thread_id' => Thread::factory()->create()->id, 'updated_at' => now()->subHours(25)]);
     Thread::factory()->create(['sandbox_container' => 'yak-warm-adopted']);
     Process::fake(['*incus*list*' => Process::result("yak-warm-orphan\n{$alive->container}\nyak-warm-adopted\n"), '*incus*delete*' => Process::result()]);
 
     $this->artisan('yak:warm-sandboxes')->assertSuccessful();
 
-    expect(SandboxWarmup::query()->orderBy('id')->pluck('id')->all())->toBe([$alive->id, $waiting->id]);
+    expect(SandboxWarmup::query()->orderBy('id')->pluck('id')->all())->toBe([$alive->id, $waiting->id, $adopted->id]);
     $deleted = fn (string $container) => fn (PendingProcess $process): bool => $process->command === ['incus', 'delete', $container, '--force'];
     Process::assertRan($deleted('yak-warm-orphan'));
     Process::assertDidntRun($deleted($alive->container));
@@ -223,4 +230,14 @@ test('the sweep deletes ended leases, claims nobody adopted and containers nothi
 
     $event = collect(app(Schedule::class)->events())->first(fn ($event) => str_contains((string) $event->command, 'yak:warm-sandboxes'));
     expect($event?->repeatSeconds)->toBe(15);
+});
+
+test('a new ask never deletes the sandbox of another person or a claimed one', function () {
+    $claimed = SandboxWarmup::factory()->create(['user_id' => $this->person->id, 'repository_id' => $this->repository->id, 'thread_id' => Thread::factory()->create()->id]);
+    $someoneElses = SandboxWarmup::factory()->create(['repository_id' => $this->repository->id]);
+
+    $mine = ($this->ask)();
+
+    expect(SandboxWarmup::query()->orderBy('id')->pluck('id')->all())->toBe([$claimed->id, $someoneElses->id, $mine->id]);
+    Queue::assertNotPushed(DeleteWarmSandboxJob::class);
 });

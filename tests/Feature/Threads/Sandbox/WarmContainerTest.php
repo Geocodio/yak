@@ -156,6 +156,8 @@ test('a warm sandbox the thread cannot use is deleted and the thread makes its o
         ->and(SandboxWarmup::query()->count())->toBe(0);
     Queue::assertPushed(DeleteWarmSandboxJob::class, fn (DeleteWarmSandboxJob $job) => $job->container === $warmup->container);
 })->with([
+    'its repository stopped being active' => [fn (SandboxWarmup $warmup, Repository $repository) => $repository->update(['is_active' => false])],
+    'it was warmed for another repository' => [fn (SandboxWarmup $warmup) => $warmup->update(['repository_id' => Repository::factory()->create(['sandbox_snapshot' => 'yak-tpl-widgets/v3'])->id])],
     'the template changed' => [fn (SandboxWarmup $warmup, Repository $repository) => $repository->update(['sandbox_snapshot' => 'yak-tpl-widgets/v4'])],
     'it was warmed under other public repo limits' => [fn (SandboxWarmup $warmup) => $warmup->update(['is_limited' => true])],
     'the warm-up failed' => [fn (SandboxWarmup $warmup) => $warmup->update(['state' => SandboxWarmupState::Failed])],
@@ -204,4 +206,12 @@ test('a thread that needs memory deletes a warm sandbox first, and never a claim
         ->and(containerCommands())->toContain("incus delete {$warmup->container} --force")
         ->and(app(WarmSandboxes::class)->evictOne())->toBeFalse()
         ->and($claimed->fresh())->not->toBeNull();
+});
+
+test('a warm-up that is ready already is not made again', function () {
+    Process::fake();
+
+    app(WarmSandboxes::class)->prepare(($this->warm)()->id);
+
+    Process::assertNothingRan();
 });

@@ -11,9 +11,11 @@ use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Services\Datasets\DatasetClones;
 use App\Services\Teleport\TeleportWorktrees;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
+use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\SandboxRestorer;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\TouchedIgnoredFiles;
@@ -142,6 +144,7 @@ test('a URL with a password in the step output is stored without it', function (
 test('a thread under the limits of a public repository runs its setup without credentials', function () {
     Repository::factory()->public()->create(['slug' => 'acme/app', 'build_credentials' => ['NOVA_TOKEN' => 'secret-value']]);
     $thread = restoringThread(['has_public_repo_limits' => true]);
+    $this->mock(DatasetClones::class)->shouldIgnoreMissing()->shouldNotReceive('attach');
 
     expect(app(SandboxRestorer::class)->restore($thread))->toBeTrue()
         ->and(array_column(restoreExecutions(), 'command'))->toContain(['bash', '.yak/setup.sh'])
@@ -206,6 +209,9 @@ test('nothing restores while another operation holds the sandbox', function () {
         ->and($wake->ready)->toBeFalse()
         ->and(app(ThreadSandbox::class)->restore($thread))->toBeFalse()
         ->and(app(ThreadSandbox::class)->restoreIfNeeded($thread))->toBeNull()
+        ->and($this->sandbox->calls)->toBe([]);
+
+    expect(app(ThreadSandbox::class)->build($thread))->toBeFalse()
         ->and($this->sandbox->calls)->toBe([]);
 
     $lock->release();
@@ -319,4 +325,30 @@ test('a fetch that fails stops the restore and keeps what is known about the wor
     app(TeleportWorktrees::class)->save($thread->refresh());
 
     expect($thread->moved_worktrees)->toBe([[...$worktree, 'is_missing' => true]]);
+});
+
+test('a new sandbox that cannot start is destroyed and the restore stops there', function () {
+    $sandbox = new class extends FakeSandboxManager
+    {
+        public function start(Thread $thread): void
+        {
+            throw new RuntimeException('forkstart failed');
+        }
+    };
+    app()->instance(SandboxManager::class, $sandbox);
+    $thread = restoringThread();
+
+    expect(app(SandboxRestorer::class)->restore($thread))->toBeFalse()
+        ->and(array_column($sandbox->calls, 'operation'))->toBe(['create', 'destroy'])
+        ->and(restoreStatuses($thread)[0])->toBe(RestoreStepStatus::Failed);
+});
+
+test('a failed refresh command fails its step', function () {
+    $thread = restoringThread();
+    foreach ([Process::result(), Process::result(), Process::result(exitCode: 1), Process::result("refresh:\n  composer.lock: composer install\n"), Process::result("composer.lock\n"), Process::result('', 'boom', 3)] as $result) {
+        $this->sandbox->queueExecResult($result);
+    }
+
+    expect(app(SandboxRestorer::class)->restore($thread))->toBeFalse()
+        ->and(restoreStatuses($thread)[3])->toBe(RestoreStepStatus::Failed);
 });

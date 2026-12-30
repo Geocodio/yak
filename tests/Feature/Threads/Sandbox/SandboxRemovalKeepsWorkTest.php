@@ -2,9 +2,11 @@
 
 use App\Enums\RunnerState;
 use App\Enums\ThreadSandboxState;
+use App\Enums\ThreadVisibility;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\User;
 use App\Services\Threads\AuthProxyPlaceholders;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
@@ -194,3 +196,17 @@ test('the sweep pushes a changes repository and leaves a context repository alon
     expect($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
         ->and(trim(Process::path($bare)->run(['git', 'log', '--all', '--format=%h', '--', 'extra-new.txt'])->output()) !== '')->toBe($isPushed);
 })->with(['changes' => ['changes', true], 'context' => ['context', false]]);
+
+test('work that waits for the owner of a private thread is neither pushed nor destroyed, and the sandbox is not woken again', function () {
+    $thread = removalThread($this->git, ['visibility' => ThreadVisibility::Private, 'owner_user_id' => User::factory()->create()->id]);
+    file_put_contents("{$this->git->workspace}/work.txt", 'precious');
+
+    app(ThreadSandbox::class)->destroy($thread);
+    $callsAfterFirstAttempt = count($this->git->calls);
+    app(ThreadSandbox::class)->destroy($thread->fresh());
+
+    expect($this->git->git(['branch', '--list', $this->git->branch]))->toBe('')
+        ->and(removalOperations($this->git))->toBe(['stop'])
+        ->and($this->git->calls)->toHaveCount($callsAfterFirstAttempt)
+        ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
+});

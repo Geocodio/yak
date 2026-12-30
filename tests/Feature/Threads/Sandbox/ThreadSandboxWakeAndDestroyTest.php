@@ -7,6 +7,7 @@ use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
 use App\Events\ThreadEventBroadcast;
+use App\Exceptions\SandboxCommandFailed;
 use App\Jobs\Threads\StartThreadPreviewJob;
 use App\Models\SandboxEviction;
 use App\Models\TaskRun;
@@ -197,4 +198,43 @@ test('discarding a sandbox removes it without waking, syncing or pushing', funct
 
     expect(wakeDestroyCalls())->toBe(['destroy'])
         ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed);
+});
+
+test('a late call that holds an old copy of the row leaves the newer state alone', function (ThreadSandboxState $seen, ThreadSandboxState $now, string $method) {
+    $thread = previewSandboxThread(['sandbox_state' => $seen, 'runner_state' => RunnerState::None]);
+    Thread::query()->whereKey($thread->id)->update(['sandbox_state' => $now->value]);
+
+    app(ThreadSandbox::class)->{$method}($thread);
+
+    expect(wakeDestroyCalls())->toBe([])
+        ->and($thread->fresh()->sandbox_state)->toBe($now);
+})->with([
+    'a wake of one that runs by now' => [ThreadSandboxState::Stopped, ThreadSandboxState::Running, 'ensureAwake'],
+    'a restore check of one that runs by now' => [ThreadSandboxState::Destroyed, ThreadSandboxState::Running, 'restoreIfNeeded'],
+    'a retry of a restore that is done' => [ThreadSandboxState::Destroyed, ThreadSandboxState::Running, 'restore'],
+    'a destroy of one that is gone' => [ThreadSandboxState::Running, ThreadSandboxState::Destroyed, 'destroy'],
+]);
+
+test('a start that Incus refuses is an error, not a container that was left running', function () {
+    app()->instance(SandboxManager::class, new class extends FakeSandboxManager
+    {
+        public function start(Thread $thread): void
+        {
+            throw new SandboxCommandFailed('forkstart failed', 1);
+        }
+    });
+    $thread = Thread::factory()->stopped()->create();
+
+    expect(fn () => app(ThreadSandbox::class)->ensureAwake($thread))->toThrow(SandboxCommandFailed::class, 'forkstart failed')
+        ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
+});
+
+test('a wake waits when the sandbox that should make room cannot be stopped', function () {
+    config(['yak.threads.awake_cap' => 1]);
+    $paused = Thread::factory()->paused()->create(['last_activity_at' => now()->subHour(), 'runner_state' => RunnerState::None]);
+    $this->mock(WipPreserver::class)->shouldReceive('preserveAll')->once()->andThrow(new RuntimeException('push rejected'));
+
+    expect(app(ThreadSandbox::class)->ensureAwake(Thread::factory()->stopped()->create())->waitingForSlot)->toBeTrue()
+        ->and(SandboxEviction::query()->count())->toBe(0)
+        ->and($paused->fresh()->sandbox_state)->not->toBe(ThreadSandboxState::Stopped);
 });

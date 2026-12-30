@@ -119,3 +119,13 @@ test('the destroy delay comes from the stored config of the repository, never fr
 
     expect(app(RefreshTriggers::class)->destroyAfterHours($thread))->toBeNull();
 });
+
+test('a diff that fails falls back to every tracked file', function () {
+    $thread = triggerThread(['last_refresh_commit' => str_repeat('a', 40)]);
+    triggerAnswers("refresh:\n  composer.lock: composer install\n", Process::result('', 'bad revision', 128), "composer.lock\n");
+
+    app(RefreshTriggers::class)->run($thread);
+
+    expect(triggerCommands())->toContain(['git', 'ls-files'])
+        ->toContain(['sh', '-c', 'composer install']);
+});

@@ -394,3 +394,41 @@ test('the recorder is copied into the sandbox only when it differs', function (b
 
     Process::assertRanTimes(fn ($p) => is_string($p->command) && str_contains($p->command, 'incus file push') && str_contains($p->command, "yak-thread-{$thread->id}/usr/local/bin/yak-browser"), $pushes);
 })->with(['differs' => [false, 3], 'the same' => [true, 0]]);
+
+test('a failed Incus step is an error and not a success', function (string $command, Closure $call) {
+    Cache::flush();
+    Sleep::fake(syncWithCarbon: true);
+    config(['yak.sandbox.ready_timeout_seconds' => 1]);
+    Process::fake([$command => Process::result('', 'Error: storage busy', 1), '*' => Process::result()]);
+    Repository::factory()->create(['slug' => 'widgets', 'sandbox_snapshot' => 'yak-tpl-widgets/v3']);
+    $thread = Thread::factory()->create(['repo' => 'widgets', 'sandbox_container' => null]);
+
+    expect(fn () => $call(incusCommands(), $thread))->toThrow(SandboxCommandFailed::class);
+})->with([
+    'the limits of a new container' => ['*limits.cpu*', fn ($manager, $thread) => $manager->create($thread)],
+    'the host key' => ['*ssh-keygen*', fn ($manager, $thread) => $manager->start($thread)],
+    'the forced stop' => ['*incus*stop*', fn ($manager, $thread) => $manager->stop($thread, 1)],
+    'the copy of a parent' => ['*copy*', fn ($manager, $thread) => $manager->copyFrom(Thread::factory()->create(), $thread)],
+    'the warm copy' => ['*copy*', fn ($manager) => $manager->warm('tpl', 'yak-warm-1', false)],
+    'the warm start' => ['*incus*start*', fn ($manager) => $manager->warm('tpl', 'yak-warm-1', false)],
+    'a warm container that never answers' => ["*'--' 'true'", fn ($manager) => $manager->warm('tpl', 'yak-warm-1', false)],
+    'the delete of a warm container' => ['*delete*', fn ($manager) => $manager->deleteContainer('yak-warm-1')],
+    'the list of warm containers' => ['*list*', fn ($manager) => $manager->warmContainers()],
+    'the pool reading' => ['*storage*', fn ($manager) => $manager->poolUsedPercent()],
+]);
+
+test('create fails when the second copy fails too', function () {
+    Process::fake(['*copy*' => Process::result('', 'Error: Instance "yak-warm-acme" already exists', 1), '*' => Process::result()]);
+    Repository::factory()->create(['slug' => 'widgets', 'sandbox_snapshot' => 'yak-tpl-widgets/v3']);
+    $thread = Thread::factory()->create(['repo' => 'widgets', 'sandbox_container' => 'yak-warm-acme']);
+
+    expect(fn () => incusCommands()->create($thread))->toThrow(SandboxCommandFailed::class, 'already exists');
+});
+
+test('a sandbox starts also when the splash values cannot be written', function () {
+    Process::fake(['*yak-thread.env*' => Process::result('', 'Error: Instance is not running', 1), '*' => Process::result()]);
+
+    incusCommands()->start(Thread::factory()->create());
+
+    Process::assertRan(fn ($p) => in_array('cat > ~/.yak-thread.env', (array) $p->command, true));
+});
