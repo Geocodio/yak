@@ -17,6 +17,7 @@ beforeEach(function () {
 it('takes the project settings from the default branch, never from the branch the thread works on', function () {
     $thread = Thread::factory()->create(['settings_baseline' => null, 'settings_baseline_commit' => null, 'builds_on_existing_branch' => true, 'branch' => 'feature/cart']);
     Http::fake([...gitHubTokenFake(),
+        'api.github.com/repos/acme/widgets/git/trees/*' => Http::response(['truncated' => false, 'tree' => []]),
         'api.github.com/repos/acme/widgets/branches/main' => Http::response(['commit' => ['sha' => str_repeat('f', 40)]]),
         'api.github.com/repos/acme/widgets/contents/*' => Http::response('{}'),
     ]);
@@ -31,6 +32,7 @@ it('takes the project settings from the default branch, never from the branch th
 it('counts a settings file missing on the default branch as absent', function () {
     $thread = Thread::factory()->create(['settings_baseline' => null, 'settings_baseline_commit' => null]);
     Http::fake([...gitHubTokenFake(),
+        'api.github.com/repos/acme/widgets/git/trees/*' => Http::response(['truncated' => false, 'tree' => []]),
         'api.github.com/repos/acme/widgets/branches/main' => Http::response(['commit' => ['sha' => str_repeat('e', 40)]]),
         'api.github.com/repos/acme/widgets/contents/*' => Http::response(['message' => 'Not Found'], 404),
     ]);
@@ -94,6 +96,7 @@ it('keeps the baseline of a research child in its parent sandbox on the parent',
     $parent = Thread::factory()->create(['settings_baseline' => null, 'settings_baseline_commit' => null, 'sandbox_container' => 'yak-thread-parent']);
     $child = Thread::factory()->child($parent)->create(['kind' => ThreadKind::Research, 'sandbox_container' => 'yak-thread-parent', 'settings_baseline' => null]);
     Http::fake([...gitHubTokenFake(),
+        'api.github.com/repos/acme/widgets/git/trees/*' => Http::response(['truncated' => false, 'tree' => []]),
         'api.github.com/repos/acme/widgets/branches/main' => Http::response(['commit' => ['sha' => str_repeat('a', 40)]]),
         'api.github.com/repos/acme/widgets/contents/*' => Http::response(['message' => 'Not Found'], 404),
     ]);
@@ -146,6 +149,7 @@ it('takes no older settings file from a start commit that the sandbox reports', 
     $thread = Thread::factory()->create(['settings_baseline' => null, 'settings_baseline_commit' => null]);
     ThreadDiff::factory()->create(['thread_id' => $thread->id, 'base_sha' => str_repeat('a', 40)]);
     Http::fake([...gitHubTokenFake(),
+        'api.github.com/repos/acme/widgets/git/trees/*' => Http::response(['truncated' => false, 'tree' => []]),
         'api.github.com/repos/acme/widgets/branches/main' => Http::response(['commit' => ['sha' => str_repeat('f', 40)]]),
         'api.github.com/repos/acme/widgets/compare/*' => Http::response(['merge_base_commit' => ['sha' => str_repeat('a', 40)]]),
         'api.github.com/repos/acme/widgets/contents/*ref=' . str_repeat('a', 40) => Http::response('{"permissions":{"allow":["Bash(curl:*)"]}}'),
