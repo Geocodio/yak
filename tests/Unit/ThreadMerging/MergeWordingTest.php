@@ -24,7 +24,7 @@ it('words what Yak is asked to do about what stopped the merge', function (strin
     $armed = new ArmedMerge(['reason' => $reason, 'detail' => $detail, 'tells_only' => false]);
     $row = new ThreadRepository(['pull_request_number' => 598]);
 
-    expect(ArmedMergeController::addressText($armed, $row))->toBe("{$ask} Yak merges the commit you push next as me once its checks pass. If nothing needs to change, say so and push nothing: the merge then goes ahead on the current commit.");
+    expect(ArmedMergeController::addressText($armed, $row))->toBe("{$ask} Yak merges the commit you push next as me once its CI passes. If nothing needs to change, say so and push nothing: the merge then goes ahead on the current commit.");
 
     $armed->tells_only = true;
 
@@ -33,7 +33,7 @@ it('words what Yak is asked to do about what stopped the merge', function (strin
     'a comment without text' => ['comment', ['author' => 'sam', 'excerpt' => ''], 'Address the comment sam left on #598 after I asked to merge it.'],
     'a review' => ['review', ['author' => 'ana', 'excerpt' => 'No', 'url' => 'https://github.com/r'], 'Address the review ana left on #598 after I asked to merge it: "No" (https://github.com/r).'],
     'commits' => ['commit', [], 'New commits came in on #598 after I asked to merge it. Look at them and address anything that needs it.'],
-    'checks' => ['check_failed', ['checks' => ['tests', 'lint']], 'Fix the failing checks on #598: tests, lint.'],
+    'checks' => ['check_failed', ['checks' => ['tests', 'lint']], 'Fix the failing CI on #598: tests, lint.'],
     'changes requested' => ['changes_requested', [], 'Address the changes requested on #598.'],
     'conflicts' => ['conflicts', [], 'Resolve the conflicts of #598 with its base branch.'],
     'behind' => ['behind', [], 'Bring #598 up to date with its base branch.'],

@@ -134,7 +134,7 @@ final class PrReviewRunData
      *
      * @return array{error: ?string, errorIsTruncated: bool, errorDetails: ?string}
      */
-    public static function error(YakTask $task, TaskStatus $status, string $fallback = 'The review stopped without a recorded reason.'): array
+    public static function error(YakTask $task, TaskStatus $status, string $fallback = 'The check stopped without a recorded reason.'): array
     {
         if ($status !== TaskStatus::Failed && $status !== TaskStatus::Expired) {
             return ['error' => null, 'errorIsTruncated' => false, 'errorDetails' => null];

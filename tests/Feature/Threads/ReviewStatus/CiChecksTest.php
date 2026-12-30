@@ -311,13 +311,13 @@ it('refuses a re-run on a closed thread, in the request and in the job', functio
     $thread->update(['status' => 'closed']);
     Http::fake();
 
-    $this->actingAs($this->user)->post("/threads/{$thread->public_id}/ci/rerun")->assertSessionHas('error', 'This thread has no checks to re-run.');
+    $this->actingAs($this->user)->post("/threads/{$thread->public_id}/ci/rerun")->assertSessionHas('error', 'This thread has no CI to re-run.');
     Queue::assertNotPushed(RerunThreadCiChecksJob::class);
 
     (new RerunThreadCiChecksJob($run->id, $thread->id))->handle();
 
     expect($run->refresh()->status)->toBe('failed')
-        ->and($run->message)->toBe('This thread has no checks to re-run.');
+        ->and($run->message)->toBe('This thread has no CI to re-run.');
     Http::assertNothingSent();
 });
 

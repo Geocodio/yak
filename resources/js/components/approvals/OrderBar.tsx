@@ -12,7 +12,7 @@ function confirmCopy(live: Setting, draft: Setting, slug: string): { title: stri
     if (isArming) {
         return {
             title: 'Second key: confirm arming',
-            body: `Effective immediately, Yak submits real approvals on ${slug} at DEFCON ${draft.level} ${level.codename}. ${level.summary} Protected assets and review findings still go to a human, and a human still merges.`,
+            body: `Effective immediately, Yak submits real approvals on ${slug} at DEFCON ${draft.level} ${level.codename}. ${level.summary} Protected assets and findings of the check still go to a human, and a human still merges.`,
         };
     }
 

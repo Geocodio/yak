@@ -381,7 +381,7 @@ it('bumps the page when a review is queued, posted, deepened, settled, skipped o
     $expectBump(fn () => $this->holder->update(['pull_request_head_sha' => 'head-3']));
 });
 
-it('says Yak is reviewing in the pull request panel while a review is queued, running or in its deep pass', function (): void {
+it('says Yak is checking in the pull request panel while a review is queued, running or in its deep pass', function (): void {
     $this->holder->update(['ci_status' => 'passing', 'ci_checks' => [['name' => 'tests', 'state' => 'passing'], ['name' => 'Yak review', 'state' => 'passing']]]);
     $row = fn (): array => app(ThreadPullRequestsPanel::class)->build($this->thread, $this->viewer)['pullRequests'][0];
     $status = fn (): string => $row()['yakReview']['status'];

@@ -59,10 +59,10 @@ export function DiscussionPanel({ finding }: { finding: ReviewFindingDetail }) {
         <div className="flex flex-col gap-2 text-[13px]" data-testid="finding-discussion">
             <p className="m-0 text-muted">
                 {finding.placement === 'capped'
-                    ? "Not posted: this finding was past the review's limit, so it is only here."
+                    ? "Not posted: this finding was past the check's limit, so it is only here."
                     : finding.placement === 'inline'
                       ? "Posted on GitHub as an inline comment. Replies to Yak's comments are on GitHub."
-                      : 'Part of the review text on GitHub.'}
+                      : 'Part of what Yak posted on GitHub.'}
                 {reactions > 0 && ` 👍 ${discussion.thumbsUp ?? 0} 👎 ${discussion.thumbsDown ?? 0}`}
             </p>
             {discussion.threads.map((thread, index) => (
@@ -89,7 +89,7 @@ function plainText(html: string): string {
 /** A finding on a line of the diff: a dot and its first words, which open it in the Review tab. */
 export function FindingMarker({ finding, touch, onOpen }: { finding: ReviewFindingDetail; touch?: string; onOpen: () => void }) {
     return (
-        <button type="button" onClick={onOpen} title="Open in Review" className="mx-2 my-1 flex w-[calc(100%-1rem)] cursor-pointer items-center gap-2 rounded-control border border-hair bg-panel px-3 py-1 text-left text-[12.5px] text-muted hover:bg-panel-2" data-testid="review-finding-marker" data-finding-id={finding.id}>
+        <button type="button" onClick={onOpen} title="Open in Feedback" className="mx-2 my-1 flex w-[calc(100%-1rem)] cursor-pointer items-center gap-2 rounded-control border border-hair bg-panel px-3 py-1 text-left text-[12.5px] text-muted hover:bg-panel-2" data-testid="review-finding-marker" data-finding-id={finding.id}>
             <span aria-hidden className={cn('size-1.5 shrink-0 rounded-pill', finding.isQuestion ? 'border border-faint bg-transparent' : SEVERITY_DOT[finding.severity])} />
             <span className="shrink-0 font-medium text-body">{severityLabel(finding)}</span>
             <span className="min-w-0 flex-1 truncate">{plainText(finding.bodyHtml)}</span>

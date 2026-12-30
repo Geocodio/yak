@@ -109,7 +109,7 @@ it('arms, pins to the next push and cancels by the tool, as the person of the tu
     [$isError, $content] = armMergeTool($thread);
 
     expect($isError)->toBeFalse($content)
-        ->and($content)->toContain('for #598 as Priya Nair, on commit abc123d, once its checks pass')
+        ->and($content)->toContain('for #598 as Priya Nair, on commit abc123d, once its CI passes')
         ->and(ArmedMerge::query()->open()->sole()->only('user_id', 'head_sha', 'source', 'thread_repository_id'))->toBe(['user_id' => $priya->id, 'head_sha' => 'abc123def', 'source' => 'thread', 'thread_repository_id' => $row->id]);
 
     ArmedMerge::query()->open()->sole()->update(['keeps_open' => true]);

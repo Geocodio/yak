@@ -10,7 +10,7 @@ Every turn in a thread is built from these layers, from the most general to the 
 |---|---|---|---|
 | Claude Code's own system prompt | The `claude_code` preset of the Claude Agent SDK | Tool use, safety, general behavior | Anthropic |
 | Yak's system prompt | Appended to the preset. Rendered from the `system` prompt, with Sentry rules when that channel is enabled and the repo's agent instructions | Operating rules for every task: scope, commits, visual capture, no remote git | Your Yak admins, at `/prompts` |
-| AGENTS.md files | Settings > AGENTS.md: one for the team, and one for the person who started the thread. Added after Yak's system prompt. See [The AGENTS.md files](#the-agentsmd-files) | Standing rules for every thread. PR reviews do not get them | The team file: your Yak admins. The personal file: each person |
+| AGENTS.md files | Settings > AGENTS.md: one for the team, and one for the person who started the thread. Added after Yak's system prompt. See [The AGENTS.md files](#the-agentsmd-files) | Standing rules for every thread. PR checks do not get them | The team file: your Yak admins. The personal file: each person |
 | Repository instructions | `.yak/AGENTS.md` (or the Agent instructions field in the repository's General section), added to Yak's system prompt as "Repository-specific notes" | Yak-only rules for one repo | The team that owns the repo. See [Repo config](repo-config.md) |
 | `CLAUDE.md` | Loaded by Claude Code from the repo (`settingSources` is `user`, `project`, `local`) | Repo conventions, test commands, do-not-touch lists | The team that owns the repo |
 | The turn message | Rendered from a task template, per source and kind of turn | The task itself: the error, the issue, the feedback | Yak, from a template you can edit at `/prompts` |
@@ -81,7 +81,7 @@ Claude gets one extra tool server named `yak`, running inside the runner. Each c
 | `list_threads` | Lists the threads in the stack |
 | `add_repository` | Adds a repository to this thread. `role` is `changes` (Claude will edit it, it gets a PR) or `context` (read only). See [Multi-repo threads](multi-repo.md) |
 | `set_merge_order` | Sets the order to merge the thread's pull requests, first to merge first |
-| `merge_pull_request` | Arms a merge of a pull request for the person of the turn, with their GitHub account, once its checks pass. Claude calls it only when that person asked for a merge in their own message. Without `number` it is the thread's own pull request; with `number`, and `repo` for another repository, any pull request that person may merge on GitHub. Optional `method` (`squash`, `merge` or `rebase`), `after_push` (merge the commit Yak pushes at the end of this turn, for the thread's own pull request only) and `cancel`. Refused when no person asked in Yak or Slack, and asks for `request_github_link` when they have no GitHub account. See [Merge a pull request](threads.md#merge-a-pull-request) |
+| `merge_pull_request` | Arms a merge of a pull request for the person of the turn, with their GitHub account, once its CI passes. Claude calls it only when that person asked for a merge in their own message. Without `number` it is the thread's own pull request; with `number`, and `repo` for another repository, any pull request that person may merge on GitHub. Optional `method` (`squash`, `merge` or `rebase`), `after_push` (merge the commit Yak pushes at the end of this turn, for the thread's own pull request only) and `cancel`. Refused when no person asked in Yak or Slack, and asks for `request_github_link` when they have no GitHub account. See [Merge a pull request](threads.md#merge-a-pull-request) |
 | `request_refresh` | Asks Yak to refresh the sandbox environment |
 | `send_api_request` | Sends an HTTP request to the thread's running app and reads the status, headers and the first 32 KB of the body. `name`, `expected_status` and `path` are required; `keep: false` explores without keeping the request, and `shows` names up to 3 JSON paths for the card. Only for apps with an `api` block. See [Requests that Claude sends](previews.md#requests-that-claude-sends) |
 | `report_note_outcome` | Reports, per pinned note of a note set, whether it was done and what was done |
@@ -115,7 +115,7 @@ The system prompt is the `system` prompt at `/prompts` (**System Rules**). It st
 | NO SECRETS, SYNCHRONOUS EXECUTION, CLEANUP | No secrets in commits. Run commands in the foreground; a dev server is the one exception, and Claude stops it before it finishes |
 | FINAL SUMMARY FORMAT | When Claude changed code and no PR is open yet, the summary fills the PR body: `## Summary` is the description, `## What to check` and `## Verified` become the review notes, and `## Changes` goes in a collapsed list. Otherwise it is a plain answer |
 
-The rules differ by kind of run. A one-shot run (PR review, setup) writes no code, so it gets a short version without commits, people, plans and the Yak tools. A sub-thread gets no rules about plans, and one without its own PR is told that its result goes to the main thread.
+The rules differ by kind of run. A one-shot run (PR check, setup) writes no code, so it gets a short version without commits, people, plans and the Yak tools. A sub-thread gets no rules about plans, and one without its own PR is told that its result goes to the main thread.
 
 Two blocks follow the rules when they apply: the Sentry channel rules (the `channels-sentry` prompt, only when the Sentry channel is enabled) and the repository's agent instructions. Linear has no extra rules, because Yak posts Linear updates itself.
 
@@ -147,7 +147,7 @@ The turn message comes from a template in `resources/views/prompts/tasks/`. Yak 
 | Clarification Answers (`tasks-clarification-answers`) | People answered Claude's questions |
 | Setup (`tasks-setup`) | Environment setup for a repository |
 | Repository Concerns (`tasks-risk-profile`) | Drafting a repository's concerns |
-| PR Review (`tasks-review`) | Yak reviews a pull request. See [PR review](pr-review.md) |
+| Pull request check (`tasks-review`) | Yak checks a pull request. See [Pull request checks](pr-review.md) |
 
 When a task has other active repositories, the Sentry, Flaky Test, Linear and Slack templates also list them, so Claude can name the right repository when the checkout it got is not where the change lives. When a task comes from a Slack or other source that may be ambiguous, Claude can answer with clarification questions instead of code, and the answers arrive as a Clarification Answers turn.
 
@@ -163,7 +163,7 @@ A run of an automation gets the automation's task in a frame of its own: nobody 
 
 The editor at `/prompts` lists every prompt in two groups. Each prompt has a sample fixture, so the **Preview** tab shows the text Claude would get. Each save creates a version, and **History** lets you load or reset an older one.
 
-- **High-touch:** System Rules, Personality (notification wording), Sentry Fix, Linear Fix, Slack Fix, Flaky Test, Preview Repair, Repository Concerns, PR Review.
+- **High-touch:** System Rules, Personality (notification wording), Sentry Fix, Linear Fix, Slack Fix, Flaky Test, Preview Repair, Repository Concerns, Pull request check.
 - **Advanced:** Setup, Research, Research Follow-up, Retry, Clarification Answers, Follow-up, Channel: Sentry, and the helper prompts Repo Routing Agent, Risk Area Guesser, Task Intent Classifier, Review Feedback Triage, Description Summarizer, Task Title Writer, PR Title Writer, Partial: Clarification Contract and Partial: Wrong Repository.
 
 All of them are editable. A save is validated: the Blade must compile against the fixture, and directives that pull external state or run PHP (`@include`, `@extends`, `@component`, `@php`) are rejected. If a saved prompt fails to render later, Yak logs a warning and uses the file on disk, so a bad save never blocks the pipeline.
@@ -172,7 +172,7 @@ Adding a new prompt or a new variable needs code. See [Development](development.
 
 ## Visual Capture
 
-A coding turn records nothing. When the change can be seen in a browser, Claude calls `request_walkthrough` after it commits. Yak opens the PR and then starts a separate turn that checks the feature, fixes what is broken and then records the video and the screenshots. The joint test of a plan records in its own turn. Research, setup and review turns capture nothing.
+A coding turn records nothing. When the change can be seen in a browser, Claude calls `request_walkthrough` after it commits. Yak opens the PR and then starts a separate turn that checks the feature, fixes what is broken and then records the video and the screenshots. The joint test of a plan records in its own turn. Research, setup and check turns capture nothing.
 
 Claude uses `yak-browser`, never `agent-browser` directly. `yak-browser` is installed in the sandbox image and accepts every `agent-browser` command, plus the walkthrough commands. The capture has two phases:
 
@@ -196,7 +196,7 @@ Because Claude finds the dev server command, URL and test login in `CLAUDE.md`, 
 MCP servers give Claude extra tools. Where they come from depends on the kind of run.
 
 - **Thread turns** always get the `yak` server described above. Yak's start message passes no other server list. Other servers come from Claude's own configuration in the thread's config directory and from the repo's `.mcp.json`, through the setting sources.
-- **One-shot runs** (PR review and setup) have no `yak` server. They load the file at `YAK_MCP_CONFIG_PATH`, which Ansible generates with only the servers for enabled channels: Context7 always, Sentry when `sentry_sandbox_auth_token` is set (a read-only token, separate from the channel's own). The sandbox sees it at `/home/yak/mcp-config.json`.
+- **One-shot runs** (PR check and setup) have no `yak` server. They load the file at `YAK_MCP_CONFIG_PATH`, which Ansible generates with only the servers for enabled channels: Context7 always, Sentry when `sentry_sandbox_auth_token` is set (a read-only token, separate from the channel's own). The sandbox sees it at `/home/yak/mcp-config.json`.
 
 **Connections** (Settings > Connections) are the preferred way to give Yak a remote tool. Yak calls them from the server with the account of the person who asked, and no token reaches a sandbox. See [Connections](connections.md). Servers outside connections are listed at the bottom of the same page.
 

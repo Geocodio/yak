@@ -115,7 +115,7 @@ class ReviewQuestionContext
 
         return PrReviewFinding::query()->withoutGlobalScopes()->where('repo', $repository->slug)->where('pr_number', $number)->oldest('id')->get()
             ->map(fn (PrReviewFinding $finding): string => "{$finding->file_path}:{$finding->line_number} ({$finding->severity}" . ($finding->resolution_status === null ? '' : ", {$finding->resolution_status}") . "): {$finding->body}")
-            ->implode("\n\n") ?: 'Yak reviewed it and found nothing.';
+            ->implode("\n\n") ?: 'Yak checked it and found nothing.';
     }
 
     /** Lines carry their number, so an answer can point at one. */

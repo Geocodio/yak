@@ -141,7 +141,7 @@ it('words the blockers with the approvals and the checks', function () {
     prMergeGitHub($reads, $merges);
 
     expect(array_column(prMergeAttempt()['blockers'], 'detail'))->toBe(['tests', 'ana approved · 1 of 2 required'])
-        ->and(prMergeAttempt()['blockers'][0]['label'])->toBe('Required checks are running');
+        ->and(prMergeAttempt()['blockers'][0]['label'])->toBe('Required CI is running');
 });
 
 it('merges what only optional things stand against, and past blockers only as asked and allowed', function () {

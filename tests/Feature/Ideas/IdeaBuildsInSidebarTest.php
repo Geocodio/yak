@@ -60,6 +60,13 @@ it('says what the builds do, and first which of them waits for the person', func
     expect(($this->rows)(($this->list)())['Offline maps'])->toMatchArray(['viewerState' => 'your_turn', 'stateLine' => '1 of 2 builds · your turn']);
 });
 
+it('keeps CI in capitals when it runs on a build', function (): void {
+    $build = ($this->build)();
+    ThreadRepository::factory()->for($build)->withPullRequest(412)->create(['repo' => 'acme/app', 'ci_status' => 'pending']);
+
+    expect(($this->rows)(($this->list)())['Offline maps'])->toMatchArray(['viewerState' => 'checks_running', 'stateLine' => '1 of 1 builds · CI is running']);
+});
+
 it('keeps the row of a build that has no idea to stand under, or a place of its own', function (Closure $arrange): void {
     $arrange->call($this, ($this->build)());
     $rows = ($this->rows)(($this->list)());

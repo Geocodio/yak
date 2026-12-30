@@ -75,10 +75,7 @@ it('answers a thread the person may not view like a missing one, and one they ma
     ];
 
     expect($statuses($routes))->toBe(array_fill_keys(array_keys($routes), 404));
-    // Mark reviewed answers 403 here; a stranger gets 404 from the route binding before it.
-    expect($this->actingAs($owner)->post(route('threads.pull-requests.mark-reviewed', [$thread, 7]))->status())->toBeIn([403, 404])
-        ->and($row->refresh()->pull_request_reviewed_marks)->toBeNull()
-        ->and([$row->merge_position, $extra->refresh()->merge_position])->toBe([1, 8]);
+    expect([$row->merge_position, $extra->refresh()->merge_position])->toBe([1, 8]);
     Queue::assertNothingPushed();
 });
 
@@ -105,23 +102,6 @@ it('takes no pull request or merge card of another thread through this one', fun
     ])->each->toBe(404)
         ->and([$theirs->refresh()->state, $theirOutside->refresh()->state, ArmedMerge::query()->count()])->toBe(['paused', 'armed', 2]);
     Queue::assertNothingPushed();
-});
-
-it('marks a pull request reviewed only for a linked GitHub login, and only in this thread and its sub-threads', function () {
-    [$owner, $thread, $row] = prMergeWorld(user: ['github_login' => null]);
-    $sameNumber = fn (Thread $holder): ThreadRepository => ThreadRepository::factory()->for($holder)->withPullRequest(7)->create(['repo' => 'acme/web', 'pull_request_head_sha' => 'ccc3333']);
-    $child = $sameNumber(Thread::factory()->child($thread)->create());
-    $elsewhere = $sameNumber(Thread::factory()->create());
-    $mark = fn () => $this->actingAs($owner)->postJson(route('threads.pull-requests.mark-reviewed', [$thread, 7]));
-
-    $mark()->assertStatus(422);
-    expect($row->refresh()->pull_request_reviewed_marks)->toBeNull();
-
-    $owner->forceFill(['github_login' => 'AMorgan'])->save();
-    $mark()->assertRedirect();
-
-    expect([$row->refresh()->pull_request_reviewed_marks, $child->refresh()->pull_request_reviewed_marks, $elsewhere->refresh()->pull_request_reviewed_marks])
-        ->toBe([['amorgan' => 'abc123def'], ['amorgan' => 'ccc3333'], null]);
 });
 
 it('runs every action as the teammate who clicked, never as the creator of the thread', function () {

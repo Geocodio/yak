@@ -69,7 +69,7 @@ it('reviews a pull request from a fork once, and still refuses a second reason o
 
     RemoteRead::put(GitHubWriteAccess::readKey($this->repository, $this->jane), 'read');
     $this->actingAs($this->jane)->post(route('threads.reviews.once', [$this->thread, 214]), ['repo' => 'acme/app']);
-    expect(ActionRun::query()->latest('id')->first())->status->toBe('failed')->message->toBe('Only people with write access to the repository can start this review.')
+    expect(ActionRun::query()->latest('id')->first())->status->toBe('failed')->message->toBe('Only people with write access to the repository can start this check.')
         ->and(YakTask::query()->where('mode', TaskMode::Review)->count())->toBe(0);
 
     RemoteRead::put(GitHubWriteAccess::readKey($this->repository, $this->jane), 'write');
@@ -80,7 +80,7 @@ it('reviews a pull request from a fork once, and still refuses a second reason o
     YakTask::query()->where('mode', TaskMode::Review)->delete();
     $this->repository->update(['pr_review_enabled' => false]);
     $this->actingAs($this->jane)->post(route('threads.reviews.once', [$this->thread, 214]), ['repo' => 'acme/app']);
-    expect(ActionRun::query()->latest('id')->first()->message)->toBe('Yak will not review this pull request: pull requests from forks are not reviewed.')
+    expect(ActionRun::query()->latest('id')->first()->message)->toBe('Yak will not check this pull request: pull requests from forks are not checked.')
         ->and(YakTask::query()->where('mode', TaskMode::Review)->count())->toBe(0);
 });
 
@@ -91,7 +91,7 @@ it('refuses a draft', function (): void {
 
     $this->actingAs($this->jane)->post(route('threads.reviews.once', [$this->thread, 214]), ['repo' => 'acme/app']);
 
-    expect(ActionRun::query()->latest('id')->first()->message)->toBe('Yak will not review this pull request: draft PR.');
+    expect(ActionRun::query()->latest('id')->first()->message)->toBe('Yak will not check this pull request: draft PR.');
 });
 
 it('refuses a pull request that is skipped for two reasons, and the enqueue never lets one bypassed reason hide another', function (): void {
@@ -103,7 +103,7 @@ it('refuses a pull request that is skipped for two reasons, and the enqueue neve
 
     $this->actingAs($this->jane)->post(route('threads.reviews.once', [$this->thread, 214]), ['repo' => 'acme/app']);
 
-    expect(ActionRun::query()->latest('id')->first()->message)->toBe('Yak will not review this pull request: the author is not a linked Yak user and has no write access.')
+    expect(ActionRun::query()->latest('id')->first()->message)->toBe('Yak will not check this pull request: the author is not a linked Yak user and has no write access.')
         ->and(YakTask::query()->where('mode', TaskMode::Review)->count())->toBe(0);
 
     $pullRequest = app(GitHubAppService::class)->getPullRequest(42, 'acme/app', 214);

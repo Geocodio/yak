@@ -71,7 +71,7 @@ export function LaunchControl({ repository, requiredChecks, concerns, shadow, dr
                 <div data-testid="approvals-arm-locked">
                     <Callout tone="warn" icon={<Lock size={16} className="text-warn" />}>
                         <p>
-                            <strong>Arming is locked.</strong> <code className="font-mono">{branch}</code> has no required status checks, so an approval from Yak could clear a PR with failing CI. Add at least one required check.{' '}
+                            <strong>Arming is locked.</strong> <code className="font-mono">{branch}</code> has no required CI, so an approval from Yak could clear a PR with failing CI. Add at least one required CI job.{' '}
                             {repository.githubUrl && (
                                 <a className="font-semibold underline" href={`${repository.githubUrl}/settings/branches`} target="_blank" rel="noopener noreferrer">Branch protection on GitHub</a>
                             )}
@@ -88,10 +88,10 @@ export function LaunchControl({ repository, requiredChecks, concerns, shadow, dr
             <div className="flex flex-col gap-2">
                 <h3 className="font-mono text-[12px] tracking-[0.16em]">PREFLIGHT: IS IT SAFE TO ARM?</h3>
                 <ul className="flex flex-col gap-2">
-                    {checks === 'present' && <PreflightRow kind="ok" label={`Required status checks on ${branch}`} status="Present." note={checkNames.length > 0 ? `${checkNames.join(', ')}. CI has to pass before anything can merge.` : 'CI has to pass before anything can merge.'} />}
-                    {checks === 'missing' && <PreflightRow kind="blocked" label={`Required status checks on ${branch}`} status="Missing." note="Arming stays locked until there is at least one." />}
-                    {checks === 'unknown' && <PreflightRow kind="blocked" label={`Required status checks on ${branch}`} status="Unknown." note="Could not check branch protection on GitHub." />}
-                    {checks === undefined && <PreflightRow kind="manual" label={`Required status checks on ${branch}`} status="Checking." note="Asking GitHub." />}
+                    {checks === 'present' && <PreflightRow kind="ok" label={`Required CI on ${branch}`} status="Present." note={checkNames.length > 0 ? `${checkNames.join(', ')}. CI has to pass before anything can merge.` : 'CI has to pass before anything can merge.'} />}
+                    {checks === 'missing' && <PreflightRow kind="blocked" label={`Required CI on ${branch}`} status="Missing." note="Arming stays locked until there is at least one." />}
+                    {checks === 'unknown' && <PreflightRow kind="blocked" label={`Required CI on ${branch}`} status="Unknown." note="Could not check branch protection on GitHub." />}
+                    {checks === undefined && <PreflightRow kind="manual" label={`Required CI on ${branch}`} status="Checking." note="Asking GitHub." />}
                     {concerns.state === 'ready' ? (
                         <PreflightRow kind="ok" label={`Protected assets file on ${branch}`} status="Ready." note={`${concerns.items.length} ${concerns.items.length === 1 ? 'concern' : 'concerns'} listed.`} />
                     ) : (
