@@ -1,4 +1,4 @@
-#### Switch the Claude account of a thread
+#### Switch the Claude account of a thread (2026-12-30)
 
 Additions, so the protocol stays 1.
 
