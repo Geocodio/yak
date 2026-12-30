@@ -14,6 +14,7 @@ import { isMacPlatform } from "@/commandPalette/platform";
 import { TAB_LABELS, asListTab } from "@/components/shell/listTab";
 import { isSameState, stateOfView } from "@/components/shell/savedViews";
 import { NO_FILTERS, narrowList } from "@/components/shell/threadFilters";
+import { ErrorFixGroup } from "@/components/errorFixes/ErrorFixGroup";
 import { ThreadGroup } from "@/components/shell/ThreadGroup";
 import { repoNamer } from "@/components/shell/repoNames";
 import { calmCount, isFolded, legacyGroups, listGroups } from "@/components/shell/threadStates";
@@ -59,8 +60,8 @@ export function ThreadListPanel({
     const activeThreadId = threadIdOfUrl(url);
     // The row lights up at once; the tab to follow and the seen mark wait for the thread itself.
     const openThreadId = component === OPENING_PAGE ? null : activeThreadId;
-    // Mine shows the threads that need an owner to everybody, so opening one does not leave Mine.
-    const isInNeedsOwner = props.threadList?.needsOwner?.some((row) => row.id === activeThreadId || row.children.some((child) => child.id === activeThreadId)) ?? false;
+    // Mine shows the errors and the threads that need an owner to everybody, so opening one does not leave Mine.
+    const isInNeedsOwner = [...(props.threadList?.needsOwner ?? []), ...(props.threadList?.errorFixes ?? [])].some((row) => row.id === activeThreadId || row.children.some((child) => child.id === activeThreadId));
     const {
         data: latest,
         filter,
@@ -279,18 +280,11 @@ export function ThreadListPanel({
                                 {busyWith > 0 ? <p>Yak is busy with {busyWith} {busyWith === 1 ? "thread" : "threads"}.</p> : null}
                             </ListNote>
                         )}
-                        {groups.map((group, index) => (
-                            <ThreadGroup
-                                key={group.key}
-                                group={group}
-                                isCollapsed={isFolded(group, collapsed)}
-                                onToggle={() => toggleGroup(group.key)}
-                                hasLine={index > 0 && index === firstAside}
-                                activeThreadId={activeThreadId}
-                                details={details}
-                                repoName={repoName}
-                            />
-                        ))}
+                        {groups.map((group, index) => {
+                            const shared = { group, isCollapsed: isFolded(group, collapsed), onToggle: () => toggleGroup(group.key), hasLine: index > 0 && index === firstAside, activeThreadId, details, repoName };
+
+                            return group.quietCount === undefined ? <ThreadGroup key={group.key} {...shared} /> : <ErrorFixGroup key={group.key} {...shared} surface={isPage ? "bg-app" : touch ? "bg-panel" : "bg-sidebar"} />;
+                        })}
                     </>
                 )}
             </div>
