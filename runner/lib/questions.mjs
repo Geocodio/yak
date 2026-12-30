@@ -16,10 +16,10 @@ export function heldMessage({ toolUseID, agentID } = {}) {
 export const NOT_IN_THREADS_MESSAGE = 'This tool is not available here. Go on without it.';
 export const NO_QUESTIONS_MESSAGE = 'Ask your question in your reply instead.';
 
-// Claude Code's own check on a risky rm names how to write the command so it passes. A person is asked only when
-// Claude's next try is flagged too.
-const RISKY_REMOVAL = /^Dangerous rm(dir)? /;
-export const rewriteMessage = (reason) => `Not run: ${reason}. Rewrite the command so that it passes this check, with a literal path or a guarded variable such as "\${DIR:?}", and run it again.`;
+// Claude Code's check on a variable that could be empty names how to write the command safely, so a person is asked
+// only when Claude's next try is flagged too. A removal flagged for its target, such as a home directory, is held at once.
+const RISKY_REMOVAL = /^Dangerous rm(dir)? operation on possibly-empty variable path\b/;
+export const rewriteMessage = (reason) => `Not run: ${reason}. Rewrite the command so that it removes only what you meant to remove, with a literal path or a guarded variable such as "\${DIR:?}", and run it again.`;
 
 export function createQuestionBridge({ write, onHeld = () => {}, onRefused = () => {}, randomUuid = () => crypto.randomUUID() }) {
   const pending = new Map();

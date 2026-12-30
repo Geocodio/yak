@@ -103,10 +103,11 @@ test('it sends a risky rm back to be rewritten once per agent and turn, then hol
   await remove('toolu_2', { agentID: 'agent-1' });
   assert.deepEqual(heldLines(run), []);
   assert.deepEqual(await remove('toolu_3'), { behavior: 'deny', message: `${HELD_MESSAGE} (held step id toolu_3)` });
+  await remove('toolu_6', { agentID: 'agent-2', decisionReason: 'Dangerous rm operation on critical path: /' });
   run.push({ type: 'result', subtype: 'success', permission_denials: [{ tool_use_id: 'toolu_1', tool_name: 'Bash' }] });
   await run.tick();
   assert.deepEqual(await remove('toolu_4'), { behavior: 'deny', message: rewriteMessage(decisionReason) });
-  assert.deepEqual(heldLines(run).map((line) => line.toolUseId), ['toolu_3']);
+  assert.deepEqual(heldLines(run).map((line) => line.toolUseId), ['toolu_3', 'toolu_6']);
   await finish(run);
 });
 
