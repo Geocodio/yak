@@ -26,6 +26,11 @@ class DiskSandboxManager extends FakeSandboxManager
     /** Makes the folders and one running thread whose primary repository is the workspace. */
     public static function boot(): Thread
     {
+        // The scripts are written for the sandbox: GNU tools and /proc.
+        if (PHP_OS_FAMILY !== 'Linux') {
+            test()->markTestSkipped('The sandbox file scripts need Linux.');
+        }
+
         $sandbox = new self;
         $sandbox->root = (string) realpath(sys_get_temp_dir()) . '/yak-disk-' . bin2hex(random_bytes(6));
         $sandbox->workspace = "{$sandbox->root}/workspace";
