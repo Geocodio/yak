@@ -343,8 +343,10 @@ it('starts the next request from the after-turn job and keeps the sandbox awake'
 })->with(['a request waits' => [true], 'nothing waits' => [false]]);
 
 it('starts nothing while the after-turn job waits for the sandbox', function () {
+    queueRewriteFakes();
     fakeAfterTurnCollaborators(new SandboxWake(false, false, false));
-    [$task, $run] = endedTurn();
+    [$task, $run, $thread] = endedTurn();
+    $thread->forceFill(['claude_account_id' => ClaudeAccount::factory()->create()->id, 'model' => 'sonnet'])->save();
     queueRewriteMessage($task, 'Then update the docs');
 
     runFinisher($run, QueueRewriteFinishJob::class);
