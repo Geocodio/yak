@@ -145,9 +145,9 @@ test('keeps an event the catch-up count ran ahead of: a live event after an empt
 });
 
 /** A server with `total` stored events that knows `before`, and a page that never draws, so its last sequence stays 0. */
-function longThread(total, { failsAt = null } = {}) {
+function longThread(total, { failsAt = null, failsBefore = Infinity } = {}) {
     const stored = Array.from({ length: total }, (_, index) => ({ sequence: index + 1 }));
-    const seen = { calls: [], results: [], statuses: [], mostAtOnce: 0, failsAt };
+    const seen = { calls: [], results: [], statuses: [], mostAtOnce: 0, failsAt, failsBefore };
     let open = 0;
     const runner = createCatchUpRunner({
         fetchAfter: async (after, before = Infinity) => {
@@ -156,7 +156,7 @@ function longThread(total, { failsAt = null } = {}) {
             await new Promise((resolve) => setImmediate(resolve));
             open--;
 
-            if (seen.failsAt !== null && after >= seen.failsAt && before !== Infinity) {
+            if (seen.failsAt !== null && after >= seen.failsAt && after < seen.failsBefore && before !== Infinity) {
                 throw new Error('down');
             }
 
@@ -204,5 +204,20 @@ test('a request that fails keeps what came before it, and the next look goes on 
     await runner.request();
 
     assert.equal(seen.statuses.at(-1), 'live');
+    assert.deepEqual(seen.results.flat(), upTo(9800));
+});
+
+test('ranges that arrive after a failed one are left out, so the next look loads the missing events', async () => {
+    const { runner, seen } = longThread(9800, { failsAt: 5000, failsBefore: 6000 });
+    await runner.request();
+
+    const kept = seen.results[0].at(-1);
+    assert.ok(seen.calls.some((after) => after >= 6000));
+    assert.ok(kept < 6000);
+    assert.deepEqual(seen.results[0], upTo(kept));
+
+    seen.failsAt = null;
+    await runner.request();
+
     assert.deepEqual(seen.results.flat(), upTo(9800));
 });
