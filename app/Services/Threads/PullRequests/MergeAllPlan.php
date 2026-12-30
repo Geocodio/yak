@@ -1,0 +1,95 @@
+<?php
+
+namespace App\Services\Threads\PullRequests;
+
+use App\Http\Resources\Redesign\PullRequestLinkData;
+use App\Models\Thread;
+use App\Models\ThreadPlanPart;
+use App\Models\ThreadRepository;
+use App\Services\Stacks\FinishedWithoutPullRequest;
+use App\Services\Threads\ThreadStateRule;
+use Illuminate\Support\Collection;
+
+/**
+ * Which pull requests "Merge all" takes: the open ones that passed Yak's review, their checks and the reviews they need.
+ * One that is not ready holds back only the parts that the plan merges after it. Read from stored facts; GitHub decides
+ * again at the merge itself.
+ *
+ * @phpstan-type MergeAllShape array{isIncluded: bool, waitsFor: ?string}
+ */
+class MergeAllPlan
+{
+    /** The repository wants no review of Yak's here, so none is missing. */
+    private const array REVIEWED = ['ready', 'off', 'skipped'];
+
+    /**
+     * `waitsFor` names what a ready pull request must merge after: `#12`, or the name of a part without a pull request yet.
+     *
+     * @param  Collection<int, ThreadRepository>  $rows  the pull requests of the merge menu, in merge order
+     * @param  array<int, string>  $reviewKeys  the key of each review status, by row id
+     * @return array<int, MergeAllShape> the open pull requests, by row id
+     */
+    public function for(Thread $thread, Collection $rows, array $reviewKeys): array
+    {
+        $parts = $thread->rootThread()->plan?->currentParts() ?? new Collection;
+        $plan = [];
+
+        foreach ($rows as $row) {
+            if (! $row->hasOpenPullRequest()) {
+                continue;
+            }
+
+            $isReady = self::isMergeable($row) && in_array($reviewKeys[$row->id] ?? null, self::REVIEWED, true);
+            $waitsFor = $isReady ? $this->waitsFor($row, $rows, $parts, $plan) : null;
+            $plan[$row->id] = ['isIncluded' => $isReady && $waitsFor === null, 'waitsFor' => $waitsFor];
+        }
+
+        return $plan;
+    }
+
+    /**
+     * Whether GitHub's last word lets this pull request merge now. Load the check settings of the rows first
+     * ({@see ThreadRepository::loadChecksSettings()}).
+     */
+    public static function isMergeable(ThreadRepository $row): bool
+    {
+        return $row->hasOpenPullRequest() && ! $row->pull_request_is_draft && $row->pull_request_head_sha !== null && ThreadStateRule::canMergeNow([
+            'state' => 'open',
+            'ciStatus' => PullRequestLinkData::fromRow($row)['ciStatus'],
+            'mergeableState' => $row->pull_request_mergeable_state,
+            'hasRequiredChecks' => (bool) $row->base_has_required_checks,
+            'isYakReviewRunning' => false,
+            'isYakFixing' => false,
+            'hasOpenReviewFindings' => false,
+            'isReviewedByViewer' => false,
+            'isReviewRequestedFromViewer' => false,
+            'hasChangesRequested' => false,
+            'requestedReviewers' => [],
+        ]);
+    }
+
+    /**
+     * @param  Collection<int, ThreadRepository>  $rows
+     * @param  Collection<int, ThreadPlanPart>  $parts
+     * @param  array<int, MergeAllShape>  $plan  of the pull requests before this one
+     */
+    private function waitsFor(ThreadRepository $row, Collection $rows, Collection $parts, array $plan): ?string
+    {
+        $mergeAfter = $parts->firstWhere('child_thread_id', $row->thread_id)->merge_after ?? [];
+
+        foreach ($parts->whereIn('key', $mergeAfter) as $part) {
+            $earlier = $rows->where('thread_id', $part->child_thread_id);
+            $open = $earlier->first(fn (ThreadRepository $other): bool => $other->hasOpenPullRequest() && ! ($plan[$other->id]['isIncluded'] ?? false));
+
+            if ($open !== null) {
+                return "#{$open->pull_request_number}";
+            }
+
+            if ($earlier->isEmpty() && ($part->childThread === null || FinishedWithoutPullRequest::isPullRequestToCome($part->childThread, new Collection))) {
+                return $part->name;
+            }
+        }
+
+        return null;
+    }
+}

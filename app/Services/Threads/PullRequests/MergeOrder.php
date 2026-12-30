@@ -61,6 +61,33 @@ class MergeOrder
     }
 
     /**
+     * The pull requests that the merge menu of a thread lists and merges, in merge order: its set and, on a main thread,
+     * those of the sub-threads that work in its own repository.
+     *
+     * @return Collection<int, ThreadRepository>
+     */
+    public function forMenu(Thread $thread): Collection
+    {
+        $set = $this->forThread($thread);
+
+        if (! $thread->isRoot()) {
+            return $set;
+        }
+
+        // A sub-thread can work on a pull request that the set lists already.
+        $others = ThreadRepository::query()
+            ->whereIn('thread_id', Thread::query()->withoutGlobalScopes()->where('root_thread_id', $thread->id)->where('repo', $thread->repo)->select('id'))
+            ->where('role', '!=', 'context')
+            ->whereNotNull('pull_request_url')
+            ->whereNotIn('pull_request_url', $set->pluck('pull_request_url'))
+            ->orderBy('id')
+            ->get()
+            ->unique('pull_request_url');
+
+        return $set->concat($others)->sortBy(fn (ThreadRepository $row): array => [$row->merge_position ?? PHP_INT_MAX, $row->id])->values();
+    }
+
+    /**
      * The repository rows of the whole family in merge order, rows without a pull request included.
      * A sub-thread that works on its parent's branch has no pull request of its own, so its rows are left out until one opens.
      * With a viewer, the rows of threads that person cannot open are left out.
@@ -107,9 +134,11 @@ class MergeOrder
      */
     public function set(Thread $thread, array $orderedRowIds): void
     {
-        $expected = $this->forThread($thread)->pluck('id')->all();
+        $given = collect($orderedRowIds)->sort()->values()->all();
+        $isWhole = fn (Collection $rows): bool => $given === $rows->pluck('id')->sort()->values()->all();
 
-        if (count($orderedRowIds) !== count($expected) || array_diff($orderedRowIds, $expected) !== [] || count(array_unique($orderedRowIds)) !== count($orderedRowIds)) {
+        // The agent orders the set of the thread, and a page all that its menu lists.
+        if (! $isWhole($this->forThread($thread)) && ! $isWhole($this->forMenu($thread))) {
             throw ValidationException::withMessages(['order' => 'The order must list each pull request of this thread exactly once.']);
         }
 

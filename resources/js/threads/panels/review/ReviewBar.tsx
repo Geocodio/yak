@@ -1,9 +1,11 @@
 import { Button, cn } from '@geocodio/console-ui';
 import { useMemo, useState } from 'react';
 import { useIsCardInView } from '@/components/threads/conversation/review/cardsInView';
+import { usePullRequestFlow } from '@/components/threads/header/merge/PullRequestFlow';
 import type { ThreadReviews } from '@/types/reviews';
 import type { ReviewPullRequestRef } from './reviewFocus';
 import { AssignReviewer } from './AssignReviewer';
+import { MergeAllBar } from './MergeAllBar';
 import { ReviewWaitTip } from './ReviewWaitTip';
 import { FailedChecks, FixAnywayButton, KeepFixingButton, STATUS_SURFACE, StatusButton, statusWords } from './ReviewStatusParts';
 import { ErrorLine, Sentence } from './ReviewParts';
@@ -17,15 +19,24 @@ const SHOWN = 3;
  * The thread's review bar, above the message box: where the review stands, what is not fixed and why, and what a person can do about it. While the
  * card of a clean review is on the screen, Merge is there: the bar then only offers a reviewer, or folds away. Questions are answered in the Review tab.
  */
-export function ReviewBar({ threadId, reviews, onOpenReview, canDrive = true }: { threadId: string; reviews: ThreadReviews | undefined; onOpenReview: (pullRequest: ReviewPullRequestRef, select: string) => void; /** False for a viewer who can read the thread but not act in it. */ canDrive?: boolean }) {
+export function ReviewBar({ threadId, reviews, onOpenReview, canDrive = true, mergeAllMenuId }: { threadId: string; reviews: ThreadReviews | undefined; onOpenReview: (pullRequest: ReviewPullRequestRef, select: string) => void; /** False for a viewer who can read the thread but not act in it. */ canDrive?: boolean; /** The menu that "Merge all" opens. */ mergeAllMenuId: string }) {
     const views = useMemo(() => viewsOf(reviews).filter(hasBar), [reviews]);
     const view = focusOf(views);
     const isCardInView = useIsCardInView(view?.review.pullRequest.url ?? null);
     const [refusal, setRefusal] = useState<string | null>(null);
     const items = useItemActions(threadId);
+    const flow = usePullRequestFlow();
+    const hasMergeAll = reviews?.mergeAll !== undefined || flow.mergeAllProgress !== null || flow.stoppedMerge !== null;
 
     if (view === null) {
         return null;
+    }
+
+    const mergeAll = hasMergeAll && <MergeAllBar ready={reviews?.mergeAll ?? null} canDrive={canDrive} menuId={mergeAllMenuId} />;
+
+    // What waits for the person stays in sight beside it; the rest is in the list of the menu.
+    if (mergeAll !== false && view.status.tone !== 'you') {
+        return mergeAll;
     }
 
     const { number, repo } = view.review.pullRequest;
@@ -46,6 +57,8 @@ export function ReviewBar({ threadId, reviews, onOpenReview, canDrive = true }: 
     const open = (key: string) => onOpenReview({ number, repo }, key);
 
     return (
+        <>
+        {mergeAll}
         <div className={cn('@container review-bar-fold', isFolded && 'is-folded')} inert={isFolded} data-testid="review-bar-fold">
             <section className={cn('min-h-0 overflow-hidden rounded-card border border-hair-strong transition-colors duration-300 motion-reduce:transition-none', STATUS_SURFACE[isMergeOnCard ? 'idle' : view.status.tone])} aria-label={`Review of #${number}`} data-testid="review-bar" data-status={view.status.key}>
                 <div className={cn('flex min-h-12 items-center gap-x-3 pr-2.5 pl-3 max-sm:min-h-14', hasTwoButtons && 'flex-wrap justify-end')}>
@@ -60,7 +73,7 @@ export function ReviewBar({ threadId, reviews, onOpenReview, canDrive = true }: 
                     {canAssign && <AssignReviewer view={view} place="review-bar-assign" label="Assign reviewer" variant={isMergeOnCard ? 'secondary' : 'tertiary'} className="shrink-0 max-sm:h-11" />}
                     {canDrive && !isDecidedPerItem && <KeepFixingButton threadId={threadId} view={view} variant="tertiary" onRefusal={setRefusal} testId="review-bar-keep-fixing" className="-mr-1.5 shrink-0 max-sm:h-11" />}
                     {canDrive && <FixAnywayButton view={view} testId="review-bar-fix-anyway" className="-mr-1.5 mb-2.5 shrink-0 max-sm:h-11 @min-[30rem]:mb-0" />}
-                    {canDrive && !isMergeOnCard && !(isDecidedPerItem && question === undefined) && <StatusButton threadId={threadId} view={view} isPrimary={false} onSelect={open} onRefusal={setRefusal} testId="review-bar-action" className={cn('shrink-0 max-sm:h-11', hasTwoButtons && 'mb-2.5 @min-[30rem]:mb-0')} />}
+                    {canDrive && !isMergeOnCard && !(isDecidedPerItem && question === undefined) && <StatusButton threadId={threadId} view={view} isPrimary={view.status.key === 'ready'} onSelect={open} onRefusal={setRefusal} testId="review-bar-action" className={cn('shrink-0 max-sm:h-11', hasTwoButtons && 'mb-2.5 @min-[30rem]:mb-0')} />}
                 </div>
                 {notFixed.length > 0 && (
                     <ul className="m-0 list-none border-t border-hair px-3 py-1.5" aria-label="Not fixed" data-testid="review-bar-not-fixed">
@@ -89,5 +102,6 @@ export function ReviewBar({ threadId, reviews, onOpenReview, canDrive = true }: 
                 )}
             </section>
         </div>
+        </>
     );
 }

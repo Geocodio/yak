@@ -1,0 +1,115 @@
+<?php
+
+use App\Http\Resources\ThreadReviewsData;
+use App\Jobs\Threads\MergeAllPullRequestsJob;
+use App\Jobs\Threads\RetryRepositoryCiJob;
+use App\Models\ArmedMerge;
+use App\Models\Repository;
+use App\Models\Thread;
+use App\Models\ThreadPlan;
+use App\Models\ThreadPlanPart;
+use App\Models\ThreadRepository;
+use App\Models\User;
+use App\Services\Threads\PullRequests\MergeAllPlan;
+use App\Services\Threads\PullRequests\MergeOrder;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+
+/*
+ * A main thread with sub-threads in its own repository: which of their pull requests "Merge all" takes, and that the main
+ * thread can merge them.
+ */
+beforeEach(function () {
+    Http::preventStrayRequests();
+    Queue::fake();
+    $this->person = User::factory()->withGitHub()->create(['github_access_token' => 'gho_person']);
+    Repository::factory()->create(['slug' => 'acme/app', 'github_full_name' => 'acme/app', 'pr_review_enabled' => false]);
+    $this->root = Thread::factory()->create(['repo' => 'acme/app', 'owner_user_id' => $this->person->id, 'created_by_user_id' => $this->person->id]);
+    $this->plan = ThreadPlan::factory()->create(['thread_id' => $this->root->id]);
+});
+
+/**
+ * A part of the plan with a sub-thread and, with a number, its open pull request.
+ *
+ * @param  list<string>  $mergeAfter
+ * @param  array<string, mixed>  $pullRequest
+ */
+function mergePart(string $key, ?int $number, array $mergeAfter = [], array $pullRequest = []): ?ThreadRepository
+{
+    $position = ThreadPlanPart::query()->count() + 1;
+    $child = Thread::factory()->create(['repo' => 'acme/app', 'parent_thread_id' => test()->root->id, 'root_thread_id' => test()->root->id, 'opens_pull_request' => true]);
+    ThreadPlanPart::factory()->create(['thread_plan_id' => test()->plan->id, 'key' => $key, 'name' => ucfirst($key), 'position' => $position, 'merge_after' => $mergeAfter, 'child_thread_id' => $child->id]);
+
+    return $number === null ? null : ThreadRepository::factory()->for($child)->withPullRequest($number)->create([
+        'repo' => 'acme/app', 'pull_request_head_sha' => "abc123de{$number}", 'pull_request_mergeable_state' => 'clean', 'ci_status' => 'passing', 'merge_position' => $position, ...$pullRequest,
+    ]);
+}
+
+/** @return array<int, string> "merges", "stays" or what it waits for, by pull request number */
+function mergeAllWords(string $reviewKey = 'ready'): array
+{
+    $rows = app(MergeOrder::class)->forMenu(test()->root);
+    $plan = app(MergeAllPlan::class)->for(test()->root, $rows, $rows->mapWithKeys(fn (ThreadRepository $row): array => [$row->id => $reviewKey])->all());
+
+    return $rows->filter(fn (ThreadRepository $row): bool => isset($plan[$row->id]))->mapWithKeys(fn (ThreadRepository $row): array => [$row->pull_request_number => $plan[$row->id]['isIncluded'] ? 'merges' : ($plan[$row->id]['waitsFor'] ?? 'stays')])->all();
+}
+
+it('holds back only what the plan merges after a pull request that is not ready', function () {
+    mergePart('api', 1);
+    mergePart('table', 2, [], ['ci_status' => 'failing']);
+    mergePart('page', 3, ['table']);
+    mergePart('docs', 4, ['page']);
+    mergePart('menu', 5, ['api']);
+
+    expect(mergeAllWords())->toBe([1 => 'merges', 2 => 'stays', 3 => '#2', 4 => '#3', 5 => 'merges']);
+});
+
+it('waits for a part without a pull request yet, and not for one that merged', function () {
+    mergePart('api', 1, [], ['pull_request_state' => 'merged']);
+    mergePart('table', null);
+    mergePart('page', 3, ['table']);
+    mergePart('docs', 4, ['api']);
+
+    expect(mergeAllWords())->toBe([3 => 'Table', 4 => 'merges']);
+});
+
+it('takes only what passed Yak\'s review, where the repository wants one', function (string $reviewKey, string $word) {
+    mergePart('api', 1);
+
+    expect(mergeAllWords($reviewKey))->toBe([1 => $word]);
+})->with([['ready', 'merges'], ['off', 'merges'], ['skipped', 'merges'], ['reviewed', 'stays'], ['not_reviewed', 'stays'], ['needs_you', 'stays'], ['reviewing', 'stays']]);
+
+it('tells the page of a main thread how many merge together, and leaves it out below two', function () {
+    mergePart('api', 1);
+    mergePart('table', 2, [], ['pull_request_is_draft' => true]);
+    expect(ThreadReviewsData::for($this->root, $this->person))->not->toHaveKey('mergeAll');
+
+    $last = mergePart('docs', 4);
+    expect(ThreadReviewsData::for($this->root, $this->person)['mergeAll'])->toBe(['numbers' => [1, 4], 'openCount' => 3])
+        ->and(ThreadReviewsData::for($last->thread, $this->person))->not->toHaveKey('mergeAll');
+});
+
+it('merges, arms and lists the pull request of a sub-thread in the same repository from the main thread', function () {
+    $first = mergePart('api', 1);
+    $second = mergePart('docs', 2);
+    $this->actingAs($this->person);
+
+    $this->getJson(route('threads.pull-requests.show', $this->root))->assertOk()
+        ->assertJsonPath('pullRequests.*.number', [1, 2])
+        ->assertJsonPath('pullRequests.0.mergeAll', ['isIncluded' => true, 'waitsFor' => null])
+        ->assertJsonPath('afterMerge.otherOpenPullRequests', 0);
+    $this->postJson(route('threads.pull-requests.merge', ['thread' => $this->root, 'row' => $first->id]), ['head_sha' => $first->pull_request_head_sha])->assertStatus(202);
+    $this->postJson(route('threads.pull-requests.merge-all', $this->root), ['heads' => [(string) $first->id => $first->pull_request_head_sha, (string) $second->id => $second->pull_request_head_sha]])->assertStatus(202);
+    Queue::assertPushed(MergeAllPullRequestsJob::class);
+
+    // The sub-thread works on it, so the merge waits there and Yak addresses there what stops it.
+    $this->postJson(route('threads.pull-requests.armed-merge.store', ['thread' => $this->root, 'row' => $second->id]), ['head_sha' => $second->pull_request_head_sha])->assertCreated();
+    expect(ArmedMerge::query()->sole()->thread_id)->toBe($second->thread_id);
+});
+
+it('fixes the checks of a sub-thread\'s pull request in that sub-thread', function () {
+    $row = mergePart('api', 1, [], ['ci_status' => 'failing', 'ci_checks' => [['name' => 'tests', 'state' => 'failing']]]);
+
+    $this->actingAs($this->person)->postJson(route('threads.pull-requests.fix', ['thread' => $this->root, 'repository' => $row->id]))->assertStatus(202);
+    Queue::assertPushed(RetryRepositoryCiJob::class);
+});

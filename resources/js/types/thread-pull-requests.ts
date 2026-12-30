@@ -130,6 +130,8 @@ export type PullRequestRow = {
     authorLogin: string | null;
     authorIsYak: boolean;
     canConnectGitHub: boolean;
+    /** Whether "Merge all" takes it, and what a ready one must merge after: `#12`, or the name of a part without a pull request. Null once it is merged or closed. */
+    mergeAll: { isIncluded: boolean; waitsFor: string | null } | null;
     /** The merge that waits for checks or for a person, when one is open. */
     armedMerge: ArmedMerge | null;
 } & PullRequestMergeFacts;

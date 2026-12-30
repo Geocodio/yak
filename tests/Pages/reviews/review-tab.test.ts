@@ -356,12 +356,13 @@ test.describe('the whole review', () => {
         await expect(page.getByTestId('thread-header-pull-requests-popup')).toBeVisible();
     });
 
-    test('Merge leads to GitHub in a closed thread, whose header has no merge menu', async ({ yak, page }) => {
+    test('Merge opens the menu over the review bar in a closed thread, whose header has no merge menu', async ({ yak, page }) => {
         await yak.open('thread/reviews/state-ready', (props) => {
             props.thread.status = 'closed';
         });
         await openTab(page);
-        await expect(page.getByTestId('review-status-action')).toHaveAttribute('href', 'https://github.com/acme/app/pull/214');
+        await page.getByTestId('review-status-action').click();
+        await expect(page.getByTestId('bar-merge-menu')).toBeVisible();
     });
 
     test('a merged pull request has no bar', async ({ yak, page }) => {

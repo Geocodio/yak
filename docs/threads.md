@@ -336,6 +336,14 @@ Yak merges a pull request only when a person asks, and always with that person's
 
 Open the pull request button in the thread header. When GitHub lets the pull request merge, the green button says what it does, such as **Squash and merge**. The arrow next to it picks the method; a method the repository turns off is listed as **Off in this repo**. When something blocks the merge, the button reads **Merge…** with the number of blockers, and opens a list with a fix for each one.
 
+An idea has no pull request button in its header. There, **Merge** on a pull request card or in the bar above the message box opens the same list.
+
+### Merge all
+
+When two or more pull requests of a thread and its sub-threads are ready, the bar above the message box shows **Merge all** with their number. It opens the list first, so you see what merges and in which order. Press **Merge all** in the list to start.
+
+A pull request is included when Yak's review and the required checks passed, and GitHub has every approval it needs. A repository where Yak's review is off needs only the checks and approvals. A pull request that is not ready stays open, and so does one that the plan says must merge after it. The list says why each one stays. If GitHub refuses a merge, Yak stops there and leaves the rest open.
+
 ### Keep the thread open after a merge
 
 A merge of the last open pull request closes the thread, unless more is to do. The menu has a button for each:

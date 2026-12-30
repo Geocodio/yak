@@ -27,6 +27,13 @@ export function stoppedDialog(result: MergeAllResult): { rowId: number; result: 
     return { rowId: result.stoppedAt.rowId, result: result.stoppedAt.result, dialog: dialogFor(result.stoppedAt.result) };
 }
 
+/** Why a merge of several stopped, in one sentence for the bar. */
+export function stoppedReason(result: Pick<MergeResult, 'outcome' | 'blockers' | 'reason'>): string {
+    const why = result.outcome === 'head_moved' ? 'It has new commits' : (result.blockers[0]?.label ?? result.reason ?? 'GitHub did not merge it');
+
+    return `${why.replace(/\.$/, '')}.`;
+}
+
 /** The method a merge starts with: the person's usual one when the repository allows it, else the first allowed. */
 export function defaultMethod(row: Pick<PullRequestRow, 'merge'>): MergeMethod | null {
     const methods = row.merge.methods ?? [];
@@ -116,7 +123,7 @@ export function earlierOpen(rows: Pick<PullRequestRow, 'rowId' | 'state' | 'merg
     return position === null ? [] : rows.filter((row) => row.state === 'open' && row.merge.position !== null && row.merge.position < position);
 }
 
-type MergeRow = Pick<PullRequestRow, 'number' | 'state' | 'isDraft' | 'hasConflicts' | 'mergeableState' | 'merge' | 'ci'>;
+type MergeRow = Pick<PullRequestRow, 'number' | 'state' | 'isDraft' | 'hasConflicts' | 'mergeableState' | 'merge' | 'ci' | 'mergeAll' | 'reviewStatus'>;
 
 /** Why a pull request does not merge yet, in a few words. */
 export function stayReason(row: MergeRow): string {
@@ -133,26 +140,37 @@ export function stayReason(row: MergeRow): string {
         return 'its checks failed';
     }
 
+    const review = row.reviewStatus;
+
+    if (review?.blockers.some(({ kind }) => kind === 'teammate' || kind === 'approval')) {
+        return 'it needs a review';
+    }
+    if (review?.blockers.some(({ kind }) => kind === 'checks_running')) {
+        return 'its checks are running';
+    }
+    if (review != null && !['ready', 'reviewed', 'off', 'skipped'].includes(review.key)) {
+        return "Yak's review is not done";
+    }
+
     return 'it is not ready';
 }
 
 /**
- * The pull requests "Merge #a and #b" merges: the open ones from the front of the merge order up to the first that cannot
- * merge. The rest stay, and the caption says why.
+ * The pull requests "Merge #a and #b" merges: every one the server says is ready and waits for no other. The rest stay,
+ * and the caption says why.
  */
 export function mergeAllPlan<T extends MergeRow>(rows: T[], methodLabelText: string | null): { toMerge: T[]; button: string; caption: string } | null {
     const open = rows.filter((row) => row.state === 'open');
-    const stopAt = open.findIndex((row) => row.isDraft || !row.merge.isMergeable);
-    const toMerge = stopAt === -1 ? open : open.slice(0, stopAt);
+    const toMerge = open.filter((row) => row.mergeAll?.isIncluded);
 
     if (toMerge.length < 2) {
         return null;
     }
 
-    const stays = open.slice(toMerge.length);
+    const stays = open.filter((row) => !row.mergeAll?.isIncluded);
     const names = toMerge.map((row) => `#${row.number}`);
     const button = stays.length === 0 && toMerge.length > 2 ? `Merge all ${toMerge.length}` : `Merge ${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
-    const staysText = stays.map((row, index) => (index === 0 ? `#${row.number} stays: ${stayReason(row)}.` : `#${row.number} waits for it.`)).join(' ');
+    const staysText = stays.map((row) => (row.mergeAll?.waitsFor == null ? `#${row.number} stays: ${stayReason(row)}.` : `#${row.number} waits for ${row.mergeAll.waitsFor}.`)).join(' ');
 
     return { toMerge, button, caption: `In order, ${methodLabelText === null ? "each repo's default method" : shortMethod(methodLabelText).toLowerCase()}.${staysText === '' ? '' : ` ${staysText}`}` };
 }

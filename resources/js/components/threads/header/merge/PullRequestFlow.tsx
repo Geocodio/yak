@@ -12,7 +12,7 @@ import type { MergeAllResult, MergeMethod, MergeResult, PullRequestActionKind, P
 import type { ThreadData } from '@/types/threads';
 import { armMerge } from './armedMergeRequests';
 import { MergeDialogs } from './MergeDialogs';
-import { dialogFor, earlierOpen, intentKey, isResumable, newlyMerged, parseIntent, stoppedDialog, type MergeDialog } from './mergeFlow';
+import { dialogFor, earlierOpen, intentKey, isResumable, newlyMerged, parseIntent, stoppedDialog, stoppedReason, type MergeDialog } from './mergeFlow';
 
 const IDLE_POLL_MILLISECONDS = 10_000;
 const BUSY_POLL_MILLISECONDS = 2_000;
@@ -26,10 +26,13 @@ export type OpenDialog = { kind: MergeDialog | 'out_of_order'; rowId: number; re
 
 type Started =
     | { runId: number; type: 'merge'; rowId: number; origin: ConfettiOrigin | null; chain: number[]; method: MergeMethod | null; keepsOpen: boolean | null; isHandled: boolean }
-    | { runId: number; type: 'merge-all'; origin: ConfettiOrigin | null; keepsOpen: boolean | null; isHandled: boolean }
+    | { runId: number; type: 'merge-all'; rowIds: number[]; origin: ConfettiOrigin | null; keepsOpen: boolean | null; isHandled: boolean }
     | { runId: number; type: 'change'; rowId: number; action: Exclude<PullRequestActionKind, 'merge'>; isHandled: boolean };
 
 type MergeOptions = { method: MergeMethod | null; /** What the person chose for the thread after the merge; left out, Claude's word decides. */ keepsOpen?: boolean | null; bypass?: boolean; force?: boolean; trigger?: Element | null; chain?: number[]; isResumed?: boolean };
+
+/** A merge of several that this browser started and that could not go on. */
+export type StoppedMerge = { number: number | null; merged: number[]; reason: string; dialog: OpenDialog };
 
 /** The people picker that is open, by the button it hangs on; at most one is. */
 export type Assigning = { place: string; isSending: boolean; problem: string | null };
@@ -54,6 +57,10 @@ export type PullRequestFlow = {
     isMerging: (row: PullRequestRow) => boolean;
     isChanging: (row: Pick<PullRequestRow, 'rowId' | 'actionRuns'>, action: Exclude<PullRequestActionKind, 'merge'>) => boolean;
     isMergingAll: boolean;
+    /** How far the merge of several is that this browser started; null when none runs. */
+    mergeAllProgress: { text: string; merged: number; total: number } | null;
+    stoppedMerge: StoppedMerge | null;
+    showStoppedMerge: () => void;
     /** Click on Merge: asks for a token or the order first when it must, then sends the merge. */
     requestMerge: (row: PullRequestRow, options: MergeOptions) => void;
     /** Skips the order question: the person said merge it anyway. */
@@ -137,6 +144,7 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
     const [openMenu, setOpenMenu] = useState<string | null>(null);
     const [started, setStarted] = useState<Started[]>([]);
     const [dialog, setDialog] = useState<OpenDialog | null>(null);
+    const [stoppedMerge, setStoppedMerge] = useState<StoppedMerge | null>(null);
     const [asked, setAsked] = useState<string[]>([]);
     const [assigning, setAssigning] = useState<Assigning | null>(null);
     const [arming, setArming] = useState<number[]>([]);
@@ -225,8 +233,9 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
 
         const heads = Object.fromEntries(rows.filter((row) => row.headSha !== null).map((row) => [row.rowId, row.headSha]));
         const origin = originOf(trigger);
+        setStoppedMerge(null);
         post(mergeAll.url(thread.id), { heads, ...(method === null ? {} : { method }), ...keepOpenField(keepsOpen) })
-            .then((run) => track({ runId: run.id, type: 'merge-all', origin, keepsOpen, isHandled: false }))
+            .then((run) => track({ runId: run.id, type: 'merge-all', rowIds: Object.keys(heads).map(Number), origin, keepsOpen, isHandled: false }))
             .catch(fail('Could not start the merge'));
     }, [data, thread.id, track]);
 
@@ -431,8 +440,13 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
                     if (result.outcome === 'merged') {
                         celebrate(entry.origin, result.closesThread === true, result.merged.map((merged) => data.pullRequests.find((candidate) => candidate.rowId === merged.rowId)?.url));
                     } else if (stopped !== null && stopped.dialog !== null) {
+                        const why: OpenDialog = { kind: stopped.dialog, rowId: stopped.rowId, result: stopped.result, method: stopped.result.method, keepsOpen: entry.keepsOpen, baseline: data.pullRequests.find((candidate) => candidate.rowId === stopped.rowId) ?? null };
                         setOpenMenu(null);
-                        setDialog({ kind: stopped.dialog, rowId: stopped.rowId, result: stopped.result, method: stopped.result.method, keepsOpen: entry.keepsOpen, baseline: data.pullRequests.find((candidate) => candidate.rowId === stopped.rowId) ?? null });
+                        setDialog(why);
+
+                        if (result.outcome === 'stopped') {
+                            setStoppedMerge({ number: stopped.result.number, merged: result.merged.flatMap(({ number }) => number ?? []), reason: stoppedReason(stopped.result), dialog: why });
+                        }
                     }
                 } else {
                     const result = run.result as { outcome?: string; reason?: string | null } | null;
@@ -452,6 +466,21 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
         }
     }, [data, started, assigning, startMerge, celebrate]);
 
+    const runningAll = started.find((entry) => entry.type === 'merge-all' && !entry.isHandled);
+    const mergeAllProgress = useMemo(() => {
+        if (runningAll?.type !== 'merge-all') {
+            return null;
+        }
+
+        const run = data?.mergeAllRun;
+
+        return {
+            text: (run?.id === runningAll.runId ? run.message : null) ?? 'Merging',
+            merged: data?.pullRequests.filter((row) => row.state === 'merged' && runningAll.rowIds.includes(row.rowId)).length ?? 0,
+            total: runningAll.rowIds.length,
+        };
+    }, [runningAll, data]);
+
     const value = useMemo<PullRequestFlow>(
         () => ({
             thread,
@@ -467,6 +496,9 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
             isMerging: (row) => runOf(row, 'merge')?.status === 'pending' || started.some((entry) => entry.type === 'merge' && entry.rowId === row.rowId && !entry.isHandled),
             isChanging: (row, action) => runOf(row, action)?.status === 'pending' || started.some((entry) => entry.type === 'change' && entry.rowId === row.rowId && entry.action === action && !entry.isHandled),
             isMergingAll: data?.mergeAllRun?.status === 'pending' || started.some((entry) => entry.type === 'merge-all' && !entry.isHandled),
+            mergeAllProgress,
+            stoppedMerge,
+            showStoppedMerge: () => setDialog(stoppedMerge?.dialog ?? null),
             requestMerge,
             startMerge,
             requestMergeAll,
@@ -481,7 +513,7 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
             armMerge: arm,
             isArming: (row) => arming.includes(row.rowId),
         }),
-        [thread, data, isEnabled, isLoading, error, reload, openMenu, dialog, started, asked, arming, assigning, assign, requestMerge, startMerge, requestMergeAll, change, askToFix, markRowReviewed, continueWithGitHub, arm],
+        [thread, data, isEnabled, isLoading, error, reload, openMenu, dialog, started, mergeAllProgress, stoppedMerge, asked, arming, assigning, assign, requestMerge, startMerge, requestMergeAll, change, askToFix, markRowReviewed, continueWithGitHub, arm],
     );
 
     return (

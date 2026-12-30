@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { commonMethods, defaultCommonMethod, blockerCount, blockerProgress, dialogFor, defaultMethod, earlierOpen, holdReason, mergeAllPlan, mergeChoices, newlyMerged, othersOpen, parseIntent, stayReason, stoppedDialog } from './mergeFlow.ts';
+import { commonMethods, defaultCommonMethod, blockerCount, blockerProgress, dialogFor, defaultMethod, earlierOpen, holdReason, mergeAllPlan, mergeChoices, newlyMerged, othersOpen, parseIntent, stayReason, stoppedDialog, stoppedReason } from './mergeFlow.ts';
 
 const merge = (overrides = {}) => ({ isMergeable: true, position: 1, methods: [{ method: 'squash', label: 'Squash and merge', isAllowed: true }, { method: 'merge', label: 'Create a merge commit', isAllowed: true }, { method: 'rebase', label: 'Rebase and merge', isAllowed: false }], defaultMethod: 'squash', deletesBranchOnMerge: true, ...overrides });
-const row = (number, overrides = {}) => ({ rowId: number, number, state: 'open', isDraft: false, hasConflicts: false, mergeableState: 'clean', ci: { status: 'passing' }, requiredChecks: { passed: 2, total: 2 }, approval: { approvedBy: [] }, merge: merge(), ...overrides });
+const row = (number, overrides = {}) => ({ rowId: number, number, state: 'open', isDraft: false, hasConflicts: false, mergeableState: 'clean', ci: { status: 'passing' }, requiredChecks: { passed: 2, total: 2 }, approval: { approvedBy: [] }, merge: merge(), mergeAll: { isIncluded: true, waitsFor: null }, reviewStatus: { key: 'ready', blockers: [] }, ...overrides });
+const stays = (overrides = {}, waitsFor = null) => ({ mergeAll: { isIncluded: false, waitsFor }, ...overrides });
 
 test('each merge outcome opens its own dialog, and a merge that went through opens none', () => {
     assert.equal(dialogFor({ outcome: 'merged', canBypass: false }), null);
@@ -59,18 +60,27 @@ test('merge all without a common method says each repo uses its own', () => {
 });
 
 test('merge all names the pull requests that merge and why the others stay', () => {
-    const plan = mergeAllPlan([row(418), row(419), row(420, { isDraft: true, merge: merge({ isMergeable: false }) })], 'Squash and merge');
+    const plan = mergeAllPlan([row(418), row(419), row(420, stays({ isDraft: true }))], 'Squash and merge');
     assert.equal(plan.button, 'Merge #418 and #419');
     assert.equal(plan.caption, 'In order, squash. #420 stays: it is a draft.');
     assert.equal(mergeAllPlan([row(418), row(419), row(420)], 'Squash and merge').button, 'Merge all 3');
-    assert.equal(mergeAllPlan([row(418, { merge: merge({ isMergeable: false }), mergeableState: 'behind' }), row(419)], 'Squash and merge'), null);
-    assert.equal(mergeAllPlan([row(418), row(419, { mergeableState: 'behind', merge: merge({ isMergeable: false }) }), row(420)], 'Squash and merge') === null, true);
+    assert.equal(mergeAllPlan([row(418, stays({ mergeableState: 'behind' })), row(419)], 'Squash and merge'), null);
 });
 
-test('a later pull request waits for the one that stays', () => {
-    const plan = mergeAllPlan([row(1), row(2), row(3, { hasConflicts: true, merge: merge({ isMergeable: false }) }), row(4)], 'Create a merge commit');
-    assert.match(plan.caption, /#3 stays: it has conflicts\. #4 waits for it\./);
+test('one that is not ready holds back only what the plan merges after it', () => {
+    const plan = mergeAllPlan([row(1), row(2, stays({ hasConflicts: true })), row(3, stays({}, '#2')), row(4), row(5, stays({}, 'Docs'))], 'Create a merge commit');
+    assert.deepEqual(plan.toMerge.map(({ number }) => number), [1, 4]);
+    assert.match(plan.caption, /#2 stays: it has conflicts\. #3 waits for #2\. #5 waits for Docs\./);
     assert.equal(stayReason(row(5, { mergeableState: 'behind' })), 'it is behind its base');
+    assert.equal(stayReason(row(5, { reviewStatus: { key: 'reviewed', blockers: [{ kind: 'teammate' }] } })), 'it needs a review');
+    assert.equal(stayReason(row(5, { reviewStatus: { key: 'reviewed', blockers: [{ kind: 'checks_running' }] } })), 'its checks are running');
+    assert.equal(stayReason(row(5, { reviewStatus: { key: 'reviewing', blockers: [] } })), "Yak's review is not done");
+});
+
+test('a merge of several that stopped says why in one sentence', () => {
+    assert.equal(stoppedReason({ outcome: 'head_moved', blockers: [], reason: null }), 'It has new commits.');
+    assert.equal(stoppedReason({ outcome: 'blocked', blockers: [{ label: 'Branch is behind' }], reason: null }), 'Branch is behind.');
+    assert.equal(stoppedReason({ outcome: 'refused', blockers: [], reason: 'Not allowed.' }), 'Not allowed.');
 });
 
 test('out of order means an open pull request earlier in the merge order', () => {
