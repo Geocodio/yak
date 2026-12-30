@@ -52,6 +52,9 @@ class OneShotRuns
 
     private const HEARTBEAT_SECONDS = 30;
 
+    /** 128 plus SIGKILL. */
+    private const KILLED_EXIT_CODE = 137;
+
     public function __construct(
         private readonly BrokerStreams $streams,
         private readonly AuthProxyPlaceholders $placeholders,
@@ -208,7 +211,7 @@ class OneShotRuns
                 throw new SandboxCommandFailed("The agent runner on {$server} exited before the turn ended (exit code {$exitCode})");
             }
 
-            return AgentRunResult::failure("The agent runner exited before the turn ended (exit code {$exitCode}){$reason}", '{}');
+            return AgentRunResult::failure("The agent runner exited before the turn ended (exit code {$exitCode}){$reason}", '{}', $exitCode === self::KILLED_EXIT_CODE && $reason === '' ? AgentRunResult::RUNNER_KILLED : null);
         }
 
         $result = TurnResult::fromEvent(
