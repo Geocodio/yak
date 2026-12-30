@@ -1,5 +1,6 @@
 <?php
 
+use App\Channels\GitHub\AppService;
 use App\DataTransferObjects\RepositoryAccessResult;
 use App\DataTransferObjects\YakToolCall;
 use App\Enums\RepositoryPermission;
@@ -21,6 +22,7 @@ use App\Services\Threads\Repos\RepositoryAccess;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Mockery\MockInterface;
 
 beforeEach(function () {
     Queue::fake();
@@ -187,8 +189,13 @@ it('refuses research in a repository of another GitHub account, which an impleme
 it('refuses a repository that is not active', function () {
     $parent = spawningThread();
     Repository::query()->where('slug', 'acme/website')->update(['is_active' => false]);
+    // The real access check, with an installation that reaches the repository, so only the switch can refuse it.
     app()->forgetInstance(RepositoryAccess::class);
+    $this->mock(AppService::class, function (MockInterface $github): void {
+        $github->allows('installationCovering')->andReturn(['id' => Repository::installationIdFor('acme/website'), 'accountId' => 1]);
+        $github->allows('getRepository')->andReturn(['private' => false, 'description' => null, 'language' => null, 'default_branch' => 'main', 'pushed_at' => null]);
+    });
 
-    expect(fn () => spawnSubThreadInRepo($parent, 'acme/website'))->toThrow(StackRuleViolation::class, 'acme/website');
+    expect(fn () => spawnSubThreadInRepo($parent, 'acme/website'))->toThrow(StackRuleViolation::class, 'acme/website is switched off in Yak');
     expect(Thread::query()->where('parent_thread_id', $parent->id)->exists())->toBeFalse();
 });
