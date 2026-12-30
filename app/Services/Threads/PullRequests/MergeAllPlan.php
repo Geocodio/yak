@@ -13,8 +13,8 @@ use Illuminate\Support\Collection;
 
 /**
  * Which pull requests "Merge all" takes: the open ones that passed Yak's review, their checks and the reviews they need.
- * One that is not ready holds back only the parts that the plan merges after it. Read from stored facts; GitHub decides
- * again at the merge itself.
+ * One that is not ready holds back only what the plan, or a reason for the merge order, merges after it. Read from
+ * stored facts; GitHub decides again at the merge itself.
  *
  * @phpstan-type MergeAllShape array{isIncluded: bool, waitsFor: ?string}
  */
@@ -37,6 +37,7 @@ class MergeAllPlan
         $elsewhere = $parts->pluck('child_thread_id')->filter()->diff($rows->pluck('thread_id'));
         $known = $elsewhere->isEmpty() ? $rows : $rows->concat(ThreadRepository::query()->whereIn('thread_id', $elsewhere)->where('role', '!=', RepositoryRole::Context->value)->whereNotNull('pull_request_url')->orderBy('id')->get());
         $included = [];
+        $previous = null;
         $plan = [];
 
         foreach ($rows as $row) {
@@ -45,12 +46,14 @@ class MergeAllPlan
             }
 
             $isReady = self::isMergeable($row) && in_array($reviewKeys[$row->id] ?? null, self::REVIEWED, true);
-            $waitsFor = $isReady ? $this->waitsFor($row, $known, $parts, $included) : null;
+            $waitsFor = $isReady ? $this->waitsFor($row, $known, $parts, $included, $previous) : null;
             $plan[$row->id] = ['isIncluded' => $isReady && $waitsFor === null, 'waitsFor' => $waitsFor];
 
             if ($plan[$row->id]['isIncluded']) {
                 $included[] = $row->pull_request_url;
             }
+
+            $previous = $row;
         }
 
         return $plan;
@@ -81,21 +84,27 @@ class MergeAllPlan
      * @param  Collection<int, ThreadRepository>  $rows  the pull requests of every part
      * @param  Collection<int, ThreadPlanPart>  $parts
      * @param  list<string|null>  $included  the URLs of the pull requests before this one that merge; two threads can hold the same one
+     * @param  ThreadRepository|null  $previous  the open pull request before this one in the merge order
      */
-    private function waitsFor(ThreadRepository $row, Collection $rows, Collection $parts, array $included): ?string
+    private function waitsFor(ThreadRepository $row, Collection $rows, Collection $parts, array $included, ?ThreadRepository $previous): ?string
     {
-        $mergeAfter = $parts->firstWhere('child_thread_id', $row->thread_id)->merge_after ?? [];
+        $part = $parts->firstWhere('child_thread_id', $row->thread_id);
 
-        foreach ($parts->whereIn('key', $mergeAfter) as $part) {
-            $earlier = $rows->where('thread_id', $part->child_thread_id);
+        // No part says what comes first, but a reason for the order means that this one needs the one before it.
+        if ($part === null) {
+            return $row->merge_reason !== null && $previous !== null && ! in_array($previous->pull_request_url, $included, true) ? "#{$previous->pull_request_number}" : null;
+        }
+
+        foreach ($parts->whereIn('key', $part->merge_after ?? []) as $earlierPart) {
+            $earlier = $rows->where('thread_id', $earlierPart->child_thread_id);
             $open = $earlier->first(fn (ThreadRepository $other): bool => $other->hasOpenPullRequest() && ! in_array($other->pull_request_url, $included, true));
 
             if ($open !== null) {
                 return "#{$open->pull_request_number}";
             }
 
-            if ($earlier->isEmpty() && ($part->childThread === null || FinishedWithoutPullRequest::isPullRequestToCome($part->childThread, new Collection))) {
-                return $part->name;
+            if ($earlier->isEmpty() && ($earlierPart->childThread === null || FinishedWithoutPullRequest::isPullRequestToCome($earlierPart->childThread, new Collection))) {
+                return $earlierPart->name;
             }
         }
 

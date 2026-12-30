@@ -96,6 +96,15 @@ it('does not wait for a part that finished without a pull request', function () 
     expect(mergeAllWords())->toBe([2 => 'merges']);
 });
 
+it('holds back one with a reason for its place in the order when no plan says what comes first', function () {
+    mergePart('api', 1, [], ['ci_status' => 'failing']);
+    mergePart('page', 2, [], ['merge_reason' => 'It calls the new endpoint.']);
+    mergePart('docs', 3);
+    $this->plan->parts()->delete();
+
+    expect(mergeAllWords())->toBe([1 => 'stays', 2 => '#1', 3 => 'merges']);
+});
+
 it('takes only what passed Yak\'s review, where the repository wants one', function (string $reviewKey, string $word) {
     mergePart('api', 1);
 
