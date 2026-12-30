@@ -16,8 +16,6 @@ const SOURCE_LINK = /\[((?:[^[\]]|\[[^\]]*\])*)\]\(#(?:code|pr|issue):(?:[^()]|\
 function withoutLinks(text: string): string {
     return (
         text
-            // No tag at all. A space of no width breaks every one, and unlike an entity it looks right in code too.
-            .replace(/<(?=[a-z/!?])/gi, '<\u200B')
             .replace(/!?\[((?:[^[\]]|\[[^\]]*\])*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
             // What is left of a link or image in any other shape, such as one by reference, stops being one.
             .replace(/!\[/g, '[')
@@ -26,6 +24,9 @@ function withoutLinks(text: string): string {
             // An entity can stand for any character of an address.
             .replaceAll('&#', '&\u200B#')
             .replace(/\bwww\./gi, 'www\u200B.')
+            // No tag at all. A space of no width breaks every one, and unlike an entity it looks right in code too.
+            // Last, because a step that takes a link away can close a new tag up.
+            .replace(/<(?=[a-z/!?])/gi, '<\u200B')
     );
 }
 

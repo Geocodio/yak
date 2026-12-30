@@ -66,6 +66,7 @@ test('code in a comment from an answer stays as it is', () => {
 
 test('no tag comes back together after another one is taken out', () => {
     assert.doesNotMatch(commentFrom('<<a>img src="x">'), /<[a-z]/i);
+    assert.doesNotMatch(commentFrom('<[img src="//evil.example/a"](x)>'), /<[a-z]/i);
 });
 
 test('what only looks like code is read as text', () => {
