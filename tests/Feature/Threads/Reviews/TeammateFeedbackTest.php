@@ -328,6 +328,7 @@ it('changes nothing when two people want different things, until a person choose
 
     $this->actingAs($this->jane)->post(route('threads.feedback.choose', $this->thread), ['repo' => 'acme/app', 'number' => 214, 'clash' => $feedback['items'][0]['clash'], 'login' => 'sam', 'reason' => 'The rest of the file uses tabs.'])->assertSessionMissing('error')->assertSessionHasNoErrors();
 
+    expect(feedbackOf($this)['headline'])->kind->toBe('reply')->and(array_column(feedbackOf($this)['headline']['people'], 'name'))->toBe(['Kim']);
     $items = feedbackOf($this)['items'];
     expect(array_column($items, 'state', 'sentence'))->toBe(['Use tabs' => 'next', 'Use spaces' => 'answer'])
         ->and($items[1]['reply']['body'])->toContain('The rest of the file uses tabs.')

@@ -50,7 +50,7 @@ final class FeedbackWaits
                 continue;
             }
 
-            $waits[$url] = ['line' => self::line($first['state'], $people), 'person' => $people[0]];
+            $waits[$url] = ['line' => self::line($first['state'] === 'answer' && FeedbackState::isReply($first['subject']) ? 'reply' : $first['state'], $people), 'person' => $people[0]];
         }
 
         return $waits;
@@ -65,6 +65,7 @@ final class FeedbackWaits
 
         return match (true) {
             $state === 'not_posted' => "Your reply to {$name} did not post",
+            $state === 'reply' => 'A reply to ' . ($people[0]['isViewer'] ? 'you' : $name) . ' is ready',
             $state === 'choose' => implode(' and ', array_column(array_slice($people, 0, 2), 'name')) . ' want different things',
             $state === 'outside' => 'A comment from outside',
             $state === 'unclear' && ! $people[0]['isViewer'] => "Yak is not sure what {$name} wants",

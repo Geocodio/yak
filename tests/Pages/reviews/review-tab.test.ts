@@ -63,7 +63,7 @@ test.describe('with a person in the sentence, the tab names them and the bar kee
     for (const [state, onBar, inTab, action] of [
         ['new-commits', 'New commits to review', 'Priya did not look again yet', 'Change'],
         ['reviewed', 'Waiting for Priya to review', 'Priya did not look again yet', 'Change'],
-        ['reply', "Check Yak's reply to Priya", 'Priya asks you something', 'Answer'],
+        ['reply', "Check Yak's reply to Priya", 'A reply to Priya is ready', 'Read it'],
         ['ready', 'Ready to merge', 'Priya approved it', 'Merge'],
     ] as const) {
         test(inTab + ' beside ' + onBar, async ({ yak, page }) => {

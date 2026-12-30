@@ -80,7 +80,7 @@
                     "viewerState": "your_turn",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Priya asks you something",
+                    "stateLine": "A reply to Priya is ready",
                     "statePerson": {
                         "name": "Priya",
                         "avatarUrl": "https://github.com/priya-shah.png?size=96"
@@ -1291,7 +1291,7 @@
                         "connectGitHubUrl": "/settings/github/connect?return=%2Fthreads%2Fthread01",
                         "reviewPageUrl": "/reviews/acme/app/214",
                         "headline": {
-                            "kind": "answer",
+                            "kind": "reply",
                             "people": [
                                 {
                                     "login": "priya-shah",
@@ -1447,7 +1447,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "c95234a9cf7a9e86f3a2fffbb36b57b8",
+    "version": "29f5137c4d337d74a747768f003af026",
     "sharedProps": [
         "errors",
         "userActionRuns",

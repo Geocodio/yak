@@ -29,7 +29,7 @@ export type FeedbackStateKey =
 export type FeedbackVerdict = 'approved' | 'changes_requested' | 'commented';
 
 export type FeedbackHeadline = {
-    kind: 'closed' | 'not_posted' | 'choose' | 'answer' | 'unclear' | 'decide' | 'outside' | 'working' | 'ask_again' | 'asked' | 'asked_again' | 'approved' | 'nobody' | 'status';
+    kind: 'closed' | 'not_posted' | 'choose' | 'answer' | 'reply' | 'unclear' | 'decide' | 'outside' | 'working' | 'ask_again' | 'asked' | 'asked_again' | 'approved' | 'nobody' | 'status';
     people: FeedbackAuthor[];
     itemKey: string | null;
     /** How many comments Yak works on. */

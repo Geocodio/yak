@@ -76,6 +76,18 @@ final class FeedbackState
         return $position === false ? null : $position;
     }
 
+    /**
+     * Whether the text that waits is a no to a request, or words of a person, and not Yak's answer to a question.
+     *
+     * @param  FeedbackSubject  $subject
+     */
+    public static function isReply(array $subject): bool
+    {
+        $last = $subject['last'];
+
+        return $last !== null && ($last->status === 'wont_fix' || $last->reply_decided_by_user_id !== null);
+    }
+
     /** A reply whose job died is not on its way any more. */
     private static function isSending(ReviewAddressItem $item): bool
     {

@@ -57,6 +57,7 @@ export function headlineWords({ kind, people, count, fixed, answered }: Feedback
         case 'not_posted': return { title: 'Your reply did not post', sub: `${START(name)} did not see it yet`, tone: 'you', button: 'Show it' };
         case 'choose': return { title: `${namesOf(people.map(({ name: each }) => each))} want different things`, sub: 'Yak waits for your choice', tone: 'you', button: 'Choose' };
         case 'answer': return { title: isViewer ? 'Yak answered your question' : `${name} asks you something`, sub: isViewer ? 'Read it before it goes to GitHub' : rest, tone: 'you', button: 'Answer' };
+        case 'reply': return { title: `A reply to ${name} is ready`, sub: 'Read it before it goes to GitHub', tone: 'you', button: 'Read it' };
         case 'unclear': return { title: isViewer ? 'Yak is not sure what you want' : `Yak is not sure what ${name} wants`, sub: 'You decide what happens', tone: 'you', button: 'Open' };
         case 'decide': return { title: `Yak has a question about what ${name} asked`, sub: rest, tone: 'you', button: 'Answer' };
         case 'outside': return { title: 'A comment from outside', sub: 'Yak waits for you', tone: 'you', button: 'Open' };
@@ -74,7 +75,7 @@ export function headlineWords({ kind, people, count, fixed, answered }: Feedback
 export function waitingHeadline({ status, tab }: Pick<ReviewView, 'status' | 'tab'>): (HeadlineWords & { itemKey: string }) | null {
     const headline = tab.feedback?.headline;
 
-    if (headline == null || headline.itemKey === null || (status.tone === 'you' && headline.kind !== 'not_posted') || !FOR_PERSON.some((state) => state === headline.kind)) {
+    if (headline == null || headline.itemKey === null || (status.tone === 'you' && headline.kind !== 'not_posted') || (headline.kind !== 'reply' && !FOR_PERSON.some((state) => state === headline.kind))) {
         return null;
     }
 

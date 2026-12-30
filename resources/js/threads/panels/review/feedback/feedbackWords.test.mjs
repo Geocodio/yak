@@ -11,6 +11,7 @@ const view = (shown, items = [], found = []) => ({ status: shown, review: {}, ta
 
 test('the sentence on top names who it is about', () => {
     const titles = [
+        [headline('reply'), 'A reply to Priya is ready', 'Read it before it goes to GitHub', 'Read it'],
         [headline('answer', { count: 2 }), 'Priya asks you something', 'Yak works on 2 more', 'Answer'],
         [headline('answer', { people: [{ ...priya, isViewer: true }] }), 'Yak answered your question', 'Read it before it goes to GitHub', 'Answer'],
         [headline('choose', { people: [priya, sam] }), 'Priya and Sam want different things', 'Yak waits for your choice', 'Choose'],

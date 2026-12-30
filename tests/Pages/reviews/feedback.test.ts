@@ -54,7 +54,11 @@ test('an answer goes out only after a press, with the text as the person left it
         await held;
         Object.assign(feedbackOf(yak.props).items.find(({ state }) => state === 'answer')!, { state: 'answered', isOpen: false, reply: null });
     });
-    await text.fill('They are gone from the invoice too.');
+    // While the tab opens the browser can miss the typing; the text on the screen is what counts.
+    await expect(async () => {
+        await text.fill('They are gone from the invoice too.');
+        await expect(text).toHaveValue('They are gone from the invoice too.', { timeout: 500 });
+    }).toPass();
     await page.getByRole('button', { name: 'Send as you' }).click();
     await expect(page.locator('[data-testid^="feedback-item-"][data-state="posting"]')).toContainText('Posting');
     await expect(page.getByRole('button', { name: 'Send as you' })).toHaveCount(0);

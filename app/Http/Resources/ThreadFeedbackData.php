@@ -137,7 +137,7 @@ final class ThreadFeedbackData
             'canSendAsPerson' => $viewer?->github_access_token !== null,
             'connectGitHubUrl' => GitHubAccountController::connectUrl(route('threads.show', $page, false)),
             'reviewPageUrl' => route('reviews.show', [$held->repo, $held->pull_request_number], false),
-            'headline' => self::headline($people, $items, $status, $isClosed, $row, $held->feedback_synced_at !== null),
+            'headline' => self::headline($people, $items, $status, $isClosed, $row, $held->feedback_synced_at !== null, array_column(array_filter($subjects, FeedbackState::isReply(...)), 'key')),
             'people' => $people,
             'items' => $items,
             'events' => self::events($subjects, $items, $reviews, $people, $url),
@@ -335,9 +335,10 @@ final class ThreadFeedbackData
      * @param  list<FeedbackItem>  $items
      * @param  ReviewStatus  $status
      * @param  ReviewRow  $row
+     * @param  list<string>  $replyKeys  where the text that waits is no answer to a question
      * @return FeedbackHeadline
      */
-    private static function headline(array $people, array $items, array $status, bool $isClosed, array $row, bool $isRead): array
+    private static function headline(array $people, array $items, array $status, bool $isClosed, array $row, bool $isRead, array $replyKeys): array
     {
         $all = collect($items);
         $make = function (string $kind, array $authors = [], ?string $itemKey = null, ?string $at = null, ?Collection $of = null) use ($all): array {
@@ -363,7 +364,7 @@ final class ThreadFeedbackData
         if ($urgent !== null) {
             $with = $urgent['clash'] === null ? [$urgent['author']] : $all->where('clash', $urgent['clash'])->pluck('author')->unique('login')->values()->all();
 
-            return $make($urgent['state'], $with, $urgent['key']);
+            return $make($urgent['state'] === 'answer' && in_array($urgent['key'], $replyKeys, true) ? 'reply' : $urgent['state'], $with, $urgent['key']);
         }
 
         // Somebody who asked for changes holds the merge back, and what is left to do about that is said below.
