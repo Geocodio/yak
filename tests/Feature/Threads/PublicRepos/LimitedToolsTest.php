@@ -6,7 +6,9 @@ use App\Enums\GitHubVisibility;
 use App\Enums\StackThreadMessageKind;
 use App\Enums\ThreadVisibility;
 use App\Events\ThreadEventBroadcast;
+use App\Facades\Prompts;
 use App\Jobs\Connections\CallConnectionJob;
+use App\Mcp\ThreadReadAccess;
 use App\Mcp\ThreadTarget;
 use App\Mcp\YakToolCatalog;
 use App\Models\ClaudeAccount;
@@ -105,7 +107,9 @@ it('knows every Yak tool as allowed or refused', function (): void {
 
     expect($names)->toContain('request_details')
         ->and(array_values(array_diff($names, PublicRepoToolRouter::ALLOWED_TOOLS)))->toEqualCanonicalizing($refused)
-        ->and(array_diff(PublicRepoToolRouter::ALLOWED_TOOLS, $names))->toBe([]);
+        ->and(array_diff(PublicRepoToolRouter::ALLOWED_TOOLS, $names))->toBe([])
+        // The runner of a limited thread does not even offer the refused ones.
+        ->and(array_diff(PublicRepoToolRouter::HIDDEN_TOOLS, YakToolCatalog::hiddenFor(limitedToolsThread())))->toBe([]);
 });
 
 it('offers no connection to a limited thread', function (): void {
@@ -172,22 +176,39 @@ it('keeps a request for details as plain text of limited length and starts no tu
     $thread = limitedToolsThread();
     $other = limitedToolsThread();
     $text = '<script>alert(1)</script>' . str_repeat('x', 5000);
+    callLimitedToolsTool($other, 'request_details', ['source' => "a\u{200B}b\u{202E}c\u{2066}d\u{FEFF}\x07\x1B\x7F", 'needed' => 'x']);
+    expect(ThreadEvent::query()->where('thread_id', $other->id)->sole()->payload['source'])->toBe('abcd');
+    ThreadEvent::query()->where('thread_id', $other->id)->delete();
 
     expect(callLimitedToolsTool($thread, 'request_details', ['source' => $text, 'needed' => $text])->isError)->toBeFalse();
     expect(callLimitedToolsTool($thread, 'request_details', ['source' => '', 'needed' => 'x'])->isError)->toBeTrue()
         ->and(callLimitedToolsTool($thread, 'request_details', ['source' => ['a'], 'needed' => 'x'])->isError)->toBeTrue();
 
     $payload = ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'public_limit')->sole()->payload;
-    expect(mb_strlen($payload['source']))->toBeLessThanOrEqual(300)
-        ->and(mb_strlen($payload['needed']))->toBeLessThanOrEqual(1000)
+    expect(mb_strlen($payload['source']))->toBe(300)
+        ->and(mb_strlen($payload['needed']))->toBe(1000)
         ->and($payload['source'])->toStartWith('<script>');
     Queue::assertNothingPushed();
     expect(ThreadEvent::query()->where('thread_id', $other->id)->count())->toBe(0);
 });
 
+it('holds at most twenty requests for details in a thread', function (): void {
+    $thread = limitedToolsThread();
+
+    foreach (range(1, 20) as $number) {
+        expect(callLimitedToolsTool($thread, 'request_details', ['source' => 'Tracker', 'needed' => "ENG-{$number}"])->isError)->toBeFalse();
+    }
+
+    expect(callLimitedToolsTool($thread, 'request_details', ['source' => 'Tracker', 'needed' => 'ENG-21'])->isError)->toBeTrue()
+        ->and(ThreadEvent::query()->where('thread_id', $thread->id)->count())->toBe(20)
+        // The cards of one thread neither fill up another nor count as its own.
+        ->and(callLimitedToolsTool(limitedToolsThread(), 'request_details', ['source' => 'Tracker', 'needed' => 'ENG-1'])->isError)->toBeFalse()
+        ->and(ThreadEvent::query()->where('type', 'public_limit')->count())->toBe(21);
+});
+
 it('names no sibling in list_threads of a limited sub-thread', function (): void {
     $parent = limitedToolsThread(['name' => 'main-work']);
-    $sibling = Thread::factory()->child($parent)->create(['name' => 'secret-sibling', 'title' => 'Secret title', 'result_summary' => 'secret result']);
+    Thread::factory()->child($parent)->create(['name' => 'secret-sibling', 'title' => 'Secret title', 'result_summary' => 'secret result']);
     $child = Thread::factory()->child($parent)->create(['name' => 'my-child']);
 
     $content = callLimitedToolsTool($child, 'list_threads')->content;
@@ -197,7 +218,6 @@ it('names no sibling in list_threads of a limited sub-thread', function (): void
         ->and($content)->not->toContain('main-work')
         ->and($content)->not->toContain('acme/')
         ->and(substr_count($content, "\n"))->toBe(1);
-    expect($sibling->name)->toBe('secret-sibling');
 });
 
 it('lets a limited sub-thread message only its parent', function (): void {
@@ -255,7 +275,9 @@ it('finds and reads a thread of a private repository for a person who may open i
 
     expect(callLimitedToolsTool($thread, 'find_threads', ['query' => 'rework'])->content)->toContain($earlier->public_id)->not->toContain($hidden->public_id)
         ->and(callLimitedToolsTool($thread, 'read_thread', ['thread' => $earlier->public_id])->content)->toContain('The export streams rows.')
-        ->and(callLimitedToolsTool($thread, 'read_thread', ['thread' => $hidden->public_id])->content)->toBe(ThreadTarget::NOT_FOUND);
+        ->and(callLimitedToolsTool($thread, 'read_thread', ['thread' => $hidden->public_id])->content)->toBe(ThreadTarget::NOT_FOUND)
+        // The same rule without a calling thread, where no other check stands behind it.
+        ->and(ThreadReadAccess::mayRead(User::factory()->create(), null, $hidden))->toBeFalse();
 });
 
 it('reads only threads of its own repository in a turn that no person asked for', function (): void {
@@ -263,8 +285,10 @@ it('reads only threads of its own repository in a turn that no person asked for'
     $thread = limitedToolsThread();
     $own = Thread::factory()->create(['repo' => 'acme/open', 'result_summary' => 'Fixed the parser.']);
     $closed = Thread::factory()->create(['repo' => Repository::factory()->create(['slug' => 'acme/closed'])->slug]);
+    $hidden = Thread::factory()->create(['repo' => 'acme/open', 'visibility' => ThreadVisibility::Private, 'owner_user_id' => User::factory()->create()->id]);
 
     expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $own->public_id])->content)->toContain('Fixed the parser.')
+        ->and(callLimitedToolsTool($thread, 'read_thread', ['thread' => $hidden->public_id])->content)->toBe(ThreadTarget::NOT_FOUND)
         ->and(callLimitedToolsTool($thread, 'read_thread', ['thread' => $closed->public_id])->content)->toBe(ThreadTarget::NOT_FOUND);
 });
 
@@ -469,21 +493,6 @@ it('lets a limited main thread message and list only sub-threads that have limit
         ->and($list)->not->toContain('secret');
 });
 
-it('derives the tools the runner hides from the tools the router refuses', function (): void {
-    $names = array_map(fn (string $class): string => app($class)->name(), YakToolCatalog::all());
-    $refused = array_values(array_diff($names, PublicRepoToolRouter::ALLOWED_TOOLS));
-
-    expect($refused)->toEqualCanonicalizing(PublicRepoToolRouter::HIDDEN_TOOLS);
-});
-
-it('strips zero-width and bidirectional control characters from a request for details', function (): void {
-    $thread = limitedToolsThread();
-
-    callLimitedToolsTool($thread, 'request_details', ['source' => "a\u{200B}b\u{202E}c\u{2066}d\u{FEFF}", 'needed' => 'x']);
-
-    expect(ThreadEvent::query()->where('thread_id', $thread->id)->sole()->payload['source'])->toBe('abcd');
-});
-
 dataset('limitedPromptSources', [
     'slack' => ['slack', ['requester_name' => 'Jane Cooper']],
     'linear' => ['linear', ['linear_issue_identifier' => 'ABC-1', 'linear_issue_url' => 'https://tracker.example.com/ABC-1', 'title' => 'Fix', 'instructions' => 'x']],
@@ -493,7 +502,7 @@ dataset('limitedPromptSources', [
 ]);
 
 it('leaves names, links and installation text out of the prompts of a limited thread, for every source', function (string $source, array $metadata): void {
-    config(['yak.sandbox.base_extras_description' => 'secret-installation-tool']);
+    config(['yak.sandbox.base_extras_description' => 'secret-installation-tool', 'yak.channels.sentry' => ['driver' => 'sentry', 'auth_token' => 't', 'org_slug' => 'o', 'webhook_secret' => 's']]);
     Repository::factory()->create(['slug' => 'acme/hidden-repo', 'is_active' => true]);
     $limited = limitedToolsThread();
     $task = YakTask::factory()->create(['thread_id' => $limited->id, 'repo' => 'acme/open', 'source' => $source, 'description' => 'Fix the bug in the parser']);
@@ -504,11 +513,13 @@ it('leaves names, links and installation text out of the prompts of a limited th
     foreach (['Jane Cooper', 'tracker.example.com', 'ci.example.com', 'acme/hidden-repo'] as $forbidden) {
         expect($first)->not->toContain($forbidden);
     }
-    expect($system)->not->toContain('secret-installation-tool')->not->toContain('INSTALLATION TOOLS');
+    expect($system)->not->toContain('secret-installation-tool')
+        ->and($system)->not->toContain('INSTALLATION TOOLS')
+        ->and($system)->not->toContain(Prompts::render('channels-sentry'));
 })->with('limitedPromptSources');
 
 it('keeps the prompts of a thread without limits as they are', function (string $source, array $metadata): void {
-    config(['yak.sandbox.base_extras_description' => 'secret-installation-tool']);
+    config(['yak.sandbox.base_extras_description' => 'secret-installation-tool', 'yak.channels.sentry' => ['driver' => 'sentry', 'auth_token' => 't', 'org_slug' => 'o', 'webhook_secret' => 's']]);
     $private = Repository::factory()->create(['slug' => 'acme/closed']);
     $thread = Thread::factory()->create(['repo' => $private->slug]);
     $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => $private->slug, 'source' => $source, 'description' => 'Fix the bug in the parser']);
@@ -517,6 +528,7 @@ it('keeps the prompts of a thread without limits as they are', function (string 
     $system = YakPromptBuilder::threadSystemPrompt($task, $thread->fresh());
 
     expect($system)->toContain('INSTALLATION TOOLS')
+        ->and($system)->toContain(Prompts::render('channels-sentry'))
         ->and(match ($source) {
             'slack' => str_contains($first, 'Jane Cooper'),
             'linear' => str_contains($first, 'tracker.example.com'),

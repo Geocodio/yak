@@ -249,6 +249,7 @@
             "items": [
                 {
                     "identifier": "PLANT-12",
+                    "origin": "text",
                     "state": "ready",
                     "data": {
                         "identifier": "PLANT-12",
@@ -315,13 +316,13 @@
             ]
         },
         "video": {
-            "url": "/walkthroughs/8rtm2y01/video",
+            "url": "/walkthroughs/mkd8551x/video",
             "posterUrl": null,
             "durationSeconds": 22,
             "chapters": [],
             "screenshots": [
                 {
-                    "url": "/artifacts/8rtm2y01/plant.png?expires=1773050400&signature=96e95752aff680e67d04c186f82b851c13066872cae1ba0b1489a2530b152fbf",
+                    "url": "/artifacts/mkd8551x/plant.png?expires=1773050400&signature=cfc7d239ea753974a9bd068f10eaccbc30e755355d7eb48b86a416091839869e",
                     "caption": "The page with the switch"
                 }
             ]
@@ -341,7 +342,7 @@
         "actionRuns": []
     },
     "url": "/reviews/acme/plants-web/41",
-    "version": "95305ce1913d1163592d8f72768b6528",
+    "version": "41a5225d900896b3fd1d82b7538d63b8",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -491,7 +492,28 @@
             "copies": {
                 "head": {
                     "state": "running",
-                    "step": null,
+                    "steps": [
+                        {
+                            "key": "copy",
+                            "label": "Copy the sandbox"
+                        },
+                        {
+                            "key": "branch",
+                            "label": "Get this branch"
+                        },
+                        {
+                            "key": "probe",
+                            "label": "Wait for the app to answer"
+                        },
+                        {
+                            "key": "data",
+                            "label": "Set up the case"
+                        }
+                    ],
+                    "step": "copy",
+                    "stepSince": null,
+                    "note": null,
+                    "limitNote": null,
                     "startedAt": null,
                     "code": null,
                     "reason": null,
@@ -563,7 +585,28 @@
             "copies": {
                 "head": {
                     "state": "running",
-                    "step": null,
+                    "steps": [
+                        {
+                            "key": "copy",
+                            "label": "Copy the sandbox"
+                        },
+                        {
+                            "key": "branch",
+                            "label": "Get this branch"
+                        },
+                        {
+                            "key": "probe",
+                            "label": "Wait for the app to answer"
+                        },
+                        {
+                            "key": "data",
+                            "label": "Set up the case"
+                        }
+                    ],
+                    "step": "copy",
+                    "stepSince": null,
+                    "note": null,
+                    "limitNote": null,
                     "startedAt": null,
                     "code": null,
                     "reason": null,

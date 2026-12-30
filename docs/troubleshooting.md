@@ -55,6 +55,17 @@ A thread shows no progress after you send a message. Work through the chain in o
 
 Process names in the container (`docker exec yak cbox-init list`) are `php-fpm`, `nginx`, `scheduler`, `yak-thread-drivers`, `yak-credential-socket` and `reverb`, and the queue workers `yak-claude-worker`, `yak-thread-worker`, `default-worker`, `yak-render-worker`, `yak-deployments-worker`, `yak-scripts-worker`, `yak-interactive-worker`, `yak-ask-worker`, `yak-poll-worker` and `yak-api-requests-worker`.
 
+## A reviewer's running copy does not start
+
+The review page shows each step of the start and its output, during the start and after a failure. The card says why Yak gave up:
+
+- **Yak stopped waiting.** A command reached the limit that `.yak/preview.yml` sets for it, or the whole start reached its limit. The limit of a start is `cold_start_timeout_seconds`, `checkout_refresh_timeout_seconds` and `health_probe_timeout_seconds` together, plus 5 minutes for the copy and the case. Yak waits 48 minutes at most. Raise the limit in the recipe, or make the build faster.
+- **The copy ran out of memory.** A process in the sandbox was killed. Raise `YAK_REVIEW_APP_MEMORY_MB`, or make the build use less memory.
+- **The app did not answer.** The health probe starts after the refresh and has 60 seconds by default. A heavy app can need more after a rebuild: set `health_probe_timeout_seconds`.
+- **Every place for a running copy is taken.** Besides `YAK_REVIEW_APP_RUNNING_CAP`, only 4 copies start at once, so that long builds leave workers for turns and reviews.
+
+A copy is a clone of the repository's sandbox template, with its Docker images and build cache. A build that starts from nothing means that setup did not build the same image. Run the setup of the repository again.
+
 ## A thread stays on "Waiting for the account" or "Waiting for a sandbox"
 
 **Waiting for the account.** The thread's Claude account is running its maximum number of turns (`max_concurrent_turns`, default 16). Yak starts the turn when a slot frees. If the wait never ends, a slot may be held by a dead worker. `yak:reap-account-slots` runs every minute and frees them. Run it by hand to check:
@@ -209,13 +220,13 @@ CLI messages are in [Teleport](teleport.md#troubleshooting). On the server:
 
 ## Datasets are not attached
 
-A thread or preview sandbox starts without its data when the dataset is not turned on, has no version yet, or the clone failed. The thread's environment note shows the state. No page lists the datasets yet. Read the newest update on the server (it shows its status, the error and the last output): `docker exec yak php artisan yak:dataset-fetch acme/app --status`.
+A thread or preview sandbox starts without its data when the dataset is not turned on, has no version yet, or the clone failed. The thread's environment note shows the state. The **Dataset** section of the repository's settings shows why, with the end of the last output. On the server: `docker exec yak php artisan yak:dataset-fetch acme/app --status`. [Datasets](datasets.md#what-each-status-means) explains each status.
 
-- **Not turned on.** An admin must approve the dataset once, with `POST repos/{repository}/dataset/enable` (see [Operations](operations.md#datasets)) or `docker exec yak php artisan yak:dataset-fetch acme/app`. The command takes the slug or the GitHub name, turns updates on and queues an update. It does not wait for the download.
-- **No value for a login.** `yak:dataset-fetch acme/app --status` shows which name is missing. Set `YAK_DATASET_SECRET_<NAME>` in the container env, or `yak_dataset_secrets` in Ansible.
+- **Not turned on.** An admin must approve the dataset once, in the **Dataset** section of the repository's settings (see [Approve a dataset](datasets.md#approve-a-dataset)) or `docker exec yak php artisan yak:dataset-fetch acme/app`. The command takes the slug or the GitHub name, turns updates on and queues an update. It does not wait for the download.
+- **No value for a login.** The **Dataset** section shows which name is missing. Add its value under **Settings > Dataset logins**.
 - **Paused for disk.** An update stops above `YAK_THREADS_POOL_WATERMARK_PERCENT` (80) and tries again after 30 minutes. Free space on the pool.
-- **Public repository.** Data downloaded with a login is never given to a public repository's sandboxes. Yak keeps the data. Make the repository private to use it again.
-- **A failed update.** The status, error and last output of the update are in the newest update row (see above). Yak tries again after 10 minutes, then 1 hour, then at the normal interval. `POST repos/{repository}/dataset/retry` or `yak:dataset-fetch` tries now. Admins get one message for a first failure.
+- **Public repository.** Its sandboxes get no dataset (see [Public repositories](datasets.md#public-repositories)).
+- **A failed update.** The status, error and last output of the update are in the **Dataset** section. Yak tries again after 10 minutes, then 1 hour, then at the normal interval. **Retry now** or `yak:dataset-fetch` tries now. Admins get one message for a first failure.
 - **A clone failed.** Search `docker logs yak` for "Dataset clone failed". The swap of new data has a 300 second deadline, so a slow clone ends and the next start tries again.
 - **A preview stuck in Starting.** The watchdog moves a preview that has been `Starting` for 30 minutes by default (`YAK_DEPLOYMENTS_STUCK_STARTING_MINUTES`, never less than the 25 minute lock) on.
 

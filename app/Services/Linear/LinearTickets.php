@@ -43,6 +43,15 @@ use RuntimeException;
  */
 class LinearTickets
 {
+    /** The callout icons that Yak knows, by the name Linear writes. */
+    private const array CALLOUT_ICONS = [
+        'scales' => '⚖️', 'bulb' => '💡', 'warning' => '⚠️', 'information_source' => 'ℹ️', 'rocket' => '🚀', 'fire' => '🔥',
+        'white_check_mark' => '✅', 'x' => '❌', 'memo' => '📝', 'pushpin' => '📌', 'question' => '❓', 'exclamation' => '❗',
+        'star' => '⭐', 'eyes' => '👀', 'lock' => '🔒', 'tada' => '🎉', 'construction' => '🚧', 'bug' => '🐛',
+        'rotating_light' => '🚨', 'hourglass' => '⏳', 'dart' => '🎯', 'sparkles' => '✨', 'point_right' => '👉',
+        'no_entry' => '⛔', 'zap' => '⚡', 'mag' => '🔍', 'link' => '🔗', 'calendar' => '📅', 'moneybag' => '💰',
+    ];
+
     private const LIST_FRESH_SECONDS = 120;
 
     private const TEXT_FRESH_SECONDS = 60;
@@ -519,6 +528,19 @@ class LinearTickets
     }
 
     /**
+     * Linear names the icon of a callout in a comment before the quote, which the Markdown would strip. A known name moves
+     * into the marker of the quote. The comment leaves its line empty, so every block keeps its line number.
+     */
+    private static function markCalloutIcons(string $markdown): string
+    {
+        return (string) preg_replace_callback(
+            '/^<!--[ \t]*linear:callout[ \t]+icon=:([\w+-]+):[ \t]*-->[ \t]*((?:\r?\n[ \t]*)*\r?\n)([ \t]*>[ \t]*\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION))\]/mi',
+            fn (array $match): string => $match[2] . $match[3] . (isset(self::CALLOUT_ICONS[$match[1]]) ? ':' . self::CALLOUT_ICONS[$match[1]] : '') . ']',
+            $markdown,
+        );
+    }
+
+    /**
      * The text of a ticket the way Linear shows it: with its images, its callouts, and the state and title of each ticket
      * it links to.
      *
@@ -535,13 +557,19 @@ class LinearTickets
             $images["[{$image['reference']}]"] = '![' . (string) preg_replace('/[\[\]\\\\`*_<>]/', '', $image['name']) . "]({$url})";
         }
 
-        $html = Markdown::toHtml(strtr($extracted['text'], $images), $hasLines);
+        $html = Markdown::toHtml(self::markCalloutIcons(strtr($extracted['text'], $images)), $hasLines);
 
         // The browser asks for an image itself, because the first request only queues its download.
         $html = (string) preg_replace('#<img src="(/threads/new/linear-tickets/[^"]+)"#', '<img data-linear-image="$1"', $html);
+        // The quote and its paragraphs keep their `data-line`. A marker on a paragraph of its own takes that paragraph away.
         $html = (string) preg_replace_callback(
-            '#<blockquote>\s*<p>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*(?:<br\s*/?>|</p>\s*<p>)?\s*#i',
-            fn (array $match): string => '<blockquote data-callout="' . strtolower($match[1]) . '"><p>',
+            '#<blockquote([^>]*)>\s*<p([^>]*)>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)(?::([^\]<]+))?\]\s*(?:<br\s*/?>\s*|(</p>)\s*)?#i',
+            function (array $match): string {
+                $icon = in_array($match[4] ?? '', self::CALLOUT_ICONS, true) ? ' data-icon="' . $match[4] . '"' : '';
+                $quote = "<blockquote{$match[1]} data-callout=\"" . strtolower($match[3]) . "\"{$icon}>";
+
+                return $quote . (($match[5] ?? '') === '' ? "<p{$match[2]}>" : '');
+            },
             $html,
         );
 

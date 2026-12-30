@@ -2,6 +2,7 @@
 
 use App\Enums\GitHubVisibility;
 use App\Enums\RepositoryPermission;
+use App\Enums\ThreadListFilter;
 use App\Http\Resources\Projects\ProjectPageData;
 use App\Jobs\Projects\DeliverProjectFilesJob;
 use App\Models\Artifact;
@@ -318,6 +319,17 @@ it('puts the projects with an open thread of the person and the pinned ones in t
     expect($rows->firstWhere('id', $asking->public_id)['project']['name'])->toBe('Checkout redesign')
         // A thread names its project also when that is closed.
         ->and($rows->firstWhere('project.name', 'Old checkout')['project']['isClosed'])->toBeTrue();
+});
+
+it('counts a build for its own project in the sidebar, also when it stands under an idea without one', function (): void {
+    $idea = Thread::factory()->idea($this->person)->create();
+    threadHere($this->project, $this->person, ['idea_thread_id' => $idea->id]);
+
+    foreach ([ThreadListFilter::Mine, ThreadListFilter::Everyone, ThreadListFilter::Closed] as $tab) {
+        $projects = ThreadList::for($this->person, $tab, withSidebarExtras: true)['projects']['yours'];
+
+        expect(array_map(fn (array $project): array => [$project['name'], $project['waitingCount']], $projects))->toBe([['Checkout redesign', 1]]);
+    }
 });
 
 it('says on the thread what it uses and gave, and asks for a file again', function (): void {

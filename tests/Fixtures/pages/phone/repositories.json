@@ -255,6 +255,7 @@
                 "tasks7d": 2,
                 "prReviewEnabled": false,
                 "prReviews30d": 0,
+                "needsDatasetApproval": false,
                 "approvalLevel": 1,
                 "approvalMode": "off"
             }

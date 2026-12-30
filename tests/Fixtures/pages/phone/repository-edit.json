@@ -249,6 +249,7 @@
             "canEdit": false,
             "prReviewEnabled": false,
             "deploymentsEnabled": false,
+            "needsDatasetApproval": false,
             "approval": {
                 "level": 1,
                 "mode": "off"
@@ -279,6 +280,11 @@
                     "slug": "sandbox",
                     "label": "Sandbox",
                     "url": "/repos/a-repository-with-a-deliberately-long-slug-name/settings/sandbox"
+                },
+                {
+                    "slug": "dataset",
+                    "label": "Dataset",
+                    "url": "/repos/a-repository-with-a-deliberately-long-slug-name/settings/dataset"
                 },
                 {
                     "slug": "runs",

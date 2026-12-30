@@ -638,6 +638,18 @@ class LinearIssueClient
         ) !== null;
     }
 
+    /**
+     * Takes a pull request off a ticket. True also when Linear does not have it there any more.
+     */
+    public function detachPullRequest(string $url, string $issueId): bool
+    {
+        $attachments = $this->request('query($url: String!) { attachmentsForURL(url: $url) { nodes { id issue { id } } } }', ['url' => $url], 'data.attachmentsForURL.nodes');
+
+        return is_array($attachments) && collect($attachments)
+            ->filter(fn (array $attachment): bool => data_get($attachment, 'issue.id') === $issueId)
+            ->every(fn (array $attachment): bool => $this->removeAttachment($attachment['id']));
+    }
+
     public function setState(string $issueId, string $stateId): bool
     {
         return $this->updateIssue($issueId, ['stateId' => $stateId]);

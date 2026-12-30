@@ -170,3 +170,8 @@ test('a merged or closed thread needs no line, only its pull requests at the end
     assert.equal(pullRequestsAtTheEnd([pullRequest({ state: 'closed' }), pullRequest({ state: 'closed' })]), '2 closed');
     assert.equal(pullRequestsAtTheEnd([pullRequest(), pullRequest({ state: 'draft' }), pullRequest({ state: 'merged' })]), '2 open');
 });
+
+test('an idea counts its builds in the words of a build', () => {
+    assert.equal(threadLine(row({ viewerState: 'your_turn', stateLine: '1 of 2 builds · your turn' })).text, '1 build waits for you');
+    assert.equal(threadLine(row({ viewerState: 'ready_to_merge', stateLine: '2 of 3 builds · ready to merge' })).text, '2 builds ready to merge');
+});

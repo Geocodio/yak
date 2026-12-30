@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react';
 import { ProjectMark } from '@/components/projects/ProjectMark';
 import { ThreadRow } from '@/components/shell/ThreadRow';
 import { UnthreadedPullRequestRow } from '@/components/shell/UnthreadedPullRequestRow';
+import { rowsUnder } from '@/components/shell/threadRowState';
 import type { ListGroup } from '@/components/shell/threadStates';
 import type { ThreadListRow, ThreadRowDetail } from '@/types/shell';
 
@@ -11,7 +12,7 @@ export function ThreadGroup({ group, isCollapsed, onToggle, hasLine = false, act
     const count = group.rows.length + group.pullRequests.length;
     // The title of a project says it already.
     const drawRow = (row: ThreadListRow) => <ThreadRow key={row.id} row={row} active={row.id === activeThreadId} activeThreadId={activeThreadId} isClaimable={group.isClaimable} details={details} repoName={repoName} hidesProject={group.project != null} />;
-    const isOpen = (row: ThreadListRow) => row.id === activeThreadId || row.children.some((child) => child.id === activeThreadId);
+    const isOpen = (row: ThreadListRow) => row.id === activeThreadId || rowsUnder(row).some((under) => under.id === activeThreadId);
 
     return (
         <section className="flex flex-col gap-0.5" data-testid={`thread-group-${group.slug}`} aria-label={group.title}>

@@ -15,7 +15,7 @@ import { index as automationsIndex } from '@/routes/automations';
 import { open as openObservations } from '@/routes/observations';
 import { logOut } from '@/threads/outbox/useOutbox';
 import type { SharedProps } from '@/types/shared';
-import { useBadgeCount } from '@/components/shell/useThreadList';
+import { useBadgeCount, useUnclaimedErrorCount } from '@/components/shell/useThreadList';
 
 export const SECTION_ICONS: Record<RailSection, { label: string; icon: ComponentType<{ size?: number }> }> = {
     threads: { label: 'Threads', icon: LayoutList },
@@ -77,6 +77,7 @@ function RailLink({ href, label, tip, shortcut, icon: Icon, active, dotLabel, ba
 export function IconRail({ active, railPage = null, isThreadListShown, onSelect, onShowThreads }: { active: RailSection | null; railPage?: RailPage | null; isThreadListShown: boolean; onSelect: (section: RailSection) => void; onShowThreads?: () => void }) {
     const { props, url } = usePage<SharedProps>();
     const badge = useBadgeCount(props);
+    const unclaimedErrorCount = useUnclaimedErrorCount(props);
     const user = props.auth.user;
     const app = phoneApp();
     // Below `lg` the yak sits in the bar at the bottom or in the header of a thread.
@@ -113,7 +114,7 @@ export function IconRail({ active, railPage = null, isThreadListShown, onSelect,
             <RailLink href={reviews.url()} label="Reviews" tip="Go to reviews" shortcut="goReviews" icon={GitPullRequest} active={railPage === 'reviews'} badge={props.reviewCount} testId="rail-reviews" />
             <RailLink href={ideas.url()} label="Ideas" tip="Go to ideas" shortcut="goIdeas" icon={Lightbulb} active={railPage === 'ideas'} dotLabel={props.hasAwakeIdea === true ? 'One is back today' : undefined} testId="rail-ideas" />
             <RailLink href={automationsIndex.url()} label="Automations" tip="Go to automations" shortcut="goAutomations" icon={Zap} active={railPage === 'automations'} testId="rail-automations" />
-            <RailLink href={openObservations.url()} label="Observations" tip="Go to observations" shortcut="goObservations" icon={Eye} active={railPage === 'observations'} testId="rail-observations" />
+            <RailLink href={openObservations.url()} label="Observations" tip="Go to observations" shortcut="goObservations" icon={Eye} active={railPage === 'observations'} badge={unclaimedErrorCount} testId="rail-observations" />
             <div className="mt-auto flex flex-col items-center gap-2">
                 <ShortcutTip label="See what's new" shortcut="goChangelog">
                     <Link href={changelog.url()} aria-label="What's new" aria-current={isChangelog ? 'page' : undefined} className={railControl(isChangelog)} data-testid="rail-changelog">

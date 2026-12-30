@@ -239,6 +239,7 @@
             "items": [
                 {
                     "identifier": "PLANT-12",
+                    "origin": "text",
                     "state": "ready",
                     "data": {
                         "identifier": "PLANT-12",
@@ -305,13 +306,13 @@
             ]
         },
         "video": {
-            "url": "/walkthroughs/tawccasz/video",
+            "url": "/walkthroughs/z23j5aat/video",
             "posterUrl": null,
             "durationSeconds": 22,
             "chapters": [],
             "screenshots": [
                 {
-                    "url": "/artifacts/tawccasz/plant.png?expires=1773050400&signature=107c1c5609c25aab05a191148388081415caca6cc54b029ec714fafcc8515fc0",
+                    "url": "/artifacts/z23j5aat/plant.png?expires=1773050400&signature=68f3d3c7a2ad3ced53310fc2988377b1a248fa6336edd8c23b9cefc9044799cb",
                     "caption": "The page with the switch"
                 }
             ]
@@ -338,7 +339,7 @@
         "actionRuns": []
     },
     "url": "/reviews/acme/plants-web/41",
-    "version": "95305ce1913d1163592d8f72768b6528",
+    "version": "41a5225d900896b3fd1d82b7538d63b8",
     "sharedProps": [
         "errors",
         "userActionRuns",

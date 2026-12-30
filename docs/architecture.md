@@ -185,6 +185,8 @@ There are two preview mechanisms.
 - **Thread preview.** `ThreadPreviewWaker` runs the dev server inside the thread's own sandbox, reading `.yak/preview.yml` from the primary repository. Each thread gets a single-label host `t-<random10>.<hostname suffix>` (`ThreadPreviewHosts`). A request through the ingress hits `/internal/threads/preview/wake`, which answers at once and queues `WakeThreadPreviewJob` to wake the sandbox and start the dev server while the waking page polls. A closed thread, a thread on the user's computer or a destroyed sandbox is never woken by a view.
 - **Branch deployment.** Every open PR on an opted-in repository gets its own Incus container cloned from the repository template, at `<repo>-<branch>.<hostname suffix>` (`DeploymentStatus`: pending, starting, running, hibernated, destroying, destroyed, failed). `DeploymentWaker` wakes a hibernated deployment on request. The `yak-deployments` queue and the `deployments:*` scheduled jobs hibernate idle deployments (`YAK_DEPLOYMENTS_IDLE_MINUTES`, 15), cap running ones (`YAK_DEPLOYMENTS_RUNNING_CAP`, 6), destroy old ones (`YAK_DEPLOYMENTS_DESTROY_DAYS`, 7) and recover stuck ones. Caddy provides wildcard TLS and forward-auth; share links are time-boxed tokens stored as hashes. Deployment state is mirrored to GitHub's Deployments API.
 
+**Running copies of a review.** A reviewer's copy of a pull request is a branch deployment with an owner (`ReviewCopy`). `RunReviewCopyJob` starts it. `ReviewStartLimit` takes the limit of a start from the recipe of the commit and gives the job, its lock, `retryUntil` and the sweep their numbers: the job may run 58 minutes, Yak waits 48 minutes at most, and 4 starts run at once. The review page reads the start's commands and output from `deployment_logs` through `ReviewCopyOutput`, which returns only the lines after the page's cursor, to the owner of the copy, without terminal codes and secrets.
+
 Both serve previews only. Merging a PR deploys nothing. See [Previews](previews.md).
 
 ## Armed merges
@@ -222,7 +224,7 @@ MariaDB is the store. Tables, grouped:
 | Accounts and users | `claude_accounts`, `user_repository_settings`, `user_email_addresses`, `users` |
 | Session store | `session_files`, `session_file_segments`, `session_entries` |
 | Teleport and devices | `devices`, `device_authorizations`, `teleports`, `held_thread_events`, `ssh_keys`, `github_key_syncs`, `push_subscriptions` |
-| Datasets | `datasets`, `dataset_versions`, `dataset_clones` |
+| Datasets | `datasets`, `dataset_updates`, `dataset_versions`, `dataset_clones`, `dataset_logins` (encrypted values) |
 | Repositories | `repositories`, `repository_config_files`, `co_owner_requests` |
 | Previews | `branch_deployments`, `deployment_logs`, `deployment_log_chunks`, `preview_repairs`, `preview_repair_deployments` |
 | PR review | `pr_reviews`, `pr_review_comments`, `pr_review_comment_reactions` |

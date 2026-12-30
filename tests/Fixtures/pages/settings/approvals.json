@@ -175,6 +175,7 @@
             "canEdit": true,
             "prReviewEnabled": false,
             "deploymentsEnabled": false,
+            "needsDatasetApproval": false,
             "approval": {
                 "level": 2,
                 "mode": "shadow"
@@ -205,6 +206,11 @@
                     "slug": "sandbox",
                     "label": "Sandbox",
                     "url": "/repos/acme/app/settings/sandbox"
+                },
+                {
+                    "slug": "dataset",
+                    "label": "Dataset",
+                    "url": "/repos/acme/app/settings/dataset"
                 },
                 {
                     "slug": "runs",
