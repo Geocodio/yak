@@ -1,5 +1,6 @@
 <?php
 
+use App\Channels\GitHub\PullRequestSummonReplier;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Jobs\AfterTurn\FinishFollowUpTurnJob;
@@ -30,7 +31,7 @@ beforeEach(function () {
             'base' => ['ref' => 'main', 'sha' => str_repeat('b', 40)],
             'user' => ['login' => 'michael', 'id' => TEST_GITHUB_PERSON_ID],
         ]),
-        'api.github.com/*' => fn () => Http::response(['id' => 1], config('yak.testing_github_status', 201)),
+        'api.github.com/*' => Http::response(['id' => 1], 201),
     ]);
     useGitHubAppKey();
     config()->set('yak.channels.github.installation_id', 99);
@@ -181,12 +182,11 @@ test('replies to review comments replace the summary reply only when they match 
 ]);
 
 test('a reply that cannot be posted does not fail the task or add a failure reply', function () {
-    config()->set('yak.testing_github_status', 500);
+    $this->mock(PullRequestSummonReplier::class)->shouldReceive('replyForTask')->once()->andThrow(new RuntimeException('GitHub is down'));
 
     $task = tasksG4FinishExternal(tasksG4ExternalTask(), new FakeSandboxManager, "## What changed in this run\n\nDid it.");
 
     expect($task->status)->toBe(TaskStatus::Success);
-    Http::assertSent(fn (Request $request): bool => str_contains($request->url(), '/replies'));
     Http::assertNotSent(fn (Request $request): bool => tasksG4BodyHas($request, "couldn't finish"));
 });
 
