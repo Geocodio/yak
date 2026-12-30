@@ -1,6 +1,7 @@
 <?php
 
 use App\DataTransferObjects\TurnSpeaker;
+use App\DataTransferObjects\YakToolCall;
 use App\Enums\DecisionState;
 use App\Enums\TaskStatus;
 use App\Enums\ToolSource;
@@ -38,6 +39,7 @@ use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnOrigin;
 use App\Services\Threads\TurnRequester;
+use App\Services\Threads\YakToolRouter;
 use App\YakPromptBuilder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Queue;
@@ -258,14 +260,14 @@ it('settles a decision and refuses an answered one', function () {
         ->and(mcpSteerActions($this->target, 'decision.chosen')->sole()->payload['text'])->toBe('first');
 });
 
-it('refuses a message to itself, from a limited thread and to stopped work', function () {
+it('refuses a message to itself, from a limited thread that no person asked and to stopped work', function () {
     [$error, $text] = mcpSteerCall(SendMessage::class, ['to' => $this->caller->public_id, 'text' => 'Hello me'], $this->ana, $this->caller);
     expect($error)->toBeTrue()->and($text)->toContain('A thread cannot message itself');
 
     $limited = Thread::factory()->create();
     Thread::query()->whereKey($limited->id)->update(['has_public_repo_limits' => true]);
     $limited->refresh();
-    $refusal = [true, 'This thread may message only the threads of its own stack.'];
+    $refusal = [true, 'This thread works in a public repo, so it messages a thread outside its stack only when a person asks for it, and no person wrote the request of this turn. You may suggest it in your reply.'];
 
     expect(mcpSteerCall(SendMessage::class, ['to' => $this->target->public_id, 'text' => 'Hi'], $this->ana, $limited))->toBe($refusal)
         ->and(mcpSteerCall(SendMessage::class, ['to' => 'no-such-thread', 'text' => 'Hi'], $this->ana, $limited))->toBe($refusal);
@@ -288,6 +290,28 @@ it('sends a message to a thread outside the stack and records the action', funct
         ->and(ThreadTurnMessage::query()->where('text', 'like', '%Please add a test.%')->exists())->toBeTrue()
         ->and(mcpSteerActions($idle, 'message.sent')->exists())->toBeTrue();
 });
+
+it('sends a message from a public repo thread to a private repo thread only in a turn that the person asked for', function (string $source, bool $isSent) {
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel');
+    Repository::factory()->create(['slug' => 'acme/closed']);
+    Repository::factory()->public()->create(['slug' => 'acme/open']);
+    [$target] = threadWithTask();
+    $target->update(['repo' => 'acme/closed']);
+    $hidden = Thread::factory()->private(User::factory()->create())->create();
+    $limited = Thread::factory()->create(['repo' => 'acme/open', 'owner_user_id' => $this->ana->id, 'created_by_user_id' => $this->ana->id]);
+    $task = YakTask::factory()->create(['thread_id' => $limited->id, 'repo' => 'acme/open', 'started_by_user_id' => $this->ana->id]);
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $limited->id, 'turn_state' => TurnState::Running, 'driver_user_id' => $this->ana->id]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt, 'text' => 'Tell the other thread', 'source' => $source, 'author_user_id' => $this->ana->id]);
+    $send = fn (Thread $to) => app(YakToolRouter::class)->handle($limited->fresh(), new YakToolCall((string) Str::uuid(), 'send_message', ['to' => $to->public_id, 'text' => 'Use the deploy job.']));
+
+    $result = $send($target);
+
+    expect($limited->fresh()->hasPublicRepoLimits())->toBeTrue()
+        ->and($result->isError)->toBe(! $isSent, $result->content)
+        ->and(ThreadTurnMessage::query()->where('text', 'Use the deploy job.')->pluck('source')->all())->toBe($isSent ? ['agent'] : [])
+        ->and($target->fresh()->holds_text_of_another_thread)->toBe($isSent)
+        ->and($send($hidden)->isError)->toBeTrue();
+})->with(['asked by the person' => ['thread', true], 'started by CI' => ['ci', false]]);
 
 it('keeps a held step open when another thread messages it in the name of a person who may answer', function () {
     fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel');

@@ -171,7 +171,7 @@ use Illuminate\Support\Str;
  * @property bool $is_automation_setup A read-only thread that proposes an automation.
  * @property int $page_revision
  * @property bool $has_public_repo_limits
- * @property bool $holds_text_of_another_thread Claude wrote its first request in another thread, it goes on from a thread that may hold private text, or it is or was in a project.
+ * @property bool $holds_text_of_another_thread Claude wrote its first request or a message to it in another thread outside its stack, it goes on from a thread that may hold private text, or it is or was in a project.
  * @property bool $is_idea
  * @property int|null $idea_thread_id the idea that this thread builds, when a person started it from the text of one
  * @property string|null $idea_request the file of that text, such as `build.md`

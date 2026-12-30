@@ -57,7 +57,7 @@ class SendMessage extends YakTool
         $person = $caller->requirePerson();
 
         if ($caller->thread?->hasPublicRepoLimits()) {
-            throw new ToolRefused('This thread may message only the threads of its own stack.');
+            $caller->requirePersonsWords('This thread works in a public repo, so it messages a thread outside its stack only when a person asks for it, and no person wrote the request of this turn. You may suggest it in your reply.');
         }
 
         try {
@@ -83,6 +83,10 @@ class SendMessage extends YakTool
 
         $result = app(ThreadMessageSender::class)->send($target, $person, new ThreadMessageInput($text, $model, null, null, MessageDelivery::Steer, null, effort: $effort, source: $caller->messageSource()));
         ToolAttribution::record($caller, $target, 'message.sent');
+
+        if ($caller->thread !== null) {
+            $target->rootThread()->forceFill(['holds_text_of_another_thread' => true])->save();
+        }
 
         return Response::text($result->notice ?? 'Sent.');
     }
