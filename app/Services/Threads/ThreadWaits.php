@@ -31,8 +31,9 @@ use Illuminate\Support\Str;
 /**
  * What an open thread waits for from a person. The thread list, its count, the header and the plan board all read it
  * here, so they name the same reason. `text` names the person to everybody else: "Asks you" for one is "Asks Jane" for the others.
+ * `questionText` holds the words of every question; `question` only the ones that can be answered by their id.
  *
- * @phpstan-type Wait array{reason: NeedsYouReason, isForViewer: bool, label: string, text: string, question: ?array{id: string, text: string}}
+ * @phpstan-type Wait array{reason: NeedsYouReason, isForViewer: bool, label: string, text: string, question: ?array{id: string, text: string}, questionText: ?string}
  * @phpstan-type Candidate array{reason: NeedsYouReason, userIds: list<int>, isForViewer: bool, subject: string, question: ?array{id: string, text: string}}
  */
 final class ThreadWaits
@@ -71,6 +72,7 @@ final class ThreadWaits
                 'label' => self::label($candidate),
                 'text' => $candidate['isForViewer'] ? self::textForViewer($candidate) : self::textForOthers($candidate, $names),
                 'question' => $candidate['question'],
+                'questionText' => $candidate['reason'] === NeedsYouReason::Question ? $candidate['question']['text'] ?? $candidate['subject'] : null,
             ];
         }
 
@@ -138,7 +140,7 @@ final class ThreadWaits
                 $latestRequest?->status === CoOwnerRequestStatus::Pending ? self::candidate(NeedsYouReason::CoOwner, $latestRequest->asked_user_ids, $viewer, isForEveryone: false) : null,
                 $latestRequest === null ? self::earlyWarning($threadTasks, $viewer) : null,
                 self::repositoryQuestion($thread, $threadTasks, $viewer, $activeSlugs),
-                $threadTasks->last()?->status === TaskStatus::AwaitingClarification || $threadTasks->last()?->hasOpenQuestion() === true ? self::candidate(NeedsYouReason::Question, [$asker], $viewer) : null,
+                $threadTasks->last()?->status === TaskStatus::AwaitingClarification || $threadTasks->last()?->hasOpenQuestion() === true ? self::candidate(NeedsYouReason::Question, [$asker], $viewer, ($threadTasks->last()->pendingClarificationQuestions()[0] ?? null)->question ?? '') : null,
                 ...array_map(fn (array $entry): array => self::candidate(NeedsYouReason::Question, [$entry['userId'] ?? null], $viewer, question: ['id' => $entry['id'], 'text' => Str::limit((string) ($entry['questions'][0]['text'] ?? ''), self::QUESTION_LENGTH)]), $thread->open_questions ?? []),
                 ...array_values($connections->get($thread->id, collect())->map(fn (ThreadConnectionRequest $request): array => self::candidate(NeedsYouReason::Connection, [$request->user_id], $viewer, ($request->kind === 'sign_in' ? 'sign in to ' : 'decide about ') . $request->connection?->name))->all()),
                 $openHolds === null ? null : self::heldStep($thread, $openHolds, $thread->hasRepository() ? $holdRepositories->get($thread->repo) : null, $viewer),

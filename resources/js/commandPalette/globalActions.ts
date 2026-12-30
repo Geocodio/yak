@@ -2,11 +2,11 @@ import { router, usePage } from '@inertiajs/react';
 import { toast } from '@geocodio/console-ui';
 import { useMemo } from 'react';
 import { NAV_ITEMS, SECONDARY_NAV_ITEMS, SETTINGS_ITEM, openNewThread } from '@/components/Sidebar';
-import { home } from '@/routes';
-import { claudeAccounts, devices, linear, look, notifications, people, sshKeys, video } from '@/routes/settings';
+import { settingsSectionsFor } from '@/components/shell/settingsSections';
+import { changelog, home } from '@/routes';
+import { linear, look } from '@/routes/settings';
 import { THEMES } from '@/look/look';
 import { pickTheme, resetFromPalette } from '@/look/lookStore';
-import { edit as profileEdit } from '@/routes/profile';
 import { show as showThread } from '@/routes/threads';
 import type { SharedProps } from '@/types/shared';
 import type { PaletteAction } from './types';
@@ -15,17 +15,11 @@ import { useCommandPaletteActions } from './useCommandPaletteActions';
 export const NEW_THREAD_ID = 'new-thread';
 export const NEW_THREAD_KEYWORDS = ['create', 'new', 'start', 'spawn', 'task'];
 
-const SETTINGS_PAGES = [
-    { label: 'Profile', url: profileEdit.url() },
-    { label: 'Look', url: look.url() },
-    { label: 'Devices', url: devices.url() },
-    { label: 'SSH keys', url: sshKeys.url() },
-    { label: 'Claude accounts', url: claudeAccounts.url() },
-    { label: 'People', url: people.url() },
-    { label: 'Notifications', url: notifications.url() },
-    { label: 'Linear', url: linear.url() },
-    { label: 'Video', url: video.url() },
-];
+/** Pages that "Go to" already offers by the same address. */
+const GO_TO_URLS = [...NAV_ITEMS, ...SECONDARY_NAV_ITEMS].map((item) => item.url);
+
+/** The list of pull requests that wait for a review. */
+export const REVIEWS_URL = '/reviews';
 
 const slugify = (label: string): string => label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
@@ -79,11 +73,26 @@ export function useGlobalActions(): void {
                 },
             },
             { ...goTo('go-home', 'Home', home.url(), ['dashboard']), shortcut: 'goHome' },
-            ...[...NAV_ITEMS, ...SECONDARY_NAV_ITEMS, SETTINGS_ITEM].map((item) => goTo(`go-${slugify(item.label)}`, item.label, item.url)),
+            { ...goTo('go-changelog', "What's new", changelog.url(), ['changelog', 'updates']), shortcut: 'goChangelog' },
+            ...[...NAV_ITEMS, ...SECONDARY_NAV_ITEMS, SETTINGS_ITEM].map((item) => ({
+                ...goTo(`go-${slugify(item.label)}`, item.label, item.url, item.url === REVIEWS_URL ? ['pull request', 'pr', 'github'] : []),
+                shortcut: item.shortcut,
+                ...(item.url === REVIEWS_URL ? { otherShortcut: 'openReviews' as const } : {}),
+            })),
         ];
     }, [nextThreadId, nextQuestionId]);
 
-    const settings = useMemo<PaletteAction[]>(() => SETTINGS_PAGES.map((page) => goTo(`settings-${slugify(page.label)}`, page.label, page.url, ['settings'])), []);
+    const isAdmin = props.auth.user?.isAdmin ?? false;
+    const settings = useMemo<PaletteAction[]>(
+        () => [
+            ...settingsSectionsFor(isAdmin)
+                .flatMap((section) => section.items)
+                .filter((item) => !GO_TO_URLS.includes(item.href))
+                .map((item) => goTo(`settings-${item.slug}`, item.label, item.href, ['settings', ...(item.keywords ?? [])])),
+            goTo('settings-linear', 'Linear', linear.url(), ['settings']),
+        ],
+        [isAdmin],
+    );
 
     const looks = useMemo<PaletteAction[]>(
         () => [

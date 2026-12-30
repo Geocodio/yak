@@ -22,6 +22,7 @@ use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
+use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Threads\ThreadAccountUnavailable;
 use App\Services\Threads\ThreadStarter;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -255,6 +256,11 @@ class AutomationHandOff
             // Known before the first turn starts, which gets its GitHub tokens by what set the thread off.
             claim: function (YakTask $task) use ($run): void {
                 Thread::query()->withoutGlobalScopes()->whereKey($task->thread_id)->update(['started_by_run_id' => $run?->id]);
+
+                // The request can hold what the run read from a sensitive connection.
+                if ($run?->thread !== null) {
+                    app(ConnectionSensitivity::class)->copyUses($run->thread, Thread::query()->withoutGlobalScopes()->findOrFail($task->thread_id));
+                }
             },
         );
         $thread->forceFill(['started_by_run_id' => $run?->id, 'automation_key' => $key, 'title' => $title, 'title_source' => ThreadTitleSource::Typed])->save();

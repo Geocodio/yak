@@ -16,11 +16,14 @@ use App\Http\Resources\Redesign\ThreadConnectionRequestsData;
 use App\Http\Resources\Redesign\ThreadListTab;
 use App\Http\Resources\Redesign\ThreadOpenQuestionsData;
 use App\Http\Resources\Redesign\ThreadWaitingData;
+use App\Http\Resources\ReviewPagesData;
 use App\Http\Resources\ThreadAccessRequestData;
 use App\Http\Resources\ThreadActionRunsData;
 use App\Http\Resources\ThreadAgentsData;
 use App\Http\Resources\ThreadAppNotesData;
 use App\Http\Resources\ThreadCardsData;
+use App\Http\Resources\ThreadClaudeWaitData;
+use App\Http\Resources\ThreadIdeaBuildsData;
 use App\Http\Resources\ThreadLinearIssuesData;
 use App\Http\Resources\ThreadPageData;
 use App\Http\Resources\ThreadQueueData;
@@ -44,6 +47,7 @@ use App\Services\Remote\ActionRuns;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\Holds\SettingsBaseline;
+use App\Services\Threads\IdeaTicketTurn;
 use App\Services\Threads\SlashCommands;
 use App\Services\Threads\ThreadCiChecks;
 use App\Services\Threads\ThreadFamilyWork;
@@ -88,6 +92,7 @@ class ThreadController extends Controller
 
         return Inertia::render('Threads/Show', [
             ...$page,
+            'claudeWait' => ThreadClaudeWaitData::for($thread),
             'actionRuns' => ThreadActionRunsData::for($thread, $viewer),
             'accessRequests' => ThreadAccessRequestData::openFor($thread, $request->user()),
             ...(($existingWorkRun = self::existingWorkRun($thread)) === null ? [] : ['existingWorkRun' => $existingWorkRun]),
@@ -120,12 +125,13 @@ class ThreadController extends Controller
             'automationCard' => ThreadAutomationData::for($thread, $viewer),
             'listTab' => ThreadListTab::for($thread, $viewer),
             'lastReadSequence' => $lastReadSequence === null ? null : (int) $lastReadSequence,
-            'familyPullRequests' => PullRequestLinkData::forFamily($thread, $viewer),
+            'familyPullRequests' => $familyPullRequests = PullRequestLinkData::forFamily($thread, $viewer),
             'reviews' => ThreadReviewsData::for($thread, $viewer),
+            'reviewPages' => (object) ReviewPagesData::for($thread, $familyPullRequests),
             'familyLinearIssues' => ThreadLinearIssuesData::forFamily($thread, $viewer, $linearRows, $linearConnection),
             'linearIssueCheck' => ThreadLinearIssuesData::check($linearRows),
             ...(($linearMentions = ThreadLinearIssuesData::mentions($thread, $linearConnection)) === null ? [] : ['linearMentions' => $linearMentions]),
-            ...($thread->is_idea ? ['idea' => ['rest' => IdeaData::rest($thread, $viewer)]] : []),
+            ...($thread->is_idea && ! $thread->isChild() ? ['idea' => ['rest' => IdeaData::rest($thread, $viewer), 'tickets' => (object) IdeaTicketTurn::states($thread), 'isLimited' => $thread->hasPublicRepoLimits(), 'builds' => ThreadIdeaBuildsData::for($thread, $viewer)]] : []),
             'isWithoutRepository' => $thread->isWorkspaceOnly() && ! $thread->repositories()->where('role', '!=', RepositoryRole::Primary)->exists(),
             'openLog' => (is_string($entryId) && ctype_digit($entryId) ? ThreadRunLogData::locate($thread, (int) $entryId) : null) ?? $this->openRun($request, $thread),
         ]);

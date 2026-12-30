@@ -10,6 +10,7 @@ import { OpenLinksCard } from '@/components/settings/devices/OpenLinksCard';
 import { systemLabel } from '@/components/settings/devices/systemLabel';
 import { useDocsUrl } from '@/lib/docsUrl';
 import { isMacBrowser } from '@/lib/openInMacApp';
+import { AppLayout } from '@/layouts/AppLayout';
 import { SettingsLayout } from '@/layouts/SettingsLayout';
 import { destroy } from '@/routes/settings/devices';
 import { show as showThread } from '@/routes/threads';
@@ -259,4 +260,4 @@ export default function Devices({ devices, isDesktopSession, macDownloadUrl }: P
     );
 }
 
-Devices.layout = (page: ReactNode) => <SettingsLayout slug="devices">{page}</SettingsLayout>;
+Devices.layout = (page: ReactNode) => <AppLayout><SettingsLayout slug="devices">{page}</SettingsLayout></AppLayout>;

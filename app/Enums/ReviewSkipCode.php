@@ -19,11 +19,11 @@ enum ReviewSkipCode: string
     {
         return match ($this) {
             self::RepositoryInactive => 'repo not registered or inactive',
-            self::ReviewDisabled => 'pr review disabled on repo',
+            self::ReviewDisabled => 'yak check disabled on repo',
             self::Draft => 'draft PR',
             self::YakAuthoredSelfReviewOff => 'yak-authored PR',
-            self::Fork => 'pull requests from forks are not reviewed',
-            self::BotInPublicRepository => 'a bot pull request in a public repo is not reviewed',
+            self::Fork => 'pull requests from forks are not checked',
+            self::BotInPublicRepository => 'a bot pull request in a public repo is not checked',
             self::AuthorNotAllowed => 'the author is not a linked Yak user and has no write access',
         };
     }
@@ -35,9 +35,9 @@ enum ReviewSkipCode: string
     {
         return match ($this) {
             self::RepositoryInactive => 'Repository not registered or inactive',
-            self::ReviewDisabled => 'Reviews are off for this repository',
+            self::ReviewDisabled => 'Yak checks are off for this repository',
             self::Draft => 'Draft',
-            self::YakAuthoredSelfReviewOff => 'Yak-authored, self-review off',
+            self::YakAuthoredSelfReviewOff => 'Yak-authored, checking its own is off',
             self::Fork => 'From a fork',
             self::BotInPublicRepository => 'Bot pull request in a public repository',
             self::AuthorNotAllowed => 'Author is not allowed to start Yak',

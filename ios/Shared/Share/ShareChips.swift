@@ -103,6 +103,6 @@ extension View {
     }
 
     fileprivate func chipMenu() -> some View {
-        buttonStyle(.bordered).buttonBorderShape(.capsule).tint(.primary).controlSize(.large)
+        buttonStyle(.bordered).buttonBorderShape(.capsule).tint(.primary).controlSize(.small)
     }
 }

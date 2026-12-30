@@ -12,9 +12,16 @@ extension SharedStorage {
 
     /// The real network, the app group's files, the system clock and random ids.
     func environment(appVersion: String, system: String) -> SessionEnvironment {
+        .app(version: appVersion, system: system, files: files)
+    }
+}
+
+extension SessionEnvironment {
+    /// The real network, the system clock and random ids.
+    static func app(version: String, system: String, files: any FileStore) -> SessionEnvironment {
         SessionEnvironment(
             http: URLSessionTransport(), webSockets: URLSessionWebSocketConnector(), files: files,
-            clock: SystemClock(), makeID: UUID.init, appVersion: appVersion, systemDescription: system,
+            clock: SystemClock(), makeID: UUID.init, appVersion: version, systemDescription: system,
             allowsInsecureRealtime: false)
     }
 }

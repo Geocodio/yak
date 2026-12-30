@@ -29,6 +29,9 @@ set_env SESSION_COOKIE yak-preview-app-session
 # The "View changes" range of a review is read from a cache the seeder fills; the page only needs an installation to be set.
 grep -Eq '^YAK_GITHUB_INSTALLATION_ID=[^[:space:]]+' .env || set_env YAK_GITHUB_INSTALLATION_ID 1
 
+# A sandbox that wakes up starts the web server by itself, so the database has to come back by itself too.
+docker compose ps -q mariadb | xargs -r docker update --restart unless-stopped >/dev/null
+
 # The database container needs a moment after `docker compose up`.
 for _ in $(seq 1 60); do
     php artisan migrate:status --no-interaction >/dev/null 2>&1 && break

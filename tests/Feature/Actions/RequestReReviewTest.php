@@ -11,8 +11,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 beforeEach(function () {
     linkGitHubPerson();
 
-    $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-    openssl_pkey_export($keyPair, $privateKey);
+    $privateKey = testRsaKey();
 
     config()->set('yak.channels.github.app_id', '999');
     config()->set('yak.channels.github.private_key', $privateKey);
@@ -85,7 +84,7 @@ it('dispatches an incremental review when a prior review exists, then redirects 
 
     $outcome = app(RequestReReview::class)($task);
 
-    expect($outcome->isError)->toBeFalse()->and($outcome->sentence)->toBe('Re-review requested. A fresh review is now running for this PR -- this page updates live as it progresses.');
+    expect($outcome->isError)->toBeFalse()->and($outcome->sentence)->toBe('New check requested. A fresh check is now running for this PR -- this page updates live as it progresses.');
 
     $new = YakTask::query()
         ->where('mode', TaskMode::Review)
@@ -133,7 +132,7 @@ it('redirects to the existing in-flight task when a review for the same head SHA
 
     $outcome = app(RequestReReview::class)($task);
 
-    expect($outcome->isError)->toBeTrue()->and($outcome->task->is($existing))->toBeTrue()->and($outcome->sentence)->toBe("A re-review for this PR is already in progress. Showing the run that's already underway.");
+    expect($outcome->isError)->toBeTrue()->and($outcome->task->is($existing))->toBeTrue()->and($outcome->sentence)->toBe("A new check of this PR is already in progress. Showing the run that's already underway.");
 
     expect(YakTask::where('mode', TaskMode::Review)->count())->toBe(2);
 });
@@ -144,7 +143,7 @@ it('bails to the original task page for closed PRs', function () {
 
     $outcome = app(RequestReReview::class)($task);
 
-    expect($outcome->isError)->toBeTrue()->and($outcome->task->is($task))->toBeTrue()->and($outcome->sentence)->toBe("This pull request isn't open for review (it may be closed, merged, or in draft), so there's nothing to re-review.");
+    expect($outcome->isError)->toBeTrue()->and($outcome->task->is($task))->toBeTrue()->and($outcome->sentence)->toBe("This pull request isn't open for review (it may be closed, merged, or in draft), so there's nothing to check again.");
 
     expect(YakTask::where('mode', TaskMode::Review)->count())->toBe(1);
 });
@@ -155,7 +154,7 @@ it('bails to the original task page for draft PRs', function () {
 
     $outcome = app(RequestReReview::class)($task);
 
-    expect($outcome->isError)->toBeTrue()->and($outcome->task->is($task))->toBeTrue()->and($outcome->sentence)->toBe("This pull request isn't open for review (it may be closed, merged, or in draft), so there's nothing to re-review.");
+    expect($outcome->isError)->toBeTrue()->and($outcome->task->is($task))->toBeTrue()->and($outcome->sentence)->toBe("This pull request isn't open for review (it may be closed, merged, or in draft), so there's nothing to check again.");
 
     expect(YakTask::where('mode', TaskMode::Review)->count())->toBe(1);
 });
@@ -179,7 +178,7 @@ it('requests a review from a task that opened the PR', function () {
 
     $outcome = app(RequestReReview::class)($task);
 
-    expect($outcome->isError)->toBeFalse()->and($outcome->sentence)->toBe('Review requested. Yak is now reviewing this PR -- this page updates live as it progresses.');
+    expect($outcome->isError)->toBeFalse()->and($outcome->sentence)->toBe('Check requested. Yak is now checking this PR -- this page updates live as it progresses.');
 
     $review = YakTask::where('mode', TaskMode::Review)->sole();
     $ctx = json_decode((string) $review->context, true);

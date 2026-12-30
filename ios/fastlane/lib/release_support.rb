@@ -1,7 +1,6 @@
 # Pure helpers for the release lanes. Nothing here talks to a network or reads the environment on its own.
 module ReleaseSupport
-  CONFIG_KEYS = %w[YAK_TEAM_ID YAK_BUNDLE_ID YAK_APP_GROUP YAK_DISPLAY_NAME YAK_SENTRY_DSN].freeze
-  REQUIRED_CONFIG_KEYS = (CONFIG_KEYS - %w[YAK_SENTRY_DSN]).freeze
+  CONFIG_KEYS = %w[YAK_TEAM_ID YAK_BUNDLE_ID YAK_APP_GROUP YAK_DISPLAY_NAME].freeze
   REQUIRED_RELEASE_VARIABLES = %w[YAK_TEAM_ID YAK_BUNDLE_ID YAK_APP_GROUP YAK_DISPLAY_NAME YAK_TESTER_GROUP].freeze
   REQUIRED_RELEASE_SECRETS = %w[ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_CONTENT].freeze
 
@@ -25,7 +24,7 @@ module ReleaseSupport
   def self.config_text(values)
     CONFIG_KEYS.map do |key|
       value = values[key].to_s
-      if REQUIRED_CONFIG_KEYS.include?(key) && value.strip.empty?
+      if value.strip.empty?
         raise Refusal, "#{key} is not set. Add it to the testflight environment's variables."
       end
       if value.match?(/[[:cntrl:]]/) || value.include?("$") || value.include?("#include") || value.include?("\\")

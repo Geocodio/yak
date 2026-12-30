@@ -3,8 +3,11 @@
 use App\Enums\ConnectionAccess;
 use App\Enums\ConnectionAuth;
 use App\Enums\QueuePauseReason;
+use App\Enums\RunnerState;
 use App\Enums\SteeringMode;
+use App\Enums\ThreadLockHolder;
 use App\Enums\TurnMessageKind;
+use App\Enums\TurnState;
 use App\Models\Connection;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
@@ -20,29 +23,51 @@ use App\Services\Threads\TurnRequester;
 use Laravel\Mcp\Client\OAuth\TokenSet;
 
 require_once __DIR__ . '/../../Support/ConnectionHelpers.php';
-require_once __DIR__ . '/../../Support/RecapHelpers.php';
+require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
 
 beforeEach(function () {
-    [$this->thread, $this->priya, $this->jonas] = recapWorld();
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner', 'turn', 'setModel', 'steer', 'interrupt')->byDefault();
+    $fakes['concurrency']->shouldReceive('heldCount')->andReturn(0)->byDefault();
+    [$this->thread, $task] = threadWithTask();
+    $this->priya = User::factory()->create(['name' => 'Priya Nair']);
+    $this->jonas = User::factory()->create(['name' => 'Jonas Lund']);
+    $this->thread->forceFill(['visibility' => 'team', 'created_by_user_id' => $this->priya->id, 'owner_user_id' => $this->priya->id])->save();
     app(ThreadParticipants::class)->record($this->thread, $this->jonas);
     $this->connection = Connection::factory()->sensitive()->create(['name' => 'Metabase', 'slug' => 'metabase']);
-    $this->turnCount = fn (): int => TaskRun::query()->where('thread_id', $this->thread->id)->count();
-    $this->card = fn (string $kind = 'sensitive', ?User $for = null): ThreadConnectionRequest => ThreadConnectionRequest::factory()->create(['thread_id' => $this->thread->id, 'connection_id' => $this->connection->id, 'user_id' => ($for ?? $this->priya)->id, 'kind' => $kind, 'state' => 'open']);
+
+    // A turn that a person asked for, stored as the product leaves it.
+    $this->turnOf = function (User $person, TurnState $state = TurnState::Completed) use ($task): TaskRun {
+        $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'yak_task_id' => $task->id, 'turn_state' => $state]);
+        ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'author_user_id' => $person->id, 'author_name' => $person->name, 'source' => 'thread', 'text' => 'Read the report']);
+
+        // A turn runs in a sandbox with a live runner, which is what a message can reach.
+        if ($state === TurnState::Running) {
+            $this->thread->forceFill(['runner_generation' => 1, 'runner_holds_generation' => 1, 'runner_state' => RunnerState::Busy, 'lock_holder' => ThreadLockHolder::Sandbox, 'lock_turn_id' => 'turn-1'])->save();
+        }
+
+        return $run;
+    };
+    $this->card = fn (?User $for, array $attributes = []): ThreadConnectionRequest => ThreadConnectionRequest::factory()->create(['thread_id' => $this->thread->id, 'connection_id' => $this->connection->id, 'user_id' => $for?->id, 'kind' => 'sensitive', ...$attributes]);
     $this->answer = fn (ThreadConnectionRequest $card, User $person, bool $allow = true) => $this->actingAs($person)->post(route('threads.connection-requests.decide', [$this->thread, $card]), ['allow' => $allow])->assertRedirect();
+    $this->turnCount = fn (): int => TaskRun::query()->where('thread_id', $this->thread->id)->count();
+    $this->latestTurn = fn (): TaskRun => TaskRun::query()->where('thread_id', $this->thread->id)->latest('id')->firstOrFail();
+    $this->waiting = fn (): PendingSteeringMessage => PendingSteeringMessage::query()->where('source', 'stack')->sole();
 });
 
-it('goes on with a new turn of Yaks own text in the name of the person whose request asked, not of the one who pressed', function () {
-    finishRecapTurn($this->thread, recapAsk($this->thread, $this->jonas, 'Read the report'), 'I need the connection.');
-    $card = ($this->card)('sensitive', $this->jonas);
+it('goes on with a turn of Yaks own text in the name of the person who asked, not of the one who pressed, once', function () {
+    ($this->turnOf)($this->jonas);
+    $card = ($this->card)($this->jonas);
     $steps = [['title' => 'Read the report', 'state' => 'active']];
     $this->thread->forceFill(['steps' => $steps])->save();
-    $before = ($this->turnCount)();
 
     ($this->answer)($card, $this->priya);
+    $turn = ($this->latestTurn)();
+    $turn->forceFill(['turn_state' => TurnState::Completed])->save();
+    ($this->answer)($card, $this->priya);
 
-    $turn = TaskRun::query()->where('thread_id', $this->thread->id)->latest('id')->first();
     $messages = ThreadTurnMessage::query()->where('task_run_id', $turn->id)->orderBy('id')->get();
-    expect(($this->turnCount)())->toBe($before + 1)
+    expect(($this->turnCount)())->toBe(2)
         ->and($turn->driver_user_id)->toBe($this->jonas->id)
         ->and($turn->prompt)->toContain('The connection Metabase is ready. Go on with the work.')
         ->and($messages->where('kind', TurnMessageKind::Steer)->pluck('source')->all())->toBe(['stack'])
@@ -51,199 +76,130 @@ it('goes on with a new turn of Yaks own text in the name of the person whose req
         ->and(TurnRequester::personsRequest($turn))->toBeNull();
 });
 
-it('starts nothing at once when the answer is no, and keeps the text waiting when the thread is paused or has a waiting message', function (string $case, ?string $source) {
-    $card = ($this->card)();
-
+it('starts nothing when the answer is no, and keeps the news waiting on a paused thread or behind a waiting message', function (string $case, ?string $source, ?string $text) {
     if ($case !== 'declined') {
         $this->thread->forceFill(['queue_paused_reason' => QueuePauseReason::Stopped])->save();
     }
 
     if (str_ends_with($case, 'waits')) {
-        app(ThreadTurns::class)->steer($this->thread, 'Then the header', $case === 'own waits' ? $this->priya : $this->jonas, null, source: 'thread', isQueueOnly: true);
+        app(ThreadTurns::class)->steer($this->thread, 'Then the header', $case === 'own message waits' ? $this->priya : $this->jonas, null, source: 'thread', isQueueOnly: true);
     }
 
-    $before = ($this->turnCount)();
     $waiting = PendingSteeringMessage::query()->count();
 
-    ($this->answer)($card, $this->priya, $case !== 'declined');
+    ($this->answer)(($this->card)($this->priya), $this->priya, $case !== 'declined');
 
-    expect(($this->turnCount)())->toBe($before)
+    $latest = PendingSteeringMessage::query()->latest('id')->first();
+    expect(($this->turnCount)())->toBe(0)
         ->and(PendingSteeringMessage::query()->count())->toBe($waiting + ($source === null ? 0 : 1))
-        ->and(PendingSteeringMessage::query()->latest('id')->first()?->source)->toBe($source);
+        ->and($latest?->source)->toBe($source);
 
-    if ($source === 'system') {
-        expect(PendingSteeringMessage::query()->latest('id')->first()->text)->toBe('The connection Metabase is ready.');
+    if ($text !== null) {
+        expect($latest->text)->toBe($text);
     }
 })->with([
-    'declined' => ['declined', null],
-    'paused' => ['paused', 'stack'],
-    'a message of the same person waits' => ['own waits', 'system'],
-    'a message of another person waits' => ['waits', 'stack'],
+    'declined' => ['declined', null, null],
+    'paused' => ['paused', 'stack', null],
+    'a message of the same person waits' => ['own message waits', 'system', 'The connection Metabase is ready.'],
+    'a message of another person waits' => ['another message waits', 'stack', null],
 ]);
 
-it('reaches the running turn of the same person, and waits behind the turn of another', function (bool $isSamePerson) {
-    $card = ($this->card)();
-    startRecapTurn($this->thread, recapAsk($this->thread, $isSamePerson ? $this->priya : $this->jonas, 'Explain the board'));
-    $before = ($this->turnCount)();
-
-    ($this->answer)($card, $this->priya);
-
-    expect(($this->turnCount)())->toBe($before)
-        ->and(PendingSteeringMessage::query()->where('source', 'stack')->sole()->mode)->toBe($isSamePerson ? SteeringMode::Steer : SteeringMode::Queue);
-})->with(['the same person' => true, 'another person' => false]);
-
-it('plays it to the end: the person answers twice while a turn of somebody else runs, and one turn follows in their name', function () {
-    $card = ($this->card)();
-    $running = startRecapTurn($this->thread, recapAsk($this->thread, $this->jonas, 'Explain the board'));
-    $before = ($this->turnCount)();
+it('reaches the running turn of the same person and waits in nobody\'s name behind the turn of another', function (string $runs, string $asks, SteeringMode $mode, ?string $author) {
+    ($this->turnOf)($this->jonas);
+    ($this->turnOf)($this->{$runs}, TurnState::Running);
+    $card = ($this->card)($this->{$asks});
 
     ($this->answer)($card, $this->priya);
     ($this->answer)($card, $this->priya);
-    expect(($this->turnCount)())->toBe($before);
 
-    finishRecapTurn($this->thread, $running, 'Explained it.');
+    expect(($this->turnCount)())->toBe(2)
+        ->and(($this->waiting)())->mode->toBe($mode)->author_user_id->toBe($author === null ? null : $this->{$author}->id);
 
-    $next = TaskRun::query()->where('thread_id', $this->thread->id)->latest('id')->first();
-    expect(($this->turnCount)())->toBe($before + 1)
-        ->and($next->driver_user_id)->toBe($this->priya->id)
-        ->and($next->prompt)->toContain('The connection Metabase is ready. Go on with the work.');
-});
+    if ($mode === SteeringMode::Queue) {
+        ($this->latestTurn)()->forceFill(['turn_state' => TurnState::Completed])->save();
+        $this->thread->refresh()->forceFill(['runner_state' => RunnerState::Idle, 'lock_holder' => ThreadLockHolder::None, 'lock_turn_id' => null])->save();
+        app(QueuedMessageRunner::class)->startNext($this->thread);
 
-it('runs in nobody\'s name when the person of the card lost access or the card has no person', function (string $case) {
-    $card = ($this->card)('sensitive', $this->jonas);
+        expect(($this->turnCount)())->toBe(3)
+            ->and(($this->latestTurn)()->driver_user_id)->toBe($author === null ? null : $this->{$author}->id);
+    }
+})->with([
+    'the same person' => ['priya', 'priya', SteeringMode::Steer, 'priya'],
+    'the one who pressed, behind another' => ['jonas', 'priya', SteeringMode::Queue, 'priya'],
+    'an asker who did not press, behind another' => ['priya', 'jonas', SteeringMode::Queue, null],
+]);
 
-    if ($case === 'no connection') {
+it('runs in nobody\'s name when the card lends no account, and keeps the name of an asker who presses', function (string $case, bool $isPriya) {
+    ($this->turnOf)($this->jonas);
+    $card = ($this->card)($case === 'no person' ? null : ($isPriya ? $this->priya : $this->jonas));
+
+    if ($case === 'no access') {
         $this->connection->update(['access' => ConnectionAccess::Chosen]);
         $this->connection->users()->attach($this->priya->id);
-    } else {
-        $card->forceFill(['user_id' => null])->save();
+    }
+
+    if ($case === 'somebody else wrote since') {
+        ($this->turnOf)($this->priya);
     }
 
     ($this->answer)($card, $this->priya);
 
-    $turn = TaskRun::query()->where('thread_id', $this->thread->id)->latest('id')->first();
-    expect($turn->prompt)->toContain('The connection Metabase is ready.')->and($turn->driver_user_id)->toBeNull();
-})->with(['no connection', 'no person']);
+    expect(($this->latestTurn)())->prompt->toContain('The connection Metabase is ready.')
+        ->driver_user_id->toBe($isPriya ? $this->priya->id : null);
+})->with([
+    'lost access' => ['no access', false],
+    'a card without a person' => ['no person', false],
+    'somebody else wrote since' => ['somebody else wrote since', false],
+    'the asker presses after a turn of another' => ['asker presses', true],
+]);
 
 it('asks again whose name the waiting text carries when its turn starts', function (bool $doesSomebodyElseWrite) {
-    finishRecapTurn($this->thread, recapAsk($this->thread, $this->jonas, 'Read the report'), 'I need the connection.');
+    ($this->turnOf)($this->jonas);
     $this->thread->forceFill(['queue_paused_reason' => QueuePauseReason::Stopped])->save();
 
-    ($this->answer)(($this->card)('sensitive', $this->jonas), $this->priya);
-    expect(PendingSteeringMessage::query()->where('source', 'stack')->sole()->author_user_id)->toBe($this->jonas->id);
+    ($this->answer)(($this->card)($this->jonas), $this->priya);
+    expect(($this->waiting)()->author_user_id)->toBe($this->jonas->id);
 
     if ($doesSomebodyElseWrite) {
-        finishRecapTurn($this->thread, recapAsk($this->thread, $this->priya, 'Delete the old rows'), 'Done.');
+        ($this->turnOf)($this->priya);
     }
 
     $this->thread->refresh()->forceFill(['queue_paused_reason' => null])->save();
     $turn = app(QueuedMessageRunner::class)->startNext($this->thread);
+    $expected = $doesSomebodyElseWrite ? null : $this->jonas->id;
 
     expect($turn->prompt)->toContain('The connection Metabase is ready.')
-        ->and($turn->driver_user_id)->toBe($doesSomebodyElseWrite ? null : $this->jonas->id)
-        ->and(app(ActiveRequester::class)->for($this->thread->refresh())?->id)->toBe($doesSomebodyElseWrite ? null : $this->jonas->id);
+        ->and($turn->driver_user_id)->toBe($expected)
+        ->and(app(ActiveRequester::class)->for($this->thread->refresh())?->id)->toBe($expected);
 })->with(['nobody else wrote' => false, 'somebody else wrote' => true]);
 
-it('waits in nobody\'s name behind the running turn of somebody else', function () {
-    finishRecapTurn($this->thread, recapAsk($this->thread, $this->jonas, 'Read the report'), 'I need the connection.');
-    startRecapTurn($this->thread, recapAsk($this->thread, $this->priya, 'Delete the old rows'));
-
-    ($this->answer)(($this->card)('sensitive', $this->jonas), $this->priya);
-
-    expect(PendingSteeringMessage::query()->where('source', 'stack')->sole())->author_user_id->toBeNull()->mode->toBe(SteeringMode::Queue);
-});
-
-it('runs in nobody\'s name after a finished turn of somebody else', function () {
-    finishRecapTurn($this->thread, recapAsk($this->thread, $this->jonas, 'Read the report'), 'I need the connection.');
-    $card = ($this->card)('sensitive', $this->jonas);
-    finishRecapTurn($this->thread, recapAsk($this->thread, $this->priya, 'Delete the old rows'), 'Done.');
-
-    ($this->answer)($card, $this->priya);
-
-    $turn = TaskRun::query()->where('thread_id', $this->thread->id)->latest('id')->first();
-    expect($turn->prompt)->toContain('The connection Metabase is ready.')->and($turn->driver_user_id)->toBeNull();
-});
-
-it('keeps the name of the person who asked and signs in, also after a turn of somebody else', function () {
-    finishRecapTurn($this->thread, recapAsk($this->thread, $this->jonas, 'Explain the board'), 'Done.');
-
-    ($this->answer)(($this->card)(), $this->priya);
-
-    expect(TaskRun::query()->where('thread_id', $this->thread->id)->latest('id')->first()->driver_user_id)->toBe($this->priya->id);
-});
-
-it('does not go on with the request of another person when somebody signs in with their own account', function () {
-    resolveHostsPublicly();
-    $connection = Connection::factory()->personal()->create(['auth' => ConnectionAuth::Oauth, 'name' => 'Metabase', 'slug' => 'metabase-oauth']);
-    $card = ThreadConnectionRequest::factory()->create(['thread_id' => $this->thread->id, 'connection_id' => $connection->id, 'user_id' => $this->jonas->id, 'kind' => 'sign_in', 'state' => 'open']);
-    $oauth = Mockery::mock(ConnectionOAuth::class);
-    $oauth->shouldReceive('finish')->once()->andReturn(['token' => new TokenSet('access-1111', 'refresh-1111', time() + 3600, clientId: 'client-9', clientSecret: 'secret-9'), 'returnTo' => '/threads/' . $this->thread->public_id]);
-    app()->instance(ConnectionOAuth::class, $oauth);
-    fakeMcpServer();
-    $before = ($this->turnCount)();
-
-    $this->actingAs($this->priya)->withSession(['connections.sign-in' => ['connection' => $connection->id, 'user' => $this->priya->id]])->get(route('connections.callback'))->assertRedirect();
-
-    expect($card->fresh()->state)->toBe('open')->and(($this->turnCount)())->toBe($before);
-});
-
-it('starts one turn when the card is answered twice', function () {
-    $card = ($this->card)();
-    $before = ($this->turnCount)();
-
-    ($this->answer)($card, $this->priya);
-    TaskRun::query()->where('thread_id', $this->thread->id)->latest('id')->first()->forceFill(['turn_state' => 'completed'])->save();
-    ($this->answer)($card, $this->priya);
-
-    expect(($this->turnCount)())->toBe($before + 1);
-});
-
-it('goes on after a sign-in for the person who signed in', function () {
-    resolveHostsPublicly();
-    $connection = Connection::factory()->personal()->create(['auth' => ConnectionAuth::Oauth, 'name' => 'Metabase', 'slug' => 'metabase-oauth']);
-    $card = ThreadConnectionRequest::factory()->create(['thread_id' => $this->thread->id, 'connection_id' => $connection->id, 'user_id' => $this->priya->id, 'kind' => 'sign_in', 'state' => 'open']);
-    $oauth = Mockery::mock(ConnectionOAuth::class);
-    $oauth->shouldReceive('finish')->once()->andReturn(['token' => new TokenSet('access-1111', 'refresh-1111', time() + 3600, clientId: 'client-9', clientSecret: 'secret-9'), 'returnTo' => '/threads/' . $this->thread->public_id]);
-    app()->instance(ConnectionOAuth::class, $oauth);
-    fakeMcpServer();
-    $before = ($this->turnCount)();
-
-    $this->actingAs($this->priya)->withSession(['connections.sign-in' => ['connection' => $connection->id, 'user' => $this->priya->id]])->get(route('connections.callback'))->assertRedirect();
-
-    $turn = TaskRun::query()->where('thread_id', $this->thread->id)->latest('id')->first();
-    expect($card->fresh()->state)->toBe('done')->and(($this->turnCount)())->toBe($before + 1)
-        ->and($turn->driver_user_id)->toBe($this->priya->id)->and($turn->prompt)->toContain('The connection Metabase is ready.');
-});
-
-it('starts nothing when another sign-in closed the card at the same moment', function () {
-    resolveHostsPublicly();
-    $connection = Connection::factory()->personal()->create(['auth' => ConnectionAuth::Oauth, 'name' => 'Metabase', 'slug' => 'metabase-oauth']);
-    ThreadConnectionRequest::factory()->create(['thread_id' => $this->thread->id, 'connection_id' => $connection->id, 'user_id' => $this->priya->id, 'kind' => 'sign_in', 'state' => 'open']);
-    $oauth = Mockery::mock(ConnectionOAuth::class);
-    $oauth->shouldReceive('finish')->once()->andReturn(['token' => new TokenSet('access-1111', 'refresh-1111', time() + 3600, clientId: 'client-9', clientSecret: 'secret-9'), 'returnTo' => null]);
-    app()->instance(ConnectionOAuth::class, $oauth);
-    fakeMcpServer();
-    $before = ($this->turnCount)();
-    ThreadConnectionRequest::retrieved(fn (ThreadConnectionRequest $card) => ThreadConnectionRequest::query()->whereKey($card->id)->update(['state' => 'done']));
-
-    $this->actingAs($this->priya)->withSession(['connections.sign-in' => ['connection' => $connection->id, 'user' => $this->priya->id]])->get(route('connections.callback'))->assertRedirect();
-
-    expect(($this->turnCount)())->toBe($before);
-});
-
-it('goes on with the request of another person when an admin signs in to the shared account', function () {
+it('goes on after a sign-in only for the cards that the sign-in closes', function (string $account, string $signsIn, string $cardState, ?string $driver) {
     resolveHostsPublicly();
     $admin = User::factory()->admin()->create();
-    $connection = Connection::factory()->create(['auth' => ConnectionAuth::Oauth, 'name' => 'Metabase', 'slug' => 'metabase-shared']);
-    $card = ThreadConnectionRequest::factory()->create(['thread_id' => $this->thread->id, 'connection_id' => $connection->id, 'user_id' => $this->priya->id, 'kind' => 'sign_in', 'state' => 'open']);
+    ($this->turnOf)($this->priya);
+    $this->connection = Connection::factory()->create(['auth' => ConnectionAuth::Oauth, 'name' => 'Metabase', 'slug' => 'metabase-oauth', 'account_mode' => $account === 'shared' ? 'shared' : 'personal']);
+    $card = ($this->card)($this->priya, ['kind' => 'sign_in']);
+    $signer = $signsIn === 'admin' ? $admin : $this->{$signsIn};
     $oauth = Mockery::mock(ConnectionOAuth::class);
-    $oauth->shouldReceive('finish')->once()->andReturn(['token' => new TokenSet('access-1111', 'refresh-1111', time() + 3600, clientId: 'client-9', clientSecret: 'secret-9'), 'returnTo' => null]);
+    $oauth->shouldReceive('finish')->once()->andReturn(['token' => new TokenSet('access-1111', null, null), 'returnTo' => null]);
     app()->instance(ConnectionOAuth::class, $oauth);
-    fakeMcpServer();
-    $before = ($this->turnCount)();
+    fakeMcpServer(urls: 'mcp.example.com/*');
 
-    $this->actingAs($admin)->withSession(['connections.sign-in' => ['connection' => $connection->id, 'user' => $admin->id]])->get(route('connections.callback'))->assertRedirect();
+    if ($account === 'closed at the same moment') {
+        ThreadConnectionRequest::retrieved(fn (ThreadConnectionRequest $read) => ThreadConnectionRequest::query()->whereKey($read->id)->update(['state' => 'done']));
+    }
 
-    expect($card->fresh()->state)->toBe('done')->and(($this->turnCount)())->toBe($before + 1)
-        ->and(TaskRun::query()->where('thread_id', $this->thread->id)->latest('id')->first()->driver_user_id)->toBe($this->priya->id);
-});
+    $this->actingAs($signer)->withSession(['connections.sign-in' => ['connection' => $this->connection->id, 'user' => $signer->id]])->get(route('connections.callback'))->assertRedirect();
+
+    expect(($this->turnCount)())->toBe($driver === null ? 1 : 2)
+        ->and($card->fresh()->state)->toBe($cardState);
+
+    if ($driver !== null) {
+        expect(($this->latestTurn)())->driver_user_id->toBe($this->{$driver}->id)->prompt->toContain('The connection Metabase is ready.');
+    }
+})->with([
+    'the own account of the asker' => ['personal', 'priya', 'done', 'priya'],
+    'another person with their own account' => ['personal', 'jonas', 'open', null],
+    'an admin with the shared account' => ['shared', 'admin', 'done', 'priya'],
+    'a card that another sign-in closed' => ['closed at the same moment', 'priya', 'done', null],
+]);

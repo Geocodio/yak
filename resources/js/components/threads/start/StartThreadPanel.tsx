@@ -10,8 +10,9 @@ import { RepositoryAccessCard } from '@/components/repositoryAccess/RepositoryAc
 import { useRepositoryAccess } from '@/repositoryAccess/useRepositoryAccess';
 import { edit as editRepository } from '@/routes/repos';
 import { repositorySetup } from '@/routes/threads';
+import type { PickedTicket } from '@/types/linear';
 import type { SharedProps } from '@/types/shared';
-import type { NewThreadPageData, RepositorySetupState } from '@/types/threads';
+import type { IdeaStart, NewThreadPageData, RepositorySetupState } from '@/types/threads';
 import { NO_REPOSITORY } from './RepositoryPicker';
 import type { StartMode } from './startDraft';
 import { StartThreadForm } from './StartThreadForm';
@@ -31,6 +32,9 @@ type Props = Omit<NewThreadPageData, 'emailToYakAddress'> & {
     example?: StartExample;
     /** A pull request picked outside the composer, which the thread continues. */
     startWork?: StartWork;
+    /** The Linear ticket the thread starts from, picked outside the composer. */
+    pickedTicket?: PickedTicket | null;
+    onTicketDrop?: () => void;
     /** Text the description starts with. */
     initialDescription?: string;
     /** The mode the composer opens with; it wins over the saved draft's mode. */
@@ -39,6 +43,8 @@ type Props = Omit<NewThreadPageData, 'emailToYakAddress'> & {
     initialPullRequest?: { repo: string; number: number };
     /** The repository the composer opened for; it wins over the saved draft's repository. */
     initialRepository?: string;
+    /** The description is the text of this idea. */
+    idea?: IdeaStart;
 };
 
 type SetupSnapshot = { status: RepositorySetupState; step: string | null; failure: string | null };

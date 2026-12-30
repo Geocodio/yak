@@ -20,6 +20,7 @@ use App\Exceptions\SettingsBaselineUnavailable;
 use App\Exceptions\ThreadActionRefused;
 use App\Jobs\AfterTurn\FinishStoppedRecordingJob;
 use App\Jobs\Threads\PrepareThreadTurnJob;
+use App\Jobs\Threads\ResumeWaitingTurnJob;
 use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
 use App\Models\StepHold;
@@ -60,6 +61,7 @@ use Closure;
 use Illuminate\Bus\UniqueLock;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Cache;
@@ -72,6 +74,8 @@ use Throwable;
  */
 class ThreadTurns
 {
+    public const string STANDING_INSTRUCTIONS_START = '<yak-standing-instructions>';
+
     public const STEP_SANDBOX = 'Waking the sandbox';
 
     public const STEP_TURN = 'Starting the turn';
@@ -158,7 +162,7 @@ class ThreadTurns
 
     /**
      * A thread that is blocked on its account keeps the new turn pending and
-     * the caller reads blocked_reason; a thread never moves to another account.
+     * the caller reads blocked_reason; a thread moves to another account only when a person switches it.
      *
      * $intent names a request the dashboard made for the person, such as add_preview_manifest.
      * $shownText is what the timeline shows as the person's message when it differs from $prompt.
@@ -177,9 +181,9 @@ class ThreadTurns
      * @throws ThreadNotOwnedByYak when a device owns the thread or a teleport is open
      * @throws ThreadActionRefused when the repo became public and the thread had private access
      */
-    public function start(YakTask $task, string $prompt, ?User $driver, ?string $model, ?TaskRunKind $kind = null, ?string $shownText = null, ?string $intent = null, ?Closure $storeAttachments = null, ?string $sendKey = null, bool $answersQuestion = false, ?string $effort = null, ?array $answeredQuestions = null, ?TurnSpeaker $speaker = null, ?array $noteSet = null, bool $queuesAdvance = false, ?string $answerUuid = null): TaskRun
+    public function start(YakTask $task, string $prompt, ?User $driver, ?string $model, ?TaskRunKind $kind = null, ?string $shownText = null, ?string $intent = null, ?Closure $storeAttachments = null, ?string $sendKey = null, bool $answersQuestion = false, ?string $effort = null, ?array $answeredQuestions = null, ?TurnSpeaker $speaker = null, ?array $noteSet = null, bool $queuesAdvance = false, ?string $answerUuid = null, ?User $takesCommentsOnlyOf = null): TaskRun
     {
-        return $this->begin($task, $prompt, $driver, $speaker ?? ($driver === null ? TurnSpeaker::nobody() : TurnSpeaker::person($driver)), $model, $kind, $shownText, $intent, $storeAttachments, $sendKey, $answersQuestion, $effort, $answeredQuestions, null, $noteSet, $queuesAdvance, $answerUuid);
+        return $this->begin($task, $prompt, $driver, $speaker ?? ($driver === null ? TurnSpeaker::nobody() : TurnSpeaker::person($driver)), $model, $kind, $shownText, $intent, $storeAttachments, $sendKey, $answersQuestion, $effort, $answeredQuestions, null, $noteSet, $queuesAdvance, $answerUuid, $takesCommentsOnlyOf);
     }
 
     /**
@@ -201,12 +205,12 @@ class ThreadTurns
      * @param  array<string, mixed>|null  $answeredQuestions
      * @param  array{notes: list<array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'shared_file', artifactId: string, fileName: string, version: int, selector: string, tag: string, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'app', path: string, selector: string, tag: string, quote: string, body: string, elementPath: ?string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'api_response', responseId: string, requestName: string, method: string, path: string, status: ?int, body: string}>}|null  $noteSet
      */
-    private function begin(YakTask $task, string $prompt, ?User $driver, TurnSpeaker $speaker, ?string $model, ?TaskRunKind $kind, ?string $shownText, ?string $intent, ?Closure $storeAttachments, ?string $sendKey, bool $answersQuestion, ?string $effort, ?array $answeredQuestions, ?int $requestId, ?array $noteSet = null, bool $queuesAdvance = false, ?string $answerUuid = null): TaskRun
+    private function begin(YakTask $task, string $prompt, ?User $driver, TurnSpeaker $speaker, ?string $model, ?TaskRunKind $kind, ?string $shownText, ?string $intent, ?Closure $storeAttachments, ?string $sendKey, bool $answersQuestion, ?string $effort, ?array $answeredQuestions, ?int $requestId, ?array $noteSet = null, bool $queuesAdvance = false, ?string $answerUuid = null, ?User $takesCommentsOnlyOf = null): TaskRun
     {
         /** @var array{0: Thread, 1: string, 2: int|null}|null $lostAnswer */
         $lostAnswer = null;
 
-        $begin = function () use ($task, $prompt, $driver, $speaker, $model, $kind, $shownText, $intent, $storeAttachments, $sendKey, $answersQuestion, $effort, $answeredQuestions, $requestId, $noteSet, $answerUuid, &$lostAnswer): array {
+        $begin = function () use ($task, $prompt, $driver, $speaker, $model, $kind, $shownText, $intent, $storeAttachments, $sendKey, $answersQuestion, $effort, $answeredQuestions, $requestId, $noteSet, $answerUuid, $takesCommentsOnlyOf, &$lostAnswer): array {
             $thread = Thread::query()->lockForUpdate()->findOrFail($task->thread_id);
             app(ThreadOwnership::class)->assertYakMayRunTurns($thread);
 
@@ -306,6 +310,11 @@ class ThreadTurns
 
             $comments = $isNarrowingOnly ? new Collection : $this->commentsFor($thread, $text, $prompt === '' ? (string) $request?->text : $prompt);
 
+            // The other comments wait for the next turn.
+            if ($takesCommentsOnlyOf !== null) {
+                $comments = $comments->where('author_user_id', $takesCommentsOnlyOf->id)->values();
+            }
+
             if ($comments->isNotEmpty()) {
                 $text = app(ThreadComments::class)->block($comments) . "\n\n" . $text;
             }
@@ -354,6 +363,7 @@ class ThreadTurns
                 'effort' => $thread->effort,
                 'prompt_uuid' => $uuid,
                 'prompt' => $text,
+                'yak_notes' => $drained->where('source', 'system')->pluck('text')->values()->all() ?: null,
                 'turn_state' => TurnState::Pending,
                 'started_at' => now(),
             ]);
@@ -469,7 +479,7 @@ class ThreadTurns
      */
     private function standingInstructionsBlock(Thread $thread, YakTask $task): string
     {
-        return "<yak-standing-instructions>\nThese are Yak's standing instructions for this thread. They take precedence over earlier instructions from the computer session, except that only the system prompt of this session decides whether a default branch or a tag may be pushed directly.\n\n"
+        return self::STANDING_INSTRUCTIONS_START . "\nThese are Yak's standing instructions for this thread. They take precedence over earlier instructions from the computer session, except that only the system prompt of this session decides whether a default branch or a tag may be pushed directly.\n\n"
             . YakPromptBuilder::threadSystemPrompt($task, clone $thread, [])
             . "\n</yak-standing-instructions>\n\n";
     }
@@ -521,8 +531,11 @@ class ThreadTurns
         // others starts again, resuming its session. Nothing runs on the thread between turns, and the agents of the old
         // runner are failed the way a lost runner's are.
         // A live runner holds the old session, so a thread that must start a new one never reuses it. One that has
-        // not said that it holds steps and checks the settings (an older version of the runner) ends too.
-        if ($thread->runner_state !== RunnerState::None && ($thread->fresh_session_pending || $thread->runner_holds_generation !== $thread->runner_generation) && self::runningTurn($thread) === null) {
+        // not said that it holds steps and checks the settings (an older version of the runner) ends too, and so does one
+        // that works with the account the thread had before a switch.
+        $hasOtherAccount = $thread->runner_claude_account_id !== null && $thread->runner_claude_account_id !== $run->claude_account_id;
+
+        if ($thread->runner_state !== RunnerState::None && ($hasOtherAccount || $thread->fresh_session_pending || $thread->runner_holds_generation !== $thread->runner_generation) && self::runningTurn($thread) === null) {
             $this->commands->kill($thread);
             $thread->forceFill(['runner_state' => RunnerState::None]);
         }
@@ -631,57 +644,74 @@ class ThreadTurns
     }
 
     /**
-     * Retries the account slot and sandbox wake for turns that could not start,
-     * oldest first. A pending turn counts once its thread is unblocked and
-     * start() has had ten seconds to advance it. A failing turn does not hold
-     * up the others.
+     * Queues another try for every turn that could not start, oldest first. Each turn has its own job, so a slow
+     * sandbox holds up neither the caller nor the other turns.
      */
     public function resumeWaiting(): void
     {
-        foreach ([TurnState::Pending, TurnState::WaitingForAccount, TurnState::WaitingForSandbox] as $state) {
-            TaskRun::query()
-                ->whereNotNull('thread_id')
-                ->where('turn_state', $state)
-                ->when($state === TurnState::Pending, fn ($query) => $query
+        $this->resumableTurns()->oldest('id')->pluck('id')->each(fn (int $runId) => ResumeWaitingTurnJob::dispatch($runId));
+    }
+
+    /**
+     * The turns that wait on open threads or on none. A pending turn counts once its thread is unblocked and start()
+     * has had ten seconds to advance it.
+     *
+     * @return Builder<TaskRun>
+     */
+    private function resumableTurns(): Builder
+    {
+        return TaskRun::query()
+            ->whereNotNull('thread_id')
+            ->whereNotIn('thread_id', Thread::query()->withoutGlobalScopes()->where('status', '!=', ThreadStatus::Open)->select('id'))
+            ->where(fn (Builder $waiting) => $waiting
+                ->whereIn('turn_state', [TurnState::WaitingForAccount, TurnState::WaitingForSandbox])
+                ->orWhere(fn (Builder $pending) => $pending
+                    ->where('turn_state', TurnState::Pending)
                     ->where('started_at', '<=', now()->subSeconds(10))
-                    ->whereIn('thread_id', Thread::query()->withoutGlobalScopes()->unblocked()->select('id')))
-                ->oldest('id')
-                ->get()
-                ->each(function (TaskRun $waiting): void {
-                    $thread = Thread::query()->withoutGlobalScopes()->find($waiting->thread_id);
+                    ->whereIn('thread_id', Thread::query()->withoutGlobalScopes()->unblocked()->select('id'))));
+    }
 
-                    if ($thread === null) {
-                        $this->failWaiter($waiting);
+    /**
+     * Retries the account slot and sandbox wake of one waiting turn, and fails the turn after its last try. The turn
+     * is read again: it can have ended, or its thread can be blocked, since it was queued.
+     */
+    public function resume(int $runId): void
+    {
+        $waiting = $this->resumableTurns()->find($runId);
 
-                        return;
-                    }
+        if ($waiting === null) {
+            return;
+        }
 
-                    if ($thread->status !== ThreadStatus::Open) {
-                        return;
-                    }
+        $thread = Thread::query()->withoutGlobalScopes()->find($waiting->thread_id);
 
-                    $failureKey = "thread-turns:advance-failures:{$waiting->id}";
+        if ($thread === null) {
+            $this->failWaiter($waiting);
 
-                    try {
-                        $this->advance($thread, $waiting, ClaudeAccount::query()->findOrFail($waiting->claude_account_id));
+            return;
+        }
 
-                        Cache::forget($failureKey);
-                    } catch (Throwable $exception) {
-                        report($exception);
+        $failureKey = "thread-turns:advance-failures:{$waiting->id}";
 
-                        Cache::add($failureKey, 0, now()->addDay());
+        try {
+            // The failures count on while another worker tries, or a sandbox that fails slowly would be tried forever.
+            if ($this->advance($thread, $waiting, ClaudeAccount::query()->findOrFail($waiting->claude_account_id))) {
+                Cache::forget($failureKey);
+            }
+        } catch (Throwable $exception) {
+            report($exception);
 
-                        if ($exception instanceof ModelNotFoundException || Cache::increment($failureKey) >= self::MAX_ADVANCE_FAILURES) {
-                            if ($exception instanceof SettingsBaselineUnavailable) {
-                                // The turn never ran: the settings it would be judged by could not be read from GitHub.
-                                rescue(fn () => app(ThreadEventPublisher::class)->append($thread->id, 'auto_mode.off', ['cause' => 'the settings could not be read from GitHub', 'setting' => null, 'blocked' => true]));
-                            }
+            Cache::add($failureKey, 0, now()->addDay());
 
-                            $this->failWaiter($waiting);
-                            Cache::forget($failureKey);
-                        }
-                    }
-                });
+            if ($exception instanceof ModelNotFoundException || Cache::increment($failureKey) >= self::MAX_ADVANCE_FAILURES) {
+                if ($exception instanceof SettingsBaselineUnavailable) {
+                    // The turn never ran: the settings it would be judged by could not be read from GitHub.
+                    rescue(fn () => app(ThreadEventPublisher::class)->append($thread->id, 'auto_mode.off', ['cause' => 'the settings could not be read from GitHub', 'setting' => null, 'blocked' => true]));
+                }
+
+                $this->failWaiter($waiting);
+                Cache::forget($failureKey);
+            }
         }
     }
 
@@ -1123,14 +1153,14 @@ class ThreadTurns
     /**
      * Moves a turn on that has not started. Waking a sandbox can take minutes, so this runs in no transaction: no row
      * stays locked meanwhile, and other workers see the place that the sandbox takes. The lock keeps a second worker
-     * off the same turn.
+     * off the same turn. False when another worker holds it, so nothing was tried.
      */
-    private function advance(Thread $thread, TaskRun $run, ClaudeAccount $account): void
+    private function advance(Thread $thread, TaskRun $run, ClaudeAccount $account): bool
     {
         $lock = Cache::lock("thread-turns:advance:{$run->id}", self::ADVANCE_LOCK_SECONDS);
 
         if (! $lock->get()) {
-            return;
+            return false;
         }
 
         try {
@@ -1143,6 +1173,8 @@ class ThreadTurns
                 $this->advanceLocked($thread->refresh(), $run, $account);
                 $this->joinWaitingMessages($run);
             }
+
+            return true;
         } catch (Throwable $exception) {
             // The next try takes a slot again. Only a turn that waits for its sandbox keeps the one it has.
             if ($run->refresh()->account_slot_held_at !== null && $run->getAttribute('turn_state') !== TurnState::WaitingForSandbox) {

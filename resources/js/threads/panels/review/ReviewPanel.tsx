@@ -2,6 +2,7 @@ import { router } from '@inertiajs/react';
 import { Button, Skeleton, cn } from '@geocodio/console-ui';
 import { Lock } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { isConversationOpen } from '@/commandPalette/ShortcutListener';
 import { usePullRequestFlow } from '@/components/threads/header/merge/PullRequestFlow';
 import { useElementWidth } from '@/lib/useElementWidth';
 import { resumeDeep as resumeDeepRoute } from '@/routes/threads/reviews';
@@ -12,7 +13,7 @@ import { ErrorLine, Sentence, StatusMark } from './ReviewParts';
 import { ReviewQuestion } from './ReviewQuestion';
 import { AssignReviewer } from './AssignReviewer';
 import { ReviewWaitTip } from './ReviewWaitTip';
-import { FailedChecks, KeepFixingButton, STATUS_DOT, STATUS_SURFACE, STATUS_TEXT, StatusButton, StatusIcon, statusWords } from './ReviewStatusParts';
+import { FailedChecks, FixAnywayButton, KeepFixingButton, STATUS_DOT, STATUS_SURFACE, STATUS_TEXT, StatusButton, StatusIcon, statusWords } from './ReviewStatusParts';
 import { CompareView, RoundView } from './ReviewViews';
 import { useReviewCodeActions } from './reviewFocus';
 import { focusOf, groupsOf, itemOf, itemView, nameOf, shownSteps, viewsOf, type Mark, type ReviewView } from './reviewTab';
@@ -27,7 +28,7 @@ const QUIET = 'inline-flex h-8 cursor-pointer items-center rounded-control px-3 
 /** The tab before the page has the reviews: the real layout in placeholders. */
 function LoadingTab() {
     return (
-        <section className="flex min-h-0 flex-1 flex-col bg-app" aria-label="Review" aria-busy="true" data-testid="review-tab-loading">
+        <section className="flex min-h-0 flex-1 flex-col bg-app" aria-label="Feedback" aria-busy="true" data-testid="review-tab-loading">
             <div className="flex items-center gap-3.5 border-b border-hair bg-panel-2 px-5 py-4">
                 <Skeleton className="size-10 rounded-[12px]" />
                 <div className="grid gap-2">
@@ -77,7 +78,7 @@ function QuietActions({ threadId, view, onRefusal }: { threadId: string; view: R
         <>
             {status.key === 'unreviewed_commits' && codeActions !== null && <button type="button" onClick={() => codeActions.openRange({ number, repo })} className={QUIET} data-testid="review-view-changes">View changes</button>}
             {status.key === 'failed' && <a href={review.runLogUrl} className={QUIET} data-testid="review-view-log">View log</a>}
-            {(status.key === 'off' || status.key === 'skipped') && review.settingsUrl !== null && <a href={review.settingsUrl} className={QUIET} data-testid="review-settings">Review settings</a>}
+            {(status.key === 'off' || status.key === 'skipped') && review.settingsUrl !== null && <a href={review.settingsUrl} className={QUIET} data-testid="review-settings">Check settings</a>}
             {status.key === 'deep_waiting' && review.canResumeDeep && (
                 <Button
                     variant="secondary"
@@ -105,7 +106,7 @@ function QuietActions({ threadId, view, onRefusal }: { threadId: string; view: R
                     className={QUIET}
                     data-testid="review-again"
                 >
-                    {loop.isPending ? 'Starting…' : 'Review again'}
+                    {loop.isPending ? 'Starting…' : 'Check again'}
                 </button>
             )}
         </>
@@ -139,6 +140,7 @@ function Hero({ threadId, view, canAct, canDrive, isQuestionShown, onSelect }: {
                 <div className="ml-auto flex flex-wrap items-center justify-end gap-1 empty:hidden @max-[640px]:[&>*]:flex-1 @max-[640px]:[&>*]:justify-center">
                     <QuietActions threadId={threadId} view={view} onRefusal={setRefusal} />
                     <KeepFixingButton threadId={threadId} view={view} variant="secondary" onRefusal={setRefusal} testId="review-status-keep-fixing" className="max-sm:h-11" />
+                    <FixAnywayButton view={view} testId="review-status-fix-anyway" className="max-sm:h-11" />
                     {!isQuestionShown && <StatusButton threadId={threadId} view={view} isPrimary={view.status.key !== 'reply'} onSelect={onSelect} onRefusal={setRefusal} testId="review-status-action" className="max-sm:h-11" />}
                 </div>
             )}
@@ -169,20 +171,20 @@ function yakVoice({ status }: ReviewView): Voice {
     const isDone = key === 'ready' || key === 'reviewed';
     const words = (() => {
         switch (key) {
-            case 'reviewing': return 'Reviewing';
+            case 'reviewing': return 'Checking';
             case 'fixing': return 'Fixing';
             case 'resolving': return 'Fixing the conflict';
             case 'checking': return 'Checking the fixes';
-            case 'deep_waiting': return 'Deep review waits';
+            case 'deep_waiting': return 'Deep check waits';
             case 'paused': return 'Paused';
             case 'failed': return 'Failed';
             case 'needs_you':
             case 'reply': return [counts.questions > 0 ? `${counts.questions} ${counts.questions === 1 ? 'question' : 'questions'}` : null, counts.stuck > 0 ? `${counts.stuck} not fixed` : null].filter(Boolean).join(', ') || `${counts.replies} ${counts.replies === 1 ? 'reply' : 'replies'} ready`;
             case 'blocked': return `${counts.toFix} to fix`;
             case 'ready':
-            case 'reviewed': return status.blockers.some(({ kind }) => kind === 'findings') ? 'Reviewed' : 'Looks good';
+            case 'reviewed': return status.blockers.some(({ kind }) => kind === 'findings') ? 'Checked' : 'Looks good';
             case 'unreviewed_commits': return 'New commits';
-            default: return 'Not reviewed';
+            default: return 'Not checked yet';
         }
     })();
 
@@ -190,7 +192,7 @@ function yakVoice({ status }: ReviewView): Voice {
 }
 
 function checksVoice({ tab: { checks } }: ReviewView): Voice | null {
-    const voice = { key: 'checks', name: 'Checks' };
+    const voice = { key: 'checks', name: 'CI' };
 
     switch (checks.state) {
         case 'passed': return { ...voice, words: checks.passed > 0 ? `${checks.passed} passed` : 'Passed', mark: 'check', tone: 'good' };
@@ -200,7 +202,7 @@ function checksVoice({ tab: { checks } }: ReviewView): Voice | null {
     }
 }
 
-/** Who has said what on the pull request: Yak, each teammate, and the checks. */
+/** Who has said what on the pull request: Yak, each teammate, and CI. */
 function Voices({ view }: { view: ReviewView }) {
     const voices = [yakVoice(view), ...view.review.teammates.map((teammate) => teammateVoice(teammate, ['fixing', 'checking'].includes(view.status.key))), checksVoice(view)].filter((voice): voice is Voice => voice !== null);
 
@@ -320,7 +322,7 @@ export function ReviewPanel(props: PanelProps) {
             return;
         }
         const onKey = (event: KeyboardEvent) => {
-            if ((event.key !== 'j' && event.key !== 'k') || event.metaKey || event.ctrlKey || event.altKey || (event.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"]') !== null) {
+            if ((event.key !== 'j' && event.key !== 'k') || event.metaKey || event.ctrlKey || event.altKey || (event.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"]') !== null || isConversationOpen()) {
                 return;
             }
             const at = selected === null ? -1 : keys.indexOf(selected);
@@ -367,7 +369,7 @@ export function ReviewPanel(props: PanelProps) {
     }
 
     return (
-        <section ref={ref} className={cn('@container flex min-h-0 min-w-0 flex-1 flex-col bg-app', isStacked && 'overflow-y-auto')} aria-label="Review" data-testid="review-tab" data-status={view.status.key}>
+        <section ref={ref} className={cn('@container flex min-h-0 min-w-0 flex-1 flex-col bg-app', isStacked && 'overflow-y-auto')} aria-label="Feedback" data-testid="review-tab" data-status={view.status.key}>
             {views.length > 1 && <PullRequestSwitcher views={views} current={view} onSelect={setUrl} />}
             <Hero key={view.review.pullRequest.url} threadId={thread.id} view={view} canAct={canAct} canDrive={canDrive} isQuestionShown={isStacked && step !== undefined && !step.isSent} onSelect={select} />
             <Voices view={view} />
@@ -376,7 +378,7 @@ export function ReviewPanel(props: PanelProps) {
             ) : (
                 <div className={cn(isStacked ? 'flex flex-col' : 'grid min-h-0 flex-1 grid-cols-[minmax(230px,42%)_minmax(0,1fr)]', !isStacked && items.length === 0 && 'grid-cols-1')}>
                     {items.length > 0 && (
-                        <nav className={cn('px-2 pt-1.5 pb-4', isStacked ? 'order-2 border-t border-hair' : 'min-h-0 overflow-y-auto border-r border-hair')} aria-label="Review items" data-testid="review-queue">
+                        <nav className={cn('px-2 pt-1.5 pb-4', isStacked ? 'order-2 border-t border-hair' : 'min-h-0 overflow-y-auto border-r border-hair')} aria-label="Feedback items" data-testid="review-queue">
                             {groups.map((group) => (
                                 <section key={group.key} aria-label={group.title} data-testid={`review-group-${group.key}`}>
                                     <h3 className="m-0 mx-2 mt-2.5 mb-1 text-[12.5px] leading-5 font-semibold text-body">

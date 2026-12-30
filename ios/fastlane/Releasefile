@@ -150,7 +150,6 @@ platform :ios do
         )
       end
 
-      release_upload_symbols
       notes = release_notes_text(options[:notes])
 
       release_timed("Uploading and waiting for TestFlight to process the build (at most 30 minutes)") do
@@ -401,23 +400,6 @@ platform :ios do
     range = tag ? "#{tag.shellescape}..HEAD" : "-n 200"
     subjects = `git -C #{IOS_ROOT.shellescape} log --format=%s #{range} -- .`.each_line.map(&:chomp)
     ReleaseSupport.release_notes(subjects, fallback: fallback)
-  end
-
-  # Symbol upload is optional: a failure warns in the job summary and the release continues.
-  def release_upload_symbols
-    token = ENV["SENTRY_AUTH_TOKEN"].to_s
-    dsn = ReleaseSupport.read_config(File.read(File.join(IOS_ROOT, "Config.xcconfig")))["YAK_SENTRY_DSN"].to_s
-    if token.empty? || dsn.empty?
-      UI.message("Skipping the crash symbol upload (no Sentry token or DSN).")
-      return
-    end
-    archive_path = Actions.lane_context[Actions::SharedValues::XCODEBUILD_ARCHIVE]
-    release_timed("Uploading crash symbols") do
-      sh("sentry-cli debug-files upload --org #{ENV["SENTRY_ORG"].to_s.shellescape} --project #{ENV["SENTRY_PROJECT"].to_s.shellescape} #{File.join(archive_path.to_s, "dSYMs").shellescape}", log: false)
-    end
-  rescue StandardError
-    release_append_summary("Warning: the crash symbol upload failed. The build was still uploaded; crash reports from it will not be symbolicated.")
-    UI.important("The crash symbol upload failed; continuing.")
   end
 
   def release_push_tag(tag)

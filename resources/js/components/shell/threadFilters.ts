@@ -17,7 +17,7 @@ export type ThreadFilters = {
 
 export const NO_FILTERS: ThreadFilters = { repos: [], sources: [], starters: [], states: [], pullRequests: [], days: [], isUnread: false };
 
-export const PULL_REQUEST_LABELS: Record<PullRequestKind, string> = { open: 'Open', draft: 'Draft', failing: 'Checks failing', merged: 'Merged', closed: 'Closed', none: 'No pull request' };
+export const PULL_REQUEST_LABELS: Record<PullRequestKind, string> = { open: 'Open', draft: 'Draft', failing: 'CI failing', merged: 'Merged', closed: 'Closed', none: 'No pull request' };
 export const DAY_LABELS: Record<DayKey, string> = { today: 'Today', this_week: 'This week', older: 'Older' };
 
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []);
@@ -69,6 +69,7 @@ export function narrowList(data: ThreadListData, filters: ThreadFilters): Thread
         needsYou: keep(data.needsYou),
         threads: keep(data.threads),
         ...(data.merged && { merged: keep(data.merged) }),
+        ...(data.snoozed && { snoozed: keep(data.snoozed) }),
         ...(data.needsOwner && { needsOwner: keep(data.needsOwner) }),
         ...(data.unthreadedPullRequests && {
             unthreadedPullRequests: { ...data.unthreadedPullRequests, items: hasOthers ? [] : data.unthreadedPullRequests.items.filter((item) => repos.length === 0 || repos.includes(item.repo)) },
@@ -78,7 +79,7 @@ export function narrowList(data: ThreadListData, filters: ThreadFilters): Thread
 
 /** How many rows each value would show, given the other filters. */
 export function pageFacets(data: ThreadListData, filters: ThreadFilters) {
-    const rows = [...new Map([...data.starred, ...data.needsYou, ...data.threads, ...(data.merged ?? []), ...(data.needsOwner ?? [])].map((row) => [row.id, row])).values()];
+    const rows = [...new Map([...data.starred, ...data.needsYou, ...data.threads, ...(data.merged ?? []), ...(data.needsOwner ?? []), ...(data.snoozed ?? [])].map((row) => [row.id, row])).values()];
     const count = (field: keyof ThreadFilters, has: (row: ThreadListRow) => boolean) => rows.filter((row) => fits(row, filters, field) && has(row)).length;
 
     return {

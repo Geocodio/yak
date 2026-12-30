@@ -99,7 +99,7 @@ final class AnalyticsReport
         $finished = $this->tasks()->whereIn('status', [TaskStatus::Success->value, TaskStatus::Failed->value, TaskStatus::Expired->value])->count();
         $failed = $this->tasks()->whereIn('status', [TaskStatus::Failed->value, TaskStatus::Expired->value])->count();
 
-        $totalCost = (float) $this->tasks()->where('mode', '!=', TaskMode::Review->value)->sum('cost_usd');
+        $totalCost = (float) $this->tasks()->whereNotIn('mode', TaskMode::reviewWork())->sum('cost_usd');
 
         $reviewComments = $this->reviewComments();
         $resolved = (clone $reviewComments)->whereNotNull('resolution_status')->count();
@@ -243,10 +243,15 @@ final class AnalyticsReport
             ->orderByDesc('total_ms')
             ->limit($limit)
             ->get();
-        $taskUrls = TaskPageUrl::forVisibleTaskIds($runs->map(fn (TaskRun $run): int => $run->yak_task_id)->all());
+        $taskUrls = TaskPageUrl::forVisibleTaskIds($runs->pluck('yak_task_id')->filter()->all());
+        $rows = [];
 
-        return $runs
-            ->map(fn (TaskRun $run): array => [
+        foreach ($runs as $run) {
+            if ($run->yak_task_id === null) {
+                continue;
+            }
+
+            $rows[] = [
                 'runId' => $run->id,
                 'taskId' => $run->yak_task_id,
                 'taskUrl' => $taskUrls[$run->yak_task_id] ?? route('threads.log'),
@@ -260,8 +265,10 @@ final class AnalyticsReport
                 'numTurns' => (int) $run->num_turns,
                 'costUsd' => (float) $run->cost_usd,
                 'startedAt' => $run->started_at->toIso8601String(),
-            ])
-            ->all();
+            ];
+        }
+
+        return $rows;
     }
 
     /**
@@ -572,11 +579,14 @@ final class AnalyticsReport
     }
 
     /**
+     * The runs of tasks. A question in a person's private conversation has no task and never shows here.
+     *
      * @return Builder<TaskRun>
      */
     private function runs(): Builder
     {
         return TaskRun::query()
+            ->whereNotNull('yak_task_id')
             ->whereBetween('started_at', [$this->start, $this->end])
             ->when($this->repo !== '', fn (Builder $q) => $q->where('repo', $this->repo))
             ->when($this->source !== '', fn (Builder $q) => $q->where('source', $this->source));

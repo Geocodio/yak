@@ -49,15 +49,26 @@
             "activeTaskCount": 0,
             "needsYouCount": 0
         },
-        "operationsPanel": null,
+        "operationsPanel": {
+            "counts": {
+                "repositories": 0,
+                "deployments": 0,
+                "prReviews": 0,
+                "observations": 0
+            },
+            "deploymentsRunning": 0,
+            "prReviewsOpen": 0,
+            "observationsNew": 0,
+            "tuningSuggestions": 0
+        },
         "setup": {
             "hasOwnAccount": false,
             "brokenAccount": null,
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -69,7 +80,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -139,9 +150,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": "yak@yak.example.test",
         "attachmentLimits": {
@@ -149,11 +161,10 @@
             "maxFileBytes": 10485760
         },
         "telemetryBase": "/telemetry-ui",
-        "path": "p/system",
-        "awakeSlots": null
+        "path": "p/dashboard"
     },
-    "url": "/system",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "url": "/system/p/dashboard",
+    "version": "4c7b30e951643f3e47ee1fbcb3c80325",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -167,6 +178,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",
@@ -299,16 +311,8 @@
                     "group": "Infrastructure",
                     "pages": [
                         {
-                            "slug": "hosts",
-                            "label": "Hosts"
-                        },
-                        {
                             "slug": "logs",
                             "label": "Logs"
-                        },
-                        {
-                            "slug": "system",
-                            "label": "System"
                         }
                     ]
                 },
@@ -508,11 +512,6 @@
                     "group": "Frontend",
                     "hidden": false
                 },
-                "hosts": {
-                    "label": "Hosts",
-                    "group": "Infrastructure",
-                    "hidden": false
-                },
                 "host-detail": {
                     "label": "Host",
                     "group": null,
@@ -525,11 +524,6 @@
                 },
                 "logs": {
                     "label": "Logs",
-                    "group": "Infrastructure",
-                    "hidden": false
-                },
-                "system": {
-                    "label": "System",
                     "group": "Infrastructure",
                     "hidden": false
                 },
@@ -562,6 +556,11 @@
                     "label": "Inventory",
                     "group": "Statamic",
                     "hidden": false
+                },
+                "servers": {
+                    "label": "Servers",
+                    "group": null,
+                    "hidden": true
                 }
             },
             "explore": [

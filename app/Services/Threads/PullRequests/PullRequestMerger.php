@@ -7,7 +7,6 @@ use App\Channels\GitHub\GitHubAsPerson;
 use App\Exceptions\GitHubNeedsToken;
 use App\Exceptions\GitHubRequestFailed;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
-use App\Models\ArmedMerge;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -22,7 +21,8 @@ use Illuminate\Support\Sleep;
  * once when GitHub says it is clean (or unstable with only optional checks failing), and otherwise answers with
  * the blockers and the fix for each, never merging. A bypass merge needs the explicit flag and GitHub's word that
  * the person may skip the rules, and is never offered past conflicts or a draft. On a base without required checks a failing check is a blocker of Yak's own (GitHub
- * would merge); `force` merges past exactly that, and past nothing GitHub enforces.
+ * would merge); `force` merges past exactly that, and past nothing GitHub enforces. The row can be unsaved, for a pull
+ * request that no thread holds: nothing is then recorded on it.
  *
  * @phpstan-type Blocker array{kind: 'failing_check'|'conflicts'|'behind'|'missing_approval'|'draft'|'other', label: string, detail: string, fix: 'ask_yak'|'update_branch'|'request_review'|null}
  * @phpstan-type MergeResult array{
@@ -49,10 +49,12 @@ class PullRequestMerger
     /** The labels of the blockers that pass by themselves. */
     public const string STILL_WORKING_OUT = 'GitHub is still working out the merge state';
 
-    public const string CHECKS_RUNNING = 'Required checks are running';
+    public const string CHECKS_RUNNING = 'Required CI is running';
 
     /** How many times the merge state is read while GitHub still answers UNKNOWN. */
     private const STATE_READS = 3;
+
+    private const REFRESH_AFTER_SECONDS = 15;
 
     public function __construct(
         private readonly GitHubAsPerson $github,
@@ -93,6 +95,8 @@ class PullRequestMerger
         }
 
         if ($state['mergeStateStatus'] === 'UNKNOWN') {
+            $this->recordMergeState($row, $state['mergeStateStatus']);
+
             return $this->result($row, 'blocked', ['blockers' => [['kind' => 'other', 'label' => self::STILL_WORKING_OUT, 'detail' => 'Try again in a moment.', 'fix' => null]], 'headSha' => $state['headSha']]);
         }
 
@@ -103,6 +107,8 @@ class PullRequestMerger
             $canMergeAnyway = $this->isOnlyYaksOwnBlocker($state);
 
             if ((! $bypass || ! $canBypass) && ! ($force && $canMergeAnyway)) {
+                $this->recordMergeState($row, $state['mergeStateStatus']);
+
                 return $this->result($row, 'blocked', ['blockers' => $blockers, 'canBypass' => $canBypass, 'canMergeAnyway' => $canMergeAnyway, 'bypassRole' => $canBypass ? $this->bypassRole($state['viewerPermission']) : null, 'headSha' => $state['headSha']]);
             }
         }
@@ -110,13 +116,13 @@ class PullRequestMerger
         $settings = $this->settings->forJob($row->repo);
         $method = $this->method($settings, $user, $requestedMethod);
         // Before the merge: GitHub's webhook about it can queue the close of the thread at once.
-        $row->forceFill(['merge_keeps_open' => $keepsOpen ?? $this->choiceInPlaceOfWaitingMerge($row)])->save();
+        $this->recordChoice($row, $keepsOpen, $user->id);
         $merge = $this->github->merge($user, $repoName, $number, $seenHeadSha, $method);
 
         if (! $merge['ok']) {
             // A 5xx can hide a merge that went through: the webhook then still needs the choice.
             if ($merge['status'] < 500 || $this->isStillOpen($user, $repoName, $number)) {
-                $row->forceFill(['merge_keeps_open' => null])->save();
+                $this->recordChoice($row, null, null);
             }
 
             // GitHub answers 409 when the head commit is no longer the one sent.
@@ -133,23 +139,30 @@ class PullRequestMerger
             $this->outcome->record($row->pull_request_url, true, via: 'yak');
         }
 
-        RefreshPullRequestMergeabilityJob::dispatch($repoName, $number);
+        if ($row->exists) {
+            RefreshPullRequestMergeabilityJob::dispatch($repoName, $number);
+        }
 
         return $this->result($row, 'merged', ['method' => $method, 'branchDeleted' => (bool) ($settings['deletesBranchOnMerge'] ?? false), 'closesThread' => $this->closesThread($row)]);
     }
 
     /**
-     * This merge says nothing about the thread, as one from the desktop app, while another merge of the pull request waits
-     * with a choice. That choice is for a merge on GitHub ({@see ThreadPullRequestSync::recordOutcome()}); here what the agent
-     * says is left decides, so it goes on the row. Null when no such merge waits.
+     * Keeps what GitHub just said about a merge that it stopped, so the page starts from the same facts as the blockers and
+     * sees them clear. The refresh waits a moment: GitHub has only just answered.
      */
-    private function choiceInPlaceOfWaitingMerge(ThreadRepository $row): ?bool
+    private function recordMergeState(ThreadRepository $row, string $status): void
     {
-        if (! ArmedMerge::query()->open()->where('thread_repository_id', $row->id)->whereNotNull('keeps_open')->exists()) {
-            return null;
+        if ($row->exists) {
+            $row->forceFill(['pull_request_mergeable_state' => strtolower($status)])->save();
+            RefreshPullRequestMergeabilityJob::dispatch(Repository::githubNameFor($row->repo), (int) $row->pull_request_number)->delay(self::REFRESH_AFTER_SECONDS);
         }
+    }
 
-        return filled(Thread::query()->withoutGlobalScopes()->find($row->thread_id)?->rootThread()->remaining_work);
+    private function recordChoice(ThreadRepository $row, ?bool $keepsOpen, ?int $mergedByUserId): void
+    {
+        if ($row->exists) {
+            $row->forceFill(['merge_keeps_open' => $keepsOpen, 'merged_by_user_id' => $mergedByUserId])->save();
+        }
     }
 
     /**
@@ -193,7 +206,7 @@ class PullRequestMerger
     /**
      * What stops a merge now, empty when GitHub lets it through.
      *
-     * @param  array{isDraft: bool, mergeStateStatus: string, reviewDecision: string|null, requiredApprovals: int|null, approvals: list<string>, changesRequestedBy: list<string>, checks: list<array{name: string, isFailing: bool, isRunning: bool, isRequired: bool, url: string|null}>}  $state
+     * @param  array{isDraft: bool, mergeStateStatus: string, reviewDecision: string|null, canBypass: bool, requiredApprovals: int|null, approvals: list<string>, changesRequestedBy: list<string>, checks: list<array{name: string, isFailing: bool, isRunning: bool, isRequired: bool, url: string|null}>}  $state
      * @return list<Blocker>
      */
     private function blockers(array $state): array
@@ -202,7 +215,7 @@ class PullRequestMerger
         $running = array_values(array_filter($state['checks'], fn (array $check): bool => $check['isRequired'] && $check['isRunning']));
         $status = $state['mergeStateStatus'];
 
-        if (! $state['isDraft'] && in_array($status, self::MERGEABLE, true) && $failing === [] && ($status !== 'UNSTABLE' || $running === [])) {
+        if (! $state['isDraft'] && ! $this->needsReview($state) && in_array($status, self::MERGEABLE, true) && $failing === [] && ($status !== 'UNSTABLE' || $running === [])) {
             return [];
         }
 
@@ -214,7 +227,7 @@ class PullRequestMerger
 
         if ($failing !== []) {
             $names = implode(', ', array_column($failing, 'name'));
-            $blockers[] = ['kind' => 'failing_check', 'label' => count($failing) === 1 ? 'A required check failed' : count($failing) . ' required checks failed', 'detail' => $names, 'fix' => 'ask_yak'];
+            $blockers[] = ['kind' => 'failing_check', 'label' => count($failing) === 1 ? 'A required CI job failed' : count($failing) . ' required CI jobs failed', 'detail' => $names, 'fix' => 'ask_yak'];
         }
 
         if ($running !== []) {
@@ -246,6 +259,17 @@ class PullRequestMerger
     }
 
     /**
+     * Whether a review still stands in the way. Checked apart from GitHub's merge state, which can let a person through
+     * whose role skips the rules. For a person who cannot skip them, a clean state means requested changes break no rule.
+     *
+     * @param  array{reviewDecision: string|null, canBypass: bool}  $state
+     */
+    private function needsReview(array $state): bool
+    {
+        return $state['reviewDecision'] === 'REVIEW_REQUIRED' || ($state['reviewDecision'] === 'CHANGES_REQUESTED' && $state['canBypass']);
+    }
+
+    /**
      * The failing checks that stop a merge: the required ones, or every failing one when no check is required (a base
      * without branch protection, where GitHub itself would merge a red pull request).
      *
@@ -273,11 +297,12 @@ class PullRequestMerger
     /**
      * Whether GitHub lets the pull request merge and only Yak's own failing-check rule stands in the way.
      *
-     * @param  array{isDraft: bool, mergeStateStatus: string, checks: list<array{name: string, isFailing: bool, isRunning: bool, isRequired: bool, url: string|null}>}  $state
+     * @param  array{isDraft: bool, mergeStateStatus: string, reviewDecision: string|null, canBypass: bool, checks: list<array{name: string, isFailing: bool, isRunning: bool, isRequired: bool, url: string|null}>}  $state
      */
     private function isOnlyYaksOwnBlocker(array $state): bool
     {
         return ! $state['isDraft']
+            && ! $this->needsReview($state)
             && in_array($state['mergeStateStatus'], self::MERGEABLE, true)
             && ! array_any($state['checks'], fn (array $check): bool => $check['isRequired'])
             && $this->failingChecks($state) !== [];

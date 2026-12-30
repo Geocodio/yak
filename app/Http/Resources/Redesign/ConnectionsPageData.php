@@ -130,7 +130,7 @@ final class ConnectionsPageData
 
         return $calls->groupBy('connection_id')->map(fn (Collection $group): array => array_values($group->map(fn (ConnectionCall $call): array => [
             'id' => $call->id,
-            'person' => $call->user?->name,
+            'person' => $call->is_private ? 'Private conversation' : $call->user?->name,
             'tool' => $call->tool,
             'isInThread' => $call->thread_id !== null,
             'threadTitle' => $threads->get($call->thread_id)?->title,

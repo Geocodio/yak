@@ -1,5 +1,6 @@
 <?php
 
+use App\DataTransferObjects\ConfigSnapshot;
 use App\Models\Repository;
 use App\Services\YakConfigFiles;
 
@@ -18,7 +19,7 @@ it('round trips every moved setting through fakeYakFiles', function () {
     ]);
     $expectedPolicy = $repository->reviewPolicy();
 
-    $result = app(YakConfigFiles::class)->forMigration($repository);
+    $result = app(YakConfigFiles::class)->forMigration($repository, ConfigSnapshot::unavailable());
     expect(array_keys($result['files']))->toEqualCanonicalizing(
         ['.yak/config.yml', '.yak/preview.yml', '.yak/AGENTS.md'],
     );
@@ -43,7 +44,7 @@ it('round trips every moved setting through fakeYakFiles', function () {
 it('starts every YAML file with the schema header', function () {
     $repository = Repository::factory()->create(['preview_manifest' => ['port' => 80, 'health_probe_path' => '/']]);
     $generator = app(YakConfigFiles::class);
-    $files = $generator->forMigration($repository)['files'] + ['.yak/risk-profile.yml' => $generator->concerns([['name' => 'Billing', 'approval' => 'always_human', 'description' => 'Money moves here.']])];
+    $files = $generator->forMigration($repository, ConfigSnapshot::unavailable())['files'] + ['.yak/risk-profile.yml' => $generator->concerns([['name' => 'Billing', 'approval' => 'always_human', 'description' => 'Money moves here.']])];
 
     foreach ($files as $path => $content) {
         expect($content)->toStartWith('# yaml-language-server: $schema=https://');
@@ -53,7 +54,7 @@ it('starts every YAML file with the schema header', function () {
 it('produces only config.yml when nothing else is set', function () {
     $repository = Repository::factory()->create(['agent_instructions' => null, 'preview_manifest' => null]);
 
-    $result = app(YakConfigFiles::class)->forMigration($repository);
+    $result = app(YakConfigFiles::class)->forMigration($repository, ConfigSnapshot::unavailable());
 
     expect(array_keys($result['files']))->toBe(['.yak/config.yml'])
         ->and($result['checksLostAppPin'])->toBe([])
@@ -72,7 +73,7 @@ it('builds setup files from a manifest', function () {
 it('refuses to render a file the parser rejects', function () {
     $repository = Repository::factory()->create(['ci_system' => 'bogus']);
 
-    expect(fn () => app(YakConfigFiles::class)->forMigration($repository))->toThrow(RuntimeException::class);
+    expect(fn () => app(YakConfigFiles::class)->forMigration($repository, ConfigSnapshot::unavailable()))->toThrow(RuntimeException::class);
 });
 
 it('writes empty lists as YAML sequences', function () {
@@ -81,7 +82,7 @@ it('writes empty lists as YAML sequences', function () {
         'pr_review_policy' => ['mode' => 'shadow', 'allowed_paths' => [], 'blocked_paths' => [], 'required_checks' => [], 'required_statuses' => []],
     ]);
 
-    $files = app(YakConfigFiles::class)->forMigration($repository)['files'];
+    $files = app(YakConfigFiles::class)->forMigration($repository, ConfigSnapshot::unavailable())['files'];
 
     foreach ($files as $content) {
         expect($content)->toContain('[]')->not->toContain('{}');
@@ -95,12 +96,12 @@ it('omits exclude_paths when null and writes an empty list when empty', function
     $unset = Repository::factory()->create(['pr_review_path_excludes' => null]);
     $empty = Repository::factory()->create(['pr_review_path_excludes' => []]);
 
-    expect($generator->forMigration($unset)['files']['.yak/config.yml'])->not->toContain('exclude_paths')
-        ->and($generator->forMigration($empty)['files']['.yak/config.yml'])->toContain('exclude_paths: []');
+    expect($generator->forMigration($unset, ConfigSnapshot::unavailable())['files']['.yak/config.yml'])->not->toContain('exclude_paths')
+        ->and($generator->forMigration($empty, ConfigSnapshot::unavailable())['files']['.yak/config.yml'])->toContain('exclude_paths: []');
 });
 
 it('never writes a risk-profile.yml during migration', function () {
     $repository = Repository::factory()->create();
 
-    expect(array_keys(app(YakConfigFiles::class)->forMigration($repository)['files']))->not->toContain('.yak/risk-profile.yml');
+    expect(array_keys(app(YakConfigFiles::class)->forMigration($repository, ConfigSnapshot::unavailable())['files']))->not->toContain('.yak/risk-profile.yml');
 });

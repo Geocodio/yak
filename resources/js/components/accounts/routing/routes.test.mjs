@@ -128,6 +128,22 @@ test('the picker marks the account with most of its week left, among those that 
     assert.deepEqual(fallbackChoices(value).map(({ account: { id }, runsAll, hasMostRoom }) => [id, runsAll, hasMostRoom]), [[SHARED, true, false], [BACKUP, false, false], [4, false, true]]);
 });
 
+test('a person picks from their own accounts and the shared ones, and never from those of others', () => {
+    const value = withFallback();
+    value.accounts.push(account(4), account(5, { isMine: false }));
+
+    assert.deepEqual(fallbackChoices(value).map((choice) => choice.account.id), [4, SHARED, BACKUP]);
+});
+
+test('observations move to a person\'s own account only when it is the fallback', () => {
+    const main = sharedAccount(SHARED, { standIn: { accountId: MINE, until: '2026-01-02T00:00:00Z' } });
+    const value = (fallbackAccountId) => routing({ accounts: [main, account(MINE)], fallbackAccountId });
+
+    assert.equal(standInOf(value(null), 'observations', main), undefined);
+    assert.equal(standInOf(value(MINE), 'observations', main).id, MINE);
+    assert.equal(standInOf(value(MINE), 'threads', main), undefined);
+});
+
 test('counts down to a reset and tells how much of the window has passed', () => {
     const now = Date.parse('2026-01-01T00:00:00Z');
 

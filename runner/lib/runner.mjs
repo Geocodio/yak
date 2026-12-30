@@ -102,7 +102,10 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
       if (names.length > 0) runnerLine('shared_files_changed', { names });
     } catch { /* the watch must never disturb the message loop */ }
   }
+  // The memory of a conversation's container belongs to many people, so no session is told about it.
+  let isConversation = false;
   const startWatches = () => {
+    if (isConversation) return;
     if (memoryTimer === null) memoryTimer = setPoller(checkMemory, MEMORY_POLL_MS);
     if (sharedFilesTimer === null) sharedFilesTimer = setPoller(checkSharedFiles, SHARED_FILES_POLL_MS);
   };
@@ -216,6 +219,8 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
     const secrets = sensitiveValues(environment, start);
     redactor = createRedactor(secrets);
     hasSecrets = secrets.length > 0;
+    isConversation = start.conversation === true;
+    if (start.toolTimeoutMs > 0) yak.waitUpTo(start.toolTimeoutMs);
     if (start.memoryWarnRatio > 0 && start.memoryWarnRatio <= 1) memoryWarnRatio = start.memoryWarnRatio;
     try {
       writeOutputStyle(start);
@@ -224,7 +229,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
       runnerLine('output_style_failed', { error: describe(error) });
       start = { ...start, outputStyle: null };
     }
-    if (typeof start.cwd === 'string') changedSharedFiles = createSharedFilesWatch(path.join(start.cwd, '.yak-artifacts/shared'));
+    if (typeof start.cwd === 'string' && !isConversation) changedSharedFiles = createSharedFilesWatch(path.join(start.cwd, '.yak-artifacts/shared'));
     holds = createHoldTracker(write);
     // A run in auto mode holds every escalated step; a run in another mode (one without a person) passes the
     // callback only for questions, and allows every other call as bypass mode does.
@@ -333,7 +338,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
         trackTurn(message);
         holds.track(message);
         if (message.type === 'system' && message.subtype === 'permission_denied') holds.denied(message);
-        if (message.type === 'result') holds.reconcile(message);
+        if (message.type === 'result') { holds.reconcile(message); questions.endTurn(); }
         followPermissionMode(message);
         emit(message);
         if (message.type === 'system' && message.subtype === 'init') reportCommands(message);

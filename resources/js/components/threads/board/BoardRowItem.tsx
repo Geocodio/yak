@@ -212,6 +212,14 @@ export function BoardRowItem({ row, number, isMergeFirst, isOpen, onToggle, now,
                                 </Entry>
                             ))
                         )}
+                        {(row.files ?? []).length > 0 && (
+                            <Entry look="brief" title="Files that go along">
+                                <p className="text-muted wrap-anywhere" data-testid="board-row-files">
+                                    {row.files?.join(', ')}
+                                    {row.repoIsPublic && '. This repository is public, so they can end up in public.'}
+                                </p>
+                            </Entry>
+                        )}
                         {steps !== null && (
                             <Entry look="steps" title={steps} at={isWorking ? 'now' : undefined}>
                                 <StepList steps={row.steps} isLive={isWorking} />

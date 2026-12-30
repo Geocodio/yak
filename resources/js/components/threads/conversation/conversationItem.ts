@@ -2,10 +2,10 @@ import type { StepView } from '@/components/activity/types';
 import type { ThreadDecision } from '@/types/thread-decisions';
 import type { ArmedMerge } from '@/types/thread-pull-requests';
 import type { StepHold } from '@/types/threads';
-import type { ThreadEventDataMap, ChildCardData, CutReason, ChildResultData, RepositoryCardData, ApiRequestsCardData, RunSummary, WorkSummary } from '@/types/thread-events';
+import type { ClaudeApiCause, ThreadEventDataMap, ChildCardData, CutReason, ChildResultData, RepositoryCardData, ApiRequestsCardData, RunSummary, WorkSummary } from '@/types/thread-events';
 
 export type ConversationItem = {
-    kind: 'text' | 'thinking' | 'tools' | 'edits' | 'result' | 'child' | 'childResult' | 'repository' | 'apiRequests' | 'agent' | 'action' | 'comment' | 'decision' | 'decisionVariants' | 'decisionOutcome' | 'stackMessage' | 'publicLimit' | 'steps' | 'armedMerge' | 'compacting' | 'compaction' | 'hold' | 'allowancesEnded' | 'autoModeOff';
+    kind: 'text' | 'thinking' | 'tools' | 'edits' | 'result' | 'child' | 'childResult' | 'repository' | 'apiRequests' | 'agent' | 'action' | 'comment' | 'decision' | 'decisionVariants' | 'decisionOutcome' | 'stackMessage' | 'publicLimit' | 'separateThread' | 'steps' | 'armedMerge' | 'compacting' | 'compaction' | 'hold' | 'allowancesEnded' | 'autoModeOff' | 'apiRetry' | 'claudeBack';
     key: string;
     sequence: number;
     role: 'assistant';
@@ -53,6 +53,8 @@ export type ConversationItem = {
     decision?: ThreadDecision;
     /** The merge of an `armedMerge` item, in its latest state. */
     armedMerge?: ArmedMerge;
+    /** The card of a `separateThread` item. */
+    separateThread?: ThreadEventDataMap['separate_thread'];
     /** What Yak asked for in a `publicLimit` item. */
     publicLimit?: ThreadEventDataMap['public_limit'];
     /** True on the newest `publicLimit` item of the thread; only that one offers Add details. */
@@ -81,6 +83,10 @@ export type ConversationItem = {
     allowancesEnded?: ThreadEventDataMap['allowances.ended'];
     /** Why the session runs without auto mode, for an `autoModeOff` item. */
     autoModeOff?: ThreadEventDataMap['auto_mode.off'];
+    /** Claude Code's own new try of an `apiRetry` item, while Claude's API does not answer. */
+    apiRetry?: { cause: ClaudeApiCause; attempt: number; maxRetries: number };
+    /** Why Claude paused before a `claudeBack` item, and for how long. */
+    claudeBack?: ThreadEventDataMap['claude.back'];
     /** True when the person opened a folded item. */
     isOpen?: boolean;
 };

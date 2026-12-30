@@ -62,7 +62,14 @@ it('offers repositories, accounts and models', function () {
         ->and($response->json('defaultRepo'))->toBe('example/api')
         ->and($response->json('models'))->toBe(app(ClaudeModelCatalog::class)->families())
         ->and($response->json('models'))->toBe($response->json('picker.models'));
-    ContractFixture::assertMatches('app', 'thread-new', $response->json(), ['picker.accounts.*.id', 'picker.defaultsByRepo.example/api.accountId']);
+    ContractFixture::assertMatches('app', 'thread-new', $response->json(), ['picker.accounts.*.id', 'picker.defaultsByRepo.example/api.accountId', 'picker.defaultsByRepo.workspace.accountId']);
+});
+
+it('gives the name on GitHub beside the slug, which can differ', function () {
+    Repository::factory()->create(['slug' => 'example-site', 'github_full_name' => 'example/site']);
+
+    $repositories = $this->getJson('/api/app/v1/threads/new', $this->headers)->assertOk()->json('repos');
+    expect(array_column($repositories, 'fullName', 'slug'))->toBe(['example-site' => 'example/site', 'example/api' => 'example/api']);
 });
 
 it('answers the first call with empty tables', function () {
@@ -102,6 +109,13 @@ it('starts a thread and returns its public id', function () {
     expect($id)->toHaveLength(8)
         ->and($thread->headTask()->attachments)->toHaveCount(1);
     ContractFixture::assertMatches('app', 'thread-store', $response->json(), ['id']);
+});
+
+it('needs a description also when the request names a Linear ticket', function () {
+    $payload = newThreadPayload(['linear_issue' => 'ENG-1']);
+    unset($payload['description']);
+
+    $this->postJson('/api/app/v1/threads', $payload, $this->headers)->assertStatus(422)->assertJsonStructure(['details' => ['errors' => ['description']]]);
 });
 
 it('answers 201 with an id when extra repositories are added', function () {

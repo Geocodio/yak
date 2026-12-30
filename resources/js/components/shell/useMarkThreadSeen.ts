@@ -2,6 +2,7 @@ import { usePage } from '@inertiajs/react';
 import { useEffect, useRef } from 'react';
 import type { ThreadListData } from '@/types/shell';
 import { csrfToken } from '@/lib/csrfToken';
+import { rowsUnder } from '@/components/shell/threadRowState';
 import { threadIdOfUrl } from '@/components/shell/threadUrl';
 import { seen } from '@/routes/threads';
 import { OPENING_PAGE } from '@/threads/openThread';
@@ -44,7 +45,7 @@ function postSeen(threadId: string, { keepalive = false, opened = false }: { kee
 /**
  * Posts `threads.seen` again when the open thread's row arrives unread, which
  * happens when a turn finishes while the person watches. It never posts while
- * another seen post is in flight. A row with an unread sub-thread stays unread
+ * another seen post is in flight. A row with an unread sub-thread or build stays unread
  * whatever is posted for it, so that row costs one request per thread, not one
  * per refresh. A hidden tab posts nothing: the list refreshes there too, and
  * the person is not looking.
@@ -56,12 +57,12 @@ export function useKeepThreadSeen(threadId: string | null, data: ThreadListData 
         if (threadId === null || data === null || pendingPosts > 0 || !isLooking()) {
             return;
         }
-        const rows = [...data.starred, ...data.needsYou, ...(data.needsOwner ?? []), ...data.threads].flatMap((row) => [row, ...row.children]);
+        const rows = [...data.starred, ...data.needsYou, ...(data.needsOwner ?? []), ...(data.errorFixes ?? []), ...data.threads, ...(data.snoozed ?? [])].flatMap((row) => [row, ...rowsUnder(row)]);
         const row = rows.find((candidate) => candidate.id === threadId && candidate.isUnread);
         if (!row) {
             return;
         }
-        if (row.children.some((child) => child.isUnread)) {
+        if (rowsUnder(row).some((child) => child.isUnread)) {
             if (postedForSubThreads.current === threadId) {
                 return;
             }

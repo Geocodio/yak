@@ -7,6 +7,22 @@ import { WAITING_POLL_MS } from './asyncState';
 /** Several components on one page may listen on the same channel; it is left only when the last one goes. */
 const listenersByChannel = new Map<string, number>();
 
+/** Keeps a channel open until the returned function is called, also when another listener on the page leaves it. */
+export function holdChannel(channel: string): () => void {
+    listenersByChannel.set(channel, (listenersByChannel.get(channel) ?? 0) + 1);
+
+    return () => {
+        const remaining = (listenersByChannel.get(channel) ?? 1) - 1;
+
+        if (remaining <= 0) {
+            listenersByChannel.delete(channel);
+            getEcho()?.leave(channel);
+        } else {
+            listenersByChannel.set(channel, remaining);
+        }
+    };
+}
+
 type Options = {
     /** `user.{id}` or `repository.{id}`; null on a thread page, which already reloads on thread events. */
     channel: string | null;
@@ -14,13 +30,17 @@ type Options = {
     props: string[];
     /** True while something is loading, refreshing or pending: also polls every 15 seconds. */
     isWaiting: boolean;
+    /** Reload only for an event that names one of the props. For a listener that sits on every page. */
+    isNamedOnly?: boolean;
+    /** The broadcast to listen for. */
+    event?: 'remote.changed' | 'pull-requests.changed';
 };
 
 /**
  * Reloads only the named props when a `remote.changed` event arrives on the channel, and polls as a
  * fallback while the page waits, so a dead socket never leaves a skeleton up.
  */
-export function useLiveProps({ channel, props, isWaiting }: Options): void {
+export function useLiveProps({ channel, props, isWaiting, isNamedOnly = false, event = 'remote.changed' }: Options): void {
     const propsKey = props.join(',');
     const propsRef = useRef(props);
     propsRef.current = props;
@@ -38,11 +58,13 @@ export function useLiveProps({ channel, props, isWaiting }: Options): void {
             return undefined;
         }
 
-        const onChanged = (event: { props?: string[] }) => {
-            const changed = (event.props ?? []).filter((name) => propsRef.current.includes(name));
-            const only = changed.length > 0 ? changed : propsRef.current;
+        const onChanged = (broadcast: { props?: string[] }) => {
+            const changed = (broadcast.props ?? []).filter((name) => propsRef.current.includes(name));
+            if (changed.length === 0 && isNamedOnly) {
+                return;
+            }
 
-            router.reload({ only });
+            router.reload({ only: changed.length > 0 ? changed : propsRef.current });
         };
         // An event sent before the subscription is confirmed is lost, so a waiting page reads once it is in.
         const onSubscribed = () => {
@@ -50,22 +72,15 @@ export function useLiveProps({ channel, props, isWaiting }: Options): void {
                 router.reload({ only: propsRef.current });
             }
         };
-        const subscription = echo.private(channel).listen('.pusher:subscription_succeeded', onSubscribed).listen('.remote.changed', onChanged);
-        listenersByChannel.set(channel, (listenersByChannel.get(channel) ?? 0) + 1);
+        const subscription = echo.private(channel).listen('.pusher:subscription_succeeded', onSubscribed).listen(`.${event}`, onChanged);
+        const release = holdChannel(channel);
 
         return () => {
-            subscription.stopListening('.remote.changed', onChanged);
+            subscription.stopListening(`.${event}`, onChanged);
             subscription.stopListening('.pusher:subscription_succeeded', onSubscribed);
-            const remaining = (listenersByChannel.get(channel) ?? 1) - 1;
-
-            if (remaining <= 0) {
-                listenersByChannel.delete(channel);
-                echo.leave(channel);
-            } else {
-                listenersByChannel.set(channel, remaining);
-            }
+            release();
         };
-    }, [channel]);
+    }, [channel, isNamedOnly, event]);
 
     useEffect(() => {
         if (!isWaiting) {

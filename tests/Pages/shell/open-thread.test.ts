@@ -99,8 +99,9 @@ test('a click before the answer shows the title at once, and the thread is seen 
 for (const [name, open] of [['a click', (row: Locator) => row.click()], ['the keyboard', (row: Locator) => row.press('Enter')]] as const) {
     test(`${name} before the answer keeps the sidebar, and the server does not build it again`, async ({ yak, page }) => {
         const { release, row } = await openList(yak, page, (props) => {
-            // A thread that needs an owner is on Mine for everybody, though its own tab is Everyone.
+            // A thread that needs an owner is on Mine for everybody, though its own tab is Everyone. Its group starts folded; this person opened it.
             const { threads } = props.threadList;
+            props.threadList.collapsedGroups = ['state:merged', 'open:no_owner'];
             props.threadList.needsOwner = threads.splice(threads.findIndex((candidate: { id: string }) => candidate.id === 'unread01'), 1);
         }, 'everyone');
         const asked = page.waitForRequest((request) => request.url().endsWith(ADDRESS));

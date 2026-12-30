@@ -154,12 +154,11 @@ test('an open terminal keeps the tab awake', async ({ yak, page }) => {
     yak.answer('POST', '/threads/thread01/terminal-sessions', { json: { url: 'wss://bridge.example.test/terminal/ws?token=one' } });
     await page.routeWebSocket(/terminal\/ws/, (socket) => socket.send(Buffer.from('$ ')));
     await yak.open('thread/changes/terminal');
-    const toggle = page.getByTestId('thread-dock-toggle-terminal');
 
-    await expect(toggle).toBeVisible();
+    await expect(page.getByTestId('thread-dock-toggles')).toBeVisible();
     expect(await canSleep(page)).toBe(true);
 
-    await toggle.click();
+    await page.getByTestId('thread-dock-toggle-terminal').click();
     await expect(page.locator('.xterm')).toBeVisible();
     expect(await canSleep(page)).toBe(false);
 });

@@ -15,6 +15,7 @@ use App\Models\Thread;
 use App\Services\ReviewCoverage;
 use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\Reviews\ReviewReplyBody;
+use App\Services\Threads\Reviews\WontFixFinding;
 use App\Services\Threads\ThreadPageRevision;
 use Illuminate\Support\Str;
 use Throwable;
@@ -36,7 +37,7 @@ class FinishAddressRoundJob extends ThreadActionJob
 
     protected function failureMessage(): string
     {
-        return 'GitHub could not be reached. The replies and the next review did not go out.';
+        return 'GitHub could not be reached. The replies and the next check did not go out.';
     }
 
     protected function perform(ActionRun $run): void
@@ -47,7 +48,7 @@ class FinishAddressRoundJob extends ThreadActionJob
         $installationId = (int) config('yak.channels.github.installation_id');
         $repoFullName = (string) $repository->github_full_name;
 
-        $run->heartbeat('Posting the replies on Yak\'s review threads');
+        $run->heartbeat('Posting the replies to Yak\'s findings');
         $items = ReviewAddressItem::query()
             ->where('task_run_id', $round->task_run_id)
             ->where('pr_url', $round->pr_url)
@@ -65,7 +66,7 @@ class FinishAddressRoundJob extends ThreadActionJob
         }
 
         if ($round->state === 'requested') {
-            $run->heartbeat('Starting the next review round');
+            $run->heartbeat('Starting the next check round');
             // A GitHub error throws, so the run fails and can be retried; only a missing pull request reads as not open.
             $pullRequest = $github->getPullRequestOrFail($installationId, $repoFullName, $round->pr_number);
             $isOpen = $pullRequest !== null && ($pullRequest['state'] ?? null) === 'open' && isset($pullRequest['head']['sha']);
@@ -133,8 +134,7 @@ class FinishAddressRoundJob extends ThreadActionJob
         }
 
         if ($isWontFix) {
-            $content = $sha === null ? null : rescue(fn (): ?string => $github->getFileContents($installationId, $repoFullName, $finding->file_path, $sha), null, false);
-            $content === null ? $finding->update(['resolution_status' => PrReviewFinding::STATUS_WONT_FIX]) : $finding->markWontFix($content);
+            app(WontFixFinding::class)->close($finding, $installationId, $repoFullName, $sha);
         }
 
         $comment = $finding->comment;

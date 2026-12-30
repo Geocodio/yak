@@ -196,9 +196,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -230,11 +231,11 @@
             "startedOnDevice": false,
             "sharedWorkStartedAt": null,
             "preview": {
-                "state": "destroyed",
+                "state": "no_manifest",
                 "url": null,
                 "host": null,
                 "repoLabel": "workspace",
-                "canRestore": true,
+                "canRestore": false,
                 "safariFallback": true,
                 "targets": [
                     {
@@ -242,8 +243,8 @@
                         "title": "Offline maps",
                         "kind": "general",
                         "url": null,
-                        "state": "destroyed",
-                        "canRestore": true,
+                        "state": "no_manifest",
+                        "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
@@ -549,6 +550,7 @@
         "openQuestions": [],
         "waitingForPlace": null,
         "sendRun": null,
+        "claudeWait": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -566,13 +568,17 @@
         },
         "linearIssueCheck": null,
         "idea": {
-            "rest": null
+            "rest": null,
+            "tickets": [],
+            "isLimited": false,
+            "builds": []
         },
         "isWithoutRepository": true,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": []
     },
     "url": "/threads/dream010",
-    "version": "fa5d0b2c3db87a2afb327c9c89bc5b15",
+    "version": "23aa9d4eccdbf70d12bf974767f7987a",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -586,6 +592,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",
@@ -606,6 +613,8 @@
             "pullRequest": null,
             "deployment": null,
             "account": null,
+            "accountOptions": null,
+            "finishingAccount": null,
             "model": "sonnet",
             "effort": null,
             "startedBy": {

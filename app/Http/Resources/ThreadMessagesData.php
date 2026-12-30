@@ -23,6 +23,7 @@ use App\Services\Threads\LegacyConversation;
 use App\Services\Threads\Notes\NoteSetText;
 use App\Services\Threads\RunnerRecovery;
 use App\Services\Threads\SandboxMemory;
+use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadComments;
 use App\Services\Threads\ThreadOrigin;
 use App\Services\Walkthroughs\WalkthroughTurn;
@@ -47,7 +48,7 @@ use Illuminate\Support\Str;
  *
  * @phpstan-type AnsweredQuestions array{questions: list<array{header: string, question: string, options: list<array{label: string, description: string|null, chosen: bool}>, other: string|null, skipped: bool}>, note: string|null, leftToClaude: bool, cancelled: bool}
  * @phpstan-type NoteSetCard array{notes: list<array{id: int, number: int, surface: 'code'|'shared_file'|'app'|'api_response', path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, artifactId?: string, version?: int, where: string, quote: string, body: string, author: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}}>}
- * @phpstan-type MessageRow array{sandboxMemory?: ?array{kind: 'restarted'|'raised'|'warned', title: string, body: string, processes: list<array{command: string, count: int, memory: string}>, footer: string}, decision?: ?array{id: int, role: 'request'|'both'|'pick'|'mix'|'withdrawn'}, noteSet?: ?NoteSetCard, answeredQuestions?: ?AnsweredQuestions, review?: ?ReviewRow, channelCard?: ?Card, id: string, uuid: ?string, text: string, authorName: ?string, authorInitials: string, via: ?array{key: string, label: string, reference: ?string, url: ?string}, isReply: bool, isRetry: bool, retryNumber: ?int, model: ?string, effort: ?string, state: 'pending'|'read'|'cancelled', canEditText: bool, intent: ?string, sendKey: ?string, mode: 'steer'|'queue'|null, sentAt: string, readAfterSequence: ?int, attachmentIds: list<int>, bodyHtml: string, attachments: list<array<string, mixed>>, author?: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}, email?: array{noteHtml: string, forwarded: ?array{from: ?string, date: ?string, subject: ?string, bodyHtml: string}}}
+ * @phpstan-type MessageRow array{sandboxMemory?: ?array{kind: 'restarted'|'raised'|'warned', title: string, body: string, processes: list<array{command: string, count: int, memory: string}>, footer: string}, decision?: ?array{id: int, role: 'request'|'both'|'pick'|'mix'|'withdrawn'}, noteSet?: ?NoteSetCard, answeredQuestions?: ?AnsweredQuestions, review?: ?ReviewRow, channelCard?: ?Card, id: string, uuid: ?string, text: string, authorName: ?string, authorInitials: string, via: ?array{key: string, label: string, reference: ?string, url: ?string}, isReply: bool, isRetry: bool, retryNumber: ?int, model: ?string, effort: ?string, state: 'pending'|'read'|'cancelled', canEditText: bool, intent: ?string, sendKey: ?string, mode: 'steer'|'queue'|null, sentAt: string, readAfterSequence: ?int, attachmentIds: list<int>, bodyHtml: string, attachments: list<array<string, mixed>>, author?: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}, startedFrom?: array{threadId: ?string, title: ?string}, email?: array{noteHtml: string, forwarded: ?array{from: ?string, date: ?string, subject: ?string, bodyHtml: string}}}
  */
 final class ThreadMessagesData
 {
@@ -205,7 +206,7 @@ final class ThreadMessagesData
                 'sendKey' => $row->send_key,
                 'mode' => null,
                 'sentAt' => $sentAt?->toIso8601String() ?? '',
-                'readAfterSequence' => $readAt['messages'][$row->uuid] ?? ($row->state === TurnMessageState::Cancelled ? self::sequenceAt($thread, $sentAt) : null) ?? $readAt['turns'][$run->id] ?? self::sequenceWhenSent($thread, $row, $run),
+                'readAfterSequence' => $readAt['messages'][$row->uuid] ?? ($row->state === TurnMessageState::Cancelled ? self::sequenceAt($thread, $sentAt) : null) ?? self::sequenceWhenSteered($thread, $row, $readAt['turns'][$run->id] ?? null) ?? $readAt['turns'][$run->id] ?? self::sequenceWhenSent($thread, $row, $run),
                 'bodyHtml' => self::markMentions(AttachmentReferences::linkInHtml(Markdown::toHtml($text), $references), $channelCard),
                 'attachments' => $attachments,
                 'attachmentIds' => array_values($files->pluck('id')->map(fn ($id): int => (int) $id)->all()),
@@ -213,6 +214,10 @@ final class ThreadMessagesData
 
             if ($email !== null) {
                 $message['email'] = $email;
+            }
+
+            if (! $isRetry && $row->kind === TurnMessageKind::Prompt && $firstRunIds->contains($run->id) && $run->task?->startedFromThreadId() !== null) {
+                $message['startedFrom'] = self::startedFrom($run->task->startedFromThreadId(), $viewer);
             }
 
             $messages[] = $message;
@@ -225,7 +230,15 @@ final class ThreadMessagesData
         // The first turn writes its message row later, so until a run exists the starting request is the pending message.
         if ($rows->isEmpty() && $root !== null && filled($root->description) && ! $thread->runs()->exists()) {
             $continuesLegacy = $thread->continued_from_thread_id !== null && Thread::query()->withoutGlobalScopes()->whereKey($thread->continued_from_thread_id)->where('is_legacy', true)->exists();
-            $messages[] = self::initialMessage($continuesLegacy ? ($thread->headTask() ?? $root) : $root, $person);
+            $request = $continuesLegacy ? ($thread->headTask() ?? $root) : $root;
+            $startedFromId = $request->startedFromThreadId();
+            $message = self::initialMessage($request, $person);
+
+            if ($startedFromId !== null) {
+                $message['startedFrom'] = self::startedFrom($startedFromId, $viewer);
+            }
+
+            $messages[] = $message;
         }
 
         $delivered = array_filter(array_column($messages, 'uuid'));
@@ -734,6 +747,20 @@ final class ThreadMessagesData
     }
 
     /**
+     * The thread whose Claude wrote the request, named only for a reader who can see it.
+     *
+     * @return array{threadId: ?string, title: ?string}
+     */
+    private static function startedFrom(int $threadId, ?User $viewer): array
+    {
+        $from = Thread::query()->withoutGlobalScopes()->find($threadId);
+
+        return $from !== null && app(ThreadAccess::class)->canSee($viewer, $from)
+            ? ['threadId' => $from->public_id, 'title' => $from->title !== '' ? $from->title : $from->name]
+            : ['threadId' => null, 'title' => null];
+    }
+
+    /**
      * A message that came from Slack, Linear or a GitHub review keeps its source once it is steered into a turn.
      *
      * @return array{via?: array{key: string, label: string, reference: null, url: null}, isReply?: true}
@@ -760,9 +787,22 @@ final class ThreadMessagesData
             return null;
         }
 
-        $sequence = ThreadEvent::query()->where('thread_id', $thread->id)->where('created_at', '<=', $at)->max('sequence');
+        $sequence = ThreadEvent::query()->where('thread_id', $thread->id)->where('created_at', '<=', $at)->orderByDesc('sequence')->value('sequence');
 
         return $sequence === null ? null : (int) $sequence;
+    }
+
+    /**
+     * The place of a steer Claude has read that has no "started" event, as in older threads: after the events that were
+     * there when Claude took it in, never before its turn. Event times are whole seconds, so this can be off by a reply.
+     */
+    private static function sequenceWhenSteered(Thread $thread, ThreadTurnMessage $row, ?int $turnSequence): ?int
+    {
+        if ($row->kind !== TurnMessageKind::Steer || ! in_array($row->state, [TurnMessageState::Started, TurnMessageState::Completed], true)) {
+            return null;
+        }
+
+        return max($turnSequence, self::sequenceAt($thread, $row->pendingSteeringMessage->absorbed_at ?? $row->created_at));
     }
 
     /**
@@ -780,7 +820,7 @@ final class ThreadMessagesData
 
     /**
      * The event sequence at which Claude took in each message, so the conversation places a message right before the
-     * reply it started instead of with earlier history: a message's own "started" state, else its turn starting.
+     * reply it started instead of with earlier history: a message's own "started" state, and each turn's start.
      *
      * @return array{messages: array<string, int>, turns: array<int, int>}
      */

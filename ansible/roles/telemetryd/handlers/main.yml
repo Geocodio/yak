@@ -1,0 +1,14 @@
+---
+# systemd does not restart a socket while its service runs.
+- name: Stop the telemetry link proxy
+  ansible.builtin.systemd:
+    name: yak-telemetry-link.service
+    state: stopped
+    daemon_reload: true
+  listen: Restart the telemetry link
+
+- name: Restart the telemetry link socket
+  ansible.builtin.systemd:
+    name: yak-telemetry-link.socket
+    state: restarted
+  listen: Restart the telemetry link

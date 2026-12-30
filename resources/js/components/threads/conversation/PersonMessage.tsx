@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { cn } from '@geocodio/console-ui';
+import { Link } from '@inertiajs/react';
 import { Clock, Laptop, ListChecks, RotateCw, ShieldCheck } from 'lucide-react';
 import { MessageWithAttachments } from '@/components/attachments/Attachments';
 import { Prose } from '@/components/Prose';
@@ -12,6 +13,7 @@ import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { SourceLink } from '@/components/threads/header/SourceLink';
 import type { MediaItem } from '@/types/tasks';
 import { Timestamp } from './Timestamp';
+import { show } from '@/routes/threads';
 import { usePublicRepoLimits } from '@/threads/usePublicRepoLimits';
 import type { ThreadMessage } from '@/types/threads';
 import type { ThreadNote } from '@/types/thread-notes';
@@ -46,7 +48,7 @@ export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabe
     return (
         <div
             id={`message-${message.uuid ?? message.id}`}
-            className="flex gap-3 rounded-[10px]"
+            className="flex scroll-mt-3 gap-3 rounded-[10px]"
             data-testid={pending ? 'thread-message-pending' : 'thread-message'}
             title={pending && deliveryNote === undefined ? 'Yak reads this as soon as it can.' : undefined}
         >
@@ -55,7 +57,14 @@ export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabe
             </span>
             <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-baseline gap-x-2 text-[12px]">
+                    {message.startedFrom && <span className="text-faint">Written by Yak for</span>}
                     <a href={`#message-${message.uuid ?? message.id}`} className="font-medium text-body hover:underline" data-testid="thread-message-link">{message.author?.name ?? message.authorName}</a>
+                    {message.startedFrom && (
+                        <span className="min-w-0 truncate text-faint" data-testid="thread-message-started-from">
+                            from{' '}
+                            {message.startedFrom.threadId === null ? 'a private thread' : <Link href={show.url(message.startedFrom.threadId)} className="text-accent-text hover:underline">{message.startedFrom.title}</Link>}
+                        </span>
+                    )}
                     {message.answeredQuestions && <span className="text-faint">{message.answeredQuestions.cancelled ? (message.answeredQuestions.questions.length === 1 ? "cancelled Yak's question" : "cancelled Yak's questions") : message.answeredQuestions.leftToClaude ? 'left the choice to Yak' : message.answeredQuestions.questions.length === 1 ? "answered Yak's question" : "answered Yak's questions"}</span>}
                     {message.via && (
                         <span className="inline-flex items-center gap-1 text-faint" data-testid="thread-message-via">

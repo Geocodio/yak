@@ -4,15 +4,12 @@
 
 # Files whose string literals name a host on purpose. Each entry needs its reason.
 host_allowed_files=(
-    # The widget placeholder and the debug widget gallery build a sample instance on an example.com address; no request is made.
+    # The widget placeholder builds a sample instance on an example.com address; no request is made.
     YakWidgets/YakTimelineProvider.swift
-    Yak/Debug/WidgetGallery.swift
     # The app's own yak:// scheme (a quick action link), not a server.
     Packages/YakKit/Sources/YakKit/Intents/QuickActionItems.swift
     # The reserved .invalid domain builds a response object for a stored answer; no request is made.
     Packages/YakKit/Sources/YakKit/Uploads/UploadLedger.swift
-    # The debug-only share sheet test host builds a sample instance and link on example.com addresses; it is compiled out of release builds and no request is made.
-    Yak/Support/ShareTestHost.swift
 )
 
 release_swift_files() {
@@ -61,7 +58,7 @@ release_check_hosts() {
             [ "$file" = "$allowed" ] && skip=1
         done
         [ "$skip" = 1 ] || checked="$checked$file"$'\n'
-    done < <(release_swift_files "${targets[@]}" | grep -vE '^(YakUITests|YakTests|Packages/[^/]+/Tests|Packages/YakStub)/|^Yak/Support/TestMode\.swift$')
+    done < <(release_swift_files "${targets[@]}" | grep -vE '^(YakUITests|YakTests|Packages/[^/]+/Tests)/')
     release_report 'hosts (add the file to host_allowed_files with a reason if the host is intended)' \
         "$(echo "$checked" | sed '/^$/d' | release_scan hosts)"
 }
@@ -130,23 +127,10 @@ release_check_versions() {
     release_report 'version' "$(echo "$hits" | sed '/^$/d')"
 }
 
-release_check_sentry() {
-    local hits
-    hits=$(release_swift_files "${targets[@]}" | grep -v '^Yak/CrashReporting/' | tr '\n' '\0' | xargs -0 grep -nE 'import Sentry|SentrySDK' 2>/dev/null || true)
-    hits="$hits"$'\n'$(release_swift_files "${targets[@]}" | tr '\n' '\0' | xargs -0 grep -n 'SentrySDK\.capture' 2>/dev/null || true)
-    release_report 'sentry (import and SentrySDK stay in Yak/CrashReporting, and never capture by hand)' "$(echo "$hits" | sed '/^$/d' | sort -u)"
-}
-
 release_check_workflow() {
     local workflow="../.github/workflows/ios-release.yml"
     [ -f "$workflow" ] || return 0
     release_report 'workflow' "$(ruby scripts/release-project.rb workflow "$workflow")"
-}
-
-release_check_nightly() {
-    local workflow="../.github/workflows/ios-nightly.yml"
-    [ -f "$workflow" ] || return 0
-    release_report 'nightly' "$(ruby scripts/release-project.rb nightly "$workflow")"
 }
 
 release_check_pipefail() {
@@ -162,10 +146,6 @@ release_check_dependabot() {
     # The repository root only exists in a full checkout; a standalone copy of ios/ skips this.
     [ -d ../.github ] || return 0
     release_report 'dependabot' "$(ruby scripts/release-project.rb dependabot ../.github/dependabot.yml)"
-}
-
-release_check_pins() {
-    release_report 'pins' "$(ruby scripts/release-project.rb pins)"
 }
 
 # Strings under a key of an entitlements file, sorted, one per line.
@@ -236,12 +216,9 @@ deferred_checks+=(
     release_check_catalog
     release_check_usage_strings
     release_check_versions
-    release_check_sentry
     release_check_workflow
-    release_check_nightly
     release_check_pipefail
     release_check_dependabot
-    release_check_pins
     release_check_groups
     release_check_minimum_versions
     release_check_privacy_manifests

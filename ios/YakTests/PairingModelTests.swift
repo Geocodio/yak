@@ -284,5 +284,12 @@ func everyProblemHasItsScreenText(name: String) {
 }
 
 @MainActor private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
-    if await !TestTimeScale.poll(condition) { Issue.record("condition never became true") }
+    let deadline = ContinuousClock.now.advanced(by: .seconds(60))
+    while !condition() {
+        guard ContinuousClock.now < deadline else {
+            Issue.record("condition never became true")
+            return
+        }
+        try await Task.sleep(for: .milliseconds(5))
+    }
 }

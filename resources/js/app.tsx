@@ -10,11 +10,15 @@ import { keepOutbox } from '@/threads/outbox/useOutbox';
 import type { SharedProps } from '@/types/shared';
 import * as Sentry from '@sentry/react';
 import { desktopBridge } from '@/lib/desktop';
+import { installPointerFocus } from '@/lib/pointerFocus';
+import { installKeyboardOffset } from '@/lib/useKeyboardOffset';
 import { initSentry } from '@/lib/sentry';
 import { installTabSleep } from '@/lib/tabSleep';
 import { registerServiceWorker } from '@/pwa/registerServiceWorker';
 import { noteNewVersion, takeReloadedForVersion } from '@/lib/useNewVersion';
+import { noteYakUpdating } from '@/lib/yakUpdating';
 import { isPanelFrameUrl } from '@/threads/dock/panelFrame';
+import { installPaneWindow } from '@/threads/window/installPaneWindow';
 import { startLook } from '@/look/lookStore';
 import { dropLostLoadAhead, failOpening, installThreadOpening, visitOptions } from '@/threads/openThread';
 
@@ -30,6 +34,14 @@ router.on('httpException', (event) => {
     // An error answer that is a Yak page of its own, such as a private thread, is shown as that page.
     if (event.detail.response.headers['x-inertia'] !== undefined) {
         return;
+    }
+
+    // Caddy says that the deploy replaces Yak right now: one card tells it, not an error for every request.
+    if (event.detail.response.headers['x-yak-updating'] !== undefined) {
+        noteYakUpdating();
+        failOpening();
+
+        return false;
     }
 
     if (status === 419 && !isEmbedActive()) {
@@ -132,8 +144,11 @@ router.on('error', (event) => {
     }
 });
 
+installPaneWindow();
 installThreadOpening();
 healStandaloneViewport();
+installKeyboardOffset();
+installPointerFocus();
 if (desktopBridge() !== null) {
     installTabSleep();
 }

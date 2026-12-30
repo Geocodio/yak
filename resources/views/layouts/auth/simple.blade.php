@@ -115,6 +115,7 @@
             }
             .btn svg { width: 18px; height: 18px; flex-shrink: 0; }
             .error { margin: 16px 0 0; max-width: 320px; font-size: 13px; color: #b85450; }
+            .how { margin-top: 20px; padding: 4px; font-size: 14px; color: var(--yak-slate); text-underline-offset: 3px; }
             @media (max-width: 480px) {
                 .page { padding: 20px 16px; }
             }

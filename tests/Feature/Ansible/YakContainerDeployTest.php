@@ -3,7 +3,7 @@
 use App\Listeners\HoldJobsUntilOldWorkersStop;
 use Symfony\Component\Yaml\Yaml;
 
-$tasks = fn (): array => Yaml::parseFile(base_path('ansible/roles/yak-container/tasks/main.yml'));
+$tasks = fn (): array => collect(Yaml::parseFile(base_path('ansible/roles/yak-container/tasks/main.yml')))->flatMap(fn (array $task): array => [$task, ...($task['block'] ?? [])])->all();
 $workerTasks = fn (): array => Yaml::parseFile(base_path('ansible/roles/yak-container/tasks/worker.yml'));
 
 $indexOf = function (array $tasks, string $name): int {
@@ -211,4 +211,20 @@ it('removes exited worker containers before pruning images', function () use ($t
     expect($find)->toContain('status=exited')->toContain('status=created')
         ->and($all[$indexOf($all, 'Remove exited worker containers')]['ansible.builtin.command']['cmd'])->toContain('docker rm')
         ->and($indexOf($all, 'Remove exited worker containers'))->toBeLessThan($indexOf($all, 'Remove unused Docker images older than a day'));
+});
+
+it('shows no diff of the environment file, which holds secrets', function () {
+    $task = collect(Yaml::parseFile(base_path('ansible/roles/yak-container/tasks/main.yml')))->firstWhere('name', 'Template env file');
+
+    expect($task['diff'])->toBeFalse();
+});
+
+it('marks that Yak is updating only while the web container is replaced, also when that fails', function () {
+    $replace = collect(Yaml::parseFile(base_path('ansible/roles/yak-container/tasks/main.yml')))->firstWhere('name', 'Replace the Yak container');
+    $marker = $replace['block'][0]['ansible.builtin.copy']['dest'];
+    $caddyfile = file_get_contents(base_path('ansible/roles/ssl/templates/Caddyfile.j2'));
+
+    expect(array_column($replace['block'], 'name'))->toBe(['Mark that Yak is updating', 'Run Yak container', 'Wait for Yak container health', 'Wait until Yak answers requests'])
+        ->and($replace['always'][0]['ansible.builtin.file'])->toBe(['path' => $marker, 'state' => 'absent'])
+        ->and($caddyfile)->toContain('root ' . dirname($marker), 'try_files /' . basename($marker));
 });

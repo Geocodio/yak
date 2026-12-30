@@ -45,6 +45,8 @@ export type BoardRow = {
     modelLabel: string | null;
     effort: string | null;
     brief: string;
+    /** The shared files that go along with the brief. A page of the previous release has no list. */
+    files?: string[];
     why: string | null;
     state: BoardRowState;
     stateText: string;
@@ -102,8 +104,6 @@ export type OpenQuestion = {
 export type WaitingForPlace = {
     place: number;
     total: number;
-    since: string;
-    running: { title: string | null; seconds: number }[];
     canRunNext: boolean;
     isNext: boolean;
 };
@@ -151,5 +151,7 @@ export type AutomationCard = { id: string; name: string; isActive: true; url: st
     url: string;
     /** What the setup run wrote with its reasons, null for a draft from before they existed. */
     proposal: AutomationProposal | null;
+    /** What a paused automation does now, without reasons; null for a draft. */
+    currentRules: AutomationProposal | null;
     repositories: string[];
 };

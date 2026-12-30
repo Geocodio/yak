@@ -13,6 +13,7 @@ import type { AddressPlan, AddressRound, ReviewAddress, ReviewEvent } from '@/ty
 import type { EarlierWalkthrough, LocalTurnsData, ResearchReport, SettingsStop, SharedFile, StepHold, ThreadMessage, ThreadMilestone, ThreadNotice as ThreadNoticeData, ThreadResearchReport, ThreadRunSummary, ThreadWalkthrough } from '@/types/threads';
 import { useEmbed, useEmbedMessage, useEmbedUnsent } from '@/embed/useEmbed';
 import { visibleOutbox } from '@/embed/outboxSource';
+import type { UnsentMessage as UnsentMessageData } from '@/threads/outbox/outbox';
 import { outbox, useUnsentMessages } from '@/threads/outbox/useOutbox';
 import type { LinkState } from '@/threads/realtime/catchUpRunner';
 import { AgentContinuedRow, AgentItemCard } from './AgentCard';
@@ -24,8 +25,9 @@ import { PublicLimitCard } from './PublicLimitCard';
 import { DecisionCard, DecisionOutcomeRow, VariantsCard } from './DecisionCard';
 import { chooseDecision, pickVariant, refusalOf, withdrawDecision } from '@/threads/decisions/decisionsApi';
 import { variantFiles } from '@/threads/decisions/decisionWords';
-import type { DecisionChoiceKey, ThreadDecision, VariantKey } from '@/types/thread-decisions';
+import type { DecisionChoiceKey, ShownVariants, ThreadDecision, VariantKey } from '@/types/thread-decisions';
 import { ChildResultRow } from './ChildResultRow';
+import { SeparateThreadCard } from './SeparateThreadCard';
 import { StackMessageRow } from './StackMessageRow';
 import { StepsLine } from './StepsLine';
 import { useFoldedEntries } from './useFoldedEntries';
@@ -36,6 +38,8 @@ import { ThreadSetupBand } from './ThreadSetupBand';
 import { ConnectionStrip } from './ConnectionStrip';
 import { LocalTurnsFold } from './LocalTurnsFold';
 import { SendFailure } from './SendFailure';
+import { ClaudeBackRow } from './ClaudeBackRow';
+import { retryingWords } from './claudeApiWords';
 import { CollapsingWaitingRow, type WaitingRowView } from './WaitingRow';
 import { UnsentMessage } from './UnsentMessage';
 import { useStickToBottom } from './useStickToBottom';
@@ -83,7 +87,9 @@ import { EarlierWalkthroughCard, WalkthroughCard, WalkthroughRecordingRow } from
 import { placeWalkthroughs } from './placeWalkthroughs';
 import { ResearchReportCard } from './ResearchReportCard';
 import { SharedFilesCard, SharedFileUpdates } from './SharedFilesCard';
-import { placeFileUpdates, placeSharedFiles } from '@/components/threads/files/sharedFiles';
+import { IdeaPageLine } from '@/components/ideas/screen/IdeaPageLine';
+import { suggestionsOf } from '@/components/ideas/screen/ideaScreen';
+import { placeFileUpdates, placeSharedFiles, type FileUpdate } from '@/components/threads/files/sharedFiles';
 import type { ConversationItem } from './conversationItem';
 import { placeContinuedRows } from './placeContinuedRows';
 import type { AgentFeed } from '@/threads/panels/agents/buildAgentConversation';
@@ -104,6 +110,8 @@ type DecisionRows = {
     withdraw: (decision: ThreadDecision) => Promise<string | null>;
     pick: (decision: ThreadDecision, kind: VariantKey | 'mix', text?: string) => Promise<string | null>;
     onShowVariant?: (fileId: string) => void;
+    shown: ShownVariants | null;
+    onCompare?: (decision: ThreadDecision) => void;
     viewVariant: (decision: ThreadDecision, variant: VariantKey) => void;
 };
 
@@ -127,8 +135,12 @@ function EventRow({ missingRequests = null, canAddDetails = true, isAnnounced = 
         return item.compaction ? <CompactionDivider compaction={item.compaction} /> : null;
     }
 
-    // A compaction that runs shows in the waiting row.
-    if (item.kind === 'compacting') {
+    if (item.kind === 'claudeBack') {
+        return item.claudeBack ? <ClaudeBackRow back={item.claudeBack} at={item.at ?? null} /> : null;
+    }
+
+    // A compaction that runs and a new try of Claude Code show in the waiting row.
+    if (item.kind === 'compacting' || item.kind === 'apiRetry') {
         return null;
     }
 
@@ -140,7 +152,7 @@ function EventRow({ missingRequests = null, canAddDetails = true, isAnnounced = 
         }
 
         if (item.kind === 'decisionVariants') {
-            return <VariantsCard decision={decision} files={variantFiles(decision, decisions.sharedFiles)} canAnswer={decisions.canAnswer} isWorking={decisions.isWorking} onPick={(kind, text) => decisions.pick(decision, kind, text)} onShowVariant={decisions.onShowVariant} />;
+            return <VariantsCard decision={decision} files={variantFiles(decision, decisions.sharedFiles)} canAnswer={decisions.canAnswer} isWorking={decisions.isWorking} onPick={(kind, text) => decisions.pick(decision, kind, text)} onShowVariant={decisions.onShowVariant} shown={decisions.shown} onCompare={decisions.onCompare === undefined ? undefined : () => decisions.onCompare?.(decision)} />;
         }
 
         return <DecisionOutcomeRow decision={decision} isShared={decisions.isShared} onView={(variant) => decisions.viewVariant(decision, variant)} />;
@@ -160,6 +172,10 @@ function EventRow({ missingRequests = null, canAddDetails = true, isAnnounced = 
 
     if (item.kind === 'hold') {
         return item.hold ? <HeldStep hold={item.hold} otherHolds={item.otherHolds} threadId={threadId} isAnnounced={isAnnounced} /> : null;
+    }
+
+    if (item.kind === 'separateThread') {
+        return item.separateThread ? <SeparateThreadCard card={item.separateThread} /> : null;
     }
 
     if (item.kind === 'publicLimit') {
@@ -218,7 +234,7 @@ const claudeKinds = new Set<ConversationItem['kind']>(['text', 'thinking', 'tool
 /** A review event, or the plan or a round of addressing the feedback, placed in the conversation by its time. */
 type ConversationReviewEntry = ReviewEvent | { kind: 'address_plan'; key: string; at: string; plan: AddressPlan } | { kind: 'address_round'; key: string; at: string; round: AddressRound };
 
-export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working = false, isQueued = false, modelLabels = {}, threadId, repo, branch, messages, walkthrough = null, earlierWalkthroughs = [], researchReport = null, sharedFiles = [], isTeamThread = false, canShareFiles = false, localTurns = [], notice, readonly, pullRequestCount = 0, reviewEvents = [], reviewAddress, lastActivityAt = null, environmentNote = null, environmentSwitches = [], lastReadSequence = null, runs = [], milestones = [], walkthroughStartAt = null, walkthroughStartNumber = null, onOpenRunLog, onLinkChange, onAgentsChange, onLiveStepsChange, onEditUnsent, onOpenChanges, footer = null, isFooterPinned = false, footerLine = null, isWaitingForRepository = false, unread = null, onUnreadLineChange, serverMessages = messages, onNotesChange, onApiRequestsChange, onShowNotePin, onOpenSharedFile, notes = [], isLayerOn = false, onDecisionsChange, canAnswerDecisions = false, board = null, work = null, sandboxState = null }: { /** The thread's held steps, oldest first; each sits at the end of the turn that made it. */ holds?: StepHold[]; /** The sandbox's state as the page loaded it; the live one wins. */ sandboxState?: string | null; canAddDetails?: boolean; board?: { card: ReactNode; anchorSequence: number | null; threadIds: string[] } | null; work?: ReactNode; /** The newest event this person had read before this visit; null on a first visit, which shows everything. */ lastReadSequence?: number | null; onDecisionsChange?: (decisions: ThreadDecision[]) => void; canAnswerDecisions?: boolean; onOpenSharedFile?: (fileId: string) => void; onNotesChange?: (version: number) => void; onApiRequestsChange?: (version: number) => void; onShowNotePin?: (number: number) => void; notes?: ThreadNote[]; isLayerOn?: boolean; unread?: { afterSequence: number; since: string } | null; onUnreadLineChange?: (isShown: boolean) => void; serverMessages?: { sendKey: string | null }[]; isWaitingForRepository?: boolean; footer?: ReactNode; /** The footer stays in view above the composer while the thread scrolls behind it. */ isFooterPinned?: boolean; /** Lies over the end of the view while the footer is out of view. */ footerLine?: ReactNode; runs?: ThreadRunSummary[]; milestones?: ThreadMilestone[]; walkthroughStartAt?: number | null; walkthroughStartNumber?: number | null; onOpenRunLog?: (runId: string) => void; working?: boolean; /** The request waits for a worker, such as right after a retry. */ isQueued?: boolean; onOpenChanges?: (path?: string) => void; modelLabels?: Record<string, string>; onLinkChange?: (kind: LinkState['kind']) => void; onAgentsChange?: (agents: Record<string, ThreadAgent>, children: ThreadEventState['children'], feed: AgentFeed) => void; onLiveStepsChange?: (steps: number) => void; onEditUnsent?: (text: string) => void; title?: string | null; environmentNote?: { text: string; from: string; to: string; at: string } | null; environmentSwitches?: { from: string; to: string; at: string }[]; threadId: string; repo: string; branch: string | null; messages: ThreadMessage[]; walkthrough?: ThreadWalkthrough | null; earlierWalkthroughs?: EarlierWalkthrough[]; researchReport?: ThreadResearchReport | null; sharedFiles?: SharedFile[]; isTeamThread?: boolean; canShareFiles?: boolean; localTurns?: LocalTurnsData[]; notice: ThreadNoticeData | null; readonly: boolean; pullRequestCount?: number; /** What happened in the reviews of the thread's pull requests; each is placed by its time. */ reviewEvents?: ReviewEvent[]; /** Addressing the review feedback: the live plan and the finished rounds. */ reviewAddress?: ReviewAddress; lastActivityAt?: string | null }) {
+export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working = false, isClaudeWaiting = false, isQueued = false, modelLabels = {}, threadId, repo, branch, messages, walkthrough = null, earlierWalkthroughs = [], researchReport = null, sharedFiles = [], isTeamThread = false, canShareFiles = false, localTurns = [], notice, readonly, pullRequestCount = 0, reviewEvents = [], reviewAddress, lastActivityAt = null, environmentNote = null, environmentSwitches = [], lastReadSequence = null, runs = [], milestones = [], walkthroughStartAt = null, walkthroughStartNumber = null, onOpenRunLog, onLinkChange, onAgentsChange, onLiveStepsChange, onEditUnsent, onOpenChanges, footer = null, isFooterPinned = false, footerLine = null, isWaitingForRepository = false, unread = null, onUnreadLineChange, serverMessages = messages, onNotesChange, onApiRequestsChange, onShowNotePin, onOpenSharedFile, notes = [], isLayerOn = false, onDecisionsChange, canAnswerDecisions = false, board = null, work = null, renderQueued, sandboxState = null, onOpenIdeaPage, onSuggestionsChange, shownVariants = null, onCompareVariants }: { /** Which variants of a decision are on screen beside the conversation. */ shownVariants?: ShownVariants | null; onCompareVariants?: (decision: ThreadDecision) => void; /** The talk about an idea: each page is one line, and this opens a version of it. */ onOpenIdeaPage?: (fileId: string, version: number) => void; /** What the newest reply offers to do next; while it is asked for, the reply shows without that list. */ onSuggestionsChange?: (suggestions: string[]) => void; /** The thread's held steps, oldest first; each sits at the end of the turn that made it. */ holds?: StepHold[]; /** The sandbox's state as the page loaded it; the live one wins. */ sandboxState?: string | null; canAddDetails?: boolean; board?: { card: ReactNode; anchorSequence: number | null; threadIds: string[] } | null; work?: ReactNode; /** The messages Yak has not read, after everything else; it takes the person's own ones on their way to the queue. */ renderQueued?: (arriving: UnsentMessageData[]) => ReactNode; /** The newest event this person had read before this visit; null on a first visit, which shows everything. */ lastReadSequence?: number | null; onDecisionsChange?: (decisions: ThreadDecision[]) => void; canAnswerDecisions?: boolean; onOpenSharedFile?: (fileId: string) => void; onNotesChange?: (version: number) => void; onApiRequestsChange?: (version: number) => void; onShowNotePin?: (number: number) => void; notes?: ThreadNote[]; isLayerOn?: boolean; unread?: { afterSequence: number; since: string } | null; onUnreadLineChange?: (isShown: boolean) => void; serverMessages?: { sendKey: string | null }[]; isWaitingForRepository?: boolean; footer?: ReactNode; /** The footer stays in view above the composer while the thread scrolls behind it. */ isFooterPinned?: boolean; /** Lies over the end of the view while the footer is out of view. */ footerLine?: ReactNode; runs?: ThreadRunSummary[]; milestones?: ThreadMilestone[]; walkthroughStartAt?: number | null; walkthroughStartNumber?: number | null; onOpenRunLog?: (runId: string) => void; working?: boolean; /** The request waits for a worker, such as right after a retry. */ /** The turn waits because Claude's API does not answer. */ isClaudeWaiting?: boolean; isQueued?: boolean; onOpenChanges?: (path?: string) => void; modelLabels?: Record<string, string>; onLinkChange?: (kind: LinkState['kind']) => void; onAgentsChange?: (agents: Record<string, ThreadAgent>, children: ThreadEventState['children'], feed: AgentFeed) => void; onLiveStepsChange?: (steps: number) => void; onEditUnsent?: (text: string) => void; title?: string | null; environmentNote?: { text: string; from: string; to: string; at: string } | null; environmentSwitches?: { from: string; to: string; at: string }[]; threadId: string; repo: string; branch: string | null; messages: ThreadMessage[]; walkthrough?: ThreadWalkthrough | null; earlierWalkthroughs?: EarlierWalkthrough[]; researchReport?: ThreadResearchReport | null; sharedFiles?: SharedFile[]; isTeamThread?: boolean; canShareFiles?: boolean; localTurns?: LocalTurnsData[]; notice: ThreadNoticeData | null; readonly: boolean; pullRequestCount?: number; /** What happened in the reviews of the thread's pull requests; each is placed by its time. */ reviewEvents?: ReviewEvent[]; /** Addressing the review feedback: the live plan and the finished rounds. */ reviewAddress?: ReviewAddress; lastActivityAt?: string | null }) {
     // The feed knows where the turn started; the run before the active one is the fallback.
     const { entries: allEntries, liveSteps, lastSequence, connection, link, agents: liveAgents, children: liveChildren, notesVersion, apiRequestsVersion, decisions, setup: setupEvents, sandboxState: liveSandboxState, transcript, agentFeed } = useConversation(threadId, messages, runs.at(-2)?.afterSequence ?? 0, holds);
     const agents = useAgents();
@@ -238,11 +254,17 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
     const isOnBoard = (item: ConversationItem) => item.child !== undefined && board !== null && board.threadIds.includes(item.child.childThreadId);
     const isSettled = connection === 'live' || connection === 'offline';
     const { entries: foldedEntries, toggle } = useFoldedEntries({ threadId, entries: allEntries, runs, isWorking: working, lastReadSequence, leftAt: unread?.afterSequence ?? null, helpers: agents?.rows ?? [] });
-    const entries = foldedEntries.filter((entry) => entry.type === 'person' || !isOnBoard(entry.item));
+    const newestWords = foldedEntries.filter((entry) => entry.type === 'person' || entry.item.kind === 'text' || entry.item.kind === 'result').at(-1);
+    const offer = onSuggestionsChange === undefined || working || newestWords?.type !== 'event' || newestWords.item.streaming === true || !newestWords.item.html ? null : suggestionsOf(newestWords.item.html);
+    const entries = foldedEntries.filter((entry) => entry.type === 'person' || !isOnBoard(entry.item)).map((entry) => (offer !== null && offer.suggestions.length > 0 && entry === newestWords && entry.type === 'event' ? { ...entry, item: { ...entry.item, html: offer.rest } } : entry));
+    const suggestionsKey = JSON.stringify(offer?.suggestions ?? []);
+    useEffect(() => onSuggestionsChange?.(JSON.parse(suggestionsKey)), [suggestionsKey, onSuggestionsChange]);
     const embed = useEmbed();
     const webUnsent = visibleOutbox(useUnsentMessages(threadId), serverMessages);
     const embedUnsent = useEmbedUnsent(threadId, serverMessages);
     const unsent = embed === null ? webUnsent : embedUnsent;
+    // A message for after the turn joins the queue at once; one in trouble says so in a row of its own, and stays there while it is sent again.
+    const arriving = renderQueued === undefined ? [] : unsent.filter((message) => message.delivery === 'after_turn' && message.isRetry !== true && (message.status === 'queued' || message.status === 'sending'));
     const latestKey = `${latestEntryKey(entries)}:${unsent.length}`;
     // Once text has streamed in a running turn the follow keeps its ease through the gaps between blocks, so a block ending never snaps the view.
     const isStreamingNow = entries.some((entry) => entry.type === 'event' && entry.item.streaming === true);
@@ -301,6 +323,13 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
     const choiceFileIds = new Set(decisions.filter((decision) => decision.kind === 'choice').flatMap((decision) => Object.values(variantFiles(decision, sharedFiles)).flatMap((file) => (file === null ? [] : [file.id]))));
     const { after: filesAfter, trailing: trailingFiles } = placeSharedFiles(entries, isSettled ? sharedFiles.filter((file) => !choiceFileIds.has(file.id)) : []);
     const { after: updatesAfter, trailing: trailingUpdates } = placeFileUpdates(entries, sharedFiles);
+    const renderFiles = (group: SharedFile[]) => onOpenIdeaPage !== undefined
+        ? group.map((file) => <IdeaPageLine key={file.id} file={file} version={1} onOpen={onOpenIdeaPage} />)
+        : <SharedFilesCard key={group[0].id} files={group} threadId={threadId} canShare={canShareFiles} isTeamThread={isTeamThread} onOpenSharedFile={onOpenSharedFile} />;
+    // The compact row names only the newest version of a file, and the talk about an idea opens each version by itself.
+    const renderUpdates = (updates: FileUpdate[]) => onOpenIdeaPage !== undefined
+        ? updates.map(({ file, version }) => <IdeaPageLine key={`${file.id}-v${version.version}`} file={file} version={version.version} onOpen={onOpenIdeaPage} />)
+        : <SharedFileUpdates updates={updates} onOpenSharedFile={onOpenSharedFile} />;
     const continuedBefore = placeContinuedRows(entries, runs, continuedByRun(agents?.rows ?? []));
     const { after: reportAfter, trailing: trailingReport } = placeWalkthroughs(entries, researchReport === null ? [] : [...researchReport.earlier, researchReport].map((report) => ({ report, anchorSequence: report.afterSequence })));
     // The wrapper is where "Show in thread" scrolls to, so it opens the newest report.
@@ -410,7 +439,9 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
     wasStreaming.current = isStreamingNow;
     const isDelayable = wantedWaiting !== null && wantedWaiting.kind === 'thinking' && entries.at(-1)?.type === 'event';
     const compactingRow: WaitingRowView | null = working && last?.type === 'event' && last.item.kind === 'compacting' ? { kind: 'compacting', since: last.item.at ?? null } : null;
-    const waiting = compactingRow ?? (wantedWaiting !== null && wantedWaiting.kind !== 'sent' && shouldShowWaitingRow({ wantsRow: true, lastStreamEndedAt: isDelayable ? streamEndedAt.current : null, now: Date.now() }) ? wantedWaiting : null);
+    const retryingRow: WaitingRowView | null = working && last?.type === 'event' && last.item.apiRetry !== undefined ? { kind: 'retrying', since: last.item.at ?? null, label: retryingWords(last.item.apiRetry) } : null;
+    // The card above the message box tells about the wait, so no row says that Claude thinks.
+    const waiting = isClaudeWaiting ? null : retryingRow ?? compactingRow ?? (wantedWaiting !== null && wantedWaiting.kind !== 'sent' && shouldShowWaitingRow({ wantsRow: true, lastStreamEndedAt: isDelayable ? streamEndedAt.current : null, now: Date.now() }) ? wantedWaiting : null);
     const isHeldBack = wantedWaiting !== null && waiting === null;
     useEffect(() => {
         if (!isHeldBack || streamEndedAt.current === null) {
@@ -478,7 +509,7 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
                     // The newest clean review is a card; every other review is one line of history.
                     const card = reviewCards.get(event.key);
 
-                    return card === undefined ? <ReviewEventLine key={event.key} event={event} isOnlyPullRequest={isOnlyPullRequest} /> : <ReviewResultCard key={event.key} {...card} threadId={threadId} canDrive={!readonly} />;
+                    return card === undefined ? <ReviewEventLine key={event.key} event={event} isOnlyPullRequest={isOnlyPullRequest} /> : <ReviewResultCard key={event.key} eventKey={event.key} {...card} threadId={threadId} canDrive={!readonly} />;
                 }
                 default:
                     return <ReviewEventLine key={event.key} event={event} isOnlyPullRequest={isOnlyPullRequest} />;
@@ -494,6 +525,8 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
         withdraw: async (decision) => refusalOf(await withdrawDecision(threadId, decision.id)),
         pick: async (decision, kind, text) => refusalOf(await pickVariant(threadId, decision.id, kind, text)),
         onShowVariant: onOpenSharedFile,
+        shown: shownVariants,
+        onCompare: onCompareVariants,
         viewVariant: (decision, variant) => {
             const file = variantFiles(decision, sharedFiles)[variant];
 
@@ -610,10 +643,8 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
                                         <RunFooter key={`run-footer-${run.runId}`} modelLabels={modelLabels} summary={run} retryNumber={retryNumbers.get(run.runId) ?? null} milestones={reached} onOpenLog={() => onOpenRunLog?.(run.runId)} />
                                     );
                                 })}
-                                {(filesAfter.get(index) ?? []).map((group) => (
-                                    <SharedFilesCard key={group[0].id} files={group} threadId={threadId} canShare={canShareFiles} isTeamThread={isTeamThread} onOpenSharedFile={onOpenSharedFile} />
-                                ))}
-                                {updatesAfter.has(index) && <SharedFileUpdates updates={updatesAfter.get(index)!} onOpenSharedFile={onOpenSharedFile} />}
+                                {(filesAfter.get(index) ?? []).map(renderFiles)}
+                                {updatesAfter.has(index) && renderUpdates(updatesAfter.get(index)!)}
                                 {(walkthroughsAfter.get(index) ?? []).map(renderWalkthrough)}
                                 {renderReviewEvents(reviewsAfter.get(index) ?? [])}
                             </Fragment>
@@ -655,7 +686,7 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
                     );
                 })}
                 {firstPerson === undefined && setupBand}
-                {unsent.map((message) => (
+                {unsent.filter((message) => !arriving.includes(message)).map((message) => (
                     <UnsentMessage
                         key={message.key}
                         message={message}
@@ -670,8 +701,8 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
                 {stopCard !== null && !hasStopLine && stopCard}
                 {trailingWalkthroughs.map(renderWalkthrough)}
                 {walkthrough?.isRecording === true && <WalkthroughRecordingRow walkthrough={walkthrough} threadId={threadId} canDrive={!readonly} />}
-                {trailingFiles.length > 0 && <SharedFilesCard files={trailingFiles} threadId={threadId} canShare={canShareFiles} isTeamThread={isTeamThread} onOpenSharedFile={onOpenSharedFile} />}
-                {trailingUpdates.length > 0 && <SharedFileUpdates updates={trailingUpdates} onOpenSharedFile={onOpenSharedFile} />}
+                {trailingFiles.length > 0 && renderFiles(trailingFiles)}
+                {trailingUpdates.length > 0 && renderUpdates(trailingUpdates)}
                 {work}
                 <CollapsingWaitingRow waiting={sendStatus === 'failed' ? null : waiting} />
                 {!entries.some(isLiveLine) && runningLog}
@@ -685,6 +716,7 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
                     data-item-keys={allEntries.flatMap((entry) => (entry.type === 'event' ? [entry.item.key] : [])).join(',')}
                 />
                 {notice && <ThreadNotice notice={notice} threadId={threadId} repo={repo} branch={branch} readonly={readonly} />}
+                {renderQueued?.(arriving)}
             </div>
             <div ref={footerRef} data-thread-footer className={cn('z-[1]', isFooterPinned ? 'thread-footer-pinned sticky -bottom-5 -mx-4 -mb-5 bg-app px-4 pb-3 sm:-mx-8 sm:px-8' : 'relative')}>
                 {isFooterPinned && jumpButton}

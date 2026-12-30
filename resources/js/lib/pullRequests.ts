@@ -1,3 +1,4 @@
+import { phoneApp } from './phoneApp.ts';
 import type { PullRequestLink } from '@/types/redesign';
 
 /** Open and draft pull requests still wait for a review or a merge. */
@@ -6,13 +7,13 @@ export function isPullRequestLive(pullRequest: Pick<PullRequestLink, 'state'>): 
 }
 
 const STATE_TEXT: Record<PullRequestLink['state'], string> = { open: 'Open', draft: 'Draft', merged: 'Merged', closed: 'Closed' };
-const CI_TEXT: Record<PullRequestLink['ciStatus'], string | null> = { pending: 'checks running', passing: 'checks passed', failing: 'checks failed', no_answer: 'no answer from CI', none: null };
+const CI_TEXT: Record<PullRequestLink['ciStatus'], string | null> = { pending: 'CI running', passing: 'CI passed', failing: 'CI failed', no_answer: 'no answer from CI', none: null };
 
 export function pullRequestStateText(pullRequest: Pick<PullRequestLink, 'state'>): string {
     return STATE_TEXT[pullRequest.state];
 }
 
-/** "Open, checks passed" for a pull request that is still live; "Merged" once it is not. */
+/** "Open, CI passed" for a pull request that is still live; "Merged" once it is not. */
 export function pullRequestStatusText(pullRequest: Pick<PullRequestLink, 'state' | 'ciStatus'>): string {
     const ci = isPullRequestLive(pullRequest) ? CI_TEXT[pullRequest.ciStatus] : null;
 
@@ -52,7 +53,9 @@ export function openPullRequests(pullRequests: Pick<PullRequestLink, 'url' | 'st
     let opened = 0;
     let blocked = 0;
     for (const pullRequest of pullRequests.filter(isPullRequestLive)) {
-        if (open(pullRequest.url) === null) {
+        // The iPhone app hands the address to another app and reads as null. iOS takes only the first of several.
+        const isOpen = open(pullRequest.url) !== null || (opened === 0 && phoneApp() !== null);
+        if (!isOpen) {
             blocked += 1;
         } else {
             opened += 1;

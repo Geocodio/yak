@@ -9,7 +9,6 @@ beforeEach(function () {
     $this->storePath = sys_get_temp_dir() . '/' . Str::uuid();
     config()->set('yak.threads.session_store_path', $this->storePath);
     config()->set('yak.threads.session_store_key', base64_encode(sodium_crypto_secretbox_keygen()));
-    config()->set('yak.deployments.internal.ingress_ip_cidr', '0.0.0.0/0');
     $this->thread = Thread::factory()->create();
     $this->base = "/internal/session-store/{$this->thread->id}";
     $this->sid = 'a0a0a0a0-0000-4000-8000-000000000001';
@@ -20,135 +19,62 @@ afterEach(function () {
     File::deleteDirectory($this->storePath);
 });
 
-function appendOverHttp(string $base, Thread $thread, string $sid, string $rel, array $chunks): string
-{
-    $existing = '';
-    foreach ($chunks as $chunk) {
-        $offset = strlen($existing);
-        test()->withToken($thread->sessionStoreToken())->postJson("{$base}/append", [
-            'session_id' => $sid,
-            'rel_path' => $rel,
-            'offset' => $offset,
-            'chunk' => base64_encode($chunk),
-            'chunk_sha256' => hash('sha256', $chunk),
-            'tail_sha256' => hash('sha256', substr($existing, max(0, $offset - 256), min(256, $offset))),
-        ])->assertOk();
-        $existing .= $chunk;
-    }
+it('reads back the files of its own thread byte for byte', function () {
+    $first = json_encode(['uuid' => 'u1', 'text' => 'blåbærgrød 日本語'], JSON_UNESCAPED_UNICODE) . "\n";
+    $second = json_encode(['uuid' => 'u2', 'parentUuid' => 'u1']) . "\n";
+    $all = $first . $second;
+    $store = app(SessionStore::class);
+    $store->append($this->thread, $this->sid, $this->rel, 0, $all, hash('sha256', $all), hash('sha256', ''));
+    $store->putWhole($this->thread, $this->sid, "{$this->sid}/subagents/x.meta.json", '{}');
+    $store->append(Thread::factory()->create(), $this->sid, $this->rel, 0, "theirs\n", hash('sha256', "theirs\n"), hash('sha256', ''));
+    $this->withToken($this->thread->sessionStoreToken());
+    $read = fn (string $query = '') => $this->get("{$this->base}/read?session_id={$this->sid}&rel_path={$this->rel}{$query}")->assertOk();
 
-    return $existing;
-}
+    $read()->assertHeader('Content-Type', 'application/octet-stream')->assertHeader('Content-Length', (string) strlen($all));
+    expect($read()->streamedContent())->toBe($all);
 
-it('lists the files of a session', function () {
-    appendOverHttp($this->base, $this->thread, $this->sid, $this->rel, ["a\n"]);
-    $this->withToken($this->thread->sessionStoreToken())->putJson("{$this->base}/file", [
-        'session_id' => $this->sid, 'rel_path' => "{$this->sid}/subagents/x.meta.json", 'content' => base64_encode('{}'),
-    ])->assertOk();
-
-    $this->withToken($this->thread->sessionStoreToken())
-        ->getJson("{$this->base}/files?session_id={$this->sid}")
-        ->assertOk()
-        ->assertJsonCount(2, 'files')
-        ->assertJsonPath('files.0.rel_path', $this->rel)
-        ->assertJsonPath('files.0.mode', 'append')
-        ->assertJsonPath('files.0.length', 2)
-        ->assertJsonPath('files.1.mode', 'whole');
-});
-
-it('reads a file back byte for byte, including multi-byte UTF-8 split across segments', function () {
-    $all = appendOverHttp($this->base, $this->thread, $this->sid, $this->rel, [
-        json_encode(['uuid' => 'u1', 'text' => 'blåbærgrød æøå 日本語']) . "\n",
-        json_encode(['uuid' => 'u2', 'text' => 'ünïcödé']) . "\n",
-    ]);
-
-    $response = $this->withToken($this->thread->sessionStoreToken())
-        ->get("{$this->base}/read?session_id={$this->sid}&rel_path={$this->rel}")
-        ->assertOk()
-        ->assertHeader('Content-Type', 'application/octet-stream')
-        ->assertHeader('Content-Length', (string) strlen($all));
-
-    expect($response->streamedContent())->toBe($all);
-
-    $middle = intdiv(strlen($all), 2);
-    $split = $this->withToken($this->thread->sessionStoreToken())
-        ->get("{$this->base}/read?session_id={$this->sid}&rel_path={$this->rel}&offset={$middle}")
-        ->assertOk();
+    // One byte past the start of å is inside a multi-byte character.
+    $middle = strpos($all, 'å') + 1;
+    $split = $read("&offset={$middle}")->assertHeader('Content-Length', (string) (strlen($all) - $middle));
     expect($split->streamedContent())->toBe(substr($all, $middle));
-});
 
-it('reads from an offset', function () {
-    $all = appendOverHttp($this->base, $this->thread, $this->sid, $this->rel, ["one\n", "two\n", "three\n"]);
+    $past = $read('&offset=100000')->assertHeader('Content-Length', '0');
+    expect($past->streamedContent())->toBe('');
 
-    $response = $this->withToken($this->thread->sessionStoreToken())
-        ->get("{$this->base}/read?session_id={$this->sid}&rel_path={$this->rel}&offset=4")
-        ->assertOk()
-        ->assertHeader('Content-Length', (string) (strlen($all) - 4));
+    $this->get("{$this->base}/read?session_id={$this->sid}&rel_path={$this->sid}/subagents/none.jsonl")->assertNotFound();
 
-    expect($response->streamedContent())->toBe("two\nthree\n");
-});
+    $this->getJson("{$this->base}/files?session_id={$this->sid}")->assertOk()->assertExactJson(['files' => [
+        ['rel_path' => $this->rel, 'mode' => 'append', 'length' => strlen($all), 'sha256' => null],
+        ['rel_path' => "{$this->sid}/subagents/x.meta.json", 'mode' => 'whole', 'length' => 2, 'sha256' => hash('sha256', '{}')],
+    ]]);
 
-it('answers 404 for a missing file', function () {
-    $this->withToken($this->thread->sessionStoreToken())
-        ->get("{$this->base}/read?session_id={$this->sid}&rel_path={$this->rel}")
-        ->assertNotFound();
-});
-
-it('returns the tree with parent links', function () {
-    appendOverHttp($this->base, $this->thread, $this->sid, $this->rel, [
-        json_encode(['uuid' => 'u1']) . "\n",
-        json_encode(['uuid' => 'u2', 'parentUuid' => 'u1']) . "\n",
-    ]);
-
-    $this->withToken($this->thread->sessionStoreToken())
-        ->getJson("{$this->base}/tree?session_id={$this->sid}")
-        ->assertOk()
-        ->assertJsonCount(2, 'entries')
-        ->assertJsonPath('entries.0.uuid', 'u1')
-        ->assertJsonPath('entries.0.parent_uuid', null)
-        ->assertJsonPath('entries.1.parent_uuid', 'u1')
-        ->assertJsonPath('entries.1.rel_path', $this->rel)
-        ->assertJsonPath('entries.1.offset', strlen(json_encode(['uuid' => 'u1']) . "\n"));
-});
-
-it('never returns another thread file', function () {
-    $other = Thread::factory()->create();
-    $otherBase = "/internal/session-store/{$other->id}";
-    appendOverHttp($this->base, $this->thread, $this->sid, $this->rel, ["mine\n"]);
-    appendOverHttp($otherBase, $other, $this->sid, $this->rel, ["theirs\n"]);
-
-    $read = $this->withToken($this->thread->sessionStoreToken())
-        ->get("{$this->base}/read?session_id={$this->sid}&rel_path={$this->rel}")->assertOk();
-    expect($read->streamedContent())->toBe("mine\n");
-
-    $this->withToken($this->thread->sessionStoreToken())
-        ->getJson("{$this->base}/files?session_id={$this->sid}")
-        ->assertJsonCount(1, 'files')->assertJsonPath('files.0.length', 5);
+    $this->getJson("{$this->base}/tree?session_id={$this->sid}")->assertOk()->assertExactJson(['entries' => [
+        ['uuid' => 'u1', 'parent_uuid' => null, 'rel_path' => $this->rel, 'offset' => 0],
+        ['uuid' => 'u2', 'parent_uuid' => 'u1', 'rel_path' => $this->rel, 'offset' => strlen($first)],
+    ]]);
 });
 
 it('streams a large stored file in ranges without holding it in memory', function () {
-    $content = random_bytes(20 * 1048576);
+    $content = random_bytes(8 * 1048576);
     $path = "{$this->sid}/tool-results/big.txt";
     $store = app(SessionStore::class);
     $store->putImmutable($this->thread, $this->sid, $path, str_split($content, 1048576));
+    $expected = substr($content, 1048570, 12);
     unset($content);
 
     memory_reset_peak_usage();
     $before = memory_get_peak_usage();
-    $hash = hash_init('sha256');
     $length = 0;
     foreach ($store->readChunks($this->thread, $this->sid, $path, 1000) as $chunk) {
-        hash_update($hash, $chunk);
         $length += strlen($chunk);
     }
-    $growth = memory_get_peak_usage() - $before;
 
-    expect($growth)->toBeLessThan(12 * 1048576)
-        ->and($length)->toBe(20 * 1048576 - 1000)
-        ->and(implode('', iterator_to_array($store->readChunks($this->thread, $this->sid, $path, 1048570, 12), false)))
-        ->toBe(substr($store->read($this->thread, $this->sid, $path), 1048570, 12));
+    expect(memory_get_peak_usage() - $before)->toBeLessThan(5 * 1048576)
+        ->and($length)->toBe(8 * 1048576 - 1000)
+        ->and(implode('', iterator_to_array($store->readChunks($this->thread, $this->sid, $path, 1048570, 12), false)))->toBe($expected);
 
     $this->withToken($this->thread->sessionStoreToken())
-        ->get("{$this->base}/read?session_id={$this->sid}&rel_path={$path}&offset=20971500")
+        ->get("{$this->base}/read?session_id={$this->sid}&rel_path={$path}&offset=8388588")
         ->assertOk()
         ->assertHeader('Content-Length', '20');
 });

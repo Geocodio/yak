@@ -8,6 +8,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadDiff;
 use App\Models\User;
+use App\Services\Threads\ThreadList;
 use Database\Seeders\RedesignDemoSeeder;
 use Inertia\Testing\AssertableInertia;
 
@@ -71,6 +72,14 @@ test('the main thread shows four parts in four repositories, each with its pull 
             ->where('closedInfo', null));
 });
 
+test('the demo thread that closed with its merge stands under Done today', function () {
+    $this->seed(RedesignDemoSeeder::class);
+
+    $list = ThreadList::for(User::query()->where('email', 'jane.cooper@example.com')->firstOrFail(), withSidebarExtras: true);
+
+    expect(array_column($list['merged'], 'title'))->toContain('Speed up the invoice export');
+});
+
 test('the demo has a connection in every state and automations with a found value', function () {
     $this->seed(RedesignDemoSeeder::class);
     $jane = User::query()->where('email', 'jane.cooper@example.com')->firstOrFail();
@@ -127,7 +136,9 @@ it('shows an idea in every state on the Ideas page, also just after midnight', f
         ->and($ideas->firstWhere('ownerName', 'Priya Shah')['title'])->toBe('Bulk rename');
     $invoices = Thread::query()->withoutGlobalScopes()->where('public_id', $ideas->firstWhere('title', 'Dark invoices')['id'])->firstOrFail();
     $files = collect($this->get(route('threads.show', $invoices))->viewData('page')['props']['sharedFiles'])->keyBy('name');
-    expect($files->keys()->all())->toBe(['dark-invoices.html', 'where-are-we.html']);
+    expect($files->keys()->all())->toBe(['dark-invoices.html', 'where-are-we.html', 'build.md'])
+        ->and($files['dark-invoices.html']['versions'])->toHaveCount(2)
+        ->and($files['where-are-we.html']['page']['parts']['open'])->toHaveCount(2);
     expect($this->get(route('shared-files.raw', ['publicId' => $files['dark-invoices.html']['id'], 'notes' => 1]))->assertOk()->streamedContent())->toContain('One invoice, two themes');
     $this->get($page['awake'][0]['coverUrl'])->assertOk()->assertHeader('Content-Type', 'image/png');
 });

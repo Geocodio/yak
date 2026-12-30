@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\TaskStatus;
 use App\Jobs\RefreshRemoteReadJob;
 use App\Models\GitHubInstallationToken;
 use App\Models\PrReview;
@@ -8,6 +9,8 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\ThreadShare;
 use App\Models\User;
+use App\Models\YakTask;
+use Database\Factories\ThreadFactory;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -32,10 +35,10 @@ test('guests are redirected to login', function () {
     $this->get(route('palette.search', ['query' => 'abc']))->assertRedirect(route('login'));
 });
 
-test('an empty or one-character query returns three empty lists', function (string $query) {
+test('an empty or one-character query returns empty lists', function (string $query) {
     Thread::factory()->create(['title' => 'a thing']);
 
-    paletteSearch($query)->assertOk()->assertExactJson(['threads' => [], 'repositories' => [], 'pullRequests' => [], 'gitHubPullRequests' => null]);
+    paletteSearch($query)->assertOk()->assertExactJson(['threads' => [], 'repositories' => [], 'pullRequests' => [], 'gitHubPullRequests' => null, 'docs' => []]);
 })->with(['', 'a']);
 
 test('finds threads by title, repository and branch, case-insensitive', function () {
@@ -117,6 +120,7 @@ test('finds a repository by name', function () {
 test('finds a thread pull request and a reviewed pull request by number, with and without #', function () {
     $thread = Thread::factory()->create(['title' => 'Add exports', 'repo' => 'acme/widgets']);
     ThreadRepository::factory()->withPullRequest(777)->create(['thread_id' => $thread->id, 'repo' => 'acme/widgets']);
+    Repository::factory()->create(['slug' => 'acme/api']);
     PrReview::factory()->create(['repo' => 'acme/api', 'pr_number' => 888]);
     PrReview::factory()->create(['repo' => 'acme/api', 'pr_number' => 888, 'github_review_id' => 5550001]);
 
@@ -138,7 +142,7 @@ test('finds a thread pull request and a reviewed pull request by number, with an
             'repo' => 'acme/api',
             'url' => 'https://github.com/acme/api/pull/888',
             'threadId' => null,
-            'reviewUrl' => route('pr-reviews.for-pr', ['acme/api', 888]),
+            'reviewUrl' => route('reviews.show', ['acme/api', 888]),
         ]);
     }
 });
@@ -173,14 +177,15 @@ test('caps each list at 10', function () {
     expect($json['pullRequests'])->toHaveCount(10);
 });
 
-test('runs a fixed number of queries for 10 thread rows', function () {
+test('runs a fixed number of queries for 10 thread rows', function (bool $areSubThreads) {
     config(['cache.default' => 'database']);
     Cache::forgetDriver('database');
 
-    $count = function (int $rows): int {
+    $count = function (int $rows) use ($areSubThreads): int {
         Thread::query()->delete();
+        $parent = $areSubThreads ? Thread::factory()->create(['title' => 'main work']) : null;
         foreach (range(1, $rows) as $index) {
-            $thread = Thread::factory()->paused()->create(['title' => "perf {$index}", 'sandbox_state' => 'running', 'preview_hostname' => "t-perf{$index}.yak.test"]);
+            $thread = Thread::factory()->paused()->when($parent !== null, fn (ThreadFactory $factory) => $factory->child($parent))->create(['title' => "perf {$index}", 'sandbox_state' => 'running', 'preview_hostname' => "t-perf{$index}.yak.test"]);
             Cache::put("thread-preview:state:{$thread->id}", 'ready');
             ThreadRepository::factory()->withPullRequest($index)->create(['thread_id' => $thread->id]);
         }
@@ -199,6 +204,31 @@ test('runs a fixed number of queries for 10 thread rows', function () {
     $ten = $count(10);
 
     expect($ten)->toBe($one);
+})->with(['main threads' => false, 'sub-threads' => true]);
+
+test('says where each thread stands, with the pull requests of an open and a closed thread', function () {
+    $merged = Thread::factory()->create(['title' => 'stand merged']);
+    ThreadRepository::factory()->withPullRequest(12)->create(['thread_id' => $merged->id, 'pull_request_state' => 'merged']);
+    $parent = Thread::factory()->create(['title' => 'main work']);
+    Thread::factory()->child($parent)->create(['title' => 'stand sub']);
+    Thread::factory()->closed()->create(['title' => 'stand closed']);
+
+    $rows = collect(paletteSearch('stand')->assertOk()->json('threads'))->pluck('listRow', 'title');
+
+    expect($rows)->toHaveCount(3)
+        ->and($rows['stand merged'])->toMatchArray(['status' => 'stopped', 'viewerState' => 'merged'])
+        ->and($rows['stand merged']['pullRequests'][0])->toMatchArray(['number' => 12, 'state' => 'merged'])
+        ->and($rows['stand sub']['viewerState'])->not->toBe('closed')
+        ->and($rows['stand closed'])->toMatchArray(['status' => 'closed', 'viewerState' => 'closed'])
+        ->and($rows['stand closed'])->not->toHaveKeys(['isPrivate', 'isShared']);
+});
+
+test('says why a thread failed', function () {
+    $failed = Thread::factory()->create(['title' => 'broken import', 'created_by_user_id' => $this->user->id]);
+    YakTask::factory()->create(['thread_id' => $failed->id, 'status' => TaskStatus::Failed, 'started_by_user_id' => $this->user->id, 'error_log' => 'The sandbox ran out of memory']);
+
+    expect(paletteSearch('broken')->assertOk()->json('threads.0.listRow'))
+        ->toMatchArray(['isFailed' => true, 'needsYouLabel' => 'Failed', 'needsYouDetail' => 'The sandbox ran out of memory']);
 });
 
 test('never returns the reviewed pull request of a thread the viewer cannot see', function () {

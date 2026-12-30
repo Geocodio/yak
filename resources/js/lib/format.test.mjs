@@ -44,6 +44,8 @@ test('formatBytes counts in 1024s and switches unit at the borders', () => {
     assert.equal(formatBytes(1024 * 1024), '1.0 MB');
     assert.equal(formatBytes(5 * 1024 * 1024), '5.0 MB');
     assert.equal(formatBytes(10 * 1024 * 1024), '10 MB');
+    assert.equal(formatBytes(128 * 1024 ** 3), '128 GB');
+    assert.equal(formatBytes(1800 * 1024 ** 3), '1.8 TB');
 });
 
 test('a small number keeps its digits, and a large one reads as a count', () => {

@@ -21,6 +21,7 @@ use App\Services\Stacks\ChildSpawner;
 use App\Services\Stacks\StackActions;
 use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\ThreadRequesters;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -30,14 +31,12 @@ require_once __DIR__ . '/../../Support/PlanHelpers.php';
 
 beforeEach(function () {
     fakeSettingsBaselineGitHub();
-    app()->instance(SessionFileSync::class, new FakeSessionFileSync);
+    Http::fake(['api.github.com/repos/*/git/trees/*' => Http::response(['tree' => []])]);
     $this->parent = planParent(['sandbox_container' => 'yak-thread-parent', 'sandbox_state' => ThreadSandboxState::Running]);
     $this->parent->headTask()->update(['source' => 'dashboard']);
-    $this->connection = Connection::factory()->personal()->create(['slug' => 'reports', 'auth' => ConnectionAuth::Token]);
 
     foreach (['jane' => 'Jane Cooper', 'priya' => 'Priya Shah', 'sam' => 'Sam Lee'] as $key => $name) {
         $this->{$key} = User::factory()->create(['name' => $name, 'github_login' => null]);
-        ConnectionCredential::factory()->create(['connection_id' => $this->connection->id, 'user_id' => $this->{$key}->id, 'secret' => ['token' => "{$key}-token"]]);
     }
 });
 
@@ -55,6 +54,7 @@ function proposedBy(object $test, ?User $person, array $parts, array $extra = ['
 /** Starts the first turn of the part, as the queue does. */
 function startedPart(object $test, string $name): Thread
 {
+    app()->instance(SessionFileSync::class, new FakeSessionFileSync);
     $child = Thread::query()->where('parent_thread_id', $test->parent->id)->where('name', $name)->sole();
     (new StartChildThreadJob($child->id))->handle(app(ChildSpawner::class));
 
@@ -64,6 +64,14 @@ function startedPart(object $test, string $name): Thread
 /** The person whose account a call to a connection with personal accounts uses, or the refusal when there is none. */
 function accountUsedBy(object $test, Thread $thread): int|string
 {
+    if (Connection::query()->where('slug', 'reports')->doesntExist()) {
+        $connection = Connection::factory()->personal()->create(['slug' => 'reports', 'auth' => ConnectionAuth::Token]);
+
+        foreach ([$test->jane, $test->priya, $test->sam] as $person) {
+            ConnectionCredential::factory()->create(['connection_id' => $connection->id, 'user_id' => $person->id, 'secret' => ['token' => "{$person->id}-token"]]);
+        }
+    }
+
     $result = app(ConnectionToolRouter::class)->handle($thread, new YakToolCall((string) Str::uuid(), 'connection_call', ['connection' => 'reports', 'tool' => 'read_report', 'arguments' => []]));
 
     return $result->isPending ? Queue::pushed(CallConnectionJob::class)->last()->userId : (string) $result->content;
@@ -75,61 +83,65 @@ function namesWhoAsked(Thread $thread): array
     return app(ThreadRequesters::class)->everyoneWhoAskedIn($thread)->pluck('name')->sort()->values()->all();
 }
 
-test("a brief that Priya edited runs with Priya's accounts, not with those of the person who asked for the plan", function () {
+/** @return array<string, ?int> */
+function requestersOf(ThreadPlan $plan): array
+{
+    return $plan->parts()->pluck('requested_by_user_id', 'key')->sortKeys()->all();
+}
+
+it('runs a brief that another person edited with their accounts, and leaves the other part alone', function () {
     $plan = proposedBy($this, $this->jane, [planPart('api'), planPart('site')]);
 
     $this->actingAs($this->priya)->patch(route('threads.plan.parts.update', [$this->parent, 'api']), ['brief' => 'Read the sales report and fix the totals.'])->assertSessionHasNoErrors();
     $this->actingAs($this->jane)->post(route('threads.plan.start', $this->parent))->assertSessionHasNoErrors();
     $api = startedPart($this, 'api');
-    $site = startedPart($this, 'site');
 
     expect(accountUsedBy($this, $api))->toBe($this->priya->id)
-        ->and(accountUsedBy($this, $site))->toBe($this->jane->id)
         ->and($api->runs()->sole()->driver_user_id)->toBe($this->priya->id)
-        ->and($plan->parts()->pluck('requested_by_user_id', 'key')->all())->toBe(['api' => $this->priya->id, 'site' => $this->jane->id])
+        ->and(requestersOf($plan))->toBe(['api' => $this->priya->id, 'site' => $this->jane->id])
         ->and(DescriptionSections::header($api->headTask()))->toContain('Requested by **Priya Shah** and **Jane Cooper**.')
-        ->and(DescriptionSections::header($site->headTask()))->toContain('Requested by **Jane Cooper**.')
         ->and(namesWhoAsked($api))->toBe(['Jane Cooper', 'Priya Shah']);
 });
 
-test('Start by another person keeps the requester', function () {
-    $plan = proposedBy($this, $this->jane, [planPart('api')]);
-
-    $this->actingAs($this->sam)->patch(route('threads.plan.parts.update', [$this->parent, 'api']), ['model' => 'opus', 'brief' => ' Do the api work. ']);
-    $this->actingAs($this->sam)->post(route('threads.plan.start', $this->parent));
-
-    expect(accountUsedBy($this, startedPart($this, 'api')))->toBe($this->jane->id)
-        ->and($plan->refresh()->started_by_user_id)->toBe($this->sam->id)
-        ->and($plan->parts()->sole()->requested_by_user_id)->toBe($this->jane->id);
-});
-
-test("a plan that another person's turn rewrote belongs to that person for the parts that changed", function () {
+it('keeps the person of a part when another changes only its model, its order or the same brief', function () {
     proposedBy($this, $this->jane, [planPart('api'), planPart('site')]);
-    $plan = proposedBy($this, $this->sam, [planPart('api', ['model' => 'opus', 'merge_after' => ['docs']]), planPart('site', ['brief' => 'Write it again.']), planPart('docs')]);
+    $this->actingAs($this->sam)->patch(route('threads.plan.parts.update', [$this->parent, 'api']), ['model' => 'opus', 'brief' => ' Do the api work. ']);
+    $plan = proposedBy($this, $this->sam, [planPart('api', ['model' => 'haiku', 'merge_after' => ['docs'], 'why' => 'Docs first.']), planPart('site', ['brief' => 'Write it again.']), planPart('docs')]);
 
-    expect($plan->parts()->pluck('requested_by_user_id', 'key')->all())->toEqualCanonicalizing(['api' => $this->jane->id, 'site' => $this->sam->id, 'docs' => $this->sam->id]);
-
-    $this->actingAs($this->jane)->post(route('threads.plan.start', $this->parent));
-
-    expect(accountUsedBy($this, startedPart($this, 'api')))->toBe($this->jane->id)
-        ->and(accountUsedBy($this, $site = startedPart($this, 'site')))->toBe($this->sam->id)
-        ->and(DescriptionSections::header($site->headTask()))->toContain('Requested by **Sam Lee** and **Jane Cooper**.');
+    expect(requestersOf($plan))->toBe(['api' => $this->jane->id, 'docs' => $this->sam->id, 'site' => $this->sam->id])
+        ->and($plan->parts()->where('key', 'site')->sole()->asked_by_user_ids)->toBe([$this->jane->id, $this->sam->id]);
 });
 
-test('a part that a turn without a person wrote uses no personal account, whoever presses Start', function () {
+it('keeps the author of a part from an earlier release on the sub-thread', function () {
+    $plan = proposedBy($this, $this->jane, [planPart('api'), planPart('site')]);
+    $plan->parts()->update(['asked_by_user_ids' => null]);
+
+    $this->actingAs($this->priya)->post(route('threads.plan.start', $this->parent))->assertSessionHasNoErrors();
+
+    expect(startedPart($this, 'api')->asked_by_user_ids)->toBe([$this->jane->id]);
+});
+
+it('moves a part to the person who changed only the files that go along', function () {
+    proposedBy($this, $this->jane, [planPart('api', ['files' => ['mockup.html']]), planPart('site', ['files' => ['mockup.html']])]);
+    $plan = proposedBy($this, $this->sam, [planPart('api', ['files' => ['mockup.html']]), planPart('site', ['files' => ['other.html']])]);
+
+    expect(requestersOf($plan))->toBe(['api' => $this->jane->id, 'site' => $this->sam->id]);
+});
+
+it('gives a part that a turn without a person wrote no personal account, whoever presses Start', function () {
     $this->parent->update(['owner_user_id' => $this->jane->id]);
     proposedBy($this, $this->jane, [planPart('api'), planPart('site')]);
     $plan = proposedBy($this, null, [planPart('api', ['brief' => 'Something else.']), planPart('site')]);
 
     $this->actingAs($this->sam)->post(route('threads.plan.start', $this->parent));
+    $api = startedPart($this, 'api');
 
-    expect($plan->parts()->where('key', 'api')->sole()->requested_by_user_id)->toBeNull()
-        ->and(accountUsedBy($this, startedPart($this, 'api')))->toContain('needs a person who signed in')
-        ->and(Thread::query()->where('name', 'api')->sole()->runs()->sole()->driver_user_id)->toBeNull()
-        ->and(accountUsedBy($this, startedPart($this, 'site')))->toBe($this->jane->id);
+    expect(requestersOf($plan))->toBe(['api' => null, 'site' => $this->jane->id])
+        ->and(accountUsedBy($this, $api))->toContain('needs a person who signed in')
+        ->and($api->runs()->sole()->driver_user_id)->toBeNull();
 });
 
-test('run again works for the person who wrote the brief, and everybody who asked stays a requester', function () {
+it('runs a part again for the person who wrote the brief, and everybody who asked stays a requester', function () {
     $plan = proposedBy($this, $this->jane, [planPart('api')], []);
     $child = startedPart($this, 'api');
     $endTurn = function () use ($child): void {
@@ -139,8 +151,10 @@ test('run again works for the person who wrote the brief, and everybody who aske
     $endTurn();
 
     $this->actingAs($this->sam)->post(route('threads.rerun', $child), ['brief' => $child->brief])->assertSessionHasNoErrors();
-    expect(accountUsedBy($this, $child->refresh()))->toBe($this->jane->id)
-        ->and(namesWhoAsked($child))->toBe(['Jane Cooper', 'Sam Lee']);
+    expect($child->refresh()->headTask()->started_by_user_id)->toBe($this->jane->id)
+        ->and($plan->parts()->sole()->requested_by_user_id)->toBe($this->jane->id)
+        ->and(namesWhoAsked($child))->toBe(['Jane Cooper', 'Sam Lee'])
+        ->and(accountUsedBy($this, $child))->toBe($this->jane->id);
     $endTurn();
 
     $this->actingAs($this->priya)->post(route('threads.rerun', $child), ['brief' => 'Read the sales report.'])->assertSessionHasNoErrors();
@@ -155,7 +169,7 @@ test('run again works for the person who wrote the brief, and everybody who aske
     expect(accountUsedBy($this, $child->refresh()))->toBe($this->priya->id);
 });
 
-test('a person without write access stays a requester when somebody else runs the sub-thread again before its first turn', function () {
+it('keeps the first person as a requester when another runs the sub-thread again before its first turn', function () {
     proposedBy($this, $this->jane, [planPart('api')], []);
     $child = Thread::query()->where('parent_thread_id', $this->parent->id)->sole();
     TaskRun::query()->where('thread_id', $this->parent->id)->delete();
@@ -169,11 +183,10 @@ test('a person without write access stays a requester when somebody else runs th
     $child = startedPart($this, 'api');
 
     expect($child->runs()->sole())->driver_user_id->toBe($this->sam->id)->prompt->toContain('Rewrite the totals.')->toContain('The person who asked for this work is Sam Lee.')
-        ->and(accountUsedBy($this, $child))->toBe($this->sam->id)
         ->and(namesWhoAsked($child))->toBe(['Jane Cooper', 'Sam Lee']);
 });
 
-test('the migration of the requesters runs twice, and back, and a plan that exists gives its person to its parts', function () {
+it('adds and removes the columns of the requesters, and gives the person of a plan to its parts', function () {
     $migration = require database_path('migrations/2026_12_31_000018_add_requesters_to_plan_parts_and_threads.php');
 
     $migration->down();

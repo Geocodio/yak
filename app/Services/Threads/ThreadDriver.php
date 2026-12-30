@@ -22,6 +22,7 @@ use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
 use App\Events\TurnStarted;
 use App\Jobs\CollectSharedFileJob;
+use App\Jobs\Threads\ContinueSwitchedThreadJob;
 use App\Jobs\Threads\InspectSettingsStopJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\StepHold;
@@ -33,6 +34,7 @@ use App\Models\ThreadTurnMessage;
 use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\ClaudeAccounts\AccountFailure;
 use App\Services\ClaudeAccounts\AccountFailureKind;
+use App\Services\ClaudeAccounts\UsageLimitNotice;
 use App\Services\ClaudeAccounts\UsageReadings;
 use App\Services\TaskLogger;
 use App\Services\Teleport\ThreadOwnership;
@@ -388,6 +390,11 @@ class ThreadDriver
         }
 
         $run ??= $this->openAgentFollowUp($thread, $line, $events);
+
+        if ($run?->claude_wait !== null && ($line['type'] ?? null) === 'assistant' && ($line['is_api_error_message'] ?? false) !== true && ! isset($line['agent_id']) && ! isset($line['parent_tool_use_id'])) {
+            $this->recovery->claudeIsBack($thread, $run, $events);
+        }
+
         $this->applyQuestionLine($thread, $run, $line);
 
         // A settings file that differed from its baseline keeps the thread stopped, even once the file is back.
@@ -701,7 +708,7 @@ class ThreadDriver
             'source' => $origin->source,
             'mode' => $origin->mode,
             'thread_id' => $thread->id,
-            'claude_account_id' => $thread->claude_account_id,
+            'claude_account_id' => $thread->runner_claude_account_id ?? $thread->claude_account_id,
             'driver_user_id' => $origin->driver_user_id,
             'model' => $thread->model,
             'effort' => $thread->effort,
@@ -864,7 +871,12 @@ class ThreadDriver
         }
 
         foreach ($change->uuidStates as $uuid => $state) {
-            $this->moveMessage($run, (string) $uuid, $state);
+            $isMoved = $this->moveMessage($run, (string) $uuid, $state);
+
+            // The start of a turn records its prompt. A message read later has no other record of its place among the replies.
+            if ($isMoved && $state === TurnMessageState::Started && (string) $uuid !== (string) $run->getAttribute('prompt_uuid')) {
+                $events[] = fn () => app(ThreadEventPublisher::class)->append($thread->id, 'message.state', ['uuid' => (string) $uuid, 'state' => $state->value]);
+            }
 
             if ((string) $uuid !== (string) $run->getAttribute('prompt_uuid') || $run->agent_started_at !== null) {
                 continue;
@@ -898,21 +910,43 @@ class ThreadDriver
             return;
         }
 
+        if ($change->apiError !== null) {
+            $this->recovery->waitForClaude($thread, $run, $change->apiError, $events);
+
+            return;
+        }
+
         $reason = $change->failure === null ? null : $this->blockReasonFor($change->failure);
 
         if ($reason !== null) {
-            $thread->forceFill(['blocked_reason' => $reason, 'blocked_at' => now()]);
+            $account = $run->claudeAccount ?? $thread->claudeAccount;
+            // A person already switched the thread, so the problem of the earlier account does not hold it up.
+            $isSwitched = $account !== null && $thread->claude_account_id !== null && $account->id !== $thread->claude_account_id;
+
+            if (! $isSwitched) {
+                $thread->forceFill(['blocked_reason' => $reason, 'blocked_at' => now()]);
+            }
 
             if ($change->failure->kind === AccountFailureKind::AuthFailed) {
-                $thread->claudeAccount?->markInvalid('The Claude API rejected the credential.');
+                $account?->markInvalid('The Claude API rejected the credential.');
             }
 
             if ($change->failure->kind === AccountFailureKind::UsageLimit) {
-                $thread->claudeAccount?->recordUsageLimit($change->failure->resetsAt, $thread->model);
+                $account?->recordUsageLimit($change->failure->resetsAt, $thread->model);
             }
 
             $this->commands->interrupt($thread);
             $this->finishTurn($thread, $run, TurnState::Failed, $events);
+
+            if ($isSwitched) {
+                $events = array_map(fn (object $event): object => $event instanceof TurnFailed ? new TurnFailed($event->run, isContinued: true) : $event, $events);
+                $events[] = fn () => ContinueSwitchedThreadJob::dispatch($run->id);
+            }
+
+            // For a thread that is not switched, its block sends the notice.
+            if ($isSwitched && $account !== null && $change->failure->kind === AccountFailureKind::UsageLimit) {
+                $events[] = fn () => app(UsageLimitNotice::class)->send($account, $account->usage_limit_resets_at, $run->driver);
+            }
 
             return;
         }
@@ -922,12 +956,13 @@ class ThreadDriver
         }
     }
 
-    private function moveMessage(TaskRun $run, string $uuid, TurnMessageState $state): void
+    /** False when the turn has no message with this uuid. */
+    private function moveMessage(TaskRun $run, string $uuid, TurnMessageState $state): bool
     {
         $message = ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('uuid', $uuid)->first();
 
         if ($message === null) {
-            return;
+            return false;
         }
 
         $message->forceFill(['state' => $state])->save();
@@ -951,6 +986,8 @@ class ThreadDriver
         if ($column !== null && $message->pending_steering_message_id !== null) {
             PendingSteeringMessage::query()->whereKey($message->pending_steering_message_id)->whereNull($column)->update([$column => now()]);
         }
+
+        return true;
     }
 
     /**

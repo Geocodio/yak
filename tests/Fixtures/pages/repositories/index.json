@@ -186,7 +186,7 @@
                     "viewerState": "review_for_you",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Checks passed · your review",
+                    "stateLine": "CI passed · your review",
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 },
                 {
@@ -241,7 +241,7 @@
                     "viewerState": "review_for_you",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Checks passed · your review",
+                    "stateLine": "CI passed · your review",
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
@@ -395,9 +395,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -421,6 +422,7 @@
                 "tasks7d": 0,
                 "prReviewEnabled": true,
                 "prReviews30d": 0,
+                "needsDatasetApproval": false,
                 "approvalLevel": 1,
                 "approvalMode": "off"
             },
@@ -440,6 +442,7 @@
                 "tasks7d": 1,
                 "prReviewEnabled": false,
                 "prReviews30d": 0,
+                "needsDatasetApproval": false,
                 "approvalLevel": 1,
                 "approvalMode": "off"
             }
@@ -465,6 +468,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",
@@ -568,7 +572,7 @@
                         "viewerState": "review_for_you",
                         "isDusty": false,
                         "idleDays": 0,
-                        "stateLine": "Checks passed · your review",
+                        "stateLine": "CI passed · your review",
                         "startedAt": "2026-03-02T09:30:00+00:00",
                         "review": {
                             "state": "back_to_you",
@@ -643,7 +647,7 @@
                         "viewerState": "review_for_you",
                         "isDusty": false,
                         "idleDays": 0,
-                        "stateLine": "Checks passed · your review",
+                        "stateLine": "CI passed · your review",
                         "startedAt": "2026-03-02T09:30:00+00:00",
                         "review": {
                             "state": "not_reviewed",

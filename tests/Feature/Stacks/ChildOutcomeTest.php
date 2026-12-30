@@ -252,10 +252,10 @@ it('records outcomes from the turn events', function () {
     expect(StackThreadMessage::query()->pluck('kind')->all())->toBe([StackThreadMessageKind::Result, StackThreadMessageKind::Failure]);
 });
 
-it('notifies the owner on usage limit with generic text for private threads', function () {
+it('notifies the owner on usage limit with generic text for a thread that read a sensitive connection', function () {
     Mail::fake();
     $owner = User::factory()->create();
-    $root = Thread::factory()->private($owner)->ownedByDevice()->create(['title' => 'Secret migration plan']);
+    $root = readsSensitiveConnection(Thread::factory()->private($owner)->ownedByDevice()->create(['title' => 'Secret migration plan']));
     $child = Thread::factory()->child($root)->create(['name' => 'scout', 'blocked_reason' => ThreadBlockReason::UsageLimit]);
     YakTask::factory()->create(['thread_id' => $child->id]);
 
@@ -314,7 +314,7 @@ it('reports work that stopped after its turn once, and leaves a failed turn to i
 
     expect(StackThreadMessage::query()->sole())
         ->kind->toBe(StackThreadMessageKind::Failure)
-        ->text->toBe("Sub-thread {$child->name} stopped: Yak's change still fails the automated checks after 3 tries (failing: tests). See https://github.com/acme/web/runs/7. A person decides what happens next.");
+        ->text->toBe("Sub-thread {$child->name} stopped: Yak's change still fails CI after 3 tries (failing: tests). See https://github.com/acme/web/runs/7. A person decides what happens next.");
 
     $failed = outcomeChild($this);
     outcomeRun($failed, TurnState::Failed);
@@ -354,4 +354,17 @@ it('saves the result of a sub-thread without internal lines', function () {
 
     expect($child->fresh()->result_summary)->toBe('Built the widget.')
         ->and(StackThreadMessage::query()->sole()->text)->toBe('Built the widget.');
+});
+
+it('tells the parent why the runner of a sub-thread gave up', function () {
+    $child = outcomeChild($this);
+    $run = outcomeRun($child, TurnState::Failed);
+    $run->update(['runner_failure' => ['category' => 'claude_unavailable', 'summary' => "Claude's API was overloaded for 35 minutes.", 'detail' => 'API Error: 529 Overloaded']]);
+    config(['yak.threads.failure_retries' => 0]);
+
+    app(ChildOutcomeRecorder::class)->recordFailed($child, $run);
+
+    expect(StackThreadMessage::query()->where('from_thread_id', $child->id)->sole()->text)
+        ->toContain("failed before finishing: Claude's API was overloaded for 35 minutes. Last progress")
+        ->not->toContain('stopped or crashed', 'API Error');
 });

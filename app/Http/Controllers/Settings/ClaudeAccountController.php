@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\RotateClaudeAccountRequest;
 use App\Http\Requests\Settings\StoreClaudeAccountRequest;
 use App\Http\Requests\Settings\UpdateClaudeAccountRequest;
+use App\Http\Resources\AskSetupData;
 use App\Http\Resources\AwakeShareData;
 use App\Http\Resources\ClaudeAccountData;
 use App\Http\Resources\ClaudeAccountRoutesData;
@@ -38,6 +39,8 @@ class ClaudeAccountController extends Controller
             'accounts' => Inertia::defer(fn () => $this->present(ClaudeAccount::query()->where('owner_user_id', $request->user()?->id)), 'accounts'),
             'yakAccounts' => Inertia::defer(fn () => $this->present(ClaudeAccount::query()->whereNull('owner_user_id')), 'accounts'),
             'routing' => Inertia::defer(fn (): array => ClaudeAccountRoutesData::for($request->user() ?? abort(401)), 'accounts'),
+            // The account this person picked for Ask Yak, and the one its next question runs on.
+            'conversation' => Inertia::defer(fn (): array => AskSetupData::account($request->user() ?? abort(401)), 'accounts'),
             'canManageYakAccounts' => $canManageYakAccounts,
             'awakeShare' => $canManageYakAccounts ? AwakeShareData::forAdmin() : null,
             'models' => app(ClaudeModelCatalog::class)->families(),

@@ -4,7 +4,7 @@ Anyone can write issues, comments and code on a public GitHub repo, and Yak read
 
 ## Who can start Yak
 
-The limits are about what Yak reads after it starts. Who may start it is a separate rule. A person on GitHub starts or steers Yak only when their GitHub account is linked to a Yak user who can open that repository on GitHub, or they have write access to the repository. Bots never count as people. A pull request from a bot is not reviewed in a repo that counts as public, and pull requests from forks are not reviewed or previewed. See [Channels](channels.md).
+The limits are about what Yak reads after it starts. Who may start it is a separate rule. A person on GitHub starts or steers Yak only when their GitHub account is linked to a Yak user who can open that repository on GitHub, or they have write access to the repository. Bots never count as people. Yak does not check a pull request from a bot in a repo that counts as public, and does not check or preview pull requests from forks. See [Channels](channels.md).
 
 ## When a repo counts as public
 
@@ -21,9 +21,11 @@ A thread in a public repo:
 - cannot add a repo, start work in another repo or propose automations
 - gets a pull request that Yak builds without the thread link, the channel or ticket, the dashboard links, links to private pull requests, or any person's name except a GitHub login. The branch is named from a public id, not from a ticket. The text the agent writes is only guided by instructions to keep private facts out, so a person reads it
 - gets commits with the name and GitHub noreply address of the person Yak works for, as when they commit on their own computer
-- answers review comments with a fixed text ("Fixed in 1a2b3c4.", "Not fixing this."). Yak fixes review feedback by itself there too, but what the agent writes about a fix stays in the thread
+- answers review comments with a fixed text ("Fixed in 1a2b3c4.", "Not fixing this."). Yak fixes feedback by itself there too, but what the agent writes about a fix stays in the thread
 
-Reviews, setup and previews of a public repo get the same limited sandbox, with a git token that only reads. Setup runs `.yak/setup.sh` without build credentials, and a template that was built before the repo counted as public is destroyed and set up again before any thread or preview uses it. A preview that waits for that ends with a message; start it again when setup is done. A preview that was already running when a repo was public before this version is not ended; a person removes it.
+Yak checks, setup and previews of a public repo get the same limited sandbox, with a git token that only reads. Setup runs `.yak/setup.sh` without build credentials, and a template that was built before the repo counted as public is destroyed and set up again before any thread or preview uses it. A preview that waits for that ends with a message; start it again when setup is done. A preview that was already running when a repo was public before this version is not ended; a person removes it.
+
+A reviewer's running copy of a pull request, its cases and its video have the same limits, and get no dataset and no Linear issue.
 
 Yak can still find and read other threads, as in a private repo: only threads that the person who asked can open, and that everybody who sees the current thread can open too. A turn that no person asked for reads only team threads of the same repo that ran under these limits and never used a connection or looked up another thread, because those can hold private text. A sub-thread works for the person who wrote its brief, also in a turn that Yak starts by itself, such as a new try after a failed check, so it can read what that person may open. When nobody wrote the brief, it follows the rule for a turn without a person. A follow-up thread is told which thread it follows, so it can read what was done there.
 
@@ -31,7 +33,7 @@ Yak can also read the repo, push branches, change files in `.github/workflows` w
 
 ## What you see
 
-- A blue "Public repo" badge wherever the repo is named, and a strip above the message box.
+- A blue "Public repo" badge wherever the repo is named. When you add a public repo next to a private one, the New thread form also says that the public part runs in its own sub-thread.
 - On the Overview panel and in the repo settings, a list of what Yak can use and what is "Off for public repos". Connection names in it come from your active connections. A turn without connections shows a line above the message box that says why. In a thread that was started from outside, such as by a Sentry alert, Slack, Linear, email or an automation, a person with write access to the repo can press **Turn on** there. The line then says who turned them on, and **Turn off** ends it.
 - A card when Yak needs something that is off. "Add details" puts the cursor in the message box, so you can give Yak the text it needs.
 - In Slack and Linear, one sentence in the first reply that says the repo is public.
@@ -44,7 +46,7 @@ A thread that works in a private repo can read a public repo, but it cannot writ
 
 - Two public repos never share a thread. Start one thread for each.
 - If you pick a public repo first and a private one second, Yak makes the private one the primary.
-- A limited thread works in no other repo, and neither do its sub-threads.
+- A limited thread works in no other repo, and neither do its sub-threads. A separate thread that it starts is in the same repo and limited too.
 
 See [Multi-repo threads](multi-repo.md) and [Sub-threads](sub-threads.md).
 

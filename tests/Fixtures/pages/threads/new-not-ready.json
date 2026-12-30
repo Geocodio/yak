@@ -139,9 +139,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -151,6 +152,7 @@
         "repos": [
             {
                 "slug": "acme/app",
+                "fullName": "acme/app",
                 "name": "app",
                 "setupStatus": "ready",
                 "setupStep": null,
@@ -163,6 +165,12 @@
             "accounts": [],
             "defaultsByRepo": {
                 "acme/app": {
+                    "accountId": null,
+                    "brokenDefaultAccountId": null,
+                    "model": "opus",
+                    "effort": null
+                },
+                "workspace": {
                     "accountId": null,
                     "brokenDefaultAccountId": null,
                     "model": "opus",
@@ -245,6 +253,7 @@
             "updatedAt": null,
             "error": null
         },
+        "linearTickets": null,
         "follows": null
     },
     "url": "/threads/new",
@@ -262,6 +271,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",

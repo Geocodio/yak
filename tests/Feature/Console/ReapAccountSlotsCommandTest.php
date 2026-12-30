@@ -81,6 +81,20 @@ it('releases a slot and revokes the thread placeholder when the thread runner is
         ->and(app(AuthProxyPlaceholders::class)->resolve($placeholder, '10.0.0.5'))->toBeNull();
 });
 
+it('keeps the slot of a turn that waits for Claude, until its next try is long overdue', function () {
+    $thread = Thread::factory()->create(['claude_account_id' => $this->account->id]);
+    $thread->forceFill(['runner_state' => RunnerState::None])->save();
+    $run = heldRun(['thread_id' => $thread->id, 'turn_state' => TurnState::Running, 'claude_wait' => ['cause' => 'overloaded', 'since' => now()->toIso8601String(), 'waits' => 3, 'retryAt' => now()->addMinutes(20)->toIso8601String()]]);
+
+    $this->travel(20)->minutes();
+    $this->artisan('yak:reap-account-slots')->assertSuccessful();
+    expect($run->fresh()->account_slot_held_at)->not->toBeNull();
+
+    $this->travel(4)->minutes();
+    $this->artisan('yak:reap-account-slots')->assertSuccessful();
+    expect($run->fresh()->account_slot_held_at)->toBeNull();
+});
+
 it('keeps a running thread turn with a live runner', function () {
     $run = heldRun(['thread_id' => Thread::factory()->create(['runner_state' => RunnerState::Busy])->id, 'turn_state' => TurnState::Running]);
 

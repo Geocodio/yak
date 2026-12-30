@@ -139,9 +139,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -151,6 +152,7 @@
         "repos": [
             {
                 "slug": "acme/app",
+                "fullName": "acme/app",
                 "name": "Quibusdam Itaque Ut",
                 "setupStatus": "ready",
                 "setupStep": null,
@@ -160,6 +162,7 @@
             },
             {
                 "slug": "acme/cli",
+                "fullName": "acme/cli",
                 "name": "At Quia",
                 "setupStatus": "ready",
                 "setupStep": null,
@@ -169,6 +172,7 @@
             },
             {
                 "slug": "acme/sdk",
+                "fullName": "acme/sdk",
                 "name": "Commodi Fugiat Debitis",
                 "setupStatus": "ready",
                 "setupStep": null,
@@ -190,7 +194,9 @@
                     "defaultModel": "sonnet",
                     "defaultEffort": null,
                     "usable": true,
-                    "status": "active"
+                    "status": "active",
+                    "fiveHour": null,
+                    "weekly": null
                 }
             ],
             "defaultsByRepo": {
@@ -207,6 +213,12 @@
                     "effort": null
                 },
                 "acme/sdk": {
+                    "accountId": 1,
+                    "brokenDefaultAccountId": null,
+                    "model": "sonnet",
+                    "effort": null
+                },
+                "workspace": {
                     "accountId": 1,
                     "brokenDefaultAccountId": null,
                     "model": "sonnet",
@@ -289,6 +301,7 @@
             "updatedAt": null,
             "error": null
         },
+        "linearTickets": null,
         "follows": null
     },
     "url": "/threads/new",
@@ -306,6 +319,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",

@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { FilesMode, FocusRequest } from '@/threads/panels/files/filesMode';
 import type { ReviewFocus, ReviewTarget } from '@/threads/panels/review/reviewFocus';
-import type { ThreadDecision } from '@/types/thread-decisions';
+import type { ShownVariants, ThreadDecision } from '@/types/thread-decisions';
 import type { CoOwnerData } from '@/types/coOwner';
 import type { PersonRef } from '@/types/people';
 import type { ThreadBoard } from '@/types/redesign';
@@ -21,6 +21,13 @@ export type PanelProps = {
     sharedFiles?: SharedFile[];
     /** Every decision of the thread, as the conversation's event feed last carried it. */
     decisions?: ThreadDecision[];
+    /** Which variants of a decision the person looks at now; null while none show. */
+    shownVariants?: ShownVariants | null;
+    onShownVariantsChange?: (shown: ShownVariants | null) => void;
+    /** Opens both variants of a decision over the whole window. */
+    onCompareVariants?: (decision: ThreadDecision) => void;
+    /** The decision whose variants fill the window now, so Preview does not show them a second time. */
+    comparedDecisionId?: number | null;
     /** The latest walkthrough recording; null when the thread has none. */
     walkthrough?: ThreadWalkthrough | null;
     /** The newest research report; null when the thread has none. */
@@ -67,7 +74,6 @@ export type PanelProps = {
     filesMode?: FilesMode | null;
     onFilesModeChange?: (mode: FilesMode) => void;
     onAddSubThread?: () => void;
-    onTeleport?: () => void;
     /** Closes the Overview rail when it floats over a view. */
     onCloseRail?: () => void;
     /** The file the Files view was asked to show. */
@@ -83,7 +89,7 @@ export type PanelProps = {
     /** Opens the place a note was left and its pin there, by the note's number. */
     onShowNotePin?: (number: number) => void;
     /** Asks Preview to show a target, and a note's pin on it; a new `id` asks again. */
-    previewRequest?: { target: string; noteNumber: number | null; id: number; path?: string | null; app?: string | null; apiRequestId?: string; apiResponseId?: string; apiCompareWithId?: string } | null;
+    previewRequest?: { target: string; noteNumber: number | null; id: number; /** The version of a file to open; the latest without it. */ version?: number; path?: string | null; app?: string | null; apiRequestId?: string; apiResponseId?: string; apiCompareWithId?: string } | null;
     /** How many `api_requests.changed` events arrived; the Requests view reads its list again when it changes. */
     apiRequestsVersion?: number;
     /** Puts a message into the composer for the person to read and send; nothing is sent. */
@@ -96,9 +102,14 @@ export type PanelProps = {
     follow?: { person: PersonRef; scrollY: number | null; onStop: () => void } | null;
     /** What notes on the running app need; absent while the install setting is off, which keeps the Preview tab as it was. */
     appNotes?: ThreadAppNotes | null;
-    /** The person moved to another output by hand, which ends following. `target` says which one when they picked it from the list. */
-    onPersonNavigate?: (target?: string) => void;
+    /** The person moved to another output by hand, which ends following. `target` says which one when they picked it from the list, and `isPinned` that they chose one version of it. */
+    onPersonNavigate?: (target?: string, isPinned?: boolean) => void;
+    /** The thread is an idea with a screen of its own: Preview is its picture, over the row of everything made so far. */
+    isIdea?: boolean;
 };
+
+/** How many files changed; the page knows it before the diff itself is loaded. */
+export type ChangeCount = Pick<ThreadDiffSummary, 'filesCount'>;
 
 /** What the page knows beyond the thread that a dock panel's visibility may read. */
 export type DockPage = { hasReviews: boolean };
@@ -112,7 +123,7 @@ export type Panel = {
     /** Hides the panel for threads it does not apply to. `page` says what the page knows beyond the thread. */
     visible: (thread: ThreadData, page: DockPage) => boolean;
     /** A component that renders its own count (or nothing) beside the label. */
-    badge?: ComponentType<{ thread: ThreadData; diff?: ThreadDiffSummary | null }>;
+    badge?: ComponentType<{ thread: ThreadData; diff?: ChangeCount | null }>;
 };
 
 /** One group of the Overview rail. It renders its own heading and hides itself when it has nothing to show. */

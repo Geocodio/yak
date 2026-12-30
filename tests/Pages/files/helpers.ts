@@ -21,7 +21,7 @@ export function boardHtml(extraBody = ''): string {
 
 /** The app as its preview serves it: the notes script is a tag with the address of the dashboard. `withScript` false is an app whose policy keeps the tag out. */
 export function appHtml(withScript = true): string {
-    const tag = withScript ? '<script src="/yak-notes.js" data-yak-parent="http://yak.test" defer></script>' : '';
+    const tag = withScript ? '<script src="/yak-notes.js" data-yak-parent="http://yak.test"></script>' : '';
 
     return appFixture.replace('__NOTES_SCRIPT__', tag);
 }

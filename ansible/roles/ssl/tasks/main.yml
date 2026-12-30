@@ -41,6 +41,19 @@
   changed_when: false
   when: caddy_dns_provider | default('') | length > 0
 
+# The page a browser gets while the deploy replaces the web container.
+- name: Ensure the directory of the update page exists
+  ansible.builtin.file:
+    path: /etc/caddy/yak
+    state: directory
+    mode: "0755"
+
+- name: Write the update page
+  ansible.builtin.template:
+    src: updating.html.j2
+    dest: /etc/caddy/yak/updating.html
+    mode: "0644"
+
 - name: Configure Caddy
   ansible.builtin.template:
     src: Caddyfile.j2

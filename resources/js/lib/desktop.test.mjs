@@ -29,6 +29,13 @@ test('the list gives a thread its own row state', () => {
     assert.equal(viewerStateInList(list, 'e'), 'merged');
 });
 test('a thread that needs an owner has the state of its row', () => assert.equal(viewerStateInList({ ...list, needsOwner: [row('f', 'needs_you')] }, 'f'), 'needs_you'));
+test('a snoozed thread has the state of its row', () => assert.equal(viewerStateInList({ ...list, snoozed: [row('g', 'working')] }, 'g'), 'working'));
+test('an error has the state of its row, unless a teammate claimed it', () => {
+    const withError = (errorOwner) => ({ ...list, errorFixes: [{ ...row('h', 'needs_you'), errorOwner }] });
+    assert.equal(viewerStateInList(withError(null), 'h'), 'needs_you');
+    assert.equal(viewerStateInList(withError({ name: 'Jane Cooper', isYou: true }), 'h'), 'needs_you');
+    assert.equal(viewerStateInList(withError({ name: 'Priya Shah', isYou: false }), 'h'), null);
+});
 test('a sub-thread is found under its main thread', () => assert.equal(viewerStateInList(list, 'd'), 'checks_running'));
 test('a thread the list does not hold, or no list, gives null', () => {
     assert.equal(viewerStateInList(list, 'zzz'), null);

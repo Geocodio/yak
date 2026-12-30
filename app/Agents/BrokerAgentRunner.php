@@ -44,7 +44,7 @@ class BrokerAgentRunner implements AgentRunner
         $run ??= TaskRun::query()->create([
             'yak_task_id' => $task->id,
             'kind' => match (true) {
-                $task->mode !== TaskMode::Review => TaskRunKind::Setup,
+                ! in_array($task->mode, TaskMode::reviewWork(), true) => TaskRunKind::Setup,
                 $request->agents !== [] => TaskRunKind::ReviewDeep,
                 default => TaskRunKind::Review,
             },

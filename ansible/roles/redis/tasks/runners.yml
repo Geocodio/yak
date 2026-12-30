@@ -1,0 +1,38 @@
+---
+# Nothing here needs the link or a runner to be up.
+- name: Install the units of the Redis link
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - yak-redis-link.socket
+    - yak-redis-link.service
+  notify: Restart the Redis link
+
+- name: Start the Redis link
+  ansible.builtin.systemd:
+    name: yak-redis-link.socket
+    enabled: true
+    state: started
+    daemon_reload: true
+
+# Only the link addresses of the runners, so no sandbox of a runner gets through.
+- name: Open Redis to the runners
+  community.general.ufw:
+    rule: allow
+    direction: in
+    interface: "{{ yak_link_interface }}"
+    from_ip: "{{ yak_servers[item].link }}"
+    to_ip: "{{ yak_link_main_address }}"
+    port: "6379"
+    proto: tcp
+    comment: Yak Redis link
+  loop: "{{ yak_runner_names }}"
+
+- name: Close Redis to addresses that are gone
+  ansible.builtin.include_tasks: ufw-close.yml
+  vars:
+    yak_redis_link_sources: "{{ yak_runner_names | map('extract', yak_servers) | map(attribute='link') | list }}"

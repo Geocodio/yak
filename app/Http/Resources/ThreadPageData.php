@@ -15,6 +15,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\ThreadShare;
+use App\Models\ThreadSnooze;
 use App\Models\ThreadStar;
 use App\Models\User;
 use App\Services\ClaudeAccounts\AccountConcurrency;
@@ -58,10 +59,11 @@ final class ThreadPageData
      *         ownerName?: string,
      *         hasNothingToPublish?: true,
      *         isStarred: bool,
+     *         snoozedUntil?: string,
      *         sharedWithCount: int,
      *         startedOnDevice: bool,
      *         sharedWorkStartedAt: ?string,
-     *         preview: array{state: 'ready'|'sandbox_asleep'|'waking_sandbox'|'starting_dev_server'|'failing'|'no_manifest'|'invalid_manifest'|'destroyed'|'closed'|'local_machine'|'waiting_for_slot', url: ?string, host: ?string, repoLabel: string, canRestore: bool, safariFallback: bool, targets: list<array{threadId: string, title: string, kind: string, url: ?string, state: string, canRestore: bool}>, awakeCap: int, personAwakeCap: int, teleportCommand: ?string, port: ?int, coldStartCommand: ?string, apps: list<array{name: string, url: ?string, path: string, isDefault: bool}>, setup: array{intent: ?string, isRunning: bool, endedWithoutManifest: bool}},
+     *         preview: array{state: 'ready'|'sandbox_asleep'|'waking_sandbox'|'starting_dev_server'|'failing'|'no_manifest'|'invalid_manifest'|'destroyed'|'not_created'|'not_started'|'create_failed'|'closed'|'local_machine'|'waiting_for_slot', url: ?string, host: ?string, repoLabel: string, canRestore: bool, safariFallback: bool, targets: list<array{threadId: string, title: string, kind: string, url: ?string, state: string, canRestore: bool}>, awakeCap: int, personAwakeCap: int, teleportCommand: ?string, port: ?int, coldStartCommand: ?string, apps: list<array{name: string, url: ?string, path: string, isDefault: bool}>, setup: array{intent: ?string, isRunning: bool, endedWithoutManifest: bool}},
      *         pullRequestOpening: ?array{state: 'opening'|'held'|'failed', error: ?string, at: ?string},
      *     },
      *     canDrive: bool,
@@ -124,6 +126,12 @@ final class ThreadPageData
             'teleport' => app(TeleportPageState::class)->for($thread, $viewer),
             'capacity' => self::capacity($thread),
         ];
+
+        $snoozedUntil = $viewer === null || ! $thread->isOpen() ? null : ThreadSnooze::query()->where('user_id', $viewer->id)->where('thread_id', $thread->id)->where('snoozed_until', '>', now())->first()?->snoozed_until;
+
+        if ($snoozedUntil !== null) {
+            $page['thread']['snoozedUntil'] = $snoozedUntil->toIso8601String();
+        }
 
         $owner = $thread->rootThread()->owner;
 

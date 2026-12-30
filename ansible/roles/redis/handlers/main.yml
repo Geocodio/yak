@@ -1,0 +1,14 @@
+---
+# systemd does not restart a socket while its service runs.
+- name: Stop the Redis link proxy
+  ansible.builtin.systemd:
+    name: yak-redis-link.service
+    state: stopped
+    daemon_reload: true
+  listen: Restart the Redis link
+
+- name: Restart the Redis link socket
+  ansible.builtin.systemd:
+    name: yak-redis-link.socket
+    state: restarted
+  listen: Restart the Redis link

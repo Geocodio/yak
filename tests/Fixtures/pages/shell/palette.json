@@ -76,7 +76,7 @@
                     "viewerState": "review_for_you",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Checks passed · your review",
+                    "stateLine": "CI passed · your review",
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 },
                 {
@@ -348,7 +348,7 @@
                     "family": "sonnet",
                     "latest": {
                         "value": "sonnet",
-                        "label": "Sonnet 5.6",
+                        "label": "Sonnet 5.5",
                         "description": "Most efficient for simpler tasks",
                         "efforts": [
                             "low",
@@ -386,9 +386,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -406,6 +407,7 @@
         "repos": [
             {
                 "slug": "acme/app",
+                "fullName": "acme/app",
                 "name": "app",
                 "setupStatus": "ready",
                 "setupStep": null,
@@ -415,6 +417,7 @@
             },
             {
                 "slug": "acme/site",
+                "fullName": "acme/site",
                 "name": "website",
                 "setupStatus": "ready",
                 "setupStep": null,
@@ -436,7 +439,9 @@
                     "defaultModel": "sonnet",
                     "defaultEffort": null,
                     "usable": true,
-                    "status": "active"
+                    "status": "active",
+                    "fiveHour": null,
+                    "weekly": null
                 }
             ],
             "defaultsByRepo": {
@@ -447,6 +452,12 @@
                     "effort": null
                 },
                 "acme/site": {
+                    "accountId": 1,
+                    "brokenDefaultAccountId": null,
+                    "model": "sonnet",
+                    "effort": null
+                },
+                "workspace": {
                     "accountId": 1,
                     "brokenDefaultAccountId": null,
                     "model": "sonnet",
@@ -490,7 +501,7 @@
                     "family": "sonnet",
                     "latest": {
                         "value": "sonnet",
-                        "label": "Sonnet 5.6",
+                        "label": "Sonnet 5.5",
                         "description": "Most efficient for simpler tasks",
                         "efforts": [
                             "low",
@@ -528,10 +539,11 @@
             "data": null,
             "updatedAt": null,
             "error": null
-        }
+        },
+        "linearTickets": null
     },
     "url": "/",
-    "version": "6a9f09b9871aa1794065a5d485de46bb",
+    "version": "3caad5f88f6a2b3e9e11aa496dc3e43b",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -545,6 +557,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",
@@ -561,12 +574,29 @@
                     "status": "open",
                     "previewUrl": null,
                     "pullRequestUrl": null,
-                    "lastActivityAt": null
+                    "lastActivityAt": null,
+                    "listRow": {
+                        "step": null,
+                        "status": "stopped",
+                        "isQueued": false,
+                        "needsYouReason": null,
+                        "needsYouLabel": null,
+                        "needsYouDetail": null,
+                        "isFailed": false,
+                        "isPausedForUpdate": false,
+                        "pullRequests": [],
+                        "lastActivityAt": null,
+                        "viewerState": "your_turn",
+                        "isDusty": false,
+                        "stateLine": null,
+                        "children": []
+                    }
                 }
             ],
             "repositories": [],
             "pullRequests": [],
-            "gitHubPullRequests": null
+            "gitHubPullRequests": null,
+            "docs": []
         },
         "/palette/search?query=legacy": {
             "threads": [
@@ -578,12 +608,29 @@
                     "status": "closed",
                     "previewUrl": null,
                     "pullRequestUrl": null,
-                    "lastActivityAt": null
+                    "lastActivityAt": null,
+                    "listRow": {
+                        "step": null,
+                        "status": "closed",
+                        "isQueued": false,
+                        "needsYouReason": null,
+                        "needsYouLabel": null,
+                        "needsYouDetail": null,
+                        "isFailed": false,
+                        "isPausedForUpdate": false,
+                        "pullRequests": [],
+                        "lastActivityAt": null,
+                        "viewerState": "closed",
+                        "isDusty": false,
+                        "stateLine": null,
+                        "children": []
+                    }
                 }
             ],
             "repositories": [],
             "pullRequests": [],
-            "gitHubPullRequests": null
+            "gitHubPullRequests": null,
+            "docs": []
         },
         "/palette/search?query=website": {
             "threads": [],
@@ -597,7 +644,8 @@
                 }
             ],
             "pullRequests": [],
-            "gitHubPullRequests": null
+            "gitHubPullRequests": null,
+            "docs": []
         },
         "/palette/search?query=importer": {
             "threads": [
@@ -609,7 +657,34 @@
                     "status": "open",
                     "previewUrl": null,
                     "pullRequestUrl": "https://github.com/acme/app/pull/12",
-                    "lastActivityAt": null
+                    "lastActivityAt": null,
+                    "listRow": {
+                        "step": null,
+                        "status": "stopped",
+                        "isQueued": false,
+                        "needsYouReason": null,
+                        "needsYouLabel": null,
+                        "needsYouDetail": null,
+                        "isFailed": false,
+                        "isPausedForUpdate": false,
+                        "pullRequests": [
+                            {
+                                "number": 12,
+                                "url": "https://github.com/acme/app/pull/12",
+                                "state": "open",
+                                "ciStatus": "none",
+                                "repo": "acme/app",
+                                "additions": null,
+                                "deletions": null,
+                                "changedFiles": null
+                            }
+                        ],
+                        "lastActivityAt": null,
+                        "viewerState": "review_for_you",
+                        "isDusty": false,
+                        "stateLine": "CI passed · your review",
+                        "children": []
+                    }
                 }
             ],
             "repositories": [],
@@ -623,7 +698,8 @@
                     "reviewUrl": null
                 }
             ],
-            "gitHubPullRequests": null
+            "gitHubPullRequests": null,
+            "docs": []
         },
         "/palette/search?query=alpha": {
             "threads": [
@@ -635,12 +711,29 @@
                     "status": "open",
                     "previewUrl": null,
                     "pullRequestUrl": null,
-                    "lastActivityAt": null
+                    "lastActivityAt": null,
+                    "listRow": {
+                        "step": null,
+                        "status": "stopped",
+                        "isQueued": false,
+                        "needsYouReason": null,
+                        "needsYouLabel": null,
+                        "needsYouDetail": null,
+                        "isFailed": false,
+                        "isPausedForUpdate": false,
+                        "pullRequests": [],
+                        "lastActivityAt": null,
+                        "viewerState": "your_turn",
+                        "isDusty": false,
+                        "stateLine": null,
+                        "children": []
+                    }
                 }
             ],
             "repositories": [],
             "pullRequests": [],
-            "gitHubPullRequests": null
+            "gitHubPullRequests": null,
+            "docs": []
         },
         "/palette/search?query=beta": {
             "threads": [
@@ -652,12 +745,29 @@
                     "status": "open",
                     "previewUrl": null,
                     "pullRequestUrl": null,
-                    "lastActivityAt": null
+                    "lastActivityAt": null,
+                    "listRow": {
+                        "step": null,
+                        "status": "stopped",
+                        "isQueued": false,
+                        "needsYouReason": null,
+                        "needsYouLabel": null,
+                        "needsYouDetail": null,
+                        "isFailed": false,
+                        "isPausedForUpdate": false,
+                        "pullRequests": [],
+                        "lastActivityAt": null,
+                        "viewerState": "your_turn",
+                        "isDusty": false,
+                        "stateLine": null,
+                        "children": []
+                    }
                 }
             ],
             "repositories": [],
             "pullRequests": [],
-            "gitHubPullRequests": null
+            "gitHubPullRequests": null,
+            "docs": []
         },
         "/palette/search?query=gamma": {
             "threads": [
@@ -669,12 +779,99 @@
                     "status": "open",
                     "previewUrl": null,
                     "pullRequestUrl": null,
-                    "lastActivityAt": null
+                    "lastActivityAt": null,
+                    "listRow": {
+                        "step": null,
+                        "status": "stopped",
+                        "isQueued": false,
+                        "needsYouReason": null,
+                        "needsYouLabel": null,
+                        "needsYouDetail": null,
+                        "isFailed": false,
+                        "isPausedForUpdate": false,
+                        "pullRequests": [],
+                        "lastActivityAt": null,
+                        "viewerState": "your_turn",
+                        "isDusty": false,
+                        "stateLine": null,
+                        "children": []
+                    }
                 }
             ],
             "repositories": [],
             "pullRequests": [],
-            "gitHubPullRequests": null
+            "gitHubPullRequests": null,
+            "docs": []
+        },
+        "/palette/search?query=usage limit": {
+            "threads": [],
+            "repositories": [],
+            "pullRequests": [],
+            "gitHubPullRequests": null,
+            "docs": [
+                {
+                    "title": "Troubleshooting",
+                    "heading": "Usage limit",
+                    "url": "https://geocodio.github.io/yak/docs/troubleshooting/#usage-limit",
+                    "snippet": [
+                        {
+                            "text": "The thread shows \"",
+                            "isMatch": false
+                        },
+                        {
+                            "text": "Usage",
+                            "isMatch": true
+                        },
+                        {
+                            "text": " ",
+                            "isMatch": false
+                        },
+                        {
+                            "text": "limit",
+                            "isMatch": true
+                        },
+                        {
+                            "text": " reached\" with a reset time & a button. Message Fix Teleporting failed…",
+                            "isMatch": false
+                        }
+                    ]
+                },
+                {
+                    "title": "Claude accounts",
+                    "heading": "Usage limits",
+                    "url": "https://geocodio.github.io/yak/docs/claude-accounts/#usage-limits",
+                    "snippet": [
+                        {
+                            "text": "A ",
+                            "isMatch": false
+                        },
+                        {
+                            "text": "usage",
+                            "isMatch": true
+                        },
+                        {
+                            "text": " ",
+                            "isMatch": false
+                        },
+                        {
+                            "text": "limit",
+                            "isMatch": true
+                        },
+                        {
+                            "text": " means the account has no quota left. The thread waits until the ",
+                            "isMatch": false
+                        },
+                        {
+                            "text": "limit",
+                            "isMatch": true
+                        },
+                        {
+                            "text": "…",
+                            "isMatch": false
+                        }
+                    ]
+                }
+            ]
         }
     },
     "savedAt": "2026-03-02T09:30:00Z"

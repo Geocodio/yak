@@ -50,6 +50,13 @@ export async function pickThreadFilter(page: Page, field: string, value: string)
     await closeViewMenu(page);
 }
 
+/** Opens a view that has no tab in the thread's header, from the menu of the thread. */
+export async function openFromMenu(page: Page, view: 'files' | 'agents' | 'review'): Promise<void> {
+    await page.getByTestId('thread-menu').click();
+    await page.getByTestId(`thread-menu-view-${view}`).click();
+    await expect(page.getByTestId(`thread-dock-toggle-${view}`)).toHaveAttribute('aria-pressed', 'true');
+}
+
 /** Opens the command palette with its key. The search field is on the page before it has the focus, and a key pressed in between is lost. */
 export async function openPalette(page: Page): Promise<void> {
     await page.keyboard.press('Meta+k');

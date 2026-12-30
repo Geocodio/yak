@@ -1,6 +1,8 @@
 # Yak brand kit
 
-The Yak walker: a block-cursor yak on two legs, with a cream fringe over its eyes and one rust and one sage horn. Open `brand-kit.html` in a browser to see everything in this folder on one page.
+The Yak: a block-cursor yak on two legs, with a cream fringe over its eyes and one rust and one sage horn.
+
+There is one drawing for everything on a screen: the 2D yak in [`character/`](character/yak-guide.md). The 3D model, its renders and the print files stay here for 3D prints; the product does not use them. `brand-kit.html` shows the kit from before the 2D yak.
 
 ## Palette
 
@@ -18,13 +20,14 @@ The wordmark is JetBrains Mono ExtraBold, outlined in every SVG, so no font inst
 
 ## Files
 
+- `character/` is the yak, drawn as SVG in code. [`character/yak-guide.md`](character/yak-guide.md) says how to use it and add variations. `node docs/brand/character/assets.mjs` draws the colour marks, logos, favicons, avatars and share cards below, and every picture in the product.
 - `mark/` is the character in colour, one colour (ink and white), and `mark-face.svg`, a head-only crop for small avatars.
 - `logo/` has horizontal and stacked lockups for light and dark backgrounds.
-- `favicon/` holds the favicon set. The favicon is a separate face-only glyph drawn on a 16 × 16 pixel grid, because the full character is too detailed at that size. It also has app icons (`apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`) and `site.webmanifest`.
-- `avatar/` has square avatars: 3D render, 3D render on transparent, flat, and `avatar-face-paper-1024.png`, the zoomed face on paper used as the GitHub App avatar.
+- `favicon/` holds the favicon set: the head and shoulders on paper. It also has app icons (`apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`) and `site.webmanifest`.
+- `avatar/` has square avatars: the full yak on ink, `avatar-face-paper-1024.png`, the face on paper used as the GitHub App and Slack avatar, and the two 3D renders.
 - `social-card-1200x630.png` is the share image.
 - `print/` contains the 3D print files (below).
-- `source/` contains the scripts that generate all of the above.
+- `source/` contains the Blender scripts of the 3D yak, and `brand.py`, which made the one-colour marks and the wordmark.
 
 ## Printing on a Bambu printer
 
@@ -119,7 +122,7 @@ python3 source/build_3mf.py
 /Applications/Blender.app/Contents/MacOS/Blender -b -P source/yak_shaving.py -- /tmp/yak-shaving
 /Applications/Blender.app/Contents/MacOS/Blender -b -P source/accessories.py -- /tmp/yak-accessories
 
-# Marks, logos, favicons and avatars (writes source/out/), then the overview page
+# The flat marks and logos from before the 2D yak, and their overview page (writes source/out/)
 python3 source/brand.py
 python3 source/kit_page.py
 ```
@@ -128,16 +131,12 @@ After a model rebuild, copy the STLs from `/tmp/yak-model/cursor-yak-walker/` in
 
 `source/locks.py` defines the fringe locks. The model and the flat marks both use it, so they always match.
 
-## Animations
+## 3D animations
 
-`source/mascot_motion.py` renders two animations of the walker: the login video (`public/videos/yak-walker-hair-lift.mp4`, 7.5 s, where the fringe lifts to reveal sunglasses and then drops back, so the last frame matches the first; the login page plays it once on load and again on hover, with frame 0 as the poster) and the sleeping loop for the preview loading page (`public/mascot-sleeping.webp`, with `public/mascot-sleeping.png` as the static fallback). It renders on the CPU, because the Metal kernel compile can crash Blender. Frames go to a scratch folder, then ffmpeg and img2webp encode them.
+The product plays none of these any more. The scripts stay for slides and for 3D prints. `source/mascot_motion.py` renders the fringe that lifts to show sunglasses, and a sleeping loop:
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b -P docs/brand/source/mascot_motion.py -- /tmp/motion all
-ffmpeg -framerate 24 -i /tmp/motion/video/%04d.png -c:v libx264 -preset veryslow -crf 17 -pix_fmt yuv420p -movflags +faststart -an public/videos/yak-walker-hair-lift.mp4
-img2webp -loop 0 -lossy -q 75 -m 4 -d 83 /tmp/motion/sleep/*.png -o public/mascot-sleeping.webp
-cp /tmp/motion/sleep/0014.png public/mascot-sleeping.png
-ffmpeg -i /tmp/motion/video/0000.png -q:v 3 public/videos/yak-walker-hair-lift-poster.jpg
 ```
 
 Use `video` or `sleep` instead of `all` to render one of them. Frames that already exist are skipped, so delete the folder to start over.
@@ -154,26 +153,4 @@ blender -b -P mascot_clips.py -- /tmp/clips walk --gpu --samples 32
 
 Add `--size 640x360 --samples 12 --step 3` for a quick draft, or `--frames 40,60` to render a range. Frames that already exist are skipped, so a crashed render resumes where it stopped. The intake logos in `source/clips/intake/` come from Simple Icons and lucide-static.
 
-## Review card clips
-
-The card of a clean review in a thread plays three clips of the walker: `review_stamp` (Yak stamps LGTM), `review_gate` (from there, Yak opens the barrier) and `review_only` (Yak only opens the barrier). The last frame of the stamp is the first pose of the gate, so they join. The encoded files are in `resources/media/review/`.
-
-```
-cd docs/brand/source
-for clip in review_stamp review_gate review_only; do blender -b -P mascot_clips.py -- /tmp/review $clip --size 1320x846 --samples 96 --gpu; done
-./encode_review_clips.sh /tmp/review ../../../resources/media/review
-```
-
-The word LGTM is not in the video: the page draws it flat on the card, at the spot that `review_stamp` prints. If the timing changes, change `MARKS` in `resources/js/components/threads/conversation/review/clips.ts` too.
-
-## Herd clips
-
-The Automations page shows one yak for each kind of work: `health` (hard hat), `campaigns` (hiker with a pack and a flag), `user` (VR goggles), `reliability` (lifebuoy), `team` (megaphone) and `yak` (half shaved). `plain` waves for an automation that fits none of them, and `sleep` is a paused one. Each clip in `source/clips/herd_*.py` starts and ends in the same rest pose, so the first frame is the still picture and hovering plays one move. The encoded files are in `resources/media/herd/`.
-
-```
-cd docs/brand/source
-for yak in health campaigns user reliability team yak plain sleep; do blender -b -P mascot_clips.py -- /tmp/herd herd_$yak --size 300x340 --samples 32; done
-python3 encode_herd_clips.py /tmp/herd ../../../resources/media/herd
-```
-
-Without Blender, `pip install bpy` in a Python that `bpy` supports runs the same script: `python mascot_clips.py -- /tmp/herd herd_team --size 300x340 --samples 32`.
+The clips `review_*` (a stamp and a barrier) and `herd_*` (one yak for each kind of automation) render the same way. `source/encode_review_clips.sh` and `source/encode_herd_clips.py` encode them. The app no longer uses either: the review card and the automations draw the 2D character live.

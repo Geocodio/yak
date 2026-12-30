@@ -1,0 +1,9 @@
+---
+- name: Restart the collector
+  ansible.builtin.systemd:
+    name: otelcol-contrib
+    state: restarted
+    daemon_reload: true
+  # A failed download leaves no package, and handlers run after that too.
+  register: yak_collector_restart
+  failed_when: yak_collector_restart is failed and 'Could not find' not in yak_collector_restart.msg | default('')

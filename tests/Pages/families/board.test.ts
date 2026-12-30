@@ -9,7 +9,7 @@ test('shows every part with its state, and a click shows the brief, the steps an
     await yak.open('thread/families/board');
 
     await expect(page.getByTestId('board-title')).toContainText('1 of 3 ready');
-    await expect(row(page, api)).toContainText('3 files, checks passed');
+    await expect(row(page, api)).toContainText('3 files, CI passed');
     await expect(row(page, api).getByTestId('board-pull-request')).toHaveAttribute('href', 'https://github.com/acme/app/pull/12');
     await expect(row(page, website).getByTestId('board-row-steps')).toContainText('Plan · 1 of 3 done');
     await expect(row(page, website).getByTestId('board-row-line')).toContainText('Running the tests');
@@ -159,4 +159,43 @@ test.describe('inside the app', () => {
         await expect(page.getByTestId('board-timeline-chart')).toBeVisible();
         await expect.poll(() => fits()).toBe(true);
     });
+});
+
+test('names the files that go along with a brief, and says when they can end up in public', async ({ yak, page }) => {
+    await yak.open('thread/families/board', (props) => {
+        for (const part of props.board!.rows) {
+            Object.assign(part, part.threadId === api ? { files: ['mockup.html', 'images.zip'], repoIsPublic: true } : {});
+        }
+    });
+    await row(page, api).getByTestId('board-row-toggle').click();
+    await expect(row(page, api).getByTestId('board-row-files')).toHaveText('mockup.html, images.zip. This repository is public, so they can end up in public.');
+    await row(page, website).getByTestId('board-row-toggle').click();
+    await expect(row(page, website).getByTestId('board-row-files')).toHaveCount(0);
+});
+
+test('the arrow keys wait in the effort of a planned part while it saves', async ({ yak, page }) => {
+    await yak.open('thread/families/pull-requests', (props) => {
+        const [row] = props.board!.rows;
+        props.board!.rows = [{ ...row, key: 'later', threadId: null, name: 'Later part', state: 'planned', stateText: 'Planned', pullRequest: null, model: 'opus', effort: 'low', actions: { ...row.actions, canEdit: true } }];
+    });
+    const url = '/threads/thread01/plan/parts/later';
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    yak.answer('PATCH', url, async () => {
+        await held;
+        yak.props.board.rows[0].effort = 'medium';
+    });
+    await page.getByTestId('board-model-later').click();
+    await page.getByTestId('board-model-later-effort-low').focus();
+    await page.keyboard.press('ArrowRight');
+    await yak.waitForSent('PATCH', url);
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByTestId('board-model-later-effort-medium')).toBeFocused();
+
+    release();
+    await expect(page.getByTestId('board-model-later-effort-medium')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('board-model-later')).toBeEnabled();
+    await page.keyboard.press('ArrowRight');
+    expect((await yak.waitForSent('PATCH', url, 2)).body).toEqual({ effort: 'high' });
+    await expect(page.getByTestId('board-model-later-effort-high')).toBeFocused();
 });

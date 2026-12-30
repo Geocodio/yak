@@ -45,13 +45,13 @@ class OpenReviewExcludesPullRequestJob extends RepositoryActionJob
             $repository,
             self::BRANCH,
             ['.yak/config.yml' => app(YakConfigFiles::class)->withReviewExcludes($config, $patterns)],
-            'Skip more paths in Yak reviews',
-            "Yak's weekly check of its pull request reviews suggests leaving these paths out of reviews:\n\n- `" . implode("`\n- `", (array) ($suggestion->change['patterns'] ?? [])) . "`\n\n{$suggestion->why}",
-            'Skip more paths in Yak reviews',
+            'Skip more paths in Yak checks',
+            "Yak's weekly look at its pull request checks suggests leaving these paths out of checks:\n\n- `" . implode("`\n- `", (array) ($suggestion->change['patterns'] ?? [])) . "`\n\n{$suggestion->why}",
+            'Skip more paths in Yak checks',
             true,
         );
 
-        $suggestions->markApplied($suggestion, User::query()->findOrFail($this->userId));
+        $suggestions->markApplied($suggestion, User::query()->findOrFail($this->userId), $pullRequest['url']);
 
         return ['number' => $pullRequest['number'], 'url' => $pullRequest['url'], 'created' => $pullRequest['created']];
     }

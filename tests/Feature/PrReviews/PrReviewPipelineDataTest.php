@@ -106,8 +106,8 @@ test('a first review alone explains why no deep review ran', function () {
         ->and($pipeline['decision']['reasons'])->toBe([
             'the change is small (30 lines of code, the limit is 400)',
             'it touches no risk area',
-            'the first review found nothing that blocks the merge',
-            'the first review did not ask for a closer look',
+            'the first check found nothing that blocks the merge',
+            'the first check did not ask for a closer look',
         ])
         ->and($pipeline['postFirst']['state'])->toBe('done')
         ->and($pipeline['postFirst']['event'])->toBe('COMMENT')
@@ -120,7 +120,7 @@ test('a repository with the deep review off has no check', function () {
     $pipeline = PrReviewPipelineData::for($task, pipelineReview($task, ['skip' => 'repository_off']));
 
     expect($pipeline['decision']['result'])->toBe('off')
-        ->and($pipeline['decision']['reasons'])->toBe(['This repository has the deep review off.'])
+        ->and($pipeline['decision']['reasons'])->toBe(['This repository has the deep check off.'])
         ->and($pipeline['check']['state'])->toBe('skipped');
 });
 
@@ -129,7 +129,7 @@ test('a failed plan says the first review stands alone', function () {
     $pipeline = PrReviewPipelineData::for($task, pipelineReview($task, ['skip' => 'planner_failed']));
 
     expect($pipeline['decision']['result'])->toBe('failed')
-        ->and($pipeline['decision']['reasons'])->toBe(['Yak could not plan a deep review, so the first review stands alone.']);
+        ->and($pipeline['decision']['reasons'])->toBe(['Yak could not plan a deep check, so the first check stands alone.']);
 });
 
 test('a deep review in progress shows done, running and not started runs', function () {
@@ -232,7 +232,7 @@ test('a failed deep review fails the lead and skips the rest', function () {
         ->and($pipeline['prove']['state'])->toBe('skipped')
         ->and($pipeline['postDeep']['state'])->toBe('skipped')
         ->and($pipeline['specialists'][0]['runs'][1]['state'])->toBe('failed')
-        ->and($pipeline['check']['title'])->toBe('First review posted. The deep review did not finish.');
+        ->and($pipeline['check']['title'])->toBe('First check posted. The deep check did not finish.');
 });
 
 test('a killed worker never shows a running node', function () {
@@ -342,7 +342,7 @@ test('a completed check of a killed run reads as failed even when the plan still
     $task = pipelineTask(['status' => TaskStatus::Failed], ['review_check_run_id' => 77, 'review_check_completed' => true]);
     $review = pipelineReview($task, ['ran' => true], ['deep_review' => pipelinePlan('running')], pipelineDeep());
 
-    expect(PrReviewPipelineData::for($task, $review)['check'])->toBe(['state' => 'done', 'conclusion' => 'neutral', 'title' => 'First review posted. The deep review did not finish.']);
+    expect(PrReviewPipelineData::for($task, $review)['check'])->toBe(['state' => 'done', 'conclusion' => 'neutral', 'title' => 'First check posted. The deep check did not finish.']);
 });
 
 test('garbage in the stored deep state never breaks the pipeline', function () {
@@ -374,7 +374,7 @@ test('garbage in the stored deep state never breaks the pipeline', function () {
 
 test('a deep review a newer round cancelled is skipped, not a stopped worker', function () {
     $task = pipelineTask();
-    $review = pipelineReview($task, ['ran' => true, 'reasons' => ['it touches billing']], ['deep_review' => pipelinePlan('cancelled', ['cancelled_reason' => 'A newer review round started.'])]);
+    $review = pipelineReview($task, ['ran' => true, 'reasons' => ['it touches billing']], ['deep_review' => pipelinePlan('cancelled', ['cancelled_reason' => 'A newer check round started.'])]);
 
     $pipeline = PrReviewPipelineData::for($task, $review);
 

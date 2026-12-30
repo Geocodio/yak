@@ -1,0 +1,6 @@
+---
+- name: Restart the link
+  ansible.builtin.systemd:
+    name: "wg-quick@{{ yak_link_interface }}"
+    state: restarted
+    daemon_reload: true

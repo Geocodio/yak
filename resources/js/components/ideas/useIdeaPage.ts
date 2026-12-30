@@ -49,8 +49,8 @@ export function useIdeaPage({ isIdea, files, decisions, opening, activeDockId, i
     previewFiles: SharedFile[];
     /** A phone's Preview tab marks a page that the person has not seen. */
     hasNewPage: boolean;
-    /** The person chose what Preview shows. */
-    pick: (target: string) => void;
+    /** The person chose what Preview shows. A pinned target is one version, so a newer page does not take over from it. */
+    pick: (target: string, isPinned?: boolean) => void;
     /** The page to show when the person opens Preview without saying which; null leaves it to Preview. */
     target: string | null;
 } {
@@ -105,8 +105,8 @@ export function useIdeaPage({ isIdea, files, decisions, opening, activeDockId, i
     return {
         previewFiles,
         hasNewPage,
-        pick: (picked) => {
-            setPickedTarget(picked === target ? null : picked);
+        pick: (picked, isPinned = false) => {
+            setPickedTarget(picked === target && !isPinned ? null : picked);
             if (picked === target) {
                 setShownPage(picked);
             }

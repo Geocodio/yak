@@ -60,6 +60,9 @@ class RepositoryPeople
     /** @var array<int, list<string>> the repositories of the thread families that a list read at once, by root id */
     private array $families = [];
 
+    /** @var array<string, list<int>> the main threads whose family uses a repository the person cannot open, by user and GitHub id */
+    private array $closedRoots = [];
+
     private ?CarbonImmutable $rememberedSince = null;
 
     public function __construct(private readonly AppService $github) {}
@@ -70,7 +73,7 @@ class RepositoryPeople
         $this->visible = [];
         $this->known = null;
         $this->unread = null;
-        $this->families = [];
+        $this->forgetFamilies();
         $this->rememberedSince = null;
     }
 
@@ -207,6 +210,30 @@ class RepositoryPeople
      */
     public function scopeThreadFamilies(Builder|QueryBuilder $query, string $threads, User $user): void
     {
+        $closed = collect($this->closedRootIds($user));
+
+        $query
+            ->whereIntegerNotInRaw("{$threads}.id", $closed)
+            ->where(fn (Builder|QueryBuilder $child) => $child->whereNull("{$threads}.root_thread_id")->orWhereIntegerNotInRaw("{$threads}.root_thread_id", $closed));
+    }
+
+    /**
+     * The main threads of the families that {@see scopeThreadFamilies()} hides. One page asks for them in most of its
+     * queries, and finding them reads every thread, so they are read once.
+     *
+     * shortcut: the ids stand in the text of each query, move them to a table when one person has tens of thousands of hidden threads.
+     *
+     * @return list<int>
+     */
+    private function closedRootIds(User $user): array
+    {
+        $this->forgetWhenOld();
+        $key = "{$user->id}:{$user->github_id}";
+
+        if (isset($this->closedRoots[$key])) {
+            return $this->closedRoots[$key];
+        }
+
         $open = $this->openSlugs($user);
         $known = [...$this->knownSlugs(), ...self::NO_REPOSITORY];
 
@@ -220,12 +247,14 @@ class RepositoryPeople
                 ->orWhereNull('repository_root.owner_user_id')
                 ->orWhere('repository_root.owner_user_id', '!=', $user->id));
 
-        // MariaDB runs a UNION inside IN again for every row; from a derived table it runs once.
-        $closedRoots = DB::query()->fromSub($families('repository_thread.repo')->union($families('family_repository.repo')), 'closed_roots')->select('id');
+        return $this->closedRoots[$key] = array_values($families('repository_thread.repo')->union($families('family_repository.repo'))->pluck('id')->map(intval(...))->all());
+    }
 
-        $query
-            ->whereNotIn("{$threads}.id", $closedRoots)
-            ->where(fn (Builder|QueryBuilder $child) => $child->whereNull("{$threads}.root_thread_id")->orWhereNotIn("{$threads}.root_thread_id", $closedRoots));
+    /** Drops what is remembered about the repositories of threads, after a thread got another repository, owner or main thread. */
+    public function forgetFamilies(): void
+    {
+        $this->families = [];
+        $this->closedRoots = [];
     }
 
     /** The same rule as {@see scopeThreadFamilies()} for one thread. */
@@ -523,6 +552,35 @@ class RepositoryPeople
             ->pluck('repository_people.permission', 'repositories.slug')
             ->map(fn (mixed $permission): RepositoryPermission => RepositoryPermission::tryFrom((string) $permission) ?? RepositoryPermission::Read)
             ->all();
+    }
+
+    /**
+     * Reads what these people can open in one query, for a list that asks {@see canSeeSlug()} about each of them.
+     *
+     * @param  iterable<User>  $users
+     */
+    public function readPermissions(iterable $users): void
+    {
+        $this->forgetWhenOld();
+        $users = collect($users)->filter(fn (User $user): bool => $user->hasLinkedGitHub());
+
+        if ($users->isEmpty()) {
+            return;
+        }
+
+        $public = array_fill_keys(Repository::query()->withoutVisibilityScope()->where('github_visibility', GitHubVisibility::Public)->pluck('slug')->all(), RepositoryPermission::Read);
+        $rows = RepositoryPerson::query()->toBase()
+            ->join('repositories', 'repositories.id', '=', 'repository_people.repository_id')
+            ->whereIn('repository_people.github_id', $users->pluck('github_id'))
+            ->where('repositories.people_read_at', '>=', now()->subHours(self::VALID_HOURS))
+            ->get(['repository_people.github_id', 'repository_people.permission', 'repositories.slug'])
+            ->groupBy('github_id');
+
+        foreach ($users as $user) {
+            $own = ($rows->get($user->github_id) ?? collect())->pluck('permission', 'slug')
+                ->map(fn (mixed $permission): RepositoryPermission => RepositoryPermission::tryFrom((string) $permission) ?? RepositoryPermission::Read)->all();
+            $this->visible["{$user->id}:{$user->github_id}"] = $own + $public;
+        }
     }
 
     /** @return list<string> */

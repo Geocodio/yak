@@ -10,8 +10,11 @@ use App\Services\DeploymentContainerManager;
 use App\Services\PreviewManifestResolver;
 use Illuminate\Contracts\Debug\ShouldntReport;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Str;
+use Symfony\Component\Process\Process as SystemProcess;
 
 it('clones from the pinned template snapshot', function () {
     Process::fake();
@@ -266,8 +269,10 @@ it('injects a fresh installation token before fetching, without logging it', fun
     app(DeploymentContainerManager::class)->applyCheckoutRefresh($deployment, 'sha123');
 
     Process::assertRan(fn ($p) => str_contains($p->command, 'credential.https://github.com.helper')
-        && str_contains($p->command, 'ghs_fresh_token_xyz')
+        && str_contains((string) $p->input, 'ghs_fresh_token_xyz')
     );
+    // An error of a command holds its command line, so the token is not part of any.
+    Process::assertDidntRun(fn ($p) => str_contains(is_array($p->command) ? implode(' ', $p->command) : $p->command, 'ghs_fresh_token_xyz'));
 
     // Token must never end up in deployment_logs
     foreach ($deployment->logs()->get() as $log) {
@@ -325,6 +330,34 @@ it('runs git fetch + checkout and the manifest refresh', function () {
     $deployment->refresh();
     expect($deployment->current_commit_sha)->toBe('abcdef1234567890');
     expect($deployment->dirty)->toBeFalse();
+});
+
+it('gets a commit that a force push took off every branch', function (): void {
+    $directory = sys_get_temp_dir() . '/yak-fetch-' . Str::random(8);
+    File::makeDirectory($directory);
+    $run = fn (string $script): SystemProcess => tap(new SystemProcess(['bash', '-c', $script], $directory))->mustRun();
+    $commit = 'git -C origin -c user.name=a -c user.email=a@example.com commit -q --allow-empty -m';
+    $run("git init -q -b main origin && git -C origin config uploadpack.allowAnySHA1InWant true && {$commit} first && git clone -q origin workspace && {$commit} kept");
+    $kept = trim($run('git -C origin rev-parse HEAD')->getOutput());
+    $run("git -C origin reset -q --hard HEAD~1 && {$commit} forced");
+
+    Process::fake(['incus exec * -- test -f /workspace/.yak/preview.sh' => Process::result(exitCode: 1), '*' => Process::result()]);
+    app(DeploymentContainerManager::class)->applyCheckoutRefresh(BranchDeployment::factory()->create(), $kept);
+
+    foreach (['git fetch --all', 'git checkout --force'] as $part) {
+        Process::assertRan(function ($process) use ($part, $run): bool {
+            if (! str_contains($process->command, $part)) {
+                return false;
+            }
+
+            $run(str_replace('/workspace', 'workspace', Str::after($process->command, 'sudo -u yak -H ')));
+
+            return true;
+        });
+    }
+
+    expect(trim($run('git -C workspace rev-parse HEAD')->getOutput()))->toBe($kept);
+    File::deleteDirectory($directory);
 });
 
 it('prefers .yak/preview.sh when present in the repo', function () {

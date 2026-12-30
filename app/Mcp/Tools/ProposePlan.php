@@ -3,6 +3,7 @@
 namespace App\Mcp\Tools;
 
 use App\Models\Thread;
+use App\Services\Stacks\BriefFiles;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -38,6 +39,7 @@ class ProposePlan extends ThreadOnlyTool
                 'model' => $schema->string()->description('haiku for small mechanical edits, sonnet for most work, opus for work that needs hard design or debugging. Leave it out for the default.'),
                 'effort' => $schema->string()->enum(['low', 'medium', 'high', 'xhigh', 'max'])->description('Leave it out unless the part is unusually easy or hard.'),
                 'merge_after' => $schema->array()->items($schema->string())->description('Keys of the parts whose pull requests must be merged before this one. It orders the merges only; all parts start at once.'),
+                'files' => $schema->array()->items($schema->string())->description(BriefFiles::DESCRIPTION),
                 'why' => $schema->string()->description('One line for the person on why this part merges after the others.'),
             ]))->min(1)->max(12)->required(),
             'wait_for_approval' => $schema->boolean()->description('Off by default. A correction keeps what the plan has.'),

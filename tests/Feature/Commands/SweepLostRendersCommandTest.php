@@ -2,6 +2,7 @@
 
 use App\Jobs\RenderVideoJob;
 use App\Jobs\RenderWalkthroughJob;
+use App\Jobs\Sandboxes\CopyTemplateToServerJob;
 use App\Jobs\SendNotificationJob;
 use App\Models\Artifact;
 use App\Models\VideoMetric;
@@ -111,6 +112,25 @@ describe('on Redis', function () {
             ->and($job->attempts())->toBe(2)
             ->and(VideoMetric::query()->where('yak_task_id', $task->id)->exists())->toBeFalse();
     });
+
+    it('does not wait for template copies in the same queue', function (string $place, string $job, bool $isRequeued) {
+        $queue = redisQueueOnLocalServer();
+        $task = taskWithFootage();
+        $payload = json_encode(['uuid' => 'job-1', 'displayName' => $job, 'attempts' => 0]);
+        $queue->pushRaw($payload, 'yak-render');
+
+        if ($place !== 'waiting') {
+            $popped = $queue->pop('yak-render');
+            $place === 'released' && $popped?->release(30);
+        }
+
+        $this->artisan('yak:video:sweep-lost-renders')->assertSuccessful();
+
+        expect(VideoMetric::query()->where('yak_task_id', $task->id)->where('status', VideoMetric::STATUS_REQUEUED)->exists())->toBe($isRequeued);
+    })->with(['waiting', 'running', 'released'])->with([
+        'copy' => [CopyTemplateToServerJob::class, true],
+        'render' => [RenderWalkthroughJob::class, false],
+    ]);
 
     it('leaves a render a live worker is running alone', function () {
         $queue = redisQueueOnLocalServer();

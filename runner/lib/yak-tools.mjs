@@ -6,6 +6,7 @@ export const TOOL_CALL_TIMEOUT_MS = 120000;
 // matching tool_result command on stdin; an unanswered call resolves to an error after timeoutMs.
 export function createYakTools({ write, timeoutMs = TOOL_CALL_TIMEOUT_MS, randomUuid = () => crypto.randomUUID(), tool, createSdkMcpServer }) {
   const pending = new Map();
+  let limitMs = timeoutMs;
 
   const textResult = (text, isError) => ({ content: [{ type: 'text', text }], ...(isError ? { isError: true } : {}) });
 
@@ -13,8 +14,8 @@ export function createYakTools({ write, timeoutMs = TOOL_CALL_TIMEOUT_MS, random
     const callId = randomUuid();
     const timer = setTimeout(() => {
       pending.delete(callId);
-      resolve(textResult(`${name} timed out after ${timeoutMs} ms without an answer from Yak`, true));
-    }, timeoutMs);
+      resolve(textResult(`${name} timed out after ${limitMs} ms without an answer from Yak`, true));
+    }, limitMs);
     timer.unref?.();
     pending.set(callId, { resolve, timer });
     write({ type: 'yak.tool_call', call_id: callId, tool: name, input });
@@ -34,11 +35,16 @@ export function createYakTools({ write, timeoutMs = TOOL_CALL_TIMEOUT_MS, random
 
   return {
     call,
+    // A start can allow slower answers, such as those that wait for a place for a sandbox.
+    waitUpTo(milliseconds) { limitMs = milliseconds; },
     // PHP lists only the tools that have an answer in this session, so the agent is offered nothing else.
     createServer: (definitions) => createSdkMcpServer({ name: 'yak', tools: definitions.map(define) }),
     resolveToolResult(command) {
       const text = typeof command.content === 'string' ? command.content : JSON.stringify(command.content ?? '');
-      settle(command.call_id, textResult(text, !!command.is_error));
+      const result = textResult(text, !!command.is_error);
+      // An image that Claude has to look at, such as a screenshot it took.
+      if (command.image) result.content.push({ type: 'image', data: command.image.data, mimeType: command.image.mimeType });
+      settle(command.call_id, result);
     },
     rejectAll(message) {
       for (const callId of [...pending.keys()]) settle(callId, textResult(message, true));

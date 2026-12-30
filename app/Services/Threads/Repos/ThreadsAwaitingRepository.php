@@ -14,6 +14,7 @@ use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
 use App\Services\Tasks\StopNotifier;
 use App\Services\Threads\QueuedMessageRunner;
+use App\Services\Threads\SeparateThreadCard;
 use App\Services\Threads\ThreadEventPublisher;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -28,6 +29,7 @@ class ThreadsAwaitingRepository
     public function __construct(
         private readonly AgentJobDispatcher $dispatcher,
         private readonly ThreadEventPublisher $events,
+        private readonly SeparateThreadCard $separateThreadCard,
     ) {}
 
     /**
@@ -52,6 +54,7 @@ class ThreadsAwaitingRepository
 
             $thread->forceFill(['blocked_reason' => null, 'blocked_at' => null])->save();
             $this->events->appendThreadState($thread->id);
+            $this->separateThreadCard->refresh($thread);
 
             if ($task === null) {
                 $started = app(QueuedMessageRunner::class)->startNext($thread, resumedBecause: 'resumed after the repository was ready');
@@ -115,6 +118,7 @@ class ThreadsAwaitingRepository
     {
         $thread->forceFill(['blocked_reason' => $reason, 'blocked_at' => now()])->save();
         $this->events->appendThreadState($thread->id);
+        $this->separateThreadCard->refresh($thread);
     }
 
     /**

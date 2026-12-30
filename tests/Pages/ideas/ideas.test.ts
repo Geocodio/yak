@@ -165,12 +165,11 @@ test.describe('the Ideas page', () => {
     });
 });
 
-test('an idea rests from the menu of its thread, and only an arrival counts as opening it', async ({ yak, page }) => {
+test('an idea rests from its own screen, and only an arrival counts as opening it', async ({ yak, page }) => {
     await yak.open('ideas/thread');
     expect((await yak.waitForSent('POST', '/threads/dream010/seen')).query).toEqual({ opened: '1' });
 
-    await page.getByTestId('thread-menu').click();
-    await page.getByTestId('thread-menu-rest').click();
+    await page.getByTestId('idea-rest').click();
     await page.getByTestId('idea-rest-open').click();
     expect((await yak.waitForSent('PUT', '/threads/dream010/idea')).body).toMatchObject({ action: 'rest', until: null });
 
@@ -185,7 +184,7 @@ test.describe('on a phone', () => {
         await yak.open(everyState);
         await page.getByTestId('mobile-nav-trigger').click();
 
-        await expect(page.getByTestId('section-panel-operations').getByRole('link', { name: 'Ideas' })).toHaveAttribute('href', '/ideas');
+        await expect(page.getByTestId('section-panel-settings').getByRole('link', { name: 'Ideas' })).toHaveAttribute('href', '/ideas');
     });
 });
 

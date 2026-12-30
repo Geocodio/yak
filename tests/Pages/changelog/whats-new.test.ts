@@ -36,6 +36,22 @@ test.describe("the What's new card", () => {
         await expect(page.getByTestId('whats-new-more')).toHaveText('and 2 more');
     });
 
+    test('leaves the last pages of Settings within reach', async ({ yak, page }) => {
+        await yak.open('shell/repositories', (props) => {
+            props.changelogPopout = { ...popout, imageUrl: '/images/changelog/alpha.webp' };
+        });
+        await waitForCard(page);
+        const card = page.getByTestId('whats-new');
+        await expect(card).toBeVisible();
+
+        const list = page.getByTestId('sidebar').getByRole('navigation', { name: 'Settings' });
+        await list.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+
+        const lastPage = await list.getByRole('link').last().boundingBox();
+        const cardBox = await card.boundingBox();
+        expect(lastPage!.y + lastPage!.height).toBeLessThanOrEqual(cardBox!.y);
+    });
+
     test('hides at once on Close and tells the server', async ({ yak, page }) => {
         await yak.open('shell/repositories', (props) => {
             props.changelogPopout = popout;

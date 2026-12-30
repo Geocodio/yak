@@ -17,7 +17,6 @@ test('a starting dev server shows its command and live output, and the ready pre
     $this->actingAs($owner);
 
     $page = visit('/threads/' . $thread->public_id)->click('[data-testid="thread-dock-toggle-preview"]')
-        ->assertVisible('[data-testid="preview-activity"]')
         ->assertSeeIn('[data-testid="preview-log"]', '$ npm run dev')
         ->assertSeeIn('[data-testid="preview-log"]', 'optimizing dependencies');
 
@@ -26,6 +25,6 @@ test('a starting dev server shows its command and live output, and the ready pre
     Cache::forget("thread-preview:starting:{$thread->id}");
 
     $page->assertPresent('[data-testid="preview-panel"][data-state="ready"]')
-        ->assertMissing('[data-testid="preview-activity"]')
+        ->assertMissing('[data-testid="preview-log"]')
         ->assertNoJavaScriptErrors();
 });

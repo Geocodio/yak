@@ -11,8 +11,10 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadShareMode;
 use App\Enums\TurnState;
 use App\Jobs\RefreshRemoteReadJob;
+use App\Models\Artifact;
 use App\Models\BranchDeployment;
 use App\Models\ClaudeAccount;
+use App\Models\ClaudeAccountUsageSample;
 use App\Models\Connection;
 use App\Models\CoOwnerRequest;
 use App\Models\Device;
@@ -189,6 +191,38 @@ it('saves a thread that Yak stopped', function (): void {
     SavedPage::thread('thread/cards/stopped', $thread);
 });
 
+it('saves a thread whose last request failed after the work was done', function (): void {
+    cardsRepository();
+    [$thread, $task] = savedCardsThread(['owner_user_id' => test()->jane->id], 'success', ['pr_url' => null, 'started_by_user_id' => test()->jane->id]);
+    TaskRun::factory()->create([
+        'yak_task_id' => $task->id,
+        'thread_id' => $thread->id,
+        'turn_state' => TurnState::Failed,
+        'finished_at' => now(),
+        'last_result_event' => ['type' => 'result', 'is_error' => true, 'result' => 'API Error: 403 unknown placeholder'],
+        'runner_failure' => ['category' => 'proxy_rejected', 'summary' => 'Claude refused the credentials Yak gave this thread, also after Yak restarted it with fresh ones.', 'detail' => "Yak's auth proxy refused the sandbox's Claude credentials"],
+    ]);
+
+    SavedPage::thread('thread/cards/later-request-failed', $thread);
+});
+
+it('saves a thread that waits because the API of Claude does not answer', function (): void {
+    cardsRepository();
+    [$thread, $task] = savedCardsThread(['owner_user_id' => test()->jane->id], 'running', ['pr_url' => null, 'started_by_user_id' => test()->jane->id]);
+    TaskRun::factory()->create([
+        'yak_task_id' => $task->id,
+        'thread_id' => $thread->id,
+        'turn_state' => TurnState::Running,
+        'started_at' => now()->subMinutes(4),
+        'finished_at' => null,
+        'claude_wait' => ['cause' => 'overloaded', 'since' => now()->subMinute()->toIso8601String(), 'waits' => 1, 'retryAt' => now()->addMinutes(4)->toIso8601String()],
+    ]);
+
+    $thread->forceFill(['runner_restart_at' => now()->addMinutes(4)])->save();
+
+    SavedPage::thread('thread/cards/claude-wait', $thread);
+});
+
 it('saves connection requests that wait on a person', function (): void {
     [$thread] = savedCardsThread(['owner_user_id' => test()->jane->id], 'running');
     $analytics = Connection::factory()->sensitive()->create(['name' => 'Analytics', 'slug' => 'analytics']);
@@ -266,15 +300,16 @@ $notices = [
     },
     'waiting-for-sandbox' => function () {
         config(['yak.threads.awake_cap' => 2, 'yak.threads.person_awake_cap' => 5, 'yak.threads.eviction_grace_minutes' => 10]);
-        Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'c-1']);
-        Thread::factory()->paused()->create(['last_activity_at' => now()->subMinutes(3)]);
+        $running = Thread::factory()->create(['public_id' => 'thread02', 'title' => 'Speed up the search', 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'c-1']);
+        TaskRun::factory()->create(['thread_id' => $running->id, 'turn_state' => TurnState::Running, 'started_at' => now()->subMinutes(8)]);
+        Thread::factory()->paused()->create(['public_id' => 'thread03', 'title' => 'Update the billing docs', 'last_activity_at' => now()->subMinutes(3)]);
         Thread::factory()->create(['owner_user_id' => test()->jane->id, 'blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => now()->subMinutes(5)]);
 
         return savedBlockedThread(ThreadBlockReason::WaitingForSandbox, ['claude_account_id' => ClaudeAccount::factory()->create(['name' => 'Work', 'max_concurrent_turns' => 2])->id]);
     },
     'waiting-for-share' => function () {
         config(['yak.threads.awake_cap' => 8, 'yak.threads.person_awake_cap' => 1]);
-        Thread::factory()->paused()->create(['owner_user_id' => test()->jane->id, 'last_activity_at' => now()->subMinutes(2)]);
+        Thread::factory()->paused()->create(['public_id' => 'thread02', 'title' => 'Update the billing docs', 'owner_user_id' => test()->jane->id, 'last_activity_at' => now()->subMinutes(2)]);
 
         Thread::factory()->create(['owner_user_id' => test()->priya->id, 'blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => now()]);
 
@@ -291,6 +326,18 @@ $notices = [
         TaskRun::factory()->create(['yak_task_id' => $thread->tasks()->first()->id, 'thread_id' => $thread->id, 'tracker_state' => json_encode(['rate_limit_resets_at' => now()->addHour()->toIso8601String()])]);
 
         return $thread;
+    },
+    'usage-limit-switch' => function () {
+        $account = fn (string $name, float $used): ClaudeAccount => tap(
+            ClaudeAccount::factory()->create(['name' => $name, 'owner_user_id' => test()->jane->id, 'validated_at' => now()]),
+            fn (ClaudeAccount $account) => ClaudeAccountUsageSample::factory()->create(['claude_account_id' => $account->id, 'window' => 'five_hour', 'utilisation' => $used, 'resets_at' => now()->addHours(2)]),
+        );
+        $personal = $account('Personal', 0.5);
+        $personal->update(['usage_limit_resets_at' => now()->addHour()]);
+        $account('Side projects', 0.08);
+        ClaudeAccount::factory()->system()->create(['name' => 'Yak Acme', 'validated_at' => now(), 'usage_limit_resets_at' => now()->addHours(3)]);
+
+        return savedBlockedThread(ThreadBlockReason::UsageLimit, ['claude_account_id' => $personal->id]);
     },
     'push-failed' => fn () => savedCardsThread(['unpushed_commits_error' => 'WIP push failed (exit 128): could not reach GitHub', 'unpushed_commits_attempts' => 1], 'running')[0],
     'sandbox-deleted' => fn () => savedCardsThread(['sandbox_deleted_unchecked_reason' => 'The sandbox was deleted and could not be checked for unsaved work first, because a data copy that Yak may not keep could not be removed: its mount path is no longer allowed.'], 'running')[0],
@@ -439,6 +486,14 @@ it('saves the page of a private thread for a person it is not shared with', func
     $thread = Thread::factory()->private($this->priya)->create(['public_id' => 'thread01', 'title' => 'Add rate limit headers']);
 
     SavedPage::matches('thread/cards/unavailable-private', $this->get(route('threads.show', $thread)), [], 403);
+});
+
+it('saves the page of a file in a private thread for a person it is not shared with', function (): void {
+    $thread = Thread::factory()->private($this->priya)->create(['public_id' => 'thread01', 'title' => 'Add rate limit headers']);
+    $task = YakTask::factory()->success()->create(['public_id' => 'task0001', 'thread_id' => $thread->id, 'repo' => $thread->repo]);
+    Artifact::factory()->create(['yak_task_id' => $task->id, 'filename' => 'research.html']);
+
+    SavedPage::matches('thread/cards/unavailable-file', $this->get(route('artifacts.viewer', [$task, 'research.html'])), [], 403);
 });
 
 it('saves the page of a thread that does not exist', function (): void {

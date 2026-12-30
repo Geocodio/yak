@@ -1,12 +1,6 @@
 import type { PullRequestReview, ReviewEvent, ReviewTab } from '@/types/reviews';
 import { waitingFor, type ReviewStatus, type ReviewStatusKey } from '../../../../threads/reviewStatus.ts';
 
-/** stamp: Yak stamps LGTM. gate: from the stamp, Yak opens the barrier. only: nothing was missing, so Yak only opens the barrier. */
-export type Clip = 'stamp' | 'gate' | 'only';
-
-/** What the card of a pull request showed last. `eventKey` is its newest clean review, kept while the card is folded. */
-export type CardMoment = { eventKey: string | null; status: ReviewStatusKey };
-
 const CARD_STATUSES: ReviewStatusKey[] = ['reviewed', 'ready', 'merged'];
 
 type ReviewOfCard = Pick<PullRequestReview, 'pullRequest' | 'status'>;
@@ -27,44 +21,25 @@ export function cardEventOf(events: ReviewEvent[], review: ReviewOfCard): Review
     return CARD_STATUSES.includes(review.status.key) && !review.status.blockers.some(({ kind }) => kind === 'findings') ? newestCleanReview(events, review) : null;
 }
 
-/** What a page knows when it opens: a review that is already there was stamped before, also while its card is folded. */
-export function firstMoment(events: ReviewEvent[], review: ReviewOfCard): CardMoment {
-    return { eventKey: newestCleanReview(events, review)?.key ?? null, status: review.status.key };
-}
+/**
+ * The card of a pull request. `known` is the newest clean review the page knew of, also while its card is folded, and undefined for a
+ * pull request the page did not know yet: a review that was there when the page opened is not new.
+ */
+export function cardOf(known: string | null | undefined, events: ReviewEvent[], review: ReviewOfCard): { eventKey: string | null; isNew: boolean; newest: string | null } {
+    const eventKey = cardEventOf(events, review)?.key ?? null;
 
-export function nextMoment(before: CardMoment | null, event: ReviewEvent | null, status: ReviewStatusKey): CardMoment {
-    return { eventKey: event?.key ?? before?.eventKey ?? null, status };
-}
-
-/** The clip a change plays. The first moment a page knows is no change. */
-export function clipFor(before: CardMoment | null, now: CardMoment, hasCard: boolean): Clip | null {
-    if (before === null || !hasCard) {
-        return null;
-    }
-
-    const isSameReview = before.eventKey === now.eventKey;
-
-    if (now.status === 'reviewed') {
-        return isSameReview ? null : 'stamp';
-    }
-
-    if (now.status === 'ready') {
-        return !isSameReview ? 'only' : before.status === 'ready' ? null : 'gate';
-    }
-
-    return null;
-}
-
-/** Only WebKit shows the transparency of the MP4, and it shows none for the WebM. Every WebKit browser and web view sends this version; Chrome sends 537.36. */
-export function needsMp4(userAgent: string): boolean {
-    return /AppleWebKit\/605\./.test(userAgent);
+    return {
+        eventKey,
+        isNew: known !== undefined && eventKey !== null && eventKey !== known,
+        newest: eventKey ?? (known === undefined ? (newestCleanReview(events, review)?.key ?? null) : known),
+    };
 }
 
 export function cardTitle(key: ReviewStatusKey, number: number): string {
     switch (key) {
         case 'merged': return `#${number} merged`;
         case 'ready': return `#${number} is ready to merge`;
-        default: return `Yak reviewed #${number}`;
+        default: return `Yak checked #${number}`;
     }
 }
 
@@ -95,4 +70,12 @@ export function cardChecks({ status, tab }: { status: Pick<ReviewStatus, 'key' |
         ...peopleChecks(waitingFor(status), 'waiting'),
         ...(isBlockedBy('approval') ? [{ word: 'Approval', state: 'waiting' } as const] : []),
     ];
+}
+
+/** How the thread around the card is divided, in percent of its length: one part per check, with a gap between them until all are done. */
+export function threadParts(checks: CardCheck[]): (CardCheck & { from: number; length: number })[] {
+    const gap = checks.every(({ state }) => state === 'done') ? 0 : 1;
+    const length = (100 - gap * (checks.length - 1)) / checks.length;
+
+    return checks.map((check, index) => ({ ...check, from: index * (length + gap), length }));
 }

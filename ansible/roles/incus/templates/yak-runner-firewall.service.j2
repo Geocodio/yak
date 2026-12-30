@@ -1,0 +1,13 @@
+[Unit]
+Description=Yak runner firewall
+After=nftables.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/yak/yak-runner.nft
+ExecReload=/usr/sbin/nft -f /etc/yak/yak-runner.nft
+ExecStop=-/usr/sbin/nft delete table inet yak_runner
+
+[Install]
+WantedBy=multi-user.target
