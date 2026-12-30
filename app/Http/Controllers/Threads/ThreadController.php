@@ -8,6 +8,7 @@ use App\Enums\ThreadStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ActionRunData;
 use App\Http\Resources\IdeaData;
+use App\Http\Resources\Projects\ThreadProjectData;
 use App\Http\Resources\Redesign\PullRequestLinkData;
 use App\Http\Resources\Redesign\ThreadAutomationData;
 use App\Http\Resources\Redesign\ThreadBoardData;
@@ -131,6 +132,7 @@ class ThreadController extends Controller
             'openPullRequestCount' => Inertia::optional(fn (): int => app(ThreadFamilyWork::class)->openPullRequestCount($thread)),
             'connectionRequests' => ThreadConnectionRequestsData::for($thread, $viewer),
             'automationCard' => ThreadAutomationData::for($thread, $viewer),
+            'project' => ThreadProjectData::for($thread, $viewer, $linearRows),
             'listTab' => ThreadListTab::for($thread, $viewer),
             'lastReadSequence' => $lastReadSequence === null ? null : (int) $lastReadSequence,
             'familyPullRequests' => $familyPullRequests = PullRequestLinkData::forFamily($thread, $viewer),

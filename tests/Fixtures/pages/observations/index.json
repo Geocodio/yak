@@ -43,9 +43,13 @@
                 "state": "loading",
                 "items": []
             },
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
             "errorFixes": [
                 {
-                    "id": "vxc3sf0k",
+                    "id": "wnr2a15d",
                     "title": "Fix flaky test: Tests\\Billing\\Integration\\Listeners\\SendMonthlyReportByEmailTest > it posts the alert",
                     "repo": "a-repository-with-a-deliberately-long-slug-name",
                     "workType": "change",
@@ -280,7 +284,7 @@
                     "kind": "flaky_test.task_created",
                     "kindLabel": "Opened a thread",
                     "outcome": "acted",
-                    "summary": "Non dolores ut in sit dicta.",
+                    "summary": "Quasi qui et ab enim soluta nobis.",
                     "subject": "Tests\\Feature\\UserTest",
                     "referenceUrl": null,
                     "createdAgo": "0s ago",
@@ -404,7 +408,7 @@
         }
     },
     "url": "/observations",
-    "version": "db4f9a26053727be33129224104db222",
+    "version": "cb0c3c1ebf7c5e098939aac776a8e1f4",
     "sharedProps": [
         "errors",
         "userActionRuns",

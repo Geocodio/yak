@@ -1,10 +1,11 @@
 import type { BoardRowState, PullRequestLink } from './redesign';
+import type { ProjectRef, SidebarProjects } from './projects';
 import type { ReviewGlyph } from './reviews';
 
 export type ThreadListFilter = 'mine' | 'yak' | 'everyone' | 'closed';
 
 /** What the sidebar groups its rows by: the state each thread has for the viewer, the day of its last activity, or where it comes from. */
-export type ThreadListGrouping = 'state' | 'date' | 'repo' | 'source' | 'starter' | 'none';
+export type ThreadListGrouping = 'state' | 'date' | 'repo' | 'source' | 'starter' | 'project' | 'none';
 
 export type ThreadListOrder = 'newest' | 'activity' | 'title';
 
@@ -50,6 +51,8 @@ export type ThreadListRow = {
     id: string;
     title: string;
     repo: string;
+    /** The project of a main thread; absent without one, and from an older server. */
+    project?: ProjectRef;
     /** Null on a sub-thread, and for setup and reviews; absent from an older server. */
     workType?: ThreadWorkType | null;
     step: string | null;
@@ -145,6 +148,8 @@ export type ThreadListData = {
     /** Threads the person snoozed, soonest back first. Absent while there are none, and from an older server. */
     snoozed?: ThreadListRow[];
     unthreadedPullRequests?: { state: 'fresh' | 'stale' | 'loading' | 'failed'; items: UnthreadedPullRequest[] };
+    /** Absent from an older server. */
+    projects?: SidebarProjects;
     hasAnyThreads: boolean;
     facets: ThreadListFacets;
     views: ThreadListView[];

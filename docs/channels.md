@@ -410,7 +410,7 @@ Yak installs into a Linear workspace as an **Agent**: a first-class workspace pa
 1. **Register the OAuth Application** at Linear → **Settings → API → Applications → New application**.
    - Name: `Yak`
    - Callback URL: `https://{your-domain}/auth/linear/callback`
-   - Enable **Webhooks**, set the URL to `https://{your-domain}/webhooks/linear`, and under **App events** tick **Agent session events**. Under **Data change events**, tick **Issues** if automations should start when an issue is created or changes state. Under **Authorization events**, tick OAuth authorization events if you want to track installs.
+   - Enable **Webhooks**, set the URL to `https://{your-domain}/webhooks/linear`, and under **App events** tick **Agent session events**. Under **Data change events**, tick **Issues** if automations should start when an issue is created or changes state, or if threads should follow their ticket at once when it moves to another [project](projects.md#projects-in-linear), and tick **Projects** to close a project of Yak at once when it is completed in Linear. Without them, Yak finds these changes within ten minutes. Under **Authorization events**, tick OAuth authorization events if you want to track installs.
    - Copy the app's webhook **signing secret**.
 2. Add the following to `ansible/vault/secrets.yml`:
 
