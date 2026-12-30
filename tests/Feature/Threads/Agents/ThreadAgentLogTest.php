@@ -123,6 +123,12 @@ it('shapes an agent row and the main agent state', function () {
         ->and(ThreadAgentsData::for(Thread::factory()->create())['main']['state'])->toBe('idle');
 });
 
+it('names the tool of a connection in words', function () {
+    $agent = ThreadAgent::factory()->create(['last_tool' => 'mcp__linear__save_comment']);
+
+    expect(ThreadAgentsData::row($agent)['lastTool'])->toBe('Linear: save comment');
+});
+
 it('exposes the tool call ids of the Agent calls in a log entry', function () {
     [$thread] = threadWithAgentSteps();
 
