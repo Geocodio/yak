@@ -305,6 +305,14 @@
             overflow var(--motion-fold) step-end allow-discrete;
     }
 
+    /* Keeps the last margin inside the height that is measured, so the panel does not jump by it at the end. An empty box would not count. */
+    .fold::after {
+        display: block;
+        height: 1px;
+        margin-top: -1px;
+        content: '';
+    }
+
     .fold[data-starting-style],
     .fold[data-ending-style] {
         height: 0;

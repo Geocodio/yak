@@ -24,9 +24,13 @@ test('sub-threads that show from the start do not move, and fold and unfold smoo
 
     await page.getByTestId('thread-toggle-parent01').click();
     await expect.poll(() => moving(page, 'thread-children-parent01')).toEqual(['height', 'opacity', 'overflow-x', 'overflow-y']);
+    const panel = page.locator('.fold', { has: children });
+    const target = await panel.evaluate((element) => parseFloat(getComputedStyle(element).getPropertyValue('--collapsible-panel-height')));
     await finish(page);
+    // The height it moves to is the height it keeps: nothing jumps at the end.
+    await expect.poll(async () => (await panel.boundingBox())?.height).toBeCloseTo(target, 0);
     await expect(children).toBeVisible();
-    await expect(page.locator('.fold', { has: children })).toHaveCSS('overflow', 'visible');
+    await expect(panel).toHaveCSS('overflow', 'visible');
 });
 
 test('folding a group slides the rows below it, without the tint of a row that is new', async ({ yak, page }) => {
