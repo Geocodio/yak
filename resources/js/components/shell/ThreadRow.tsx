@@ -5,7 +5,6 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { Fold } from '@/components/Fold';
 import { YakAvatar } from '@/components/brand/YakAvatar';
 import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
-import { ownerWords } from '@/components/errorFixes/errorFixes';
 import { formatTime } from '@/components/shell/formatTime';
 import { pullRequestsAtTheEnd, threadLine } from '@/components/shell/threadLine';
 import { buildsRest, familyRests, rowsUnder } from '@/components/shell/threadRowState';
@@ -153,7 +152,7 @@ function RowMarks({ row }: { row: ThreadListRow }) {
  * A main thread in the list: its title, and under it what happens now or what it asks of the person. A thread that ended
  * is one line. The tooltip has everything else, and the person can bring parts of that back into the row.
  */
-export function ThreadRow({ row, active = false, activeThreadId = null, isClaimable = false, teamOwner = null, listPart = 'row', details = DEFAULT_ARRANGEMENT.details, repoName }: { row: ThreadListRow; active?: boolean; activeThreadId?: string | null; isClaimable?: boolean; /** Who has it, on a row that the whole team sees. */ teamOwner?: { name: string; isYou: boolean } | null; /** Another name for the place of a row that a second group of the list has too. */ listPart?: string; details?: readonly ThreadRowDetail[]; repoName: (slug: string) => string }) {
+export function ThreadRow({ row, active = false, activeThreadId = null, isClaimable = false, details = DEFAULT_ARRANGEMENT.details, repoName }: { row: ThreadListRow; active?: boolean; activeThreadId?: string | null; isClaimable?: boolean; details?: readonly ThreadRowDetail[]; repoName: (slug: string) => string }) {
     const shows = (detail: ThreadRowDetail) => details.includes(detail);
     const state = stateOf(row);
     const claim = useClaimThread(row.id);
@@ -182,7 +181,7 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
     const isDusty = row.isDusty === true;
     // An idea has its own rest, and a thread without an owner is claimed first.
     const canSnooze = !isClosed && !isClaimable && row.workType !== 'idea';
-    const needsStep = state === 'needs_you' && !isClaimable && teamOwner?.isYou !== false && !isDusty && !isSnoozed;
+    const needsStep = state === 'needs_you' && !isClaimable && !isDusty && !isSnoozed;
     const isQuiet = !active && (isDusty || state === 'merged' || state === 'closed');
     const isUnread = row.isUnread && !active;
     const pullRequests = shows('pull_request') ? row.pullRequests : [];
@@ -195,8 +194,6 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
     const person =
         others.length > 0 ? (
             <span className="-my-1 flex shrink-0"><PresenceStack members={presence.members} myId={myId} variant="row" testId={`thread-row-presence-${row.id}`} /></span>
-        ) : teamOwner !== null ? (
-            <span className={cn('-my-px inline-flex h-[18px] max-w-28 shrink-0 items-center rounded-pill px-1.5 text-[11px] font-medium', teamOwner.isYou ? 'bg-brand-soft text-brand' : 'bg-panel-2 text-muted')} data-testid={`thread-team-owner-${row.id}`}><span className="truncate">{ownerWords(teamOwner)}</span></span>
         ) : isStartedByMe || isClaimable || !shows('starter') ? null : (
             <span className="flex shrink-0" data-testid={`thread-starter-${row.id}`}>
                 {row.starter.key === 'yak' ? <YakAvatar className="size-4 rounded-[5px] [&>*]:size-3.5" /> : <PersonAvatar name={row.starter.name} avatarUrl={row.starter.avatarUrl} size={16} />}
@@ -220,7 +217,7 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
     const buttonCount = 1 + Number(canSnooze) + Number(isSnoozed) + Number(isClosed && row.canDelete);
 
     return (
-        <div className="rounded-control" data-testid={`thread-row-${row.id}`} data-thread-row={row.id} data-list-part={`${listPart}:${row.id}`}>
+        <div className="rounded-control" data-testid={`thread-row-${row.id}`} data-thread-row={row.id} data-list-part={`row:${row.id}`}>
             <div className="group/row relative" style={{ '--buttons': `${buttonCount * BUTTON_WIDTH + (isToggleAtEnd ? TOGGLE_WIDTH : 0)}px` } as CSSProperties}>
                 <ThreadTip row={row} here={namesSentence(others)} isClaimable={isClaimable}>
                     <Link
