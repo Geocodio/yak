@@ -27,7 +27,7 @@ type SessionProps = {
 /** One shell: its own token, socket and xterm. Inactive tabs stay mounted so their shells keep running. */
 function ShellBody({ place, sandboxState, personAwakeCap, isOnline, onLeave, active, clearToken, onState }: SessionProps) {
     const session = useTerminalSession(place);
-    const { state, phase, limit, restoring, reason, isIdleClosed, usedAt, keepOpen, connect, send, resize, onData } = session;
+    const { state, phase, limit, restoring, reason, endedBy, usedAt, keepOpen, connect, send, resize, onData } = session;
     const controls = useRef<TerminalControls | null>(null);
     const [ctrlArmed, setCtrlArmed] = useState(false);
     const ctrlRef = useRef(false);
@@ -41,11 +41,11 @@ function ShellBody({ place, sandboxState, personAwakeCap, isOnline, onLeave, act
     // The tries to reconnect run out while the computer is offline for longer.
     const wasOnline = useRef(isOnline);
     useEffect(() => {
-        if (isOnline && !wasOnline.current && state === 'lost' && !isIdleClosed) {
+        if (isOnline && !wasOnline.current && state === 'lost' && endedBy === null) {
             connect();
         }
         wasOnline.current = isOnline;
-    }, [isOnline, state, isIdleClosed, connect]);
+    }, [isOnline, state, endedBy, connect]);
 
     // A running copy goes to sleep after its shells are closed, so the person hears of it first.
     const warnsOfIdle = place.kind === 'copy' && state === 'connected';
@@ -97,7 +97,7 @@ function ShellBody({ place, sandboxState, personAwakeCap, isOnline, onLeave, act
 
     return (
         <div className={active ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
-            {state === 'lost' && isOnline && <LostBanner isIdle={isIdleClosed} onReconnect={connect} />}
+            {state === 'lost' && isOnline && <LostBanner isIdle={endedBy === 'idle'} onReconnect={connect} />}
             <div className="relative min-h-0 flex-1 bg-panel-2">
                 <Suspense fallback={null}>
                     <TerminalView onInput={onInput} onResize={resize} subscribe={onData} controls={controls} label="Terminal" onLeave={onLeave} />

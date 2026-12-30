@@ -16,8 +16,8 @@ export type TerminalSession = {
     limit: TerminalLimit | null;
     restoring: boolean;
     reason: string | null;
-    /** The host closed the shell because nobody typed for 30 minutes. It does not open again by itself. */
-    isIdleClosed: boolean;
+    /** Why the shell is over for good, so it does not open again by itself: the person ended it, or nobody typed for 30 minutes. */
+    endedBy: 'exit' | 'idle' | null;
     /** When this shell last sent something to the host. */
     usedAt: MutableRefObject<number>;
     /** Tells the host that the person still wants this shell. */
@@ -47,7 +47,7 @@ export function useTerminalSession(place: ShellPlace): TerminalSession {
     const [phase, setPhase] = useState<TerminalPhase>('sandbox');
     const [limit, setLimit] = useState<TerminalLimit | null>(null);
     const [restoring, setRestoring] = useState(false);
-    const [isIdleClosed, setIsIdleClosed] = useState(false);
+    const [endedBy, setEndedBy] = useState<TerminalSession['endedBy']>(null);
     const usedAt = useRef(0);
     const socket = useRef<WebSocket | null>(null);
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -72,7 +72,7 @@ export function useTerminalSession(place: ShellPlace): TerminalSession {
             const stale = () => generation.current !== mine;
             setState(waitStartedAt === null ? 'connecting' : 'waiting');
             setReason(null);
-            setIsIdleClosed(false);
+            setEndedBy(null);
             setPhase('sandbox');
 
             const scheduleRetry = (message: string) => {
@@ -159,6 +159,7 @@ export function useTerminalSession(place: ShellPlace): TerminalSession {
                 if (typeof event.data === 'string') {
                     if (decodeControl(event.data).type === 'exit') {
                         setState('lost');
+                        setEndedBy('exit');
                         setReason('The shell ended.');
                         attempt.current = MAX_RECONNECT_TRIES;
                     }
@@ -182,11 +183,12 @@ export function useTerminalSession(place: ShellPlace): TerminalSession {
                     setReason(place.kind === 'copy' ? 'Too many shells are open in this copy.' : 'Too many shells are open on this thread.');
                 } else if (outcome === 'finished') {
                     setState('lost');
+                    setEndedBy('exit');
                     setReason('The shell ended.');
                 } else if (outcome === 'idle' && place.kind === 'copy') {
                     // Another shell would keep the copy awake for a person who left.
                     setState('lost');
-                    setIsIdleClosed(true);
+                    setEndedBy('idle');
                 } else {
                     scheduleRetry('The connection dropped.');
                 }
@@ -249,5 +251,5 @@ export function useTerminalSession(place: ShellPlace): TerminalSession {
         };
     }, []);
 
-    return { state, phase, limit, restoring, reason, isIdleClosed, usedAt, keepOpen, connect, send, resize, onData };
+    return { state, phase, limit, restoring, reason, endedBy, usedAt, keepOpen, connect, send, resize, onData };
 }

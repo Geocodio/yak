@@ -147,6 +147,35 @@ test('a dropped connection opens again by itself', async ({ yak, page }) => {
     expect(sockets).toHaveLength(2);
 });
 
+test('after the computer was offline, a dropped shell opens again and an ended one does not', async ({ yak, page, context }) => {
+    const { sockets } = await host(yak, page);
+    await openReview(yak);
+    await tab(page, 'terminal').click();
+    await connected(page);
+    const goOfflineAndBack = async (): Promise<void> => {
+        await context.setOffline(true);
+        await expect(page.getByTestId('review-terminal')).toContainText('You are offline.');
+        await context.setOffline(false);
+        await expect(page.getByTestId('review-terminal')).not.toContainText('You are offline.');
+    };
+
+    sockets[0].send(JSON.stringify({ type: 'exit', code: 0 }));
+    await sockets[0].close({ code: 1000 });
+    await expect(status(page)).toHaveAttribute('data-state', 'lost');
+    await goOfflineAndBack();
+    await page.clock.runFor(10_000);
+    expect(yak.sentTo('POST', sessions)).toHaveLength(1);
+
+    await page.getByTestId('terminal-reconnect').click();
+    await connected(page);
+    await context.setOffline(true);
+    await sockets[1].close({ code: 1011 });
+    await expect(status(page)).toHaveAttribute('data-state', 'lost');
+    await context.setOffline(false);
+    await connected(page);
+    expect(sockets).toHaveLength(3);
+});
+
 test('a copy that slept says that the earlier shells ended, and opens a new one', async ({ yak, page }) => {
     const { sockets } = await host(yak, page);
     const state = await openReview(yak);
