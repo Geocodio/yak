@@ -184,6 +184,15 @@ it('keeps the list and says that GitHub did not answer when a read fails', funct
         ->and($this->repository->refresh()->pull_requests_synced_at)->toBeNull();
 });
 
+it('stores a pull request when GitHub does not show one of its reviewers', function (): void {
+    answerWithPullRequestNode(githubPullRequestNode(['reviewRequests' => ['nodes' => [['requestedReviewer' => null], ['requestedReviewer' => ['login' => 'Robin']]]]]));
+    $this->errors = ['errors' => [['message' => 'Resource not accessible by integration', 'path' => ['repository', 'pullRequests', 'nodes', 0, 'reviewRequests', 'nodes', 0, 'requestedReviewer']]]];
+
+    app(PullRequestSync::class)->syncRepository($this->repository);
+
+    expect(PullRequest::query()->sole()->requested_reviewers)->toBe(['robin']);
+});
+
 it('reads a pull request again when its checks change', function (string $event, array $payload): void {
     PullRequest::factory()->create(['repo' => 'api', 'number' => 7, 'head_sha' => 'head', 'checks' => 'passing', 'github_updated_at' => '2026-01-01T00:00:00Z']);
     answerWithPullRequestNode(githubPullRequestNode(['commits' => ['totalCount' => 3, 'nodes' => [['commit' => ['statusCheckRollup' => ['state' => 'FAILURE']]]]]]));

@@ -109,9 +109,11 @@ class PullRequestSync
             'variables' => ['owner' => $owner, 'name' => $name, ...$variables],
         ])->throw();
         $data = $response->json('data.repository');
+        // GitHub names a reviewer that it does not show, such as a secret team, and answers the rest.
+        $errors = array_filter((array) $response->json('errors'), fn (array $error): bool => last($error['path'] ?? []) !== 'requestedReviewer');
 
-        if (! is_array($data) || $response->json('errors') !== null) {
-            throw new RuntimeException("GitHub did not list the pull requests of {$repository->github_full_name}: " . $response->json('errors.0.message', 'no answer'));
+        if (! is_array($data) || $errors !== []) {
+            throw new RuntimeException("GitHub did not list the pull requests of {$repository->github_full_name}: " . (reset($errors)['message'] ?? 'no answer'));
         }
 
         return $data;
