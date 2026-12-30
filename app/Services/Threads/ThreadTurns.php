@@ -26,6 +26,7 @@ use App\Jobs\Threads\ResumeWaitingTurnJob;
 use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
 use App\Models\StepHold;
+use App\Models\TaskAttachment;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadAgent;
@@ -637,12 +638,19 @@ class ThreadTurns
     {
         $attachments = ThreadTurnMessage::query()->where('uuid', $run->prompt_uuid)->first()?->attachments->all() ?? [];
         $prompt = (string) $run->prompt;
+        $stager = new TaskAttachmentStager(ThreadShell::for($thread));
+
+        // The prompt names files that were copied into the sandbox before the turn. A sandbox that was given up since took them along.
+        if (max([0, ...array_values($thread->left_sandbox_servers ?? [])]) >= $run->created_at->getTimestamp()) {
+            $named = TaskAttachmentStager::attachmentsNamedIn($prompt);
+            $named === [] || $stager->stage((string) $thread->sandbox_container, TaskAttachment::query()->whereKey($named)->whereHas('task', fn (Builder $tasks) => $tasks->withoutGlobalScopes()->where('thread_id', $thread->id))->get()->all());
+        }
 
         if ($attachments === []) {
             return $prompt;
         }
 
-        $staged = (new TaskAttachmentStager(ThreadShell::for($thread)))->stage((string) $thread->sandbox_container, $attachments);
+        $staged = $stager->stage((string) $thread->sandbox_container, $attachments);
 
         return $staged === '' ? $prompt : rtrim($prompt) . "\n\n" . $staged;
     }

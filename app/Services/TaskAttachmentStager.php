@@ -81,6 +81,18 @@ class TaskAttachmentStager
             . implode("\n", $lines);
     }
 
+    /**
+     * The ids of the attachments whose place in the sandbox a prompt names.
+     *
+     * @return list<int>
+     */
+    public static function attachmentsNamedIn(string $prompt): array
+    {
+        preg_match_all('#' . self::SANDBOX_DIRECTORY . '/(\d+)/#', $prompt, $matches);
+
+        return array_values(array_unique(array_map(intval(...), $matches[1])));
+    }
+
     private function runAsRoot(string $containerName, string $command): void
     {
         $result = $this->sandbox->run($containerName, $command, timeout: 10, asRoot: true);

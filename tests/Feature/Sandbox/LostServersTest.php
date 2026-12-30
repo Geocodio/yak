@@ -35,6 +35,7 @@ use App\Models\SandboxServer;
 use App\Models\SandboxTemplateCopy;
 use App\Models\SandboxWarmup;
 use App\Models\StepHold;
+use App\Models\TaskAttachment;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
@@ -72,9 +73,11 @@ use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Process\FakeProcessResult;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Symfony\Component\Process\Exception\ProcessTimedOutException as SymfonyTimedOut;
@@ -460,6 +463,25 @@ describe('the rebuild on another server', function (): void {
         // The broker opened that channel before the thread left, so its runner has a lower number than the time of leaving.
         app(ThreadDriver::class)->handle(app(BrokerStreams::class)->pushOut("threads:{$thread->id}", 7, 1, ['type' => 'runner', 'event' => 'started']));
         expect($thread->fresh()->only('sandbox_host', 'runner_generation'))->toBe(['sandbox_host' => 'local', 'runner_generation' => 7]);
+    });
+
+    test('the files that the prompt names are copied into the new sandbox', function (): void {
+        Storage::fake('artifacts');
+        [$thread, $run] = busyThreadOn();
+        $file = TaskAttachment::factory()->create(['yak_task_id' => $run->yak_task_id, 'original_name' => 'shot.png']);
+        $foreign = TaskAttachment::factory()->create(['original_name' => 'secret.png']);
+        foreach ([$file, $foreign] as $attachment) {
+            File::ensureDirectoryExists(dirname($attachment->absolutePath()));
+            File::put($attachment->absolutePath(), 'png');
+        }
+        $run->update(['prompt' => "Do it\n\n- `/home/yak/attachments/{$file->id}/shot.png`\n- `/home/yak/attachments/{$foreign->id}/secret.png`"]);
+        goesSilent();
+        app(LostServers::class)->sweep();
+
+        rebuildsElsewhere($thread);
+
+        expect($run->fresh()->turn_state)->toBe(TurnState::Running)
+            ->and(implode("\n", ranFor('base64 -d')))->toContain("/home/yak/attachments/{$file->id}/shot.png")->not->toContain('secret.png');
     });
 
     test('a second press joins the pending one', function (): void {
