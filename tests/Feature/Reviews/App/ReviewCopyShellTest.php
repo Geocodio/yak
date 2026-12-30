@@ -396,7 +396,6 @@ test('a failed copy of a repository that became public starts for a shell withou
         ->and($this->copy->runsForShell())->toBeFalse();
 
     $incus->failOn = [];
-    $this->copy->putState(['shell' => null]);
     runReviewCopyJob($this->copy, 'shell');
     expect($incus->commands)->toContain("incus start {$this->copy->container_name}")
         ->and($incus->disk)->toBeNull()
@@ -437,11 +436,25 @@ test('a failed copy that runs for a shell takes a place until nobody uses it', f
 test('a copy without a sandbox says so', function (): void {
     $this->copy->forceFill(['status' => DeploymentStatus::Failed])->save();
     $this->copy->putState(['code' => 'start_failed']);
-    $this->commandFailures = ['incus start' => 'Instance not found'];
+    $this->commandFailures = ['incus start' => 'Error: Instance not found', 'incus info' => 'Error: Failed to fetch instance "deploy" in project "default": Instance not found'];
 
     runReviewCopyJob($this->copy, 'shell');
 
     askForCopyShell($this->person)->assertStatus(409)->assertExactJson(['error' => 'no_sandbox']);
+});
+
+test('a sandbox that did not start this time is tried again', function (): void {
+    $this->copy->forceFill(['status' => DeploymentStatus::Failed])->save();
+    $this->copy->putState(['code' => 'start_failed']);
+    $this->commandFailures = ['incus start' => 'Error: the storage pool is busy'];
+    runReviewCopyJob($this->copy, 'shell');
+    expect($this->copy->runsForShell())->toBeFalse();
+
+    $this->commandFailures = [];
+    askForCopyShell($this->person)->assertStatus(202);
+    Queue::assertPushed(RunReviewCopyJob::class, fn (RunReviewCopyJob $job): bool => $job->action === 'shell');
+    runReviewCopyJob($this->copy, 'shell');
+    redeemCopyShell(copyShellToken($this->copy))->assertOk();
 });
 
 test('an open shell keeps the copy awake, and a copy without one goes to sleep', function (): void {

@@ -10,6 +10,7 @@ use App\Jobs\Reviews\RunReviewCopyJob;
 use App\Models\Repository;
 use App\Models\ReviewCopy;
 use App\Models\User;
+use App\Services\Datasets\DatasetVolumes;
 use App\Services\DeploymentContainerManager;
 use App\Services\IncusSandboxManager;
 use App\Services\Repositories\RepositoryPeople;
@@ -45,6 +46,7 @@ class ReviewCopyShells
         private readonly ReviewCopies $copies,
         private readonly RepositoryPeople $people,
         private readonly DeploymentContainerManager $containers,
+        private readonly DatasetVolumes $volumes,
         private readonly IncusSandboxManager $sandbox,
         private readonly TerminalSessions $sessions,
         private readonly TerminalTokens $tokens,
@@ -164,9 +166,10 @@ class ReviewCopyShells
             $this->containers->startContainer($copy);
             $copy->putState(['shell' => null]);
         } catch (Throwable $exception) {
-            // A copy can fail before it has a sandbox. Then only a new copy helps.
             Log::channel('yak')->info('The sandbox of a failed review copy did not start', ['copy' => $copy->id, 'error' => $exception->getMessage()]);
-            $copy->putState(['shell' => 'gone', 'awake' => null]);
+            // A copy can fail before it has a sandbox. Then only a new copy helps. After any other failure the page asks again.
+            $isGone = $this->volumes->instanceState($copy->container_name) === DatasetVolumes::GONE;
+            $copy->putState(['shell' => $isGone ? 'gone' : null, 'awake' => null]);
         }
     }
 
