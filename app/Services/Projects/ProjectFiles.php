@@ -196,8 +196,9 @@ class ProjectFiles
             if ($latest === null) {
                 $file->delete();
             } elseif ($latest->version < $file->current_version) {
-                // The version before comes back under a new number, so a sandbox that holds the withdrawn one gets it.
-                $latest->update(['version' => $file->current_version + 1]);
+                // The version before comes back under a new number, so a sandbox that holds the withdrawn one gets it. Nobody made
+                // it under that number: its maker, which can have read the withdrawn one, must hear of it like the others.
+                $latest->update(['version' => $file->current_version + 1, 'maker_thread_id' => null]);
                 $file->update(['current_version' => $latest->version, 'repositories' => $latest->repositories, 'connection_ids' => $latest->connection_ids]);
             }
         }

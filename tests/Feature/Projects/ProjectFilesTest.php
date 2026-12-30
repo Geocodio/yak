@@ -6,6 +6,7 @@ use App\Enums\GitHubVisibility;
 use App\Enums\RepositoryPermission;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
+use App\Enums\ThreadVisibility;
 use App\Jobs\Projects\DeliverProjectFilesJob;
 use App\Models\ActionRun;
 use App\Models\Artifact;
@@ -348,6 +349,26 @@ it('tells a main thread of a new version that a sub-thread with its own sandbox 
     $sandbox->bringUpToDate($child);
 
     expect($sandbox->bringUpToDate($this->reader))->toContain('have a new version');
+});
+
+it('tells the thread that made a version that it is back after a later one was withdrawn', function (): void {
+    $owner = User::factory()->create();
+    $private = projectThread($this->project, 'acme/app');
+    $private->update(['project_id' => null, 'visibility' => ThreadVisibility::Private, 'created_by_user_id' => $owner->id, 'owner_user_id' => $owner->id]);
+    $sandbox = app(ProjectSandbox::class);
+    sharedByThread($this->giver, 'plan.md', 'one');
+    givesFile($this->giver, 'plan.md');
+    $move = app(ProjectMoves::class)->move($private, $this->project, $owner);
+    $sandbox->bringUpToDate($private->refresh());
+    sharedByThread($private, 'plan.md', 'two');
+    givesFile($private, 'plan.md');
+    expect($sandbox->bringUpToDate($this->giver))->toContain('have a new version');
+
+    app(ProjectMoves::class)->undo($move, $owner);
+
+    expect($sandbox->bringUpToDate($this->giver))->toContain('have a new version')
+        ->and($this->sandboxes->disks[$this->giver->id]['/home/yak/project/plan.md'])->toBe('one')
+        ->and($sandbox->bringUpToDate($this->giver))->toBeNull();
 });
 
 it('tells Claude once that a file that did not open is there now', function (bool $isTriedAgain): void {
