@@ -186,10 +186,11 @@ test('the thread a person starts claims their live warm sandbox of that reposito
     $resolver->shouldReceive('forNewThread')->andReturn(new ResolvedAccount(ClaudeAccount::factory()->create(), 'sonnet'));
     app()->instance(ClaudeAccountResolver::class, $resolver);
     $warm = fn (array $attributes = []) => SandboxWarmup::factory()->create(['user_id' => $this->person->id, 'repository_id' => $this->repository->id, ...$attributes]);
-    $expired = SandboxWarmup::factory()->expired()->create(['user_id' => $this->person->id, 'repository_id' => $this->repository->id]);
-    $failed = $warm(['state' => SandboxWarmupState::Failed]);
     $older = $warm();
     $mine = $warm();
+    // Newer than the one to claim, so that each of them would win if its filter were gone.
+    SandboxWarmup::factory()->expired()->create(['user_id' => $this->person->id, 'repository_id' => $this->repository->id]);
+    $warm(['state' => SandboxWarmupState::Failed]);
     $someoneElses = SandboxWarmup::factory()->create(['repository_id' => $this->repository->id]);
     $otherRepository = SandboxWarmup::factory()->create(['user_id' => $this->person->id]);
 
