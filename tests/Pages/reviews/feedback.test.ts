@@ -186,7 +186,11 @@ test('when GitHub does not answer, the tab says when it knew this', async ({ yak
 });
 
 test('a merged pull request can be read, not changed', async ({ yak, page }) => {
-    await yak.open('thread/feedback/merged');
+    await yak.open('thread/feedback/merged', (props) => {
+        // GitHub can merge while a comment still waits.
+        Object.assign(feedbackOf(props).items[0], { state: 'open', isOpen: true });
+        feedbackOf(props).people[0].open = 1;
+    });
     await page.getByRole('article', { name: 'Priya approved it' }).getByRole('button', { name: 'Open' }).click();
     await page.getByTestId('feedback-filter-priya-shah').click();
     await expect(page.locator('[data-testid^="feedback-detail-"]')).toContainText('We could show the date of the invite as well');
@@ -206,6 +210,28 @@ test('a thread that does not own the pull request shows what people said and ans
     await expect(detail.getByRole('button')).toHaveCount(0);
     await expect(page.locator('[data-testid^="feedback-reply-text-"]')).toHaveCount(0);
     await expect(page.getByTestId('review-status-action')).toHaveCount(0);
+});
+
+test('a thread that does not own the pull request can still merge it after an approval', async ({ yak, page }) => {
+    await yak.open('thread/feedback/approved', (props) => {
+        props.reviews.pullRequests[0].isPrimary = false;
+    });
+    await openTab(page);
+
+    await expect(page.getByTestId('review-status')).toHaveAttribute('data-headline', 'approved');
+    await expect(page.getByTestId('review-status-action')).toHaveText(/Merge/);
+});
+
+test('a reply that waits under a fix shows the commit and offers to revert it', async ({ yak, page }) => {
+    await yak.open('thread/feedback/question', (props) => {
+        Object.assign(feedbackOf(props).items.find(({ state }) => state === 'answer')!, { isFixed: true, sha: 'b72d4f1', commitUrl: 'https://github.com/acme/app/pull/214/commits/b72d4f1' });
+    });
+    await openTab(page);
+
+    const detail = page.locator('[data-testid^="feedback-detail-"]');
+    await expect(detail.getByRole('link', { name: 'See the change b72d4f1' })).toBeVisible();
+    await expect(detail.getByRole('button', { name: 'Revert' })).toBeVisible();
+    await expect(detail.getByRole('button', { name: 'Change the code instead' })).toHaveCount(0);
 });
 
 test('a review is one entry of the conversation that opens the tab on what waits', async ({ yak, page }) => {

@@ -182,7 +182,7 @@ function Hero({ threadId, view, canAct, canGiveFeedback, canDrive, actions, onSe
                 <div className="ml-auto flex flex-wrap items-center justify-end gap-1 empty:hidden @max-[640px]:w-full @max-[640px]:[&>*]:flex-1 @max-[640px]:[&>*]:justify-center">
                     {about === null || headline === null ? (
                         <StatusButton threadId={threadId} view={view} isPrimary={view.status.key !== 'reply'} onSelect={onSelect} onRefusal={setRefusal} testId="review-status-action" className="max-sm:h-11" />
-                    ) : canGiveFeedback && (
+                    ) : (canGiveFeedback || headline.kind === 'approved') && (
                         <HeadlineButton threadId={threadId} view={view} headline={headline} label={about.button} canAsk={asked?.askAgain?.status !== 'pending'} actions={actions} onSelect={onSelect} onRefusal={setRefusal} />
                     )}
                 </div>

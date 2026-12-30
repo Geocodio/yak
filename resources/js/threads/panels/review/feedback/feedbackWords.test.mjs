@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buttonsOf, headlineWords, lineOf, tabMarkOf, waitsForPerson, yakDoneLine } from './feedbackWords.ts';
+import { buttonsOf, headlineWords, lineOf, tabMarkOf, waitingHeadline, waitsForPerson, yakDoneLine } from './feedbackWords.ts';
 
 const priya = { login: 'priya', name: 'Priya', avatarUrl: null, isViewer: false };
 const sam = { login: 'sam', name: 'Sam', avatarUrl: null, isViewer: false };
@@ -70,4 +70,17 @@ test('the lines of the conversation say how much of it was fixed', () => {
 
 test('what Yak did fits on one line', () => {
     assert.equal(yakDoneLine([{ state: 'fixed' }, { state: 'confirmed' }, { state: 'left' }]), '2 fixed, 1 settled');
+});
+
+test('the bar above the message box announces what waits, unless the pull request itself needs the person', () => {
+    const waiting = (kind, shown, itemKey = 'thread:1') => waitingHeadline({ status: shown, tab: { feedback: { headline: headline(kind, { itemKey }) } } });
+
+    for (const kind of ['reply', 'answer', 'unclear']) {
+        assert.equal(waiting(kind, status('ready', 'good'))?.itemKey, 'thread:1', kind);
+        assert.equal(waiting(kind, status('failed', 'you')), null, kind);
+    }
+    assert.equal(waiting('reply', status('ready', 'good')).title, 'A reply to Priya is ready');
+    assert.equal(waiting('not_posted', status('failed', 'you')).title, 'Your reply did not post');
+    assert.equal(waiting('working', status('fixing', 'work')), null);
+    assert.equal(waiting('reply', status('ready', 'good'), null), null);
 });
