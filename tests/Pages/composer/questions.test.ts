@@ -705,6 +705,17 @@ test.describe('the options at full size', () => {
         await expect(page.getByTestId('option-viewer-pick')).toBeEnabled();
     });
 
+    test('says that a page is not available in place of the error page of the server', async ({ yak, page }) => {
+        await openQuestion(yak);
+        yak.answer('GET', '/files/page2/raw', { status: 404, body: '<h1>Not found</h1>', contentType: 'text/html' });
+        await openFrom(page, 0);
+        await expect(frameOf(page, 'Mockup 1').getByRole('heading')).toBeInViewport();
+        await viewer(page).press('ArrowRight');
+
+        await expect(page.getByTestId('option-viewer-slide').nth(1).getByText('This picture is not available')).toBeInViewport();
+        await expect(page.getByTestId('option-viewer-slide').first().getByText('This picture is not available')).toHaveCount(0);
+    });
+
     test('lines the note up with the left edge of the picture', async ({ yak, page }) => {
         await openQuestion(yak);
         await page.getByRole('radio', { name: /Two columns/ }).click();
@@ -733,8 +744,14 @@ test.describe('the options at full size', () => {
             }
             await touch('touchEnd', 40);
             await expect(shown(page)).toHaveText('Columns with bars');
-            await expect(frameOf(page, 'Mockup 2').getByRole('heading')).toBeInViewport({ ratio: 0.99 });
 
+            // The swipe still settles here, and must not carry the viewer on to another option than the button does.
+            await page.getByTestId('option-viewer-next').dispatchEvent('click');
+            await expect(shown(page)).toHaveText('Second line');
+            await expect(frameOf(page, 'Mockup 3').getByRole('heading')).toBeInViewport({ ratio: 0.99 });
+            await page.getByTestId('option-viewer-previous').click();
+            await expect(shown(page)).toHaveText('Columns with bars');
+            await expect(frameOf(page, 'Mockup 2').getByRole('heading')).toBeInViewport({ ratio: 0.99 });
             await page.getByTestId('option-viewer-next').click();
             await expect(shown(page)).toHaveText('Second line');
             await page.setViewportSize({ width: 844, height: 390 });

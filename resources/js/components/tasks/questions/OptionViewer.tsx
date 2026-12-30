@@ -1,6 +1,6 @@
 import { Button, Dialog, cn } from '@geocodio/console-ui';
 import { Check, ChevronLeft, ChevronRight, Download, ImageOff, X } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type UIEvent } from 'react';
 import { Prose } from '@/components/Prose';
 import { postQuickLook, useEmbed } from '@/embed/useEmbed';
 import { useOutputFrame, type TurnKey } from '@/threads/output/useOutputFrame';
@@ -165,26 +165,70 @@ export function OptionViewer({ question, options, startAt, choices, multiSelect,
     );
 }
 
+/** The track is at rest once it has not moved for this long. */
+const REST_MS = 100;
+
 /** The slides in a row, which a swipe or a trackpad moves. Its own component, because the dialog mounts its content after the viewer itself. */
 function Track({ index, onIndexChange, children }: { index: number; onIndexChange: (index: number) => void; children: ReactNode }) {
     const track = useRef<HTMLDivElement>(null);
+    /** The slide a button or a key asked for, until the track is there. */
+    const wanted = useRef<number | null>(null);
+    const restTimer = useRef<number | undefined>(undefined);
+
+    const jump = () => {
+        if (track.current !== null && wanted.current !== null) {
+            track.current.scrollLeft = wanted.current * track.current.clientWidth;
+        }
+    };
 
     // After a swipe the track is there already; after a button or a key it jumps, so the eye sees only what differs.
+    // The browser finishes a swipe whatever is set meanwhile, and would end on another option, so the jump waits for that.
     useLayoutEffect(() => {
         const element = track.current;
 
-        if (element !== null && Math.round(element.scrollLeft / element.clientWidth) !== index) {
-            element.scrollLeft = index * element.clientWidth;
+        if (element === null || Math.round(element.scrollLeft / element.clientWidth) === index) {
+            wanted.current = null;
+
+            return;
+        }
+
+        wanted.current = index;
+
+        if (restTimer.current === undefined) {
+            jump();
         }
     }, [index]);
 
+    useEffect(() => () => window.clearTimeout(restTimer.current), []);
+
+    const onScroll = (event: UIEvent<HTMLDivElement>) => {
+        const { target, currentTarget: element } = event;
+
+        if (target !== element) {
+            return;
+        }
+
+        window.clearTimeout(restTimer.current);
+        restTimer.current = undefined;
+
+        if (wanted.current !== null && Math.abs(element.scrollLeft - wanted.current * element.clientWidth) < 1) {
+            wanted.current = null;
+
+            return;
+        }
+
+        restTimer.current = window.setTimeout(() => {
+            restTimer.current = undefined;
+            jump();
+        }, REST_MS);
+
+        if (wanted.current === null) {
+            onIndexChange(Math.round(element.scrollLeft / element.clientWidth));
+        }
+    };
+
     return (
-        <div
-            ref={track}
-            onScroll={(event) => event.target === event.currentTarget && onIndexChange(Math.round(event.currentTarget.scrollLeft / event.currentTarget.clientWidth))}
-            className="flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain bg-app [scrollbar-width:none]"
-            data-testid="option-viewer-track"
-        >
+        <div ref={track} onScroll={onScroll} className="flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain bg-app [scrollbar-width:none]" data-testid="option-viewer-track">
             {children}
         </div>
     );
@@ -222,23 +266,36 @@ function useSharedPlace({ place, isShown, onPlace }: Place, scrollTo: (place: nu
     };
 }
 
-/** The notes script inside the page reports its scroll place and the keys pressed in it, which Yak cannot read from a sandboxed frame. */
+/** How long after its load a page may take to report. An error page of the server never does. */
+const REPORT_MS = 1500;
+
+/** The notes script inside the page reports that it runs, its scroll place and the keys pressed in it, which Yak cannot read from a sandboxed frame. */
 function PageSlide({ attachment, onKey, ...shared }: Place & { attachment: QuestionAttachmentData; onKey: (key: TurnKey) => void }) {
     const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
     const [isLoaded, setIsLoaded] = useState(false);
+    const [isLate, setIsLate] = useState(false);
     const src = `${attachment.rawUrl}?notes=1`;
-    const { scroll, scrollTo, onTurnKey } = useOutputFrame(frame, src);
+    const { isReady, scroll, scrollTo, onTurnKey } = useOutputFrame(frame, src);
     const follow = useCallback((place: number) => scrollTo(0, place), [scrollTo]);
     const report = useSharedPlace(shared, follow);
 
     // Only a new place counts. Becoming the shown slide is not one: a shorter page would pull the others up to its own end.
     useEffect(() => report(scroll.y), [scroll.y]); // oxlint-disable-line react-hooks/exhaustive-deps -- see above
     useEffect(() => onTurnKey(onKey), [onTurnKey, onKey]);
+    useEffect(() => {
+        if (!isLoaded) {
+            return undefined;
+        }
+
+        const timer = window.setTimeout(() => setIsLate(true), REPORT_MS);
+
+        return () => window.clearTimeout(timer);
+    }, [isLoaded]);
 
     return (
         <>
             <iframe ref={setFrame} src={src} sandbox="allow-scripts" title={attachment.alt} onLoad={() => setIsLoaded(true)} className="block size-full border-0 bg-white" data-testid="option-viewer-page" />
-            {!isLoaded && <Loading />}
+            {!isReady && (isLate ? <div className="absolute inset-0 bg-app"><Unavailable /></div> : <Loading />)}
         </>
     );
 }
