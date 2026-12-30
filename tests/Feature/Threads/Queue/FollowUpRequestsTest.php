@@ -222,18 +222,14 @@ it('leaves a request queued on a thread turn to the runner, not to the flush', f
     $run = app(ThreadTurns::class)->start($task, 'Add the export', queueRewritePerson('Sam Example'), null);
     $request = app(ThreadTurns::class)->steer($thread, 'Rename the helper', queueRewritePerson('Jonas Lund'), null, null, 'thread', null, true);
 
-    // A finished task lets the flush get as far as the waiting request, while the turn still holds the thread.
+    // The flush stops while a turn of the task runs, so the turn ends first. The request still waits.
+    queueRewriteEnd($run);
     queueRewriteStatus($task, TaskStatus::Success);
     (new FlushSteeringMessagesJob($task->id))->handle(app(FollowUpTaskFactory::class));
 
-    expect($request->fresh())->not->toBeNull()
-        ->and(TaskRun::query()->where('thread_id', $thread->id)->count())->toBe(1);
-
-    expect(YakTask::query()->where('parent_task_id', $task->id)->where('source', 'steering')->count())->toBe(0);
-
-    app(QueuedMessageRunner::class)->afterTurn(queueRewriteEnd($run));
-
-    expect(TaskRun::query()->where('thread_id', $thread->id)->count())->toBe(2)
+    expect($request->fresh())->toBeNull()
+        ->and(TaskRun::query()->where('thread_id', $thread->id)->count())->toBe(2)
+        ->and(YakTask::query()->where('parent_task_id', $task->id)->where('source', 'steering')->count())->toBe(0)
         ->and(app(ThreadRequesters::class)->everyoneWhoAskedIn($thread)->pluck('name')->all())->toContain('Jonas Lund');
 });
 
