@@ -161,6 +161,10 @@ it('pauses on a comment or review that came after the merge was armed, and ignor
     $reads = [];
     $merge = ['merged' => true];
     armedCheckGitHub($reads, $merge);
+    $mails = [];
+    Mail::shouldReceive('raw')->andReturnUsing(function (string $text) use (&$mails): void {
+        $mails[] = $text;
+    });
     $actual = $expected = [];
 
     foreach ($cases as $name => [$comments, $reviews, $reason, $author]) {
@@ -170,7 +174,14 @@ it('pauses on a comment or review that came after the merge was armed, and ignor
         $expected[$name] = ['paused', $reason, $author];
     }
 
-    expect($actual)->toBe($expected);
+    $link = route('threads.show', $thread);
+
+    expect($actual)->toBe($expected)
+        ->and($mails)->toBe([
+            "Merge of #598 paused: sam commented after you asked. {$link}",
+            "Merge of #598 paused: yak-bot commented after you asked. {$link}",
+            "Merge of #598 paused: ana reviewed it after you asked. {$link}",
+        ]);
     Http::assertNotSent(fn (Request $request): bool => $request->method() === 'PUT');
 
     $pending = ['submittedAt' => null, 'state' => 'PENDING', 'url' => null, 'bodyText' => '', 'author' => ['login' => 'ana']];
