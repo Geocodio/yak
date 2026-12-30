@@ -24,6 +24,8 @@ use App\Services\Projects\ProjectLifecycle;
 use App\Services\Projects\ProjectMoves;
 use App\Services\Threads\ThreadSharing;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -239,6 +241,23 @@ it('brings the threads of a link in with one Undo for all, and asks the owner of
     expect($this->moves->undoBatch('batch-1', $this->teammate))->toBe(['undone' => 1, 'skipped' => 0])
         ->and($team->refresh()->project_id)->toBeNull()
         ->and(ProjectMove::query()->where('state', ProjectMoveState::Asking)->exists())->toBeFalse();
+});
+
+it('uses the project of the faster caller when two make one for the same Linear project at once', function (): void {
+    $faster = null;
+    // The other caller saves its project right after this one saw that there is none.
+    DB::listen(function (QueryExecuted $query) use (&$faster): void {
+        if ($faster === null && str_starts_with($query->sql, 'select') && in_array('lin-7', $query->bindings, true)) {
+            $faster = false;
+            $faster = Project::factory()->inLinear('lin-7')->create();
+        }
+    });
+
+    $project = app(ProjectCreator::class)->forLinear(new LinearProjectSnapshot('lin-7', 'Newsletter', null, null), $this->owner);
+
+    expect($project->is($faster))->toBeTrue()
+        ->and($project->wasRecentlyCreated)->toBeFalse()
+        ->and(Project::query()->where('linear_project_id', 'lin-7')->count())->toBe(1);
 });
 
 it('refuses a name that exists, whatever its case, and says so for a closed project', function (): void {
