@@ -178,14 +178,15 @@ final class ThreadReviewsData
      */
     private static function mergeAll(Thread $thread, array $statuses): array
     {
-        $open = $thread->isRoot() ? app(MergeOrder::class)->forMenu($thread)->filter(fn (ThreadRepository $row): bool => $row->hasOpenPullRequest())->values() : new Collection;
+        $rows = $thread->isRoot() ? app(MergeOrder::class)->forMenu($thread) : new Collection;
+        $open = $rows->filter(fn (ThreadRepository $row): bool => $row->hasOpenPullRequest())->values();
 
         if ($open->count() < 2) {
             return [];
         }
 
         ThreadRepository::loadChecksSettings($open);
-        $plan = app(MergeAllPlan::class)->for($thread, $open, $open->mapWithKeys(fn (ThreadRepository $row): array => [$row->id => ($statuses[$row->pull_request_url] ?? ReviewStatusData::for($row))['key']])->all());
+        $plan = app(MergeAllPlan::class)->for($thread, $rows, $open->mapWithKeys(fn (ThreadRepository $row): array => [$row->id => ($statuses[$row->pull_request_url] ?? ReviewStatusData::for($row))['key']])->all());
         $numbers = array_values($open->filter(fn (ThreadRepository $row): bool => $plan[$row->id]['isIncluded'])->map(fn (ThreadRepository $row): int => (int) $row->pull_request_number)->all());
 
         return count($numbers) < 2 ? [] : ['mergeAll' => ['numbers' => $numbers, 'openCount' => $open->count()]];

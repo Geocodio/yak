@@ -89,6 +89,14 @@ it('tells the page of a main thread how many merge together, and leaves it out b
         ->and(ThreadReviewsData::for($last->thread, $this->person))->not->toHaveKey('mergeAll');
 });
 
+it('keeps the parts that merge after a merged one in the bar', function () {
+    mergePart('api', 1, [], ['pull_request_state' => 'merged']);
+    mergePart('table', 2, ['api']);
+    mergePart('docs', 3, ['api']);
+
+    expect(ThreadReviewsData::for($this->root, $this->person)['mergeAll'])->toBe(['numbers' => [2, 3], 'openCount' => 2]);
+});
+
 it('merges, arms and lists the pull request of a sub-thread in the same repository from the main thread', function () {
     $first = mergePart('api', 1);
     $second = mergePart('docs', 2);
