@@ -1,7 +1,12 @@
 import { CloudOff, KeyRound } from 'lucide-react';
+import { SwitchAccountButtons } from '@/components/threads/account/SwitchAccountButtons';
+import { useSwitchAccount } from '@/components/threads/account/useSwitchAccount';
 import type { ThreadNotice } from '@/types/threads';
 
-export function AccountProblemCard({ notice }: { notice: ThreadNotice }) {
+export function AccountProblemCard({ notice, threadId, readonly = false }: { notice: ThreadNotice; threadId: string; readonly?: boolean }) {
+    const switching = useSwitchAccount(threadId);
+    const accountSwitch = readonly ? undefined : notice.accountSwitch;
+
     return (
         <div className="rounded-card bg-fail-soft p-4" data-testid="thread-notice" data-kind={notice.kind}>
             <div className="flex items-start gap-3">
@@ -15,12 +20,14 @@ export function AccountProblemCard({ notice }: { notice: ThreadNotice }) {
                                 Replace token
                             </a>
                         )}
-                        {notice.startOnOwnAccountUrl !== null && (
+                        {accountSwitch !== undefined && <SwitchAccountButtons accountSwitch={accountSwitch} switching={switching} />}
+                        {accountSwitch === undefined && notice.startOnOwnAccountUrl !== null && (
                             <a href={notice.startOnOwnAccountUrl} data-testid="thread-start-own-account" className="text-[13px] text-accent-text hover:underline">
                                 Start a new thread on your own account
                             </a>
                         )}
                     </div>
+                    {switching.failure !== null && <p className="mt-2 text-[13px] text-fail" role="alert" data-testid="switch-account-failure">{switching.failure}</p>}
                 </div>
             </div>
         </div>

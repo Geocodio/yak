@@ -18,6 +18,9 @@ export const NEW_THREAD_KEYWORDS = ['create', 'new', 'start', 'spawn', 'task'];
 /** Pages that "Go to" already offers by the same address. */
 const GO_TO_URLS = [...NAV_ITEMS, ...SECONDARY_NAV_ITEMS].map((item) => item.url);
 
+/** The list of pull requests that wait for a review. */
+export const REVIEWS_URL = '/reviews';
+
 const slugify = (label: string): string => label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
 const goTo = (id: string, label: string, url: string, keywords: string[] = []): PaletteAction => ({
@@ -70,7 +73,10 @@ export function useGlobalActions(): void {
                 },
             },
             { ...goTo('go-home', 'Home', home.url(), ['dashboard']), shortcut: 'goHome' },
-            ...[...NAV_ITEMS, ...SECONDARY_NAV_ITEMS, SETTINGS_ITEM].map((item) => goTo(`go-${slugify(item.label)}`, item.label, item.url)),
+            ...[...NAV_ITEMS, ...SECONDARY_NAV_ITEMS, SETTINGS_ITEM].map((item) => ({
+                ...goTo(`go-${slugify(item.label)}`, item.label, item.url, item.url === REVIEWS_URL ? ['pull request', 'pr', 'github'] : []),
+                ...(item.url === REVIEWS_URL ? { shortcut: 'openReviews' as const } : {}),
+            })),
         ];
     }, [nextThreadId, nextQuestionId]);
 

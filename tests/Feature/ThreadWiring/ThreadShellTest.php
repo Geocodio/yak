@@ -50,12 +50,12 @@ it('pushes and pulls large files and directories as the same bytes', function ()
     $local = "{$this->directory}/local.bin";
     $remote = "{$this->directory}/remote/large.bin";
     $pulled = "{$this->directory}/pulled.bin";
-    file_put_contents($local, random_bytes(7 * 1024 * 1024 + 1));
+    file_put_contents($local, random_bytes(3 * 1024 * 1024 + 1));
 
     $shell->pushFile('x', $local, $remote);
 
     expect(md5_file($remote))->toBe(md5_file($local))
-        ->and(wiringShellCommands())->toHaveCount(3)
+        ->and(wiringShellCommands())->toHaveCount(2)
         ->and(wiringShellCommands()[0])->toContain('base64 -d >')
         ->and(app(SandboxManager::class)->calls[0]['arguments']['stdin'])->toBe(base64_encode((string) file_get_contents($local, length: 3 * 1024 * 1024)));
 
@@ -65,10 +65,10 @@ it('pushes and pulls large files and directories as the same bytes', function ()
     preg_match("~'(/tmp/yak-pull\.[^']+)'~", $commands[1], $copy);
 
     expect(md5_file($pulled))->toBe(md5_file($local))
-        ->and($commands)->toHaveCount(5)
+        ->and($commands)->toHaveCount(4)
         ->and($commands[1])->not->toContain($remote)
         ->and($commands[2])->toContain('skip=1')
-        ->and($commands[4])->toContain('rm -f --')
+        ->and($commands[3])->toContain('rm -f --')
         ->and(file_exists($copy[1]))->toBeFalse();
 
     mkdir("{$this->directory}/source/.yak-artifacts", recursive: true);

@@ -93,6 +93,7 @@ it('sends start_runner with the placeholder of the sandbox address and never a c
 
     $thread->refresh();
     expect($thread->runner_state)->toBe(RunnerState::Starting)
+        ->and($thread->runner_claude_account_id)->toBe($account->id)
         ->and($thread->runner_model)->toBe('opus')
         ->and($thread->append_system_prompt)->toBe('Be brief.')
         ->and($thread->runner_pushable_repositories)->toBe(['acme/app'])

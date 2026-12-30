@@ -67,7 +67,7 @@ PRs authored by the Yak app bot are reviewed when `YAK_PR_SELF_REVIEW_ENABLED` i
 
 When you're ready for a fresh pass, click **Re-request review** next to the Yak bot in the PR's Reviewers sidebar on GitHub. Yak runs an **incremental** review: only the commits since its last review are considered. If no prior Yak review exists on the PR, it falls back to a full review. Force-pushes between reviews also fall back to a full review automatically.
 
-The button is GitHub-native and only appears after Yak has submitted at least one review on the PR. In the dashboard, **Re-run review** on the PR's page under **PR reviews** runs another review.
+The button is GitHub-native and only appears after Yak has submitted at least one review on the PR. In the dashboard, **Re-run review** on the PR's page under **Yak's comments** runs another review.
 
 ## Asking Yak To Fix A Finding
 
@@ -249,7 +249,7 @@ The review prompt is editable under **Prompts**, slug `tasks-review` (it starts 
 
 ## Dashboard
 
-The **PR reviews** page shows every finding Yak posted, with filters for severity, category, repository, scope, reviewer and comments with reactions, and groups by pull request, severity, category or repository. 👍 and 👎 reactions on GitHub are polled hourly and rolled up, so you can see which categories trend helpful and which are noisy.
+The **Yak's comments** page in Settings shows every finding Yak posted, with filters for severity, category, repository, scope, reviewer and comments with reactions, and groups by pull request, severity, category or repository. 👍 and 👎 reactions on GitHub are polled hourly and rolled up, so you can see which categories trend helpful and which are noisy.
 
 - `/pr-reviews`: the main table.
 - `/pr-reviews/for/{repoSlug}/{prNumber}`: every Yak review of one PR, with a **Re-run review** button.
@@ -266,7 +266,7 @@ Each run on the review page shows the findings panel: the model verdict, the cou
 
 ## Troubleshooting
 
-- **Review never posted**: open the failed review run from the **PR reviews** page. The sandbox might have failed to check out the PR head, or Claude's output might be malformed. The run's **Full log** records both.
+- **Review never posted**: open the failed review run from the **Yak's comments** page. The sandbox might have failed to check out the PR head, or Claude's output might be malformed. The run's **Full log** records both.
 - **Review posted but comments missing**: path filters may be too aggressive. Check the list under **PR review path filters** and `review.exclude_paths` in `.yak/config.yml`.
 - **Reactions not showing up**: the polling job runs hourly. Wait for the next cycle.
 - **Linear ticket context not included**: confirm Yak is connected under **Settings > Linear** and the ticket identifier follows the `[A-Z]{2,6}-\d+` pattern.

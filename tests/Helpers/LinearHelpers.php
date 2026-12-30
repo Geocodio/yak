@@ -1,11 +1,13 @@
 <?php
 
+use App\Channels\Linear\LinearIssueClient;
 use App\Models\LinearOauthConnection;
 use App\Models\Thread;
 use App\Models\ThreadLinearIssue;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Providers\ChannelServiceProvider;
+use Illuminate\Support\Str;
 
 const TEST_YAK_ACTOR_ID = 'yak-actor-id';
 const TEST_WORKSPACE_ID = 'workspace-uuid-001';
@@ -43,6 +45,25 @@ function linearConnection(string $workspaceId = TEST_WORKSPACE_ID, string $actor
     return LinearOauthConnection::factory()->create([
         'workspace_id' => $workspaceId,
         'installer_user_id' => $actorId,
+    ]);
+}
+
+/**
+ * Linear with one issue, attached to every pull request. The person who asks is in the given teams.
+ *
+ * @param  list<string>  $teamsOfPerson
+ */
+function linearIssueOfTeam(string $identifier, bool $isPrivate, array $teamsOfPerson = []): void
+{
+    linearConnection();
+    $url = "https://linear.app/acme/issue/{$identifier}";
+    $linear = test()->mock(LinearIssueClient::class);
+    $linear->shouldReceive('ticketsOfPullRequestOrFail')->andReturn([$identifier]);
+    $linear->shouldReceive('ticketsOrFail')->andReturn(['person' => 'Jane', 'urlKey' => 'acme', 'cutOff' => [], 'tickets' => [], 'teams' => array_map(fn (string $key): array => ['key' => $key, 'name' => $key, 'hasCycles' => false, 'active' => null, 'next' => null], $teamsOfPerson)]);
+    $linear->shouldReceive('ticketTextOrFail')->andReturn([
+        'identifier' => $identifier, 'title' => 'Rotate the keys', 'url' => $url, 'description' => 'The old keys are in the backup.', 'assigneeName' => null, 'assigneeEmail' => null,
+        'ticket' => ['identifier' => $identifier, 'title' => 'Rotate the keys', 'url' => $url, 'teamKey' => Str::before($identifier, '-'), 'isTeamPrivate' => $isPrivate, 'stateName' => 'Todo', 'stateColor' => '#000', 'stateType' => 'unstarted', 'stateProgress' => 0, 'priority' => 1, 'estimate' => null, 'labels' => []],
+        'parent' => null, 'children' => [], 'relations' => [], 'mentions' => [], 'comments' => [],
     ]);
 }
 

@@ -4,7 +4,7 @@
   "version": "0.0.1",
   "private": true,
   "scripts": {
-    "sync": "node scripts/sync-docs.mjs",
+    "sync": "node scripts/sync-docs.mjs && node landing/build.mjs",
     "predev": "npm run sync",
     "dev": "astro dev",
     "start": "npm run sync && astro dev",
