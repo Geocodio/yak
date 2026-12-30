@@ -9,6 +9,7 @@ use App\Enums\SteeringMode;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
+use App\Enums\ThreadLockHolder;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
 use App\Enums\ThreadVisibility;
@@ -1343,6 +1344,28 @@ describe('a message to a thread on a silent server', function (): void {
 
         expect($run->fresh()->turn_state)->toBeIn(ThreadTurns::WAITING_STATES);
     });
+});
+
+test('a turn that keeps failing on a server that answers ends after five tries', function (): void {
+    [$thread, $run] = busyThreadOn(attributes: ['runner_state' => RunnerState::None, 'sandbox_state' => ThreadSandboxState::Stopped]);
+    $run->forceFill(['turn_state' => TurnState::Pending, 'agent_started_at' => null, 'started_at' => now()->subMinute()])->save();
+    $this->failsWith = ['runner-1:' => 'Error: connection refused'];
+    $try = function (): void {
+        serverAnswers('runner-1');
+        app(ThreadTurns::class)->resumeWaiting();
+        $this->travel(31)->seconds();
+    };
+
+    foreach (range(1, 4) as $ignored) {
+        $try();
+    }
+
+    expect($run->fresh()->turn_state)->toBeIn(ThreadTurns::WAITING_STATES);
+
+    $try();
+
+    expect($run->fresh()->turn_state)->toBe(TurnState::Failed)
+        ->and($thread->fresh()->lock_holder)->toBe(ThreadLockHolder::None);
 });
 
 test('a server that just went away does not count as one that lost the sandbox', function (string $error, ThreadSandboxState $state): void {
