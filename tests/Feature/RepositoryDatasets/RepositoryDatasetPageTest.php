@@ -37,9 +37,10 @@ it('names the state of a dataset', function (Closure $arrange, string $state, ?s
     'a data block that is gone' => [fn () => fakeYakFiles(['config.yml' => "version: 1\n"]), 'removed', null, false],
     'a data block without a row' => [fn () => $this->dataset->delete(), 'approval', null, true],
     'never approved' => [fn () => $this->dataset->update(['enabled_at' => null]), 'approval', null, true],
-    'turned off after an update' => [function () {
-        dataUpdateRow();
-        $this->dataset->update(['enabled_at' => null]);
+    'turned off before the first update' => [function () {
+        app(DatasetUpdates::class)->sync($this->repository);
+        expect(app(DatasetUpdates::class)->enable($this->dataset, $this->admin, ['STORE_USERNAME', 'STORE_PASSWORD'], 900))->toBeNull();
+        app(DatasetUpdates::class)->disable($this->dataset->fresh());
     }, 'off', null, false],
     'more disk space' => [fn () => dataUpdateConfig(sizeGb: 901), 'changed', null, true],
     'public with a login' => [fn () => $this->repository->update(['github_visibility' => GitHubVisibility::Public]), 'blocked', DatasetUpdates::PUBLIC_LOGIN, false],

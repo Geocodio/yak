@@ -95,7 +95,8 @@ final class RepositoryDatasetData
         return match (true) {
             $config === null => $dataset->exists ? 'removed' : 'none',
             DatasetUpdates::publicRefusal($dataset, $config->loginNames()) !== null => 'blocked',
-            ! $dataset->isEnabled() => $dataset->exists && $dataset->updates()->exists() ? 'off' : 'approval',
+            // Only an approval plans a check, and turning updates off leaves that time in place.
+            ! $dataset->isEnabled() => $dataset->next_check_at === null ? 'approval' : 'off',
             $dataset->needsApproval($config) => 'changed',
             $dataset->activeUpdate() !== null => 'updating',
             $missing !== [] => 'missing_login',
