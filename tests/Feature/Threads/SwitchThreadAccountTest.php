@@ -215,6 +215,7 @@ it('keeps the write limits of an automation when the first turn of its sub-threa
 
     $next = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first();
     expect($next->id)->not->toBe($ended->id)
+        ->and($next->kind)->toBe(TaskRunKind::Initial)
         ->and(TurnRequester::keepsAutomationLimits($next))->toBeTrue()
         ->and(TurnRequester::of($next)->user?->id)->toBe($this->jane->id);
 })->with(['Claude read the brief' => 3, 'Claude never read it' => 0]);

@@ -127,8 +127,16 @@ class ThreadRecovery
         $accountsOf = $speaker->user ?? ($thread->isChild() ? $workFor : null);
         $takesCommentsOnlyOf = $accountsOf?->is($driver) === true ? null : $accountsOf;
 
+        // What happens after a turn follows from its kind, so a turn that goes on by itself keeps it, and so does the first
+        // turn of a sub-thread, whose work ends in another way than that of a later message.
+        $kind = match (true) {
+            $failedRun->kind === TaskRunKind::AgentFollowUp => null,
+            $user === null, $thread->isChild() && $failedRun->kind === TaskRunKind::Initial, $failedRun->kind === TaskRunKind::RepositoryEvent => $failedRun->kind,
+            default => null,
+        };
+
         if ($recordingIntent !== null) {
-            return $this->startAfter($thread, $failedRun, $head, $driver, YakPromptBuilder::recordWalkthroughPrompt(skipsFilming: $thread->walkthrough_filming_skipped_at !== null), 'Record a walkthrough', $recordingIntent, queuesAdvance: true, speaker: $user === null ? $speaker : null, takesCommentsOnlyOf: $user === null ? $takesCommentsOnlyOf : null);
+            return $this->startAfter($thread, $failedRun, $head, $driver, YakPromptBuilder::recordWalkthroughPrompt(skipsFilming: $thread->walkthrough_filming_skipped_at !== null), 'Record a walkthrough', $recordingIntent, queuesAdvance: true, speaker: $user === null ? $speaker : null, kind: $kind, takesCommentsOnlyOf: $user === null ? $takesCommentsOnlyOf : null);
         }
 
         $noteIds = $this->notes->readyIdsOf($thread, $failedRun);
@@ -157,7 +165,7 @@ class ThreadRecovery
         // An event on a pull request goes along with its text also when Claude read it: that text says what the end of
         // the turn has to do, such as the notice that CI still fails.
         if (blank($failedRun->prompt) || ($wasRead && ! $isRepositoryEvent)) {
-            return $this->startAfter($thread, $failedRun, $head, $driver, 'Continue.', 'Continue.', $intent, $movePlan, queuesAdvance: true, speaker: $user === null ? $speaker : null, takesCommentsOnlyOf: $user === null ? $takesCommentsOnlyOf : null);
+            return $this->startAfter($thread, $failedRun, $head, $driver, 'Continue.', 'Continue.', $intent, $movePlan, queuesAdvance: true, speaker: $user === null ? $speaker : null, kind: $kind, takesCommentsOnlyOf: $user === null ? $takesCommentsOnlyOf : null);
         }
 
         $prompt = ThreadTurnMessage::query()->where('task_run_id', $failedRun->id)->where('kind', TurnMessageKind::Prompt)->oldest('id')->first();
@@ -187,7 +195,7 @@ class ThreadRecovery
             },
             queuesAdvance: true,
             speaker: $speaker,
-            kind: $isRepositoryEvent ? TaskRunKind::RepositoryEvent : null,
+            kind: $kind,
             sendKey: $cardKey,
             takesCommentsOnlyOf: $takesCommentsOnlyOf,
         );
