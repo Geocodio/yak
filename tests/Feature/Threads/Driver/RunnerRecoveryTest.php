@@ -333,18 +333,19 @@ it('fails on the second refusal when the earlier turns worked on the same accoun
         ->and($thread->refresh()->fresh_session_pending)->toBeFalse();
 });
 
-it('keeps the earlier session when the restart cap ends the turn instead of starting over', function () {
+it('leaves the choice of the next session as it was when the restart cap ends the turn instead of starting over', function (bool $isResetPending) {
     config(['yak.threads.runner_restart_cap' => 1]);
     [$thread, $run, $commands] = onceRefusedTurnAfter([['claude_account_id' => ClaudeAccount::factory()->create()->id]]);
+    $thread->forceFill(['fresh_session_pending' => $isResetPending])->save();
     $commands->shouldNotReceive('startRunner');
     $commands->shouldIgnoreMissing();
 
     pushRunnerLine($thread, 1, proxyRefusedResultLine());
 
     expect($run->refresh()->turn_state)->toBe(TurnState::Failed)
-        ->and($thread->refresh()->fresh_session_pending)->toBeFalse()
+        ->and($thread->refresh()->fresh_session_pending)->toBe($isResetPending)
         ->and(ThreadEvent::query()->where('thread_id', $thread->id)->where('payload->kind', 'account.started_over')->exists())->toBeFalse();
-});
+})->with(['no reset' => [false], 'after a reset of the settings' => [true]]);
 
 it('leaves the restart to the backoff when the auth proxy refuses during it', function () {
     [$thread, $run, $commands] = lostRunnerTurn(['restart_count' => 1]);

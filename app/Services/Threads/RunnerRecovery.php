@@ -184,12 +184,14 @@ class RunnerRecovery
         $this->failures->record($run, self::REFUSED_CREDENTIALS);
 
         if ($earlierRefusals === 1 && $this->isFirstTurnOnAccount($run)) {
+            $wasPending = $thread->fresh_session_pending;
             $thread->forceFill(['fresh_session_pending' => true]);
             $this->recover($thread, $events);
 
             // A turn that ended instead, such as at the restart cap, sent no copy: the next turn must not start without one.
+            // A reset of the settings sets the same flag, and that one stays.
             if (ThreadTurns::runningTurn($thread) === null) {
-                $thread->forceFill(['fresh_session_pending' => false]);
+                $thread->forceFill(['fresh_session_pending' => $wasPending]);
 
                 return;
             }
