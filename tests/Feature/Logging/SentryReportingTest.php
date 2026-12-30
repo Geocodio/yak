@@ -1,15 +1,20 @@
 <?php
 
+use App\Logging\SentryBeforeSend;
 use Illuminate\Support\Facades\Log;
+use Monolog\Handler\HandlerInterface;
 use Sentry\Breadcrumb;
 use Sentry\ClientBuilder;
 use Sentry\Event;
+use Sentry\ExceptionDataBag;
+use Sentry\Laravel\SentryHandler;
 use Sentry\Serializer\PayloadSerializer;
 use Sentry\State\HubInterface;
 use Sentry\Transport\Result;
 use Sentry\Transport\ResultStatus;
 use Sentry\Transport\TransportInterface;
 
+/** Turns Sentry on with a transport that keeps what would be sent, and sends the log channels to one file. */
 beforeEach(function () {
     $this->transport = new class implements TransportInterface
     {
@@ -142,4 +147,80 @@ it('keeps the public properties of a logged exception out of the event and its b
         ->and($this->transport->sent[1]->getBreadcrumbs())->not->toBeEmpty()
         ->and($serializer->serialize($this->transport->sent[0]))->not->toContain($token)
         ->and($serializer->serialize($this->transport->sent[1]))->not->toContain($token);
+});
+
+it('sends warnings from the yak channel and errors from the default channel', function () {
+    $levelsOf = fn (string $channel): array => collect(Log::channel($channel)->getLogger()->getHandlers())
+        ->filter(fn (HandlerInterface $handler): bool => $handler instanceof SentryHandler)
+        ->map(fn (SentryHandler $handler): string => $handler->getLevel()->getName())
+        ->all();
+
+    expect($levelsOf('yak'))->toBe(['WARNING'])
+        ->and($levelsOf('single'))->toBe(['ERROR']);
+
+    config(['sentry.yak_log_warnings' => false]);
+    Log::forgetChannel('yak');
+
+    expect($levelsOf('yak'))->toBe(['ERROR']);
+});
+
+it('redacts tokens and url passwords in every text of an event', function () {
+    $token = 'ghp_abcdefghijklmnopqrstuvwxyz0123456789';
+    $event = Event::createEvent();
+    $event->setMessage("push to https://x-access-token:{$token}@github.com/acme/app.git failed");
+    $event->setLogger("logger {$token}");
+    $event->setExceptions([new ExceptionDataBag(new RuntimeException('bad token github_pat_11AAAAAAA0abcdefghijklmnop_xyz'))]);
+    $event->setExtra(['remote' => 'https://user:hunter2@example.com/repo.git']);
+    $event->setTags(['remote' => $token]);
+    $event->setContext('git', ['remote' => $token]);
+
+    $processed = SentryBeforeSend::handle($event);
+    $written = $processed->getMessage() . $processed->getLogger() . $processed->getExceptions()[0]->getValue()
+        . json_encode([$processed->getExtra(), $processed->getTags(), $processed->getContexts()]);
+
+    expect($written)->toContain('[redacted]')
+        ->not->toContain('ghp_')
+        ->not->toContain('github_pat_')
+        ->not->toContain('hunter2')
+        ->not->toContain('x-access-token:');
+});
+
+it('drops headers, cookies and fields of a request that carry credentials, and keeps the rest', function () {
+    $event = Event::createEvent();
+    $event->setRequest([
+        'url' => 'https://yak.test/webhooks/github',
+        'cookies' => ['session' => 'jarsecret'],
+        'headers' => ['X-Hub-Signature-256' => ['sha256=abc123sig'], 'Authorization' => ['Bearer abcbearer'], 'Proxy-Authorization' => ['proxysecret'], 'Cookie' => ['s=cookiesecret'], 'X-Api-Key' => ['apikeyvalue'], 'User-Agent' => ['GitHub-Hookshot']],
+        'query_string' => 'code=oauthcode123&page=2',
+        'data' => ['password' => 'hunter2', 'nested' => ['client_secret' => 'nestedsecret'], 'action' => 'opened'],
+    ]);
+
+    $request = (string) json_encode(SentryBeforeSend::handle($event)->getRequest());
+
+    foreach (['jarsecret', 'abc123sig', 'abcbearer', 'proxysecret', 'cookiesecret', 'apikeyvalue', 'oauthcode123', 'hunter2', 'nestedsecret'] as $secret) {
+        expect($request)->not->toContain($secret);
+    }
+    expect($request)->toContain('GitHub-Hookshot')->toContain('page=2')->toContain('opened')
+        ->and(config('sentry.max_request_body_size'))->toBe('never')
+        ->and(config('sentry.send_default_pii'))->toBeFalse()
+        ->and(config('sentry.traces_sample_rate'))->toBe(0.0)
+        ->and(config('sentry.before_send'))->toBe([SentryBeforeSend::class, 'handle']);
+});
+
+it('redacts the breadcrumbs of an event', function () {
+    $remote = 'https://x:ghp_abcdefghijklmnopqrstuvwxyz0123456789@github.com/a/b.git';
+    $event = Event::createEvent();
+    $event->setBreadcrumb([new Breadcrumb(Breadcrumb::LEVEL_INFO, Breadcrumb::TYPE_DEFAULT, 'git', "cloning {$remote}", ['remote' => $remote])]);
+
+    $breadcrumb = SentryBeforeSend::handle($event)->getBreadcrumbs()[0];
+
+    expect($breadcrumb->getMessage() . json_encode($breadcrumb->getMetadata()))->toContain('[redacted]')->not->toContain('ghp_')
+        ->and($breadcrumb->getCategory())->toBe('git');
+});
+
+it('stays off without a dsn', function () {
+    config(['sentry.dsn' => null]);
+    app()->forgetInstance(HubInterface::class);
+
+    expect(app(HubInterface::class)->getClient()->getOptions()->getDsn())->toBeNull();
 });
