@@ -86,6 +86,15 @@ it('counts what waits for a reviewer by the rules of the list, in the repositori
         ->and(ReviewQueue::next($this->ida, $this->repository, 7)['repo'])->toBe('api');
 });
 
+it('counts an answer a person turned into a comment as not sent, for that person only', function (): void {
+    // The page saves it like any comment. An answer about the whole pull request has no line, so it waits in Yak.
+    $this->putJson(route('reviews.comments.save', ['acme/api', 7, (string) Str::uuid()]), ['place' => 'all', 'body' => 'The export leaves out archived invoices.', 'is_kept' => true])->assertOk();
+
+    expect(listRow($this->jane)['unsentComments'])->toBe(1)
+        ->and(listRow($this->ida)['unsentComments'])->toBe(0)
+        ->and($this->github->mutations)->toBe([]);
+});
+
 it('shows each person only their own comments that are not sent', function (): void {
     draftCommentAs($this->jane, 'code:app/Exports/InvoiceExport.php:RIGHT:4', 'One');
     $kept = draftCommentAs($this->jane, 'pr:3', 'Two');
