@@ -110,6 +110,11 @@ test('the destroy delay comes from the stored config of the repository, never fr
     expect(app(RefreshTriggers::class)->destroyAfterHours($thread))->toBe(48)
         ->and(app(SandboxManager::class)->calls)->toBe([]);
 
+    config()->set('yak.threads.max_destroy_after_hours', 168);
+    fakeYakFiles(['config.yml' => "version: 1\ndestroy_after_hours: 100000\n"]);
+
+    expect(app(RefreshTriggers::class)->destroyAfterHours($thread))->toBe(168);
+
     fakeYakFiles(['config.yml' => "version: 1\n"]);
 
     expect(app(RefreshTriggers::class)->destroyAfterHours($thread))->toBeNull();
