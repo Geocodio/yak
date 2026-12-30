@@ -153,7 +153,7 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -173,7 +173,7 @@
         "config": {
             "snippet": "Host *.localhost\n  User jane\n  ProxyJump yak-jump@ssh.localhost:2222\n  IdentityFile ~/.ssh/id_ed25519",
             "command": "yak ssh --config <thread id>",
-            "docsUrl": "https://geocodio.github.io/yak/ssh/",
+            "docsUrl": "https://geocodio.github.io/yak/docs/ssh/",
             "jumpHost": "ssh.localhost:2222"
         }
     },

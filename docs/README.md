@@ -1,6 +1,6 @@
 # Yak Documentation
 
-Documentation for using and running Yak. These markdown files are the source. The hosted site at [geocodio.github.io/yak](https://geocodio.github.io/yak) renders the same files.
+Documentation for using and running Yak. These markdown files are the source. The hosted site at [geocodio.github.io/yak/docs](https://geocodio.github.io/yak/docs/) renders the same files.
 
 ## Start here
 
