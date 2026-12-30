@@ -8,7 +8,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
 /**
- * Fetches the reviews and review threads of one pull request a thread holds and stores them. A webhook queues it,
+ * Fetches what people said on one pull request a thread holds, stores it and reads what it asks. A webhook queues it,
  * since the fetch calls GitHub. A burst of review events for one pull request collapses into one waiting run; an
  * event that arrives while a run is fetching queues the next one.
  */
@@ -17,6 +17,8 @@ class SyncPullRequestReviewThreadsJob implements ShouldBeUniqueUntilProcessing, 
     use Queueable;
 
     public int $tries = 3;
+
+    public int $timeout = 300;
 
     public int $uniqueFor = 30;
 
@@ -41,5 +43,10 @@ class SyncPullRequestReviewThreadsJob implements ShouldBeUniqueUntilProcessing, 
     public function handle(TeammateReviewSync $sync): void
     {
         $sync->sync($this->repoFullName, $this->prNumber);
+    }
+
+    public function failed(): void
+    {
+        app(TeammateReviewSync::class)->failed($this->repoFullName, $this->prNumber);
     }
 }

@@ -43,6 +43,7 @@ use Carbon\CarbonInterface;
  *     isOwner: bool,
  *     ownerName: string|null,
  *     waitForOthersText: string|null,
+ *     feedbackLine: string|null,
  *     lastActivityAt: CarbonInterface|null,
  *     dustAfterDays: int,
  *     pullRequests: list<PullRequestFacts>,
@@ -164,6 +165,11 @@ class ThreadStateRule
         // Between two turns of the review loop nothing runs, but the next fix is about to change the head commit.
         if (array_filter($live, fn (array $pr): bool => $pr['isYakFixing']) !== []) {
             return [ThreadState::Working, 'Fixing review feedback'];
+        }
+
+        // Somebody waits for an answer of the owner, also while the checks run.
+        if ($facts['isOwner'] && $facts['feedbackLine'] !== null) {
+            return [ThreadState::YourTurn, $facts['feedbackLine']];
         }
 
         // GitHub starts no checks on a pull request with conflicts, so there is nothing to wait for.

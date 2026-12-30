@@ -4,20 +4,28 @@ namespace App\Services\Threads\PullRequests;
 
 use App\Channels\GitHub\AllowedPeople;
 use App\Channels\GitHub\AppService;
+use App\Channels\GitHub\FollowUpCommentParser;
+use App\Enums\FeedbackIntent;
 use App\Jobs\Threads\AdvanceReviewLoopJob;
+use App\Models\PrTeammateComment;
 use App\Models\PrTeammateReview;
 use App\Models\PrTeammateReviewThread;
 use App\Models\Repository;
+use App\Models\ReviewAddressItem;
 use App\Models\ThreadRepository;
+use App\Services\Threads\Reviews\FeedbackNotices;
+use App\Services\Threads\Reviews\FeedbackReader;
+use App\Services\Threads\Reviews\PostedReplies;
 use App\Services\Threads\Reviews\ReviewAddressFlow;
 use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\ThreadPageRevision;
 use Carbon\CarbonImmutable;
 
 /**
- * Copies what people other than Yak said in review of a pull request a thread holds: each submitted review and
- * each review thread with its comments and whether GitHub calls it resolved. Calls GitHub, so only a queued job
- * runs it. Both lists are read before anything is written, so a failed read leaves what is stored as it was.
+ * Copies what people other than Yak said about a pull request a thread holds: each submitted review, each review thread
+ * with its comments and whether GitHub calls it resolved, and each comment on the pull request itself. Bots and commands
+ * for Yak such as `/yak` are left out. Calls GitHub, so only a queued job runs it. All lists are read before anything is
+ * written, so a failed read leaves what is stored as it was. What is new is then read for what it asks.
  */
 class TeammateReviewSync
 {
@@ -28,7 +36,15 @@ class TeammateReviewSync
         'dismissed' => 'dismissed',
     ];
 
-    public function __construct(private readonly AppService $github, private readonly AllowedPeople $allowedPeople) {}
+    private const HISTORY_HOURS = 24;
+
+    public function __construct(
+        private readonly AppService $github,
+        private readonly AllowedPeople $allowedPeople,
+        private readonly FollowUpCommentParser $commands,
+        private readonly FeedbackReader $reader,
+        private readonly FeedbackNotices $notices,
+    ) {}
 
     public function sync(string $repoFullName, int $prNumber): void
     {
@@ -47,24 +63,46 @@ class TeammateReviewSync
         $installationId = (int) config('yak.channels.github.installation_id');
         $reviews = $this->github->listPullRequestReviews($installationId, $repoFullName, $prNumber);
         $threads = $this->github->listReviewThreadsWithComments($installationId, $repoFullName, $prNumber);
+        $comments = $this->github->listPullRequestComments($installationId, $repoFullName, $prNumber);
         $botLogin = $this->github->appBotLogin();
         $prUrl = (string) $row->pull_request_url;
 
         // Rows from before authors were checked are completed here. That is no news, so the sweep takes them up in its order.
         $isCompletion = PrTeammateReview::query()->where('pr_url', $prUrl)->whereNull('author_permitted')->exists()
             || PrTeammateReviewThread::query()->where('pr_url', $prUrl)->whereNull('author_permitted')->exists();
+        $since = now();
         $hasNewReview = $this->storeReviews($slug, $repoFullName, $prNumber, $prUrl, $reviews, $botLogin);
         $hasNewThread = $this->storeThreads($slug, $repoFullName, $prNumber, $prUrl, $threads, $botLogin);
+        $hasNewComment = $this->storeComments($slug, $repoFullName, $prNumber, $prUrl, $comments, $botLogin);
+        $this->withdrawGone($prUrl);
+        ThreadRepository::query()->where('pull_request_url', $prUrl)->update(['feedback_synced_at' => now(), 'feedback_sync_failed_at' => null]);
+        $this->reader->read($prUrl, $slug);
 
         ThreadPageRevision::bumpForPullRequest($prUrl);
         rescue(fn () => app(ReviewAddressFlow::class)->teammatesChanged($prUrl));
 
-        if ($hasNewReview || $hasNewThread) {
+        if ($hasNewReview || $hasNewThread || $hasNewComment) {
             rescue(fn () => app(ReviewLoop::class)->teammateActed($prUrl));
         }
 
-        if (! $isCompletion || $hasNewReview || $hasNewThread) {
+        if (! $isCompletion || $hasNewReview || $hasNewThread || $hasNewComment) {
             rescue(fn () => AdvanceReviewLoopJob::dispatch($prUrl));
+        }
+
+        rescue(fn () => $this->notices->send($prUrl, $slug, $since));
+    }
+
+    /**
+     * GitHub did not answer: the pages keep what Yak knew, and say from when it is.
+     */
+    public function failed(string $repoFullName, int $prNumber): void
+    {
+        $slug = Repository::resolveFromGitHub(null, $repoFullName)?->slug;
+        $urls = ThreadRepository::query()->where('repo', $slug)->where('pull_request_number', $prNumber)->whereNotNull('pull_request_url')->distinct()->pluck('pull_request_url');
+
+        foreach ($urls as $url) {
+            ThreadRepository::query()->where('pull_request_url', $url)->update(['feedback_sync_failed_at' => now()]);
+            ThreadPageRevision::bumpForPullRequest((string) $url);
         }
     }
 
@@ -81,7 +119,7 @@ class TeammateReviewSync
             $login = (string) data_get($review, 'user.login', '');
             $state = self::STATES[strtolower((string) ($review['state'] ?? ''))] ?? null;
 
-            if ($login === '' || $state === null || $this->isYak($login, $botLogin)) {
+            if ($login === '' || $state === null || $this->isYak($login, $botLogin) || data_get($review, 'user.type') === 'Bot') {
                 continue;
             }
 
@@ -97,7 +135,7 @@ class TeammateReviewSync
                     'author_github_id' => $author['id'],
                     'author_permitted' => $author['permitted'],
                     'state' => $state,
-                    'body' => (string) ($review['body'] ?? ''),
+                    'body' => $this->isCommand((string) ($review['body'] ?? '')) ? '' : (string) ($review['body'] ?? ''),
                     'commit_sha' => isset($review['commit_id']) ? (string) $review['commit_id'] : null,
                     'url' => isset($review['html_url']) ? (string) $review['html_url'] : null,
                     'submitted_at' => isset($review['submitted_at']) ? CarbonImmutable::parse((string) $review['submitted_at']) : null,
@@ -121,12 +159,13 @@ class TeammateReviewSync
         $hasNew = false;
 
         foreach ($threads as $thread) {
-            $comments = $thread['comments'];
-            $first = $comments[0] ?? null;
+            $first = $thread['comments'][0] ?? null;
 
-            if ($first === null || $this->isYak($first['author'], $botLogin)) {
+            if ($first === null || $this->isYak($first['author'], $botLogin) || $first['authorType'] === 'Bot' || $this->isCommand($first['body'])) {
                 continue;
             }
+
+            $comments = array_values(array_filter($thread['comments'], fn (array $comment): bool => ! $this->isCommand($comment['body'])));
 
             $kept[] = $thread['id'];
             $last = $comments[count($comments) - 1];
@@ -161,6 +200,7 @@ class TeammateReviewSync
                         'body' => $comment['body'],
                         'url' => $comment['url'],
                         'createdAt' => $comment['createdAt'],
+                        'reviewId' => $comment['reviewId'] ?? null,
                     ], $comments),
                     'commented_at' => $first['createdAt'] === null ? null : CarbonImmutable::parse($first['createdAt']),
                     'last_commented_at' => $last['createdAt'] === null ? null : CarbonImmutable::parse($last['createdAt']),
@@ -172,6 +212,73 @@ class TeammateReviewSync
         PrTeammateReviewThread::query()->where('pr_url', $prUrl)->whereNotIn('github_thread_id', $kept)->delete();
 
         return $hasNew;
+    }
+
+    /**
+     * The comments on the pull request itself. One that was there before Yak began to read them, or that waited for days,
+     * is history: it starts nothing by itself.
+     *
+     * @param  list<array<string, mixed>>  $comments
+     * @return bool whether somebody who may start Yak wrote a comment that was not stored yet
+     */
+    private function storeComments(string $slug, string $repoFullName, int $prNumber, string $prUrl, array $comments, string $botLogin): bool
+    {
+        $kept = [];
+        $hasNew = false;
+        $replies = PostedReplies::on($prUrl);
+
+        foreach ($comments as $comment) {
+            $login = (string) data_get($comment, 'user.login', '');
+            $body = (string) ($comment['body'] ?? '');
+
+            if ($login === '' || trim($body) === '' || $this->isYak($login, $botLogin) || data_get($comment, 'user.type') === 'Bot' || $this->isCommand($body) || $replies->has((int) $comment['id'], $body)) {
+                continue;
+            }
+
+            $kept[] = (int) $comment['id'];
+            $author = $this->author($repoFullName, $login, data_get($comment, 'user.id'), data_get($comment, 'user.type'));
+            $commentedAt = isset($comment['created_at']) ? CarbonImmutable::parse((string) $comment['created_at']) : null;
+            $stored = PrTeammateComment::query()->firstOrNew(['pr_url' => $prUrl, 'github_comment_id' => (int) $comment['id']]);
+            $isNew = ! $stored->exists;
+            $stored->fill([
+                'repo' => $slug,
+                'pr_number' => $prNumber,
+                'author_login' => $login,
+                'author_github_id' => $author['id'],
+                'author_permitted' => $author['permitted'],
+                'body' => $body,
+                'url' => isset($comment['html_url']) ? (string) $comment['html_url'] : null,
+                'commented_at' => $commentedAt,
+                ...($isNew && $commentedAt?->lessThan(now()->subHours(self::HISTORY_HOURS)) === true ? ['intent' => FeedbackIntent::Note] : []),
+            ])->save();
+            $hasNew = $hasNew || ($isNew && $author['permitted'] === true && $stored->intent === null);
+        }
+
+        PrTeammateComment::query()->where('pr_url', $prUrl)->whereNotIn('github_comment_id', $kept)->delete();
+
+        return $hasNew;
+    }
+
+    /**
+     * A comment that is deleted or resolved on GitHub needs no reply and no fix any more: a draft and a press that Yak has
+     * not taken up go with it.
+     */
+    private function withdrawGone(string $prUrl): void
+    {
+        $open = [
+            ...PrTeammateReviewThread::query()->where('pr_url', $prUrl)->where('is_resolved', false)->pluck('id')->map(fn (int $id): string => "thread:{$id}")->all(),
+            ...PrTeammateReview::query()->where('pr_url', $prUrl)->where('state', '!=', 'dismissed')->pluck('id')->map(fn (int $id): string => "review:{$id}")->all(),
+            ...PrTeammateComment::query()->where('pr_url', $prUrl)->pluck('id')->map(fn (int $id): string => "comment:{$id}")->all(),
+        ];
+        $gone = fn () => ReviewAddressItem::query()->where('pr_url', $prUrl)->where('source', 'teammate')->whereNotIn('item_key', $open);
+
+        $gone()->whereIn('reply_status', ['ready', 'failed'])->update(['reply_status' => 'withdrawn']);
+        $gone()->whereNull('task_run_id')->whereNotNull('request')->where('status', 'queued')->delete();
+    }
+
+    private function isCommand(string $body): bool
+    {
+        return $this->commands->parse($body) !== null;
     }
 
     /**

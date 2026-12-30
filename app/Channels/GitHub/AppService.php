@@ -2574,6 +2574,30 @@ GRAPHQL;
     }
 
     /**
+     * The comments on a pull request itself, without the ones in its review threads. The oldest come first.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function listPullRequestComments(int $installationId, string $repoSlug, int $prNumber): array
+    {
+        $comments = [];
+
+        for ($page = 1; $page <= 10; $page++) {
+            $answer = (array) $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
+                ->get("https://api.github.com/repos/{$repoSlug}/issues/{$prNumber}/comments", ['per_page' => 100, 'page' => $page])
+                ->throw()
+                ->json();
+            array_push($comments, ...array_values($answer));
+
+            if (count($answer) < 100) {
+                return $comments;
+            }
+        }
+
+        throw new \RuntimeException("{$repoSlug}#{$prNumber} has more comments than Yak stores");
+    }
+
+    /**
      * Patch an existing PR. Typically used to edit the body (e.g. to append
      * a walkthrough video link once the render completes asynchronously).
      *

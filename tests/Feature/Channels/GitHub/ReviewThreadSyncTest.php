@@ -97,7 +97,16 @@ it('ignores the review events Yak made itself', function (string $login) {
     Bus::assertNotDispatched(SyncPullRequestReviewThreadsJob::class);
 })->with(['yak-bot[bot]', 'yak-bot']);
 
-it('does not queue the fetch for other events or other actions of the same pull request', function () {
+it('queues the fetch for a comment on the pull request itself', function () {
+    Bus::fake();
+    holdPullRequestInThread();
+
+    postReviewEvent('issue_comment', 'edited', ['issue' => ['number' => 9, 'pull_request' => ['url' => 'x']]])->assertOk();
+
+    Bus::assertDispatched(SyncPullRequestReviewThreadsJob::class);
+});
+
+it('does not queue the fetch for a comment on an issue', function () {
     Bus::fake();
     holdPullRequestInThread();
 
@@ -157,11 +166,12 @@ function graphqlThread(string $id, array $overrides = []): array
     ], $overrides);
 }
 
-function fakeReviewFetch(array $threads, array $reviews = [], bool $hasNextPage = false): void
+function fakeReviewFetch(array $threads, array $reviews = [], bool $hasNextPage = false, array $comments = []): void
 {
     // The first matching fake wins, so a second answer needs a fresh factory.
     Http::swap(new HttpFactory);
     Http::fake([
+        'api.github.com/repos/acme/web/issues/9/comments*' => Http::response($comments),
         'api.github.com/repos/acme/web/pulls/9/reviews*' => Http::response($reviews),
         'api.github.com/graphql' => Http::response(graphqlThreads($threads, $hasNextPage)),
     ]);
@@ -263,6 +273,7 @@ it('reads every page of review threads', function () {
     holdPullRequestInThread();
     $page = 0;
     Http::fake([
+        'api.github.com/repos/acme/web/issues/9/comments*' => Http::response([]),
         'api.github.com/repos/acme/web/pulls/9/reviews*' => Http::response([]),
         'api.github.com/graphql' => function () use (&$page) {
             $page++;
@@ -283,6 +294,7 @@ it('keeps what is stored when GitHub cannot answer', function () {
 
     Http::swap(new HttpFactory);
     Http::fake([
+        'api.github.com/repos/acme/web/issues/9/comments*' => Http::response([]),
         'api.github.com/repos/acme/web/pulls/9/reviews*' => Http::response([]),
         'api.github.com/graphql' => Http::response('boom', 502),
     ]);
@@ -318,8 +330,8 @@ it('stores the numeric GitHub id of authors, and none for a bot', function () {
         ->and($stored->author_permitted)->toBeTrue()
         ->and(array_column($stored->comments, 'authorId'))->toBe([7001, null])
         ->and(array_column($stored->comments, 'authorType'))->toBe(['User', 'Bot'])
-        ->and($reviews->pluck('author_github_id')->all())->toBe([7001, null])
-        ->and($reviews->pluck('author_permitted')->all())->toBe([true, false]);
+        ->and($reviews->pluck('author_github_id')->all())->toBe([7001])
+        ->and($reviews->pluck('author_permitted')->all())->toBe([true]);
 });
 
 it('starts the round count again for new feedback of somebody who may start Yak, and not for feedback it knows', function () {

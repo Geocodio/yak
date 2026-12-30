@@ -98,7 +98,7 @@ class ThreadReviewAddressController extends Controller
                 'option' => 'option:' . $request->validated('option'),
                 'revert' => 'revert',
                 default => 'fix',
-            }),
+            }, $request->validated('hash')),
         };
 
         match ($action) {

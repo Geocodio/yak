@@ -1,11 +1,9 @@
 <?php
 
-use App\Channels\GitHub\AppService;
 use App\Enums\ReviewFailureKind;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Jobs\Threads\FinishAddressRoundJob;
-use App\Jobs\Threads\PostReviewReplyJob;
 use App\Jobs\Threads\RerequestTeammatesJob;
 use App\Models\PrReviewFinding;
 use App\Models\PrTeammateReview;
@@ -16,7 +14,6 @@ use App\Models\ReviewAddressRound;
 use App\Models\TaskRun;
 use App\Models\YakTask;
 use App\Services\Remote\ActionRuns;
-use App\Services\ReviewCoverage;
 use App\Services\ReviewFindings\ReferencedLines;
 use App\Services\Threads\Reviews\ReviewAddressRounds;
 use App\Services\Threads\Reviews\ReviewLoop;
@@ -206,28 +203,6 @@ it('posts the reason in a private repository, to Yak\'s own threads and to a tea
     expect(ReviewAddressItem::query()->where('kind', ReviewAddressItem::KIND_TEAMMATE_THREAD)->where('status', 'wont_fix')->sole()->reply_status)->toBe('ready');
 });
 
-it('posts a teammate reply as the app, naming who decided, and keeps the text when GitHub refuses', function (): void {
-    $teammateThread = PrTeammateReviewThread::factory()->create(['pr_url' => $this->review->pr_url, 'repo' => 'acme/app', 'pr_number' => 214, 'author_login' => 'priya-shah', 'github_comment_id' => 5501]);
-    $item = ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => $this->run->id, 'pr_url' => $this->review->pr_url, 'repo' => 'acme/app', 'pr_number' => 214, 'item_key' => "thread:{$teammateThread->id}", 'kind' => ReviewAddressItem::KIND_TEAMMATE_THREAD, 'source' => 'teammate', 'author_login' => 'priya-shah', 'reply_body' => 'Switched to the shared header list.', 'reply_status' => 'ready']);
-    Http::fake([...gitHubTokenFake(), 'api.github.com/repos/acme/app/pulls/214/comments/5501/replies' => Http::sequence()->push(['message' => 'no'], 422)->push(['id' => 6601], 201)]);
-    Queue::fake();
-
-    $this->actingAs($this->jane)->post(route('threads.review-items.reply.post', [$this->thread, $item]))->assertRedirect();
-    Queue::assertPushed(PostReviewReplyJob::class);
-    $actionRun = ActionRuns::latest($this->thread, PostReviewReplyJob::kind($item->id));
-
-    (new PostReviewReplyJob($actionRun->id, $item->id, $this->jane->id))->handle();
-
-    expect($actionRun->refresh())->status->toBe('failed')->and($actionRun->message)->toBe(PostReviewReplyJob::REFUSED);
-    expect($item->refresh())->reply_status->toBe('failed')->reply_body->toBe('Switched to the shared header list.');
-
-    $retry = ActionRuns::start($this->thread, PostReviewReplyJob::kind($item->id), $this->jane);
-    (new PostReviewReplyJob($retry->id, $item->id, $this->jane->id))->handle();
-
-    expect($item->refresh())->reply_status->toBe('posted')->reply_github_id->toBe(6601);
-    Http::assertSent(fn (Request $request): bool => str_contains((string) ($request->data()['body'] ?? ''), '_Decided by Jane Cooper in Yak._'));
-});
-
 it('fails the finishing run on a GitHub error instead of reading the pull request as closed', function (): void {
     Queue::fake([FinishAddressRoundJob::class]);
     Http::fake([...gitHubTokenFake(), 'api.github.com/repos/acme/app/pulls/214' => Http::response(['message' => 'boom'], 500)]);
@@ -240,61 +215,31 @@ it('fails the finishing run on a GitHub error instead of reading the pull reques
         ->and($round->refresh()->state)->toBe('requested');
 });
 
-it('asks the teammates again once the next round has no must-fix, or at once with a note after the usage limit', function (): void {
+it('asks nobody to look again when a round ends, however it ends', function (): void {
     Queue::fake([FinishAddressRoundJob::class]);
     $round = finishRound($this);
     $round->update(['created_at' => now()->subMinute()]);
     $review = fn (array $attributes): YakTask => YakTask::factory()->create(['mode' => TaskMode::Review, 'repo' => 'acme/app', 'pr_url' => $this->review->pr_url, ...$attributes]);
 
     Queue::fake([RerequestTeammatesJob::class]);
-    $mustFix = addressFinding($this->review, 'must_fix');
     app(ReviewAddressRounds::class)->reviewEnded($review(['status' => TaskStatus::Success]));
-    Queue::assertNothingPushed();
     expect($round->refresh()->state)->toBe('done');
 
     $round->update(['state' => 'requested']);
-    $mustFix->update(['resolution_status' => 'fixed']);
-    app(ReviewAddressRounds::class)->reviewEnded($review(['status' => TaskStatus::Success]));
-    Queue::assertPushed(RerequestTeammatesJob::class, fn (RerequestTeammatesJob $job): bool => $job->roundId === $round->id && ! $job->isAfterUsageLimit);
-
-    $mustFix->update(['resolution_status' => null]);
     app(ReviewAddressRounds::class)->reviewEnded($review(['status' => TaskStatus::Failed, 'failure_kind' => ReviewFailureKind::UsageLimit]));
-    Queue::assertPushed(RerequestTeammatesJob::class, fn (RerequestTeammatesJob $job): bool => $job->isAfterUsageLimit);
-
-    Http::fake([...gitHubTokenFake(), 'api.github.com/repos/acme/app/pulls/214/requested_reviewers' => Http::response([], 201), 'api.github.com/repos/acme/app/issues/214/comments' => Http::response(['id' => 1], 201)]);
-    (new RerequestTeammatesJob($round->id, true))->handle(app(AppService::class));
-
-    expect($round->refresh())->state->toBe('done')->rerequested_at->not->toBeNull();
-    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/requested_reviewers') && $request['reviewers'] === ['priya-shah']);
-    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/issues/214/comments') && str_contains((string) ($request->data()['body'] ?? ''), 'usage limit'));
+    expect($round->refresh())->state->toBe('done')->rerequested_at->toBeNull();
+    Queue::assertNothingPushed();
 });
 
-it('asks the teammates again when the round only merged the default branch, so no review ends it', function (): void {
-    $this->mock(ReviewCoverage::class)->shouldReceive('coversHead')->andReturnTrue();
-    Http::fake([
-        ...gitHubTokenFake(),
-        'api.github.com/repos/acme/app/pulls/214' => Http::response(['state' => 'open', 'number' => 214, 'html_url' => $this->review->pr_url, 'head' => ['sha' => 'b72d4f1000', 'ref' => 'fix'], 'base' => ['sha' => 'a1', 'ref' => 'main'], 'user' => ['login' => 'jane', 'id' => 5150]]),
-        'api.github.com/repos/acme/app/pulls/214/requested_reviewers' => Http::response([], 201),
-    ]);
-    Queue::fake([FinishAddressRoundJob::class]);
-    $round = finishRound($this);
-
-    (new FinishAddressRoundJob(ActionRuns::latest($this->thread, "address-round:{$round->id}")->id, $round->id))->handle();
-
-    expect($round->refresh())->state->toBe('done')->rerequested_at->not->toBeNull();
-    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/requested_reviewers') && $request['reviewers'] === ['priya-shah']);
-});
-
-it('asks the teammates again instead of starting a round Yak must not review, such as a draft', function (): void {
+it('ends a round that no review follows and asks nobody', function (): void {
     planItem(addressFinding($this->review, 'should_fix', [], githubCommentId: 7001), $this->run, ['status' => 'fixed', 'as_suggested' => false, 'sha' => null]);
     $this->jane->update(['github_id' => 5150]);
     Http::fake([
         ...gitHubTokenFake(),
         'api.github.com/repos/acme/app/pulls/214' => Http::response(['state' => 'open', 'draft' => true, 'number' => 214, 'html_url' => $this->review->pr_url, 'head' => ['sha' => 'b72d4f1000', 'ref' => 'fix', 'repo' => ['full_name' => 'acme/app']], 'base' => ['sha' => 'a1', 'ref' => 'main'], 'user' => ['login' => 'jane', 'id' => 5150]]),
-        'api.github.com/repos/acme/app/pulls/214/requested_reviewers' => Http::response([], 201),
         'api.github.com/repos/acme/app/pulls/214/comments/*' => Http::response(['id' => 9001], 201),
     ]);
-    Queue::fake([FinishAddressRoundJob::class]);
+    Queue::fake([FinishAddressRoundJob::class, RerequestTeammatesJob::class]);
     $round = finishRound($this);
     $round->update(['sha' => null]);
     $reviewTasks = YakTask::query()->where('mode', TaskMode::Review)->count();
@@ -302,8 +247,8 @@ it('asks the teammates again instead of starting a round Yak must not review, su
     (new FinishAddressRoundJob(ActionRuns::latest($this->thread, "address-round:{$round->id}")->id, $round->id))->handle();
 
     expect(YakTask::query()->where('mode', TaskMode::Review)->count())->toBe($reviewTasks);
-    expect($round->refresh())->state->toBe('done')->rerequested_at->not->toBeNull();
-    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/requested_reviewers'));
+    expect($round->refresh())->state->toBe('done')->rerequested_at->toBeNull();
+    Queue::assertNotPushed(RerequestTeammatesJob::class);
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/replies') && $request['body'] === 'Fixed.');
 });
 

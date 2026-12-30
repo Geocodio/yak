@@ -409,18 +409,20 @@ class WebhookController extends Controller
     }
 
     /**
-     * A review, review comment or review thread event on a pull request a thread holds queues a fetch of the
-     * pull request's review threads. The fetch calls GitHub, so only the queued job makes it. Yak's own events
+     * A review, a review comment, a review thread or a comment on a pull request a thread holds queues a fetch of what
+     * people said there. The fetch calls GitHub, so only the queued job makes it. Yak's own events
      * are left out, and the other handlers run as before.
      */
     private function queueReviewThreadSync(Request $request, string $event): void
     {
-        if (! in_array($event, ['pull_request_review', 'pull_request_review_comment', 'pull_request_review_thread'], true)) {
+        $isComment = $event === 'issue_comment' && isset(((array) $request->input('issue', []))['pull_request']);
+
+        if (! $isComment && ! in_array($event, ['pull_request_review', 'pull_request_review_comment', 'pull_request_review_thread'], true)) {
             return;
         }
 
         $repoFullName = (string) $request->input('repository.full_name');
-        $number = (int) $request->input('pull_request.number');
+        $number = (int) $request->input($isComment ? 'issue.number' : 'pull_request.number');
 
         try {
             $sender = strtolower((string) $request->input('sender.login', ''));

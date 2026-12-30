@@ -23,7 +23,7 @@ use Throwable;
 /**
  * The end of an address turn for one pull request, after Yak pushed: posts the replies on Yak's own review threads
  * ("Fixed in <sha>" or the won't-fix reason) and records them on the comment rows, stores each won't-fix with the hash
- * of its lines and resolves its thread, then starts the next review round, or asks the teammates again when the round is skipped.
+ * of its lines and resolves its thread, then starts the next review round.
  */
 class FinishAddressRoundJob extends ThreadActionJob
 {
@@ -87,21 +87,17 @@ class FinishAddressRoundJob extends ThreadActionJob
                 }
             }
 
-            // The head needs no review of its own, so none would end the round: the teammates are asked now.
+            // The head needs no review of its own, so none would end the round.
             if ($isOpen && app(ReviewCoverage::class)->coversHead($repository, $pullRequest)) {
-                $round->update(['state' => 'skipped']);
+                $round->update(['state' => 'done']);
                 $isOpen = false;
             }
 
-            // Yak may not review this head (a draft, reviews off): nothing would end the round, so ask the teammates now. In
+            // Yak may not review this head (a draft, reviews off): nothing would end the round. In
             // any other case a review is queued already, or the loop starts one.
             if ($isOpen && app(ReviewLoop::class)->startReview($repository, $pullRequest) === null && PrReviewSkip::query()->where('pr_url', $round->pr_url)->where('head_sha', $pullRequest['head']['sha'])->exists()) {
-                $round->update(['state' => 'skipped']);
+                $round->update(['state' => 'done']);
             }
-        }
-
-        if ($round->state === 'skipped') {
-            RerequestTeammatesJob::dispatchSync($round->id, false);
         }
 
         ThreadPageRevision::bump($round->thread_id);
@@ -184,7 +180,7 @@ class FinishAddressRoundJob extends ThreadActionJob
             }
         } catch (Throwable $exception) {
             report($exception);
-            $item->update(['reply_status' => 'failed', 'reply_error' => Str::limit($exception->getMessage(), 250)]);
+            $item->update(['reply_status' => 'failed', 'reply_body' => $body, 'reply_error' => Str::limit($exception->getMessage(), 250)]);
 
             return;
         }

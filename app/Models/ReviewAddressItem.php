@@ -11,8 +11,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Collection;
 
 /**
- * One item of an address turn's plan: a Yak finding (`finding:<id>`), a teammate's review thread (`thread:<id>`) or
- * a teammate's changes-requested review body (`review:<id>`). The plan card shows it with what Yak decided and why.
+ * One item of an address turn's plan: a Yak finding (`finding:<id>`), a teammate's review thread (`thread:<id>`),
+ * the text of a teammate's review (`review:<id>`) or a comment on the pull request itself (`comment:<id>`). The plan card shows it with what Yak decided and why.
  *
  * @property int $id
  * @property int $thread_id
@@ -22,7 +22,7 @@ use Illuminate\Support\Collection;
  * @property int $pr_number
  * @property string $pr_url
  * @property string $item_key
- * @property string $kind finding, teammate_thread or teammate_review
+ * @property string $kind finding, teammate_thread, teammate_review or teammate_comment
  * @property string $source yak, deep or teammate
  * @property string|null $author_login
  * @property string|null $severity
@@ -36,7 +36,8 @@ use Illuminate\Support\Collection;
  * @property string|null $sha
  * @property bool $as_suggested the fix was Yak's own suggestion, applied as written
  * @property string|null $reply_body
- * @property string|null $reply_status ready, posting, posted or failed
+ * @property string|null $released_text what somebody from outside wrote, as the person read it who let Yak fix it
+ * @property string|null $reply_status ready, posting, posted, failed or withdrawn
  * @property int|null $reply_github_id
  * @property string|null $reply_error
  * @property int|null $reply_decided_by_user_id
@@ -64,6 +65,8 @@ class ReviewAddressItem extends Model
     public const KIND_TEAMMATE_THREAD = 'teammate_thread';
 
     public const KIND_TEAMMATE_REVIEW = 'teammate_review';
+
+    public const KIND_TEAMMATE_COMMENT = 'teammate_comment';
 
     protected $guarded = [];
 
@@ -150,7 +153,7 @@ class ReviewAddressItem extends Model
     }
 
     /**
-     * The id of the row the key points at: a finding, a teammate thread or a teammate review.
+     * The id of the row the key points at: a finding, or a teammate's thread, review or comment.
      */
     public function subjectId(): int
     {

@@ -2,7 +2,9 @@
 
 namespace App\Jobs\Threads;
 
-use App\Channels\GitHub\AppService;
+use App\Channels\GitHub\GitHubAsPerson;
+use App\Exceptions\GitHubNeedsToken;
+use App\Exceptions\GitHubRequestFailed;
 use App\Exceptions\ThreadActionRefused;
 use App\Models\ActionRun;
 use App\Models\PrTeammateReviewThread;
@@ -11,15 +13,20 @@ use App\Models\ReviewAddressItem;
 use App\Models\User;
 use App\Services\Threads\ThreadPageRevision;
 use Illuminate\Support\Str;
-use Throwable;
 
 /**
- * Posts a reply to a teammate, as the Yak app, after a person clicked Post on the "ready to post" card. The reply names
- * the person who decided. In a review thread it is a reply there; otherwise, or when asked, it is a pull request comment.
+ * Sends a reply to somebody who commented on a pull request, from the GitHub account of the person who pressed Send. In a
+ * review thread it is a reply there; otherwise, or when asked, it is a comment on the pull request. It never goes out as
+ * Yak: without a GitHub account the text waits until the person connects one.
  */
 class PostReviewReplyJob extends ThreadActionJob
 {
-    public const REFUSED = "GitHub didn't take the reply.";
+    public const REFUSED = 'GitHub did not take your reply.';
+
+    public const NO_ANSWER = 'GitHub did not answer.';
+
+    /** GitHub's clock and ours can differ, so the search for a sent reply starts a little earlier. */
+    private const CLOCK_MINUTES = 5;
 
     public static function kind(int $itemId): string
     {
@@ -39,34 +46,78 @@ class PostReviewReplyJob extends ThreadActionJob
     protected function perform(ActionRun $run): void
     {
         $item = ReviewAddressItem::query()->findOrFail($this->itemId);
-        $decider = User::query()->find($this->deciderId);
-        $installationId = (int) config('yak.channels.github.installation_id');
-        $repoFullName = Repository::githubNameFor($item->repo);
-        $teammateThread = $item->kind === ReviewAddressItem::KIND_TEAMMATE_THREAD ? PrTeammateReviewThread::query()->find($item->subjectId()) : null;
-        $body = trim((string) $item->reply_body) . ($decider === null ? '' : "\n\n_Decided by {$decider->name} in Yak._");
-        $github = app(AppService::class);
+        $person = User::query()->findOrFail($this->deciderId);
 
-        $item->update(['reply_status' => 'posting', 'reply_error' => null, 'reply_decided_by_user_id' => $decider?->id]);
-        ThreadPageRevision::bump($item->thread_id);
-        $run->heartbeat('Posting the reply on GitHub');
-
-        try {
-            if ($teammateThread !== null && ! $this->asComment) {
-                $reply = $github->replyToReviewComment($installationId, $repoFullName, $item->pr_number, $teammateThread->github_comment_id, $body);
-                $replyId = isset($reply['id']) ? (int) $reply['id'] : null;
-            } else {
-                $github->commentOnPullRequestOrFail($installationId, $repoFullName, $item->pr_number, ($item->author_login === null ? '' : "@{$item->author_login} ") . $body);
-                $replyId = null;
-            }
-        } catch (Throwable $exception) {
-            report($exception);
-            $item->update(['reply_status' => 'failed', 'reply_error' => Str::limit($exception->getMessage(), 250)]);
-            ThreadPageRevision::bump($item->thread_id);
-
-            throw new ThreadActionRefused(ThreadActionRefused::REVIEW_ADDRESS, self::REFUSED);
+        if ($item->reply_status === 'posted') {
+            return;
         }
 
-        $item->update(['reply_status' => 'posted', 'reply_github_id' => $replyId]);
+        $item->update(['reply_status' => 'posting', 'reply_error' => null, 'reply_decided_by_user_id' => $person->id]);
         ThreadPageRevision::bump($item->thread_id);
+        $run->heartbeat('Posting your reply on GitHub');
+
+        try {
+            $id = $this->post($item, $person, $run);
+        } catch (GitHubNeedsToken $exception) {
+            $this->keep($item, 'needs_token', $exception->getMessage(), 'ready');
+        } catch (GitHubRequestFailed) {
+            $this->keep($item, 'no_answer', self::NO_ANSWER);
+        }
+
+        $item->update(['reply_status' => 'posted', 'reply_github_id' => $id]);
+        ThreadPageRevision::bump($item->thread_id);
+    }
+
+    /**
+     * @return int the id of the comment on GitHub
+     *
+     * @throws GitHubNeedsToken
+     * @throws GitHubRequestFailed
+     */
+    private function post(ReviewAddressItem $item, User $person, ActionRun $run): int
+    {
+        $github = app(GitHubAsPerson::class);
+        $repoFullName = Repository::githubNameFor($item->repo);
+        $thread = $item->kind === ReviewAddressItem::KIND_TEAMMATE_THREAD && ! $this->asComment ? PrTeammateReviewThread::query()->find($item->subjectId()) : null;
+        $body = trim((string) $item->reply_body);
+
+        if ($thread === null && $item->author_login !== null && ! str_starts_with($body, "@{$item->author_login}")) {
+            $body = "@{$item->author_login} {$body}";
+        }
+
+        // GitHub can have taken an earlier try whose answer never arrived.
+        $earlier = ActionRun::query()->where('subject_type', $run->subject_type)->where('subject_id', $run->subject_id)->where('kind', $run->kind)->whereKeyNot($run->id)->oldest('id')->first();
+        $sent = $earlier === null ? null : $github->findOwnComment($person, $repoFullName, $item->pr_number, $body, $earlier->created_at->subMinutes(self::CLOCK_MINUTES), $thread !== null);
+
+        if ($sent !== null) {
+            return $sent;
+        }
+
+        $outcome = $thread === null
+            ? $github->commentOnPullRequest($person, $repoFullName, $item->pr_number, $body)
+            : $github->replyToReviewComment($person, $repoFullName, $item->pr_number, $thread->github_comment_id, $body);
+
+        if ($outcome['id'] !== null) {
+            return $outcome['id'];
+        }
+
+        if ($outcome['status'] >= 500) {
+            throw new GitHubRequestFailed(self::NO_ANSWER);
+        }
+
+        $this->keep($item, 'refused', (string) ($outcome['message'] ?? self::REFUSED));
+    }
+
+    /**
+     * Keeps the text for another try and ends the run with the reason.
+     *
+     * @throws ThreadActionRefused
+     */
+    private function keep(ReviewAddressItem $item, string $reason, string $error, string $status = 'failed'): never
+    {
+        $item->update(['reply_status' => $status, 'reply_error' => Str::limit($error, 250)]);
+        ThreadPageRevision::bump($item->thread_id);
+
+        throw new ThreadActionRefused($reason, $reason === 'refused' ? self::REFUSED : $error);
     }
 }

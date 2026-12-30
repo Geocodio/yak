@@ -36,6 +36,7 @@ use Illuminate\Support\Str;
  * @phpstan-import-type FindingRating from FindingRatingData
  * @phpstan-import-type ReviewRow from ThreadReviews
  * @phpstan-import-type ReviewItem from ReviewAddressItems
+ * @phpstan-import-type ThreadFeedback from ThreadFeedbackData
  *
  * @phpstan-type ReviewTabItem array{
  *     key: string,
@@ -88,6 +89,7 @@ use Illuminate\Support\Str;
  *     rounds: list<ReviewTabRound>,
  *     commits: list<ReviewTabCommit>,
  *     checks: array{state: 'passed'|'failed'|'running'|'none', passed: int, total: int},
+ *     feedback?: ThreadFeedback,
  * }
  */
 final class ThreadReviewTabData
@@ -111,7 +113,7 @@ final class ThreadReviewTabData
         $holders = Thread::query()->withoutGlobalScopes()->whereIn('id', array_column($rows, 'threadId'))->get();
         $threads = $holders->whereNotIn('id', [$thread->id])->pluck('public_id', 'id')->all();
         $activeRunIds = $holders->mapWithKeys(fn (Thread $holder): array => [$holder->id => ThreadTurns::activeTurn($holder)?->id]);
-        $openTeammateItems = collect(app(ReviewAddressItems::class)->openTeammateItems($thread, $rows))->groupBy(fn (array $item): string => $item['pr']['url']);
+        $openTeammateItems = collect(app(ReviewAddressItems::class)->openTeammateItems($rows))->groupBy(fn (array $item): string => $item['pr']['url']);
         $repositoryRows = ThreadRepository::query()->whereIn('pull_request_url', $urls)->orderBy('id')->get()->keyBy(fn (ThreadRepository $held): string => $held->pull_request_url . '|' . $held->thread_id);
 
         return array_map(fn (array $row): array => self::tab(

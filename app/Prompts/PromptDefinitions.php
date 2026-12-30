@@ -288,6 +288,14 @@ class PromptDefinitions
                 'type' => 'agent',
                 'variables' => [],
             ],
+            'agents-feedback-reading' => [
+                'view' => 'prompts.agents.feedback-reading',
+                'label' => 'Feedback Reading',
+                'description' => 'Instructions for the FeedbackReading agent, which reads what people wrote on a pull request of a thread: a request that Yak fixes, a question that Yak answers, a note that starts nothing, or something a person has to decide. It also finds comments of two people that cannot both be done.',
+                'category' => 'advanced',
+                'type' => 'agent',
+                'variables' => [],
+            ],
             'agents-yak-request-intent' => [
                 'view' => 'prompts.agents.yak-request-intent',
                 'label' => 'Yak Request Intent',

@@ -5,6 +5,7 @@ use App\Enums\TaskStatus;
 use App\Jobs\ReRequestReviewJob;
 use App\Models\GitHubInstallationToken;
 use App\Models\TaskLog;
+use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -79,4 +80,14 @@ test('a GitHub rejection is logged and does not fail the job', function () {
     expect($log)->not->toBeNull()
         ->and($log->message)->toBe('GitHub declined the review re-request')
         ->and($log->metadata['reviewers'])->toBe(['alice']);
+});
+
+test('the job asks nobody on a pull request that a thread holds', function () {
+    Http::fake();
+    ThreadRepository::factory()->changes()->create(['repo' => 'acme/web', 'pull_request_number' => 9, 'pull_request_url' => 'https://github.com/acme/web/pull/9']);
+    $task = YakTask::factory()->success()->create(['repo' => 'acme/web', 'pr_number' => 9, 'pr_url' => 'https://github.com/acme/web/pull/9', 're_request_review_from' => ['alice']]);
+
+    (new ReRequestReviewJob($task))->handle(app(AppService::class));
+
+    Http::assertNothingSent();
 });

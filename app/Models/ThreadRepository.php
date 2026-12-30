@@ -63,6 +63,8 @@ use Illuminate\Support\Str;
  * @property string|null $review_stopped_for why the loop waits for a person: rounds, returned, failed, no_push or person
  * @property string|null $review_notified_for the stop the person was told about
  * @property CarbonImmutable|null $review_acted_at when a person last acted on the loop
+ * @property CarbonImmutable|null $feedback_synced_at when GitHub last said what people wrote on the pull request
+ * @property CarbonImmutable|null $feedback_sync_failed_at when it last did not answer, until it does again
  * @property int|null $review_fix_run_id the fix turn that runs, or ended and is not finished by the server yet
  * @property string|null $review_fix_base_sha the head the latest fix turn started from
  * @property bool|null $review_fix_is_clean whether the sandbox held that head and nothing else when the turn started
@@ -164,6 +166,8 @@ class ThreadRepository extends Model
             'previous_pull_request_ended_at' => 'datetime',
             'pull_request_head_moved_at' => 'immutable_datetime',
             'review_acted_at' => 'immutable_datetime',
+            'feedback_synced_at' => 'immutable_datetime',
+            'feedback_sync_failed_at' => 'immutable_datetime',
             'review_fix_is_clean' => 'boolean',
             'is_context_by_person' => 'boolean',
             'pull_request_is_draft' => 'boolean',

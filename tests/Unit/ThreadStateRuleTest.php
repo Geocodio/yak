@@ -26,6 +26,7 @@ function stateFacts(array $overrides = []): array
         'isOwner' => true,
         'ownerName' => 'Sam',
         'waitForOthersText' => null,
+        'feedbackLine' => null,
         'lastActivityAt' => CarbonImmutable::parse('2026-12-16 09:00'),
         'dustAfterDays' => 7,
         'pullRequests' => [],
