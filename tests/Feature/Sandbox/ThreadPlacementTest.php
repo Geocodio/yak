@@ -716,16 +716,17 @@ test('a terminal does not move a sub-thread while its starter copies the parent'
 test('a destroyed sandbox never names a server, not even for a moment', function (): void {
     $thread = runningOn('runner-1', ['sandbox_state' => ThreadSandboxState::Stopped]);
     Thread::factory()->child($thread)->create(['kind' => ThreadKind::Research, 'sandbox_container' => $thread->sandbox_container, 'sandbox_host' => 'runner-1', 'sandbox_state' => ThreadSandboxState::Stopped]);
-    $between = 0;
-    DB::listen(function (QueryExecuted $query) use (&$between): void {
-        if (str_starts_with($query->sql, 'update "threads"')) {
+    $between = $updates = 0;
+    DB::listen(function (QueryExecuted $query) use (&$between, &$updates): void {
+        if (preg_match('/^update [`"]threads[`"]/', $query->sql) === 1) {
+            $updates++;
             $between += DB::table('threads')->where('sandbox_state', 'destroyed')->whereNotNull('sandbox_host')->count();
         }
     });
 
     app(ThreadSandbox::class)->destroy($thread);
 
-    expect($thread->refresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)->and($between)->toBe(0);
+    expect($thread->refresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)->and($updates)->toBeGreaterThan(0)->and($between)->toBe(0);
 });
 
 test('on a runner one sandbox stops for memory, and the next one only after a newer reading', function (bool $isRedis): void {
