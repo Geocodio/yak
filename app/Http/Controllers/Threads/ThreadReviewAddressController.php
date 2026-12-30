@@ -24,6 +24,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Remote\ActionRuns;
+use App\Services\Threads\Reviews\FeedbackActions;
 use App\Services\Threads\Reviews\ReviewAddressFlow;
 use App\Services\Threads\Reviews\ReviewAddressItems;
 use App\Services\Threads\Reviews\ReviewLoop;
@@ -190,9 +191,7 @@ class ThreadReviewAddressController extends Controller
             $item->refresh();
             abort_unless($item->isFromTeammate() && $item->reply_body !== null && $item->reply_status !== 'posted', 422, 'There is no reply to post.');
 
-            $run = $item->reply_status === 'posting' ? ActionRuns::latest($thread, PostReviewReplyJob::kind($item->id)) : null;
-
-            if ($run?->status === 'pending' && ! $run->isStale()) {
+            if (FeedbackActions::isSameOnItsWay($thread, $item, $person, $body)) {
                 return;
             }
 

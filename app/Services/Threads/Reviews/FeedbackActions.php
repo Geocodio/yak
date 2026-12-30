@@ -51,13 +51,12 @@ class FeedbackActions
                 throw self::refused('Two people want different things here. Choose one of them first.');
             }
 
-            $run = $last?->reply_status === 'posting' ? ActionRuns::latest($thread, PostReviewReplyJob::kind($last->id)) : null;
-
-            if ($run?->status === 'pending' && ! $run->isStale()) {
+            if ($last !== null && self::isSameOnItsWay($thread, $last, $person, $body)) {
                 return null;
             }
 
-            if ($last?->reply_status === 'posted' && $last->reply_decided_by_user_id === $person->id && trim((string) $last->reply_body) === $body) {
+            // The same words after a new comment are a new reply.
+            if ($last?->reply_status === 'posted' && $subject['isSettled'] && $last->reply_decided_by_user_id === $person->id && trim((string) $last->reply_body) === $body) {
                 return null;
             }
 
@@ -76,6 +75,8 @@ class FeedbackActions
 
             if ($isDraft) {
                 $item = $last;
+                // The person answers everything said so far, also what came after the draft.
+                $item->forceFill(['created_at' => now(), ...(in_array($item->status, TeammateFeedback::SETTLED, true) ? [] : ['status' => 'handled', 'why' => "Answered by {$person->name}."])]);
             } else {
                 // A reply under a fix leaves it fixed.
                 $isFixed = $subject['isSettled'] && $last?->status === 'fixed';
@@ -103,6 +104,27 @@ class FeedbackActions
         }
 
         ThreadPageRevision::bump($thread->id);
+    }
+
+    /**
+     * Whether this very reply is on its way already, so a second press does nothing. Another text, or somebody else's
+     * reply, is refused, so nobody believes that theirs went out.
+     *
+     * @throws ThreadActionRefused
+     */
+    public static function isSameOnItsWay(Thread $thread, ReviewAddressItem $item, User $person, ?string $body): bool
+    {
+        $run = $item->reply_status === 'posting' ? ActionRuns::latest($thread, PostReviewReplyJob::kind($item->id)) : null;
+
+        if ($run?->status !== 'pending' || $run->isStale()) {
+            return false;
+        }
+
+        if ($item->reply_decided_by_user_id !== $person->id) {
+            throw self::refused('Somebody else is sending a reply here. Yours did not go out.');
+        }
+
+        return $body === null || trim((string) $item->reply_body) === trim($body) ? true : throw self::refused('Your last reply here is still on its way. Send this one when it is there.');
     }
 
     /**

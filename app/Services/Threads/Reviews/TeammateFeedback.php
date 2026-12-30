@@ -43,7 +43,7 @@ use Illuminate\Support\Collection;
 class TeammateFeedback
 {
     /** Statuses after which an earlier plan settled an item. */
-    private const SETTLED = ['fixed', 'wont_fix', 'handled'];
+    public const SETTLED = ['fixed', 'wont_fix', 'handled'];
 
     /**
      * Everything with a text, the oldest first.

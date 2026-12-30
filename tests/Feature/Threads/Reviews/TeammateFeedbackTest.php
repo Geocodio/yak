@@ -9,6 +9,7 @@ use App\Jobs\Threads\AdvanceReviewLoopJob;
 use App\Jobs\Threads\PostReviewReplyJob;
 use App\Jobs\Threads\RerequestTeammatesJob;
 use App\Models\ActionRun;
+use App\Models\PendingSteeringMessage;
 use App\Models\PrTeammateComment;
 use App\Models\PrTeammateReview;
 use App\Models\PrTeammateReviewThread;
@@ -236,7 +237,7 @@ it('sends the text on the screen of the person, and Yak never swaps a text that 
         ->and(feedbackOf($this)['items'][0]['reply'])->toMatchArray(['body' => 'Jane wrote this.', 'isFromYak' => false]);
 
     $this->actingAs($this->jane)->post($post, ['body' => 'Jane sees this.'])->assertRedirect();
-    $this->actingAs($this->jane)->post($post, ['body' => 'A second press.'])->assertRedirect();
+    $this->actingAs($this->jane)->post($post, ['body' => 'A second press.'])->assertSessionHas('error');
     $this->actingAs($this->jane)->putJson(route('threads.review-items.reply.update', [$this->thread, $item]), ['body' => 'Too late.'])->assertUnprocessable();
 
     Queue::assertPushed(PostReviewReplyJob::class, 1);
@@ -275,6 +276,60 @@ it('sends a reply once when it is pressed twice', function (): void {
 
     Queue::assertPushed(PostReviewReplyJob::class, 1);
     Http::assertSentCount(1);
+});
+
+it('refuses a second person while a reply is on its way, and sends nothing of theirs', function (): void {
+    Queue::fake();
+    $comment = saidOnLine('sam', 2, 'Why?', FeedbackIntent::Question);
+    $press = fn (User $person, string $body) => $this->actingAs($person)->post(route('threads.feedback.reply', $this->thread), ['repo' => 'acme/app', 'number' => 214, 'key' => "thread:{$comment->id}", 'body' => $body]);
+
+    $press($this->jane, 'Because.')->assertSessionMissing('error');
+    $press($this->kim, 'Because.')->assertSessionHas('error', 'Somebody else is sending a reply here. Yours did not go out.');
+    $press($this->jane, 'Another text.')->assertSessionHas('error', 'Your last reply here is still on its way. Send this one when it is there.');
+
+    Queue::assertPushed(PostReviewReplyJob::class, 1);
+    expect(ReviewAddressItem::query()->sole())->reply_body->toBe('Because.')->reply_decided_by_user_id->toBe($this->jane->id);
+});
+
+it('settles a comment that got a follow-up with the reply a person sends, also with the same words again', function (string $status, string $replyStatus, ?int $decidedBy, string $replyBody): void {
+    Queue::fake();
+    connectGitHub($this->jane);
+    Http::fake(['api.github.com/repos/acme/app/pulls/214/comments/71/replies' => Http::response(['id' => 900], 201)]);
+    $line = fn (int $id, string $body, int $minutes): array => ['id' => $id, 'author' => 'sam', 'authorId' => 2, 'authorType' => 'User', 'authorPermitted' => true, 'body' => $body, 'url' => null, 'createdAt' => now()->subMinutes($minutes)->toIso8601String()];
+    $comment = saidOnLine('sam', 2, 'Why?', FeedbackIntent::Question, ['github_comment_id' => 71, 'comments' => [$line(71, 'Why?', 60), $line(72, 'And why here?', 5)]]);
+    ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'pr_url' => FEEDBACK_URL, 'repo' => 'acme/app', 'pr_number' => 214, 'item_key' => "thread:{$comment->id}", 'kind' => ReviewAddressItem::KIND_TEAMMATE_THREAD, 'source' => 'teammate', 'author_login' => 'sam', 'status' => $status, 'reply_body' => $replyBody, 'reply_status' => $replyStatus, 'reply_decided_by_user_id' => $decidedBy === null ? null : $this->jane->id, 'created_at' => now()->subMinutes(30)]);
+    expect(itemsForYak($this))->toBe(["thread:{$comment->id}"]);
+
+    sendReply($this, "thread:{$comment->id}", 'Because.');
+
+    Http::assertSentCount(1);
+    expect(feedbackStates($this))->toBe(['Why?' => 'answered'])->and(itemsForYak($this))->toBe([]);
+})->with([
+    'over a draft of Yak' => ['handled', 'ready', null, 'An old answer.'],
+    'over a draft of a fix that did not work' => ['held', 'ready', null, 'An old answer.'],
+    'after the same words' => ['handled', 'posted', 1, 'Because.'],
+]);
+
+it('takes a comment from Yak before it starts on it, and refuses while Yak works on it', function (): void {
+    Queue::fake();
+    $comment = saidOnLine('sam', 2, 'Rename it', FeedbackIntent::Request);
+    $key = "thread:{$comment->id}";
+    $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'running']);
+    $items = app(ReviewAddressItems::class);
+    $items->syncPlan($this->thread, $run, $items->openItems($this->thread));
+    $row = ReviewAddressItem::query()->sole();
+    $press = fn () => $this->actingAs($this->jane)->post(route('threads.feedback.reply', $this->thread), ['repo' => 'acme/app', 'number' => 214, 'key' => $key, 'body' => 'No, it stays.']);
+
+    $row->update(['status' => 'fixing']);
+    $press()->assertSessionHas('error', 'Yak works on this now. Reply when it is done.');
+    Queue::assertNotPushed(PostReviewReplyJob::class);
+    expect(ReviewAddressItem::query()->count())->toBe(1);
+
+    $row->update(['status' => 'queued']);
+    $press()->assertSessionMissing('error');
+    Queue::assertPushed(PostReviewReplyJob::class, 1);
+    expect($row->refresh())->status->toBe('skipped')->taken_off_by_user_id->toBe($this->jane->id)
+        ->and(PendingSteeringMessage::query()->sole()->text)->toBe("Jane Cooper answers {$key} themselves. Leave it as it is.");
 });
 
 it('keeps the text and offers to connect when the person has no GitHub account, and never posts as Yak', function (): void {
