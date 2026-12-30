@@ -50,7 +50,7 @@ class LinearIssueClient
     /** A ticket that another one names: enough to show it as Linear does, and to say who may see it. */
     private const RELATED_FIELDS = 'identifier title url team { key visibility } state { name type color }';
 
-    private const ISSUE_FIELDS = 'id identifier title url createdAt team { id } state { name type } assignee { name email }';
+    private const ISSUE_FIELDS = 'id identifier title url createdAt team { id key visibility } state { name type } assignee { name email }';
 
     /**
      * Find a ticket by UUID, identifier (ENG-42) or Linear issue link.
@@ -143,6 +143,30 @@ class LinearIssueClient
         return is_string($urlKey) && is_array($teamKeys)
             ? ['urlKey' => $urlKey, 'teamKeys' => array_values(array_filter($teamKeys, is_string(...)))]
             : throw new RuntimeException('Linear did not return its teams.');
+    }
+
+    /**
+     * The tickets a pull request belongs to: the ones Linear has the pull request attached to, then those its own text
+     * names. A name counts only with the key of a team, because UTF-8 looks like a ticket too.
+     *
+     * @param  list<string>  $named  what looks like a ticket in the text of the pull request
+     * @return list<string>
+     *
+     * @throws RuntimeException
+     */
+    public function ticketsOfPullRequestOrFail(string $url, array $named): array
+    {
+        $json = $this->post('query($url: String!) { attachmentsForURL(url: $url) { nodes { issue { identifier } } } teams(first: 250) { nodes { key } } }', ['url' => $url]);
+        $teamKeys = data_get($json, 'data.teams.nodes.*.key');
+
+        if (! is_array($teamKeys)) {
+            throw new RuntimeException('Linear could not be reached.');
+        }
+
+        return array_values(array_unique([
+            ...array_filter((array) data_get($json, 'data.attachmentsForURL.nodes.*.issue.identifier'), is_string(...)),
+            ...array_filter($named, fn (string $identifier): bool => in_array(Str::beforeLast($identifier, '-'), $teamKeys, true)),
+        ]));
     }
 
     /**
@@ -322,7 +346,7 @@ class LinearIssueClient
     {
         $related = self::RELATED_FIELDS;
         $json = $this->post(
-            "query(\$id: String!) { issue(id: \$id) { identifier title url description assignee { name email } parent { {$related} children(first: 50) { nodes { state { type } } } } children(first: 50) { nodes { {$related} } } relations(first: 20) { nodes { type relatedIssue { {$related} } } } inverseRelations(first: 20) { nodes { type issue { {$related} } } } comments(first: 50) { nodes { body createdAt user { name } botActor { name } } } } }",
+            "query(\$id: String!) { issue(id: \$id) { {$related} description priority estimate labels { nodes { name color } } assignee { name email } parent { {$related} children(first: 50) { nodes { state { type } } } } children(first: 50) { nodes { {$related} } } relations(first: 20) { nodes { type relatedIssue { {$related} } } } inverseRelations(first: 20) { nodes { type issue { {$related} } } } comments(first: 50) { nodes { body createdAt user { name } botActor { name } } } } }",
             ['id' => $identifier],
             self::LIST_TIMEOUT_SECONDS,
         );
@@ -362,8 +386,12 @@ class LinearIssueClient
             'description' => (string) ($issue['description'] ?? ''),
             'assigneeName' => $issue['assignee']['name'] ?? null,
             'assigneeEmail' => $issue['assignee']['email'] ?? null,
-            // shortcut: only the web container of the previous release reads this, remove it one release later.
-            'labels' => [],
+            'ticket' => [
+                ...self::relatedTicket($issue),
+                'priority' => (int) ($issue['priority'] ?? 0),
+                'estimate' => $issue['estimate'] ?? null,
+                'labels' => array_values(array_map(fn (array $label): array => ['name' => (string) $label['name'], 'color' => self::color($label['color'] ?? null)], $issue['labels']['nodes'] ?? [])),
+            ],
             'parent' => ($issue['parent'] ?? null) === null ? null : [
                 ...self::relatedTicket($issue['parent']),
                 'childCount' => count($siblings),
@@ -509,6 +537,18 @@ class LinearIssueClient
             'data.attachmentDelete',
             successPath: 'data.attachmentDelete.success',
         ) !== null;
+    }
+
+    /**
+     * Takes a pull request off a ticket. True also when Linear does not have it there any more.
+     */
+    public function detachPullRequest(string $url, string $issueId): bool
+    {
+        $attachments = $this->request('query($url: String!) { attachmentsForURL(url: $url) { nodes { id issue { id } } } }', ['url' => $url], 'data.attachmentsForURL.nodes');
+
+        return is_array($attachments) && collect($attachments)
+            ->filter(fn (array $attachment): bool => data_get($attachment, 'issue.id') === $issueId)
+            ->every(fn (array $attachment): bool => $this->removeAttachment($attachment['id']));
     }
 
     public function setState(string $issueId, string $stateId): bool

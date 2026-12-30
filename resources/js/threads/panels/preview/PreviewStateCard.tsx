@@ -53,10 +53,10 @@ function sandboxStep(state: ThreadPreviewState): { upcoming: string; current: st
     }
 }
 
-export function PreviewCard({ icon, title, subtitle, children, testId, isCompact = false }: { icon: ReactNode; title: string; subtitle?: string; children?: ReactNode; testId: string; isCompact?: boolean }) {
+export function PreviewCard({ icon, title, subtitle, children, testId, isCompact = false, isWide = false }: { icon: ReactNode; title: string; subtitle?: string; children?: ReactNode; testId: string; isCompact?: boolean; isWide?: boolean }) {
     return (
         <div className={cn('flex items-center justify-center', isCompact ? 'shrink-0 p-3' : 'min-h-0 flex-1 overflow-auto p-6')} data-testid={testId}>
-            <div className="flex w-full max-w-md flex-col gap-4 rounded-card border border-hair bg-panel p-5">
+            <div className={cn('flex w-full min-w-0 flex-col gap-4 rounded-card border border-hair bg-panel p-5', isWide ? 'max-w-2xl' : 'max-w-md')}>
                 <div className="flex items-start gap-3">
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-pill bg-panel-2 text-muted">{icon}</span>
                     <div className="min-w-0">
@@ -85,31 +85,37 @@ function LogTail({ lines, label }: { lines: string[]; label?: string }) {
     );
 }
 
-/** The command Yak runs and its newest output, scrolled to the latest line. */
-function DevServerOutput({ command, lines }: { command: string | null; lines: string[] }) {
+/**
+ * Output that grows, scrolled to its newest line. A person who scrolls up stays there until they go back to the end.
+ * `version` changes with every new line.
+ */
+export function DevServerOutput({ children, version, toolbar, label, className, testId = 'preview-log' }: { children: ReactNode; version: unknown; toolbar?: (isFollowing: boolean, follow: () => void) => ReactNode; label?: string; className?: string; testId?: string }) {
     const outputRef = useRef<HTMLPreElement>(null);
+    const [isFollowing, setIsFollowing] = useState(true);
 
     useEffect(() => {
         const output = outputRef.current;
 
-        if (output !== null) {
+        if (output !== null && isFollowing) {
             output.scrollTop = output.scrollHeight;
         }
-    }, [lines]);
-
-    if (command === null && lines.length === 0) {
-        return null;
-    }
+    }, [version, isFollowing]);
 
     return (
-        <pre
-            ref={outputRef}
-            className="mt-4 max-h-42 overflow-auto rounded-chip border border-hair bg-app px-2.5 py-2 font-mono text-[11.5px] leading-5 break-all whitespace-pre-wrap text-muted"
-            data-testid="preview-log"
-        >
-            {command !== null && <span className="text-body">{`$ ${command}\n`}</span>}
-            {lines.join('\n')}
-        </pre>
+        <>
+            {toolbar?.(isFollowing, () => setIsFollowing(true))}
+            <pre
+                ref={outputRef}
+                tabIndex={0}
+                role={label === undefined ? undefined : 'region'}
+                aria-label={label}
+                onScroll={({ currentTarget }) => setIsFollowing(currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight < 24)}
+                className={cn('mt-4 max-h-42 overflow-auto rounded-chip border border-hair bg-app px-2.5 py-2 font-mono text-[11.5px] leading-5 break-all whitespace-pre-wrap text-muted', className)}
+                data-testid={testId}
+            >
+                {children}
+            </pre>
+        </>
     );
 }
 
@@ -168,7 +174,12 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
                     testId="preview-state-waking"
                     stepsTestId="preview-progress"
                 >
-                    {state === 'starting_dev_server' && <DevServerOutput command={preview.coldStartCommand} lines={log} />}
+                    {state === 'starting_dev_server' && (preview.coldStartCommand !== null || log.length > 0) && (
+                        <DevServerOutput version={log}>
+                            {preview.coldStartCommand !== null && <span className="text-body">{`$ ${preview.coldStartCommand}\n`}</span>}
+                            {log.join('\n')}
+                        </DevServerOutput>
+                    )}
                     {extra !== undefined && <div className="mt-4 border-t border-hair pt-4">{extra}</div>}
                 </SandboxWait>
             );

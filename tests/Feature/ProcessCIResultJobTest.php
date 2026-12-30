@@ -701,7 +701,7 @@ test('second failure marks task as failed', function () {
         ->and($task->completed_at)->not->toBeNull()
         ->and($task->error_log)->toBe('Tests still failing after retry')
         ->and($task->stop_kind)->toBe(StopKind::YakStopped)
-        ->and($task->stop_summary)->toBe("Yak's change still fails the automated checks after 3 tries.");
+        ->and($task->stop_summary)->toBe("Yak's change still fails CI after 3 tries.");
 });
 
 test('the still-failing message counts only the tries since the last dashboard retry', function () {
@@ -718,7 +718,7 @@ test('the still-failing message counts only the tries since the last dashboard r
 
     (new ProcessCIResultJob($task, false, "## Tests (https://github.com/org/my-repo/runs/1)\n\nlog"))->handle();
 
-    expect($task->refresh()->stop_summary)->toBe("Yak's change still fails the automated checks after 3 tries (failing: Tests).");
+    expect($task->refresh()->stop_summary)->toBe("Yak's change still fails CI after 3 tries (failing: Tests).");
 });
 
 test('failedCheckNames lists the check names from the headings', function () {
@@ -783,7 +783,7 @@ test('second failure posts failure summary to source', function () {
 
     Http::assertSent(function ($request) {
         return str_contains($request->url(), 'slack.com/api/chat.postMessage')
-            && str_contains($request['text'], 'still fails the automated checks after 3 tries');
+            && str_contains($request['text'], 'still fails CI after 3 tries');
     });
 });
 
@@ -1250,7 +1250,7 @@ test('a final CI failure followed by a job exception reports one error', functio
 
     Queue::assertPushed(SendNotificationJob::class, 1);
     Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $notification): bool => $notification->type === NotificationType::Error
-        && str_contains($notification->message, 'still fails the automated checks'));
+        && str_contains($notification->message, 'still fails CI'));
 });
 
 test('the green path reports the PR through SendNotificationJob for every source', function () {

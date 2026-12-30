@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Threads\LinearTicketController::pick
-* @see app/Http/Controllers/Threads/LinearTicketController.php:37
+* @see app/Http/Controllers/Threads/LinearTicketController.php:57
 * @route '/threads/new/linear-people'
 */
 export const pick = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -16,7 +16,7 @@ pick.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\LinearTicketController::pick
-* @see app/Http/Controllers/Threads/LinearTicketController.php:37
+* @see app/Http/Controllers/Threads/LinearTicketController.php:57
 * @route '/threads/new/linear-people'
 */
 pick.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ pick.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Threads\LinearTicketController::pick
-* @see app/Http/Controllers/Threads/LinearTicketController.php:37
+* @see app/Http/Controllers/Threads/LinearTicketController.php:57
 * @route '/threads/new/linear-people'
 */
 pick.put = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({

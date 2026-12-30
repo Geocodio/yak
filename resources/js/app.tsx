@@ -16,6 +16,7 @@ import { initSentry } from '@/lib/sentry';
 import { installTabSleep } from '@/lib/tabSleep';
 import { registerServiceWorker } from '@/pwa/registerServiceWorker';
 import { noteNewVersion, takeReloadedForVersion } from '@/lib/useNewVersion';
+import { noteYakUpdating } from '@/lib/yakUpdating';
 import { isPanelFrameUrl } from '@/threads/dock/panelFrame';
 import { installPaneWindow } from '@/threads/window/installPaneWindow';
 import { startLook } from '@/look/lookStore';
@@ -33,6 +34,14 @@ router.on('httpException', (event) => {
     // An error answer that is a Yak page of its own, such as a private thread, is shown as that page.
     if (event.detail.response.headers['x-inertia'] !== undefined) {
         return;
+    }
+
+    // Caddy says that the deploy replaces Yak right now: one card tells it, not an error for every request.
+    if (event.detail.response.headers['x-yak-updating'] !== undefined) {
+        noteYakUpdating();
+        failOpening();
+
+        return false;
     }
 
     if (status === 419 && !isEmbedActive()) {

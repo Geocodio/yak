@@ -47,7 +47,7 @@ const COLUMNS = [
     { key: 'default', label: 'Default' },
     { key: 'tasks_total', label: 'Tasks (total)' },
     { key: 'tasks_7d', label: 'Tasks (7d)' },
-    { key: 'review', label: 'PR review' },
+    { key: 'review', label: 'Yak checks' },
     { key: 'approval', label: 'Auto-approval' },
 ];
 
@@ -148,6 +148,7 @@ export default function Index({ repositories, arrangement }: Props) {
                                                 <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 md:flex-nowrap md:whitespace-nowrap">
                                                     <span className="font-medium text-accent">{repo.slug}</span>
                                                     {repo.isPublic && !repo.isVisibilityUnknown && <PublicRepoBadge />}
+                                                    {repo.needsDatasetApproval && <Badge tone="warn">Dataset needs approval</Badge>}
                                                 </span>
                                                 {repo.name !== repo.slug && <span className="block text-[11px] text-muted">{repo.name}</span>}
                                             </StackedTd>
@@ -208,7 +209,7 @@ export default function Index({ repositories, arrangement }: Props) {
                                                 </StackedTd>
                                             )}
                                             {isShown('review') && (
-                                                <StackedTd label="PR review">
+                                                <StackedTd label="Yak checks">
                                                     {repo.prReviewEnabled ? (
                                                         <div className="flex flex-col gap-0.5">
                                                             <Badge tone="ok" className="w-fit">

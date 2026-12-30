@@ -9,13 +9,11 @@ use App\Models\Thread;
 use App\Models\ThreadEvent;
 use App\Models\User;
 use App\Models\YakTask;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
     Storage::fake('artifacts');
-    Cache::flush();
     $this->withoutVite();
     $this->thread = Thread::factory()->create();
 });
@@ -50,7 +48,7 @@ function researchReportFor(Thread $thread): ?array
     return ThreadResearchReportData::for($thread, ThreadMilestonesData::for($thread));
 }
 
-it('reads the card from the house template', function () {
+it('reads the card from the house template and gives it to the thread page', function () {
     [$task, , $run, $lastSequence] = researchReport($this->thread, reportHtml());
 
     $report = researchReportFor($this->thread);
@@ -64,6 +62,10 @@ it('reads the card from the house template', function () {
         'afterSequence' => $lastSequence,
     ])->and($report['url'])->toBe(route('artifacts.viewer', ['task' => $task, 'filename' => 'research.html']))
         ->and($report['writtenAt'])->toBeString();
+
+    $this->actingAs(User::factory()->create())->get("/threads/{$this->thread->public_id}")->assertInertia(fn (Assert $page) => $page
+        ->where('researchReport.title', 'Which HTTP client retries idempotent requests')
+        ->has('researchReport.figures', 3));
 });
 
 it('trims a long summary on a word boundary', function () {
@@ -111,12 +113,4 @@ it('has no report for a thread without one', function () {
     YakTask::factory()->success()->create(['thread_id' => $this->thread->id, 'mode' => TaskMode::Research]);
 
     expect(researchReportFor($this->thread))->toBeNull();
-});
-
-it('gives the thread page its research report', function () {
-    researchReport($this->thread, reportHtml());
-
-    $this->actingAs(User::factory()->create())->get("/threads/{$this->thread->public_id}")->assertInertia(fn (Assert $page) => $page
-        ->where('researchReport.title', 'Which HTTP client retries idempotent requests')
-        ->has('researchReport.figures', 3));
 });

@@ -86,7 +86,7 @@ test('lists all servers, with one chart per measure, and counts the PR reviews o
     await yak.open('system/servers');
 
     await expect(page.getByTestId('server-local')).toContainText('3 of 10 sandboxes awake');
-    await expect(page.getByTestId('server-runner-1')).toContainText('No PR reviews running');
+    await expect(page.getByTestId('server-runner-1')).toContainText('No Yak checks running');
     await expect(page.getByTestId('server-runner-1')).not.toContainText('awake');
     await expect(page.getByTestId('awake-sandboxes')).toBeVisible();
     await expect.poll(asked).toEqual(['servers-awake', 'servers-cpu', 'servers-disk', 'servers-memory', 'servers-network-in', 'servers-network-out']);

@@ -4,8 +4,8 @@ import { accountNote } from './accountNote.ts';
 
 const account = { name: 'Team token', kind: 'setup_token', isYours: false, ownerName: null, isShared: false };
 
-test('a thread with one person keeps the setup token note', () => {
-    assert.equal(accountNote({ ...account, ownerName: 'Priya Nair' }), 'Setup token. Fixed for this thread.');
+test('a thread with one person needs no note', () => {
+    assert.equal(accountNote({ ...account, ownerName: 'Priya Nair' }), null);
 });
 
 test('a shared thread on your own account says so', () => {

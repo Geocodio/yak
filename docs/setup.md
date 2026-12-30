@@ -174,7 +174,7 @@ These settings have no default and need a value if you use the feature:
 
 - Admins of the shared Yak Claude accounts: `YAK_SYSTEM_ACCOUNT_ADMIN_IDS`, a comma-separated list of user ids. Optional: the first person to sign in is made an admin without it, and setting it turns that off. See [First sign-in](#first-sign-in).
 - Push notifications: `VAPID_SUBJECT` (for example `mailto:ops@example.com`), `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`. Generate the key pair once after the first deploy with `docker exec -u www-data yak php artisan webpush:vapid --show`, then add all three. See [Notifications](notifications.md).
-- Datasets: logins that a repository's data command needs, as `YAK_DATASET_SECRET_<NAME>` variables (Ansible: `yak_dataset_secrets`), and the `YAK_DATASETS_S3_*` variables for the S3 form. See [Datasets](operations.md#datasets).
+- Datasets: logins that a repository's data command needs go into **Settings > Dataset logins** after the install, not into the vault. The vault can hold the `YAK_DATASETS_S3_*` variables for the S3 form. See [Logins](datasets.md#logins) and [S3 form](operations.md#s3-form).
 
 #### Agent Environment Variables
 
@@ -475,7 +475,7 @@ See [Repositories](repositories.md#re-running-setup).
 
 ## Add a sandbox server
 
-An additional server, called a runner, only runs sandboxes. The app, the database and every secret of the app stay on the main server. Yak runs PR reviews there. Every other sandbox stays on the main server. A runner does get what a review needs: the code, the values you give to sandboxes, and GitHub tokens that only read and end after an hour. For a private repository those tokens reach every repository of the installation that is not public. A review also takes its answer from the runner, and that answer can approve a pull request where you allow it. So use only a machine that you control.
+An additional server, called a runner, only runs sandboxes. The app, the database and every secret of the app stay on the main server. Yak runs PR checks there. Every other sandbox stays on the main server. A runner does get what a check needs: the code, the values you give to sandboxes, and GitHub tokens that only read and end after an hour. For a private repository those tokens reach every repository of the installation that is not public. A check also takes its answer from the runner, and that answer can approve a pull request where you allow it. So use only a machine that you control.
 
 ### What it needs
 
@@ -547,7 +547,7 @@ A runner that fails is left out of the rest of the run; the main server and the 
   incus network delete yak-sandbox
   ```
 
-- Remove: delete the runner from the inventory and its password from the vault, then run the full playbook. The main server stops trusting it and closes its ports to it. The runner itself is not cleaned up. It still holds copies of the templates of your repositories, private ones included, with their checked-out code, so wipe it before you give it up or use it for something else. The copies also hold the values of `agent_extra_env`, the MCP config and the Docker registry login, so replace those tokens if you do not trust the machine any more. The GitHub tokens of its last reviews end by themselves within an hour.
+- Remove: delete the runner from the inventory and its password from the vault, then run the full playbook. The main server stops trusting it and closes its ports to it. The runner itself is not cleaned up. It still holds copies of the templates of your repositories, private ones included, with their checked-out code, so wipe it before you give it up or use it for something else. The copies also hold the values of `agent_extra_env`, the MCP config and the Docker registry login, so replace those tokens if you do not trust the machine any more. The GitHub tokens of its last checks end by themselves within an hour.
 - Then delete the keys that the removed runner left in Redis. This is good practice, and a must if the runner filled Redis: its keys stay and Redis keeps refusing writes. On the main server, with the name of the runner in the last line:
 
   ```bash

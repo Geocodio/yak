@@ -59,7 +59,7 @@ enable.post = (args: { repository: string | { slug: string } } | [repository: st
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryDatasetController::disable
-* @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:50
+* @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:49
 * @route '/repos/{repository}/dataset/disable'
 */
 export const disable = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -74,7 +74,7 @@ disable.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryDatasetController::disable
-* @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:50
+* @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:49
 * @route '/repos/{repository}/dataset/disable'
 */
 disable.url = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions) => {
@@ -107,7 +107,7 @@ disable.url = (args: { repository: string | { slug: string } } | [repository: st
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryDatasetController::disable
-* @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:50
+* @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:49
 * @route '/repos/{repository}/dataset/disable'
 */
 disable.post = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({

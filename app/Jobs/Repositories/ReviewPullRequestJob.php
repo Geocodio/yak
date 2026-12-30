@@ -46,20 +46,20 @@ class ReviewPullRequestJob extends RepositoryActionJob
             && ! YakPullRequests::isYaks($repository->github_full_name, $number, (string) ($pullRequest['user']['login'] ?? ''));
 
         if (! $isReviewable) {
-            throw new RepositoryActionRefused("Pull request #{$number} is not open for review.");
+            throw new RepositoryActionRefused("Pull request #{$number} is not open for a check.");
         }
 
         $enqueuePrReview = app(EnqueuePrReview::class);
         $skipReason = $enqueuePrReview->skipReason($repository, $pullRequest);
 
         if ($skipReason !== null) {
-            throw new RepositoryActionRefused("Yak will not review pull request #{$number}: {$skipReason}.");
+            throw new RepositoryActionRefused("Yak will not check pull request #{$number}: {$skipReason}.");
         }
 
         if ($enqueuePrReview->dispatch($repository, $pullRequest, 'full') === null) {
-            throw new RepositoryActionRefused("A review of pull request #{$number} is already queued for this commit.");
+            throw new RepositoryActionRefused("A check of pull request #{$number} is already queued for this commit.");
         }
 
-        return ['number' => $number, 'message' => "Review of pull request #{$number} requested."];
+        return ['number' => $number, 'message' => "Check of pull request #{$number} requested."];
     }
 }

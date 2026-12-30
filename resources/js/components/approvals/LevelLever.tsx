@@ -5,7 +5,7 @@ import { LEVELS, NO_GO, levelColor } from './levels';
 /** Screen-reader summary of what the selected level does with this row's kind of change. */
 function verdict(n: ApprovalLevel, draftLevel: ApprovalLevel, isArmed: boolean): { text: string; approves: boolean } {
     if (n === 1) {
-        return { text: 'Yak always reviews', approves: false };
+        return { text: 'Yak always checks', approves: false };
     }
 
     if (n <= draftLevel) {

@@ -5,6 +5,7 @@ namespace App\Services\ClaudeAccounts;
 use App\Enums\UsageWindow;
 use App\Models\ClaudeAccountUsageSample;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Collection;
 
 /**
@@ -75,6 +76,42 @@ class UsageHistory
             'windows' => $this->windows($fiveHour, $sevenDay, $now),
             'weeklySeries' => $this->series($sevenDay),
         ];
+    }
+
+    /**
+     * The 5-hour and weekly meter of each account now, for a page that shows no history. Reads only the latest sample of
+     * each window, which is all that `current` is made of.
+     *
+     * @param  list<int>  $accountIds
+     * @return array<int, array{fiveHour: ?Meter, weekly: ?Meter}>
+     */
+    public function currentMeters(array $accountIds): array
+    {
+        $now = CarbonImmutable::now();
+        $latest = ClaudeAccountUsageSample::query()
+            ->select('claude_account_id', 'window')
+            ->selectRaw('max(bucket_at) as latest_bucket_at')
+            ->whereIn('claude_account_id', $accountIds)
+            ->groupBy('claude_account_id', 'window');
+
+        $samples = ClaudeAccountUsageSample::query()
+            ->select('claude_account_usage_samples.*')
+            ->joinSub($latest, 'latest', fn (JoinClause $join) => $join
+                ->on('latest.claude_account_id', '=', 'claude_account_usage_samples.claude_account_id')
+                ->on('latest.window', '=', 'claude_account_usage_samples.window')
+                ->on('latest.latest_bucket_at', '=', 'claude_account_usage_samples.bucket_at'))
+            ->where('recorded_at', '>=', $now->subDays(self::HISTORY_DAYS + 7))
+            ->get()
+            ->groupBy('claude_account_id');
+
+        $meters = [];
+
+        foreach ($accountIds as $accountId) {
+            $current = $this->for($samples->get($accountId, collect()), $now)['current'];
+            $meters[$accountId] = ['fiveHour' => $current['fiveHour'], 'weekly' => $current['sevenDay']];
+        }
+
+        return $meters;
     }
 
     /**

@@ -20,6 +20,9 @@ use Illuminate\Support\Facades\Log;
 
 class AppService
 {
+    /** GitHub gives no more files than this of a comparison, and does not say that it left some out. */
+    public const int MAX_COMPARED_FILES = 300;
+
     /** Enough lines of a job log to hold every failed test of a run. */
     public const int FULL_LOG_LINES = 5000;
 
@@ -1367,6 +1370,11 @@ class AppService
      */
     public function getFileContents(int $installationId, string $repoSlug, string $path, string $ref): ?string
     {
+        // A `..` would leave this repository: the HTTP client resolves it before it asks GitHub.
+        if (array_intersect(['.', '..'], explode('/', $path)) !== []) {
+            return null;
+        }
+
         $encodedPath = implode('/', array_map('rawurlencode', explode('/', $path)));
 
         $response = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
@@ -1563,7 +1571,7 @@ class AppService
      */
     private function isReviewCheck(array $run): bool
     {
-        if (($run['name'] ?? null) !== ReviewWording::CHECK_NAME) {
+        if (! ReviewWording::isCheckName($run['name'] ?? null)) {
             return false;
         }
 
@@ -2296,7 +2304,7 @@ GRAPHQL;
                 'deletions' => (int) ($file['deletions'] ?? 0),
                 'patch' => isset($file['patch']) ? (string) $file['patch'] : null,
             ], $files),
-            'isTruncated' => count($files) >= 300 || (int) ($comparison['ahead_by'] ?? 0) > count((array) ($comparison['commits'] ?? [])),
+            'isTruncated' => count($files) >= self::MAX_COMPARED_FILES || (int) ($comparison['ahead_by'] ?? 0) > count((array) ($comparison['commits'] ?? [])),
         ];
     }
 

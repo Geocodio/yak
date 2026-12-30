@@ -98,7 +98,7 @@ test('rerun enqueues a review task', function () {
     $this->post(route('pr-reviews.for-pr.rerun', ['repoSlug' => 'acme/api', 'prNumber' => 50]))
         ->assertRedirect(route('pr-reviews.for-pr', ['repoSlug' => 'acme/api', 'prNumber' => 50]));
 
-    expect(ActionRun::where('kind', 'rerun-review:50')->value('result'))->toBe(['number' => 50, 'message' => 'Re-running review for this PR.']);
+    expect(ActionRun::where('kind', 'rerun-review:50')->value('result'))->toBe(['number' => 50, 'message' => 'Re-running check for this PR.']);
 
     expect(YakTask::where('mode', TaskMode::Review)->count())->toBe(1);
 });
@@ -132,7 +132,7 @@ test('rerun tells the person that a pull request from a fork is not reviewed', f
 
     $this->post(route('pr-reviews.for-pr.rerun', ['repoSlug' => 'acme/api', 'prNumber' => 50]));
 
-    expect(ActionRun::where('kind', 'rerun-review:50')->value('message'))->toBe('Yak will not review this pull request: pull requests from forks are not reviewed.');
+    expect(ActionRun::where('kind', 'rerun-review:50')->value('message'))->toBe('Yak will not check this pull request: pull requests from forks are not checked.');
 
     expect(YakTask::where('mode', TaskMode::Review)->count())->toBe(0);
 });

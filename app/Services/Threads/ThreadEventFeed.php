@@ -5,6 +5,7 @@ namespace App\Services\Threads;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Throwable;
 
 /**
@@ -16,12 +17,13 @@ class ThreadEventFeed
     public function __construct(private readonly ThreadEventWindow $window, private readonly ThreadEventProjector $projector, private readonly ActionVia $actionVia) {}
 
     /**
+     * @param  ?int  $before  leaves out this event and every later one, so a client can load a long history in parts side by side
      * @return array{events: list<array{sequence: int, type: string, data: array<string, mixed>|object, createdAt: string}>, latestSequence: int, source: 'window'|'database'}
      */
-    public function since(Thread $thread, int $after, int $limit, ?User $viewer = null): array
+    public function since(Thread $thread, int $after, int $limit, ?User $viewer = null, ?int $before = null): array
     {
         try {
-            $window = $this->window->since($thread->id, $after, $limit);
+            $window = $this->window->since($thread->id, $after, $limit, $before);
         } catch (Throwable $exception) {
             report($exception);
             $window = null;
@@ -39,6 +41,7 @@ class ThreadEventFeed
             $events = array_values(ThreadEvent::query()
                 ->where('thread_id', $thread->id)
                 ->where('sequence', '>', $after)
+                ->when($before !== null, fn (Builder $events) => $events->where('sequence', '<', $before))
                 ->orderBy('sequence')
                 ->limit($limit)
                 ->get()

@@ -32,9 +32,9 @@ export function checksBadge(row: Pick<PullRequestRow, 'ci' | 'hasUnansweredCheck
     return CHECKS_BADGE[row.ci.status] ?? { label: row.ci.status, tone: 'neutral' };
 }
 
-/** "2 of 3 checks", or null when no check is known. */
+/** "2 of 3 CI jobs", or null when no check is known. */
 export function checksLabel(passedChecks: number, totalChecks: number): string | null {
-    return totalChecks === 0 ? null : `${passedChecks} of ${totalChecks} checks`;
+    return totalChecks === 0 ? null : `${passedChecks} of ${totalChecks} CI jobs`;
 }
 
 export function durationLabel(seconds: number | null): string {

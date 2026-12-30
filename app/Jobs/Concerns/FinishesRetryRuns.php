@@ -170,7 +170,7 @@ trait FinishesRetryRuns
     {
         // A failure the default branch shares is not this branch's to fix, and a rerun would fail the same way.
         if (app(DefaultBranchCi::class)->failingChecksAlsoFailOnDefaultBranch($this->task, $repository)) {
-            $this->finishWithoutChanges($result, 'No new changes and every failing check also fails on the default branch -- finished without a CI rerun');
+            $this->finishWithoutChanges($result, 'No new changes and all failing CI also fails on the default branch -- finished without a CI rerun');
 
             return;
         }

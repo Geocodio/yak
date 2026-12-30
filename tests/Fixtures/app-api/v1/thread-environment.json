@@ -1,14 +1,18 @@
 {
     "account": {
+        "color": "violet",
+        "icon": "briefcase",
         "isShared": false,
         "isYours": false,
         "kind": "setup_token",
         "name": "Priya's account",
         "ownerName": null
     },
+    "accountOptions": [],
     "branch": "yak/move-search",
     "deployment": null,
     "effort": null,
+    "finishingAccount": null,
     "model": "opus",
     "notUploadedDirectories": [],
     "pullRequest": {

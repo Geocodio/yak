@@ -623,6 +623,28 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Running copies for reviewers
+    |--------------------------------------------------------------------------
+    |
+    | Each person who reviews a pull request gets their own copy of the app. The
+    | copies have their own places next to the previews and the thread sandboxes.
+    |
+    */
+
+    'review_app' => [
+        'running_cap' => (int) env('YAK_REVIEW_APP_RUNNING_CAP', 6),
+        'per_person_cap' => (int) env('YAK_REVIEW_APP_PER_PERSON_CAP', 2),
+        'idle_minutes' => (int) env('YAK_REVIEW_APP_IDLE_MINUTES', 15),
+        // A copy that nobody opened for this long can give its place to another person.
+        'grace_minutes' => (int) env('YAK_REVIEW_APP_GRACE_MINUTES', 3),
+        'remove_hours' => (int) env('YAK_REVIEW_APP_REMOVE_HOURS', 24),
+        'memory_mb' => (int) env('YAK_REVIEW_APP_MEMORY_MB', 4096),
+        'web_workers' => (int) env('YAK_REVIEW_APP_WEB_WORKERS', 2),
+        'case_timeout_seconds' => (int) env('YAK_REVIEW_APP_CASE_TIMEOUT_SECONDS', 180),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Follow-Up Configuration
     |--------------------------------------------------------------------------
     */

@@ -96,7 +96,7 @@ export function OpenPullRequests({ repository, data, repositoryHolds, level }: {
                     <div className="flex flex-wrap gap-2 text-[13px] font-semibold">
                         <span className="rounded-full border border-hair bg-ok-soft px-2.5 py-1 text-ok">{count('approve')} would be approved</span>
                         <span className="rounded-full border border-hair bg-panel-2 px-2.5 py-1 text-muted">{count('human')} go to a human</span>
-                        <span className="rounded-full border border-hair bg-warn-soft px-2.5 py-1 text-warn">{count('waiting') + count('reviewing')} waiting for Yak's review</span>
+                        <span className="rounded-full border border-hair bg-warn-soft px-2.5 py-1 text-warn">{count('waiting') + count('reviewing')} waiting for Yak's check</span>
                     </div>
                     <div className="md:overflow-x-auto rounded-control border border-hair">
                         <StackedTable className="w-full">
@@ -114,7 +114,7 @@ export function OpenPullRequests({ repository, data, repositoryHolds, level }: {
                                             <a href={row.url} target="_blank" rel="noopener noreferrer" className="font-semibold hover:text-accent-text hover:underline">#{row.number}</a> {row.title}
                                             <div className="text-[12px] text-muted">
                                                 {row.author} · <span className="font-mono">{row.headSha.slice(0, 7)}</span>
-                                                {row.yakReviewUrl && <> · <a href={row.yakReviewUrl} className="hover:text-accent-text hover:underline">Yak's review</a></>}
+                                                {row.yakReviewUrl && <> · <a href={row.yakReviewUrl} className="hover:text-accent-text hover:underline">Yak's findings</a></>}
                                             </div>
                                         </StackedTd>
                                         <StackedTd label="Result" className="md:min-w-[150px] md:whitespace-nowrap">
@@ -135,7 +135,7 @@ export function OpenPullRequests({ repository, data, repositoryHolds, level }: {
                                             )}
                                             {outcome.kind === 'waiting' && (
                                                 <div className="mt-1.5">
-                                                    <Button data-testid={`open-pr-review-${row.number}`} onClick={() => requestReview(row)}>Review now</Button>
+                                                    <Button data-testid={`open-pr-review-${row.number}`} onClick={() => requestReview(row)}>Check now</Button>
                                                 </div>
                                             )}
                                         </StackedTd>

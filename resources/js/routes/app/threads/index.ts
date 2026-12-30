@@ -299,7 +299,7 @@ show.head = (args: { thread: string | { public_id: string } } | [thread: string 
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadSeenController::__invoke
-* @see app/Http/Controllers/Api/App/Threads/ThreadSeenController.php:14
+* @see app/Http/Controllers/Api/App/Threads/ThreadSeenController.php:15
 * @route '/api/app/v1/threads/{thread}/seen'
 */
 export const seen = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -314,7 +314,7 @@ seen.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadSeenController::__invoke
-* @see app/Http/Controllers/Api/App/Threads/ThreadSeenController.php:14
+* @see app/Http/Controllers/Api/App/Threads/ThreadSeenController.php:15
 * @route '/api/app/v1/threads/{thread}/seen'
 */
 seen.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -347,7 +347,7 @@ seen.url = (args: { thread: string | { public_id: string } } | [thread: string |
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\ThreadSeenController::__invoke
-* @see app/Http/Controllers/Api/App/Threads/ThreadSeenController.php:14
+* @see app/Http/Controllers/Api/App/Threads/ThreadSeenController.php:15
 * @route '/api/app/v1/threads/{thread}/seen'
 */
 seen.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({

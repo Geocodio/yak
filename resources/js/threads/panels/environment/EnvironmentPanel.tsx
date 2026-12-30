@@ -1,6 +1,7 @@
 import { Skeleton } from '@geocodio/console-ui';
 import { usePage } from '@inertiajs/react';
 import { useEffect, useRef } from 'react';
+import { RUN_KIND, useThreadRun } from '@/components/threads/actions/threadActionRuns';
 import { AllowedGroup } from '@/components/threads/holds/AllowedInThread';
 import type { PanelProps } from '@/threads/panels';
 import { SharedFilesGroup } from '../shared-files/SharedFilesGroup';
@@ -10,6 +11,7 @@ import { LinksGroup } from './LinksGroup';
 import { OverviewGroup } from './OverviewRow';
 import { PeopleGroup } from './PeopleGroup';
 import { ReviewsGroup } from './ReviewsGroup';
+import { RunsOnGroup } from './RunsOnGroup';
 import { SourceGroup } from './SourceGroup';
 import { StatusGroup } from './StatusGroup';
 import { useThreadEnvironment } from './useThreadEnvironment';
@@ -35,16 +37,17 @@ export function EnvironmentPanel(props: PanelProps) {
         return () => window.clearInterval(timer);
     }, [isWaiting, reload]);
 
-    // These props are live and the environment is not, so a change of either fetches it again. Inertia keeps an equal prop the same object.
+    // These props are live and the environment is not, so a change of one fetches it again. Inertia keeps an equal prop the same object.
     const { pullRequest } = usePage<{ pullRequest?: unknown }>().props;
-    const shown = useRef({ thread, pullRequest });
+    const accountRun = useThreadRun(RUN_KIND.switchAccount);
+    const shown = useRef({ thread, pullRequest, accountRun });
 
     useEffect(() => {
-        if (shown.current.thread !== thread || shown.current.pullRequest !== pullRequest) {
-            shown.current = { thread, pullRequest };
+        if (shown.current.thread !== thread || shown.current.pullRequest !== pullRequest || shown.current.accountRun !== accountRun) {
+            shown.current = { thread, pullRequest, accountRun };
             reload();
         }
-    }, [thread, pullRequest, reload]);
+    }, [thread, pullRequest, accountRun, reload]);
 
     if (environment === null) {
         return (
@@ -78,6 +81,7 @@ export function EnvironmentPanel(props: PanelProps) {
             {!isWithoutRepository(props.thread) && <LinksGroup {...props} environment={environment} onChanged={reload} />}
             <ReviewsGroup thread={thread} reviews={props.reviews} />
             <SourceGroup {...props} environment={environment} />
+            <RunsOnGroup {...props} environment={environment} />
             <VideoGroup {...props} />
             {thread.hasRepository && <SharedFilesGroup {...props} />}
             <PeopleGroup {...props} />

@@ -60,7 +60,7 @@ export function FailedChecks({ view, testId }: { view: ReviewView; testId: strin
     const { shown, more } = failedChecks({ blockers: status.blockers.filter((blocker) => !covered.includes(blocker)) });
 
     if (isOneFix && fixes[0].state === 'merged') {
-        return <p className="m-0 text-[12.5px] leading-[18px] text-muted" data-testid={testId}>{fixes[0].number === null ? 'The fix' : `#${fixes[0].number}`} merged, so the checks run again with the fix</p>;
+        return <p className="m-0 text-[12.5px] leading-[18px] text-muted" data-testid={testId}>{fixes[0].number === null ? 'The fix' : `#${fixes[0].number}`} merged, so CI runs again with the fix</p>;
     }
 
     const links = more === 0 ? shown : [...shown, { name: `${more} more`, url: `${view.review.pullRequest.url}/checks` }];
@@ -86,7 +86,7 @@ export function ReviewStatusChip({ status, testId, className }: { status: Review
     return (
         <span className={cn('inline-flex h-[22px] items-center gap-1.5 rounded-pill px-2 text-[12px] lg:@max-[62rem]:px-1 font-medium whitespace-nowrap', STATUS_SURFACE[status.tone], status.key === 'merged' ? 'text-merged' : STATUS_TEXT[status.tone], className)} title={statusWords(status).title} data-testid={testId} data-tone={status.tone}>
             <StatusIcon status={status} size={13} />
-            <span className={status.tone === 'idle' ? 'lg:@max-[70rem]:sr-only' : 'lg:@max-[62rem]:sr-only'}>{chipText(status)}</span>
+            <span className={status.tone === 'idle' ? 'lg:@max-[70rem]:sr-only' : 'lg:@max-[62rem]:sr-only'}>{/* The header has no room for the whole title: a longer one puts its names on a second row. */ status.key === 'reviewing' ? 'Checking' : chipText(status)}</span>
             {status.tone === 'work' && status.hasOpenQuestion && <span role="img" aria-label="A question is open" className="size-2 rounded-pill bg-accent" />}
         </span>
     );
@@ -189,7 +189,7 @@ export function StatusButton({ threadId, view, isPrimary, onSelect, onRefusal, t
                         router.post(reviewOnceRoute.url([threadId, pullRequest.number]), { repo: pullRequest.repo }, { preserveScroll: true, onFinish: () => setIsPosting(false) });
                     }}
                 >
-                    Review now
+                    Check now
                 </Button>
             );
         case 'merge': {
@@ -198,7 +198,7 @@ export function StatusButton({ threadId, view, isPrimary, onSelect, onRefusal, t
             const shape = cn('inline-flex h-8 cursor-pointer items-center justify-center rounded-control border px-3 text-[13px] font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent', style, className);
 
             return menuId === null ? (
-                <a href={view.review.pullRequest.url} target="_blank" rel="noreferrer" className={shape} data-testid={testId} aria-label={mergeLabel === undefined ? undefined : 'Merge on GitHub'}>{mergeLabel ?? 'Merge on GitHub'}</a>
+                <a href={view.review.pullRequest.url} target="_blank" rel="noreferrer" className={shape} data-testid={testId} title={mergeLabel === undefined ? undefined : 'Merge on GitHub'} aria-label={mergeLabel === undefined ? undefined : 'Merge on GitHub'}>{mergeLabel ?? 'Merge on GitHub'}</a>
             ) : (
                 <button type="button" onClick={() => flow.setOpenMenu(menuId)} className={shape} data-testid={testId}>Merge</button>
             );

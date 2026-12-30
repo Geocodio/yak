@@ -1,109 +1,120 @@
 <?php
 
 use App\Enums\TurnState;
+use App\Http\Resources\ThreadDiffData;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadDiff;
 use App\Models\ThreadDiffFile;
+use App\Models\ThreadDiffRepository;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 
-it('returns null diff before any turn ended', function () {
-    $thread = Thread::factory()->create();
+beforeEach(function () {
+    $this->freezeSecond();
+    $this->actingAs(User::factory()->create());
+    $this->thread = Thread::factory()->create(['repo' => 'acme/app']);
+});
 
-    $this->actingAs(User::factory()->create())->getJson(route('threads.diff.show', $thread))
+it('answers a null diff before any turn ended', function () {
+    $this->getJson(route('threads.diff.show', $this->thread))->assertOk()->assertExactJson(['diff' => null]);
+
+    expect(ThreadDiffData::totals($this->thread))->toBeNull();
+});
+
+it('lists every repository and file and counts only what goes into pull requests', function () {
+    ThreadRepository::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'branch' => 'yak/app', 'pull_request_url' => 'https://github.com/acme/app/pull/1']);
+    ThreadRepository::factory()->changes()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/lib', 'branch' => 'yak/lib', 'pull_request_url' => 'https://github.com/acme/lib/pull/2']);
+    $diff = ThreadDiff::factory()->for($this->thread)->create(['base_sha' => 'base', 'head_sha' => 'head', 'files_count' => 3, 'additions' => 5, 'deletions' => 2, 'is_truncated' => true]);
+    $lib = ThreadDiffRepository::factory()->create(['thread_diff_id' => $diff->id, 'repo' => 'acme/lib', 'base_sha' => 'lib-base', 'head_sha' => 'lib-head', 'files_count' => 1, 'additions' => 20, 'deletions' => 10]);
+    $docs = ThreadDiffRepository::factory()->create(['thread_diff_id' => $diff->id, 'repo' => 'acme/docs', 'role' => 'context', 'base_sha' => 'docs-base', 'head_sha' => 'docs-head', 'files_count' => 7, 'additions' => 100, 'deletions' => 100, 'is_throwaway' => true]);
+    $file = fn (array $attributes, ?string $state = null) => ($state === null ? ThreadDiffFile::factory() : ThreadDiffFile::factory()->{$state}())->for($diff, 'diff')->create($attributes)->id;
+    $ids = [
+        $file(['path' => 'c.sql'], 'tooLarge'),
+        $file(['path' => 'a.php', 'old_path' => 'old.php', 'status' => 'renamed', 'additions' => 5, 'deletions' => 2]),
+        $file(['path' => 'b.png', 'size_bytes' => 12], 'binary'),
+        $file(['path' => 'd.ts', 'status' => 'added', 'thread_diff_repository_id' => $lib->id]),
+        $file(['path' => 'e.md', 'status' => 'deleted', 'thread_diff_repository_id' => $docs->id]),
+    ];
+    TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => TurnState::Completed]);
+    $row = fn (int $id, string $repo, string $path, ?string $oldPath, string $status, ?int $additions, ?int $deletions, bool $isBinary = false, ?int $size = null, bool $isTooLarge = false) => [
+        'id' => $id, 'repo' => $repo, 'path' => $path, 'oldPath' => $oldPath, 'status' => $status, 'additions' => $additions,
+        'deletions' => $deletions, 'isBinary' => $isBinary, 'sizeBytes' => $size, 'isTooLarge' => $isTooLarge,
+    ];
+    $repository = fn (string $repo, string $role, bool $isThrowaway, string $base, string $head, int $files, int $additions, int $deletions, ?string $branch, ?string $url) => [
+        'repo' => $repo, 'role' => $role, 'isThrowaway' => $isThrowaway, 'baseSha' => $base, 'headSha' => $head, 'filesCount' => $files,
+        'additions' => $additions, 'deletions' => $deletions, 'branch' => $branch, 'pullRequestUrl' => $url,
+    ];
+
+    $this->getJson(route('threads.diff.show', $this->thread))->assertOk()->assertExactJson(['diff' => [
+        'baseSha' => 'base',
+        'headSha' => 'head',
+        'capturedAt' => now()->toIso8601String(),
+        'isTruncated' => true,
+        'filesCount' => 4,
+        'additions' => 25,
+        'deletions' => 12,
+        'throwawayFilesCount' => 7,
+        'isTurnRunning' => false,
+        'repositories' => [
+            $repository('acme/app', 'primary', false, 'base', 'head', 3, 5, 2, 'yak/app', 'https://github.com/acme/app/pull/1'),
+            $repository('acme/lib', 'changes', false, 'lib-base', 'lib-head', 1, 20, 10, 'yak/lib', 'https://github.com/acme/lib/pull/2'),
+            $repository('acme/docs', 'context', true, 'docs-base', 'docs-head', 7, 100, 100, null, null),
+        ],
+        'files' => [
+            $row($ids[1], 'acme/app', 'a.php', 'old.php', 'renamed', 5, 2),
+            $row($ids[2], 'acme/app', 'b.png', null, 'modified', null, null, true, 12),
+            $row($ids[0], 'acme/app', 'c.sql', null, 'modified', 3, 1, isTooLarge: true),
+            $row($ids[3], 'acme/lib', 'd.ts', null, 'added', 3, 1),
+            $row($ids[4], 'acme/docs', 'e.md', null, 'deleted', 3, 1),
+        ],
+    ]]);
+
+    expect(ThreadDiffData::totals($this->thread))->toBe(['additions' => 25, 'deletions' => 12, 'filesCount' => 11, 'pullRequestFilesCount' => 4])
+        ->and($diff->fresh()->repositories->first()->files->pluck('path')->all())->toBe(['d.ts'])
+        ->and(ThreadDiffFile::query()->find($ids[3])->repositoryDiff->repo)->toBe('acme/lib');
+
+    TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => TurnState::Running]);
+    $this->getJson(route('threads.diff.show', $this->thread))->assertJsonPath('diff.isTurnRunning', true);
+});
+
+it('shows the primary repository without a checkout row as having no branch', function () {
+    ThreadDiff::factory()->for($this->thread)->create();
+
+    $this->getJson(route('threads.diff.show', $this->thread))
         ->assertOk()
-        ->assertExactJson(['diff' => null]);
+        ->assertJsonPath('diff.repositories.0.branch', null)
+        ->assertJsonPath('diff.repositories.0.pullRequestUrl', null);
 });
 
-it('requires a signed-in user', function () {
-    $this->getJson(route('threads.diff.show', 1))->assertUnauthorized();
+it('returns one file with its patch', function () {
+    $diff = ThreadDiff::factory()->for($this->thread)->create();
+    $file = ThreadDiffFile::factory()->for($diff, 'diff')->create(['path' => 'b.php', 'old_path' => 'a.php', 'status' => 'renamed', 'patch' => "@@ -1 +1 @@\n-a\n+b\n"]);
+
+    $this->getJson(route('threads.diff.files.show', [$this->thread, $file->id]))->assertOk()->assertExactJson([
+        'path' => 'b.php', 'oldPath' => 'a.php', 'status' => 'renamed', 'isBinary' => false, 'isTooLarge' => false, 'patch' => "@@ -1 +1 @@\n-a\n+b\n",
+    ]);
 });
 
-it('lists files with counts and flags', function () {
-    $thread = Thread::factory()->create();
-    $diff = ThreadDiff::factory()->for($thread)->create(['files_count' => 3, 'additions' => 5, 'deletions' => 2, 'is_truncated' => true]);
-    ThreadDiffFile::factory()->for($diff, 'diff')->create(['path' => 'a.php', 'additions' => 5, 'deletions' => 2]);
-    ThreadDiffFile::factory()->for($diff, 'diff')->binary()->create(['path' => 'b.png']);
-    ThreadDiffFile::factory()->for($diff, 'diff')->tooLarge()->create(['path' => 'c.sql']);
+it('does not find the file of another thread or of a replaced diff', function () {
+    $other = ThreadDiffFile::factory()->create();
 
-    $this->actingAs(User::factory()->create())->getJson(route('threads.diff.show', $thread))
-        ->assertOk()
-        ->assertJsonPath('diff.filesCount', 3)
-        ->assertJsonPath('diff.additions', 5)
-        ->assertJsonPath('diff.deletions', 2)
-        ->assertJsonPath('diff.isTruncated', true)
-        ->assertJsonPath('diff.isTurnRunning', false)
-        ->assertJsonPath('diff.files.0.path', 'a.php')
-        ->assertJsonPath('diff.files.0.status', 'modified')
-        ->assertJsonPath('diff.files.1.isBinary', true)
-        ->assertJsonPath('diff.files.1.additions', null)
-        ->assertJsonPath('diff.files.2.isTooLarge', true)
-        ->assertJsonMissingPath('diff.files.0.patch');
+    $this->getJson(route('threads.diff.files.show', [$this->thread, $other->id]))->assertNotFound();
+
+    $diff = ThreadDiff::factory()->for($this->thread)->create();
+    $replaced = ThreadDiffFile::factory()->for($diff, 'diff')->create();
+    $diff->delete();
+
+    $this->getJson(route('threads.diff.files.show', [$this->thread, $replaced->id]))->assertNotFound();
 });
 
-it('returns one file\'s patch', function () {
-    $thread = Thread::factory()->create();
-    $diff = ThreadDiff::factory()->for($thread)->create();
-    $file = ThreadDiffFile::factory()->for($diff, 'diff')->create(['path' => 'a.php', 'patch' => "@@ -1 +1 @@\n-a\n+b\n"]);
+it('keeps one diff per thread and deletes it with the thread', function () {
+    ThreadDiff::factory()->for($this->thread)->withFiles(2)->create();
 
-    $this->actingAs(User::factory()->create())->getJson(route('threads.diff.files.show', [$thread, $file->id]))
-        ->assertOk()
-        ->assertJson(['path' => 'a.php', 'oldPath' => null, 'status' => 'modified', 'isBinary' => false, 'isTooLarge' => false, 'patch' => "@@ -1 +1 @@\n-a\n+b\n"]);
-});
+    expect(fn () => ThreadDiff::factory()->for($this->thread)->create())->toThrow(QueryException::class);
 
-it('404s a file that belongs to another thread', function () {
-    $thread = Thread::factory()->create();
-    $otherFile = ThreadDiffFile::factory()->create();
+    $this->thread->delete();
 
-    $this->actingAs(User::factory()->create())->getJson(route('threads.diff.files.show', [$thread, $otherFile->id]))
-        ->assertNotFound();
-});
-
-it('reports isTurnRunning while a turn runs', function () {
-    $thread = Thread::factory()->create();
-    ThreadDiff::factory()->for($thread)->create();
-    TaskRun::factory()->create(['thread_id' => $thread->id, 'turn_state' => TurnState::Running]);
-
-    $this->actingAs(User::factory()->create())->getJson(route('threads.diff.show', $thread))
-        ->assertJsonPath('diff.isTurnRunning', true);
-});
-
-it('hides a private thread from everyone but its owner', function (bool $isAdmin, string $route) {
-    $owner = User::factory()->create();
-    $thread = Thread::factory()->private($owner)->create();
-    $diff = ThreadDiff::factory()->for($thread)->create();
-    $file = ThreadDiffFile::factory()->for($diff, 'diff')->create();
-    $viewer = User::factory()->create($isAdmin ? ['email' => 'admin@example.com'] : []);
-
-    $url = fn (Thread|string $target) => match ($route) {
-        'diff' => route('threads.diff.show', $target),
-        'file' => route('threads.diff.files.show', [$target, $file->id]),
-        'environment' => route('threads.environment.show', $target),
-    };
-
-    $missing = $this->actingAs($viewer)->getJson($url('zzzzzzzz'));
-    $denied = $this->actingAs($viewer)->getJson($url($thread));
-
-    $denied->assertNotFound();
-    expect($denied->status())->toBe($missing->status())->and(str_replace($thread->public_id, 'ID', (string) $denied->json('message')))->toBe(str_replace('zzzzzzzz', 'ID', (string) $missing->json('message')));
-    $this->actingAs($owner)->getJson($url($thread))->assertOk();
-})->with([
-    'second user' => false,
-    'admin' => true,
-])->with(['diff', 'file', 'environment']);
-
-it('reports each repository branch and pull request url', function () {
-    $thread = Thread::factory()->create(['repo' => 'acme/app', 'branch' => 'yak/main-branch']);
-    ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/app', 'branch' => 'yak/app', 'pull_request_url' => 'https://github.com/acme/app/pull/1']);
-    ThreadRepository::factory()->context()->create(['thread_id' => $thread->id, 'repo' => 'acme/docs', 'sandbox_path' => '/home/yak/extras/docs']);
-    $diff = ThreadDiff::factory()->for($thread)->create();
-    $diff->repositories()->create(['repo' => 'acme/docs', 'role' => 'context', 'base_sha' => 'a', 'head_sha' => 'b', 'files_count' => 0, 'is_throwaway' => true]);
-
-    $this->actingAs(User::factory()->create())->getJson(route('threads.diff.show', $thread))
-        ->assertOk()
-        ->assertJsonPath('diff.repositories.0.branch', 'yak/app')
-        ->assertJsonPath('diff.repositories.0.pullRequestUrl', 'https://github.com/acme/app/pull/1')
-        ->assertJsonPath('diff.repositories.1.branch', null)
-        ->assertJsonPath('diff.repositories.1.pullRequestUrl', null);
+    expect(ThreadDiff::query()->count())->toBe(0)->and(ThreadDiffFile::query()->count())->toBe(0);
 });

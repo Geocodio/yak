@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Enums\RepositoryPermission;
 use App\Models\Repository;
+use App\Models\User;
 
 /**
  * Flattens a {@see Repository} into the plain array shape the repositories
@@ -29,11 +30,12 @@ final class RepositorySummaryData
      *     tasks7d: int,
      *     prReviewEnabled: bool,
      *     prReviews30d: int,
+     *     needsDatasetApproval: bool,
      *     approvalLevel: int,
      *     approvalMode: 'off'|'shadow'|'enforce',
      * }
      */
-    public static function from(Repository $repository, int $prReviews30d, RepositoryPermission $access): array
+    public static function from(Repository $repository, int $prReviews30d, RepositoryPermission $access, User $viewer): array
     {
         return [
             'slug' => $repository->slug,
@@ -51,6 +53,7 @@ final class RepositorySummaryData
             'tasks7d' => (int) $repository->tasks_recent_count,
             'prReviewEnabled' => (bool) $repository->pr_review_enabled,
             'prReviews30d' => $prReviews30d,
+            'needsDatasetApproval' => RepositoryDatasetData::needsApproval($repository, $viewer),
             'approvalLevel' => $repository->approvalLevel(),
             'approvalMode' => $repository->approvalMode(),
         ];

@@ -19,11 +19,11 @@ export function desktopBridge(): YakDesktopBridge | null {
     return (globalThis as { yakDesktop?: YakDesktopBridge }).yakDesktop ?? null;
 }
 
-/** The state the sidebar shows for a thread: its own row, or its row under a main thread; null when the list does not hold it. */
+/** The state the sidebar shows for a thread: its own row, or its row under a main thread or an idea; null when the list does not hold it. */
 export function viewerStateInList(list: ThreadListData | null, threadId: string): ViewerState | null {
     const find = (rows: ThreadListRow[]): ThreadListRow | undefined => {
         for (const row of rows) {
-            const found = row.id === threadId ? row : find(row.children);
+            const found = row.id === threadId ? row : find([...row.children, ...(row.builds ?? [])]);
 
             if (found) {
                 return found;
@@ -32,7 +32,9 @@ export function viewerStateInList(list: ThreadListData | null, threadId: string)
 
         return undefined;
     };
-    const rows = find([...(list?.starred ?? []), ...(list?.needsYou ?? []), ...(list?.needsOwner ?? []), ...(list?.threads ?? []), ...(list?.merged ?? []), ...(list?.snoozed ?? [])]);
+    // A row that a teammate claimed says what it asks of them, not of this person.
+    const errorFixes = (list?.errorFixes ?? []).filter((row) => row.errorOwner?.isYou !== false);
+    const rows = find([...(list?.starred ?? []), ...(list?.needsYou ?? []), ...(list?.needsOwner ?? []), ...(list?.threads ?? []), ...(list?.merged ?? []), ...(list?.snoozed ?? []), ...errorFixes]);
 
     return rows?.viewerState ?? null;
 }
