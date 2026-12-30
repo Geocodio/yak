@@ -57,10 +57,11 @@ export default function Open({ errorFixes: latest, isSentryDown }: PageProps<Err
     }, [errors]);
 
     const repos = errors === undefined ? [] : reposOf(errors);
-    // A repository whose last error is gone filters nothing any more.
-    const filters = { ...picked, repo: picked.repo !== null && repos.includes(picked.repo) ? picked.repo : null };
-    const { rows, quiet, quietCount } = errors === undefined ? { rows: [], quiet: [], quietCount: 0 } : filterErrors(errors, filters);
     const isCalm = errors !== undefined && !errors.rows.some(({ section }) => section !== 'done') && errors.quiet.length === 0;
+    // A repository whose last error is gone filters nothing any more, and without open work the column is gone, so a pick
+    // could not be taken away.
+    const filters = isCalm ? NO_ERROR_FILTERS : { ...picked, repo: picked.repo !== null && repos.includes(picked.repo) ? picked.repo : null };
+    const { rows, quiet, quietCount } = errors === undefined ? { rows: [], quiet: [], quietCount: 0 } : filterErrors(errors, filters);
     const hasNoMatch = !isCalm && rows.length === 0 && quiet.length === 0;
 
     return (

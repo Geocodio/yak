@@ -117,6 +117,21 @@ test('the column narrows the list by section, repository and start together, and
     await expect(line('errors-repos', /^All/)).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('a picked section lets go once the last open error is gone, so the fixes of today still show', async ({ yak, page }) => {
+    await yak.open(everySection, ({ errorFixes }: Json) => {
+        errorFixes.rows = errorFixes.rows.filter(({ section }: Json) => section === 'ready' || section === 'done');
+        Object.assign(errorFixes, { quiet: [], quietCount: 0 });
+    });
+    await page.getByTestId('errors-sections').getByRole('button', { name: /^Has a fix/ }).click();
+    await expect(page.getByTestId('errors-done')).toHaveCount(0);
+
+    yak.props.errorFixes.rows = yak.props.errorFixes.rows.filter(({ section }: Json) => section === 'done');
+    await page.clock.runFor(16_000);
+
+    await expect(page.getByTestId('errors-calm')).toBeVisible();
+    await expect(page.getByTestId('errors-done').locator('li')).toHaveCount(1);
+});
+
 test('a phone has the filters in one menu above the list', async ({ yak, page }) => {
     await page.setViewportSize({ width: 390, height: 800 });
     await yak.open(everySection);
