@@ -150,6 +150,8 @@ test('a dropped connection opens again by itself', async ({ yak, page }) => {
 });
 
 test('after the computer was offline, a dropped shell opens again and an ended one does not', async ({ yak, page, context }) => {
+    // The timer that tries again must not be what opens the shell here.
+    await page.addInitScript(() => Object.assign(window, { __yakTerminalBackoff: [600_000] }));
     const { sockets } = await host(yak, page);
     await openReview(yak);
     await tab(page, 'terminal').click();
