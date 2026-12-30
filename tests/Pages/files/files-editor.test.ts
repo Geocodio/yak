@@ -98,8 +98,10 @@ test('says in the tree that the server of the sandbox does not answer, also when
     await yak.open('thread/files/editor', undefined, filesTab);
     await expect(page.getByTestId('files-state-waking')).toBeVisible();
 
+    // The thread changes and the tree reads itself again. A click on a scope would clear the waking state first.
     isSilent = true;
-    await page.getByTestId('files-scope-sandbox').click();
+    yak.props.thread.blockedReason = 'server_unreachable';
+    yak.append('thread', { status: 'open', sandboxState: 'stopped', runnerState: 'none', blockedReason: 'server_unreachable', showKey: 'server-gone' });
 
     await expect(page.getByTestId('files-tree')).toContainText(silent.json.message);
     await expect(page.getByTestId('files-state-waking')).toHaveCount(0);
