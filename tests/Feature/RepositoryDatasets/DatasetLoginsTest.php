@@ -87,10 +87,12 @@ it('uses the saved login before the one on the server, and never another name', 
     expect($secrets()->missing())->toBe(['STORE_PASSWORD']);
 });
 
-it('replaces a login that the app key no longer opens', function (): void {
+it('shows a login that the app key no longer opens as missing, and replaces it', function (): void {
     $login = DatasetLogin::factory()->create(['name' => 'STORE_PASSWORD']);
     DB::table('dataset_logins')->update(['value' => (new Encrypter(random_bytes(32), 'AES-256-CBC'))->encryptString('old')]);
 
+    $this->get(route('settings.dataset-logins'))->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('logins.0.id', $login->id)->where('logins.0.name', 'STORE_PASSWORD')->where('logins.0.state', 'missing'));
     $this->patch(route('settings.dataset-logins.update', $login), ['secret' => 'new-one'])->assertRedirect(route('settings.dataset-logins'));
 
     expect($login->fresh()->value)->toBe('new-one');

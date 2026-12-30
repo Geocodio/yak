@@ -8,7 +8,7 @@ use App\Models\RepositoryConfigFile;
 use App\Services\Datasets\DatasetSecrets;
 
 /**
- * The rows of the Dataset logins page: names a repository asks for without a value, values that are only on the
+ * The rows of the Dataset logins page: names without a value that Yak can read, values that are only on the
  * server, then the saved ones. No row holds a value. Mirrored by `DatasetLoginRow` in `resources/js/types/datasets.ts`.
  */
 final class DatasetLoginData
@@ -20,7 +20,7 @@ final class DatasetLoginData
      */
     public static function rows(): array
     {
-        $saved = DatasetLogin::query()->with('updatedBy:id,name')->get(['id', 'name', 'updated_by_user_id', 'updated_at'])->keyBy('name');
+        $saved = DatasetLogin::query()->with('updatedBy:id,name')->get()->keyBy('name');
         $onServer = DatasetSecrets::serverNames();
         $visible = Repository::query()->orderBy('slug')->pluck('slug', 'id')->all();
         $asking = [];
@@ -42,7 +42,7 @@ final class DatasetLoginData
                 'id' => $login?->id,
                 'name' => $name,
                 'state' => match (true) {
-                    $login !== null => 'saved',
+                    $login !== null => DatasetSecrets::savedValue($login) === null ? 'missing' : 'saved',
                     in_array($name, $onServer, true) => 'server',
                     default => 'missing',
                 },

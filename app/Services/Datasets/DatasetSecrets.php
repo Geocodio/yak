@@ -99,7 +99,7 @@ final class DatasetSecrets
     }
 
     /** A value that the app key no longer opens counts as missing, so the update waits until an admin saves it again. */
-    private static function savedValue(DatasetLogin $login): ?string
+    public static function savedValue(DatasetLogin $login): ?string
     {
         try {
             return Crypt::decryptString((string) $login->getRawOriginal('value'));

@@ -1,4 +1,4 @@
-/** `server` is a value from a `YAK_DATASET_SECRET_<NAME>` variable. */
+/** `server` is a value from a `YAK_DATASET_SECRET_<NAME>` variable. `missing` is also a saved value that Yak can no longer decrypt. */
 export type DatasetLoginState = 'saved' | 'server' | 'missing';
 
 export type DatasetState = 'none' | 'removed' | 'blocked' | 'approval' | 'changed' | 'off' | 'updating' | 'missing_login' | 'paused' | 'failed' | 'queued' | 'ready';

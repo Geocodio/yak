@@ -47,6 +47,15 @@ test.describe('the dataset logins', () => {
         await expect(page.getByTestId('dataset-login-value')).toHaveValue('');
     });
 
+    test('lets an admin replace or remove a saved login that Yak can no longer read', async ({ yak, page }) => {
+        await yak.open(saved, (props) => { props.logins.find((login: { name: string }) => login.name === 'STORE_USERNAME').state = 'missing'; });
+
+        await expect(page.getByTestId('dataset-login-STORE_USERNAME')).toContainText('No value');
+        await expect(page.getByTestId('dataset-login-remove-STORE_USERNAME')).toBeVisible();
+        await page.getByTestId('dataset-login-edit-STORE_USERNAME').click();
+        await expect(page.getByRole('dialog')).toContainText('Replace the value of STORE_USERNAME');
+    });
+
     test('moves a value from the server without asking for it', async ({ yak, page }) => {
         await yak.open(saved);
         yak.answer('POST', path, () => undefined);

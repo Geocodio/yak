@@ -82,7 +82,7 @@ export default function DatasetLogins({ logins, opened, docsUrl }: Props) {
                                 {login.changedAt !== null && <p className="mt-1 text-[12px] text-faint">{formatAgoLong(login.changedAt)}{login.changedBy === null ? '' : ` by ${login.changedBy}`}</p>}
                             </div>
                             <div className="flex shrink-0 items-center justify-end gap-1 max-sm:ml-auto sm:w-32">
-                                {login.state === 'saved' ? (
+                                {login.id !== null ? (
                                     <>
                                         <IconButton label={`Replace the value of ${login.name}`} onClick={() => open(login)} data-testid={`dataset-login-edit-${login.name}`}><Pencil size={14} /></IconButton>
                                         <IconButton label={`Remove ${login.name}`} onClick={() => setRemoving(login)} data-testid={`dataset-login-remove-${login.name}`}><Trash2 size={14} /></IconButton>
