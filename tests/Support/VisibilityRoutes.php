@@ -283,6 +283,7 @@ class VisibilityRoutes
             'settings.claude-accounts', 'settings.claude-accounts.store', 'settings.claude-accounts.update',
             'settings.claude-accounts.destroy', 'settings.claude-accounts.rotate', 'settings.claude-accounts.routes.update',
             'settings.claude-accounts.stand-in.store', 'settings.claude-accounts.stand-in.destroy', 'settings.claude-accounts.stopped-reviews.run', 'settings.claude-accounts.fallback.update', 'settings.claude-accounts.conversation.update',
+            'settings.dataset-logins', 'settings.dataset-logins.store', 'settings.dataset-logins.update', 'settings.dataset-logins.destroy',
             'settings.github.connect', 'settings.github.callback', 'settings.github.disconnect',
             'settings.linear', 'settings.linear.update', 'settings.linear.disconnect',
             'settings.video', 'settings.video.update', 'settings.video.logo.destroy', 'settings.video.reset', 'settings.video.sample',
