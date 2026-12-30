@@ -235,7 +235,7 @@ MariaDB is the store. Tables, grouped:
 
 What bounds the agent:
 
-- **The sandbox is the boundary.** Claude runs with `permissionMode: bypassPermissions`, so it never waits for a tool approval. It can do anything inside its sandbox, and the walls are Incus system containers: own Docker daemon, own network namespace, own filesystem, own process tree.
+- **The sandbox is the boundary.** Threads run Claude in auto mode (see [Held steps](threads.md#held-steps)); reviews and setup runs use `bypassPermissions`. It can do anything inside its sandbox, and the walls are Incus system containers: own Docker daemon, own network namespace, own filesystem, own process tree.
 - **Network ACL.** A sandbox cannot reach the Yak app, MariaDB, Redis or the host's other services. The only host port open to it is the auth proxy.
 - **No standing credentials.** The sandbox holds a placeholder and short-lived repo-scoped GitHub tokens (see [Credentials](#credentials)).
 - **No merge authority.** Yak opens PRs. Humans merge them. Keep the GitHub App out of your branch protection bypass list. Risk-based review approval grants no merge authority either. When a person asks Yak to merge, `PullRequestMerger` treats a missing required approval as a blocker of its own, whatever GitHub's merge state says, because the merge runs with the person's token and an admin's token can skip the rules. Only the **Bypass and merge** button sends a bypass.
