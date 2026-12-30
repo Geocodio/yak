@@ -486,7 +486,8 @@ class DeploymentContainerManager
             );
         } catch (ProcessTimedOutException $exception) {
             $flush();
-            $log->update(['level' => 'error', 'metadata' => ['timed_out_after_seconds' => $timeoutSeconds]]);
+            // The row stays at `info`: the output of a slow command is progress, which would give each timeout its own repair fingerprint.
+            $log->update(['metadata' => ['timed_out_after_seconds' => $timeoutSeconds]]);
 
             throw $deadline === null ? $exception : new PreviewStartTooSlow($phase, $timeoutSeconds, $isCutByDeadline);
         }

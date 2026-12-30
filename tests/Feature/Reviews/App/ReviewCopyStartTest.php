@@ -9,6 +9,7 @@ use App\Models\ReviewCopy;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\DeploymentContainerManager;
+use App\Services\PreviewRepair\PreviewFailureFingerprint;
 use App\Services\Reviews\App\ReviewCopies;
 use App\Services\Reviews\App\ReviewCopyOutput;
 use App\Services\Reviews\App\ReviewStartLimit;
@@ -190,4 +191,24 @@ test('the request to fix a copy fits in the text of a task, and keeps the end of
 
     expect(strlen($description))->toBeLessThan(65535)
         ->and($description)->toContain('the last line');
+});
+
+test('two timeouts of one slow recipe are one cause, whatever they printed', function (): void {
+    $hashes = [];
+
+    foreach (['installing alpha', 'installing omega'] as $progress) {
+        $this->commandAnswers = ['docker compose up -d' => function (string $command) use ($progress) {
+            DeploymentLog::query()->latest('id')->firstOrFail()->chunks()->create(['chunk' => $progress, 'created_at' => now()]);
+
+            return timesOut($command)();
+        }];
+
+        try {
+            app(DeploymentContainerManager::class)->start($this->copy);
+        } catch (ProcessTimedOutException $exception) {
+            $hashes[] = PreviewFailureFingerprint::for($this->copy, $exception->getMessage())->hash;
+        }
+    }
+
+    expect($hashes)->toHaveCount(2)->and($hashes[0])->toBe($hashes[1]);
 });
