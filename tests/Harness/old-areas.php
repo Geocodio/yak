@@ -90,8 +90,6 @@ return [
     'Feature/Threads/PullRequests',
     'Feature/Threads/Repos',
     'Feature/Threads/Reviews',
-    'Feature/Threads/Sandbox',
-    'Feature/Threads/Stack',
     'Feature/TwoWayFeedback',
     'Feature/Video',
     'Feature/Walkthroughs',
