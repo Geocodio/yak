@@ -1440,7 +1440,7 @@
     "alwaysLoad": false
   },
   "review_items": {
-    "description": "List the open review feedback of the pull requests this thread holds, with the id of each item: Yak's open findings (also the ones the review cap left out), deep review findings and questions, and what teammates asked for in unresolved review threads and changes-requested reviews. Call it first when you address review feedback; it puts the items on the plan card. Give `pr` to list one pull request.",
+    "description": "List the open review feedback of the pull requests this thread holds, with the id of each item: Yak's open findings (also the ones the review cap left out), deep review findings and questions, and what people asked for in review threads, in the text of their reviews and in comments on the pull request. Call it first when you address review feedback; it puts the items on the plan card. Give `pr` to list one pull request.",
     "inputSchema": {
       "properties": {
         "pr": {
