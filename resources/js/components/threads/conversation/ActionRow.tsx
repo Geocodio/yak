@@ -1,5 +1,6 @@
 import { Link } from '@inertiajs/react';
-import { CircleCheck, Laptop, MessageSquare } from 'lucide-react';
+import { CircleCheck, FolderInput, Laptop, MessageSquare } from 'lucide-react';
+import { ProjectFileAddedCard, UndoMove } from '@/components/projects/thread/ProjectActionParts';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import type { ThreadEventDataMap } from '@/types/thread-events';
 import { show } from '@/routes/threads';
@@ -17,7 +18,7 @@ function NoConflictsRow({ base, at }: { base: string | null; at: string }) {
         <div className="flex items-center justify-center gap-1.5 text-[12px] text-muted" data-testid="thread-action">
             <CircleCheck size={13} className="shrink-0 text-ok" aria-hidden />
             <span>No conflicts left with {base ?? 'the base branch'}</span>
-            <Timestamp at={at} className="text-faint" />
+            <Timestamp at={at} className="shrink-0 text-faint" />
         </div>
     );
 }
@@ -39,8 +40,12 @@ function SettingsResolvedRow({ action, at }: { action: Action; at: string }) {
 }
 
 /** Who stopped Claude or changed the queue, as one quiet centred line. */
-export function ActionRow({ action, at }: { action: Action; at: string }) {
+export function ActionRow({ action, at, isLastMove = false }: { action: Action; at: string; /** The newest move between projects: the one that Undo can take back. */ isLastMove?: boolean }) {
     const isHandover = action.kind === 'queue.started';
+
+    if (action.kind === 'project.file-added') {
+        return <ProjectFileAddedCard action={action} at={at} />;
+    }
 
     if (action.kind === 'conflicts.none_left') {
         return <NoConflictsRow base={action.text} at={at} />;
@@ -52,7 +57,7 @@ export function ActionRow({ action, at }: { action: Action; at: string }) {
 
     return (
         <div className="flex items-center justify-center gap-1.5 text-[12px] text-muted" data-testid="thread-action">
-            <PersonAvatar name={action.actor.name} avatarUrl={action.actor.avatarUrl} size={16} colour={action.actor.colour} initials={action.actor.initials} />
+            {action.actor.id === null && action.kind.startsWith('project.') ? <FolderInput size={14} className="shrink-0" aria-hidden /> : <PersonAvatar name={action.actor.name} avatarUrl={action.actor.avatarUrl} size={16} colour={action.actor.colour} initials={action.actor.initials} />}
             {isHandover ? (
                 <span data-testid="thread-handover">
                     Now working for <span className="font-semibold">{action.actor.firstName}</span> · {waitedSentence(action.waitedSeconds ?? 0)}
@@ -80,7 +85,8 @@ export function ActionRow({ action, at }: { action: Action; at: string }) {
                     Claude Code
                 </span>
             )}
-            <Timestamp at={at} className="text-faint" />
+            {isLastMove && <UndoMove />}
+            <Timestamp at={at} className="shrink-0 text-faint" />
         </div>
     );
 }
