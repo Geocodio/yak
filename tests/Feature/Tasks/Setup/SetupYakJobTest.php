@@ -286,6 +286,16 @@ test('a setup goes back to the queue when the choice of its place fails', functi
     expect($task->fresh()->status)->toBe(TaskStatus::Pending);
 });
 
+/** GitHub for the `.yak/` pull request of acme/api. */
+function tasksG4FakeConfigPullRequests(int $pullRequestStatus = 201): void
+{
+    fakeGithubConfigPullRequestApi($pullRequestStatus, [
+        'api.github.com/repos/*/installation' => Http::response(['id' => 99999]),
+        'api.github.com/repos/acme/api/compare/*' => Http::response([], 404),
+        'api.github.com/repos/acme-app' => Http::response([], 404),
+    ]);
+}
+
 /** A setup that reports a preview manifest, so it may open the `.yak/` pull request. */
 function tasksG4RunManifestSetup(string $healthProbePath = '/'): array
 {
@@ -307,7 +317,7 @@ test('a setup opens a pull request with the .yak files once the repository is re
         return null;
     });
     fakeYakFiles([]);
-    fakeGithubConfigPullRequestApi();
+    tasksG4FakeConfigPullRequests();
     // Another job corrects the CI system while the setup runs.
     Repository::updated(function (Repository $repository): void {
         if ($repository->wasChanged('setup_status') && $repository->setup_status === 'ready') {
@@ -335,13 +345,13 @@ test('a setup opens no pull request over existing or unreadable .yak files', fun
     if ($files !== null) {
         fakeYakFiles($files);
     }
-    fakeGithubConfigPullRequestApi();
+    tasksG4FakeConfigPullRequests();
 
     [$repository, $task] = tasksG4RunManifestSetup();
 
     expect($task->status)->toBe(TaskStatus::Success)
         ->and($repository->preview_manifest)->not->toBeNull();
-    Http::assertNothingSent();
+    Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/pulls'));
 })->with([
     'config.yml exists' => [['config.yml' => "version: 1\n"]],
     '.yak cannot be read' => [null],
@@ -349,7 +359,7 @@ test('a setup opens no pull request over existing or unreadable .yak files', fun
 
 test('a setup still succeeds and logs a warning when the pull request cannot be opened', function () {
     fakeYakFiles([]);
-    fakeGithubConfigPullRequestApi(500);
+    tasksG4FakeConfigPullRequests(500);
 
     [$repository, $task] = tasksG4RunManifestSetup();
 

@@ -140,6 +140,7 @@ test('the retry prompt of a GitHub issue offers no other repository', function (
     Repository::factory()->create(['slug' => 'acme/api']);
     $task = YakTask::factory()->retrying()->create([
         'repo' => 'acme/widgets', 'source' => 'github', 'external_id' => 'acme/widgets#12',
+        'external_url' => 'https://github.com/acme/widgets/issues/12',
         'channel_card' => ChannelCard::gitHubIssue(12, 'CSV export stops', 'https://github.com/acme/widgets/issues/12'),
     ]);
 

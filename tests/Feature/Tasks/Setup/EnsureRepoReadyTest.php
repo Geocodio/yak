@@ -82,7 +82,7 @@ function tasksG4FakeDefaultBranch(?string $script, string $manifest = "port: 80\
 test('a ready repository, a workspace and a job without a task pass through', function () {
     config()->set('yak.sandbox.base_version', 2);
     Repository::factory()->create(['slug' => 'acme/current', 'sandbox_base_version' => 2]);
-    Repository::factory()->workspace()->create(['sandbox_snapshot' => null]);
+    Repository::where('slug', Repository::WORKSPACE_SLUG)->sole()->update(['sandbox_snapshot' => null]);
 
     foreach (['acme/current', Repository::WORKSPACE_SLUG] as $slug) {
         $job = tasksG4Gate(tasksG4ThreadlessTask($slug));
