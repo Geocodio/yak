@@ -184,3 +184,15 @@ it('forgets the pull requests of a repository that is deleted', function (): voi
 
     expect(PullRequest::query()->count())->toBe(0);
 });
+
+it('tries every repository again, also after one that had not failed', function (): void {
+    Queue::fake();
+    Repository::query()->where('slug', 'acme/api')->update(['pull_requests_synced_at' => null]);
+    $failed = Repository::factory()->create(['slug' => 'acme/web']);
+    Cache::put(PullRequestSync::failedKey($failed), true);
+
+    $this->actingAs($this->me)->post(route('reviews.sync'))->assertRedirect();
+
+    expect(Cache::has(PullRequestSync::failedKey($failed)))->toBeFalse();
+    Queue::assertPushed(SyncRepositoryPullRequestsJob::class, 2);
+});
