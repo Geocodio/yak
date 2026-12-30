@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\TaskStatus;
 use App\Http\Resources\ThreadReviewsData;
 use App\Jobs\Threads\MergeAllPullRequestsJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
@@ -10,6 +11,7 @@ use App\Models\ThreadPlan;
 use App\Models\ThreadPlanPart;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Threads\PullRequests\MergeAllPlan;
 use App\Services\Threads\PullRequests\MergeOrder;
 use Illuminate\Support\Facades\Http;
@@ -46,10 +48,11 @@ function mergePart(string $key, ?int $number, array $mergeAfter = [], array $pul
 }
 
 /** @return array<int, string> "merges", "stays" or what it waits for, by pull request number */
-function mergeAllWords(string $reviewKey = 'ready'): array
+function mergeAllWords(string $reviewKey = 'ready', ?Thread $thread = null): array
 {
-    $rows = app(MergeOrder::class)->forMenu(test()->root);
-    $plan = app(MergeAllPlan::class)->for(test()->root, $rows, $rows->mapWithKeys(fn (ThreadRepository $row): array => [$row->id => $reviewKey])->all());
+    $thread ??= test()->root;
+    $rows = app(MergeOrder::class)->forMenu($thread);
+    $plan = app(MergeAllPlan::class)->for($thread, $rows, $rows->mapWithKeys(fn (ThreadRepository $row): array => [$row->id => $reviewKey])->all());
 
     return $rows->filter(fn (ThreadRepository $row): bool => isset($plan[$row->id]))->mapWithKeys(fn (ThreadRepository $row): array => [$row->pull_request_number => $plan[$row->id]['isIncluded'] ? 'merges' : ($plan[$row->id]['waitsFor'] ?? 'stays')])->all();
 }
@@ -71,6 +74,26 @@ it('waits for a part without a pull request yet, and not for one that merged', f
     mergePart('docs', 4, ['api']);
 
     expect(mergeAllWords())->toBe([3 => 'Table', 4 => 'merges']);
+});
+
+it('knows on the page of a sub-thread whether the part before it merged', function () {
+    $api = mergePart('api', 1);
+    $page = mergePart('page', 2, ['api']);
+    expect(mergeAllWords(thread: $page->thread))->toBe([2 => '#1']);
+
+    $api->forceFill(['pull_request_state' => 'merged'])->save();
+    expect(mergeAllWords(thread: $page->thread))->toBe([2 => 'merges']);
+});
+
+it('does not wait for a part that finished without a pull request', function () {
+    mergePart('api', null);
+    mergePart('page', 2, ['api']);
+    $child = ThreadPlanPart::query()->where('key', 'api')->sole()->childThread;
+    YakTask::factory()->create(['thread_id' => $child->id, 'repo' => 'acme/app', 'status' => TaskStatus::Running]);
+    expect(mergeAllWords())->toBe([2 => 'Api']);
+
+    $child->tasks()->update(['status' => TaskStatus::Success]);
+    expect(mergeAllWords())->toBe([2 => 'merges']);
 });
 
 it('takes only what passed Yak\'s review, where the repository wants one', function (string $reviewKey, string $word) {

@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads\PullRequests;
 
+use App\Enums\RepositoryRole;
 use App\Http\Resources\Redesign\PullRequestLinkData;
 use App\Models\Thread;
 use App\Models\ThreadPlanPart;
@@ -32,6 +33,10 @@ class MergeAllPlan
     public function for(Thread $thread, Collection $rows, array $reviewKeys): array
     {
         $parts = $thread->rootThread()->plan?->currentParts() ?? new Collection;
+        // The menu of a sub-thread does not list the pull requests of the other parts.
+        $elsewhere = $parts->pluck('child_thread_id')->filter()->diff($rows->pluck('thread_id'));
+        $known = $elsewhere->isEmpty() ? $rows : $rows->concat(ThreadRepository::query()->whereIn('thread_id', $elsewhere)->where('role', '!=', RepositoryRole::Context->value)->whereNotNull('pull_request_url')->orderBy('id')->get());
+        $included = [];
         $plan = [];
 
         foreach ($rows as $row) {
@@ -40,8 +45,12 @@ class MergeAllPlan
             }
 
             $isReady = self::isMergeable($row) && in_array($reviewKeys[$row->id] ?? null, self::REVIEWED, true);
-            $waitsFor = $isReady ? $this->waitsFor($row, $rows, $parts, $plan) : null;
+            $waitsFor = $isReady ? $this->waitsFor($row, $known, $parts, $included) : null;
             $plan[$row->id] = ['isIncluded' => $isReady && $waitsFor === null, 'waitsFor' => $waitsFor];
+
+            if ($plan[$row->id]['isIncluded']) {
+                $included[] = $row->pull_request_url;
+            }
         }
 
         return $plan;
@@ -69,17 +78,17 @@ class MergeAllPlan
     }
 
     /**
-     * @param  Collection<int, ThreadRepository>  $rows
+     * @param  Collection<int, ThreadRepository>  $rows  the pull requests of every part
      * @param  Collection<int, ThreadPlanPart>  $parts
-     * @param  array<int, MergeAllShape>  $plan  of the pull requests before this one
+     * @param  list<string|null>  $included  the URLs of the pull requests before this one that merge; two threads can hold the same one
      */
-    private function waitsFor(ThreadRepository $row, Collection $rows, Collection $parts, array $plan): ?string
+    private function waitsFor(ThreadRepository $row, Collection $rows, Collection $parts, array $included): ?string
     {
         $mergeAfter = $parts->firstWhere('child_thread_id', $row->thread_id)->merge_after ?? [];
 
         foreach ($parts->whereIn('key', $mergeAfter) as $part) {
             $earlier = $rows->where('thread_id', $part->child_thread_id);
-            $open = $earlier->first(fn (ThreadRepository $other): bool => $other->hasOpenPullRequest() && ! ($plan[$other->id]['isIncluded'] ?? false));
+            $open = $earlier->first(fn (ThreadRepository $other): bool => $other->hasOpenPullRequest() && ! in_array($other->pull_request_url, $included, true));
 
             if ($open !== null) {
                 return "#{$open->pull_request_number}";
