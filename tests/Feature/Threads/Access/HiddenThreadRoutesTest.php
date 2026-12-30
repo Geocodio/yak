@@ -3,6 +3,7 @@
 use App\Channels\GitHub\AppService;
 use App\Enums\ThreadVisibility;
 use App\Models\ArmedMerge;
+use App\Models\LinearOauthConnection;
 use App\Models\ReviewAddressItem;
 use App\Models\ReviewQuestionCard;
 use App\Models\Thread;
@@ -13,7 +14,9 @@ use App\Models\ThreadDiff;
 use App\Models\ThreadDiffFile;
 use App\Models\ThreadLinearIssue;
 use App\Models\ThreadNote;
+use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Services\Threads\StepImages;
 use App\Services\Threads\ThreadEventWindow;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Bus;
@@ -22,6 +25,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Once;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -201,12 +205,18 @@ it('refuses a stranger behind the lookup of a hidden thread', function (array $n
  */
 it('refuses a stranger behind the lookup when the record in the URL exists', function (): void {
     $world = VisibilityWorld::build();
-    $world->thread->forceFill(['is_idea' => true])->saveQuietly();
+    $world->thread->forceFill(['is_idea' => true, 'has_public_repo_limits' => true, 'source' => 'sentry'])->saveQuietly();
+    Storage::fake('artifacts');
+    Storage::disk('artifacts')->put(StepImages::path($world->thread, str_repeat('0', 64) . '.png'), 'png');
+    LinearOauthConnection::factory()->create();
     $probes = VisibilityRoutes::probes($world);
     $on = ['thread_id' => $world->thread->id];
     $item = ReviewAddressItem::factory()->create([...$on, 'source' => 'teammate', 'kind' => 'thread', 'reply_body' => 'Done', 'reply_status' => 'draft']);
     ArmedMerge::factory()->create([...$on, 'thread_repository_id' => $world->pullRequestRow->id]);
+    $outside = ArmedMerge::factory()->create([...$on, 'thread_repository_id' => ThreadRepository::factory()->withPullRequest(8)]);
+    $payloads = ['repo' => VisibilityWorld::REPO, 'number' => $world->pullRequestRow->pull_request_number, 'key' => $item->item_key];
     $records = [
+        'armed-merges/1' => "armed-merges/{$outside->id}",
         'decisions/5' => 'decisions/' . ThreadDecision::factory()->create($on)->id,
         'notes/5' => 'notes/' . ThreadNote::factory()->create($on)->id,
         'connection-requests/5' => 'connection-requests/' . ThreadConnectionRequest::factory()->create([...$on, 'kind' => 'sensitive'])->id,
@@ -218,7 +228,9 @@ it('refuses a stranger behind the lookup when the record in the URL exists', fun
         'example/web' => VisibilityWorld::REPO,
     ];
     $names = [
-        'threads.access-requests.approve', 'threads.access-requests.decline', 'threads.connection-requests.decide',
+        'threads.access-requests.approve', 'threads.access-requests.decline', 'threads.armed-merges.destroy',
+        'threads.connection-requests.decide', 'threads.connections.destroy', 'threads.connections.store',
+        'threads.linear-issues.preview', 'threads.review-items', 'threads.review-loop', 'threads.reviews.once', 'threads.step-images.show',
         'threads.decisions.choose', 'threads.decisions.pick', 'threads.decisions.prefer', 'threads.decisions.withdraw',
         'threads.idea.update', 'threads.linear-issues.answer', 'threads.linear-issues.destroy', 'threads.notes.destroy',
         'threads.notes.update', 'threads.pull-requests.armed-merge.destroy', 'threads.review-items.reply.post',
@@ -230,6 +242,7 @@ it('refuses a stranger behind the lookup when the record in the URL exists', fun
 
     foreach ($names as $name) {
         $uri = strtr($probes[$name]['uri'], $records);
+        $probes[$name]['payload'] = [...$probes[$name]['payload'], ...array_intersect_key($payloads, $probes[$name]['payload'])];
         $owner = accessSweepSend($this, $world->owner, $probes[$name], $uri)[0]->getStatusCode();
         $stranger = accessSweepSend($this, $world->other, $probes[$name], $uri)[0]->getStatusCode();
 
