@@ -43,6 +43,14 @@ return new class extends Migration
             });
         }
 
+        // For the same reason. A code hunk holds every line of a new file above the comment. They stay wide after a
+        // rollback, since a long text does not fit the old column.
+        Schema::table('pr_teammate_reviews', fn (Blueprint $table) => $table->mediumText('body')->nullable()->change());
+        Schema::table('pr_teammate_review_threads', function (Blueprint $table): void {
+            $table->mediumText('body')->change();
+            $table->mediumText('diff_hunk')->nullable()->change();
+        });
+
         // What is stored already was treated as a request, or as nothing for Yak to do. It keeps that meaning.
         DB::table('pr_teammate_review_threads')->update(['intent' => 'request']);
         DB::table('pr_teammate_reviews')->where('state', 'changes_requested')->update(['intent' => 'request']);
