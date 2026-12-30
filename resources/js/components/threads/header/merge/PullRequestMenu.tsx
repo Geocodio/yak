@@ -45,7 +45,7 @@ const TONE_ICON: Record<StatusLine['tone'], ReactNode> = {
 function Stat({ line }: { line: StatusLine }) {
     return (
         <div className={cn('flex items-start gap-[9px] text-[12.5px] leading-[18px] max-lg:gap-2.5 max-lg:text-[14.5px] max-lg:leading-6', line.tone === 'muted' && 'text-muted')} data-testid={`status-${line.key}`} data-tone={line.tone}>
-            <span className="mt-0.5 shrink-0 max-lg:mt-[5px]">{line.by === undefined ? TONE_ICON[line.tone] : <StatusMarkBy by={line.by} />}</span>
+            <span className="mt-0.5 flex shrink-0 max-lg:mt-[5px]">{line.by === undefined ? TONE_ICON[line.tone] : <StatusMarkBy by={line.by} />}</span>
             <span className="min-w-0 flex-1">{line.label}</span>
             {line.note !== undefined && <span className="tnum text-[11.5px] text-muted max-lg:text-[13px] max-lg:leading-6">{line.note}</span>}
             {line.chip !== undefined && <span className="flex h-[18px] items-center max-lg:h-6"><Chip tone="muted">{line.chip}</Chip></span>}
@@ -401,11 +401,12 @@ function PullRequestLine({ row, index, flow, canDrive, isFirstMergeable, hasOwnC
     const method = defaultMethod(row);
 
     return (
-        <li className="group flex items-center gap-2.5 rounded-[7px] px-2.5 py-2 hover:bg-panel-2" data-testid={`pull-request-line-${row.number}`} data-state={row.state}>
+        <li className="group flex items-center gap-2.5 rounded-[7px] px-2.5 py-2 hover:bg-panel-2 max-lg:flex-wrap max-lg:justify-end" data-testid={`pull-request-line-${row.number}`} data-state={row.state}>
             <span className={cn('tnum inline-flex size-[18px] shrink-0 items-center justify-center rounded-full bg-panel-2 text-[10.5px] font-semibold text-muted group-hover:bg-panel', row.state === 'merged' && 'bg-merged-soft text-merged')} aria-label={`Number ${index + 1} in merge order`}>
                 {row.state === 'merged' ? <GitMerge size={11} strokeWidth={2.4} aria-hidden /> : index + 1}
             </span>
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            {/* A phone has no room for the name beside three buttons, so they take a line of their own. */}
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5 max-lg:basis-[calc(100%-1.75rem)]">
                 <div className="flex min-w-0 items-center gap-1.5 text-[12.5px] max-lg:text-[14.5px]">
                     <span className="tnum shrink-0 font-mono text-muted">#{row.number}</span>
                     <span className="truncate">{row.title}</span>

@@ -86,7 +86,7 @@ export function ReviewStatusChip({ status, testId, className }: { status: Review
     return (
         <span className={cn('inline-flex h-[22px] items-center gap-1.5 rounded-pill px-2 text-[12px] lg:@max-[62rem]:px-1 font-medium whitespace-nowrap', STATUS_SURFACE[status.tone], status.key === 'merged' ? 'text-merged' : STATUS_TEXT[status.tone], className)} title={statusWords(status).title} data-testid={testId} data-tone={status.tone}>
             <StatusIcon status={status} size={13} />
-            <span className={status.tone === 'idle' ? 'lg:@max-[70rem]:sr-only' : 'lg:@max-[62rem]:sr-only'}>{chipText(status)}</span>
+            <span className={status.tone === 'idle' ? 'lg:@max-[70rem]:sr-only' : 'lg:@max-[62rem]:sr-only'}>{/* The header has no room for the whole title: a longer one puts its names on a second row. */ status.key === 'reviewing' ? 'Checking' : chipText(status)}</span>
             {status.tone === 'work' && status.hasOpenQuestion && <span role="img" aria-label="A question is open" className="size-2 rounded-pill bg-accent" />}
         </span>
     );

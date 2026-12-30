@@ -162,15 +162,15 @@ test.describe('the routing of Claude accounts', () => {
 
         await expect(banner).toContainText('Personal reached its weekly limit');
         await expect(banner).toContainText('acme/app · 2 Yak checks stopped · resets');
-        await expect(banner.getByRole('button', { name: 'Run 2 reviews' })).toHaveCount(0);
+        await expect(banner.getByRole('button', { name: 'Run 2 Yak checks' })).toHaveCount(0);
 
         await banner.getByRole('button', { name: 'Use Yak Acme until the reset' }).click();
         await expect(banner).toContainText('Yak Acme runs the team work of Personal until');
         await expect(page.getByTestId('route-acme/app-reviews')).toHaveAccessibleName(/Yak checks: Yak Acme, Until/);
 
-        await banner.getByRole('button', { name: 'Run 2 reviews' }).click();
+        await banner.getByRole('button', { name: 'Run 2 Yak checks' }).click();
         await yak.waitForSent('POST', `${accountsUrl}/${PERSONAL}/stopped-reviews`);
-        await expect(banner.getByRole('button', { name: 'Run 2 reviews' })).toHaveCount(0);
+        await expect(banner.getByRole('button', { name: 'Run 2 Yak checks' })).toHaveCount(0);
     });
 
     test('moves every stopped route to another account in one step', async ({ yak, page }) => {

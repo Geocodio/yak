@@ -324,14 +324,17 @@ test('Yak records a video for a pull request that has none, and it shows on the 
 });
 
 test('the row of links under the cases is there only when there is something to open', async ({ yak }) => {
-    const state = await openReview(yak);
+    await openReview(yak);
     const { page } = yak;
     await expect(page.getByTestId('review-cases-links').getByRole('button', { name: 'Why these cases?' })).toBeVisible();
+    await page.getByTestId('review-case').first().click();
     await expect(page.getByTestId('review-cases-links').getByRole('button', { name: 'Show what Yak ran' })).toBeVisible();
 
-    state.cases = [];
-    state.picking = { ...state.picking, state: 'picking' };
-    await nextPoll(page);
+
+    await openReview(yak, (empty) => {
+        empty.cases = [];
+        empty.picking = { ...empty.picking, state: 'picking' };
+    });
     await expect(page.getByTestId('review-cases-picking')).toBeVisible();
     await expect(page.getByTestId('review-cases-links')).toHaveCount(0);
 });

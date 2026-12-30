@@ -456,7 +456,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             $this->task->update([
                 'status' => TaskStatus::Success,
                 'completed_at' => now(),
-                'result_summary' => "Checked PR #{$metadata['pr_number']} — " . count($parsed->findings) . ' findings' . $deepSummary,
+                'result_summary' => "Checked PR #{$metadata['pr_number']}: " . count($parsed->findings) . ' findings' . $deepSummary,
                 'model_used' => config('yak.default_model'),
             ]);
 

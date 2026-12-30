@@ -10,7 +10,7 @@ test.describe('the Reviews group of the Overview', () => {
         await expect(line).toContainText('#214 · Yak is checking it');
         await expect(page.getByTestId('review-teammate-priya-shah')).toContainText('changes requested');
         await expect(page.getByTestId('overview-reviews').getByRole('button', { name: /Address|Retry/ })).toHaveCount(0);
-        await expect(page.getByTestId('thread-header-pr-review')).toHaveText('Yak is checking it');
+        await expect(page.getByTestId('thread-header-pr-review')).toHaveText('Checking');
         await expect(page.getByTestId('thread-state-line-thread01')).toHaveText('#214, ready for your review');
 
         await line.click();

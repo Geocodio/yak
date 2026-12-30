@@ -24,7 +24,7 @@ const itemOf = (props: { reviews: ThreadReviews }, key: string) => {
 test.describe('one status in three places', () => {
     const states = [
         ['not-reviewed', 'Not checked yet', 'Check now'],
-        ['reviewing', 'Yak is checking it', null],
+        ['reviewing', 'Yak is checking it', null, 'Checking'],
         ['fixing', 'Fixing 3 of 5', 'Answer'],
         ['questions', '3 questions for you', 'Answer'],
         ['stuck', '1 fix did not work', 'Open'],
@@ -122,7 +122,7 @@ test('the bar names each finding that is not fixed and why, and the tab shows ev
     await expect(rows).toHaveText([/The export breaks when a name holds a line break.*Fixed twice\. The last fix also changes the stored name\./, /No test covers an empty export.*Not tried yet\./]);
 
     await rows.first().getByRole('button').click();
-    await expect(page.getByTestId('review-tries').getByRole('listitem')).toHaveText([/Put quotes around the name\. a41c9e2.*Check: A line break still starts a new row in the preview\./, /Removed line breaks before the export\. 7be03d5.*Review: The last fix also changes the stored name\./]);
+    await expect(page.getByTestId('review-tries').getByRole('listitem')).toHaveText([/Put quotes around the name\. a41c9e2.*Check: A line break still starts a new row in the preview\./, /Removed line breaks before the export\. 7be03d5.*Check: The last fix also changes the stored name\./]);
     await expect(page.locator('[data-testid^="review-item-word-"]').filter({ hasText: '2 tries' })).toHaveCount(1);
 });
 

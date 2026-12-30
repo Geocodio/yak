@@ -464,7 +464,7 @@ export function ReviewPipeline({ pipeline, modelLabels }: { pipeline: PrReviewPi
                             <Node id="post-first" state={postFirst.state} name="Post first check" line2={({ done: 'Posted', running: 'Posting', waiting: 'Waiting', skipped: 'Not posted', failed: 'Failed' } as const)[postFirst.state]} time={posted} {...select} />
                         </div>
                         <div className="col-start-7 row-start-1 flex min-w-0">
-                            <Node id="check" state={check.state} name={'"Yak check" on GitHub'} line2={checkLine} time={check.state === 'skipped' ? null : duration(first.startedAt, endedAt(pipeline), isLive ? now : null)} {...select} />
+                            <Node id="check" state={check.state} name={'"Yak check"'} line2={checkLine} time={check.state === 'skipped' ? null : duration(first.startedAt, endedAt(pipeline), isLive ? now : null)} {...select} />
                         </div>
                         <div className="col-start-3 row-start-2 flex min-w-0 flex-col gap-2.5 self-start" data-specialists>
                             {pipeline.specialists.length === 0 ? (

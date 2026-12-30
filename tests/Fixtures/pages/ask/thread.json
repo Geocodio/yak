@@ -621,7 +621,8 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": []
     },
     "url": "/threads/expnrt01",
     "version": "8dd586dae6ef093af2c12b910bc4705c",
