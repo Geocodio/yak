@@ -194,6 +194,7 @@ class RepositoryController extends Controller
             ->pluck('count', 'repo');
 
         $repos = Repository::query()->selectable()
+            ->with(['configFiles', 'dataset'])
             ->withCount([
                 'tasks',
                 'tasks as tasks_recent_count' => fn ($query) => $query->where('created_at', '>=', now()->subDays(7)),
@@ -204,7 +205,7 @@ class RepositoryController extends Controller
             ->get();
 
         return $repos
-            ->map(fn (Repository $repo): array => RepositorySummaryData::from($repo, (int) ($reviewCounts[$repo->slug] ?? 0), $people->permission($viewer, $repo) ?? RepositoryPermission::Read))
+            ->map(fn (Repository $repo): array => RepositorySummaryData::from($repo, (int) ($reviewCounts[$repo->slug] ?? 0), $people->permission($viewer, $repo) ?? RepositoryPermission::Read, $viewer))
             ->all();
     }
 

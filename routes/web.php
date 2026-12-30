@@ -339,7 +339,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('repos/{repository}/settings/{section}', [RepositorySettingsController::class, 'show'])
         ->name('repos.settings.show')
         ->where('repository', '.+')
-        ->whereIn('section', ['review', 'previews', 'sandbox', 'accounts', 'danger']);
+        ->whereIn('section', ['review', 'previews', 'sandbox', 'dataset', 'accounts', 'danger']);
     Route::put('repos/{repository}/review-deep-settings', [PrReviewSettingsController::class, 'updateRepository'])
         ->name('repos.review-deep.update')
         ->middleware('can:manageRepository,repository')
