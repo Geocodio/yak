@@ -12,6 +12,7 @@ use App\Models\Repository;
 use App\Models\ReviewAddressItem;
 use App\Models\User;
 use App\Services\Threads\ThreadPageRevision;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -45,19 +46,13 @@ class PostReviewReplyJob extends ThreadActionJob
 
     protected function perform(ActionRun $run): void
     {
-        $item = ReviewAddressItem::query()->findOrFail($this->itemId);
         $person = User::query()->findOrFail($this->deciderId);
+        $item = $this->claim($person);
 
-        if ($item->reply_status === 'posted') {
+        if ($item === null) {
             return;
         }
 
-        // The text on the row belongs to the last person who pressed Send. A late job of somebody else must not sign it.
-        if ($item->reply_decided_by_user_id !== null && $item->reply_decided_by_user_id !== $person->id) {
-            throw new ThreadActionRefused('refused', 'Somebody else sent a reply here.');
-        }
-
-        $item->update(['reply_status' => 'posting', 'reply_error' => null, 'reply_decided_by_user_id' => $person->id]);
         ThreadPageRevision::bump($item->thread_id);
         $run->heartbeat('Posting your reply on GitHub');
 
@@ -71,6 +66,32 @@ class PostReviewReplyJob extends ThreadActionJob
 
         $item->update(['reply_status' => 'posted', 'reply_github_id' => $id]);
         ThreadPageRevision::bump($item->thread_id);
+    }
+
+    /**
+     * The row with the text this job sends, or null when the reply is there already. A press takes the row under the same
+     * lock, so the text and the person who signs it always belong together.
+     *
+     * @throws ThreadActionRefused
+     */
+    private function claim(User $person): ?ReviewAddressItem
+    {
+        return DB::transaction(function () use ($person): ?ReviewAddressItem {
+            $item = ReviewAddressItem::query()->lockForUpdate()->findOrFail($this->itemId);
+
+            if ($item->reply_status === 'posted') {
+                return null;
+            }
+
+            // The text on the row belongs to the last person who pressed Send. A late job of somebody else must not sign it.
+            if ($item->reply_decided_by_user_id !== null && $item->reply_decided_by_user_id !== $person->id) {
+                throw new ThreadActionRefused('refused', 'Somebody else sent a reply here.');
+            }
+
+            $item->update(['reply_status' => 'posting', 'reply_error' => null, 'reply_decided_by_user_id' => $person->id]);
+
+            return $item;
+        });
     }
 
     /**
