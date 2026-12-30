@@ -5,12 +5,20 @@ namespace App\DataTransferObjects;
 use App\Enums\StopKind;
 use App\Services\Threads\SandboxMemory;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Str;
 
 final readonly class TaskStop
 {
     private const string CI_NEVER_REPORTED = "CI on Yak's change didn't report back";
 
     private const string CI_STILL_FAILING = "Yak's change still fails CI";
+
+    /** How the summaries of a CI stop began before they said "CI". Stops stored then keep that text. */
+    private const array FORMER_CI_SUMMARIES = [
+        "The automated checks on Yak's change didn't report back",
+        "Yak's change still fails the automated checks",
+        'The default branch kept failing the same checks',
+    ];
 
     /** The error a CI retry ends on when it changed nothing and GitHub would not run the failed checks again. */
     private const string CI_RERUN_REFUSED = 'Retry made no changes to the branch, so CI could not run again on it.';
@@ -104,7 +112,8 @@ final readonly class TaskStop
      */
     public static function isCiStop(?string $summary, ?string $detail): bool
     {
-        return str_starts_with((string) $summary, self::CI_STILL_FAILING)
+        return Str::startsWith((string) $summary, self::FORMER_CI_SUMMARIES)
+            || str_starts_with((string) $summary, self::CI_STILL_FAILING)
             || str_starts_with((string) $summary, self::CI_NEVER_REPORTED)
             || str_starts_with((string) $summary, self::WAITED_ON_DEFAULT_BRANCH)
             || str_starts_with((string) $summary, self::WAITED_ON_FIX)

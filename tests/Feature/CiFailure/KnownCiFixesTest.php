@@ -314,6 +314,14 @@ it('stops a task whose awaited fix does not merge within a day, as a CI stop tha
         ->and(TaskStop::isCiStop($task->stop_summary, null))->toBeTrue();
 });
 
+it('reads a CI stop stored with the former wording', function (string $summary): void {
+    expect(TaskStop::isCiStop($summary, null))->toBeTrue();
+})->with([
+    "The automated checks on Yak's change didn't report back within 60 minutes, so Yak stopped waiting.",
+    "Yak's change still fails the automated checks after 3 tries.",
+    'The default branch kept failing the same checks, so Yak stopped waiting after 24 hours (tests).',
+]);
+
 it('says that a merged fix updates the branch only while the task still waits for it', function (TaskStatus $status, array $states): void {
     $fix = fixTask(['status' => TaskStatus::Success, 'pr_url' => FIX_URL, 'pr_merged_at' => now()]);
     $row = brokenRow();
