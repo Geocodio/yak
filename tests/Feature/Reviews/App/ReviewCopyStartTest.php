@@ -155,3 +155,22 @@ test('the steps leave out what the recipe does not have', function (): void {
 
     expect(array_column(ReviewCopyOutput::progress($this->copy)['steps'], 'key'))->toBe(['copy', 'branch', 'probe', 'data']);
 });
+
+test('no read starts in the middle of a line, where half a secret would pass', function (): void {
+    $this->copy->update(['status' => DeploymentStatus::Starting]);
+    $log = DeploymentLog::record($this->copy, 'info', 'refresh', '$ make build');
+    $log->chunks()->create(['chunk' => str_repeat('x', 70000) . ' ghs_abcdefghij', 'created_at' => now()]);
+    $first = ReviewCopyOutput::read($this->copy);
+    $log->chunks()->create(['chunk' => "klmnopqrstuvwxyz\nnext\n", 'created_at' => now()]);
+
+    expect(array_column($first['lines'], 'text'))->toBe(['$ make build', '[a very long line was left out]'])
+        ->and(array_column(ReviewCopyOutput::read($this->copy, $first['cursor'])['lines'], 'text'))->toBe(['next'])
+        // A cursor that a person wrote is not one of Yak's, so the read starts over.
+        ->and(ReviewCopyOutput::read($this->copy, "{$log->id}.1.70010")['lines'][0]['text'])->toBe('$ make build');
+});
+
+test('one person cannot take every start', function (): void {
+    ReviewCopy::factory()->count(2)->sequence(['pr_number' => 8], ['pr_number' => 9])->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id, 'status' => DeploymentStatus::Starting]);
+
+    expect(app(ReviewCopies::class)->takePlace($this->copy))->toBeFalse();
+});

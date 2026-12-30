@@ -136,8 +136,11 @@ class ReviewCopies
                 ->whereIn('status', [DeploymentStatus::Starting->value, DeploymentStatus::Running->value])
                 ->whereKeyNot($copy->id)->oldest('last_accessed_at')->get();
 
-            // A long start holds a worker for up to an hour.
-            if ($awake->where('status', DeploymentStatus::Starting)->count() >= ReviewStartLimit::STARTS_AT_ONCE) {
+            // A long start holds a worker for up to an hour, so one person cannot take all of the starts either.
+            $starting = $awake->where('status', DeploymentStatus::Starting);
+            $ownOthers = $starting->where('review_user_id', $copy->review_user_id)->filter(fn (ReviewCopy $other): bool => $other->pr_number !== $copy->pr_number || $other->repository_id !== $copy->repository_id);
+
+            if ($starting->count() >= ReviewStartLimit::STARTS_AT_ONCE || $ownOthers->count() >= max(1, (int) config('yak.review_app.per_person_cap'))) {
                 return false;
             }
 

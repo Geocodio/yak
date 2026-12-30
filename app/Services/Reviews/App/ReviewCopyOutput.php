@@ -6,9 +6,11 @@ use App\Enums\DeploymentStatus;
 use App\Models\DeploymentLog;
 use App\Models\DeploymentLogChunk;
 use App\Models\ReviewCopy;
+use App\Services\IncusSandboxManager;
 use App\Support\SecretRedactor;
 use App\Support\TerminalText;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Crypt;
 
 /**
  * What the current start of a copy does and prints, read from its deployment log.
@@ -80,13 +82,19 @@ class ReviewCopyOutput
 
     /**
      * The lines after `$cursor`, without terminal codes and secrets. Only whole lines leave while a command runs, so a
-     * secret that is split over two chunks is redacted as one. The cursor is "log.chunk.byte".
+     * secret that is split over two chunks is redacted as one. The cursor is sealed: one that a person wrote could start in
+     * the middle of a secret.
      *
      * @return array{lines: list<Line>, cursor: string, isCut: bool}
      */
     public static function read(ReviewCopy $copy, ?string $cursor = null): array
     {
-        [$logSeen, $chunkAt, $offset] = array_map(intval(...), array_pad(explode('.', (string) $cursor), 3, '0'));
+        [$copyId, $logSeen, $chunkAt, $offset, $skipIn] = array_pad((array) rescue(fn () => json_decode(Crypt::decryptString((string) $cursor), true), report: false), 5, 0);
+
+        if ($copyId !== $copy->id) {
+            [$logSeen, $chunkAt, $offset, $skipIn] = [0, 0, 0, 0];
+        }
+
         // Rows before chunks: a row that says it is finished has all of its chunks by then.
         $logs = self::logs($copy)->get(['id', 'phase', 'message', 'metadata']);
         $chunks = DeploymentLogChunk::query()->whereIn('deployment_log_id', $logs->modelKeys())->where('id', '>=', $chunkAt)->latest('id')->limit(self::CHUNKS)->get()->reverse()->values();
@@ -127,9 +135,11 @@ class ReviewCopyOutput
 
             $start = 0;
 
-            // The first line of a cut log can be the second half of a secret.
-            if ($isCut && $log->id === $chunks->first()?->deployment_log_id) {
-                $start = preg_match('/[\r\n]/', $text, $match, PREG_OFFSET_CAPTURE) === 1 ? $match[0][1] + 1 : strlen($text);
+            // The rest of a line whose start was left out can be the second half of a secret.
+            if ($log->id === $skipIn || ($isCut && $log->id === $chunks->first()?->deployment_log_id)) {
+                $hasBreak = preg_match('/[\r\n]/', $text, $match, PREG_OFFSET_CAPTURE) === 1;
+                $start = $hasBreak ? $match[0][1] + 1 : strlen($text);
+                $skipIn = $hasBreak ? 0 : $log->id;
             }
 
             $isDone = ! $isStarting || $log->metadata !== null || $log->id !== $logs->last()?->id;
@@ -143,6 +153,7 @@ class ReviewCopyOutput
             if (strlen($text) - $end > self::UNBROKEN_BYTES) {
                 $lines[] = ['text' => '[a very long line was left out]', 'isCommand' => false];
                 $end = strlen($text);
+                $skipIn = $log->id;
             }
 
             foreach ($parts as [$id, $skip, $from]) {
@@ -152,7 +163,7 @@ class ReviewCopyOutput
             }
         }
 
-        return ['lines' => array_slice($lines, -self::LINES), 'cursor' => "{$logSeen}.{$chunkAt}.{$offset}", 'isCut' => $isCut || count($lines) > self::LINES];
+        return ['lines' => array_slice($lines, -self::LINES), 'cursor' => Crypt::encryptString(json_encode([$copy->id, $logSeen, $chunkAt, $offset, $skipIn], JSON_THROW_ON_ERROR)), 'isCut' => $isCut || count($lines) > self::LINES];
     }
 
     /** The id of the newest log row. A new start shows only the rows after it. */
@@ -174,7 +185,9 @@ class ReviewCopyOutput
      */
     private static function lines(string $text): array
     {
-        $text = rtrim(SecretRedactor::redact(TerminalText::plain(mb_scrub($text))), "\r\n");
+        // The sandbox holds the values of the passthrough variables, so a build can print one.
+        $secrets = array_map(fn (string $name): string => (string) getenv($name), IncusSandboxManager::passthroughNames());
+        $text = rtrim(SecretRedactor::redactExact(TerminalText::plain(mb_scrub($text)), $secrets), "\r\n");
 
         return $text === '' ? [] : array_map(fn (string $line): string => mb_substr($line, 0, self::LINE_CHARACTERS), preg_split('/\r\n|\r|\n/', $text) ?: []);
     }
