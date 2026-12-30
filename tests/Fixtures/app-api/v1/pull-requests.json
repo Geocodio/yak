@@ -161,7 +161,7 @@
             "mergeAll": {
                 "isIncluded": false,
                 "mergesAfter": [
-                    1
+                    "<volatile:int>"
                 ],
                 "waitsFor": null
             },

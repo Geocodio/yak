@@ -41,9 +41,10 @@ it('shows a blocked panel with two pull requests', function () {
         ->assertJsonPath('pullRequests.1.canAskToFix', true)
         ->assertJsonPath('pullRequests.0.canAskToFix', false)
         ->assertJsonPath('pullRequests.1.mergeAfter.number', 41)
+        ->assertJsonPath('pullRequests.1.mergeAll.mergesAfter', [$this->api->id])
         ->assertJsonPath('canDrive', true);
 
-    ContractFixture::assertMatches('app', 'pull-requests', $response->json(), volatile: ['pullRequests.*.rowId']);
+    ContractFixture::assertMatches('app', 'pull-requests', $response->json(), volatile: ['pullRequests.*.rowId', 'pullRequests.*.mergeAll.mergesAfter.*']);
 });
 
 it('shows an empty panel with a context repository', function () {
