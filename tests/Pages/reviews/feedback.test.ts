@@ -84,6 +84,7 @@ test('a reply that GitHub refused keeps its text and can be tried again', async 
     await openTab(page);
 
     await expect(page.getByTestId('review-status-title')).toHaveText('Your reply did not post');
+    await expect(page.getByTestId('review-bar-title')).toHaveText('Your reply did not post');
     await expect(page.locator('[data-testid^="feedback-reply-text-"]')).toHaveValue('Yes, only the switcher hides it.');
     await expect(page.getByRole('button', { name: 'Copy the text' })).toBeVisible();
     await page.getByRole('button', { name: 'Try again' }).click();

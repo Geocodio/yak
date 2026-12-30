@@ -67,6 +67,7 @@ final class FeedbackWaits
             $state === 'not_posted' => "Your reply to {$name} did not post",
             $state === 'choose' => implode(' and ', array_column(array_slice($people, 0, 2), 'name')) . ' want different things',
             $state === 'outside' => 'A comment from outside',
+            $state === 'unclear' && ! $people[0]['isViewer'] => "Yak is not sure what {$name} wants",
             $people[0]['isViewer'] => $state === 'answer' ? 'Yak answered your question' : 'Yak asks what you want',
             default => "{$name} asks you something",
         };

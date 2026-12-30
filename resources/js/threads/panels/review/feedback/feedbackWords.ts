@@ -74,7 +74,7 @@ export function headlineWords({ kind, people, count, fixed, answered }: Feedback
 export function waitingHeadline({ status, tab }: Pick<ReviewView, 'status' | 'tab'>): (HeadlineWords & { itemKey: string }) | null {
     const headline = tab.feedback?.headline;
 
-    if (headline == null || headline.itemKey === null || status.tone === 'you' || !FOR_PERSON.some((state) => state === headline.kind)) {
+    if (headline == null || headline.itemKey === null || (status.tone === 'you' && headline.kind !== 'not_posted') || !FOR_PERSON.some((state) => state === headline.kind)) {
         return null;
     }
 

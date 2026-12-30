@@ -391,7 +391,7 @@ it('says in the thread list who waits, with their picture', function (): void {
     $comment = saidOnLine('sam', 2, 'Tabs?', FeedbackIntent::Unclear);
     $row = fn (User $viewer): array => collect(ThreadList::for($viewer)['groups'] ?? [])->flatten(1)->firstWhere('id', $this->thread->public_id) ?? ThreadList::for($viewer)['threads'][0];
 
-    expect($row($this->jane))->stateLine->toBe('Sam asks you something')->viewerState->toBe('your_turn')
+    expect($row($this->jane))->stateLine->toBe('Yak is not sure what Sam wants')->viewerState->toBe('your_turn')
         ->and($row($this->jane)['statePerson'])->name->toBe('Sam')->avatarUrl->toBeString();
 
     $comment->update(['is_resolved' => true]);
