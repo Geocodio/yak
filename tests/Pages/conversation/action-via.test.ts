@@ -18,7 +18,7 @@ test.describe('where an action came from', () => {
         await expect(rows.nth(0)).toContainText('Ana stopped Yak');
         await expect(rows.nth(0).getByTestId('action-via')).toHaveText('fix-login-bug');
         await expect(rows.nth(0).getByTestId('action-via')).toHaveAttribute('href', '/threads/thread02');
-        await expect(rows.nth(1)).toContainText('Ana asked for a review');
+        await expect(rows.nth(1)).toContainText('Ana asked for a check');
         await expect(rows.nth(1).getByTestId('action-via')).toHaveText('Claude Code');
         await expect(rows.nth(3).getByTestId('action-via')).toHaveText('Private thread');
         await expect(rows.nth(3).locator('a')).toHaveCount(0);

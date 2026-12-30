@@ -77,7 +77,7 @@ Do these in order. Pick a quiet time: the container is recreated.
 
 ### Tasks in flight
 
-`yak:drain` waits for reviews and repository setups in Running or Retrying (up to `yak_drain_max_wait_seconds`, 2100 by default) and force-fails what is left. Thread turns run on their sandbox runners and carry on through the recreate. `yak:resume-interrupted-tasks` requeues those tasks, at most three times each. Tasks awaiting CI or a clarification are left alone and continue under the new version. Jobs left in the database queue move to Redis in step 4, so none are lost or run twice.
+`yak:drain` waits for Yak checks and repository setups in Running or Retrying (up to `yak_drain_max_wait_seconds`, 2100 by default) and force-fails what is left. Thread turns run on their sandbox runners and carry on through the recreate. `yak:resume-interrupted-tasks` requeues those tasks, at most three times each. Tasks awaiting CI or a clarification are left alone and continue under the new version. Jobs left in the database queue move to Redis in step 4, so none are lost or run twice.
 
 ## Rollback
 
@@ -111,6 +111,10 @@ Installs that use the Sentry channel do this once. Nothing else needs to change,
 2. Add `sentry_app_slug` (the integration's slug, not a secret) and `sentry_sandbox_auth_token` (a second integration's token with only the three read permissions) to the vault. See [Channels > Sentry](channels.md#sentry-optional).
 3. Run the full playbook once. A quick app deploy does not rewrite the environment file or `mcp-config.json`. Until you set `sentry_sandbox_auth_token`, sandboxes get no Sentry MCP server.
 4. Yak then creates an alert for every linked project, and deletes any hand-made alert that points at its integration (each one appears on the Observations page).
+
+### The check is now "Yak check"
+
+The check that Yak posts on a commit is now **Yak check**. Before, it was **Yak review**. A repository whose branch protection or ruleset requires `Yak review` must be changed by one of its admins: in GitHub **Settings**, **Branches** (or **Rules**), remove `Yak review` from the required status checks and add `Yak check`. Until then, merges there wait.
 
 ## Checklist
 

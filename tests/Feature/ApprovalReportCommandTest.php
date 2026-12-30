@@ -17,7 +17,7 @@ function shadowReview(int $prNumber, string $candidate, array $reasons = []): Pr
 it('flags a would-be approval that a human later changed and passes a clean one', function () {
     shadowReview(1, 'APPROVE');
     shadowReview(2, 'APPROVE');
-    shadowReview(3, 'COMMENT', ['Profile requires human review: app/Billing/Invoice.php', 'Review contains findings.']);
+    shadowReview(3, 'COMMENT', ['Profile requires human review: app/Billing/Invoice.php', 'The check has findings.']);
     PrReview::factory()->create(['repo' => 'acme/api', 'risk_assessment' => ['mode' => 'off', 'candidate' => 'COMMENT']]);
 
     $this->mock(AppService::class, function ($mock) {
@@ -32,12 +32,12 @@ it('flags a would-be approval that a human later changed and passes a clean one'
     });
 
     $this->artisan('yak:approval-report')
-        ->expectsTable(['Repository', 'Reviews', 'Approve', 'Request changes', 'Comment'], [['acme/api', 3, 2, 0, 1]])
-        ->expectsTable(['Top reasons Yak held a review for a human', 'Reviews'], [
+        ->expectsTable(['Repository', 'Checks by Yak', 'Approve', 'Request changes', 'Comment'], [['acme/api', 3, 2, 0, 1]])
+        ->expectsTable(['Top reasons Yak left a pull request for a human', 'Checks by Yak'], [
             ['Profile requires human review', 1],
-            ['Review contains findings.', 1],
+            ['The check has findings.', 1],
         ])
-        ->expectsTable(['Would-be approval', 'Outcome', 'Commits after review', 'Human changes requested'], [
+        ->expectsTable(['Would-be approval', 'Outcome', 'Commits after check', 'Human changes requested'], [
             ['https://github.com/acme/api/pull/1', 'needs a look', '1', 'no'],
             ['https://github.com/acme/api/pull/2', 'clean merge', '0', 'no'],
         ])

@@ -25,7 +25,11 @@ function walkthroughArtifact(YakTask $task, string $role, string $type, string $
 {
     Storage::disk('artifacts')->put("{$task->id}/{$filename}", "contents of {$filename}");
 
-    return Artifact::create(['yak_task_id' => $task->id, 'type' => $type, 'role' => $role, 'filename' => $filename, 'disk_path' => "{$task->id}/{$filename}", 'size_bytes' => 10, 'caption' => $caption]);
+    $artifact = Artifact::create(['yak_task_id' => $task->id, 'type' => $type, 'role' => $role, 'filename' => $filename, 'disk_path' => "{$task->id}/{$filename}", 'size_bytes' => 10, 'caption' => $caption]);
+    // The database stamps real time, and the anchor compares this with the events of the thread.
+    $artifact->forceFill(['created_at' => now()])->save();
+
+    return $artifact;
 }
 
 function threadEventAt(Thread $thread, int $sequence, array $payload = []): void
@@ -53,21 +57,14 @@ it('keeps the previous recording playable when a new one begins', function () {
 
     Storage::disk('artifacts')->assertExists("{$this->task->id}/walkthroughs/1/walkthrough.mp4");
     Storage::disk('artifacts')->assertExists("{$this->task->id}/walkthrough.mp4");
-});
-
-it('serves an archived video through its signed url', function () {
-    walkthroughArtifact($this->task, 'cut', 'video_cut', 'walkthrough.mp4');
-    app(ThreadWalkthroughs::class)->beginRecording($this->thread, $this->task);
-
-    $this->get(ThreadWalkthroughData::earlier($this->thread)[0]['video']['url'])->assertSuccessful();
-});
-
-it('keeps archived copies out of the live media lookups', function () {
-    walkthroughArtifact($this->task, 'screenshot', 'screenshot', 'row.png');
-    app(ThreadWalkthroughs::class)->beginRecording($this->thread, $this->task);
-
+    // The archived copies are not live media.
     expect($this->task->artifacts()->where('type', 'screenshot')->count())->toBe(1)
         ->and($this->task->artifacts()->role('screenshot')->count())->toBe(1);
+
+    $this->get($earlier[0]['video']['url'])->assertSuccessful();
+    $this->actingAs(User::factory()->create())->get("/threads/{$this->thread->public_id}")->assertInertia(fn (Assert $page) => $page
+        ->where('earlierWalkthroughs.0.number', 1)
+        ->where('walkthrough.number', 2));
 });
 
 it('gives a recording that produced nothing no version of its own', function () {
@@ -113,15 +110,6 @@ it('numbers and places a recording made before versions existed', function () {
     expect($walkthrough['number'])->toBe(1)
         ->and($walkthrough['nextNumber'])->toBe(2)
         ->and($walkthrough['anchorSequence'])->toBe(3);
-});
-
-it('gives the thread page its earlier versions', function () {
-    walkthroughArtifact($this->task, 'cut', 'video_cut', 'walkthrough.mp4');
-    app(ThreadWalkthroughs::class)->beginRecording($this->thread, $this->task);
-
-    $this->actingAs(User::factory()->create())->get("/threads/{$this->thread->public_id}")->assertInertia(fn (Assert $page) => $page
-        ->where('earlierWalkthroughs.0.number', 1)
-        ->where('walkthrough.number', 2));
 });
 
 it('fits every archived role in the artifacts role column', function () {

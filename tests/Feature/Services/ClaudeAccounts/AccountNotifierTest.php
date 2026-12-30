@@ -139,11 +139,11 @@ it('tells the owner of a limit once, however much work stops and until it resets
 
 it('says on the pull request why a review stopped and when the limit resets, without the name of the account', function () {
     $this->travelTo('2026-03-02 09:30:00');
-    $texts = fn (TaskStop $stop): array => ReviewWording::checkAccountStopped('Review failed.', $stop);
+    $texts = fn (TaskStop $stop): array => ReviewWording::checkAccountStopped('Yak could not finish its check.', $stop);
 
     $weekly = $texts(TaskStop::claudeAccountUnavailable(false, 'Personal is at its limit', CarbonImmutable::parse('2026-03-07 13:00', 'UTC')));
     expect($weekly[0])->toBe('Stopped at a usage limit, resets 13:00 UTC on 7 March 2026')
-        ->and($weekly[1])->toContain('/yak review')->not->toContain('Personal')
+        ->and($weekly[1])->toContain('/yak check')->not->toContain('Personal')
         ->and($texts(TaskStop::claudeAccountUnavailable(false, '', CarbonImmutable::parse('2026-03-02 13:00', 'UTC')))[0])->toBe('Stopped at a usage limit, resets 13:00 UTC')
         ->and($texts(TaskStop::claudeAccountUnavailable(true, ''))[0])->toBe('Stopped: the Claude account needs a new secret');
 });

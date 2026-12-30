@@ -88,7 +88,7 @@ export function ReviewResultCard({ threadId, eventKey, view, isNew, canDrive }: 
     }
 
     return (
-        <section ref={card} className="relative my-3 ml-9 flex min-h-[68px] items-center gap-3 rounded-[12px] bg-panel py-2.5 pr-3.5 pl-8" aria-label={`Yak's review of #${number}`} data-testid="review-result-card" data-status={status.key} data-pull-request={number}>
+        <section ref={card} className="relative my-3 ml-9 flex min-h-[68px] items-center gap-3 rounded-[12px] bg-panel py-2.5 pr-3.5 pl-8" aria-label={`Yak's check of #${number}`} data-testid="review-result-card" data-status={status.key} data-pull-request={number}>
             {/* A merged pull request has no checks left to name; its thread is whole. */}
             <Thread checks={status.key === 'merged' ? [{ word: 'Yak', state: 'done' }] : checks} isNew={isFirst} />
             <YakHead isStill move={nods.turn === 0 ? null : { name: 'tap', turn: nods.turn }} className="absolute top-1/2 left-0 h-[53px] w-10 -translate-1/2 overflow-visible" />

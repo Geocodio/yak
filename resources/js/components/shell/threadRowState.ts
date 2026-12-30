@@ -35,27 +35,27 @@ export function familyState(row: Pick<ThreadListRow, 'status' | 'pullRequests'> 
         return { text: `Starting ${plural(count('starting'), 'sub-thread')}`, tone: 'info' };
     }
     if (row.pullRequests.length > 1 && pending > 0) {
-        return { text: `Checks run on ${plural(pending, 'pull request')}`, tone: 'info' };
+        return { text: `CI runs on ${plural(pending, 'pull request')}`, tone: 'info' };
     }
-    const fixing = row.children.filter((child) => reviewWorkOf(child) === 'Fixing review feedback').length;
-    const reviewing = row.children.filter((child) => reviewWorkOf(child) === 'Yak reviewing').length;
+    const fixing = row.children.filter((child) => reviewWorkOf(child) === 'Fixing feedback').length;
+    const reviewing = row.children.filter((child) => reviewWorkOf(child) === 'Yak is checking').length;
     const checking = count('checks') - fixing - reviewing;
 
     if (checking > 0) {
-        return { text: `Checks run on ${plural(checking, 'sub-thread')}`, tone: 'info' };
+        return { text: `CI runs on ${plural(checking, 'sub-thread')}`, tone: 'info' };
     }
     if (fixing > 0) {
         return { text: `Fixing feedback on ${plural(fixing, 'sub-thread')}`, tone: 'info' };
     }
     if (reviewing > 0) {
-        return { text: `Reviewing ${plural(reviewing, 'sub-thread')}`, tone: 'info' };
+        return { text: `Yak is checking ${plural(reviewing, 'sub-thread')}`, tone: 'info' };
     }
     if (count('waiting') > 0) {
         return { text: `${plural(count('waiting'), 'sub-thread')} waiting`, tone: 'idle' };
     }
     if (row.pullRequests.length > 1) {
         if (live.length > 0) {
-            return toReview > 0 ? { text: `${plural(toReview, 'pull request')} to review`, tone: 'ok' } : { text: live.some(({ ciStatus }) => ciStatus === 'failing') ? 'Checks failed' : 'No answer from CI', tone: 'fail' };
+            return toReview > 0 ? { text: `${plural(toReview, 'pull request')} to review`, tone: 'ok' } : { text: live.some(({ ciStatus }) => ciStatus === 'failing') ? 'CI failed' : 'No answer from CI', tone: 'fail' };
         }
 
         return row.pullRequests.every(({ state }) => state === 'merged') ? { text: 'All merged', tone: 'merged' } : { text: 'Pull requests closed', tone: 'idle' };
@@ -104,7 +104,8 @@ export function subThreadSummary(children: Pick<ThreadListRow, 'state' | 'stateT
     for (const { state = 'waiting', stateText = '' } of children) {
         const row = { state, stateText };
         // Only the review tells rows of one state apart; whom a row asks does not. "1 reviewing" needs no name.
-        const word = stateWord(reviewWorkOf(row) !== null || hasFindingsOpen(row) ? row : { state, stateText: '' }).replace('Yak ', '').toLowerCase();
+        const words = stateWord(reviewWorkOf(row) !== null || hasFindingsOpen(row) ? row : { state, stateText: '' });
+        const word = words === 'CI is running' ? 'CI running' : words.replace(/^Yak (is )?/, '').toLowerCase();
         counts.set(word, (counts.get(word) ?? 0) + 1);
     }
 
@@ -119,7 +120,7 @@ function countsInWords(counts: Map<string, number>, total: number): string {
 
 /** The same for the builds of an idea, in the words for the states of a main thread; null without any. */
 export function buildSummary(builds: ThreadListRow[]): string | null {
-    const counts = new Map(STATE_ORDER.map((state) => [STATE_LABELS[state].toLowerCase(), builds.filter((build) => stateOf(build) === state).length] as const).filter(([, count]) => count > 0));
+    const counts = new Map(STATE_ORDER.map((state) => [state === 'checks_running' ? 'CI running' : STATE_LABELS[state].toLowerCase(), builds.filter((build) => stateOf(build) === state).length] as const).filter(([, count]) => count > 0));
 
     return builds.length === 0 ? null : countsInWords(counts, builds.length);
 }

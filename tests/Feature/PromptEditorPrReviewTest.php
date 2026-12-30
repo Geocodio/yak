@@ -12,7 +12,7 @@ it('registers the tasks-review prompt definition', function () {
     $def = PromptDefinitions::for('tasks-review');
 
     expect($def['view'])->toBe('prompts.tasks.review')
-        ->and($def['label'])->toBe('PR Review')
+        ->and($def['label'])->toBe('Pull request check')
         ->and($def['variables'])->toContain('prNumber', 'prTitle', 'pathExcludes', 'linearTicket');
 });
 

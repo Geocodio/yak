@@ -10,8 +10,8 @@ const CAPTIONS: Record<CaptionedIntent, string> = {
     fix_preview: 'Sent from the Preview panel: fix the preview',
     record_walkthrough: 'Sent from the Open PR menu: record a walkthrough',
     record_walkthrough_and_open_pr: 'Sent from the Open PR menu: record a walkthrough and open the PR',
-    address_review: 'Sent from Reviews: address the review feedback',
-    apply_review_fixes: 'Sent from the review card: apply the ticked fixes',
+    address_review: 'Sent from Reviews: address the feedback',
+    apply_review_fixes: 'Sent from the check card: apply the ticked fixes',
     create_idea_ticket: 'Sent from Linear ticket: create the ticket from the text',
 };
 

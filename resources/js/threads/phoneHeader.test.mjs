@@ -36,28 +36,28 @@ test('a main thread speaks for its sub-threads: a question first, then a failure
     // While the main thread works it may still start the failed part again by itself.
     assert.equal(headerPill({ ...base, isWorking: true, rows: rowsIn('failed') })?.label, 'Working');
     assert.equal(rows('working', 'ready')?.label, 'Working');
-    assert.equal(rows('checks', 'ready')?.label, 'Checks running');
+    assert.equal(rows('checks', 'ready')?.label, 'CI is running');
     // What waits for another person, or for a free place, is not work and not ready.
     assert.deepEqual(rows('waiting', 'ready'), { label: 'Waiting', tone: 'neutral' });
-    assert.equal(rows('checks', 'waiting')?.label, 'Checks running');
+    assert.equal(rows('checks', 'waiting')?.label, 'CI is running');
     assert.deepEqual(rows('ready', 'merged'), { label: 'Ready for review', tone: 'ok' });
     assert.deepEqual(rows('merged', 'merged'), { label: 'Merged', tone: 'merged' });
     assert.equal(rows('done', 'done'), null);
 });
 
-test('a family whose checks passed says that Yak works on the reviews, not that checks run', () => {
+test('a family whose CI passed says that Yak works on the reviews, not that checks run', () => {
     const row = (stateText) => ({ name: 'Website', state: 'checks', stateText });
     const label = (...texts) => headerPill({ ...base, rows: texts.map(row) })?.label;
 
-    assert.equal(label('Yak reviewing'), 'Yak reviewing');
-    assert.equal(label('Yak reviewing', 'Fixing review feedback'), 'Fixing review feedback');
-    assert.equal(label('Fixing review feedback', 'Checks are running'), 'Checks running');
+    assert.equal(label('Yak is checking'), 'Yak is checking');
+    assert.equal(label('Yak is checking', 'Fixing feedback'), 'Fixing feedback');
+    assert.equal(label('Fixing feedback', 'Checks are running'), 'CI is running');
 });
 
 test('findings that Yak left open in a sub-thread ask for a person', () => {
-    const left = { name: 'Website', state: 'waiting', stateText: 'Review findings open' };
+    const left = { name: 'Website', state: 'waiting', stateText: 'Yak found problems' };
 
-    assert.deepEqual(headerPill({ ...base, rows: [left, { name: 'App', state: 'ready', stateText: 'Ready to merge' }] }), { label: 'Review findings open', tone: 'accent' });
+    assert.deepEqual(headerPill({ ...base, rows: [left, { name: 'App', state: 'ready', stateText: 'Ready to merge' }] }), { label: 'Yak found problems', tone: 'accent' });
     assert.equal(headerPill({ ...base, isWorking: true, rows: [left] })?.label, 'Working');
 });
 

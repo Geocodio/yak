@@ -49,7 +49,7 @@ class PullRequestMerger
     /** The labels of the blockers that pass by themselves. */
     public const string STILL_WORKING_OUT = 'GitHub is still working out the merge state';
 
-    public const string CHECKS_RUNNING = 'Required checks are running';
+    public const string CHECKS_RUNNING = 'Required CI is running';
 
     /** How many times the merge state is read while GitHub still answers UNKNOWN. */
     private const STATE_READS = 3;
@@ -227,7 +227,7 @@ class PullRequestMerger
 
         if ($failing !== []) {
             $names = implode(', ', array_column($failing, 'name'));
-            $blockers[] = ['kind' => 'failing_check', 'label' => count($failing) === 1 ? 'A required check failed' : count($failing) . ' required checks failed', 'detail' => $names, 'fix' => 'ask_yak'];
+            $blockers[] = ['kind' => 'failing_check', 'label' => count($failing) === 1 ? 'A required CI job failed' : count($failing) . ' required CI jobs failed', 'detail' => $names, 'fix' => 'ask_yak'];
         }
 
         if ($running !== []) {
