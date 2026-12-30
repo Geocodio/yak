@@ -140,7 +140,9 @@ it('gives a member the badge, and no settings and no thread', function (): void 
     ]);
 
     $response = $this->get(route('servers.show', 'runner-1'));
-    expect($response->getContent())->toContain('Buy the competitor')->toContain($thread->public_id);
+    // The admin reads the name of a private thread, and gets no link, because only its people can open it.
+    $response->assertInertia(fn (Assert $page) => $page->where('controls.drain.held.0.title', 'Buy the competitor')->where('controls.drain.held.0.url', null));
+    expect($response->getContent())->not->toContain($thread->public_id);
 
     $response = $this->actingAs(User::factory()->create())->get(route('servers.show', 'runner-1'));
     $response->assertInertia(fn (Assert $page) => $page->where('servers.1.state', 'draining')->where('controls', null));
