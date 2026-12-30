@@ -28,11 +28,12 @@ export function ReviewBar({ threadId, reviews, onOpenReview, canDrive = true, me
     const flow = usePullRequestFlow();
     const hasMergeAll = reviews?.mergeAll !== undefined || flow.mergeAllProgress !== null || flow.stoppedMerge !== null;
 
-    if (view === null) {
-        return null;
-    }
-
     const mergeAll = hasMergeAll && <MergeAllBar ready={reviews?.mergeAll ?? null} canDrive={canDrive} menuId={mergeAllMenuId} />;
+
+    // Pull requests that Yak does not review have no view of their own, and can still merge together.
+    if (view === null) {
+        return mergeAll || null;
+    }
 
     // What waits for the person stays in sight beside it; the rest is in the list of the menu.
     if (mergeAll !== false && view.status.tone !== 'you') {

@@ -50,6 +50,17 @@ test('one that is not ready stays, and the bar says how many merge', async ({ ya
     await expect(page.getByTestId('merge-all-caption')).toContainText('#42 stays: it needs a review.');
 });
 
+test('Merge all shows when Yak reviews none of the pull requests', async ({ yak, page }) => {
+    await yak.open(idea, ({ reviews }) => {
+        for (const [index, holder] of [...reviews.pullRequests, ...reviews.tabs].entries()) {
+            Object.assign(holder.status, { key: index % 2 === 0 ? 'off' : 'skipped', tone: 'idle' });
+        }
+    });
+
+    await expect(page.getByTestId('merge-all-bar-title')).toHaveText('3 ready to merge');
+    await expect(page.getByTestId('review-bar')).toHaveCount(0);
+});
+
 test('what needs the person stays below Merge all', async ({ yak, page }) => {
     await yak.open(idea, ({ reviews }) => {
         reviews.mergeAll = { numbers: [41, 43], openCount: 3 };
