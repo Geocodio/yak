@@ -128,15 +128,15 @@ class ThreadAccountSwitch
     }
 
     /**
-     * Goes on with a turn that a problem of the earlier account ended after the thread was switched.
+     * Goes on with a turn that a problem of the earlier account ended after the thread was switched. Nobody pressed a
+     * button for it, so the turn keeps its own requester, also when that is Yak.
      */
     public function continueAfter(TaskRun $failedRun): void
     {
         $thread = Thread::query()->withoutGlobalScopes()->find($failedRun->thread_id);
-        $driver = $failedRun->driver;
 
-        if ($thread !== null && $driver !== null && $thread->status === ThreadStatus::Open) {
-            $this->goOn($thread, $driver);
+        if ($thread !== null && $thread->status === ThreadStatus::Open) {
+            $this->goOn($thread, null);
         }
     }
 
@@ -161,7 +161,7 @@ class ThreadAccountSwitch
     /**
      * Continues the turn that the account ended, or else starts the next waiting request.
      */
-    private function goOn(Thread $thread, User $user): void
+    private function goOn(Thread $thread, ?User $user): void
     {
         $lastRun = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first();
 

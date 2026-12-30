@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\QueuePauseReason;
 use App\Enums\RunnerState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadVisibility;
@@ -21,6 +22,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ThreadAccountSwitch;
 use App\Services\Threads\ThreadTurns;
+use App\Services\Threads\TurnRequester;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -144,14 +146,26 @@ it('refuses an account of another person and one that needs a new secret', funct
     'needs a new secret' => [fn () => ClaudeAccount::factory()->create(['owner_user_id' => test()->jane->id, 'status' => 'invalid', 'validated_at' => now()])],
 ]);
 
-it('goes on with the new account when the turn that was still running reaches the earlier limit', function (): void {
-    $thread = threadOnPersonalAccount(['claude_account_id' => $this->work->id]);
-    $ended = turnOnPersonalAccount($thread, TurnState::Failed, ['tracker_state' => json_encode(['failure' => ['kind' => 'usage_limit']])]);
+it('goes on with the new account when the turn that was still running reaches the earlier limit', function (string $drivenBy, ?string $requestedBy): void {
+    $bob = User::factory()->create(['name' => 'Bob']);
+    $people = ['jane' => $this->jane, 'bob' => $bob];
+    $thread = threadOnPersonalAccount(['claude_account_id' => $this->work->id, 'queue_paused_reason' => QueuePauseReason::Failed, 'queue_paused_at' => now()]);
+    $ended = turnOnPersonalAccount($thread, TurnState::Failed, [
+        'tracker_state' => json_encode(['failure' => ['kind' => 'usage_limit']]), 'assistant_turns' => 3, 'driver_user_id' => ($people[$drivenBy] ?? null)?->id,
+    ]);
+    ThreadTurnMessage::query()->where('task_run_id', $ended->id)->update(['author_user_id' => ($people[$requestedBy] ?? null)?->id, 'author_name' => null, 'source' => $requestedBy === null ? null : 'thread']);
 
     app()->call([new ContinueSwitchedThreadJob($ended->id), 'handle']);
 
-    expect(TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first())->id->not->toBe($ended->id)->claude_account_id->toBe($this->work->id);
-});
+    $next = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first();
+    expect($next)->id->not->toBe($ended->id)->claude_account_id->toBe($this->work->id)->driver_user_id->toBe($ended->driver_user_id)
+        ->and(TurnRequester::of($next)->user?->id)->toBe(($people[$requestedBy] ?? null)?->id)
+        ->and($thread->fresh()->queue_paused_reason)->toBeNull();
+})->with([
+    'own request' => ['jane', 'jane'],
+    'the request of somebody else' => ['jane', 'bob'],
+    'a turn that Yak started' => ['yak', null],
+]);
 
 it('restarts a runner that works with the earlier account and resumes its session', function (?int $runnerAccount, bool $restarts): void {
     $fakes = fakeTurnCollaborators();

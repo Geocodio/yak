@@ -90,48 +90,19 @@ class ThreadRecovery
      * request Claude never read goes along with its files, because the session does not hold it. A turn for an event on
      * a pull request stays one, so the same work follows it, and pinned notes go out as notes again.
      *
+     * Without a `$user` nobody pressed a button and Yak goes on by itself: the new turn keeps the driver and the
+     * requester of the failed one.
+     *
      * @throws ThreadActionRefused
      */
-    public function retryFailedRequest(Thread $thread, TaskRun $failedRun, User $user): TaskRun
+    public function retryFailedRequest(Thread $thread, TaskRun $failedRun, ?User $user): TaskRun
     {
+        $driver = $user ?? $failedRun->driver;
         $head = $thread->headTask() ?? throw ThreadActionRefused::because(ThreadActionRefused::NOTHING_TO_CONTINUE, 'There is nothing to continue.');
         $recordingIntent = app(WalkthroughTurn::class)->recordingIntent($failedRun);
 
-        if ($recordingIntent === 'record_walkthrough_and_open_pr') {
+        if ($recordingIntent === 'record_walkthrough_and_open_pr' && $user !== null) {
             app(OpenPullRequest::class)->assertMayPublish($thread, $user);
-        }
-
-        if ($recordingIntent !== null) {
-            return $this->startAfter($thread, $failedRun, $head, $user, YakPromptBuilder::recordWalkthroughPrompt(skipsFilming: $thread->walkthrough_filming_skipped_at !== null), 'Record a walkthrough', $recordingIntent, queuesAdvance: true);
-        }
-
-        $noteIds = $this->notes->readyIdsOf($thread, $failedRun);
-
-        // The failed turn gave its notes back, so they go out as a set again: only then does Claude report on each of them.
-        if ($noteIds !== []) {
-            if ((int) $failedRun->getAttribute('assistant_turns') === 0) {
-                $this->giveBackWhatWentInFront($thread, $head, $failedRun);
-            }
-
-            $this->notes->send($thread, $user, (string) Str::uuid(), $noteIds);
-
-            return TaskRun::query()->where('thread_id', $thread->id)->latest('id')->firstOrFail();
-        }
-
-        // Marks, replies and the next review go by the turn, so the plan of an address turn goes along with what was fixed.
-        $movePlan = function (ThreadTurnMessage $message) use ($failedRun): void {
-            ReviewAddressItem::query()->where('task_run_id', $failedRun->id)->update(['task_run_id' => $message->task_run_id]);
-            ReviewAddressRound::query()->where('task_run_id', $failedRun->id)->update(['task_run_id' => $message->task_run_id]);
-        };
-        $isAddressTurn = ThreadTurnMessage::query()->where('task_run_id', $failedRun->id)->where('kind', TurnMessageKind::Prompt)->where('intent', ReviewAddressFlow::INTENT_ADDRESS)->exists();
-        $intent = $isAddressTurn ? ReviewAddressFlow::INTENT_ADDRESS : null;
-        $isRepositoryEvent = $failedRun->kind === TaskRunKind::RepositoryEvent;
-        $wasRead = (int) $failedRun->getAttribute('assistant_turns') > 0;
-
-        // An event on a pull request goes along with its text also when Claude read it: that text says what the end of
-        // the turn has to do, such as the notice that CI still fails.
-        if (blank($failedRun->prompt) || ($wasRead && ! $isRepositoryEvent)) {
-            return $this->startAfter($thread, $failedRun, $head, $user, 'Continue.', 'Continue.', $intent, $movePlan, queuesAdvance: true);
         }
 
         // Whoever presses Retry vouches for no text of others, so the request stays that of its author: that decides whose
@@ -151,6 +122,40 @@ class ThreadRecovery
         // Who presses Retry on the request of somebody else must not put words into a turn with that person's accounts by
         // a comment. Only in a sub-thread does Yak's own text use somebody's accounts.
         $accountsOf = $speaker->user ?? ($thread->isChild() ? $workFor : null);
+        $takesCommentsOnlyOf = $accountsOf?->is($driver) === true ? null : $accountsOf;
+
+        if ($recordingIntent !== null) {
+            return $this->startAfter($thread, $failedRun, $head, $driver, YakPromptBuilder::recordWalkthroughPrompt(skipsFilming: $thread->walkthrough_filming_skipped_at !== null), 'Record a walkthrough', $recordingIntent, queuesAdvance: true, speaker: $user === null ? $speaker : null, takesCommentsOnlyOf: $user === null ? $takesCommentsOnlyOf : null);
+        }
+
+        $noteIds = $this->notes->readyIdsOf($thread, $failedRun);
+
+        // The failed turn gave its notes back, so they go out as a set again: only then does Claude report on each of them.
+        if ($noteIds !== [] && $driver !== null) {
+            if ((int) $failedRun->getAttribute('assistant_turns') === 0) {
+                $this->giveBackWhatWentInFront($thread, $head, $failedRun);
+            }
+
+            $this->notes->send($thread, $driver, (string) Str::uuid(), $noteIds);
+
+            return TaskRun::query()->where('thread_id', $thread->id)->latest('id')->firstOrFail();
+        }
+
+        // Marks, replies and the next review go by the turn, so the plan of an address turn goes along with what was fixed.
+        $movePlan = function (ThreadTurnMessage $message) use ($failedRun): void {
+            ReviewAddressItem::query()->where('task_run_id', $failedRun->id)->update(['task_run_id' => $message->task_run_id]);
+            ReviewAddressRound::query()->where('task_run_id', $failedRun->id)->update(['task_run_id' => $message->task_run_id]);
+        };
+        $isAddressTurn = ThreadTurnMessage::query()->where('task_run_id', $failedRun->id)->where('kind', TurnMessageKind::Prompt)->where('intent', ReviewAddressFlow::INTENT_ADDRESS)->exists();
+        $intent = $isAddressTurn ? ReviewAddressFlow::INTENT_ADDRESS : null;
+        $isRepositoryEvent = $failedRun->kind === TaskRunKind::RepositoryEvent;
+        $wasRead = (int) $failedRun->getAttribute('assistant_turns') > 0;
+
+        // An event on a pull request goes along with its text also when Claude read it: that text says what the end of
+        // the turn has to do, such as the notice that CI still fails.
+        if (blank($failedRun->prompt) || ($wasRead && ! $isRepositoryEvent)) {
+            return $this->startAfter($thread, $failedRun, $head, $driver, 'Continue.', 'Continue.', $intent, $movePlan, queuesAdvance: true, speaker: $user === null ? $speaker : null, takesCommentsOnlyOf: $user === null ? $takesCommentsOnlyOf : null);
+        }
 
         $prompt = ThreadTurnMessage::query()->where('task_run_id', $failedRun->id)->where('kind', TurnMessageKind::Prompt)->oldest('id')->first();
         $isConnectionReady = $prompt !== null && ConnectionReadyTurn::isFor($prompt);
@@ -162,9 +167,9 @@ class ThreadRecovery
             $thread,
             $failedRun,
             $head,
-            $user,
+            $driver,
             'Continue. The last turn ended before you ' . ($wasRead ? 'finished' : 'read') . " its request, which was:\n\n" . SpeakerLine::quoted((string) $failedRun->prompt),
-            $speaker->user?->is($user) === true && ! $isConnectionReady ? 'Continue.' : $prompt?->text,
+            $speaker->user?->is($driver) === true && ! $isConnectionReady ? 'Continue.' : $prompt?->text,
             $intent,
             function (ThreadTurnMessage $message) use ($thread, $failedRun, $movePlan, $prompt): void {
                 $movePlan($message);
@@ -181,7 +186,7 @@ class ThreadRecovery
             speaker: $speaker,
             kind: $isRepositoryEvent ? TaskRunKind::RepositoryEvent : null,
             sendKey: $cardKey,
-            takesCommentsOnlyOf: $accountsOf?->is($user) === true ? null : $accountsOf,
+            takesCommentsOnlyOf: $takesCommentsOnlyOf,
         );
     }
 
@@ -220,13 +225,13 @@ class ThreadRecovery
      *
      * @throws ThreadActionRefused
      */
-    private function startAfter(Thread $thread, TaskRun $lastRun, YakTask $head, User $user, string $prompt, ?string $shownText, ?string $intent = null, ?Closure $storeAttachments = null, bool $queuesAdvance = false, ?TurnSpeaker $speaker = null, ?TaskRunKind $kind = null, ?string $sendKey = null, ?User $takesCommentsOnlyOf = null): TaskRun
+    private function startAfter(Thread $thread, TaskRun $lastRun, YakTask $head, ?User $user, string $prompt, ?string $shownText, ?string $intent = null, ?Closure $storeAttachments = null, bool $queuesAdvance = false, ?TurnSpeaker $speaker = null, ?TaskRunKind $kind = null, ?string $sendKey = null, ?User $takesCommentsOnlyOf = null): TaskRun
     {
         try {
             // The button goes on with what the stopped turn did, so it lifts no limit of an automation that a person's own request had not lifted.
             $keepsLimits = TurnRequester::keepsAutomationLimits($lastRun);
 
-            return $this->turns->start($head, $prompt, $user, null, $kind, shownText: $shownText, intent: $intent, storeAttachments: $storeAttachments, sendKey: $sendKey, speaker: $speaker ?? TurnSpeaker::person($user, $keepsLimits ? PendingSteeringMessage::AUTOMATION_SOURCE : null), queuesAdvance: $queuesAdvance, takesCommentsOnlyOf: $takesCommentsOnlyOf);
+            return $this->turns->start($head, $prompt, $user, null, $kind, shownText: $shownText, intent: $intent, storeAttachments: $storeAttachments, sendKey: $sendKey, speaker: $speaker ?? ($user === null ? TurnSpeaker::nobody() : TurnSpeaker::person($user, $keepsLimits ? PendingSteeringMessage::AUTOMATION_SOURCE : null)), queuesAdvance: $queuesAdvance, takesCommentsOnlyOf: $takesCommentsOnlyOf);
         } catch (HeldStepWaits) {
             throw HoldAnswerers::refusal($thread, $user);
         } catch (ThreadBusy) {
