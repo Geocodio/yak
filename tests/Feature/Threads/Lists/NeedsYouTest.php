@@ -60,22 +60,17 @@ it('has nothing for a new person or for a decided co-owner request', function ()
     expect(NeedsYouTasks::for($user))->toBe([])->and(NeedsYouCount::for($user))->toBe(0);
 });
 
-it('flags a question of a closed private thread as private, and hides the one in a private thread of somebody else', function () {
+it('asks nothing about a closed thread', function () {
     $user = User::factory()->create();
-    $own = Thread::factory()->private($user)->create(['status' => ThreadStatus::Closed]);
-    $theirs = Thread::factory()->private(User::factory()->create())->create(['status' => ThreadStatus::Closed]);
-    needyTask($user, 'Own private question', $own);
+    $closed = Thread::factory()->private($user)->create(['status' => ThreadStatus::Closed]);
+    needyTask($user, 'Question of a closed thread', $closed);
     needyTask($user, 'Plain question');
-    needyTask($user, 'Hidden question', $theirs);
 
-    $items = array_column(NeedsYouTasks::for($user), 'isPrivate', 'title');
-    ksort($items);
-
-    expect($items)->toBe(['Own private question' => true, 'Plain question' => false])
-        ->and(NeedsYouTasks::count($user))->toBe(2);
+    expect(array_column(NeedsYouTasks::for($user, includesCoOwnerOnOpenThread: true), 'title'))->toBe(['Plain question'])
+        ->and(NeedsYouCount::for($user))->toBe(1);
 });
 
-it('lists a co-owner request once, as a task only when its task has no open thread', function (string $thread) {
+it('lists a co-owner request once, as a task only when its task has no thread', function (string $thread, int $count, int $items, int $appItems) {
     $user = User::factory()->create();
     $task = YakTask::factory()->awaitingCoOwner()->create(['repo' => 'Acme/acme']);
     CoOwnerRequest::factory()->create(['task_id' => $task->id, 'asked_user_ids' => [$user->id]]);
@@ -86,14 +81,18 @@ it('lists a co-owner request once, as a task only when its task has no open thre
         $task->forceFill(['thread_id' => null])->saveQuietly();
     }
 
-    $items = NeedsYouTasks::for($user);
+    $listed = NeedsYouTasks::for($user, includesCoOwnerOnOpenThread: true);
 
-    expect(NeedsYouCount::for($user))->toBe(1);
-    if ($thread === 'open') {
-        expect($items)->toBe([]);
-    } else {
-        expect($items)->toHaveCount(1)
-            ->and(array_keys($items[0]))->toBe(['type', 'taskId', 'threadId', 'title', 'needsYouReason', 'needsYouLabel', 'isPrivate', 'lastActivityAt'])
-            ->and($items[0]['needsYouReason'])->toBe('co_owner');
+    expect(NeedsYouCount::for($user))->toBe($count)
+        ->and(NeedsYouTasks::for($user))->toHaveCount($items)
+        ->and($listed)->toHaveCount($appItems);
+
+    if ($listed !== []) {
+        expect(array_keys($listed[0]))->toBe(['type', 'taskId', 'threadId', 'title', 'needsYouReason', 'needsYouLabel', 'isPrivate', 'lastActivityAt'])
+            ->and($listed[0]['needsYouReason'])->toBe('co_owner');
     }
-})->with(['open', 'closed', 'none']);
+})->with([
+    'open' => ['open', 1, 0, 1],
+    'closed' => ['closed', 0, 0, 0],
+    'none' => ['none', 1, 1, 1],
+]);

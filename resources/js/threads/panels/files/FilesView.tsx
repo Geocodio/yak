@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { useElementWidth } from '@/lib/useElementWidth';
 import type { PanelProps } from '@/threads/panels';
 import { ChangesPanel } from '../changes/ChangesPanel';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 import { ChangesSkeleton } from '../changes/ChangesSkeleton';
 import { ReviewRangeView } from '../review/ReviewRangeView';
 import FilesPanel from './FilesPanel';
@@ -28,6 +29,8 @@ export default function FilesView(props: PanelProps) {
     const [leftRangeId, setLeftRangeId] = useState<number | null>(null);
     const isRange = reviewFocus?.view === 'range' && reviewFocus.id !== leftRangeId;
 
+    const entrance = useContentEntrance(mode === null);
+
     if (mode === null) {
         return (
             <div ref={ref} className="flex min-h-0 flex-1 flex-col" data-testid="files-view-loading">
@@ -41,7 +44,7 @@ export default function FilesView(props: PanelProps) {
     const treeSwitch = isNarrow ? undefined : modeSwitch;
 
     return (
-        <div ref={ref} className="flex min-h-0 flex-1 flex-col" data-testid="files-view" data-mode={mode}>
+        <div ref={ref} className={cn('flex min-h-0 flex-1 flex-col', entrance)} data-testid="files-view" data-mode={mode}>
             {isNarrow && !isRange && <div className="shrink-0 border-b border-hair px-4 py-2">{modeSwitch}</div>}
             {isRange && reviewFocus !== null && (
                 <div className="flex min-h-0 flex-1 flex-col">

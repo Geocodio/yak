@@ -2,6 +2,7 @@ import { Link, router, usePage } from '@inertiajs/react';
 import { ConfirmDialog, cn } from '@geocodio/console-ui';
 import { AlarmClock, ChevronRight, Hammer, Star, Sun, Trash2 } from 'lucide-react';
 import { useEffect, useState, type CSSProperties } from 'react';
+import { Fold } from '@/components/Fold';
 import { YakAvatar } from '@/components/brand/YakAvatar';
 import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
 import { formatTime } from '@/components/shell/formatTime';
@@ -329,21 +330,23 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
                     router.delete(destroy.url(row.id), { preserveScroll: true, onFinish: refreshThreadList });
                 }}
             />
-            {row.children.length > 0 && isExpanded ? (
-                <div className={cn(UNDER_ROW, 'mt-0.5', builds.length === 0 && 'mb-1')} data-testid={`thread-children-${row.id}`}>
-                    {row.children.map((child) => (
-                        <SubThreadRow key={child.id} row={child} active={child.id === activeThreadId} />
-                    ))}
-                </div>
-            ) : null}
-            {builds.length > 0 && isExpanded ? (
-                <div className={cn(UNDER_ROW, 'mt-0.5 mb-1 border-dashed')} data-testid={`thread-builds-${row.id}`}>
-                    <span aria-hidden className="flex items-center gap-1.5 px-2 pt-1 pb-0.5 text-[11px] text-muted"><Hammer size={12} />Builds</span>
-                    <ul aria-label={`Builds of ${row.title}`} className="m-0 flex list-none flex-col gap-px p-0">
-                        {builds.map((build) => <BuildRow key={build.id} row={build} activeThreadId={activeThreadId} />)}
-                    </ul>
-                </div>
-            ) : null}
+            <Fold isOpen={hasChildren && isExpanded}>
+                {row.children.length > 0 ? (
+                    <div className={cn(UNDER_ROW, 'mt-0.5', builds.length === 0 && 'mb-1')} data-testid={`thread-children-${row.id}`}>
+                        {row.children.map((child) => (
+                            <SubThreadRow key={child.id} row={child} active={child.id === activeThreadId} />
+                        ))}
+                    </div>
+                ) : null}
+                {builds.length > 0 ? (
+                    <div className={cn(UNDER_ROW, 'mt-0.5 mb-1 border-dashed')} data-testid={`thread-builds-${row.id}`}>
+                        <span aria-hidden className="flex items-center gap-1.5 px-2 pt-1 pb-0.5 text-[11px] text-muted"><Hammer size={12} />Builds</span>
+                        <ul aria-label={`Builds of ${row.title}`} className="m-0 flex list-none flex-col gap-px p-0">
+                            {builds.map((build) => <BuildRow key={build.id} row={build} activeThreadId={activeThreadId} />)}
+                        </ul>
+                    </div>
+                ) : null}
+            </Fold>
         </div>
     );
 }

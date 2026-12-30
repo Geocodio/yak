@@ -8,6 +8,7 @@ import { useNow } from '@/components/threads/board/useNow';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { usePullRequestFlow } from '@/components/threads/header/merge/PullRequestFlow';
 import { formatAgoLong } from '@/lib/format';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 import { useElementWidth } from '@/lib/useElementWidth';
 import { resumeDeep as resumeDeepRoute } from '@/routes/threads/reviews';
 import type { PanelProps } from '@/threads/panels';
@@ -392,6 +393,7 @@ export function ReviewPanel(props: PanelProps) {
     const [arrival, setArrival] = useState(0);
     const filter = picked.url === shownUrl ? picked.filter : 'all';
     const feedback = view?.tab.feedback;
+    const entrance = useContentEntrance(reviews === undefined);
 
     // A link elsewhere on the page asks for a pull request and one thing in it.
     useEffect(() => {
@@ -452,7 +454,7 @@ export function ReviewPanel(props: PanelProps) {
     }
 
     if (view === null || pullRequest === null) {
-        return <section className="flex min-h-0 flex-1 items-center justify-center bg-app p-8 text-center text-[13px] text-muted" data-testid="review-tab-empty">No pull request yet.</section>;
+        return <section className={cn('flex min-h-0 flex-1 items-center justify-center bg-app p-8 text-center text-[13px] text-muted', entrance)} data-testid="review-tab-empty">No pull request yet.</section>;
     }
 
     const canAct = canDrive && view.review.pullRequest.state === 'open';
@@ -505,7 +507,7 @@ export function ReviewPanel(props: PanelProps) {
     const context: FeedbackItemContext | null = feedback === undefined ? null : { threadId: thread.id, actions, canAct: canGiveFeedback, canSendAsPerson: feedback.canSendAsPerson, connectGitHubUrl: feedback.connectGitHubUrl, items: said, planOf: (key) => all.find((item) => item.key === key), renderQuestion: (key) => question(key) ?? (() => { const plan = all.find((item) => item.key === key); return plan === undefined ? null : itemDetail(plan); })(), reviewUrl: feedback.reviewPageUrl };
 
     return (
-        <section ref={ref} className="@container flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-app" aria-label="Feedback" data-testid="review-tab" data-status={view.status.key}>
+        <section ref={ref} className={cn('@container flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-app', entrance)} aria-label="Feedback" data-testid="review-tab" data-status={view.status.key}>
             <ListKeys isOn={activeDockId === 'review'} listRef={listRef} />
             {views.length > 1 && <PullRequestSwitcher views={views} current={view} onSelect={setUrl} />}
             <Hero key={shownUrl} threadId={thread.id} view={view} canAct={canAct} canGiveFeedback={canGiveFeedback} canDrive={canDrive} actions={actions} onSelect={select} />

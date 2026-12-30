@@ -453,8 +453,9 @@ final class AppModel {
         switch link {
         case .pair(let link): await pair(link: link)
         case .thread(let address, let id, let fragment):
-            await open(path: "/threads/\(id)" + (fragment.map { "#\($0)" } ?? ""), on: address)
-        case .task(let address, let id): await open(path: "/tasks/\(id)", on: address)
+            // Widgets and Live Activities can be older than the close of their thread, so the Yak opens only an open one.
+            await open(path: "/threads/\(id)?if_open=1" + (fragment.map { "#\($0)" } ?? ""), on: address)
+        case .task(let address, let id): await open(path: "/tasks/\(id)?if_open=1", on: address)
         case .newThread(let address, _, _): await open(path: "/threads/new", on: address)
         }
     }
