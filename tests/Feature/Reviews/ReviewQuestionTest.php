@@ -22,6 +22,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadLinearIssue;
 use App\Models\ThreadRepository;
+use App\Models\ThreadShare;
 use App\Models\User;
 use App\Services\Ask\AskSandboxes;
 use App\Services\Reviews\ReviewQuestionContext;
@@ -351,12 +352,14 @@ test('a long selection is quoted whole, so its lines can still be counted', func
     expect(askReviewQuestion($this, with: ['quote' => $quote])->review_quote)->toBe($quote);
 });
 
-test('an issue linked to the thread of the pull request is read, but not one of a private thread', function (ThreadVisibility $visibility, bool $isRead): void {
+test('an issue linked to the thread of the pull request is read, but of a private thread only for its owner', function (ThreadVisibility $visibility, bool $isOwner, bool $isRead): void {
     $this->mock(LinearIssueClient::class, function ($mock): void {
         $mock->shouldReceive('ticketsOfPullRequestOrFail')->andReturn([]);
         $mock->shouldReceive('lookup')->andReturn(LinearIssueLookup::found(LinearIssueSnapshot::fromGraphql(['id' => 'uuid', 'identifier' => 'ABC-12', 'title' => 'Reminders', 'url' => 'https://linear.app/x/issue/ABC-12', 'team' => ['id' => 't', 'key' => 'ABC', 'visibility' => 'public']])));
     });
-    $thread = Thread::factory()->create(['created_by_user_id' => $this->person->id, 'visibility' => $visibility]);
+    $owner = $isOwner ? $this->person : User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $owner->id, 'owner_user_id' => $owner->id, 'visibility' => $visibility]);
+    ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $this->person->id]);
     ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/widgets', 'pull_request_number' => 7]);
     ThreadLinearIssue::factory()->create(['thread_id' => $thread->id, 'identifier' => 'ABC-12']);
 
@@ -364,8 +367,9 @@ test('an issue linked to the thread of the pull request is read, but not one of 
 
     expect(str_contains(askCommandsTo(askSessionOf($this->person), 'turn')[0]['text'], 'Make it the morning.'))->toBe($isRead);
 })->with([
-    'a team thread' => [ThreadVisibility::Team, true],
-    'a private thread' => [ThreadVisibility::Private, false],
+    'a team thread' => [ThreadVisibility::Team, false, true],
+    'their own private thread' => [ThreadVisibility::Private, true, true],
+    'a private thread shared with them' => [ThreadVisibility::Private, false, false],
 ]);
 
 test('a person who cannot open the repository neither reads nor asks its questions', function (): void {

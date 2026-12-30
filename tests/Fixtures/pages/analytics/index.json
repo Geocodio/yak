@@ -28,9 +28,34 @@
             "reviewCount": 0,
             "hasAnyThreads": true,
             "facets": {
-                "sources": [],
-                "starters": [],
-                "repos": []
+                "sources": [
+                    {
+                        "key": "sentry",
+                        "label": "Sentry",
+                        "count": 1
+                    }
+                ],
+                "starters": [
+                    {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null,
+                        "count": 1
+                    },
+                    {
+                        "key": "no_owner",
+                        "name": "No owner",
+                        "avatarUrl": null,
+                        "count": 1
+                    }
+                ],
+                "repos": [
+                    {
+                        "key": "a-repository-with-a-deliberately-long-slug-name",
+                        "count": 1,
+                        "workingCount": 0
+                    }
+                ]
             },
             "attentionCount": 0,
             "grouping": "state",
@@ -47,6 +72,55 @@
                 "yours": [],
                 "openCount": 0
             },
+            "errorFixes": [
+                {
+                    "id": "wnr2a15d",
+                    "title": "Fix flaky test: Tests\\Billing\\Integration\\Listeners\\SendMonthlyReportByEmailTest > it posts the alert",
+                    "repo": "a-repository-with-a-deliberately-long-slug-name",
+                    "workType": "change",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": true,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "sentry",
+                        "label": "Sentry",
+                        "reference": "flaky-test:commit:a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                        "url": "https://sentry.example.com/organizations/acme/issues/7012345678/"
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": null,
+                    "group": "today",
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null,
+                    "startedAt": "2026-03-02T09:30:00+00:00",
+                    "section": "working",
+                    "errorKind": "alert",
+                    "errorOwner": null
+                }
+            ],
+            "quietErrorCount": 0,
             "views": []
         },
         "nav": {
@@ -72,7 +146,7 @@
             "latestDeviceName": null,
             "needsYakAccount": false,
             "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -84,7 +158,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -212,7 +286,7 @@
                 "n": 0
             },
             "costPerMergedPr": null,
-            "totalCost": 5.7,
+            "totalCost": 8.16,
             "reviews": 0,
             "reviewActedRate": null
         },
@@ -510,49 +584,49 @@
             {
                 "stage": "queue_wait_ms",
                 "label": "Queue wait",
-                "p50": 19466,
-                "p90": 19466,
-                "p99": 19466,
+                "p50": 17191,
+                "p90": 17191,
+                "p99": 17191,
                 "n": 1
             },
             {
                 "stage": "sandbox_create_ms",
                 "label": "Sandbox",
-                "p50": 23776,
-                "p90": 23776,
-                "p99": 23776,
+                "p50": 19137,
+                "p90": 19137,
+                "p99": 19137,
                 "n": 1
             },
             {
                 "stage": "git_prepare_ms",
                 "label": "Git prep",
-                "p50": 5483,
-                "p90": 5483,
-                "p99": 5483,
+                "p50": 8253,
+                "p90": 8253,
+                "p99": 8253,
                 "n": 1
             },
             {
                 "stage": "agent_ms",
                 "label": "Agent",
-                "p50": 291524,
-                "p90": 291524,
-                "p99": 291524,
+                "p50": 556121,
+                "p90": 556121,
+                "p99": 556121,
                 "n": 1
             },
             {
                 "stage": "post_agent_ms",
                 "label": "Push & artifacts",
-                "p50": 10258,
-                "p90": 10258,
-                "p99": 10258,
+                "p50": 7667,
+                "p90": 7667,
+                "p99": 7667,
                 "n": 1
             },
             {
                 "stage": "teardown_ms",
                 "label": "Teardown",
-                "p50": 1360,
-                "p90": 1360,
-                "p99": 1360,
+                "p50": 566,
+                "p90": 566,
+                "p99": 566,
                 "n": 1
             },
             {
@@ -568,16 +642,16 @@
             {
                 "runId": 1,
                 "taskId": 1,
-                "taskUrl": "/threads/ydk3fqyc",
-                "externalId": "OSP-4242",
+                "taskUrl": "/threads/r39wdf3r",
+                "externalId": "KHM-2415",
                 "repo": "acme/widgets",
                 "kind": "initial",
                 "outcome": "success",
-                "totalMs": 351524,
-                "agentMs": 291524,
-                "toolMs": 191364,
-                "numTurns": 105,
-                "costUsd": 1.1868,
+                "totalMs": 616121,
+                "agentMs": 556121,
+                "toolMs": 81529,
+                "numTurns": 32,
+                "costUsd": 3.4552,
                 "startedAt": "2026-03-02T09:10:00+00:00"
             }
         ],
@@ -588,18 +662,18 @@
                 "runs": 1,
                 "success": 1,
                 "error": 0,
-                "costUsd": 1.19,
-                "avgCostUsd": 1.19,
-                "avgTurns": 105,
-                "avgAgentMs": 291524
+                "costUsd": 3.46,
+                "avgCostUsd": 3.46,
+                "avgTurns": 32,
+                "avgAgentMs": 556121
             }
         ],
         "tokens": {
-            "input": 16096,
-            "output": 8464,
-            "cacheRead": 354034,
-            "cacheCreation": 15870,
-            "cacheHitRate": 91.7,
+            "input": 31587,
+            "output": 5684,
+            "cacheRead": 124429,
+            "cacheCreation": 43104,
+            "cacheHitRate": 62.5,
             "apiRetries": 0,
             "synthesizedResults": 0,
             "permissionDenials": 0
@@ -678,7 +752,7 @@
                     "repo": "acme/widgets",
                     "source": "slack",
                     "taskId": 1,
-                    "taskUrl": "/threads/ydk3fqyc",
+                    "taskUrl": "/threads/r39wdf3r",
                     "durationMs": null,
                     "value": null,
                     "properties": {
@@ -696,7 +770,7 @@
                     "repo": "acme/widgets",
                     "source": "slack",
                     "taskId": 1,
-                    "taskUrl": "/threads/ydk3fqyc",
+                    "taskUrl": "/threads/r39wdf3r",
                     "durationMs": null,
                     "value": null,
                     "properties": {
@@ -710,7 +784,7 @@
                     "repo": "acme/widgets",
                     "source": "slack",
                     "taskId": 1,
-                    "taskUrl": "/threads/ydk3fqyc",
+                    "taskUrl": "/threads/r39wdf3r",
                     "durationMs": null,
                     "value": null,
                     "properties": {
@@ -724,7 +798,7 @@
                     "repo": "acme/widgets",
                     "source": "slack",
                     "taskId": 1,
-                    "taskUrl": "/threads/ydk3fqyc",
+                    "taskUrl": "/threads/r39wdf3r",
                     "durationMs": null,
                     "value": null,
                     "properties": {
@@ -735,7 +809,7 @@
         }
     },
     "url": "/analytics",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "cb0c3c1ebf7c5e098939aac776a8e1f4",
     "sharedProps": [
         "errors",
         "userActionRuns",

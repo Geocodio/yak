@@ -17,7 +17,7 @@ export function ReviewVideoPanel({ app }: { app: ReviewApp }) {
 
     const cases = app.state!.cases.filter((row) => !row.isOwn).length;
     const copy = app.state!.copies.head;
-    const canRecord = app.isOnline && app.state!.isEnabled && copy !== null && copy.code !== 'refused' && copy.code !== 'closed';
+    const canRecord = app.isOnline && copy !== null && copy.code !== 'refused' && copy.code !== 'closed';
     const blocked = copy !== null && (copy.code === 'refused' || copy.code === 'closed') ? copy.reason : null;
     const error = app.error !== null && <p className="text-[12.5px] break-words text-fail" role="alert">{app.error}</p>;
 

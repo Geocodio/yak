@@ -612,7 +612,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "ma12zmw9": "message-9c1fa689-6f6e-3a49-b2b3-c2e56d181c74"
+            "r9s9se8b": "message-9c1fa689-6f6e-3a49-b2b3-c2e56d181c74"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -737,7 +737,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d7ef63e9df8e237aedb2f11121eeaa63",
+    "version": "cb0c3c1ebf7c5e098939aac776a8e1f4",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -835,6 +835,8 @@
             "pullRequest": null,
             "deployment": null,
             "account": null,
+            "accountOptions": null,
+            "finishingAccount": null,
             "model": "sonnet",
             "effort": null,
             "startedBy": {

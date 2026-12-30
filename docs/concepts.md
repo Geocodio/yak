@@ -9,7 +9,7 @@ A thread is one piece of work with Claude. Each thread has:
 - one sandbox, a private machine where Claude runs your repository's code
 - one Claude session, so Claude keeps the whole conversation in mind
 - one branch for each repository that changes (a thread can also start with no repository and add one when the work needs it)
-- one Claude account, fixed when the thread starts
+- one Claude account at a time, picked when the thread starts
 
 You work in a thread from the dashboard: you read what Claude does, send messages, look at the changes and open pull requests. See [Threads](threads.md).
 
@@ -53,7 +53,7 @@ A thread without a repository works in a workspace: an empty folder in its sandb
 
 ## Claude account
 
-A Claude account is the subscription or API key a thread runs on. Yak picks it when the thread starts and never switches it, so cost and usage limits stay with one account. See [Claude accounts](claude-accounts.md).
+A Claude account is the subscription or API key a thread runs on. Yak picks it when the thread starts and never switches it by itself, so cost and usage limits stay with one account. A person can [move the thread to another account](claude-accounts.md#switch-the-account-of-a-thread). See [Claude accounts](claude-accounts.md).
 
 ## GitHub account
 

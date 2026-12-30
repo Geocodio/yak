@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\ReviewListData;
 use App\Jobs\Repositories\SyncRepositoryPeopleJob;
 use App\Jobs\Reviews\SyncRepositoryPullRequestsJob;
-use App\Models\Repository;
 use App\Models\User;
 use App\Services\Repositories\RepositoryPeople;
 use App\Services\Reviews\PullRequestSync;
@@ -44,7 +43,11 @@ class ReviewListController extends Controller
             SyncRepositoryPeopleJob::dispatchForAll();
         }
 
-        ReviewListData::unread($user)->each(fn (Repository $repository) => Cache::forget(PullRequestSync::failedKey($repository)));
+        // Not `each()`: `forget()` returns false for a key that is not there, which would end it.
+        foreach (ReviewListData::unread($user) as $repository) {
+            Cache::forget(PullRequestSync::failedKey($repository));
+        }
+
         $this->readUnread($user);
 
         return back();

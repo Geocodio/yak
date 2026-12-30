@@ -106,6 +106,12 @@ export type ThreadListRow = {
     snoozedUntil?: string;
 };
 
+/** Where an error thread stands for the whole team. Mirrors PHP `ErrorFixSection`; one with nothing to merge has no row. */
+export type ErrorFixSection = 'asks' | 'look' | 'ready' | 'working' | 'done';
+
+/** The row of a thread that Yak started for an error. What it asks is for everybody, whoever owns it. */
+export type ErrorFixRow = ThreadListRow & { section: ErrorFixSection; errorKind: 'alert' | 'check' | 'preview'; errorOwner: { name: string; isYou: boolean } | null };
+
 export type NeedsYouTaskItem = {
     type: 'task';
     taskId: string;
@@ -131,6 +137,10 @@ export type ThreadListData = {
     collapsedGroups?: string[];
     /** Mine only: threads that nobody owns and that wait for a person. Absent while there are none, and from an older server. */
     needsOwner?: ThreadListRow[];
+    /** Mine only: every open error that Yak works on, for the whole team. One the viewer owns is in their own lists too. Absent while there are none, and from an older server. */
+    errorFixes?: ErrorFixRow[];
+    /** How many more error threads are open with nothing to merge. */
+    quietErrorCount?: number;
     /** Mine only: threads merged within the last 24 hours. */
     merged?: ThreadListRow[];
     /** Threads the person snoozed, soonest back first. Absent while there are none, and from an older server. */

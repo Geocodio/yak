@@ -788,8 +788,12 @@
                 "kind": "setup_token",
                 "isYours": false,
                 "ownerName": null,
-                "isShared": false
+                "isShared": false,
+                "icon": "briefcase",
+                "color": "violet"
             },
+            "accountOptions": [],
+            "finishingAccount": null,
             "model": "sonnet",
             "effort": null,
             "startedBy": null,

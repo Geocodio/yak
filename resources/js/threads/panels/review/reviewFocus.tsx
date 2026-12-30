@@ -18,7 +18,7 @@ export type ReviewCodeActions = {
     openReview: (pullRequest: ReviewPullRequestRef | null, select?: string | null) => void;
     openFinding: (pullRequest: ReviewPullRequestRef, findingId: number) => void;
     openRange: (pullRequest: ReviewPullRequestRef) => void;
-    /** The header menu that merges; null where the page shows none, and Merge leads to GitHub. */
+    /** The menu that merges; null where the page shows none, and Merge leads to GitHub. */
     mergeMenuId: string | null;
 };
 

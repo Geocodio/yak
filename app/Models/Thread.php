@@ -62,6 +62,7 @@ use Illuminate\Support\Str;
  * @property string|null $branch
  * @property string|null $effort
  * @property string|null $runner_effort
+ * @property int|null $runner_claude_account_id the account the runner was started with; a thread that switched differs until its next turn
  * @property bool $fresh_session_pending
  * @property array{project?: string}|null $settings_baseline
  * @property string|null $settings_baseline_commit
@@ -235,6 +236,7 @@ class Thread extends Model
             'destroy_after_hours' => 'integer',
             'last_note_number' => 'integer',
             'fresh_session_pending' => 'boolean',
+            'runner_claude_account_id' => 'integer',
             'settings_baseline' => 'array',
             'settings_baseline_skills' => 'array',
             'settings_changed_at' => 'datetime',

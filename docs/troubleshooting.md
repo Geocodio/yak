@@ -80,7 +80,7 @@ A review goes to a runner only when the runner answers, is not paused, did not a
 
 ## "Token problem"
 
-The pill means the thread's Claude account was rejected, has expired, or (rarely) a credential was exposed. The thread page says which. Only the account's owner can replace the secret; see [Invalid and expired tokens](claude-accounts.md#invalid-and-expired-tokens). Yak never switches the thread to another account.
+The pill means the thread's Claude account was rejected, has expired, or (rarely) a credential was exposed. The thread page says which. Only the account's owner can replace the secret; see [Invalid and expired tokens](claude-accounts.md#invalid-and-expired-tokens). Or [switch the thread to another account](claude-accounts.md#switch-the-account-of-a-thread). Yak never does that by itself.
 
 On the server, `AccountFailureClassifier` reads the runner's result lines and sets the block reason (`account_invalid`, `account_expired`, `usage_limit`). The thread continues on its own after the secret is replaced.
 

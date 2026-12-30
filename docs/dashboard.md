@@ -192,7 +192,7 @@ Every branch preview: repository, branch, status, last accessed and preview URL.
 
 `/reviews/<owner>/<repository>/<number>` has everything for one review: the description, the Linear issues and Yak's review on the left, the walkthrough and the files on the right. Click a line in the code or in a text to write a comment.
 
-When an admin turned on [running copies](previews.md#running-copies-for-a-review), the page opens on **App**: your own copy of the pull request, at a case that shows the change. **Ask in the app** lets you pick a place there, to ask Yak or to comment. Under **Video** you can let Yak record one when the pull request has no walkthrough.
+The page opens on **App**, with [a running copy](previews.md#running-copies-for-a-review): your own copy of the pull request, at a case that shows the change. **Ask in the app** lets you pick a place there, to ask Yak or to comment. Under **Video** you can let Yak record one when the pull request has no walkthrough.
 
 - **Your comments on code** are in your pending review on GitHub, so you can go on in either place. Nobody else sees them before you send. Comments on the description, the issue, the video or the app stay in Yak and go into the text of the review.
 - **Finish review** sends one review with your message and an outcome: comment, approve or request changes. It is posted as you, so [your GitHub account](#account) must be connected.
@@ -204,6 +204,10 @@ When an admin turned on [running copies](previews.md#running-copies-for-a-review
 Feedback on the reviews Yak writes on pull requests. View all comments or the totals by reviewer. Click the title **All comments** above the table to filter by severity, category, repository, reviewer, scope or reactions, to group by pull request, severity, category or repository, and to sort and choose the columns. It shows how people rated each comment. Open a pull request to see its review and **Re-run review**. See [PR review](pr-review.md).
 
 ## Observations
+
+What Yak starts by itself, in two views. **Open** has the threads that Yak started for an error, a failed check or a broken preview, where you answer, claim and close them. See [Errors Yak works on](threads.md#errors-yak-works-on). **Timeline** has every decision, also the ones that led to no thread.
+
+### Timeline
 
 A timeline of what Yak noticed and what it decided, including the times it took no action. Each entry says what happened, the decision and the reason for it, and where a thread exists, how that thread stands. Entries of one day that repeat the same decision fold into one.
 

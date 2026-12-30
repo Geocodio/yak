@@ -159,6 +159,7 @@ class ThreadCommands
         $thread->forceFill([
             'runner_state' => RunnerState::Starting,
             'runner_started_at' => now(),
+            'runner_claude_account_id' => $account->id,
             'runner_model' => $thread->model,
             'runner_effort' => $thread->effort,
             'append_system_prompt' => $appendSystemPrompt,

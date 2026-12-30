@@ -28,7 +28,8 @@ class StartQueuedChildren
 
     public function handleFailed(TurnFailed $event): void
     {
-        if (! $event->isRemoval) {
+        // A turn that goes on by itself keeps its place.
+        if (! $event->isRemoval && ! $event->isContinued) {
             $this->startFor($event->run->thread_id);
         }
     }

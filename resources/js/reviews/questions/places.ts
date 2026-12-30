@@ -25,9 +25,7 @@ function withoutLinks(text: string): string {
     } while (rest !== before);
 
     return (
-        // No tag at all, and last: what goes from inside of one could make it whole again.
         rest
-            .replace(/<(?=[a-z/!?])/gi, '&lt;')
             // What is left of a link or image in any other shape, such as one by reference, stops being one.
             .replace(/!\[/g, '[')
             .replace(/\](?=[(:[])/g, '] ')
@@ -35,6 +33,9 @@ function withoutLinks(text: string): string {
             // An entity can stand for any character of an address.
             .replaceAll('&#', '&\u200B#')
             .replace(/\bwww\./gi, 'www\u200B.')
+            // No tag at all. A space of no width breaks every one, and unlike an entity it looks right in code too.
+            // Last, because a step that takes a link away can close a new tag up.
+            .replace(/<(?=[a-z/!?])/gi, '<\u200B')
     );
 }
 

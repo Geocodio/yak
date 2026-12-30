@@ -735,6 +735,8 @@
             "pullRequest": null,
             "deployment": null,
             "account": null,
+            "accountOptions": null,
+            "finishingAccount": null,
             "model": "claude-opus-5-5",
             "effort": null,
             "startedBy": {
