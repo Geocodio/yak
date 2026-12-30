@@ -103,7 +103,7 @@ beforeEach(function (): void {
         $port = closedLocalPort();
         $process = proc_open(
             array_map(fn (string $part): string => str_replace('{port}', (string) $port, $part), $command),
-            [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
+            [0 => ['null'], 1 => ['null'], 2 => ['null']],
             $pipes,
             base_path('tests/Fixtures/api'),
             [...getenv(), 'YAK_API_VISITS' => $this->visits],
