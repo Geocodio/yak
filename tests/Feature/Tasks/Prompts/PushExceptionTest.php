@@ -14,8 +14,9 @@ use App\YakPromptBuilder;
  * @param  int  $people  everyone after the first asks in a follow-up
  * @param  bool  $doesLastLackAccess  the last of them can open nothing
  * @param  array<string, mixed>  $threadAttributes
+ * @param  Closure(): mixed|null  $later  what happens after the thread was set up
  */
-function tasksG5PushPrompt(array $access, int $people = 1, bool $doesLastLackAccess = false, array $threadAttributes = []): string
+function tasksG5PushPrompt(array $access, int $people = 1, bool $doesLastLackAccess = false, array $threadAttributes = [], ?Closure $later = null): string
 {
     $thread = Thread::factory()->create(['repo' => 'acme/app']);
     $users = User::factory()->count($people)->create();
@@ -40,6 +41,10 @@ function tasksG5PushPrompt(array $access, int $people = 1, bool $doesLastLackAcc
         return $access[$repository->github_full_name] === 'write' && ! ($doesLastLackAccess && $user->id === $users->last()->id);
     });
     app()->instance(GitHubWriteAccess::class, $writeAccess);
+
+    if ($later !== null) {
+        $later();
+    }
 
     return YakPromptBuilder::systemPrompt($task, thread: $thread);
 }
@@ -76,10 +81,8 @@ it('gives an unpublished private thread no push exception', function () {
         ->toContain('even when asked', 'do not push any branch or tag at all');
 });
 
-it('gives no push exception to a thread that lost its private access', function () {
-    Repository::factory()->public()->create(['slug' => 'acme/public', 'github_full_name' => 'acme/public']);
-
-    expect(tasksG5PushPrompt(['acme/app' => 'write'], threadAttributes: ['repo' => 'acme/public']))
+it('gives no push exception to a thread whose repository became public, also for its private repositories', function () {
+    expect(tasksG5PushPrompt(['acme/lib' => 'write'], later: fn () => Repository::factory()->public()->create(['slug' => 'acme/app', 'github_full_name' => 'acme/app'])))
         ->toContain('even when asked')
         ->not->toContain('may explicitly ask you');
 });

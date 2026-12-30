@@ -1,7 +1,10 @@
 <?php
 
+use App\Enums\RepositoryPermission;
 use App\Enums\TaskMode;
 use App\Models\Repository;
+use App\Models\Thread;
+use App\Models\User;
 use App\Models\YakTask;
 use App\YakPromptBuilder;
 
@@ -135,4 +138,18 @@ it('lets every prompt that may ask use the clarification block', function () {
     }
 
     expect($prompts[5])->not->toContain('Do not ask for clarification');
+});
+
+it('names in a thread only the other repositories that everyone who asked there can open', function () {
+    askGitHubWhoOpensRepositories();
+    $person = User::factory()->create();
+    $thread = Thread::factory()->create(['repo' => 'acme/widgets']);
+    $open = Repository::factory()->create(['slug' => 'acme/billing']);
+    letOpen($open, RepositoryPermission::Write, $person);
+    letOpen(Repository::factory()->create(['slug' => 'acme/secret']), RepositoryPermission::Write, User::factory()->create());
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/widgets', 'source' => 'slack', 'author_user_id' => $person->id, 'started_by_user_id' => $person->id]);
+
+    expect(YakPromptBuilder::taskPrompt($task))
+        ->toContain('- acme/billing')
+        ->not->toContain('acme/secret');
 });
