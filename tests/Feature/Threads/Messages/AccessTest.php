@@ -52,7 +52,7 @@ function messageRewritePlainInput(string $text = 'Hello', ?string $intent = null
 
 function messageRewriteNothingSent(): int
 {
-    return PendingSteeringMessage::query()->count() + TaskRun::query()->count() + TaskAttachment::query()->count()
+    return PendingSteeringMessage::query()->count() + TaskRun::query()->withoutGlobalScopes()->count() + TaskAttachment::query()->withoutGlobalScopes()->count()
         + Thread::query()->withoutVisibilityScope()->whereNotNull('continued_from_thread_id')->count();
 }
 
