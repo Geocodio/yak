@@ -356,18 +356,21 @@ it('starts the round count again for new feedback of somebody who may start Yak,
     expect($row->refresh()->review_rounds)->toBe(2);
 });
 
-it('leaves feedback from before authors were checked to the sweep', function () {
+it('leaves feedback from before authors were checked to the sweep', function (string $kind) {
     Queue::fake();
-    holdPullRequestInThread();
+    holdPullRequestInThread()->update(['feedback_synced_at' => now()->subHour()]);
     User::factory()->create(['github_id' => 7001]);
-    PrTeammateReview::factory()->create(['repo' => 'acme/web', 'pr_number' => 9, 'pr_url' => REVIEW_THREAD_SYNC_PR_URL, 'github_review_id' => 500, 'author_permitted' => null]);
-    fakeReviewFetch([], [['id' => 500, 'state' => 'CHANGES_REQUESTED', 'body' => 'Please fix.', 'user' => ['login' => 'sam-dev', 'id' => 7001, 'type' => 'User'], 'commit_id' => 'abc']]);
+    $isReview = $kind === 'review';
+    $stored = ($isReview ? PrTeammateReview::factory() : PrTeammateReviewThread::factory())->create(['repo' => 'acme/web', 'pr_number' => 9, 'pr_url' => REVIEW_THREAD_SYNC_PR_URL, 'author_permitted' => null, ...($isReview ? ['github_review_id' => 500] : ['github_thread_id' => 'PRRT_1'])]);
+    $thread = graphqlThread('PRRT_1');
+    $thread['comments']['nodes'][0]['author'] = ['login' => 'sam-dev', '__typename' => 'User', 'databaseId' => 7001];
+    fakeReviewFetch($isReview ? [] : [$thread], ! $isReview ? [] : [['id' => 500, 'state' => 'CHANGES_REQUESTED', 'body' => 'Please fix.', 'user' => ['login' => 'sam-dev', 'id' => 7001, 'type' => 'User'], 'commit_id' => 'abc']]);
 
     runReviewThreadSync();
 
-    expect(PrTeammateReview::sole()->author_permitted)->toBeTrue();
+    expect($stored->refresh()->author_permitted)->toBeTrue();
     Queue::assertNotPushed(AdvanceReviewLoopJob::class);
 
     runReviewThreadSync();
     Queue::assertPushed(AdvanceReviewLoopJob::class);
-});
+})->with(['review', 'thread']);
