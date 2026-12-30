@@ -11,9 +11,11 @@ use App\Models\ActionRun;
 use App\Models\PullRequest;
 use App\Models\Repository;
 use App\Models\User;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Reviews\PullRequestSync;
 use App\Services\Reviews\ReviewQueue;
 use App\Services\Threads\PullRequests\PullRequestMerger;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -106,6 +108,28 @@ it('counts what waits for a reviewer by the rules of the list, in the repositori
     expect(array_column(ReviewQueue::reviewers($this->jane, $this->repository, ['Jane']), 'waitingReviews', 'login'))->toBe(['ida' => 1])
         ->and(ReviewListData::countFor($this->ida))->toBe(1)
         ->and(ReviewQueue::next($this->ida, $this->repository, 7)['repo'])->toBe('api');
+});
+
+it('reads how busy the reviewers are with the same queries for one person and for many', function (): void {
+    askGitHubWhoOpensRepositories();
+    $this->repository->update(['people_read_at' => now()]);
+    $queries = function (string $login, int $githubId): int {
+        User::factory()->withGitHub($githubId, $login)->create();
+        $this->repository->people()->create(['github_id' => $githubId, 'permission' => 'read']);
+        PullRequest::factory()->asking($login)->create();
+        app(RepositoryPeople::class)->forget();
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $reviewers = ReviewQueue::reviewers($this->jane, $this->repository, ['Jane']);
+
+        expect(array_column($reviewers, 'waitingReviews', 'login')[$login])->toBe(1);
+
+        return count(DB::getQueryLog());
+    };
+
+    $one = $queries('eve', 1);
+
+    expect([$queries('ben', 2), $queries('ada', 3)])->toBe([$one, $one]);
 });
 
 it('shows each person only their own comments that are not sent', function (): void {

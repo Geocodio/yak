@@ -25,20 +25,40 @@ final class ReviewQueue
     public static function reviewers(User $viewer, Repository $repository, array $without): array
     {
         $commits = ReviewReads::recentCommits($viewer, $repository);
-        $open = PullRequest::query()->withoutGlobalScopes()->open()->get();
         $people = User::query()->whereNotNull('github_login')->whereNotIn('github_login', $without);
         app(RepositoryPeople::class)->scopePeople($people, $repository);
+        $people = $people->orderBy('name')->get();
+        app(RepositoryPeople::class)->readPermissions($people);
+        $open = self::openByPerson();
 
-        return array_values($people->orderBy('name')->get()
+        return array_values($people
             ->map(fn (User $person): array => [
                 'login' => (string) $person->github_login,
                 'name' => $person->name,
                 'avatarUrl' => $person->profilePhotoUrl(),
                 'recentCommits' => $commits[strtolower((string) $person->github_login)] ?? 0,
-                'waitingReviews' => self::waitingFor($person, $open)->count(),
+                'waitingReviews' => self::waitingFor($person, $open[PullRequest::login($person->github_login)] ?? collect())->count(),
             ])
             ->sortBy([['recentCommits', 'desc'], ['waitingReviews', 'asc']])
             ->all());
+    }
+
+    /**
+     * The open pull requests that can wait for a person, by login: they are asked, assigned or have reviewed it.
+     *
+     * @return array<string, Collection<int, PullRequest>>
+     */
+    private static function openByPerson(): array
+    {
+        $open = [];
+
+        foreach (PullRequest::query()->withoutGlobalScopes()->open()->get() as $pullRequest) {
+            foreach (array_unique([...$pullRequest->requested_reviewers ?? [], ...$pullRequest->assignees ?? [], ...array_keys($pullRequest->reviews ?? [])]) as $login) {
+                ($open[$login] ??= collect())->push($pullRequest);
+            }
+        }
+
+        return $open;
     }
 
     /**
@@ -62,7 +82,7 @@ final class ReviewQueue
      * What waits for a person's review, the longest first: the "For me" view, the number in the sidebar, the next one to
      * review and how busy a reviewer is all come from here.
      *
-     * @param  Collection<int, PullRequest>|null  $open  every open pull request, for a caller that asks for many people
+     * @param  Collection<int, PullRequest>|null  $open  the ones that can wait for this person, for a caller that asks for many people
      * @return Collection<int, PullRequest>
      */
     public static function waitingFor(User $person, ?Collection $open = null): Collection
