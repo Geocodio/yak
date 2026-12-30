@@ -304,7 +304,8 @@ it('starts a new session with a copy of the messages when Claude refuses the old
 
     expect($sent)->toContain('Add the header')->toContain('The header is there.')->toContain('Do the thing')
         ->and($run->refresh()->turn_state)->toBe(TurnState::Running)
-        ->and($thread->refresh()->fresh_session_pending)->toBeFalse();
+        ->and($thread->refresh()->fresh_session_pending)->toBeFalse()
+        ->and(ThreadEvent::query()->where('thread_id', $thread->id)->where('payload->kind', 'account.started_over')->sole()->payload['text'])->toBe($run->claudeAccount->teamName());
 })->with([
     'worked on another account' => [fn () => [['claude_account_id' => ClaudeAccount::factory()->create()->id]]],
     'an account that was deleted' => [fn () => [['claude_account_id' => null]]],
