@@ -79,7 +79,7 @@ export function headerPill(input: HeaderPillInput): HeaderPill | null {
         return { label: `${count('failed')} failed`, tone: 'fail' };
     }
     if (!input.isWorking && rows.some(hasFindingsOpen)) {
-        return { label: 'Review findings open', tone: 'accent' };
+        return { label: 'Yak found problems', tone: 'accent' };
     }
     if (input.isWorking || count('starting', 'working') > 0) {
         return { label: 'Working', tone: 'info' };
@@ -87,10 +87,10 @@ export function headerPill(input: HeaderPillInput): HeaderPill | null {
     const reviewWork = rows.map(reviewWorkOf).filter((words) => words !== null);
 
     if (count('checks') > reviewWork.length) {
-        return { label: 'Checks running', tone: 'info' };
+        return { label: 'CI is running', tone: 'info' };
     }
     if (reviewWork.length > 0) {
-        return { label: reviewWork.includes('Fixing review feedback') ? 'Fixing review feedback' : 'Yak reviewing', tone: 'info' };
+        return { label: reviewWork.includes('Fixing feedback') ? 'Fixing feedback' : 'Yak is checking', tone: 'info' };
     }
     if (input.asksPerson != null) {
         return { label: `Asks ${input.asksPerson}`, tone: 'neutral' };

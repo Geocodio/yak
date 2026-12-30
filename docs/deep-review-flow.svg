@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 640" width="960" height="640" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
-  <title>How a deep review runs: fast review, planner, usage check, lead with specialists, second review</title>
+  <title>How a deep check runs: first check, planner, usage check, lead with specialists, second check</title>
   <style>
     .bg { fill: #ffffff; }
     .box { fill: #f6f8fa; stroke: #d0d7de; stroke-width: 1; }
@@ -49,8 +49,8 @@
   <text class="m" x="46" y="70">opened, ready or re-requested</text>
 
   <rect class="box" x="300" y="24" width="250" height="64" rx="8"/>
-  <text class="h" x="316" y="50">Fast review</text>
-  <text class="m" x="316" y="70">posts the first review on GitHub</text>
+  <text class="h" x="316" y="50">First check</text>
+  <text class="m" x="316" y="70">posts the first GitHub review</text>
 
   <rect class="box" x="590" y="24" width="340" height="64" rx="8"/>
   <text class="h" x="606" y="50">Planner</text>
@@ -62,8 +62,8 @@
   <!-- Triggers -->
   <rect class="box" x="590" y="112" width="340" height="168" rx="8"/>
   <text class="t" x="606" y="136" font-weight="600">Any one of these starts it</text>
-  <text class="t" x="606" y="160">•  the fast review found a must-fix</text>
-  <text class="t" x="606" y="182">•  the fast review asked for a closer look</text>
+  <text class="t" x="606" y="160">•  the first check found a must-fix</text>
+  <text class="t" x="606" y="182">•  the first check asked for a closer look</text>
   <text class="t" x="606" y="204">•  1,000 or more changed lines of code</text>
   <text class="m" x="620" y="222">tests, docs, lockfiles and generated files not counted</text>
   <text class="t" x="606" y="246">•  it touches a concern from risk-profile.yml,</text>
@@ -73,7 +73,7 @@
   <!-- No trigger -->
   <rect class="done" x="300" y="148" width="250" height="56" rx="8"/>
   <text class="t" x="316" y="172" font-weight="600">No trigger</text>
-  <text class="m" x="316" y="192">the first review stands</text>
+  <text class="m" x="316" y="192">the first check stands</text>
   <path class="dash" d="M590 176 H554" marker-end="url(#arrow)"/>
 
   <!-- Usage check -->
@@ -86,14 +86,14 @@
   <!-- Lead -->
   <rect class="lead" x="30" y="232" width="520" height="388" rx="10"/>
   <text class="h" x="50" y="262">Lead agent</text>
-  <text class="m" x="140" y="262">Opus, one sandbox at the reviewed commit</text>
+  <text class="m" x="140" y="262">Opus, one sandbox at the checked commit</text>
   <path class="line" d="M590 340 H554" marker-end="url(#arrow)"/>
 
   <!-- Step 1 -->
   <rect class="step" x="50" y="280" width="480" height="124" rx="8"/>
   <circle class="num" cx="70" cy="302" r="10"/><text class="n" x="66" y="306">1</text>
   <text class="t" x="90" y="306" font-weight="600">Dispatch every specialist at once</text>
-  <text class="m" x="90" y="324">every deep review</text>
+  <text class="m" x="90" y="324">every deep check</text>
   <rect class="chip fable" x="90" y="332" width="74" height="22" rx="11"/><text class="chipt" x="102" y="347">logic ×2</text>
   <rect class="chip opus" x="170" y="332" width="68" height="22" rx="11"/><text class="chipt" x="182" y="347">security</text>
   <rect class="chip sonnet" x="244" y="332" width="48" height="22" rx="11"/><text class="chipt" x="256" y="347">tests</text>
@@ -108,7 +108,7 @@
   <rect class="step" x="50" y="420" width="480" height="56" rx="8"/>
   <circle class="num" cx="70" cy="442" r="10"/><text class="n" x="66" y="446">2</text>
   <text class="t" x="90" y="446" font-weight="600">Merge</text>
-  <text class="m" x="90" y="465">every candidate plus the fast review's findings; a union, not a vote</text>
+  <text class="m" x="90" y="465">every candidate plus the first check's findings; a union, not a vote</text>
 
   <!-- Step 3 -->
   <rect class="step" x="50" y="484" width="480" height="56" rx="8"/>
@@ -125,10 +125,10 @@
 
   <!-- Publish -->
   <rect class="done" x="590" y="520" width="340" height="100" rx="8"/>
-  <text class="h" x="606" y="546">Second review on GitHub</text>
+  <text class="h" x="606" y="546">Second check on GitHub</text>
   <text class="m" x="606" y="568">proven findings and questions as line comments,</text>
-  <text class="m" x="606" y="586">replies on the first review's threads,</text>
-  <text class="m" x="606" y="604">and the verdict for both reviews together</text>
+  <text class="m" x="606" y="586">replies on the first check's threads,</text>
+  <text class="m" x="606" y="604">and the verdict for both checks together</text>
   <path class="line" d="M530 576 H586" marker-end="url(#arrow)"/>
 
   <!-- Legend -->

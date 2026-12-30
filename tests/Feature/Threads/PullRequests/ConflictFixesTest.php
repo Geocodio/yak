@@ -199,8 +199,8 @@ it('shows the push and then its result', function (bool $isResolved, array $labe
         ->and(ThreadComposerData::for($this->thread->fresh(), $this->jane)['conflicts'])->toBeNull();
     Queue::assertPushed(RefreshPullRequestMergeabilityJob::class);
 })->with([
-    'resolved' => [true, ['Conflicts resolved', 'Pushed bbbbbbb', 'Checks running']],
-    'still there' => [false, ['Pushed bbbbbbb', 'Checks running']],
+    'resolved' => [true, ['Conflicts resolved', 'Pushed bbbbbbb', 'CI is running']],
+    'still there' => [false, ['Pushed bbbbbbb', 'CI is running']],
 ]);
 
 it('offers the fix again after a turn that pushed nothing or failed', function (TurnState $end) {

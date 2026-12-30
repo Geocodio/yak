@@ -29,7 +29,7 @@ final class ReviewIssues
 
     /**
      * @param  array{title: string, headBranch: string, body: string, url: string}|null  $pull  null while GitHub has not answered
-     * @return array{canLink: bool, state: 'loading'|'ready'|'refreshing'|'unreachable', items: list<array{identifier: string, state: string, data: mixed}>}
+     * @return array{canLink: bool, state: 'loading'|'ready'|'refreshing'|'unreachable', items: list<array{identifier: string, origin: 'thread'|'text'|'linear', state: string, data: mixed}>}
      */
     public function for(User $viewer, Repository $repository, int $number, ?array $pull, bool $isRetry = false): array
     {
@@ -55,7 +55,8 @@ final class ReviewIssues
             $found = RemoteRead::read($key, self::FRESH_SECONDS, $fetch, $audience);
         }
 
-        $identifiers = array_slice(array_values(array_unique([...$this->ofThreads($viewer, $repository, $number), ...$found['data'] ?? []])), 0, self::MAX_ISSUES);
+        $linked = $this->ofThreads($viewer, $repository, $number);
+        $identifiers = array_slice(array_values(array_unique([...$linked, ...$found['data'] ?? []])), 0, self::MAX_ISSUES);
         $items = [];
         $isLoading = false;
 
@@ -69,7 +70,13 @@ final class ReviewIssues
 
             // Until Linear says who can see it, only a name that the pull request itself says may show.
             if ($read['data'] !== null || in_array($identifier, $named, true)) {
-                $items[] = ['identifier' => $identifier, 'state' => $read['state'], 'data' => $read['data']];
+                // Only a link that Linear alone holds goes away when the pull request is taken off the issue.
+                $origin = match (true) {
+                    in_array($identifier, $named, true) => 'text',
+                    in_array($identifier, $linked, true) => 'thread',
+                    default => 'linear',
+                };
+                $items[] = ['identifier' => $identifier, 'origin' => $origin, 'state' => $read['state'], 'data' => $read['data']];
             } else {
                 $isLoading = $isLoading || $read['state'] !== 'unreachable';
             }
@@ -86,6 +93,23 @@ final class ReviewIssues
     public static function forget(Repository $repository, int $number, array $pull): void
     {
         RemoteRead::invalidate(self::key($repository, $number, self::named($pull)));
+    }
+
+    /**
+     * Takes an issue off the page at once, after a person unlinked it. The next read asks Linear again.
+     *
+     * @param  array{title: string, headBranch: string, body: string}  $pull
+     */
+    public static function drop(Repository $repository, int $number, array $pull, string $identifier): void
+    {
+        $key = self::key($repository, $number, self::named($pull));
+        $found = RemoteRead::lastGood($key);
+
+        if (is_array($found)) {
+            RemoteRead::put($key, array_values(array_diff($found, [$identifier])));
+        }
+
+        RemoteRead::invalidate($key);
     }
 
     /**

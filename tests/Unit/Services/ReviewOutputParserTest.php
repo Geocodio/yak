@@ -89,7 +89,7 @@ it('throws when the agent output is empty', function () {
     ]));
 
     $parser->parse('   ');
-})->throws(RuntimeException::class, 'no review output');
+})->throws(RuntimeException::class, 'no check output');
 
 it('never infers low risk from a clean verdict', function (?string $risk, string $expected) {
     $parser = new ReviewOutputParser(fakeStructurer([

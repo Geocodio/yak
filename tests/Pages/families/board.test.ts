@@ -9,7 +9,7 @@ test('shows every part with its state, and a click shows the brief, the steps an
     await yak.open('thread/families/board');
 
     await expect(page.getByTestId('board-title')).toContainText('1 of 3 ready');
-    await expect(row(page, api)).toContainText('3 files, checks passed');
+    await expect(row(page, api)).toContainText('3 files, CI passed');
     await expect(row(page, api).getByTestId('board-pull-request')).toHaveAttribute('href', 'https://github.com/acme/app/pull/12');
     await expect(row(page, website).getByTestId('board-row-steps')).toContainText('Plan · 1 of 3 done');
     await expect(row(page, website).getByTestId('board-row-line')).toContainText('Running the tests');

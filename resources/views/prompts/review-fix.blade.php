@@ -1,4 +1,4 @@
-Fix the review feedback on pull request #{{ $number }} ({{ $repo }}). Yak started this turn by itself: nobody wrote this message, and the pull request is not clean until its items are settled.
+Fix the feedback on pull request #{{ $number }} ({{ $repo }}). Yak started this turn by itself: nobody wrote this message, and the pull request is not clean until its items are settled.
 
 Call review_items first. It lists these items and puts them on the plan card people watch:
 
@@ -9,7 +9,7 @@ Call review_items first. It lists these items and puts them on the plan card peo
 @endforeach
 
 @if ($requests->isNotEmpty())
-A person pressed these on the Review tab. They are on the plan card too; call review_items, then do what each says:
+A person pressed these on the Feedback tab. They are on the plan card too; call review_items, then do what each says:
 
 @foreach ($requests as $request)
 @if ($request->request === 'revert')

@@ -6,7 +6,7 @@ const ucfirst = (value: string): string => value.charAt(0).toUpperCase() + value
 export const REPOSITORY_FIELDS = [
     { key: 'status', label: 'Status', titleOf: (repo: RepositorySummary) => (repo.isActive ? 'Active' : 'Inactive') },
     { key: 'setup', label: 'Setup', titleOf: (repo: RepositorySummary) => ucfirst(repo.setupStatus) },
-    { key: 'review', label: 'PR review', titleOf: (repo: RepositorySummary) => (repo.prReviewEnabled ? 'Review on' : 'Review off') },
+    { key: 'review', label: 'Yak checks', titleOf: (repo: RepositorySummary) => (repo.prReviewEnabled ? 'Yak checks on' : 'Yak checks off') },
     { key: 'ci', label: 'CI system', titleOf: (repo: RepositorySummary) => repo.ciLabel },
 ];
 

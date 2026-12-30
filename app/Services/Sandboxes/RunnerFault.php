@@ -38,7 +38,7 @@ class RunnerFault
         }
 
         // Only the class, and never as the previous exception: the message of a command holds its command line.
-        Log::channel('yak')->warning('An error on a sandbox server stopped a review', ['server' => $server, 'exception' => $exception::class]);
+        Log::channel('yak')->warning('An error on a sandbox server stopped a check', ['server' => $server, 'exception' => $exception::class]);
 
         return new SandboxCommandFailed($isCommand ? "A command on {$server} did not finish." : $exception->getMessage());
     }

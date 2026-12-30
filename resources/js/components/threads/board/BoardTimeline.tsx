@@ -11,7 +11,10 @@ const clock = (time: number, withDay: boolean): string => new Date(time).toLocal
 function barName(row: BoardRow, span: BoardSpan, now: number, withDay: boolean): string {
     const length = spanMilliseconds(span, now);
 
-    return `${row.name}: ${SPAN_WORDS[span.kind].toLowerCase()} for ${roughDuration(length)}, from ${clock(Date.parse(span.from), withDay)}${span.to === null ? ', still going' : ` to ${clock(Date.parse(span.to), withDay)}`}`;
+    // "CI" keeps its capitals in the middle of a sentence.
+    const word = span.kind === 'checks' ? SPAN_WORDS.checks : SPAN_WORDS[span.kind].toLowerCase();
+
+    return `${row.name}: ${word} for ${roughDuration(length)}, from ${clock(Date.parse(span.from), withDay)}${span.to === null ? ', still going' : ` to ${clock(Date.parse(span.to), withDay)}`}`;
 }
 
 /** One lane for each sub-thread with the real times; a table says the same in words. */

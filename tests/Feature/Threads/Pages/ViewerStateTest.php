@@ -113,11 +113,11 @@ it('asks the owner for a review of a green pull request until they marked its he
     greenPullRequest($onlyMe, ['pull_request_reviewed_marks' => ['alex' => 'abc123'], 'pull_request_requested_reviewers' => ['alex']]);
 
     expect(viewerStatesOf(viewerRows($owner), compact('fresh', 'marked', 'pushedSince', 'inReview', 'recorded', 'asked', 'onlyMe')))->toBe([
-        'fresh' => ['review_for_you', 'Checks passed · your review'],
+        'fresh' => ['review_for_you', 'CI passed · your review'],
         'marked' => ['ready_to_merge', 'You approved'],
-        'pushedSince' => ['review_for_you', 'Checks passed · your review'],
-        'inReview' => ['checks_running', 'Yak reviewing'],
-        'recorded' => ['review_for_you', 'Checks passed · your review'],
+        'pushedSince' => ['review_for_you', 'CI passed · your review'],
+        'inReview' => ['checks_running', 'Yak is checking'],
+        'recorded' => ['review_for_you', 'CI passed · your review'],
         'asked' => ['waiting_on_others', 'Review by ana'],
         'onlyMe' => ['ready_to_merge', 'You approved'],
     ]);
@@ -173,15 +173,15 @@ it('keeps a pull request back while Yak works on its review findings, and hands 
 
     expect(viewerStatesOf($rows, $threads))->toBe([
         'clean' => ['ready_to_merge', 'You approved'],
-        'findings' => ['working', 'Fixing review feedback'],
-        'unmarkedFindings' => ['working', 'Fixing review feedback'],
-        'dismissed' => ['review_for_you', 'Checks passed · your review'],
-        'finishing' => ['checks_running', 'Yak reviewing'],
-        'person' => ['your_turn', 'Review findings open'],
-        'rounds' => ['your_turn', 'Review findings open'],
-        'usage_limit' => ['your_turn', 'Review findings open'],
-        'mainOfSub' => ['working', 'Fixing review feedback'],
-        'mainOfTurn' => ['working', 'Fixing review feedback'],
+        'findings' => ['working', 'Fixing feedback'],
+        'unmarkedFindings' => ['working', 'Fixing feedback'],
+        'dismissed' => ['review_for_you', 'CI passed · your review'],
+        'finishing' => ['checks_running', 'Yak is checking'],
+        'person' => ['your_turn', 'Yak found problems'],
+        'rounds' => ['your_turn', 'Yak found problems'],
+        'usage_limit' => ['your_turn', 'Yak found problems'],
+        'mainOfSub' => ['working', 'Fixing feedback'],
+        'mainOfTurn' => ['working', 'Fixing feedback'],
     ])
         ->and($rows[$main->public_id]['children'][0]['viewerState'])->toBe('working')
         ->and($rows[$turnMain->public_id]['children'][0])->toMatchArray(['viewerState' => 'working', 'state' => 'working']);
@@ -196,7 +196,7 @@ it('waits for the review of new commits once the thread was quiet, and for a dee
 
     $this->travel(ReviewLoop::QUIET_MINUTES + 1)->minutes();
 
-    expect($row())->toBe(['checks_running', 'Yak reviewing']);
+    expect($row())->toBe(['checks_running', 'Yak is checking']);
 
     $review->update(['commit_sha_reviewed' => 'def456']);
 
@@ -204,7 +204,7 @@ it('waits for the review of new commits once the thread was quiet, and for a dee
 
     $review->update(['deep_review' => ['status' => 'pending', 'held' => ['account' => 'Team', 'percent' => 91, 'until' => now()->addHour()->toIso8601String()]]]);
 
-    expect($row())->toBe(['checks_running', 'Yak reviewing']);
+    expect($row())->toBe(['checks_running', 'Yak is checking']);
 });
 
 it('says the same about a sub-thread in the list and on the board while its review goes on', function () {
@@ -227,12 +227,12 @@ it('says the same about a sub-thread in the list and on the board while its revi
 
     $finding = addressFinding($review);
 
-    expect($states())->toBe([['checks', 'Fixing review feedback'], ['checks', 'Fixing review feedback'], 0]);
+    expect($states())->toBe([['checks', 'Fixing feedback'], ['checks', 'Fixing feedback'], 0]);
 
     $repository->update(['review_stopped_for' => 'person']);
     $row = ThreadBoardData::for($main->fresh(), $jane)['rows'][0];
 
-    expect($states())->toBe([['waiting', 'Review findings open'], ['waiting', 'Review findings open'], 0])
+    expect($states())->toBe([['waiting', 'Yak found problems'], ['waiting', 'Yak found problems'], 0])
         ->and($row['seconds'])->toBe(180)
         ->and($row['actions'])->toMatchArray(['canRerun' => true, 'canStop' => false])
         ->and(collect($row['spans'])->where('to', null)->all())->toBe([]);
@@ -240,7 +240,7 @@ it('says the same about a sub-thread in the list and on the board while its revi
     $finding->update(['resolution_status' => PrReviewFinding::STATUS_WONT_FIX]);
     $repository->update(['review_stopped_for' => null, 'review_fix_run_id' => 1]);
 
-    expect($states())->toBe([['checks', 'Yak reviewing'], ['checks', 'Yak reviewing'], 0]);
+    expect($states())->toBe([['checks', 'Yak is checking'], ['checks', 'Yak is checking'], 0]);
 });
 
 it('is at work while the first turn or a sub-thread goes on by itself, and the owner\'s turn after', function () {

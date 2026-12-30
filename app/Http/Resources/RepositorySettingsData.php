@@ -47,7 +47,7 @@ final class RepositorySettingsData
     /** @var array<string, string> */
     public const SECTIONS = [
         'general' => 'General',
-        'review' => 'PR review',
+        'review' => 'Yak check',
         'approvals' => 'Auto-approval',
         'previews' => 'Previews',
         'sandbox' => 'Sandbox',

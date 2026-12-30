@@ -233,7 +233,7 @@
                 },
                 {
                     "slug": "review",
-                    "label": "PR review",
+                    "label": "Yak check",
                     "url": "/repos/a-repository-with-a-deliberately-long-slug-name/settings/review"
                 },
                 {

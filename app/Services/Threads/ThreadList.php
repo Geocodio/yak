@@ -940,7 +940,7 @@ class ThreadList
         if ($urgent !== null && ($isIdle || $urgent->priority() < $own->priority())) {
             $count = count(array_filter($states, fn (ThreadState $state): bool => $state === $urgent));
             $row['viewerState'] = $urgent->value;
-            $row['stateLine'] = $urgent === ThreadState::NeedsYou ? $row['needsYouLabel'] : $count . ' of ' . count($builds) . ' builds · ' . strtolower($urgent->label());
+            $row['stateLine'] = $urgent === ThreadState::NeedsYou ? $row['needsYouLabel'] : $count . ' of ' . count($builds) . ' builds · ' . str_replace('ci ', 'CI ', strtolower($urgent->label()));
         }
 
         return [

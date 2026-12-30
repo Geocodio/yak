@@ -104,8 +104,8 @@ test('one that is not ready holds back only what the plan merges after it', () =
     assert.match(plan.caption, /#2 stays: it has conflicts\. #3 waits for #2\. #5 waits for Docs\./);
     assert.equal(stayReason(row(5, { mergeableState: 'behind' })), 'it is behind its base');
     assert.equal(stayReason(row(5, { reviewStatus: { key: 'reviewed', blockers: [{ kind: 'teammate' }] } })), 'it needs a review');
-    assert.equal(stayReason(row(5, { reviewStatus: { key: 'reviewed', blockers: [{ kind: 'checks_running' }] } })), 'its checks are running');
-    assert.equal(stayReason(row(5, { reviewStatus: { key: 'reviewing', blockers: [] } })), "Yak's review is not done");
+    assert.equal(stayReason(row(5, { reviewStatus: { key: 'reviewed', blockers: [{ kind: 'checks_running' }] } })), 'its CI is running');
+    assert.equal(stayReason(row(5, { reviewStatus: { key: 'reviewing', blockers: [] } })), "Yak's check is not done");
 });
 
 test('a merge of several that stopped says why in one sentence', () => {
