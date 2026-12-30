@@ -47,7 +47,9 @@ test('the yak-claude worker runs eight processes for an hour each', function () 
 
     expect($worker['command'])->toContain('--queue=yak-claude,yak-one-shots')
         ->toContain('--timeout=3600')
-        ->and($worker['scale'])->toBe(8);
+        ->and($worker['scale'])->toBe(8)
+        // One-shot runs never take every worker a thread needs.
+        ->and(containerProcesses()['yak-thread-worker']['command'])->toContain('--queue=yak-claude');
 });
 
 test('the default worker runs three processes with a short timeout', function () {
