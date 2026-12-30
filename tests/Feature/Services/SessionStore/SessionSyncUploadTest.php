@@ -10,6 +10,7 @@ use App\Services\SessionStore\SessionSync;
 use App\Services\Threads\Contracts\SandboxManager;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Tests\Support\FilesystemSandboxManager;
@@ -178,6 +179,21 @@ it('reports a checkpoint mismatch instead of passing silently', function () {
     app(SessionSync::class)->syncFromSandbox($this->thread);
 
     expect(app(SessionSync::class)->checkpointMatches($this->thread, $this->sid, $this->rel))->toBeTrue();
+});
+
+it('takes a project folder that is not there yet for no files, and one that cannot be read for a failure', function () {
+    $home = "{$this->storePath}/home";
+    File::ensureDirectoryExists($home);
+    $this->thread->forceFill(['claude_config_dir' => $home])->save();
+    $this->mock(SandboxManager::class)->shouldReceive('exec')->andReturnUsing(fn (Thread $thread, array $command) => Process::run($command));
+
+    app(SessionSync::class)->syncFromSandbox($this->thread);
+    expect(SessionFile::query()->count())->toBe(0);
+
+    File::ensureDirectoryExists("{$home}/projects/-workspace");
+    $this->mock(SandboxManager::class)->shouldReceive('exec')->andReturnUsing(fn (Thread $thread, array $command) => Process::run([$command[0], '-c', "find() { return 1; }; {$command[2]}"]));
+
+    expect(fn () => app(SessionSync::class)->syncFromSandbox($this->thread))->toThrow(RuntimeException::class, 'Listing the session files');
 });
 
 it('stores a large whole-file session file completely without holding it in memory', function () {
