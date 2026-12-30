@@ -47,7 +47,7 @@ use Illuminate\Support\Str;
  * @phpstan-type FeedbackAuthor array{login: string, name: string, avatarUrl: ?string, isViewer: bool}
  * @phpstan-type FeedbackCodeLine array{number: ?int, text: string, change: 'added'|'removed'|null}
  * @phpstan-type FeedbackTalkLine array{key: string, author: FeedbackAuthor, isYak: bool, isOutside: bool, html: string, at: ?string, url: ?string}
- * @phpstan-type FeedbackReply array{body: string, isFromYak: bool, error: ?string, needsGitHub: bool}
+ * @phpstan-type FeedbackReply array{body: string, isFromYak: bool, error: ?string}
  * @phpstan-type FeedbackItem array{
  *     key: string,
  *     kind: 'line'|'review'|'pull_request',
@@ -194,7 +194,6 @@ final class ThreadFeedbackData
                 'body' => (string) $last->reply_body,
                 'isFromYak' => $last->reply_decided_by_user_id === null,
                 'error' => $state === 'not_posted' ? ($last->reply_error ?? PostReviewReplyJob::NO_ANSWER) : null,
-                'needsGitHub' => $last->reply_status === 'ready' && $last->reply_error !== null,
             ],
             'clash' => $subject['clash'],
             'reason' => in_array($state, ['fixed', 'left', 'held', 'answered'], true) ? $last?->why : null,

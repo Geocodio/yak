@@ -215,7 +215,7 @@ it('answers a question with a text that a person sends, and with no change', fun
     Http::assertNothingSent();
     expect(feedbackStates($this))->toBe(['Why not a queue?' => 'answer'])
         ->and(feedbackOf($this)['headline'])->kind->toBe('answer')->itemKey->toBe($key)
-        ->and(feedbackOf($this)['items'][0]['reply'])->toBe(['body' => 'It runs once a day.', 'isFromYak' => true, 'error' => null, 'needsGitHub' => false]);
+        ->and(feedbackOf($this)['items'][0]['reply'])->toBe(['body' => 'It runs once a day.', 'isFromYak' => true, 'error' => null]);
 
     sendReply($this, $key, 'It runs once a day, so no.');
 
@@ -279,14 +279,21 @@ it('sends a reply once when it is pressed twice', function (): void {
 
 it('keeps the text and offers to connect when the person has no GitHub account, and never posts as Yak', function (): void {
     Queue::fake();
-    Http::fake();
+    Http::fake(['api.github.com/repos/acme/app/pulls/214/comments*' => fn (Request $request) => $request->method() === 'POST' ? Http::response(['id' => 900], 201) : Http::response([])]);
     $comment = saidOnLine('sam', 2, 'Why?', FeedbackIntent::Question);
 
     $run = sendReply($this, "thread:{$comment->id}", 'Because.');
 
     expect($run?->status)->toBe('failed');
     Http::assertNothingSent();
-    expect(feedbackOf($this)['items'][0])->state->toBe('answer')->reply->toBe(['body' => 'Because.', 'isFromYak' => false, 'error' => null, 'needsGitHub' => true]);
+    expect(feedbackOf($this))->canSendAsPerson->toBeFalse()
+        ->and(feedbackOf($this)['items'][0])->state->toBe('answer')->reply->toBe(['body' => 'Because.', 'isFromYak' => false, 'error' => null]);
+
+    // Connecting is enough: the same text goes out on the next press.
+    connectGitHub($this->jane);
+    expect(feedbackOf($this)['canSendAsPerson'])->toBeTrue();
+    expect(sendReply($this, "thread:{$comment->id}", 'Because.')?->status)->toBe('done')
+        ->and(feedbackStates($this))->toBe(['Why?' => 'answered']);
 });
 
 it('keeps the text when GitHub refuses, and a new try does not repeat a reply that did arrive', function (): void {

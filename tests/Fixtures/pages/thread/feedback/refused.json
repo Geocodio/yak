@@ -1073,8 +1073,7 @@
                                 "reply": {
                                     "body": "Yes, only the switcher hides it.",
                                     "isFromYak": true,
-                                    "error": "Validation failed: the conversation is locked.",
-                                    "needsGitHub": false
+                                    "error": "Validation failed: the conversation is locked."
                                 },
                                 "clash": null,
                                 "reason": null,

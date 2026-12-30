@@ -4728,8 +4728,7 @@
                                 "reply": {
                                     "body": "It has nine options, and a radio list of nine pushes the rest of the page down.",
                                     "isFromYak": true,
-                                    "error": null,
-                                    "needsGitHub": false
+                                    "error": null
                                 },
                                 "clash": null,
                                 "reason": null,

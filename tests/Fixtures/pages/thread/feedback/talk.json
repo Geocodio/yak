@@ -1146,8 +1146,7 @@
                                 "reply": {
                                     "body": "The search runs on the server and shows the first 50, so the page stays fast.",
                                     "isFromYak": true,
-                                    "error": null,
-                                    "needsGitHub": false
+                                    "error": null
                                 },
                                 "clash": null,
                                 "reason": null,

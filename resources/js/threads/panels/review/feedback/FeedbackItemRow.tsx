@@ -101,7 +101,7 @@ function Detail({ item, context }: { item: FeedbackItem; context: FeedbackItemCo
             {item.state === 'choose' && canAct && <FeedbackChoice members={context.items.filter(({ clash }) => clash === item.clash)} onChoose={(login, reason) => actions.choose(item, login, reason)} />}
             {question !== null && <div className="overflow-hidden rounded-card border border-hair bg-panel">{question}</div>}
             {!canAct && item.reply !== null && <blockquote className="m-0 rounded-control bg-panel-2 px-3 py-2 text-[13px] leading-5 whitespace-pre-line text-body">{item.reply.body}</blockquote>}
-            {hasReplyBox && <FeedbackReply threadId={context.threadId} item={item} canSendAsPerson={context.canSendAsPerson && item.reply?.needsGitHub !== true} connectGitHubUrl={context.connectGitHubUrl} onSend={(body) => actions.reply(item, body)} />}
+            {hasReplyBox && <FeedbackReply threadId={context.threadId} item={item} canSendAsPerson={context.canSendAsPerson} connectGitHubUrl={context.connectGitHubUrl} onSend={(body) => actions.reply(item, body)} />}
             {choice !== null && (
                 <div className="text-[13px] leading-5 text-body" data-testid={`feedback-yak-choice-${item.key}`}>
                     <p className="m-0">Yak chose “{choice.label}”. <span className="text-muted">{choice.reason}</span></p>

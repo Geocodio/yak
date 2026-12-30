@@ -71,7 +71,7 @@ export type FeedbackItem = {
     code: { number: number | null; text: string; change: 'added' | 'removed' | null }[];
     talk: { key: string; author: FeedbackAuthor; isYak: boolean; isOutside: boolean; html: string; at: string | null; url: string | null }[];
     /** The text that waits to be sent. */
-    reply: { body: string; isFromYak: boolean; error: string | null; needsGitHub: boolean } | null;
+    reply: { body: string; isFromYak: boolean; error: string | null } | null;
     /** The same for the comments that want different things. */
     clash: string | null;
     reason: string | null;

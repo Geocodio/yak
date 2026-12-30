@@ -1218,8 +1218,7 @@
                                 "reply": {
                                     "body": "The usage page leaves them out as well, so the totals of the file match what a person sees there.",
                                     "isFromYak": true,
-                                    "error": null,
-                                    "needsGitHub": false
+                                    "error": null
                                 },
                                 "clash": null,
                                 "reason": null,

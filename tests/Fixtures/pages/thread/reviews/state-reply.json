@@ -1377,8 +1377,7 @@
                                 "reply": {
                                     "body": "The shared list has no usage columns, so this file keeps its own header.",
                                     "isFromYak": true,
-                                    "error": null,
-                                    "needsGitHub": false
+                                    "error": null
                                 },
                                 "clash": null,
                                 "reason": null,
