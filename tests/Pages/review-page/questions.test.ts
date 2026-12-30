@@ -169,7 +169,6 @@ test('a source outside of the change opens beside the chosen commits, and a ques
 
     // With every change on screen the page knows that the file is outside of them.
     await page.getByRole('button', { name: 'Show everything' }).click();
-    await page.getByRole('button', { name: 'Back to the changes' }).click();
     await expect(page.getByTestId('review-file')).toHaveCount(8);
     await source.click();
     await line(page, 'app/Models/Owner.php', 50).click();
@@ -251,6 +250,24 @@ test('picking a commit closes a file from outside the changes', async ({ yak, pa
 
     await expect(file(page, service)).toBeVisible();
     await expect(file(page, other)).toHaveCount(0);
+});
+
+test('the buttons of the banner close a file from outside the changes, also after new commits', async ({ yak, page }) => {
+    const other = 'app/Models/Owner.php';
+    keepQuestions(yak, [question(1, 'all', { answerHtml: `<p><a href="#code:${other}:RIGHT:3">Owner line 3</a></p>` })]);
+    yak.answer('GET', `${address}/files`, ({ query }) => ({ json: yak.answers[query.from === undefined ? `${address}/files` : `${address}/range`] }));
+    await yak.open('review-page/change', (props: Props) => {
+        props.pull.data.pull.lastReview = { sha: props.pull.data.pull.commits[props.pull.data.pull.commits.length - 2].sha, state: 'changes_requested', at: '2026-02-27T09:30:00Z', url: 'https://github.com/acme/plants-web/pull/41#pullrequestreview-1' };
+    });
+    await page.getByTestId('review-about-tab-questions').click();
+
+    for (const name of ['Show everything', 'Show what changed']) {
+        await page.getByRole('link', { name: 'Owner line 3' }).click();
+        await expect(file(page, other)).toBeVisible();
+        await page.getByTestId('review-before').getByRole('button', { name }).click();
+        await expect(file(page, other)).toHaveCount(0);
+        await expect(file(page, service)).toBeVisible();
+    }
 });
 
 test('another commit after a jump shows its own files', async ({ yak, page }) => {

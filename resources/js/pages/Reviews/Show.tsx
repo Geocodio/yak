@@ -150,9 +150,13 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
         setSpot(next);
     }, []);
     const closeSpot = useCallback(() => setSpot(null), []);
-    const changeRange = useCallback((picked: Range) => {
+    // Counted, because picking the range that shows already still leads back to the changes.
+    const [rangePicks, setRangePicks] = useState(0);
+    /** Every pick of what the files show goes through here. Null is what the page opens with. */
+    const changeRange = useCallback((picked: Range | null) => {
         setSpot(null);
         setRange(picked);
+        setRangePicks((now) => now + 1);
     }, []);
 
     const shownFiles = shown.files;
@@ -400,7 +404,7 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
                     </Banner>
                 )}
                 {isReading && newCommits !== null && (
-                    <Banner tone="info" testId="review-new-commits" icon={<GitCommitHorizontal size={15} />} action={<Button onClick={() => { setSpot(null); setFrozen(live); setRange(null); }}>Show them</Button>}>
+                    <Banner tone="info" testId="review-new-commits" icon={<GitCommitHorizontal size={15} />} action={<Button onClick={() => { setFrozen(live); changeRange(null); }}>Show them</Button>}>
                         {newCommits > 0 && newCommits < live.commits.length ? `${firstName(pull.author.name)} pushed ${newCommits} ${newCommits === 1 ? 'commit' : 'commits'} while you read.` : 'The branch was rewritten while you read.'} Your comments are kept.
                     </Banner>
                 )}
@@ -445,7 +449,7 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
                             {shownTab === 'video' && (video !== null ? <VideoPane video={video} recorder={canRecord && <ReviewVideoPanel app={app} />} /> : <ReviewVideoPanel app={app} />)}
                             {/* The files stay open behind the other tabs, so the place in them is kept. */}
                             <div className={cn('min-h-0 min-w-0 flex-1', shownTab === 'files' ? 'flex' : 'hidden')}>
-                                <FilesPane isShown={shownTab === 'files' && full !== 'about'} shown={shown} range={range} since={since} onRange={changeRange} findings={yakReview?.findings ?? NO_FINDINGS} isFull={full === 'files'} onFull={(isFull) => setFull(isFull ? 'files' : null)} target={target} isOnline={isOnline} onToggleComments={toggleComments} nextRef={goToNextFile} />
+                                <FilesPane isShown={shownTab === 'files' && full !== 'about'} shown={shown} range={range} rangePicks={rangePicks} since={since} onRange={changeRange} findings={yakReview?.findings ?? NO_FINDINGS} isFull={full === 'files'} onFull={(isFull) => setFull(isFull ? 'files' : null)} target={target} isOnline={isOnline} onToggleComments={toggleComments} nextRef={goToNextFile} />
                             </div>
                         </div>
                         {isPhone && (
