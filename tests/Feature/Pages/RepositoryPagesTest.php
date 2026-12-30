@@ -7,6 +7,7 @@ use App\Enums\ThreadSource;
 use App\Enums\TurnState;
 use App\Models\ClaudeAccount;
 use App\Models\Connection;
+use App\Models\DatasetLogin;
 use App\Models\PrReview;
 use App\Models\PrReviewCandidate;
 use App\Models\PrReviewComment;
@@ -137,6 +138,15 @@ it('saves every section of the repository settings', function (): void {
     SavedPage::matches('repositories/settings/sandbox', primedRepositoryGet(route('repos.settings.show', [$this->repository, 'sandbox'])));
     SavedPage::matches('repositories/settings/accounts', primedRepositoryGet(route('repos.settings.show', [$this->repository, 'accounts'])));
     SavedPage::matches('repositories/settings/danger', primedRepositoryGet(route('repos.settings.show', [$this->repository, 'danger'])));
+});
+
+it('saves the dataset section, waiting for approval and without a dataset', function (): void {
+    SavedPage::matches('repositories/settings/dataset-none', primedRepositoryGet(route('repos.settings.show', [$this->repository, 'dataset'])));
+
+    DatasetLogin::factory()->create(['name' => 'STORE_USERNAME']);
+    fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: Test database\n  mount_path: /data/database\n  command: .yak/data.sh\n  secrets: [STORE_USERNAME, STORE_PASSWORD]\n  size_gb: 900\n"]);
+
+    SavedPage::matches('repositories/settings/dataset', primedRepositoryGet(route('repos.settings.show', [$this->repository, 'dataset'])));
 });
 
 it('saves General with the settings that .yak files supply', function (): void {

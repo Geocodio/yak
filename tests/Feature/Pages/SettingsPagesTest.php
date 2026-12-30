@@ -10,9 +10,11 @@ use App\Models\ClaudeAccount;
 use App\Models\ClaudeAccountRoute;
 use App\Models\ClaudeAccountUsageSample;
 use App\Models\Connection;
+use App\Models\DatasetLogin;
 use App\Models\Device;
 use App\Models\OnePasswordVault;
 use App\Models\Repository;
+use App\Models\RepositoryConfigFile;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
@@ -386,4 +388,17 @@ it('saves a thread that proposed an automation', function (): void {
     Automation::factory()->time()->create(['name' => 'Weekly report', 'is_draft' => true, 'is_active' => false, 'thread_id' => $thread->id, 'created_by_user_id' => $this->jane->id, 'tell_user_ids' => [$this->jane->id]]);
 
     SavedPage::thread('thread/automation-proposed', $thread);
+});
+
+it('saves the dataset logins', function (): void {
+    putenv('YAK_DATASET_SECRET_MIRROR_KEY=on-the-server');
+    $repository = Repository::factory()->create(['slug' => 'acme/site', 'name' => 'Site', 'github_full_name' => 'acme/site']);
+    RepositoryConfigFile::create(['repository_id' => $repository->id, 'name' => 'config.yml', 'content' => '', 'data' => ['data' => ['secrets' => ['STORE_USERNAME', 'STORE_PASSWORD']]]]);
+    DatasetLogin::factory()->create(['name' => 'STORE_USERNAME', 'updated_by_user_id' => $this->jane->id]);
+
+    try {
+        SavedPage::matches('settings/dataset-logins', $this->get(route('settings.dataset-logins')));
+    } finally {
+        putenv('YAK_DATASET_SECRET_MIRROR_KEY');
+    }
 });

@@ -5,6 +5,7 @@ use App\Http\Controllers\Settings\AgentsMdController;
 use App\Http\Controllers\Settings\AskAccountController;
 use App\Http\Controllers\Settings\ClaudeAccountController;
 use App\Http\Controllers\Settings\ClaudeAccountRouteController;
+use App\Http\Controllers\Settings\DatasetLoginController;
 use App\Http\Controllers\Settings\DeviceController as SettingsDeviceController;
 use App\Http\Controllers\Settings\DevicePairingCodeController;
 use App\Http\Controllers\Settings\EmailAddressController;
@@ -93,6 +94,11 @@ Route::middleware(['auth'])->group(function () {
     Route::post('settings/devices/pairing-codes', [DevicePairingCodeController::class, 'store'])->middleware(['throttle:10,1', 'not.desktop'])->name('settings.devices.pairing-codes.store');
     Route::get('settings/devices/pairing-codes/{devicePairingCode}', [DevicePairingCodeController::class, 'show'])->name('settings.devices.pairing-codes.show');
     Route::delete('settings/devices/{device}', [SettingsDeviceController::class, 'destroy'])->name('settings.devices.destroy');
+    Route::get('settings/dataset-logins', [DatasetLoginController::class, 'index'])->name('settings.dataset-logins');
+    Route::post('settings/dataset-logins', [DatasetLoginController::class, 'store'])->name('settings.dataset-logins.store');
+    Route::patch('settings/dataset-logins/{login}', [DatasetLoginController::class, 'update'])->name('settings.dataset-logins.update');
+    Route::delete('settings/dataset-logins/{login}', [DatasetLoginController::class, 'destroy'])->name('settings.dataset-logins.destroy');
+
     Route::get('settings/limits', [LimitsController::class, 'index'])->name('settings.limits');
     Route::put('settings/limits', [LimitsController::class, 'update'])->name('settings.limits.update');
     Route::post('settings/limits/reset', [LimitsController::class, 'reset'])->name('settings.limits.reset');
