@@ -1,112 +1,122 @@
 <?php
 
 use App\Http\Resources\ThreadSharedFilesData;
+use App\Models\Artifact;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadEvent;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
-use Illuminate\Support\Facades\Storage;
+use App\Models\YakTask;
 
-require_once __DIR__ . '/Notes/NoteTestHelpers.php';
+require_once __DIR__ . '/../../Support/RecapHelpers.php';
 
-/**
- * @return array{0: list<array<string, mixed>>, 1: int}
- */
-function sharedFilesWithQueryCount(Thread $thread): array
+beforeEach(function () {
+    $this->thread = Thread::factory()->create(['shared_work_started_at' => now()->subHour()]);
+    $this->task = YakTask::factory()->create(['thread_id' => $this->thread->id]);
+    $this->jonas = User::factory()->create(['name' => 'Jonas Lund']);
+    $this->priya = User::factory()->create(['name' => 'Priya Nair']);
+});
+
+/** A finished run on the thread that $requester asked for, with the turn event the page lists it by. */
+function sharedFileRun(Thread $thread, YakTask $task, int $sequence, User $requester, ?array $noteAuthors = null): TaskRun
 {
-    return countingQueries(fn (): array => ThreadSharedFilesData::for($thread->refresh()));
-}
-
-/**
- * Each person's name in an askedBy list.
- *
- * @param  list<array{name: string}>  $people
- * @return list<string>
- */
-function namesOf(array $people): array
-{
-    return array_column($people, 'name');
-}
-
-/**
- * Priya sends her note and Jonas's as one request; the run starts, saves the next version of the file and ends.
- */
-function answerNotesWithVersion(Thread $thread, User $priya, User $jonas, string $html, array $files = []): TaskRun
-{
-    postNote($thread->refresh(), $priya, notePayload('Rename this.', 40, ['const x = 1;']))->assertCreated();
-    postNote($thread->refresh(), $jonas, notePayload('And this.', 50, ['const y = 2;']))->assertCreated();
-    sendNotes($thread->refresh(), $priya)->assertOk();
-    $run = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->firstOrFail();
-    startRecapTurn($thread->refresh(), $run);
-    collectSharedFiles($thread->refresh(), $files === [] ? ['board.html' => $html] : $files, $run);
-    finishRecapTurn($thread->refresh(), $run, 'Done.');
+    // Each run at its own time, as on a real thread.
+    test()->travel(1)->minutes();
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => 'completed', 'started_at' => now()]);
+    $notes = $noteAuthors === null ? null : ['notes' => array_map(fn (User $author): array => ['authorUserId' => $author->id, 'authorName' => $author->name], $noteAuthors)];
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'author_user_id' => $requester->id, 'author_name' => $requester->name, 'note_set' => $notes]);
+    ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => $sequence, 'type' => 'turn', 'payload' => ['turnId' => $run->id, 'state' => 'running']]);
 
     return $run;
 }
 
+function sharedDataFile(YakTask $task, ?TaskRun $run = null, string $name = 'report.html'): Artifact
+{
+    return Artifact::factory()->shared($name)->create(['yak_task_id' => $task->id, 'task_run_id' => $run?->id]);
+}
+
+/** @return list<string> */
+function askedByNames(array $people): array
+{
+    return array_column($people, 'name');
+}
+
 it('gives the first version whose bytes Yak keeps', function () {
-    [$thread, , $file] = sharedFileNotesWorld();
+    $file = sharedDataFile($this->task);
+    $file->update(['kept_from_version' => 2]);
 
-    $files = ThreadSharedFilesData::for($thread);
+    expect(ThreadSharedFilesData::for($this->thread)[0]['keptFromVersion'])->toBe(2);
 
-    expect($files)->toHaveCount(1)
-        ->and($files[0]['keptFromVersion'])->toBe(1);
+    $file->update(['kept_from_version' => null]);
 
-    $file->forceFill(['kept_from_version' => null])->save();
-
-    expect(ThreadSharedFilesData::for($thread)[0]['keptFromVersion'])->toBeNull();
+    expect(ThreadSharedFilesData::for($this->thread)[0]['keptFromVersion'])->toBeNull();
 });
 
-it('names the authors of the notes a run answered on that version', function () {
-    [$thread, $priya] = sharedFileNotesWorld();
-    $jonas = User::factory()->create(['name' => 'Jonas Lund']);
+it('names the requester, the steerers and the note authors of the run of each version', function () {
+    $first = sharedFileRun($this->thread, $this->task, 1, $this->jonas);
+    $second = sharedFileRun($this->thread, $this->task, 2, $this->priya);
+    ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $second->id, 'author_user_id' => $this->jonas->id, 'author_name' => 'Jonas Lund', 'text' => 'Bigger']);
+    $third = sharedFileRun($this->thread, $this->task, 3, $this->priya, [$this->priya, $this->jonas]);
+    $file = sharedDataFile($this->task, $first);
+    $file->versions()->create(['version' => 2, 'content_hash' => 'a', 'task_run_id' => $second->id]);
+    sharedDataFile($this->task, $first, 'once.html');
+    $noted = sharedDataFile($this->task, $third, 'noted.html');
+    $noted->versions()->create(['version' => 2, 'content_hash' => 'b', 'task_run_id' => $third->id]);
 
-    answerNotesWithVersion($thread, $priya, $jonas, str_replace('Harbor Supply', 'Harbor Goods', (string) file_get_contents(base_path('tests/Fixtures/shared-files/deal-board.html'))));
+    [$report, $once, $answered] = ThreadSharedFilesData::for($this->thread);
 
-    $file = ThreadSharedFilesData::for($thread->refresh())[0];
-
-    expect($file['versions'])->toHaveCount(1)
-        ->and(namesOf($file['versions'][0]['askedBy']))->toBe(['Priya Nair', 'Jonas Lund'])
-        ->and(namesOf($file['askedBy']))->toBe(['Priya Nair', 'Jonas Lund']);
+    expect(askedByNames($report['versions'][0]['askedBy']))->toBe(['Priya Nair', 'Jonas Lund'])
+        ->and(askedByNames($report['askedBy']))->toBe(['Priya Nair', 'Jonas Lund'])
+        ->and(askedByNames($report['firstAskedBy']))->toBe(['Jonas Lund'])
+        ->and(askedByNames($once['askedBy']))->toBe(['Jonas Lund'])
+        ->and($answered['id'])->toBe($noted->public_id)
+        ->and(askedByNames($answered['askedBy']))->toBe(['Priya Nair', 'Jonas Lund'])
+        ->and(askedByNames($answered['versions'][0]['askedBy']))->toBe(['Priya Nair', 'Jonas Lund']);
 });
 
-it('alone, runs no query for who asked and names nobody', function () {
-    [$thread, $priya] = sharedFileNotesWorld();
-    [, $before] = sharedFilesWithQueryCount($thread);
+it('names nobody for a version saved before runs were recorded', function () {
+    sharedDataFile($this->task)->versions()->create(['version' => 2, 'content_hash' => 'a']);
 
-    postNote($thread->refresh(), $priya, notePayload())->assertCreated();
-    sendNotes($thread->refresh(), $priya)->assertOk();
-    $run = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->firstOrFail();
-    startRecapTurn($thread->refresh(), $run);
-    collectSharedHtml($thread->refresh(), 'Changed board', 'board.html', $run);
-    finishRecapTurn($thread->refresh(), $run, 'Done.');
+    $file = ThreadSharedFilesData::for($this->thread)[0];
 
-    [$files, $after] = sharedFilesWithQueryCount($thread);
-
-    expect($thread->refresh()->hasSharedWork())->toBeFalse()
-        ->and($after)->toBe($before)
-        ->and($files[0]['versions'])->toHaveCount(1)
-        ->and($files[0]['askedBy'])->toBe([]);
+    expect($file['askedBy'])->toBe([])
+        ->and($file['versions'][0]['askedBy'])->toBe([]);
 });
 
-it('builds the files in a fixed number of queries', function () {
-    [$small, $priya] = sharedFileNotesWorld();
-    $jonas = User::factory()->create(['name' => 'Jonas Lund']);
-    answerNotesWithVersion($small, $priya, $jonas, 'one');
-    [, $smallCount] = sharedFilesWithQueryCount($small);
+it('runs no query for who asked and names nobody in a thread with one person', function () {
+    $this->thread->update(['shared_work_started_at' => null]);
+    $file = sharedDataFile($this->task);
+    $file->versions()->create(['version' => 2, 'content_hash' => 'a']);
+    [, $without] = countingQueries(fn () => ThreadSharedFilesData::for($this->thread->fresh()));
 
-    [$large, $elena] = sharedFileNotesWorld();
-    Storage::fake('artifacts');
-    $names = array_map(fn (int $index): string => "report-{$index}.html", range(1, 6));
-    collectSharedFiles($large, array_fill_keys($names, '<h1>Report</h1>'));
+    $run = sharedFileRun($this->thread, $this->task, 1, $this->jonas);
+    $file->update(['task_run_id' => $run->id]);
+    $file->versions()->update(['task_run_id' => $run->id]);
+    [$files, $with] = countingQueries(fn () => ThreadSharedFilesData::for($this->thread->fresh()));
 
-    foreach (range(1, 4) as $round) {
-        $files = array_fill_keys($names, "<h1>Report round {$round}</h1>");
-        answerNotesWithVersion($large, $elena, $jonas, '', $files);
-    }
+    expect($with)->toBe($without)
+        ->and($files[0]['askedBy'])->toBe([])
+        ->and($files[0]['versions'][0]['askedBy'])->toBe([]);
+});
 
-    [$files, $largeCount] = sharedFilesWithQueryCount($large);
+it('builds the files in a fixed number of queries however many files and versions there are', function () {
+    $add = function (string $name, array $sequences): void {
+        $file = sharedDataFile($this->task, null, $name);
 
-    expect(count($files))->toBe(7)
-        ->and(max(array_map(fn (array $file): int => count($file['versions']), $files)))->toBeGreaterThanOrEqual(4)
-        ->and($largeCount)->toBe($smallCount);
+        foreach ($sequences as $sequence) {
+            $run = sharedFileRun($this->thread, $this->task, $sequence, User::factory()->create(), [User::factory()->create()]);
+            $file->update(['task_run_id' => $run->id]);
+            $file->versions()->create(['version' => $sequence + 1, 'content_hash' => "h{$sequence}", 'task_run_id' => $run->id]);
+        }
+    };
+
+    $add('first.html', [1]);
+    [, $small] = countingQueries(fn () => ThreadSharedFilesData::for($this->thread->fresh()));
+    $add('second.html', [2, 3]);
+    $add('third.html', [4, 5]);
+    [$files, $large] = countingQueries(fn () => ThreadSharedFilesData::for($this->thread->fresh()));
+
+    expect($files)->toHaveCount(3)
+        ->and($large)->toBe($small);
 });
