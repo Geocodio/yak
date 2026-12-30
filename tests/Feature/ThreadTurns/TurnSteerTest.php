@@ -8,13 +8,20 @@ use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Http\Resources\ThreadMessagesData;
 use App\Models\PendingSteeringMessage;
+use App\Models\Repository;
+use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\CoOwner\GitHubWriteAccess;
+use App\Services\Remote\RemoteRead;
+use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\QueuedMessages;
+use App\Services\Threads\SteeringDelivery;
 use App\Services\Threads\ThreadTurns;
+use Illuminate\Support\Str;
 
 require_once __DIR__ . '/../../Support/ThreadTurnHelpers.php';
 require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
@@ -190,4 +197,54 @@ it('keeps a steer that was never delivered queued as its own request behind earl
     app(ThreadTurns::class)->start($task, 'QA test 6', null, null);
 
     expect(PendingSteeringMessage::query()->whereKey($steer->id)->value('mode'))->toBe(SteeringMode::Queue);
+});
+
+function threadTurnsQueuedFor(YakTask $task, string $text): PendingSteeringMessage
+{
+    return PendingSteeringMessage::create(['root_task_id' => $task->id, 'text' => $text, 'source' => 'thread', 'mode' => 'queue', 'uuid' => (string) Str::uuid()]);
+}
+
+/** A person whose write access to the repository of the thread Yak knows. */
+function threadTurnsPersonWithAccess(Thread $thread, string $access): User
+{
+    $repository = Repository::query()->where('slug', $thread->repo)->first() ?? Repository::factory()->create(['slug' => $thread->repo]);
+    $person = User::factory()->create(['github_id' => 501]);
+    RemoteRead::put(GitHubWriteAccess::readKey($repository, $person), $access);
+
+    return $person;
+}
+
+it('hands nothing to a running turn once the repository of a thread with private access became public', function (): void {
+    [$thread, , $task] = threadTurnsRunningWithTask();
+    Repository::factory()->public()->create(['slug' => $thread->repo]);
+    fakeTurnCollaborators()['commands']->shouldNotReceive('steer');
+    $message = threadTurnsQueuedFor($task, 'also the footer');
+
+    expect(app(SteeringDelivery::class)->deliver($thread, $message))->toBeFalse()
+        ->and(ThreadTurnMessage::query()->where('uuid', $message->uuid)->exists())->toBeFalse();
+});
+
+it('keeps an answer to a held step from Claude when its author lost write access', function (): void {
+    [$thread, , $task] = threadTurnsRunningWithTask();
+    $author = threadTurnsPersonWithAccess($thread, 'read');
+    fakeTurnCollaborators()['commands']->shouldNotReceive('steer');
+    $message = threadTurnsQueuedFor($task, 'Go on.');
+    $message->forceFill(['author_user_id' => $author->id])->save();
+    $hold = StepHold::factory()->create(['thread_id' => $thread->id, 'answer' => 'allow_once', 'answered_at' => now(), 'reply_message_uuid' => $message->uuid]);
+
+    expect(app(SteeringDelivery::class)->deliver($thread, $message))->toBeFalse()
+        ->and($hold->refresh()->answer)->toBeNull();
+});
+
+it('hands a taken back allowance to Claude while a step is held, and leaves the step held', function (): void {
+    [$thread, $run, $task] = threadTurnsRunningWithTask();
+    $author = threadTurnsPersonWithAccess($thread, 'write');
+    $run->forceFill(['driver_user_id' => $author->id])->save();
+    fakeTurnCollaborators()['commands']->shouldReceive('steer')->once();
+    $hold = StepHold::factory()->create(['thread_id' => $thread->id]);
+    $message = threadTurnsQueuedFor($task, 'Do not publish any more.');
+    $message->forceFill(['author_user_id' => $author->id, 'intent' => HoldAnswerers::NARROWING_INTENT])->save();
+
+    expect(app(SteeringDelivery::class)->deliver($thread, $message))->toBeTrue()
+        ->and($hold->refresh()->answer)->toBeNull();
 });

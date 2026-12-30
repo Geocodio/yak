@@ -8,17 +8,23 @@ use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadLockHolder;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
+use App\Exceptions\ThreadActionRefused;
 use App\Jobs\Concerns\ReportsMissingAccount;
 use App\Models\ClaudeAccount;
 use App\Models\ClaudeAccountRoute;
 use App\Models\PendingSteeringMessage;
+use App\Models\Repository;
+use App\Models\StepHold;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
+use App\Services\Threads\HeldStepWaits;
 use App\Services\Threads\ThreadBusy;
 use App\Services\Threads\ThreadTurns;
+use Illuminate\Support\Str;
 
 require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
 
@@ -184,4 +190,26 @@ it('throws a failure that jobs recognize when no account is usable', function ()
         ->toThrow(fn (RuntimeException $exception) => expect($detector->check($exception))->toBeTrue())
         ->and($detector->check(new RuntimeException('Something else')))->toBeFalse()
         ->and($detector->check(new LogicException('No usable Claude account for thread 1.')))->toBeFalse();
+});
+
+it('refuses a message once the repository of a thread with private access became public', function (): void {
+    [$thread, $task] = threadWithTask();
+    Repository::factory()->public()->create(['slug' => $thread->repo]);
+    $commands = fakeTurnCollaborators()['commands'];
+    $commands->shouldNotReceive('startRunner', 'turn');
+
+    expect(fn () => app(ThreadTurns::class)->start($task, 'go', null, null))->toThrow(ThreadActionRefused::class)
+        ->and(TaskRun::query()->where('thread_id', $thread->id)->exists())->toBeFalse();
+});
+
+it('does not send an answer to a held step for a person who may no longer answer it', function (): void {
+    [$thread, $task] = threadWithTask();
+    Repository::factory()->create(['slug' => $thread->repo]);
+    $uuid = (string) Str::uuid();
+    $hold = StepHold::factory()->create(['thread_id' => $thread->id, 'answer' => 'allow_once', 'answered_at' => now(), 'reply_message_uuid' => $uuid]);
+    $commands = fakeTurnCollaborators()['commands'];
+    $commands->shouldNotReceive('startRunner', 'turn');
+
+    expect(fn () => app(ThreadTurns::class)->start($task, 'Go on.', User::factory()->create(), null, answerUuid: $uuid))->toThrow(HeldStepWaits::class)
+        ->and($hold->refresh()->answer)->toBeNull();
 });

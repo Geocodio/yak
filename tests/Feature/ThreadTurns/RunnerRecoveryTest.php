@@ -10,6 +10,7 @@ use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
+use App\Exceptions\ThreadActionRefused;
 use App\Jobs\RefreshRemoteReadJob;
 use App\Jobs\RestartSandboxAfterOutOfMemoryJob;
 use App\Models\Connection;
@@ -451,4 +452,16 @@ it('tries again when a stopped sandbox does not start, and fails the turn past t
 
     expect($run->refresh()->turn_state)->toBe(TurnState::Failed)
         ->and($run->runner_failure['summary'])->toContain(RunnerRecovery::SANDBOX_STOPPED);
+});
+
+it('does not tell the new runner to carry on when the repository became public while it started', function (): void {
+    [$thread, , $commands] = threadTurnsLostRunner();
+    $repository = Repository::factory()->create(['slug' => $thread->repo]);
+    $commands->shouldReceive('kill');
+    $commands->shouldReceive('startRunner')->once()->andReturnUsing(function () use ($repository): void {
+        $repository->forceFill(['github_visibility' => 'public'])->save();
+    });
+    $commands->shouldNotReceive('turn');
+
+    expect(fn () => app(RunnerRecovery::class)->recover($thread))->toThrow(ThreadActionRefused::class);
 });

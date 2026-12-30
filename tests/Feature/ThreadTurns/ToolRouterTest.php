@@ -81,3 +81,10 @@ it('keeps the public repo limits outermost and answers an unknown tool as not av
         ->and((new ReflectionProperty(McpToolRouter::class, 'inner'))->getValue($mcp))->toBeInstanceOf(StackToolRouter::class)
         ->and($router->handle(Thread::factory()->create(), new YakToolCall('c1', 'other_tool', [])))->toEqual(new YakToolResult(true, 'The other_tool tool is not available yet.'));
 });
+
+it('runs no refresh command of a public repository thread with its build credentials', function (): void {
+    Repository::factory()->public()->create(['slug' => 'acme/open', 'build_credentials' => ['NPM_TOKEN' => 'sekret-value']]);
+    $thread = Thread::factory()->create(['repo' => 'acme/open']);
+
+    expect(app(RefreshTriggers::class)->buildEnvironment($thread))->toBe([]);
+});

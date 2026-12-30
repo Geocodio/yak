@@ -316,3 +316,14 @@ it('leaves the thread without a runner and sends nothing when its server does no
         ->and($thread->fresh()->runner_state)->toBe(RunnerState::None)
         ->and($thread->fresh()->runner_restart_at)->not->toBeNull();
 });
+
+it('gives the runner of a public repository thread no MCP config', function (bool $isLimited, ?string $path): void {
+    config(['yak.mcp_config_path' => __FILE__]);
+    $thread = threadTurnsCommandThread();
+    $thread->forceFill(['has_public_repo_limits' => $isLimited])->saveQuietly();
+
+    expect(threadTurnsStart($thread)['mcpConfigPath'])->toBe($path);
+})->with([
+    'private' => [false, '/home/yak/mcp-config.json'],
+    'public' => [true, null],
+]);

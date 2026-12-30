@@ -104,3 +104,15 @@ it('ends a held step on a stop only for a person who may answer it', function ()
 
     expect($hold->refresh()->answer?->value)->toBe('ended');
 });
+
+it('leaves a held step waiting when Claude stops the turn for a person who may answer it', function (): void {
+    fakeTurnCollaborators();
+    Repository::workspace();
+    $owner = User::factory()->create();
+    $thread = Thread::factory()->private($owner)->create(['repo' => Repository::WORKSPACE_SLUG]);
+    $hold = StepHold::factory()->create(['thread_id' => $thread->id, 'answerable_by' => 'drivers', 'answerer_ids' => [$owner->id]]);
+
+    app(ThreadTurns::class)->stop($thread, $owner, isByPerson: false);
+
+    expect($hold->refresh()->answer)->toBeNull();
+});

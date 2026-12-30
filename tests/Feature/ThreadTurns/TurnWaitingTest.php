@@ -310,3 +310,14 @@ it('fails the turn with a visible reason when GitHub does not give the settings 
         ->and(ThreadEvent::query()->where('thread_id', $run->thread_id)->where('type', 'auto_mode.off')->sole()->payload)
         ->toBe(['cause' => 'the settings could not be read from GitHub', 'setting' => null, 'blocked' => true]);
 });
+
+it('ends a waiting turn instead of sending it once the repository of its thread became public', function (): void {
+    $run = threadTurnsWaitingRun(TurnState::WaitingForAccount);
+    Repository::factory()->public()->create(['slug' => $run->thread->repo]);
+    $commands = fakeTurnCollaborators()['commands'];
+    $commands->shouldReceive('startRunner', 'turn')->never();
+
+    app(ThreadTurns::class)->resume($run->id);
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Interrupted);
+});
