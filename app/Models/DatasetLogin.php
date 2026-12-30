@@ -36,6 +36,17 @@ class DatasetLogin extends Model
         return ['value' => 'encrypted', 'updated_at' => 'immutable_datetime'];
     }
 
+    /**
+     * Compares the value as it is stored. Laravel would decrypt the old one, which fails after the app key changed, and
+     * then nobody could save the login again.
+     *
+     * @param  string  $key
+     */
+    public function originalIsEquivalent($key): bool
+    {
+        return $key === 'value' ? $this->getRawOriginal('value') === ($this->attributes['value'] ?? null) : parent::originalIsEquivalent($key);
+    }
+
     /** @return BelongsTo<User, $this> */
     public function updatedBy(): BelongsTo
     {

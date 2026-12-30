@@ -8,6 +8,7 @@ use App\Models\RepositoryConfigFile;
 use App\Models\User;
 use App\Services\Datasets\DatasetConfig;
 use App\Services\Datasets\DatasetSecrets;
+use Illuminate\Encryption\Encrypter;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia;
 
@@ -84,6 +85,15 @@ it('uses the saved login before the one on the server, and never another name', 
     // A value that the app key no longer opens never falls back to the server's.
     DB::table('dataset_logins')->where('name', 'STORE_PASSWORD')->update(['value' => 'garbage']);
     expect($secrets()->missing())->toBe(['STORE_PASSWORD']);
+});
+
+it('replaces a login that the app key no longer opens', function (): void {
+    $login = DatasetLogin::factory()->create(['name' => 'STORE_PASSWORD']);
+    DB::table('dataset_logins')->update(['value' => (new Encrypter(random_bytes(32), 'AES-256-CBC'))->encryptString('old')]);
+
+    $this->patch(route('settings.dataset-logins.update', $login), ['secret' => 'new-one'])->assertRedirect(route('settings.dataset-logins'));
+
+    expect($login->fresh()->value)->toBe('new-one');
 });
 
 it('lists what is missing first, then the server, then saved logins, with who asks', function (): void {
