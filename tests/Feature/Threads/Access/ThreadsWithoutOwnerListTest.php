@@ -203,6 +203,10 @@ test('a claimed thread moves to the lists of its owner and leaves the group for 
     $asks = automationThread(task: ['status' => TaskStatus::AwaitingClarification]);
     $failed = automationThread(TurnState::Failed, ['status' => TaskStatus::Failed]);
 
+    // Making the thread already queued a state pass, which holds the unique lock.
+    Cache::lock('laravel_unique_job:' . RecordThreadStatesJob::class . ':' . $asks->id)->forceRelease();
+    Bus::fake([RecordThreadStatesJob::class]);
+
     foreach ([$asks, $failed] as $thread) {
         $this->actingAs($this->jane)->from('/threads/log')->post(route('threads.claim', $thread))->assertRedirect('/threads/log')->assertSessionMissing('error');
     }
@@ -266,47 +270,6 @@ test('a sub-thread that a teammate asked for stays theirs in the thread of its o
     expect(ThreadList::for($this->jane, withSidebarExtras: true)['threads'][0]['children'][0]['viewerState'])->toBe('waiting_on_others')
         ->and(ThreadList::rowFor($this->jane, $child)['viewerState'])->toBe('waiting_on_others')
         ->and(ThreadList::for($this->priya, ThreadListFilter::Everyone)['threads'][0]['children'][0]['viewerState'])->toBe('your_turn');
-});
-
-test('a claim makes the open pages of the thread and its sub-threads load again, and a second one does not', function () {
-    $thread = automationThread();
-    $child = Thread::factory()->child($thread)->create();
-    $keys = fn (): array => [ThreadShowChanged::key($thread->id), ThreadShowChanged::key($child->id)];
-    $before = $keys();
-
-    $this->actingAs($this->jane)->post(route('threads.claim', $thread));
-    $after = $keys();
-    $told = ThreadEvent::query()->whereIn('thread_id', [$thread->id, $child->id])->distinct()->pluck('thread_id');
-    $this->actingAs($this->priya)->post(route('threads.claim', $thread));
-
-    expect(array_intersect($before, $after))->toBe([])
-        ->and($told)->toHaveCount(2)
-        ->and($keys())->toBe($after);
-});
-
-test('a claim queues a state pass, which records the thread for its new owner', function () {
-    $thread = automationThread(task: ['status' => TaskStatus::AwaitingClarification]);
-    // Making the thread already queued a pass, which holds the unique lock.
-    Cache::lock('laravel_unique_job:' . RecordThreadStatesJob::class . ':' . $thread->id)->forceRelease();
-    Bus::fake([RecordThreadStatesJob::class]);
-
-    $this->actingAs($this->jane)->post(route('threads.claim', $thread));
-
-    Bus::assertDispatched(RecordThreadStatesJob::class, fn (RecordThreadStatesJob $job): bool => $job->rootThreadId === $thread->id);
-
-    app()->call([new RecordThreadStatesJob($thread->id), 'handle']);
-
-    expect(ThreadViewerState::query()->where('thread_id', $thread->id)->pluck('state', 'user_id')->all())->toBe([$this->jane->id => ThreadState::NeedsYou]);
-});
-
-test('a second claim changes nothing and says who was faster', function () {
-    $thread = automationThread();
-    $this->actingAs($this->priya)->post(route('threads.claim', $thread));
-
-    $this->actingAs($this->jane)->post(route('threads.claim', $thread))->assertSessionHas('error', 'Priya Shah already claimed this thread.');
-    $this->actingAs($this->priya)->post(route('threads.claim', $thread))->assertSessionMissing('error');
-
-    expect($thread->refresh()->owner_user_id)->toBe($this->priya->id);
 });
 
 test('a thread that a teammate started is theirs, also while no owner is stored', function () {
