@@ -133,6 +133,7 @@ function desktopCoverageAllowed(): array
             'pr-reviews.for-pr.rerun',
             'pr-reviews.for-pr.runs.rerun',
             'review-findings.rating',
+            'threads.account.update',
             'threads.access-requests.approve',
             'threads.access-requests.decline',
             'threads.access-requests.store',

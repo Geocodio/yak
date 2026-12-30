@@ -68,3 +68,11 @@ test('tool action sentences', () => {
 test('a rename says both names', () => {
     assert.equal(actionSentence({ kind: 'thread.renamed', actor, forPerson: null, from: 'Usage export', text: 'Export usage as CSV' }), 'renamed this thread from “Usage export” to “Export usage as CSV”');
 });
+
+test('a switch of the Claude account names both accounts, and a new conversation says what stays', () => {
+    const switched = (from, text) => actionSentence({ kind: 'account.switched', actor, forPerson: null, from, text });
+
+    assert.equal(switched("Jane's account", 'Yak Acme'), "switched this thread from Jane's account to Yak Acme");
+    assert.equal(switched("Jane's account", "Jane's account"), 'switched this thread to another of their Claude accounts');
+    assert.match(actionSentence({ kind: 'account.started_over', actor, forPerson: null, text: 'Yak Acme' }), /^started a new conversation on Yak Acme with a copy of the last messages/);
+});

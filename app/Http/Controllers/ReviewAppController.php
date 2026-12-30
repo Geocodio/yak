@@ -48,7 +48,7 @@ class ReviewAppController extends Controller
     /** The review opens, or the person comes back to it. */
     public function open(ReviewPlaceRequest $request, #[CurrentUser] User $person): JsonResponse
     {
-        if (ReviewCopies::isEnabled()) {
+        if (ReviewCopies::hasHostname()) {
             foreach ($this->sidesInUse($request) as $side) {
                 $this->copies->open($person, $request->repository(), $request->number(), $side);
             }
@@ -62,7 +62,6 @@ class ReviewAppController extends Controller
     /** Shows a case in the copy of the branch or of the base branch. The first time, the base side needs its own copy. */
     public function choose(ChooseReviewCaseRequest $request, #[CurrentUser] User $person): JsonResponse
     {
-        abort_unless(ReviewCopies::isEnabled(), 409);
         $repository = $request->repository();
         $head = $this->copies->find($person, $repository, $request->number()) ?? abort(409, 'Your copy is gone. Open the review again.');
         $set = $this->cases->setsFor($repository, $request->number(), $person->id, $head->current_commit_sha)->firstWhere('id', $request->integer('set'));
@@ -86,7 +85,7 @@ class ReviewAppController extends Controller
         $copy = $this->copies->find($person, $request->repository(), $request->number());
         $head = $copy->current_commit_sha ?? $copy->review_state['latest_sha'] ?? null;
         $base = $copy->review_state['base_sha'] ?? null;
-        abort_if(! ReviewCopies::isEnabled() || $head === null || $base === null || in_array($copy->review_state['code'] ?? null, ['refused', 'closed'], true), 409, 'Yak cannot run this pull request yet. Try again in a moment.');
+        abort_if($head === null || $base === null || in_array($copy->review_state['code'] ?? null, ['refused', 'closed'], true), 409, 'Yak cannot run this pull request yet. Try again in a moment.');
 
         $isBusy = ReviewCaseSet::query()->where('user_id', $person->id)->where('status', 'picking')->count() >= 2;
 
@@ -109,8 +108,6 @@ class ReviewAppController extends Controller
     /** Takes the new commits, or tries again after a failure. Both sides start over, so they keep the same data. */
     public function restart(ReviewPlaceRequest $request, #[CurrentUser] User $person): JsonResponse
     {
-        abort_unless(ReviewCopies::isEnabled(), 409);
-
         foreach (['head', 'base'] as $side) {
             $copy = $this->copies->find($person, $request->repository(), $request->number(), $side);
 
@@ -170,7 +167,7 @@ class ReviewAppController extends Controller
         $copy = $this->copies->find($person, $request->repository(), $request->number());
         $head = $copy->review_state['latest_sha'] ?? null;
         $base = $copy->review_state['base_sha'] ?? null;
-        abort_if(! ReviewCopies::isEnabled() || $head === null || $base === null || in_array($copy->review_state['code'] ?? null, ['refused', 'closed'], true), 409, 'Yak cannot run this pull request yet. Try again in a moment.');
+        abort_if($head === null || $base === null || in_array($copy->review_state['code'] ?? null, ['refused', 'closed'], true), 409, 'Yak cannot run this pull request yet. Try again in a moment.');
 
         $this->picking->record($request->repository(), $request->number(), $head, $base);
 

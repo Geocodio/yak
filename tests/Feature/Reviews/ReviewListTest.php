@@ -79,6 +79,13 @@ it('says what the list says about a pull request', function (): void {
     expect(listedReviewRow($pullRequest)['yakReview'])->toBe('notes');
 });
 
+it('shows no verdict of a review that Yak withdrew', function (): void {
+    $pullRequest = PullRequest::factory()->asking('robin')->create();
+    PrReview::factory()->create(['repo' => 'acme/api', 'pr_number' => $pullRequest->number, 'dismissed_at' => now()]);
+
+    expect(listedReviewRow($pullRequest)['yakReview'])->toBe('none');
+});
+
 it('counts the reviews and findings of Yak that the review page counts', function (Closure $change, string $mark): void {
     $pullRequest = PullRequest::factory()->asking('robin')->create();
     $of = ['repo' => 'acme/api', 'pr_number' => $pullRequest->number, 'pr_url' => $pullRequest->url];
@@ -194,4 +201,16 @@ it('forgets the pull requests of a repository that is deleted', function (): voi
     Repository::query()->where('slug', 'acme/api')->sole()->delete();
 
     expect(PullRequest::query()->count())->toBe(0);
+});
+
+it('tries every repository again, also after one that had not failed', function (): void {
+    Queue::fake();
+    Repository::query()->where('slug', 'acme/api')->update(['pull_requests_synced_at' => null]);
+    $failed = Repository::factory()->create(['slug' => 'acme/web']);
+    Cache::put(PullRequestSync::failedKey($failed), true);
+
+    $this->actingAs($this->me)->post(route('reviews.sync'))->assertRedirect();
+
+    expect(Cache::has(PullRequestSync::failedKey($failed)))->toBeFalse();
+    Queue::assertPushed(SyncRepositoryPullRequestsJob::class, 2);
 });

@@ -1,0 +1,2365 @@
+{
+    "component": "Threads/Show",
+    "props": {
+        "errors": [],
+        "userActionRuns": null,
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [
+                {
+                    "id": "dream012",
+                    "title": "Dark invoices",
+                    "repo": "workspace",
+                    "workType": "idea",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [
+                        {
+                            "number": 41,
+                            "url": "https://github.com/acme/widgets/pull/41",
+                            "state": "open",
+                            "ciStatus": "passing",
+                            "repo": "acme/app",
+                            "additions": null,
+                            "deletions": null,
+                            "changedFiles": null,
+                            "review": {
+                                "tone": "ok",
+                                "mustFix": 0,
+                                "activity": null
+                            }
+                        },
+                        {
+                            "number": 42,
+                            "url": "https://github.com/acme/widgets/pull/42",
+                            "state": "open",
+                            "ciStatus": "passing",
+                            "repo": "acme/app",
+                            "additions": null,
+                            "deletions": null,
+                            "changedFiles": null,
+                            "review": {
+                                "tone": "ok",
+                                "mustFix": 0,
+                                "activity": null
+                            }
+                        },
+                        {
+                            "number": 43,
+                            "url": "https://github.com/acme/widgets/pull/43",
+                            "state": "open",
+                            "ciStatus": "passing",
+                            "repo": "acme/app",
+                            "additions": null,
+                            "deletions": null,
+                            "changedFiles": null,
+                            "review": {
+                                "tone": "ok",
+                                "mustFix": 0,
+                                "activity": null
+                            }
+                        }
+                    ],
+                    "isPrivate": true,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": false,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": "2026-03-02T09:30:00+00:00",
+                    "group": "today",
+                    "children": [
+                        {
+                            "id": "build041",
+                            "title": "Theme tokens",
+                            "repo": "acme/app",
+                            "workType": null,
+                            "step": null,
+                            "status": "stopped",
+                            "isQueued": false,
+                            "needsYouReason": null,
+                            "needsYouLabel": null,
+                            "needsYouDetail": null,
+                            "isFailed": false,
+                            "isPausedForUpdate": false,
+                            "failureCount": 1,
+                            "pullRequests": [
+                                {
+                                    "number": 41,
+                                    "url": "https://github.com/acme/widgets/pull/41",
+                                    "state": "open",
+                                    "ciStatus": "passing",
+                                    "repo": "acme/app",
+                                    "additions": null,
+                                    "deletions": null,
+                                    "changedFiles": null,
+                                    "review": {
+                                        "tone": "ok",
+                                        "mustFix": 0,
+                                        "activity": null
+                                    }
+                                }
+                            ],
+                            "isPrivate": true,
+                            "isShared": false,
+                            "isPublic": false,
+                            "isUnattended": true,
+                            "isStarred": false,
+                            "canDelete": false,
+                            "isUnread": false,
+                            "ownerInitials": null,
+                            "source": {
+                                "key": "dashboard",
+                                "label": "Dashboard",
+                                "reference": null,
+                                "url": null
+                            },
+                            "starter": {
+                                "key": "yak",
+                                "name": "Yak",
+                                "avatarUrl": null
+                            },
+                            "lastActivityAt": null,
+                            "group": "today",
+                            "children": [],
+                            "name": "Theme tokens",
+                            "stackState": "starting",
+                            "state": "ready",
+                            "stateText": "Ready to merge",
+                            "takenOver": false,
+                            "canClose": true,
+                            "viewerState": "waiting_on_others",
+                            "isDusty": false,
+                            "idleDays": 0,
+                            "stateLine": null
+                        },
+                        {
+                            "id": "build042",
+                            "title": "Invoice page",
+                            "repo": "acme/app",
+                            "workType": null,
+                            "step": null,
+                            "status": "stopped",
+                            "isQueued": false,
+                            "needsYouReason": null,
+                            "needsYouLabel": null,
+                            "needsYouDetail": null,
+                            "isFailed": false,
+                            "isPausedForUpdate": false,
+                            "failureCount": 1,
+                            "pullRequests": [
+                                {
+                                    "number": 42,
+                                    "url": "https://github.com/acme/widgets/pull/42",
+                                    "state": "open",
+                                    "ciStatus": "passing",
+                                    "repo": "acme/app",
+                                    "additions": null,
+                                    "deletions": null,
+                                    "changedFiles": null,
+                                    "review": {
+                                        "tone": "ok",
+                                        "mustFix": 0,
+                                        "activity": null
+                                    }
+                                }
+                            ],
+                            "isPrivate": true,
+                            "isShared": false,
+                            "isPublic": false,
+                            "isUnattended": true,
+                            "isStarred": false,
+                            "canDelete": false,
+                            "isUnread": false,
+                            "ownerInitials": null,
+                            "source": {
+                                "key": "dashboard",
+                                "label": "Dashboard",
+                                "reference": null,
+                                "url": null
+                            },
+                            "starter": {
+                                "key": "yak",
+                                "name": "Yak",
+                                "avatarUrl": null
+                            },
+                            "lastActivityAt": null,
+                            "group": "today",
+                            "children": [],
+                            "name": "Invoice page",
+                            "stackState": "starting",
+                            "state": "ready",
+                            "stateText": "Ready to merge",
+                            "takenOver": false,
+                            "canClose": true,
+                            "viewerState": "waiting_on_others",
+                            "isDusty": false,
+                            "idleDays": 0,
+                            "stateLine": null
+                        },
+                        {
+                            "id": "build043",
+                            "title": "Invoice email",
+                            "repo": "acme/app",
+                            "workType": null,
+                            "step": null,
+                            "status": "stopped",
+                            "isQueued": false,
+                            "needsYouReason": null,
+                            "needsYouLabel": null,
+                            "needsYouDetail": null,
+                            "isFailed": false,
+                            "isPausedForUpdate": false,
+                            "failureCount": 1,
+                            "pullRequests": [
+                                {
+                                    "number": 43,
+                                    "url": "https://github.com/acme/widgets/pull/43",
+                                    "state": "open",
+                                    "ciStatus": "passing",
+                                    "repo": "acme/app",
+                                    "additions": null,
+                                    "deletions": null,
+                                    "changedFiles": null,
+                                    "review": {
+                                        "tone": "ok",
+                                        "mustFix": 0,
+                                        "activity": null
+                                    }
+                                }
+                            ],
+                            "isPrivate": true,
+                            "isShared": false,
+                            "isPublic": false,
+                            "isUnattended": true,
+                            "isStarred": false,
+                            "canDelete": false,
+                            "isUnread": false,
+                            "ownerInitials": null,
+                            "source": {
+                                "key": "dashboard",
+                                "label": "Dashboard",
+                                "reference": null,
+                                "url": null
+                            },
+                            "starter": {
+                                "key": "yak",
+                                "name": "Yak",
+                                "avatarUrl": null
+                            },
+                            "lastActivityAt": null,
+                            "group": "today",
+                            "children": [],
+                            "name": "Invoice email",
+                            "stackState": "starting",
+                            "state": "ready",
+                            "stateText": "Ready to merge",
+                            "takenOver": false,
+                            "canClose": true,
+                            "viewerState": "waiting_on_others",
+                            "isDusty": false,
+                            "idleDays": 0,
+                            "stateLine": null
+                        }
+                    ],
+                    "viewerState": "review_for_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Checks passed · your review",
+                    "startedAt": "2026-03-02T09:30:00+00:00"
+                }
+            ],
+            "needsYouCount": 0,
+            "reviewCount": 1,
+            "hasAnyThreads": true,
+            "facets": {
+                "sources": [
+                    {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "count": 1
+                    }
+                ],
+                "starters": [
+                    {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null,
+                        "count": 1
+                    }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/app",
+                        "count": 1,
+                        "workingCount": 0
+                    }
+                ]
+            },
+            "attentionCount": 1,
+            "grouping": "state",
+            "arrangement": [],
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "loading",
+                "items": []
+            },
+            "views": []
+        },
+        "nav": {
+            "activeTaskCount": 3,
+            "needsYouCount": 0
+        },
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": true,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.6",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": "jane",
+            "readAt": null,
+            "canConnect": false
+        },
+        "version": null,
+        "hasAsk": true,
+        "yakUpdate": null,
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "thread": {
+            "id": "dream012",
+            "name": "et-optio-ut",
+            "title": "Dark invoices",
+            "repo": "workspace",
+            "kind": "general",
+            "status": "open",
+            "visibility": "private",
+            "branch": null,
+            "sandboxState": "none",
+            "runnerState": "none",
+            "ownerSide": "yak",
+            "blockedReason": null,
+            "parentThreadId": null,
+            "rootThreadId": null,
+            "lastActivityAt": "2026-03-02T09:30:00+00:00",
+            "repositories": [],
+            "pullRequestCount": 0,
+            "isOwner": true,
+            "canShare": true,
+            "isStarred": false,
+            "sharedWithCount": 0,
+            "startedOnDevice": false,
+            "sharedWorkStartedAt": null,
+            "preview": {
+                "state": "no_manifest",
+                "url": null,
+                "host": null,
+                "repoLabel": "workspace",
+                "canRestore": false,
+                "safariFallback": true,
+                "targets": [
+                    {
+                        "threadId": "dream012",
+                        "title": "Dark invoices",
+                        "kind": "general",
+                        "url": null,
+                        "state": "no_manifest",
+                        "canRestore": false,
+                        "apps": [
+                            {
+                                "name": "default",
+                                "url": null,
+                                "path": "/",
+                                "isDefault": true,
+                                "hasApi": false
+                            }
+                        ]
+                    }
+                ],
+                "awakeCap": 8,
+                "personAwakeCap": 4,
+                "port": null,
+                "coldStartCommand": null,
+                "apps": [
+                    {
+                        "name": "default",
+                        "url": null,
+                        "path": "/",
+                        "isDefault": true,
+                        "hasApi": false
+                    }
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
+            },
+            "pullRequestOpening": null,
+            "hasRepository": true
+        },
+        "canDrive": true,
+        "diffTotals": null,
+        "pullRequest": null,
+        "brief": null,
+        "publishWarning": true,
+        "teleport": {
+            "state": "none",
+            "ownerDevice": null,
+            "ownerName": null,
+            "since": null,
+            "viewerIsOwner": false,
+            "command": "yak teleport dream012",
+            "link": "yak://teleport/dream012",
+            "hasDevices": false,
+            "runningTurn": false,
+            "requestedRunningTurn": null,
+            "openTeleportState": null,
+            "failure": null,
+            "heldEvents": [],
+            "environmentNote": null,
+            "environmentSwitches": [],
+            "environmentSwitch": null,
+            "accountName": null,
+            "continuedFromThreadId": null,
+            "continuedFromTitle": null,
+            "canTeleport": false
+        },
+        "capacity": null,
+        "isLegacy": false,
+        "legacyAnswers": [],
+        "messages": [
+            {
+                "id": "initial-message",
+                "noteSet": null,
+                "decision": null,
+                "channelCard": null,
+                "uuid": null,
+                "text": "What if an invoice follows the theme of the reader?",
+                "authorName": "Jane Cooper",
+                "authorInitials": "JC",
+                "via": {
+                    "key": "cli",
+                    "label": "CLI",
+                    "reference": null,
+                    "url": null
+                },
+                "isReply": false,
+                "author": {
+                    "id": null,
+                    "name": "Jane Cooper",
+                    "firstName": "Jane",
+                    "initials": "JC",
+                    "avatarUrl": null,
+                    "colour": null
+                },
+                "isRetry": false,
+                "retryNumber": null,
+                "model": null,
+                "effort": null,
+                "state": "pending",
+                "canEditText": false,
+                "intent": null,
+                "sendKey": null,
+                "mode": null,
+                "sentAt": "2026-03-02T09:30:00+00:00",
+                "readAfterSequence": null,
+                "bodyHtml": "<p>What if an invoice follows the theme of the reader?</p>\n",
+                "attachments": [],
+                "attachmentIds": []
+            }
+        ],
+        "localTurnStints": [],
+        "localTurns": null,
+        "walkthrough": null,
+        "earlierWalkthroughs": [],
+        "sharedFiles": [],
+        "composer": {
+            "state": "idle",
+            "model": "sonnet",
+            "effort": null,
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.6",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "accountName": null,
+            "nextAttachmentNumber": 1,
+            "context": null,
+            "autoCompact": null,
+            "contextWindows": {
+                "default": 200000,
+                "opus": 1000000,
+                "fable": 1000000,
+                "sonnet": 1000000,
+                "haiku": 1000000,
+                "claude-fable-5-2": 1000000,
+                "claude-opus-5-6": 1000000,
+                "claude-sonnet-5-5": 1000000,
+                "claude-haiku-5-5": 1000000
+            },
+            "turn": null,
+            "conflicts": null,
+            "savingSince": null,
+            "draft": ""
+        },
+        "notice": null,
+        "modelLabels": {
+            "claude-fable-5-2": "Fable 5.2",
+            "claude-opus-5-6": "Opus 5.6",
+            "claude-sonnet-5-5": "Sonnet 5.5",
+            "claude-haiku-5-5": "Haiku 5.5",
+            "opus": "Opus 5.6",
+            "fable": "Fable 5.2",
+            "sonnet": "Sonnet 5.5",
+            "haiku": "Haiku 5.5"
+        },
+        "stackParent": null,
+        "question": null,
+        "holds": [],
+        "settingsStop": null,
+        "allowances": [],
+        "endedAllowances": [],
+        "milestones": [],
+        "researchReport": null,
+        "request": {
+            "source": {
+                "key": "dashboard",
+                "label": "Dashboard",
+                "reference": null,
+                "url": null
+            },
+            "starter": {
+                "key": "user:1",
+                "name": "Jane Cooper",
+                "avatarUrl": null
+            },
+            "responsibleName": null,
+            "status": {
+                "key": "done",
+                "label": "Done",
+                "tone": "ok"
+            }
+        },
+        "progress": null,
+        "runDetails": {
+            "runCount": 0,
+            "stepCount": 0,
+            "attempts": null,
+            "durationSeconds": 0,
+            "costUsd": 0,
+            "apiSpendUsd": 0,
+            "sessionId": null,
+            "startedAt": null,
+            "completedAt": null,
+            "errorLog": null,
+            "errorLogTruncated": false
+        },
+        "repositoryQuestion": null,
+        "earlyWarning": null,
+        "coOwner": null,
+        "stopped": null,
+        "actions": {
+            "canStop": false,
+            "canRetry": false,
+            "canCancel": false,
+            "canMove": true,
+            "moveTargets": [
+                "acme/app"
+            ],
+            "canRequestReview": false,
+            "canRetryRender": false
+        },
+        "card": null,
+        "claudeWait": null,
+        "actionRuns": [],
+        "accessRequests": null,
+        "ciChecks": null,
+        "publicReview": null,
+        "turnAnchors": [],
+        "isExpiredCoOwnerStop": false,
+        "queuedMessages": [],
+        "queue": null,
+        "runs": [],
+        "recap": null,
+        "agents": {
+            "main": {
+                "state": "idle",
+                "stepsThisTurn": null,
+                "runningAgents": 0
+            },
+            "agents": [],
+            "subThreads": [
+                {
+                    "id": "build041",
+                    "name": "theme-tokens",
+                    "title": "Theme tokens",
+                    "kind": "implement",
+                    "state": "starting",
+                    "step": null,
+                    "branch": null,
+                    "pullRequestUrl": "https://github.com/acme/widgets/pull/41"
+                },
+                {
+                    "id": "build042",
+                    "name": "invoice-page",
+                    "title": "Invoice page",
+                    "kind": "implement",
+                    "state": "starting",
+                    "step": null,
+                    "branch": null,
+                    "pullRequestUrl": "https://github.com/acme/widgets/pull/42"
+                },
+                {
+                    "id": "build043",
+                    "name": "invoice-email",
+                    "title": "Invoice email",
+                    "kind": "implement",
+                    "state": "starting",
+                    "step": null,
+                    "branch": null,
+                    "pullRequestUrl": "https://github.com/acme/widgets/pull/43"
+                }
+            ],
+            "runningCount": 0
+        },
+        "slashCommands": {
+            "commands": [
+                {
+                    "name": "clear",
+                    "description": "Start a fresh conversation on a new thread, linked back to this one",
+                    "argumentHint": null,
+                    "kind": "yak"
+                }
+            ],
+            "capturedAt": null
+        },
+        "board": {
+            "headline": null,
+            "isPlan": false,
+            "isWaitingForStart": false,
+            "canStart": false,
+            "readyCount": 3,
+            "totalCount": 3,
+            "anchorSequence": 9,
+            "rows": [
+                {
+                    "key": "theme-tokens",
+                    "threadId": "build041",
+                    "position": 1,
+                    "name": "Theme tokens",
+                    "title": "Theme tokens",
+                    "repo": "acme/app",
+                    "model": "sonnet",
+                    "modelLabel": "Sonnet 5.5",
+                    "effort": null,
+                    "brief": "",
+                    "files": [],
+                    "why": null,
+                    "state": "ready",
+                    "stateText": "Ready to merge",
+                    "steps": [],
+                    "pullRequest": {
+                        "number": 41,
+                        "url": "https://github.com/acme/widgets/pull/41",
+                        "state": "open",
+                        "ciStatus": "passing",
+                        "repo": "acme/app",
+                        "additions": null,
+                        "deletions": null,
+                        "changedFiles": null
+                    },
+                    "resultSummary": null,
+                    "messages": [
+                        {
+                            "id": 0,
+                            "direction": "sent",
+                            "kind": "brief",
+                            "text": "",
+                            "at": "2026-03-02T09:30:00+00:00"
+                        }
+                    ],
+                    "spans": [],
+                    "question": null,
+                    "takenOver": null,
+                    "repoIsPublic": false,
+                    "publicTextChecks": [],
+                    "publicTextIsSentAndWaits": false,
+                    "publicTextDecider": null,
+                    "createdAt": "2026-03-02T09:30:00+00:00",
+                    "startedAt": null,
+                    "finishedAt": null,
+                    "seconds": null,
+                    "actions": {
+                        "canRerun": true,
+                        "canEdit": false,
+                        "canLeaveOut": false,
+                        "canStop": false,
+                        "canOverride": false
+                    }
+                },
+                {
+                    "key": "invoice-page",
+                    "threadId": "build042",
+                    "position": 2,
+                    "name": "Invoice page",
+                    "title": "Invoice page",
+                    "repo": "acme/app",
+                    "model": "sonnet",
+                    "modelLabel": "Sonnet 5.5",
+                    "effort": null,
+                    "brief": "",
+                    "files": [],
+                    "why": null,
+                    "state": "ready",
+                    "stateText": "Ready to merge",
+                    "steps": [],
+                    "pullRequest": {
+                        "number": 42,
+                        "url": "https://github.com/acme/widgets/pull/42",
+                        "state": "open",
+                        "ciStatus": "passing",
+                        "repo": "acme/app",
+                        "additions": null,
+                        "deletions": null,
+                        "changedFiles": null
+                    },
+                    "resultSummary": null,
+                    "messages": [
+                        {
+                            "id": 0,
+                            "direction": "sent",
+                            "kind": "brief",
+                            "text": "",
+                            "at": "2026-03-02T09:30:00+00:00"
+                        }
+                    ],
+                    "spans": [],
+                    "question": null,
+                    "takenOver": null,
+                    "repoIsPublic": false,
+                    "publicTextChecks": [],
+                    "publicTextIsSentAndWaits": false,
+                    "publicTextDecider": null,
+                    "createdAt": "2026-03-02T09:30:00+00:00",
+                    "startedAt": null,
+                    "finishedAt": null,
+                    "seconds": null,
+                    "actions": {
+                        "canRerun": true,
+                        "canEdit": false,
+                        "canLeaveOut": false,
+                        "canStop": false,
+                        "canOverride": false
+                    }
+                },
+                {
+                    "key": "invoice-email",
+                    "threadId": "build043",
+                    "position": 3,
+                    "name": "Invoice email",
+                    "title": "Invoice email",
+                    "repo": "acme/app",
+                    "model": "sonnet",
+                    "modelLabel": "Sonnet 5.5",
+                    "effort": null,
+                    "brief": "",
+                    "files": [],
+                    "why": null,
+                    "state": "ready",
+                    "stateText": "Ready to merge",
+                    "steps": [],
+                    "pullRequest": {
+                        "number": 43,
+                        "url": "https://github.com/acme/widgets/pull/43",
+                        "state": "open",
+                        "ciStatus": "passing",
+                        "repo": "acme/app",
+                        "additions": null,
+                        "deletions": null,
+                        "changedFiles": null
+                    },
+                    "resultSummary": null,
+                    "messages": [
+                        {
+                            "id": 0,
+                            "direction": "sent",
+                            "kind": "brief",
+                            "text": "",
+                            "at": "2026-03-02T09:30:00+00:00"
+                        }
+                    ],
+                    "spans": [],
+                    "question": null,
+                    "takenOver": null,
+                    "repoIsPublic": false,
+                    "publicTextChecks": [],
+                    "publicTextIsSentAndWaits": false,
+                    "publicTextDecider": null,
+                    "createdAt": "2026-03-02T09:30:00+00:00",
+                    "startedAt": null,
+                    "finishedAt": null,
+                    "seconds": null,
+                    "actions": {
+                        "canRerun": true,
+                        "canEdit": false,
+                        "canLeaveOut": false,
+                        "canStop": false,
+                        "canOverride": false
+                    }
+                }
+            ],
+            "jointTest": null
+        },
+        "isPausedForUpdate": false,
+        "hasFailed": false,
+        "steps": [],
+        "checklist": [],
+        "openQuestions": [],
+        "waitingForPlace": null,
+        "sendRun": null,
+        "closedInfo": null,
+        "connectionRequests": [],
+        "secretRequests": [],
+        "secrets": [],
+        "automationCard": null,
+        "listTab": "mine",
+        "lastReadSequence": null,
+        "familyPullRequests": [
+            {
+                "number": 41,
+                "url": "https://github.com/acme/widgets/pull/41",
+                "state": "open",
+                "ciStatus": "passing",
+                "repo": "acme/app",
+                "additions": null,
+                "deletions": null,
+                "changedFiles": null
+            },
+            {
+                "number": 42,
+                "url": "https://github.com/acme/widgets/pull/42",
+                "state": "open",
+                "ciStatus": "passing",
+                "repo": "acme/app",
+                "additions": null,
+                "deletions": null,
+                "changedFiles": null
+            },
+            {
+                "number": 43,
+                "url": "https://github.com/acme/widgets/pull/43",
+                "state": "open",
+                "ciStatus": "passing",
+                "repo": "acme/app",
+                "additions": null,
+                "deletions": null,
+                "changedFiles": null
+            }
+        ],
+        "reviews": {
+            "pullRequests": [
+                {
+                    "pullRequest": {
+                        "number": 41,
+                        "repo": "acme/app",
+                        "url": "https://github.com/acme/widgets/pull/41",
+                        "headSha": "41abcdef",
+                        "title": "Theme tokens",
+                        "state": "open",
+                        "isDraft": false,
+                        "closedAt": null
+                    },
+                    "isPrimary": true,
+                    "state": "reviewed",
+                    "skip": null,
+                    "round": 1,
+                    "scope": "full",
+                    "reviewedSha": "41abcdef",
+                    "isBehindHead": false,
+                    "verdict": "Looks good",
+                    "counts": {
+                        "mustFix": 0,
+                        "shouldFix": 0,
+                        "questions": 0,
+                        "nits": 0
+                    },
+                    "findings": {
+                        "open": 0,
+                        "addressed": 0,
+                        "total": 0,
+                        "notPosted": 0
+                    },
+                    "deep": null,
+                    "failure": null,
+                    "tier": {
+                        "level": "quick",
+                        "reasons": []
+                    },
+                    "teammates": [],
+                    "rowId": 1,
+                    "canAskToFix": false,
+                    "startedAt": null,
+                    "settingsUrl": null,
+                    "runLogUrl": "/pr-reviews/for/acme/app/41",
+                    "canRequestReview": false,
+                    "canReviewOnce": false,
+                    "reviewOnce": null,
+                    "canResumeDeep": false,
+                    "resumeDeep": null,
+                    "glyph": {
+                        "tone": "ok",
+                        "mustFix": 0,
+                        "activity": null
+                    },
+                    "status": {
+                        "key": "ready",
+                        "tone": "good",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 1,
+                            "retries": 0,
+                            "asked": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
+                        "hasOpenQuestion": false,
+                        "stop": null
+                    }
+                },
+                {
+                    "pullRequest": {
+                        "number": 42,
+                        "repo": "acme/app",
+                        "url": "https://github.com/acme/widgets/pull/42",
+                        "headSha": "42abcdef",
+                        "title": "Invoice page",
+                        "state": "open",
+                        "isDraft": false,
+                        "closedAt": null
+                    },
+                    "isPrimary": true,
+                    "state": "reviewed",
+                    "skip": null,
+                    "round": 1,
+                    "scope": "full",
+                    "reviewedSha": "42abcdef",
+                    "isBehindHead": false,
+                    "verdict": "Looks good",
+                    "counts": {
+                        "mustFix": 0,
+                        "shouldFix": 0,
+                        "questions": 0,
+                        "nits": 0
+                    },
+                    "findings": {
+                        "open": 0,
+                        "addressed": 0,
+                        "total": 0,
+                        "notPosted": 0
+                    },
+                    "deep": null,
+                    "failure": null,
+                    "tier": {
+                        "level": "quick",
+                        "reasons": []
+                    },
+                    "teammates": [],
+                    "rowId": 3,
+                    "canAskToFix": false,
+                    "startedAt": null,
+                    "settingsUrl": null,
+                    "runLogUrl": "/pr-reviews/for/acme/app/42",
+                    "canRequestReview": false,
+                    "canReviewOnce": false,
+                    "reviewOnce": null,
+                    "canResumeDeep": false,
+                    "resumeDeep": null,
+                    "glyph": {
+                        "tone": "ok",
+                        "mustFix": 0,
+                        "activity": null
+                    },
+                    "status": {
+                        "key": "ready",
+                        "tone": "good",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 1,
+                            "retries": 0,
+                            "asked": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
+                        "hasOpenQuestion": false,
+                        "stop": null
+                    }
+                },
+                {
+                    "pullRequest": {
+                        "number": 43,
+                        "repo": "acme/app",
+                        "url": "https://github.com/acme/widgets/pull/43",
+                        "headSha": "43abcdef",
+                        "title": "Invoice email",
+                        "state": "open",
+                        "isDraft": false,
+                        "closedAt": null
+                    },
+                    "isPrimary": true,
+                    "state": "reviewed",
+                    "skip": null,
+                    "round": 1,
+                    "scope": "full",
+                    "reviewedSha": "43abcdef",
+                    "isBehindHead": false,
+                    "verdict": "Looks good",
+                    "counts": {
+                        "mustFix": 0,
+                        "shouldFix": 0,
+                        "questions": 0,
+                        "nits": 0
+                    },
+                    "findings": {
+                        "open": 0,
+                        "addressed": 0,
+                        "total": 0,
+                        "notPosted": 0
+                    },
+                    "deep": null,
+                    "failure": null,
+                    "tier": {
+                        "level": "quick",
+                        "reasons": []
+                    },
+                    "teammates": [],
+                    "rowId": 5,
+                    "canAskToFix": false,
+                    "startedAt": null,
+                    "settingsUrl": null,
+                    "runLogUrl": "/pr-reviews/for/acme/app/43",
+                    "canRequestReview": false,
+                    "canReviewOnce": false,
+                    "reviewOnce": null,
+                    "canResumeDeep": false,
+                    "resumeDeep": null,
+                    "glyph": {
+                        "tone": "ok",
+                        "mustFix": 0,
+                        "activity": null
+                    },
+                    "status": {
+                        "key": "ready",
+                        "tone": "good",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 1,
+                            "retries": 0,
+                            "asked": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
+                        "hasOpenQuestion": false,
+                        "stop": null
+                    }
+                }
+            ],
+            "events": [
+                {
+                    "key": "41-review-1",
+                    "kind": "review_posted",
+                    "at": "2026-03-02T09:30:00+00:00",
+                    "pullRequest": {
+                        "number": 41,
+                        "url": "https://github.com/acme/widgets/pull/41",
+                        "repo": "acme/app"
+                    },
+                    "sha": "41abcdef",
+                    "round": 1,
+                    "confirmed": 0,
+                    "isFollowUp": false,
+                    "verdict": "Looks good",
+                    "verdictTone": "ok",
+                    "summaryHtml": "<p>Looks good.</p>\n",
+                    "githubUrl": "https://github.com/acme/widgets/pull/41#pullrequestreview-1612473",
+                    "totalFindings": 0,
+                    "mustFix": 0,
+                    "findings": [],
+                    "added": 0,
+                    "withdrawn": 0,
+                    "failure": null
+                },
+                {
+                    "key": "42-review-2",
+                    "kind": "review_posted",
+                    "at": "2026-03-02T09:30:00+00:00",
+                    "pullRequest": {
+                        "number": 42,
+                        "url": "https://github.com/acme/widgets/pull/42",
+                        "repo": "acme/app"
+                    },
+                    "sha": "42abcdef",
+                    "round": 1,
+                    "confirmed": 0,
+                    "isFollowUp": false,
+                    "verdict": "Looks good",
+                    "verdictTone": "ok",
+                    "summaryHtml": "<p>Looks good.</p>\n",
+                    "githubUrl": "https://github.com/acme/widgets/pull/42#pullrequestreview-7699597",
+                    "totalFindings": 0,
+                    "mustFix": 0,
+                    "findings": [],
+                    "added": 0,
+                    "withdrawn": 0,
+                    "failure": null
+                },
+                {
+                    "key": "43-review-3",
+                    "kind": "review_posted",
+                    "at": "2026-03-02T09:30:00+00:00",
+                    "pullRequest": {
+                        "number": 43,
+                        "url": "https://github.com/acme/widgets/pull/43",
+                        "repo": "acme/app"
+                    },
+                    "sha": "43abcdef",
+                    "round": 1,
+                    "confirmed": 0,
+                    "isFollowUp": false,
+                    "verdict": "Looks good",
+                    "verdictTone": "ok",
+                    "summaryHtml": "<p>Looks good.</p>\n",
+                    "githubUrl": "https://github.com/acme/widgets/pull/43#pullrequestreview-8407800",
+                    "totalFindings": 0,
+                    "mustFix": 0,
+                    "findings": [],
+                    "added": 0,
+                    "withdrawn": 0,
+                    "failure": null
+                }
+            ],
+            "address": {
+                "pullRequests": [
+                    {
+                        "url": "https://github.com/acme/widgets/pull/41",
+                        "number": 41,
+                        "repo": "acme/app",
+                        "openItems": 0,
+                        "canAddress": true
+                    },
+                    {
+                        "url": "https://github.com/acme/widgets/pull/42",
+                        "number": 42,
+                        "repo": "acme/app",
+                        "openItems": 0,
+                        "canAddress": true
+                    },
+                    {
+                        "url": "https://github.com/acme/widgets/pull/43",
+                        "number": 43,
+                        "repo": "acme/app",
+                        "openItems": 0,
+                        "canAddress": true
+                    }
+                ],
+                "isAddressing": false,
+                "plan": null,
+                "questions": null,
+                "rounds": []
+            },
+            "tabs": [
+                {
+                    "url": "https://github.com/acme/widgets/pull/41",
+                    "number": 41,
+                    "repo": "acme/app",
+                    "items": [],
+                    "rounds": [
+                        {
+                            "key": "r1",
+                            "kind": "round",
+                            "number": 1,
+                            "at": "2026-03-02T09:30:00+00:00",
+                            "sha": "41abcde",
+                            "scope": "full",
+                            "state": "done",
+                            "verdict": "Looks good",
+                            "summary": "Looks good.",
+                            "counts": {
+                                "found": 0,
+                                "mustFix": 0,
+                                "shouldFix": 0,
+                                "nits": 0,
+                                "questions": 0,
+                                "confirmed": 0,
+                                "proved": 0,
+                                "withdrawn": 0
+                            },
+                            "githubUrl": "https://github.com/acme/widgets/pull/41#pullrequestreview-1612473"
+                        }
+                    ],
+                    "commits": [],
+                    "checks": {
+                        "state": "passed",
+                        "passed": 1,
+                        "total": 1
+                    },
+                    "status": {
+                        "key": "ready",
+                        "tone": "good",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 1,
+                            "retries": 0,
+                            "asked": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
+                        "hasOpenQuestion": false,
+                        "stop": null
+                    }
+                },
+                {
+                    "url": "https://github.com/acme/widgets/pull/42",
+                    "number": 42,
+                    "repo": "acme/app",
+                    "items": [],
+                    "rounds": [
+                        {
+                            "key": "r1",
+                            "kind": "round",
+                            "number": 1,
+                            "at": "2026-03-02T09:30:00+00:00",
+                            "sha": "42abcde",
+                            "scope": "full",
+                            "state": "done",
+                            "verdict": "Looks good",
+                            "summary": "Looks good.",
+                            "counts": {
+                                "found": 0,
+                                "mustFix": 0,
+                                "shouldFix": 0,
+                                "nits": 0,
+                                "questions": 0,
+                                "confirmed": 0,
+                                "proved": 0,
+                                "withdrawn": 0
+                            },
+                            "githubUrl": "https://github.com/acme/widgets/pull/42#pullrequestreview-7699597"
+                        }
+                    ],
+                    "commits": [],
+                    "checks": {
+                        "state": "passed",
+                        "passed": 1,
+                        "total": 1
+                    },
+                    "status": {
+                        "key": "ready",
+                        "tone": "good",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 1,
+                            "retries": 0,
+                            "asked": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
+                        "hasOpenQuestion": false,
+                        "stop": null
+                    }
+                },
+                {
+                    "url": "https://github.com/acme/widgets/pull/43",
+                    "number": 43,
+                    "repo": "acme/app",
+                    "items": [],
+                    "rounds": [
+                        {
+                            "key": "r1",
+                            "kind": "round",
+                            "number": 1,
+                            "at": "2026-03-02T09:30:00+00:00",
+                            "sha": "43abcde",
+                            "scope": "full",
+                            "state": "done",
+                            "verdict": "Looks good",
+                            "summary": "Looks good.",
+                            "counts": {
+                                "found": 0,
+                                "mustFix": 0,
+                                "shouldFix": 0,
+                                "nits": 0,
+                                "questions": 0,
+                                "confirmed": 0,
+                                "proved": 0,
+                                "withdrawn": 0
+                            },
+                            "githubUrl": "https://github.com/acme/widgets/pull/43#pullrequestreview-8407800"
+                        }
+                    ],
+                    "commits": [],
+                    "checks": {
+                        "state": "passed",
+                        "passed": 1,
+                        "total": 1
+                    },
+                    "status": {
+                        "key": "ready",
+                        "tone": "good",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 1,
+                            "retries": 0,
+                            "asked": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
+                        "hasOpenQuestion": false,
+                        "stop": null
+                    }
+                }
+            ],
+            "mergeAll": {
+                "numbers": [
+                    41,
+                    42,
+                    43
+                ],
+                "openCount": 3
+            }
+        },
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
+        "idea": {
+            "rest": null,
+            "tickets": [],
+            "isLimited": false,
+            "builds": [
+                {
+                    "key": "2",
+                    "id": "build041",
+                    "title": "Theme tokens",
+                    "text": "#41, open",
+                    "tone": "ok",
+                    "request": null,
+                    "isOver": false
+                },
+                {
+                    "key": "4",
+                    "id": "build042",
+                    "title": "Invoice page",
+                    "text": "#42, open",
+                    "tone": "ok",
+                    "request": null,
+                    "isOver": false
+                },
+                {
+                    "key": "6",
+                    "id": "build043",
+                    "title": "Invoice email",
+                    "text": "#43, open",
+                    "tone": "ok",
+                    "request": null,
+                    "isOver": false
+                }
+            ]
+        },
+        "isWithoutRepository": true,
+        "openLog": null
+    },
+    "url": "/threads/dream012",
+    "version": "2c0187609797af2d5bec423bba54e8ec",
+    "sharedProps": [
+        "errors",
+        "userActionRuns",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "repositoryAccess",
+        "version",
+        "hasAsk",
+        "yakUpdate",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "answers": {
+        "/threads/dream012/events": {
+            "events": [
+                {
+                    "sequence": 1,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "f8b331b33567"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 2,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "f8b331b33567"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 3,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "c9aaace9da5a"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 4,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "fb50e1c0a05c"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 5,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "fb50e1c0a05c"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 6,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "175f9f00ad0c"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 7,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "b40c120b023a"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 8,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "b40c120b023a"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 9,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "ca47172b9ee8"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                }
+            ],
+            "latestSequence": 9,
+            "source": "database"
+        },
+        "/threads/dream012/environment": {
+            "sandbox": {
+                "state": "none",
+                "stateChangedAt": null
+            },
+            "branch": null,
+            "pullRequest": null,
+            "deployment": null,
+            "account": null,
+            "accountOptions": null,
+            "finishingAccount": null,
+            "model": "sonnet",
+            "effort": null,
+            "startedBy": {
+                "name": "Jane Cooper",
+                "at": "2026-03-02T09:30:00+00:00"
+            },
+            "stoppedAfterMinutes": 30,
+            "repositories": [],
+            "notUploadedDirectories": []
+        },
+        "/threads/dream012/diff": {
+            "diff": null
+        },
+        "/threads/dream012/stack": {
+            "rootId": "dream012",
+            "isRoot": true,
+            "parent": null,
+            "children": [
+                {
+                    "id": "build041",
+                    "name": "theme-tokens",
+                    "title": "Theme tokens",
+                    "kind": "implement",
+                    "model": "sonnet",
+                    "effort": null,
+                    "state": "starting",
+                    "step": null,
+                    "resultSummary": null,
+                    "branch": null,
+                    "repo": "acme/app",
+                    "pullRequestUrl": "https://github.com/acme/widgets/pull/41",
+                    "ciStatus": "passing",
+                    "filesChanged": null,
+                    "queued": false,
+                    "messagesPaused": false,
+                    "takenOver": false,
+                    "canOverride": false,
+                    "startFailedAt": null
+                },
+                {
+                    "id": "build042",
+                    "name": "invoice-page",
+                    "title": "Invoice page",
+                    "kind": "implement",
+                    "model": "sonnet",
+                    "effort": null,
+                    "state": "starting",
+                    "step": null,
+                    "resultSummary": null,
+                    "branch": null,
+                    "repo": "acme/app",
+                    "pullRequestUrl": "https://github.com/acme/widgets/pull/42",
+                    "ciStatus": "passing",
+                    "filesChanged": null,
+                    "queued": false,
+                    "messagesPaused": false,
+                    "takenOver": false,
+                    "canOverride": false,
+                    "startFailedAt": null
+                },
+                {
+                    "id": "build043",
+                    "name": "invoice-email",
+                    "title": "Invoice email",
+                    "kind": "implement",
+                    "model": "sonnet",
+                    "effort": null,
+                    "state": "starting",
+                    "step": null,
+                    "resultSummary": null,
+                    "branch": null,
+                    "repo": "acme/app",
+                    "pullRequestUrl": "https://github.com/acme/widgets/pull/43",
+                    "ciStatus": "passing",
+                    "filesChanged": null,
+                    "queued": false,
+                    "messagesPaused": false,
+                    "takenOver": false,
+                    "canOverride": false,
+                    "startFailedAt": null
+                }
+            ],
+            "limit": {
+                "current": 0,
+                "max": 8,
+                "oneMore": null,
+                "awake": 0,
+                "waiting": 0
+            },
+            "maxChildren": 12,
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.6",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "parentAccountName": null,
+            "usage": {
+                "turnCount": 0,
+                "costUsd": 0,
+                "activeHours": 0,
+                "note": "API-equivalent estimate. Subscription accounts are not billed per token."
+            },
+            "messages": [],
+            "canDrive": true,
+            "canStop": true,
+            "stoppedAt": null,
+            "addChild": {
+                "allowed": true,
+                "error": null,
+                "message": null
+            },
+            "boardStates": null
+        },
+        "/threads/dream012/pull-requests": {
+            "state": "ready",
+            "banner": {
+                "title": "Ready to merge",
+                "body": "Checks pass. Merge in the order below.",
+                "tone": "success"
+            },
+            "openCount": 3,
+            "totalCount": 3,
+            "canDrive": true,
+            "hasGitHubToken": true,
+            "connectGitHubUrl": "http://localhost/settings/github/connect?return=%2Fthreads%2Fdream012",
+            "reviewerOptions": [],
+            "mergeAllRun": null,
+            "afterMerge": {
+                "remainingWork": null,
+                "staysOpenBecause": null,
+                "otherOpenPullRequests": 0
+            },
+            "pullRequests": [
+                {
+                    "rowId": 1,
+                    "repo": "acme/app",
+                    "repoInitials": "AP",
+                    "role": "primary",
+                    "number": 41,
+                    "url": "https://github.com/acme/widgets/pull/41",
+                    "title": "Theme tokens",
+                    "titleHtml": "Theme tokens",
+                    "state": "open",
+                    "closedAt": null,
+                    "ci": {
+                        "status": "passing",
+                        "passedChecks": 1,
+                        "totalChecks": 1,
+                        "checks": [
+                            {
+                                "name": "tests",
+                                "state": "passing",
+                                "durationSeconds": 160,
+                                "excerpt": null
+                            }
+                        ]
+                    },
+                    "hasUnansweredChecks": false,
+                    "mergeAfter": null,
+                    "siblingBlock": "### Related pull requests\n\nThis change spans 3 pull requests. Merge in this order:\n\n1. acme/app#41 (this pull request)\n2. acme/app#42\n   Merge after acme/app#41\n3. acme/app#43\n   Merge after acme/app#42\n\nMerge order is a suggestion. Yak does not merge pull requests.",
+                    "siblingBlockHtml": "<p>This change spans 3 pull requests. Merge in this order:</p>\n<ol>\n<li>acme/app#41 (this pull request)</li>\n<li>acme/app#42<br>\nMerge after acme/app#41</li>\n<li>acme/app#43<br>\nMerge after acme/app#42</li>\n</ol>\n<p>Merge order is a suggestion. Yak does not merge pull requests.</p>\n",
+                    "canAskToFix": false,
+                    "authorLogin": null,
+                    "authorIsYak": false,
+                    "canConnectGitHub": false,
+                    "branch": "yak/invoice-41",
+                    "isDraft": false,
+                    "headSha": "41abcdef",
+                    "mergeableState": "clean",
+                    "hasConflicts": false,
+                    "requiredChecks": null,
+                    "optionalFailures": [],
+                    "yakReview": {
+                        "status": "none"
+                    },
+                    "reviewStatus": {
+                        "key": "ready",
+                        "tone": "good",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 1,
+                            "retries": 0,
+                            "asked": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
+                        "hasOpenQuestion": false,
+                        "stop": null
+                    },
+                    "approval": {
+                        "approvedBy": [],
+                        "changesRequestedBy": [],
+                        "requestedReviewers": [],
+                        "isReviewedByYou": false,
+                        "canMarkReviewed": false
+                    },
+                    "merge": {
+                        "isMergeable": true,
+                        "position": 1,
+                        "methods": [
+                            {
+                                "method": "squash",
+                                "label": "Squash and merge",
+                                "isAllowed": true
+                            },
+                            {
+                                "method": "merge",
+                                "label": "Create a merge commit",
+                                "isAllowed": true
+                            },
+                            {
+                                "method": "rebase",
+                                "label": "Rebase and merge",
+                                "isAllowed": true
+                            }
+                        ],
+                        "defaultMethod": "squash",
+                        "deletesBranchOnMerge": true
+                    },
+                    "actionRuns": [],
+                    "mergeAll": {
+                        "isIncluded": true,
+                        "waitsFor": null,
+                        "mergesAfter": []
+                    },
+                    "armedMerge": null
+                },
+                {
+                    "rowId": 3,
+                    "repo": "acme/app",
+                    "repoInitials": "AP",
+                    "role": "primary",
+                    "number": 42,
+                    "url": "https://github.com/acme/widgets/pull/42",
+                    "title": "Invoice page",
+                    "titleHtml": "Invoice page",
+                    "state": "open",
+                    "closedAt": null,
+                    "ci": {
+                        "status": "passing",
+                        "passedChecks": 1,
+                        "totalChecks": 1,
+                        "checks": [
+                            {
+                                "name": "tests",
+                                "state": "passing",
+                                "durationSeconds": 160,
+                                "excerpt": null
+                            }
+                        ]
+                    },
+                    "hasUnansweredChecks": false,
+                    "mergeAfter": {
+                        "repo": "acme/app",
+                        "number": 41,
+                        "reason": null
+                    },
+                    "siblingBlock": "### Related pull requests\n\nThis change spans 3 pull requests. Merge in this order:\n\n1. acme/app#41\n2. acme/app#42 (this pull request)\n   Merge after acme/app#41\n3. acme/app#43\n   Merge after acme/app#42\n\nMerge order is a suggestion. Yak does not merge pull requests.",
+                    "siblingBlockHtml": "<p>This change spans 3 pull requests. Merge in this order:</p>\n<ol>\n<li>acme/app#41</li>\n<li>acme/app#42 (this pull request)<br>\nMerge after acme/app#41</li>\n<li>acme/app#43<br>\nMerge after acme/app#42</li>\n</ol>\n<p>Merge order is a suggestion. Yak does not merge pull requests.</p>\n",
+                    "canAskToFix": false,
+                    "authorLogin": null,
+                    "authorIsYak": false,
+                    "canConnectGitHub": false,
+                    "branch": "yak/invoice-42",
+                    "isDraft": false,
+                    "headSha": "42abcdef",
+                    "mergeableState": "clean",
+                    "hasConflicts": false,
+                    "requiredChecks": null,
+                    "optionalFailures": [],
+                    "yakReview": {
+                        "status": "none"
+                    },
+                    "reviewStatus": {
+                        "key": "ready",
+                        "tone": "good",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 1,
+                            "retries": 0,
+                            "asked": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
+                        "hasOpenQuestion": false,
+                        "stop": null
+                    },
+                    "approval": {
+                        "approvedBy": [],
+                        "changesRequestedBy": [],
+                        "requestedReviewers": [],
+                        "isReviewedByYou": false,
+                        "canMarkReviewed": false
+                    },
+                    "merge": {
+                        "isMergeable": true,
+                        "position": 2,
+                        "methods": [
+                            {
+                                "method": "squash",
+                                "label": "Squash and merge",
+                                "isAllowed": true
+                            },
+                            {
+                                "method": "merge",
+                                "label": "Create a merge commit",
+                                "isAllowed": true
+                            },
+                            {
+                                "method": "rebase",
+                                "label": "Rebase and merge",
+                                "isAllowed": true
+                            }
+                        ],
+                        "defaultMethod": "squash",
+                        "deletesBranchOnMerge": true
+                    },
+                    "actionRuns": [],
+                    "mergeAll": {
+                        "isIncluded": true,
+                        "waitsFor": null,
+                        "mergesAfter": [
+                            1
+                        ]
+                    },
+                    "armedMerge": null
+                },
+                {
+                    "rowId": 5,
+                    "repo": "acme/app",
+                    "repoInitials": "AP",
+                    "role": "primary",
+                    "number": 43,
+                    "url": "https://github.com/acme/widgets/pull/43",
+                    "title": "Invoice email",
+                    "titleHtml": "Invoice email",
+                    "state": "open",
+                    "closedAt": null,
+                    "ci": {
+                        "status": "passing",
+                        "passedChecks": 1,
+                        "totalChecks": 1,
+                        "checks": [
+                            {
+                                "name": "tests",
+                                "state": "passing",
+                                "durationSeconds": 160,
+                                "excerpt": null
+                            }
+                        ]
+                    },
+                    "hasUnansweredChecks": false,
+                    "mergeAfter": {
+                        "repo": "acme/app",
+                        "number": 42,
+                        "reason": null
+                    },
+                    "siblingBlock": "### Related pull requests\n\nThis change spans 3 pull requests. Merge in this order:\n\n1. acme/app#41\n2. acme/app#42\n   Merge after acme/app#41\n3. acme/app#43 (this pull request)\n   Merge after acme/app#42\n\nMerge order is a suggestion. Yak does not merge pull requests.",
+                    "siblingBlockHtml": "<p>This change spans 3 pull requests. Merge in this order:</p>\n<ol>\n<li>acme/app#41</li>\n<li>acme/app#42<br>\nMerge after acme/app#41</li>\n<li>acme/app#43 (this pull request)<br>\nMerge after acme/app#42</li>\n</ol>\n<p>Merge order is a suggestion. Yak does not merge pull requests.</p>\n",
+                    "canAskToFix": false,
+                    "authorLogin": null,
+                    "authorIsYak": false,
+                    "canConnectGitHub": false,
+                    "branch": "yak/invoice-43",
+                    "isDraft": false,
+                    "headSha": "43abcdef",
+                    "mergeableState": "clean",
+                    "hasConflicts": false,
+                    "requiredChecks": null,
+                    "optionalFailures": [],
+                    "yakReview": {
+                        "status": "none"
+                    },
+                    "reviewStatus": {
+                        "key": "ready",
+                        "tone": "good",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 1,
+                            "retries": 0,
+                            "asked": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
+                        "hasOpenQuestion": false,
+                        "stop": null
+                    },
+                    "approval": {
+                        "approvedBy": [],
+                        "changesRequestedBy": [],
+                        "requestedReviewers": [],
+                        "isReviewedByYou": false,
+                        "canMarkReviewed": false
+                    },
+                    "merge": {
+                        "isMergeable": true,
+                        "position": 3,
+                        "methods": [
+                            {
+                                "method": "squash",
+                                "label": "Squash and merge",
+                                "isAllowed": true
+                            },
+                            {
+                                "method": "merge",
+                                "label": "Create a merge commit",
+                                "isAllowed": true
+                            },
+                            {
+                                "method": "rebase",
+                                "label": "Rebase and merge",
+                                "isAllowed": true
+                            }
+                        ],
+                        "defaultMethod": "squash",
+                        "deletesBranchOnMerge": true
+                    },
+                    "actionRuns": [],
+                    "mergeAll": {
+                        "isIncluded": true,
+                        "waitsFor": null,
+                        "mergesAfter": [
+                            1,
+                            3
+                        ]
+                    },
+                    "armedMerge": null
+                }
+            ],
+            "withoutPullRequest": [],
+            "expectations": []
+        }
+    },
+    "savedAt": "2026-03-02T09:30:00Z"
+}

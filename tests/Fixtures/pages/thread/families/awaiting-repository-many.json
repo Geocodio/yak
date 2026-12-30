@@ -681,6 +681,8 @@
             "pullRequest": null,
             "deployment": null,
             "account": null,
+            "accountOptions": null,
+            "finishingAccount": null,
             "model": "opus",
             "effort": null,
             "startedBy": {

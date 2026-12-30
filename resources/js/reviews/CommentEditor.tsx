@@ -123,9 +123,14 @@ export function SpotEditor({ spot }: { spot: Spot }) {
         closeSpot();
     };
 
-    // The sheet covers the lower half of a phone, so the line goes to the top, where it stays in view.
+    const box = useRef<HTMLElement>(null);
+
+    // The sheet covers the lower half of a phone, so the line goes to the top, where it stays in view. On a wider screen
+    // the editor of a low line opens below the fold, so it scrolls just far enough to show.
     useEffect(() => {
         if (!isPhone) {
+            box.current?.scrollIntoView({ block: 'nearest' });
+
             return undefined;
         }
 
@@ -140,7 +145,7 @@ export function SpotEditor({ spot }: { spot: Spot }) {
         });
 
         return () => cancelAnimationFrame(frame);
-    }, [isPhone, spot.textKey]);
+    }, [isPhone, spot.textKey, spot.place]);
 
     const editor = (
         <>
@@ -170,7 +175,7 @@ export function SpotEditor({ spot }: { spot: Spot }) {
     }
 
     return (
-        <section className="rounded-card border border-hair bg-panel p-3 font-sans text-[13px] shadow-overlay" aria-label={`Ask or comment on ${label}`} data-testid="review-spot">
+        <section ref={box} className="scroll-my-2 rounded-card border border-hair bg-panel p-3 font-sans text-[13px] shadow-overlay" aria-label={`Ask or comment on ${label}`} data-testid="review-spot">
             {spot.startLine !== null && place.kind === 'code' && <p className="m-0 mb-2 text-[12px] font-medium text-muted">Lines {spot.startLine} to {place.line}</p>}
             {editor}
         </section>

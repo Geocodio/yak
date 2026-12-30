@@ -14,7 +14,7 @@ require_once __DIR__ . '/../../../Support/ReviewCopyHelpers.php';
 beforeEach(function (): void {
     reviewWorld($this);
     Queue::fake();
-    $this->copy = ReviewCopy::factory()->running()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id, 'hostname' => 't-abcdefghij.yak.example.com', 'preview_manifest' => ['port' => 8000]]);
+    $this->copy = ReviewCopy::factory()->running()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id, 'hostname' => 't-abcdefghij.yak.test', 'preview_manifest' => ['port' => 8000]]);
 });
 
 function askReviewCopyHost(object $test, User $person, string $path = '/internal/threads/preview/wake')
@@ -29,7 +29,7 @@ test('the host of a copy answers only its own person', function (): void {
     askReviewCopyHost($this, User::factory()->create())->assertNotFound();
 
     $url = $this->actingAs($this->person)->get('/reviews/acme/widgets/7/app/frame?path=/orders/12')->assertRedirect()->headers->get('Location');
-    expect($url)->toStartWith('https://t-abcdefghij.yak.example.com/_yak/auth?ticket=')->toContain(urlencode('/orders/12'));
+    expect($url)->toStartWith('https://t-abcdefghij.yak.test/_yak/auth?ticket=')->toContain(urlencode('/orders/12'));
     $this->actingAs(User::factory()->create())->get('/reviews/acme/widgets/7/app/frame')->assertNotFound();
 });
 

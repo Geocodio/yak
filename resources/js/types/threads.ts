@@ -1,6 +1,6 @@
 import type { SecretRequest, SharedSecret } from './threadSecrets';
 import type { StepView } from '@/components/activity/types';
-import type { ModelFamily, PickerAccount } from '@/types/claudeAccounts';
+import type { Appearance, ModelFamily, PickerAccount } from '@/types/claudeAccounts';
 import type { AttachmentData, QuestionData } from '@/types/tasks';
 import type { ActionRun, Fetched } from '@/types/async';
 import type { CoOwnerData, EarlyWarningData } from '@/types/coOwner';
@@ -735,7 +735,26 @@ export type ThreadCapacity = {
     share: { used: number; limit: number };
 };
 
+/** An account the viewer can move a thread to; mirrors `AccountOption` in App\Services\ClaudeAccounts\ThreadAccountSwitch. */
+export type AccountOption = Appearance & {
+    id: number;
+    name: string;
+    isShared: boolean;
+    isCurrent: boolean;
+    state: 'ready' | 'at_limit' | 'unusable';
+    /** False for an API key, which has no 5-hour or weekly limit. */
+    hasLimit: boolean;
+    /** The share of each limit that is used, in percent; null while Yak has read none. */
+    fiveHour: number | null;
+    week: number | null;
+    resetsAt: string | null;
+};
+
+export type AccountSwitch = { suggestedId: number | null; options: AccountOption[] };
+
 export type ThreadNotice = {
+    /** Set on an account problem when the viewer can move the thread to another account. */
+    accountSwitch?: AccountSwitch;
     kind: ThreadNoticeKind;
     title: string;
     body: string;
