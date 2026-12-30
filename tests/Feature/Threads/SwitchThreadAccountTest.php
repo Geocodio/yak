@@ -20,10 +20,12 @@ use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadAgent;
+use App\Models\ThreadEvent;
 use App\Models\ThreadSession;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\ClaudeAccounts\AccountFailureKind;
 use App\Services\ClaudeAccounts\ThreadAccountSwitch;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnRequester;
@@ -96,17 +98,30 @@ it('reports why a switch did not work on the action run', function (): void {
         ->and($thread->fresh()->claude_account_id)->toBe($this->personal->id);
 });
 
-it('continues the turn that the usage limit ended, on the new account', function (): void {
-    $thread = threadOnPersonalAccount(['blocked_reason' => ThreadBlockReason::UsageLimit, 'blocked_at' => now()]);
-    turnOnPersonalAccount($thread, TurnState::Failed, ['tracker_state' => json_encode(['failure' => ['kind' => 'usage_limit']])]);
+it('continues the turn that a problem of the account ended, on the new account', function (ThreadBlockReason $reason, string $failure): void {
+    $thread = threadOnPersonalAccount(['blocked_reason' => $reason, 'blocked_at' => now(), 'queue_paused_reason' => QueuePauseReason::Failed, 'queue_paused_at' => now()]);
+    turnOnPersonalAccount($thread, TurnState::Failed, ['tracker_state' => json_encode(['failure' => ['kind' => $failure]])]);
 
     app(ThreadAccountSwitch::class)->switch($thread, $this->work->id, $this->jane);
 
     $next = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first();
-    expect($thread->fresh())->claude_account_id->toBe($this->work->id)->blocked_reason->toBeNull()
+    expect($thread->fresh())->claude_account_id->toBe($this->work->id)->blocked_reason->toBeNull()->queue_paused_reason->toBeNull()
         ->and($next->claude_account_id)->toBe($this->work->id)
         ->and($next->finished_at)->toBeNull()
         ->and(TaskRun::query()->where('thread_id', $thread->id)->count())->toBe(2);
+})->with([
+    'usage limit' => [ThreadBlockReason::UsageLimit, AccountFailureKind::UsageLimit->value],
+    'refused token' => [ThreadBlockReason::AccountInvalid, AccountFailureKind::AuthFailed->value],
+]);
+
+it('shows everyone only whose account a thread left and moved to', function (): void {
+    $thread = threadOnPersonalAccount();
+
+    app(ThreadAccountSwitch::class)->switch($thread, $this->work->id, $this->jane);
+    app(ThreadAccountSwitch::class)->switch($thread->fresh(), $this->shared->id, $this->jane);
+
+    $lines = ThreadEvent::query()->where('thread_id', $thread->id)->where('payload->kind', 'account.switched')->orderBy('id')->get()->map(fn (ThreadEvent $event): array => [$event->payload['from'], $event->payload['text']]);
+    expect($lines->all())->toBe([["Jane's account", "Jane's account"], ["Jane's account", 'Yak Acme']]);
 });
 
 it('leaves the running turn on the earlier account and moves a waiting one', function (): void {

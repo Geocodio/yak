@@ -80,6 +80,7 @@ it('sends start_runner with the placeholder and never a credential', function ()
 
     $thread->refresh();
     expect($thread->runner_state)->toBe(RunnerState::Starting)
+        ->and($thread->runner_claude_account_id)->toBe($account->id)
         ->and($thread->getAttribute('runner_model'))->toBe('opus')
         ->and($thread->getAttribute('append_system_prompt'))->toBe('Be brief.');
 });
