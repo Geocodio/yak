@@ -23,6 +23,7 @@ use App\Services\Threads\Reviews\ReviewQuestionCards;
 use App\Services\Threads\ThreadReviews;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -338,3 +339,35 @@ it('posts no reply where there is none to post', function (): void {
 
     Queue::assertNotPushed(PostReviewReplyJob::class);
 });
+
+it('refuses every review button to a person who can see the thread but may not drive it', function (): void {
+    [, $card, $item] = reviewRouteTargets($this);
+    Gate::before(fn (User $user, string $ability): ?bool => $ability === 'drive' ? false : null);
+    $routes = [
+        ['postJson', route('threads.reviews.address', $this->thread)],
+        ['putJson', route('threads.review-questions.draft', [$this->thread, $card])],
+        ['postJson', route('threads.review-questions.send', [$this->thread, $card])],
+        ['postJson', route('threads.review-items', $this->thread)],
+        ['postJson', route('threads.review-loop', $this->thread)],
+        ['postJson', route('threads.review-items.take-off', [$this->thread, $item])],
+        ['putJson', route('threads.review-items.reply.update', [$this->thread, $item])],
+        ['postJson', route('threads.review-items.reply.post', [$this->thread, $item])],
+        ['postJson', route('threads.reviews.once', [$this->thread, 214])],
+        ['postJson', route('threads.reviews.resume-deep', [$this->thread, 214])],
+    ];
+
+    foreach ($routes as [$method, $url]) {
+        expect($this->actingAs($this->jane)->{$method}($url)->status())->toBe(403, $url);
+    }
+
+    Queue::assertNothingPushed();
+});
+
+it('answers not found to a press that names the number of a held pull request under another repository', function (string $route, array $body): void {
+    $this->actingAs($this->jane)->postJson(route($route, $this->thread), ['repo' => 'acme/web', 'number' => 214, ...$body])->assertNotFound();
+
+    expect(ReviewAddressItem::query()->count())->toBe(0);
+})->with([
+    'one item' => ['threads.review-items', ['key' => 'finding:1', 'action' => 'fix']],
+    'the whole pull request' => ['threads.review-loop', ['action' => 'fix_all']],
+]);
