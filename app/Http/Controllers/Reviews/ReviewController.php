@@ -40,7 +40,7 @@ class ReviewController extends Controller
             'yakReview' => fn (): ?array => ReviewPageData::yakReview($user, $repository, $number),
             'video' => fn (): ?array => ReviewVideoData::for($user, $repository, $url),
             // The page asks for a running copy as soon as it opens, so it must know first that copies are on.
-            'hasRunningCopy' => ReviewCopies::isEnabled(),
+            'hasRunningCopy' => ReviewCopies::isEnabled() && $repository->is_active,
             'reviewers' => fn (): array => ReviewQueue::reviewers($user, $repository, array_values(array_filter([ReviewReads::knownPull($user, $repository, $number)['author']['login'] ?? null, $user->github_login]))),
             'next' => fn (): ?array => ReviewQueue::next($user, $repository, $number),
             'threadUrl' => fn (): ?string => PullRequestThreadHoldData::for($repository->slug, $number, $user)['threadUrl'],

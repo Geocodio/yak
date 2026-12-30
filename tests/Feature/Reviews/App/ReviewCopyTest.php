@@ -21,6 +21,7 @@ use App\Services\Reviews\App\ReviewCopies;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
+use Inertia\Testing\AssertableInertia;
 
 require_once __DIR__ . '/../../../Support/ReviewCopyHelpers.php';
 
@@ -270,6 +271,12 @@ test('a repository that the person cannot open does not exist here', function ()
     $this->postJson('/reviews/acme/secret/7/app')->assertNotFound();
     $this->get('/reviews/acme/secret/7/app/frame')->assertNotFound();
 });
+
+test('the page offers no app for a repository that Yak does not work on', function (bool $isActive): void {
+    $this->repository->update(['is_active' => $isActive]);
+
+    $this->actingAs($this->person)->get('/reviews/acme/widgets/7')->assertInertia(fn (AssertableInertia $page) => $page->where('hasRunningCopy', $isActive));
+})->with([true, false]);
 
 test('while running copies are off, nothing starts and Claude does no work', function (): void {
     config(['yak.review_app.enabled' => false]);
