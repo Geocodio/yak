@@ -40,7 +40,10 @@ function connectGitHubForOutcomes(): void
 /** @return array<string, mixed> */
 function closedPullRequest(bool $merged): array
 {
-    return ['state' => 'closed', 'merged' => $merged, 'merged_at' => $merged ? '2026-09-15T10:00:00Z' : null, 'closed_at' => '2026-09-15T10:00:00Z'];
+    // Ends now: MariaDB rejects the event of a pull request open longer than duration_ms can hold, about 49 days.
+    $endedAt = now()->toIso8601ZuluString();
+
+    return ['state' => 'closed', 'merged' => $merged, 'merged_at' => $merged ? $endedAt : null, 'closed_at' => $endedAt];
 }
 
 it('records how long a notification and a deployment state took', function () {
