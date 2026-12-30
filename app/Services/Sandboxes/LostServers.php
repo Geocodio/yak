@@ -23,6 +23,7 @@ use App\Services\Threads\ThreadRecovery;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use DateTimeInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -275,9 +276,37 @@ class LostServers
         return array_values(app(ThreadSandbox::class)->sharing($holder)
             ->filter(fn (Thread $thread): bool => ThreadPublishGuard::requiresAcknowledgement($thread)
                 && ($thread->unpushed_commits_error !== null
-                    || (ThreadPublishGuard::waitsForOwner($thread) && TaskRun::query()->where('thread_id', $thread->id)->whereNotNull('saving_since')->exists())))
+                    || (ThreadPublishGuard::waitsForOwner($thread) && $this->hasUnsavedTurn($thread))))
             ->map(fn (Thread $thread): ?int => $thread->effectiveOwnerUserId())
             ->all());
+    }
+
+    /**
+     * Whether a finished turn waits to be saved, or the last turn that worked was stopped or failed after the last save.
+     * Nothing looks at the commits of such a turn, so they can be there.
+     */
+    private function hasUnsavedTurn(Thread $thread): bool
+    {
+        $runs = TaskRun::query()->where('thread_id', $thread->id);
+
+        if ((clone $runs)->whereNotNull('saving_since')->exists()) {
+            return true;
+        }
+
+        if (! $thread->hasRepository() || $thread->isWorkspaceOnly()) {
+            return false;
+        }
+
+        $last = $runs->whereNotNull('agent_started_at')
+            ->where(fn (Builder $ended) => $ended->whereIn('turn_state', [TurnState::Failed, TurnState::StoppedByGuard, TurnState::Interrupted])
+                ->orWhere(fn (Builder $completed) => $completed->where('turn_state', TurnState::Completed)->whereNotNull('completion_dispatched_at')))
+            ->latest('id')
+            ->first();
+
+        // What was in a sandbox that was given up is gone already.
+        $savedAt = max([$thread->work_saved_at?->getTimestamp() ?? 0, ...array_values($thread->left_sandbox_servers ?? [])]);
+
+        return $last !== null && $last->turn_state !== TurnState::Completed && ($last->finished_at?->getTimestamp() ?? 0) > $savedAt;
     }
 
     /** What a person reads before they give up the only copy. */

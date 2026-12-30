@@ -816,6 +816,23 @@ describe('the only copy of the work of a private thread', function (): void {
         'a thread of the team' => [fn () => ['visibility' => ThreadVisibility::Team, 'unpushed_commits_error' => 'The push failed'], false, false],
     ]);
 
+    test('is also what a stopped or failed turn left behind after the last save', function (TurnState $state, int $savedMinutesAgo, bool $isOnlyCopy): void {
+        [$thread, $run] = busyThreadOn(attributes: [...$this->private, 'work_saved_at' => now()->subMinutes($savedMinutesAgo)]);
+        $run->forceFill(['turn_state' => $state, 'agent_started_at' => now()->subMinutes(20), 'finished_at' => now()->subMinutes(10), 'completion_dispatched_at' => now()])->save();
+
+        expect(app(LostServers::class)->holdsOnlyCopy($thread->refresh()))->toBe($isOnlyCopy);
+
+        // A person gave that sandbox up, so nothing of the turn is in the new one.
+        $thread->forceFill(['left_sandbox_servers' => ['runner-1' => now()->getTimestamp()]])->save();
+        expect(app(LostServers::class)->holdsOnlyCopy($thread->refresh()))->toBeFalse();
+    })->with([
+        'stopped by a person' => [TurnState::Interrupted, 30, true],
+        'stopped by the guard' => [TurnState::StoppedByGuard, 30, true],
+        'failed' => [TurnState::Failed, 30, true],
+        'saved since' => [TurnState::Interrupted, 5, false],
+        'completed' => [TurnState::Completed, 30, false],
+    ]);
+
     test('the notice says so, and names the owner to everybody else', function (): void {
         [$thread] = busyThreadOn(attributes: [...$this->private, 'unpushed_commits_error' => ThreadPublishGuard::HELD_MESSAGE]);
         goesSilent();
@@ -901,6 +918,16 @@ describe('the last check before the only copy goes', function (): void {
         expect($this->thread->fresh()->sandbox_host)->toBe('runner-1');
         Queue::assertPushed(RebuildElsewhereJob::class, 1);
     });
+
+    test('an automation never rebuilds a private thread that waits for its owner, also when nobody saw work in it', function (bool $isAgreed, int $rebuilds): void {
+        $this->thread->update(['automation_run_id' => AutomationRun::factory()->create()->id, 'publish_acknowledged_at' => $isAgreed ? now() : null]);
+        $this->travel(10)->minutes();
+
+        app(LostServers::class)->sweep();
+
+        expect(app(LostServers::class)->holdsOnlyCopy($this->thread->refresh()))->toBeFalse();
+        Queue::assertPushed(RebuildElsewhereJob::class, $rebuilds);
+    })->with(['the owner agreed' => [true, 1], 'the owner did not' => [false, 0]]);
 
     test('the work of a sub-thread in the same sandbox counts too', function (): void {
         [$child] = busyThreadOn(attributes: ['sandbox_container' => $this->thread->sandbox_container, 'parent_thread_id' => $this->thread->id, 'root_thread_id' => $this->thread->id, 'kind' => ThreadKind::Research, 'unpushed_commits_error' => 'The push failed']);
