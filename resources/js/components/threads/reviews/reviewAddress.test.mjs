@@ -14,7 +14,7 @@ test('says what a round did', () => {
     const round = { id: 1, at: '', pullRequest: { number: 219, repo: 'acme/app', url: '' }, tier: 'quick', state: 'skipped', sha: '1f2e3d0', testsPassed: true, fixed: 2, skipped: 1, open: 0, isQuick: true };
 
     assert.equal(roundLine(round), 'Applied 2 fixes to #219 · 1 skipped · in 1f2e3d0 · tests pass');
-    assert.equal(roundLine({ ...round, isQuick: false, state: 'requested', pullRequest: { ...round.pullRequest, number: 214 }, fixed: 3, skipped: 0, open: 1 }), 'Addressed #214 · 3 fixed · 1 left · follow-up review requested');
+    assert.equal(roundLine({ ...round, isQuick: false, state: 'requested', pullRequest: { ...round.pullRequest, number: 214 }, fixed: 3, skipped: 0, open: 1 }), 'Addressed #214 · 3 fixed · 1 left · follow-up check requested');
 });
 
 test('words the review state of a pull request, worst first', () => {
@@ -22,5 +22,5 @@ test('words the review state of a pull request, worst first', () => {
     assert.equal(reviewStateOf({ isReviewed: false, openFindings: 0, mustFix: 0 }), null);
     assert.deepEqual(reviewStateOf({ isReviewed: true, openFindings: 3, mustFix: 2 }), { label: '2 must fix', tone: 'fail' });
     assert.deepEqual(reviewStateOf({ isReviewed: true, openFindings: 1, mustFix: 0 }), { label: '1 open finding', tone: 'warn' });
-    assert.deepEqual(reviewStateOf({ isReviewed: true, openFindings: 0, mustFix: 0 }), { label: 'Reviewed, nothing open', tone: 'ok' });
+    assert.deepEqual(reviewStateOf({ isReviewed: true, openFindings: 0, mustFix: 0 }), { label: 'Checked, nothing open', tone: 'ok' });
 });

@@ -110,13 +110,13 @@ trait FinishesResearchRuns
         try {
             $kept = app(ReviewTuningSuggestions::class)->store($this->task, $output);
         } catch (\Throwable $e) {
-            TaskLogger::error($this->task, 'Review tuning suggestions rejected', ['error' => $e->getMessage(), 'raw_output' => mb_substr($output, 0, 10000)]);
+            TaskLogger::error($this->task, 'Check tuning suggestions rejected', ['error' => $e->getMessage(), 'raw_output' => mb_substr($output, 0, 10000)]);
 
             return "\n\nNo suggestions were kept: " . $e->getMessage();
         }
 
         if ($kept->isNotEmpty()) {
-            SendNotificationJob::dispatch($this->task, NotificationType::TuningSuggestions, $kept->count() . ($kept->count() === 1 ? ' new suggestion' : ' new suggestions') . ' for the PR reviews: ' . route('pr-reviews', ['tab' => 'suggestions']), personalize: false);
+            SendNotificationJob::dispatch($this->task, NotificationType::TuningSuggestions, $kept->count() . ($kept->count() === 1 ? ' new suggestion' : ' new suggestions') . ' for Yak checks: ' . route('pr-reviews', ['tab' => 'suggestions']), personalize: false);
         }
 
         return "\n\nKept {$kept->count()} suggestion(s) for an admin to review.";

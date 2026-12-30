@@ -111,7 +111,7 @@ test('the whole pull request and a failing check are asked from their own button
     await page.getByTestId('review-about-tab-pr').click();
     await page.getByTestId('review-checks').click();
     await page.getByRole('button', { name: 'Ask Yak why' }).click();
-    expect((await posted(yak, 2)).body).toMatchObject({ place: 'all', quote: 'Check: tests', question: 'Why does this check fail?' });
+    expect((await posted(yak, 2)).body).toMatchObject({ place: 'all', quote: 'CI: tests', question: 'Why does this fail in CI?' });
     await expect(page.getByTestId('review-about-tab-questions')).toHaveAttribute('aria-selected', 'true');
 });
 

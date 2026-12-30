@@ -44,8 +44,8 @@ export function ShellSidebar() {
     const [isOpenedOverDock, setIsOpenedOverDock] = useState(false);
     const active = picked ?? sectionForUrl(url);
     const railPage = picked !== null ? null : railPageForUrl(url);
-    // Ideas and Automations are single pages with their own rail entries, so they open without a section panel. The
-    // open work of Observations is a group of the thread list, so that page keeps the list.
+    // Ideas and Automations are single pages with their own rail entries, so they open without a section panel.
+    // Observations leads into threads, so that page keeps the list.
     const pageWithoutPanel = railPage === 'observations' ? null : railPage;
     // The review of a pull request needs the width for its texts and its code.
     const hasNoPanel = pageWithoutPanel !== null || (picked === null && isReviewUrl(url));

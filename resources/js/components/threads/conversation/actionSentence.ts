@@ -65,7 +65,7 @@ export function actionSentence(action: Action): string {
         case 'account.started_over':
             return `started a new conversation on ${action.text ?? 'the new account'} with a copy of the last messages, because Claude could not open the earlier one there. The files and the branch are unchanged`;
         case 'review.requested':
-            return 'asked for a review';
+            return 'asked for a check';
         case 'walkthrough.requested':
             return 'asked for a walkthrough';
         case 'preview.requested':

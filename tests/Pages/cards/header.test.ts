@@ -141,7 +141,7 @@ test.describe('what the header offers', () => {
             props.diffTotals = { additions: 12, deletions: 3, filesCount: 22 };
         });
 
-        await expect(page.getByTestId('thread-dock-toggles').getByRole('button')).toHaveText(['Preview', 'Files22', 'Terminal', 'Review']);
+        await expect(page.getByTestId('thread-dock-toggles').getByRole('button')).toHaveText(['Preview', 'Files22', 'Terminal', 'Feedback']);
     });
 
     test('a view without a tab opens from the menu, and has a tab until it is closed', async ({ yak, page }) => {

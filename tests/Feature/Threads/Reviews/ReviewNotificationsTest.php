@@ -1,76 +1,68 @@
 <?php
 
-use App\Enums\TurnState;
-use App\Models\ReviewQuestionCard;
-use App\Models\TaskRun;
-use App\Models\ThreadRepository;
+use App\Enums\TaskStatus;
 use App\Services\Push\PushEvent;
 use App\Services\Push\ThreadPush;
 use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\Reviews\ReviewLoopNotices;
 use Illuminate\Support\Facades\Queue;
 
-require_once __DIR__ . '/../../../Support/ReviewAddressHelpers.php';
+require_once __DIR__ . '/../../../Support/ReviewLoopCaseHelpers.php';
 
-beforeEach(function (): void {
+it('sends each kind of notice once per loop, and nothing for a stop by a person, a closed thread or a review without a loop', function (): void {
     Queue::fake();
-    ['thread' => $this->thread, 'jane' => $this->jane, 'review' => $this->review] = addressScenario();
-    $this->url = 'https://github.com/acme/app/pull/214';
-    $this->row = fn (): ThreadRepository => ThreadRepository::query()->where('pull_request_url', $this->url)->firstOrFail();
-    $this->sent = [];
-    $this->mock(ThreadPush::class)->shouldReceive('send')->andReturnUsing(function (PushEvent $event, $thread, $recipients, string $body) {
-        $this->sent[] = [$event, $body];
+    ['thread' => $thread, 'review' => $review] = addressScenario();
+    $sent = [];
+    $this->mock(ThreadPush::class)->shouldReceive('send')->andReturnUsing(function (PushEvent $event, $about, $recipients, string $body, string $tag) use (&$sent): int {
+        $sent[] = [$event, $body, $tag];
 
         return 1;
     });
-    $this->notify = fn () => app(ReviewLoopNotices::class)->send(($this->row)());
-});
+    $notices = function (?Closure $change = null) use (&$sent): array {
+        return loopCaseProbe(function () use ($change, &$sent): array {
+            $sent = [];
+            $change?->__invoke();
+            app(ReviewLoopNotices::class)->send(loopCaseRow());
+            app(ReviewLoopNotices::class)->send(loopCaseRow());
 
-it('tells the people of the thread about a question once', function (): void {
-    $asked = addressFinding($this->review, 'should_fix', ['is_question' => true]);
-    $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => TurnState::Completed]);
-    ReviewQuestionCard::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => $run->id, 'state' => 'open', 'steps' => [['id' => 's1', 'itemKey' => "finding:{$asked->id}", 'findingId' => null, 'question' => 'Which name?', 'options' => [], 'removedReason' => null, 'sentAt' => null, 'answer' => null]]]);
+            return $sent;
+        });
+    };
+    $row = fn (array $facts) => loopCaseRow()->forceFill($facts)->save();
+    $id = loopCaseRow()->id;
+    $reviewed = [[PushEvent::PullRequest, 'Yak finished its check of #214.', "review-loop-{$id}-reviewed"]];
+    $stuck = [[PushEvent::NeedsYou, 'Yak cannot go on with its check of #214 by itself.', "review-loop-{$id}-stuck"]];
 
-    ($this->notify)();
-    ($this->notify)();
+    expect($notices())->toBe([])
+        ->and($notices(fn () => $row(['review_rounds' => 2, 'ci_status' => 'passing'])))->toBe($reviewed)
+        ->and($notices(fn () => [$row(['review_rounds' => 2, 'ci_status' => 'failing'])]))->toBe($reviewed)
+        ->and($notices(fn () => loopCaseReviewTask(TaskStatus::Failed)))->toBe($stuck)
+        ->and($notices(fn () => loopCaseReviewTask(TaskStatus::Failed, ['failure_kind' => 'usage_limit', 'resets_at' => now()->addHour()])))->toBe($stuck)
+        // A held item without a stored stop is the loop's own business.
+        ->and($notices(fn () => loopCasePlan($thread, 'finding:' . addressFinding($review, 'must_fix')->id, 'held')))->toBe([]);
 
-    expect($this->sent)->toHaveCount(1)->and($this->sent[0][0])->toBe(PushEvent::NeedsYou);
-});
+    // Another round sends nothing new; after a person acted the next loop does.
+    $sent = [];
+    $row(['review_rounds' => 2, 'ci_status' => 'passing']);
+    app(ReviewLoopNotices::class)->send(loopCaseRow());
+    $row(['review_rounds' => 3]);
+    app(ReviewLoopNotices::class)->send(loopCaseRow());
+    expect($sent)->toHaveCount(1)->and(loopCaseRow()->review_notified_for)->toBe('reviewed');
+    app(ReviewLoop::class)->personActed(LOOP_CASE_URL);
+    $row(['review_rounds' => 1]);
+    app(ReviewLoopNotices::class)->send(loopCaseRow());
+    expect($sent)->toHaveCount(2);
 
-it('tells them once when the loop is stuck, and not when a person stopped it', function (): void {
-    addressFinding($this->review, 'must_fix');
-    ($this->row)()->update(['review_rounds' => 8, 'review_stopped_for' => 'rounds']);
+    $row(['review_notified_for' => null]);
+    $asked = addressFinding($review, 'should_fix', ['is_question' => true]);
+    expect($notices(fn () => loopCaseCard($thread, ["finding:{$asked->id}"])))->toBe([[PushEvent::NeedsYou, 'Yak has a question about its check of #214.', "review-loop-{$id}-question"]]);
+    $asked->delete();
 
-    ($this->notify)();
-    ($this->notify)();
-
-    expect($this->sent)->toHaveCount(1);
-
-    $this->sent = [];
-    ($this->row)()->update(['review_stopped_for' => 'person', 'review_notified_for' => null]);
-    ($this->notify)();
-
-    expect($this->sent)->toBe([]);
-});
-
-it('says reviewed once per loop, never once per round, and again after a person acts', function (): void {
-    ($this->row)()->update(['review_rounds' => 2, 'ci_status' => 'passing']);
-
-    ($this->notify)();
-    ($this->row)()->update(['review_rounds' => 3]);
-    ($this->notify)();
-
-    expect($this->sent)->toHaveCount(1)->and($this->sent[0][0])->toBe(PushEvent::PullRequest);
-
-    app(ReviewLoop::class)->personActed($this->url);
-    ($this->row)()->update(['review_rounds' => 1]);
-    ($this->notify)();
-
-    expect($this->sent)->toHaveCount(2);
-});
-
-it('sends nothing for a review that needed no loop', function (): void {
-    ($this->notify)();
-
-    expect($this->sent)->toBe([]);
+    addressFinding($review, 'must_fix');
+    expect($notices(fn () => $row(['review_rounds' => 8, 'review_stopped_for' => 'rounds'])))->toBe($stuck)
+        ->and($notices(fn () => $row(['review_rounds' => 8, 'review_stopped_for' => 'person'])))->toBe([])
+        ->and($notices(fn () => [$row(['review_stopped_for' => 'rounds', 'review_rounds' => 8]), $thread->fresh()->update(['status' => 'closed'])]))->toBe([]);
+    $sent = [];
+    app(ReviewLoopNotices::class)->send(loopCaseRow()->forceFill(['review_stopped_for' => 'rounds', 'pull_request_url' => null]));
+    expect($sent)->toBe([]);
 });

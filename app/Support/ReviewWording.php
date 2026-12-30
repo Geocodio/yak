@@ -8,7 +8,7 @@ use App\DataTransferObjects\TaskStop;
 /**
  * The words of the `plain` comment style: how serious a comment is, in
  * words, the verdict sentence of a review, and the titles of the "Yak
- * review" check. Pure text, so a wording change happens in this one class.
+ * check" check. Pure text, so a wording change happens in this one class.
  */
 final class ReviewWording
 {
@@ -16,19 +16,27 @@ final class ReviewWording
 
     private const QUESTION_FOOTER = 'the code alone does not answer this';
 
-    public const CHECK_NAME = 'Yak review';
+    public const CHECK_NAME = 'Yak check';
 
-    public const CHECK_REVIEWING = ['Reviewing', 'The first review is running.'];
+    /** The name the check had before; pull requests that are still open and stored rows carry it. */
+    public const FORMER_CHECK_NAME = 'Yak review';
 
-    public const CHECK_DEEP_RUNNING = ['First review posted. Deep review running.', 'The first review is posted. The deeper review checks its findings by running code.'];
+    public const CHECK_REVIEWING = ['Yak is checking it', 'The first check is running.'];
 
-    public const CHECK_DEEP_FAILED = ['First review posted. The deep review did not finish.', 'The first review stands alone.'];
+    public const CHECK_DEEP_RUNNING = ['First check posted. Deep check running.', 'The first check is posted. The deeper check tests its findings by running code.'];
 
-    public const CHECK_REVIEW_FAILED = ['The review did not finish.', 'Yak could not finish this review. Open the details to see what happened.'];
+    public const CHECK_DEEP_FAILED = ['First check posted. The deep check did not finish.', 'The first check stands alone.'];
 
-    public const CHECK_SUPERSEDED = ['Superseded by a newer review', 'A newer review of this pull request replaced this one before its deep review started.'];
+    public const CHECK_REVIEW_FAILED = ['Yak could not finish its check', 'Open the details to see what happened.'];
 
-    public const CHECK_DONE_SUMMARY = 'Yak reviewed this pull request. Its findings are in the review comments.';
+    public const CHECK_SUPERSEDED = ['Superseded by a newer check', 'A newer check of this pull request replaced this one before its deep check started.'];
+
+    public const CHECK_DONE_SUMMARY = 'Yak checked this pull request. Its findings are in the comments.';
+
+    public static function isCheckName(mixed $name): bool
+    {
+        return in_array($name, [self::CHECK_NAME, self::FORMER_CHECK_NAME], true);
+    }
 
     /**
      * The check of a review that its Claude account stopped. It names no account: the pull request can be public.
@@ -43,7 +51,7 @@ final class ReviewWording
         $time = TaskStop::usageLimitResetTime($stop->summary);
         $resets = $time === null ? '' : ", resets {$time} UTC" . ($day === null ? '' : " on {$day}");
 
-        return ["{$reason}{$resets}", "{$title} {$stop->summary} Yak does not start it again by itself: comment `/yak review` to run the review again."];
+        return ["{$reason}{$resets}", "{$title} {$stop->summary} Yak does not start it again by itself: comment `/yak check` to check again."];
     }
 
     private const PROOF_LABELS = [
@@ -206,7 +214,7 @@ final class ReviewWording
             $parts[] = ($confirmed > 0 ? (string) $withdrawn : $noun($withdrawn)) . ' withdrawn';
         }
 
-        return $parts === [] ? '' : 'From the first review: ' . implode(', ', $parts) . '.';
+        return $parts === [] ? '' : 'From the first check: ' . implode(', ', $parts) . '.';
     }
 
     /**
@@ -219,14 +227,14 @@ final class ReviewWording
 
         return match ($state) {
             'running' => $isPlain
-                ? "**First pass done. A deeper review is still running** because {$reasons}. It checks its findings by running code, so it can take ten minutes or more." . ($hasCheck ? ' Watch the *Yak review* check.' : '')
-                : "**A deep review is running.** It runs because {$reasons}. Yak will add a second review with sandbox-checked findings.",
+                ? "**First check done. A deep check is still running** because {$reasons}. It checks its findings by running code, so it can take ten minutes or more." . ($hasCheck ? ' Watch *Yak check* on this pull request.' : '')
+                : "**A deep check is running.** It runs because {$reasons}. Yak will add a second comment with findings it tried in the sandbox.",
             'posted' => $isPlain
-                ? '**First pass.** The deeper review is finished. See the review below.'
-                : '**The deep review is finished.** See the next review.',
+                ? '**First check.** The deep check is finished. See its result below.'
+                : '**The deep check is finished.** See the next comment.',
             default => $isPlain
-                ? '**First pass.** The deeper review did not finish, so this review stands alone.'
-                : '**The deep review did not finish.** This review stands alone.',
+                ? '**First check.** The deep check did not finish, so this check stands alone.'
+                : '**The deep check did not finish.** This check stands alone.',
         };
     }
 
@@ -273,17 +281,17 @@ final class ReviewWording
     public static function checkFor(string $key, bool $isClean = true): array
     {
         [$status, $conclusion, $title] = match ($key) {
-            'reviewing' => ['in_progress', null, 'Reviewing'],
+            'reviewing' => ['in_progress', null, 'Yak is checking it'],
             'resolving' => ['in_progress', null, 'Fixing a merge conflict'],
-            'fixing' => ['in_progress', null, 'Fixing the review feedback'],
+            'fixing' => ['in_progress', null, 'Fixing feedback'],
             'checking' => ['in_progress', null, 'Checking the fixes'],
-            'deep_waiting' => ['in_progress', null, 'Deep review waits'],
+            'deep_waiting' => ['in_progress', null, 'Deep check waits'],
             'ready' => ['completed', $isClean ? 'success' : 'neutral', 'Ready to merge'],
-            'reviewed' => ['completed', $isClean ? 'success' : 'neutral', 'Reviewed'],
+            'reviewed' => ['completed', $isClean ? 'success' : 'neutral', 'Checked'],
             'paused' => ['completed', 'neutral', 'Paused at the usage limit'],
-            'failed' => ['completed', 'neutral', 'The review did not finish'],
+            'failed' => ['completed', 'neutral', 'Yak could not finish its check'],
             'needs_you', 'reply', 'blocked' => ['completed', 'neutral', 'Waiting for a person'],
-            default => ['completed', 'neutral', 'Not reviewed'],
+            default => ['completed', 'neutral', 'Not checked yet'],
         };
 
         return ['status' => $status, 'conclusion' => $conclusion, 'title' => $title, 'summary' => $status === 'in_progress' ? 'Yak is working on this pull request.' : 'Open the details to see where this pull request stands.'];

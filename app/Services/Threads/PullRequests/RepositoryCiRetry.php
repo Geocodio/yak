@@ -161,7 +161,7 @@ class RepositoryCiRetry
         }
 
         $reference = RepositoryTurnPrompts::pullRequestReference($row);
-        $stop = TaskStop::ciNeverReported($minutes, "No checks reported for the latest commit on {$reference}, so it is not marked as passed.");
+        $stop = TaskStop::ciNeverReported($minutes, "No CI reported for the latest commit on {$reference}, so it is not marked as passed.");
 
         if ($thread->isChild()) {
             $this->subThreads->recordStopped($thread, $stop);
