@@ -127,9 +127,11 @@ it('reads how busy the reviewers are with the same queries for one person and fo
         return count(DB::getQueryLog());
     };
 
-    $one = $queries('eve', 1);
+    // The first call also reads what the process then remembers, such as the token of the app.
+    $queries('eve', 1);
+    $two = $queries('ben', 2);
 
-    expect([$queries('ben', 2), $queries('ada', 3)])->toBe([$one, $one]);
+    expect($queries('ada', 3))->toBe($two);
 });
 
 it('shows each person only their own comments that are not sent', function (): void {
